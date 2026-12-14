@@ -163,7 +163,10 @@ describe("bot-lane plugin", () => {
 	it("registers the panel under its own prefix seat", () => {
 		const { ctx, components } = fakeCtx();
 		apply(ctx as never);
-		expect(components).toEqual([expect.objectContaining({ slot: "sidebar.panel.bot" })]);
+		expect(components).toEqual([
+			expect.objectContaining({ slot: "sidebar.panel.bot" }),
+			expect.objectContaining({ slot: "settings.section", id: "bots", moduleUrl: "./bot-settings-page.tsx" }),
+		]);
 	});
 
 	it("names itself for the plugin list", () => {
@@ -1748,6 +1751,31 @@ describe("BotLanePanel back to sessions", () => {
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		expect(container.querySelector("[data-bot-action='back-to-sessions']") === null).toBe(true);
+	});
+});
+
+describe("BotLanePanel settings entry", () => {
+	it("menu settings deep-links to Settings → Bot instead of opening the modal", async () => {
+		// One management surface: an existing bot is edited in the settings
+		// section's shared pane; the modal stays the create form only. The
+		// click must dispatch the bot deep link and open NO dialog.
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "b", name: "B" })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const seen: string[] = [];
+		const onOpen = (e: Event): void => {
+			seen.push(String((e as CustomEvent).detail ?? ""));
+		};
+		window.addEventListener("musepi-gui-open-bot-settings", onOpen);
+		try {
+			await chooseMenuAction(container, "b", "menu-settings");
+		} finally {
+			window.removeEventListener("musepi-gui-open-bot-settings", onOpen);
+		}
+		expect(seen).toEqual(["b"]);
+		expect(document.querySelector(".gui-dialog") === null).toBe(true);
 	});
 });
 

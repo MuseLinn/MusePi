@@ -1202,6 +1202,17 @@ export const settings = {
 	"settings.pinned": "Pinned",
 	"settings.groupColorWithColor": "Group color: {color}",
 	"settings.botManagement": "Bot management",
+	"settings.botManagementDesc":
+		"The team roster and each bot's settings. The detail surface on the right is the same management pane the bot lane and the chat's right panel use — this page adds the roster and the entries, not a second form.",
+	"settings.botTeamRoster": "Team roster",
+	"settings.botOpenChat": "Open conversation",
+	"settings.botGlobalDefaults": "Global surfaces",
+	"settings.botGlobalDefaultsDesc":
+		"Providers and the default model live in Model settings; the approval model in Model settings as well; presets in Sessions & memory. New bots follow those globals until each bot pins its own.",
+	"settings.botsEmptyHint": "No bots yet. Create the first one in the Bot lane and it appears in this roster at once.",
+	"settings.botsNoMatch": "No matching bots.",
+	"settings.botsSearchPlaceholder": "Search members…",
+	"settings.botsLoadFailed": "Could not read the bot roster.",
 	"settings.showAvatars": "Show avatars",
 	"settings.brandIconsColor": "Brand-coloured icons",
 	"settings.brandIconsColorHint": "Mono follows the theme colour; colour uses each brand's own colour.",

@@ -25,6 +25,7 @@ export type SectionId =
 	| "overview"
 	| "general"
 	| "appearance"
+	| "bots"
 	| "model"
 	| "files"
 	| "notifications"

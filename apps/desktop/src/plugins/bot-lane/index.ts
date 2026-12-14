@@ -30,7 +30,16 @@ interface BotLanePluginApi {
 		}): void;
 	};
 	readonly slots: {
-		register(component: { slot: string; moduleUrl: string; label: string; availability?: string }): void;
+		register(component: {
+			slot: string;
+			id?: string;
+			moduleUrl: string;
+			label?: string;
+			icon?: string;
+			order?: number;
+			keywords?: readonly string[];
+			availability?: string;
+		}): void;
 	};
 	setLabel(label: string): void;
 }
@@ -67,5 +76,15 @@ export function apply(ctx: BotLanePluginApi): void {
 		slot: "sidebar.panel.bot",
 		moduleUrl: "./panel.tsx",
 		label: "Bots",
+	});
+	// Settings → Bot 分区 (dsbot Team>Bots parity): the team roster home. The
+	// host's built-in nav row (`bots` in settings-nav) carries the label/icon;
+	// this claim only supplies the page, so no label/icon override is sent.
+	ctx.slots.register({
+		slot: "settings.section",
+		id: "bots",
+		moduleUrl: "./bot-settings-page.tsx",
+		keywords: ["bot", "机器人", "团队", "成员", "roster", "team"],
+		availability: "always",
 	});
 }

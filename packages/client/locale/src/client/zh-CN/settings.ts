@@ -1132,6 +1132,17 @@ export const settings = {
 	"settings.pinned": "已置顶",
 	"settings.groupColorWithColor": "分组颜色：{color}",
 	"settings.botManagement": "bot 管理",
+	"settings.botManagementDesc":
+		"团队成员名册与每位 bot 的设置。右侧是与 Bot 车道、聊天右栏共用的同一管理面，本页只做名册与入口，不另写一份表单。",
+	"settings.botTeamRoster": "团队成员",
+	"settings.botOpenChat": "打开会话",
+	"settings.botGlobalDefaults": "全局面",
+	"settings.botGlobalDefaultsDesc":
+		"模型供应商与默认模型、审批模型在模型设置；预设在会话与记忆；团队新建 bot 的默认模型与预设目前跟随全局默认。",
+	"settings.botsEmptyHint": "现在还没有 bot。去 Bot 车道新建第一个，它会立刻出现在这里的名册里。",
+	"settings.botsNoMatch": "没有匹配的 bot。",
+	"settings.botsSearchPlaceholder": "搜索成员…",
+	"settings.botsLoadFailed": "bot 名册读取失败。",
 	"settings.showAvatars": "显示头像",
 	"settings.brandIconsColor": "品牌图标使用彩色",
 	"settings.brandIconsColorHint": "单色跟随主题色，彩色使用各品牌自己的颜色。",

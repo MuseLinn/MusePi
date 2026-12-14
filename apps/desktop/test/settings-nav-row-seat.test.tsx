@@ -151,6 +151,22 @@ function navRowLabels(container: HTMLElement): string[] {
 	);
 }
 
+describe("Bot settings section row", () => {
+	it("is plugin-owned: the row rides on the bots contribution and hides without it", () => {
+		// No contribution claiming `bots`: the row must not render, or the
+		// pane would open a blank page (the PLUGIN_OWNED_SECTIONS rule).
+		const without = navGroups([]).flatMap(group => group.items);
+		expect(without.some(item => item.id === "bots")).toBe(false);
+		// The bot-lane plugin's claim (settings.section id `bots`) brings the
+		// built-in row with it — no `ext:` duplicate alongside.
+		const withClaim = navGroups([{ id: "bots" }]).flatMap(group => group.items);
+		const rows = withClaim.filter(item => item.id === "bots");
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.label).toBe(t("settings.botManagement"));
+		expect(withClaim.some(item => String(item.id).startsWith("ext:"))).toBe(false);
+	});
+});
+
 describe("page-owned settings row seats", () => {
 	it("the ui-theme row seat never becomes a nav page", () => {
 		const extTabs = uiThemeSeats().filter(seat => seat.slot.startsWith("settings.item."));

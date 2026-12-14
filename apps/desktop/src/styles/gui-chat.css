@@ -3762,6 +3762,157 @@ body.gui-resizing .gui-pane-right {
 	margin: 6px 0 0;
 }
 
+/* Settings → Bot: the team roster beside the shared manage pane. The roster
+ * column keeps the settings-row rhythm; the detail column is the SAME
+ * BotManagePane the chat right panel renders, so it keeps its own card
+ * surface untouched. Narrow windows stack the roster above the detail. */
+.gui-bot-settings-page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-height: 0;
+}
+
+.gui-bot-settings-layout {
+	display: grid;
+	grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+	gap: 24px;
+	align-items: start;
+	min-height: 0;
+}
+
+.gui-bot-settings-roster {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-settings-search {
+	margin: 4px 0 10px;
+}
+
+.gui-bot-settings-row {
+	/* The shared settings row wraps its label block onto its own line; a
+	 * roster row stacks face → name → hint as one centred entry (the dsbot
+	 * roster row's shape), so the wrap is the layout here. */
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 6px;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+	border-radius: var(--radius-md);
+	padding: 12px 8px;
+}
+
+.gui-bot-settings-row:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+.gui-bot-settings-row:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.gui-bot-settings-row--active {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-bot-settings-row-face {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+}
+
+.gui-bot-settings-row-main {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-bot-settings-row-name {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-bot-settings-row-tags {
+	display: inline-flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.gui-bot-settings-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.gui-bot-settings-row-hint {
+	min-width: 0;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-bot-settings-row-chevron {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-settings-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	min-height: 0;
+}
+
+.gui-bot-settings-detail-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.gui-bot-settings-detail-name {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+	.gui-bot-settings-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 /* Sub-navigation inside one settings page (会话与记忆): the page owns the
  * heading, so this row only sits below it with the same 18px rhythm the first
  * section would have had. */

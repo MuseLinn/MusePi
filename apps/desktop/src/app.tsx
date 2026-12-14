@@ -1975,7 +1975,10 @@ function AppInner(): ReactNode {
 		// object, so the pane opened BLANK and only a nav click (a real id)
 		// filled it in. Only known section names are accepted; everything else
 		// (DOM event, undefined, retired id) means "land on the default section".
-		(section?: unknown): void => {
+		// `rowKey` is the optional deep-link target inside the section (the
+		// bot id for Settings → Bot): carried to the pane as the pending row
+		// on BOTH the open and the in-shell switch paths.
+		(section?: unknown, rowKey?: string): void => {
 			// Any page id or capability alias is valid: SettingsView resolves it and
 			// falls back to the default page, so this layer only rejects non-strings
 			// (a DOM event that reached an `onX={openSettings}` prop).
@@ -1994,7 +1997,7 @@ function AppInner(): ReactNode {
 			if (action === "noop") return;
 			if (action === "switch" && target !== undefined) {
 				setSettingsSection(target);
-				setSettingsRow({ section: target, key: "", nonce: Date.now() });
+				setSettingsRow({ section: target, key: rowKey ?? "", nonce: Date.now() });
 				return;
 			}
 			// Blur the current surface out first (leavingView keeps it mounted).
@@ -2018,6 +2021,7 @@ function AppInner(): ReactNode {
 				settingsTimerRef.current = null;
 				setLeavingView(null);
 				setSettingsSection(target);
+				if (rowKey) setSettingsRow({ section: target ?? "bots", key: rowKey, nonce: Date.now() });
 				setSettingsOpen(true);
 			}, 150);
 		},
@@ -2269,6 +2273,18 @@ function AppInner(): ReactNode {
 		};
 		window.addEventListener("musepi-gui-open-settings-section", onOpenSection);
 		return () => window.removeEventListener("musepi-gui-open-settings-section", onOpenSection);
+	}, [openSettings]);
+	// Bot deep link (the lane menu's 「设置」): open Settings → Bot with the
+	// bot preselected through the same openSettings row channel — the bots
+	// page claims the pending key as its selection instead of a scroll jump.
+	useEffect(() => {
+		const onOpenBotSettings = (e: Event): void => {
+			const botId = (e as CustomEvent<string>).detail;
+			if (typeof botId !== "string" || botId.length === 0) return;
+			openSettings("bots", botId);
+		};
+		window.addEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
+		return () => window.removeEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
 	}, [openSettings]);
 	// Command palette (⌘K / sidebar 搜索): quick actions + session search.
 	// A capsule click morphs the palette out of the capsule (and back on
