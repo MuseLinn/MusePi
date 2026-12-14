@@ -431,6 +431,7 @@ export const agents = {
 	"agents.directMessage": "和另一个 bot 私聊",
 	"agents.directMessageClose": "返回原会话",
 	"agents.directMessageSelf": "我",
+	"agents.dmDeletedPeerTitle": "与已删除 bot 的私聊",
 	"agents.groupsSettings": "群聊设置",
 	"agents.groupDetailTitle": "群详情",
 	"agents.groupDetailAdmins": "管理员：{names}",

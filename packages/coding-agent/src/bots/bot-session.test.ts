@@ -359,6 +359,38 @@ describe("bot delete scrubs group references", () => {
 	});
 });
 
+describe("bot delete keeps a DM room for its survivor (#W260)", () => {
+	it("deleting one side of a DM pair keeps the room and its timeline session", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "dmdead260", name: "Dead" }, agentDir);
+		writeBot({ id: "dmlive260", name: "Live" }, agentDir);
+		writeGroup(
+			{
+				id: "dm-dmdead260-dmlive260",
+				name: "我 ↔ Live",
+				dm: true,
+				memberIds: ["dmdead260", "dmlive260"],
+			},
+			agentDir,
+		);
+		const { sessionId } = await host.createSession({
+			groupId: "dm-dmdead260-dmlive260",
+			modelPattern: "mock/mock-model",
+		});
+
+		await host.deleteBotEverywhere("dmdead260");
+
+		// The room and its shared timeline session survive for the survivor:
+		// only the deleted bot is摘除 from the member list.
+		const group = readGroup("dm-dmdead260-dmlive260", agentDir);
+		expect(group?.memberIds).toEqual(["dmlive260"]);
+		expect(group?.dm).toBe(true);
+		expect(host.findGroupSession("dm-dmdead260-dmlive260")).toBe(sessionId);
+		expect(host.get(sessionId)).toBeDefined();
+		expect(readBot("dmdead260", agentDir)).toBeNull();
+	}, 30000);
+});
+
 describe("bot session resume", () => {
 	it("keeps the bot persona on the prompt after a fresh host reactivates the session", async () => {
 		const { host, agentDir } = await hostForTest();

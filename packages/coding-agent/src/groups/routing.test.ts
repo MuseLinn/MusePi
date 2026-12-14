@@ -145,6 +145,23 @@ describe("direct rooms", () => {
 		});
 	});
 
+	it("a single-member DM (peer deleted) answers nobody for the survivor's own posts", () => {
+		// #W260: the survivor's room stays as history; its only member
+		// posting must not round-trip into a self turn, while a
+		// person-typed line still gets the survivor's answer.
+		const lone = { memberIds: ["leo"], dm: true as const };
+		const leoOnly = members.filter(member => member.id === "leo");
+		expect(routeMessage({ group: lone, members: leoOnly, text: "我自己说一句", speakingAs: "leo" })).toEqual({
+			kind: "none",
+			reason: "no-member",
+		});
+		expect(routeMessage({ group: lone, members: leoOnly, text: "在吗" })).toEqual({
+			kind: "member",
+			botId: "leo",
+			reason: "default",
+		});
+	});
+
 	it("is not a direct room when the member count is not two", () => {
 		// A `dm` flag on a three-bot room is a mislabel, not a two-person chat.
 		expect(routeMessage({ group: { memberIds: ["hagen", "leo", "dan"], dm: true }, members, text: "在吗" })).toEqual({

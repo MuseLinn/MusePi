@@ -92,6 +92,16 @@ export function routeMessage(input: RouteInput): RouteResult | { kind: "auto"; f
 		if (peer) return { kind: "member", botId: peer.id, reason: "default" };
 	}
 
+	// The survivor half of a DM whose peer was deleted (#W260): the room
+	// stays for the survivor's history, but there is nobody left to answer
+	// — the survivor's own posts must not round-trip into a self turn. A
+	// person-typed line (no speakingAs) still gets the survivor.
+	if (input.group.dm === true && available.length === 1) {
+		const only = available[0]!;
+		if (input.speakingAs === only.id) return { kind: "none", reason: "no-member" };
+		return { kind: "member", botId: only.id, reason: "default" };
+	}
+
 	// Explicit picks from the @ list win: the person already named them.
 	const picked = (input.picked ?? []).filter(id => available.some(member => member.id === id));
 	if (picked.length === 1) return { kind: "member", botId: picked[0]!, reason: "mentioned" };

@@ -447,6 +447,7 @@ export const agents = {
 	"agents.directMessage": "Private chat with another bot",
 	"agents.directMessageClose": "Back to previous chat",
 	"agents.directMessageSelf": "Me",
+	"agents.dmDeletedPeerTitle": "Private chat with a deleted bot",
 	"agents.groupsSettings": "Group settings",
 	"agents.groupDetailTitle": "Group details",
 	"agents.groupDetailAdmins": "Admins: {names}",
