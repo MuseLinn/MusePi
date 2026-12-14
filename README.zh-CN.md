@@ -33,7 +33,7 @@ MusePi 集编程智能体、Electron 工作台、终端界面和远程客户端�
 从 [Releases 页面](https://github.com/MuseLinn/MusePi/releases)下载与版本匹配的桌面安装包和 Android 软件包。[MusePi 官网](https://muselinn.github.io/MusePi/)提供双语下载指引。
 
 - **桌面端：** macOS `.dmg`、Windows 逐用户 `setup.exe`、Linux `.AppImage` / `.deb`。AppImage 需要 `libfuse.so.2`（FUSE 2）才能挂载。系统只有 FUSE 3 时，用 `APPIMAGE_EXTRACT_AND_RUN=1 ./MusePi-*.AppImage` 启动，或安装 `.deb`。
-- **Android：** 安装 `app-debug.apk`，再与局域网内的主机配对。
+- **Android：** 安装 `mobile-v*` 发行中的 arm64 APK，再与局域网内的主机配对。
 - **鸿蒙：** `apps/harmony` 中的 NEXT WebView 壳用 DevEco Studio 构建，暂未发布预编译安装包。
 - **终端：** 通过脚本或源码安装 `musepi`。
 
@@ -73,6 +73,7 @@ bun run musepi
 - **桌面伙伴：** 动画桌宠、状态气泡、托盘控制和跨窗口活动更新。
 - **能力中心：** 管理技能、插件和市场软件包。官方模块与外部软件包共用 Cordis 生命周期和组件可用性，不维护第二套软件包开关。
 - **远程访问：** 通过加密链接协作、连接远程 daemon 实例，并使用移动客户端管理会话。
+- **Bot 车道与自动化：** 主 bot、置顶分区、bot 间私聊与群聊房间组成的 bot 团队；代码模式五档（关/混合/脚本/仅代码/跟随全局）；计划与监听多触发器的例行任务；per-bot 电脑操控档位与分级预设模板。
 
 ### 智能体引擎
 
@@ -150,7 +151,7 @@ bun run --cwd=apps/desktop desktop
 
 ## 打包与发布
 
-`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会补齐这些产物而不替换发布说明。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
+`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。`mobile-release.yml` 在 `mobile-v*` 标签上构建 Android APK 并发布到其独立发行中。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会补齐这些产物而不替换发布说明。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
 
 Windows 安装器先在 WebView2 向导中收集语言与安装选项，检查 MusePi 客户端是否正在运行，再显示真实的 NSIS 文件释放进度和完成页，不会用模拟进度掩盖后台安装。
 
