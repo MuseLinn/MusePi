@@ -82,7 +82,7 @@ impl AtSpiAx {
 					if width < 16 || height < 16 {
 						continue;
 					}
-					let name = frame.name().map(ToString::to_string).unwrap_or_default();
+					let name = frame.name().map_or_default(ToString::to_string);
 					let id = format!("atspi:{name}:{}", frame.path());
 					windows.push(DesktopWindow {
 						id,
