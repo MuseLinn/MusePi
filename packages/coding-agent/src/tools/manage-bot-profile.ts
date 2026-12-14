@@ -1,9 +1,13 @@
 /**
- * `manage_bot_profile` — the model-facing way a bot changes its own name, face,
- * colour and model (and, optionally, one of its persona notes). Model and
+ * `manage_bot_profile` — the model-facing way a bot changes its own name,
+ * role label (title) and purpose sentence (description), face, colour and
+ * model (and, optionally, one of its persona notes). Model and
  * photo-from-file follow the reference islands: a bot may move itself to
- * another model (preset stays the main bot's call) and wear a photo it
- * supplies as a data URL or a workspace image.
+ * another model (preset stays the person's call) and wear a photo it
+ * supplies as a data URL or a workspace image. `description` is the
+ * sentence the lane row shows; IDENTITY.md's first line is only the
+ * fallback for identities written before the field existed (see the
+ * daemon's purpose derivation in bot-service).
  *
  * It is offered only in that bot's own session. Writes go through the same
  * store `bot.upsert` / `bot.personaWrite` use: the current identity is read,
@@ -11,7 +15,15 @@
  * preset, model, workspace and flags cannot be wiped or changed here.
  */
 import { type } from "@musepi/musepi-type";
-import { BOT_PROFILE_NAME_MAX, botLookCatalog, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
+import {
+	BOT_PROFILE_DESCRIPTION_MAX,
+	BOT_PROFILE_NAME_MAX,
+	BOT_PROFILE_TITLE_MAX,
+	botLookCatalog,
+	isLegalBotTint,
+	matchingTint,
+	validateBotAvatar,
+} from "../bots/look";
 import {
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -27,15 +39,21 @@ import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensib
 
 const manageBotProfileSchema = type({
 	action: type('"get" | "update"').describe(
-		"get returns this bot's name, avatar, colour and the legal families, styles and colours; update writes only the fields you send",
+		"get returns this bot's name, title, description, avatar, colour, model and the legal families, styles and colours; update writes only the fields you send",
 	),
 	"name?": type("string").describe("new display name, 1 to 40 characters after trimming"),
+	"title?": type("string").describe(
+		"new short role label (e.g. Lead, 画师), at most 24 characters after trimming; an empty string clears it",
+	),
+	"description?": type("string").describe(
+		"one sentence saying what this bot is for — the sentence the lane row shows; at most 80 characters after trimming; an empty string clears it",
+	),
 	"avatar?": type("string").describe(
 		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>; or a photo: a data URL, or an image file path inside your workspace (.png/.jpg/.webp/.gif, up to 256 KiB) — either stores the photo and wears it",
 	),
 	"color?": type("string").describe("one of the twelve catalogue hex colours"),
 	"model?": type("string").describe(
-		"your own model as provider/id, optionally with a :level suffix for the thinking level (see list_bot_models); an empty string clears back to the inherited default. Your preset stays the main bot's and the person's call",
+		"your own model as provider/id, optionally with a :level suffix for the thinking level (see list_bot_models); an empty string clears back to the inherited default. Your preset stays the person's call",
 	),
 	"identity?": type("string").describe("replace IDENTITY.md, this bot's note about who it is"),
 	"soul?": type("string").describe("replace SOUL.md, this bot's note about how it behaves"),
@@ -63,6 +81,8 @@ function profileSnapshot(bot: BotIdentity, agentDir: string) {
 		ok: true as const,
 		id: bot.id,
 		name: bot.name,
+		title: bot.title ?? "",
+		description: bot.description ?? "",
 		avatar: bot.avatar ?? "",
 		color: bot.color ?? "",
 		model: bot.model ?? "",
@@ -86,6 +106,29 @@ function applyUpdate(
 			return { ok: false, error: `name must be at most ${BOT_PROFILE_NAME_MAX} characters` };
 		}
 		next.name = name;
+		changed = true;
+	}
+
+	if (params.title !== undefined) {
+		const title = params.title.trim();
+		if (title.length > BOT_PROFILE_TITLE_MAX) {
+			return { ok: false, error: `title must be at most ${BOT_PROFILE_TITLE_MAX} characters` };
+		}
+		if (title) next.title = title;
+		else delete next.title;
+		changed = true;
+	}
+
+	if (params.description !== undefined) {
+		const description = params.description.trim();
+		if (description.length > BOT_PROFILE_DESCRIPTION_MAX) {
+			return {
+				ok: false,
+				error: `description must be at most ${BOT_PROFILE_DESCRIPTION_MAX} characters`,
+			};
+		}
+		if (description) next.description = description;
+		else delete next.description;
 		changed = true;
 	}
 
@@ -160,7 +203,10 @@ function applyUpdate(
 	}
 
 	if (!changed && !personaChanged) {
-		return { ok: false, error: "update needs name, avatar, color, model, or a persona field" };
+		return {
+			ok: false,
+			error: "update needs name, title, description, avatar, color, model, or a persona field",
+		};
 	}
 	if (changed) writeBot(next, agentDir);
 	const stored = readBot(bot.id, agentDir) ?? next;
@@ -179,7 +225,7 @@ export function createManageBotProfileTool(handle: ManageBotProfileHandle): Cust
 		label: "Bot profile",
 		loadMode: "essential",
 		description:
-			"Read or update this bot's display name, avatar, colour and model. get returns the current values (including model) plus the families, Aora styles and colours you may legally set. update writes only the fields you send — you may change your own model (provider/id, optional :level thinking suffix; empty clears to the inherited default), but not your preset, workspace or flags, and never another bot. The avatar also accepts a photo as a data URL or an image file path inside your workspace. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
+			"Read or update this bot's display name, role label (title), purpose sentence (description), avatar, colour and model. get returns the current values (including title, description and model) plus the families, Aora styles and colours you may legally set. update writes only the fields you send — you may change your own model (provider/id, optional :level thinking suffix; empty clears to the inherited default), but not your preset, workspace or flags, and never another bot. The avatar also accepts a photo as a data URL or an image file path inside your workspace. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
 		parameters: manageBotProfileSchema,
 		approval: (args: unknown) => {
 			const action =

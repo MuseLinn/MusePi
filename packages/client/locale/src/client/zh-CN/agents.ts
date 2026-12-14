@@ -97,6 +97,8 @@ export const agents = {
 	"agents.botsTitlePlaceholder": "如：主理人、画师",
 	"agents.botsFieldDescription": "一句介绍",
 	"agents.botsDescriptionPlaceholder": "它负责什么，一句话",
+	"agents.botsDescriptionHint": "此句即列表行里这个 bot 的职能句；IDENTITY.md 首行仅为存量 bot 的兜底。",
+
 	"agents.botsUnsetMain": "取消主 bot",
 	"agents.botsCreate": "新建 bot",
 	"agents.botsDefaultName": "Bot",

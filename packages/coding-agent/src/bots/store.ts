@@ -41,8 +41,11 @@ export interface BotIdentity {
 	title?: string;
 	/**
 	 * One sentence describing what this bot does, shown in the panel row and in
-	 * search results. Optional: an identity without one reads from its name and
-	 * title alone rather than inventing a description.
+	 * search results. This field IS the row's purpose sentence; the first
+	 * line of `IDENTITY.md` is only the fallback for identities written
+	 * before it existed (see `BotService.list`). Optional: an identity
+	 * without one reads from its name, title and that fallback alone rather
+	 * than inventing a description.
 	 */
 	description?: string;
 	avatar?: string;

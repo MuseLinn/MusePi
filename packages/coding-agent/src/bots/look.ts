@@ -120,6 +120,21 @@ export type BotTint = (typeof BOT_TINTS)[number];
 /** Display-name cap shared with the create/settings name field. */
 export const BOT_PROFILE_NAME_MAX = 40;
 
+/**
+ * Role-label cap, the settings title field's own caliber (`maxLength={24}`
+ * there and in the template parser): a label the panel truncates anyway must
+ * not be writable longer through the profile tool.
+ */
+export const BOT_PROFILE_TITLE_MAX = 24;
+
+/**
+ * One-sentence purpose cap, the settings description field's caliber
+ * (`maxLength={80}` there; every bundled template description fits). The
+ * description is the sentence the lane row shows, so it stays one sentence
+ * rather than a paragraph a bot pasted out of a persona note.
+ */
+export const BOT_PROFILE_DESCRIPTION_MAX = 80;
+
 export interface ParsedBotAvatar {
 	/** Family id, absent when the token is a bare seed. */
 	preset?: string;

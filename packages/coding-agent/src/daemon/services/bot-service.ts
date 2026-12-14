@@ -178,11 +178,14 @@ export interface BotListView extends BotIdentity {
 		updatedAt: number;
 	} | null;
 	/**
-	 * One line of what the bot is for, taken from its identity note.
+	 * One line of what the bot is for: the `description` field's own sentence
+	 * when set, else the identity note's first line.
 	 *
 	 * The lane's rows answer "which bot do I want", and a bot that has never
 	 * spoken could only answer it with "no messages yet" — a placeholder where
-	 * the person's own sentence about the bot belongs. Truncated here rather
+	 * the person's own sentence about the bot belongs. `description` is that
+	 * sentence's field; the note's first line only survives as the fallback
+	 * for identities written before the field existed. Truncated here rather
 	 * than in each client: the note is prompt material and may be long.
 	 */
 	purpose?: string;
