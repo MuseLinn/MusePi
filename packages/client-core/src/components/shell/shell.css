@@ -3422,6 +3422,39 @@
 	color: var(--fg-faint);
 	font-variant-numeric: tabular-nums;
 }
+
+/* Info-block cards (W225): the page column stays flat, but each fact group
+ * — saved computers, add-connection methods, this-device — sits in its own
+ * rounded glass card on the shared --glass-* surface the floating layers
+ * use, so the hierarchy reads as blocks instead of one undifferentiated
+ * list. The scan CTA keeps its filled accent inside the methods card. */
+.sh-connect-recent,
+.sh-connect-methods,
+.sh-connect-device,
+.sh-connect-offline {
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-xl);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+}
+.sh-connect-recent {
+	padding: 12px 14px 4px;
+}
+.sh-connect-recent-item:last-child {
+	border-bottom: 0;
+}
+.sh-connect-methods {
+	padding: 12px 14px 6px;
+}
+.sh-connect-device {
+	padding: 12px 16px;
+	align-items: center;
+}
+.sh-connect-offline {
+	border-radius: var(--radius-xl);
+}
 .sh-connect-recent-rm {
 	margin: 0 4px;
 	background: transparent;
