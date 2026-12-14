@@ -35,6 +35,7 @@ import {
 import type { ToolRenderHost } from "../../tool-render";
 import { ResultVideo } from "../../tool-render/parts";
 import { type PresentedFile, PresentFilesCard } from "../../tool-render/presented.js";
+import { BotMessageMarker } from "../../tool-render/tools/bot-marker";
 import { type BrowserOperationAction, browserActionLabel } from "../../tool-render/tools/browser-activity";
 import { CanvasJumpCard, extractCanvasJumpBlocks } from "./canvas-jump";
 import { TurnErrorBody } from "./error-notice.js";
@@ -776,8 +777,10 @@ export function UserText({
 	);
 }
 
-/** The display-context kinds that render as a card above the message body. */
-type DisplayContextCardKind = Exclude<DisplayContext, { kind: "attachment-ref" }>;
+/** The display-context kinds that render as a card above the message body.
+ *  `bot-message` is excluded: it renders as the received marker capsule,
+ *  never as a quote card. */
+type DisplayContextCardKind = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" }>;
 
 function DisplayContextCard({
 	context,
@@ -878,12 +881,20 @@ export function UserMsgContent({
 	const contexts = normalizeDisplayContexts(displayContext);
 	// `attachment-ref` is not a card: its pointer already sits in the body, and
 	// the body renders it as a chip. Only the card-bearing kinds come through
-	// here.
+	// here. `bot-message` is not a card either (#W213): it renders the compact
+	// received marker above the untouched body instead.
 	const cards = contexts
-		.filter(context => context.kind !== "attachment-ref")
+		.filter(
+			(context): context is DisplayContextCardKind =>
+				context.kind !== "attachment-ref" && context.kind !== "bot-message",
+		)
 		.map((context, index) => (
 			<DisplayContextCard key={`${context.kind}-${index}`} context={context} onJumpToMessage={onJumpToMessage} />
 		));
+	const botMessage = contexts.find(context => context.kind === "bot-message");
+	const receivedMarker = botMessage ? (
+		<BotMessageMarker direction="received" peerId={botMessage.fromBotId} peerName={botMessage.fromName} host={host} />
+	) : null;
 	// Recorded attachment references: what the composer resolved at send time.
 	// Absent on conversation history written before they existed, which is why
 	// the body still falls back to reading the pointers out of the text.
@@ -939,6 +950,7 @@ export function UserMsgContent({
 			);
 		return (
 			<>
+				{receivedMarker}
 				{cards}
 				{parsed.text ? (
 					<UserText
@@ -955,6 +967,7 @@ export function UserMsgContent({
 	}
 	return (
 		<>
+			{receivedMarker}
 			{content.map((block, i) => {
 				switch (block.type) {
 					case "text":

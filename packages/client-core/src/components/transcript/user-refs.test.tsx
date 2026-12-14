@@ -32,11 +32,21 @@ afterEach(() => {
 	host = null;
 });
 
-function render(content: string, displayContext?: MessageDisplayContext): HTMLDivElement {
+function render(content: string, displayContext?: MessageDisplayContext, renderHost?: unknown): HTMLDivElement {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
-	act(() => root?.render(<UserMsgContent content={content} plain collapse={false} displayContext={displayContext} />));
+	act(() =>
+		root?.render(
+			<UserMsgContent
+				content={content}
+				plain
+				collapse={false}
+				displayContext={displayContext}
+				host={renderHost as never}
+			/>,
+		),
+	);
 	return host;
 }
 
@@ -139,6 +149,42 @@ describe("user body attachment references", () => {
 		});
 		const chip = div.querySelector(".tr-inline-ref");
 		expect(chip?.querySelector(".tr-inline-ref-label")?.textContent).toBe(imageChip(1));
+	});
+
+	it("hangs the received marker over the full body and opens the DM on click (#W213)", async () => {
+		const opened: Array<[string, string]> = [];
+		const div = render(
+			"[Hagen]\nhello there",
+			{ kind: "bot-message", fromBotId: "hagen", fromName: "Hagen" },
+			{
+				selfBotId: "marvin",
+				openBotDm: async (selfId: string, peerId: string) => {
+					opened.push([selfId, peerId]);
+				},
+				botFaceInfo: () => undefined,
+			},
+		);
+		const marker = div.querySelector<HTMLElement>("[data-bot-marker-peer='hagen']");
+		expect(marker).toBeTruthy();
+		expect(marker?.textContent).toContain(t("tools.botReceivedPrefix"));
+		expect(marker?.textContent).toContain("Hagen");
+		// The body survives whole, header line included — the marker is
+		// provenance hanging over the message, never a replacement for it.
+		expect(div.textContent).toContain("hello there");
+		expect(div.textContent).toContain("[Hagen]");
+		const button = div.querySelector<HTMLButtonElement>(".bot-marker--button");
+		expect(button).toBeTruthy();
+		await act(async () => button?.click());
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(opened).toEqual([["marvin", "hagen"]]);
+	});
+
+	it("draws no marker for an ordinary user message (#W213 workbench parity)", () => {
+		const div = render("just a normal message from the person");
+		expect(div.querySelector("[data-bot-marker]") === null).toBe(true);
+		expect(div.textContent).toContain("just a normal message");
 	});
 
 	it("keeps the reference off the card row", () => {

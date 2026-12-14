@@ -11,7 +11,7 @@ import { Eye, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
-type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" }>;
+type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" }>;
 type ContextEntry = { context: QuoteContext; index: number };
 type ContextGroup = {
 	kind: QuoteContext["kind"];

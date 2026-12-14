@@ -51,6 +51,70 @@ function frame() {
 	);
 }
 
+/**
+ * #W213: an ask/tell bot-to-bot delivery renders as a full user message
+ * (body untouched, `[Sender]` header line included) with the compact
+ * received marker capsule hung above it — sender face + 收到…的消息,
+ * clickable into the DM. The host stub records the open.
+ */
+const receivedOpened: Array<[string, string]> = [];
+
+function receivedFrame() {
+	const entries = [
+		{
+			type: "message",
+			id: "recv-1",
+			parentId: null,
+			timestamp: "2026-01-15T10:00:00.000Z",
+			message: {
+				role: "user",
+				content: `[听澜]\n${NOTE}`,
+				displayContext: { kind: "bot-message", fromBotId: "tinglan", fromName: "听澜", context: "移动端三条结论" },
+			},
+		},
+		{
+			type: "message",
+			id: "recv-2",
+			parentId: "recv-1",
+			timestamp: "2026-01-15T10:01:00.000Z",
+			message: {
+				role: "assistant",
+				content: [{ type: "text", text: "收到，我来跟进。" }],
+				provider: "agnes",
+				model: "agnes-3.0-flash",
+				api: "openai-completions",
+				usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+				stopReason: "stop",
+			},
+		},
+	] as never;
+	const host = {
+		selfBotId: "hagen",
+		botFaceInfo: (id: string) => (id === "tinglan" ? { name: "听澜" } : undefined),
+		openBotDm: async (fromBotId: string, toBotId: string) => {
+			receivedOpened.push([fromBotId, toBotId]);
+			return "dm-session";
+		},
+	} as never;
+	return (
+		<div className="gui-transcript" style={{ width: 720, padding: "12px 20px" }}>
+			<div className="tr-root" data-message-layout="bubble">
+				<Transcript
+					entries={entries}
+					branchEntries={entries}
+					stream={null}
+					streamDone={true}
+					activeTools={new Map()}
+					working={false}
+					sessionKey="received-probe"
+					host={host}
+					botChat
+				/>
+			</div>
+		</div>
+	);
+}
+
 export default {
 	"bot-note-row": {
 		capture: ".gui-transcript",
@@ -83,6 +147,34 @@ export default {
 			silentTag: "静默留言",
 			context: "移动端三条结论",
 			tagWhole: true,
+		},
+	},
+	"bot-message-received": {
+		capture: ".gui-transcript",
+		async render(root: HTMLElement) {
+			receivedOpened.length = 0;
+			await mount(receivedFrame(), root);
+			await new Promise(resolve => setTimeout(resolve, 250));
+			const marker = root.querySelector<HTMLElement>(".bot-marker--button");
+			marker?.click();
+			await new Promise(resolve => setTimeout(resolve, 350));
+		},
+		async measure(body: ParentNode) {
+			const marker = body.querySelector<HTMLElement>("[data-bot-marker-peer='tinglan']");
+			return {
+				markerShown: marker !== null,
+				markerText: marker?.textContent ?? "",
+				// The full body survives under the marker, header line included.
+				bodyKept: (body.textContent ?? "").includes(NOTE),
+				headerKept: (body.textContent ?? "").includes("[听澜]"),
+				dmOpened: receivedOpened.length > 0 ? receivedOpened[0]!.join(">") : "",
+			};
+		},
+		expect: {
+			markerShown: true,
+			bodyKept: true,
+			headerKept: true,
+			dmOpened: "hagen>tinglan",
 		},
 	},
 } satisfies Record<string, GuiScenario>;
