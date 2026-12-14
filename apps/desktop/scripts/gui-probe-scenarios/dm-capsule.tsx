@@ -468,6 +468,8 @@ export default {
 			const leads = [...body.querySelectorAll<HTMLElement>(".tr-room-lead")];
 			const visibleLead = leads.find(el => !el.classList.contains("tr-room-lead--hidden"));
 			const firstMd = botBubbles[0] ?? null;
+			const personBubble = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--user .tr-room-main > .tr-md");
+			const personRow = personBubble?.closest(".tr-row");
 			return {
 				speakerFaceCount: leads.length,
 				speakerName: speaker?.textContent ?? null,
@@ -495,6 +497,12 @@ export default {
 				// once (tail); the chained head lead stays reserved-invisible.
 				nameTexts: [...body.querySelectorAll(".tr-room-speaker")].map(el => el.textContent ?? ""),
 				leadHiddenCount: body.querySelectorAll(".tr-room-lead--hidden").length,
+				// #W262: the person's bubble hugs the content column's right
+				// edge in every lane — DM included.
+				personRightAligned:
+					personBubble !== null &&
+					personRow != null &&
+					Math.abs(personRow.getBoundingClientRect().right - personBubble.getBoundingClientRect().right) <= 2,
 			};
 		},
 		expect: {
@@ -509,6 +517,7 @@ export default {
 			dmBubbleHasSurface: true,
 			nameTexts: ["Hagen·统筹", "Leo"],
 			leadHiddenCount: 1,
+			personRightAligned: true,
 		},
 	},
 	"botlane-actions-control": {
@@ -518,12 +527,52 @@ export default {
 			await new Promise(resolve => setTimeout(resolve, 250));
 		},
 		async measure(body: ParentNode) {
+			const userBubble = body.querySelector<HTMLElement>(".tr-row--user .tr-body > .tr-md");
+			const userRow = userBubble?.closest(".tr-row");
+			const userBody = userBubble?.closest(".tr-body");
 			return {
 				reactionButtons: body.querySelectorAll("[data-bot-reaction-button]").length,
+				// The 1v1 lane's user bubble already hugs the right edge (#W262 control).
+				userRightAligned:
+					userBubble !== null &&
+					userBody != null &&
+					Math.abs(userBody.getBoundingClientRect().right - userBubble.getBoundingClientRect().right) <= 2,
 			};
 		},
 		expect: {
 			reactionButtons: { min: 1 },
+			userRightAligned: true,
+		},
+	},
+	// #W262 group control: same room-message entries in a plain group room —
+	// person bubble right, bot bubbles left with lead column.
+	"group-person-right": {
+		capture: ".gui-transcript",
+		async render(root: HTMLElement) {
+			await mount(actionsFrame(dmEntries, false), root);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			const personBubble = body.querySelector<HTMLElement>(".tr-row--user .tr-room-main > .tr-md");
+			const personRow = personBubble?.closest(".tr-row");
+			const botBubbles = [
+				...body.querySelectorAll<HTMLElement>(".tr-room.tr-row--custom .tr-room-main > .tr-md"),
+			];
+			const lefts = botBubbles.map(el => Math.round(el.getBoundingClientRect().left));
+			return {
+				personRightAligned:
+					personBubble !== null &&
+					personRow != null &&
+					Math.abs(personRow.getBoundingClientRect().right - personBubble.getBoundingClientRect().right) <= 2,
+				botBubbleLeftsAgree: lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
+				botBubbleHasSurface:
+					botBubbles[0] ? getComputedStyle(botBubbles[0]).backgroundColor !== "rgba(0, 0, 0, 0)" : false,
+			};
+		},
+		expect: {
+			personRightAligned: true,
+			botBubbleLeftsAgree: true,
+			botBubbleHasSurface: true,
 		},
 	},
 	"dm-room-chrome": {

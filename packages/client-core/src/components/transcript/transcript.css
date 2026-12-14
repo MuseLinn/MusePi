@@ -196,6 +196,12 @@
 	min-width: 0;
 	flex: 1;
 }
+/* The person's room line keeps the universal right-aligned bubble (#W262):
+ * inside the lead-line structure its bubble shrink-wraps to the main
+ * column's right edge, exactly like a plain user row's flex-end body. */
+.tr-row--user .tr-room-main {
+	align-items: flex-end;
+}
 .tr-room-line:has(> .tr-room-lead) .tr-room-head {
 	/* Align the name with the bubble's text, not its border (bubble padding). */
 	padding-left: 12px;
