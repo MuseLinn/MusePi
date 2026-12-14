@@ -191,6 +191,21 @@ const dmRoomView = () =>
 
 const botLaneView = () => probeChat({ id: "bot", name: "Hagen·统筹", ownerId: "hagen" }, null, laneEntries);
 
+/** The survivor's view after the peer bot was deleted (#W260): the DM room
+ *  and its timeline survive with one member; the dead peer's lines stay. */
+const dmSurvivorView = () =>
+	probeChat(
+		{ id: "group", name: "我 ↔ Hagen·统筹", ownerId: "dm-hagen-leo" },
+		{
+			id: "dm-hagen-leo",
+			name: "我 ↔ Hagen·统筹",
+			dm: true,
+			memberIds: ["leo"],
+			members: [{ id: "leo", name: "Leo" }],
+		},
+		dmEntries,
+	);
+
 /** RPC calls recorded by the quote-exit switch probe (#W235). */
 const quoteProbeCalls: Array<{ method: string; params: unknown }> = [];
 const quoteDiag = { enteredDm: false, quoteBtnFound: false };
@@ -684,6 +699,38 @@ export default {
 			islandPillCount: 0,
 			vtName: "bot-marker-capsule",
 			segCount: 2,
+		},
+	},
+	// #W260: the survivor's view of a DM whose peer was deleted — room and
+	// timeline survive, the dead peer's lines stay rendered from their
+	// snapshots, the island falls back to the single pill titled as a chat
+	// with a deleted bot, and the bottom close capsule still works.
+	"dm-survivor-after-delete": {
+		capture: ".gui-dm-probe-chat",
+		async render(root: HTMLElement) {
+			await mount(dmSurvivorView(), root);
+			await new Promise(resolve => setTimeout(resolve, 800));
+		},
+		async measure(body: ParentNode) {
+			const text = body.querySelector(".gui-dm-probe-chat")?.textContent ?? "";
+			return {
+				islandName: body.querySelector(".gui-agent-island-name")?.textContent ?? null,
+				capsuleCount: body.querySelectorAll("[data-bot-dm-capsule]").length,
+				islandPillPresent: body.querySelector(".gui-agent-island") !== null,
+				deadPeerLinesPresent: text.includes("已经按裁决改完，结论见附件。"),
+				deadPeerNamePresent: text.includes("Hagen·统筹"),
+				composerCount: body.querySelectorAll(".gui-composer").length,
+				bottomCapsulePresent: body.querySelector("[data-bot-dm-close-bottom]") !== null,
+			};
+		},
+		expect: {
+			islandName: "与已删除 bot 的私聊",
+			capsuleCount: 0,
+			islandPillPresent: true,
+			deadPeerLinesPresent: true,
+			deadPeerNamePresent: true,
+			composerCount: 0,
+			bottomCapsulePresent: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
