@@ -32,7 +32,12 @@ afterEach(() => {
 	host = null;
 });
 
-function render(content: string, displayContext?: MessageDisplayContext, renderHost?: unknown): HTMLDivElement {
+function render(
+	content: string,
+	displayContext?: MessageDisplayContext,
+	renderHost?: unknown,
+	botChat = false,
+): HTMLDivElement {
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -43,6 +48,7 @@ function render(content: string, displayContext?: MessageDisplayContext, renderH
 				plain
 				collapse={false}
 				displayContext={displayContext}
+				botChat={botChat}
 				host={renderHost as never}
 			/>,
 		),
@@ -174,6 +180,33 @@ describe("user body attachment references", () => {
 		expect(div.textContent).toContain("[Hagen]");
 		const button = div.querySelector<HTMLButtonElement>(".bot-marker--button");
 		expect(button).toBeTruthy();
+		await act(async () => button?.click());
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(opened).toEqual([["marvin", "hagen"]]);
+	});
+
+	it("renders ONLY the centered capsule in the bot lane, body only via the DM (#W220)", async () => {
+		const opened: Array<[string, string]> = [];
+		const div = render(
+			"[Hagen]\nhello there",
+			{ kind: "bot-message", fromBotId: "hagen", fromName: "Hagen" },
+			{
+				selfBotId: "marvin",
+				openBotDm: async (selfId: string, peerId: string) => {
+					opened.push([selfId, peerId]);
+				},
+				botFaceInfo: () => undefined,
+			},
+			true,
+		);
+		expect(div.querySelector("[data-bot-marker-peer='hagen']")).toBeTruthy();
+		// The body is NOT in this timeline at all — neither prose nor the
+		// [Sender] header line the model read.
+		expect(div.textContent).not.toContain("hello there");
+		expect(div.textContent).not.toContain("[Hagen]");
+		const button = div.querySelector<HTMLButtonElement>(".bot-marker--button");
 		await act(async () => button?.click());
 		await act(async () => {
 			await Bun.sleep(30);

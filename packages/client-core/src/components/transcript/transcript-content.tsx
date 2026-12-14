@@ -857,6 +857,7 @@ export function UserMsgContent({
 	plain,
 	collapse,
 	displayContext,
+	botChat = false,
 	onJumpToMessage,
 	onPreviewImage,
 	host,
@@ -877,6 +878,11 @@ export function UserMsgContent({
 	 *  conversation: a workbench session has no roster, so a mention there has
 	 *  nothing to open and the chip stays a plain span. */
 	onOpenBot?: (botName: string) => void;
+	/** Bot-lane rendering (#W220): a `bot-message` context renders ONLY the
+	 *  centered received capsule (ds-bot/rakazo parity — the body lives in
+	 *  the DM transcript the capsule opens). Off the bot lane the marker
+	 *  hangs over the full body as before. */
+	botChat?: boolean;
 }): ReactNode {
 	const contexts = normalizeDisplayContexts(displayContext);
 	// `attachment-ref` is not a card: its pointer already sits in the body, and
@@ -942,6 +948,11 @@ export function UserMsgContent({
 				alt: t("settings.attachment"),
 			}));
 	}, [content]);
+	// Bot lane (#W220): the received capsule REPLACES the bubble — no body,
+	// no quote cards. The text still lives in the DM transcript the capsule
+	// opens, and in the model context either way (display-only change).
+	// (After the hooks above: an early return before them breaks hook order.)
+	if (botMessage && botChat) return receivedMarker;
 	if (typeof content === "string") {
 		const parsed = parseAttachmentRefs(textWithoutDisplayContext(content, displayContext));
 		if (contexts.length === 0 && parsed.refs.length === 0)

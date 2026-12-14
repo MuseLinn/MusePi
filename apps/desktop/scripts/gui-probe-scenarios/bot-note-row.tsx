@@ -52,14 +52,14 @@ function frame() {
 }
 
 /**
- * #W213: an ask/tell bot-to-bot delivery renders as a full user message
- * (body untouched, `[Sender]` header line included) with the compact
- * received marker capsule hung above it — sender face + 收到…的消息,
- * clickable into the DM. The host stub records the open.
+ * #W220 (#W215 parity): in the receiver bot's own lane an ask/tell
+ * delivery renders as the centered received capsule ONLY — no body
+ * bubble (the text lives in the DM transcript the capsule opens).
+ * The host stub records the open.
  */
 const receivedOpened: Array<[string, string]> = [];
 
-function receivedFrame() {
+function receivedFrame(withReply = true) {
 	const entries = [
 		{
 			type: "message",
@@ -72,21 +72,32 @@ function receivedFrame() {
 				displayContext: { kind: "bot-message", fromBotId: "tinglan", fromName: "听澜", context: "移动端三条结论" },
 			},
 		},
-		{
-			type: "message",
-			id: "recv-2",
-			parentId: "recv-1",
-			timestamp: "2026-01-15T10:01:00.000Z",
-			message: {
-				role: "assistant",
-				content: [{ type: "text", text: "收到，我来跟进。" }],
-				provider: "agnes",
-				model: "agnes-3.0-flash",
-				api: "openai-completions",
-				usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-				stopReason: "stop",
-			},
-		},
+		...(withReply
+			? [
+					{
+						type: "message",
+						id: "recv-2",
+						parentId: "recv-1",
+						timestamp: "2026-01-15T10:01:00.000Z",
+						message: {
+							role: "assistant",
+							content: [{ type: "text", text: "收到，我来跟进。" }],
+							provider: "agnes",
+							model: "agnes-3.0-flash",
+							api: "openai-completions",
+							usage: {
+								input: 10,
+								output: 5,
+								cacheRead: 0,
+								cacheWrite: 0,
+								totalTokens: 15,
+								cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+							},
+							stopReason: "stop",
+						},
+					},
+				]
+			: []),
 	] as never;
 	const host = {
 		selfBotId: "hagen",
@@ -161,20 +172,53 @@ export default {
 		},
 		async measure(body: ParentNode) {
 			const marker = body.querySelector<HTMLElement>("[data-bot-marker-peer='tinglan']");
+			const avatar = marker?.querySelector<HTMLElement>(".gui-agent-avatar");
+			const nameEl = marker?.querySelector<HTMLElement>(".bot-marker-name");
+			const centerDelta =
+				avatar && nameEl
+					? Math.abs(
+							avatar.getBoundingClientRect().top +
+								avatar.getBoundingClientRect().height / 2 -
+								(nameEl.getBoundingClientRect().top + nameEl.getBoundingClientRect().height / 2),
+						)
+					: -999;
 			return {
 				markerShown: marker !== null,
 				markerText: marker?.textContent ?? "",
-				// The full body survives under the marker, header line included.
-				bodyKept: (body.textContent ?? "").includes(NOTE),
-				headerKept: (body.textContent ?? "").includes("[听澜]"),
+				// Capsule-only: neither the body nor its [Sender] header line
+				// renders in this timeline (they live in the DM transcript).
+				bodyHidden: !(body.textContent ?? "").includes(NOTE),
+				headerHidden: !(body.textContent ?? "").includes("[听澜]"),
 				dmOpened: receivedOpened.length > 0 ? receivedOpened[0]!.join(">") : "",
+				// Avatar centre vs name centre — the #W220 alignment fix.
+				avatarCenterDelta: Math.round(centerDelta),
 			};
 		},
 		expect: {
 			markerShown: true,
-			bodyKept: true,
-			headerKept: true,
+			bodyHidden: true,
+			headerHidden: true,
 			dmOpened: "hagen>tinglan",
+			avatarCenterDelta: { max: 2 },
+		},
+	},
+	// No reply yet: the capsule row must not ALSO carry the 未读 tag (the
+	// capsule itself is the arrival mark — #W220 unread relation).
+	"bot-message-received-unread": {
+		capture: ".gui-transcript",
+		async render(root: HTMLElement) {
+			await mount(receivedFrame(false), root);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		},
+		async measure(body: ParentNode) {
+			return {
+				markerShown: body.querySelector("[data-bot-marker-peer='tinglan']") !== null,
+				unreadTags: body.querySelectorAll(".tr-bot-unread").length,
+			};
+		},
+		expect: {
+			markerShown: true,
+			unreadTags: 0,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
