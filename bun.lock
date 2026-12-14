@@ -508,6 +508,8 @@
       "version": "0.8.1",
       "dependencies": {
         "@musepi/client-core": "workspace:*",
+        "@musepi/client-ui-primitives": "workspace:*",
+        "react": "catalog:",
       },
     },
     "packages/client/ui-settings-shortcuts": {

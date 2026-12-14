@@ -11,7 +11,9 @@
 		"./src/*": "./*"
 	},
 	"dependencies": {
-		"@musepi/client-core": "workspace:*"
+		"@musepi/client-core": "workspace:*",
+		"@musepi/client-ui-primitives": "workspace:*",
+		"react": "catalog:"
 	},
 	"musepi": {
 		"icon": "📦",

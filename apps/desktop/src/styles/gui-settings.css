@@ -2013,6 +2013,128 @@
 	white-space: nowrap;
 }
 
+/* Collapsed-first migration page: section labels outside one grouped
+ * card; the Grok row morphs (HeightMorph) into the wizard in place. */
+.gui-migration-section-label {
+	margin-bottom: 8px;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+}
+
+.gui-migration-card {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	overflow: hidden;
+}
+
+.gui-migration-card--pad {
+	padding: 12px 14px;
+}
+
+.gui-migration-divider {
+	height: 1px;
+	margin: 0 16px;
+	background: var(--border);
+}
+
+.gui-migration-grok-morph {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 14px 16px;
+}
+
+.gui-migration-grok-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 52px;
+}
+
+.gui-migration-row-icon {
+	display: inline-grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	flex: none;
+	border-radius: 9999px;
+	background: var(--color-surface-sunken);
+	color: var(--color-text-muted);
+}
+
+.gui-migration-row-copy {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+	gap: 1px;
+}
+
+.gui-migration-row-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+.gui-migration-row-sub {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1.45;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-migration-wizard-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.gui-migration-local-block,
+.gui-migration-backup-block {
+	padding: 12px 16px 14px;
+}
+
+.gui-migration-subhead {
+	color: var(--color-text);
+	font-size: 13px;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.gui-migration-subhead--dim {
+	margin-top: 10px;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.gui-migration-local-desc {
+	margin: 0 0 8px;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.gui-migration-agg-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 7px 0;
+}
+
+.gui-migration-row--backup {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
 .gui-settings-nav-group {
 	padding: 10px 8px 4px;
 	font-size: 11px;
