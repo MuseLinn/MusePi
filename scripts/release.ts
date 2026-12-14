@@ -12,7 +12,13 @@ import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
-import { familyVersion, RELEASED_FAMILY, type ReleaseSurface, releaseTargets, VERSION_FAMILIES } from "./version-families";
+import {
+	familyVersion,
+	RELEASED_FAMILY,
+	type ReleaseSurface,
+	releaseTargets,
+	VERSION_FAMILIES,
+} from "./version-families";
 
 const changelogGlob = new Glob("packages/coding-agent/CHANGELOG.musepi.md");
 const cargoTomlGlob = new Glob("crates/*/Cargo.toml");
@@ -279,7 +285,9 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 	// accept one that goes backwards.
 	let latestTag = "";
 	try {
-		latestTag = (await git(["describe", "--tags", "--abbrev=0", "--match", `${family.tagPrefix}[0-9]*`]).text()).trim();
+		latestTag = (
+			await git(["describe", "--tags", "--abbrev=0", "--match", `${family.tagPrefix}[0-9]*`]).text()
+		).trim();
 	} catch {
 		// A family that has never been released has no tag yet; its anchor
 		// manifest's current version is the baseline instead.
