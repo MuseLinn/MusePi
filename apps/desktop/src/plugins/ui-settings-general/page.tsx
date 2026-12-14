@@ -217,303 +217,314 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 			 * daemon's power.sleepPrevention; the lid-closed switch is
 			 * power.preventLidSleep, applied by the shell (lib/lid-sleep-sync). */}
 			<SchemaTabSection rpc={rpc ?? null} tabs={["general"]} />
-			<div className="gui-settings-row">
-				<div>
-					<div className="gui-settings-row-label">{t("settings.busyEnterBehavior")}</div>
-					<div className="gui-settings-row-desc">{t("settings.busyEnterBehaviorDescription")}</div>
-				</div>
-				{/* A binary setting renders as the shared sliding Segmented (GuiSelect
-				 * does this itself for two options); the `gui-input` class was what
-				 * kept it a dropdown, which made this row look unlike every other
-				 * two-choice setting in the app. */}
-				<GuiSelect
-					value={busyEnter}
-					onChange={v => setBusyEnter(v === "queue" ? "queue" : "steer")}
-					ariaLabel={t("settings.busyEnterBehavior")}
-					options={[
-						{ value: "queue", label: t("settings.busyEnterQueue") },
-						{ value: "steer", label: t("settings.busyEnterSteer") },
-					]}
-				/>
-			</div>
-			{autostartSupported && (
+			<div className="gui-settings-group-label">{t("settings.generalGroupBehavior")}</div>
+			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">
 					<div>
-						<div className="gui-settings-row-label">{t("settings.launchLogin")}</div>
-						<div className="gui-settings-row-desc">{t("settings.launchLoginDescription")}</div>
+						<div className="gui-settings-row-label">{t("settings.busyEnterBehavior")}</div>
+						<div className="gui-settings-row-desc">{t("settings.busyEnterBehaviorDescription")}</div>
 					</div>
-					<Switch
-						checked={autostartEnabled}
-						onChange={() => toggleAutostart()}
-						ariaLabel={t("settings.launchLogin")}
-						disabled={autostartBusy}
+					{/* A binary setting renders as the shared sliding Segmented (GuiSelect
+					 * does this itself for two options); the `gui-input` class was what
+					 * kept it a dropdown, which made this row look unlike every other
+					 * two-choice setting in the app. */}
+					<GuiSelect
+						value={busyEnter}
+						onChange={v => setBusyEnter(v === "queue" ? "queue" : "steer")}
+						ariaLabel={t("settings.busyEnterBehavior")}
+						options={[
+							{ value: "queue", label: t("settings.busyEnterQueue") },
+							{ value: "steer", label: t("settings.busyEnterSteer") },
+						]}
 					/>
 				</div>
-			)}
-			{isElectron() && shellPlatform() !== "darwin" && (
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.closeToTray")}</div>
-						<div className="gui-settings-row-desc">{t("settings.closeToTrayDescription")}</div>
+				{autostartSupported && (
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.launchLogin")}</div>
+							<div className="gui-settings-row-desc">{t("settings.launchLoginDescription")}</div>
+						</div>
+						<Switch
+							checked={autostartEnabled}
+							onChange={() => toggleAutostart()}
+							ariaLabel={t("settings.launchLogin")}
+							disabled={autostartBusy}
+						/>
 					</div>
-					<Switch
-						checked={closeToTray}
-						ariaLabel={t("settings.closeToTray")}
-						onChange={next => {
-							setCloseToTrayState(next);
-							void setCloseToTray(next);
-						}}
-					/>
-				</div>
-			)}
-			<div className="gui-settings-row">
-				<div className="w-full">
-					<div className="gui-settings-row-label">{t("settings.welcomeGreeting")}</div>
-					<div className="gui-settings-row-desc">{t("settings.welcomeGreetingDescription")}</div>
-					<input
-						className="gui-input mt-2 w-full max-w-[320px]"
-						value={welcomeGreeting}
-						maxLength={80}
-						placeholder={t("settings.welcomeGreetingPlaceholder")}
-						aria-label={t("settings.welcomeGreeting")}
-						onChange={event => {
-							setWelcomeGreeting(event.target.value);
-							writeWelcomeGreeting(event.target.value);
-						}}
-					/>
-				</div>
-			</div>
-			<div className="gui-settings-row">
-				<div>
-					<div className="gui-settings-row-label">{t("settings.dotMatrixBackground")}</div>
-					<div className="gui-settings-row-desc">{t("settings.dotMatrixBackgroundDescription")}</div>
-				</div>
-				<Switch
-					checked={dotMatrixOn}
-					ariaLabel={t("settings.dotMatrixBackground")}
-					onChange={next => {
-						setDotMatrixOn(next);
-						localStorage.setItem("musepi-gui-dotmatrix", next ? "1" : "0");
-						window.dispatchEvent(new CustomEvent("musepi-dotmatrix-changed"));
-					}}
-				/>
-			</div>
-			{dotMatrixOn && (
+				)}
+				{isElectron() && shellPlatform() !== "darwin" && (
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.closeToTray")}</div>
+							<div className="gui-settings-row-desc">{t("settings.closeToTrayDescription")}</div>
+						</div>
+						<Switch
+							checked={closeToTray}
+							ariaLabel={t("settings.closeToTray")}
+							onChange={next => {
+								setCloseToTrayState(next);
+								void setCloseToTray(next);
+							}}
+						/>
+					</div>
+				)}
 				<div className="gui-settings-row">
 					<div className="w-full">
-						<div className="gui-settings-row-label">{t("settings.dotMatrixText")}</div>
-						<div className="gui-settings-row-desc">{t("settings.dotMatrixTextDescription")}</div>
+						<div className="gui-settings-row-label">{t("settings.welcomeGreeting")}</div>
+						<div className="gui-settings-row-desc">{t("settings.welcomeGreetingDescription")}</div>
 						<input
 							className="gui-input mt-2 w-full max-w-[320px]"
-							value={dotMatrixText}
-							maxLength={24}
-							placeholder="MusePi"
-							onChange={e => {
-								const v = e.target.value;
-								setDotMatrixText(v);
-								localStorage.setItem("musepi-gui-dotmatrix-text", v);
-								window.dispatchEvent(new CustomEvent("musepi-dotmatrix-changed"));
+							value={welcomeGreeting}
+							maxLength={80}
+							placeholder={t("settings.welcomeGreetingPlaceholder")}
+							aria-label={t("settings.welcomeGreeting")}
+							onChange={event => {
+								setWelcomeGreeting(event.target.value);
+								writeWelcomeGreeting(event.target.value);
 							}}
-							aria-label={t("settings.dotMatrixText")}
 						/>
-						<div className="gui-dotmatrix-preview" aria-hidden="true">
-							<DotMatrixMark text={dotMatrixText || "MusePi"} fontSize={96} />
-						</div>
 					</div>
-				</div>
-			)}
-			<div className="gui-settings-row">
-				<div>
-					<div className="gui-settings-row-label">{t("settings.daemon")}</div>
-					<div className="text-[13px] text-[var(--color-text-muted)]">{daemonUrl}</div>
 				</div>
 			</div>
-			{info && (
-				<>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("tools.version")}</div>
-							<div className="text-[13px] text-[var(--color-text-muted)]">
-								MusePi {versions.displayVersion ?? "—"}
-							</div>
-						</div>
+			<div className="gui-settings-group-label">{t("settings.generalGroupDotMatrix")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.dotMatrixBackground")}</div>
+						<div className="gui-settings-row-desc">{t("settings.dotMatrixBackgroundDescription")}</div>
 					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.daemonVersion")}</div>
-							<div className="text-[13px] text-[var(--color-text-muted)]">{versions.daemonVersion ?? "—"}</div>
-							{versions.daemonRefreshNeeded && (
-								<div className="gui-settings-row-desc text-[var(--color-warning)]">
-									{t("settings.daemonRefreshNeeded")}
-								</div>
-							)}
-						</div>
-					</div>
-					{info.engineVersion && (
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("tools.engine")}</div>
-								<div className="text-[13px] text-[var(--color-text-muted)]">
-									{info.engine ?? `MusePi ${info.engineVersion}`}
-								</div>
-							</div>
-						</div>
-					)}
+					<Switch
+						checked={dotMatrixOn}
+						ariaLabel={t("settings.dotMatrixBackground")}
+						onChange={next => {
+							setDotMatrixOn(next);
+							localStorage.setItem("musepi-gui-dotmatrix", next ? "1" : "0");
+							window.dispatchEvent(new CustomEvent("musepi-dotmatrix-changed"));
+						}}
+					/>
+				</div>
+				{dotMatrixOn && (
 					<div className="gui-settings-row">
 						<div className="w-full">
-							<div className="gui-settings-row-label">{t("general.dataStoragePath")}</div>
-							<div className="gui-settings-row-desc">{t("general.dataStoragePathDescription")}</div>
-							<div className="mt-2 flex items-center gap-2">
-								<div className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--color-text-muted)]">
-									{pickedRoot ?? info?.dataRoot ?? info?.configDir ?? "—"}
+							<div className="gui-settings-row-label">{t("settings.dotMatrixText")}</div>
+							<div className="gui-settings-row-desc">{t("settings.dotMatrixTextDescription")}</div>
+							<input
+								className="gui-input mt-2 w-full max-w-[320px]"
+								value={dotMatrixText}
+								maxLength={24}
+								placeholder="MusePi"
+								onChange={e => {
+									const v = e.target.value;
+									setDotMatrixText(v);
+									localStorage.setItem("musepi-gui-dotmatrix-text", v);
+									window.dispatchEvent(new CustomEvent("musepi-dotmatrix-changed"));
+								}}
+								aria-label={t("settings.dotMatrixText")}
+							/>
+							<div className="gui-dotmatrix-preview" aria-hidden="true">
+								<DotMatrixMark text={dotMatrixText || "MusePi"} fontSize={96} />
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+			<div className="gui-settings-group-label">{t("settings.generalGroupDaemon")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.daemon")}</div>
+						<div className="text-[13px] text-[var(--color-text-muted)]">{daemonUrl}</div>
+					</div>
+				</div>
+				{info && (
+					<>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("tools.version")}</div>
+								<div className="text-[13px] text-[var(--color-text-muted)]">
+									MusePi {versions.displayVersion ?? "—"}
 								</div>
-								{typeof window.electronAPI?.dataRootApply === "function" && (
-									<>
-										<button
-											type="button"
-											className="gui-btn px-3 py-1.5 text-[12.5px]"
-											disabled={rootBusy}
-											onClick={() => {
-												void window.electronAPI
-													?.openDirectory()
-													.then(dir => {
-														if (typeof dir === "string" && dir !== "") setPickedRoot(dir);
-														setRootMsg(null);
-													})
-													.catch(err =>
-														setRootMsg({
-															ok: false,
-															text: t("general.dataRootMigrateFailedWithError", {
-																error: err instanceof Error ? err.message : String(err),
-															}),
-														}),
-													);
-											}}
-										>
-											{t("general.selectFolder")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary px-3 py-1.5 text-[12.5px]"
-											disabled={rootBusy || !pickedRoot}
-											onClick={() => {
-												if (!pickedRoot) return;
-												setRootBusy(true);
-												setRootMsg(null);
-												void window.electronAPI
-													?.dataRootApply(pickedRoot)
-													.then(res => {
-														if (res?.ok) {
-															setPickedRoot(null);
-															setRootMsg({ ok: true, text: t("general.dataRootMigrated") });
-														} else {
+							</div>
+						</div>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.daemonVersion")}</div>
+								<div className="text-[13px] text-[var(--color-text-muted)]">
+									{versions.daemonVersion ?? "—"}
+								</div>
+								{versions.daemonRefreshNeeded && (
+									<div className="gui-settings-row-desc text-[var(--color-warning)]">
+										{t("settings.daemonRefreshNeeded")}
+									</div>
+								)}
+							</div>
+						</div>
+						{info.engineVersion && (
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("tools.engine")}</div>
+									<div className="text-[13px] text-[var(--color-text-muted)]">
+										{info.engine ?? `MusePi ${info.engineVersion}`}
+									</div>
+								</div>
+							</div>
+						)}
+						<div className="gui-settings-row">
+							<div className="w-full">
+								<div className="gui-settings-row-label">{t("general.dataStoragePath")}</div>
+								<div className="gui-settings-row-desc">{t("general.dataStoragePathDescription")}</div>
+								<div className="mt-2 flex items-center gap-2">
+									<div className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--color-text-muted)]">
+										{pickedRoot ?? info?.dataRoot ?? info?.configDir ?? "—"}
+									</div>
+									{typeof window.electronAPI?.dataRootApply === "function" && (
+										<>
+											<button
+												type="button"
+												className="gui-btn px-3 py-1.5 text-[12.5px]"
+												disabled={rootBusy}
+												onClick={() => {
+													void window.electronAPI
+														?.openDirectory()
+														.then(dir => {
+															if (typeof dir === "string" && dir !== "") setPickedRoot(dir);
+															setRootMsg(null);
+														})
+														.catch(err =>
 															setRootMsg({
 																ok: false,
 																text: t("general.dataRootMigrateFailedWithError", {
-																	error: res?.error ?? "unknown error",
+																	error: err instanceof Error ? err.message : String(err),
 																}),
-															});
-														}
-													})
-													.catch(err =>
-														setRootMsg({
-															ok: false,
-															text: t("general.dataRootMigrateFailedWithError", {
-																error: err instanceof Error ? err.message : String(err),
 															}),
-														}),
-													)
-													.finally(() => setRootBusy(false));
-											}}
-										>
-											{t("general.save")}
-										</button>
-									</>
+														);
+												}}
+											>
+												{t("general.selectFolder")}
+											</button>
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary px-3 py-1.5 text-[12.5px]"
+												disabled={rootBusy || !pickedRoot}
+												onClick={() => {
+													if (!pickedRoot) return;
+													setRootBusy(true);
+													setRootMsg(null);
+													void window.electronAPI
+														?.dataRootApply(pickedRoot)
+														.then(res => {
+															if (res?.ok) {
+																setPickedRoot(null);
+																setRootMsg({ ok: true, text: t("general.dataRootMigrated") });
+															} else {
+																setRootMsg({
+																	ok: false,
+																	text: t("general.dataRootMigrateFailedWithError", {
+																		error: res?.error ?? "unknown error",
+																	}),
+																});
+															}
+														})
+														.catch(err =>
+															setRootMsg({
+																ok: false,
+																text: t("general.dataRootMigrateFailedWithError", {
+																	error: err instanceof Error ? err.message : String(err),
+																}),
+															}),
+														)
+														.finally(() => setRootBusy(false));
+												}}
+											>
+												{t("general.save")}
+											</button>
+										</>
+									)}
+								</div>
+								{rootMsg && (
+									<div
+										className={`mt-1.5 text-[12.5px] ${
+											rootMsg.ok ? "text-[var(--color-success)]" : "text-[var(--color-warning)]"
+										}`}
+									>
+										{rootMsg.text}
+									</div>
 								)}
 							</div>
-							{rootMsg && (
-								<div
-									className={`mt-1.5 text-[12.5px] ${
-										rootMsg.ok ? "text-[var(--color-success)]" : "text-[var(--color-warning)]"
-									}`}
-								>
-									{rootMsg.text}
-								</div>
-							)}
 						</div>
-					</div>
-					{info.runtime && (
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("tools.runtime")}</div>
-								<div className="truncate text-[13px] text-[var(--color-text-muted)]">{info.runtime}</div>
+						{info.runtime && (
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("tools.runtime")}</div>
+									<div className="truncate text-[13px] text-[var(--color-text-muted)]">{info.runtime}</div>
+								</div>
 							</div>
-						</div>
-					)}
-					<div className="gui-settings-row">
-						<div className="w-full">
-							<div className="gui-settings-row-label">{t("settings.checkUpdates")}</div>
-							<div className="gui-settings-row-desc">{updateStatus}</div>
-							{updateErrorDetail && (
-								<div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
-									{updateErrorDetail}
-								</div>
-							)}
-							{updateResult?.newer && (
-								<div className="gui-update-result">
-									{updateResult.notes ? (
-										<div className="gui-update-result-notes">
-											<Markdown text={localizeUpdateNotes(updateResult.notes, locale)} />
-										</div>
-									) : null}
-									<div className="gui-update-result-actions">
-										{/* In-app download: the UpdateToast revives on the
-										 * preparing push, so progress shows there.
-										 * On builds that cannot OTA (ad-hoc signed macOS)
-										 * the primary action grabs the installer instead. */}
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary"
-											onClick={() =>
-												void (updateResult.otaCapable === false && updateResult.url
-													? downloadInstaller(updateResult.url)
-													: downloadUpdate())
-											}
-										>
-											{t(
-												updateResult.otaCapable === false && updateResult.url
-													? "settings.downloadInstaller"
-													: "settings.downloadUpdate",
-											)}
-										</button>
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={() =>
-												void openExternalUrl(
-													updateResult.url || "https://github.com/MuseLinn/MusePi/releases/latest",
-												)
-											}
-										>
-											<Icon name="download" className="h-3.5 w-3.5" />
-											<span>{t("settings.goDownload")}</span>
-										</button>
+						)}
+						<div className="gui-settings-row">
+							<div className="w-full">
+								<div className="gui-settings-row-label">{t("settings.checkUpdates")}</div>
+								<div className="gui-settings-row-desc">{updateStatus}</div>
+								{updateErrorDetail && (
+									<div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+										{updateErrorDetail}
 									</div>
-								</div>
-							)}
+								)}
+								{updateResult?.newer && (
+									<div className="gui-update-result">
+										{updateResult.notes ? (
+											<div className="gui-update-result-notes">
+												<Markdown text={localizeUpdateNotes(updateResult.notes, locale)} />
+											</div>
+										) : null}
+										<div className="gui-update-result-actions">
+											{/* In-app download: the UpdateToast revives on the
+											 * preparing push, so progress shows there.
+											 * On builds that cannot OTA (ad-hoc signed macOS)
+											 * the primary action grabs the installer instead. */}
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary"
+												onClick={() =>
+													void (updateResult.otaCapable === false && updateResult.url
+														? downloadInstaller(updateResult.url)
+														: downloadUpdate())
+												}
+											>
+												{t(
+													updateResult.otaCapable === false && updateResult.url
+														? "settings.downloadInstaller"
+														: "settings.downloadUpdate",
+												)}
+											</button>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() =>
+													void openExternalUrl(
+														updateResult.url || "https://github.com/MuseLinn/MusePi/releases/latest",
+													)
+												}
+											>
+												<Icon name="download" className="h-3.5 w-3.5" />
+												<span>{t("settings.goDownload")}</span>
+											</button>
+										</div>
+									</div>
+								)}
+							</div>
+							<button
+								type="button"
+								className="gui-btn"
+								disabled={updateChecking}
+								onClick={() => void runUpdateCheck()}
+							>
+								<Icon name="download" className="h-3.5 w-3.5" />
+								<span>{updateChecking ? t("settings.checking") : t("settings.check")}</span>
+							</button>
 						</div>
-						<button
-							type="button"
-							className="gui-btn"
-							disabled={updateChecking}
-							onClick={() => void runUpdateCheck()}
-						>
-							<Icon name="download" className="h-3.5 w-3.5" />
-							<span>{updateChecking ? t("settings.checking") : t("settings.check")}</span>
-						</button>
-					</div>
-				</>
-			)}
+					</>
+				)}
+			</div>
 			{metaErr && (
 				<div className="gui-settings-row">
 					<div className="text-[13px] text-[var(--color-warning)]">

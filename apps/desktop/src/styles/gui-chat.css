@@ -3771,6 +3771,63 @@ body.gui-resizing .gui-pane-right {
 
 /* openchamber SettingsSection chrome: one style of section header (L2 title
  * + description) and a divider above every section except the first. */
+/* Grouped settings cards (shared): the section label sits OUTSIDE one
+ * radius-xl card that aggregates its rows; hairlines between rows are
+ * inset to the row padding; controls already right-align via the field
+ * grid / row flex. Single-row groups wear the same card. BotManagePane's
+ * `.bm-card` (shell sheet) is this pattern's other home — same radius,
+ * same inset hairline, same raised ground. */
+.gui-settings-group-label {
+	margin: 18px 0 8px;
+	color: var(--color-text);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.gui-settings-group-card {
+	margin-top: 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	overflow: hidden;
+}
+
+.gui-settings-group-card > .gui-settings-field,
+.gui-settings-group-card > .gui-settings-row {
+	position: relative;
+	padding: 10px 16px;
+}
+
+.gui-settings-group-card > .gui-settings-field + .gui-settings-field::before,
+.gui-settings-group-card > .gui-settings-row + .gui-settings-row::before,
+.gui-settings-group-card > .gui-settings-field + .gui-settings-row::before,
+.gui-settings-group-card > .gui-settings-row + .gui-settings-field::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+/* Schema cards already aggregate rows in one card; give their rows the
+ * same inset hairline rhythm (full content width — the card's own
+ * padding supplies the inset). */
+.gui-schema-card .gui-settings-row {
+	position: relative;
+}
+
+.gui-schema-card .gui-settings-row + .gui-settings-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 1px;
+	background: var(--border);
+}
+
 .gui-settings-section {
 	padding: 26px 0;
 	border-top: 1px solid var(--border);

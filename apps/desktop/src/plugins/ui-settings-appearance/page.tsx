@@ -505,184 +505,186 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.interfaceSettings")}</div>
 				<div className="gui-settings-section-desc">{t("settings.interfaceSettingsDescription")}</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.interfaceFontSize")}</div>
-					<NumberStepper
-						label={t("settings.interfaceFontSize")}
-						value={fontScale}
-						min={12}
-						max={18}
-						unit="px"
-						defaultValue={15}
-						onChange={v => {
-							setFontScale(v);
-							setPref("musepi-gui-font-scale", v);
-							document.documentElement.style.setProperty("--gui-font-scale", `${v}px`);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("general.interfaceFont")}</div>
-					<div className="gui-settings-field-control">
-						<GuiSelect
-							className="gui-settings-select"
-							value={uiFont}
-							onChange={nv => {
-								const v = nv;
-								setUiFont(v);
-								setPref(UI_FONT_KEY, v);
-								applyUiFont(v);
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("settings.interfaceFontSize")}</div>
+						<NumberStepper
+							label={t("settings.interfaceFontSize")}
+							value={fontScale}
+							min={12}
+							max={18}
+							unit="px"
+							defaultValue={15}
+							onChange={v => {
+								setFontScale(v);
+								setPref("musepi-gui-font-scale", v);
+								document.documentElement.style.setProperty("--gui-font-scale", `${v}px`);
 							}}
-							options={UI_FONT_OPTIONS.map(o => ({ value: o.id, label: o.label }))}
-						/>
-						<button
-							type="button"
-							className="gui-settings-reset"
-							title={t("general.reset")}
-							aria-label={t("general.reset")}
-							disabled={uiFont === DEFAULT_UI_FONT.id}
-							onClick={() => {
-								setUiFont(DEFAULT_UI_FONT.id);
-								setPref(UI_FONT_KEY, DEFAULT_UI_FONT.id);
-								applyUiFont(DEFAULT_UI_FONT.id);
-							}}
-						>
-							<Icon name="restart" className="h-3.5 w-3.5" />
-						</button>
-					</div>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.composerInputStyle")}</div>
-					<Segmented
-						value={composerInputStyle}
-						options={COMPOSER_INPUT_STYLE_SEGMENTS}
-						onChange={writeComposerInputStyle}
-						ariaLabel={t("settings.composerInputStyle")}
-					/>
-					<div className="gui-settings-field-hint">{t("settings.composerInputStyleDesc")}</div>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("general.transcriptFont")}</div>
-					<div className="gui-settings-field-control">
-						<GuiSelect
-							className="gui-settings-select"
-							value={transcriptFont}
-							onChange={nv => {
-								setTranscriptFont(nv);
-								setPref(TRANSCRIPT_FONT_KEY, nv);
-								applyTranscriptFont(nv);
-							}}
-							options={TRANSCRIPT_FONT_OPTIONS.map(o => ({ value: o.id, label: o.label }))}
-						/>
-						<button
-							type="button"
-							className="gui-settings-reset"
-							title={t("general.reset")}
-							aria-label={t("general.reset")}
-							disabled={transcriptFont === DEFAULT_TRANSCRIPT_FONT.id}
-							onClick={() => {
-								setTranscriptFont(DEFAULT_TRANSCRIPT_FONT.id);
-								setPref(TRANSCRIPT_FONT_KEY, DEFAULT_TRANSCRIPT_FONT.id);
-								applyTranscriptFont(DEFAULT_TRANSCRIPT_FONT.id);
-							}}
-						>
-							<Icon name="restart" className="h-3.5 w-3.5" />
-						</button>
-					</div>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("general.spacingDensity")}</div>
-					<NumberStepper
-						label={t("general.spacingDensity")}
-						value={density}
-						min={50}
-						max={200}
-						step={5}
-						unit="%"
-						defaultValue={100}
-						onChange={v => {
-							setDensity(v);
-							setPref(DENSITY_KEY, v);
-							applyDensity(v);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.turnRailPosition")}</div>
-					<div className="gui-settings-field-hint">{t("settings.turnRailPositionHint")}</div>
-					<div className="gui-settings-field-control">
-						<GuiSelect
-							className="gui-settings-select"
-							value={turnRailSide}
-							onChange={nv => {
-								const v = nv as "right" | "left";
-								setTurnRailSide(v);
-								writeTurnNavPref({ side: v });
-								window.dispatchEvent(new Event(TURN_NAV_CHANGED_EVENT));
-							}}
-							options={[
-								{ value: "right", label: t("settings.rightSide") },
-								{ value: "left", label: t("settings.leftSide") },
-							]}
 						/>
 					</div>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.turnRailStyle")}</div>
-					<div className="gui-settings-field-control">
-						<GuiSelect
-							className="gui-settings-select"
-							value={turnRailStyle}
-							onChange={nv => {
-								const v = nv as "burger" | "pacman";
-								setTurnRailStyle(v);
-								writeTurnNavPref({ style: v });
-								window.dispatchEvent(new Event(TURN_NAV_CHANGED_EVENT));
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("general.interfaceFont")}</div>
+						<div className="gui-settings-field-control">
+							<GuiSelect
+								className="gui-settings-select"
+								value={uiFont}
+								onChange={nv => {
+									const v = nv;
+									setUiFont(v);
+									setPref(UI_FONT_KEY, v);
+									applyUiFont(v);
+								}}
+								options={UI_FONT_OPTIONS.map(o => ({ value: o.id, label: o.label }))}
+							/>
+							<button
+								type="button"
+								className="gui-settings-reset"
+								title={t("general.reset")}
+								aria-label={t("general.reset")}
+								disabled={uiFont === DEFAULT_UI_FONT.id}
+								onClick={() => {
+									setUiFont(DEFAULT_UI_FONT.id);
+									setPref(UI_FONT_KEY, DEFAULT_UI_FONT.id);
+									applyUiFont(DEFAULT_UI_FONT.id);
+								}}
+							>
+								<Icon name="restart" className="h-3.5 w-3.5" />
+							</button>
+						</div>
+					</div>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("settings.composerInputStyle")}</div>
+						<Segmented
+							value={composerInputStyle}
+							options={COMPOSER_INPUT_STYLE_SEGMENTS}
+							onChange={writeComposerInputStyle}
+							ariaLabel={t("settings.composerInputStyle")}
+						/>
+						<div className="gui-settings-field-hint">{t("settings.composerInputStyleDesc")}</div>
+					</div>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("general.transcriptFont")}</div>
+						<div className="gui-settings-field-control">
+							<GuiSelect
+								className="gui-settings-select"
+								value={transcriptFont}
+								onChange={nv => {
+									setTranscriptFont(nv);
+									setPref(TRANSCRIPT_FONT_KEY, nv);
+									applyTranscriptFont(nv);
+								}}
+								options={TRANSCRIPT_FONT_OPTIONS.map(o => ({ value: o.id, label: o.label }))}
+							/>
+							<button
+								type="button"
+								className="gui-settings-reset"
+								title={t("general.reset")}
+								aria-label={t("general.reset")}
+								disabled={transcriptFont === DEFAULT_TRANSCRIPT_FONT.id}
+								onClick={() => {
+									setTranscriptFont(DEFAULT_TRANSCRIPT_FONT.id);
+									setPref(TRANSCRIPT_FONT_KEY, DEFAULT_TRANSCRIPT_FONT.id);
+									applyTranscriptFont(DEFAULT_TRANSCRIPT_FONT.id);
+								}}
+							>
+								<Icon name="restart" className="h-3.5 w-3.5" />
+							</button>
+						</div>
+					</div>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("general.spacingDensity")}</div>
+						<NumberStepper
+							label={t("general.spacingDensity")}
+							value={density}
+							min={50}
+							max={200}
+							step={5}
+							unit="%"
+							defaultValue={100}
+							onChange={v => {
+								setDensity(v);
+								setPref(DENSITY_KEY, v);
+								applyDensity(v);
 							}}
-							options={[
-								{ value: "burger", label: t("settings.burgerLayers") },
-								{ value: "pacman", label: t("settings.pacman") },
-							]}
 						/>
 					</div>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>
-						<div className="gui-settings-row-desc">{t("settings.windowTransparencyDescription")}</div>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("settings.turnRailPosition")}</div>
+						<div className="gui-settings-field-hint">{t("settings.turnRailPositionHint")}</div>
+						<div className="gui-settings-field-control">
+							<GuiSelect
+								className="gui-settings-select"
+								value={turnRailSide}
+								onChange={nv => {
+									const v = nv as "right" | "left";
+									setTurnRailSide(v);
+									writeTurnNavPref({ side: v });
+									window.dispatchEvent(new Event(TURN_NAV_CHANGED_EVENT));
+								}}
+								options={[
+									{ value: "right", label: t("settings.rightSide") },
+									{ value: "left", label: t("settings.leftSide") },
+								]}
+							/>
+						</div>
 					</div>
-					<Switch
-						checked={glassEnabled}
-						ariaLabel={t("settings.windowTransparency")}
-						onChange={next => {
-							setGlassEnabled(next);
-							setPref("musepi-gui-glass-enabled", next ? "1" : "0");
-							// OFF = opaque panes: a global 100% overlay beats every
-							// per-rule translucency; ON restores the slider level.
-							if (next) {
-								document.documentElement.style.removeProperty("--gui-glass-overlay");
-							} else {
-								document.documentElement.style.setProperty("--gui-glass-overlay", "100%");
-								document.documentElement.classList.remove("gui-glass-adaptive");
-							}
-							// Desktop shell: mirror onto the native window material.
-							applyGlassMaterial(next);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.glassTint")}</div>
-						<div className="gui-settings-row-desc">{t("settings.glassTintDescription")}</div>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("settings.turnRailStyle")}</div>
+						<div className="gui-settings-field-control">
+							<GuiSelect
+								className="gui-settings-select"
+								value={turnRailStyle}
+								onChange={nv => {
+									const v = nv as "burger" | "pacman";
+									setTurnRailStyle(v);
+									writeTurnNavPref({ style: v });
+									window.dispatchEvent(new Event(TURN_NAV_CHANGED_EVENT));
+								}}
+								options={[
+									{ value: "burger", label: t("settings.burgerLayers") },
+									{ value: "pacman", label: t("settings.pacman") },
+								]}
+							/>
+						</div>
 					</div>
-					<Switch
-						checked={glassTint}
-						ariaLabel={t("settings.glassTint")}
-						onChange={next => {
-							setGlassTint(next);
-							writeGlassTint(next);
-						}}
-					/>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>
+							<div className="gui-settings-row-desc">{t("settings.windowTransparencyDescription")}</div>
+						</div>
+						<Switch
+							checked={glassEnabled}
+							ariaLabel={t("settings.windowTransparency")}
+							onChange={next => {
+								setGlassEnabled(next);
+								setPref("musepi-gui-glass-enabled", next ? "1" : "0");
+								// OFF = opaque panes: a global 100% overlay beats every
+								// per-rule translucency; ON restores the slider level.
+								if (next) {
+									document.documentElement.style.removeProperty("--gui-glass-overlay");
+								} else {
+									document.documentElement.style.setProperty("--gui-glass-overlay", "100%");
+									document.documentElement.classList.remove("gui-glass-adaptive");
+								}
+								// Desktop shell: mirror onto the native window material.
+								applyGlassMaterial(next);
+							}}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.glassTint")}</div>
+							<div className="gui-settings-row-desc">{t("settings.glassTintDescription")}</div>
+						</div>
+						<Switch
+							checked={glassTint}
+							ariaLabel={t("settings.glassTint")}
+							onChange={next => {
+								setGlassTint(next);
+								writeGlassTint(next);
+							}}
+						/>
+					</div>
 				</div>
 			</div>
 
@@ -690,48 +692,50 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			 * hero above reflects live). ── */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.effects")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.motionEffects")}</div>
-						<div className="gui-settings-row-desc">{t("settings.menuPopupsOrb.info")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.motionEffects")}</div>
+							<div className="gui-settings-row-desc">{t("settings.menuPopupsOrb.info")}</div>
+						</div>
+						<Segmented
+							ariaLabel={t("settings.motionEffects")}
+							value={motion}
+							options={MOTION_SEGMENTS}
+							onChange={m => {
+								setMotion(m);
+								localStorage.setItem("musepi-gui-motion", m);
+								// One rule for the preference (`lib/motion-pref.ts`): only `full`
+								// counts as on, so `reduced` stops decorative loops the way its
+								// own copy promises.
+								applyMotionPreference(m);
+							}}
+						/>
 					</div>
-					<Segmented
-						ariaLabel={t("settings.motionEffects")}
-						value={motion}
-						options={MOTION_SEGMENTS}
-						onChange={m => {
-							setMotion(m);
-							localStorage.setItem("musepi-gui-motion", m);
-							// One rule for the preference (`lib/motion-pref.ts`): only `full`
-							// counts as on, so `reduced` stops decorative loops the way its
-							// own copy promises.
-							applyMotionPreference(m);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div className="flex-1">
-						<div className="gui-settings-row-label">{t("settings.showAvatars")}</div>
-						<div className="gui-settings-row-desc">{t("settings.agentOrbAvatar.info")}</div>
+					<div className="gui-settings-row">
+						<div className="flex-1">
+							<div className="gui-settings-row-label">{t("settings.showAvatars")}</div>
+							<div className="gui-settings-row-desc">{t("settings.agentOrbAvatar.info")}</div>
+						</div>
+						<Switch
+							checked={showAvatars}
+							onChange={() => writeAvatarPreference(!showAvatars)}
+							ariaLabel={t("settings.showAvatars")}
+						/>
 					</div>
-					<Switch
-						checked={showAvatars}
-						onChange={() => writeAvatarPreference(!showAvatars)}
-						ariaLabel={t("settings.showAvatars")}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div className="flex-1">
-						<div className="gui-settings-row-label">{t("settings.brandIconsColor")}</div>
-						<div className="gui-settings-row-desc">{t("settings.brandIconsColorHint")}</div>
+					<div className="gui-settings-row">
+						<div className="flex-1">
+							<div className="gui-settings-row-label">{t("settings.brandIconsColor")}</div>
+							<div className="gui-settings-row-desc">{t("settings.brandIconsColorHint")}</div>
+						</div>
+						<Switch
+							checked={brandIconStyle === "color"}
+							onChange={() => writeBrandIconStyle(brandIconStyle === "color" ? "mono" : "color")}
+							ariaLabel={t("settings.brandIconsColor")}
+						/>
 					</div>
-					<Switch
-						checked={brandIconStyle === "color"}
-						onChange={() => writeBrandIconStyle(brandIconStyle === "color" ? "mono" : "color")}
-						ariaLabel={t("settings.brandIconsColor")}
-					/>
+					<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 				</div>
-				<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 			</div>
 
 			{/* ── 目标出现位置 — where an active workbench goal is managed:

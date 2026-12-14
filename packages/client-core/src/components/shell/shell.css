@@ -10285,12 +10285,21 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 }
 
 .bm-card .bm-row {
+	position: relative;
 	border-radius: 0;
 	padding-inline: 12px;
 }
 
-.bm-card .bm-row + .bm-row {
-	border-top: 0.5px solid var(--border);
+/* Inset hairline between grouped rows — the shared settings-group
+ * rhythm (label outside, radius-xl card, inset divider). */
+.bm-card .bm-row + .bm-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 12px;
+	right: 12px;
+	height: 1px;
+	background: var(--border);
 }
 
 button.bm-row:hover,

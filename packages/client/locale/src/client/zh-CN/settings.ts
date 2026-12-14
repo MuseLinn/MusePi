@@ -1550,6 +1550,9 @@ export const settings = {
 	"settings.welcomeGreetingDescription": "留空则按时间显示问候",
 	"settings.welcomeGreetingPlaceholder": "输入欢迎页显示的问候语",
 	"settings.dotMatrixBackground": "点阵品牌背景",
+	"settings.generalGroupBehavior": "行为",
+	"settings.generalGroupDotMatrix": "点阵",
+	"settings.generalGroupDaemon": "守护进程与更新",
 	"settings.agentAvatarStyle": "Agent 头像样式",
 	"settings.agentAvatarStyleDescription":
 		"会话与侧边转录里 Agent 头像的动画样式：默认是随思考状态变化的思考光球，也可以换成 MusePi、六边形、星光、像素朋克或 Aora。",
