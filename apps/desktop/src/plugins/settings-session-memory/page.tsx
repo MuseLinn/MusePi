@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { PASTE_IMAGE_MENTION_KEY } from "@musepi/client-core/src/lib/composer-prefs";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import { PrefToggle } from "@musepi/client-ui-settings-form/src/client/chat";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -180,28 +181,31 @@ export function SessionMemorySection({
 					ariaLabel={t("settings.sessionMemory")}
 				/>
 			</div>
-			{contributed ? (
-				contributed
-			) : group === "session" ? (
-				<>
-					{sessionSlot ?? <SessionsSection rpc={rpc} currentSessionId={currentSessionId} />}
-					<InputSuggestionRow rpc={rpc} />
-					{/* Input-box behaviour lives with the session it composes into: the
-					 * standalone 输入框 page held this one row. */}
-					<div className="gui-settings-section">
-						<PrefToggle
-							label={t("settings.pasteImageAutoMention")}
-							description={t("settings.pasteImageAutoMentionHint")}
-							storageKey={PASTE_IMAGE_MENTION_KEY}
-							on
-						/>
-					</div>
-				</>
-			) : group === "memory" ? (
-				memorySlot
-			) : (
-				<PromptsSection />
-			)}
+			{/* Height spring between sub-tabs (model-page parity). */}
+			<HeightMorph morphKey={group}>
+				{contributed ? (
+					contributed
+				) : group === "session" ? (
+					<>
+						{sessionSlot ?? <SessionsSection rpc={rpc} currentSessionId={currentSessionId} />}
+						<InputSuggestionRow rpc={rpc} />
+						{/* Input-box behaviour lives with the session it composes into: the
+						 * standalone 输入框 page held this one row. */}
+						<div className="gui-settings-section">
+							<PrefToggle
+								label={t("settings.pasteImageAutoMention")}
+								description={t("settings.pasteImageAutoMentionHint")}
+								storageKey={PASTE_IMAGE_MENTION_KEY}
+								on
+							/>
+						</div>
+					</>
+				) : group === "memory" ? (
+					memorySlot
+				) : (
+					<PromptsSection />
+				)}
+			</HeightMorph>
 		</>
 	);
 }

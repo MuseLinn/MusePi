@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, SpotlightCard, type TranslationKey, t } from "@musepi/client-core";
+import { SearchField, Segmented, SpotlightCard, type TranslationKey, t } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -1451,19 +1451,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				{/* Top tabs (extensions-center pill parity): the pane's old left
 				 * nav moved up — the roles tab now hosts its own TUI-style rail,
 				 * so a second vertical nav would double up. */}
-				<div ref={modelTabsRef} className="gui-model-tabs" role="tablist" aria-label={t("settings.modelSettings")}>
-					{modelTabs.map(tab => (
-						<button
-							key={tab.id}
-							type="button"
-							role="tab"
-							aria-selected={activeTab === tab.id}
-							className={`gui-model-tab${activeTab === tab.id ? " gui-model-tab--active" : ""}`}
-							onClick={() => setActiveTab(tab.id)}
-						>
-							{tab.label}
-						</button>
-					))}
+				{/* Top tabs: the shared sliding Segmented (same thumb every
+				    segmented control in the app slides with), in the scroll-shadow
+				    wrapper the tab row already had. */}
+				<div ref={modelTabsRef} className="gui-model-tabs">
+					<Segmented
+						value={activeTab}
+						options={modelTabs.map(tab => ({ value: tab.id, label: tab.label }))}
+						onChange={next => setActiveTab(next)}
+						ariaLabel={t("settings.modelSettings")}
+					/>
 				</div>
 				{/* Tab body: HeightMorph eases the pane height between tabs and
 				 * between rail views (different content heights — no abrupt

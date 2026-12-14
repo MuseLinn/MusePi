@@ -3507,13 +3507,15 @@ body.gui-resizing .gui-pane-right {
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-	/* Global L1 card geometry (gui-glass.css paints the material): one
-	 * gutter left/right, and TWO at the bottom — the same bottom edge every
-	 * floating card reports. The single 8px inset this had sat the card
-	 * 8px closer to the window bottom than every sibling card. The top
-	 * stays one gutter because the 48px drag strip above already supplies
-	 * the header band (48 + 8 = the shared 56px top edge). */
-	margin: var(--gui-card-gutter) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2);
+	/* Global L1 card geometry (gui-glass.css paints the material): the LEFT
+	 * gap is TWO gutters — the same seam the workspace shows between the
+	 * sidebar card and the chat card (keeper comment in gui-settings.css),
+	 * so the settings nav→content seam and its grip midpoint match every
+	 * other second-tier seam. Right = one gutter, bottom = two, top stays
+	 * one gutter because the 48px drag strip above already supplies the
+	 * header band (48 + 8 = the shared 56px top edge). */
+	margin: var(--gui-card-gutter) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2)
+		calc(var(--gui-card-gutter) * 2);
 	border-radius: var(--radius-2xl);
 	overflow: hidden;
 }
@@ -3541,8 +3543,18 @@ body.gui-resizing .gui-pane-right {
 .gui-settings-drag-instance {
 	display: flex;
 	align-items: center;
+	gap: 12px;
 	flex-shrink: 0;
 	margin-right: auto;
+}
+
+/* The active section's name in the drag strip (the header row while
+ * settings fills the column): same voice as a pane header title. */
+.gui-settings-drag-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	white-space: nowrap;
 }
 
 
@@ -3558,6 +3570,34 @@ body.gui-resizing .gui-pane-right {
  * measured against .gui-settings-surface, i.e. the pane MINUS the 256px nav,
  * so the nav width never eats into the column. One knob: retune the variable
  * on .gui-settings-view. px-12/py-8 stay openchamber's 3xl padding. */
+/* Section enter: keep-alive pages toggle display none→shown; the CSS
+ * animation restarts on that edge, giving the switch a short fade/rise
+ * without remounting or reflowing the column. */
+@keyframes gui-settings-page-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.gui-settings-page-enter {
+	animation: gui-settings-page-in 180ms ease-out both;
+}
+
+.gui-motion-off .gui-settings-page-enter {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-settings-page-enter {
+		animation: none;
+	}
+}
+
 .gui-settings-content {
 	flex: 1;
 	min-height: 0;
@@ -4249,38 +4289,13 @@ body.gui-resizing .gui-pane-right {
 	box-shadow: var(--gui-card-shadow);
 }
 
+/* Scroll-shadow wrapper only: the shared Segmented track inside carries
+ * the surface, so no border/backing of its own sits between track and page. */
 .gui-model-tabs {
-	display: flex;
-	gap: 4px;
 	overflow-x: auto;
 	padding: 2px 0 10px;
-	border-bottom: 1px solid var(--border);
 	margin-bottom: 12px;
 	overflow-y: clip;
-}
-
-.gui-model-tab {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 4px 10px;
-	border-radius: 999px;
-	font-size: var(--ui-font-size-xs);
-	flex-shrink: 0;
-	color: var(--color-text-muted);
-	background: transparent;
-	transition:
-		color 160ms ease,
-		background 160ms ease;
-}
-
-.gui-model-tab:hover {
-	color: var(--color-text);
-}
-
-.gui-model-tab--active {
-	color: var(--color-text);
-	background: color-mix(in oklab, var(--color-text-faint) 14%, transparent);
 }
 
 .gui-model-pane-body {
