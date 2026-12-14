@@ -52,6 +52,7 @@ export const transcript = {
 	"transcript.ircReply": "回复",
 	"transcript.ircShowMore": "展开全文",
 	"transcript.ircShowLess": "收起",
+	"transcript.unread": "未读",
 	// ── 后台任务结算卡 ────────────────────────────────────────────────────────
 	"transcript.thinkingInProgress": "思考中",
 	"transcript.thinkingProcess": "思考过程",

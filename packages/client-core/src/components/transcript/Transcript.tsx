@@ -1,4 +1,4 @@
-import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { useFloatingMenu, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
 import { play } from "cuelume";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
@@ -684,6 +684,7 @@ function Row({
 	retryTarget,
 	botChat = false,
 	reactionKey,
+	unread = false,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -728,6 +729,9 @@ function Row({
 	/** Canonical reaction key (owning session + entry id); absent falls back
 	 *  to the bare entry id. See {@link botReactionKey}. */
 	reactionKey?: string;
+	/** Bot-chat user row the bot has not consumed yet (no assistant entry
+	 *  after it): shows 未读 under the body instead of the timestamp. */
+	unread?: boolean;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -744,6 +748,14 @@ function Row({
 		botChat && storageKey ? botReactionFor(storageKey) : [],
 	);
 	const [pickerOpen, setPickerOpen] = useState(false);
+	// The reaction strip rides the shared floating-menu layer (portal,
+	// flip + viewport clamp, glass material, enter/exit animation): the
+	// inline absolute span was clipped by the transcript column on
+	// left-edge rows and painted an opaque card.
+	const { anchorRef: reactionAnchorRef, renderMenu: renderReactionMenu } = useFloatingMenu(pickerOpen, setPickerOpen, {
+		align: "left",
+		className: "tr-bot-reaction-popup",
+	});
 	const closePicker = useCallback((): boolean => {
 		setPickerOpen(false);
 		return true;
@@ -998,6 +1010,7 @@ function Row({
 							))}
 							<span className="tr-bot-react-picker-wrap">
 								<button
+									ref={reactionAnchorRef}
 									type="button"
 									className="tr-action tr-bot-react-btn"
 									data-bot-reaction-button=""
@@ -1009,40 +1022,32 @@ function Row({
 								>
 									<Smile size={13} />
 								</button>
-								{pickerOpen && (
-									<>
-										<button
-											type="button"
-											className="tr-bot-more-backdrop"
-											aria-label={t("settings.botReact")}
-											onClick={() => setPickerOpen(false)}
-										/>
-										<span
-											className="tr-bot-reaction-picker"
-											data-bot-reaction-picker=""
-											role="group"
-											aria-label={t("settings.botReact")}
-										>
-											{BOT_REACTION_EMOJI.map(emoji => (
-												<button
-													key={emoji}
-													type="button"
-													className={`tr-action tr-bot-react${reactions.includes(emoji) ? " tr-bot-react--on" : ""}`}
-													data-bot-reaction-emoji={emoji}
-													title={`${t("settings.botReact")} ${emoji}`}
-													aria-label={`${t("settings.botReact")} ${emoji}`}
-													aria-pressed={reactions.includes(emoji)}
-													onClick={() => {
-														play("press");
-														hapticTap();
-														setReactions(toggleBotReaction(storageKey, emoji));
-													}}
-												>
-													{emoji}
-												</button>
-											))}
-										</span>
-									</>
+								{renderReactionMenu(
+									<span
+										className="tr-bot-reaction-picker"
+										data-bot-reaction-picker=""
+										role="group"
+										aria-label={t("settings.botReact")}
+									>
+										{BOT_REACTION_EMOJI.map(emoji => (
+											<button
+												key={emoji}
+												type="button"
+												className={`tr-action tr-bot-react${reactions.includes(emoji) ? " tr-bot-react--on" : ""}`}
+												data-bot-reaction-emoji={emoji}
+												title={`${t("settings.botReact")} ${emoji}`}
+												aria-label={`${t("settings.botReact")} ${emoji}`}
+												aria-pressed={reactions.includes(emoji)}
+												onClick={() => {
+													play("press");
+													hapticTap();
+													setReactions(toggleBotReaction(storageKey, emoji));
+												}}
+											>
+												{emoji}
+											</button>
+										))}
+									</span>,
 								)}
 							</span>
 						</span>
@@ -1100,7 +1105,11 @@ function Row({
 			{/* Bot-chat timestamp: permanently visible below the body (outside
 			 * the hover-only action row) — a room conversation's chronology is
 			 * part of reading it, so it never waits for hover. */}
-			{botChat && timeText && <span className="tr-bot-time">{timeText}</span>}
+			{botChat && kind === "user" && unread ? (
+				<span className="tr-bot-unread">{t("transcript.unread")}</span>
+			) : (
+				botChat && timeText && <span className="tr-bot-time">{timeText}</span>
+			)}
 		</div>
 	);
 }
@@ -1176,6 +1185,8 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Bot-chat rows (see TranscriptProps.botChat). */
 	botChat?: boolean;
+	/** Bot-chat user row not yet consumed by the bot (see Row.unread). */
+	unread?: boolean;
 	/** Canonical reaction key for this entry (see {@link botReactionKey}). */
 	reactionKey?: string;
 	/** Open the full-size image preview lightbox (transcript-level state). */
@@ -1714,6 +1725,7 @@ const EntryRow = memo(function EntryRow({
 	retryTarget,
 	botChat = false,
 	reactionKey,
+	unread = false,
 	ircContinued = false,
 	renderTranscriptNode,
 	errorAttempt,
@@ -1770,6 +1782,7 @@ const EntryRow = memo(function EntryRow({
 								onFork={onFork}
 								botChat={botChat}
 								reactionKey={reactionKey}
+								unread={unread}
 								quoteText={msgText(msg)}
 							>
 								<UserMsgContent
@@ -3597,6 +3610,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				</button>
 			</Row>
 		) : null;
+		// Bot-chat read state (dsbot semantics, entries-only): a user row is
+		// consumed once any assistant entry lands after it, or while it is
+		// the latest user message behind the live stream. Until then it
+		// carries 未读 under the body instead of the timestamp.
+		const userUnread =
+			botChat &&
+			entry.type === "message" &&
+			entry.message.role === "user" &&
+			lastAssistantIdx <= absIdx &&
+			!(stream && absIdx === entries.findLastIndex(e => e.type === "message" && e.message.role === "user"));
 		const body = trimmedByLiveTail ? null : collapsible || !hideRowContent ? (
 			<Fragment key={entry.id}>
 				{liveMoreLine}
@@ -3640,6 +3663,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onSpeak={onSpeak}
 							onSaveImage={onSaveImage}
 							botChat={botChat}
+							unread={userUnread}
 							reactionKey={botReactionKey(sessionKey, entry.id)}
 							onPreviewImage={openPreview}
 							onOpenCompaction={onOpenCompaction}

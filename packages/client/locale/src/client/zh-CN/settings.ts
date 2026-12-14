@@ -1611,8 +1611,6 @@ export const settings = {
 	"settings.wrapLines": "自动换行",
 	"settings.copyCode": "复制代码",
 	"settings.close": "关闭",
-	"settings.newSessionSelection": "基于选择新建会话",
-	"settings.addNotes": "添加到笔记",
 	"settings.saveImage": "保存为图片",
 	"settings.copyImage": "复制图片",
 	"settings.copyImageFailed": "复制图片失败",

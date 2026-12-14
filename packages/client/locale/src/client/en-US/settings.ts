@@ -1705,8 +1705,6 @@ export const settings = {
 	"settings.wrapLines": "Wrap lines",
 	"settings.copyCode": "Copy code",
 	"settings.close": "Close",
-	"settings.newSessionSelection": "New session from selection",
-	"settings.addNotes": "Add to notes",
 	"settings.saveImage": "Save as image",
 	"settings.copyImage": "Copy image",
 	"settings.copyImageFailed": "Copying the image failed",

@@ -94,7 +94,6 @@ export default function FileWorkspacePage({
 			onOpenFile={workspace.openFile}
 			onDirty={workspace.setDirty}
 			onClosePreview={() => workspace.closeTab(panelTab.id)}
-			onNewSession={workspace.onNewSession}
 			canNavigateBack={workspace.canNavigateBack}
 			canNavigateForward={workspace.canNavigateForward}
 			onNavigateBack={() => {

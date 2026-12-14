@@ -506,12 +506,14 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		expect(row).not.toBeNull();
 		// The seeded reaction shows as a chip; the picker bar starts closed.
 		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
-		expect(row!.querySelector("[data-bot-reaction-picker]")).toBeNull();
+		// The picker rides the shared floating-menu portal (document level),
+		// so it is queried on the document, not inside the row.
+		expect(document.querySelector("[data-bot-reaction-picker]")).toBeNull();
 
 		const reactButton = row!.querySelector<HTMLButtonElement>("[data-bot-reaction-button]");
 		expect(reactButton).not.toBeNull();
 		await act(async () => reactButton!.click());
-		const picker = row!.querySelector<HTMLElement>("[data-bot-reaction-picker]");
+		const picker = document.querySelector<HTMLElement>("[data-bot-reaction-picker]");
 		expect(picker).not.toBeNull();
 		const options = [...picker!.querySelectorAll<HTMLButtonElement>("[data-bot-reaction-emoji]")];
 		expect(options.map(o => o.dataset.botReactionEmoji)).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
@@ -536,5 +538,56 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 
 		await act(async () => root.unmount());
 		localStorage.removeItem(V2_KEY);
+	});
+});
+
+describe("bot-chat unread user rows (dsbot semantics)", () => {
+	it("marks a user row 未读 until an assistant entry lands after it", async () => {
+		const first = await mount(
+			transcriptEl([userEntry(1, "user-a"), userEntry(2, "user-b")], { botChat: true, sessionKey: "session-1" }),
+		);
+		const rowsA = first.container.querySelectorAll(".tr-row--user");
+		expect(rowsA).toHaveLength(2);
+		for (const row of rowsA) {
+			expect(row.querySelector(".tr-bot-unread")?.textContent).toBe(t("transcript.unread"));
+			expect(row.querySelector(".tr-bot-time")).toBeNull();
+		}
+		await act(async () => first.root.unmount());
+
+		const second = await mount(
+			transcriptEl([userEntry(1, "user-a"), assistantText(2), userEntry(3, "user-b")], {
+				botChat: true,
+				sessionKey: "session-1",
+			}),
+		);
+		const rowsB = second.container.querySelectorAll(".tr-row--user");
+		expect(rowsB).toHaveLength(2);
+		// Consumed by the assistant reply after it: timestamp again, no 未读.
+		expect(rowsB[0]?.querySelector(".tr-bot-unread")).toBeNull();
+		expect(rowsB[0]?.querySelector(".tr-bot-time")).not.toBeNull();
+		// The trailing user row still awaits consumption.
+		expect(rowsB[1]?.querySelector(".tr-bot-unread")?.textContent).toBe(t("transcript.unread"));
+		await act(async () => second.root.unmount());
+	});
+
+	it("does not mark rows outside botChat, and the live stream consumes the latest user row", async () => {
+		const plain = await mount(transcriptEl([userEntry(1, "user-a")]));
+		expect(plain.container.querySelector(".tr-bot-unread")).toBeNull();
+		await act(async () => plain.root.unmount());
+
+		const streaming = await mount(
+			transcriptEl([userEntry(1, "user-a")], {
+				botChat: true,
+				sessionKey: "session-1",
+				stream: {
+					role: "assistant",
+					content: [{ type: "text", text: "working" }],
+					timestamp: 2,
+				},
+			}),
+		);
+		expect(streaming.container.querySelector(".tr-row--user .tr-bot-unread")).toBeNull();
+		expect(streaming.container.querySelector(".tr-row--user .tr-bot-time")).not.toBeNull();
+		await act(async () => streaming.root.unmount());
 	});
 });

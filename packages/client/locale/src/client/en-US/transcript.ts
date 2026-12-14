@@ -54,6 +54,7 @@ export const transcript = {
 	"transcript.ircReply": "Reply",
 	"transcript.ircShowMore": "Show full message",
 	"transcript.ircShowLess": "Collapse",
+	"transcript.unread": "Unread",
 	"transcript.thinkingInProgress": "Thinking…",
 	"transcript.thinkingProcess": "Thinking",
 	"transcript.thinkingDone": "Thinking done",

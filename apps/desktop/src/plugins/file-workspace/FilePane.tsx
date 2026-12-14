@@ -536,7 +536,6 @@ export function FilePane({
 	onOpenFile,
 	onDirty,
 	onClosePreview,
-	onNewSession,
 	canNavigateBack = false,
 	canNavigateForward = false,
 	onNavigateBack,
@@ -584,8 +583,6 @@ export function FilePane({
 	onDirty?: (path: string, dirty: boolean) => void;
 	/** Close the owning file tab. The panel retains its dirty-close guard. */
 	onClosePreview?: () => void;
-	/** Start a session from selected file text, using the chat's existing flow. */
-	onNewSession?: (text: string) => void;
 	/** VS Code-style editor-location history, owned by ContextPanel per cwd. */
 	canNavigateBack?: boolean;
 	canNavigateForward?: boolean;
@@ -2197,26 +2194,6 @@ export function FilePane({
 					const copy = window.electronAPI?.copyText(text);
 					if (copy) void copy.catch(() => {});
 					else void navigator.clipboard?.writeText(text);
-				}}
-				onNewSession={text => onNewSession?.(text)}
-				onAddNote={text => {
-					if (!preview) return;
-					const path = filePreviewWorkspacePath(cwd, preview.path);
-					const location = pdfSelection
-						? `\n\n\`${path}#pages=${pdfSelection.anchor.startPage}-${pdfSelection.anchor.endPage}\``
-						: officeSelection?.anchor.kind === "word"
-							? `\n\n\`${path}#paragraph=${officeSelection.anchor.paragraphId + 1}\``
-							: officeSelection?.anchor.kind === "workbook"
-								? `\n\n\`${path}#sheet=${officeSelection.anchor.sheet}&range=${officeSelection.anchor.startCell}:${officeSelection.anchor.endCell}\``
-								: officeSelection?.anchor.kind === "presentation"
-									? `\n\n\`${path}#slide=${officeSelection.anchor.slide}&shape=${officeSelection.anchor.shapeId}\``
-									: fileSelection
-										? `\n\n\`${path}:${fileSelection.startLine}-${fileSelection.endLine}\``
-										: "";
-					void rpc
-						.request("notes.create", { cwd, body: `> ${text}${location}` })
-						.then(() => window.dispatchEvent(new CustomEvent("musepi-notes-changed")))
-						.catch(() => {});
 				}}
 			/>
 			<ContextMenu

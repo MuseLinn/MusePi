@@ -124,7 +124,8 @@ export interface PanelShellProps {
 	/** Open a session as the main chat surface (sub-session rows in the
 	 *  agents hub switch the whole view, same as clicking the sidebar row). */
 	onOpenSession?(id: string): void;
-	/** Start a session from file-selection toolbar text. */
+	/** Start a new session carrying the given text (notes todo send).
+	 *  The transcript/file selection toolbars no longer offer this. */
 	onNewSession?(text: string): void;
 	/** Drill-down host for the docked detail (a nested task card opens
 	 *  another subagent's transcript in place). */

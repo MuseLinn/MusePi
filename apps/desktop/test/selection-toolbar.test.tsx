@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 describe("SelectionToolbar external selections", () => {
-	it("routes one editor selection to the quote, ask, copy, session and note actions without DOM capture", async () => {
+	it("routes one editor selection to the quote, ask and copy actions without DOM capture", async () => {
 		const rootElement = document.createElement("div");
 		rootElement.id = "root";
 		const container = document.createElement("div");
@@ -48,23 +48,15 @@ describe("SelectionToolbar external selections", () => {
 					onQuote={text => calls.push(`quote:${text}`)}
 					onAsk={(text, x, y) => calls.push(`ask:${text}:${x}:${y}`)}
 					onCopy={text => calls.push(`copy:${text}`)}
-					onNewSession={text => calls.push(`session:${text}`)}
-					onAddNote={text => calls.push(`note:${text}`)}
 				/>,
 			),
 		);
 		const buttons = Array.from(rootElement.querySelectorAll<HTMLButtonElement>(".gui-select-pop-btn"));
-		expect(buttons).toHaveLength(6);
+		expect(buttons).toHaveLength(4);
 		await act(async () => {
-			for (const index of [0, 2, 3, 4, 5]) buttons[index]!.click();
+			for (const index of [0, 2, 3]) buttons[index]!.click();
 		});
-		expect(calls).toEqual([
-			"quote:selected\nsource",
-			"ask:selected\nsource:140:220",
-			"copy:selected\nsource",
-			"session:selected\nsource",
-			"note:selected\nsource",
-		]);
+		expect(calls).toEqual(["quote:selected\nsource", "ask:selected\nsource:140:220", "copy:selected\nsource"]);
 	});
 
 	it("flips below a first-line selection instead of covering the file header", async () => {
@@ -84,8 +76,6 @@ describe("SelectionToolbar external selections", () => {
 					onQuote={() => {}}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			),
 		);
@@ -115,8 +105,6 @@ describe("SelectionToolbar external selections", () => {
 					onQuote={() => {}}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			),
 		);
@@ -134,14 +122,7 @@ describe("SelectionToolbar DOM selections", () => {
 		const containerRef: { current: HTMLElement | null } = { current: null };
 		await act(async () =>
 			root.render(
-				<SelectionToolbar
-					containerRef={containerRef}
-					onQuote={() => {}}
-					onAsk={() => {}}
-					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
-				/>,
+				<SelectionToolbar containerRef={containerRef} onQuote={() => {}} onAsk={() => {}} onCopy={() => {}} />,
 			),
 		);
 
@@ -181,14 +162,7 @@ describe("SelectionToolbar DOM selections", () => {
 		const containerRef: { current: HTMLElement | null } = { current: null };
 		await act(async () =>
 			root.render(
-				<SelectionToolbar
-					containerRef={containerRef}
-					onQuote={() => {}}
-					onAsk={() => {}}
-					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
-				/>,
+				<SelectionToolbar containerRef={containerRef} onQuote={() => {}} onAsk={() => {}} onCopy={() => {}} />,
 			),
 		);
 		const container = document.createElement("div");
@@ -235,14 +209,7 @@ describe("SelectionToolbar DOM selections", () => {
 		const containerRef: { current: HTMLElement | null } = { current: null };
 		await act(async () =>
 			root.render(
-				<SelectionToolbar
-					containerRef={containerRef}
-					onQuote={() => {}}
-					onAsk={() => {}}
-					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
-				/>,
+				<SelectionToolbar containerRef={containerRef} onQuote={() => {}} onAsk={() => {}} onCopy={() => {}} />,
 			),
 		);
 
@@ -328,8 +295,6 @@ describe("SelectionToolbar Escape ownership", () => {
 					onQuote={() => {}}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			),
 		);
@@ -446,8 +411,6 @@ describe("SelectionToolbar comment editor", () => {
 					onQuote={(text, anchor, _office, comment) => onQuote(text, comment, anchor)}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			),
 		);
@@ -578,8 +541,6 @@ describe("SelectionToolbar comment editor", () => {
 					onQuote={() => {}}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			);
 		await act(async () => render());
@@ -698,8 +659,6 @@ describe("SelectionToolbar quote fidelity", () => {
 					onQuote={(text, _pdf, _office, _comment, source) => onQuote(text, source)}
 					onAsk={() => {}}
 					onCopy={() => {}}
-					onNewSession={() => {}}
-					onAddNote={() => {}}
 				/>,
 			),
 		);
