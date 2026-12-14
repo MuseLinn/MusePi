@@ -1308,9 +1308,14 @@ export class BotService implements DaemonService {
 			this.#notifyChanged();
 			return { ok: true };
 		}
-		// The host resolves the bot's session on the owner marking (never on a
-		// directory, which a project session could share) and its own tear-down
-		// refuses a streaming turn — so an in-flight delete removes nothing.
+		// Identity-only fallback: ONLY embedded/test hosts without a daemon
+		// host land here — the product path (server.ts wiring) always supplies
+		// `deleteBotEverywhere`, which scrubs the whole footprint above. The
+		// host resolves the bot's session on the owner marking (never on a
+		// directory, which a project session could share) and its own
+		// tear-down refuses a streaming turn — so an in-flight delete
+		// removes nothing. The bot-service delete suite asserts this
+		// branch's observable behavior (session teardown happens here).
 		const sessionId = this.#deps.botSession(botId);
 		if (sessionId) await this.#deps.deleteSession(sessionId);
 		deleteBot(botId, agentDir);
