@@ -22,6 +22,7 @@ const bots = [
 		main: true,
 		pinned: true,
 		model: "deepseek/deepseek-chat",
+		engine: "local:claude",
 		activity: { text: "刚整理完", working: false, updatedAt: 9_000 },
 	},
 	{
@@ -52,13 +53,15 @@ const rowBots = [
 	},
 ];
 
-const rpcFor = (fixture: typeof bots) =>
+type TileFixtureBot = Omit<(typeof bots)[number], "engine"> & { engine?: string };
+
+const rpcFor = (fixture: readonly TileFixtureBot[]) =>
 	({
 		request: async (method: string) =>
 			method === "bot.list" ? fixture : method === "group.list" ? [] : null,
 	}) as never;
 
-const pane = (width: number, collapsed = false, fixture: typeof bots = bots) => (
+const pane = (width: number, collapsed = false, fixture: readonly TileFixtureBot[] = bots) => (
 	<div
 		className="gui-side-keeper"
 		data-panel="bot"
@@ -114,8 +117,28 @@ function modelBadgeGeometry(scope: ParentNode | null | undefined) {
 	};
 }
 
+function engineBadgeGeometry(scope: ParentNode | null | undefined) {
+	const badge = scope?.querySelector<HTMLElement>("[data-bot-engine-badge]");
+	const name = scope?.querySelector<HTMLElement>(".gui-bot-tile-name, .gui-bot-row-name")?.getBoundingClientRect();
+	const b = badge?.getBoundingClientRect();
+	if (!badge || !b) return { present: false };
+	return {
+		present: true,
+		engine: badge.dataset.botEngineBadge ?? "",
+		discW: Math.round(b.width),
+		discH: Math.round(b.height),
+		// Inline companion of the name: same line, small gap after the text.
+		gapAfterName: name ? Math.round(b.left - name.right) : -1,
+		sameLine: name ? Math.abs(b.top + b.height / 2 - (name.top + name.height / 2)) < 12 : false,
+	};
+}
+
 function measureTile(body: ParentNode) {
 	const tile = body.querySelector<HTMLElement>('[data-bot-tile="main"]');
+	const engine = engineBadgeGeometry(tile);
+	// The other tile face (no engine binding) must carry no engine badge.
+	const plainTile = body.querySelector<HTMLElement>('[data-bot-id="fangxu"] .gui-bot-tile-name, [data-bot-id="fangxu"]');
+	const plainEngineCount = body.querySelectorAll("[data-bot-id='fangxu'] [data-bot-engine-badge]").length;
 	const face = tile?.querySelector<HTMLElement>(".gui-agent-avatar");
 	const badgeEl = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge:not(.gui-agent-avatar-model-badge)");
 	const badgeBox = badgeEl?.getBoundingClientRect();
@@ -149,6 +172,14 @@ function measureTile(body: ParentNode) {
 		unreadOverhangBottom: u && f ? Math.round(u.bottom - f.bottom) : -1,
 		unreadOverhangRight: u && f ? Math.round(u.right - f.right) : -1,
 		marksShareCorner: Boolean(shareCorner(bc, uc) || shareCorner(bc, mc) || shareCorner(mc, uc)),
+		enginePresent: engine.present,
+		engineId: engine.present ? engine.engine : "",
+		engineDiscW: engine.present ? engine.discW : -1,
+		engineDiscH: engine.present ? engine.discH : -1,
+		engineGapAfterName: engine.present ? engine.gapAfterName : -1,
+		engineSameLine: engine.present ? engine.sameLine : false,
+		plainEngineCount,
+		plainTilePresent: plainTile !== null,
 	};
 }
 
@@ -199,6 +230,12 @@ const tileExpect = {
 	modelInBottomLeftQuadrant: true,
 	modelRingIs2px: true,
 	modelProvider: "deepseek",
+	enginePresent: true,
+	engineId: "claude",
+	engineDiscW: { min: 14, max: 16 },
+	engineDiscH: { min: 14, max: 16 },
+	engineSameLine: true,
+	plainEngineCount: 0,
 	badgeOnName: false,
 	unreadPresent: true,
 	unreadW: { min: 6, max: 8 },

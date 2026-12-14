@@ -159,6 +159,7 @@ import {
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import {
 	approvalsIslandPod,
@@ -5693,6 +5694,14 @@ export function ChatView({
 																		? roomGoal.objective
 																		: (dmRoomTitle ?? agentIdentity.displayName)}
 																</span>
+																{/* Engine badge after the name (dsbot header.js parity):
+																     the local agent driving this bot, only when bound.
+																     A face corner mark it is not — the island faces stay
+																     mark-free (#W231); this rides the name line in
+																     single-bot chats, never a DM/room title or goal line. */}
+																{!roomId && !roomGoal ? (
+																	<BotEngineBadge engine={sessionBot?.engine} />
+																) : null}
 																{!roomIsDirect &&
 																	agentIdentity.roleLabel !== agentIdentity.displayName && (
 																		<span className="gui-agent-role-tag">

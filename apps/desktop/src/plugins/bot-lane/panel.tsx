@@ -11,6 +11,7 @@ import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
@@ -2068,7 +2069,10 @@ export default function BotLanePanel({
 										<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
 									) : null}
 								</span>
-								<span className="gui-bot-tile-name">{bot.name}</span>
+								<span className="gui-bot-tile-name">
+									<span className="gui-bot-tile-name-text">{bot.name}</span>
+									<BotEngineBadge engine={bot.engine} />
+								</span>
 								{/* Settled-hover preview: name plus the latest activity
 								 *  text the row already carries (no extra read), falling
 								 *  back to a status word when the bot has not spoken. */}
@@ -2332,6 +2336,7 @@ export default function BotLanePanel({
 											 *  would otherwise look live while being out of the lane. */}
 											<span className="gui-bot-row-name">
 												<span className="gui-bot-row-name-text">{bot.name}</span>
+												<BotEngineBadge engine={bot.engine} />
 												{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
 												{bot.archivedAt !== undefined ? (
 													<span className="gui-bot-row-archived">{t("agents.botsArchived")}</span>

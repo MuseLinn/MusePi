@@ -27,6 +27,7 @@ const DESKTOP_SRC = join(import.meta.dir, "../src");
 const PANEL = readFileSync(join(DESKTOP_SRC, "plugins/bot-lane/panel.tsx"), "utf8");
 const UI_AGENTS = join(import.meta.dir, "../../../packages/client/ui-agents/src/client");
 const MANAGE = readFileSync(join(UI_AGENTS, "BotManagePane.tsx"), "utf8");
+const ENGINE_BADGE = readFileSync(join(UI_AGENTS, "bot-engine-badge.tsx"), "utf8");
 const APPEARANCE = readFileSync(join(UI_AGENTS, "appearance.tsx"), "utf8");
 const CHAT_VIEW = readFileSync(
 	join(import.meta.dir, "../../../packages/client/ui-conversation/src/client/ChatView.tsx"),
@@ -53,6 +54,18 @@ describe("the crown badge is passed, not drawn per host", () => {
 		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(2);
 		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(0);
 		expect(occurrences(CHAT_VIEW, "modelBadge")).toBe(0);
+	});
+
+	test("the engine badge mounts beside names in the lane and the chat head only", () => {
+		// Lane: tile name line + list-row name line.
+		expect(occurrences(PANEL, "<BotEngineBadge engine={bot.engine} />")).toBe(2);
+		// Chat head pill: after the island name, single-bot chats only.
+		expect(occurrences(CHAT_VIEW, "<BotEngineBadge engine={sessionBot?.engine} />")).toBe(1);
+		// Never on faces: the manage pane and the DM/room chrome pass none,
+		// and the badge component itself draws no face corner mark.
+		expect(occurrences(MANAGE, "BotEngineBadge")).toBe(0);
+		expect(occurrences(ENGINE_BADGE, "gui-agent-avatar-badge")).toBe(0);
+		expect(occurrences(ENGINE_BADGE, 'engineBadgeId(engine)')).toBeGreaterThanOrEqual(1);
 	});
 
 	test("the provider model disc mounts on compact lane faces only", () => {

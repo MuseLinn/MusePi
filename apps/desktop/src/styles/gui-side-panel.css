@@ -966,12 +966,19 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-bot-tile-name {
+	display: inline-flex;
+	align-items: center;
 	max-width: 100%;
-	overflow: hidden;
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
-	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The name itself ellipsizes; the engine badge beside it never clips. */
+.gui-bot-tile-name-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 /* Unread on a tile: a fixed 7px accent disc straddling the FACE's
@@ -979,6 +986,33 @@ html.gui-vt-bot-pin .gui-bot-list {
  * positioning context), ringed in the surface colour exactly like the
  * crown disc at the opposite corner — one corner-mark system, fixed
  * sizes, no corner ever carries two marks. */
+/* Engine badge: a 15px inline disc that follows the bot's NAME (tile name
+ * line, chat-head pill) — not a face corner mark, so it never contends
+ * with the crown/model/unread corner system. Surface + ink ride the
+ * shared tokens; the monogram fallback sets two letters in text color. */
+.gui-bot-engine-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	margin-left: 5px;
+	flex: none;
+	border-radius: 9999px;
+	background: var(--color-surface, var(--color-bg));
+	box-shadow: inset 0 0 0 0.5px var(--border);
+	color: var(--color-text-muted);
+	vertical-align: middle;
+}
+
+.gui-bot-engine-badge-mono {
+	font-size: 8px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.02em;
+	color: var(--color-text);
+}
+
 .gui-bot-tile-unread {
 	position: absolute;
 	right: -4px;
