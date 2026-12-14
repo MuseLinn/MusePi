@@ -60,10 +60,21 @@ export function MobileTabBar({
 		};
 		place(true);
 		// Crossing the lg breakpoint rotates the bar into the side rail; the
-		// tile must re-seat on the new geometry without re-flying.
+		// tile must re-seat on the new geometry without re-flying. The window
+		// resize listener alone races the shell's rail-class toggle (it can
+		// measure the pre-rotation geometry and strand the tile outside the
+		// rail), so also observe the bar's own box: a mode flip changes its
+		// size (239×60 ↔ 91×200) after the class lands, and RO callbacks run
+		// before paint.
 		const onResize = (): void => place(false);
 		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
+		const nav = navRef.current;
+		const ro = nav && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => place(false)) : null;
+		if (nav && ro) ro.observe(nav);
+		return () => {
+			window.removeEventListener("resize", onResize);
+			ro?.disconnect();
+		};
 	}, [active]);
 
 	// HarmonyOS draws the bar natively (ArkUI Tabs + the system immersive

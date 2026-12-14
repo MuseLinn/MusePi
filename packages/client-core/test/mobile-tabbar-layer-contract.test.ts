@@ -203,6 +203,15 @@ describe("the travelling accent tile has exactly one owner", () => {
 		expect(writes).toBe(1);
 	});
 
+	test("the tile re-seats when the bar's own box changes shape (rail flip)", () => {
+		// Regression (W217 emulator): crossing the lg breakpoint flipped the
+		// rail class after the window-resize place() had already measured the
+		// bottom-bar geometry, stranding the tile outside the rail. The bar
+		// observes its own size (239×60 ↔ 91×200) so the flip re-places it.
+		expect(TABBAR).toContain("new ResizeObserver");
+		expect(TABBAR).toContain("ro.observe(nav)");
+	});
+
 	test("the write happens before paint", () => {
 		// A `useEffect` here would place the tile one frame late: the bar would
 		// paint once with the tile at the previous slot (or at width 0 on mount).
