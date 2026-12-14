@@ -287,7 +287,8 @@
 .tr-display-context {
 	margin: 0 0 8px;
 	padding: 3px 0 3px 10px;
-	border-left: 2px solid color-mix(in oklab, var(--accent) 58%, var(--border));
+	/* 3px to match the composer quote card's accent bar (one family). */
+	border-left: 3px solid color-mix(in oklab, var(--accent) 58%, var(--border));
 	line-height: 1.5;
 }
 
