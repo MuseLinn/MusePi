@@ -399,15 +399,13 @@ export interface UsageBucketSum extends UsageBucket {
 	total: number;
 }
 
-/** One range summed into buckets + total + previous-span token total.
- *  `rows` must cover [before, to] (the ledger query bounds); out-of-span
- *  rows are ignored, pre-span rows only feed `previous`. */
-export function summarizeRows(
-	rows: readonly UsageLedgerRow[],
-	range: UsageRange,
-	now: number,
-): { range: UsageRange; buckets: UsageBucketSum[]; total: UsageSums; previous: number } {
-	const { buckets, from, to, before } = spanOf(range, now);
+/**
+ * The ONE bucket-assignment logic every aggregation shares: hour → bucket
+ * index for a span's buckets (hour/day/week-Monday/month keys). Both
+ * `summarizeRows` and `groupRows` route through here so per-owner series
+ * can never drift from the overview buckets (#W206).
+ */
+function bucketIndexer(range: UsageRange, buckets: readonly UsageBucket[]): (hour: string) => number | undefined {
 	const index = new Map(buckets.map((bucket, at) => [bucket.key, at]));
 	const weeks = new Map<string, string>();
 	const keyOf = (hour: string): string => {
@@ -422,6 +420,19 @@ export function summarizeRows(
 		}
 		return week;
 	};
+	return hour => index.get(keyOf(hour));
+}
+
+/** One range summed into buckets + total + previous-span token total.
+ *  `rows` must cover [before, to] (the ledger query bounds); out-of-span
+ *  rows are ignored, pre-span rows only feed `previous`. */
+export function summarizeRows(
+	rows: readonly UsageLedgerRow[],
+	range: UsageRange,
+	now: number,
+): { range: UsageRange; buckets: UsageBucketSum[]; total: UsageSums; previous: number } {
+	const { buckets, from, to, before } = spanOf(range, now);
+	const at = bucketIndexer(range, buckets);
 	const current: UsageBucketSum[] = buckets.map(bucket => ({ ...bucket, ...blankSums() }));
 	const total = blankSums();
 	let previous = 0;
@@ -432,34 +443,54 @@ export function summarizeRows(
 			previous += row.input + row.cacheRead + row.cacheWrite + row.output;
 			continue;
 		}
-		const at = index.get(keyOf(hour));
-		if (at === undefined) continue;
-		addRow(current[at]!, row);
+		const bucketAt = at(hour);
+		if (bucketAt === undefined) continue;
+		addRow(current[bucketAt]!, row);
 		addRow(total, row);
 	}
 	return { range, buckets: current, total, previous };
 }
 
-/** Group the current span's rows by owner or model, largest total first. */
+export interface UsageGroupRow extends UsageSums {
+	key: string;
+	ownerKind?: string;
+	/** Per-bucket sums aligned with the span's buckets (same assignment as
+	 *  the overview — additive field for the per-owner trend series). */
+	buckets: UsageBucketSum[];
+}
+
+/** Group the current span's rows by owner or model, largest total first.
+ *  Each group also carries its per-bucket series (zero-filled alignment
+ *  with the span buckets) so a caller can trend one owner/model without
+ *  re-bucketing. */
 export function groupRows(
 	rows: readonly UsageLedgerRow[],
 	range: UsageRange,
 	now: number,
 	by: "owner" | "model",
-): Array<{ key: string; ownerKind?: string } & UsageSums> {
-	const { from, to } = spanOf(range, now);
-	const groups = new Map<string, { key: string; ownerKind?: string } & UsageSums>();
+): UsageGroupRow[] {
+	const span = spanOf(range, now);
+	const at = bucketIndexer(range, span.buckets);
+	const groups = new Map<string, UsageGroupRow>();
 	for (const row of rows) {
-		if (row.hour < from || row.hour > to) continue;
+		if (row.hour < span.from || row.hour > span.to) continue;
 		const key = by === "owner" ? row.owner : row.model;
 		const groupKey = by === "owner" ? `${row.ownerKind}\n${row.owner}` : key;
-		const group = groups.get(groupKey) ?? {
-			key,
-			...(by === "owner" ? { ownerKind: String(row.ownerKind) } : {}),
-			...blankSums(),
-		};
+		const group =
+			groups.get(groupKey) ??
+			((): UsageGroupRow => {
+				const created: UsageGroupRow = {
+					key,
+					...(by === "owner" ? { ownerKind: String(row.ownerKind) } : {}),
+					...blankSums(),
+					buckets: span.buckets.map(bucket => ({ ...bucket, ...blankSums() })),
+				};
+				groups.set(groupKey, created);
+				return created;
+			})();
 		addRow(group, row);
-		groups.set(groupKey, group);
+		const bucketAt = at(row.hour);
+		if (bucketAt !== undefined) addRow(group.buckets[bucketAt]!, row);
 	}
 	return [...groups.values()].sort((a, b) => b.total - a.total);
 }

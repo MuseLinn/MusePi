@@ -119,6 +119,94 @@ interface UsageDashboard {
 	byBot?: UsageBotRow[];
 	botSeries?: BotUsagePoint[];
 	previousOverall?: UsageAggregated;
+	/** Previous equal-length span's total tokens, straight from the hourly
+	 *  ledger overview (`usage.overview.previous`) — preferred over the
+	 *  `previousOverall` field sum when both are present (#W206). */
+	previousTotalTokens?: number;
+}
+
+/** Wire shapes of the hourly-ledger endpoints (`usage.overview` /
+ *  `usage.byOwner`, daemon usage-ledger). Only the fields this page maps
+ *  are declared; the rest rides along untouched. */
+interface LedgerOverviewShape {
+	previous?: number;
+}
+interface LedgerOwnerShape {
+	key: string;
+	ownerKind?: string;
+	input: number;
+	cacheRead: number;
+	cacheWrite: number;
+	output: number;
+	calls: number;
+	total: number;
+	buckets?: Array<{ start: number; calls: number; total: number }>;
+}
+interface LedgerByOwnerShape {
+	owners?: LedgerOwnerShape[];
+}
+
+/** Range params for the ledger endpoints: presets ride their own ids
+ *  (the ledger's range ids match the page's), a custom span passes
+ *  from/to through. `stats.dashboard` takes preset ids only, so on the
+ *  custom path the dashboard keeps its nearest preset (backendRangeFor)
+ *  while the ledger faces use the exact span — noted in the UI. */
+export interface LedgerParams {
+	range?: string;
+	from?: string;
+	to?: string;
+}
+
+export function ledgerParamsFor(range: UsageRange, customSpan?: { from: string; to: string } | null): LedgerParams {
+	if (range === "custom") return customSpan ? { from: customSpan.from, to: customSpan.to } : { range: "30d" };
+	return { range };
+}
+
+/**
+ * Map the ledger responses onto the page's skeleton extension fields.
+ * Pure + exported for tests: bot owners become leaderboard rows (every
+ * UsageAggregated field filled from the ledger sums; cost/timing have no
+ * ledger dimension and stay 0/null), their per-owner buckets become the
+ * trend series, and the overview's previous-span total feeds the delta
+ * directly (never folded into a fake previous overall).
+ */
+export function mapLedgerToBotExtension(
+	overview: LedgerOverviewShape | null | undefined,
+	byOwner: LedgerByOwnerShape | null | undefined,
+	botNames: ReadonlyMap<string, string>,
+): Pick<UsageDashboard, "byBot" | "botSeries" | "previousTotalTokens"> {
+	const botOwners = (byOwner?.owners ?? []).filter(owner => owner.ownerKind === "bot");
+	const byBot: UsageBotRow[] = botOwners.map(owner => ({
+		botId: owner.key,
+		name: botNames.get(owner.key) ?? owner.key,
+		totalRequests: owner.calls,
+		successfulRequests: owner.calls,
+		failedRequests: 0,
+		errorRate: 0,
+		totalInputTokens: owner.input,
+		totalOutputTokens: owner.output,
+		totalCacheReadTokens: owner.cacheRead,
+		totalCacheWriteTokens: owner.cacheWrite,
+		totalCost: 0,
+		avgDuration: null,
+		avgTtft: null,
+		avgTokensPerSecond: null,
+		firstTimestamp: 0,
+		lastTimestamp: 0,
+	}));
+	const botSeries: BotUsagePoint[] = botOwners.flatMap(owner =>
+		(owner.buckets ?? []).map(bucket => ({
+			timestamp: bucket.start,
+			botId: owner.key,
+			requests: bucket.calls,
+			tokens: bucket.total,
+		})),
+	);
+	return {
+		...(byBot.length > 0 ? { byBot } : {}),
+		...(botSeries.length > 0 ? { botSeries } : {}),
+		...(typeof overview?.previous === "number" ? { previousTotalTokens: overview.previous } : {}),
+	};
 }
 
 /** UI ranges; 12w/12m ride the backend's nearest trailing buckets (90d/1y).
@@ -310,6 +398,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [stats, setStats] = useState<UsageDashboard | null>(null);
 	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
 	const [range, setRange] = useState<UsageRange>(loadPersistedRange);
+	// Custom day span for the ledger endpoints. The date inputs stay
+	// disabled (skeleton) until the custom UI is enabled; the wiring reads
+	// the span whenever range === "custom" so enabling them is a local change.
+	const [customSpan] = useState<{ from: string; to: string } | null>(null);
 	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
 	const [trendKey, setTrendKey] = useState<string | null>(null);
 	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
@@ -371,9 +463,29 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					// toggle only refocuses which days are highlighted.
 					rpc.request<UsageDashboard>("stats.dashboard", { range: "1y" }),
 				]);
-				setStats(main);
+				// Hourly-ledger faces (per-bot leaderboard/trend + previous-span
+				// delta): fetched in the same load, but best-effort — a ledger
+				// failure leaves the dashboard faces exactly as they were
+				// (skeleton fields absent, surfaces hidden), never a broken page.
+				let extension: Pick<UsageDashboard, "byBot" | "botSeries" | "previousTotalTokens"> = {};
+				try {
+					const ledgerParams = ledgerParamsFor(rng, customSpan);
+					const [ledgerOverview, ledgerByOwner, botList] = await Promise.all([
+						rpc.request<LedgerOverviewShape>("usage.overview", ledgerParams),
+						rpc.request<LedgerByOwnerShape>("usage.byOwner", ledgerParams),
+						rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => []),
+					]);
+					const botNames = new Map(
+						(Array.isArray(botList) ? botList : []).map(bot => [bot.id, bot.name] as const),
+					);
+					extension = mapLedgerToBotExtension(ledgerOverview, ledgerByOwner, botNames);
+				} catch {
+					extension = {};
+				}
+				const merged: UsageDashboard = { ...main, ...extension };
+				setStats(merged);
 				setHeatSeries(yearly.timeSeries ?? []);
-				dashboardCache[rng] = { main, yearly };
+				dashboardCache[rng] = { main: merged, yearly };
 				persistDashboard(dashboardCache);
 			} catch (err) {
 				setError(err instanceof Error ? err.message : String(err));
@@ -382,7 +494,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				setBusy(false);
 			}
 		},
-		[rpc],
+		[rpc, customSpan],
 	);
 	useEffect(() => {
 		void load(true, range);
@@ -532,12 +644,14 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						? "settings.usageRange12m"
 						: "settings.last7Days";
 	const tweenedTotal = useTweenNumber(tokensTotal);
-	const prevTokensTotal = stats?.previousOverall
-		? stats.previousOverall.totalInputTokens +
-			stats.previousOverall.totalOutputTokens +
-			stats.previousOverall.totalCacheReadTokens +
-			stats.previousOverall.totalCacheWriteTokens
-		: null;
+	const prevTokensTotal =
+		stats?.previousTotalTokens ??
+		(stats?.previousOverall
+			? stats.previousOverall.totalInputTokens +
+				stats.previousOverall.totalOutputTokens +
+				stats.previousOverall.totalCacheReadTokens +
+				stats.previousOverall.totalCacheWriteTokens
+			: null);
 	const totalDeltaPct =
 		prevTokensTotal && prevTokensTotal > 0
 			? Math.round(((tokensTotal - prevTokensTotal) / prevTokensTotal) * 100)
@@ -605,7 +719,8 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				<span aria-hidden="true">–</span>
 				<input type="date" disabled aria-label={t("settings.usageRangeCustom")} />
 				<span className="gui-usage-custom-note">
-					{t("settings.usageRangeCustom")} · {t("settings.usageCustomPending")}
+					{t("settings.usageRangeCustom")} ·{" "}
+					{range === "custom" ? t("settings.usageCustomDashboardNote") : t("settings.usageCustomPending")}
 				</span>
 			</div>
 			{quotaReports.length > 0 ? (

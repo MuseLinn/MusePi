@@ -2283,6 +2283,7 @@ export const settings = {
 	"settings.usageRange12m": "近 12 个月",
 	"settings.usageRangeCustom": "自定义",
 	"settings.usageCustomPending": "自定义范围待后端支持",
+	"settings.usageCustomDashboardNote": "自定义范围只作用于按机器人统计；总览仍按最近的预设范围",
 	"settings.usageResetsIn": "{label} · {value} 后重置",
 	"settings.usageShowAll": "查看全部",
 	"settings.usageLeaderboardBots": "Bot 排行榜",
