@@ -794,6 +794,18 @@ export function getExtensionArtifactPortFile(): string {
 	return dirs.rootSubdir(path.join("run", "artifacts.port"), "state");
 }
 
+/**
+ * Get the port file of the loopback bot-MCP endpoint
+ * (~/.musepi/run/mcp.port), written by the daemon on start so external MCP
+ * clients (and the settings face) can find the ephemeral listener.
+ * Honors `MUSEPI_MCP_PORT_FILE`.
+ */
+export function getBotMcpPortFile(): string {
+	const override = process.env.MUSEPI_MCP_PORT_FILE;
+	if (override) return override;
+	return dirs.rootSubdir(path.join("run", "mcp.port"), "state");
+}
+
 /** Get the natives directory (~/.musepi/natives). */
 export function getNativesDir(): string {
 	return dirs.rootSubdir("natives", "cache");

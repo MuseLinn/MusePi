@@ -82,8 +82,11 @@ import {
 	readBot,
 	readBotAvatarPhoto,
 	readBotBackgroundImage,
+	readBotMcpToken,
 	readBotPersona,
 	resolveBotWorkspace,
+	revokeBotMcpToken,
+	rotateBotMcpToken,
 	setBotArchived,
 	setBotFlags,
 	validateBotBackground,
@@ -140,6 +143,9 @@ export interface BotServiceDeps {
 	 *  routine section (the service owns the owned-filter). Absent =
 	 *  exports carry no routines (identity-only hosts). */
 	listAllRoutines?(): readonly CronTask[];
+	/** Loopback MCP endpoint URL for the settings face; null when the MCP
+	 *  listener could not bind. */
+	mcpEndpoint?(): string | null;
 	/**
 	 * Start (or resume) the bot's one conversation. Required for
 	 * {@link BotService.opening}; identity-only hosts leave it unset.
@@ -393,6 +399,10 @@ export class BotService implements DaemonService {
 		"bot.skills": "skills",
 		"bot.exportPackage": "exportPackage",
 		"bot.importSkills": "importSkills",
+		"bot.mcpToken": "mcpToken",
+		"bot.mcpTokenRotate": "mcpTokenRotate",
+		"bot.mcpTokenRevoke": "mcpTokenRevoke",
+		"bot.mcpEndpoint": "mcpEndpoint",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -959,6 +969,35 @@ export class BotService implements DaemonService {
 		}
 		if (parked.length > 0) this.#notifyChanged();
 		return { parked, skipped };
+	}
+
+	/** The bot's current MCP bearer token (settings face: visible so the
+	 *  person can hand it to their MCP client; never logged, never exported). */
+	mcpToken(params: { id?: unknown } = {}): { token: string | null } {
+		const botId = assertBotId("bot.mcpToken", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.mcpToken: unknown bot "${botId}"`);
+		return { token: readBotMcpToken(botId, this.#dir()) };
+	}
+
+	/** Issue/rotate the bot's MCP bearer token. The previous token stops
+	 *  working the moment the new file lands. */
+	mcpTokenRotate(params: { id?: unknown } = {}): { token: string } {
+		const botId = assertBotId("bot.mcpTokenRotate", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.mcpTokenRotate: unknown bot "${botId}"`);
+		return { token: rotateBotMcpToken(botId, this.#dir()) };
+	}
+
+	/** The loopback MCP endpoint the settings face shows next to the token. */
+	mcpEndpoint(): { url: string | null } {
+		return { url: this.#deps.mcpEndpoint?.() ?? null };
+	}
+
+	/** Revoke the bot's MCP bearer token (idempotent). */
+	mcpTokenRevoke(params: { id?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.mcpTokenRevoke", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.mcpTokenRevoke: unknown bot "${botId}"`);
+		revokeBotMcpToken(botId, this.#dir());
+		return { ok: true };
 	}
 
 	/**

@@ -217,6 +217,30 @@ export function BotManagePane({
 	/** The computer page pushed over details (OMB: entry row on page one). */
 	const [computerOpen, setComputerOpen] = useState(false);
 	const [computerWindowTab, setComputerWindowTab] = useState<ComputerTabId>("home");
+	/** MCP authorization (loopback bot MCP): this bot's bearer token + the
+	 *  daemon endpoint, loaded per bot; rotation/revocation write through. */
+	const [mcpToken, setMcpToken] = useState<string | null>(null);
+	const [mcpEndpoint, setMcpEndpoint] = useState<string | null>(null);
+	const [mcpBusy, setMcpBusy] = useState(false);
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<{ token: string | null }>("bot.mcpToken", { id: bot.id })
+			.then(res => {
+				if (alive) setMcpToken(res.token);
+			})
+			.catch(() => {});
+		void rpc
+			.request<{ url: string | null }>("bot.mcpEndpoint", {})
+			.then(res => {
+				if (alive) setMcpEndpoint(res.url);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, bot.id]);
 
 	// The preview frame, read from the running computer call. Shared between the
 	// tab's stage and the full window so both show the same instant — two
@@ -831,6 +855,96 @@ export function BotManagePane({
 		</section>
 	);
 
+	/** MCP authorization entry: endpoint + this bot's bearer token, with
+	 *  rotate (转) and revoke (吊销) beside it. The token is shown because
+	 *  the person must paste it into their MCP client; it never leaves this
+	 *  machine by any other surface. */
+	const mcpSection = (
+		<section className="bm-section" data-bot-mcp="">
+			<div className="bm-section-label">{t("agents.botMcpSection")}</div>
+			<div className="bm-card">
+				{mcpEndpoint ? (
+					<div className="bm-row">
+						<span className="bm-row-label">{t("agents.botMcpEndpoint")}</span>
+						<span className="bm-row-value" data-bot-mcp-endpoint="">
+							{mcpEndpoint}
+						</span>
+					</div>
+				) : null}
+				{mcpToken ? (
+					<>
+						<div className="bm-row">
+							<span className="bm-row-label">{t("agents.botMcpToken")}</span>
+							<code className="bm-row-value" data-bot-mcp-token="">
+								{mcpToken}
+							</code>
+						</div>
+						<div className="flex gap-2 px-2.5 py-1.5">
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={mcpBusy}
+								onClick={() => void navigator.clipboard?.writeText(mcpToken).catch(() => {})}
+							>
+								{t("agents.botMcpCopy")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={!rpc || mcpBusy}
+								onClick={() => {
+									setMcpBusy(true);
+									void rpc
+										.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
+										.then(res => setMcpToken(res.token))
+										.catch(() => {})
+										.finally(() => setMcpBusy(false));
+								}}
+							>
+								{t("agents.botMcpRotate")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn gui-btn--sm"
+								disabled={!rpc || mcpBusy}
+								onClick={() => {
+									setMcpBusy(true);
+									void rpc
+										.request("bot.mcpTokenRevoke", { id: bot.id })
+										.then(() => setMcpToken(null))
+										.catch(() => {})
+										.finally(() => setMcpBusy(false));
+								}}
+							>
+								{t("agents.botMcpRevoke")}
+							</button>
+						</div>
+					</>
+				) : (
+					<div className="flex gap-2 px-2.5 py-1.5">
+						<button
+							type="button"
+							className="gui-btn gui-btn--sm"
+							data-bot-mcp-issue=""
+							disabled={!rpc || mcpBusy}
+							onClick={() => {
+								setMcpBusy(true);
+								void rpc
+									.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
+									.then(res => setMcpToken(res.token))
+									.catch(() => {})
+									.finally(() => setMcpBusy(false));
+							}}
+						>
+							{t("agents.botMcpIssue")}
+						</button>
+					</div>
+				)}
+				<p className="px-2.5 py-1.5 text-[12px] text-[var(--color-text-faint)]">{t("agents.botMcpHint")}</p>
+			</div>
+		</section>
+	);
+
 	const modelField = (
 		<div className="bm-field-block" data-bot-manage-model="">
 			<BotChoicePicker
@@ -1102,6 +1216,7 @@ export function BotManagePane({
 								}}
 								permissionSection={permissionSection}
 								computerSection={computerSection}
+								mcpSection={mcpSection}
 								settingsIdentity={settingsIdentity}
 								modelField={modelField}
 								presetField={presetField}

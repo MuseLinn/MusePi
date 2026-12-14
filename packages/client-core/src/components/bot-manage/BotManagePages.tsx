@@ -152,6 +152,7 @@ export function BotManagePages({
 	onOpenMemorySummary,
 	permissionSection,
 	computerSection,
+	mcpSection,
 	settingsIdentity,
 }: {
 	bot: BotManageIdentity;
@@ -176,6 +177,8 @@ export function BotManagePages({
 	 *  on the first page) after the identity card, computer entry last. */
 	permissionSection?: ReactNode;
 	computerSection?: ReactNode;
+	/** Host MCP authorization section (per-bot token), after computer entry. */
+	mcpSection?: ReactNode;
 	/** Settings-page identity card (host face); absent = tinted disc fallback. */
 	settingsIdentity?: ReactNode;
 }): ReactNode {
@@ -1227,6 +1230,7 @@ export function BotManagePages({
 				</div>
 			</section>
 			{computerSection}
+			{mcpSection}
 			{/* No floating settings button: the persona and workspace rows above
 			 * already push the settings page — a second door to the same page
 			 * is the redundant chrome the references don't carry. */}
