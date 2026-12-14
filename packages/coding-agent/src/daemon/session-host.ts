@@ -2553,7 +2553,9 @@ export class DaemonSessionHost {
 					avatar,
 					color,
 					model: cleared(input.model, current.model),
-					preset: cleared(input.preset, current.preset),
+					// No `preset` here: update_bot carries no preset key (the
+					// person's settings face owns it), so the stored one rides
+					// through the spread above untouched.
 					workspace: cleared(input.workspace, current.workspace),
 				};
 				const workspace = resolveBotWorkspace(next, dir);

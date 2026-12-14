@@ -195,7 +195,9 @@ export interface BotTeamHandle {
 	getBot(
 		botId: string,
 	): { bot: Record<string, unknown>; persona: { identity: string; soul: string; user: string } } | { error: string };
-	/** Merge a patch over another bot's identity (main bot only, enforced here). */
+	/** Merge a patch over another bot's identity (main bot only, enforced here).
+	 *  No `preset`: the agent preset is the person's call alone (dsbot parity),
+	 *  and no `engine` binding either — both stay off every bot-facing schema. */
 	updateBot(input: {
 		botId: string;
 		name?: string;
@@ -204,7 +206,6 @@ export interface BotTeamHandle {
 		avatar?: string;
 		color?: string;
 		model?: string;
-		preset?: string;
 		workspace?: string;
 		identity?: string;
 		soul?: string;
@@ -1094,7 +1095,6 @@ const updateBotSchema = type({
 	"model?": type("string").describe(
 		"provider/id model selector, optionally with a :level suffix (see list_bot_models). Empty clears it back to the default.",
 	),
-	"preset?": type("string").describe("Agent preset id. Empty clears it."),
 	"workspace?": type("string").describe(
 		"Absolute path of an existing folder. Empty clears it back to the bot's own folder.",
 	),
@@ -1136,7 +1136,6 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 					| "avatar"
 					| "color"
 					| "model"
-					| "preset"
 					| "workspace"
 					| "identity"
 					| "soul"
@@ -1153,7 +1152,6 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 			set("avatar", params.avatar);
 			set("color", params.color);
 			set("model", params.model);
-			set("preset", params.preset);
 			set("workspace", params.workspace);
 			set("identity", params.identity);
 			set("soul", params.soul);

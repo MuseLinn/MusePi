@@ -606,6 +606,27 @@ describe("update_bot", () => {
 		expect(String(result.error)).toContain("Chief");
 	});
 
+	test("the schema declares no preset or engine key for the main bot to write", () => {
+		const { handle } = team("chief");
+		const tool = createUpdateBotTool(handle);
+		const toJsonSchema = (tool.parameters as { toJsonSchema?: () => unknown }).toJsonSchema;
+		expect(typeof toJsonSchema).toBe("function");
+		const schema = toJsonSchema!.call(tool.parameters) as { properties?: Record<string, unknown> };
+		// agentPreset is the person's call alone (dsbot parity): update_bot
+		// has never carried an engine binding either, and still must not.
+		expect(schema.properties).not.toHaveProperty("preset");
+		expect(schema.properties).not.toHaveProperty("engine");
+		expect(schema.properties).toHaveProperty("title");
+		expect(schema.properties).toHaveProperty("description");
+	});
+
+	test("a preset-only patch writes nothing", async () => {
+		const { handle, updatedBots } = team("chief");
+		const result = await run(createUpdateBotTool(handle), { bot: "Writer", preset: "research" });
+		expect(result.ok).toBe(false);
+		expect(updatedBots).toHaveLength(0);
+	});
+
 	test("an empty patch is refused in the tool, not written", async () => {
 		const { handle, updatedBots } = team("chief");
 		const result = await run(createUpdateBotTool(handle), { bot: "Writer" });

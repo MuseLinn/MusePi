@@ -968,11 +968,10 @@ export function BotSettingsDialog({
 				 *  commit button — the stacking the references get by pinning
 				 *  the chrome and scrolling the body alone. */}
 				<div className="gui-bot-settings-body">
-					{/* The one-line description is settings copy too: the create
-					 * form does not ask what the bot is for — its first
-					 * conversation does (the empty-chat intro writes IDENTITY),
-					 * and a description typed here before that conversation
-					 * existed was a second place saying the same thing. */}
+					{/* The one-line description is the lane row's own sentence:
+					 * `description` is what the list shows, and IDENTITY.md's
+					 * first line is only the fallback for identities written
+					 * before the field existed (bot-service `purpose`). */}
 					{!isDraft ? (
 						<div className="gui-field gui-bot-settings-row">
 							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldDescription")}</span>
@@ -983,6 +982,7 @@ export function BotSettingsDialog({
 								maxLength={80}
 								placeholder={t("agents.botsDescriptionPlaceholder")}
 							/>
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsDescriptionHint")}</span>
 						</div>
 					) : null}
 

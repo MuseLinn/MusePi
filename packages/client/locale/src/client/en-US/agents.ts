@@ -102,6 +102,8 @@ export const agents = {
 	"agents.botsTitlePlaceholder": "e.g. Lead, Designer",
 	"agents.botsFieldDescription": "One-line description",
 	"agents.botsDescriptionPlaceholder": "What it is for, in one line",
+	"agents.botsDescriptionHint":
+		"This sentence is the bot's line in the lane list. The first line of IDENTITY.md serves only as a fallback for bots saved before this field existed.",
 	"agents.botsUnsetMain": "Clear main bot",
 	"agents.botsCreate": "New bot",
 	"agents.botsDefaultName": "Bot",
