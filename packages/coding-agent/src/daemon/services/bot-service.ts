@@ -69,6 +69,8 @@ import {
 import { botOpeningKickoff } from "../../bots/opening";
 import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
 import {
+	addBotAvatarLibraryPhoto,
+	BOT_AVATAR_LIBRARY_NAME_RE,
 	BOT_AVATAR_PHOTO_MAX_BYTES,
 	BOT_AVATAR_PHOTO_MIMES,
 	BOT_COMPUTER_LEVEL_SET,
@@ -76,6 +78,7 @@ import {
 	BOT_DEFAULT_MOOD_SET,
 	BOT_DEFAULT_MOODS,
 	BOT_PERMISSIONS,
+	type BotAvatarLibraryEntry,
 	type BotAvatarPhotoMime,
 	type BotComputerLevel,
 	type BotDefaultMood,
@@ -83,12 +86,16 @@ import {
 	type BotIdentity,
 	botHasAvatarPhoto,
 	deleteBot,
+	deleteBotAvatarLibraryPhoto,
 	deleteBotAvatarPhoto,
 	duplicateBot,
 	invalidBotIdMessage,
 	isValidBotId,
+	listBotAvatarLibrary,
 	listBots,
+	parseBotAvatarPhotoDataUrl,
 	readBot,
+	readBotAvatarLibraryPhoto,
 	readBotAvatarPhoto,
 	readBotBackgroundImage,
 	readBotMcpToken,
@@ -180,6 +187,17 @@ export interface BotServiceDeps {
 	resumeBotWork?(workId: string): Promise<{ workId: string; status: string } | { error: string }>;
 	abandonBotWork?(workId: string): Promise<{ workId: string; status: string } | { error: string }>;
 	nudgeBotWork?(workId: string, text: string): Promise<{ ok: true } | { error: string }>;
+	/** Generate avatar candidates through the existing image-generation
+	 *  tool face (#W245): the host builds the tool context from the bot's
+	 *  own live session, so provider resolution, credentials and timeouts
+	 *  are the tool's own — this seam only carries the prompt in and the
+	 *  candidate data URLs out. Absent on identity-only hosts, where
+	 *  generation refuses explicitly. */
+	generateAvatarImage?(
+		botId: string,
+		prompt: string,
+		count: number,
+	): Promise<{ dataUrls: string[]; failures: string[] }>;
 }
 
 /** No host: identity-only mode. `bot.delete` then leaves sessions untouched,
@@ -425,6 +443,12 @@ export class BotService implements DaemonService {
 		"bot.avatarWrite": "avatarWrite",
 		"bot.avatarRead": "avatarRead",
 		"bot.avatarRemove": "avatarRemove",
+		"bot.avatarLibraryList": "avatarLibraryList",
+		"bot.avatarLibraryAdd": "avatarLibraryAdd",
+		"bot.avatarLibraryRead": "avatarLibraryRead",
+		"bot.avatarLibraryRemove": "avatarLibraryRemove",
+		"bot.avatarLibrarySetCurrent": "avatarLibrarySetCurrent",
+		"bot.avatarGenerate": "avatarGenerate",
 		"bot.templates": "templates",
 		"bot.opening": "opening",
 		"bot.sections": "sections",
@@ -683,6 +707,121 @@ export class BotService implements DaemonService {
 		const photo =
 			slot === "background" ? readBotBackgroundImage(botId, this.#dir()) : readBotAvatarPhoto(botId, this.#dir());
 		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
+	}
+
+	/**
+	 * The avatar library (#W245): per-bot saved photos beside the single
+	 * slot. Owner check is the existing face — the identity must exist
+	 * (the library tab lives in the manage pane of a saved bot, unlike
+	 * `avatarWrite`'s create-draft tolerance) — so one bot's library is
+	 * never readable through another bot's id.
+	 */
+	#libraryDir(botId: string, route: string): string {
+		const agentDir = this.#dir();
+		if (!readBot(botId, agentDir)) throw new Error(`${route}: unknown bot "${botId}"`);
+		return agentDir;
+	}
+
+	#libraryName(name: unknown, route: string): string {
+		if (typeof name !== "string" || !BOT_AVATAR_LIBRARY_NAME_RE.test(name)) {
+			throw new Error(`${route}: unknown library entry`);
+		}
+		return name;
+	}
+
+	avatarLibraryList(params: { id?: unknown; offset?: unknown; limit?: unknown } = {}): {
+		entries: BotAvatarLibraryEntry[];
+		total: number;
+	} {
+		const botId = assertBotId("bot.avatarLibraryList", params.id);
+		const agentDir = this.#libraryDir(botId, "bot.avatarLibraryList");
+		const offset = typeof params.offset === "number" && Number.isFinite(params.offset) ? params.offset : 0;
+		const limit = typeof params.limit === "number" && Number.isFinite(params.limit) ? params.limit : 24;
+		return listBotAvatarLibrary(botId, agentDir, offset, limit);
+	}
+
+	/** Add one or a batch: each item stands alone — an invalid image is
+	 *  reported by index, never silently dropped nor fatal to the batch. */
+	avatarLibraryAdd(params: { id?: unknown; dataUrls?: unknown } = {}): {
+		entries: BotAvatarLibraryEntry[];
+		errors: Array<{ index: number; message: string }>;
+	} {
+		const botId = assertBotId("bot.avatarLibraryAdd", params.id);
+		const agentDir = this.#libraryDir(botId, "bot.avatarLibraryAdd");
+		if (!Array.isArray(params.dataUrls) || params.dataUrls.length === 0 || params.dataUrls.length > 50) {
+			throw new Error("bot.avatarLibraryAdd: dataUrls must be an array of 1 to 50 data URLs");
+		}
+		const entries: BotAvatarLibraryEntry[] = [];
+		const errors: Array<{ index: number; message: string }> = [];
+		params.dataUrls.forEach((dataUrl, index) => {
+			if (typeof dataUrl !== "string") {
+				errors.push({ index, message: "bot.avatarLibraryAdd: dataUrl must be a string" });
+				return;
+			}
+			const parsed = parseBotAvatarPhotoDataUrl(dataUrl);
+			if (!parsed.ok) {
+				errors.push({ index, message: `bot.avatarLibraryAdd: ${parsed.error}` });
+				return;
+			}
+			entries.push(addBotAvatarLibraryPhoto(botId, parsed.bytes, parsed.mime, agentDir));
+		});
+		if (entries.length > 0) this.#notifyChanged();
+		return { entries, errors };
+	}
+
+	avatarLibraryRead(params: { id?: unknown; name?: unknown } = {}): { dataUrl: string | null } {
+		const botId = assertBotId("bot.avatarLibraryRead", params.id);
+		const agentDir = this.#libraryDir(botId, "bot.avatarLibraryRead");
+		const name = this.#libraryName(params.name, "bot.avatarLibraryRead");
+		const photo = readBotAvatarLibraryPhoto(botId, name, agentDir);
+		return { dataUrl: photo ? `data:${photo.mime};base64,${photo.bytes.toString("base64")}` : null };
+	}
+
+	avatarLibraryRemove(params: { id?: unknown; name?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.avatarLibraryRemove", params.id);
+		const agentDir = this.#libraryDir(botId, "bot.avatarLibraryRemove");
+		const name = this.#libraryName(params.name, "bot.avatarLibraryRemove");
+		deleteBotAvatarLibraryPhoto(botId, name, agentDir);
+		this.#notifyChanged();
+		return { ok: true };
+	}
+
+	/** Copy a library entry into the photo slot (the bytes land first, then
+	 *  the picker switches the identity token to `photo` — the same order
+	 *  `avatarWrite` + upsert uses for a fresh upload). */
+	avatarLibrarySetCurrent(params: { id?: unknown; name?: unknown } = {}): { token: string; dataUrl: string } {
+		const botId = assertBotId("bot.avatarLibrarySetCurrent", params.id);
+		const agentDir = this.#libraryDir(botId, "bot.avatarLibrarySetCurrent");
+		const name = this.#libraryName(params.name, "bot.avatarLibrarySetCurrent");
+		const photo = readBotAvatarLibraryPhoto(botId, name, agentDir);
+		if (!photo) throw new Error(`bot.avatarLibrarySetCurrent: unknown library entry "${name}"`);
+		writeBotAvatarPhoto(botId, photo.bytes, photo.mime, agentDir);
+		this.#notifyChanged();
+		return { token: "photo", dataUrl: `data:${photo.mime};base64,${photo.bytes.toString("base64")}` };
+	}
+
+	/** Generate avatar candidates through the host's image-generation seam
+	 *  (the existing `generate_image` tool face — provider resolution,
+	 *  credentials and timeouts stay the tool's). Nothing is saved here:
+	 *  candidates return for preview; the picker adds the chosen one to
+	 *  the library explicitly. */
+	async avatarGenerate(
+		params: { id?: unknown; prompt?: unknown; count?: unknown } = {},
+	): Promise<{ candidates: string[]; failures: string[] }> {
+		const botId = assertBotId("bot.avatarGenerate", params.id);
+		this.#libraryDir(botId, "bot.avatarGenerate");
+		if (typeof params.prompt !== "string" || !params.prompt.trim()) {
+			throw new Error("bot.avatarGenerate: prompt must be a non-empty string");
+		}
+		const rawCount = typeof params.count === "number" && Number.isFinite(params.count) ? params.count : 1;
+		const count = Math.min(4, Math.max(1, Math.round(rawCount)));
+		const generate = this.#deps.generateAvatarImage;
+		if (!generate) throw new Error("bot.avatarGenerate: image generation is unavailable on this host");
+		const { dataUrls, failures } = await generate(botId, params.prompt.trim(), count);
+		if (dataUrls.length === 0) {
+			throw new Error(`bot.avatarGenerate: generation failed${failures.length ? `: ${failures.join("; ")}` : ""}`);
+		}
+		return { candidates: dataUrls, failures };
 	}
 
 	/** The creation templates: built-ins plus the user's own files under

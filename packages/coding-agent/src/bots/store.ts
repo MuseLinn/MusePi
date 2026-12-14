@@ -1075,6 +1075,26 @@ export function botHasAvatarPhoto(id: string, agentDir: string = getAgentDir()):
 const PHOTO_DATA_URL_RE = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
 
 /**
+ * Parse a photo data URL under the face ceilings (mime set + decoded size).
+ * Shared by the data-URL writers and the avatar library so every landing
+ * surface enforces the same budget (the picker downscales to it first).
+ */
+export function parseBotAvatarPhotoDataUrl(
+	dataUrl: string,
+): { ok: true; bytes: Buffer; mime: BotAvatarPhotoMime } | { ok: false; error: string } {
+	const match = PHOTO_DATA_URL_RE.exec(dataUrl.trim());
+	if (!match) return { ok: false, error: "photo data URL must be a png, jpeg, webp or gif image" };
+	const mime = match[1] as BotAvatarPhotoMime;
+	if (!(mime in BOT_AVATAR_PHOTO_MIMES)) return { ok: false, error: "unsupported photo image type" };
+	const bytes = Buffer.from(match[2] ?? "", "base64");
+	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
+	if (bytes.length > BOT_AVATAR_PHOTO_MAX_BYTES) {
+		return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)` };
+	}
+	return { ok: true, bytes, mime };
+}
+
+/**
  * Store a model-supplied photo from a data URL (the `manage_bot_profile` /
  * `update_bot` avatar field): same mime set and decoded-size ceiling as
  * the picker's `bot.avatarWrite`, so a tool-supplied face can never become
@@ -1085,17 +1105,10 @@ export function writeBotAvatarPhotoFromDataUrl(
 	dataUrl: string,
 	agentDir: string = getAgentDir(),
 ): { ok: true; mime: BotAvatarPhotoMime } | { ok: false; error: string } {
-	const match = PHOTO_DATA_URL_RE.exec(dataUrl.trim());
-	if (!match) return { ok: false, error: "photo data URL must be a png, jpeg, webp or gif image" };
-	const mime = match[1] as BotAvatarPhotoMime;
-	if (!(mime in BOT_AVATAR_PHOTO_MIMES)) return { ok: false, error: "unsupported photo image type" };
-	const bytes = Buffer.from(match[2] ?? "", "base64");
-	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
-	if (bytes.length > BOT_AVATAR_PHOTO_MAX_BYTES) {
-		return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB)` };
-	}
-	writeBotAvatarPhoto(id, bytes, mime, agentDir);
-	return { ok: true, mime };
+	const parsed = parseBotAvatarPhotoDataUrl(dataUrl);
+	if (!parsed.ok) return parsed;
+	writeBotAvatarPhoto(id, parsed.bytes, parsed.mime, agentDir);
+	return { ok: true, mime: parsed.mime };
 }
 
 /**
@@ -1170,6 +1183,114 @@ export function readBotAvatarPhoto(
 		}
 	}
 	return null;
+}
+
+/**
+ * The per-bot avatar library (#W245): uploaded/generated faces kept beside
+ * the single `avatar.<ext>` slot under `avatar-library/`, so picking from
+ * the library never has to re-upload. Entries carry no sidecar metadata —
+ * name, size and mtime all derive from the file itself, and the generated
+ * filename (`photo-<base36 ts>-<random>.<ext>`) is the entry id. The slot
+ * file stays the only thing the `photo` token reads; library picks copy
+ * INTO the slot (`writeBotAvatarPhoto`), so deleting a library entry can
+ * never strand the identity. Bot copy does not carry the library over
+ * (same downgrade family as the photo slot: `duplicateBot` territory).
+ */
+export const BOT_AVATAR_LIBRARY_DIR = "avatar-library";
+export const BOT_AVATAR_LIBRARY_NAME_RE = /^photo-[a-z0-9]+-[a-f0-9]{8}\.(png|jpg|webp|gif)$/;
+
+export interface BotAvatarLibraryEntry {
+	name: string;
+	mime: BotAvatarPhotoMime;
+	bytes: number;
+	modifiedAt: number;
+}
+
+export function botAvatarLibraryDir(id: string, agentDir: string = getAgentDir()): string {
+	return join(botDir(id, agentDir), BOT_AVATAR_LIBRARY_DIR);
+}
+
+function libraryEntryFor(dir: string, name: string): BotAvatarLibraryEntry | null {
+	const ext = extname(name).slice(1).toLowerCase();
+	const mime = PHOTO_EXT_TO_MIME[ext];
+	if (!mime) return null;
+	try {
+		const stat = statSync(join(dir, name));
+		if (!stat.isFile()) return null;
+		return { name, mime, bytes: stat.size, modifiedAt: stat.mtimeMs };
+	} catch {
+		return null;
+	}
+}
+
+/** Add one photo to the library. Bytes are pre-validated by the caller. */
+export function addBotAvatarLibraryPhoto(
+	id: string,
+	bytes: Uint8Array,
+	mime: BotAvatarPhotoMime,
+	agentDir: string = getAgentDir(),
+): BotAvatarLibraryEntry {
+	const dir = botAvatarLibraryDir(id, agentDir);
+	mkdirSync(dir, { recursive: true });
+	const ext = BOT_AVATAR_PHOTO_MIMES[mime];
+	let name = "";
+	for (let attempt = 0; attempt < 8 && !name; attempt++) {
+		const candidate = `photo-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}.${ext}`;
+		if (!existsSync(join(dir, candidate))) name = candidate;
+	}
+	if (!name) throw new Error("bot avatar library: could not mint a unique filename");
+	writeFileSync(join(dir, name), bytes);
+	return libraryEntryFor(dir, name) ?? { name, mime, bytes: bytes.byteLength, modifiedAt: Date.now() };
+}
+
+/** One page of the library, newest first. `total` counts every entry. */
+export function listBotAvatarLibrary(
+	id: string,
+	agentDir: string = getAgentDir(),
+	offset = 0,
+	limit = 24,
+): { entries: BotAvatarLibraryEntry[]; total: number } {
+	const dir = botAvatarLibraryDir(id, agentDir);
+	let names: string[];
+	try {
+		names = readdirSync(dir);
+	} catch {
+		return { entries: [], total: 0 };
+	}
+	const all = names
+		.filter(name => BOT_AVATAR_LIBRARY_NAME_RE.test(name))
+		.map(name => libraryEntryFor(dir, name))
+		.filter((entry): entry is BotAvatarLibraryEntry => entry !== null)
+		.sort((a, b) => b.modifiedAt - a.modifiedAt || (a.name < b.name ? 1 : -1));
+	const start = Math.max(0, Math.floor(offset) || 0);
+	const pageSize = Math.min(100, Math.max(1, Math.floor(limit) || 24));
+	return { entries: all.slice(start, start + pageSize), total: all.length };
+}
+
+/** Read one library entry's bytes by its generated filename. */
+export function readBotAvatarLibraryPhoto(
+	id: string,
+	name: string,
+	agentDir: string = getAgentDir(),
+): { bytes: Buffer; mime: BotAvatarPhotoMime } | null {
+	if (!BOT_AVATAR_LIBRARY_NAME_RE.test(name)) return null;
+	const dir = botAvatarLibraryDir(id, agentDir);
+	const entry = libraryEntryFor(dir, name);
+	if (!entry) return null;
+	try {
+		return { bytes: readFileSync(join(dir, name)), mime: entry.mime };
+	} catch {
+		return null;
+	}
+}
+
+/** Remove one library entry. Returns whether one was there. */
+export function deleteBotAvatarLibraryPhoto(id: string, name: string, agentDir: string = getAgentDir()): boolean {
+	if (!BOT_AVATAR_LIBRARY_NAME_RE.test(name)) return false;
+	const path = join(botAvatarLibraryDir(id, agentDir), name);
+	if (!existsSync(path)) return false;
+	removeSyncWithRetries(path);
+	return true;
 }
 
 /** Remove the photo file if present. Returns whether one was there. */
