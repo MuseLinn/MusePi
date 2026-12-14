@@ -196,7 +196,9 @@ function annotationPromptForSend(context: BrowserAnnotationContext): string {
 }
 
 export function composeDisplayContextPrompt(contexts: readonly DisplayContext[], draft: string): string {
-	const quotes = contexts.filter((context): context is QuotableContext => context.kind !== "browser-annotation");
+	const quotes = contexts.filter(
+		(context): context is QuotableContext => context.kind === "chat-quote" || context.kind === "file-quote",
+	);
 	const annotations = contexts.filter(
 		(context): context is BrowserAnnotationContext => context.kind === "browser-annotation",
 	);
@@ -225,6 +227,7 @@ export function browserAnnotationTargetCount(context: BrowserAnnotationContext):
 
 export function displayContextQuote(context: DisplayContext): string {
 	if (context.kind === "attachment-ref") return context.name;
+	if (context.kind === "bot-message") return context.fromName;
 	return context.kind === "browser-annotation" ? context.prompt : context.quote;
 }
 
@@ -240,7 +243,10 @@ export function textWithoutDisplayContext(text: string, value: MessageDisplayCon
 	for (const context of normalizeDisplayContexts(value)) {
 		// An attachment reference adds no prefix: its pointer is already in the
 		// body the reader typed, and the record only says how to paint it.
-		if (context.kind === "attachment-ref") continue;
+		// A bot-message record is the same shape: the `[Sender]` header line
+		// stays in the body exactly as the model read it; the record only
+		// says where the received marker capsule hangs.
+		if (context.kind === "attachment-ref" || context.kind === "bot-message") continue;
 		if (context.kind !== "browser-annotation") {
 			const prefix = quotablePrompt(context);
 			if (remaining.startsWith(prefix)) remaining = remaining.slice(prefix.length).replace(/^\n{1,2}/, "");

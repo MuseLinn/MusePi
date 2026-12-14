@@ -2916,7 +2916,18 @@ export class DaemonSessionHost {
 
 		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
 		const baseline = typeof before?.seq === "number" ? before.seq : 0;
-		await live.agentSession.sendUserMessage(body);
+		// Presentation-only provenance (#W213): the body text above is exactly
+		// what the receiver model reads; this record lets the transcript hang
+		// the received marker capsule (sender face/name, click into the DM)
+		// over the full message instead of parsing the [Sender] header back.
+		await live.agentSession.sendUserMessage(body, {
+			displayContext: {
+				kind: "bot-message",
+				fromBotId: input.fromBotId,
+				fromName: senderName,
+				...(input.context ? { context: input.context } : {}),
+			},
+		});
 		// `tell` has handed on finished work and does not need an answer; only
 		// `ask` waits for it.
 		if (input.mode === "tell") return { delivered: true, woke: true };

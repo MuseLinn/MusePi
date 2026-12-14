@@ -169,6 +169,20 @@ export type DisplayContext =
 			ordinal?: number;
 			/** The attachment's own name (the pointer's tail). */
 			name: string;
+	  }
+	| {
+			/**
+			 * A bot-to-bot message (`message_bot` ask/tell) delivered into this
+			 * bot's own session as a user message. Presentation-only provenance:
+			 * the body text (with its `[Sender]` header line) is exactly what
+			 * the model reads; this record lets the transcript hang the compact
+			 * received marker (sender face + name, click into the DM) above the
+			 * full message instead of re-parsing the header out of prose.
+			 */
+			kind: "bot-message";
+			fromBotId: string;
+			fromName: string;
+			context?: string;
 	  };
 
 export type MessageDisplayContext = DisplayContext | DisplayContext[];
