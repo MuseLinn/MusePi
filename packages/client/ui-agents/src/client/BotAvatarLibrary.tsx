@@ -28,12 +28,19 @@ export function BotAvatarLibrary({
 	rpc,
 	botId,
 	busy,
+	draft = false,
 	onApplyPhoto,
 	onError,
 }: {
 	rpc: RpcClient | null;
 	botId: string;
 	busy: boolean;
+	/** Create-dialog mode: the bot has no identity (and no library) yet.
+	 *  The list stays empty without an RPC (the daemon's library routes
+	 *  require a saved bot), uploads are hidden, and generation still
+	 *  works — a picked candidate applies straight as the pending photo
+	 *  and lands through the save's avatarWrite, never via the library. */
+	draft?: boolean;
 	/** A library entry (or a fresh candidate) became the current photo. */
 	onApplyPhoto(dataUrl: string): void;
 	/** Surface a failure message (the host's action toast). */
@@ -54,7 +61,7 @@ export function BotAvatarLibrary({
 
 	const loadPage = useCallback(
 		async (offset: number, append: boolean) => {
-			if (!rpc) return;
+			if (!rpc || draft) return;
 			setLoading(true);
 			try {
 				const page = await rpc.request<{ entries: LibraryEntry[]; total: number }>("bot.avatarLibraryList", {
@@ -88,7 +95,7 @@ export function BotAvatarLibrary({
 				setLoading(false);
 			}
 		},
-		[rpc, botId, onError],
+		[rpc, botId, draft, onError],
 	);
 
 	useEffect(() => {
@@ -98,7 +105,7 @@ export function BotAvatarLibrary({
 	const reload = useCallback(() => loadPage(0, false), [loadPage]);
 
 	const uploadFiles = async (files: FileList | null): Promise<void> => {
-		if (!rpc || !files?.length) return;
+		if (!rpc || draft || !files?.length) return;
 		setLocalBusy(true);
 		try {
 			const dataUrls: string[] = [];
@@ -184,6 +191,20 @@ export function BotAvatarLibrary({
 		if (!rpc || disabled) return;
 		const candidate = candidates[index];
 		if (!candidate) return;
+		// Draft: no library to save into — the pick applies as the pending
+		// photo directly (the save writes it through avatarWrite).
+		if (draft) {
+			setLocalBusy(true);
+			try {
+				onApplyPhoto(await downscalePhotoDataUrl(candidate));
+				setSavedCandidates(current => new Set(current).add(index));
+			} catch (error) {
+				onError(error instanceof Error ? error.message : String(error));
+			} finally {
+				setLocalBusy(false);
+			}
+			return;
+		}
 		setLocalBusy(true);
 		try {
 			const dataUrl = await downscalePhotoDataUrl(candidate);
@@ -214,30 +235,32 @@ export function BotAvatarLibrary({
 
 	return (
 		<div className="gui-bot-avatar-library" data-bot-avatar-library="">
-			<div className="gui-bot-avatar-library-actions">
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					data-bot-avatar-library-upload=""
-					disabled={disabled}
-					onClick={() => fileRef.current?.click()}
-				>
-					{t("agents.botsPhotoUpload")}
-				</button>
-				<input
-					ref={fileRef}
-					type="file"
-					accept="image/png,image/jpeg,image/webp,image/gif"
-					multiple
-					data-bot-avatar-library-input=""
-					hidden
-					onChange={event => {
-						const files = event.target.files;
-						event.target.value = "";
-						void uploadFiles(files);
-					}}
-				/>
-			</div>
+			{!draft ? (
+				<div className="gui-bot-avatar-library-actions">
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						data-bot-avatar-library-upload=""
+						disabled={disabled}
+						onClick={() => fileRef.current?.click()}
+					>
+						{t("agents.botsPhotoUpload")}
+					</button>
+					<input
+						ref={fileRef}
+						type="file"
+						accept="image/png,image/jpeg,image/webp,image/gif"
+						multiple
+						data-bot-avatar-library-input=""
+						hidden
+						onChange={event => {
+							const files = event.target.files;
+							event.target.value = "";
+							void uploadFiles(files);
+						}}
+					/>
+				</div>
+			) : null}
 			{entries.length === 0 && !loading ? (
 				<p className="gui-bot-avatar-library-empty">{t("agents.botsAvatarLibraryEmpty")}</p>
 			) : (
@@ -333,7 +356,7 @@ export function BotAvatarLibrary({
 							<span className="gui-bot-avatar-library-tile">
 								<img src={candidate} alt="" draggable={false} />
 							</span>
-							{!savedCandidates.has(index) ? (
+							{!draft && !savedCandidates.has(index) ? (
 								<button
 									type="button"
 									className="gui-btn gui-btn--small"

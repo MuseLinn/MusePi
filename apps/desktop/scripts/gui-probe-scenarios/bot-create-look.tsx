@@ -14,6 +14,11 @@ const rpc = {
 		if (method === "models.listAvailable")
 			return [{ id: "mock-model", name: "Mock Model", provider: "mock", providerLabel: "Mock" }];
 		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
+		if (method === "bot.avatarGenerate")
+			return {
+				candidates: ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="],
+				failures: [],
+			};
 		return { ok: true };
 	},
 } as never;
@@ -140,6 +145,68 @@ const scenarios = {
 					popupZ: style?.zIndex ?? "",
 				},
 			};
+		},
+	},
+	"create bot dialog library tab generate": {
+		capture: ".gui-dialog--bot-create, .gui-dialog--bot-settings, .gui-dialog",
+		async render(root) {
+			await mount(
+				<div style={{ width: 900, height: 920, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={rpc}
+							bot={{ id: "draft-bot", name: "" }}
+							draft
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+				</div>,
+				root,
+			);
+			await sleep(200);
+			// Open the 头像库 tab (shared BotLookTabs shell).
+			const tabBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+				b.textContent?.includes("头像库"),
+			);
+			tabBtn?.click();
+			await sleep(250);
+			// Generate a candidate under the draft id, then 使用 it as the photo.
+			const prompt = document.querySelector<HTMLInputElement>("[data-bot-avatar-generate-prompt]");
+			if (prompt) {
+				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+				setter?.call(prompt, "一只橘猫头像");
+				prompt.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			await sleep(120);
+			document.querySelector<HTMLElement>("[data-bot-avatar-generate]")?.click();
+			await sleep(400);
+			document.querySelector<HTMLElement>("[data-bot-avatar-candidate-use]")?.click();
+			await sleep(300);
+			return undefined;
+		},
+		measure(body) {
+			const dialog = body.querySelector<HTMLElement>(".gui-bot-settings") ?? document.querySelector(".gui-bot-settings");
+			return {
+				elements: {
+					dialog: readElement(dialog),
+					library: readElement(dialog?.querySelector("[data-bot-avatar-library]") ?? null),
+				},
+				generatePromptPresent:
+					dialog?.querySelector("[data-bot-avatar-generate-prompt]") !== null &&
+					dialog?.querySelector("[data-bot-avatar-generate-prompt]") !== undefined,
+				candidatePresent: dialog?.querySelector("[data-bot-avatar-candidate-use]") !== null,
+				heroPhotoImg:
+					dialog?.querySelector(".gui-bot-settings-face img") !== null &&
+					dialog?.querySelector(".gui-bot-settings-face img") !== undefined,
+				tabCount: dialog?.querySelectorAll(".gui-bot-look-pop-tabs [role='radio']").length ?? 0,
+			};
+		},
+		expect: {
+			generatePromptPresent: true,
+			candidatePresent: true,
+			heroPhotoImg: true,
+			tabCount: 3,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

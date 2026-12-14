@@ -23,7 +23,7 @@ import {
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { type BotFaceColor, type BotMaterial, botFace } from "@musepi/client-core/src/lib/bot-face";
-import { readPhotoFile, setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
+import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
@@ -57,6 +57,7 @@ import { BotAppearancePicker } from "./appearance";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
+import { BotLookTabs } from "./bot-look-tabs";
 import { joinBotModel, splitBotModel } from "./bot-model-level";
 import {
 	addCustomLocalAgentViaPrompts,
@@ -196,9 +197,7 @@ export function BotManagePane({
 	onOpenKnowledge?(): void;
 }): ReactNode {
 	const [appearOpen, setAppearOpen] = useState(false);
-	const [lookTab, setLookTab] = useState<"bot" | "upload" | "library">("bot");
 	const heroRef = useRef<HTMLElement | null>(null);
-	const lookPhotoInputRef = useRef<HTMLInputElement | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [tab, setTab] = useState<BotTab>("details");
 	const [memoryFileCount, setMemoryFileCount] = useState(0);
@@ -514,7 +513,7 @@ export function BotManagePane({
 	const openAppear = (): void => {
 		snapshot.current = { avatar: bot.avatar ?? "", color: bot.color ?? "" };
 		setAppearOpen(true);
-		setLookTab("bot");
+		// Tab resets to 形象 on each open: BotLookTabs remounts with the popover.
 		setComputerOpen(false);
 		setPage({ id: "home" });
 	};
@@ -1249,112 +1248,63 @@ export function BotManagePane({
 				    text action on the same line (dsbot hierarchy) — it used to
 				    sit in a footer band at full button weight, competing with
 				    the tabs. */}
-				<div className="gui-bot-look-pop-head">
-					<Segmented<"bot" | "upload" | "library">
-						value={lookTab}
-						options={[
-							{ value: "bot", label: t("agents.botsAvatar") },
-							{ value: "upload", label: t("agents.botsPhoto") },
-							{ value: "library", label: t("agents.botsAvatarLibraryTab") },
-						]}
-						onChange={setLookTab}
-						ariaLabel={t("agents.botsLookEdit")}
-						className="gui-bot-look-pop-tabs"
-					/>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small gui-bot-look-pop-reset"
-						data-bot-look-reset-default=""
-						onClick={() => void writeLook({ avatar: "", color: "" })}
-					>
-						{t("agents.botsLookReset")}
-					</button>
-				</div>
-				{lookTab === "bot" ? (
-					<BotAppearancePicker
-						preset={face.preset}
-						style={face.style}
-						seed={face.seed}
-						color={tintColor}
-						mood={bot.defaultMood}
-						onPickMood={mood => void writeField({ defaultMood: mood })}
-						onPickPreset={pickPreset}
-						onPickLook={(presetId, styleId) =>
-							void writeLook({
-								avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId),
-								color: tintColor,
-							})
-						}
-						onPickStyle={id =>
-							void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
-						}
-						onPickColor={pickColor}
-						faceColor={face.faceColor}
-						material={face.material}
-						batchCount={batchTargets.length}
-						onPickFaceColor={value => void writeLook({ mascotFaceColor: value ?? null })}
-						onPickMaterial={value => void writeLook({ material: value ?? null })}
-						onApplyToOthers={() => void applyLookToOthers()}
-						onRandom={shuffle}
-					/>
-				) : lookTab === "upload" ? (
-					<div className="gui-bot-look-pop-upload">
-						{photoSrc ? (
-							<>
-								<button
-									type="button"
-									role="radio"
-									aria-checked={face.preset === "photo"}
-									aria-label={t("agents.botsPhoto")}
-									data-bot-photo-current=""
-									className={`gui-bot-look-photo-thumb${face.preset === "photo" ? " gui-bot-look-photo-thumb--active" : ""}`}
-									onClick={() => void writeLook({ avatar: "photo", color: tintColor })}
-								>
-									<img src={photoSrc} alt="" draggable={false} />
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
-									data-bot-photo-remove=""
-									onClick={() => void removePhoto()}
-								>
-									{t("agents.botsPhotoRemove")}
-								</button>
-							</>
-						) : null}
+				<BotLookTabs
+					botTab={
+						<BotAppearancePicker
+							preset={face.preset}
+							style={face.style}
+							seed={face.seed}
+							color={tintColor}
+							mood={bot.defaultMood}
+							onPickMood={mood => void writeField({ defaultMood: mood })}
+							onPickPreset={pickPreset}
+							onPickLook={(presetId, styleId) =>
+								void writeLook({
+									avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId),
+									color: tintColor,
+								})
+							}
+							onPickStyle={id =>
+								void writeLook({
+									avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id),
+									color: tintColor,
+								})
+							}
+							onPickColor={pickColor}
+							faceColor={face.faceColor}
+							material={face.material}
+							batchCount={batchTargets.length}
+							onPickFaceColor={value => void writeLook({ mascotFaceColor: value ?? null })}
+							onPickMaterial={value => void writeLook({ material: value ?? null })}
+							onApplyToOthers={() => void applyLookToOthers()}
+							onRandom={shuffle}
+						/>
+					}
+					libraryTab={
+						<BotAvatarLibrary
+							rpc={rpc}
+							botId={bot.id}
+							busy={busy}
+							onApplyPhoto={dataUrl => void applyLibraryPhoto(dataUrl)}
+							onError={message => pushActionToast({ kind: "error", message })}
+						/>
+					}
+					photoSrc={photoSrc}
+					photoActive={face.preset === "photo"}
+					onPickCurrentPhoto={() => void writeLook({ avatar: "photo", color: tintColor })}
+					onRemovePhoto={() => void removePhoto()}
+					onUploadPhoto={dataUrl => void uploadPhoto(dataUrl)}
+					reset={
 						<button
 							type="button"
-							className="gui-btn gui-btn--small"
-							data-bot-photo-upload=""
-							onClick={() => lookPhotoInputRef.current?.click()}
+							className="gui-btn gui-btn--small gui-bot-look-pop-reset"
+							data-bot-look-reset-default=""
+							onClick={() => void writeLook({ avatar: "", color: "" })}
 						>
-							{t("agents.botsPhotoUpload")}
+							{t("agents.botsLookReset")}
 						</button>
-						<input
-							ref={lookPhotoInputRef}
-							type="file"
-							accept="image/png,image/jpeg,image/webp,image/gif"
-							data-bot-photo-input=""
-							hidden
-							onChange={event => {
-								const file = event.target.files?.[0];
-								event.target.value = "";
-								if (!file) return;
-								void readPhotoFile(file).then(dataUrl => {
-									if (dataUrl) void uploadPhoto(dataUrl);
-								});
-							}}
-						/>
-					</div>
-				) : (
-					<BotAvatarLibrary
-						rpc={rpc}
-						botId={bot.id}
-						busy={busy}
-						onApplyPhoto={dataUrl => void applyLibraryPhoto(dataUrl)}
-						onError={message => pushActionToast({ kind: "error", message })}
-					/>
-				)}
+					}
+				/>
 			</MenuPopup>
 			<div className="gui-bot-manage-tabs">
 				<Segmented<BotTab>

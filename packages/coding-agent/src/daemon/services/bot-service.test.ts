@@ -955,7 +955,12 @@ describe("BotService avatar library", () => {
 		await expect(dry.avatarGenerate({ id: "marvin", prompt: "a fox" })).rejects.toThrow(
 			/generation failed: no credentials/,
 		);
-		await expect(dry.avatarGenerate({ id: "nobody", prompt: "a fox" })).rejects.toThrow(/unknown bot/);
+		// No existence gate: a create-dialog draft id may generate previews
+		// before the identity exists (nothing is written). Library routes
+		// keep the owner check; generation reaches the host seam instead.
+		await expect(dry.avatarGenerate({ id: "nobody", prompt: "a fox" })).rejects.toThrow(
+			/generation failed: no credentials/,
+		);
 	});
 });
 
