@@ -574,6 +574,22 @@ function HeadphoneCup({ crown = false }: { crown?: boolean }): ReactNode {
 	);
 }
 
+/**
+ * Surface finish for the builtin shell, mapped onto the existing gloss
+ * modulation (the `gloss` boolean + `--flat` class + gloss ellipses):
+ * - `plane` (and a bot with no material): gloss off — flat class on, no
+ *   gloss ellipses;
+ * - `matte`: gloss off without the flat class (shaded shell, no specular);
+ * - `metallic`: gloss on, specular strengthened by CSS
+ *   (`.gui-pet-svg--finish-metallic`);
+ * - `fluffy`: gloss on, specular softened by CSS
+ *   (`.gui-pet-svg--finish-fluffy`).
+ * When `finish` is absent the legacy `gloss` prop rules alone (the
+ * floating pet's decor pref) — bot avatars pass an explicit finish
+ * derived from their stored material, absent material = `plane`.
+ */
+export type CompanionFinish = "plane" | "matte" | "metallic" | "fluffy";
+
 function Mascot({
 	mood,
 	state,
@@ -582,6 +598,7 @@ function Mascot({
 	gestureRef,
 	interaction,
 	gloss,
+	finish,
 	accessory = "none",
 	body,
 }: {
@@ -595,6 +612,8 @@ function Mascot({
 	gestureRef?: RefObject<CompanionGestureInput>;
 	interaction?: CompanionInteraction | null;
 	gloss: boolean;
+	/** Surface finish override; see {@link CompanionFinish}. */
+	finish?: CompanionFinish;
 	accessory?: CompanionAccessory;
 	/** r22 companion body id (sphere, capsule, bean, …). */
 	body?: string;
@@ -612,9 +631,11 @@ function Mascot({
 	// without a mood-wide rule, and `--<interaction>` carries the reaction.
 	// Dropping the mood class during a reaction would silently reset those
 	// materials, so the reaction is additive rather than a replacement.
+	const glossOn = finish ? finish === "metallic" || finish === "fluffy" : gloss;
+	const flat = finish ? finish === "plane" : !gloss;
 	return (
 		<svg
-			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${gloss ? "" : " gui-pet-svg--flat"}${interaction ? ` gui-pet-svg--${interaction}` : ""}`}
+			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}`}
 			viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
 			xmlns="http://www.w3.org/2000/svg"
 			aria-hidden
@@ -622,7 +643,7 @@ function Mascot({
 			<Silhouette
 				{...refs}
 				bodyRef={bodyRef}
-				gloss={gloss}
+				gloss={glossOn}
 				accessory={accessory}
 				state={state}
 				tier={tier}
@@ -1000,6 +1021,7 @@ export function BuiltinCompanionArt({
 	gestureRef,
 	interaction,
 	gloss = true,
+	finish,
 	accessory = "none",
 	body,
 }: {
@@ -1011,6 +1033,9 @@ export function BuiltinCompanionArt({
 	gestureRef?: RefObject<CompanionGestureInput>;
 	interaction?: CompanionInteraction | null;
 	gloss?: boolean;
+	/** Surface finish (see {@link CompanionFinish}); when set it fully
+	 *  determines the gloss modulation and `gloss` is ignored. */
+	finish?: CompanionFinish;
 	accessory?: CompanionAccessory;
 	/** r22 companion body id. Omit for the default sphere. */
 	body?: string;
@@ -1024,6 +1049,7 @@ export function BuiltinCompanionArt({
 			gestureRef={gestureRef}
 			interaction={interaction}
 			gloss={gloss}
+			finish={finish}
 			accessory={accessory}
 			body={body}
 		/>
@@ -1384,6 +1410,7 @@ export function CompanionArt({
 	gestureRef,
 	interaction,
 	gloss,
+	finish,
 	accessory,
 	action = null,
 	direction = "left",
@@ -1420,6 +1447,9 @@ export function CompanionArt({
 	 *  settings. (Omitting does NOT read storage — there is no subscription
 	 *  in this subtree.) */
 	gloss?: boolean;
+	/** Vector-builtin only surface finish (see {@link CompanionFinish});
+	 *  when set it determines the gloss modulation instead of `gloss`. */
+	finish?: CompanionFinish;
 	/** Vector-builtin only wearable (companion-decor.ts). Same contract as `gloss`. */
 	accessory?: CompanionAccessory;
 	/** Packaged art only: one-shot atlas action, walk direction, its end. */
@@ -1458,6 +1488,7 @@ export function CompanionArt({
 					gestureRef={gestureRef}
 					interaction={interaction}
 					gloss={gloss}
+					finish={finish}
 					accessory={accessory}
 				/>
 			</div>

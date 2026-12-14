@@ -117,6 +117,36 @@ export const BOT_TINTS = [
 
 export type BotTint = (typeof BOT_TINTS)[number];
 
+/** Face ink choices (`BotIdentity.mascotFaceColor`): the colour drawn for
+ *  the face features on top of the tinted shell/glyph. Absent = the
+ *  renderer's own ink (white on the companion shell, the tint itself on
+ *  the glyph faces). One enum shared by the write boundary (bot-service
+ *  upsert refuses anything else) and the picker. */
+export const BOT_FACE_COLORS = ["white", "black"] as const;
+
+export type BotFaceColor = (typeof BOT_FACE_COLORS)[number];
+
+const BOT_FACE_COLOR_SET: ReadonlySet<string> = new Set(BOT_FACE_COLORS);
+
+/** Whether a value is a legal mascot face colour. */
+export function isLegalBotFaceColor(value: string): value is BotFaceColor {
+	return BOT_FACE_COLOR_SET.has(value);
+}
+
+/** Surface materials for the built-in mascot path (`BotIdentity.material`):
+ *  fluffy/matte/metallic; absent = the plane default. Only the pet
+ *  (companion) rendering consumes it — see CompanionArt's `finish`. */
+export const BOT_MATERIALS = ["fluffy", "matte", "metallic"] as const;
+
+export type BotMaterial = (typeof BOT_MATERIALS)[number];
+
+const BOT_MATERIAL_SET: ReadonlySet<string> = new Set(BOT_MATERIALS);
+
+/** Whether a value is a legal bot material. */
+export function isLegalBotMaterial(value: string): value is BotMaterial {
+	return BOT_MATERIAL_SET.has(value);
+}
+
 /** Display-name cap shared with the create/settings name field. */
 export const BOT_PROFILE_NAME_MAX = 40;
 
@@ -244,12 +274,16 @@ export function botLookCatalog(): {
 	families: readonly string[];
 	styles: { aora: readonly string[]; pet: readonly string[] };
 	colors: readonly string[];
+	faceColors: readonly string[];
+	materials: readonly string[];
 	avatarGrammar: string;
 } {
 	return {
 		families: BOT_FACE_FAMILIES,
 		styles: { aora: AORA_BODY_IDS, pet: PET_BODY_IDS },
 		colors: BOT_TINTS,
+		faceColors: BOT_FACE_COLORS,
+		materials: BOT_MATERIALS,
 		avatarGrammar:
 			"family, family:seed, family/style, family/style:seed, or photo (an uploaded picture; upload one in the bot's appearance picker first)",
 	};

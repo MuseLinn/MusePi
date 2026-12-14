@@ -21,6 +21,15 @@
  * behaves — no migration, and no bot turns into a blank box.
  */
 
+/** Face ink colour (`BotIdentity.mascotFaceColor`): absent = the
+ *  renderer's own ink. Mirrors the write-side enum in coding-agent
+ *  `bots/look.ts` — keep the two in step. */
+export type BotFaceColor = "white" | "black";
+
+/** Surface material (`BotIdentity.material`), pet/companion path only:
+ *  absent = plane. Mirrors `BOT_MATERIALS` in `bots/look.ts`. */
+export type BotMaterial = "fluffy" | "matte" | "metallic";
+
 /** The two facts a face needs: which shape, and which individual of it. */
 export interface BotFace {
 	/** The preset id, or undefined to follow the app-wide choice. */
@@ -29,26 +38,45 @@ export interface BotFace {
 	style?: string;
 	/** Seeds the deterministic faces (punk, unstyled Aora) and keeps individuals apart. */
 	seed: string;
+	/** Face ink override; absent = the renderer's own ink. */
+	faceColor?: BotFaceColor;
+	/** Surface material for the companion (pet) renderer; absent = plane. */
+	material?: BotMaterial;
 }
 
 /** Split an identity's `avatar` into what the renderer needs. */
-export function botFace(identity: { id: string; avatar?: string }, known: readonly string[]): BotFace {
+export function botFace(
+	identity: { id: string; avatar?: string; mascotFaceColor?: unknown; material?: unknown },
+	known: readonly string[],
+): BotFace {
+	const faceColor: BotFaceColor | undefined =
+		identity.mascotFaceColor === "white" || identity.mascotFaceColor === "black"
+			? identity.mascotFaceColor
+			: undefined;
+	const material: BotMaterial | undefined =
+		identity.material === "fluffy" || identity.material === "matte" || identity.material === "metallic"
+			? identity.material
+			: undefined;
+	const look = {
+		...(faceColor ? { faceColor } : {}),
+		...(material ? { material } : {}),
+	};
 	const raw = identity.avatar?.trim() ?? "";
-	if (!raw) return { seed: identity.id };
+	if (!raw) return { seed: identity.id, ...look };
 	const at = raw.indexOf(":");
 	const head = at === -1 ? raw : raw.slice(0, at);
 	const seed = (at === -1 ? "" : raw.slice(at + 1)).trim() || identity.id;
 	// An uploaded photo face: the image itself is fetched by the surface
 	// (`bot.avatarRead`); this only names the preset it dresses.
-	if (head === "photo") return { preset: "photo", seed };
+	if (head === "photo") return { preset: "photo", seed, ...look };
 	const slash = head.indexOf("/");
 	if (slash > 0) {
 		const preset = head.slice(0, slash);
 		const style = head.slice(slash + 1).trim();
-		if (known.includes(preset)) return { preset, ...(style ? { style } : {}), seed };
+		if (known.includes(preset)) return { preset, ...(style ? { style } : {}), seed, ...look };
 	}
-	if (known.includes(head)) return { preset: head, seed };
+	if (known.includes(head)) return { preset: head, seed, ...look };
 	// Not a preset this build ships: the whole string is a seed, and the
 	// app-wide shape draws it.
-	return { seed: raw };
+	return { seed: raw, ...look };
 }

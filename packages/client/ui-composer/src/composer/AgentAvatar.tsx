@@ -60,6 +60,8 @@ export function AgentAvatar({
 	preset: pinnedPreset,
 	tint,
 	style: aoraStyle,
+	ink,
+	material,
 	photoSrc,
 	className,
 }: {
@@ -98,6 +100,11 @@ export function AgentAvatar({
 	tint?: string;
 	/** Concrete Aora body shape, when the identity picked one. */
 	style?: string;
+	/** Face ink override (`BotIdentity.mascotFaceColor`), threaded through
+	 *  the single `AvatarLook.ink` parameter to every preset branch. */
+	ink?: "white" | "black";
+	/** Surface material (`BotIdentity.material`), companion branch only. */
+	material?: "fluffy" | "matte" | "metallic";
 	/** Extra class on the root face element (e.g. the pick-pop animation). */
 	className?: string;
 }): ReactNode {
@@ -200,7 +207,8 @@ export function AgentAvatar({
 	// Signal-driven presets (Aora) render the richer contract when the call
 	// site has it; every other preset, and every legacy call site, keeps the
 	// compact OrbState path.
-	const look: AvatarLook | undefined = tint || aoraStyle ? { tint, style: aoraStyle } : undefined;
+	const look: AvatarLook | undefined =
+		tint || aoraStyle || ink || material ? { tint, style: aoraStyle, ink, material } : undefined;
 	const draw = (s: OrbState): ReactNode => {
 		if (!preset.renderSignals) return preset.render(s, size, seed, look);
 		// No live signals (toolbar, previews) still renders honestly: the compact

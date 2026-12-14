@@ -104,6 +104,8 @@ export function BotLaneLanding({
 									seed={face.seed}
 									style={face.style}
 									tint={bot.color}
+									ink={face.faceColor}
+									material={face.material}
 									photoSrc={photos[bot.id]}
 								/>
 								<span className="gui-bot-landing-face-name">{bot.name}</span>

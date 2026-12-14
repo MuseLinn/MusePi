@@ -313,6 +313,94 @@ describe("BotAppearancePicker", () => {
 		).toBe("#44b782");
 	});
 
+	it("renders the face ink segmented control and reports picks (#W204)", async () => {
+		const picks: Array<string | undefined> = [];
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				faceColor="black"
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onPickFaceColor={value => picks.push(value)}
+				onRandom={() => {}}
+			/>,
+		);
+		const row = container.querySelector(".gui-bot-look-facecolor");
+		expect(row).toBeTruthy();
+		const buttons = [...(row?.querySelectorAll("button") ?? [])];
+		expect(buttons.map(button => button.textContent?.trim())).toEqual(["Auto", "White", "Black"]);
+		const black = buttons.find(button => button.textContent?.trim() === "Black");
+		const auto = buttons.find(button => button.textContent?.trim() === "Auto");
+		await act(async () => auto?.click());
+		await flush(2);
+		await act(async () => black?.click());
+		await flush(2);
+		expect(picks).toEqual([undefined, "black"]);
+	});
+
+	it("shows the material segmented control only for the pet preset (#W204)", async () => {
+		const picks: Array<string | undefined> = [];
+		const pet = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				material="matte"
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onPickMaterial={value => picks.push(value)}
+				onRandom={() => {}}
+			/>,
+		);
+		const row = pet.querySelector(".gui-bot-look-material");
+		expect(row).toBeTruthy();
+		const buttons = [...(row?.querySelectorAll("button") ?? [])];
+		expect(buttons.map(button => button.textContent?.trim())).toEqual(["Plane", "Matte", "Metallic", "Fluffy"]);
+		const fluffy = buttons.find(button => button.textContent?.trim() === "Fluffy");
+		await act(async () => fluffy?.click());
+		await flush(2);
+		expect(picks).toEqual(["fluffy"]);
+
+		const hex = await mount(
+			<BotAppearancePicker
+				preset="hex"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onPickMaterial={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		expect(hex.querySelector(".gui-bot-look-material") === null).toBe(true);
+	});
+
+	it("shows the apply-to-others button with its count and fires it (#W204)", async () => {
+		let applied = 0;
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pet"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				batchCount={3}
+				onPickPreset={() => {}}
+				onPickColor={() => {}}
+				onApplyToOthers={() => {
+					applied++;
+				}}
+				onRandom={() => {}}
+			/>,
+		);
+		const button = container.querySelector<HTMLButtonElement>("[data-bot-look-apply-others]");
+		expect(button).toBeTruthy();
+		expect(button?.textContent).toContain("(3)");
+		await act(async () => button?.click());
+		await flush(2);
+		expect(applied).toBe(1);
+	});
+
 	it("styles the reused ColorPickerPanel with the latest liquid-glass tokens", () => {
 		const css = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
 		const start = css.indexOf("/* ── Accent color picker");

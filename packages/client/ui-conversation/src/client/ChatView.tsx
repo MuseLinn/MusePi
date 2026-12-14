@@ -4938,7 +4938,12 @@ export function ChatView({
 		() =>
 			sessionBot
 				? botFace(
-						{ id: sessionBot.id, avatar: sessionBot.avatar },
+						{
+							id: sessionBot.id,
+							avatar: sessionBot.avatar,
+							mascotFaceColor: sessionBot.mascotFaceColor,
+							material: sessionBot.material,
+						},
 						AVATAR_PRESETS.map(preset => preset.id),
 					)
 				: null,
@@ -5633,6 +5638,8 @@ export function ChatView({
 																				preset={sessionFace?.preset}
 																				style={sessionFace?.style}
 																				tint={sessionBot?.color}
+																				ink={sessionFace?.faceColor}
+																				material={sessionFace?.material}
 																				photoSrc={sessionPhoto}
 																			/>
 																		)}
@@ -6206,6 +6213,8 @@ export function ChatView({
 																				preset={sessionFace?.preset}
 																				style={sessionFace?.style}
 																				tint={sessionBot?.color}
+																				ink={sessionFace?.faceColor}
+																				material={sessionFace?.material}
 																				photoSrc={sessionPhoto}
 																			/>
 																		) : undefined

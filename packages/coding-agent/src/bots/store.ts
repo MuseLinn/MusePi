@@ -27,6 +27,7 @@ import {
 	getBundledProviders,
 } from "@musepi/pi-catalog/models";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
+import { type BotFaceColor, type BotMaterial, isLegalBotFaceColor, isLegalBotMaterial } from "./look";
 
 /** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
 export interface BotIdentity {
@@ -62,6 +63,19 @@ export interface BotIdentity {
 	 */
 	defaultMood?: BotDefaultMood;
 	color?: string;
+	/**
+	 * Face ink (eyes/mouth colour drawn over the tinted shell/glyph):
+	 * `white` / `black`; absent = the renderer's own ink. One enum for
+	 * every face family — the renderer threads a single ink parameter
+	 * through its shape branches instead of each shape deriving its own.
+	 */
+	mascotFaceColor?: BotFaceColor;
+	/**
+	 * Surface material for the built-in mascot (pet/companion) path only:
+	 * `fluffy` / `matte` / `metallic`; absent = plane. Mapped to the
+	 * companion gloss modulation at render time (CompanionArt `finish`).
+	 */
+	material?: BotMaterial;
 	preset?: string;
 	/** `provider/id:effort`；与预设同一套模型标识约定。 */
 	model?: string;
@@ -330,7 +344,16 @@ const BOT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** 声明顺序即 `bot.json` 的字段顺序，读回时也只认这些键。导出供 RPC 面在同一份
  *  名单上校验形状——两份名单会让"能写进去"和"能读回来"分叉。 */
-export const OPTIONAL_BOT_FIELDS = ["avatar", "color", "preset", "model", "workspace", "permission"] as const;
+export const OPTIONAL_BOT_FIELDS = [
+	"avatar",
+	"color",
+	"mascotFaceColor",
+	"material",
+	"preset",
+	"model",
+	"workspace",
+	"permission",
+] as const;
 
 /** Boolean identity facts, kept apart from {@link OPTIONAL_BOT_FIELDS} because
  *  an upsert cannot tell `false` from "not sent" — these are written by their
@@ -426,6 +449,15 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	const defaultMood = parseBotDefaultMood(identity.defaultMood);
 	if (defaultMood !== undefined) picked.defaultMood = defaultMood;
 	if (identity.color !== undefined) picked.color = identity.color;
+	// Same refuse-by-drop rule as `permission` below: an illegal enum that
+	// reaches the store (hand-edited file) reads back as unset instead of
+	// poisoning the renderer; the write boundary (bot.upsert) refuses first.
+	if (identity.mascotFaceColor !== undefined && isLegalBotFaceColor(identity.mascotFaceColor)) {
+		picked.mascotFaceColor = identity.mascotFaceColor;
+	}
+	if (identity.material !== undefined && isLegalBotMaterial(identity.material)) {
+		picked.material = identity.material;
+	}
 	if (identity.preset !== undefined) picked.preset = identity.preset;
 	if (identity.model !== undefined) picked.model = identity.model;
 	if (identity.engine !== undefined) picked.engine = identity.engine;
@@ -491,6 +523,13 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (storedDefaultMood !== undefined) identity.defaultMood = storedDefaultMood;
 	const color = text("color");
 	if (color !== undefined) identity.color = color;
+	// Illegal stored enums read back as unset (same rule as permission):
+	if (typeof value.mascotFaceColor === "string" && isLegalBotFaceColor(value.mascotFaceColor)) {
+		identity.mascotFaceColor = value.mascotFaceColor;
+	}
+	if (typeof value.material === "string" && isLegalBotMaterial(value.material)) {
+		identity.material = value.material;
+	}
 	const preset = text("preset");
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");

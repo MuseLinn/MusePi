@@ -58,13 +58,25 @@ function botFaceIds(): readonly string[] {
 
 /** The BotDmCapsule face path: a bot's chosen preset (or its seeded orb when
  *  it never picked one), tinted by its colour or its name. */
-function faceFor(bot: { id: string; name: string; avatar?: string; color?: string }): {
+function faceFor(bot: {
+	id: string;
+	name: string;
+	avatar?: string;
+	color?: string;
+	mascotFaceColor?: unknown;
+	material?: unknown;
+}): {
 	preset?: string;
 	seed: string;
 	style?: string;
 	tint: string;
+	faceColor?: "white" | "black";
+	material?: "fluffy" | "matte" | "metallic";
 } {
-	const face = botFace({ id: bot.id, avatar: bot.avatar }, botFaceIds());
+	const face = botFace(
+		{ id: bot.id, avatar: bot.avatar, mascotFaceColor: bot.mascotFaceColor, material: bot.material },
+		botFaceIds(),
+	);
 	return { ...face, tint: bot.color ?? tintFromText(bot.name) };
 }
 
@@ -478,6 +490,8 @@ export function RoomSettingsPane({
 										seed={face.seed}
 										style={face.style}
 										tint={face.tint}
+										ink={face.faceColor}
+										material={face.material}
 									/>
 								</span>
 							);
@@ -519,6 +533,8 @@ export function RoomSettingsPane({
 												seed={face.seed}
 												style={face.style}
 												tint={face.tint}
+												ink={face.faceColor}
+												material={face.material}
 											/>
 										</span>
 										<span className="gui-room-settings-member-name">{candidate.name}</span>

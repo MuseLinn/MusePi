@@ -48,6 +48,9 @@ export interface BotIntroTarget {
 	avatar?: string;
 	/** Ring colour around the face, when the identity chose one. */
 	color?: string;
+	/** Face ink / material, validated by `botFace` at read time. */
+	mascotFaceColor?: unknown;
+	material?: unknown;
 }
 
 /**
@@ -81,7 +84,16 @@ export function BotIntro({
 	/** Set after a save so the block can say what happened instead of closing
 	 *  silently — the text goes into a prompt, so nothing visible changes. */
 	const [saved, setSaved] = useState(false);
-	const face = useMemo(() => (bot ? botFace({ id: bot.botId, avatar: bot.avatar }, FACE_IDS) : null), [bot]);
+	const face = useMemo(
+		() =>
+			bot
+				? botFace(
+						{ id: bot.botId, avatar: bot.avatar, mascotFaceColor: bot.mascotFaceColor, material: bot.material },
+						FACE_IDS,
+					)
+				: null,
+		[bot],
+	);
 	const photoSrc = useBotPhoto(rpc, bot?.botId ?? null, face?.preset === "photo");
 	const tint = bot?.color ? ({ "--bot-tint": bot.color } as CSSProperties) : undefined;
 
@@ -123,6 +135,8 @@ export function BotIntro({
 					preset={face.preset}
 					style={face.style}
 					tint={bot.color}
+					ink={face.faceColor}
+					material={face.material}
 					photoSrc={photoSrc}
 				/>
 			</span>

@@ -129,6 +129,8 @@ export function GroupDetailPanel({
 										preset={face.preset}
 										style={face.style}
 										tint={face.tint}
+										ink={face.faceColor}
+										material={face.material}
 									/>
 								</span>
 							);
@@ -183,6 +185,8 @@ export function GroupDetailPanel({
 													preset={face.preset}
 													style={face.style}
 													tint={face.tint}
+													ink={face.faceColor}
+													material={face.material}
 												/>
 											);
 										})()}

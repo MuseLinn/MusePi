@@ -149,6 +149,28 @@
 	display: none;
 }
 
+/* Surface finishes (#W189/#W204 CompanionArt `finish`): metallic sharpens
+ * the specular layers, fluffy softens them. Matte needs no rule — it is
+ * gloss-off without the flat class (no gloss ellipses render at all). */
+.gui-pet-svg--finish-metallic .gui-pet-svg__gloss {
+	fill: rgba(255, 255, 255, 0.62);
+}
+
+.gui-pet-svg--finish-metallic .gui-pet-svg__gloss-dot {
+	fill: rgba(255, 255, 255, 0.92);
+}
+
+.gui-pet-svg--finish-metallic .gui-pet-svg__sweep {
+	fill: rgba(255, 255, 255, 0.85);
+}
+
+.gui-pet-svg--finish-fluffy .gui-pet-svg__gloss,
+.gui-pet-svg--finish-fluffy .gui-pet-svg__gloss-dot,
+.gui-pet-svg--finish-fluffy .gui-pet-svg__sweep {
+	filter: blur(1.1px);
+	opacity: 0.72;
+}
+
 @keyframes gui-pet-sweep {
 	0%,
 	100% {
