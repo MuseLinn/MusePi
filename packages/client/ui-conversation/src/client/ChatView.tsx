@@ -6283,8 +6283,8 @@ export function ChatView({
 														 * (left of the session-info toggle), so it no longer
 														 * overlays the transcript's first row. */}
 														{/* In-message text selection actions:
-														 * quote a snippet (not the whole message), quote it with a comment, copy,
-														 * start a new session from it, or append it to the workspace notes. */}
+														 * quote a snippet (not the whole message), quote it with a comment,
+														 * ask about it, or copy it. */}
 														<SelectionToolbar
 															containerRef={transcriptRef}
 															onQuote={(text, _pdf, _office, comment, source) =>
@@ -6296,21 +6296,6 @@ export function ChatView({
 																)
 															}
 															onCopy={text => void navigator.clipboard.writeText(text)}
-															onNewSession={text => onSubmitNewSession(text)}
-															onAddNote={text => {
-																// v1.19 parity: each "add to notes" becomes its own
-																// note (notes.create), never appended to the blob.
-																const cwd = store.cwd;
-																void rpc
-																	.request("notes.create", { cwd, body: `> ${text}` })
-																	.then(() => {
-																		// The project-knowledge panel lists the same
-																		// daemon notes; tell it to reload instead of
-																		// waiting for a tab switch to re-mount it.
-																		window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
-																	})
-																	.catch(() => {});
-															}}
 														/>
 														{/* Idle recap (TUI `※ recap:` status-line parity): the daemon
 														 * generates it after recap.idleSeconds of quiet; a rounded

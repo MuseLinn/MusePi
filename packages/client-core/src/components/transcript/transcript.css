@@ -5488,6 +5488,18 @@ a.tr-tool-search-title:hover {
 	line-height: 18px;
 	color: var(--fg-faint);
 }
+
+/* Bot-chat user row the bot has not consumed yet (dsbot 未读 semantics):
+ * accent-tinted so the awaiting state reads at a glance. */
+.tr-bot-unread {
+	display: block;
+	margin-top: 2px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-accent);
+}
 .tr-bot-reactors {
 	display: inline-flex;
 	align-items: center;
@@ -5507,22 +5519,22 @@ a.tr-tool-search-title:hover {
  * opens a floating six-emoji strip above the row; picks multi-toggle and
  * chosen reactions stay behind as chips beside the button. */
 .tr-bot-react-picker-wrap {
-	position: relative;
 	display: inline-flex;
 }
 
+/* The reaction strip rides the shared floating-menu layer
+ * (useFloatingMenu): portal + flip/clamp positioning and the enter/exit
+ * animation live on the wrapper; the glass pill surface is the wrapper's
+ * (same --glass-* tokens as every other floating menu). This row is only
+ * the emoji contents. */
+.gui-menu-popup.tr-bot-reaction-popup {
+	padding: 6px;
+	border-radius: 999px;
+}
+
 .tr-bot-reaction-picker {
-	position: absolute;
-	right: 0;
-	bottom: calc(100% + 6px);
-	z-index: 62;
 	display: flex;
 	gap: 2px;
-	padding: 6px;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: var(--bg-raised, var(--bg));
-	box-shadow: var(--gui-card-shadow, 0 12px 32px rgb(0 0 0 / 0.24));
 }
 
 .tr-bot-reaction-picker .tr-bot-react {

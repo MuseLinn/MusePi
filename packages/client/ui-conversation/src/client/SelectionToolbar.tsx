@@ -438,8 +438,8 @@ function selectionQuoteSource(host: HTMLElement, range: Range): SelectionQuoteSo
 /**
  * Floating actions for in-message text selection:
  * selecting text inside the transcript pops a small glass toolbar above
- * the selection with 引用 (quote to composer) / 评论 / 复制 / 基于选择新建会话 /
- * 添加到笔记. 评论 expands a compact editor beside the toolbar and submits the
+ * the selection with 引用 (quote to composer) / 评论 / 提问选中内容 / 复制.
+ * 评论 expands a compact editor beside the toolbar and submits the
  * quote together with the typed comment. Dismisses on outside click, scroll,
  * or Escape.
  *
@@ -460,8 +460,6 @@ export function SelectionToolbar({
 	onQuote,
 	onAsk,
 	onCopy,
-	onNewSession,
-	onAddNote,
 }: {
 	/** The transcript scroll container — selections outside it are ignored. */
 	containerRef: React.RefObject<HTMLElement | null>;
@@ -488,8 +486,6 @@ export function SelectionToolbar({
 	 * answer — never recorded to the transcript). */
 	onAsk(text: string, x: number, y: number): void;
 	onCopy(text: string): void;
-	onNewSession(text: string): void;
-	onAddNote(text: string): void;
 }): ReactNode {
 	const [pop, setPop] = useState<{
 		x: number;
@@ -804,8 +800,8 @@ export function SelectionToolbar({
 	const containerTop = container?.getBoundingClientRect().top ?? 0;
 	let top = aboveTop < containerTop ? belowTop : aboveTop;
 	if (container && avoidSelector) {
-		// Collapsed geometry: six 26px buttons, five 2px gaps, padding and border.
-		const width = 176;
+		// Collapsed geometry: four 26px buttons, three 2px gaps, padding and border.
+		const width = 120;
 		const height = 36;
 		const overlaps = (candidateTop: number): boolean =>
 			Array.from(container.querySelectorAll<HTMLElement>(avoidSelector)).some(element => {
@@ -853,8 +849,6 @@ export function SelectionToolbar({
 		},
 		{ icon: "sparkling", label: t("settings.askAboutSelection"), run: () => onAsk(pop.text, pop.x, pop.y) },
 		{ icon: "file-copy-2", label: t("settings.copy"), run: () => onCopy(pop.text) },
-		{ icon: "chat-new", label: t("settings.newSessionSelection"), run: () => onNewSession(pop.text) },
-		{ icon: "sticky-note", label: t("settings.addNotes"), run: () => onAddNote(pop.text) },
 	];
 	const commentPanelWidth = Math.min(320, window.innerWidth - 16);
 	const commentPanelLeft = Math.min(

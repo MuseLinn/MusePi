@@ -337,7 +337,24 @@ export class TtsController {
 		this.#duration = buffer.duration / rate;
 		this.#startedAt = this.#ctx.currentTime;
 		this.#publish({ phase: "playing" });
+		// Stall watchdog: a suspended AudioContext (autoplay policy on the
+		// gesture-less auto-read path) freezes currentTime, so the source
+		// never ends and speakingId would pulse the row button forever.
+		// Three seconds without a running context settles playback as an
+		// error instead of leaving the UI in a permanent "speaking" state.
+		let suspendedTicks = 0;
 		this.#tick = window.setInterval(() => {
+			if (gen !== this.#gen) return;
+			if (this.#ctx?.state !== "running") {
+				suspendedTicks += 1;
+				if (suspendedTicks * PROGRESS_TICK_MS >= 3000) {
+					this.stop();
+					this.#publish({ phase: "idle", speakingId: null, error: "Audio playback stalled" });
+					return;
+				}
+			} else {
+				suspendedTicks = 0;
+			}
 			const elapsed = Math.max(0, (this.#ctx?.currentTime ?? 0) - this.#startedAt);
 			this.#publish({
 				progress: Math.min(1, elapsed / this.#duration),
@@ -355,8 +372,19 @@ export class TtsController {
 	#speakNative(text: string, gen: number, messageId: string | null, rate = 1): void {
 		this.#stopAudio();
 		this.#publish({ phase: "playing", progress: 0, elapsedSec: 0, totalSec: 0 });
+		// Native engines report no duration and some drop `onend` for long
+		// utterances; cap the speaking state at a generous estimate
+		// (~12 chars/sec at the chosen rate, plus grace) so the row pulse
+		// can never outlive the speech by minutes.
+		const capSec = Math.max(45, Math.ceil(text.length / 12 / Math.max(rate, 0.1)) + 30);
 		this.#tick = window.setInterval(() => {
-			this.#publish({ elapsedSec: this.#state.elapsedSec + 1 });
+			if (gen !== this.#gen) return;
+			const elapsed = this.#state.elapsedSec + 1;
+			if (elapsed > capSec) {
+				this.stop();
+				return;
+			}
+			this.#publish({ elapsedSec: elapsed });
 		}, NATIVE_TICK_MS);
 		this.#nativeStop = speakNative(
 			text,
