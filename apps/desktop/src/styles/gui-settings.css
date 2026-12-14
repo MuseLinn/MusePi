@@ -2122,6 +2122,24 @@
 	line-height: 1.5;
 }
 
+.gui-migration-source-mark {
+	display: inline-grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	flex: none;
+	border-radius: 9999px;
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+}
+
+.gui-migration-source-mono {
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.02em;
+}
+
 .gui-migration-agg-row {
 	display: flex;
 	align-items: center;
@@ -3281,10 +3299,17 @@
 	flex-direction: column;
 	gap: 0;
 	margin-top: 6px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
+	border: 0;
+	border-radius: var(--radius-xl);
 	overflow: hidden;
-	background: var(--color-surface);
+	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 .gui-plugin-card {
 	display: flex;
@@ -3300,8 +3325,18 @@
 	cursor: pointer;
 	transition: background 120ms ease;
 }
-.gui-plugin-card + .gui-plugin-card {
-	border-top: 1px solid var(--border);
+.gui-plugin-card {
+	position: relative;
+}
+
+.gui-plugin-card + .gui-plugin-card::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 10px;
+	right: 10px;
+	height: 1px;
+	background: var(--border);
 }
 /* 能力中心：有限的插件列表用无外框的紧凑行；设置里的完整库存保留
  * 整块表面与分隔线，两个入口一眼可分。 */
@@ -8610,10 +8645,17 @@ body.gui-resizing {
 }
 
 .gui-usage-quota-card {
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
+	border: 0;
+	border-radius: var(--radius-xl);
 	padding: 12px 14px;
-	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
 .gui-usage-quota-head {
@@ -8805,6 +8847,32 @@ body.gui-resizing {
 	.gui-usage-metrics {
 		grid-template-columns: repeat(4, 1fr);
 	}
+}
+
+/* Spliced metrics (dsbot four-metric row): the four stats share ONE
+ * group card; cells shed their own card face and divide by inset
+ * vertical hairlines (.gui-settings-group-card--spliced in gui-chat.css). */
+.gui-usage-metrics.gui-settings-group-card {
+	gap: 0;
+	padding-top: 0;
+}
+
+/* Column count stays the metrics grid's own breakpoint (the generic
+ * spliced var rule would otherwise pin it to 2 at every width). */
+.gui-usage-metrics.gui-settings-group-card--spliced {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 720px) {
+	.gui-usage-metrics.gui-settings-group-card--spliced {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+.gui-usage-metrics .gui-stats-card {
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
 }
 
 .gui-usage-delta {

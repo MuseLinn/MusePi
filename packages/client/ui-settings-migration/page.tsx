@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
-import { HeightMorph, Icon } from "@musepi/client-ui-primitives";
+import { hasBrandIcon, ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import {
 	applyBotPackage,
 	GROK_EXPORT_PROMPT,
@@ -464,7 +465,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						) : (
 							<div className="gui-migration-grok-row" data-grok-collapsed="">
 								<span className="gui-migration-row-icon" aria-hidden="true">
-									<Icon name="apps-2-ai" className="h-[18px] w-[18px]" />
+									<ModelBrandIcon provider="grok" modelId="" size={18} />
 								</span>
 								<span className="gui-migration-row-copy">
 									<span className="gui-migration-row-title">从 Grok Bot 迁移</span>
@@ -505,6 +506,13 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 					<ul className="gui-migration-local-list">
 						{localSources.map(source => (
 							<li key={source.id} data-local-discovery={source.id} className="gui-migration-local-row">
+								<span className="gui-migration-source-mark" aria-hidden="true">
+									{hasBrandIcon(source.id, "") ? (
+										<ModelBrandIcon provider={source.id} modelId="" size={13} />
+									) : (
+										<span className="gui-migration-source-mono">{source.id.slice(0, 2).toUpperCase()}</span>
+									)}
+								</span>
 								<span className="gui-migration-local-name">{source.name}</span>
 								{source.available ? (
 									<>

@@ -3784,12 +3784,48 @@ body.gui-resizing .gui-pane-right {
 	font-weight: 600;
 }
 
+/* One card face for every grouped surface (settings sections, usage
+ * panels, provider/capability cards): the on-pane glass material —
+ * tint fill plus the material's 1px lit edge (no hard border). With
+ * liquid glass off the pane itself goes opaque (--gui-glass-overlay
+ * 100%), so the same face reads as a raised surface; geometry (radius,
+ * padding, dividers) is identical in both states. */
 .gui-settings-group-card {
 	margin-top: 12px;
-	border: 1px solid var(--border);
+	border: 0;
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 	overflow: hidden;
+}
+
+/* Spliced form: several cells side by side in ONE card (dsbot usage
+ * four-metric row). Outer radius belongs to the card alone; cells are
+ * separated by inset vertical hairlines, never their own card faces. */
+.gui-settings-group-card--spliced {
+	display: grid;
+	grid-template-columns: repeat(var(--group-cols, 2), minmax(0, 1fr));
+}
+
+.gui-settings-group-card--spliced > * {
+	position: relative;
+	min-width: 0;
+}
+
+.gui-settings-group-card--spliced > * + *::before {
+	content: "";
+	position: absolute;
+	top: 12px;
+	bottom: 12px;
+	left: 0;
+	width: 1px;
+	background: var(--border);
 }
 
 .gui-settings-group-card > .gui-settings-field,
@@ -4566,17 +4602,29 @@ body.gui-resizing .gui-pane-right {
 	gap: 8px;
 	min-width: 0;
 	padding: 12px;
-	border: 1px solid var(--border);
+	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--color-surface);
+	/* Shared card face (see .gui-settings-group-card): on-pane glass. */
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		0 1px 3px oklch(0 0 0 / 8%);
 	transition:
-		border-color 120ms ease,
-		background-color 120ms ease;
+		background-color 120ms ease,
+		box-shadow 120ms ease;
 }
 
 .gui-provider-card:hover {
-	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
-	background: color-mix(in oklab, var(--color-surface) 96%, var(--color-accent));
+	background: var(--glass-on-pane-tint-hover, var(--glass-on-pane-tint));
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		0 4px 14px oklch(0 0 0 / 12%);
 }
 
 .gui-provider-card-head {

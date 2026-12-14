@@ -170,7 +170,8 @@ export default {
 		},
 		async measure(body) {
 			const hero = body.querySelector<HTMLElement>(".gui-usage-hero");
-			const card = body.querySelector<HTMLElement>(".gui-stats-card");
+			const card = body.querySelector<HTMLElement>(".gui-usage-metrics");
+			const cells = [...body.querySelectorAll<HTMLElement>(".gui-usage-metrics .gui-stats-card")];
 			return {
 				elements: measure(body, {
 					hero: ".gui-usage-hero",
@@ -181,7 +182,12 @@ export default {
 				shareBarCount: countAll(body, ".gui-usage-share"),
 				heroText: hero?.textContent ?? "",
 				// Glass faces carry the inset edge stack, never a flat border.
+				// The metrics row is ONE spliced card now: the container carries
+				// the edge, cells divide by inset vertical hairlines.
 				cardHasInsetEdge: card && getComputedStyle(card).boxShadow.includes("inset") ? 1 : 0,
+				metricsSpliced: card?.classList.contains("gui-settings-group-card--spliced") ? 1 : 0,
+				metricsCellCount: cells.length,
+				metricsDivider: cells[1] ? getComputedStyle(cells[1], "::before").content !== "none" : false,
 				cardBorderTopWidth: card ? getComputedStyle(card).borderTopWidth : "",
 				// Panels must stay inside the content column: delta of the first
 				// panel's right edge from the page root's right edge (0 = flush).
@@ -205,6 +211,9 @@ export default {
 			panelCount: { min: 4 },
 			shareBarCount: 2,
 			cardHasInsetEdge: 1,
+			metricsSpliced: 1,
+			metricsCellCount: 4,
+			metricsDivider: true,
 			cardBorderTopWidth: "0px",
 			panelRightDelta: { max: 0 },
 			hero: { "box.h": { min: 72 } },

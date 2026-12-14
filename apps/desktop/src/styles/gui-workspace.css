@@ -1271,9 +1271,16 @@
 	flex-direction: column;
 	gap: 8px;
 	padding: 12px 14px 14px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
+	border: 0;
+	border-radius: var(--radius-xl);
+	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		0 1px 3px oklch(0 0 0 / 8%);
 	cursor: pointer;
 	transition:
 		border-color 150ms var(--spring),
