@@ -157,6 +157,7 @@ export const agents = {
 	"agents.botsFieldName": "Name",
 	"agents.botsFieldModel": "Model",
 	"agents.botsModelPlaceholder": "Default model",
+	"agents.botsModelNone": "No available model",
 	"agents.botsModelHint": "Runs on this model; choose Follow the default to use the global one.",
 	"agents.botOpeningSkipped":
 		"It could not start the chat yet — pick a model in the right panel, or just type to begin.",
@@ -328,6 +329,7 @@ export const agents = {
 		"Coding CLIs detected on this machine and the agents you register yourself. Detection only for now — driving them lands later.",
 	"agents.localAgentsRefresh": "Refresh",
 	"agents.localAgentsSignedIn": "Signed in",
+	"agents.localAgentsDrivable": "Driver available",
 	"agents.localAgentsSignedOut": "Not signed in",
 	"agents.localAgentsSignInUnknown": "Sign-in unknown",
 	"agents.localAgentsNotFound": "Not found",

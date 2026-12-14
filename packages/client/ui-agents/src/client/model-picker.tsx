@@ -42,6 +42,8 @@ export interface BotChoiceOption {
 	/** When set, the row is a CLI group header: clicking expands its model
 	 *  sub-rows instead of committing. Children render indented under it. */
 	children?: readonly BotChoiceOption[];
+	/** The catalog-default row (daemon-marked via pickDefaultAvailableModel). */
+	isDefault?: boolean;
 }
 
 export interface BotChoicePickerProps {
@@ -167,7 +169,19 @@ export function BotChoicePicker({
 		anchorRef(node);
 	};
 
-	const storedLabel = useMemo(() => options.find(option => option.value === value)?.label ?? value, [options, value]);
+	const storedLabel = useMemo(() => {
+		const direct = options.find(option => option.value === value);
+		if (direct) return direct.label;
+		// An enumerated model child (`local:<engine>/<model>`) names the trigger
+		// by the model's own label, not the raw stored route. The CLI-default
+		// fallback child (`local:<engine>` with no model) names it by the
+		// engine instead — "CLI default" alone hides which CLI is bound.
+		for (const option of options) {
+			const child = option.children?.find(candidate => candidate.value === value);
+			if (child) return child.value === `local:${option.value}` ? option.label : child.label;
+		}
+		return value;
+	}, [options, value]);
 
 	const rows = useMemo((): VisibleRow[] => {
 		const searching = query.trim().length > 0;
@@ -423,4 +437,238 @@ export function BotChoicePicker({
 			)}
 		</div>
 	);
+}
+
+// ── Engine (model/local dual-tab) shared surface ─────────────────────────
+// One implementation for the settings dialog and the right-panel manage
+// pane: rows hook, option construction, tab header, switch confirmation
+// notes, and the part roll after a confirmed switch. Callers keep their
+// own save writes; the switch sequence itself lives only here.
+
+/** One local-agent row as `localAgents.list` reports it (picker view). */
+export interface LocalEngineRowView {
+	id: string;
+	name: string;
+	kind: string;
+	command?: string;
+	detected: boolean;
+	loginState: boolean | null;
+	models?: string[];
+	modelsSource?: string;
+}
+
+/** The minimal RPC surface the engine surface needs. */
+export interface EngineRowsRpc {
+	request<T>(method: string, params?: unknown): Promise<T>;
+}
+
+/** Load local engine rows (cached daemon-side; refresh forces a re-probe). */
+export function useLocalEngineRows(
+	rpc: EngineRowsRpc | null,
+	enabled: boolean,
+): { rows: LocalEngineRowView[]; reload(refresh?: boolean): void } {
+	const [rows, setRows] = useState<LocalEngineRowView[]>([]);
+	const reload = (refresh = false): void => {
+		if (!rpc) return;
+		void rpc
+			.request<LocalEngineRowView[]>(refresh ? "localAgents.refresh" : "localAgents.list", {})
+			.then(list => {
+				if (!Array.isArray(list)) return;
+				setRows(
+					list.map(row => ({
+						id: row.id,
+						name: row.name,
+						kind: row.kind,
+						command: row.command,
+						detected: row.detected ?? row.command !== undefined,
+						loginState: row.loginState ?? null,
+						models: row.models,
+						modelsSource: row.modelsSource,
+					})),
+				);
+			})
+			.catch(() => {});
+	};
+	useEffect(() => {
+		if (!rpc || !enabled) return;
+		reload(false);
+	}, [rpc, enabled]);
+	return { rows, reload };
+}
+
+export interface EngineOptionLabels {
+	notDetected: string;
+	signedIn: string;
+	signInNeeded: string;
+	loginUnknown: string;
+	noDriver: string;
+	defaultSource: string;
+}
+
+/** Local-tab options: one expandable group per engine, enumerated models as
+ *  children (or the labelled CLI-default fallback), greyed when undetected
+ *  or undriven. Undetected engines stay visible as placeholders. */
+export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: EngineOptionLabels): BotChoiceOption[] {
+	return rows.map(row => {
+		const drivable = row.kind === "acp" || row.kind === "codex";
+		const dot = !row.detected ? "off" : row.loginState ? "ok" : row.loginState === false ? "warn" : "off";
+		const stateWord = !row.detected
+			? labels.notDetected
+			: row.loginState === true
+				? labels.signedIn
+				: row.loginState === false
+					? labels.signInNeeded
+					: labels.loginUnknown;
+		return {
+			value: row.id,
+			label: row.name,
+			description: `${stateWord}${drivable ? "" : ` · ${labels.noDriver}`}`,
+			disabled: !row.detected || !drivable,
+			dot: dot as BotChoiceOption["dot"],
+			children:
+				row.models && row.models.length > 0
+					? row.models.map(modelId => ({ value: `local:${row.id}/${modelId}`, label: modelId }))
+					: [{ value: `local:${row.id}`, label: "CLI default", description: labels.defaultSource }],
+		};
+	});
+}
+
+/** The dual-tab header both surfaces render above the picker list. */
+export function EngineTabs({
+	tab,
+	onTab,
+	modelLabel,
+	localLabel,
+	ariaLabel,
+}: {
+	tab: "model" | "local";
+	onTab(tab: "model" | "local"): void;
+	modelLabel: string;
+	localLabel: string;
+	ariaLabel: string;
+}): ReactNode {
+	return (
+		<div className="gui-bot-picker-tabs" role="tablist" aria-label={ariaLabel}>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={tab === "model"}
+				className={`gui-bot-picker-tab${tab === "model" ? " gui-bot-picker-tab--active" : ""}`}
+				data-engine-tab="model"
+				onClick={() => onTab("model")}
+			>
+				{modelLabel}
+			</button>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={tab === "local"}
+				className={`gui-bot-picker-tab${tab === "local" ? " gui-bot-picker-tab--active" : ""}`}
+				data-engine-tab="local"
+				onClick={() => onTab("local")}
+			>
+				{localLabel}
+			</button>
+		</div>
+	);
+}
+
+export interface EngineSwitchNotes {
+	history: string;
+	memory: string;
+	rooms: string;
+	localMcp: string;
+	signIn: string;
+	privateSide: string;
+}
+
+/** Confirmation notes for an engine switch, from the target row's state. */
+export function engineSwitchNotes(
+	labels: EngineSwitchNotes,
+	rows: readonly LocalEngineRowView[],
+	nextRoute: string,
+): string[] {
+	const targetId = nextRoute.replace(/^local:/, "").split("/")[0] ?? "";
+	const targetRow = targetId ? rows.find(row => row.id === targetId) : undefined;
+	const localWarnings = nextRoute
+		? [labels.localMcp, ...(targetRow && targetRow.loginState === false ? [labels.signIn] : []), labels.privateSide]
+		: [];
+	return [labels.history, labels.memory, labels.rooms, ...localWarnings];
+}
+
+/** Roll the bot's next part after a confirmed engine save, so the new
+ *  engine takes effect at this boundary instead of a later manual one.
+ *  Returns the refusal reason when the daemon declines (busy/pending). */
+export async function rollPartForEngineSwitch(
+	rpc: EngineRowsRpc,
+	botId: string,
+): Promise<{ ok: boolean; reason?: string }> {
+	try {
+		return await rpc.request<{ ok: boolean; reason?: string }>("bot.newPart", { id: botId });
+	} catch {
+		return { ok: false, reason: "unavailable" };
+	}
+}
+
+/** `"Base · resolved"` inherit label (model unset → what it resolves to). */
+export function inheritLabel(base: string, resolved: string | null): string {
+	const name = resolved?.trim();
+	return name ? `${base} · ${name}` : base;
+}
+
+/** The resolved default option for an unset field: the role pin when set
+ *  (matched against the options), else the catalog-default row
+ *  (`isDefault` from the daemon), else the first available row. Undefined
+ *  when the catalog is empty — callers spell that out explicitly. */
+export function resolvedDefaultOption(
+	roleValue: string | null | undefined,
+	options: readonly BotChoiceOption[],
+): BotChoiceOption | undefined {
+	const raw = roleValue?.trim();
+	if (raw) {
+		const bare = raw.split(":")[0] ?? raw;
+		const hit = options.find(option => option.value === bare || option.value === raw);
+		if (hit) return hit;
+		// A role pin the catalog no longer lists still resolves to its bare ref.
+		return { value: bare, label: bare };
+	}
+	return options.find(option => option.isDefault) ?? options[0];
+}
+
+/** The add-custom-local-agent prompt chain shared by the settings dialog and
+ *  the right panel: name → command → kind, then the existing
+ *  `localAgents.customUpsert` write (same storage, no second store). */
+export async function addCustomLocalAgentViaPrompts(deps: {
+	rpc: EngineRowsRpc;
+	prompt(title: string): Promise<string | null>;
+	labels: { name: string; command: string; kind: string };
+	onAdded(entryId: string): void;
+	onBadKind(): void;
+	onFailed(message: string): void;
+}): Promise<void> {
+	const name = await deps.prompt(deps.labels.name);
+	if (!name?.trim()) return;
+	const command = await deps.prompt(deps.labels.command);
+	if (!command?.trim()) return;
+	const kindAnswer = await deps.prompt(deps.labels.kind);
+	const kind = kindAnswer?.trim().toLowerCase();
+	if (kind !== "acp" && kind !== "codex" && kind !== "claude") {
+		deps.onBadKind();
+		return;
+	}
+	try {
+		const res = await deps.rpc.request<{ entry: { id: string } }>("localAgents.customUpsert", {
+			entry: { name: name.trim(), command: command.trim(), args: [], kind },
+		});
+		deps.onAdded(res.entry.id);
+	} catch (error) {
+		deps.onFailed(error instanceof Error ? error.message : String(error));
+	}
+}
+
+export function resolvedDefaultLabel(
+	roleValue: string | null | undefined,
+	options: readonly BotChoiceOption[],
+): string | null {
+	return resolvedDefaultOption(roleValue, options)?.label ?? null;
 }

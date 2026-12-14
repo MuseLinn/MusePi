@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
+import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -47,10 +48,7 @@ async function mount(ui: React.ReactNode): Promise<HTMLElement> {
 	// The hero face renders synchronously, but its inputs mount behind the
 	// pane's first effect frame: a fixed flush raced that frame under load
 	// (see {@link until}) and later cases queried a half-mounted tree.
-	await until(
-		() => container.querySelector(".gui-agent-info-head > .gui-agent-avatar") !== null,
-		"hero avatar",
-	);
+	await until(() => container.querySelector(".gui-agent-info-head > .gui-agent-avatar") !== null, "hero avatar");
 	return container;
 }
 
@@ -484,5 +482,98 @@ describe("BotManagePane", () => {
 				"Old brief",
 			);
 		});
+	});
+
+	it("model row is the dual-tab picker: local tab opens for a bound bot and switching asks + rolls a part", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: "mock/alpha:high", engine: "local:opencode" };
+				if (method === "models.listAvailable")
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock", isDefault: true }];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "bot.newPart") return { ok: true, sessionId: "s2", archivedSessionId: "s1" };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high", engine: "local:opencode" }} />
+			</PromptProvider>,
+		);
+		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
+		expect(trigger).toBeTruthy();
+		await act(async () => trigger.click());
+		await until(() => document.querySelector(".gui-bot-picker-tab--active") !== null, "engine tabs");
+		// Bound bot opens on the local tab.
+		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tab--active")?.dataset.engineTab).toBe("local");
+		// Switch back to builtin (inherit row) → confirmation card → save + roll.
+		const inherit = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="inherit"]')][0];
+		expect(inherit).toBeTruthy();
+		await act(async () => inherit?.click());
+		await flush(6);
+		const confirmBtn = [...document.querySelectorAll<HTMLElement>("button")].find(
+			button => button.textContent?.trim() === t("agents.botEngineConfirmOk"),
+		);
+		expect(confirmBtn).toBeTruthy();
+		await act(async () => confirmBtn!.click());
+		await Bun.sleep(400);
+		await flush(10);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert).toBeTruthy();
+		expect((upsert!.params as Record<string, unknown>).engine).toBeUndefined();
+		expect(calls.map(c => c.method)).toContain("bot.newPart");
+	});
+
+	it("an unset model spells the resolved default (provider/model) in the trigger", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return { ...bot, model: undefined };
+				if (method === "models.listAvailable")
+					return [
+						{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" },
+						{ id: "beta", name: "Beta", provider: "mock", providerLabel: "Mock", isDefault: true },
+					];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "settings.get") return { modelRoles: {} };
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined }} />);
+		await until(
+			() =>
+				container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.textContent?.includes("mock/beta") ===
+				true,
+			"resolved default in trigger",
+		);
+		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
+		expect(trigger.textContent).toContain(t("agents.botsModelPlaceholder"));
+		expect(trigger.textContent).toContain("mock/beta");
+	});
+
+	it("an empty catalog spells no available model instead of a blank field", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return { ...bot, model: undefined };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "settings.get") return { modelRoles: {} };
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined }} />);
+		await until(
+			() =>
+				container
+					.querySelector<HTMLElement>('[data-bot-picker="model"]')
+					?.textContent?.includes("No available model") === true ||
+				container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.textContent?.includes("无可用模型") ===
+					true,
+			"no available model spelled",
+		);
 	});
 });
