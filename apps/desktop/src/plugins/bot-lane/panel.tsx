@@ -18,8 +18,10 @@ import {
 	type CSSProperties,
 	type DragEvent,
 	type ReactNode,
+	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -598,6 +600,103 @@ export function tiledBots(ordered: readonly BotRow[]): BotRow[] {
 	return ordered.filter(bot => bot.pinned === true);
 }
 
+interface FlipBox {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/**
+ * FLIP lane for the tile grid and the rows it feeds.
+ *
+ * A pin gesture changes the grid's column count (`--tile-cols` follows the
+ * armed ghost) and drops/inserts rows, so every surviving tile/row would
+ * teleport to its new cell. Instead: after each commit, compare every
+ * `[data-bot-id]` element's layout box against the previous commit's,
+ * invert the delta as a transform, then play it back to rest on the
+ * shared spring beat (`.gui-bot-tile--flip`). The ghost itself has no
+ * `data-bot-id` and simply appears; the source card keeps its evicted
+ * styling. Uniform shifts (scroll/resize re-renders move every box by
+ * the same delta) are not layout changes and are skipped.
+ */
+function useTileFlip(rootRef: RefObject<HTMLElement | null>): void {
+	const prevRef = useRef(new Map<string, FlipBox>());
+	const timersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
+	useLayoutEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		const els = [...root.querySelectorAll<HTMLElement>("[data-bot-id]")];
+		// Clear any in-flight flip first so the measurements below are the
+		// layout truth, not a mid-animation visual position.
+		for (const timer of timersRef.current) clearTimeout(timer);
+		timersRef.current.clear();
+		for (const el of els) {
+			el.style.transition = "none";
+			el.style.transform = "";
+			el.classList.remove("gui-bot-tile--flip");
+		}
+		if (els.length === 0) {
+			prevRef.current = new Map();
+			return;
+		}
+		const next = new Map<string, FlipBox>();
+		for (const el of els) {
+			const r = el.getBoundingClientRect();
+			next.set(el.dataset.botId ?? "", { x: r.left, y: r.top, w: r.width, h: r.height });
+		}
+		const prev = prevRef.current;
+		prevRef.current = next;
+		if (document.documentElement.classList.contains("gui-motion-off")) return;
+		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+		const moved: HTMLElement[] = [];
+		const allDeltas: Array<{ dx: number; dy: number }> = [];
+		for (const el of els) {
+			const before = prev.get(el.dataset.botId ?? "");
+			const now = next.get(el.dataset.botId ?? "");
+			if (!before || !now) continue;
+			const dx = before.x - now.x;
+			const dy = before.y - now.y;
+			allDeltas.push({ dx, dy });
+			const sx = now.w > 0 ? before.w / now.w : 1;
+			const sy = now.h > 0 ? before.h / now.h : 1;
+			if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
+			moved.push(el);
+			el.style.transformOrigin = "0 0";
+			el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+		}
+		// A uniform shift of EVERY box is scroll/resize, not a reorder —
+		// animating it would rubber-band the whole lane against the pointer.
+		// A real reorder always leaves some boxes standing still.
+		if (
+			moved.length > 0 &&
+			allDeltas.length > 0 &&
+			allDeltas.every(d => Math.abs(d.dx - allDeltas[0]!.dx) < 1 && Math.abs(d.dy - allDeltas[0]!.dy) < 1)
+		) {
+			for (const el of moved) el.style.transform = "";
+			return;
+		}
+		if (moved.length === 0) return;
+		// Commit the inverted state, then play: transition on, transform to rest.
+		void root.offsetWidth;
+		for (const el of moved) {
+			el.style.transition = "";
+			el.classList.add("gui-bot-tile--flip");
+		}
+		requestAnimationFrame(() => {
+			for (const el of moved) el.style.transform = "";
+			const timer = setTimeout(() => {
+				timersRef.current.delete(timer);
+				for (const el of moved) {
+					el.classList.remove("gui-bot-tile--flip");
+					el.style.transformOrigin = "";
+				}
+			}, 300);
+			timersRef.current.add(timer);
+		});
+	});
+}
+
 export default function BotLanePanel({
 	rpc,
 	onOpenSession,
@@ -676,6 +775,9 @@ export default function BotLanePanel({
 	 * same on the first move and on the tenth.
 	 */
 	const draggingRef = useRef<string | null>(null);
+	/** Lane root for the tile/row FLIP lane (see {@link useTileFlip}). */
+	const flipRootRef = useRef<HTMLElement | null>(null);
+	useTileFlip(flipRootRef);
 	/** The last element entered inside the painted zone. `dragleave` fires on
 	 *  every crossing, so a zone that cleared itself on each one flickered. */
 	const zoneDepthRef = useRef(0);
@@ -2488,6 +2590,7 @@ export default function BotLanePanel({
 
 	return (
 		<aside
+			ref={flipRootRef}
 			className="gui-pane-side gui-pane-side--immersive gui-contributed-slot gui-side-panel flex h-full flex-shrink-0 flex-col overflow-hidden"
 			aria-label={t("agents.botsTitle")}
 		>
