@@ -12,7 +12,7 @@ import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
-import { RELEASED_FAMILY, type ReleaseSurface, releaseTargets, VERSION_FAMILIES } from "./version-families";
+import { familyVersion, RELEASED_FAMILY, type ReleaseSurface, releaseTargets, VERSION_FAMILIES } from "./version-families";
 
 const changelogGlob = new Glob("packages/coding-agent/CHANGELOG.musepi.md");
 const cargoTomlGlob = new Glob("crates/*/Cargo.toml");
@@ -277,10 +277,20 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 	// prefix, so looking at `v*` while releasing mobile would compare a mobile
 	// version against the desktop's history and either refuse a valid bump or
 	// accept one that goes backwards.
-	const latestTag = (
-		await git(["describe", "--tags", "--abbrev=0", "--match", `${family.tagPrefix}[0-9]*`]).text()
-	).trim();
-	const compareBase = latestTag.startsWith(family.tagPrefix) ? latestTag.slice(family.tagPrefix.length) : latestTag;
+	let latestTag = "";
+	try {
+		latestTag = (await git(["describe", "--tags", "--abbrev=0", "--match", `${family.tagPrefix}[0-9]*`]).text()).trim();
+	} catch {
+		// A family that has never been released has no tag yet; its anchor
+		// manifest's current version is the baseline instead.
+		latestTag = "";
+	}
+	const compareBase = latestTag
+		? latestTag.startsWith(family.tagPrefix)
+			? latestTag.slice(family.tagPrefix.length)
+			: latestTag
+		: await familyVersion(".", family.id);
+	const latestLabel = latestTag || `(no ${family.id} tag yet; anchor ${compareBase})`;
 	let version = versionOrBump;
 	if (version === "major" || version === "minor" || version === "patch") {
 		version = bumpVersion(compareBase, version);
@@ -288,10 +298,10 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 	}
 
 	if (compareVersions(version, compareBase) <= 0) {
-		console.error(`Error: Version ${version} must be greater than latest ${family.id} tag ${latestTag}`);
+		console.error(`Error: Version ${version} must be greater than latest ${family.id} tag ${latestLabel}`);
 		process.exit(1);
 	}
-	console.log(`  Version ${version} > ${latestTag}\n`);
+	console.log(`  Version ${version} > ${latestLabel}\n`);
 
 	// 2. Update package versions
 	//
