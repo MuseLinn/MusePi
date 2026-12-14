@@ -1041,7 +1041,8 @@ export const settings = {
 	"settings.composerInputStyle": "输入框样式",
 	"settings.composerInputStyleFrame": "方框式",
 	"settings.composerInputStylePill": "胶囊式",
-	"settings.composerInputStyleDesc": "方框式始终为方框（默认高度一行）；胶囊式单行时为圆角胶囊，多行时自动展开为方框。工作台与 bot 共用同一设置。",
+	"settings.composerInputStyleDesc":
+		"方框式始终为方框（默认高度一行）；胶囊式单行时为圆角胶囊，多行时自动展开为方框。工作台与 bot 共用同一设置。",
 	"settings.interfaceTheme": "界面主题",
 	"settings.lightTheme": "浅色主题",
 	"settings.lightThemeDescription": "浅色模式下使用的界面配色主题。",
@@ -2288,6 +2289,7 @@ export const settings = {
 	"settings.usageComparePrev": "与上一周期对比",
 	"settings.usageOther": "其他",
 	"settings.usageByBot": "按 Bot",
+	"settings.usageDeletedBot": "已删除的 bot",
 	"settings.usageByModel": "按模型",
 	"settings.usageByBotPending": "按 Bot 聚合待后端接入",
 	"settings.usageRange24h": "近 24 小时",

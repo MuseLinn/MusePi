@@ -4106,6 +4106,37 @@ export class DaemonSessionHost {
 			}
 			const memberIds = group.memberIds.filter(id => id !== botId);
 			const next: GroupIdentity = { ...group, memberIds, adminIds: adminsOf({ ...group, memberIds }) };
+			// Scrub dangling references to the deleted bot (#W258 G1). The
+			// goal's creator ref clears; a run the deleted bot coordinated
+			// passes to the first admin (else first remaining member — a
+			// non-doomed group always has one). Task board: the deleted
+			// bot's in-flight/pending rows stay as unassigned work
+			// (doing reverts to open, awaiting re-dispatch), its completed
+			// rows leave the board, and creator refs clear on kept rows.
+			// Todos carry no bot reference (GroupTodo has no owner field),
+			// so there is nothing to scrub there.
+			if (next.goal?.byBotId === botId) next.goal = { ...next.goal, byBotId: undefined };
+			if (next.goalRun?.coordinatorBotId === botId) {
+				const successor = next.adminIds?.[0] ?? memberIds[0];
+				next.goalRun = successor ? { ...next.goalRun, coordinatorBotId: successor } : undefined;
+			}
+			if (next.tasks) {
+				next.tasks = next.tasks.flatMap(task => {
+					const owned = task.botId === botId;
+					const created = task.byBotId === botId;
+					if (!owned && !created) return [task];
+					if (owned && task.status === "done") return [];
+					return [
+						{
+							...task,
+							...(owned
+								? { botId: undefined, ...(task.status === "doing" ? { status: "open" as const } : {}) }
+								: {}),
+							...(created ? { byBotId: undefined } : {}),
+						},
+					];
+				});
+			}
 			next.responder = responderOf(next);
 			writeGroup(next, dir);
 		}

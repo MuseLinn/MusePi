@@ -219,11 +219,18 @@ export function mapLedgerToBotExtension(
 	overview: LedgerOverviewShape | null | undefined,
 	byOwner: LedgerByOwnerShape | null | undefined,
 	botNames: ReadonlyMap<string, string>,
+	rosterKnown = true,
 ): Pick<UsageDashboard, "byBot" | "botSeries" | "previousTotalTokens"> {
 	const botOwners = (byOwner?.owners ?? []).filter(owner => owner.ownerKind === "bot");
 	const byBot: UsageBotRow[] = botOwners.map(owner => ({
 		botId: owner.key,
-		name: botNames.get(owner.key) ?? owner.key,
+		// An owner missing from the roster is a deleted bot (its ledger rows
+		// stay by design): label it as such with a short id instead of
+		// letting the bare id pose as a live bot. When the roster itself
+		// failed to load, keep the bare id — not every bot is deleted.
+		name:
+			botNames.get(owner.key) ??
+			(rosterKnown ? `${t("settings.usageDeletedBot")} · ${owner.key.slice(0, 8)}` : owner.key),
 		totalRequests: owner.calls,
 		successfulRequests: owner.calls,
 		failedRequests: 0,
@@ -523,15 +530,19 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				let extension: Pick<UsageDashboard, "byBot" | "botSeries" | "previousTotalTokens"> = {};
 				try {
 					const ledgerParams = ledgerParamsFor(rng, customSpan);
+					let rosterKnown = true;
 					const [ledgerOverview, ledgerByOwner, botList] = await Promise.all([
 						rpc.request<LedgerOverviewShape>("usage.overview", ledgerParams),
 						rpc.request<LedgerByOwnerShape>("usage.byOwner", ledgerParams),
-						rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => []),
+						rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => {
+							rosterKnown = false;
+							return [] as Array<{ id: string; name: string }>;
+						}),
 					]);
 					const botNames = new Map(
 						(Array.isArray(botList) ? botList : []).map(bot => [bot.id, bot.name] as const),
 					);
-					extension = mapLedgerToBotExtension(ledgerOverview, ledgerByOwner, botNames);
+					extension = mapLedgerToBotExtension(ledgerOverview, ledgerByOwner, botNames, rosterKnown);
 				} catch {
 					extension = {};
 				}

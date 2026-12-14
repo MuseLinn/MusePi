@@ -13,8 +13,9 @@ import {
 } from "../../test/helpers/isolate-agent-dir";
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
+import { readGroup, writeGroup } from "../groups/store";
 import { isBotHeader } from "../session/session-kind";
-import { botsDir, botWorkspaceDir, writeBot } from "./store";
+import { botsDir, botWorkspaceDir, readBot, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
@@ -297,6 +298,64 @@ describe("bot session delete", () => {
 		// The workspace outlives the session: deleting a bot's conversation must
 		// not delete the folder its files were kept in.
 		expect(fs.existsSync(workspace)).toBe(true);
+	});
+});
+
+describe("bot delete scrubs group references", () => {
+	it("clears the deleted bot from goal, goalRun, and the task board (#W258 G1)", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "victim-258", name: "Victim" }, agentDir);
+		writeBot({ id: "survivor-258", name: "Survivor" }, agentDir);
+		writeGroup(
+			{
+				id: "group-258",
+				name: "G",
+				memberIds: ["victim-258", "survivor-258"],
+				goal: { objective: "ship", status: "active", byBotId: "victim-258", updatedAt: 1 },
+				goalRun: {
+					status: "working",
+					coordinatorBotId: "victim-258",
+					objective: "ship",
+					turnCount: 2,
+					maxTurns: 20,
+					updatedAt: 1,
+				},
+				tasks: [
+					{ id: "t-doing", title: "doing", botId: "victim-258", status: "doing", createdAt: 1, updatedAt: 1 },
+					{ id: "t-open", title: "open", botId: "victim-258", status: "open", createdAt: 1, updatedAt: 1 },
+					{ id: "t-done", title: "done", botId: "victim-258", status: "done", createdAt: 1, updatedAt: 1 },
+					{
+						id: "t-mine",
+						title: "mine",
+						botId: "survivor-258",
+						byBotId: "victim-258",
+						status: "open",
+						createdAt: 1,
+						updatedAt: 1,
+					},
+					{ id: "t-kept", title: "kept", botId: "survivor-258", status: "done", createdAt: 1, updatedAt: 1 },
+				],
+				todos: [{ id: "todo-1", text: "x", done: true, createdAt: 1 }],
+			},
+			agentDir,
+		);
+
+		await host.deleteBotEverywhere("victim-258");
+
+		const group = readGroup("group-258", agentDir);
+		expect(group?.memberIds).toEqual(["survivor-258"]);
+		expect(group?.goal?.byBotId).toBeUndefined();
+		// Coordinator passes to the surviving admin/first member; run keeps working.
+		expect(group?.goalRun?.coordinatorBotId).toBe("survivor-258");
+		expect(group?.goalRun?.status).toBe("working");
+		// doing → open + unassigned; open keeps the row unassigned; done-owned
+		// rows leave the board; creator refs clear on kept rows.
+		expect(group?.tasks?.map(task => task.id)).toEqual(["t-doing", "t-open", "t-mine", "t-kept"]);
+		const doing = group?.tasks?.find(task => task.id === "t-doing");
+		expect(doing?.botId).toBeUndefined();
+		expect(doing?.status).toBe("open");
+		expect(group?.tasks?.find(task => task.id === "t-mine")?.byBotId).toBeUndefined();
+		expect(readBot("victim-258", agentDir)).toBeNull();
 	});
 });
 

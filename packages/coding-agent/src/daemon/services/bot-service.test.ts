@@ -418,6 +418,25 @@ describe("BotService", () => {
 		expect(readBot("marvin", agentDir)).not.toBeNull();
 	});
 
+	it("identity-only fallback (no deleteBotEverywhere dep) tears down via the session seams", async () => {
+		// #W258 G2: the fallback branch is for embedded/test hosts only —
+		// the product wiring always supplies deleteBotEverywhere. This pins
+		// the fallback's observable contract so it cannot silently become
+		// the product path (or silently stop tearing sessions down).
+		const agentDir = tempAgentDir();
+		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
+		const tornDown: string[] = [];
+		const service = new BotService(agentDir, {
+			botSession: () => "s-fallback",
+			deleteSession: async sessionId => {
+				tornDown.push(sessionId);
+			},
+		});
+		expect(await service.delete({ id: "marvin" })).toEqual({ ok: true });
+		expect(tornDown).toEqual(["s-fallback"]);
+		expect(readBot("marvin", agentDir)).toBeNull();
+	});
+
 	it("deletes a bot that never had a session", async () => {
 		const agentDir = tempAgentDir();
 		writeBot({ id: "marvin", name: "Marvin" }, agentDir);
