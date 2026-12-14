@@ -274,11 +274,12 @@ export function BotDmCapsule({
 
 /**
  * The DM room's bottom-center close capsule (ds-bot parity): a floating
- * pill over the transcript's tail spacer, labeled with the existing
- * back-to-previous-chat copy — clicking runs the same close logic as the
- * island hover button. The row itself is pointer-transparent; only the
- * pill takes clicks. A DM room has no composer (#W229), so the pill sticks
- * to the scroller's bottom edge (gui-side-panel.css `.gui-dm-close-row`).
+ * pill labeled with the existing back-to-previous-chat copy — clicking
+ * runs the same close logic as the island hover button. The row itself is
+ * pointer-transparent; only the pill takes clicks. The host renders it as
+ * an overlay child of the (relative) chat wrap, outside the scroller, so
+ * it stays pinned to the viewport bottom at any scroll depth or content
+ * height (#W236; gui-side-panel.css `.gui-dm-close-row`).
  */
 export function DmCloseCapsule({ onClose }: { onClose(): void }): ReactNode {
 	return (

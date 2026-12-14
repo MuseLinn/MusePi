@@ -5601,159 +5601,178 @@ export function ChatView({
 													onMouseEnter={islandHoverEnter}
 													onMouseLeave={islandHoverLeave}
 												>
-													<button
-														type="button"
-														className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
-														data-agent-status={
-															snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
-														}
-														data-agent-role={agentRole.id}
-														data-notice={islandNotice ? islandNotice.kind : undefined}
-														onFocus={islandHoverEnter}
-														aria-expanded={agentInfoExpanded}
-														title={t(
-															agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow",
-														)}
-														onClick={toggleAgentInfo}
-													>
-														<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
-															{showAvatars &&
-																(agentRole.id === "group" && roomMembers.length > 0 ? (
-																	// A room is its members: a stack of faces says
-																	// that where a single avatar would claim the
-																	// room is one identity.
-																	<RoomFaceStack
-																		members={roomMembers.map(member => ({
-																			id: member.id,
-																			name: dmBots[member.id]?.name ?? member.name,
-																			avatar: dmBots[member.id]?.avatar,
-																			color: dmBots[member.id]?.color,
-																		}))}
-																		direct={roomIsDirect}
-																		viewerId={dmViewerBotId}
-																		onOpenBot={botId => void openBotChat(botId)}
-																	/>
-																) : (
+													{/* DM room (#W236): the island position carries the two-bot
+													 * capsule alone — both faces + tinted names ⇄, viewer first,
+													 * no 「我」, no status line; the DM room shows no one's
+													 * presence. Segments stay clickable into each bot's 1v1. */}
+													{roomIsDirect && roomMembers.length === 2 ? (
+														<BotDmCapsule
+															bots={viewerFirstMembers(roomMembers, dmViewerBotId).map(member => ({
+																id: member.id,
+																name: dmBots[member.id]?.name ?? member.name,
+																avatar: dmBots[member.id]?.avatar,
+																color: dmBots[member.id]?.color,
+															}))}
+															onOpenBot={botId => void openBotChat(botId)}
+														/>
+													) : (
+														<button
+															type="button"
+															className={`gui-agent-island${snap?.working ? " gui-agent-island--working" : ""}`}
+															data-agent-status={
+																snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle"
+															}
+															data-agent-role={agentRole.id}
+															data-notice={islandNotice ? islandNotice.kind : undefined}
+															onFocus={islandHoverEnter}
+															aria-expanded={agentInfoExpanded}
+															title={t(
+																agentInfoExpanded ? "general.agentInfoHide" : "general.agentInfoShow",
+															)}
+															onClick={toggleAgentInfo}
+														>
+															<span ref={agentIslandAvatarRef} className="gui-agent-island-avatar">
+																{showAvatars &&
+																	(agentRole.id === "group" && roomMembers.length > 0 ? (
+																		// A room is its members: a stack of faces says
+																		// that where a single avatar would claim the
+																		// room is one identity.
+																		<RoomFaceStack
+																			members={roomMembers.map(member => ({
+																				id: member.id,
+																				name: dmBots[member.id]?.name ?? member.name,
+																				avatar: dmBots[member.id]?.avatar,
+																				color: dmBots[member.id]?.color,
+																			}))}
+																			direct={roomIsDirect}
+																			viewerId={dmViewerBotId}
+																			onOpenBot={botId => void openBotChat(botId)}
+																		/>
+																	) : (
+																		<span
+																			data-bot-face={sessionFace?.preset ?? ""}
+																			data-bot-face-style={sessionFace?.style ?? ""}
+																		>
+																			{/* A bot lane waits for the identity before drawing: seeding
+																			 *  on the session id (or the app-wide preset) while
+																			 *  `bot.get` is in flight painted a pink generic face
+																			 *  that disagreed with the pane's configured look. */}
+																			{agentRole.id === "bot" && !sessionFace ? (
+																				<span
+																					className="gui-agent-avatar gui-agent-avatar--pending"
+																					aria-hidden="true"
+																				/>
+																			) : (
+																				<AgentAvatar
+																					key={
+																						sessionBot
+																							? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
+																							: store.sessionId
+																					}
+																					state={orb}
+																					pinnedMood={sessionBot?.defaultMood}
+																					size={28}
+																					signals={agentSignals}
+																					seed={
+																						sessionFace?.seed ??
+																						(agentRole.id === "bot"
+																							? (sessionBotId ?? undefined)
+																							: store.sessionId)
+																					}
+																					preset={sessionFace?.preset}
+																					style={sessionFace?.style}
+																					tint={sessionBot?.color}
+																					ink={sessionFace?.faceColor}
+																					material={sessionFace?.material}
+																					photoSrc={sessionPhoto}
+																				/>
+																			)}
+																		</span>
+																	))}
+															</span>
+															<span className="gui-agent-island-copy">
+																<span className="gui-agent-island-line">
+																	{/* A live room goal swaps into the pill's title line (the
+																	 * reference group-goal island): the objective is what the
+																	 * room is for right now; the room's name stays on the
+																	 * tooltip and in the settings pane. */}
 																	<span
-																		data-bot-face={sessionFace?.preset ?? ""}
-																		data-bot-face-style={sessionFace?.style ?? ""}
+																		className="gui-agent-island-name"
+																		title={
+																			roomGoal && roomGoal.status !== "done" && !roomIsDirect
+																				? agentIdentity.displayName
+																				: undefined
+																		}
 																	>
-																		{/* A bot lane waits for the identity before drawing: seeding
-																		 *  on the session id (or the app-wide preset) while
-																		 *  `bot.get` is in flight painted a pink generic face
-																		 *  that disagreed with the pane's configured look. */}
-																		{agentRole.id === "bot" && !sessionFace ? (
-																			<span
-																				className="gui-agent-avatar gui-agent-avatar--pending"
+																		{roomGoal && roomGoal.status !== "done" && !roomIsDirect
+																			? roomGoal.objective
+																			: (dmRoomTitle ?? agentIdentity.displayName)}
+																	</span>
+																	{!roomIsDirect &&
+																		agentIdentity.roleLabel !== agentIdentity.displayName && (
+																			<span className="gui-agent-role-tag">
+																				{agentIdentity.roleLabel}
+																			</span>
+																		)}
+																</span>
+																<span className="gui-agent-island-meta">
+																	{/* A notice REPLACES the state line rather than joining it.
+																	 * The island is 40px tall inside a 52px band; a third
+																	 * element would either wrap or eat the name's width.
+																	 * The notice is also the more urgent of the two — it
+																	 * is news, while the state is always there. */}
+																	{islandNotice ? (
+																		<span
+																			className="gui-agent-island-notice"
+																			data-kind={islandNotice.kind}
+																			title={islandNotice.title ?? islandNotice.text}
+																		>
+																			<Icon
+																				name={
+																					islandNotice.kind === "memory"
+																						? "database-2"
+																						: islandNotice.kind === "error"
+																							? "alert"
+																							: "check"
+																				}
+																				className="gui-agent-island-notice-icon"
 																				aria-hidden="true"
 																			/>
-																		) : (
-																			<AgentAvatar
-																				key={
-																					sessionBot
-																						? `${sessionBot.id}:${sessionBot.avatar ?? ""}`
-																						: store.sessionId
-																				}
-																				state={orb}
-																				pinnedMood={sessionBot?.defaultMood}
-																				size={28}
-																				signals={agentSignals}
-																				seed={
-																					sessionFace?.seed ??
-																					(agentRole.id === "bot"
-																						? (sessionBotId ?? undefined)
-																						: store.sessionId)
-																				}
-																				preset={sessionFace?.preset}
-																				style={sessionFace?.style}
-																				tint={sessionBot?.color}
-																				ink={sessionFace?.faceColor}
-																				material={sessionFace?.material}
-																				photoSrc={sessionPhoto}
-																			/>
-																		)}
-																	</span>
-																))}
-														</span>
-														<span className="gui-agent-island-copy">
-															<span className="gui-agent-island-line">
-																{/* A live room goal swaps into the pill's title line (the
-																 * reference group-goal island): the objective is what the
-																 * room is for right now; the room's name stays on the
-																 * tooltip and in the settings pane. */}
-																<span
-																	className="gui-agent-island-name"
-																	title={
-																		roomGoal && roomGoal.status !== "done" && !roomIsDirect
-																			? agentIdentity.displayName
-																			: undefined
-																	}
-																>
-																	{roomGoal && roomGoal.status !== "done" && !roomIsDirect
-																		? roomGoal.objective
-																		: (dmRoomTitle ?? agentIdentity.displayName)}
-																</span>
-																{!roomIsDirect &&
-																	agentIdentity.roleLabel !== agentIdentity.displayName && (
-																		<span className="gui-agent-role-tag">
-																			{agentIdentity.roleLabel}
+																			<span className="gui-agent-island-notice-text">
+																				{islandNotice.text}
+																			</span>
 																		</span>
+																	) : (
+																		<>
+																			<span className="gui-agent-island-dot" aria-hidden="true" />
+																			<span className="gui-agent-island-status">
+																				{agentIdentity.status.label}
+																			</span>
+																			{agentLastActivity && (
+																				<>
+																					<span
+																						className="gui-agent-island-sep"
+																						aria-hidden="true"
+																					/>
+																					<span className="gui-agent-island-time">
+																						{agentLastActivity}
+																					</span>
+																				</>
+																			)}
+																		</>
 																	)}
+																</span>
 															</span>
-															<span className="gui-agent-island-meta">
-																{/* A notice REPLACES the state line rather than joining it.
-																 * The island is 40px tall inside a 52px band; a third
-																 * element would either wrap or eat the name's width.
-																 * The notice is also the more urgent of the two — it
-																 * is news, while the state is always there. */}
-																{islandNotice ? (
-																	<span
-																		className="gui-agent-island-notice"
-																		data-kind={islandNotice.kind}
-																		title={islandNotice.title ?? islandNotice.text}
-																	>
-																		<Icon
-																			name={
-																				islandNotice.kind === "memory"
-																					? "database-2"
-																					: islandNotice.kind === "error"
-																						? "alert"
-																						: "check"
-																			}
-																			className="gui-agent-island-notice-icon"
-																			aria-hidden="true"
-																		/>
-																		<span className="gui-agent-island-notice-text">
-																			{islandNotice.text}
-																		</span>
-																	</span>
-																) : (
-																	<>
-																		<span className="gui-agent-island-dot" aria-hidden="true" />
-																		<span className="gui-agent-island-status">
-																			{agentIdentity.status.label}
-																		</span>
-																		{agentLastActivity && (
-																			<>
-																				<span className="gui-agent-island-sep" aria-hidden="true" />
-																				<span className="gui-agent-island-time">
-																					{agentLastActivity}
-																				</span>
-																			</>
-																		)}
-																	</>
-																)}
+															<span className="gui-agent-island-go" aria-hidden="true">
+																<Icon name="arrow-right-s" className="h-3 w-3" />
 															</span>
-														</span>
-														<span className="gui-agent-island-go" aria-hidden="true">
-															<Icon name="arrow-right-s" className="h-3 w-3" />
-														</span>
-														{islandDeckHidden && islandPendingCount > 0 ? (
-															<span className="gui-agent-island-badge" aria-hidden="true">
-																{islandPendingCount}
-															</span>
-														) : null}
-													</button>
+															{islandDeckHidden && islandPendingCount > 0 ? (
+																<span className="gui-agent-island-badge" aria-hidden="true">
+																	{islandPendingCount}
+																</span>
+															) : null}
+														</button>
+													)}
 													{/* DM room close (#W229): the liquid-glass button hung on the
 													 * island body's edge, revealed on island/capsule hover. A sibling
 													 * of the pill button (never nested inside it); same close logic
@@ -5777,17 +5796,9 @@ export function ChatView({
 											 *  starts: the reference puts it here, as a chip beside
 											 *  the speaker, not as a row in the fleet list. Shown only
 											 *  while there is another bot to talk to. */}
-											{roomIsDirect && roomMembers.length === 2 ? (
-												<BotDmCapsule
-													bots={viewerFirstMembers(roomMembers, dmViewerBotId).map(member => ({
-														id: member.id,
-														name: dmBots[member.id]?.name ?? member.name,
-														avatar: dmBots[member.id]?.avatar,
-														color: dmBots[member.id]?.color,
-													}))}
-													onOpenBot={botId => void openBotChat(botId)}
-												/>
-											) : agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
+											{/* The DM capsule itself now lives in the island position
+											 * above (#W236); only the bot-lane DM entry chip remains here. */}
+											{agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
 												<BotDirectMessageButton
 													rpc={rpc}
 													fromBotId={agentRole.ownerId}
@@ -6346,11 +6357,13 @@ export function ChatView({
 																}}
 																aria-hidden="true"
 															/>
-															{/* DM room bottom close capsule: floats over the tail
-															 * spacer at the scroller's bottom edge (no composer in a
-															 * DM room); same close logic as the island hover button. */}
-															{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
 														</div>
+														{/* DM room bottom close capsule (#W236): fixed to the wrap's
+														 * bottom edge (absolute overlay on the relative wrap), so it
+														 * sits at the viewport bottom at any scroll depth or content
+														 * height; same close logic as the island hover button. The
+														 * tail spacer above still reserves its height in flow. */}
+														{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
 														{/* Jump-to-bottom: the shared client-core Transcript owns the
 														 * canonical .tr-back-bottom (M1.10 follow re-arm).
 														 * The old desktop-local JumpToBottomButton was a DUPLICATE of

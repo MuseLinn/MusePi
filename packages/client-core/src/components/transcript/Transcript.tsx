@@ -905,7 +905,7 @@ function Row({
 	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
 		<div
-			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}`}
+			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
 		>
@@ -1487,7 +1487,10 @@ function renderCustomMessage({
 			onQuote?.(speaker.kind === "bot" && speaker.name ? `${speaker.name}：${text}` : text, messageId);
 		return (
 			<Row
-				kind={speaker.kind === "person" ? "user" : "custom"}
+				// A DM room's bot lines draw as assistant rows (#W236): left
+				// bubbles under the speaker head, both voices on the same
+				// side — never split by viewer. Group rooms keep custom rows.
+				kind={speaker.kind === "person" ? "user" : directRoom ? "assistant" : "custom"}
 				gutter=""
 				title={timestamp}
 				{...(directRoom

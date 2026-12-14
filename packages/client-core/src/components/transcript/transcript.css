@@ -5498,6 +5498,12 @@ a.tr-tool-search-title:hover {
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
+
+/* A DM room always draws the bubble form (#W236): its rows carry no
+ * per-row clock either, whatever the lane layout resolved to. */
+.tr-row--dm .tr-bot-time {
+	display: none;
+}
 .tr-bot-time {
 	display: block;
 	margin-top: 2px;
