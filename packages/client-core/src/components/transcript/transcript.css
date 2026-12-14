@@ -3986,6 +3986,40 @@ a.tr-tool-search-title:hover {
 	line-height: 14px;
 }
 
+/* Copy action, aligned with the transcript row's icon-only copy button.
+ * It stays visible (no hover-only path) so a touch user can reach it, and
+ * anchors to the head's right edge; continued rows carry it in the foot
+ * row below the body instead. */
+.tr-irc-copy {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: auto;
+	padding: 3px 6px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--fg-faint);
+	cursor: pointer;
+	transition:
+		color 120ms ease-out,
+		background 120ms ease-out;
+}
+
+.tr-irc-copy:hover {
+	color: var(--accent);
+	background: color-mix(in oklab, var(--bg-raised) 85%, transparent);
+}
+
+.tr-irc-foot {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.tr-irc-foot .tr-irc-copy {
+	margin-left: 0;
+}
+
 /* Relay is observed peer traffic — the quietest form. */
 .tr-irc--relay {
 	color: var(--color-text-faint);

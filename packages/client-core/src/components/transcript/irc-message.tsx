@@ -5,9 +5,14 @@
  */
 
 import type { SessionEntry } from "@musepi/pi-wire";
+import { play } from "cuelume";
+import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
+import { haptic } from "../../lib/haptics";
 import { type IrcPresentation, ircPresentation } from "../../lib/irc";
 import { useCollapseHeight } from "../../lib/use-collapse";
 import { readLiveCustomMessage } from "./transcript-content.js";
@@ -89,6 +94,50 @@ export function IrcCard({
 	children: ReactNode;
 }): ReactNode {
 	const { kind, from, to, body, replyTo } = presentation;
+	const [copied, setCopied] = useState(false);
+	const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(
+		() => () => {
+			if (copiedTimerRef.current !== undefined) clearTimeout(copiedTimerRef.current);
+		},
+		[],
+	);
+	const copyBody = async (): Promise<void> => {
+		if (!body) return;
+		try {
+			if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+			await navigator.clipboard.writeText(body);
+			setCopied(true);
+			if (copiedTimerRef.current !== undefined) clearTimeout(copiedTimerRef.current);
+			copiedTimerRef.current = setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// The morph alone would leave a failed copy indistinguishable from
+			// a successful one; the shared toast surface owns the failure.
+			pushActionToast({
+				kind: "error",
+				message: t("settings.copyFailed"),
+				dedupeKey: "irc-copy-failed",
+			});
+		}
+	};
+	// Same morphology as the transcript row's copy action: press sound and
+	// haptic on tap, Copy morphing to Check for the success beat. The
+	// shared renderer serves desktop and touch shells — no per-touch fork.
+	const copyButton = body ? (
+		<button
+			type="button"
+			className="tr-irc-copy"
+			title={t(copied ? "settings.copied" : "settings.copyMessage")}
+			aria-label={t(copied ? "settings.copied" : "settings.copyMessage")}
+			onClick={() => {
+				play("press");
+				haptic(8);
+				void copyBody();
+			}}
+		>
+			<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={13} spring="snappy" />
+		</button>
+	) : null;
 	const clampable = body.split("\n").filter(line => line.trim() !== "").length > IRC_CLAMP_LINES;
 	const self = t("transcript.ircMe");
 	const route =
@@ -115,9 +164,11 @@ export function IrcCard({
 					<span className="tr-irc-route">{route}</span>
 					{kind === "autoreply" && <span className="tr-irc-tag">{t("transcript.ircAuto")}</span>}
 					{replyTo && <span className="tr-irc-tag">{t("transcript.ircReply")}</span>}
+					{copyButton}
 				</div>
 			)}
 			{clampable ? <ClampedIrcBody>{children}</ClampedIrcBody> : <div className="tr-irc-body">{children}</div>}
+			{continued && copyButton ? <div className="tr-irc-foot">{copyButton}</div> : null}
 		</div>
 	);
 }

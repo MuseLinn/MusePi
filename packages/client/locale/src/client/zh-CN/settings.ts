@@ -772,6 +772,7 @@ export const settings = {
 	"settings.copyLink": "复制链接",
 	"settings.linkCopied": "已复制",
 	"settings.copied": "已复制",
+	"settings.copyFailed": "无法复制到剪贴板",
 	"settings.startSharing": "开始共享",
 	"settings.openCreateSessionFirst": "请先打开或新建一个会话，再开始共享。",
 	"settings.stopSharing": "停止共享",

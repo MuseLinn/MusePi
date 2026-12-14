@@ -825,6 +825,7 @@ export const settings = {
 	"settings.copyLink": "Copy link",
 	"settings.linkCopied": "Copied",
 	"settings.copied": "Copied",
+	"settings.copyFailed": "Could not copy to the clipboard",
 	"settings.startSharing": "Start sharing",
 	"settings.openCreateSessionFirst": "Open or create a session first, then start sharing.",
 	"settings.stopSharing": "Stop sharing",
