@@ -6580,6 +6580,14 @@ a.tr-tool-search-title:hover {
 	white-space: nowrap;
 }
 
+/* Received-wording prefix, aligned with the received capsule's copy
+ * (#W220/#W215): same sentence start, but the note keeps its aside form. */
+.tr-bot-note-prefix {
+	flex: none;
+	color: var(--fg-faint);
+	white-space: nowrap;
+}
+
 /* The reason the note was sent (a task name, a decision id), when the sender
  * supplies one. Muted and truncating: it qualifies the note, it is not the note. */
 .tr-bot-note-context {
@@ -6638,6 +6646,14 @@ a.tr-tool-search-title:hover {
 	color: var(--fg-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 16px;
+}
+/* The avatar's own inline box sat on the text baseline and read high
+ * against the 16px text (#W220): pin it to a centered flex box with no
+ * line-height of its own so its centre meets the text centre. */
+.bot-marker .gui-agent-avatar {
+	display: inline-flex;
+	align-items: center;
+	line-height: 0;
 }
 .bot-marker--button {
 	border: 0;

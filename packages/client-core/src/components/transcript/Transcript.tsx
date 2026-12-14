@@ -48,6 +48,7 @@ import { fmtDuration } from "../../lib/format";
 import { unmarkImageOrigin, veilImageOrigin } from "../../lib/image-origin";
 import { ircPresentation } from "../../lib/irc";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
+import { normalizeDisplayContexts } from "../../messages/display-context";
 import type { ToolRenderHost } from "../../tool-render";
 import type { PresentedFile } from "../../tool-render/presented.js";
 import { ImageLightbox } from "../image-lightbox";
@@ -1459,6 +1460,7 @@ function renderCustomMessage({
 								{roomAvatar(fromId)}
 							</span>
 						) : null}
+						<span className="tr-bot-note-prefix">{t("tools.botReceivedPrefix")}</span>
 						<span className="tr-bot-note-who">{fromName ?? t("transcript.botNoteUnknownSender")}</span>
 						{contextLabel ? <span className="tr-bot-note-context">{contextLabel}</span> : null}
 						{/* The one fact a reader needs about the mode: this did not wake
@@ -1766,7 +1768,35 @@ const EntryRow = memo(function EntryRow({
 					);
 				}
 				switch (msg.role) {
-					case "user":
+					case "user": {
+						// #W220: a bot-message delivery renders as the centered
+						// received capsule alone in the bot lane. The capsule IS
+						// the arrival mark, so the row's own 未读 tag would double
+						// it — suppressed here (the timestamp below still shows).
+						const isBotMessageRow =
+							botChat && normalizeDisplayContexts(msg.displayContext).some(c => c.kind === "bot-message");
+						// Capsule-only rows ride a custom (event-line) Row so the
+						// pill centers across the full timeline width like the
+						// sender-side marker, instead of sitting in the user
+						// bubble column. Message actions (quote/edit/retry/…)
+						// belong to the DM transcript the capsule opens.
+						if (isBotMessageRow) {
+							return (
+								<Row kind="custom" id={entry.id} gutter="" title={entry.timestamp} botChat={botChat}>
+									<UserMsgContent
+										content={msg.content}
+										displayContext={msg.displayContext}
+										botChat={botChat}
+										plain={userPlain}
+										collapse={collapseLongUserMessages}
+										onJumpToMessage={onJumpToMessage}
+										onPreviewImage={onPreviewImage}
+										host={host}
+										onOpenBot={onOpenBot}
+									/>
+								</Row>
+							);
+						}
 						return (
 							<Row
 								kind="user"
@@ -1788,6 +1818,7 @@ const EntryRow = memo(function EntryRow({
 								<UserMsgContent
 									content={msg.content}
 									displayContext={msg.displayContext}
+									botChat={botChat}
 									plain={userPlain}
 									collapse={collapseLongUserMessages}
 									onJumpToMessage={onJumpToMessage}
@@ -1797,6 +1828,7 @@ const EntryRow = memo(function EntryRow({
 								/>
 							</Row>
 						);
+					}
 					case "assistant":
 						return (
 							<Row
