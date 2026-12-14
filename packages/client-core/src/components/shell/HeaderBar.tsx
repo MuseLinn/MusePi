@@ -1,3 +1,4 @@
+import { useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import { freeBotId } from "@musepi/pi-utils/bot-id";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
@@ -21,7 +22,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
@@ -337,6 +337,12 @@ export function HeaderBar({
 	}, [nativeSessions, onSelectSession, onNewSession, onSelectPanel]);
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [panelMenuOpen, setPanelMenuOpen] = useState(false);
+	// Header popovers ride the shared floating-menu layer (portal, flip +
+	// clamp, glass material, enter/exit animation, dismissal layer) instead
+	// of the hand-rolled switcher overlay + fixed offsets they grew with.
+	const panelMenu = useFloatingMenu(panelMenuOpen, setPanelMenuOpen, { align: "right" });
+	const moreMenu = useFloatingMenu(moreOpen, setMoreOpen, { align: "right" });
+	const appearanceMenu = useFloatingMenu(appearanceOpen, setAppearanceOpen, { align: "right" });
 	/** Close the transient popovers this header owns.
 	 *
 	 *  They are anchored to the screen they were opened on, so a destination
@@ -519,240 +525,223 @@ export function HeaderBar({
 					</span>
 				)}
 				<span className={`sh-dot sh-dot-${phase}`} title={phaseLabel(phase)} />
-				{compactNav ? (
-					<span className="sh-header-nav">
-						<button
-							type="button"
-							className={iconClass(activePanel !== null)}
-							onClick={() => setPanelMenuOpen(open => !open)}
-							title={t("general.panels")}
-						>
-							<LayoutDashboard size={14} />
-						</button>
-						{panelMenuOpen &&
-							createPortal(
-								<>
-									<div className="sh-switcher-overlay" onClick={() => setPanelMenuOpen(false)} />
-									<div
-										className="sh-switcher-pop sh-panel-menu-pop"
-										role="menu"
-										aria-label={t("general.panels")}
-									>
-										<div className="sh-switcher-title">{t("general.panels")}</div>
-										{visiblePanelGroups().map((group, groupIndex) => (
-											<div
-												key={groupIndex}
-												className={
-													groupIndex > 0
-														? "sh-panel-menu-group sh-panel-menu-group--sep"
-														: "sh-panel-menu-group"
-												}
-											>
-												{group.map(({ panel, icon, title }) => (
-													<button
-														key={panel}
-														type="button"
-														role="menuitem"
-														className={
-															activePanel === panel
-																? "sh-switcher-item sh-panel-menu-item sh-switcher-item--cur"
-																: "sh-switcher-item sh-panel-menu-item"
-														}
-														onClick={() => togglePanel(panel)}
-													>
-														{icon}
-														<span>{t(title)}</span>
-													</button>
-												))}
-											</div>
-										))}
-									</div>
-								</>,
-								document.body,
+				{/* Mobile right cluster in ONE glass capsule (same height/radius/
+				    tokens as the left session capsule); display:contents keeps
+				    the wide layout untouched. */}
+				<span className="sh-header-capsule">
+					{compactNav ? (
+						<span className="sh-header-nav">
+							<button
+								ref={panelMenu.anchorRef}
+								type="button"
+								className={iconClass(activePanel !== null)}
+								onClick={() => setPanelMenuOpen(open => !open)}
+								title={t("general.panels")}
+								aria-haspopup="menu"
+								aria-expanded={panelMenuOpen}
+							>
+								<LayoutDashboard size={14} />
+							</button>
+							{panelMenu.renderMenu(
+								<div className="sh-panel-menu-pop" role="menu" aria-label={t("general.panels")}>
+									<div className="sh-switcher-title">{t("general.panels")}</div>
+									{visiblePanelGroups().map((group, groupIndex) => (
+										<div
+											key={groupIndex}
+											className={
+												groupIndex > 0
+													? "sh-panel-menu-group sh-panel-menu-group--sep"
+													: "sh-panel-menu-group"
+											}
+										>
+											{group.map(({ panel, icon, title }) => (
+												<button
+													key={panel}
+													type="button"
+													role="menuitem"
+													className={
+														activePanel === panel
+															? "sh-switcher-item sh-panel-menu-item sh-switcher-item--cur"
+															: "sh-switcher-item sh-panel-menu-item"
+													}
+													onClick={() => togglePanel(panel)}
+												>
+													{icon}
+													<span>{t(title)}</span>
+												</button>
+											))}
+										</div>
+									))}
+								</div>,
 							)}
-					</span>
-				) : (
-					<span className="sh-header-nav">
-						{PANEL_BUTTONS.map(({ panel, icon, title }) => (
-							<button
-								key={panel}
-								type="button"
-								className={iconClass(activePanel === panel)}
-								onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
-								title={t(title)}
-							>
-								{icon}
-							</button>
-						))}
-						{/* Wide toolbar: when there is no sessions sheet to reach
-						 * settings from (single-session host), and on desktop web,
-						 * whose sheet footer — the mobile-only navigation strip —
-						 * does not render at all. */}
-						{(sessions == null || !mobile) && (
-							<button
-								type="button"
-								className={iconClass(activePanel === "settings")}
-								onClick={() => onSelectPanel(activePanel === "settings" ? null : "settings")}
-								title={t("settings.settings")}
-								aria-label={t("settings.settings")}
-							>
-								<Settings size={14} />
-							</button>
-						)}
-					</span>
-				)}
-				{(mobile || narrow) && activePanel === null && (
-					<button
-						type="button"
-						className={iconClass(moreOpen)}
-						data-header-more=""
-						onClick={() => setMoreOpen(open => !open)}
-						title={t("shell.moreActions")}
-						aria-label={t("shell.moreActions")}
-						aria-expanded={moreOpen}
-						aria-haspopup="menu"
-					>
-						<MoreHorizontal size={16} />
-					</button>
-				)}
-				{moreOpen &&
-					createPortal(
-						<>
-							<div className="sh-switcher-overlay" onClick={() => setMoreOpen(false)} />
-							<div
-								className="sh-switcher-pop sh-header-more-pop"
-								role="menu"
-								aria-label={t("shell.moreActions")}
-							>
-								{(mobile || narrow) && sessions !== null && (mobile || focusedSessionId !== null) ? (
-									<button
-										type="button"
-										role="menuitem"
-										className="sh-more-row"
-										data-header-more-new=""
-										onClick={() => {
-											setMoreOpen(false);
-											onNewSession();
-										}}
-									>
-										<SquarePen size={16} aria-hidden />
-										<span>{t("settings.newSession")}</span>
-									</button>
-								) : null}
-								{currentBotId ? (
-									<button
-										type="button"
-										role="menuitem"
-										className="sh-more-row"
-										data-header-more-bot=""
-										onClick={() => {
-											setMoreOpen(false);
-											setSheetOpen(false);
-											setManageOpen(open => !open);
-										}}
-									>
-										<CircleUser size={16} aria-hidden />
-										<span>{t("agents.botManageOpen")}</span>
-									</button>
-								) : null}
+						</span>
+					) : (
+						<span className="sh-header-nav">
+							{PANEL_BUTTONS.map(({ panel, icon, title }) => (
+								<button
+									key={panel}
+									type="button"
+									className={iconClass(activePanel === panel)}
+									onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
+									title={t(title)}
+								>
+									{icon}
+								</button>
+							))}
+							{/* Wide toolbar: when there is no sessions sheet to reach
+							 * settings from (single-session host), and on desktop web,
+							 * whose sheet footer — the mobile-only navigation strip —
+							 * does not render at all. */}
+							{(sessions == null || !mobile) && (
+								<button
+									type="button"
+									className={iconClass(activePanel === "settings")}
+									onClick={() => onSelectPanel(activePanel === "settings" ? null : "settings")}
+									title={t("settings.settings")}
+									aria-label={t("settings.settings")}
+								>
+									<Settings size={14} />
+								</button>
+							)}
+						</span>
+					)}
+					{(mobile || narrow) && activePanel === null && (
+						<button
+							ref={moreMenu.anchorRef}
+							type="button"
+							className={iconClass(moreOpen)}
+							data-header-more=""
+							onClick={() => setMoreOpen(open => !open)}
+							title={t("shell.moreActions")}
+							aria-label={t("shell.moreActions")}
+							aria-expanded={moreOpen}
+							aria-haspopup="menu"
+						>
+							<MoreHorizontal size={16} />
+						</button>
+					)}
+					{moreMenu.renderMenu(
+						<div className="sh-header-more-pop" role="menu" aria-label={t("shell.moreActions")}>
+							{(mobile || narrow) && sessions !== null && (mobile || focusedSessionId !== null) ? (
 								<button
 									type="button"
 									role="menuitem"
 									className="sh-more-row"
-									data-header-more-settings=""
+									data-header-more-new=""
 									onClick={() => {
 										setMoreOpen(false);
-										onSelectPanel("settings");
+										onNewSession();
 									}}
 								>
-									<Settings size={16} aria-hidden />
-									<span>{t("settings.settings")}</span>
+									<SquarePen size={16} aria-hidden />
+									<span>{t("settings.newSession")}</span>
 								</button>
-							</div>
-						</>,
-						document.body,
-					)}
-				{(mobile || narrow) && currentBotId !== null && manageBot !== null && activePanel === null ? (
-					<button
-						type="button"
-						className={iconClass(false)}
-						data-bot-manage-open=""
-						onClick={() => setManageOpen(true)}
-						title={t("agents.botManageOpen")}
-						aria-label={t("agents.botManageOpen")}
-					>
-						<CircleUser size={16} />
-					</button>
-				) : null}
-				{mobile || narrow
-					? focusedSessionId !== null &&
-						activePanel === null &&
-						onToggleFind !== undefined && (
+							) : null}
+							{currentBotId ? (
+								<button
+									type="button"
+									role="menuitem"
+									className="sh-more-row"
+									data-header-more-bot=""
+									onClick={() => {
+										setMoreOpen(false);
+										setSheetOpen(false);
+										setManageOpen(open => !open);
+									}}
+								>
+									<CircleUser size={16} aria-hidden />
+									<span>{t("agents.botManageOpen")}</span>
+								</button>
+							) : null}
 							<button
 								type="button"
-								className={iconClass(findOpen)}
-								data-find-open=""
+								role="menuitem"
+								className="sh-more-row"
+								data-header-more-settings=""
 								onClick={() => {
-									setSheetOpen(false);
-									onToggleFind();
+									setMoreOpen(false);
+									onSelectPanel("settings");
 								}}
-								title={t("transcript.findInConversation")}
-								aria-label={t("transcript.findInConversation")}
-								aria-expanded={findOpen}
 							>
-								<Search size={16} />
+								<Settings size={16} aria-hidden />
+								<span>{t("settings.settings")}</span>
 							</button>
-						)
-					: null}
-				{!mobile && !narrow && (
-					<>
+						</div>,
+					)}
+					{(mobile || narrow) && currentBotId !== null && manageBot !== null && activePanel === null ? (
 						<button
 							type="button"
-							className={iconClass(appearanceOpen)}
-							onClick={() => setAppearanceOpen(open => !open)}
-							title={t("settings.appearance")}
-							aria-label={t("settings.appearance")}
-							aria-expanded={appearanceOpen}
+							className={iconClass(false)}
+							data-bot-manage-open=""
+							onClick={() => setManageOpen(true)}
+							title={t("agents.botManageOpen")}
+							aria-label={t("agents.botManageOpen")}
 						>
-							<Palette size={14} />
+							<CircleUser size={16} />
 						</button>
-						{appearanceOpen &&
-							createPortal(
-								<>
-									<div className="sh-switcher-overlay" onClick={() => setAppearanceOpen(false)} />
-									<div
-										className="sh-switcher-pop sh-appearance-pop"
-										role="dialog"
-										aria-label={t("settings.appearance")}
-									>
-										<div className="sh-appearance-row">
-											<span>{t("settings.theme")}</span>
-											<ThemeToggle />
-										</div>
-										<div className="sh-appearance-row">
-											<span>{t("settings.accent")}</span>
-											<AccentToggle />
-										</div>
-										<div className="sh-appearance-row">
-											<span>{t("settings.language")}</span>
-											<LanguageToggle />
-										</div>
+					) : null}
+					{mobile || narrow
+						? focusedSessionId !== null &&
+							activePanel === null &&
+							onToggleFind !== undefined && (
+								<button
+									type="button"
+									className={iconClass(findOpen)}
+									data-find-open=""
+									onClick={() => {
+										setSheetOpen(false);
+										onToggleFind();
+									}}
+									title={t("transcript.findInConversation")}
+									aria-label={t("transcript.findInConversation")}
+									aria-expanded={findOpen}
+								>
+									<Search size={16} />
+								</button>
+							)
+						: null}
+					{!mobile && !narrow && (
+						<>
+							<button
+								ref={appearanceMenu.anchorRef}
+								type="button"
+								className={iconClass(appearanceOpen)}
+								onClick={() => setAppearanceOpen(open => !open)}
+								title={t("settings.appearance")}
+								aria-label={t("settings.appearance")}
+								aria-expanded={appearanceOpen}
+							>
+								<Palette size={14} />
+							</button>
+							{appearanceMenu.renderMenu(
+								<div className="sh-appearance-pop" role="dialog" aria-label={t("settings.appearance")}>
+									<div className="sh-appearance-row">
+										<span>{t("settings.theme")}</span>
+										<ThemeToggle />
 									</div>
-								</>,
-								document.body,
+									<div className="sh-appearance-row">
+										<span>{t("settings.accent")}</span>
+										<AccentToggle />
+									</div>
+									<div className="sh-appearance-row">
+										<span>{t("settings.language")}</span>
+										<LanguageToggle />
+									</div>
+								</div>,
 							)}
-						<HostManager currentLink={currentLink} phase={phase} onSwitchTo={onSwitchTo} onLeave={onLeave} />
-					</>
-				)}
-				<button
-					type="button"
-					className={iconClass(railOpen)}
-					onClick={onToggleRail}
-					title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
-				>
-					<PanelRight size={14} />
-					{subCount > 0 && <span className="sh-badge">{subCount}</span>}
-				</button>
+							<HostManager currentLink={currentLink} phase={phase} onSwitchTo={onSwitchTo} onLeave={onLeave} />
+						</>
+					)}
+					<button
+						type="button"
+						className={iconClass(railOpen)}
+						onClick={onToggleRail}
+						title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
+					>
+						<PanelRight size={14} />
+						{subCount > 0 && <span className="sh-badge">{subCount}</span>}
+					</button>
+				</span>
 				{!mobile && !narrow && (
 					<button type="button" className={iconClass(false)} onClick={onLeave} title={t("shell.leaveSession")}>
 						<LogOut size={14} />

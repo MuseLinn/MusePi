@@ -12,6 +12,7 @@
  * transcript and the GUI sidebar tab alike).
  */
 
+import { useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import type { ToolResultMessage } from "@musepi/pi-wire";
 import { Check as CheckIconData, Code2 as Code2IconData, Copy as CopyIconData, Eye as EyeIconData } from "lucide";
 import { Check, Download, ImageDown, Images, LoaderCircle, Maximize2, MoreHorizontal, X } from "lucide-react";
@@ -210,9 +211,10 @@ function WidgetCardMenu({
 	showCode: boolean;
 	onToggleCode(): void;
 }): ReactNode {
-	const btnRef = useRef<HTMLButtonElement | null>(null);
-	const menuRef = useRef<HTMLDivElement | null>(null);
-	const [at, setAt] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+	const [menuOpen, setMenuOpen] = useState(false);
+	// Shared floating layer replaces the hand-rolled rect anchoring +
+	// document listeners (portal, flip/clamp, dismissal, exit animation).
+	const widgetMenu = useFloatingMenu(menuOpen, setMenuOpen, { align: "right", material: false });
 	const [copied, setCopied] = useState(false);
 	/** Which image action is in flight. Rasterizing a card takes a moment
 	 *  (shadow re-render + canvas); without this the menu closed on click and
@@ -220,53 +222,14 @@ function WidgetCardMenu({
 	const [busy, setBusy] = useState<"save" | "copy" | null>(null);
 	const [imageDone, setImageDone] = useState<"save" | "copy" | null>(null);
 
-	// One anchoring function for the first open and every re-anchor. Identical
-	// positions keep the previous object: a fresh one each call would re-render
-	// forever through the effect below.
-	const anchor = useCallback((): void => {
-		const r = btnRef.current?.getBoundingClientRect();
-		if (!r) return;
-		const right = Math.max(8, window.innerWidth - r.right);
-		const height = menuRef.current?.offsetHeight ?? 184;
-		const next =
-			window.innerHeight - r.bottom >= height + 12
-				? { top: r.bottom + 6, right }
-				: { bottom: window.innerHeight - r.top + 6, right };
-		setAt(prev =>
-			prev && prev.top === next.top && prev.bottom === next.bottom && prev.right === next.right ? prev : next,
-		);
-	}, []);
-
-	useEffect(() => {
-		if (!at) return;
-		anchor();
-		const close = (): void => setAt(null);
-		const onDown = (event: PointerEvent): void => {
-			const inside = event
-				.composedPath()
-				.some(n => n instanceof HTMLElement && (n === btnRef.current || n === menuRef.current));
-			if (!inside) close();
-		};
-		const onKey = (event: KeyboardEvent): void => {
-			if (event.key === "Escape") close();
-		};
-		document.addEventListener("pointerdown", onDown, true);
-		document.addEventListener("keydown", onKey);
-		document.addEventListener("scroll", anchor, true);
-		window.addEventListener("resize", anchor);
-		return () => {
-			document.removeEventListener("pointerdown", onDown, true);
-			document.removeEventListener("keydown", onKey);
-			document.removeEventListener("scroll", anchor, true);
-			window.removeEventListener("resize", anchor);
-		};
-	}, [at, anchor]);
+	// (Anchoring, flip/clamp, outside-click and Escape dismissal are the
+	// floating-menu hook's now — see widgetMenu above.)
 
 	const copySource = (): void => {
 		void navigator.clipboard.writeText(source.text).then(() => {
 			setCopied(true);
 			// Hold the menu open long enough to show the flip, then dismiss.
-			window.setTimeout(() => setAt(null), 1200);
+			window.setTimeout(() => setMenuOpen(false), 1200);
 		});
 	};
 
@@ -279,109 +242,96 @@ function WidgetCardMenu({
 		void action()
 			.then(() => {
 				setImageDone(kind);
-				window.setTimeout(() => setAt(null), 900);
+				window.setTimeout(() => setMenuOpen(false), 900);
 			})
-			.catch(() => setAt(null))
+			.catch(() => setMenuOpen(false))
 			.finally(() => setBusy(null));
 	};
 
 	return (
 		<span className="tv-widget-menu-wrap">
 			<button
-				ref={btnRef}
+				ref={widgetMenu.anchorRef}
 				type="button"
 				className="tv-widget-fs-btn"
 				title={t("settings.widgetActions")}
 				aria-label={t("settings.widgetActions")}
-				aria-expanded={at !== null}
-				onClick={() => {
-					if (at) {
-						setAt(null);
-						return;
-					}
-					const r = btnRef.current?.getBoundingClientRect();
-					if (r) setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
-				}}
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				onClick={() => setMenuOpen(open => !open)}
 			>
 				<MoreHorizontal size={12} />
 			</button>
-			{at &&
-				createPortal(
-					<div
-						ref={menuRef}
-						className="tv-widget-menu"
-						role="menu"
-						style={{ top: at.top, bottom: at.bottom, right: at.right }}
+			{widgetMenu.renderMenu(
+				<div className="tv-widget-menu" role="menu">
+					<button
+						type="button"
+						role="menuitem"
+						onClick={() => {
+							downloadBlob(
+								source.filename,
+								source.text,
+								source.lang === "html" ? "text/html" : "application/json",
+							);
+							setMenuOpen(false);
+						}}
 					>
+						<Download size={13} />
+						{t("settings.download")}
+					</button>
+					{saveImage && (
 						<button
 							type="button"
 							role="menuitem"
-							onClick={() => {
-								downloadBlob(
-									source.filename,
-									source.text,
-									source.lang === "html" ? "text/html" : "application/json",
-								);
-								setAt(null);
-							}}
+							disabled={busy !== null}
+							data-busy={busy === "save" ? "" : undefined}
+							onClick={() => runImageAction("save", saveImage)}
 						>
-							<Download size={13} />
-							{t("settings.download")}
+							{busy === "save" ? (
+								<LoaderCircle size={13} className="tv-widget-menu-spin" />
+							) : imageDone === "save" ? (
+								<Check size={13} />
+							) : (
+								<ImageDown size={13} />
+							)}
+							{imageDone === "save" ? t("settings.savedImage") : t("settings.widgetDownloadImage")}
 						</button>
-						{saveImage && (
-							<button
-								type="button"
-								role="menuitem"
-								disabled={busy !== null}
-								data-busy={busy === "save" ? "" : undefined}
-								onClick={() => runImageAction("save", saveImage)}
-							>
-								{busy === "save" ? (
-									<LoaderCircle size={13} className="tv-widget-menu-spin" />
-								) : imageDone === "save" ? (
-									<Check size={13} />
-								) : (
-									<ImageDown size={13} />
-								)}
-								{imageDone === "save" ? t("settings.savedImage") : t("settings.widgetDownloadImage")}
-							</button>
-						)}
-						{copyImage && (
-							<button
-								type="button"
-								role="menuitem"
-								disabled={busy !== null}
-								data-busy={busy === "copy" ? "" : undefined}
-								onClick={() => runImageAction("copy", copyImage)}
-							>
-								{busy === "copy" ? (
-									<LoaderCircle size={13} className="tv-widget-menu-spin" />
-								) : imageDone === "copy" ? (
-									<Check size={13} />
-								) : (
-									<Images size={13} />
-								)}
-								{imageDone === "copy" ? t("settings.copied") : t("settings.copyImage2")}
-							</button>
-						)}
-						<button type="button" role="menuitem" onClick={copySource}>
-							<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={13} spring="snappy" />
-							{copied ? t("settings.copied") : t("settings.copy")}
-						</button>
+					)}
+					{copyImage && (
 						<button
 							type="button"
 							role="menuitem"
-							onClick={() => {
-								onToggleCode();
-								setAt(null);
-							}}
+							disabled={busy !== null}
+							data-busy={busy === "copy" ? "" : undefined}
+							onClick={() => runImageAction("copy", copyImage)}
 						>
-							<MorphIcon icon={showCode ? EyeIconData : Code2IconData} size={13} spring="snappy" />
-							{showCode ? t("settings.widgetViewUi") : t("settings.widgetViewCode")}
+							{busy === "copy" ? (
+								<LoaderCircle size={13} className="tv-widget-menu-spin" />
+							) : imageDone === "copy" ? (
+								<Check size={13} />
+							) : (
+								<Images size={13} />
+							)}
+							{imageDone === "copy" ? t("settings.copied") : t("settings.copyImage2")}
 						</button>
-					</div>,
-					document.body,
-				)}
+					)}
+					<button type="button" role="menuitem" onClick={copySource}>
+						<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={13} spring="snappy" />
+						{copied ? t("settings.copied") : t("settings.copy")}
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						onClick={() => {
+							onToggleCode();
+							setMenuOpen(false);
+						}}
+					>
+						<MorphIcon icon={showCode ? EyeIconData : Code2IconData} size={13} spring="snappy" />
+						{showCode ? t("settings.widgetViewUi") : t("settings.widgetViewCode")}
+					</button>
+				</div>,
+			)}
 		</span>
 	);
 }
