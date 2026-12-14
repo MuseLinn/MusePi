@@ -1,16 +1,16 @@
 /**
- * Import/export wizard (migration settings page).
+ * Import/export page collapsed-first form (migration settings).
  *
- * Real MigrationSettingsPage with a stub rpc: step 1 shows copy + folded
- * prompt (full text only behind 查看全文), step 2 shows Downloads chips +
- * dropzone, step 3 shows the preview count grid. Measures page height
- * and the folded prompt block's rendered height.
+ * Unstarted: one Grok row card (icon + line + 开始), aggregated local
+ * discovery rows, backup rows — no stepper, no long copy. Clicking 开始
+ * HeightMorphs the row into the four-step wizard (stepper appears only
+ * after expand); 收起/完成 morphs back. Measures collapsed page height,
+ * the mid-morph frame, and the step-3 preview count grid.
  */
 import type { CSSProperties, ReactNode } from "react";
 import MigrationSettingsPage from "../../../../packages/client/ui-settings-migration/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
-import { useState } from "react";
 
 const LONG_REPLY = JSON.stringify({
 	format: "grok-bot-export",
@@ -37,21 +37,20 @@ const rpc = {
 			return {
 				sources: [
 					{
-						id: "claude-code",
+						id: "claude",
 						name: "Claude Code",
 						root: "/home/u/.claude",
 						available: true,
-						contextFiles: ["CLAUDE.md"],
-						skills: ["日报"],
+						contextFiles: ["CLAUDE.md", "AGENTS.md"],
+						skills: ["日报", "周报"],
 					},
 					{
 						id: "codex",
 						name: "Codex",
 						root: "/home/u/.codex",
-						available: false,
-						unavailableReason: "未检测到",
-						contextFiles: [],
-						skills: [],
+						available: true,
+						contextFiles: ["AGENTS.md"],
+						skills: ["评审"],
 					},
 				],
 			};
@@ -76,6 +75,7 @@ const rpc = {
 function Frame({ children }: { children: ReactNode }): ReactNode {
 	return (
 		<div
+			data-migration-root=""
 			style={
 				{
 					width: 760,
@@ -90,69 +90,77 @@ function Frame({ children }: { children: ReactNode }): ReactNode {
 	);
 }
 
-function box(el: Element | null | undefined) {
-	return el instanceof HTMLElement ? el.getBoundingClientRect() : null;
-}
-
 function measureWizard() {
 	const root = document.querySelector<HTMLElement>("[data-migration-root]") ?? document.body;
 	const promptBlock = document.querySelector<HTMLElement>("[data-grok-prompt-full]");
 	const chips = document.querySelectorAll("[data-grok-downloads] button");
 	const gridCells = document.querySelectorAll(".gui-migration-count-cell");
-	const ta = document.querySelector<HTMLTextAreaElement>("[data-grok-paste]");
-	const previewBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-		b.textContent?.includes("预览清单"),
-	);
+	const morph = document.querySelector<HTMLElement>(".gui-migration-grok-morph");
 	return {
 		pageH: Math.round(root.getBoundingClientRect().height),
 		promptShown: promptBlock !== null,
-		promptH: promptBlock ? Math.round(promptBlock.getBoundingClientRect().height) : 0,
 		chipCount: chips.length,
 		countCells: gridCells.length,
 		stepSummaries: document.querySelectorAll("[data-migration-summary]").length,
-		diagTaLen: ta?.value.length ?? -1,
-		diagTaHead: ta ? ta.value.slice(0, 30) : "",
-		diagPreviewDisabled: previewBtn ? previewBtn.disabled : null,
-		diagError: document.querySelector("[data-grok-error]")?.textContent ?? "",
+		collapsedPresent: document.querySelector("[data-grok-collapsed]") !== null,
+		stepperPresent: document.querySelector(".gui-migration-steps") !== null,
+		morphH: morph ? Math.round(morph.getBoundingClientRect().height) : -1,
+		aggRows: document.querySelectorAll(".gui-migration-agg-row").length,
 	};
 }
 
+async function mountPage(root: HTMLElement): Promise<void> {
+	await mount(
+		<Frame>
+			<MigrationSettingsPage rpc={rpc} />
+		</Frame>,
+		root,
+	);
+	await sleep(300);
+}
+
 export default {
-	"migration wizard step 1": {
+	"migration wizard collapsed": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(
-				<Frame>
-					<div data-migration-root="">
-						<MigrationSettingsPage rpc={rpc} />
-					</div>
-				</Frame>,
-				root,
-			);
-			await sleep(300);
+			await mountPage(root);
 			return undefined;
 		},
 		measure: measureWizard,
 		expect: {
 			promptShown: false,
-			promptH: 0,
-			stepSummaries: 3,
+			stepSummaries: 0,
+			collapsedPresent: true,
+			stepperPresent: false,
+			aggRows: 2,
+			// Collapsed-first page: well under the W259 wizard-open 1044px.
+			pageH: { max: 920 },
+		},
+	},
+	"migration wizard morph mid frame": {
+		capture: "viewport",
+		async render(root: HTMLElement) {
+			await mountPage(root);
+			document.querySelector<HTMLElement>("[data-grok-start]")?.click();
+			await sleep(35);
+			return undefined;
+		},
+		measure: measureWizard,
+		expect: {
+			// Mid-morph: strictly between the 80px collapsed row and the
+			// 429px settled wizard — the spring front-loads, so even at
+			// 35ms it is most of the way yet still in flight.
+			morphH: { min: 110, max: 415 },
 		},
 	},
 	"migration wizard step 3 preview": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(
-				<Frame>
-					<div data-migration-root="">
-						<MigrationSettingsPage rpc={rpc} />
-					</div>
-				</Frame>,
-				root,
-			);
-			await sleep(250);
-			// Step 2 first (textarea lives in the step-2 panel), then the
-			// Downloads scan for the chip frame, then preview.
+			await mountPage(root);
+			// Expand first: 开始 morphs the row into the wizard.
+			document.querySelector<HTMLElement>("[data-grok-start]")?.click();
+			await sleep(500);
+			// Step 2: scan Downloads, pick the file chip.
 			document.querySelector<HTMLElement>("[data-migration-summary='1']")?.click();
 			await sleep(150);
 			const scanBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
@@ -176,6 +184,8 @@ export default {
 		expect: {
 			chipCount: 1,
 			countCells: 4,
+			stepperPresent: true,
+			collapsedPresent: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

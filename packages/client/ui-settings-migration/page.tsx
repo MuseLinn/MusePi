@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import { HeightMorph, Icon } from "@musepi/client-ui-primitives";
 import {
 	applyBotPackage,
 	GROK_EXPORT_PROMPT,
@@ -54,6 +55,10 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	const [focusStep, setFocusStep] = useState<number | null>(null);
 	const [promptOpen, setPromptOpen] = useState<boolean | "archive" | "restore">(false);
 	const [dragOver, setDragOver] = useState(false);
+	// Collapsed-first: the Grok card rests as one row; 开始 morphs it into
+	// the wizard (HeightMorph), 收起/完成 morphs back. Unstarted, the page
+	// is a clean card list — no stepper, no long copy (OpenMausBot parity).
+	const [started, setStarted] = useState(false);
 	const currentStep = grokDone ? 3 : grokPreview ? 2 : grokText.trim() ? 1 : copied === "grok" ? 1 : 0;
 	const shownStep = grokPreview && focusStep === null ? 2 : (focusStep ?? currentStep);
 	const stepState = (step: number): "done" | "current" | "todo" =>
@@ -188,6 +193,21 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
    凭据与渠道密钥建议在目标机器重新登录或更新
 6. 汇报恢复结果：会话数、技能数、配置项`;
 
+	const availSources = (localSources ?? []).filter(source => source.available);
+	const totalSkills = availSources.reduce((n, s) => n + s.skills.length, 0);
+	const totalContexts = availSources.reduce((n, s) => n + s.contextFiles.length, 0);
+	const sourceNames = availSources.map(s => s.name).join(" 和 ");
+	const startMigration = (): void => {
+		if (grokDone) {
+			setGrokDone(null);
+			setGrokText("");
+			setGrokPreview(null);
+			setGrokParsed(null);
+			setFocusStep(null);
+		}
+		setStarted(true);
+	};
+
 	const stepDefs = [
 		{ n: 0, label: "复制提示词" },
 		{ n: 1, label: "粘贴或选文件" },
@@ -205,34 +225,19 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 		<div className="flex flex-col gap-4">
 			{/* Compact export-package contents: definition rows, one line each;
 			    the whole-machine migration sentence drops to a footnote. */}
-			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-2 text-[13px] font-semibold">Bot 导出包包含什么</div>
-				<dl className="gui-migration-dl">
-					<div>
-						<dt>身份</dt>
-						<dd>名称、角色标签、介绍、头像、颜色、预设、模型、工作目录、置顶</dd>
-					</div>
-					<div>
-						<dt>记忆三件</dt>
-						<dd>IDENTITY / SOUL / USER 人格笔记原文</dd>
-					</div>
-					<div>
-						<dt>技能</dt>
-						<dd>已批准技能的名与全文（SKILL.md）</dd>
-					</div>
-					<div>
-						<dt>例行任务</dt>
-						<dd>定义全文（触发器、提示词、目标），不含运行历史</dd>
-					</div>
-				</dl>
-				<p className="mt-2 text-[12px] text-[var(--color-text-muted)]">
-					不包含：凭据与密钥、会话记录、运行状态、主 bot 标记。技能默认待审、例行默认暂停、新 ID 不覆盖既有。
-				</p>
-				<p className="mt-1 text-[11px] text-[var(--color-text-faint)]">
-					整机迁移（会话、扩展、配置打包）由 Agent 提示词完成，见下方两段。
-				</p>
-			</div>
 
+			<div>
+				<div className="gui-migration-section-label">导入内容</div>
+				<div className="gui-migration-card">
+					<HeightMorph morphKey={started ? "open" : "closed"} fade={false} className="gui-migration-grok-morph">
+						{started ? (
+							<>
+							<div className="gui-migration-wizard-head">
+								<span className="gui-migration-row-title">从 Grok Bot 迁移</span>
+								<button type="button" className="gui-btn gui-btn--sm" onClick={() => setStarted(false)}>
+									收起
+								</button>
+							</div>
 			{/* Wizard stepper: current step expands below; finished steps fold
 			    to one summary line that can be reopened. */}
 			<ol className="gui-migration-steps" aria-label="从 Grok Bot 搬家步骤">
@@ -446,13 +451,56 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						</button>
 					</div>
 				) : null}
+				{grokDone ? (
+					<div className="mt-2">
+						<button type="button" className="gui-btn gui-btn-primary" onClick={() => setStarted(false)}>
+							完成
+						</button>
+					</div>
+				) : null}
 			</div>
 
-			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-1 text-[13px] font-semibold">从本机其他应用导入</div>
-				<p className="mb-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					只回名字与计数，不回内容；落地走 bot 面板的保守口径（指令进 IDENTITY、技能待审、例行停）。
-				</p>
+						</>
+						) : (
+							<div className="gui-migration-grok-row" data-grok-collapsed="">
+								<span className="gui-migration-row-icon" aria-hidden="true">
+									<Icon name="apps-2-ai" className="h-[18px] w-[18px]" />
+								</span>
+								<span className="gui-migration-row-copy">
+									<span className="gui-migration-row-title">从 Grok Bot 迁移</span>
+									<span className="gui-migration-row-sub">
+										{grokDone ?? "把一个机器人连同其技能、例行任务、记忆和应用草稿一起带过来。"}
+									</span>
+								</span>
+								<button type="button" className="gui-btn" data-grok-start="" onClick={startMigration}>
+									{grokDone ? "再次导入" : "开始"}
+								</button>
+							</div>
+						)}
+					</HeightMorph>
+					<div className="gui-migration-divider" />
+					<div className="gui-migration-local-block">
+						<div className="gui-migration-subhead">从你的 AI 应用导入</div>
+						<p className="gui-migration-local-desc">这台电脑上其他 AI 应用的技能与指令文件，只回名字与计数，不回内容。</p>
+						{localSources ? (
+							<>
+								<div className="gui-migration-agg-row">
+									<span className="gui-migration-row-copy">
+										<span className="gui-migration-row-title">技能</span>
+										<span className="gui-migration-row-sub">{availSources.length ? `${totalSkills} 项，来自 ${sourceNames}` : "未检测到可用来源"}</span>
+									</span>
+									<span className="gui-migration-count-badge">待审</span>
+								</div>
+								<div className="gui-migration-agg-row">
+									<span className="gui-migration-row-copy">
+										<span className="gui-migration-row-title">指令文件</span>
+										<span className="gui-migration-row-sub">{availSources.length ? `${totalContexts} 个文件，来自 ${sourceNames}` : "未检测到可用来源"}</span>
+									</span>
+									<span className="gui-migration-count-badge">进 IDENTITY</span>
+								</div>
+							</>
+						) : null}
+						<div className="gui-migration-subhead gui-migration-subhead--dim">来源明细</div>
 				{localSources ? (
 					<ul className="gui-migration-local-list">
 						{localSources.map(source => (
@@ -477,8 +525,13 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 				)}
 			</div>
 
-			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-1 text-[13px] font-semibold">① 源机器：创建压缩包</div>
+			<div className="gui-migration-divider" />
+			<div className="gui-migration-backup-block">
+				<div className="gui-migration-row gui-migration-row--backup">
+					<span className="gui-migration-row-copy">
+						<span className="gui-migration-row-title">源机器：创建压缩包</span>
+						<span className="gui-migration-row-sub">把本机 MusePi 数据打成迁移压缩包（会话、扩展、技能、记忆、配置）</span>
+					</span>
 				<div className="flex items-center gap-2">
 					<button type="button" className="gui-btn" onClick={() => void copy(archivePrompt, "archive")}>
 						{copied === "archive" ? "已复制" : "复制创建压缩包提示词"}
@@ -492,6 +545,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						{promptOpen === "archive" ? "收起全文" : "查看全文"}
 					</button>
 				</div>
+					</div>
 				{promptOpen === "archive" ? (
 					<div className="mt-2 rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
 						<pre className="whitespace-pre-wrap font-mono text-[11px]">{archivePrompt}</pre>
@@ -499,8 +553,13 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 				) : null}
 			</div>
 
-			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-1 text-[13px] font-semibold">② 目标机器：恢复</div>
+			<div className="gui-migration-divider" />
+			<div className="gui-migration-backup-block">
+				<div className="gui-migration-row gui-migration-row--backup">
+					<span className="gui-migration-row-copy">
+						<span className="gui-migration-row-title">目标机器：恢复备份</span>
+						<span className="gui-migration-row-sub">按提示词把压缩包解压回数据目录（恢复前先备份现数据）</span>
+					</span>
 				<div className="flex items-center gap-2">
 					<button type="button" className="gui-btn" onClick={() => void copy(restorePrompt, "restore")}>
 						{copied === "restore" ? "已复制" : "复制恢复提示词"}
@@ -514,11 +573,45 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						{promptOpen === "restore" ? "收起全文" : "查看全文"}
 					</button>
 				</div>
+					</div>
 				{promptOpen === "restore" ? (
 					<div className="mt-2 rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
 						<pre className="whitespace-pre-wrap font-mono text-[11px]">{restorePrompt}</pre>
 					</div>
 				) : null}
+			</div>
+
+				</div>
+				</div>
+
+				<div>
+					<div className="gui-migration-section-label">导出内容</div>
+					<div className="gui-migration-card gui-migration-card--pad">
+				<dl className="gui-migration-dl">
+					<div>
+						<dt>身份</dt>
+						<dd>名称、角色标签、介绍、头像、颜色、预设、模型、工作目录、置顶</dd>
+					</div>
+					<div>
+						<dt>记忆三件</dt>
+						<dd>IDENTITY / SOUL / USER 人格笔记原文</dd>
+					</div>
+					<div>
+						<dt>技能</dt>
+						<dd>已批准技能的名与全文（SKILL.md）</dd>
+					</div>
+					<div>
+						<dt>例行任务</dt>
+						<dd>定义全文（触发器、提示词、目标），不含运行历史</dd>
+					</div>
+				</dl>
+				<p className="mt-2 text-[12px] text-[var(--color-text-muted)]">
+					不包含：凭据与密钥、会话记录、运行状态、主 bot 标记。技能默认待审、例行默认暂停、新 ID 不覆盖既有。
+				</p>
+				<p className="mt-1 text-[11px] text-[var(--color-text-faint)]">
+					整机迁移（会话、扩展、配置打包）由 Agent 提示词完成，见下方两段。
+				</p>
+			</div>
 			</div>
 
 			{dirs && (
