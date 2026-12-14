@@ -5485,6 +5485,11 @@ a.tr-tool-search-title:hover {
 .tr-root[data-message-layout="bubble"] .tr-bot-time {
 	display: none;
 }
+/* A DM room always draws the bubble form (#W236): its rows carry no
+ * per-row clock either, whatever the lane layout resolved to. */
+.tr-row--dm .tr-bot-time {
+	display: none;
+}
 .tr-bot-time {
 	display: block;
 	margin-top: 2px;

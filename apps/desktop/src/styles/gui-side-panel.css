@@ -3387,6 +3387,16 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
 	font-size: var(--ui-font-size-sm);
 }
+/* In the island position (#W236) the capsule IS the island row: the island
+ * body's glass surface carries it, so its own border/background stand down
+ * and the row matches the pill's 40px height inside the reserved band. */
+.gui-agent-island-body > .gui-bot-dm-capsule {
+	border: 0;
+	background: transparent;
+	padding: 6px 10px;
+	min-height: 40px;
+	box-sizing: border-box;
+}
 .gui-bot-dm-capsule-bot {
 	display: inline-flex;
 	align-items: center;
@@ -3473,15 +3483,19 @@ html.gui-vt-bot-pin .gui-bot-list {
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
-/* DM bottom close capsule: sticky to the scroller's bottom edge — a DM
- * room has no composer to clear (#W229) — pulled up over the tail spacer
- * so it never pushes the last row away. */
+/* DM bottom close capsule (#W236): absolutely fixed to the chat wrap's
+ * bottom edge (the wrap is the offset parent; the capsule renders as its
+ * overlay child, outside the scroller), so it sits at the viewport bottom
+ * at any scroll depth and any content height — short conversations
+ * included. The DM tail spacer still reserves the capsule's height in
+ * flow, so the last line never hides under it. */
 .gui-dm-close-row {
-	position: sticky;
+	position: absolute;
+	left: 0;
+	right: 0;
 	bottom: calc(var(--chat-floating-panel-clearance, 0px) + 12px);
 	display: flex;
 	justify-content: center;
-	margin-top: -44px;
 	padding: 0 16px;
 	pointer-events: none;
 	z-index: 6;

@@ -10038,6 +10038,25 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	max-width: calc(var(--message-w, 88) * 1%);
 }
 
+/* ── DM room bubbles (#W236) ──────────────────────────────────────────────
+ * A direct room is a two-bot read-only timeline: EVERY line (both bots and
+ * the person's historical lines) draws as a LEFT bubble — lead face +
+ * tinted name above at the bubble's left edge, never split by viewer. The
+ * surface is forced here regardless of the resolved lane layout (the bot
+ * rows are assistant-kind only inside a DM, switched at the
+ * renderCustomMessage seam); the width cap still comes from --message-w
+ * via the layout rules above. */
+.gui-transcript .tr-row--dm .tr-body > .tr-md {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+.gui-transcript .tr-row--dm.tr-row--user .tr-body {
+	/* The person's line in a DM left-aligns with the bots'; the accent wash
+	 * above still marks it as theirs. */
+	justify-self: start;
+}
+
 /* ── Thinking visibility ────────────────────────────────────────────────
  * `chat.showThinking` reaches the transcript as a data attribute on the root,
  * the same carrier the layout uses: the thinking rows are mounted per entry
