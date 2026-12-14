@@ -5,7 +5,9 @@ name: TUI release recover
 # scripts/release.ts avoids that by pushing the version-bump commit and the
 # tag together; that main push is the publisher. This workflow handles the
 # other case: dispatch CI on the tag, which release_metadata already treats
-# as a release, and only when no CI run for the commit is already that
+# as a release, and only when the tag's GitHub release does not already
+# carry the TUI assets and no CI run for the commit is already publishing
+# them. An ordinary main run (release jobs skipped) never counts as the
 # publisher. The dispatched run still has to pass release_gate. This
 # workflow does not upload assets itself. The code that decides and
 # dispatches is checked out from the default branch: a tag can point at
