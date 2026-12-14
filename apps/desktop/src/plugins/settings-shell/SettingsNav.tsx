@@ -79,6 +79,7 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 		"检查",
 		"check",
 	],
+	bots: ["bot", "机器人", "团队", "成员", "roster", "team", "默认模型", "default model"],
 	appearance: [
 		"主题",
 		"theme",
@@ -379,6 +380,7 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"migration",
 	"connectors",
 	"subagents",
+	"bots",
 	"modes",
 	"skills",
 	"media",
@@ -435,6 +437,7 @@ export function navGroups(
 			items: [
 				{ id: "skills", icon: "sparkling", label: t("tools.extensionsPlugins"), enabled: true },
 				{ id: "subagents", icon: "user", label: t("settings.tasksSubagents"), enabled: true },
+				{ id: "bots", icon: "robot", label: t("settings.botManagement"), enabled: true },
 				{ id: "connectors", icon: "plug", label: t("settings.connectors"), enabled: true },
 				{ id: "secrets", icon: "key", label: t("settings.secrets"), enabled: true },
 				{ id: "commands", icon: "terminal-box", label: t("settings.commands"), enabled: true },

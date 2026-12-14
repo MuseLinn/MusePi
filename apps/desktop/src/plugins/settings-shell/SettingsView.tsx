@@ -84,6 +84,17 @@ export function SettingsView({
 	const [section, setSection] = useState<SectionRequest | string>(() => {
 		return initialSection ?? DEFAULT_SECTION;
 	});
+	// Bot deep link (the lane menu's 「设置」): the shell opens this page on
+	// the `bots` section and hands the bot id over as the pending row key,
+	// which the content root exposes as `data-pending-setting` below for the
+	// bots page to claim. A page deep link for any other section keeps the
+	// established ⌘K scroll-to-row semantics untouched.
+	const isBotDeepLink =
+		initialRow !== null &&
+		initialRow !== undefined &&
+		initialRow.section === "bots" &&
+		typeof initialRow.key === "string" &&
+		initialRow.key.length > 0;
 	// 内核级 slot(P1):`settings.section` 的每个条目挂为设置页导航项
 	// (扩展声明即出现——设置面板=宿主壳,内容由插件贡献)。
 	const extSettingsTabs = useSlotComponents(rpc, SETTINGS_SECTION_SLOT);
@@ -194,6 +205,14 @@ export function SettingsView({
 	// closes first, so this cannot be the pane's initial state).
 	useEffect(() => {
 		if (!initialRow) return;
+		// The bot deep link's key names a bot, not a settings row: claim it
+		// as pending state for the bots page instead of scroll-jumping.
+		if (initialRow.section === "bots" && initialRow.key) {
+			setSection("bots" as SectionRequest);
+			setSettingsQuery("");
+			setPendingSetting({ key: initialRow.key, nonce: Date.now() });
+			return;
+		}
 		jumpToSetting(initialRow.section, initialRow.key);
 	}, [initialRow, jumpToSetting]);
 	useEffect(() => {
@@ -398,6 +417,7 @@ export function SettingsView({
 							className={`gui-settings-content${
 								activeSection === "model" || activeSection === "skills" ? " gui-settings-content--fill" : ""
 							}`}
+							data-pending-setting={isBotDeepLink ? initialRow.key : undefined}
 						>
 							{/* Every page is plugin-owned now (PLUGIN_OWNED_SECTIONS in SettingsNav): a claimed page renders its contribution,
 							 *  an unclaimed one has no nav row to land on. */}

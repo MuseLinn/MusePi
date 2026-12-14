@@ -140,7 +140,7 @@ export interface BotRow extends BotIdentity {
  * selectable exactly as it looked. {@link botFace} owns the grammar so the lane,
  * the room island and the settings preview cannot read it three ways.
  */
-function faceOf(bot: { id: string; avatar?: string }): BotFace {
+export function faceOf(bot: { id: string; avatar?: string }): BotFace {
 	return botFace(bot, FACE_IDS);
 }
 
@@ -506,6 +506,18 @@ export function sessionIdsClosedOnBotDelete(
 	const current = target.currentSessionId;
 	if (current && !ids.includes(current)) ids.push(current);
 	return current && ids.includes(current) ? [...ids.filter(id => id !== current), current] : ids;
+}
+
+/** Go to Settings → Bot for one bot (the lane menu's 「设置」 verb).
+ *
+ *  The established settings-section event channel carries it: the shell
+ *  opens the settings page on the `bots` section, and the section page
+ *  selects the bot from its initialRow key. Existing bot settings never open
+ *  the modal dialog anymore — that stays the CREATE form's surface (a draft
+ *  has no stored identity to manage), so there is exactly one place an
+ *  existing bot is edited: the shared manage pane. */
+export function openBotSettingsSection(botId: string): void {
+	window.dispatchEvent(new CustomEvent("musepi-gui-open-bot-settings", { detail: botId }));
 }
 
 /** The drag payload's own MIME type: a text drag from another app must not be
@@ -3129,7 +3141,10 @@ export default function BotLanePanel({
 									onClick={() => {
 										const target = menuBot;
 										setMenu(null);
-										setSettingsFor(target);
+										// Existing bots are edited in Settings → Bot
+										// (the shared manage pane), never this modal:
+										// one management surface, three entries.
+										openBotSettingsSection(target.id);
 									}}
 								>
 									{t("agents.botsSettings")}
