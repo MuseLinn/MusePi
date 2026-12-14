@@ -756,6 +756,22 @@ describe("BotService chat background", () => {
 		expect(readBot("marvin", agentDir)?.background).toEqual({ kind: "none" });
 	});
 
+	it("round-trips mascotFaceColor and material, refuses illegal values, null clears", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", mascotFaceColor: "black", material: "metallic" });
+		expect(readBot("marvin", agentDir)?.mascotFaceColor).toBe("black");
+		expect(readBot("marvin", agentDir)?.material).toBe("metallic");
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", mascotFaceColor: "blue" })).toThrow(
+			/mascotFaceColor/,
+		);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", mascotFaceColor: 42 })).toThrow(/mascotFaceColor/);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", material: "shiny" })).toThrow(/material/);
+		service.upsert({ id: "marvin", name: "Marvin", mascotFaceColor: null, material: null });
+		expect(readBot("marvin", agentDir)?.mascotFaceColor).toBeUndefined();
+		expect(readBot("marvin", agentDir)?.material).toBeUndefined();
+	});
+
 	it("refuses malformed color and gradient values instead of dropping them", () => {
 		const service = new BotService(tempAgentDir());
 		service.upsert({ id: "marvin", name: "Marvin" });

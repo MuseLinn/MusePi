@@ -201,13 +201,23 @@ export function BotDmCapsule({
 	bots,
 	onClose,
 }: {
-	bots: readonly { id: string; name: string; avatar?: string; color?: string }[];
+	bots: readonly {
+		id: string;
+		name: string;
+		avatar?: string;
+		color?: string;
+		mascotFaceColor?: unknown;
+		material?: unknown;
+	}[];
 	onClose?(): void;
 }): ReactNode {
 	return (
 		<span className="gui-bot-dm-capsule" data-bot-dm-capsule="">
 			{bots.map((bot, i) => {
-				const face = botFace({ id: bot.id, avatar: bot.avatar }, BOT_FACE_IDS);
+				const face = botFace(
+					{ id: bot.id, avatar: bot.avatar, mascotFaceColor: bot.mascotFaceColor, material: bot.material },
+					BOT_FACE_IDS,
+				);
 				const tint = bot.color ?? tintFromText(bot.name);
 				return (
 					<span key={bot.id} className="gui-bot-dm-capsule-bot">
@@ -223,6 +233,8 @@ export function BotDmCapsule({
 							seed={face.seed}
 							style={face.style}
 							tint={tint}
+							ink={face.faceColor}
+							material={face.material}
 						/>
 						<span className="gui-bot-dm-capsule-name" style={{ color: tint }} title={bot.name}>
 							{bot.name}

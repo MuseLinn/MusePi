@@ -58,7 +58,13 @@ import {
 	readPendingLearnings,
 	removePendingLearning,
 } from "../../bots/learnings";
-import { parseBotAvatar } from "../../bots/look";
+import {
+	BOT_FACE_COLORS,
+	BOT_MATERIALS,
+	isLegalBotFaceColor,
+	isLegalBotMaterial,
+	parseBotAvatar,
+} from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
 import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
 import {
@@ -263,6 +269,22 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	if (description !== undefined) identity.description = description;
 	const color = text("color");
 	if (color !== undefined) identity.color = color;
+	// Face ink / material: same refuse-don't-drop rule as permission below —
+	// a value outside the enum never reaches the store (null/absent clears).
+	const rawFaceColor = params.mascotFaceColor;
+	if (rawFaceColor !== undefined && rawFaceColor !== null) {
+		if (typeof rawFaceColor !== "string" || !isLegalBotFaceColor(rawFaceColor)) {
+			throw new Error(`${route}: mascotFaceColor must be one of ${BOT_FACE_COLORS.join(", ")}`);
+		}
+		identity.mascotFaceColor = rawFaceColor;
+	}
+	const rawMaterial = params.material;
+	if (rawMaterial !== undefined && rawMaterial !== null) {
+		if (typeof rawMaterial !== "string" || !isLegalBotMaterial(rawMaterial)) {
+			throw new Error(`${route}: material must be one of ${BOT_MATERIALS.join(", ")}`);
+		}
+		identity.material = rawMaterial;
+	}
 	const preset = text("preset");
 	if (preset !== undefined) identity.preset = preset;
 	const model = text("model");

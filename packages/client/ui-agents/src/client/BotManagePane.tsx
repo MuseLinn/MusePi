@@ -22,7 +22,7 @@ import {
 	parentManagePage,
 } from "@musepi/client-core/src/components/bot-manage/BotManagePages";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { type BotFaceColor, type BotMaterial, botFace } from "@musepi/client-core/src/lib/bot-face";
 import { readPhotoFile, setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
@@ -242,6 +242,54 @@ export function BotManagePane({
 	const photoSrc = useBotPhoto(rpc, bot.id, face.preset === "photo");
 	const tintColor = bot.color?.trim() || tintFromText(bot.name || bot.id);
 	const tint = { "--bot-tint": tintColor } as CSSProperties;
+	// Batch look apply (#W204): other bots whose SHAPE (preset/style)
+	// differs from this bot's current pick, fetched when the picker opens.
+	// Applying reuses the same write face (saveIdentity per bot) with each
+	// target's own seed, so individuals stay distinct faces of one shape.
+	const [otherBots, setOtherBots] = useState<BotIdentity[]>([]);
+	useEffect(() => {
+		if (!appearOpen) return;
+		let alive = true;
+		void rpc
+			.request<BotIdentity[]>("bot.list", {})
+			.then(list => {
+				if (alive) setOtherBots(Array.isArray(list) ? list : []);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [appearOpen, rpc]);
+	const lookShapeKey = (candidate: BotIdentity): string => {
+		const f = botFace(candidate, FACE_IDS);
+		return `${f.preset ?? ""}/${f.style ?? ""}`;
+	};
+	const batchTargets = otherBots.filter(other => other.id !== bot.id && lookShapeKey(other) !== lookShapeKey(bot));
+	const applyLookToOthers = async (): Promise<void> => {
+		if (busy || batchTargets.length === 0) return;
+		setBusy(true);
+		try {
+			for (const target of batchTargets) {
+				const targetFace = botFace(target, FACE_IDS);
+				await saveIdentity(rpc, target.id, {
+					avatar: encodeBotAvatar(face.preset, targetFace.seed, target.id, face.style),
+					color: tintColor,
+					mascotFaceColor: face.faceColor,
+					material: face.material,
+				});
+			}
+			const list = await rpc.request<BotIdentity[]>("bot.list", {}).catch(() => null);
+			if (Array.isArray(list)) setOtherBots(list);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
 	/** The identity's model selector, split into the model and its `:level`
 	 *  suffix. The suffix is what the thinking ladder edits, and the bare model
 	 *  is what the catalog rows match — one stored string, two readings. */
@@ -350,7 +398,12 @@ export function BotManagePane({
 		};
 	}, [rpc, bot.id]);
 
-	const writeLook = async (next: { avatar?: string; color?: string }): Promise<void> => {
+	const writeLook = async (next: {
+		avatar?: string;
+		color?: string;
+		mascotFaceColor?: BotFaceColor | null;
+		material?: BotMaterial | null;
+	}): Promise<void> => {
 		// A pick dropped by the busy guard must say so: the picker is live, and
 		// a silent drop reads as "applied" until the next render reverts it.
 		if (busy) {
@@ -362,6 +415,11 @@ export function BotManagePane({
 			const identity = await saveIdentity(rpc, bot.id, {
 				avatar: next.avatar !== undefined ? next.avatar || undefined : bot.avatar,
 				color: next.color !== undefined ? next.color || undefined : bot.color,
+				// Face ink/material ride along only when the pick touched them:
+				// absent key = keep the stored value (saveIdentity merges over
+				// a fresh read), explicit null/undefined = clear the override.
+				...("mascotFaceColor" in next ? { mascotFaceColor: next.mascotFaceColor ?? undefined } : {}),
+				...("material" in next ? { material: next.material ?? undefined } : {}),
 			});
 			onSaved?.(identity);
 		} catch (error) {
@@ -600,7 +658,7 @@ export function BotManagePane({
 			 * `.gui-agent-info-head > .gui-agent-avatar`, so no wrapper may
 			 * sit between them — the pop class rides the avatar root itself. */}
 			<AgentAvatar
-				key={`${face.preset}:${face.style ?? ""}:${tintColor}:${face.preset === "photo" ? (photoSrc ?? "") : ""}`}
+				key={`${face.preset}:${face.style ?? ""}:${tintColor}:${face.faceColor ?? ""}:${face.material ?? ""}:${face.preset === "photo" ? (photoSrc ?? "") : ""}`}
 				className="gui-bot-settings-face--pop"
 				state="listening"
 				size={72}
@@ -608,6 +666,8 @@ export function BotManagePane({
 				preset={face.preset}
 				style={face.style}
 				tint={tintColor}
+				ink={face.faceColor}
+				material={face.material}
 				photoSrc={photoSrc}
 			/>
 			<div className="gui-agent-info-identity">
@@ -736,6 +796,8 @@ export function BotManagePane({
 				preset={face.preset}
 				style={face.style}
 				tint={tintColor}
+				ink={face.faceColor}
+				material={face.material}
 				photoSrc={photoSrc}
 			/>
 			<div className="bm-settings-id-copy">
@@ -920,6 +982,12 @@ export function BotManagePane({
 							void writeLook({ avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id), color: tintColor })
 						}
 						onPickColor={pickColor}
+						faceColor={face.faceColor}
+						material={face.material}
+						batchCount={batchTargets.length}
+						onPickFaceColor={value => void writeLook({ mascotFaceColor: value ?? null })}
+						onPickMaterial={value => void writeLook({ material: value ?? null })}
+						onApplyToOthers={() => void applyLookToOthers()}
 						onRandom={shuffle}
 					/>
 				) : (

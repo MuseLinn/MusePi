@@ -4722,6 +4722,17 @@ button.gui-group-detail-member:hover {
 	padding-top: var(--gui-space-3);
 }
 
+/* Face ink / material rows (#W204): caption over a segmented control,
+ * centred like the colour block below the shape grid. */
+.gui-bot-look-facecolor,
+.gui-bot-look-material {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--gui-space-1);
+	width: 100%;
+}
+
 /* Colour is a quiet third property of the current face, not a competing section.
  * Two rows of six dots, with Random and the custom palette stacked on the
  * right — one circular tool per row — so there is no extra button row. */

@@ -18,7 +18,8 @@
  * under the families (selecting it writes the `photo` token), with upload
  * and remove beside it. No library — one bot, one picture.
  */
-import { t, tLoose } from "@musepi/client-core";
+import { Segmented, t, tLoose } from "@musepi/client-core";
+import type { BotFaceColor, BotMaterial } from "@musepi/client-core/src/lib/bot-face";
 import { readPhotoFile } from "@musepi/client-core/src/lib/bot-photo";
 import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "@musepi/client-core/src/lib/bot-tints";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -31,11 +32,17 @@ export function BotAppearancePicker({
 	style,
 	seed,
 	color,
+	faceColor,
+	material,
+	batchCount,
 	photoSrc,
 	onPickPreset,
 	onPickLook,
 	onPickStyle,
 	onPickColor,
+	onPickFaceColor,
+	onPickMaterial,
+	onApplyToOthers,
 	onPickPhoto,
 	onRemovePhoto,
 	onRandom,
@@ -48,6 +55,15 @@ export function BotAppearancePicker({
 	seed: string;
 	/** The tint currently shown — a picked value, or the name-derived one. */
 	color: string;
+	/** Face ink currently chosen; absent = auto (renderer default). The
+	 *  segmented row renders only when `onPickFaceColor` is supplied. */
+	faceColor?: BotFaceColor;
+	/** Surface material currently chosen (pet faces only); absent = plane.
+	 *  The segmented row renders only for the pet preset. */
+	material?: BotMaterial;
+	/** Other bots whose shape differs from the current pick — the batch
+	 *  button's count. Host-computed; absent/0 hides the button. */
+	batchCount?: number;
 	/** The uploaded photo's data URL, when this bot has one. Its thumbnail is
 	 *  the seventh face cell; without one there is nothing to select. */
 	photoSrc?: string;
@@ -56,6 +72,12 @@ export function BotAppearancePicker({
 	onPickLook?(preset: string, style?: string): void;
 	onPickStyle?(id: string): void;
 	onPickColor(hex: string): void;
+	/** Face ink pick; `undefined` = auto (clear the override). */
+	onPickFaceColor?(value: BotFaceColor | undefined): void;
+	/** Material pick (pet preset only); `undefined` = plane. */
+	onPickMaterial?(value: BotMaterial | undefined): void;
+	/** Apply the current look to every other bot whose shape differs. */
+	onApplyToOthers?(): void;
 	/** A picked image, already face-sized. Absent hides the photo row. */
 	onPickPhoto?(dataUrl: string): void;
 	onRemovePhoto?(): void;
@@ -147,6 +169,8 @@ export function BotAppearancePicker({
 											<span className="gui-bot-look-family-stage" aria-hidden="true">
 												{option.render("listening", 28, seed, {
 													...(color ? { tint: color } : {}),
+													...(faceColor ? { ink: faceColor } : {}),
+													...(material ? { material } : {}),
 													...(tile.style ? { style: tile.style } : {}),
 												})}
 											</span>
@@ -277,8 +301,49 @@ export function BotAppearancePicker({
 					/>,
 				)}
 			</div>
-			{onReset || onDone ? (
+			{onPickFaceColor ? (
+				<div className="gui-bot-look-facecolor">
+					<span className="gui-bot-look-caption">{t("agents.botsFaceColor")}</span>
+					<Segmented<"auto" | BotFaceColor>
+						value={faceColor ?? "auto"}
+						options={[
+							{ value: "auto", label: t("agents.botsFaceColorAuto") },
+							{ value: "white", label: t("agents.botsFaceColorWhite") },
+							{ value: "black", label: t("agents.botsFaceColorBlack") },
+						]}
+						onChange={value => onPickFaceColor(value === "auto" ? undefined : value)}
+						ariaLabel={t("agents.botsFaceColor")}
+					/>
+				</div>
+			) : null}
+			{preset === "pet" && onPickMaterial ? (
+				<div className="gui-bot-look-material">
+					<span className="gui-bot-look-caption">{t("agents.botsMaterial")}</span>
+					<Segmented<"plane" | BotMaterial>
+						value={material ?? "plane"}
+						options={[
+							{ value: "plane", label: t("agents.botsMaterialPlane") },
+							{ value: "matte", label: t("agents.botsMaterialMatte") },
+							{ value: "metallic", label: t("agents.botsMaterialMetallic") },
+							{ value: "fluffy", label: t("agents.botsMaterialFluffy") },
+						]}
+						onChange={value => onPickMaterial(value === "plane" ? undefined : value)}
+						ariaLabel={t("agents.botsMaterial")}
+					/>
+				</div>
+			) : null}
+			{onReset || onDone || (onApplyToOthers && (batchCount ?? 0) > 0) ? (
 				<div className="gui-bot-look-actions">
+					{onApplyToOthers && (batchCount ?? 0) > 0 ? (
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							data-bot-look-apply-others=""
+							onClick={onApplyToOthers}
+						>
+							{t("agents.botsLookApplyToOthers", { count: batchCount ?? 0 })}
+						</button>
+					) : null}
 					{onReset ? (
 						<button type="button" className="gui-btn gui-btn--small" data-bot-look-reset="" onClick={onReset}>
 							{t("agents.botsLookReset")}

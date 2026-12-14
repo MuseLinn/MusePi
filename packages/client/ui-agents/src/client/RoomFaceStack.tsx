@@ -35,6 +35,9 @@ export interface RoomFace {
 	avatar?: string;
 	/** The bot's tint colour, when known; the name-derived tint is the fallback. */
 	color?: string;
+	/** Face ink / material, validated by `botFace` at read time. */
+	mascotFaceColor?: unknown;
+	material?: unknown;
 }
 
 let botFaceIdsCache: readonly string[] | undefined;
@@ -48,8 +51,18 @@ function botFaceIds(): readonly string[] {
 	return botFaceIdsCache;
 }
 
-export function faceForRoomMember(member: RoomFace): { preset?: string; seed: string; style?: string; tint: string } {
-	const face = botFace({ id: member.id, avatar: member.avatar }, botFaceIds());
+export function faceForRoomMember(member: RoomFace): {
+	preset?: string;
+	seed: string;
+	style?: string;
+	tint: string;
+	faceColor?: "white" | "black";
+	material?: "fluffy" | "matte" | "metallic";
+} {
+	const face = botFace(
+		{ id: member.id, avatar: member.avatar, mascotFaceColor: member.mascotFaceColor, material: member.material },
+		botFaceIds(),
+	);
 	return { ...face, tint: member.color ?? tintFromText(member.name) };
 }
 
@@ -116,6 +129,8 @@ export function RoomFaceStack({
 						seed={face.seed}
 						style={face.style}
 						tint={face.tint}
+						ink={face.faceColor}
+						material={face.material}
 					/>
 				);
 				return direct ? (

@@ -1,5 +1,6 @@
 import { punkAvatarUri } from "@musepi/client-core";
 import { type AgentSignals, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
+import type { BotFaceColor, BotMaterial } from "@musepi/client-core/src/lib/bot-face";
 import {
 	type CompanionInteraction,
 	type CompanionState,
@@ -45,7 +46,24 @@ export interface AvatarLook {
 	tint?: string;
 	/** Aora body or r22 companion body id, when the person picked one. */
 	style?: string;
+	/** ONE face-ink parameter threaded to every preset branch (never
+	 *  per-shape ink definitions): branches that draw their face ink
+	 *  (pet shell face, hex/spark glyph paint) consume it; the orb
+	 *  shader, the baked punk pixels and Aora's internal face expose no
+	 *  face-ink surface and keep their own ink. Absent = renderer's own. */
+	ink?: BotFaceColor;
+	/** Surface material for the companion (pet) branch; absent = plane.
+	 *  Other branches ignore it. */
+	material?: BotMaterial;
 }
+
+/** Paint values for the two face inks. White mirrors the companion
+ *  palette's own face white (`--gui-pet-face` in companion-palette.ts) so
+ *  an explicit white matches the auto look exactly. */
+export const FACE_INK_COLORS: Record<BotFaceColor, string> = {
+	white: "oklch(0.985 0.004 90)",
+	black: "oklch(0.24 0.008 80)",
+};
 
 /** Derive the companion shell/ring CSS vars from a bot colour, so the sphere
  *  follows the colour dots instead of staying on the app's champagne gold. */
@@ -77,8 +95,18 @@ export interface AvatarPresetDef {
 
 /** Hexagon glyph: slow ring rotation while working, gentle breathing
  *  when idle. The six states share the geometry; the animation differs. */
-function HexAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
-	const ink = tint || "var(--accent, currentColor)";
+function HexAvatar({
+	state,
+	size,
+	tint,
+	ink: faceInk,
+}: {
+	state: OrbState;
+	size: number;
+	tint?: string;
+	ink?: string;
+}): ReactNode {
+	const ink = faceInk || tint || "var(--accent, currentColor)";
 	const anim =
 		state === "working" || state === "solving"
 			? "gui-avatar-hex--spin"
@@ -106,8 +134,18 @@ function HexAvatar({ state, size, tint }: { state: OrbState; size: number; tint?
 }
 
 /** Spark/star glyph: pulsing star while working, still when idle. */
-function SparkAvatar({ state, size, tint }: { state: OrbState; size: number; tint?: string }): ReactNode {
-	const ink = tint || "var(--accent, currentColor)";
+function SparkAvatar({
+	state,
+	size,
+	tint,
+	ink: faceInk,
+}: {
+	state: OrbState;
+	size: number;
+	tint?: string;
+	ink?: string;
+}): ReactNode {
+	const ink = faceInk || tint || "var(--accent, currentColor)";
 	const anim = state === "working" || state === "searching" || state === "composing" ? "gui-avatar-spark--pulse" : "";
 	return (
 		<svg
@@ -269,6 +307,8 @@ function CompanionAvatar({
 	size,
 	tint,
 	style: body,
+	ink,
+	material,
 }: {
 	/** The 31-state session reading (companion.ts). Absent only in previews
 	 *  that fabricate a compact orb state; the orb mapping below is then the
@@ -278,6 +318,10 @@ function CompanionAvatar({
 	size: number;
 	tint?: string;
 	style?: string;
+	/** Face ink override: repaints the palette's `--gui-pet-face` only. */
+	ink?: BotFaceColor;
+	/** Per-bot surface material; absent = plane (gloss off) for bot faces. */
+	material?: BotMaterial;
 }): ReactNode {
 	const boxRef = useRef<HTMLSpanElement | null>(null);
 	const gazeRef = useRef<GazeVec | null>(null);
@@ -324,7 +368,13 @@ function CompanionAvatar({
 		<span
 			ref={boxRef}
 			className="gui-avatar-pet"
-			style={{ "--gui-pet-size": `${size}px`, ...companionTintStyle(tint) } as CSSProperties}
+			style={
+				{
+					"--gui-pet-size": `${size}px`,
+					...companionTintStyle(tint),
+					...(ink ? { "--gui-pet-face": FACE_INK_COLORS[ink] } : {}),
+				} as CSSProperties
+			}
 			role="img"
 			onClick={poke}
 		>
@@ -340,6 +390,7 @@ function CompanionAvatar({
 					gazeRef={gazeRef}
 					interaction={reaction}
 					gloss={decor.gloss}
+					finish={material ?? "plane"}
 					accessory={decor.accessory}
 					body={body}
 				/>
@@ -374,7 +425,14 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 		id: "pet",
 		labelKey: "avatar pet",
 		render: (state, size, _seed, look) => (
-			<CompanionAvatar state={state} size={size} tint={look?.tint} style={look?.style} />
+			<CompanionAvatar
+				state={state}
+				size={size}
+				tint={look?.tint}
+				style={look?.style}
+				ink={look?.ink}
+				material={look?.material}
+			/>
 		),
 		// The r22 set has faces the seven-state orb cannot name. Reading the
 		// signals directly is what makes the designed set follow a running
@@ -386,18 +444,34 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 				size={size}
 				tint={look?.tint}
 				style={look?.style}
+				ink={look?.ink}
+				material={look?.material}
 			/>
 		),
 	},
 	{
 		id: "hex",
 		labelKey: "avatar hex",
-		render: (state, size, _seed, look) => <HexAvatar state={state} size={size} tint={look?.tint} />,
+		render: (state, size, _seed, look) => (
+			<HexAvatar
+				state={state}
+				size={size}
+				tint={look?.tint}
+				ink={look?.ink ? FACE_INK_COLORS[look.ink] : undefined}
+			/>
+		),
 	},
 	{
 		id: "spark",
 		labelKey: "avatar spark",
-		render: (state, size, _seed, look) => <SparkAvatar state={state} size={size} tint={look?.tint} />,
+		render: (state, size, _seed, look) => (
+			<SparkAvatar
+				state={state}
+				size={size}
+				tint={look?.tint}
+				ink={look?.ink ? FACE_INK_COLORS[look.ink] : undefined}
+			/>
+		),
 	},
 	{ id: "punk", labelKey: "avatar punk", render: (_state, size, seed) => <PunkAvatar size={size} seed={seed} /> },
 	{
