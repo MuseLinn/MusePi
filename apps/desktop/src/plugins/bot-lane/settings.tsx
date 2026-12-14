@@ -1045,6 +1045,15 @@ export function BotSettingsDialog({
 										encodeBotAvatar(id, previewSeed, fallbackId, id === face.preset ? face.style : undefined),
 									);
 								}}
+								// One-write look pick: the two-step preset→style write
+								// raced (onPickStyle read the pre-click face.preset
+								// from its closure and overwrote a cross-family pick
+								// back to the old family), which made Aora shapes
+								// unselectable from any other family.
+								onPickLook={(presetId, styleId) => {
+									setPendingPhoto(null);
+									setAvatar(encodeBotAvatar(presetId, previewSeed, fallbackId, styleId));
+								}}
 								onPickStyle={id => setAvatar(encodeBotAvatar(face.preset, previewSeed, fallbackId, id))}
 								onPickColor={hex => {
 									setColorTouched(true);

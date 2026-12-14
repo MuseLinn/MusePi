@@ -26,7 +26,84 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	memo,
+	type ReactNode,
+	startTransition,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+
+/**
+ * Every shipped look flattened once at module load (the preset catalog is
+ * static): style-less families contribute their single face, pet/aora
+ * expand to concrete styles. Grouped by preset for the section render, so
+ * a re-render never re-walks or re-filters the catalog.
+ */
+const TILES_BY_PRESET: ReadonlyMap<string, ReadonlyArray<{ preset: string; style?: string }>> = (() => {
+	const byPreset = new Map<string, Array<{ preset: string; style?: string }>>();
+	for (const option of AVATAR_PRESETS) {
+		const styles = stylesForFamily(option.id);
+		byPreset.set(
+			option.id,
+			styles
+				? styles.map(tileStyle => ({ preset: option.id, style: tileStyle as string }))
+				: [{ preset: option.id }],
+		);
+	}
+	return byPreset;
+})();
+
+/** One face tile. Memoized: a selection or tint change re-renders only the
+ *  tiles whose props actually changed (selection flips two tiles; the art
+ *  itself is keyed by preset/style/seed/tint), instead of reconciling all
+ *  82 SVG trees on every dialog state change. */
+const LookTile = memo(function LookTile({
+	presetId,
+	styleId,
+	label,
+	seed,
+	tint,
+	selected,
+	render,
+	onPick,
+}: {
+	presetId: string;
+	styleId?: string;
+	label: string;
+	seed: string;
+	tint: string;
+	selected: boolean;
+	render: (state: "listening", size: number, seed: string, look: { tint?: string; style?: string }) => ReactNode;
+	onPick(preset: string, style?: string): void;
+}): ReactNode {
+	return (
+		<button
+			type="button"
+			role="radio"
+			aria-checked={selected}
+			aria-label={styleId ?? label}
+			title={styleId ?? label}
+			{...(presetId === "aora" && styleId
+				? { "data-bot-aora-shape": styleId }
+				: presetId === "pet" && styleId
+					? { "data-bot-pet-body": styleId }
+					: { "data-bot-face-id": presetId })}
+			className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
+			onClick={() => onPick(presetId, styleId)}
+		>
+			<span className="gui-bot-look-family-stage" aria-hidden="true">
+				{render("listening", 28, seed, {
+					...(tint ? { tint } : {}),
+					...(styleId ? { style: styleId } : {}),
+				})}
+			</span>
+		</button>
+	);
+});
 
 /** The pinned-expression vocabulary (`BotIdentity.defaultMood`): the orb
  *  axis every preset projects from. The row renders each state as the
@@ -86,32 +163,40 @@ export function BotAppearancePicker({
 	onDone?(): void;
 }): ReactNode {
 	const photoInputRef = useRef<HTMLInputElement | null>(null);
-	// Every shipped look as one flat tile list: style-less families contribute
-	// their single face; pet/aora expand to their concrete styles. Each tile
-	// renders in the CURRENT tint, so colour and shape read together.
-	const flatTiles = AVATAR_PRESETS.flatMap(option => {
-		const styles = stylesForFamily(option.id);
-		return styles
-			? styles.map(tileStyle => ({ preset: option.id, style: tileStyle as string | undefined }))
-			: [{ preset: option.id, style: undefined as string | undefined }];
-	});
+	// The grid's tint trails the picked colour through a transition: the
+	// dots and ring follow the click immediately, while repainting all 82
+	// tiles is interruptible background work instead of one long task
+	// blocking the click frame. The CSS fill transition covers the visual
+	// cross-fade once the new tint lands.
+	const [settledTint, setSettledTint] = useState(color);
+	useEffect(() => {
+		if (settledTint === color) return;
+		startTransition(() => setSettledTint(color));
+	}, [color, settledTint]);
+
 	const customSelected = matchingTint(color) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
 		flip: false,
 	});
-	const pickTile = (tilePreset: string, tileStyle?: string): void => {
-		if (onPickLook) {
-			onPickLook(tilePreset, tileStyle);
-			return;
-		}
-		if (tileStyle) {
-			if (tilePreset !== preset) onPickPreset(tilePreset);
-			onPickStyle?.(tileStyle);
-		} else {
-			onPickPreset(tilePreset);
-		}
-	};
+	// Stable identity for the memoized tiles: a fresh closure per render
+	// would defeat LookTile's memo and re-render the whole grid on every
+	// dialog state change.
+	const pickTile = useCallback(
+		(tilePreset: string, tileStyle?: string): void => {
+			if (onPickLook) {
+				onPickLook(tilePreset, tileStyle);
+				return;
+			}
+			if (tileStyle) {
+				if (tilePreset !== preset) onPickPreset(tilePreset);
+				onPickStyle?.(tileStyle);
+			} else {
+				onPickPreset(tilePreset);
+			}
+		},
+		[onPickLook, onPickPreset, onPickStyle, preset],
+	);
 	const tileSelected = (tilePreset: string, tileStyle?: string): boolean => {
 		if (preset !== tilePreset) return false;
 		if (!tileStyle) return true;
@@ -146,35 +231,19 @@ export function BotAppearancePicker({
 					<section key={option.id} className="gui-bot-look-section" aria-label={tLoose(option.labelKey)}>
 						<span className="gui-bot-look-caption">{tLoose(option.labelKey)}</span>
 						<div className="gui-bot-look-flat" role="radiogroup" aria-label={tLoose(option.labelKey)}>
-							{flatTiles
-								.filter(tile => tile.preset === option.id)
-								.map(tile => {
-									const selected = tileSelected(tile.preset, tile.style);
-									return (
-										<button
-											key={`${tile.preset}/${tile.style ?? ""}`}
-											type="button"
-											role="radio"
-											aria-checked={selected}
-											aria-label={tile.style ? tile.style : tLoose(option.labelKey)}
-											title={tile.style ? tile.style : tLoose(option.labelKey)}
-											{...(tile.preset === "aora" && tile.style
-												? { "data-bot-aora-shape": tile.style }
-												: tile.preset === "pet" && tile.style
-													? { "data-bot-pet-body": tile.style }
-													: { "data-bot-face-id": tile.preset })}
-											className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
-											onClick={() => pickTile(tile.preset, tile.style)}
-										>
-											<span className="gui-bot-look-family-stage" aria-hidden="true">
-												{option.render("listening", 28, seed, {
-													...(color ? { tint: color } : {}),
-													...(tile.style ? { style: tile.style } : {}),
-												})}
-											</span>
-										</button>
-									);
-								})}
+							{(TILES_BY_PRESET.get(option.id) ?? []).map(tile => (
+								<LookTile
+									key={`${tile.preset}/${tile.style ?? ""}`}
+									presetId={tile.preset}
+									styleId={tile.style}
+									label={tLoose(option.labelKey)}
+									seed={seed}
+									tint={settledTint}
+									selected={tileSelected(tile.preset, tile.style)}
+									render={option.render}
+									onPick={pickTile}
+								/>
+							))}
 						</div>
 					</section>
 				))}
