@@ -452,6 +452,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	// load effect (ledgerParamsFor validates before anything is sent).
 	const [customSpan, setCustomSpan] = useState<{ from: string; to: string }>(defaultCustomSpan);
 	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
+	// Legend-hover cross-highlight for the two trend charts (host-owned:
+	// hovering a legend entry keeps that series at full strength).
+	const [lineHighlight, setLineHighlight] = useState<string | null>(null);
+	const [trendHighlight, setTrendHighlight] = useState<string | null>(null);
 	const [trendKey, setTrendKey] = useState<string | null>(null);
 	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
 	const [quotaNow, setQuotaNow] = useState(() => Date.now());
@@ -1192,6 +1196,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 							<LineChart
 								className="mt-2"
 								height={120}
+								hover
+								highlight={lineHighlight}
+								formatTipValue={n => fmtCompact(n)}
+								tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
 								yMax={Math.max(1, ...series.map(p => Math.max(p.requests, p.errors)))}
 								series={[
 									{ name: t("settings.requests"), color: "#5ad8e6", data: series.map(p => p.requests) },
@@ -1201,11 +1209,19 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 								formatY={n => fmtCompact(n)}
 							/>
 							<div className="mt-1.5 flex items-center gap-4 text-[10.5px] text-[var(--color-text-muted)]">
-								<span className="flex items-center gap-1.5">
+								<span
+									className="flex items-center gap-1.5"
+									onMouseEnter={() => setLineHighlight(t("settings.requests"))}
+									onMouseLeave={() => setLineHighlight(null)}
+								>
 									<span className="h-2 w-2 rounded-full" style={{ background: "#5ad8e6" }} />
 									{t("settings.requests")}
 								</span>
-								<span className="flex items-center gap-1.5">
+								<span
+									className="flex items-center gap-1.5"
+									onMouseEnter={() => setLineHighlight(t("settings.errors"))}
+									onMouseLeave={() => setLineHighlight(null)}
+								>
 									<span className="h-2 w-2 rounded-full" style={{ background: "#ff6b7d" }} />
 									{t("settings.errors")}
 								</span>
@@ -1252,16 +1268,29 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 									<BarChart
 										className="mt-2"
 										height={140}
+										hover
+										highlight={trendHighlight}
+										formatTipValue={n => fmtCompact(n)}
+										tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
 										series={trendSeries}
 										labels={trendLabels}
 										formatY={n => fmtCompact(n)}
 									/>
 									{trendSeries.length > 1 && (
-										<div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+										<div
+											className="mt-2 flex flex-wrap gap-x-3 gap-y-1"
+											onMouseLeave={() => setTrendHighlight(null)}
+										>
 											{trendSeries.map(serie => (
 												<span
 													key={serie.key}
 													className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+													style={
+														trendHighlight && trendHighlight !== serie.name
+															? { opacity: 0.45 }
+															: undefined
+													}
+													onMouseEnter={() => setTrendHighlight(serie.name)}
 												>
 													<span className="h-2 w-2 rounded-full" style={{ background: serie.color }} />
 													<span className="max-w-[140px] truncate">{serie.name}</span>

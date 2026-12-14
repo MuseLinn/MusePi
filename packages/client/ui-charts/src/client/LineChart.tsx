@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ChartTip, tipRowsFor, tipStyleFor } from "./chart-tip";
 import { smoothLinePath } from "./smooth-path";
 
 /**
@@ -42,6 +43,20 @@ export interface LineChartProps {
 	/** Y-axis tick formatter (default `String`). */
 	formatY?: (n: number) => string;
 	className?: string;
+	/** Opt-in hover detail layer (default off — hosts that pass nothing
+	 *  keep the plain chart byte-for-byte): pointer-following crosshair at
+	 *  the nearest data point plus a glass tooltip with bucket title,
+	 *  per-series values and total. Touch taps land on the same layer. */
+	hover?: boolean;
+	/** Series name to keep at full strength while others dim to 25%
+	 *  (legend-hover cross-highlight, host-owned state). */
+	highlight?: string | null;
+	/** Tooltip row formatter (default `formatY`). */
+	formatTipValue?: (n: number) => string;
+	/** Tooltip total label (default: grouped integer). */
+	tipTotalLabel?: (total: number) => ReactNode;
+	/** Hovered bucket index changes (null on leave). */
+	onHoverIndex?: (index: number | null) => void;
 }
 
 const PAD = { top: 10, right: 8, bottom: 20, left: 44 } as const;
@@ -66,12 +81,22 @@ export function LineChart({
 	yMax,
 	formatY = String,
 	className,
+	hover = false,
+	highlight = null,
+	formatTipValue,
+	tipTotalLabel,
+	onHoverIndex,
 }: LineChartProps): ReactNode {
 	// SVG gradient ids are document-global — a per-instance prefix keeps N
 	// concurrent charts from painting into each other's gradients.
 	const uid = useId().replace(/:/g, "");
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const [width, setWidth] = useState(0);
+	const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+	const setHover = (index: number | null): void => {
+		setHoverIndex(index);
+		onHoverIndex?.(index);
+	};
 
 	useLayoutEffect(() => {
 		const el = wrapRef.current;
@@ -105,8 +130,38 @@ export function LineChart({
 	// 30 points never produce overlapping date labels.
 	const labelStep = Math.max(1, Math.ceil(n / 6));
 
+	const plotW = W - PAD.left - PAD.right;
+	const onPointer = (event: React.PointerEvent): void => {
+		if (!hover || n === 0) return;
+		const rect = wrapRef.current?.getBoundingClientRect();
+		if (!rect) return;
+		const localX = event.clientX - rect.left;
+		const idx = n <= 1 ? 0 : Math.min(n - 1, Math.max(0, Math.round(((localX - PAD.left) / plotW) * (n - 1))));
+		if (idx !== hoverIndex) setHover(idx);
+	};
+	const dimmed = (name: string): number | undefined => (highlight && highlight !== name ? 0.25 : undefined);
+	const tip =
+		hover && hoverIndex != null && hoverIndex < n
+			? (() => {
+					const { rows, total } = tipRowsFor(
+						series.map(s => ({ name: s.name, color: s.color, value: s.data[hoverIndex] ?? 0 })),
+						formatTipValue ?? formatY,
+					);
+					const title = labels?.[hoverIndex] ?? "";
+					return { rows, total, title };
+				})()
+			: null;
+
 	return (
-		<div ref={wrapRef} className={className} style={{ width: "100%", height }}>
+		<div
+			ref={wrapRef}
+			className={className}
+			data-hover-index={hoverIndex ?? undefined}
+			style={{ width: "100%", height, position: "relative" }}
+			onPointerMove={hover ? onPointer : undefined}
+			onPointerDown={hover ? onPointer : undefined}
+			onPointerLeave={hover ? () => setHover(null) : undefined}
+		>
 			{width > 0 && n > 0 && (
 				<svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${n} points`}>
 					<defs>
@@ -146,7 +201,14 @@ export function LineChart({
 
 					{series.map(
 						(s, si) =>
-							s.fill !== false && <path key={`a${si}`} d={areaPath(s.data)} fill={`url(#${uid}-fill-${si})`} />,
+							s.fill !== false && (
+								<path
+									key={`a${si}`}
+									d={areaPath(s.data)}
+									fill={`url(#${uid}-fill-${si})`}
+									opacity={dimmed(s.name)}
+								/>
+							),
 					)}
 
 					{series.map(
@@ -160,14 +222,47 @@ export function LineChart({
 									strokeWidth="2"
 									strokeLinecap="round"
 									strokeLinejoin="round"
+									opacity={dimmed(s.name)}
 								/>
 							),
+					)}
+
+					{hover && hoverIndex != null && n > 0 && (
+						<g>
+							<line
+								x1={xAt(hoverIndex)}
+								x2={xAt(hoverIndex)}
+								y1={PAD.top}
+								y2={H - PAD.bottom}
+								stroke="var(--color-border)"
+								strokeWidth="1"
+							/>
+							{series.map(s => (
+								<circle
+									key={`h-${s.name}`}
+									cx={xAt(hoverIndex)}
+									cy={yAt(s.data[hoverIndex] ?? 0)}
+									r="5"
+									fill="none"
+									stroke={s.color}
+									strokeWidth="1.5"
+									opacity={dimmed(s.name)}
+								/>
+							))}
+						</g>
 					)}
 
 					{dots &&
 						series.map((s, si) =>
 							s.data.map((v, i) => (
-								<circle key={`${si}-${i}`} cx={xAt(i)} cy={yAt(v)} r="2.5" fill={s.color}>
+								<circle
+									key={`${si}-${i}`}
+									cx={xAt(i)}
+									cy={yAt(v)}
+									r="2.5"
+									fill={s.color}
+									opacity={dimmed(s.name)}
+								>
 									<title>{`${s.name} · ${labels?.[i] ?? ""} ${formatY(v)}`.trim()}</title>
 								</circle>
 							)),
@@ -187,6 +282,14 @@ export function LineChart({
 						) : null,
 					)}
 				</svg>
+			)}
+			{tip && hoverIndex != null && (
+				<ChartTip
+					title={tip.title}
+					totalLabel={tipTotalLabel ? tipTotalLabel(tip.total) : Math.round(tip.total).toLocaleString("en-US")}
+					rows={tip.rows}
+					style={tipStyleFor(hoverIndex, n, xAt(hoverIndex), W)}
+				/>
 			)}
 		</div>
 	);
