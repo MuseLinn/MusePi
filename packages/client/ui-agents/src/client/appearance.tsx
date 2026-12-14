@@ -97,6 +97,25 @@ export function BotAppearancePicker({
 	};
 	return (
 		<div className="gui-bot-look" data-bot-look="">
+			{/* Selection outline def (see .gui-bot-look-family--active in
+			    gui-side-panel.css): dilate(alpha,4) minus dilate(alpha,2) is
+			    an accent band floating 2px OFF the glyph contour, so the ring
+			    reads with breathing room instead of hugging the shape. */}
+			<svg aria-hidden="true" style={{ position: "absolute", width: 0, height: 0, color: "var(--color-accent)" }}>
+				<defs>
+					<filter id="bot-look-selection-outline" x="-40%" y="-40%" width="180%" height="180%">
+						<feMorphology in="SourceAlpha" operator="dilate" radius="4" result="far" />
+						<feMorphology in="SourceAlpha" operator="dilate" radius="2" result="near" />
+						<feComposite in="far" in2="near" operator="out" result="ring" />
+						<feFlood flood-color="currentColor" result="flood" />
+						<feComposite in="flood" in2="ring" operator="in" result="ringColored" />
+						<feMerge>
+							<feMergeNode in="ringColored" />
+							<feMergeNode in="SourceGraphic" />
+						</feMerge>
+					</filter>
+				</defs>
+			</svg>
 			{/* Every look in one fixed-height scroll view, grouped under its
 			    family caption: all 82 faces stay reachable by scrolling (no
 			    second-level family pick), and the dialog keeps its height. */}

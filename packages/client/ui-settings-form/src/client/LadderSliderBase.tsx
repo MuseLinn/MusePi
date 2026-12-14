@@ -369,6 +369,10 @@ interface LadderSliderProps {
 	/** Model's top supported rung. */
 	ceiling?: string | null;
 	disabled?: boolean;
+	/** Hide the built-in head row (label + readout). For hosts that already
+	 *  render their own single label/value row above the slider (the bot
+	 *  manage pane), so the level is named once, not twice. */
+	hideHead?: boolean;
 	onCommit(level: string | null): void;
 }
 
@@ -378,6 +382,7 @@ export function LadderSlider({
 	resolved = null,
 	ceiling = null,
 	disabled = false,
+	hideHead = false,
 	onCommit,
 }: LadderSliderProps): ReactNode {
 	const rungs = ladderRungs(efforts, ceiling, thinkingLabel);
@@ -419,10 +424,12 @@ export function LadderSlider({
 
 	return (
 		<div className="gui-slider" data-disabled={disabled ? "true" : undefined}>
-			<div className="gui-slider-head">
-				<span className="gui-slider-label">{t("general.agentInfoThinking")}</span>
-				<span className="gui-slider-value">{readout}</span>
-			</div>
+			{hideHead ? null : (
+				<div className="gui-slider-head">
+					<span className="gui-slider-label">{t("general.agentInfoThinking")}</span>
+					<span className="gui-slider-value">{readout}</span>
+				</div>
+			)}
 			<SliderTrack
 				slider={slider}
 				last={last}

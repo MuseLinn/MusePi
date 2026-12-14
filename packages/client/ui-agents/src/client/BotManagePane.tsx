@@ -41,7 +41,7 @@ import {
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { Check, ChevronLeft, ChevronRight, Pencil, Settings, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import {
 	type CSSProperties,
 	type KeyboardEvent,
@@ -212,6 +212,11 @@ export function BotManagePane({
 	const [inlineDraft, setInlineDraft] = useState("");
 	const [inlineError, setInlineError] = useState<string | null>(null);
 	const [inlineSaving, setInlineSaving] = useState(false);
+	/** Blur-after-Escape and double-commit guards: Escape marks cancelled
+	 *  before unmounting, so the blur that follows cannot resurrect the draft
+	 *  as a save; the saving ref spans Enter-then-blur double entry. */
+	const inlineCancelledRef = useRef(false);
+	const inlineSavingRef = useRef(false);
 	/** The memory row the dialog morphed from, for the morph back on close. */
 	const memoryOriginRef = useRef<HTMLElement | null>(null);
 	/** The computer page pushed over details (OMB: entry row on page one). */
@@ -444,18 +449,22 @@ export function BotManagePane({
 	};
 
 	const startInlineEdit = (field: "name" | "title"): void => {
+		inlineCancelledRef.current = false;
 		setInlineDraft(field === "name" ? bot.name : (bot.title ?? ""));
 		setInlineError(null);
 		setEditingField(field);
 	};
 
 	const cancelInlineEdit = (): void => {
+		inlineCancelledRef.current = true;
 		setEditingField(null);
 		setInlineError(null);
 	};
 
-	const saveInlineEdit = async (): Promise<void> => {
-		if (!editingField || inlineSaving) return;
+	/** Commit on Enter or blur (the click-the-text form has no buttons):
+	 *  unchanged text just exits, Escape already marked cancelled. */
+	const commitInlineEdit = async (): Promise<void> => {
+		if (!editingField || inlineCancelledRef.current || inlineSavingRef.current) return;
 		const field = editingField;
 		const trimmed = inlineDraft.trim();
 		if (field === "name" && !trimmed) {
@@ -464,9 +473,11 @@ export function BotManagePane({
 		}
 		const current = field === "name" ? bot.name : (bot.title ?? "");
 		if (trimmed === current) {
-			cancelInlineEdit();
+			setEditingField(null);
+			setInlineError(null);
 			return;
 		}
+		inlineSavingRef.current = true;
 		setInlineSaving(true);
 		setInlineError(null);
 		try {
@@ -479,6 +490,7 @@ export function BotManagePane({
 			// Stay in edit mode with the draft intact; the row says why.
 			setInlineError(error instanceof Error && error.message ? error.message : t("agents.botsSaveFailed"));
 		} finally {
+			inlineSavingRef.current = false;
 			setInlineSaving(false);
 		}
 	};
@@ -573,7 +585,10 @@ export function BotManagePane({
 			aria-label={t("agents.botsLookEdit")}
 			title={t("agents.botsLookEdit")}
 			aria-expanded={appearOpen}
-			onClick={() => {
+			onClick={event => {
+				// Only the avatar itself opens the look popover; name/title text
+				// goes to inline editing and the rest of the head is inert.
+				if (!(event.target as HTMLElement).closest(".gui-agent-avatar")) return;
 				if (appearOpen) setAppearOpen(false);
 				else openAppear();
 			}}
@@ -596,6 +611,9 @@ export function BotManagePane({
 				photoSrc={photoSrc}
 			/>
 			<div className="gui-agent-info-identity">
+				{/* Click the text itself to edit in place (dsbot/OpenMausBot form):
+				    the input takes the text's own box — no pencil, no button group.
+				    Enter or blur commits, Escape cancels. */}
 				{editingField === "name" ? (
 					<span className="bm-inline-field" onClick={event => event.stopPropagation()}>
 						<input
@@ -607,6 +625,7 @@ export function BotManagePane({
 							disabled={inlineSaving}
 							aria-label={t("agents.botsFieldName")}
 							onChange={event => setInlineDraft(event.target.value)}
+							onBlur={() => void commitInlineEdit()}
 							onKeyDown={event => {
 								if (event.key === "Escape") {
 									event.stopPropagation();
@@ -618,53 +637,22 @@ export function BotManagePane({
 								) {
 									event.preventDefault();
 									event.stopPropagation();
-									void saveInlineEdit();
+									void commitInlineEdit();
 								}
 							}}
 						/>
-						<button
-							type="button"
-							className="bm-inline-action"
-							data-bot-manage-name-save=""
-							aria-label={t("general.save")}
-							title={t("general.save")}
-							disabled={inlineSaving}
-							onClick={() => void saveInlineEdit()}
-						>
-							<Check size={13} aria-hidden />
-						</button>
-						<button
-							type="button"
-							className="bm-inline-action"
-							data-bot-manage-name-cancel=""
-							aria-label={t("settings.cancel")}
-							title={t("settings.cancel")}
-							disabled={inlineSaving}
-							onClick={cancelInlineEdit}
-						>
-							<X size={13} aria-hidden />
-						</button>
 					</span>
 				) : (
-					<span className="bm-inline-line" data-bot-manage-name="">
-						<span className="gui-agent-info-name" title={bot.name}>
-							{bot.name}
-						</span>
-						<button
-							type="button"
-							className="bm-inline-edit-btn"
-							data-bot-manage-name-edit=""
-							aria-label={t("settings.edit")}
-							title={t("settings.edit")}
-							disabled={busy}
-							onClick={event => {
-								event.stopPropagation();
-								startInlineEdit("name");
-							}}
-							onKeyDown={event => event.stopPropagation()}
-						>
-							<Pencil size={12} aria-hidden />
-						</button>
+					<span
+						className="gui-agent-info-name bm-inline-text"
+						data-bot-manage-name=""
+						title={bot.name}
+						onClick={event => {
+							event.stopPropagation();
+							if (!busy) startInlineEdit("name");
+						}}
+					>
+						{bot.name}
 					</span>
 				)}
 				{editingField === "title" ? (
@@ -679,6 +667,7 @@ export function BotManagePane({
 							disabled={inlineSaving}
 							aria-label={t("agents.botsFieldTitle")}
 							onChange={event => setInlineDraft(event.target.value)}
+							onBlur={() => void commitInlineEdit()}
 							onKeyDown={event => {
 								if (event.key === "Escape") {
 									event.stopPropagation();
@@ -690,53 +679,21 @@ export function BotManagePane({
 								) {
 									event.preventDefault();
 									event.stopPropagation();
-									void saveInlineEdit();
+									void commitInlineEdit();
 								}
 							}}
 						/>
-						<button
-							type="button"
-							className="bm-inline-action"
-							data-bot-manage-title-save=""
-							aria-label={t("general.save")}
-							title={t("general.save")}
-							disabled={inlineSaving}
-							onClick={() => void saveInlineEdit()}
-						>
-							<Check size={13} aria-hidden />
-						</button>
-						<button
-							type="button"
-							className="bm-inline-action"
-							data-bot-manage-title-cancel=""
-							aria-label={t("settings.cancel")}
-							title={t("settings.cancel")}
-							disabled={inlineSaving}
-							onClick={cancelInlineEdit}
-						>
-							<X size={13} aria-hidden />
-						</button>
 					</span>
 				) : (
-					<span className="bm-inline-line" data-bot-manage-title="">
-						<span className={bot.title?.trim() ? "bm-inline-title-text" : "bm-inline-placeholder"}>
-							{bot.title?.trim() || t("agents.botsTitlePlaceholder")}
-						</span>
-						<button
-							type="button"
-							className="bm-inline-edit-btn"
-							data-bot-manage-title-edit=""
-							aria-label={t("settings.edit")}
-							title={t("settings.edit")}
-							disabled={busy}
-							onClick={event => {
-								event.stopPropagation();
-								startInlineEdit("title");
-							}}
-							onKeyDown={event => event.stopPropagation()}
-						>
-							<Pencil size={12} aria-hidden />
-						</button>
+					<span
+						className={`${bot.title?.trim() ? "bm-inline-title-text" : "bm-inline-placeholder"} bm-inline-text`}
+						data-bot-manage-title=""
+						onClick={event => {
+							event.stopPropagation();
+							if (!busy) startInlineEdit("title");
+						}}
+					>
+						{bot.title?.trim() || t("agents.botsTitlePlaceholder")}
 					</span>
 				)}
 				{badges.length > 0 ? <span className="gui-agent-role-tag">{badges.join(" · ")}</span> : null}
@@ -871,6 +828,7 @@ export function BotManagePane({
 						value={modelState.level}
 						efforts={modelLadder.efforts}
 						ceiling={modelLadder.ceiling}
+						hideHead
 						onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
 					/>
 				</div>

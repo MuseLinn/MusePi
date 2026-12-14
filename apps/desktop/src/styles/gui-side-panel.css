@@ -4626,16 +4626,15 @@ button.gui-group-detail-member:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
-/* Selected: an accent glow hugging the GLYPH's own alpha contour
- * (drop-shadow follows the rendered shape — orb, pet art, aora body),
- * not a rectangular ring around the cell. Two stacked 1px shadows at zero
- * offset intensify the edge without a blur halo. */
+/* Selected: an accent band floating OFF the glyph contour (the SVG
+ * morphology ring defined in BotAppearancePicker: dilate 4 minus dilate 2),
+ * so the outline reads with breathing room like the colour dots' ring
+ * instead of hugging the shape. Not animatable as a filter swap — it lands. */
 .gui-bot-look-family--active .gui-bot-look-family-stage,
 .gui-bot-look-family[aria-checked="true"] .gui-bot-look-family-stage {
-	filter:
-		drop-shadow(0 0 1.5px var(--color-accent))
-		drop-shadow(0 0 1.5px var(--color-accent));
+	filter: url(#bot-look-selection-outline);
 }
+
 
 /* Keyboard focus keeps its own, separate language: a plain ring on the
  * cell (the global :focus-visible reset removes every ring), so focus and
@@ -4651,7 +4650,6 @@ button.gui-group-detail-member:hover {
 	width: 28px;
 	height: 28px;
 	pointer-events: none;
-	transition: filter var(--duration-quick) var(--ease-appear-snappy);
 }
 
 /* The uploaded photo: its thumbnail is a seventh face cell, ringed like the
