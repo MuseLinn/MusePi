@@ -3,10 +3,12 @@ import type { AgentSessionEvent } from "../../session/agent-session-events";
 import type { ConfiguredThinkingLevel } from "../../thinking";
 import type { ScheduledTaskHandle } from "../../tools/schedule-task";
 import {
+	type ChatEventLike,
 	type CronRun,
 	type CronSchedule,
 	type CronStatus,
 	type CronTask,
+	chatTriggerMatches,
 	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
@@ -19,6 +21,7 @@ import {
 	type ScheduleTarget,
 	saveCronRuns,
 	saveCronTasks,
+	targetBotIdOf,
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
@@ -31,6 +34,14 @@ import type { DaemonService } from "./types";
  *  the task detail show without opening it. The note's row is an excerpt, so a
  *  long value costs storage rather than layout. */
 const MAX_RESULT_SUMMARY = 8_000;
+
+/**
+ * Self-trigger window (#W249): after a chat-triggered fire, the target
+ * bot's own posts inside this window never re-fire the same task — the
+ * run's own output landing in the room it watched must not loop. A run
+ * still in flight is covered separately by the running guard.
+ */
+export const CHAT_SELF_TRIGGER_WINDOW_MS = 10 * 60_000;
 
 /**
  * The text a run's final assistant message carries.
@@ -226,6 +237,43 @@ export class ScheduleService implements DaemonService {
 			} finally {
 				this.#cronWatchChecking.delete(task.id);
 			}
+		}
+	}
+
+	/**
+	 * A bot-to-bot room message landed (#W249): fire every enabled task
+	 * whose chat trigger matches, through the same occurrence path as a
+	 * due schedule (OR semantics). Self-trigger guards, in order: a task
+	 * already running never re-fires; the target bot's own posts inside
+	 * the window after its last chat fire never re-fire it. The fire
+	 * instant persists on the task state before the run starts.
+	 */
+	noteChatMessage(event: ChatEventLike & { speakerName?: string; at?: number }): void {
+		const at = event.at ?? Date.now();
+		for (const task of this.#cronTasks) {
+			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
+			if (isCronTaskEnded(task, at)) continue;
+			const chatTriggers = task.triggers.filter(t => t.kind === "chat");
+			if (chatTriggers.length === 0) continue;
+			if (!chatTriggers.some(t => t.kind === "chat" && chatTriggerMatches(t, event))) continue;
+			const targetBot = targetBotIdOf(task);
+			const lastFire = task.state.lastChatFireAt;
+			if (
+				targetBot &&
+				event.fromBotId === targetBot &&
+				lastFire !== undefined &&
+				at - lastFire < CHAT_SELF_TRIGGER_WINDOW_MS
+			) {
+				continue;
+			}
+			task.state.lastChatFireAt = at;
+			saveCronTasks(this.#cronTasks);
+			this.#deps.onCronsChanged();
+			const excerpt = event.text.replace(/\s+/g, " ").trim().slice(0, 120);
+			void this.#cronRun(task, {
+				label: "chat",
+				note: `chat from ${event.speakerName ?? event.fromBotId} in ${event.channelName ?? event.channelId}: ${excerpt}`,
+			});
 		}
 	}
 

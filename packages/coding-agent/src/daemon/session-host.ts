@@ -1552,6 +1552,31 @@ export class DaemonSessionHost {
 	): void {
 		this.#scheduledTaskProvider = provider;
 	}
+	/** Chat-trigger sink (#W249): every appended room line is offered to the
+	 *  schedule service, whose chat triggers decide whether it fires a
+	 *  routine. Same injection shape as the scheduled-task provider. */
+	#chatEventSink:
+		| ((event: {
+				roomId: string;
+				roomName?: string;
+				speakerBotId: string;
+				speakerName?: string;
+				text: string;
+				at: number;
+		  }) => void)
+		| null = null;
+	setChatEventSink(
+		sink: (event: {
+			roomId: string;
+			roomName?: string;
+			speakerBotId: string;
+			speakerName?: string;
+			text: string;
+			at: number;
+		}) => void,
+	): void {
+		this.#chatEventSink = sink;
+	}
 	/** Same injection chain as scheduled tasks: the daemon owns the plugin
 	 *  manager and install service, the session tool only drives them. */
 	#pluginManagementProvider: ((sessionCwd: string) => PluginManagementHandle | null) | null = null;
@@ -4266,6 +4291,24 @@ export class DaemonSessionHost {
 			},
 		} as never);
 		this.#store.upsert(roomSessionId, live.view.snapshot(), null, { force: true });
+		// Chat triggers (#W249): a bot line that just landed in the room is
+		// offered to the schedule service (its chat triggers decide). The
+		// hook is fire-and-forget — a broken sink must never break appends.
+		if (message.speaker.kind === "bot" && this.#chatEventSink) {
+			try {
+				const group = listGroups(this.agentDir()).find(entry => this.findGroupSession(entry.id) === roomSessionId);
+				this.#chatEventSink({
+					roomId: group?.id ?? roomSessionId,
+					...(group?.name ? { roomName: group.name } : {}),
+					speakerBotId: message.speaker.botId,
+					speakerName: name,
+					text: message.text,
+					at: Date.now(),
+				});
+			} catch {
+				// Scheduling must never fail the message it observed.
+			}
+		}
 	}
 
 	/**

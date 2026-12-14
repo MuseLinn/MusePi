@@ -976,6 +976,19 @@ export class DaemonServer {
 		// Optional on the host seam: test stubs (and any host that cannot
 		// delete bots) omit it; the real session host always implements it.
 		this.#host.setBotRoutineDisabler?.(botId => schedule.disableForBot(botId));
+		// Chat triggers (#W249): room lines the host appends are offered to
+		// the schedule service, whose chat triggers decide whether they
+		// fire a routine. The sink only forwards; matching lives there.
+		this.#host.setChatEventSink?.(event =>
+			schedule.noteChatMessage({
+				fromBotId: event.speakerBotId,
+				speakerName: event.speakerName,
+				channelId: event.roomId,
+				channelName: event.roomName,
+				text: event.text,
+				at: event.at,
+			}),
+		);
 		this.#services.register(
 			new ExtensionService({
 				settings: () => this.#host.settings(),
