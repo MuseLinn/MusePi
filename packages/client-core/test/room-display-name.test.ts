@@ -35,6 +35,15 @@ describe("roomDisplayName", () => {
 		expect(roomDisplayName(group, members, undefined)).toBe("设计组");
 	});
 
+	test("a DM whose peer was deleted titles as a chat with a deleted bot (#W260)", () => {
+		const lone = { name: "我 ↔ Leo", dm: true, memberIds: ["leo"] };
+		const onlyLeo = [{ id: "leo", name: "Leo" }];
+		expect(roomDisplayName(lone, onlyLeo, "leo")).toBe(t("agents.dmDeletedPeerTitle"));
+		expect(roomDisplayName(lone, onlyLeo, undefined)).toBe(t("agents.dmDeletedPeerTitle"));
+		// Member-missing fallbacks stay safe for the order helper too.
+		expect(viewerFirstMembers(onlyLeo, "leo").map(m => m.id)).toEqual(["leo"]);
+	});
+
 	test("a nameless room joins member names", () => {
 		expect(roomDisplayName({ name: "  ", dm: false, memberIds: ["hagen", "leo"] }, members)).toBe("Hagen、Leo");
 	});

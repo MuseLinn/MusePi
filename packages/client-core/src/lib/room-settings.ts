@@ -112,6 +112,9 @@ export function roomDisplayName(
 		}
 		return joined || (room.name ?? "").trim();
 	}
+	// The survivor half of a DM whose peer was deleted (#W260): the stored
+	// name still says "我 ↔ <gone>", so name the situation instead.
+	if (room.dm === true && memberIds.length === 1) return t("agents.dmDeletedPeerTitle");
 	return (room.name ?? "").trim() || joined;
 }
 

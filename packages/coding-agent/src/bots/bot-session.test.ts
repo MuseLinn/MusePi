@@ -13,8 +13,9 @@ import {
 } from "../../test/helpers/isolate-agent-dir";
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
+import { readGroup, writeGroup } from "../groups/store";
 import { isBotHeader } from "../session/session-kind";
-import { botsDir, botWorkspaceDir, writeBot } from "./store";
+import { botsDir, botWorkspaceDir, readBot, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
@@ -298,6 +299,38 @@ describe("bot session delete", () => {
 		// not delete the folder its files were kept in.
 		expect(fs.existsSync(workspace)).toBe(true);
 	});
+});
+
+describe("bot delete keeps a DM room for its survivor (#W260)", () => {
+	it("deleting one side of a DM pair keeps the room and its timeline session", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "dmdead260", name: "Dead" }, agentDir);
+		writeBot({ id: "dmlive260", name: "Live" }, agentDir);
+		writeGroup(
+			{
+				id: "dm-dmdead260-dmlive260",
+				name: "我 ↔ Live",
+				dm: true,
+				memberIds: ["dmdead260", "dmlive260"],
+			},
+			agentDir,
+		);
+		const { sessionId } = await host.createSession({
+			groupId: "dm-dmdead260-dmlive260",
+			modelPattern: "mock/mock-model",
+		});
+
+		await host.deleteBotEverywhere("dmdead260");
+
+		// The room and its shared timeline session survive for the survivor:
+		// only the deleted bot is摘除 from the member list.
+		const group = readGroup("dm-dmdead260-dmlive260", agentDir);
+		expect(group?.memberIds).toEqual(["dmlive260"]);
+		expect(group?.dm).toBe(true);
+		expect(host.findGroupSession("dm-dmdead260-dmlive260")).toBe(sessionId);
+		expect(host.get(sessionId)).toBeDefined();
+		expect(readBot("dmdead260", agentDir)).toBeNull();
+	}, 30000);
 });
 
 describe("bot session resume", () => {
