@@ -1,7 +1,9 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import {
+	bootRestoreAction,
 	botFirstRunVisible,
+	botOwnerOfSession,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	type InterfaceScenes,
@@ -28,6 +30,65 @@ import {
  *  - a named bot chat fell back to the tree label, which excludes bot rows, and
  *    read as 未命名会话.
  */
+
+describe("botOwnerOfSession", () => {
+	const bots = [{ id: "kimi", currentSessionId: "sess-kimi-cur", parts: ["sess-kimi-old"] }, { id: "marvin" }];
+
+	it("finds the owner by current part", () => {
+		expect(botOwnerOfSession(bots, "sess-kimi-cur")).toBe("kimi");
+	});
+
+	it("finds the owner by an archived part", () => {
+		// The open chat may be any part, not only the current one (a part
+		// switch archives the outgoing session into `parts`).
+		expect(botOwnerOfSession(bots, "sess-kimi-old")).toBe("kimi");
+	});
+
+	it("answers null for a session no bot owns", () => {
+		expect(botOwnerOfSession(bots, "sess-coder")).toBeNull();
+		expect(botOwnerOfSession([], "sess-kimi-cur")).toBeNull();
+	});
+});
+
+describe("bootRestoreAction", () => {
+	it("restores a workbench session the list proves (unchanged behaviour)", () => {
+		expect(bootRestoreAction({ inMeta: true, metaLoaded: true, botOwnerId: null, botListLoaded: false })).toBe(
+			"restore",
+		);
+	});
+
+	it("restores a bot session the workbench list cannot prove", () => {
+		// The W285 regression: a bot chat persisted at quit is absent from
+		// the workbench meta table, so the old check fell into the
+		// "session deleted" branch, landed on the welcome page and erased
+		// the persisted id. Bot-side ownership must restore it instead.
+		expect(bootRestoreAction({ inMeta: false, metaLoaded: true, botOwnerId: "kimi", botListLoaded: true })).toBe(
+			"restore-bot",
+		);
+	});
+
+	it("clears the persisted id only when it exists nowhere", () => {
+		// Both lists loaded and neither holds the id (deleted elsewhere):
+		// forgetting it is the established semantics, kept.
+		expect(bootRestoreAction({ inMeta: false, metaLoaded: true, botOwnerId: null, botListLoaded: true })).toBe(
+			"clear",
+		);
+	});
+
+	it("waits while either list is still in flight", () => {
+		// Clearing on a half-loaded list is how a live bot id got erased:
+		// no answer until both facts are known.
+		expect(bootRestoreAction({ inMeta: false, metaLoaded: false, botOwnerId: null, botListLoaded: false })).toBe(
+			"wait",
+		);
+		expect(bootRestoreAction({ inMeta: false, metaLoaded: true, botOwnerId: null, botListLoaded: false })).toBe(
+			"wait",
+		);
+		expect(bootRestoreAction({ inMeta: false, metaLoaded: false, botOwnerId: "kimi", botListLoaded: true })).toBe(
+			"wait",
+		);
+	});
+});
 
 describe("laneOpenLeavesLane", () => {
 	it("keeps a lane that owns its conversations", () => {

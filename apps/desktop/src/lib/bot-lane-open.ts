@@ -140,6 +140,64 @@ export function destinationForSelectedSession(input: {
 	return input.destinationId === "bot" ? null : undefined;
 }
 
+/** The bot identity facts boot restore needs: which sessions a bot owns. */
+export interface BotSessionOwnerRow {
+	id: string;
+	/** The bot's current conversation part, when parts are recorded. */
+	currentSessionId?: string;
+	/** Archived conversation parts, oldest first, excluding the current. */
+	parts?: readonly string[];
+}
+
+/**
+ * Which bot owns a session id, per the roster's own bookkeeping.
+ *
+ * A bot's open chat can be any of its parts: the current part, or one since
+ * archived into `parts` by a part switch. Both `bot.list` reads carry the
+ * two fields (identities as stored), so this is the bot-side existence
+ * proof boot restore needs for a session the workbench list cannot prove.
+ */
+export function botOwnerOfSession(bots: readonly BotSessionOwnerRow[], sessionId: string): string | null {
+	if (!sessionId) return null;
+	for (const bot of bots) {
+		if (bot.currentSessionId === sessionId || (bot.parts ?? []).includes(sessionId)) return bot.id;
+	}
+	return null;
+}
+
+/** What one boot-restore tick should do with the persisted session id. */
+export type BootRestoreAction = "restore" | "restore-bot" | "clear" | "wait";
+
+/**
+ * Boot restore's per-tick decision (W285).
+ *
+ * The persisted id was last opened in whichever interface; the workbench
+ * meta table proves coder sessions but a bot chat quit from the lane is not
+ * in it, and the old two-way check read that absence as "deleted": it
+ * landed on the welcome page and erased the id, so the bot chat could
+ * never come back. Now absence from the meta table only clears the id once
+ * the BOT roster has also been read and neither side owns it — a deleted
+ * bot's session clears exactly as before. `restore-bot` additionally
+ * carries the owner so the caller can seed the lane role before opening:
+ * the interface-follows-conversation sync then lands the shell on the Bot
+ * destination instead of flashing the workbench.
+ */
+export function bootRestoreAction(input: {
+	/** The session list already proves the persisted id. */
+	inMeta: boolean;
+	/** The session list has loaded at all (non-empty, as before). */
+	metaLoaded: boolean;
+	/** Bot roster owner of the persisted id, or null when none/not read yet. */
+	botOwnerId: string | null;
+	/** A `bot.list` read has completed (successfully) at least once. */
+	botListLoaded: boolean;
+}): BootRestoreAction {
+	if (input.inMeta) return "restore";
+	if (!input.metaLoaded) return "wait";
+	if (input.botOwnerId !== null) return "restore-bot";
+	return input.botListLoaded ? "clear" : "wait";
+}
+
 /** A header tab is a coder-interface affordance; lane chats never tab. */
 export function tabEligibleForRole(roleId: string | undefined): boolean {
 	return !isLaneRoleId(roleId);
