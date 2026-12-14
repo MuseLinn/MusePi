@@ -67,6 +67,10 @@ const INPUT_DIRS = [
 	...["client-core", "coding-agent", "catalog", "agent", "ai", "utils", "tui", "natives"].map((p) =>
 		join(repoRoot, "packages", p, "src"),
 	),
+	// Client plugin/UI packages (ui-conversation, ui-agents, ui-composer,
+	// ui-settings-*, locale, ...): most renderer code lives here now, and
+	// leaving it out of the freshness walk ran a stale dist for a day.
+	join(repoRoot, "packages", "client"),
 ];
 const INPUT_FILES = [
 	...["index.html", "pet.html", "bubbles.html", "pin.html", "tray-menu.html"].map((f) => join(pkgDir, f)),
