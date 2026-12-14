@@ -3217,6 +3217,21 @@ export class DaemonServer {
 			case "connectors.cli.cancel": {
 				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliCancel(params ?? {});
 			}
+			case "connectors.cliAccount.prepare": {
+				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliAccountPrepare(params ?? {});
+			}
+			case "connectors.cliAccount.link": {
+				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliAccountLink(params ?? {});
+			}
+			case "connectors.cliAccount.signIn": {
+				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliAccountSignIn(params ?? {});
+			}
+			case "connectors.cliAccount.signOut": {
+				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliAccountSignOut(params ?? {});
+			}
+			case "connectors.cliAccount.check": {
+				return this.#services.get<ConnectorCatalogService>("connectorCatalog").cliAccountCheck(params ?? {});
+			}
 			case "connectors.import.scan": {
 				return this.#services.get<ConnectorCatalogService>("connectorCatalog").importScan(params ?? {});
 			}
@@ -7333,6 +7348,14 @@ export class DaemonServer {
 					.get<ApprovalService>("approvals")
 					.answer((params ?? {}) as { sessionId: string; requestId: string; answer: string | null });
 			}
+			case "approval.audit": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.audit((params ?? {}) as { sessionId?: string; limit?: number });
+			}
+			case "approval.summary": {
+				return this.#services.get<ApprovalService>("approvals").summary((params ?? {}) as { sessionId: string });
+			}
 			case "secret.status": {
 				return this.#services.get<SecretService>("secrets").status();
 			}
@@ -7594,6 +7617,11 @@ export class DaemonServer {
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
+			}
+			case "bot.archive": {
+				return this.#services
+					.get<BotService>("bots")
+					.archive((params ?? {}) as { id?: unknown; archived?: unknown });
 			}
 			case "bot.persona": {
 				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
