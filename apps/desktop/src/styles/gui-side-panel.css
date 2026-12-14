@@ -1099,6 +1099,21 @@ html.gui-vt-bot-pin .gui-bot-list {
 		border-radius 140ms ease-out;
 }
 
+/* FLIP playback for tiles/rows displaced by a pin gesture (useTileFlip in
+ * panel.tsx): the inverted transform transitions home on the shared
+ * spring beat. Reduced-motion kills the class outright (the hook also
+ * skips applying it). */
+.gui-bot-tile--flip {
+	transition: transform 240ms var(--spring);
+	will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-tile--flip {
+		transition: none;
+	}
+}
+
 /* While a pin can land, the row reserves ONE tile box whether or not it holds
  * the ghost: the row used to appear at `dragover` (`display: none` → `grid`)
  * and grow from 124px to 234px as the ghost inserted, pushing the list down
