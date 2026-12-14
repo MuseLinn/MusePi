@@ -782,17 +782,21 @@ export default function BotLanePanel({
 	/** The last element entered inside the painted zone. `dragleave` fires on
 	 *  every crossing, so a zone that cleared itself on each one flickered. */
 	const zoneDepthRef = useRef(0);
-	/** Pinned-tile hover preview: the tile a settled hover (350ms) has chosen,
-	 *  or null. The timer lives in a ref so leaving or starting a drag can
-	 *  cancel a pending card before it ever paints. */
-	const [hoverPreviewId, setHoverPreviewId] = useState<string | null>(null);
+	/** Pinned-tile hover preview: the tile a settled hover (350ms) has chosen
+	 *  and the tile element it anchors to, or null. The timer lives in a ref
+	 *  so leaving or starting a drag can cancel a pending card before it ever
+	 *  paints. The card itself renders through the floating-menu portal (see
+	 *  `previewApi` below): an in-tile absolute card was clipped by the tiles
+	 *  grid's own scroll box (`overflow-y: auto` + max-height), showing only
+	 *  a sliver under the tile row instead of floating over the list. */
+	const [hoverPreview, setHoverPreview] = useState<{ botId: string; anchor: HTMLElement } | null>(null);
 	const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const clearHoverPreview = useCallback((): void => {
 		if (hoverTimerRef.current !== undefined) {
 			clearTimeout(hoverTimerRef.current);
 			hoverTimerRef.current = undefined;
 		}
-		setHoverPreviewId(null);
+		setHoverPreview(null);
 	}, []);
 	useEffect(() => clearHoverPreview, [clearHoverPreview]);
 	/** The open action menu, one at a time for the whole lane: a row's "…" anchors
@@ -1460,6 +1464,32 @@ export default function BotLanePanel({
 		},
 	);
 
+	/** The settled-hover preview card's floating layer. Nested + non-blocking
+	 *  by design: it is a tooltip-shaped read-only card (pointer-events none),
+	 *  so it must neither close a real menu through the mutex nor swallow the
+	 *  wheel that belongs to the tiles grid scroller behind it. The portal +
+	 *  fixed positioning escape the tiles grid's clipping scroll box, and the
+	 *  helper's flip/clamp keeps an edge tile's card inside the viewport. */
+	const previewBot =
+		hoverPreview !== null && hoverPreview.anchor.isConnected
+			? ((bots ?? []).find(bot => bot.id === hoverPreview.botId) ?? null)
+			: null;
+	const previewApi = useFloatingMenu(
+		previewBot !== null,
+		open => {
+			if (!open) clearHoverPreview();
+		},
+		{
+			className: "gui-bot-tile-preview-shell",
+			align: "left",
+			anchor: hoverPreview?.anchor ?? null,
+			gap: 6,
+			blockPage: false,
+			nested: true,
+			material: false,
+		},
+	);
+
 	/**
 	 * Drag plumbing shared by the tiles and the rows.
 	 *
@@ -1642,9 +1672,7 @@ export default function BotLanePanel({
 			const applied = await applyBotPackage(rpc, pack);
 			const recordedOnly = pack.pendingApps.filter(app => !app.url).length;
 			if (applied.appDraftsCreated > 0)
-				applied.warnings.push(
-					t("agents.botsImportAppsDrafted", { count: String(applied.appDraftsCreated) }),
-				);
+				applied.warnings.push(t("agents.botsImportAppsDrafted", { count: String(applied.appDraftsCreated) }));
 			if (recordedOnly > 0)
 				applied.warnings.push(t("agents.botsImportAppsPending", { count: String(recordedOnly) }));
 			if (applied.skillsParked > 0 || applied.routinesCreated > 0 || applied.appDraftsCreated > 0) {
@@ -2021,12 +2049,14 @@ export default function BotLanePanel({
 								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
 								aria-current={bot.id === selectedId ? "true" : undefined}
 								{...dragProps(bot)}
-								onMouseEnter={() => {
+								onMouseEnter={event => {
 									// Settled-hover preview: 350ms of stillness earns the
-									// card; moving off or starting a drag cancels it.
+									// card; moving off or starting a drag cancels it. The
+									// tile element rides along as the floating card's anchor.
 									if (draggingRef.current !== null) return;
 									if (hoverTimerRef.current !== undefined) clearTimeout(hoverTimerRef.current);
-									hoverTimerRef.current = setTimeout(() => setHoverPreviewId(bot.id), 350);
+									const anchor = event.currentTarget;
+									hoverTimerRef.current = setTimeout(() => setHoverPreview({ botId: bot.id, anchor }), 350);
 								}}
 								onMouseLeave={() => clearHoverPreview()}
 								onClick={() => {
@@ -2087,27 +2117,6 @@ export default function BotLanePanel({
 									<span className="gui-bot-tile-name-text">{bot.name}</span>
 									<BotEngineBadge engine={bot.engine} />
 								</span>
-								{/* Settled-hover preview: name plus the latest activity
-								 *  text the row already carries (no extra read), falling
-								 *  back to a status word when the bot has not spoken. */}
-								{hoverPreviewId === bot.id ? (
-									<span className="gui-bot-tile-preview" data-bot-tile-preview="" role="tooltip">
-										<span className="gui-bot-tile-preview-name">{bot.name}</span>
-										{bot.activity?.text?.trim() ? (
-											<span className="gui-bot-tile-preview-text">{bot.activity.text}</span>
-										) : (
-											<span className="gui-bot-tile-preview-status">
-												{bot.activity?.working === true
-													? t("agents.botsWorking")
-													: unread.has(bot.id)
-														? t("agents.botsUnread")
-														: bot.main === true
-															? t("agents.botsMain")
-															: (bot.title?.trim() ?? "")}
-											</span>
-										)}
-									</span>
-								) : null}
 							</button>
 						))}
 						{/* The dragged bot PREVIEWS itself in this row while a pin would
@@ -2796,6 +2805,31 @@ export default function BotLanePanel({
 			 *  helper: the panel's own `overflow: hidden` would clip it, and the
 			 *  helper already owns the "one popup open" rule and the viewport flip.
 			 *  A room and a bot share the popup; their items differ. */}
+			{/* Settled-hover preview card: name plus the latest activity text
+			 *  the row already carries (no extra read), falling back to a
+			 *  status word when the bot has not spoken. Rendered through the
+			 *  floating portal anchored to the tile — inside the tile button
+			 *  it was clipped by the tiles grid's own scroll box. */}
+			{previewBot !== null
+				? previewApi.renderMenu(
+						<span className="gui-bot-tile-preview" data-bot-tile-preview="" role="tooltip">
+							<span className="gui-bot-tile-preview-name">{previewBot.name}</span>
+							{previewBot.activity?.text?.trim() ? (
+								<span className="gui-bot-tile-preview-text">{previewBot.activity.text}</span>
+							) : (
+								<span className="gui-bot-tile-preview-status">
+									{previewBot.activity?.working === true
+										? t("agents.botsWorking")
+										: unread.has(previewBot.id)
+											? t("agents.botsUnread")
+											: previewBot.main === true
+												? t("agents.botsMain")
+												: (previewBot.title?.trim() ?? "")}
+								</span>
+							)}
+						</span>,
+					)
+				: null}
 			{menu !== null
 				? menuApi.renderMenu(
 						menuCreate ? (
