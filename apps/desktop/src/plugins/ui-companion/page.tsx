@@ -681,189 +681,195 @@ export default function PetSettingsPage(): ReactNode {
 			<p className="gui-settings-page-desc">{t("settings.petSettings")}</p>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("tools.petDisplay")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.showAgentCompanion")}</div>
-						<div className="gui-settings-row-desc">{t("settings.showAgentCompanionDescription")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.showAgentCompanion")}</div>
+							<div className="gui-settings-row-desc">{t("settings.showAgentCompanionDescription")}</div>
+						</div>
+						<Switch
+							checked={enabled}
+							ariaLabel={t("settings.showAgentCompanion")}
+							onChange={next => {
+								setEnabled(next);
+								setPref("musepi-gui-pet", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={enabled}
-						ariaLabel={t("settings.showAgentCompanion")}
-						onChange={next => {
-							setEnabled(next);
-							setPref("musepi-gui-pet", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				{enabled && (
-					<>
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("settings.petSize")}</div>
-								<div className="gui-settings-row-desc">{t("settings.petSizeDescription")}</div>
+					{enabled && (
+						<>
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.petSize")}</div>
+									<div className="gui-settings-row-desc">{t("settings.petSizeDescription")}</div>
+								</div>
+								<div className="flex items-center gap-2">
+									<input
+										type="range"
+										min={COMPANION_SCALE_MIN}
+										max={COMPANION_SCALE_MAX}
+										step={5}
+										value={Math.round(sizeScale * 100)}
+										className="gui-range"
+										onChange={e => {
+											const v = Number(e.target.value);
+											setSizeScale(v / 100);
+											setCompanionScale(v);
+											commit();
+										}}
+										aria-label={t("settings.petSize")}
+									/>
+									<span className="w-10 text-right text-[12.5px] tabular-nums text-[var(--color-text-muted)]">
+										{Math.round(sizeScale * 100)}%
+									</span>
+								</div>
 							</div>
-							<div className="flex items-center gap-2">
-								<input
-									type="range"
-									min={COMPANION_SCALE_MIN}
-									max={COMPANION_SCALE_MAX}
-									step={5}
-									value={Math.round(sizeScale * 100)}
-									className="gui-range"
-									onChange={e => {
-										const v = Number(e.target.value);
-										setSizeScale(v / 100);
-										setCompanionScale(v);
-										commit();
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.displayPosition")}</div>
+									<div className="gui-settings-row-desc">{t("settings.displayPositionDescription")}</div>
+								</div>
+								<GuiSelect
+									className="gui-input gui-pet-mode-select"
+									value={mode}
+									onChange={v => {
+										const next = v as CompanionPlacement;
+										setMode(next);
+										setPref("musepi-gui-pet-mode", next);
 									}}
-									aria-label={t("settings.petSize")}
+									ariaLabel={t("settings.displayPosition")}
+									options={[
+										{ value: "input", label: t("settings.petDisplayInput") },
+										{ value: "desktop", label: t("settings.petDisplayDesktop") },
+									]}
 								/>
-								<span className="w-10 text-right text-[12.5px] tabular-nums text-[var(--color-text-muted)]">
-									{Math.round(sizeScale * 100)}%
-								</span>
 							</div>
-						</div>
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("settings.displayPosition")}</div>
-								<div className="gui-settings-row-desc">{t("settings.displayPositionDescription")}</div>
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.dockScreenEdge")}</div>
+									<div className="gui-settings-row-desc">{t("settings.dockScreenEdgeDescription")}</div>
+								</div>
+								<Switch
+									checked={dock}
+									ariaLabel={t("settings.dockScreenEdge")}
+									onChange={next => {
+										setDock(next);
+										localStorage.setItem("musepi-gui-pet-dock", next ? "1" : "0");
+										commit();
+										const api = (
+											window as unknown as { electronAPI?: { setPetDock?(v: boolean): Promise<unknown> } }
+										).electronAPI;
+										void api?.setPetDock?.(next);
+									}}
+								/>
 							</div>
-							<GuiSelect
-								className="gui-input gui-pet-mode-select"
-								value={mode}
-								onChange={v => {
-									const next = v as CompanionPlacement;
-									setMode(next);
-									setPref("musepi-gui-pet-mode", next);
-								}}
-								ariaLabel={t("settings.displayPosition")}
-								options={[
-									{ value: "input", label: t("settings.petDisplayInput") },
-									{ value: "desktop", label: t("settings.petDisplayDesktop") },
-								]}
-							/>
-						</div>
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("settings.dockScreenEdge")}</div>
-								<div className="gui-settings-row-desc">{t("settings.dockScreenEdgeDescription")}</div>
-							</div>
-							<Switch
-								checked={dock}
-								ariaLabel={t("settings.dockScreenEdge")}
-								onChange={next => {
-									setDock(next);
-									localStorage.setItem("musepi-gui-pet-dock", next ? "1" : "0");
-									commit();
-									const api = (
-										window as unknown as { electronAPI?: { setPetDock?(v: boolean): Promise<unknown> } }
-									).electronAPI;
-									void api?.setPetDock?.(next);
-								}}
-							/>
-						</div>
-					</>
-				)}
+						</>
+					)}
+				</div>
 			</div>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("tools.petAppearance")}</div>
 				{enabled && (
 					<>
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("settings.petStyle")}</div>
-								<div className="gui-settings-row-desc">{t("settings.petStyleDescription")}</div>
-							</div>
-							<Segmented
-								ariaLabel={t("settings.petStyle")}
-								value={style}
-								options={COMPANION_STYLE_SEGMENTS}
-								onChange={mode => pickStyle(mode)}
-							/>
-						</div>
-						{/* Appearance: header row with refresh +
-						 * import, a trigger showing the selected pet, and an
-						 * expandable preset grid grouped 预设 / 已导入. */}
-						<div className="gui-settings-row">
-							<div>
-								<div className="gui-settings-row-label">{t("settings.companionAppearance")}</div>
-								<div className="gui-settings-row-desc">{t("settings.companionAppearanceDescription")}</div>
-							</div>
-							<div className="flex items-center gap-2">
-								<button
-									type="button"
-									className="gui-btn gui-btn--icon"
-									aria-label={t("companion.petRefresh")}
-									title={t("companion.petRefresh")}
-									onClick={() => {
-										setPetdex(loadSpritePackages());
-										setSelectedPetId(companionArtId());
-									}}
-								>
-									<Icon name="refresh" className="h-3.5 w-3.5" />
-								</button>
-								{style === "sprite" && (
-									<>
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={() => void importPetdex()}
-											disabled={importing || !isDesktopShell}
-											title={
-												isDesktopShell ? t("settings.importPetdex") : t("settings.desktopPetNeedsDesktop")
-											}
-										>
-											<Icon name="add" className="h-3.5 w-3.5" />
-											{importing ? "…" : t("settings.importPetdex")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={() => void importCodexPet()}
-											disabled={importing || !isDesktopShell}
-											title={
-												isDesktopShell
-													? t("settings.importCodexSprite")
-													: t("settings.desktopPetNeedsDesktop")
-											}
-										>
-											<Icon name="download" className="h-3.5 w-3.5" />
-											{importing ? "…" : t("settings.importCodexSprite")}
-										</button>
-									</>
-								)}
-								{style === "vector" && (
-									/* User SVG import — renderer-side file pick, no
-									 * desktop-shell gate (a file input works everywhere). */
-									<button
-										type="button"
-										className="gui-btn"
-										onClick={importSvgPet}
-										disabled={importing}
-										title={t("settings.importSvg")}
-									>
-										<Icon name="file-add" className="h-3.5 w-3.5" />
-										{importing ? "…" : t("settings.importSvg")}
-									</button>
-								)}
-								<input
-									ref={svgInputRef}
-									type="file"
-									accept=".svg,image/svg+xml"
-									className="hidden"
-									aria-hidden="true"
-									tabIndex={-1}
-									onChange={e => {
-										const f = e.target.files?.[0];
-										if (f) void onSvgPicked(f);
-									}}
+						<div className="gui-settings-group-card">
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.petStyle")}</div>
+									<div className="gui-settings-row-desc">{t("settings.petStyleDescription")}</div>
+								</div>
+								<Segmented
+									ariaLabel={t("settings.petStyle")}
+									value={style}
+									options={COMPANION_STYLE_SEGMENTS}
+									onChange={mode => pickStyle(mode)}
 								/>
 							</div>
-							{importError && (
-								<p className="gui-pet-import-error" role="alert">
-									{importError}
-								</p>
-							)}
+							{/* Appearance: header row with refresh +
+							 * import, a trigger showing the selected pet, and an
+							 * expandable preset grid grouped 预设 / 已导入. */}
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("settings.companionAppearance")}</div>
+									<div className="gui-settings-row-desc">{t("settings.companionAppearanceDescription")}</div>
+								</div>
+								<div className="flex items-center gap-2">
+									<button
+										type="button"
+										className="gui-btn gui-btn--icon"
+										aria-label={t("companion.petRefresh")}
+										title={t("companion.petRefresh")}
+										onClick={() => {
+											setPetdex(loadSpritePackages());
+											setSelectedPetId(companionArtId());
+										}}
+									>
+										<Icon name="refresh" className="h-3.5 w-3.5" />
+									</button>
+									{style === "sprite" && (
+										<>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => void importPetdex()}
+												disabled={importing || !isDesktopShell}
+												title={
+													isDesktopShell
+														? t("settings.importPetdex")
+														: t("settings.desktopPetNeedsDesktop")
+												}
+											>
+												<Icon name="add" className="h-3.5 w-3.5" />
+												{importing ? "…" : t("settings.importPetdex")}
+											</button>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => void importCodexPet()}
+												disabled={importing || !isDesktopShell}
+												title={
+													isDesktopShell
+														? t("settings.importCodexSprite")
+														: t("settings.desktopPetNeedsDesktop")
+												}
+											>
+												<Icon name="download" className="h-3.5 w-3.5" />
+												{importing ? "…" : t("settings.importCodexSprite")}
+											</button>
+										</>
+									)}
+									{style === "vector" && (
+										/* User SVG import — renderer-side file pick, no
+										 * desktop-shell gate (a file input works everywhere). */
+										<button
+											type="button"
+											className="gui-btn"
+											onClick={importSvgPet}
+											disabled={importing}
+											title={t("settings.importSvg")}
+										>
+											<Icon name="file-add" className="h-3.5 w-3.5" />
+											{importing ? "…" : t("settings.importSvg")}
+										</button>
+									)}
+									<input
+										ref={svgInputRef}
+										type="file"
+										accept=".svg,image/svg+xml"
+										className="hidden"
+										aria-hidden="true"
+										tabIndex={-1}
+										onChange={e => {
+											const f = e.target.files?.[0];
+											if (f) void onSvgPicked(f);
+										}}
+									/>
+								</div>
+								{importError && (
+									<p className="gui-pet-import-error" role="alert">
+										{importError}
+									</p>
+								)}
+							</div>
 						</div>
 						<button
 							type="button"

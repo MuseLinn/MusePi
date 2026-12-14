@@ -122,6 +122,7 @@ export function GuiHeader({
 	rpc,
 	sideCollapsed,
 	panelAvailable = true,
+	settingsActive = false,
 	paused,
 	pausedAt,
 	onTogglePause,
@@ -171,6 +172,14 @@ export function GuiHeader({
 	 *  center): the fold button would fold nothing, and the collapsed spacer
 	 *  would shove the session tabs into the far left. */
 	panelAvailable?: boolean;
+	/** Settings shell fills the column: the header is RESIDENT (mounted above
+	 *  both the chat keeper and the settings shell), so the session title,
+	 *  tab strip, title menu and per-session pause hide — their surface is
+	 *  not on screen — and the title seat becomes the section-title slot the
+	 *  settings shell portals its active section name into. Window-level
+	 *  controls (hamburger, history, instance pill, command capsule, bell)
+	 *  stay live exactly as in the chat column. */
+	settingsActive?: boolean;
 	/** Per-session agent freeze (TUI `/pause` parity): engaged state + epoch
 	 *  ms when the freeze began (drives the live hold timer). */
 	paused?: boolean;
@@ -850,7 +859,15 @@ export function GuiHeader({
 			<div className="flex min-w-0 flex-1 items-center gap-0.5">
 				{/* Session title = switcher trigger: clicking opens 新建会话 +
 				 * recent sessions. Essential when the sidebar is collapsed. */}
-				{tabs && tabs.length > 0 ? (
+				{settingsActive ? (
+					/* Settings section-name seat: SettingsView portals the active
+					 * section label here (same lookup pattern as the nav slot), so
+					 * the title form is the header's own — 14px medium, not a
+					 * second hand-aligned strip. */
+					<div className="gui-header-title">
+						<span id="gui-settings-header-title-slot" className="gui-settings-header-title-slot" />
+					</div>
+				) : tabs && tabs.length > 0 ? (
 					<>
 						<button
 							type="button"
@@ -995,7 +1012,7 @@ export function GuiHeader({
 				{/* Session-title menu: horizontal
 				 * ellipsis; rename / copy id / share / export / worktree /
 				 * archive / delete. */}
-				{store && (
+				{store && !settingsActive && (
 					<div className="relative">
 						<button
 							type="button"
@@ -1274,8 +1291,11 @@ export function GuiHeader({
 				</div>
 				{/* Pause controls (per-session then global), left of the
 				 * terminal toggle — kept out of the left titlebar overlay so
-				 * they never collide with the session-title button. */}
-				{onTogglePause && (
+				 * they never collide with the session-title button. The
+				 * per-session freeze hides while settings fills the column
+				 * (its session surface is not on screen); the daemon-wide
+				 * freeze stays — it is window-level, like the bell. */}
+				{onTogglePause && !settingsActive && (
 					<button
 						type="button"
 						data-header-trigger="pause"

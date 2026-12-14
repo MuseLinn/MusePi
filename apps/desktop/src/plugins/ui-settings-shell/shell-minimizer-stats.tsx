@@ -62,7 +62,7 @@ export function ShellMinimizerStatsCard({ rpc }: { rpc: RpcClient | null }): Rea
 				</button>
 			</div>
 			{error && <div className="gui-settings-row-desc text-[var(--color-warning)]">{error}</div>}
-			<div className="gui-schema-card gui-minimizer-stats-card">
+			<div className="gui-settings-group-card gui-schema-card gui-minimizer-stats-card">
 				{loading && !stats ? (
 					<div className="gui-settings-row-desc">{t("settings.loading")}</div>
 				) : !stats || stats.totalCommands === 0 ? (

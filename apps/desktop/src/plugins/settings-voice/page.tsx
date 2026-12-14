@@ -314,15 +314,17 @@ function DisabledVoicePluginNote({
 	};
 	return (
 		<div className="gui-settings-section gui-settings-section--disabled">
-			<div className="gui-settings-row">
-				<div className="min-w-0 flex-1">
-					<div className="gui-settings-row-label">{tLoose(copyKey)}</div>
-					<div className="gui-settings-row-desc">{t("voice plugin disabled hint")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div className="min-w-0 flex-1">
+						<div className="gui-settings-row-label">{tLoose(copyKey)}</div>
+						<div className="gui-settings-row-desc">{t("voice plugin disabled hint")}</div>
+					</div>
+					<button type="button" className="gui-btn" disabled={!rpc || busy} onClick={enable}>
+						<Icon name="volume-up" className="h-3.5 w-3.5" />
+						{t("voice plugin enable")}
+					</button>
 				</div>
-				<button type="button" className="gui-btn" disabled={!rpc || busy} onClick={enable}>
-					<Icon name="volume-up" className="h-3.5 w-3.5" />
-					{t("voice plugin enable")}
-				</button>
 			</div>
 		</div>
 	);
@@ -539,15 +541,19 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			)}
 			{sttOn && (
 				<div className="gui-settings-section">
-					<div className="gui-settings-row">
-						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">{t("Your voice")}</div>
-							<div className="gui-settings-row-desc">{t("Only your voiceprint is stored on this device.")}</div>
+					<div className="gui-settings-group-card">
+						<div className="gui-settings-row">
+							<div className="min-w-0 flex-1">
+								<div className="gui-settings-row-label">{t("Your voice")}</div>
+								<div className="gui-settings-row-desc">
+									{t("Only your voiceprint is stored on this device.")}
+								</div>
+							</div>
+							<button type="button" className="gui-btn" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
+								<Icon name="mic" className="h-3.5 w-3.5" />
+								{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
+							</button>
 						</div>
-						<button type="button" className="gui-btn" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
-							<Icon name="mic" className="h-3.5 w-3.5" />
-							{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
-						</button>
 					</div>
 				</div>
 			)}
@@ -579,12 +585,14 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("voice test preview")}</div>
 				<div className="gui-settings-section-desc">{t("voice test preview description")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
-						<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
+							<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>
+						</div>
+						<VoiceInputDevicePicker active={sttOn && !dictating} />
 					</div>
-					<VoiceInputDevicePicker active={sttOn && !dictating} />
 				</div>
 				<MockConversationPreview
 					showAvatars={showAvatars}

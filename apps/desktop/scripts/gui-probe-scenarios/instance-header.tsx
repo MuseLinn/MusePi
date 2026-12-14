@@ -59,20 +59,6 @@ const settingsRpc = {
 	addEventListener: () => () => {},
 } as never;
 
-const instancePill = (connected: boolean): ReactNode => (
-	<InstanceButton
-		rpc={rpc}
-		connected={connected}
-		daemonUrl="ws://192.168.1.20:8300?token=secret-1"
-		hosts={hosts}
-		onSwitchHost={() => {}}
-		onRemoveHost={() => {}}
-		onReconnect={() => {}}
-		onOpenManager={() => {}}
-		onOpenDisclaimer={() => {}}
-	/>
-);
-
 const hosts = [
 	{ id: "h1", label: "build-box", url: "ws://192.168.1.20:8300", token: "secret-1" },
 	{ id: "h2", label: "laptop", url: "ws://127.0.0.1:9400" },
@@ -214,52 +200,95 @@ const scenarios = {
 		},
 	},
 	"settings-instance-pill": {
-		// The chat header (pill included) hides with the chat keeper while
-		// settings fills the column, so the settings drag strip carries its
-		// own mount of the same pill — the bell precedent. The pill leads
-		// the strip; the bell slot trails it.
-		capture: ".gui-settings-drag",
+		// One resident topbar: GuiHeader sits above BOTH the chat keeper and
+		// the settings shell, so while settings fills the column the pill
+		// stays in the header's leading cluster (single mount), session
+		// controls hide, and the active section name portals into the
+		// header's title slot. There is no settings drag strip any more.
+		capture: ".gui-header",
 		async render(root: HTMLElement) {
 			await mount(
-				<SettingsView
-					rpc={settingsRpc}
-					sessionId={null}
-					settingsShell={{ providerEvent: null, onBack: () => {}, instanceControl: instancePill(true) }}
-				/>,
+				<div style={{ width: 1100 }}>
+					<GuiHeader
+						store={null}
+						rpc={rpc}
+						sideCollapsed={false}
+						settingsActive
+						onNewSession={() => {}}
+						onOpenSettings={() => {}}
+						onOpenSearch={() => {}}
+						onGoBack={() => {}}
+						onGoForward={() => {}}
+						canGoBack={false}
+						canGoForward
+						terminalOpen={false}
+						onToggleTerminal={() => {}}
+						project={null}
+						onAddProject={() => {}}
+						sessions={[]}
+						onSelectSession={() => {}}
+						onRenameSession={() => {}}
+						onOpenCollab={() => {}}
+						onDeleteSession={async () => true}
+						onTogglePause={() => {}}
+						instanceControl={
+							<InstanceButton
+								rpc={rpc}
+								connected
+								daemonUrl="ws://192.168.1.20:8300?token=secret-1"
+								hosts={hosts}
+								onSwitchHost={() => {}}
+								onRemoveHost={() => {}}
+								onReconnect={() => {}}
+								onOpenManager={() => {}}
+								onOpenDisclaimer={() => {}}
+							/>
+						}
+					/>
+					<div id="gui-settings-nav-slot" style={{ width: 256 }} />
+					<SettingsView rpc={settingsRpc} sessionId={null} settingsShell={{ providerEvent: null, onBack: () => {} }} />
+				</div>,
 				root,
 			);
-			// The drag-strip title appears only once the nav groups resolve;
+			// The header-slot title appears only once the nav groups resolve;
 			// poll for it instead of trusting a fixed sleep.
 			for (let i = 0; i < 40; i++) {
 				await sleep(100);
-				if (root.querySelector(".gui-settings-drag-title")) break;
+				if (root.querySelector(".gui-settings-header-title")) break;
 			}
 			await sleep(200);
 		},
 		async measure(body: ParentNode) {
-			const strip = body.querySelector<HTMLElement>(".gui-settings-drag");
-			const pill = strip?.querySelector<HTMLElement>('[data-header-trigger="instance"]');
-			const s = strip?.getBoundingClientRect();
+			const headerEl = body.querySelector<HTMLElement>(".gui-header");
+			const pill = body.querySelector<HTMLElement>('[data-header-trigger="instance"]');
 			const p = pill?.getBoundingClientRect();
-			const dragTitle = strip?.querySelector<HTMLElement>(".gui-settings-drag-title");
-			const titleStyle = dragTitle ? getComputedStyle(dragTitle) : null;
+			const h = headerEl?.getBoundingClientRect();
+			const slotTitle = body.querySelector<HTMLElement>(".gui-settings-header-title");
+			const titleStyle = slotTitle ? getComputedStyle(slotTitle) : null;
 			return {
-				elements: measure(body, { pill: '[data-header-trigger="instance"]', strip: ".gui-settings-drag" }),
-				insideStrip: Boolean(s && p && p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom),
-				pillInStrip: strip?.contains(pill ?? null) ?? false,
-				// Topbar parity with GuiHeader (h-12 = 48px row, session-title
-				// voice 14px medium): the strip IS the header row while
-				// settings fills the column, so it must measure like one.
-				stripH: s ? Math.round(s.height) : -1,
+				elements: measure(body, { pill: '[data-header-trigger="instance"]', header: ".gui-header" }),
+				insideHeader: Boolean(h && p && p.left >= h.left - 90 && p.top >= h.top - 4 && p.bottom <= h.bottom + 10),
+				pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill ?? null) ?? false,
+				pillCount: countAll(body, '[data-header-trigger="instance"]'),
+				dragStripCount: countAll(body, ".gui-settings-drag"),
+				switcherCount: countAll(body, '[data-header-trigger="switcher"]'),
+				pauseCount: countAll(body, '[data-header-trigger="pause"]'),
+				slotTitleText: slotTitle?.textContent?.trim() ?? "",
+				// Same header geometry as the chat column: h-12 = 48px row,
+				// title voice 14px medium — literally the same element now.
+				headerH: h ? Math.round(h.height) : -1,
 				dragTitleSize: titleStyle ? Number.parseFloat(titleStyle.fontSize) : -1,
 				dragTitleWeight: titleStyle ? Number.parseInt(titleStyle.fontWeight, 10) : -1,
 			};
 		},
 		expect: {
 			pill: { text: "build-box", "box.h": { min: 24, max: 32 } },
-			insideStrip: true,
-			pillInStrip: true,
-			stripH: { min: 47, max: 49 },
+			pillInCluster: true,
+			pillCount: 1,
+			dragStripCount: 0,
+			switcherCount: 0,
+			pauseCount: 0,
+			headerH: { min: 47, max: 49 },
 			dragTitleSize: { min: 13, max: 15 },
 			dragTitleWeight: { min: 499, max: 501 },
 		},

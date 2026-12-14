@@ -1650,12 +1650,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								<div className="gui-settings-section-title">{t("general.modelBehavior")}</div>
 								<div className="gui-settings-section-desc">{t("general.modelBehaviorDescription")}</div>
 							</div>
-							<div className="gui-schema-card">
-								{/* Model behaviour (thinking/sampling/prompt/retry & fallback/
-								 * advisor/prewalk/vision) — TUI settings model-tab parity.
-								 * Own tab so role assignment stays focused. */}
-								<SchemaTabSection rpc={rpc} tabs={["model"]} />
-							</div>
+							{/* Model behaviour (thinking/sampling/prompt/retry & fallback/
+							 * advisor/prewalk/vision) — TUI settings model-tab parity.
+							 * Own tab so role assignment stays focused. SchemaSettings
+							 * renders each group in the shared group card itself. */}
+							<SchemaTabSection rpc={rpc} tabs={["model"]} />
 							<div className="gui-settings-section mt-4">
 								<div className="gui-settings-section-title">{t("settings.sideChannelModel")}</div>
 								<div className="gui-settings-section-desc">{t("settings.sideChannelModelDescription")}</div>
@@ -2007,9 +2006,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 							 * here (previously a duplicated sidebar 供应商 section /
 							 * page-bottom flat block) so the providers tab is the
 							 * single home for everything provider-side. */}
-							<div className="gui-schema-card">
-								<SchemaTabSection rpc={rpc ?? null} tabs={["providers"]} />
-							</div>
+							<SchemaTabSection rpc={rpc ?? null} tabs={["providers"]} />
 						</>
 					)}
 

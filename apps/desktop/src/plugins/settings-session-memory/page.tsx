@@ -121,17 +121,19 @@ function InputSuggestionRow({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-row">
-				<div>
-					<div className="gui-settings-row-label">{t("settings.inputSuggestions")}</div>
-					<div className="gui-settings-row-desc">{t("settings.inputSuggestionsDescription")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.inputSuggestions")}</div>
+						<div className="gui-settings-row-desc">{t("settings.inputSuggestionsDescription")}</div>
+					</div>
+					<Switch
+						checked={enabled === true}
+						onChange={() => toggle()}
+						ariaLabel={t("settings.inputSuggestions")}
+						disabled={enabled === null}
+					/>
 				</div>
-				<Switch
-					checked={enabled === true}
-					onChange={() => toggle()}
-					ariaLabel={t("settings.inputSuggestions")}
-					disabled={enabled === null}
-				/>
 			</div>
 		</div>
 	);
@@ -192,12 +194,14 @@ export function SessionMemorySection({
 						{/* Input-box behaviour lives with the session it composes into: the
 						 * standalone 输入框 page held this one row. */}
 						<div className="gui-settings-section">
-							<PrefToggle
-								label={t("settings.pasteImageAutoMention")}
-								description={t("settings.pasteImageAutoMentionHint")}
-								storageKey={PASTE_IMAGE_MENTION_KEY}
-								on
-							/>
+							<div className="gui-settings-group-card">
+								<PrefToggle
+									label={t("settings.pasteImageAutoMention")}
+									description={t("settings.pasteImageAutoMentionHint")}
+									storageKey={PASTE_IMAGE_MENTION_KEY}
+									on
+								/>
+							</div>
 						</div>
 					</>
 				) : group === "memory" ? (

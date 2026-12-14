@@ -4,13 +4,10 @@ import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { shellPlatform } from "../../lib/electron";
 import { DEFAULT_SECTION, resolveActiveSection, type SectionId, type SectionRequest } from "../../lib/settings-nav";
 import {
-	NOTIFICATIONS_BELL_SLOT,
 	preloadSlotComponent,
 	SETTINGS_SECTION_SLOT,
-	SlotComponentHost,
 	SlotComponentMount,
 	type SlotComponentProps,
 	useExtensionRegistry,
@@ -59,9 +56,11 @@ interface CustomProvider {
  * column: the grouped category tree (SettingsNav) portals into the app
  * sidebar's slot (`.gui-settings-nav-slot`, rendered by app.tsx while the
  * shell is active; collapses to an icon rail on narrow windows) and this
- * component fills the chat column with the section content + the 48px
- * window-drag strip. Closing settings unmounts both and the workspace
- * keepers unhide (sidebar + session list restore in place). The model
+ * component fills the chat column below the resident GuiHeader (the ONE
+ * topbar every surface shares; this view portals only the active section
+ * name into the header's title slot). Closing settings unmounts both and
+ * the workspace keepers unhide (sidebar + session list restore in place).
+ * The model
  * section is the real credential manager: provider login/logout runs the
  * daemon's OAuth flow and custom OpenAI-compatible providers are written to
  * models.yml.
@@ -80,7 +79,6 @@ export function SettingsView({
 	const initialRow = settingsShell?.initialRow;
 	const onOpenSession = settingsShell?.onOpenSession;
 	const onCreateChat = settingsShell?.onCreateChat;
-	const instanceControl = settingsShell?.instanceControl;
 	const [section, setSection] = useState<SectionRequest | string>(() => {
 		return initialSection ?? DEFAULT_SECTION;
 	});
@@ -124,9 +122,9 @@ export function SettingsView({
 	// a retired id) falls back to the default section instead of rendering an
 	// empty content pane. Contract + tests: lib/settings-nav.ts.
 	const activeSection = resolveActiveSection(section, navSectionIds);
-	/** The drag strip is the settings header row (the chat header hides with
-	 *  the keeper): it carries the active section's title next to the
-	 *  instance pill, so the top bar never reads as missing. */
+	/** The active section's name, portaled into the resident GuiHeader's
+	 *  title slot (below) — the header row is shared, so the title voice
+	 *  and geometry are the header's own, never a second strip's. */
 	const activeSectionLabel = groups.flatMap(g => g.items).find(item => item.id === activeSection)?.label;
 	// Section keep-alive: a visited page stays MOUNTED (hidden) instead of
 	// unmounting on every switch. Unmounting re-imported the plugin module,
@@ -339,42 +337,25 @@ export function SettingsView({
 	// layout — discovered after mount because the slot div and this view land in
 	// the SAME commit.
 	const [navSlot, setNavSlot] = useState<HTMLElement | null>(null);
+	// The resident GuiHeader's settings-title seat (rendered by app.tsx only
+	// while settingsActive): the active section name portals there. Same
+	// post-mount discovery as the nav slot — both land in the same commit.
+	const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(null);
 	useLayoutEffect(() => {
 		setNavSlot(document.getElementById("gui-settings-nav-slot"));
+		setHeaderTitleSlot(document.getElementById("gui-settings-header-title-slot"));
 	}, []);
 
 	return (
 		<div className="gui-settings-view">
-			{/* Window band over the settings content column (main-UI parity): the
-			 * settings shell has no chat header here, so this strip is what
-			 * carries the gutter above the surface. Its height keeps the surface's
-			 * top edge on the same line as the chat card's and clears the
-			 * Windows overlay buttons; gui-window-drag.css owns the region.
-			 *
-			 * The bell mounts here too: the chat header (and its
-			 * `header.notifications` seat) hides with the chat keeper while
-			 * settings fills the column, which left the notification centre
-			 * unreachable exactly where notifications are configured. Same
-			 * seat, same host — the hidden chat bell measures 0x0 and
-			 * publishes nothing, so the deck anchors to this one while
-			 * settings is open. Buttons inside a drag band are `no-drag` by
-			 * the app-wide rule in gui-window-drag.css.
-			 *
-			 * The instance pill leads this strip for the same reason: its
-			 * chat-header seat hides with the keeper, and switching daemon
-			 * from inside settings must not mean leaving settings first. The
-			 * hidden chat pill measures 0x0 and can never open, so the two
-			 * mounts never compete. */}
-			<div
-				className="gui-settings-drag"
-				style={shellPlatform() === "win32" || shellPlatform() === "linux" ? { paddingRight: 150 } : undefined}
-			>
-				<div className="gui-settings-drag-instance">
-					{instanceControl}
-					{activeSectionLabel ? <span className="gui-settings-drag-title">{activeSectionLabel}</span> : null}
-				</div>
-				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
-			</div>
+			{/* No local topbar: the resident GuiHeader above this column IS the
+			 * settings topbar (instance pill, bell, window-button avoidance,
+			 * drag band). This view contributes only the active section name
+			 * into the header's title slot; without a header host (standalone
+			 * mounts) the name simply has no seat and is skipped. */}
+			{headerTitleSlot && activeSectionLabel
+				? createPortal(<span className="gui-settings-header-title">{activeSectionLabel}</span>, headerTitleSlot)
+				: null}
 			<div className="flex min-h-0 flex-1">
 				{/* Left navigation column — mounted into the app sidebar's slot
 				 * (.gui-settings-nav-slot, rendered by app.tsx while the settings

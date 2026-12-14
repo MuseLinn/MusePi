@@ -503,17 +503,19 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				</div>
 			)}
 
-			<div className="gui-settings-row">
-				<div>
-					<div className="gui-settings-row-label">{t("settings.userAvatarSource")}</div>
-					<div className="gui-settings-row-desc">{t("settings.userAvatarSourceDescription")}</div>
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.userAvatarSource")}</div>
+						<div className="gui-settings-row-desc">{t("settings.userAvatarSourceDescription")}</div>
+					</div>
+					<Segmented
+						ariaLabel={t("settings.userAvatarSource")}
+						value={userAvatarMode}
+						options={userAvatarSegments()}
+						onChange={pickUserAvatarMode}
+					/>
 				</div>
-				<Segmented
-					ariaLabel={t("settings.userAvatarSource")}
-					value={userAvatarMode}
-					options={userAvatarSegments()}
-					onChange={pickUserAvatarMode}
-				/>
 			</div>
 
 			<div className="gui-settings-section">
@@ -533,71 +535,73 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						{t("general.newIdentity")}
 					</button>
 				</div>
-				{systemIdentity && (systemIdentity.name || systemIdentity.email) && (
-					<div className="gui-identity-row" title={t("general.systemIdentityDescription")}>
-						<Icon name="key" className="h-4 w-4 text-[var(--color-text-faint)]" />
-						<div className="min-w-0 flex-1">
-							<div className="text-[13.5px]">
-								{t("general.systemIdentity")}
-								{!defaultIdentity && <span className="gui-identity-default">{t("transcript.default")}</span>}
-								{systemIdentity.source === "local" && (
-									<span className="gui-identity-default">{t("settings.currentProject")}</span>
-								)}
-							</div>
-							<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-								{systemIdentity.name && systemIdentity.email
-									? `${systemIdentity.name} · ${systemIdentity.email}`
-									: (systemIdentity.name ?? systemIdentity.email)}
-							</div>
-						</div>
-					</div>
-				)}
-				{identities.length === 0 && !(systemIdentity && (systemIdentity.name || systemIdentity.email)) ? (
-					<div className="gui-settings-row">
-						<div className="gui-settings-row-desc">{t("general.noIdentitiesYet")}</div>
-					</div>
-				) : (
-					identities.map(idt => (
-						<div key={idt.id} className="gui-identity-row">
-							<Icon name="user-3" className="h-4 w-4 text-[var(--color-text-faint)]" />
+				<div className="gui-settings-group-card">
+					{systemIdentity && (systemIdentity.name || systemIdentity.email) && (
+						<div className="gui-identity-row" title={t("general.systemIdentityDescription")}>
+							<Icon name="key" className="h-4 w-4 text-[var(--color-text-faint)]" />
 							<div className="min-w-0 flex-1">
 								<div className="text-[13.5px]">
-									{idt.name}
-									{defaultIdentity === idt.id && (
-										<span className="gui-identity-default">{t("transcript.default")}</span>
+									{t("general.systemIdentity")}
+									{!defaultIdentity && <span className="gui-identity-default">{t("transcript.default")}</span>}
+									{systemIdentity.source === "local" && (
+										<span className="gui-identity-default">{t("settings.currentProject")}</span>
 									)}
 								</div>
-								<div className="text-[12px] text-[var(--color-text-muted)]">{idt.email}</div>
+								<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+									{systemIdentity.name && systemIdentity.email
+										? `${systemIdentity.name} · ${systemIdentity.email}`
+										: (systemIdentity.name ?? systemIdentity.email)}
+								</div>
 							</div>
-							<button
-								type="button"
-								className="gui-view-opt"
-								title={t("general.setDefault")}
-								aria-label={t("general.setDefault")}
-								disabled={defaultIdentity === idt.id}
-								onClick={() => {
-									setDefaultIdentity(idt.id);
-									try {
-										localStorage.setItem("musepi-gui-git-default-identity", idt.id);
-									} catch {
-										// storage unavailable
-									}
-								}}
-							>
-								<Icon name="check" className="h-3.5 w-3.5" />
-							</button>
-							<button
-								type="button"
-								className="gui-view-opt gui-view-opt--danger"
-								title={t("settings.delete")}
-								aria-label={t("settings.delete")}
-								onClick={() => void removeIdentity(idt.id)}
-							>
-								<Icon name="delete-bin" className="h-3.5 w-3.5" />
-							</button>
 						</div>
-					))
-				)}
+					)}
+					{identities.length === 0 && !(systemIdentity && (systemIdentity.name || systemIdentity.email)) ? (
+						<div className="gui-settings-row">
+							<div className="gui-settings-row-desc">{t("general.noIdentitiesYet")}</div>
+						</div>
+					) : (
+						identities.map(idt => (
+							<div key={idt.id} className="gui-identity-row">
+								<Icon name="user-3" className="h-4 w-4 text-[var(--color-text-faint)]" />
+								<div className="min-w-0 flex-1">
+									<div className="text-[13.5px]">
+										{idt.name}
+										{defaultIdentity === idt.id && (
+											<span className="gui-identity-default">{t("transcript.default")}</span>
+										)}
+									</div>
+									<div className="text-[12px] text-[var(--color-text-muted)]">{idt.email}</div>
+								</div>
+								<button
+									type="button"
+									className="gui-view-opt"
+									title={t("general.setDefault")}
+									aria-label={t("general.setDefault")}
+									disabled={defaultIdentity === idt.id}
+									onClick={() => {
+										setDefaultIdentity(idt.id);
+										try {
+											localStorage.setItem("musepi-gui-git-default-identity", idt.id);
+										} catch {
+											// storage unavailable
+										}
+									}}
+								>
+									<Icon name="check" className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									className="gui-view-opt gui-view-opt--danger"
+									title={t("settings.delete")}
+									aria-label={t("settings.delete")}
+									onClick={() => void removeIdentity(idt.id)}
+								>
+									<Icon name="delete-bin" className="h-3.5 w-3.5" />
+								</button>
+							</div>
+						))
+					)}
+				</div>
 			</div>
 		</>
 	);
@@ -620,7 +624,7 @@ export function GitPrefsRow(): ReactNode {
 		[],
 	);
 	return (
-		<>
+		<div className="gui-settings-group-card">
 			<div className="gui-settings-row">
 				<div>
 					<div className="gui-settings-row-label">{t("general.changesView")}</div>
@@ -666,7 +670,7 @@ export function GitPrefsRow(): ReactNode {
 					}}
 				/>
 			</div>
-		</>
+		</div>
 	);
 }
 

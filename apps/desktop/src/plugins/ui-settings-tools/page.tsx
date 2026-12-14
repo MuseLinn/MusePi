@@ -72,7 +72,7 @@ export default function ToolsSettingsPage({ rpc }: SlotProps): ReactNode {
 			 * approval policy gates exactly the tools toggled above. */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.approvals")}</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["interaction"]} groups={["Approvals"]} />
+				<SchemaTabSection rpc={rpc ?? null} tabs={["interaction"]} groups={["Approvals"]} groupLabels={false} />
 			</div>
 			<ComputerPermissionsDialog rpc={rpc ?? null} open={dialogOpen} onClose={dismiss} />
 		</>

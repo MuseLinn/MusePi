@@ -136,90 +136,94 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-row">
-				<div className="min-w-0 flex-1">
-					<div className="gui-settings-row-label">{t("settings.globalDictationTitle")}</div>
-					<div className="gui-settings-row-desc">{t("settings.globalDictationHint")}</div>
-				</div>
-				<Switch checked={enabled} onChange={() => toggle()} ariaLabel={t("settings.globalDictationEnable")} />
-			</div>
-			<div className="gui-settings-row">
-				<div className="min-w-0 flex-1">
-					<div className="gui-settings-row-label">{t("settings.globalDictationShortcutLabel")}</div>
-					<div className="gui-settings-row-desc">{t("settings.globalDictationShortcutNote")}</div>
-				</div>
-				<button
-					type="button"
-					className={`gui-dictation-shortcut${capturing ? " gui-dictation-shortcut--capturing" : ""}`}
-					onClick={() => setCapturing(true)}
-					onBlur={() => setCapturing(false)}
-					onKeyDown={onShortcutKey}
-					aria-label={t("settings.globalDictationShortcutLabel")}
-				>
-					{capturing ? t("settings.globalDictationPressKeys") : <ShortcutKeycaps accelerator={shortcut} />}
-				</button>
-			</div>
-			<div className="gui-settings-row">
-				<div className="min-w-0 flex-1">
-					<div className="gui-settings-row-label">{t("Trigger mode" as never)}</div>
-					<div className="gui-settings-row-desc">
-						{t("Start and stop with separate presses, or hold the shortcut while speaking (Windows)." as never)}
+			<div className="gui-settings-group-card">
+				<div className="gui-settings-row">
+					<div className="min-w-0 flex-1">
+						<div className="gui-settings-row-label">{t("settings.globalDictationTitle")}</div>
+						<div className="gui-settings-row-desc">{t("settings.globalDictationHint")}</div>
 					</div>
+					<Switch checked={enabled} onChange={() => toggle()} ariaLabel={t("settings.globalDictationEnable")} />
 				</div>
-				<Segmented
-					ariaLabel={t("Trigger mode" as never)}
-					value={trigger}
-					options={[
-						{ value: "toggle", label: t("Tap" as never) },
-						{ value: "hold", label: t("Hold" as never) },
-						{ value: "doubleTap", label: t("Double-tap" as never) },
-						{ value: "holdOrDoubleTap", label: t("Hold or double-tap" as never) },
-					]}
-					onChange={next => {
-						const platform = window.electronAPI?.platform;
-						if (next !== "toggle" && platform !== "win32" && platform !== "darwin" && platform !== "linux") {
-							setError(t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never));
-							return;
-						}
-						setError(null);
-						setTrigger(next);
-						commit("dictation.globalTrigger", next);
-					}}
-				/>
-			</div>
-			<div className="gui-settings-row-desc">
-				{trigger === "hold"
-					? t("Hold the shortcut while speaking; release to transcribe and paste." as never)
-					: trigger === "doubleTap"
-						? t("Double-tap the shortcut to start hands-free, tap again to finish." as never)
-						: trigger === "holdOrDoubleTap"
-							? t("Hold to talk, or double-tap to talk hands-free; tap again to finish." as never)
-							: t("Press the shortcut once to start, press it again to finish." as never)}
-			</div>
-			{window.electronAPI?.platform !== "win32" &&
-				window.electronAPI?.platform !== "darwin" &&
-				window.electronAPI?.platform !== "linux" && (
-					<div className="gui-settings-row-desc">
-						{t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never)}
+				<div className="gui-settings-row">
+					<div className="min-w-0 flex-1">
+						<div className="gui-settings-row-label">{t("settings.globalDictationShortcutLabel")}</div>
+						<div className="gui-settings-row-desc">{t("settings.globalDictationShortcutNote")}</div>
+					</div>
+					<button
+						type="button"
+						className={`gui-dictation-shortcut${capturing ? " gui-dictation-shortcut--capturing" : ""}`}
+						onClick={() => setCapturing(true)}
+						onBlur={() => setCapturing(false)}
+						onKeyDown={onShortcutKey}
+						aria-label={t("settings.globalDictationShortcutLabel")}
+					>
+						{capturing ? t("settings.globalDictationPressKeys") : <ShortcutKeycaps accelerator={shortcut} />}
+					</button>
+				</div>
+				<div className="gui-settings-row">
+					<div className="min-w-0 flex-1">
+						<div className="gui-settings-row-label">{t("Trigger mode" as never)}</div>
+						<div className="gui-settings-row-desc">
+							{t(
+								"Start and stop with separate presses, or hold the shortcut while speaking (Windows)." as never,
+							)}
+						</div>
+					</div>
+					<Segmented
+						ariaLabel={t("Trigger mode" as never)}
+						value={trigger}
+						options={[
+							{ value: "toggle", label: t("Tap" as never) },
+							{ value: "hold", label: t("Hold" as never) },
+							{ value: "doubleTap", label: t("Double-tap" as never) },
+							{ value: "holdOrDoubleTap", label: t("Hold or double-tap" as never) },
+						]}
+						onChange={next => {
+							const platform = window.electronAPI?.platform;
+							if (next !== "toggle" && platform !== "win32" && platform !== "darwin" && platform !== "linux") {
+								setError(t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never));
+								return;
+							}
+							setError(null);
+							setTrigger(next);
+							commit("dictation.globalTrigger", next);
+						}}
+					/>
+				</div>
+				<div className="gui-settings-row-desc">
+					{trigger === "hold"
+						? t("Hold the shortcut while speaking; release to transcribe and paste." as never)
+						: trigger === "doubleTap"
+							? t("Double-tap the shortcut to start hands-free, tap again to finish." as never)
+							: trigger === "holdOrDoubleTap"
+								? t("Hold to talk, or double-tap to talk hands-free; tap again to finish." as never)
+								: t("Press the shortcut once to start, press it again to finish." as never)}
+				</div>
+				{window.electronAPI?.platform !== "win32" &&
+					window.electronAPI?.platform !== "darwin" &&
+					window.electronAPI?.platform !== "linux" && (
+						<div className="gui-settings-row-desc">
+							{t("Hold and double-tap triggers need Windows, macOS, or Linux (X11)." as never)}
+						</div>
+					)}
+				{enabled && registered === false && (
+					<div className="gui-settings-row-desc gui-settings-row-desc--warn">
+						{t("settings.globalDictationShortcutUnavailable")}
+						{trigger !== "toggle" && window.electronAPI?.platform === "darwin" && (
+							<>
+								{" "}
+								{t(
+									"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security)." as never,
+								)}
+							</>
+						)}
+						{trigger !== "toggle" && window.electronAPI?.platform === "linux" && (
+							<> {t("Hold triggers need an X11 session; on Wayland the shortcut falls back to tap." as never)}</>
+						)}
 					</div>
 				)}
-			{enabled && registered === false && (
-				<div className="gui-settings-row-desc gui-settings-row-desc--warn">
-					{t("settings.globalDictationShortcutUnavailable")}
-					{trigger !== "toggle" && window.electronAPI?.platform === "darwin" && (
-						<>
-							{" "}
-							{t(
-								"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security)." as never,
-							)}
-						</>
-					)}
-					{trigger !== "toggle" && window.electronAPI?.platform === "linux" && (
-						<> {t("Hold triggers need an X11 session; on Wayland the shortcut falls back to tap." as never)}</>
-					)}
-				</div>
-			)}
-			{error && <div className="gui-settings-row-desc">{error}</div>}
+				{error && <div className="gui-settings-row-desc">{error}</div>}
+			</div>
 		</div>
 	);
 }

@@ -60,26 +60,28 @@ function WorkspaceDirectoriesSection({ rpc }: { rpc: RpcClient | null }): ReactN
 
 	return (
 		<section className="gui-settings-group">
-			<div className="gui-settings-group-h">{t("settings.workspaceDirectories")}</div>
-			<p className="gui-settings-directories-desc">{t("settings.workspaceDirectoriesDescription")}</p>
-			<div className="gui-settings-directories">
-				{directories === null ? (
-					<p className="gui-directory-empty">{t("settings.loading2")}</p>
-				) : (
-					<DirectoryListEditor
-						directories={directories}
-						disabled={saving}
-						max={64}
-						emptyHint={t("settings.workspaceDirectoriesEmpty")}
-						onChange={next => void commit(next)}
-						onPick={() => pickDirectory()}
-					/>
-				)}
-				{error && (
-					<p className="gui-project-dialog-error" role="alert">
-						{error}
-					</p>
-				)}
+			<div className="gui-settings-group-label">{t("settings.workspaceDirectories")}</div>
+			<div className="gui-settings-group-card">
+				<p className="gui-settings-directories-desc">{t("settings.workspaceDirectoriesDescription")}</p>
+				<div className="gui-settings-directories">
+					{directories === null ? (
+						<p className="gui-directory-empty">{t("settings.loading2")}</p>
+					) : (
+						<DirectoryListEditor
+							directories={directories}
+							disabled={saving}
+							max={64}
+							emptyHint={t("settings.workspaceDirectoriesEmpty")}
+							onChange={next => void commit(next)}
+							onPick={() => pickDirectory()}
+						/>
+					)}
+					{error && (
+						<p className="gui-project-dialog-error" role="alert">
+							{error}
+						</p>
+					)}
+				</div>
 			</div>
 		</section>
 	);

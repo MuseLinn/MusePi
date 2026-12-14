@@ -279,129 +279,131 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 			<p className="gui-settings-page-desc">{t("settings.notificationsSettings")}</p>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.notificationDelivery")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.enableNotifications")}</div>
-						<div className="gui-settings-row-desc">{t("settings.enableNotificationsDescription")}</div>
-					</div>
-					<Switch
-						checked={notify}
-						ariaLabel={t("settings.enableNotifications")}
-						onChange={next => {
-							setNotify(next);
-							localStorage.setItem("musepi-gui-notify", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<Reveal open={notify}>
+				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div>
-							<div className="gui-settings-row-label">{t("settings.notifyFocused")}</div>
-							<div className="gui-settings-row-desc">{t("settings.notifyFocusedDescription")}</div>
+							<div className="gui-settings-row-label">{t("settings.enableNotifications")}</div>
+							<div className="gui-settings-row-desc">{t("settings.enableNotificationsDescription")}</div>
 						</div>
 						<Switch
-							checked={focused}
-							ariaLabel={t("settings.notifyFocused")}
+							checked={notify}
+							ariaLabel={t("settings.enableNotifications")}
 							onChange={next => {
-								setFocused(next);
-								localStorage.setItem("musepi-gui-notify-focused", next ? "1" : "0");
+								setNotify(next);
+								localStorage.setItem("musepi-gui-notify", next ? "1" : "0");
 							}}
 						/>
 					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.notificationSound")}</div>
-							<div className="gui-settings-row-desc">{t("settings.notificationSoundDescription")}</div>
-						</div>
-						<Switch
-							checked={notifySound}
-							ariaLabel={t("settings.notificationSound")}
-							onChange={next => {
-								setNotifySound(next);
-								setNotifySoundEnabled(next);
-							}}
-						/>
-					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.inAppNotifications")}</div>
-							<div className="gui-settings-row-desc">{t("settings.inAppNotificationsDescription")}</div>
-						</div>
-						<Switch
-							checked={inAppToast}
-							ariaLabel={t("settings.inAppNotifications")}
-							onChange={next => {
-								setInAppToast(next);
-								setInAppToastEnabled(next);
-							}}
-						/>
-					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.sendTestNotification")}</div>
-							<div className="gui-settings-row-desc">{t("settings.sendTestNotificationDescription")}</div>
-							{/* The outcome reports in the LABEL column, never beside the
-							 * control: a sibling paragraph widened the row and shoved the
-							 * button ~70px left the moment it appeared. This column is the
-							 * row's `flex: 1` block, so it absorbs the line without moving
-							 * the button. Success is already self-evident on screen (the
-							 * card lands, the glyph turns into a check), so only a failure
-							 * — the one outcome the reader cannot infer — spends words. */}
-							{testResult && !testResult.ok && (
-								<p className="gui-settings-row-desc gui-settings-row-desc--warn" role="alert">
-									{testResult.reason ?? t("settings.deliveryFailed")}
-								</p>
-							)}
-							<span className="sr-only" role="status">
-								{testResult
-									? testResult.ok
-										? t("settings.notificationSent")
-										: t("settings.deliveryFailed")
-									: ""}
-							</span>
-						</div>
-						{/* The button does not change size or label; the glyph inside it
-						 * morphs through the delivery states (morphicons), which is the
-						 * feedback — the notification itself is what says "sent". */}
-						<button
-							type="button"
-							className="gui-btn"
-							disabled={testing}
-							aria-busy={testing}
-							onClick={async () => {
-								setTesting(true);
-								setTestResult(null);
-								try {
-									const result = await sendTestNotification();
-									setTestResult(result);
-									if (result.ok && !notifySound) {
-										const cue = soundFor("complete");
-										if (cue !== "none") previewSound(cue);
-									}
-								} finally {
-									setTesting(false);
-								}
-							}}
-						>
-							<MorphIcon
-								icon={
-									testing
-										? LoaderCircleIconData
-										: testResult && !testResult.ok
-											? TriangleAlertIconData
-											: testResult
-												? CircleCheckIconData
-												: BellIconData
-								}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className={testing ? "gui-spin" : undefined}
+					<Reveal open={notify}>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.notifyFocused")}</div>
+								<div className="gui-settings-row-desc">{t("settings.notifyFocusedDescription")}</div>
+							</div>
+							<Switch
+								checked={focused}
+								ariaLabel={t("settings.notifyFocused")}
+								onChange={next => {
+									setFocused(next);
+									localStorage.setItem("musepi-gui-notify-focused", next ? "1" : "0");
+								}}
 							/>
-							{t("settings.sendTestNotification")}
-						</button>
-					</div>
-				</Reveal>
+						</div>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.notificationSound")}</div>
+								<div className="gui-settings-row-desc">{t("settings.notificationSoundDescription")}</div>
+							</div>
+							<Switch
+								checked={notifySound}
+								ariaLabel={t("settings.notificationSound")}
+								onChange={next => {
+									setNotifySound(next);
+									setNotifySoundEnabled(next);
+								}}
+							/>
+						</div>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.inAppNotifications")}</div>
+								<div className="gui-settings-row-desc">{t("settings.inAppNotificationsDescription")}</div>
+							</div>
+							<Switch
+								checked={inAppToast}
+								ariaLabel={t("settings.inAppNotifications")}
+								onChange={next => {
+									setInAppToast(next);
+									setInAppToastEnabled(next);
+								}}
+							/>
+						</div>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.sendTestNotification")}</div>
+								<div className="gui-settings-row-desc">{t("settings.sendTestNotificationDescription")}</div>
+								{/* The outcome reports in the LABEL column, never beside the
+								 * control: a sibling paragraph widened the row and shoved the
+								 * button ~70px left the moment it appeared. This column is the
+								 * row's `flex: 1` block, so it absorbs the line without moving
+								 * the button. Success is already self-evident on screen (the
+								 * card lands, the glyph turns into a check), so only a failure
+								 * — the one outcome the reader cannot infer — spends words. */}
+								{testResult && !testResult.ok && (
+									<p className="gui-settings-row-desc gui-settings-row-desc--warn" role="alert">
+										{testResult.reason ?? t("settings.deliveryFailed")}
+									</p>
+								)}
+								<span className="sr-only" role="status">
+									{testResult
+										? testResult.ok
+											? t("settings.notificationSent")
+											: t("settings.deliveryFailed")
+										: ""}
+								</span>
+							</div>
+							{/* The button does not change size or label; the glyph inside it
+							 * morphs through the delivery states (morphicons), which is the
+							 * feedback — the notification itself is what says "sent". */}
+							<button
+								type="button"
+								className="gui-btn"
+								disabled={testing}
+								aria-busy={testing}
+								onClick={async () => {
+									setTesting(true);
+									setTestResult(null);
+									try {
+										const result = await sendTestNotification();
+										setTestResult(result);
+										if (result.ok && !notifySound) {
+											const cue = soundFor("complete");
+											if (cue !== "none") previewSound(cue);
+										}
+									} finally {
+										setTesting(false);
+									}
+								}}
+							>
+								<MorphIcon
+									icon={
+										testing
+											? LoaderCircleIconData
+											: testResult && !testResult.ok
+												? TriangleAlertIconData
+												: testResult
+													? CircleCheckIconData
+													: BellIconData
+									}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className={testing ? "gui-spin" : undefined}
+								/>
+								{t("settings.sendTestNotification")}
+							</button>
+						</div>
+					</Reveal>
+				</div>
 			</div>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.notificationEvents")}</div>
@@ -423,14 +425,18 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 			</div>
 			<Reveal open={notify}>
 				<div className="gui-settings-section">
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.notificationTemplates")}</div>
-							<div className="gui-settings-row-desc">{t("settings.templateVariables")}</div>
+					<div className="gui-settings-group-card">
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.notificationTemplates")}</div>
+								<div className="gui-settings-row-desc">{t("settings.templateVariables")}</div>
+							</div>
+							<button type="button" className="gui-btn" onClick={() => setTemplatesOpen(open => !open)}>
+								{templatesOpen
+									? t("settings.hideNotificationTemplates")
+									: t("settings.editNotificationTemplates")}
+							</button>
 						</div>
-						<button type="button" className="gui-btn" onClick={() => setTemplatesOpen(open => !open)}>
-							{templatesOpen ? t("settings.hideNotificationTemplates") : t("settings.editNotificationTemplates")}
-						</button>
 					</div>
 					<Reveal open={templatesOpen}>
 						<div className="gui-settings-row-desc">
@@ -482,171 +488,177 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 			</Reveal>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.soundEffects")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.enableSoundEffects")}</div>
-						<div className="gui-settings-row-desc">{t("settings.sendChimeToolClicks")}</div>
-					</div>
-					<Switch
-						checked={sound}
-						ariaLabel={t("settings.enableSoundEffects")}
-						onChange={next => {
-							setSound(next);
-							localStorage.setItem("musepi-gui-sound", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<Reveal open={sound}>
-					{/* Master volume (cuelume engine-global setVolume) — applies
-					 * live so the preview buttons double as an audible check. */}
+				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div>
-							<div className="gui-settings-row-label">{t("settings.masterVolume")}</div>
-							<div className="gui-settings-row-desc">{t("settings.masterVolumeDescription")}</div>
-						</div>
-						<div className="flex items-center gap-2">
-							<input
-								type="range"
-								min={0}
-								max={100}
-								value={Math.round(volume * 100)}
-								className="gui-range w-36"
-								aria-label={t("settings.masterVolume")}
-								onChange={e => {
-									const next = Number(e.target.value) / 100;
-									setVolume(next);
-									setVolumePref(next);
-								}}
-							/>
-							<span className="w-10 text-right text-[12px] tabular-nums text-[var(--color-text-muted)]">
-								{Math.round(volume * 100)}%
-							</span>
-						</div>
-					</div>
-					{/* Quiet hours (免打扰时段): event sounds mute inside the
-					 * window (overnight wrap supported); previews stay audible. */}
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.quietHours")}</div>
-							<div className="gui-settings-row-desc">{t("settings.quietHoursDescription")}</div>
-							{quiet !== null && inQuiet && (
-								<div className="gui-settings-row-desc text-[var(--color-warning)]">
-									{t("settings.quietHoursActive")}
-								</div>
-							)}
-						</div>
-						<div className="flex items-center gap-1.5">
-							<input
-								type="time"
-								className="gui-input !w-auto"
-								value={quiet?.from ?? ""}
-								aria-label={t("settings.quietHours2")}
-								onChange={e => {
-									const from = e.target.value;
-									if (!from) {
-										setQuiet(null);
-										setQuietHoursPref(null);
-										return;
-									}
-									const next: QuietHours = { from, to: quiet?.to ?? "07:00" };
-									setQuiet(next);
-									setQuietHoursPref(next);
-								}}
-							/>
-							<span className="text-[12px] text-[var(--color-text-faint)]">→</span>
-							<input
-								type="time"
-								className="gui-input !w-auto"
-								value={quiet?.to ?? ""}
-								aria-label={t("settings.quietHours3")}
-								onChange={e => {
-									const to = e.target.value;
-									if (!to || !quiet) {
-										setQuiet(null);
-										setQuietHoursPref(null);
-										return;
-									}
-									const next: QuietHours = { from: quiet.from, to };
-									setQuiet(next);
-									setQuietHoursPref(next);
-								}}
-							/>
-						</div>
-					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.hapticFeedback")}</div>
-							<div className="gui-settings-row-desc">{t("settings.hapticFeedbackDescription")}</div>
+							<div className="gui-settings-row-label">{t("settings.enableSoundEffects")}</div>
+							<div className="gui-settings-row-desc">{t("settings.sendChimeToolClicks")}</div>
 						</div>
 						<Switch
-							checked={hapticOn}
-							ariaLabel={t("settings.hapticFeedback")}
+							checked={sound}
+							ariaLabel={t("settings.enableSoundEffects")}
 							onChange={next => {
-								setHapticOn(next);
-								localStorage.setItem("musepi-gui-haptic", next ? "1" : "0");
+								setSound(next);
+								localStorage.setItem("musepi-gui-sound", next ? "1" : "0");
 							}}
 						/>
 					</div>
-					<div className="gui-settings-row-desc">{t("settings.sfxChoosePerActivity")}</div>
-					<div className="gui-settings-section-title">{t("settings.interactionSounds")}</div>
-					<div className="gui-settings-row-desc">{t("settings.interactionSoundsDescription")}</div>
-					<div className="gui-sfx-event-list">
-						{INTERACTION_SFX_EVENTS.map(ev => (
-							<SoundEventRow key={ev} ev={ev} />
-						))}
-					</div>
-				</Reveal>
+					<Reveal open={sound}>
+						{/* Master volume (cuelume engine-global setVolume) — applies
+						 * live so the preview buttons double as an audible check. */}
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.masterVolume")}</div>
+								<div className="gui-settings-row-desc">{t("settings.masterVolumeDescription")}</div>
+							</div>
+							<div className="flex items-center gap-2">
+								<input
+									type="range"
+									min={0}
+									max={100}
+									value={Math.round(volume * 100)}
+									className="gui-range w-36"
+									aria-label={t("settings.masterVolume")}
+									onChange={e => {
+										const next = Number(e.target.value) / 100;
+										setVolume(next);
+										setVolumePref(next);
+									}}
+								/>
+								<span className="w-10 text-right text-[12px] tabular-nums text-[var(--color-text-muted)]">
+									{Math.round(volume * 100)}%
+								</span>
+							</div>
+						</div>
+						{/* Quiet hours (免打扰时段): event sounds mute inside the
+						 * window (overnight wrap supported); previews stay audible. */}
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.quietHours")}</div>
+								<div className="gui-settings-row-desc">{t("settings.quietHoursDescription")}</div>
+								{quiet !== null && inQuiet && (
+									<div className="gui-settings-row-desc text-[var(--color-warning)]">
+										{t("settings.quietHoursActive")}
+									</div>
+								)}
+							</div>
+							<div className="flex items-center gap-1.5">
+								<input
+									type="time"
+									className="gui-input !w-auto"
+									value={quiet?.from ?? ""}
+									aria-label={t("settings.quietHours2")}
+									onChange={e => {
+										const from = e.target.value;
+										if (!from) {
+											setQuiet(null);
+											setQuietHoursPref(null);
+											return;
+										}
+										const next: QuietHours = { from, to: quiet?.to ?? "07:00" };
+										setQuiet(next);
+										setQuietHoursPref(next);
+									}}
+								/>
+								<span className="text-[12px] text-[var(--color-text-faint)]">→</span>
+								<input
+									type="time"
+									className="gui-input !w-auto"
+									value={quiet?.to ?? ""}
+									aria-label={t("settings.quietHours3")}
+									onChange={e => {
+										const to = e.target.value;
+										if (!to || !quiet) {
+											setQuiet(null);
+											setQuietHoursPref(null);
+											return;
+										}
+										const next: QuietHours = { from: quiet.from, to };
+										setQuiet(next);
+										setQuietHoursPref(next);
+									}}
+								/>
+							</div>
+						</div>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.hapticFeedback")}</div>
+								<div className="gui-settings-row-desc">{t("settings.hapticFeedbackDescription")}</div>
+							</div>
+							<Switch
+								checked={hapticOn}
+								ariaLabel={t("settings.hapticFeedback")}
+								onChange={next => {
+									setHapticOn(next);
+									localStorage.setItem("musepi-gui-haptic", next ? "1" : "0");
+								}}
+							/>
+						</div>
+						<div className="gui-settings-row-desc">{t("settings.sfxChoosePerActivity")}</div>
+						<div className="gui-settings-section-title">{t("settings.interactionSounds")}</div>
+						<div className="gui-settings-row-desc">{t("settings.interactionSoundsDescription")}</div>
+						<div className="gui-sfx-event-list">
+							{INTERACTION_SFX_EVENTS.map(ev => (
+								<SoundEventRow key={ev} ev={ev} />
+							))}
+						</div>
+					</Reveal>
+				</div>
 			</div>
 			{/* Idle recap (TUI 通知组 parity): daemon-side, persisted to
 			 * config.yml — the same recap.enabled / recap.idleSeconds keys
 			 * the terminal uses. */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.idleRecap")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.interaction.notifications.idleRecap")}</div>
-						<div className="gui-settings-row-desc">{t("settings.generateBriefLlm.info")}</div>
-					</div>
-					<Switch
-						checked={recapEnabled === true}
-						ariaLabel={t("settings.interaction.notifications.idleRecap")}
-						disabled={recapEnabled === null}
-						onChange={next => {
-							setRecapEnabled(next);
-							if (rpc) {
-								void rpc
-									.request("settings.set", { key: "recap.enabled", value: next })
-									.catch(() => setRecapEnabled(recapEnabled));
-							}
-						}}
-					/>
-				</div>
-				<Reveal open={recapEnabled !== false}>
+				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div>
-							<div className="gui-settings-row-label">
-								{t("settings.interaction.notifications.idleRecapDelay")}
-							</div>
-							<div className="gui-settings-row-desc">{t("settings.secondsWaitWhileIdle")}</div>
+							<div className="gui-settings-row-label">{t("settings.interaction.notifications.idleRecap")}</div>
+							<div className="gui-settings-row-desc">{t("settings.generateBriefLlm.info")}</div>
 						</div>
-						<GuiSelect
-							className="gui-settings-select"
-							value={String(recapIdleSeconds)}
-							onChange={v => {
-								const next = Number(v);
-								setRecapIdleSeconds(next);
+						<Switch
+							checked={recapEnabled === true}
+							ariaLabel={t("settings.interaction.notifications.idleRecap")}
+							disabled={recapEnabled === null}
+							onChange={next => {
+								setRecapEnabled(next);
 								if (rpc) {
-									void rpc.request("settings.set", { key: "recap.idleSeconds", value: next }).catch(() => {});
+									void rpc
+										.request("settings.set", { key: "recap.enabled", value: next })
+										.catch(() => setRecapEnabled(recapEnabled));
 								}
 							}}
-							ariaLabel={t("settings.interaction.notifications.idleRecapDelay")}
-							options={[60, 120, 240, 300, 600].map(seconds => ({
-								value: String(seconds),
-								label: t("settings.idleRecapDelayOption", { count: String(seconds / 60) }),
-							}))}
 						/>
 					</div>
-				</Reveal>
+					<Reveal open={recapEnabled !== false}>
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">
+									{t("settings.interaction.notifications.idleRecapDelay")}
+								</div>
+								<div className="gui-settings-row-desc">{t("settings.secondsWaitWhileIdle")}</div>
+							</div>
+							<GuiSelect
+								className="gui-settings-select"
+								value={String(recapIdleSeconds)}
+								onChange={v => {
+									const next = Number(v);
+									setRecapIdleSeconds(next);
+									if (rpc) {
+										void rpc
+											.request("settings.set", { key: "recap.idleSeconds", value: next })
+											.catch(() => {});
+									}
+								}}
+								ariaLabel={t("settings.interaction.notifications.idleRecapDelay")}
+								options={[60, 120, 240, 300, 600].map(seconds => ({
+									value: String(seconds),
+									label: t("settings.idleRecapDelayOption", { count: String(seconds / 60) }),
+								}))}
+							/>
+						</div>
+					</Reveal>
+				</div>
 			</div>
 		</>
 	);

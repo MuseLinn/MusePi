@@ -491,11 +491,10 @@ describe("the pill in the header", () => {
 });
 
 describe("the pill in the settings shell", () => {
-	// The chat header hides with the chat keeper while settings fills the
-	// column (slot replacement), so the pill needs the same second mount
-	// the notification bell got — otherwise switching daemon means leaving
-	// settings first. The hidden header mount measures 0x0 and can never
-	// open; this mount is the live one while settings is up.
+	// The GuiHeader is resident above the keeper/settings siblings, so the
+	// pill has ONE live mount (the header's leading cluster) in both states:
+	// switching daemon from inside settings never means leaving settings
+	// first, and no second seat in the settings shell competes with it.
 	function settingsRpc(calls: Calls): RpcClient {
 		return {
 			request: async (method: string) => {
@@ -524,7 +523,7 @@ describe("the pill in the settings shell", () => {
 		} as unknown as RpcClient;
 	}
 
-	async function mountSettings(withPill: boolean): Promise<{ container: HTMLElement; calls: Calls }> {
+	async function mountSettingsColumn(): Promise<{ container: HTMLElement; calls: Calls }> {
 		const calls = makeCalls();
 		const rpc = settingsRpc(calls);
 		const container = document.createElement("div");
@@ -533,13 +532,27 @@ describe("the pill in the settings shell", () => {
 		mounted.push(root);
 		await act(async () => {
 			root.render(
-				<SettingsView
-					rpc={rpc}
-					sessionId={null}
-					settingsShell={{
-						providerEvent: null,
-						onBack: () => {},
-						instanceControl: withPill ? (
+				<div>
+					<GuiHeader
+						store={null}
+						rpc={rpc}
+						sideCollapsed={false}
+						settingsActive
+						onNewSession={() => {}}
+						onOpenSettings={() => {}}
+						onOpenSearch={() => {}}
+						onGoBack={() => {}}
+						onGoForward={() => {}}
+						terminalOpen={false}
+						onToggleTerminal={() => {}}
+						project={null}
+						onAddProject={() => {}}
+						sessions={[]}
+						onSelectSession={() => {}}
+						onRenameSession={() => {}}
+						onOpenCollab={() => {}}
+						onDeleteSession={async () => true}
+						instanceControl={
 							<InstanceButton
 								rpc={rpc}
 								connected
@@ -551,20 +564,22 @@ describe("the pill in the settings shell", () => {
 								onOpenManager={() => {}}
 								onOpenDisclaimer={() => {}}
 							/>
-						) : undefined,
-					}}
-				/>,
+						}
+					/>
+					<SettingsView rpc={rpc} sessionId={null} settingsShell={{ providerEvent: null, onBack: () => {} }} />
+				</div>,
 			);
 			await new Promise(resolve => setTimeout(resolve, 60));
 		});
 		return { container, calls };
 	}
 
-	test("the pill leads the settings drag strip and its menu switches hosts", async () => {
-		const { container, calls } = await mountSettings(true);
-		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
-		expect(strip === null).toBe(false);
-		const pill = strip?.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
+	test("the pill leads the resident header while settings is up and its menu switches hosts", async () => {
+		const { container, calls } = await mountSettingsColumn();
+		// No second topbar: the settings view carries no drag strip of its own.
+		expect(container.querySelector(".gui-settings-drag") === null).toBe(true);
+		const cluster = container.querySelector(".gui-header-menu");
+		const pill = cluster?.querySelector<HTMLButtonElement>('[data-header-trigger="instance"]');
 		expect(pill === null).toBe(false);
 		expect(pill?.textContent).toContain("build-box");
 		const menu = await openMenu(() => pill!);
@@ -573,11 +588,11 @@ describe("the pill in the settings shell", () => {
 		expect(calls.switchHost).toEqual([HOSTS[1]]);
 	});
 
-	test("without the slot the strip is bell-only, exactly as before", async () => {
-		const { container } = await mountSettings(false);
-		const strip = container.querySelector<HTMLElement>(".gui-settings-drag");
-		expect(strip === null).toBe(false);
-		expect(strip?.querySelector('[data-header-trigger="instance"]') === null).toBe(true);
+	test("settings mode hides the session switcher (its surface is not on screen)", async () => {
+		const { container } = await mountSettingsColumn();
+		expect(container.querySelector('[data-header-trigger="switcher"]') === null).toBe(true);
+		// The title seat exists for the settings shell's section name portal.
+		expect(container.querySelector("#gui-settings-header-title-slot") === null).toBe(false);
 	});
 });
 

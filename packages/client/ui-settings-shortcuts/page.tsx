@@ -97,9 +97,10 @@ export default function ShortcutsSettingsPage(): ReactNode {
 				</p>
 			)}
 			{groups.map(g => (
-				<section key={g.key || "all"} className="gui-settings-section">
-					{g.key !== "" && <h3 className="gui-settings-section-title">{tLoose(g.key)}</h3>}
-					{g.items.map(row => (
+				<section key={g.key || "all"}>
+					{g.key !== "" && <div className="gui-settings-group-label">{tLoose(g.key)}</div>}
+					<div className="gui-settings-group-card">
+						{g.items.map(row => (
 						<div
 							key={row.id}
 							className={`gui-settings-field${capturing === row.id ? " gui-settings-field--capturing" : ""}`}
@@ -144,7 +145,8 @@ export default function ShortcutsSettingsPage(): ReactNode {
 								)}
 							</div>
 						</div>
-					))}
+						))}
+					</div>
 				</section>
 			))}
 			{rows.length === 0 && <div className="gui-note">{query}</div>}
