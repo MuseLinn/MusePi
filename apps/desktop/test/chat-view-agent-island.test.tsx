@@ -335,21 +335,25 @@ describe("agent island", () => {
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
 		await act(async () => {});
-		const island = host.querySelector<HTMLElement>(".gui-agent-island");
-		expect(island !== null).toBe(true);
+		const islandBody = host.querySelector<HTMLElement>(".gui-agent-island-body");
+		expect(islandBody !== null).toBe(true);
 		// Expand the deck (hover + focus, as in agent-island-pods) so absent
 		// pods are absent from a rendered deck, not from a collapsed one.
 		await act(async () => {
-			host
-				.querySelector<HTMLElement>(".gui-agent-island-body")
-				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-			island?.focus();
+			islandBody?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			host.querySelector<HTMLElement>("[data-bot-dm-seg]")?.focus();
 		});
-		expect(island?.querySelector(".gui-agent-role-tag") === null).toBe(true);
 		expect(host.querySelector('[data-pod="group-goal"]') === null).toBe(true);
 		expect(host.querySelector('[data-pod="works"]') === null).toBe(true);
-		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("我 ↔ Leo");
-		expect(host.querySelector("[data-bot-dm-capsule]") !== null).toBe(true);
+		// #W236: the island position carries the two-bot capsule alone — no
+		// pill button, no 「我 ↔ X」 title, no status line, and exactly ONE
+		// capsule in the head (the island one; no head-corner twin).
+		expect(host.querySelector(".gui-agent-island") === null).toBe(true);
+		expect(host.querySelector(".gui-agent-island-name") === null).toBe(true);
+		expect(host.querySelector(".gui-agent-island-status") === null).toBe(true);
+		expect(host.querySelector(".gui-agent-role-tag") === null).toBe(true);
+		expect(host.querySelectorAll("[data-bot-dm-capsule]").length).toBe(1);
+		expect(islandBody?.querySelector("[data-bot-dm-capsule]") !== null).toBe(true);
 		// #W226: both capsule segments are buttons into that bot's own chat;
 		// the bottom-center close capsule floats in the DM room; DM rows
 		// keep quote/more but drop the emoji reaction bar.
@@ -502,20 +506,25 @@ describe("agent island", () => {
 			store.dispose();
 			botStore.dispose();
 		};
-		expect(host.querySelector(".tr-row--custom .tr-room-face") !== null).toBe(true);
-		const speaker = host.querySelector<HTMLElement>(".tr-row--custom .tr-room-speaker");
+		// #W236: a DM bot line draws as a left assistant bubble row (dm class),
+		// never split by viewer; the person's line is a dm user row.
+		expect(host.querySelector(".tr-row--dm.tr-row--assistant .tr-room-face") !== null).toBe(true);
+		expect(host.querySelector(".tr-row--dm.tr-row--user") !== null).toBe(true);
+		const speaker = host.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-speaker");
 		expect(speaker?.textContent).toBe("Hagen·统筹");
 		const color = speaker?.style.color ?? "";
 		expect(color === "#0ea371" || color === "rgb(14, 163, 113)").toBe(true);
-		expect(host.querySelector(".tr-row--custom .tr-bot-more") !== null).toBe(true);
-		expect(host.querySelectorAll(".tr-row--custom .tr-actions button").length).toBeGreaterThanOrEqual(2);
+		expect(host.querySelector(".tr-row--dm.tr-row--assistant .tr-bot-more") !== null).toBe(true);
+		expect(host.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-actions button").length).toBeGreaterThanOrEqual(
+			2,
+		);
 		expect(host.querySelector("[data-bot-reaction-button]") === null).toBe(true);
 		// Quoting a DM line exits toward the viewing bot's 1v1 lane (the
 		// quote rides the shared quotes state into that lane's composer):
 		// the lane opens through the same session.create the capsule uses.
-		const quoteBtn = [...host.querySelectorAll<HTMLButtonElement>(".tr-row--custom .tr-actions button")].find(
-			button => button.title === t("settings.quoteReply"),
-		);
+		const quoteBtn = [
+			...host.querySelectorAll<HTMLButtonElement>(".tr-row--dm.tr-row--assistant .tr-actions button"),
+		].find(button => button.title === t("settings.quoteReply"));
 		expect(quoteBtn !== undefined).toBe(true);
 		await act(async () => quoteBtn?.click());
 		await act(async () => {});

@@ -2,14 +2,16 @@
  * DM room form (#W229):
  * 1. `dm-capsule-segments` — both capsule segments are buttons into that
  *    bot's own chat; the ⇄ glyph stays inert; the capsule carries NO ×.
- * 2. `dm-bottom-close` — the bottom-center close capsule sticks to the
- *    scroller's bottom edge (a DM room has no composer to clear).
+ * 2. `dm-bottom-close` — the bottom-center close capsule is fixed to the
+ *    wrap's bottom edge (absolute overlay; short content still pins it).
  * 3. `dm-actions` — production-shaped DM lines (room-message customs):
- *    speaker face + tinted name, quote/more present, reaction bar absent.
+ *    speaker face + tinted name, quote/more present, reaction bar absent,
+ *    every bubble left-aligned (#W236).
  * 4. `botlane-actions-control` — the 1v1 bot lane keeps its reaction bar.
- * 5. `dm-room-chrome` — a real ChatView DM room: no composer, island hover
- *    close button at rest (opacity 0, transition armed; hover via steps),
- *    capsule segments, bottom capsule, tinted speaker name.
+ * 5. `dm-room-chrome` — a real ChatView DM room: single capsule in the
+ *    island position (no pill/title/status, #W236), no composer, island
+ *    hover close button at rest (opacity 0, transition armed; hover via
+ *    steps), capsule segments, bottom capsule, tinted speaker name.
  * 6. `botlane-composer-control` — a real bot-lane ChatView keeps its
  *    composer and grows no DM close furniture.
  */
@@ -52,6 +54,16 @@ const dmEntries = [
 		customType: "room-message",
 		content: "已经按裁决改完，结论见附件。",
 		details: { speakerKind: "bot", botId: "hagen", name: "Hagen·统筹" },
+		display: true,
+	},
+	{
+		type: "custom_message",
+		id: "dm-b2",
+		parentId: "dm-b1",
+		timestamp: "2026-01-15T10:02:00.000Z",
+		customType: "room-message",
+		content: "收到，我来跟进。",
+		details: { speakerKind: "bot", botId: "leo", name: "Leo" },
 		display: true,
 	},
 ] as unknown as SessionEntry[];
@@ -180,7 +192,40 @@ const quoteDiag = { enteredDm: false, quoteBtnFound: false };
  * in its composer. The button stays mounted in both phases so ChatView
  * keeps its instance (and its quotes state) across the flips.
  */
-function DmQuoteSwitch() {
+/** Leo lane holding a received marker capsule from Hagen (#W236 morph source). */
+const markerLaneEntries = [
+	{
+		type: "message",
+		id: "mk-1",
+		parentId: null,
+		timestamp: "2026-01-15T10:00:00.000Z",
+		message: {
+			role: "user",
+			content: "[Hagen·统筹]\n已经按裁决改完，结论见附件。",
+			displayContext: { kind: "bot-message", fromBotId: "hagen", fromName: "Hagen·统筹", context: "设计稿结论" },
+		},
+	},
+	{
+		type: "message",
+		id: "mk-2",
+		parentId: "mk-1",
+		timestamp: "2026-01-15T10:01:00.000Z",
+		message: {
+			role: "assistant",
+			content: [{ type: "text", text: "收到，我来跟进。" }],
+			provider: "agnes",
+			model: "agnes-3.0-flash",
+			api: "openai-completions",
+			usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "stop",
+		},
+	},
+] as unknown as SessionEntry[];
+
+function DmQuoteSwitch({
+	botEntries = laneEntries,
+	showEnterButton = true,
+}: { botEntries?: SessionEntry[]; showEnterButton?: boolean } = {}) {
 	const [phase, setPhase] = useState<"bot" | "dm">("bot");
 	const boxRef = useRef<{
 		rpc: RpcClient;
@@ -230,7 +275,7 @@ function DmQuoteSwitch() {
 		} as unknown as RpcClient;
 		boxRef.current = {
 			rpc,
-			botStore: new GuiSessionStore("session-bot", { entries: laneEntries, cursor: 0 }, "C:/workspace"),
+			botStore: new GuiSessionStore("session-bot", { entries: botEntries, cursor: 0 }, "C:/workspace"),
 			dmStore: new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace"),
 			phase: "bot",
 		};
@@ -260,7 +305,7 @@ function DmQuoteSwitch() {
 			<button
 				type="button"
 				data-probe-enter-dm=""
-				style={{ display: phase === "bot" ? undefined : "none" }}
+				style={{ display: showEnterButton && phase === "bot" ? undefined : "none" }}
 				onClick={() => setPhase("dm")}
 			>
 				进 DM（探针）
@@ -310,15 +355,17 @@ export default {
 		},
 	},
 	"dm-bottom-close": {
-		capture: ".gui-dm-probe-scroll",
+		capture: ".gui-dm-probe-wrap",
 		async render(root: HTMLElement) {
 			segClosed = 0;
 			await mount(
 				<div
+					className="gui-dm-probe-wrap"
 					style={
 						{
 							width: 720,
 							height: 420,
+							position: "relative",
 							// A stale composer inset from another surface must NOT lift the
 							// pill any more: a DM room has no composer to clear.
 							"--chat-composer-inset": "96px",
@@ -326,15 +373,18 @@ export default {
 						} as CSSProperties
 					}
 				>
-					<div className="gui-dm-probe-scroll" style={{ height: "100%", overflowY: "auto", position: "relative" }}>
-						<div style={{ height: 900, padding: 16 }}>tall transcript filler</div>
+					<div className="gui-dm-probe-scroll" style={{ height: "100%", overflowY: "auto" }}>
+						{/* SHORT content on purpose (#W236): the old in-flow sticky pill
+						 * rested under the last line here; the absolute overlay must
+						 * still sit at the wrap's bottom edge. */}
+						<div style={{ height: 120, padding: 16 }}>short transcript filler</div>
 						<div style={{ height: 56 }} aria-hidden="true" />
-						<DmCloseCapsule
-							onClose={() => {
-								segClosed++;
-							}}
-						/>
 					</div>
+					<DmCloseCapsule
+						onClose={() => {
+							segClosed++;
+						}}
+					/>
 				</div>,
 				root,
 			);
@@ -343,13 +393,13 @@ export default {
 			await new Promise(resolve => setTimeout(resolve, 150));
 		},
 		async measure(body: ParentNode) {
-			const scroller = body.querySelector<HTMLElement>(".gui-dm-probe-scroll");
+			const wrap = body.querySelector<HTMLElement>(".gui-dm-probe-wrap");
 			const capsule = body.querySelector<HTMLElement>("[data-bot-dm-close-bottom]");
-			const sBox = scroller?.getBoundingClientRect();
+			const sBox = wrap?.getBoundingClientRect();
 			const cBox = capsule?.getBoundingClientRect();
 			return {
 				capsuleShown: capsule !== null,
-				// Sticky bottom = clearance (0) + 12, whatever the composer inset says.
+				// Absolute bottom = clearance (0) + 12 from the WRAP's bottom edge.
 				bottomOffset:
 					sBox && cBox ? Math.round(sBox.bottom - cBox.bottom) : -1,
 				centerOffset:
@@ -373,24 +423,42 @@ export default {
 			await new Promise(resolve => setTimeout(resolve, 250));
 		},
 		async measure(body: ParentNode) {
-			const speaker = body.querySelector<HTMLElement>(".tr-row--custom .tr-room-speaker");
+			const speaker = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-speaker");
+			const bubbles = [...body.querySelectorAll<HTMLElement>(".tr-row--dm .tr-body > .tr-md")];
+			const lefts = bubbles.map(el => Math.round(el.getBoundingClientRect().left));
+			const face = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-face");
+			const firstMd = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-body > .tr-md");
 			return {
 				speakerFaceCount: body.querySelectorAll(".tr-room-face").length,
 				speakerName: speaker?.textContent ?? null,
 				speakerColor: speaker ? getComputedStyle(speaker).color : null,
 				reactionButtons: body.querySelectorAll("[data-bot-reaction-button]").length,
-				morePresent: body.querySelector(".tr-row--custom .tr-bot-more") !== null,
-				// Quote (primary) + more toggle ride the custom row's action bar.
-				customRowActionButtons: body.querySelectorAll(".tr-row--custom .tr-actions button").length,
+				morePresent: body.querySelector(".tr-row--dm.tr-row--assistant .tr-bot-more") !== null,
+				// Quote (primary) + more toggle ride the DM row's action bar.
+				customRowActionButtons: body.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-actions button")
+					.length,
+				// #W236: every DM bubble (both bots + the person's line) shares
+				// one left edge — no viewer-side splitting.
+				bubbleLeftsAgree:
+					lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
+				// The lead face sits at the bubble's left edge.
+				faceAtBubbleLeft:
+					face !== null &&
+					firstMd !== null &&
+					Math.abs(face.getBoundingClientRect().left - firstMd.getBoundingClientRect().left) <= 2,
+				dmBubbleHasSurface: firstMd ? getComputedStyle(firstMd).backgroundColor !== "rgba(0, 0, 0, 0)" : false,
 			};
 		},
 		expect: {
-			speakerFaceCount: 1,
+			speakerFaceCount: 2,
 			speakerName: "Hagen·统筹",
 			speakerColor: "rgb(14, 163, 113)",
 			reactionButtons: 0,
 			morePresent: true,
 			customRowActionButtons: { min: 2 },
+			bubbleLeftsAgree: true,
+			faceAtBubbleLeft: true,
+			dmBubbleHasSurface: true,
 		},
 	},
 	"botlane-actions-control": {
@@ -419,7 +487,13 @@ export default {
 		async measure(body: ParentNode) {
 			const islandClose = body.querySelector<HTMLElement>("[data-bot-dm-close-island]");
 			const speaker = body.querySelector<HTMLElement>(".tr-room-speaker");
+			const capsule = body.querySelector<HTMLElement>("[data-bot-dm-capsule]");
 			const transition = islandClose ? getComputedStyle(islandClose).transitionDuration : "";
+			// The marker→DM morph names the capsule shell under its gesture
+			// class (#W236: the name survived the move into the island body).
+			document.documentElement.classList.add("gui-vt-bot-marker");
+			const vtName = capsule ? getComputedStyle(capsule).viewTransitionName : null;
+			document.documentElement.classList.remove("gui-vt-bot-marker");
 			return {
 				// A DM room is a read-only timeline: no composer at all.
 				composerCount: body.querySelectorAll(".gui-composer").length,
@@ -432,6 +506,14 @@ export default {
 				islandCloseTransits: transition !== "" && transition !== "0s",
 				speakerFaceCount: body.querySelectorAll(".tr-room-face").length,
 				speakerColor: speaker ? getComputedStyle(speaker).color : null,
+				// #W236 single capsule: island position only, no pill, no
+				// 「我 ↔ X」 title, no status line, exactly one capsule.
+				islandPillCount: body.querySelectorAll(".gui-agent-island").length,
+				islandNameCount: body.querySelectorAll(".gui-agent-island-name").length,
+				islandStatusCount: body.querySelectorAll(".gui-agent-island-status").length,
+				capsuleCount: body.querySelectorAll("[data-bot-dm-capsule]").length,
+				capsuleInIslandBody: capsule?.closest(".gui-agent-island-body") !== null,
+				vtName,
 			};
 		},
 		expect: {
@@ -444,6 +526,12 @@ export default {
 			islandCloseTransits: true,
 			speakerFaceCount: { min: 1 },
 			speakerColor: "rgb(14, 163, 113)",
+			islandPillCount: 0,
+			islandNameCount: 0,
+			islandStatusCount: 0,
+			capsuleCount: 1,
+			capsuleInIslandBody: true,
+			vtName: "bot-marker-capsule",
 		},
 	},
 	"botlane-composer-control": {
@@ -479,7 +567,9 @@ export default {
 			root.querySelector<HTMLElement>("[data-probe-enter-dm]")?.click();
 			await new Promise(resolve => setTimeout(resolve, 1200));
 			quoteDiag.enteredDm = root.querySelector("[data-bot-dm-capsule]") !== null;
-			const quoteBtn = [...root.querySelectorAll<HTMLButtonElement>(".tr-row--custom .tr-actions button")].find(
+			const quoteBtn = [
+				...root.querySelectorAll<HTMLButtonElement>(".tr-row--dm.tr-row--assistant .tr-actions button"),
+			].find(
 				button => button.title.includes("引用"),
 			);
 			quoteDiag.quoteBtnFound = quoteBtn !== undefined;
@@ -517,6 +607,48 @@ export default {
 			composerCount: { min: 1 },
 			chipHasQuote: true,
 			createForLeo: true,
+		},
+	},
+	// #W236 item 2, end to end: clicking the received marker in Leo's lane
+	// morphs (shared-element transition, bot-marker-capsule) into the DM
+	// room whose island position now carries that same capsule. The GIF
+	// run's steps replay the click for the transition frames.
+	"dm-marker-morph": {
+		capture: ".gui-dm-probe-chat",
+		steps: [{ click: ".bot-marker--button" }, { waitMs: 1200 }],
+		async render(root: HTMLElement) {
+			quoteProbeCalls.length = 0;
+			quoteDiag.enteredDm = false;
+			await mount(<DmQuoteSwitch botEntries={markerLaneEntries} showEnterButton={false} />, root);
+			await new Promise(resolve => setTimeout(resolve, 900));
+			root.querySelector<HTMLElement>(".bot-marker--button")?.click();
+			for (let tick = 0; tick < 25; tick++) {
+				if (root.querySelector(".gui-agent-island-body [data-bot-dm-capsule]")) break;
+				await new Promise(resolve => setTimeout(resolve, 200));
+			}
+			quoteDiag.enteredDm = root.querySelector(".gui-agent-island-body [data-bot-dm-capsule]") !== null;
+		},
+		async measure(body: ParentNode) {
+			const capsule = body.querySelector<HTMLElement>("[data-bot-dm-capsule]");
+			document.documentElement.classList.add("gui-vt-bot-marker");
+			const vtName = capsule ? getComputedStyle(capsule).viewTransitionName : null;
+			document.documentElement.classList.remove("gui-vt-bot-marker");
+			return {
+				enteredDm: quoteDiag.enteredDm,
+				capsuleInIslandBody: capsule?.closest(".gui-agent-island-body") !== null,
+				capsuleCount: body.querySelectorAll("[data-bot-dm-capsule]").length,
+				islandPillCount: body.querySelectorAll(".gui-agent-island").length,
+				vtName,
+				segCount: body.querySelectorAll("[data-bot-dm-seg]").length,
+			};
+		},
+		expect: {
+			enteredDm: true,
+			capsuleInIslandBody: true,
+			capsuleCount: 1,
+			islandPillCount: 0,
+			vtName: "bot-marker-capsule",
+			segCount: 2,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

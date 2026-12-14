@@ -336,7 +336,7 @@ describe("botChat wiring (all hosts share ChatView)", () => {
 	});
 });
 
-describe("DM room title flips with the viewing bot", () => {
+describe("DM island capsule order flips with the viewing bot", () => {
 	const dmRoom = {
 		id: "dm-hagen-leo",
 		name: "我 ↔ Leo",
@@ -354,9 +354,12 @@ describe("DM room title flips with the viewing bot", () => {
 
 	/** Mount ChatView on one session, then switch the store to the DM room
 	 *  session in the SAME instance (the app's session-switch shape), and
-	 *  read the island title + capsule order. `cold` mounts straight on the
-	 *  DM session — the restore/search entry with no bot context. */
-	async function islandForEntry(entry: "hagen" | "leo" | "cold"): Promise<{ title: string; capsule: string[] }> {
+	 *  read the island capsule order. `cold` mounts straight on the DM
+	 *  session — the restore/search entry with no bot context. Since #W236
+	 *  the island position carries the two-bot capsule alone: there is no
+	 *  pill title to read, and the viewer flip shows only in segment order
+	 *  (no 「我」 anywhere). */
+	async function islandForEntry(entry: "hagen" | "leo" | "cold"): Promise<{ islandName: string; capsule: string[] }> {
 		const roleFor = (sessionId: string): { id: string; name?: string; ownerId?: string } => {
 			if (sessionId === "dm-session") return { id: "group", name: dmRoom.name, ownerId: dmRoom.id };
 			const botId = sessionId === "leo-session" ? "leo" : "hagen";
@@ -441,7 +444,7 @@ describe("DM room title flips with the viewing bot", () => {
 			}
 			await settle();
 			return {
-				title: host.querySelector(".gui-agent-island-name")?.textContent ?? "",
+				islandName: host.querySelector(".gui-agent-island-name")?.textContent ?? "",
 				capsule: [...host.querySelectorAll(".gui-bot-dm-capsule-name")].map(node => node.textContent ?? ""),
 			};
 		} finally {
@@ -451,20 +454,21 @@ describe("DM room title flips with the viewing bot", () => {
 		}
 	}
 
-	it("from Hagen's chat the DM island reads self ↔ Leo, capsule viewer-first", async () => {
+	it("from Hagen's chat the DM island capsule is viewer-first with no pill title", async () => {
 		const seen = await islandForEntry("hagen");
-		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Leo`);
+		expect(seen.islandName).toBe("");
 		expect(seen.capsule).toEqual(["Hagen", "Leo"]);
 	});
 
-	it("from Leo's chat the same room flips to self ↔ Hagen", async () => {
+	it("from Leo's chat the same room's capsule flips to Leo first", async () => {
 		const seen = await islandForEntry("leo");
-		expect(seen.title).toBe(`${t("agents.directMessageSelf")} ↔ Hagen`);
+		expect(seen.islandName).toBe("");
 		expect(seen.capsule).toEqual(["Leo", "Hagen"]);
 	});
 
-	it("cold entry (restore/search, no bot context) joins member names without flipping", async () => {
+	it("cold entry (restore/search, no bot context) keeps storage order without flipping", async () => {
 		const seen = await islandForEntry("cold");
-		expect(seen.title).toBe("Hagen、Leo");
+		expect(seen.islandName).toBe("");
+		expect(seen.capsule).toEqual(["Hagen", "Leo"]);
 	});
 });
