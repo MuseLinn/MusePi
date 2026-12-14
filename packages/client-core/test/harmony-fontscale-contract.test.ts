@@ -19,16 +19,10 @@ import { join } from "node:path";
  * the stop arithmetic is pinned against the real source, not a copy.
  */
 const HARMONY = join(import.meta.dir, "../../../apps/harmony");
-const FONT_SCALE_SRC = readFileSync(
-	join(HARMONY, "entry/src/main/ets/common/font-scale.ets"),
-	"utf8",
-);
+const FONT_SCALE_SRC = readFileSync(join(HARMONY, "entry/src/main/ets/common/font-scale.ets"), "utf8");
 const INDEX = readFileSync(join(HARMONY, "entry/src/main/ets/pages/Index.ets"), "utf8");
 const PREFS = readFileSync(join(import.meta.dir, "../src/lib/native-prefs.ts"), "utf8");
-const MOBILE_SETTINGS = readFileSync(
-	join(import.meta.dir, "../src/components/shell/MobileSettings.tsx"),
-	"utf8",
-);
+const MOBILE_SETTINGS = readFileSync(join(import.meta.dir, "../src/components/shell/MobileSettings.tsx"), "utf8");
 
 interface FontScaleModule {
 	fontScaleStepOf(value: string): number;
@@ -38,9 +32,7 @@ interface FontScaleModule {
 function loadFontScale(): FontScaleModule {
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(FONT_SCALE_SRC).replace(/^export\s+/gm, "");
-	const factory = new Function(
-		`${js}\nreturn { fontScaleStepOf, scaledFontSize };`,
-	) as () => FontScaleModule;
+	const factory = new Function(`${js}\nreturn { fontScaleStepOf, scaledFontSize };`) as () => FontScaleModule;
 	return factory();
 }
 
@@ -75,16 +67,12 @@ describe("the stop arithmetic matches the shared preference", () => {
 describe("the shell mirrors the stop from its preference store", () => {
 	test("seeded at boot and moved by both pref writers", () => {
 		expect(INDEX).toContain("@Local nativeFontScaleStep: number = 15");
-		expect(INDEX).toContain(
-			"this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'))",
-		);
+		expect(INDEX).toContain("this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'))");
 		const setPref = /setPref\(key: string, value: string\): void \{[\s\S]*?\n\t\}/.exec(INDEX)?.[0];
 		expect(setPref).toBeDefined();
 		expect(setPref).toContain("key === 'fontScale'");
 		expect(setPref).toContain("this.nativeFontScaleStep = fontScaleStepOf(value)");
-		const applyPref = /private applyPref\(key: string, value: string\): void \{[\s\S]*?\n\t\}/.exec(
-			INDEX,
-		)?.[0];
+		const applyPref = /private applyPref\(key: string, value: string\): void \{[\s\S]*?\n\t\}/.exec(INDEX)?.[0];
 		expect(applyPref).toBeDefined();
 		expect(applyPref).toContain("key === 'fontScale'");
 		expect(applyPref).toContain("this.nativeFontScaleStep = fontScaleStepOf(value)");
@@ -126,11 +114,7 @@ describe("a page-origin change reaches the shell", () => {
 	test("the font-size control publishes without changing its application", () => {
 		expect(MOBILE_SETTINGS).toContain("publishFontScalePref(value)");
 		// The web application point is untouched: same CSS variable, same key.
-		expect(MOBILE_SETTINGS).toContain(
-			'document.documentElement.style.setProperty("--gui-font-scale", `${value}px`)',
-		);
-		expect(MOBILE_SETTINGS).toContain(
-			'localStorage.setItem(INTERFACE_FONT_SCALE_KEY, value)',
-		);
+		expect(MOBILE_SETTINGS).toContain('document.documentElement.style.setProperty("--gui-font-scale", `${value}px`)');
+		expect(MOBILE_SETTINGS).toContain("localStorage.setItem(INTERFACE_FONT_SCALE_KEY, value)");
 	});
 });
