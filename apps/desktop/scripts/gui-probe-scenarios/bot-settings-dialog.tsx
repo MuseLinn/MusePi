@@ -21,6 +21,25 @@ const baseBot = {
 	workspace: "D:\\projects\\hagen",
 };
 
+const engineProbeRpc = () => ({
+	request: async (method: string) => {
+		if (method === "bot.get")
+			return { ...baseBot, engine: "local:opencode" };
+		if (method === "bot.persona") return { identity: "统筹", soul: "先确认再动手。", user: "林，常驻上海。" };
+		if (method === "cron.list") return { tasks: [], runs: [] };
+		if (method === "models.listAvailable")
+			return [{ id: "mock-model", name: "Mock Model", provider: "mock", providerLabel: "Mock" }];
+		if (method === "presets.list") return { modes: [{ id: "work", label: "Work" }] };
+		if (method === "localAgents.list" || method === "localAgents.refresh")
+			return [
+				{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true },
+				{ id: "codex", name: "Codex", kind: "codex", command: "/usr/bin/codex", detected: true, loginState: false },
+				{ id: "kimi", name: "Kimi Code", kind: "acp", detected: false, loginState: null },
+			];
+		return { ok: true };
+	},
+});
+
 const paneFor = (bot: typeof baseBot) => (
 	<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
 		<PromptProvider>
@@ -430,6 +449,55 @@ const scenarios = {
 			groups: ["Mock"],
 			selected: ["mock/mock-model"],
 			searchFocused: true,
+		},
+	},
+	// Dual-tab engine picker (model/local): opens on the stored engine's tab,
+	// the local tab expands CLI groups into model sub-rows, and an
+	// undetected engine stays as a greyed placeholder row.
+	"bot-settings-engine-tabs": {
+		capture: ".gui-bot-settings",
+		// Like bot-settings-catalog-picker-open: the capture's own resize closes
+		// the floating menu before the shot; the expanded state is proven by
+		// the measurements taken before it.
+		async render(root: HTMLElement) {
+			await mount(
+				<div style={{ width: 900, height: 700, background: "var(--color-background)" } as CSSProperties}>
+					<PromptProvider>
+						<BotSettingsDialog
+							rpc={engineProbeRpc() as never}
+							bot={{ ...baseBot, engine: "local:opencode" }}
+							open
+							onClose={() => {}}
+						/>
+					</PromptProvider>
+				</div>,
+				root,
+			);
+			const host = document.body;
+			host.querySelector<HTMLElement>("[data-bot-picker='engine']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 200));
+			host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='opencode']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 200));
+		},
+		async measure(body: ParentNode) {
+			const activeTab = body.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
+			const child = body.querySelector<HTMLElement>("[data-bot-picker-kind='child']");
+			const kimi = body.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='kimi']");
+			return {
+				elements: {
+					panel: readElement(body.querySelector<HTMLElement>(".gui-bot-picker-panel")),
+					activeTab: readElement(activeTab),
+					childRow: readElement(child),
+				},
+				activeTabId: activeTab?.dataset.engineTab ?? "",
+				childLabel: child?.textContent ?? "",
+				kimiDisabled: kimi?.getAttribute("disabled") !== null,
+			};
+		},
+		expect: {
+			panel: { "box.w": { min: 240 } },
+			activeTabId: "local",
+			kimiDisabled: true,
 		},
 	},
 	// The same contract the room's pane is held to: pressing a routine control

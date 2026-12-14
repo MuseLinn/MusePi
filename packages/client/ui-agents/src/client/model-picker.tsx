@@ -35,6 +35,13 @@ export interface BotChoiceOption {
 	description?: string;
 	/** Section header above the row, e.g. a provider's display name. */
 	group?: string;
+	/** Greyed placeholder (undetected engine): shown, not selectable. */
+	disabled?: boolean;
+	/** Inline state dot beside the label (login state on local rows). */
+	dot?: "ok" | "warn" | "off";
+	/** When set, the row is a CLI group header: clicking expands its model
+	 *  sub-rows instead of committing. Children render indented under it. */
+	children?: readonly BotChoiceOption[];
 }
 
 export interface BotChoicePickerProps {
@@ -69,16 +76,25 @@ export interface BotChoicePickerProps {
 		/** Rungs above this one are capped (the model's own top). */
 		onCommit(level: BotThinkingSuffix | null): void;
 	};
+	/** Optional dual-tab header rendererd at the top of the popup (model/local
+	 *  engine picker). The caller owns tab state; the picker just renders. */
+	tabs?: ReactNode;
+	/** Optional footer rendered under the list (Refresh / Sign-in actions). */
+	footer?: ReactNode;
 }
 
 interface VisibleRow {
 	key: string;
-	kind: "inherit" | "current" | "option";
+	kind: "inherit" | "current" | "option" | "group" | "child";
 	value: string;
 	label: string;
 	description?: string;
 	group?: string;
 	selected: boolean;
+	disabled?: boolean;
+	dot?: "ok" | "warn" | "off";
+	/** Depth in the visible list (group=0, its model children=1). */
+	depth: number;
 }
 
 function Chevron(): ReactNode {
@@ -125,10 +141,13 @@ export function BotChoicePicker({
 	disabled = false,
 	thinking,
 	trailing,
+	tabs,
+	footer,
 }: BotChoicePickerProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [highlight, setHighlight] = useState(0);
+	const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
@@ -151,8 +170,13 @@ export function BotChoicePicker({
 	const storedLabel = useMemo(() => options.find(option => option.value === value)?.label ?? value, [options, value]);
 
 	const rows = useMemo((): VisibleRow[] => {
-		const matched = query.trim()
-			? options.filter(option => matchesFuzzyQuery(query, `${option.group ?? ""} ${option.label} ${option.value}`))
+		const searching = query.trim().length > 0;
+		const matched = searching
+			? options.filter(
+					option =>
+						matchesFuzzyQuery(query, `${option.group ?? ""} ${option.label} ${option.value}`) ||
+						option.children?.some(child => matchesFuzzyQuery(query, `${child.label} ${child.value}`)),
+				)
 			: options;
 		const visible: VisibleRow[] = [];
 		if (matchesFuzzyQuery(query, inheritLabel)) {
@@ -163,27 +187,47 @@ export function BotChoicePicker({
 				label: inheritLabel,
 				description: inheritDescription,
 				selected: value === "",
+				depth: 0,
 			});
 		}
 		// A stored value with no row (a deleted preset, a role alias) is pinned
 		// above the catalog: dropping it from the list would show the field as
 		// unset and let the next save erase it.
 		if (value !== "" && !options.some(option => option.value === value) && matchesFuzzyQuery(query, value)) {
-			visible.push({ key: "\u0000current", kind: "current", value, label: value, selected: true });
+			visible.push({ key: "\u0000current", kind: "current", value, label: value, selected: true, depth: 0 });
 		}
 		for (const option of matched) {
+			const isGroup = option.children !== undefined;
 			visible.push({
 				key: option.value,
-				kind: "option",
+				kind: isGroup ? "group" : "option",
 				value: option.value,
 				label: option.label,
 				description: option.description,
 				group: option.group,
 				selected: option.value === value,
+				disabled: option.disabled === true,
+				dot: option.dot,
+				depth: 0,
 			});
+			if (isGroup && (searching || expandedGroups.has(option.value))) {
+				for (const child of option.children ?? []) {
+					visible.push({
+						key: `${option.value}\u0000${child.value}`,
+						kind: "child",
+						value: child.value,
+						label: child.label,
+						description: child.description,
+						selected: child.value === value,
+						disabled: child.disabled === true,
+						dot: child.dot,
+						depth: 1,
+					});
+				}
+			}
 		}
 		return visible;
-	}, [options, query, value, inheritLabel, inheritDescription]);
+	}, [options, query, value, inheritLabel, inheritDescription, expandedGroups]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -218,6 +262,15 @@ export function BotChoicePicker({
 		triggerRef.current?.focus();
 	};
 
+	const toggleGroup = (groupValue: string): void => {
+		setExpandedGroups(previous => {
+			const next = new Set(previous);
+			if (next.has(groupValue)) next.delete(groupValue);
+			else next.add(groupValue);
+			return next;
+		});
+	};
+
 	const onSearchKeyDown = (event: React.KeyboardEvent): void => {
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
@@ -229,7 +282,9 @@ export function BotChoicePicker({
 		if (event.key === "Enter") {
 			event.preventDefault();
 			const row = rows[highlight];
-			if (row) commit(row.value);
+			if (!row || row.disabled) return;
+			if (row.kind === "group") toggleGroup(row.value);
+			else commit(row.value);
 		}
 	};
 
@@ -246,25 +301,48 @@ export function BotChoicePicker({
 	const listRows = rows.map((row, index) => {
 		const header = row.group !== undefined && row.group !== lastGroup ? row.group : undefined;
 		lastGroup = row.group ?? lastGroup;
+		const isGroup = row.kind === "group";
+		const expanded = expandedGroups.has(row.value);
 		return (
 			<div key={row.key}>
 				{header !== undefined ? <div className="gui-bot-picker-group">{header}</div> : null}
 				<button
 					type="button"
-					role="option"
+					role={isGroup ? undefined : "option"}
 					id={optionId(index)}
-					aria-selected={row.selected}
+					aria-selected={isGroup ? undefined : row.selected}
+					aria-expanded={isGroup ? expanded : undefined}
+					disabled={row.disabled}
 					data-bot-picker-row={index}
 					data-bot-picker-value={row.value}
 					data-bot-picker-kind={row.kind}
+					data-bot-picker-depth={row.depth}
 					className={`gui-bot-picker-option${row.selected ? " gui-bot-picker-option--selected" : ""}${
 						index === highlight ? " gui-bot-picker-option--hl" : ""
+					}${row.disabled ? " gui-bot-picker-option--disabled" : ""}${
+						isGroup ? " gui-bot-picker-option--group" : ""
 					}`}
 					onMouseEnter={() => setHighlight(index)}
-					onClick={() => commit(row.value)}
+					onClick={() => {
+						if (isGroup) {
+							toggleGroup(row.value);
+							return;
+						}
+						if (!row.disabled) commit(row.value);
+					}}
 				>
 					<span className="gui-bot-picker-copy">
-						<span className="gui-bot-picker-label">{row.label}</span>
+						<span className="gui-bot-picker-label">
+							{row.dot ? (
+								<span
+									className={`gui-bot-picker-dot gui-bot-picker-dot--${row.dot}`}
+									data-bot-picker-dot={row.dot}
+									aria-hidden="true"
+								/>
+							) : null}
+							{isGroup ? <span aria-hidden="true">{expanded ? "▾ " : "▸ "}</span> : null}
+							{row.label}
+						</span>
 						{row.description ? <span className="gui-bot-picker-desc">{row.description}</span> : null}
 					</span>
 					{row.selected ? <Check /> : null}
@@ -297,6 +375,7 @@ export function BotChoicePicker({
 			</button>
 			{renderMenu(
 				<div className="gui-bot-picker-body">
+					{tabs}
 					<div className="gui-bot-picker-search">
 						{/* Focus stays in this field while ↑/↓ move the highlight, so it
 						 *  is the combobox and the highlighted option is announced
@@ -326,6 +405,7 @@ export function BotChoicePicker({
 					 *  ladder, and offering rungs of the previous model while a new
 					 *  row is highlighted would commit a level that model may not
 					 *  have. */}
+					{footer}
 					{thinking?.ladder ? (
 						<div className="gui-bot-picker-think">
 							<ThinkingSection

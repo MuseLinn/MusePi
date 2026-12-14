@@ -296,6 +296,23 @@ export const agents = {
 		"No local agent detected yet — install a CLI or add a custom agent in Settings → Local agents",
 	"agents.botEngineHint":
 		"Binding swaps the engine for new conversations; existing conversations stay on the engine they started with.",
+	"agents.botEngineTabModel": "Model",
+	"agents.botEngineTabLocal": "Local",
+	"agents.botEngineNotDetected": "Not detected",
+	"agents.botEngineSignedIn": "Signed in",
+	"agents.botEngineSignInNeeded": "Not signed in",
+	"agents.botEngineLoginUnknown": "Sign-in unknown",
+	"agents.botEngineNoDriver": "No driver yet",
+	"agents.botEngineRefresh": "Refresh",
+	"agents.botEngineSignIn": "Sign in",
+	"agents.botEngineConfirmTitle": "Switch {name}'s engine?",
+	"agents.botEngineConfirmHistory": "Existing conversations keep the engine they started with.",
+	"agents.botEngineConfirmMemory": "memory and persona notes are unchanged.",
+	"agents.botEngineConfirmLocalMcp": "Local engines can't reach shared MCP servers or skills.",
+	"agents.botEngineConfirmSignIn": "This CLI reports not signed in — sign in first or its sessions will fail.",
+	"agents.botEngineConfirmPrivate":
+		"Private-bot privacy doesn't cover the local CLI's own tools — it can still read this workspace.",
+	"agents.botEngineConfirmOk": "Switch for new conversations",
 	"agents.localAgentsTab": "Local agents",
 	"agents.localAgentsDesc":
 		"Coding CLIs detected on this machine and the agents you register yourself. Detection only for now — driving them lands later.",

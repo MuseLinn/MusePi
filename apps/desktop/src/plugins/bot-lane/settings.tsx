@@ -24,7 +24,7 @@ import {
 	randomTint,
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
-import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import {
@@ -254,27 +254,43 @@ export function BotSettingsDialog({
 	 *  Confirm via `bot.upsert` (the daemon refuses unknown/undetected
 	 *  engines — no silent fall-back to the built-in model). */
 	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
-	const [localEngineChoices, setLocalEngineChoices] = useState<Array<{ id: string; name: string; detected: boolean }>>(
-		[],
+	interface LocalEngineRow {
+		id: string;
+		name: string;
+		kind: string;
+		command?: string;
+		detected: boolean;
+		loginState: boolean | null;
+	}
+	const [localEngineRows, setLocalEngineRows] = useState<LocalEngineRow[]>([]);
+	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
+	const loadLocalEngines = useCallback(
+		(refresh = false): void => {
+			if (!rpc) return;
+			void rpc
+				.request<LocalEngineRow[]>(refresh ? "localAgents.refresh" : "localAgents.list", {})
+				.then(rows => {
+					if (!Array.isArray(rows)) return;
+					setLocalEngineRows(
+						rows.map(row => ({
+							id: row.id,
+							name: row.name,
+							kind: row.kind,
+							command: row.command,
+							detected: row.detected ?? row.command !== undefined,
+							loginState: row.loginState ?? null,
+						})),
+					);
+				})
+				.catch(() => {});
+		},
+		[rpc],
 	);
 	useEffect(() => {
 		if (!rpc || !open) return;
-		let alive = true;
-		void rpc
-			.request<Array<{ id: string; name: string; kind: string; command?: string }>>("localAgents.list", {})
-			.then(rows => {
-				if (!alive || !Array.isArray(rows)) return;
-				setLocalEngineChoices(
-					rows
-						.filter(row => row.kind === "acp" && row.command !== undefined)
-						.map(row => ({ id: row.id, name: row.name, detected: row.command !== undefined })),
-				);
-			})
-			.catch(() => {});
-		return () => {
-			alive = false;
-		};
-	}, [rpc, open]);
+		loadLocalEngines();
+	}, [rpc, open, loadLocalEngines]);
+	const { confirm } = useConfirm();
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -712,6 +728,29 @@ export function BotSettingsDialog({
 			pushActionToast({ kind: "error", message: t("agents.botsSettingsNameRequired") });
 			return;
 		}
+		// Engine switch confirmation: only when the route actually changes on
+		// an existing bot (a draft has nothing to switch). The card names the
+		// target, the new-session effect, and the local caveats; cancelling
+		// aborts the whole save.
+		if (!isDraft && engineRoute !== (bot.engine ?? "")) {
+			const targetId = engineRoute.replace(/^local:/, "");
+			const targetRow = targetId ? localEngineRows.find(row => row.id === targetId) : undefined;
+			const localWarnings = engineRoute
+				? [
+						t("agents.botEngineConfirmLocalMcp"),
+						...(targetRow && targetRow.loginState === false ? [t("agents.botEngineConfirmSignIn")] : []),
+						t("agents.botEngineConfirmPrivate"),
+					]
+				: [];
+			const notes = [t("agents.botEngineConfirmHistory"), t("agents.botEngineConfirmMemory"), ...localWarnings].join(
+				"\n",
+			);
+			const ok = await confirm(
+				`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
+				t("agents.botEngineConfirmOk"),
+			);
+			if (!ok) return;
+		}
 		setBusy(true);
 		try {
 			// Chat background validation mirrors the daemon's (store
@@ -770,9 +809,15 @@ export function BotSettingsDialog({
 					// real values.
 					title: title.trim() || undefined,
 					description: description.trim() || undefined,
-					// Empty means "unset", and the store writes only real values —
-					// clearing a field is how a bot returns to the default model.
-					model: model.trim() || undefined,
+					// Switching engines lands on the engine's own default model
+					// path: a stale `:level` suffix from the previous engine's
+					// ladder must not ride along (the local CLI has no such
+					// ladder; cleared here so the stored selector stays a plain
+					// provider/id the new engine can parse).
+					model:
+						engineRoute !== (bot.engine ?? "")
+							? splitBotModel(model).model || undefined
+							: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
 					// Five tiers, same "empty means unset" rule: following the
@@ -835,6 +880,8 @@ export function BotSettingsDialog({
 		backgroundKind,
 		backgroundValue,
 		pendingBackgroundPhoto,
+		localEngineRows,
+		confirm,
 		onSaved,
 		onClose,
 	]);
@@ -1203,62 +1250,124 @@ export function BotSettingsDialog({
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
 					</div>
 
-					{/* Engine binding: built-in model vs a detected local ACP
-					    agent. Rebinding applies to new conversations only —
-					    existing sessions keep the engine they started with
-					    (their transcript stays where it is). */}
+					{/* Engine binding: dual-tab picker (model / local). Opening
+					    lands on the tab matching the stored engine. Rebinding
+					    applies to new conversations only. */}
 					<div className="gui-field gui-bot-settings-row">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botEngineSection")}</span>
 						<BotChoicePicker
 							field="engine"
-							value={engineRoute === "" ? "builtin" : "local"}
-							options={[
-								{
-									value: "builtin",
-									label: t("agents.botEngineBuiltin"),
-									description: t("agents.botEngineBuiltinDesc"),
-								},
-								{
-									value: "local",
-									label: t("agents.botEngineLocal"),
-									description: t("agents.botEngineLocalDesc"),
-								},
-							]}
+							value={
+								engineRoute === ""
+									? ""
+									: engineTab === "local"
+										? engineRoute.replace(/^local:/, "")
+										: engineRoute
+							}
+							options={
+								engineTab === "model"
+									? [
+											{
+												value: "",
+												label: t("agents.botEngineBuiltin"),
+												description: t("agents.botEngineBuiltinDesc"),
+											},
+										]
+									: localEngineRows.map(row => {
+											const drivable = row.kind === "acp" || row.kind === "codex";
+											const dot = !row.detected
+												? "off"
+												: row.loginState
+													? "ok"
+													: row.loginState === false
+														? "warn"
+														: "off";
+											const stateWord = !row.detected
+												? t("agents.botEngineNotDetected")
+												: row.loginState === true
+													? t("agents.botEngineSignedIn")
+													: row.loginState === false
+														? t("agents.botEngineSignInNeeded")
+														: t("agents.botEngineLoginUnknown");
+											return {
+												value: row.id,
+												label: row.name,
+												description: `${stateWord}${drivable ? "" : ` · ${t("agents.botEngineNoDriver")}`}`,
+												disabled: !row.detected || !drivable,
+												dot,
+												children: [{ value: `local:${row.id}`, label: "CLI default" }],
+											} satisfies BotChoiceOption;
+										})
+							}
 							onChange={value => {
-								if (value === "builtin") {
-									setEngineRoute("");
-								} else {
-									const first = localEngineChoices[0];
-									setEngineRoute(first ? `local:${first.id}` : "local:");
-								}
+								if (engineTab === "model") setEngineRoute("");
+								else setEngineRoute(value ? `local:${value.replace(/^local:/, "")}` : "");
 							}}
 							inheritLabel={t("agents.botEngineBuiltin")}
-							placeholder={t("agents.botEngineBuiltin")}
+							placeholder={engineTab === "local" ? t("agents.botEnginePick") : t("agents.botEngineBuiltin")}
 							searchPlaceholder={t("agents.botEngineSection")}
 							emptyLabel={t("agents.botEngineSection")}
 							ariaLabel={t("agents.botEngineSection")}
 							disabled={busy}
+							tabs={
+								<div className="gui-bot-picker-tabs" role="tablist" aria-label={t("agents.botEngineSection")}>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={engineTab === "model"}
+										className={`gui-bot-picker-tab${engineTab === "model" ? " gui-bot-picker-tab--active" : ""}`}
+										data-engine-tab="model"
+										onClick={() => setEngineTab("model")}
+									>
+										{t("agents.botEngineTabModel")}
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={engineTab === "local"}
+										className={`gui-bot-picker-tab${engineTab === "local" ? " gui-bot-picker-tab--active" : ""}`}
+										data-engine-tab="local"
+										onClick={() => setEngineTab("local")}
+									>
+										{t("agents.botEngineTabLocal")}
+									</button>
+								</div>
+							}
+							footer={
+								engineTab === "local" ? (
+									<div className="gui-bot-picker-footer">
+										<button
+											type="button"
+											className="gui-btn gui-btn--sm"
+											disabled={busy}
+											onClick={() => loadLocalEngines(true)}
+										>
+											{t("agents.botEngineRefresh")}
+										</button>
+										{localEngineRows.some(row => row.detected && row.loginState === false) ? (
+											<button
+												type="button"
+												className="gui-btn gui-btn--sm"
+												disabled={busy}
+												onClick={() => {
+													const target = localEngineRows.find(
+														row => row.detected && row.loginState === false,
+													);
+													if (target)
+														void navigator.clipboard
+															?.writeText(`${target.command ?? target.name} login`)
+															.catch(() => {});
+												}}
+											>
+												{t("agents.botEngineSignIn")}
+											</button>
+										) : null}
+									</div>
+								) : null
+							}
 						/>
-						{engineRoute !== "" ? (
-							localEngineChoices.length > 0 ? (
-								<BotChoicePicker
-									field="engine"
-									value={engineRoute.replace(/^local:/, "")}
-									options={localEngineChoices.map(choice => ({
-										value: choice.id,
-										label: choice.name,
-									}))}
-									onChange={id => setEngineRoute(id ? `local:${id}` : "")}
-									inheritLabel={t("agents.botEnginePick")}
-									placeholder={t("agents.botEnginePick")}
-									searchPlaceholder={t("agents.botEnginePick")}
-									emptyLabel={t("agents.botEnginePick")}
-									ariaLabel={t("agents.botEnginePick")}
-									disabled={busy}
-								/>
-							) : (
-								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
-							)
+						{engineRoute !== "" && localEngineRows.length === 0 ? (
+							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
 						) : null}
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineHint")}</span>
 					</div>

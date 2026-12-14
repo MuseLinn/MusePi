@@ -34,6 +34,13 @@ export interface BindableEngine {
 	detected: boolean;
 }
 
+/**
+ * Kinds with a driver today `validateEngineBinding` admits. Codex landed
+ * (#W242); claude has none yet and stays refused here. The GUI picker reads
+ * the same set to grey out undriven rows instead of hiding them.
+ */
+export const DRIVABLE_KINDS: readonly LocalAgentKind[] = ["acp", "codex"];
+
 export function parseEngineBinding(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
 	return localEngineIdOf(value);
@@ -55,7 +62,7 @@ export function validateEngineBinding(
 	if (!found) {
 		throw new Error(`unknown local agent "${engineId}": register or detect it first`);
 	}
-	if (found.kind !== "acp" && found.kind !== "codex") {
+	if (!DRIVABLE_KINDS.includes(found.kind)) {
 		throw new Error(
 			`local agent "${engineId}" (${found.kind}) has no driver yet — only acp/codex agents can be bound`,
 		);
