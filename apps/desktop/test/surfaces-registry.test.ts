@@ -128,7 +128,10 @@ describe("surfaceVisible in the bot lane", () => {
 
 	it("leaves the conversation-shaped panes alone", () => {
 		// Files, notes and the browser are still meaningful in a bot's folder.
-		for (const id of ["files", "notes", "browser", "agents"]) {
+		// Context/artifacts/jobs read the bot session or its folder too, so
+		// the bot lane's built-in set is exactly these seven — anything else
+		// surfacing there must arrive through this list deliberately.
+		for (const id of ["context", "files", "artifacts", "jobs", "notes", "browser", "agents"]) {
 			expect(surfaceVisible(find(id), { rpc: null, sessionId: "s", lane: "bot" })).toBe(true);
 		}
 	});
