@@ -29,6 +29,7 @@ export function ThinkingSection({
 	resolved = null,
 	efforts,
 	ceiling = null,
+	hideHead = false,
 	onCommit,
 }: {
 	/** Configured state: an effort, `auto`, or null for off. */
@@ -39,6 +40,9 @@ export function ThinkingSection({
 	efforts: readonly string[] | null | undefined;
 	/** Model's top supported rung. */
 	ceiling?: string | null;
+	/** Hide the ladder's own head row (label + readout) for hosts that render
+	 *  their single label/value row above it. Default keeps the head. */
+	hideHead?: boolean;
 	onCommit(level: ThinkingLevel | null): void;
 }): ReactNode {
 	if (!efforts || efforts.length === 0) return null;
@@ -49,6 +53,7 @@ export function ThinkingSection({
 				value={value ?? null}
 				resolved={resolved}
 				ceiling={ceiling}
+				hideHead={hideHead}
 				onCommit={level => onCommit(level as ThinkingLevel | null)}
 			/>
 		</div>
