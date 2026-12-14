@@ -109,6 +109,15 @@ export const ModelBrandIcon = memo(function ModelBrandIcon({
 	);
 });
 
+/** Whether a provider/model pair resolves to a real brand glyph in the
+ *  catalog above — the exact predicate `ModelBrandIcon` falls back from.
+ *  Corner-disc hosts (the provider model badge on bot faces) gate on this
+ *  so an unbranded provider renders no disc instead of an initials chip
+ *  pretending to be a brand. */
+export function hasBrandIcon(provider: string, modelId: string): boolean {
+	return brandFor(provider, modelId) !== null;
+}
+
 /** Up to two initials from a provider name: first letter of the first two
  *  separator-delimited words, uppercased ("my-provider" → "MP", "acme" →
  *  "A"). A name with no separators (incl. CJK) contributes its first

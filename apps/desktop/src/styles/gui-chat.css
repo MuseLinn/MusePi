@@ -7319,6 +7319,14 @@ body.gui-resizing .gui-pane-right {
 	pointer-events: none;
 }
 
+/* Provider model disc (AgentAvatar modelBadge): same raised surface +
+ * 2px separating ring as the crown, at the bottom-left corner. The brand
+ * glyph inside keeps its own ink (mono follows the surface text color in
+ * the shared brand style), so the disc itself stays neutral. */
+.gui-agent-avatar-model-badge {
+	color: var(--color-text);
+}
+
 /* Idle orb cycling (AgentAvatar): stacked frames crossfade 500ms. */
 .gui-agent-avatar-cycle {
 	position: relative;

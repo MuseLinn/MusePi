@@ -2046,6 +2046,7 @@ export default function BotLanePanel({
 											signals={botFaceSignals(bot.activity)}
 											pinnedMood={bot.defaultMood}
 											badge={bot.main === true ? "crown" : undefined}
+											modelBadge={bot.model}
 											size={64}
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}
@@ -2314,6 +2315,7 @@ export default function BotLanePanel({
 												signals={botFaceSignals(bot.activity)}
 												pinnedMood={bot.defaultMood}
 												badge={bot.main === true ? "crown" : undefined}
+												modelBadge={bot.model}
 												size={32}
 												preset={faceOf(bot).preset}
 												seed={faceOf(bot).seed}
@@ -2528,6 +2530,7 @@ export default function BotLanePanel({
 											signals={botFaceSignals(bot.activity)}
 											pinnedMood={bot.defaultMood}
 											badge={bot.main === true ? "crown" : undefined}
+											modelBadge={bot.model}
 											size={32}
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}

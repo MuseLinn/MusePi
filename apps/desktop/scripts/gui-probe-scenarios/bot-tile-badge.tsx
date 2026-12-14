@@ -21,12 +21,14 @@ const bots = [
 		name: "Whale·主理人",
 		main: true,
 		pinned: true,
+		model: "deepseek/deepseek-chat",
 		activity: { text: "刚整理完", working: false, updatedAt: 9_000 },
 	},
 	{
 		id: "fangxu",
 		name: "方叙·编导",
 		pinned: false,
+		model: "acme/whatever-1",
 		activity: { text: "等你确认", working: false, updatedAt: 8_000 },
 	},
 ];
@@ -38,12 +40,14 @@ const rowBots = [
 		name: "Whale·主理人",
 		main: true,
 		pinned: false,
+		model: "openai/gpt-5",
 		activity: { text: "刚整理完", working: false, updatedAt: 9_000 },
 	},
 	{
 		id: "fangxu",
 		name: "方叙·编导",
 		pinned: false,
+		model: "acme/whatever-1",
 		activity: { text: "等你确认", working: false, updatedAt: 8_000 },
 	},
 ];
@@ -68,7 +72,7 @@ const centre = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height /
 
 function badgeGeometry(scope: ParentNode | null | undefined) {
 	const face = scope?.querySelector<HTMLElement>(".gui-agent-avatar");
-	const badge = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge");
+	const badge = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge:not(.gui-agent-avatar-model-badge)");
 	const f = face?.getBoundingClientRect();
 	const b = badge?.getBoundingClientRect();
 	if (!face || !badge || !f || !b) return { present: false };
@@ -89,29 +93,62 @@ function badgeGeometry(scope: ParentNode | null | undefined) {
 	};
 }
 
+/** Provider model disc (bottom-left): diameter follows the face formula
+ *  max(14, size×0.4); 5px overhang past the bottom/left edges; 2px ring. */
+function modelBadgeGeometry(scope: ParentNode | null | undefined) {
+	const face = scope?.querySelector<HTMLElement>(".gui-agent-avatar");
+	const disc = face?.querySelector<HTMLElement>(".gui-agent-avatar-model-badge");
+	const f = face?.getBoundingClientRect();
+	const d = disc?.getBoundingClientRect();
+	if (!face || !disc || !f || !d) return { present: false };
+	const fc = centre(f);
+	const dc = centre(d);
+	return {
+		present: true,
+		discW: Math.round(d.width),
+		overhangLeft: Math.round(f.left - d.left),
+		overhangBottom: Math.round(d.bottom - f.bottom),
+		inBottomLeftQuadrant: dc.x < fc.x && dc.y > fc.y,
+		ringIs2px: /0px 0px 0px 2px/.test(getComputedStyle(disc).boxShadow),
+		provider: disc.dataset.modelBadge ?? "",
+	};
+}
+
 function measureTile(body: ParentNode) {
 	const tile = body.querySelector<HTMLElement>('[data-bot-tile="main"]');
 	const face = tile?.querySelector<HTMLElement>(".gui-agent-avatar");
-	const badgeEl = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge");
+	const badgeEl = face?.querySelector<HTMLElement>(".gui-agent-avatar-badge:not(.gui-agent-avatar-model-badge)");
 	const badgeBox = badgeEl?.getBoundingClientRect();
 	const name = tile?.querySelector<HTMLElement>(".gui-bot-tile-name")?.getBoundingClientRect();
 	const unread = tile?.querySelector<HTMLElement>(".gui-bot-tile-unread");
 	const f = face?.getBoundingClientRect();
 	const u = unread?.getBoundingClientRect();
 	const badge = badgeGeometry(tile);
+	const model = modelBadgeGeometry(tile);
 	const bc = badgeBox ? centre(badgeBox) : null;
 	const fc = f ? centre(f) : null;
 	const uc = u ? centre(u) : null;
+	const modelDisc = face?.querySelector<HTMLElement>(".gui-agent-avatar-model-badge");
+	const mc = modelDisc ? centre(modelDisc.getBoundingClientRect()) : null;
+	// Three-corner system: crown TL, model BL, unread BR — no shared corner.
+	const shareCorner = (a: { x: number; y: number } | null, b: { x: number; y: number } | null) =>
+		Boolean(a && b && fc && (a.x < fc.x) === (b.x < fc.x) && (a.y < fc.y) === (b.y < fc.y));
 	return {
 		...badge,
+		modelPresent: model.present,
+		modelDiscW: model.present ? model.discW : -1,
+		modelOverhangLeft: model.present ? model.overhangLeft : -1,
+		modelOverhangBottom: model.present ? model.overhangBottom : -1,
+		modelInBottomLeftQuadrant: model.present ? model.inBottomLeftQuadrant : false,
+		modelRingIs2px: model.present ? model.ringIs2px : false,
+		modelProvider: model.present ? model.provider : "",
 		badgeOnName: Boolean(badgeBox && name && badgeBox.bottom > name.top && badgeBox.top < name.bottom),
 		unreadPresent: Boolean(unread),
 		unreadW: u ? Math.round(u.width) : -1,
 		unreadInBottomRightQuadrant: Boolean(u && fc && uc && uc.x > fc.x && uc.y > fc.y),
 		unreadOverhangBottom: u && f ? Math.round(u.bottom - f.bottom) : -1,
 		unreadOverhangRight: u && f ? Math.round(u.right - f.right) : -1,
-		// Opposite corners: crown center TL, unread center BR.
-		marksShareCorner: Boolean(bc && uc && fc && bc.x < fc.x === uc.x < fc.x && bc.y < fc.y === uc.y < fc.y),
+		marksShareCorner: Boolean(shareCorner(bc, uc) || shareCorner(bc, mc) || shareCorner(mc, uc)),
 	};
 }
 
@@ -140,6 +177,10 @@ const capsuleBadgeExpect = {
 	cardRowOverhangTop: { min: 3, max: 7 },
 	cardRowInTopLeftQuadrant: true,
 	cardRowRingIs2px: true,
+	cardRowModelPresent: true,
+	cardRowModelDiscW: { min: 13, max: 15 },
+	cardRowModelInBottomLeftQuadrant: true,
+	cardRowModelRingIs2px: true,
 };
 
 const tileExpect = {
@@ -150,6 +191,14 @@ const tileExpect = {
 	overhangTop: { min: 3, max: 7 },
 	badgeInTopLeftQuadrant: true,
 	ringIs2px: true,
+	// Provider disc on the 64px tile face: max(14, 64×0.4) = 26px.
+	modelPresent: true,
+	modelDiscW: { min: 24, max: 28 },
+	modelOverhangLeft: { min: 3, max: 7 },
+	modelOverhangBottom: { min: 3, max: 7 },
+	modelInBottomLeftQuadrant: true,
+	modelRingIs2px: true,
+	modelProvider: "deepseek",
 	badgeOnName: false,
 	unreadPresent: true,
 	unreadW: { min: 6, max: 8 },
@@ -198,7 +247,16 @@ export default {
 		},
 		async measure(body: ParentNode) {
 			const row = body.querySelector<HTMLElement>("[data-bot-id='chief']");
-			return flattenBadge("row", row?.querySelector(".gui-bot-row-face"));
+			const model = modelBadgeGeometry(row?.querySelector(".gui-bot-row-face"));
+			return {
+				...flattenBadge("row", row?.querySelector(".gui-bot-row-face")),
+				rowModelPresent: model.present,
+				// 32px row face: max(14, 32×0.4) = 14px (floor).
+				rowModelDiscW: model.present ? model.discW : -1,
+				rowModelInBottomLeftQuadrant: model.present ? model.inBottomLeftQuadrant : false,
+				rowModelRingIs2px: model.present ? model.ringIs2px : false,
+				rowModelProvider: model.present ? model.provider : "",
+			};
 		},
 		expect: {
 			rowPresent: true,
@@ -207,6 +265,11 @@ export default {
 			rowOverhangTop: { min: 3, max: 7 },
 			rowInTopLeftQuadrant: true,
 			rowRingIs2px: true,
+			rowModelPresent: true,
+			rowModelDiscW: { min: 13, max: 15 },
+			rowModelInBottomLeftQuadrant: true,
+			rowModelRingIs2px: true,
+			rowModelProvider: "openai",
 		},
 	},
 	// The collapsed rail capsule: the main bot's face in the pill (28px)
@@ -224,9 +287,14 @@ export default {
 		async measure(body: ParentNode) {
 			const pill = body.querySelector<HTMLElement>(".gui-bot-capsule-pill");
 			const cardRow = body.querySelector<HTMLElement>("[data-bot-capsule-row='chief']");
+			const model = modelBadgeGeometry(cardRow?.querySelector(".gui-bot-capsule-row-face"));
 			return {
 				...flattenBadge("pill", pill),
 				...flattenBadge("cardRow", cardRow),
+				cardRowModelPresent: model.present,
+				cardRowModelDiscW: model.present ? model.discW : -1,
+				cardRowModelInBottomLeftQuadrant: model.present ? model.inBottomLeftQuadrant : false,
+				cardRowModelRingIs2px: model.present ? model.ringIs2px : false,
 			};
 		},
 		expect: capsuleBadgeExpect,

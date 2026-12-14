@@ -11,6 +11,12 @@ import { join } from "node:path";
  * identity badges, and the island is where the crown visibly crowded the
  * small face (user report, #W231).
  *
+ * The provider model disc (modelBadge) is narrower still: compact lane
+ * faces only (tiles, list rows, capsule rows). Wide rows already carry
+ * the model as text, big pane/settings faces carry the crown only, and
+ * conversation chrome carries nothing — the island zero-badge rule
+ * above stays absolute.
+ *
  * The tile used to hand-draw a star at the picture's bottom-right; the
  * crown is now the avatar's own badge (straddling the top-left), so a
  * second host-drawn mark would double the identity signal. Wide rows keep
@@ -46,6 +52,15 @@ describe("the crown badge is passed, not drawn per host", () => {
 	test("the conversation island and tail faces carry the pin but no crown", () => {
 		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(2);
 		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(0);
+		expect(occurrences(CHAT_VIEW, "modelBadge")).toBe(0);
+	});
+
+	test("the provider model disc mounts on compact lane faces only", () => {
+		// Tiles, list rows and capsule rows: exactly the three lane faces.
+		expect(occurrences(PANEL, "modelBadge={bot.model}")).toBe(3);
+		// Panes, settings heads and conversation chrome: no model disc.
+		expect(occurrences(MANAGE, "modelBadge")).toBe(0);
+		expect(occurrences(CHAT_VIEW, "modelBadge")).toBe(0);
 	});
 });
 
