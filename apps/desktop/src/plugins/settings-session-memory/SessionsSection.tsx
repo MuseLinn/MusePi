@@ -99,116 +99,120 @@ export function SessionsSection({
 		<>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("general.sessionDefaults")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.autoTitle")}</div>
-						<div className="gui-settings-row-desc">{t("general.autoTitleDescription")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.autoTitle")}</div>
+							<div className="gui-settings-row-desc">{t("general.autoTitleDescription")}</div>
+						</div>
+						<Switch
+							checked={autoTitle}
+							ariaLabel={t("general.autoTitle")}
+							onChange={next => {
+								setAutoTitle(next);
+								localStorage.setItem("musepi-gui-autotitle", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={autoTitle}
-						ariaLabel={t("general.autoTitle")}
-						onChange={next => {
-							setAutoTitle(next);
-							localStorage.setItem("musepi-gui-autotitle", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.showDeleteDialog")}</div>
-						<div className="gui-settings-row-desc">{t("general.showDeleteDialogDescription")}</div>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.showDeleteDialog")}</div>
+							<div className="gui-settings-row-desc">{t("general.showDeleteDialogDescription")}</div>
+						</div>
+						<Switch
+							checked={confirmDelete}
+							ariaLabel={t("general.showDeleteDialog")}
+							onChange={next => {
+								setConfirmDelete(next);
+								localStorage.setItem("musepi-gui-confirm-delete", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={confirmDelete}
-						ariaLabel={t("general.showDeleteDialog")}
-						onChange={next => {
-							setConfirmDelete(next);
-							localStorage.setItem("musepi-gui-confirm-delete", next ? "1" : "0");
-						}}
-					/>
 				</div>
 			</div>
 
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("general.sessionRetention")}</div>
 				<div className="gui-settings-section-desc">{t("general.sessionRetentionDescription")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.enableAutoCleanup")}</div>
-						<div className="gui-settings-row-desc">{t("general.enableAutoCleanupDescription")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.enableAutoCleanup")}</div>
+							<div className="gui-settings-row-desc">{t("general.enableAutoCleanupDescription")}</div>
+						</div>
+						<Switch
+							checked={cleanupOn}
+							ariaLabel={t("general.enableAutoCleanup")}
+							onChange={next => {
+								setCleanupOn(next);
+								localStorage.setItem("musepi-gui-autoclean", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={cleanupOn}
-						ariaLabel={t("general.enableAutoCleanup")}
-						onChange={next => {
-							setCleanupOn(next);
-							localStorage.setItem("musepi-gui-autoclean", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
-					<div>
-						<div className="gui-settings-row-label">{t("general.retentionDays")}</div>
-						<div className="gui-settings-row-desc">{t("general.retentionDaysDescription")}</div>
-					</div>
-					<div className="gui-settings-control">
-						<div className="gui-settings-stepper" aria-disabled={!cleanupOn}>
-							<button
-								type="button"
-								className="gui-stepper-btn"
-								disabled={!cleanupOn}
-								aria-label={t("general.decrease")}
-								onClick={() => setDays(cleanupDays - 1)}
-							>
-								<Icon name="subtract" className="h-3.5 w-3.5" />
-							</button>
-							<span className="gui-stepper-value">{cleanupDays}</span>
-							<button
-								type="button"
-								className="gui-stepper-btn"
-								disabled={!cleanupOn}
-								aria-label={t("general.increase")}
-								onClick={() => setDays(cleanupDays + 1)}
-							>
-								<Icon name="add" className="h-3.5 w-3.5" />
-							</button>
-							<span className="gui-settings-stepper-unit">{t("general.days")}</span>
+					<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
+						<div>
+							<div className="gui-settings-row-label">{t("general.retentionDays")}</div>
+							<div className="gui-settings-row-desc">{t("general.retentionDaysDescription")}</div>
+						</div>
+						<div className="gui-settings-control">
+							<div className="gui-settings-stepper" aria-disabled={!cleanupOn}>
+								<button
+									type="button"
+									className="gui-stepper-btn"
+									disabled={!cleanupOn}
+									aria-label={t("general.decrease")}
+									onClick={() => setDays(cleanupDays - 1)}
+								>
+									<Icon name="subtract" className="h-3.5 w-3.5" />
+								</button>
+								<span className="gui-stepper-value">{cleanupDays}</span>
+								<button
+									type="button"
+									className="gui-stepper-btn"
+									disabled={!cleanupOn}
+									aria-label={t("general.increase")}
+									onClick={() => setDays(cleanupDays + 1)}
+								>
+									<Icon name="add" className="h-3.5 w-3.5" />
+								</button>
+								<span className="gui-settings-stepper-unit">{t("general.days")}</span>
+							</div>
 						</div>
 					</div>
-				</div>
-				<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
-					<div>
-						<div className="gui-settings-row-label">{t("general.sessionExpiryAction")}</div>
-						<div className="gui-settings-row-desc">{t("general.sessionExpiryActionDescription")}</div>
-					</div>
-					<Segmented
-						ariaLabel={t("general.sessionExpiryAction")}
-						value={cleanupAction}
-						options={CLEANUP_ACTION_SEGMENTS}
-						onChange={v => {
-							setCleanupAction(v);
-							localStorage.setItem("musepi-gui-autoclean-action", v);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.manualCleanup")}</div>
-						<div className="gui-settings-row-desc">
-							{running
-								? t("general.cleanupRunning")
-								: t("general.archivableCount", { count: String(candidates.length) })}
+					<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
+						<div>
+							<div className="gui-settings-row-label">{t("general.sessionExpiryAction")}</div>
+							<div className="gui-settings-row-desc">{t("general.sessionExpiryActionDescription")}</div>
 						</div>
+						<Segmented
+							ariaLabel={t("general.sessionExpiryAction")}
+							value={cleanupAction}
+							options={CLEANUP_ACTION_SEGMENTS}
+							onChange={v => {
+								setCleanupAction(v);
+								localStorage.setItem("musepi-gui-autoclean-action", v);
+							}}
+						/>
 					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						disabled={running || candidates.length === 0}
-						onClick={() => void runCleanup(true)}
-					>
-						<Icon name="refresh" className="h-3.5 w-3.5" />
-						{t("general.runCleanupNow")}
-					</button>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.manualCleanup")}</div>
+							<div className="gui-settings-row-desc">
+								{running
+									? t("general.cleanupRunning")
+									: t("general.archivableCount", { count: String(candidates.length) })}
+							</div>
+						</div>
+						<button
+							type="button"
+							className="gui-btn"
+							disabled={running || candidates.length === 0}
+							onClick={() => void runCleanup(true)}
+						>
+							<Icon name="refresh" className="h-3.5 w-3.5" />
+							{t("general.runCleanupNow")}
+						</button>
+					</div>
 				</div>
 			</div>
 		</>

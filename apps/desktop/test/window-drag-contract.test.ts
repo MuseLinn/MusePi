@@ -172,9 +172,9 @@ function settingsShell(navHtml: string): string {
 			</div>
 			<div id="gui-settings-nav-slot" class="gui-settings-nav-slot" style="width: 256px">${navHtml}</div>
 			<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+				<header class="gui-header flex h-12 flex-shrink-0">h</header>
 				<div class="gui-view-enter">
 					<div class="gui-settings-view">
-						<div class="gui-settings-drag" aria-hidden></div>
 						<div class="flex min-h-0 flex-1">
 							<div class="gui-settings-main">
 								<div class="gui-settings-surface">
@@ -417,13 +417,13 @@ describe("window drag — settings workspace", () => {
 
 	it("keeps the settings content column's top strip draggable", async () => {
 		await load(settingsShell(navMarkup()));
-		// Right of the nav column: the shell has no chat header, so this strip
-		// is the only band over the content card's gutter.
+		// Right of the nav column: the RESIDENT shared header is the band over
+		// the content card's gutter (one topbar for chat and settings alike).
 		const [strip, onCard] = await probe([
 			[700, 24],
 			[700, 40],
 		]);
-		expect(strip).toEqual({ hit: "div.gui-settings-drag", region: "drag" });
+		expect(strip).toEqual({ hit: "header.gui-header.flex", region: "drag" });
 		expect(onCard.region).toBe("drag");
 	});
 
@@ -568,7 +568,6 @@ describe("window drag — one owner for the property", () => {
 			"gui-drag-strip",
 			"gui-side-keeper",
 			"gui-mini-drag",
-			"gui-settings-drag",
 			"gui-settings-nav-slot",
 			"gui-pin-drag",
 			"gui-splash",

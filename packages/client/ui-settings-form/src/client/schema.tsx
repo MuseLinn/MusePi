@@ -18,6 +18,7 @@ export function SchemaTabSection({
 	excludePrefixes,
 	conditions,
 	onChanged,
+	groupLabels,
 }: {
 	rpc: RpcClient | null;
 	tabs: string[];
@@ -42,6 +43,9 @@ export function SchemaTabSection({
 	conditions?: Record<string, (values: Record<string, unknown>) => boolean>;
 	/** Notified after a setting write succeeds, for pages with live state. */
 	onChanged?: (key: string, value: unknown) => void;
+	/** Forwarded to SchemaSettings: false when the page already headings the
+	 *  group itself (see SchemaSettings.groupLabels). */
+	groupLabels?: boolean;
 }): ReactNode {
 	const [schema, setSchema] = useState<SchemaItem[] | null>(null);
 	const [values, setValues] = useState<Record<string, unknown>>({});
@@ -122,6 +126,7 @@ export function SchemaTabSection({
 			onChange={onChange}
 			error={error}
 			conditions={conditions}
+			groupLabels={groupLabels}
 			renderExtra={(key, value, commit) =>
 				key === "approval.model" ? (
 					<ApprovalModelPicker

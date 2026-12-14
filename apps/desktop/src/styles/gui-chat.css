@@ -1428,9 +1428,17 @@ html.gui-vt-surface-only::view-transition-new(root),
 	align-items: center;
 	gap: 10px;
 	padding: 8px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
+	/* Same face as `.gui-settings-group-card` (one card material). */
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
 .gui-sfx-event-row .gui-settings-select {
@@ -3512,7 +3520,7 @@ body.gui-resizing .gui-pane-right {
 	 * sidebar card and the chat card (keeper comment in gui-settings.css),
 	 * so the settings nav→content seam and its grip midpoint match every
 	 * other second-tier seam. Right = one gutter, bottom = two, top stays
-	 * one gutter because the 48px drag strip above already supplies the
+	 * one gutter because the resident GuiHeader above supplies the 48px
 	 * header band (48 + 8 = the shared 56px top edge). */
 	margin: var(--gui-card-gutter) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2)
 		calc(var(--gui-card-gutter) * 2);
@@ -3520,41 +3528,11 @@ body.gui-resizing .gui-pane-right {
 	overflow: hidden;
 }
 
-.gui-settings-drag {
-	/* Header-row height (h-12 = 48px): keeps the settings surface's top
-	 * edge aligned with the chat surface's (header 48px + chat margin 8px),
-	 * and clears the Windows titleBarOverlay buttons that occupy the
-	 * top-right 48px of the window. The notification bell (same seat as the
-	 * chat header's) sits at the trailing edge — the strip is its header row
-	 * while settings fills the column; the inline paddingRight carve on
-	 * win/linux keeps it clear of the overlay buttons, as GuiHeader does. */
-	height: 48px;
-	flex-shrink: 0;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	padding: 0 16px;
-}
-
-/* The instance pill leads the settings strip (its chat-header seat hides
- * with the keeper): `margin-right: auto` pins it left while the bell keeps
- * the trailing edge — with no pill, the strip collapses back to bell-only
- * exactly as before. */
-.gui-settings-drag-instance {
-	display: flex;
-	align-items: center;
-	/* Same flow gap as the workbench header (gap-2): this strip is the
-	 * header row while settings fills the column, so its leading cluster
-	 * spaces like GuiHeader's. */
-	gap: var(--space-2);
-	flex-shrink: 0;
-	margin-right: auto;
-}
-
-/* The active section's name in the drag strip (the header row while
- * settings fills the column): same voice as the header session title —
- * 14px medium (--ui-font-size-sm is the 15px base minus one step). */
-.gui-settings-drag-title {
+/* The active section's name rides the shared GuiHeader while settings
+ * fills the column (SettingsView portals it into the header's title
+ * slot): same voice as the header session title — 14px medium
+ * (--ui-font-size-sm is the 15px base minus one step). */
+.gui-settings-header-title {
 	color: var(--color-text);
 	font-size: var(--ui-font-size-sm);
 	font-weight: 500;
@@ -3845,6 +3823,66 @@ body.gui-resizing .gui-pane-right {
 	right: 16px;
 	height: 1px;
 	background: var(--border);
+}
+
+/* Reveal-hosted rows (schema rows, conditional fields): the row sits in
+ * `.gui-collapse > .gui-collapse-inner`, so the separator rides the OPEN
+ * reveal wrapper's top edge instead — a collapsed (zero-height) reveal
+ * draws nothing, and `~` keeps the line between two open rows even when a
+ * conditional row between them is closed. Hosted rows take the card's
+ * row padding (the direct-child rule above cannot reach them). */
+.gui-settings-group-card > .gui-collapse {
+	position: relative;
+}
+
+.gui-settings-group-card .gui-collapse-inner > .gui-settings-row,
+.gui-settings-group-card .gui-collapse-inner > .gui-settings-field {
+	position: relative;
+	padding: 10px 16px;
+}
+
+/* Two fields sharing ONE reveal (appearance light+dark theme pair): the
+ * separator sits between them inside the same collapse-inner. */
+.gui-settings-group-card .gui-collapse-inner > .gui-settings-field + .gui-settings-field::before,
+.gui-settings-group-card .gui-collapse-inner > .gui-settings-row + .gui-settings-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+.gui-settings-group-card > .gui-collapse--open ~ .gui-collapse--open::before,
+.gui-settings-group-card > .gui-settings-field ~ .gui-collapse--open::before,
+.gui-settings-group-card > .gui-settings-row ~ .gui-collapse--open::before,
+.gui-settings-group-card > .gui-collapse--open ~ .gui-settings-field::before,
+.gui-settings-group-card > .gui-collapse--open ~ .gui-settings-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+/* Free-floating hint lines inside a card (voice dictation notes under a
+ * row): card padding, no separator of their own. */
+.gui-settings-group-card > .gui-settings-row-desc {
+	padding: 0 16px 10px;
+}
+
+/* Context page directory editor inside a card: desc + list take the
+ * card's padding instead of the bare-section rhythm. */
+.gui-settings-group-card > .gui-settings-directories-desc {
+	margin: 0;
+	padding: 10px 16px 2px;
+}
+
+.gui-settings-group-card > .gui-settings-directories {
+	padding: 6px 16px 10px;
 }
 
 /* Schema cards already aggregate rows in one card; give their rows the
@@ -4232,13 +4270,24 @@ body.gui-resizing .gui-pane-right {
 
 /* Schema rows inside a rounded card (model/providers tab bottoms): the
  * page-bottom flat blocks were visually inconsistent with the provider
- * cards above — this container gives schema groups the same card shell. */
+ * cards above — this container gives schema groups the same card shell.
+ * Same face as `.gui-settings-group-card` (one card material system-wide):
+ * on-pane glass tint + inset lit-edge stack, radius-xl, no hard border;
+ * the padding/margin stay because the surviving consumers (minimizer
+ * stats, local agents) hold custom grids, not `.gui-settings-row`s. */
 .gui-schema-card {
 	margin-top: 20px;
 	padding: 14px 16px 10px;
-	border: 1px solid var(--border);
+	border: 0;
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-surface-raised) 45%, transparent);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
 .gui-minimizer-stats-head {
@@ -5496,9 +5545,17 @@ body.gui-resizing .gui-pane-right {
 	gap: 12px;
 	margin-top: 8px;
 	padding: 10px 12px;
-	border: 1px solid var(--border);
+	/* Same face as `.gui-settings-group-card` (one card material). */
+	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
 .gui-github-avatar {
@@ -5708,6 +5765,26 @@ body.gui-resizing .gui-pane-right {
 
 .gui-identity-row:last-child {
 	border-bottom: none;
+}
+
+/* Identity rows inside the shared group card: card padding + inset
+ * hairline rhythm (the standalone border-bottom above is for uncarded
+ * mounts). */
+.gui-settings-group-card > .gui-identity-row {
+	position: relative;
+	padding: 10px 16px;
+	border-bottom: none;
+}
+
+.gui-settings-group-card > .gui-identity-row + .gui-identity-row::before,
+.gui-settings-group-card > .gui-identity-row + .gui-settings-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
 }
 
 .gui-identity-default {

@@ -6982,13 +6982,11 @@ function AppInner(): ReactNode {
 			onDisconnect={disconnect}
 		/>
 	);
-	// The instance seat, mounted twice from one element: in GuiHeader's
-	// leading row normally, and leading the settings shell's drag strip
-	// while settings fills the column (the chat header — pill included —
-	// hides with the keeper then; the bell precedent in SettingsView).
-	// The hidden mount measures 0x0 and can never open, so the two never
-	// compete. Opening the manager goes through the one-time
-	// remote-access consent gate either way.
+	// The instance seat: ONE mount, in GuiHeader's leading row. The header
+	// is resident above the keeper/settings siblings, so the pill (and the
+	// bell) stay live while settings fills the column — no second seat in
+	// the settings shell. Opening the manager goes through the one-time
+	// remote-access consent gate.
 	const instanceControl = (
 		<InstanceButton
 			rpc={rpc ?? null}
@@ -7357,9 +7355,79 @@ function AppInner(): ReactNode {
 						</div>
 					)}
 					<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-						{/* Chat-column keeper: header + surface hide (display:none,
-						 * not unmount) while the settings shell fills the column —
-						 * the transcript/virtual-list state survives the round-trip. */}
+						{/* The shared header is RESIDENT above the keeper/settings
+						 * siblings: one topbar for every surface (48px drag band,
+						 * instance pill, bell, window-button avoidance) in the chat
+						 * column and the settings shell alike. Only the surface
+						 * below swaps — the keeper hides it (display:none, not
+						 * unmount) while settings fills the column, so the
+						 * transcript/virtual-list state survives the round-trip. */}
+						<GuiHeader
+							store={store}
+							rpc={rpc}
+							sideCollapsed={
+								pageDestinationActive && !secondTierPanelVisible
+									? false
+									: narrowSidebarOpen
+										? false
+										: sideCollapsed
+							}
+							panelAvailable={!pageDestinationActive || secondTierPanelVisible}
+							settingsActive={settingsActive}
+							paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
+							pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
+							onTogglePause={() => void togglePause()}
+							pauseDisabled={selectedId === null}
+							globalPaused={globalPause.paused}
+							onToggleGlobalPause={() => void toggleGlobalPause()}
+							onNewSession={startNewTask}
+							onOpenSettings={openSettings}
+							onToggleSidebar={toggleSidebar}
+							onToggleRightPanel={() => {
+								setRightCollapsed(v => {
+									localStorage.setItem("musepi-gui-right", v ? "1" : "0");
+									return !v;
+								});
+							}}
+							onToggleFocusMode={() =>
+								withViewTransition(() => setFocusMode(v => !v), {
+									surfaceOnly: true,
+									extraClass: "gui-vt-focus",
+								})
+							}
+							onOpenShortcuts={() => setShortcutsOpen(true)}
+							onOpenSearch={openPalette}
+							terminalOpen={bottomTerminal}
+							onToggleTerminal={toggleTerminalDock}
+							project={project}
+							// Reuse addProject: a bare pickDirectory here updated
+							// musepi-gui-project (welcome chip) but never announced the
+							// workspace, so the sidebar 项目 tab stayed empty — the two
+							// surfaces disagreed on what "added" means.
+							onAddProject={addProject}
+							sessions={recentSessions}
+							onSelectSession={id => void openSession(id)}
+							onRenameSession={renameSession}
+							sessionLabel={activeSessionLabel}
+							remote={activeSessionRemote}
+							onOpenCollab={() => openRemoteAccess("session")}
+							onDeleteSession={deleteSession}
+							tabs={sessionTabRows}
+							previewTabId={previewTabId}
+							onSelectTab={handleSelectTab}
+							onKeepOpenTab={handleKeepOpenTab}
+							onCloseTab={handleCloseTab}
+							onCloseOtherTabs={handleCloseOtherTabs}
+							onArchiveTab={handleArchiveTab}
+							onExportSession={exportSessionById}
+							onOpenMiniChat={openMiniChatFor}
+							onReorderTabs={handleReorderTabs}
+							instanceControl={instanceControl}
+							onGoBack={goNavBack}
+							onGoForward={goNavForward}
+							canGoBack={canGoBackInHistory(navHistory)}
+							canGoForward={canGoForwardInHistory(navHistory)}
+						/>
 						<div
 							className={
 								shell.chatColKeeperHidden
@@ -7367,71 +7435,6 @@ function AppInner(): ReactNode {
 									: "gui-chat-col-keeper"
 							}
 						>
-							<GuiHeader
-								store={store}
-								rpc={rpc}
-								sideCollapsed={
-									pageDestinationActive && !secondTierPanelVisible
-										? false
-										: narrowSidebarOpen
-											? false
-											: sideCollapsed
-								}
-								panelAvailable={!pageDestinationActive || secondTierPanelVisible}
-								paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
-								pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
-								onTogglePause={() => void togglePause()}
-								pauseDisabled={selectedId === null}
-								globalPaused={globalPause.paused}
-								onToggleGlobalPause={() => void toggleGlobalPause()}
-								onNewSession={startNewTask}
-								onOpenSettings={openSettings}
-								onToggleSidebar={toggleSidebar}
-								onToggleRightPanel={() => {
-									setRightCollapsed(v => {
-										localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-										return !v;
-									});
-								}}
-								onToggleFocusMode={() =>
-									withViewTransition(() => setFocusMode(v => !v), {
-										surfaceOnly: true,
-										extraClass: "gui-vt-focus",
-									})
-								}
-								onOpenShortcuts={() => setShortcutsOpen(true)}
-								onOpenSearch={openPalette}
-								terminalOpen={bottomTerminal}
-								onToggleTerminal={toggleTerminalDock}
-								project={project}
-								// Reuse addProject: a bare pickDirectory here updated
-								// musepi-gui-project (welcome chip) but never announced the
-								// workspace, so the sidebar 项目 tab stayed empty — the two
-								// surfaces disagreed on what "added" means.
-								onAddProject={addProject}
-								sessions={recentSessions}
-								onSelectSession={id => void openSession(id)}
-								onRenameSession={renameSession}
-								sessionLabel={activeSessionLabel}
-								remote={activeSessionRemote}
-								onOpenCollab={() => openRemoteAccess("session")}
-								onDeleteSession={deleteSession}
-								tabs={sessionTabRows}
-								previewTabId={previewTabId}
-								onSelectTab={handleSelectTab}
-								onKeepOpenTab={handleKeepOpenTab}
-								onCloseTab={handleCloseTab}
-								onCloseOtherTabs={handleCloseOtherTabs}
-								onArchiveTab={handleArchiveTab}
-								onExportSession={exportSessionById}
-								onOpenMiniChat={openMiniChatFor}
-								onReorderTabs={handleReorderTabs}
-								instanceControl={instanceControl}
-								onGoBack={goNavBack}
-								onGoForward={goNavForward}
-								canGoBack={canGoBackInHistory(navHistory)}
-								canGoForward={canGoForwardInHistory(navHistory)}
-							/>
 							{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
 							 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
 							 * 高度,且 chat 常驻挂载不再卸载。 */}
@@ -7825,10 +7828,11 @@ function AppInner(): ReactNode {
 						{/* Settings shell (slot replacement): the nav column lives in
 						 * the sidebar slot (see .gui-settings-nav-slot above; the
 						 * portal target is looked up inside SettingsView), this
-						 * fills the chat column with the content surface + the 48px
-						 * window-drag strip. Enters with the standard blur-in;
-						 * the close path keeps it mounted through leavingSettings
-						 * for the blur-out. */}
+						 * fills the chat column below the resident GuiHeader with
+						 * the content surface (the header above IS the shell's
+						 * topbar too — one bar for every surface). Enters with the
+						 * standard blur-in; the close path keeps it mounted
+						 * through leavingSettings for the blur-out. */}
 						{settingsActive ? (
 							<div className={leavingSettings ? "gui-view-leave" : "gui-view-enter"}>
 								<RegionBoundary scope="settings">
@@ -7847,7 +7851,6 @@ function AppInner(): ReactNode {
 												void openSession(sessionId);
 											},
 											onCreateChat: onPresetCreate,
-											instanceControl,
 										}}
 									/>
 								</RegionBoundary>

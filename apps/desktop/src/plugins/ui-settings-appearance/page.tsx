@@ -382,121 +382,123 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			{/* ── 主题 — the palette first: scheme, preset and accent. ── */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.theme")}</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.interfaceTheme")}</div>
-					<div className="gui-settings-field-hint">{t("settings.chooseLightDark.info")}</div>
-					<div className="gui-settings-field-control">
-						<Segmented
-							ariaLabel={t("settings.interfaceTheme")}
-							value={preference}
-							options={TYPE_THEME_SEGMENTS}
-							onChange={setPreference}
-							shake={themeShake}
-							onShakeEnd={() => setThemeShake(false)}
-						/>
-					</div>
-				</div>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.themeMode")}</div>
-					<div className="gui-settings-field-hint">{t("settings.themeModeDescription")}</div>
-					<div className="gui-settings-field-control">
-						<Segmented
-							ariaLabel={t("settings.themeMode")}
-							value={unifiedMode ? "unified" : "separate"}
-							options={THEME_MODE_SEGMENTS}
-							onChange={v => setUnifiedMode(v === "unified")}
-						/>
-					</div>
-				</div>
-				<Reveal open={unifiedMode}>
+				<div className="gui-settings-group-card">
 					<div className="gui-settings-field">
-						<div className="gui-settings-field-label">{t("settings.unifiedTheme")}</div>
-						<div className="gui-settings-field-hint">{t("settings.unifiedThemeDescription")}</div>
+						<div className="gui-settings-field-label">{t("settings.interfaceTheme")}</div>
+						<div className="gui-settings-field-hint">{t("settings.chooseLightDark.info")}</div>
 						<div className="gui-settings-field-control">
-							<GuiSelect
-								className="gui-settings-select"
-								value={unifiedThemeId}
-								onChange={v => setUnifiedTheme(v as UiThemeId)}
-								options={UNIFIED_THEME_PRESETS.map(p => ({
-									value: p.id,
-									label: t(THEME_PRESET_LABEL[p.id]),
-								}))}
-							/>
-						</div>
-					</div>
-				</Reveal>
-				<Reveal open={!unifiedMode}>
-					<div className="gui-settings-field">
-						<div className="gui-settings-field-label">{t("settings.lightTheme")}</div>
-						<div className="gui-settings-field-hint">{t("settings.lightThemeDescription")}</div>
-						<div className="gui-settings-field-control">
-							<GuiSelect
-								className="gui-settings-select"
-								value={lightThemeId}
-								onChange={v => setLightTheme(v as UiThemeId)}
-								options={LIGHT_THEME_PRESETS.map(p => ({
-									value: p.id,
-									label: t(THEME_PRESET_LABEL[p.id]),
-								}))}
+							<Segmented
+								ariaLabel={t("settings.interfaceTheme")}
+								value={preference}
+								options={TYPE_THEME_SEGMENTS}
+								onChange={setPreference}
+								shake={themeShake}
+								onShakeEnd={() => setThemeShake(false)}
 							/>
 						</div>
 					</div>
 					<div className="gui-settings-field">
-						<div className="gui-settings-field-label">{t("settings.darkTheme")}</div>
-						<div className="gui-settings-field-hint">{t("settings.darkThemeDescription")}</div>
+						<div className="gui-settings-field-label">{t("settings.themeMode")}</div>
+						<div className="gui-settings-field-hint">{t("settings.themeModeDescription")}</div>
 						<div className="gui-settings-field-control">
-							<GuiSelect
-								className="gui-settings-select"
-								value={darkThemeId}
-								onChange={v => setDarkTheme(v as UiThemeId)}
-								options={DARK_THEME_PRESETS.map(p => ({
-									value: p.id,
-									label: t(THEME_PRESET_LABEL[p.id]),
-								}))}
+							<Segmented
+								ariaLabel={t("settings.themeMode")}
+								value={unifiedMode ? "unified" : "separate"}
+								options={THEME_MODE_SEGMENTS}
+								onChange={v => setUnifiedMode(v === "unified")}
 							/>
 						</div>
 					</div>
-				</Reveal>
-				<div className="gui-settings-field">
-					<div className="gui-settings-field-label">{t("settings.accent")}</div>
-					<div className="gui-settings-field-hint">{t("settings.accentThemeHint")}</div>
-					<div className="gui-settings-field-control">
-						<div className="flex items-center gap-2">
-							{Object.entries(ACCENT_SWATCH).map(([id, color]) => (
-								<button
-									key={id}
-									type="button"
-									className={`gui-accent-swatch${accent === id ? " gui-accent-swatch--active" : ""}`}
-									style={{ background: color }}
-									aria-label={t(ACCENT_NAMES[id] ?? "settings.accentBrand")}
-									title={t(ACCENT_NAMES[id] ?? "settings.accentBrand")}
-									onClick={() => setAccent(id as "theme" | "brand" | "mono" | "ocean" | "jade")}
+					<Reveal open={unifiedMode}>
+						<div className="gui-settings-field">
+							<div className="gui-settings-field-label">{t("settings.unifiedTheme")}</div>
+							<div className="gui-settings-field-hint">{t("settings.unifiedThemeDescription")}</div>
+							<div className="gui-settings-field-control">
+								<GuiSelect
+									className="gui-settings-select"
+									value={unifiedThemeId}
+									onChange={v => setUnifiedTheme(v as UiThemeId)}
+									options={UNIFIED_THEME_PRESETS.map(p => ({
+										value: p.id,
+										label: t(THEME_PRESET_LABEL[p.id]),
+									}))}
 								/>
-							))}
-							<button
-								ref={accentPickerRef}
-								type="button"
-								className={`gui-accent-swatch gui-accent-swatch--custom${accent === "custom" ? " gui-accent-swatch--active" : ""}`}
-								style={{ background: customAccent }}
-								title={t("settings.customAccent")}
-								aria-label={t("settings.customAccent")}
-								aria-haspopup="dialog"
-								onClick={() => {
-									// Open only — no accent switch, no veil. Snapshot
-									// the current preference as the starting preview;
-									// apply happens exclusively via the card buttons.
-									setPickerPreview(customAccent);
-									setPickerOpen(o => !o);
-								}}
-							/>
+							</div>
 						</div>
-						{renderAccentPicker(
-							<ColorPickerPanel
-								value={pickerPreview ?? customAccent}
-								onChange={setPickerPreview}
-								onApply={applyCustomAccent}
-							/>,
-						)}
+					</Reveal>
+					<Reveal open={!unifiedMode}>
+						<div className="gui-settings-field">
+							<div className="gui-settings-field-label">{t("settings.lightTheme")}</div>
+							<div className="gui-settings-field-hint">{t("settings.lightThemeDescription")}</div>
+							<div className="gui-settings-field-control">
+								<GuiSelect
+									className="gui-settings-select"
+									value={lightThemeId}
+									onChange={v => setLightTheme(v as UiThemeId)}
+									options={LIGHT_THEME_PRESETS.map(p => ({
+										value: p.id,
+										label: t(THEME_PRESET_LABEL[p.id]),
+									}))}
+								/>
+							</div>
+						</div>
+						<div className="gui-settings-field">
+							<div className="gui-settings-field-label">{t("settings.darkTheme")}</div>
+							<div className="gui-settings-field-hint">{t("settings.darkThemeDescription")}</div>
+							<div className="gui-settings-field-control">
+								<GuiSelect
+									className="gui-settings-select"
+									value={darkThemeId}
+									onChange={v => setDarkTheme(v as UiThemeId)}
+									options={DARK_THEME_PRESETS.map(p => ({
+										value: p.id,
+										label: t(THEME_PRESET_LABEL[p.id]),
+									}))}
+								/>
+							</div>
+						</div>
+					</Reveal>
+					<div className="gui-settings-field">
+						<div className="gui-settings-field-label">{t("settings.accent")}</div>
+						<div className="gui-settings-field-hint">{t("settings.accentThemeHint")}</div>
+						<div className="gui-settings-field-control">
+							<div className="flex items-center gap-2">
+								{Object.entries(ACCENT_SWATCH).map(([id, color]) => (
+									<button
+										key={id}
+										type="button"
+										className={`gui-accent-swatch${accent === id ? " gui-accent-swatch--active" : ""}`}
+										style={{ background: color }}
+										aria-label={t(ACCENT_NAMES[id] ?? "settings.accentBrand")}
+										title={t(ACCENT_NAMES[id] ?? "settings.accentBrand")}
+										onClick={() => setAccent(id as "theme" | "brand" | "mono" | "ocean" | "jade")}
+									/>
+								))}
+								<button
+									ref={accentPickerRef}
+									type="button"
+									className={`gui-accent-swatch gui-accent-swatch--custom${accent === "custom" ? " gui-accent-swatch--active" : ""}`}
+									style={{ background: customAccent }}
+									title={t("settings.customAccent")}
+									aria-label={t("settings.customAccent")}
+									aria-haspopup="dialog"
+									onClick={() => {
+										// Open only — no accent switch, no veil. Snapshot
+										// the current preference as the starting preview;
+										// apply happens exclusively via the card buttons.
+										setPickerPreview(customAccent);
+										setPickerOpen(o => !o);
+									}}
+								/>
+							</div>
+							{renderAccentPicker(
+								<ColorPickerPanel
+									value={pickerPreview ?? customAccent}
+									onChange={setPickerPreview}
+									onApply={applyCustomAccent}
+								/>,
+							)}
+						</div>
 					</div>
 				</div>
 			</div>
@@ -831,22 +833,24 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			 * Images group (auto-resize / block images) in one place. ── */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.images")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.inlineImages")}</div>
-						<div className="gui-settings-row-desc">{t("settings.showImagesInsideTranscript")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.inlineImages")}</div>
+							<div className="gui-settings-row-desc">{t("settings.showImagesInsideTranscript")}</div>
+						</div>
+						<Switch
+							checked={inlineImages}
+							ariaLabel={t("settings.inlineImages")}
+							onChange={next => {
+								setInlineImages(next);
+								localStorage.setItem("musepi-gui-images", next ? "1" : "0");
+								document.documentElement.classList.toggle("gui-no-images", !next);
+							}}
+						/>
 					</div>
-					<Switch
-						checked={inlineImages}
-						ariaLabel={t("settings.inlineImages")}
-						onChange={next => {
-							setInlineImages(next);
-							localStorage.setItem("musepi-gui-images", next ? "1" : "0");
-							document.documentElement.classList.toggle("gui-no-images", !next);
-						}}
-					/>
 				</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Images"]} />
+				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Images"]} groupLabels={false} />
 			</div>
 			{/* ── 本地化 — language / time format / week start. ── */}
 			<div className="gui-settings-section">

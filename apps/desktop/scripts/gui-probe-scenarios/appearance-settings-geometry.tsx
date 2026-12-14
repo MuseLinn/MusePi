@@ -45,9 +45,10 @@ const shell = (
 			/>
 		</div>
 		<div className="gui-chat-col" style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+			{/* Resident shared header (the one topbar) — 48px band above the surface. */}
+			<header className="gui-header flex h-12 flex-shrink-0" aria-hidden />
 			<div className="gui-view-enter">
 				<div className="gui-settings-view">
-					<div className="gui-settings-drag" aria-hidden />
 					<div style={{ display: "flex", minHeight: 0, flex: 1 }}>
 						<div className="gui-settings-main">
 							<div className="gui-settings-surface">

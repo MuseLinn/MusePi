@@ -27,9 +27,37 @@ function Frame({ children }: { children: ReactNode }): ReactNode {
 	);
 }
 
+const powerSchema = [
+	{
+		key: "power.sleepPrevention",
+		type: "enum",
+		default: "prevent",
+		ui: {
+			group: "settings.power",
+			label: "settings.powerSleepPrevention",
+			description: "settings.powerSleepPreventionDescription",
+			options: [
+				{ value: "prevent", label: "settings.powerPrevent" },
+				{ value: "allow", label: "settings.powerAllow" },
+			],
+		},
+	},
+	{
+		key: "power.preventLidSleep",
+		type: "boolean",
+		default: false,
+		ui: {
+			group: "settings.power",
+			label: "settings.powerPreventLidSleep",
+			description: "settings.powerPreventLidSleepDescription",
+		},
+	},
+];
+
 const generalRpc = {
 	request: async (method: string) => {
 		if (method === "system.meta") return { version: "1.2.3", musepiVersion: "1.2.3" };
+		if (method === "settings.schema") return { general: powerSchema };
 		if (method === "settings.get") return {};
 		return {};
 	},
@@ -40,9 +68,19 @@ function groupMeasure() {
 	const cards = [...document.querySelectorAll<HTMLElement>(".gui-settings-group-card")];
 	const first = cards[0];
 	const radius = first ? Number.parseFloat(getComputedStyle(first).borderTopLeftRadius) : -1;
-	const fields = first ? [...first.querySelectorAll<HTMLElement>(":scope > .gui-settings-field, :scope > .gui-settings-row")] : [];
+	// Rows may sit direct (hand-built fields) or Reveal-hosted (schema rows):
+	// count both placements, and read the hairline on the second row's
+	// carrier (the row itself, or its open reveal wrapper).
+	const fields = first
+		? [
+				...first.querySelectorAll<HTMLElement>(
+					":scope > .gui-settings-field, :scope > .gui-settings-row, :scope .gui-collapse-inner > .gui-settings-row, :scope .gui-collapse-inner > .gui-settings-field",
+				),
+			]
+		: [];
 	const second = fields[1];
-	const before = second ? getComputedStyle(second, "::before").content : "";
+	const carrier = second?.closest(".gui-collapse--open") ?? second;
+	const before = carrier ? getComputedStyle(carrier, "::before").content : "";
 	return {
 		cardCount: cards.length,
 		cardRadius: Math.round(radius),
@@ -67,7 +105,8 @@ export default {
 		},
 		measure: groupMeasure,
 		expect: {
-			cardCount: { min: 2 },
+			// Theme (custom controls) + interface + effects groups.
+			cardCount: { min: 3 },
 			cardRadius: { min: 11, max: 13 },
 			rowCountInFirst: { min: 5 },
 			secondRowHairline: true,
@@ -87,7 +126,8 @@ export default {
 		},
 		measure: groupMeasure,
 		expect: {
-			cardCount: 3,
+			// Power (schema) + behavior + dot-matrix + daemon groups.
+			cardCount: 4,
 			cardRadius: { min: 11, max: 13 },
 			// Behavior group: busy-enter + welcome greeting always mount;
 			// autostart/close-to-tray rows are platform-conditional.

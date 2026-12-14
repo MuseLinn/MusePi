@@ -553,11 +553,16 @@ export function SchemaSettings({
 	error,
 	renderExtra,
 	conditions,
+	groupLabels = true,
 }: {
 	items: SchemaItem[];
 	values: Record<string, unknown>;
 	onChange(key: string, value: unknown): void;
 	error?: string | null;
+	/** Render each group's label outside its card. Pages that already carry
+	 *  the group as a section heading (外观「图片」, 工具「审批」) pass false so
+	 *  the same words never stack twice. */
+	groupLabels?: boolean;
 	/** Per-tab overrides for condition names that depend on GUI-side state
 	 *  (plugin registry, window capabilities) rather than on settings values. */
 	conditions?: Record<string, (values: Record<string, unknown>) => boolean>;
@@ -608,172 +613,184 @@ export function SchemaSettings({
 					const visible = rows.filter(shown);
 					return (
 						<Reveal key={group || "__root"} open={visible.length > 0}>
-							{group !== "" && <div className="gui-settings-group-h">{t(group as TranslationKey)}</div>}
-							{rows.map(item => {
-								const value = values[item.key] ?? item.default;
-								const label = item.ui?.label ?? item.key;
-								const desc = item.ui?.description;
-								const credential = isCredential(item);
-								// Credentials never echo back (values[key] is undefined), so a
-								// default comparison would flag every stored key as changed.
-								const changed = !credential && isSettingChanged(item, value);
-								// Must use the same evaluator as `visible` above: a
-								// per-tab conditions override has to reach BOTH the
-								// group collapse and the individual row, or a
-								// plugin-disabled row stays visible via Reveal.
-								const rowShown = shown(item);
-								// Custom per-key extra (e.g. the click-to-switch
-								// task-card-style preview): when it renders, it
-								// IS the control — hide the standard one.
-								const extra = renderExtra?.(item.key, value, commit);
-								const hasExtra = extra !== undefined && extra !== null;
-								const control = settingsControl(item);
-								// Every array editor (chips, priority list, value list, JSON
-								// list) is content-sized and wider than the control column;
-								// it takes its own line so the label keeps a readable width.
-								const wideControl = !hasExtra && item.type === "array";
-								return (
-									<Reveal key={item.key} open={rowShown}>
-										<div
-											data-setting-key={item.key}
-											className={`gui-settings-row${tui ? " gui-settings-row--tui" : ""}${wideControl ? " gui-settings-row--wide-control" : ""}`}
-										>
-											<div className="min-w-0 flex-1">
-												<div className="gui-settings-row-label">
-													<span className="gui-settings-row-label-text">{t(label as TranslationKey)}</span>
-													{tui && <span className="gui-settings-tui-badge">{t("settings.tuiOnly")}</span>}
-													{changed && (
-														<button
-															type="button"
-															className="gui-settings-row-reset"
-															title={t("settings.resetToDefault")}
-															aria-label={t("settings.resetToDefault")}
-															onClick={() => commit(item.key, defaultForReset(item.default))}
-														>
-															<Icon name="restart" className="h-3.5 w-3.5" />
-														</button>
+							{/* Shared group-card form (settings-wide convergence): the
+							 * label sits OUTSIDE the card, rows aggregate inside one
+							 * radius-xl card with inset hairlines — the same shell the
+							 * hand-built setting pages wear, never a second card face. */}
+							{group !== "" && groupLabels && (
+								<div className="gui-settings-group-label">{t(group as TranslationKey)}</div>
+							)}
+							<div className="gui-settings-group-card">
+								{rows.map(item => {
+									const value = values[item.key] ?? item.default;
+									const label = item.ui?.label ?? item.key;
+									const desc = item.ui?.description;
+									const credential = isCredential(item);
+									// Credentials never echo back (values[key] is undefined), so a
+									// default comparison would flag every stored key as changed.
+									const changed = !credential && isSettingChanged(item, value);
+									// Must use the same evaluator as `visible` above: a
+									// per-tab conditions override has to reach BOTH the
+									// group collapse and the individual row, or a
+									// plugin-disabled row stays visible via Reveal.
+									const rowShown = shown(item);
+									// Custom per-key extra (e.g. the click-to-switch
+									// task-card-style preview): when it renders, it
+									// IS the control — hide the standard one.
+									const extra = renderExtra?.(item.key, value, commit);
+									const hasExtra = extra !== undefined && extra !== null;
+									const control = settingsControl(item);
+									// Every array editor (chips, priority list, value list, JSON
+									// list) is content-sized and wider than the control column;
+									// it takes its own line so the label keeps a readable width.
+									const wideControl = !hasExtra && item.type === "array";
+									return (
+										<Reveal key={item.key} open={rowShown}>
+											<div
+												data-setting-key={item.key}
+												className={`gui-settings-row${tui ? " gui-settings-row--tui" : ""}${wideControl ? " gui-settings-row--wide-control" : ""}`}
+											>
+												<div className="min-w-0 flex-1">
+													<div className="gui-settings-row-label">
+														<span className="gui-settings-row-label-text">
+															{t(label as TranslationKey)}
+														</span>
+														{tui && (
+															<span className="gui-settings-tui-badge">{t("settings.tuiOnly")}</span>
+														)}
+														{changed && (
+															<button
+																type="button"
+																className="gui-settings-row-reset"
+																title={t("settings.resetToDefault")}
+																aria-label={t("settings.resetToDefault")}
+																onClick={() => commit(item.key, defaultForReset(item.default))}
+															>
+																<Icon name="restart" className="h-3.5 w-3.5" />
+															</button>
+														)}
+													</div>
+													{desc && (
+														<div className="text-[12.5px] leading-relaxed text-[var(--color-text-muted)]">
+															{t(desc as TranslationKey)}
+														</div>
 													)}
 												</div>
-												{desc && (
-													<div className="text-[12.5px] leading-relaxed text-[var(--color-text-muted)]">
-														{t(desc as TranslationKey)}
-													</div>
-												)}
-											</div>
-											{!hasExtra ? (
-												control === "toggle" ? (
-													<Switch checked={value === true} onChange={next => commit(item.key, next)} />
-												) : control === "select" && Array.isArray(item.ui?.options) ? (
-													<GuiSelect
-														className="gui-settings-select !w-auto max-w-[240px]"
-														value={typeof value === "string" ? value : ""}
-														onChange={v => commit(item.key, v)}
-														options={item.ui.options.map(opt => ({
-															value: opt.value,
-															label: t(opt.label as TranslationKey),
-														}))}
-													/>
-												) : item.ui?.options === "runtime" ? (
-													// Runtime-populated select (TUI theme registry):
-													// the daemon resolves the list into
-													// runtimeOptions, so the GUI renders a real
-													// select. Without the list (older daemon) it
-													// falls back to a read-only input — typing a
-													// bogus id would corrupt config.yml (F3 audit).
-													Array.isArray(item.runtimeOptions) && item.runtimeOptions.length > 0 ? (
+												{!hasExtra ? (
+													control === "toggle" ? (
+														<Switch checked={value === true} onChange={next => commit(item.key, next)} />
+													) : control === "select" && Array.isArray(item.ui?.options) ? (
 														<GuiSelect
 															className="gui-settings-select !w-auto max-w-[240px]"
 															value={typeof value === "string" ? value : ""}
 															onChange={v => commit(item.key, v)}
-															options={(() => {
-																const opts = item.runtimeOptions.map(o => ({ value: o, label: o }));
-																// Keep a stored value not in the registry selectable
-																if (
-																	typeof value === "string" &&
-																	value !== "" &&
-																	!item.runtimeOptions.includes(value)
-																) {
-																	opts.push({ value, label: value });
-																}
-																return opts;
-															})()}
+															options={item.ui.options.map(opt => ({
+																value: opt.value,
+																label: t(opt.label as TranslationKey),
+															}))}
 														/>
+													) : item.ui?.options === "runtime" ? (
+														// Runtime-populated select (TUI theme registry):
+														// the daemon resolves the list into
+														// runtimeOptions, so the GUI renders a real
+														// select. Without the list (older daemon) it
+														// falls back to a read-only input — typing a
+														// bogus id would corrupt config.yml (F3 audit).
+														Array.isArray(item.runtimeOptions) && item.runtimeOptions.length > 0 ? (
+															<GuiSelect
+																className="gui-settings-select !w-auto max-w-[240px]"
+																value={typeof value === "string" ? value : ""}
+																onChange={v => commit(item.key, v)}
+																options={(() => {
+																	const opts = item.runtimeOptions.map(o => ({ value: o, label: o }));
+																	// Keep a stored value not in the registry selectable
+																	if (
+																		typeof value === "string" &&
+																		value !== "" &&
+																		!item.runtimeOptions.includes(value)
+																	) {
+																		opts.push({ value, label: value });
+																	}
+																	return opts;
+																})()}
+															/>
+														) : (
+															<input
+																type="text"
+																className="gui-settings-select !w-auto max-w-[240px]"
+																value={typeof value === "string" ? value : ""}
+																disabled
+																title={t("settings.optionsComeTuiRuntime")}
+															/>
+														)
+													) : control === "ladder" ? (
+														<LadderSlider
+															steps={numericLadder(item)}
+															value={typeof value === "number" && Number.isFinite(value) ? value : 0}
+															onChange={next => commit(item.key, next)}
+															ariaLabel={t(label as TranslationKey)}
+														/>
+													) : control === "number" ? (
+														<RollingNumber
+															value={typeof value === "number" && Number.isFinite(value) ? value : 0}
+															onChange={next => commit(item.key, next)}
+															min={item.ui?.min ?? 0}
+															max={item.ui?.max}
+															step={item.ui?.step}
+															ariaLabel={t(label as TranslationKey)}
+														/>
+													) : control === "ordered" ? (
+														<OrderedListEditor item={item} value={value} commit={commit} />
+													) : control === "chips" ? (
+														<ArrayChipsEditor item={item} value={value} commit={commit} />
+													) : control === "json-list" ? (
+														<JsonListEditor
+															value={value}
+															onChange={next => commit(item.key, next)}
+															invalidLabel={t("settings.invalidJsonArray")}
+															emptyHint={t("settings.listEmpty")}
+															ariaLabel={t(label as TranslationKey)}
+														/>
+													) : control === "list" ? (
+														<TextListEditor
+															values={selectedValues(value)}
+															onChange={next => commit(item.key, next)}
+															placeholder={t("settings.valuePlaceholder")}
+															emptyHint={t("settings.listEmpty")}
+															addLabel={t("settings.addValue")}
+															removeLabel={t("settings.removeValue")}
+															ariaLabel={t(label as TranslationKey)}
+														/>
+													) : control === "record" ? (
+														<RecordInput item={item} value={value} onChange={commit} />
 													) : (
 														<input
-															type="text"
+															type={credential ? "password" : "text"}
 															className="gui-settings-select !w-auto max-w-[240px]"
-															value={typeof value === "string" ? value : ""}
-															disabled
-															title={t("settings.optionsComeTuiRuntime")}
+															placeholder={
+																credential
+																	? t("settings.keepStoredCredentialUnless")
+																	: typeof item.default === "string"
+																		? item.default
+																		: undefined
+															}
+															defaultValue={credential ? "" : typeof value === "string" ? value : ""}
+															key={`${item.key}:${String(value)}`}
+															onBlur={e => {
+																if (credential && e.target.value === "") return; // keep stored
+																commit(item.key, e.target.value);
+															}}
 														/>
 													)
-												) : control === "ladder" ? (
-													<LadderSlider
-														steps={numericLadder(item)}
-														value={typeof value === "number" && Number.isFinite(value) ? value : 0}
-														onChange={next => commit(item.key, next)}
-														ariaLabel={t(label as TranslationKey)}
-													/>
-												) : control === "number" ? (
-													<RollingNumber
-														value={typeof value === "number" && Number.isFinite(value) ? value : 0}
-														onChange={next => commit(item.key, next)}
-														min={item.ui?.min ?? 0}
-														max={item.ui?.max}
-														step={item.ui?.step}
-														ariaLabel={t(label as TranslationKey)}
-													/>
-												) : control === "ordered" ? (
-													<OrderedListEditor item={item} value={value} commit={commit} />
-												) : control === "chips" ? (
-													<ArrayChipsEditor item={item} value={value} commit={commit} />
-												) : control === "json-list" ? (
-													<JsonListEditor
-														value={value}
-														onChange={next => commit(item.key, next)}
-														invalidLabel={t("settings.invalidJsonArray")}
-														emptyHint={t("settings.listEmpty")}
-														ariaLabel={t(label as TranslationKey)}
-													/>
-												) : control === "list" ? (
-													<TextListEditor
-														values={selectedValues(value)}
-														onChange={next => commit(item.key, next)}
-														placeholder={t("settings.valuePlaceholder")}
-														emptyHint={t("settings.listEmpty")}
-														addLabel={t("settings.addValue")}
-														removeLabel={t("settings.removeValue")}
-														ariaLabel={t(label as TranslationKey)}
-													/>
-												) : control === "record" ? (
-													<RecordInput item={item} value={value} onChange={commit} />
-												) : (
-													<input
-														type={credential ? "password" : "text"}
-														className="gui-settings-select !w-auto max-w-[240px]"
-														placeholder={
-															credential
-																? t("settings.keepStoredCredentialUnless")
-																: typeof item.default === "string"
-																	? item.default
-																	: undefined
-														}
-														defaultValue={credential ? "" : typeof value === "string" ? value : ""}
-														key={`${item.key}:${String(value)}`}
-														onBlur={e => {
-															if (credential && e.target.value === "") return; // keep stored
-															commit(item.key, e.target.value);
-														}}
-													/>
-												)
-											) : null}
-											{extra !== undefined && extra !== null ? (
-												<div className="gui-settings-row-extra">{extra}</div>
-											) : null}
-										</div>
-									</Reveal>
-								);
-							})}
+												) : null}
+												{extra !== undefined && extra !== null ? (
+													<div className="gui-settings-row-extra">{extra}</div>
+												) : null}
+											</div>
+										</Reveal>
+									);
+								})}
+							</div>
 						</Reveal>
 					);
 				})}

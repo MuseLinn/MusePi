@@ -4,9 +4,11 @@
  * The settings shell reuses the main layout instead of overlaying the chat
  * column: while it is active, the settings NAV fills the app sidebar's slot
  * (`.gui-settings-nav-slot`, SettingsView portals into it) and the settings
- * content fills the chat column. The real sidebar and the chat header +
- * surface stay MOUNTED underneath, only display:none — closing restores the
- * workspace (expanded groups, transcript, virtual list) without a re-mount.
+ * content fills the chat column below the header. The real sidebar and the
+ * chat surface stay MOUNTED underneath, only display:none — closing restores
+ * the workspace (expanded groups, transcript, virtual list) without a
+ * re-mount. The GuiHeader itself is resident above both (app.tsx renders it
+ * outside the keeper), so chat and settings share one topbar.
  *
  * This function is the single decision point app.tsx renders from; the test
  * in test/settings-shell.test.tsx pins the table:
@@ -60,10 +62,11 @@ export interface SettingsShellState {
 	navSlotLeaving: boolean;
 	/** Sidebar keeper display:none (session list state preserved). */
 	sideKeeperHidden: boolean;
-	/** Chat-column keeper display:none (transcript state preserved). It stays
-	 *  hidden through the whole close window because it and the settings shell
-	 *  are `flex: 1` siblings in one column: showing both would split the
-	 *  column instead of cross-fading. */
+	/** Chat-column keeper (surface only — the header above it stays resident)
+	 *  display:none (transcript state preserved). It stays hidden through the
+	 *  whole close window because it and the settings shell are `flex: 1`
+	 *  siblings in one column: showing both would split the column instead
+	 *  of cross-fading. */
 	chatColKeeperHidden: boolean;
 }
 

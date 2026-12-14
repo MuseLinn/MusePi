@@ -149,7 +149,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	if (rows === null) {
 		return (
-			<div className="gui-schema-card" data-local-agents="">
+			<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
 				<p className="text-[13px] text-[var(--color-text-faint)]">{loadError ?? t("pr checks loading")}</p>
 			</div>
 		);
@@ -159,7 +159,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const customRows = rows.filter(row => row.custom === true);
 
 	return (
-		<div className="gui-schema-card" data-local-agents="">
+		<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
 			<div className="flex items-start justify-between gap-3">
 				<p className="text-[13px] text-[var(--color-text-muted)]">{t("agents.localAgentsDesc")}</p>
 				<button

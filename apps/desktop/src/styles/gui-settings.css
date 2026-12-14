@@ -8233,9 +8233,17 @@ body.gui-resizing {
 	align-items: center;
 	gap: 8px 16px;
 	padding: 10px 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 45%, transparent);
+	/* Same face as `.gui-settings-group-card` (one card material). */
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 .gui-memory-identity {
 	display: flex;
@@ -8449,9 +8457,17 @@ body.gui-resizing {
 .gui-memory-workspace-card {
 	margin-top: 10px;
 	padding: 10px 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	/* Same face as `.gui-settings-group-card` (one card material). */
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 .gui-memory-workspace-bar {
 	display: flex;
