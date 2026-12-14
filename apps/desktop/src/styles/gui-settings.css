@@ -8243,6 +8243,147 @@ body.gui-resizing {
 	background: var(--color-accent);
 }
 
+/* Quota cards (usage.reports pool): provider head + per-window limit rows
+ * with fraction bars and reset countdowns. */
+.gui-usage-quota-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 10px;
+	margin-top: 10px;
+}
+
+.gui-usage-quota-card {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	padding: 12px 14px;
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+
+.gui-usage-quota-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+}
+
+.gui-usage-quota-limit {
+	margin-top: 10px;
+}
+
+.gui-usage-quota-limit-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--color-text);
+}
+
+.gui-usage-quota-meta {
+	margin-top: 4px;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+/* Custom-range skeleton row (backend from/to pending): dimmed inputs keep
+ * the shape visible without implying they filter anything today. */
+.gui-usage-custom-range {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	color: var(--color-text-faint);
+	font-size: 12px;
+}
+
+.gui-usage-custom-range input[type="date"] {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: inherit;
+	font: inherit;
+	padding: 4px 8px;
+}
+
+/* Overview metrics row + previous-window delta arrow. */
+.gui-usage-metrics {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 8px;
+	padding-top: 12px;
+}
+
+@media (min-width: 720px) {
+	.gui-usage-metrics {
+		grid-template-columns: repeat(4, 1fr);
+	}
+}
+
+.gui-usage-delta {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-danger);
+}
+
+.gui-usage-delta[data-up="true"] {
+	color: var(--color-success, var(--color-ok, var(--color-accent)));
+}
+
+/* Trend header (dimension switch) + drill chip. */
+.gui-usage-trend-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.gui-usage-trend-pending {
+	margin-top: 10px;
+	font-size: 12px;
+	color: var(--color-text-faint);
+}
+
+.gui-usage-drill-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.gui-usage-drill-chip {
+	padding: 2px 10px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* Dual leaderboards: model board always, bot board when backend lands it. */
+.gui-usage-leaderboards {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 12px;
+}
+
+@media (min-width: 900px) {
+	.gui-usage-leaderboards {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
+.gui-usage-row {
+	cursor: pointer;
+}
+
+.gui-usage-row--active {
+	box-shadow:
+		inset 0 0 0 1.5px var(--color-accent),
+		inset 0 1px 0 var(--glass-pane-band);
+}
+
 /* Range-switch blur morph (trend chart): when the 7d↔30d toggle swaps
  * bar sets, newly appearing/disappearing bars would pop — the chart
  * container instead blurs in (6px → 0) while the FLIP transform stretches
