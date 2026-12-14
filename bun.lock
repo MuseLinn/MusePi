@@ -313,6 +313,7 @@
         "@musepi/pi-wire": "workspace:*",
         "lucide-react": "^1.24.0",
         "react": "catalog:",
+        "simple-icons": "catalog:",
       },
     },
     "packages/client/ui-brand": {
