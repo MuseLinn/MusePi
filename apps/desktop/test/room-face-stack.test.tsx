@@ -47,6 +47,36 @@ describe("RoomFaceStack", () => {
 		expect(opened).toEqual(["leo"]);
 	});
 
+	it("leads a DM pair with the viewing bot, in both directions (#W219)", async () => {
+		const pair = members.slice(0, 2);
+		const asLeo = await mount(<RoomFaceStack members={pair} direct viewerId="leo" onOpenBot={() => {}} />);
+		expect([...asLeo.querySelectorAll<HTMLElement>("[data-dm-face]")].map(face => face.dataset.dmFace)).toEqual([
+			"leo",
+			"hagen",
+		]);
+		const asHagen = await mount(<RoomFaceStack members={pair} direct viewerId="hagen" onOpenBot={() => {}} />);
+		expect([...asHagen.querySelectorAll<HTMLElement>("[data-dm-face]")].map(face => face.dataset.dmFace)).toEqual([
+			"hagen",
+			"leo",
+		]);
+	});
+
+	it("keeps the stored order without a viewer, and for groups (#W219)", async () => {
+		const pair = members.slice(0, 2);
+		const cold = await mount(<RoomFaceStack members={pair} direct onOpenBot={() => {}} />);
+		expect([...cold.querySelectorAll<HTMLElement>("[data-dm-face]")].map(face => face.dataset.dmFace)).toEqual([
+			"hagen",
+			"leo",
+		]);
+		// A fan of three is a group arrangement, viewer or not: stored order.
+		const group = await mount(<RoomFaceStack members={members} direct={false} viewerId="leo" />);
+		expect([...group.querySelectorAll<HTMLElement>(".gui-room-face")].map(face => face.title)).toEqual([
+			"Hagen",
+			"Leo",
+			"Dan",
+		]);
+	});
+
 	it("keeps a group's faces decorative", async () => {
 		const container = await mount(<RoomFaceStack members={members} direct={false} />);
 		// No buttons and no label: a group is not a shortcut to a member.

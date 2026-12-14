@@ -1,13 +1,16 @@
 /**
  * 群聊（room）的身份与成员：`<agentDir>/groups/<id>/group.json`。
  *
- * 房间不是一种会话，而是**一组会话的共享时间线**：每个成员在自己的
- * `bots/<botId>` 会话里跑，各自的人格、模型与工作目录互不影响；房间记录
- * 的是「这条时间线上有谁、谁按什么规则回答」。
+ * 群聊与 DM 是同一机制：房间对应**一条共享的 group Session**
+ *（`session.create {groupId}`，会话头带 `owner: { kind: "group", id }`），
+ * 成员在这一条会话里轮流发言——谁回答由 `groups/routing.ts` 的
+ * `routeMessage` 按规则定（DM 恰两人时由非发言方回答）。各成员的人格、
+ * 模型与工作目录仍是 bot 身份自己的事：每个 bot 的 lane 会话互不影响，
+ *  不随房间共享。
  *
  * 与 bot 身份同一种落盘形状（一个目录、一份 json、id 即目录名），因为两者
- * 都是用户资产：手改、备份、跨机复制都要能直接搬。会话内容不在这里 —— 会话
- * 头只带 `owner: { kind: "group", id }`，正文归会话存储。
+ * 都是用户资产：手改、备份、跨机复制都要能直接搬。会话内容不在这里，
+ * 正文归会话存储。
  */
 import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

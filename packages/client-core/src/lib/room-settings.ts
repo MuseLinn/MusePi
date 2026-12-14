@@ -114,3 +114,18 @@ export function roomDisplayName(
 	}
 	return (room.name ?? "").trim() || joined;
 }
+
+/**
+ * Viewer-first member order for a DM pair's faces (#W219): the viewing
+ * bot leads, matching the flipped title above. Only a two-member room
+ * with a known viewer who is one of the two reorders — no viewer (cold
+ * restore) and every larger room keep the stored order untouched. The
+ * DM capsule head and the island face stack share this one comparator
+ * so the two surfaces can never disagree about who leads.
+ */
+export function viewerFirstMembers<T extends { id: string }>(members: readonly T[], viewerBotId?: string | null): T[] {
+	if (!viewerBotId || members.length !== 2) return [...members];
+	const viewerAt = members.findIndex(member => member.id === viewerBotId);
+	if (viewerAt <= 0) return [...members];
+	return [members[viewerAt]!, ...members.filter((_, index) => index !== viewerAt)];
+}
