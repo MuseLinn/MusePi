@@ -233,9 +233,21 @@ describe("BotManagePane", () => {
 
 	describe("inline identity editing", () => {
 		function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-			const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
-			desc?.set?.call(el, value);
-			el.dispatchEvent(new Event("input", { bubbles: true }));
+			// Native-setter + a bare `input` dispatch no longer reaches React's
+			// onChange under happy-dom 20.14/React 19 (the value tracker never
+			// sees a change — verified by probe: state stays put, DOM value is
+			// left dangling). A real key sequence (keydown→keypress→input→
+			// keyup) after the native set drives onChange again, the same way
+			// a person's typing does.
+			const proto =
+				el instanceof HTMLTextAreaElement
+					? window.HTMLTextAreaElement.prototype
+					: window.HTMLInputElement.prototype;
+			Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+			el.focus();
+			for (const type of ["keydown", "keypress", "input", "keyup"] as const) {
+				el.dispatchEvent(new window.KeyboardEvent(type, { bubbles: true, key: value.slice(-1) }));
+			}
 		}
 
 		function inlineRpc(failUpsert = false) {
