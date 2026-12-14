@@ -116,6 +116,45 @@ const edgeExpect = {
 	heroGap: { min: 0, max: 16 },
 };
 
+/** Compact-popover geometry over the right-edge pane above: measures the
+ *  popover box, the first shape cell + stage, the first colour dot, and
+ *  the tab row's selected-segment treatment. */
+function measureCompactPop() {
+	const pop = document.querySelector<HTMLElement>(".gui-bot-look-pop");
+	const p = pop?.getBoundingClientRect();
+	const cell = pop?.querySelector<HTMLElement>(".gui-bot-look-family")?.getBoundingClientRect();
+	const stage = pop?.querySelector<HTMLElement>(".gui-bot-look-family-stage")?.getBoundingClientRect();
+	const dot = pop?.querySelector<HTMLElement>(".gui-bot-color")?.getBoundingClientRect();
+	const tabs = pop?.querySelector<HTMLElement>(".gui-bot-look-pop-tabs");
+	const segItems = tabs ? [...tabs.querySelectorAll<HTMLElement>("[role='radio'], [data-segmented-item], button")] : [];
+	const activeSeg = segItems.find(el => el.getAttribute("aria-checked") === "true" || el.dataset.selected === "true");
+	const idleSeg = segItems.find(el => el !== activeSeg);
+	const reset = pop?.querySelector<HTMLElement>("[data-bot-look-reset-default]");
+	return {
+		elements: { popover: readElement(pop) },
+		popW: p ? Math.round(p.width) : -1,
+		popH: p ? Math.round(p.height) : -1,
+		cellW: cell ? Math.round(cell.width) : -1,
+		cellH: cell ? Math.round(cell.height) : -1,
+		stageW: stage ? Math.round(stage.width) : -1,
+		dotW: dot ? Math.round(dot.width) : -1,
+		// Reset sits in the tab row (dsbot hierarchy), not in a footer band.
+		resetSameRow: Boolean(
+			reset && tabs && Math.abs(reset.getBoundingClientRect().top - tabs.getBoundingClientRect().top) < 12,
+		),
+		resetBgTransparent: reset ? getComputedStyle(reset).backgroundColor : "",
+		// Segmented's selected fill rides the sliding thumb behind the
+		// active item (the item itself stays transparent).
+		activeSegBg: tabs?.querySelector<HTMLElement>(".gui-seg-thumb")
+			? getComputedStyle(tabs.querySelector<HTMLElement>(".gui-seg-thumb")!).backgroundColor
+			: "",
+		idleSegBg: idleSeg ? getComputedStyle(idleSeg).backgroundColor : "",
+		// The popover still opens below the hero and inside the viewport.
+		popRightGap: p ? Math.round(window.innerWidth - p.right) : -1,
+		popBottomGap: p ? Math.round(window.innerHeight - p.bottom) : -1,
+	};
+}
+
 const scenarios = {
 	"bot manage pane": {
 		capture: ".gui-bot-manage",
@@ -221,6 +260,27 @@ const scenarios = {
 			idBadgeW: { min: 16, max: 18 },
 			idBadgeOverhangLeft: { min: 3, max: 7 },
 			idBadgeInsideCard: true,
+		},
+	},
+	"bot look popover compact": {
+		capture: "viewport",
+		async render(root) {
+			await renderEdgePop(root, 300);
+			return undefined;
+		},
+		measure: measureCompactPop,
+		// Baseline-only expect (the geometry contract): the popover opens
+		// below the hero, inside the viewport, at the compact width.
+		expect: {
+			// Compact width band (baseline was 380): 332px nominal.
+			popW: { min: 320, max: 344 },
+			cellH: { min: 36, max: 40 },
+			stageW: { min: 22, max: 26 },
+			dotW: { min: 17, max: 19 },
+			popRightGap: { min: 0 },
+			popBottomGap: { min: 0 },
+			resetSameRow: true,
+			resetBgTransparent: "rgba(0, 0, 0, 0)",
 		},
 	},
 } satisfies Record<string, GuiScenario>;

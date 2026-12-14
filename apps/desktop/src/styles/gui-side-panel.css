@@ -4753,10 +4753,11 @@ button.gui-group-detail-member:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
-/* Selected: an accent band floating OFF the glyph contour (the SVG
- * morphology ring defined in BotAppearancePicker: dilate 4 minus dilate 2),
- * so the outline reads with breathing room like the colour dots' ring
- * instead of hugging the shape. Not animatable as a filter swap — it lands. */
+/* Selected: a fine accent band floating OFF the glyph contour (the SVG
+ * morphology ring defined in BotAppearancePicker: dilate 3 minus dilate
+ * 1.5, flood in the accent token), so the outline reads with breathing
+ * room like the colour dots' ring instead of hugging the shape. Not
+ * animatable as a filter swap — it lands. */
 .gui-bot-look-family--active .gui-bot-look-family-stage,
 .gui-bot-look-family[aria-checked="true"] .gui-bot-look-family-stage {
 	filter: url(#bot-look-selection-outline);
@@ -5014,14 +5015,16 @@ button.gui-group-detail-member:hover {
 }
 
 /* The edit-side look popover (BotManagePane): the picker wears the shared
- * floating-menu shell; this only bounds it to the pane width and lets its
- * own column scroll on short windows. */
+ * floating-menu shell; this only bounds it and lets its own column scroll
+ * on short windows. Compact width (332px, dsbot parity): measured floor
+ * is the 5-column shape grid + 7-column colour dots inside the 12px
+ * padding — cells stay ≥53px wide, dots keep their column rhythm. */
 .gui-menu-popup.gui-bot-look-pop {
-	width: min(380px, 92vw);
+	width: min(332px, 92vw);
 	max-height: min(82vh, 620px);
 	overflow-y: auto;
 	overflow-x: clip;
-	padding: var(--gui-space-3);
+	padding: var(--gui-space-2) var(--gui-space-3);
 	/* Solid card surface over the shared glass shell: the pane behind must
 	 * not show through the tile grid (the frosted menu material alone read
 	 * transparent over form fields). */
@@ -5031,8 +5034,35 @@ button.gui-group-detail-member:hover {
 	box-shadow: var(--glass-card-shadow);
 }
 
-.gui-bot-look-pop-tabs {
+/* Tab row: Segmented tabs lead (selected segment solid, idle muted via
+ * the shared thumb), the reset trails as a weak text action — no fill,
+ * no border — under a hairline that separates the header from the grid. */
+.gui-bot-look-pop-head {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+	padding-bottom: var(--gui-space-2);
 	margin-bottom: var(--gui-space-2);
+	border-bottom: 1px solid var(--border);
+}
+
+.gui-bot-look-pop-tabs {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.gui-bot-look-pop-reset {
+	margin-left: auto;
+	flex-shrink: 0;
+	padding: 4px 6px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-look-pop-reset:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
 }
 
 .gui-bot-look-pop-upload {
@@ -5042,10 +5072,32 @@ button.gui-group-detail-member:hover {
 	gap: var(--gui-space-2);
 }
 
-.gui-bot-look-pop-foot {
-	display: flex;
-	justify-content: flex-end;
-	margin-top: var(--gui-space-3);
+/* Popover-scoped tightening (the create dialog keeps the roomy picker):
+ * smaller cells/stages/dots and a shorter scroll view, so the whole
+ * popover sits lower and denser. The colour zone separates from the
+ * shape grid under a hairline. */
+.gui-bot-look-pop .gui-bot-look-flat-scroll {
+	height: 220px;
+}
+
+.gui-bot-look-pop .gui-bot-look-family {
+	height: 38px;
+}
+
+.gui-bot-look-pop .gui-bot-look-family-stage {
+	width: 24px;
+	height: 24px;
+}
+
+.gui-bot-look-pop .gui-bot-color {
+	width: 18px;
+	height: 18px;
+}
+
+.gui-bot-look-pop .gui-bot-colors {
+	margin-top: var(--gui-space-2);
+	padding-top: var(--gui-space-3);
+	border-top: 1px solid var(--border);
 }
 
 .gui-bot-manage {
