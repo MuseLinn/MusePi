@@ -1,0 +1,221 @@
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	closeUsageLedger,
+	heatmapRows,
+	spanRange,
+	summarizeRows,
+	usageLedgerFor,
+	usageRowForEntry,
+} from "./usage-ledger";
+import { UsageService } from "./usage-service";
+
+const NOW = Date.UTC(2026, 0, 15, 12, 0, 0); // Thu 2026-01-15 12:00 UTC
+
+const dir = mkdtempSync(join(tmpdir(), "usage-ledger-"));
+const dbPath = join(dir, "usage.db");
+const ledger = usageLedgerFor(dbPath);
+
+function record(
+	timeMs: number,
+	owner: string,
+	ownerKind: "bot" | "workbench" | "room",
+	model: string,
+	kind: string,
+	usage: { input: number; cacheRead: number; cacheWrite: number; output: number },
+) {
+	ledger.record({ timeMs, owner, ownerKind, model, kind, ...usage });
+}
+
+// Fixture (all UTC): two calls in the same hour/owner/model/kind must merge.
+record(Date.UTC(2026, 0, 15, 10, 15), "marvin", "bot", "agnes/agnes-3.0-flash", "turn", {
+	input: 100,
+	cacheRead: 10,
+	cacheWrite: 5,
+	output: 20,
+});
+record(Date.UTC(2026, 0, 15, 10, 45), "marvin", "bot", "agnes/agnes-3.0-flash", "turn", {
+	input: 50,
+	cacheRead: 0,
+	cacheWrite: 0,
+	output: 10,
+});
+record(Date.UTC(2026, 0, 14, 9, 0), "room-1", "room", "zai/glm-5.3", "compaction", {
+	input: 200,
+	cacheRead: 0,
+	cacheWrite: 0,
+	output: 40,
+});
+record(Date.UTC(2026, 0, 8, 9, 0), "workbench", "workbench", "openai/gpt-5.5", "turn", {
+	input: 1000,
+	cacheRead: 0,
+	cacheWrite: 0,
+	output: 100,
+});
+record(Date.UTC(2025, 11, 29, 8, 0), "bot-x", "bot", "agnes/agnes-2.0-flash", "turn", {
+	input: 70,
+	cacheRead: 0,
+	cacheWrite: 0,
+	output: 7,
+});
+
+afterAll(() => {
+	closeUsageLedger(dbPath);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+describe("UsageLedger storage", () => {
+	it("accumulates same hour/owner/model/kind into one row", () => {
+		const rows = ledger.rows("2026-01-15 10", "2026-01-15 10");
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ input: 150, cacheRead: 10, cacheWrite: 5, output: 30, calls: 2 });
+	});
+});
+
+describe("usageRowForEntry (#W204 classification)", () => {
+	const usage = {
+		input: 10,
+		cacheRead: 2,
+		cacheWrite: 1,
+		output: 3,
+		totalTokens: 16,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+
+	it("settles assistant entries as turn calls for the bot owner", () => {
+		const row = usageRowForEntry(
+			{
+				type: "message",
+				timestamp: "2026-01-15T10:15:00.000Z",
+				message: { role: "assistant", provider: "agnes", model: "agnes-3.0-flash", usage },
+			},
+			{ kind: "bot", id: "marvin" },
+		);
+		expect(row).toMatchObject({
+			owner: "marvin",
+			ownerKind: "bot",
+			model: "agnes/agnes-3.0-flash",
+			kind: "turn",
+			input: 10,
+			output: 3,
+		});
+		expect(row?.timeMs).toBe(Date.UTC(2026, 0, 15, 10, 15));
+	});
+
+	it("settles model_usage entries under their purpose base with the room owner", () => {
+		const row = usageRowForEntry(
+			{
+				type: "model_usage",
+				timestamp: "2026-01-14T09:00:00.000Z",
+				purpose: "compaction:remote",
+				provider: "zai",
+				model: "glm-5.3",
+				usage,
+			},
+			{ kind: "group", id: "room-1" },
+		);
+		expect(row).toMatchObject({ owner: "room-1", ownerKind: "room", model: "zai/glm-5.3", kind: "compaction" });
+	});
+
+	it("buckets ownerless sessions as workbench and skips non-settlements", () => {
+		const row = usageRowForEntry(
+			{
+				type: "message",
+				timestamp: "2026-01-15T10:15:00.000Z",
+				message: { role: "assistant", provider: "openai", model: "gpt-5.5", usage },
+			},
+			null,
+		);
+		expect(row?.ownerKind).toBe("workbench");
+		expect(row?.owner).toBe("workbench");
+		// A task tool-result carries retrospective subagent totals: counting it
+		// here would double-count the subagent session's own settlements.
+		expect(
+			usageRowForEntry(
+				{
+					type: "message",
+					timestamp: "2026-01-15T10:15:00.000Z",
+					message: { role: "toolResult", toolName: "task", usage },
+				},
+				null,
+			),
+		).toBeNull();
+		expect(
+			usageRowForEntry({ type: "message", timestamp: "2026-01-15T10:15:00.000Z", message: { role: "user" } }, null),
+		).toBeNull();
+		expect(usageRowForEntry(null, null)).toBeNull();
+	});
+});
+
+describe("usage aggregation (#W204)", () => {
+	it("overview sums buckets, total, and the previous span exactly", () => {
+		const rows = ledger.rows("2026-01-02 00", "2026-01-15 12");
+		const result = summarizeRows(rows, { id: "7d", unit: "day", count: 7, stride: 1 }, NOW);
+		expect(result.buckets).toHaveLength(7);
+		const last = result.buckets[6]!;
+		expect(last.key).toBe("2026-01-15");
+		expect(last).toMatchObject({ input: 150, cacheRead: 10, cacheWrite: 5, output: 30, calls: 2, total: 195 });
+		expect(result.total.total).toBe(435); // 195 (Jan 15) + 240 (Jan 14)
+		expect(result.previous).toBe(1100); // Jan 8 workbench row, same-length span before
+	});
+
+	it("spanRange picks hour/day/week/month at the ds-bot boundaries", () => {
+		expect(spanRange("2026-01-01", "2026-01-02")).toMatchObject({ days: 2, unit: "hour" });
+		expect(spanRange("2026-01-01", "2026-01-03")).toMatchObject({ days: 3, unit: "day" });
+		expect(spanRange("2026-01-01", "2026-03-03")).toMatchObject({ days: 62, unit: "day" });
+		expect(spanRange("2026-01-01", "2026-03-04")).toMatchObject({ days: 63, unit: "week" });
+		expect(spanRange("2026-01-01", "2026-07-01")).toMatchObject({ days: 182, unit: "week" });
+		expect(spanRange("2026-01-01", "2026-07-02")).toMatchObject({ days: 183, unit: "month" });
+		// Reversed ends swap instead of erroring.
+		expect(spanRange("2026-01-03", "2026-01-01")).toMatchObject({ from: "2026-01-01", to: "2026-01-03" });
+	});
+
+	it("heatmap spans 53 Monday weeks with per-day totals", () => {
+		const rows = ledger.rows("2025-01-01 00", "2026-01-15 12");
+		const weeks = heatmapRows(rows, NOW);
+		expect(weeks).toHaveLength(53);
+		const last = weeks[52]!;
+		expect(last.start).toBe("2026-01-12"); // Monday of Jan 15 2026 (Thu)
+		expect(last.days[3]).toMatchObject({ date: "2026-01-15", total: 195, calls: 2 });
+		const dec29 = weeks.find(week => week.start === "2025-12-29");
+		expect(dec29?.days[0]).toMatchObject({ date: "2025-12-29", total: 77 });
+	});
+});
+
+describe("UsageService ledger endpoints (#W204)", () => {
+	const service = new UsageService(
+		{
+			get: () => undefined,
+			ensureRegistry: async () => null,
+		} as never,
+		{ ledgerPath: dbPath, now: () => NOW },
+	);
+
+	it("overview/byOwner/byModel aggregate the fixture span", async () => {
+		const overview = await service.overview({ range: "7d" });
+		expect(overview.buckets).toHaveLength(7);
+		expect(overview.total.total).toBe(435);
+		expect(overview.previous).toBe(1100);
+
+		const owners = await service.byOwner({ range: "7d" });
+		expect(owners.owners[0]).toMatchObject({ key: "room-1", ownerKind: "room", total: 240 });
+		expect(owners.owners[1]).toMatchObject({ key: "marvin", ownerKind: "bot", total: 195 });
+
+		const models = await service.byModel({ range: "30d" });
+		expect(models.models[0]).toMatchObject({ key: "openai/gpt-5.5", total: 1100 });
+	});
+
+	it("heatmap returns 53 weeks through the service", async () => {
+		const result = await service.heatmap({});
+		expect(result.weeks).toHaveLength(53);
+		expect(result.weeks[52]?.days[3]).toMatchObject({ date: "2026-01-15", total: 195 });
+	});
+
+	it("rejects unknown ranges and malformed custom spans", async () => {
+		await expect(service.overview({ range: "5y" })).rejects.toThrow(/unknown range/);
+		await expect(service.overview({ from: "2026-01-01" })).rejects.toThrow(/YYYY-MM-DD/);
+		await expect(service.byOwner({ from: "01/01/2026", to: "2026-01-02" })).rejects.toThrow(/YYYY-MM-DD/);
+	});
+});

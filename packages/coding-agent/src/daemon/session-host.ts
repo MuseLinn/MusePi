@@ -184,6 +184,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
+import { usageLedgerFor, usageRowForEntry } from "./services/usage-ledger";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
 import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
@@ -5193,6 +5194,17 @@ export class DaemonSessionHost {
 		const previousOnEntryAppended = sessionManager.onEntryAppended;
 		sessionManager.onEntryAppended = entry => {
 			previousOnEntryAppended?.(entry);
+			// Hourly usage ledger (#W204): every settled entry (assistant
+			// turn, off-transcript model_usage) accumulates live into the
+			// ledger the usage.* endpoints aggregate. Advisory like the
+			// other housekeeping here — a ledger failure never breaks the
+			// append the projection below depends on.
+			try {
+				const row = usageRowForEntry(entry, this.#cachePartOwner(live, sessionId));
+				if (row) usageLedgerFor().record(row);
+			} catch {
+				// ledger write is advisory housekeeping
+			}
 			// The two SessionEntry types differ only in their extra fields; the
 			// projection reads `type`/`mode`/`data`, which both carry.
 			this.#publishProjectionChanges(live, { type: "entry", entry: entry as never }, 0);
