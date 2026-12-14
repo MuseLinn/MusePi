@@ -1073,16 +1073,30 @@ export function BotManagePane({
 				material={false}
 				className="gui-bot-look-pop"
 			>
-				<Segmented<"bot" | "upload">
-					value={lookTab}
-					options={[
-						{ value: "bot", label: t("agents.botsAvatar") },
-						{ value: "upload", label: t("agents.botsPhoto") },
-					]}
-					onChange={setLookTab}
-					ariaLabel={t("agents.botsLookEdit")}
-					className="gui-bot-look-pop-tabs"
-				/>
+				{/* Tab row: the Segmented tabs lead, the reset trails as a weak
+				    text action on the same line (dsbot hierarchy) — it used to
+				    sit in a footer band at full button weight, competing with
+				    the tabs. */}
+				<div className="gui-bot-look-pop-head">
+					<Segmented<"bot" | "upload">
+						value={lookTab}
+						options={[
+							{ value: "bot", label: t("agents.botsAvatar") },
+							{ value: "upload", label: t("agents.botsPhoto") },
+						]}
+						onChange={setLookTab}
+						ariaLabel={t("agents.botsLookEdit")}
+						className="gui-bot-look-pop-tabs"
+					/>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small gui-bot-look-pop-reset"
+						data-bot-look-reset-default=""
+						onClick={() => void writeLook({ avatar: "", color: "" })}
+					>
+						{t("agents.botsLookReset")}
+					</button>
+				</div>
 				{lookTab === "bot" ? (
 					<BotAppearancePicker
 						preset={face.preset}
@@ -1160,16 +1174,6 @@ export function BotManagePane({
 						/>
 					</div>
 				)}
-				<div className="gui-bot-look-pop-foot">
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						data-bot-look-reset-default=""
-						onClick={() => void writeLook({ avatar: "", color: "" })}
-					>
-						{t("agents.botsLookReset")}
-					</button>
-				</div>
 			</MenuPopup>
 			<div className="gui-bot-manage-tabs">
 				<Segmented<BotTab>
