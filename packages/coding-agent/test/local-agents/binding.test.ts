@@ -40,8 +40,8 @@ describe("validateEngineBinding", () => {
 		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
 	});
 
-	it("refuses codex/claude kinds pending drivers", () => {
-		expect(() => validateEngineBinding("local:codex", engines)).toThrow(/no driver yet/);
+	it("accepts a detected codex engine (driver landed); claude still pending", () => {
+		expect(validateEngineBinding("local:codex", engines)).toEqual({ engineId: "codex", kind: "codex" });
 		expect(() => validateEngineBinding("local:claude", engines)).toThrow(/no driver yet/);
 	});
 });
@@ -94,9 +94,12 @@ describe("bot.upsert engine binding", () => {
 		});
 	});
 
-	it("refuses a codex binding pending its driver", () => {
+	it("refuses a codex binding when the CLI is not detected (never silent fallback)", () => {
 		withService(svc => {
-			expect(() => svc.upsert({ id: "trycodex", name: "Try", engine: "local:codex" })).toThrow(/no driver yet/);
+			// This machine has no `codex` on PATH (only ~/.codex app data), so
+			// the binding refuses at the detection gate — the driver itself is
+			// no longer the blocker.
+			expect(() => svc.upsert({ id: "trycodex", name: "Try", engine: "local:codex" })).toThrow(/not detected/);
 		});
 	});
 

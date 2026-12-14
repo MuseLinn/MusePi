@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { join } from "node:path";
+import { CodexDriver } from "../../src/local-agents/codex-driver";
+import { detectLocalAgent } from "../../src/local-agents/detect";
+import { builtinLocalAgent } from "../../src/local-agents/registry";
+
+const FIXTURE = join(import.meta.dir, "fixtures", "mock-codex-app-server.mjs");
+
+let driver: CodexDriver | undefined;
+const updates: Array<Record<string, unknown>> = [];
+
+function makeDriver(
+	envExtra: Record<string, string> = {},
+	permissionBridge?: import("../../src/session/client-bridge").ClientBridge,
+) {
+	return new CodexDriver(
+		{ id: "codex", command: process.execPath, args: [FIXTURE], env: envExtra },
+		{
+			onUpdate: update => {
+				updates.push(update as Record<string, unknown>);
+			},
+			permissionBridge,
+		},
+	);
+}
+
+afterEach(async () => {
+	await driver?.dispose().catch(() => {});
+	driver = undefined;
+	updates.length = 0;
+});
+
+describe("CodexDriver (mock app-server)", () => {
+	it("handshakes, creates a thread, streams text, and completes a turn", async () => {
+		driver = makeDriver();
+		const { sessionId } = await driver.start();
+		expect(sessionId).toBe("thread-mock-1");
+		const result = await driver.prompt("hello");
+		expect(result.stopReason).toBe("stop");
+		const kinds = updates.map(u => (u.update as { sessionUpdate?: string })?.sessionUpdate);
+		expect(kinds).toContain("agent_thought_chunk");
+		expect(kinds).toContain("agent_message_chunk");
+		const texts = updates.map(u => (u.update as { content?: { text?: string } })?.content?.text).filter(Boolean);
+		expect(texts).toContain("mock answer");
+	});
+
+	it("a crash mid-turn rejects with code exited, never a silent stop", async () => {
+		driver = makeDriver({ MOCK_CODEX_MODE: "crash-on-turn" });
+		await driver.start();
+		await expect(driver.prompt("boom")).rejects.toMatchObject({ code: "exited" });
+	}, 30_000);
+
+	it("a hanging turn can be interrupted to a cancelled stop", async () => {
+		driver = makeDriver({ MOCK_CODEX_MODE: "hang" });
+		await driver.start();
+		const pending = driver.prompt("wait forever");
+		await Bun.sleep(80);
+		await driver.cancel();
+		const result = await pending;
+		expect(result.stopReason).toBe("cancelled");
+	});
+
+	it("unsigned approvals are declined explicitly when no bridge is wired", async () => {
+		driver = makeDriver({ MOCK_APPROVAL: "1" });
+		await driver.start();
+		const result = await driver.prompt("run it");
+		expect(result.stopReason).toBe("stop");
+		// The mock continues after a decline; the driver never auto-approved.
+		expect(updates.map(u => (u.update as { content?: { text?: string } })?.content?.text)).toContain("mock answer");
+	});
+
+	it("dispose is idempotent and kills the child", async () => {
+		driver = makeDriver();
+		await driver.start();
+		await driver.dispose();
+		expect(driver.exited).toBe(true);
+		await driver.dispose();
+	});
+});
+
+describe("codex detection degradation (no binary on this machine)", () => {
+	it("the builtin entry names the app-server layout honestly", () => {
+		const codex = builtinLocalAgent("codex");
+		expect(codex?.kind).toBe("codex");
+		expect(codex?.command).toBe("codex");
+		expect(codex?.installHints).toContain("AppData/Local/OpenAI/Codex/bin");
+	});
+
+	it("reports not detected (no command) while still probing sign-in existence", async () => {
+		const codex = builtinLocalAgent("codex")!;
+		const result = await detectLocalAgent(codex, {
+			pathEnv: "",
+			homeDir: join(import.meta.dir, "fixtures", "no-codex-home"),
+			platform: process.platform === "win32" ? "win32" : "linux",
+			fileExists: () => false,
+			runVersion: async () => ({ stdout: "", stderr: "", ok: false }),
+		});
+		expect(result.command).toBeUndefined();
+		// No credential file in the fake FS → signed out, not invented.
+		expect(result.signedIn).toBe(false);
+	});
+});
+
+describe("codex binding gate", () => {
+	it("binds when detected; claude still refused as pending-driver", async () => {
+		const { bindableEngines, validateEngineBinding } = await import("../../src/local-agents/binding");
+		const engines = bindableEngines({
+			builtinExecutable: command => command === "codex" || command === "claude" || command === "opencode",
+		});
+		expect(validateEngineBinding("local:codex", engines)).toEqual({ engineId: "codex", kind: "codex" });
+		expect(() => validateEngineBinding("local:claude", engines)).toThrow(/no driver yet/);
+		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
+	});
+});
