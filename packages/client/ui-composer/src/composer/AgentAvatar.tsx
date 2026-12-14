@@ -1,3 +1,4 @@
+import { hasBrandIcon, ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { USER_AVATAR_EVENT } from "@musepi/client-core/src/lib/user-avatar";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
@@ -32,6 +33,8 @@ import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_
  * first, derivation only after). Hover/poke gestures still layer on top.
  * `badge="crown"` hangs the main bot's crown disc straddling the face's
  * top-left corner, so no host draws its own chief mark.
+ * `modelBadge` hangs the bot's model-provider brand disc straddling the
+ * face's bottom-left corner (compact identity faces only).
  */
 /** Crown disc geometry (fixed, never scaled with the face): a 17px disc
  *  (11px icon + 3px padding) whose center sits just inside the corner —
@@ -43,6 +46,14 @@ import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_
 const BADGE_DISC_PX = 17;
 const BADGE_ICON_PX = 11;
 const BADGE_OVERHANG_PX = 5;
+/** Provider model disc (bottom-left): diameter follows the face —
+ *  `max(14, size × 0.4)` rounded (OpenMausBot parity) — with the same
+ *  5px overhang and 2px separating ring as the crown, in the opposite
+ *  corner so the two corner marks never contend. */
+export function modelBadgeDiscPx(size: number): number {
+	return Math.round(Math.max(14, size * 0.4));
+}
+const MODEL_BADGE_OVERHANG_PX = 5;
 const IDLE_CYCLE: OrbState[] = ["listening", "searching", "shaping"];
 /** Every state a pin may name — the full OrbState axis, validated at render
  *  so an identity written by another build degrades to automatic. */
@@ -67,6 +78,7 @@ export function AgentAvatar({
 	signals,
 	pinnedMood,
 	badge,
+	modelBadge,
 	preset: pinnedPreset,
 	tint,
 	style: aoraStyle,
@@ -99,6 +111,13 @@ export function AgentAvatar({
 	 *  (island, DM capsule, transcript) passes none. The disc separating
 	 *  ring is painted here so no host improvises its own badge. */
 	badge?: "crown";
+	/** The bot's model selector (`provider/id[:level]`). When it resolves to
+	 *  a provider with a real brand glyph (the shared ModelBrandIcon
+	 *  catalog), a provider disc straddles the face's bottom-left corner.
+	 *  Compact identity faces only (tiles, rows) — wide rows already carry
+	 *  the model as text, and conversation chrome carries no marks. An
+	 *  unparseable selector or an unbranded provider renders nothing. */
+	modelBadge?: string;
 	/** The face this call site draws, overriding the app-wide choice.
 	 *
 	 *  An identity that carries its own face (a bot's `avatar`) cannot use the
@@ -234,10 +253,23 @@ export function AgentAvatar({
 		return preset.renderSignals(merged, size, seed, look);
 	};
 	const tintStyle = tint ? ({ "--bot-tint": tint, "--accent": tint, color: tint } as CSSProperties) : undefined;
-	const rootStyle: CSSProperties | undefined =
-		badge === "crown" ? { ...(tintStyle ?? {}), position: "relative" } : tintStyle;
+	// The provider disc: parse `provider/id` (level suffix rides the id,
+	// so it needs no stripping) and gate on the brand catalog — an
+	// unbranded provider gets no disc instead of an initials chip.
+	const modelPair = ((): { provider: string; modelId: string } | null => {
+		const raw = modelBadge?.trim() ?? "";
+		const slash = raw.indexOf("/");
+		if (slash <= 0 || slash === raw.length - 1) return null;
+		const provider = raw.slice(0, slash);
+		const modelId = raw.slice(slash + 1);
+		return hasBrandIcon(provider, modelId) ? { provider, modelId } : null;
+	})();
+	const hasBadges = badge === "crown" || modelPair !== null;
+	const rootStyle: CSSProperties | undefined = hasBadges ? { ...(tintStyle ?? {}), position: "relative" } : tintStyle;
 	const badgeSize = BADGE_DISC_PX;
 	const badgeIconSize = BADGE_ICON_PX;
+	const modelDiscPx = modelBadgeDiscPx(size);
+	const modelIconPx = Math.max(9, Math.round(modelDiscPx * 0.62));
 	// A photo face is a picture, not an orb state: while its turn runs, the
 	// ring of motion stays with the procedural faces — a still photo with a
 	// working badge reads better than a wobbling picture. The letter disc is
@@ -307,6 +339,21 @@ export function AgentAvatar({
 					}}
 				>
 					<Crown size={badgeIconSize} strokeWidth={2.25} />
+				</span>
+			) : null}
+			{modelPair ? (
+				<span
+					className="gui-agent-avatar-badge gui-agent-avatar-model-badge"
+					aria-hidden="true"
+					data-model-badge={modelPair.provider}
+					style={{
+						width: modelDiscPx,
+						height: modelDiscPx,
+						bottom: -MODEL_BADGE_OVERHANG_PX,
+						left: -MODEL_BADGE_OVERHANG_PX,
+					}}
+				>
+					<ModelBrandIcon provider={modelPair.provider} modelId={modelPair.modelId} size={modelIconPx} />
 				</span>
 			) : null}
 		</span>
