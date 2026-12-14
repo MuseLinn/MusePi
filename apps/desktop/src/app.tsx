@@ -20,7 +20,7 @@ import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/A
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
-import { peekAgentRoleSeed } from "@musepi/client-core/src/lib/agent-role";
+import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
@@ -250,7 +250,9 @@ import { flushSync } from "react-dom";
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
 import {
+	bootRestoreAction,
 	botFirstRunVisible,
+	botOwnerOfSession,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	type InterfaceScenes,
@@ -2730,9 +2732,17 @@ function AppInner(): ReactNode {
 	}, [rpc, syncUnread, refreshSessions]);
 
 	// Boot restore: reopen the session that was open when the app last quit,
-	// once the session list proves it still exists (an unfinished/interrupted
-	// run reopens on its journaled transcript — the in-flight generation is
-	// gone with the old process, the conversation and drafts are not).
+	// once a list proves it still exists (an unfinished/interrupted run
+	// reopens on its journaled transcript — the in-flight generation is gone
+	// with the old process, the conversation and drafts are not). The
+	// workbench meta table proves coder sessions; a bot chat quit from the
+	// lane is not in it, so its existence is proven bot-side instead
+	// (`bot.list` currentSessionId/parts — `bootRestoreAction` owns the
+	// decision): proven there, the restore seeds the lane role first so the
+	// interface-follows-conversation sync lands on the Bot destination, and
+	// only an id neither list holds is forgotten. OTA idle restarts reload
+	// the renderer and re-read the same persisted id through this same
+	// effect, so they inherit the bot restore for free.
 	// Skipped in the mini window (it has its own deep-link session) and when
 	// a session is already selected by faster boot paths.
 	useEffect(() => {
@@ -2745,24 +2755,67 @@ function AppInner(): ReactNode {
 		}
 		if (!persisted || selectedIdRef.current) return;
 		let stopped = false;
+		// Bot-side proof, filled by the first successful `bot.list` read the
+		// tick loop issues once the meta table has loaded without the id. A
+		// failed read leaves `botListLoaded` false (retry next tick, bounded
+		// by the 30s timeout): an unreadable roster must never erase a live
+		// bot id the way the old meta-only check did.
+		let botListLoaded = false;
+		let botOwnerId: string | null = null;
+		let botCheckInFlight = false;
 		const timer = setInterval(() => {
 			if (stopped || selectedIdRef.current) {
 				clearInterval(timer);
 				return;
 			}
 			const meta = sessionMetaRef.current;
-			if (meta.has(persisted)) {
+			const action = bootRestoreAction({
+				inMeta: meta.has(persisted),
+				metaLoaded: meta.size > 0,
+				botOwnerId,
+				botListLoaded,
+			});
+			if (action === "restore") {
 				clearInterval(timer);
 				restoreSessionRef.current(persisted);
-			} else if (meta.size > 0) {
-				// List loaded and the session is gone (deleted elsewhere):
-				// forget the stale id instead of retrying every launch.
+				return;
+			}
+			if (action === "restore-bot") {
+				clearInterval(timer);
+				// Seed before opening, the lane panel's own `startBotChat`
+				// order: the destination sync and the first ChatView frame
+				// read the lane from the seed until the list row lands.
+				seedAgentRole(persisted, { id: "bot", ownerId: botOwnerId ?? undefined });
+				restoreSessionRef.current(persisted);
+				return;
+			}
+			if (action === "clear") {
+				// Both lists loaded and neither holds the id (deleted
+				// elsewhere): forget the stale id instead of retrying every
+				// launch — the established semantics, now bot-aware.
 				clearInterval(timer);
 				try {
 					localStorage.removeItem("musepi-gui-active-session");
 				} catch {
 					// ignore
 				}
+				return;
+			}
+			// "wait": if the meta table has loaded but the bot roster has not
+			// been read yet, ask once per tick until it answers.
+			if (meta.size > 0 && !botListLoaded && !botCheckInFlight) {
+				botCheckInFlight = true;
+				void rpc
+					.request<Array<{ id: string; currentSessionId?: string; parts?: string[] }>>("bot.list", {})
+					.then(list => {
+						botCheckInFlight = false;
+						if (stopped) return;
+						botListLoaded = true;
+						botOwnerId = botOwnerOfSession(Array.isArray(list) ? list : [], persisted);
+					})
+					.catch(() => {
+						botCheckInFlight = false;
+					});
 			}
 		}, 500);
 		const timeout = setTimeout(() => clearInterval(timer), 30_000);
