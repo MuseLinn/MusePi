@@ -71,7 +71,7 @@ export function BotEngineBadge({ engine }: { engine?: string | null }): ReactNod
 	return (
 		<span className="gui-bot-engine-badge" data-bot-engine-badge={id} role="img" aria-label={id} title={id}>
 			{icon ? (
-				<svg viewBox="0 0 24 24" width={9} height={9} aria-hidden="true" focusable="false">
+				<svg viewBox="0 0 24 24" width={11} height={11} aria-hidden="true" focusable="false">
 					<path d={icon.path} fill="currentColor" />
 				</svg>
 			) : (

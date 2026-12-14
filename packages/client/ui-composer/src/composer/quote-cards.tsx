@@ -7,7 +7,7 @@ import {
 	withDisplayContextComment,
 } from "@musepi/client-core/src/messages/display-context";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Eye, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
+import { Eye, EyeOff, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -102,7 +102,9 @@ function QuoteEntry({
 					aria-label={t("general.togglePreview")}
 					aria-expanded={preview}
 				>
-					<Eye size={12} />
+					{/* Expanded state swaps the glyph (EyeOff) so the toggle reads
+					    at a glance, not only through aria-expanded. */}
+					{preview ? <EyeOff size={12} /> : <Eye size={12} />}
 				</button>
 				<button
 					type="button"
