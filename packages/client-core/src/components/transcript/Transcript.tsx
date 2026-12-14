@@ -252,6 +252,10 @@ export interface TranscriptProps {
 	 *  timeline's lines are told apart by their speaker's face as much as by the
 	 *  name above them. Omitted leaves the line name-only. */
 	roomAvatar?(botId: string): ReactNode;
+	/** A room line's name tint, by bot id + display name — the host's roster
+	 *  color for that bot (its configured color, else the name-hash fallback).
+	 *  Omitted leaves bot names in the muted speaker tone. */
+	roomSpeakerTint?(botId: string, name: string): string | undefined;
 	/** The expandable body under the tail presence: what this turn is running.
 	 *  Omitted means the row is not a button. */
 	tailDetail?: ReactNode;
@@ -327,6 +331,10 @@ export interface TranscriptProps {
 	 *  web bundle — gets the same reading); the workbench keeps the full
 	 *  flat action bar. */
 	botChat?: boolean;
+	/** A two-person DM room (#W226): botChat rows keep quote/more, but the
+	 *  emoji reaction bar does not render here (reactions belong to the
+	 *  1v1 bot lane). Host derives it from the room's direct flag. */
+	directRoom?: boolean;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
 	messageLayout?: "bubble" | "flat";
@@ -684,6 +692,7 @@ function Row({
 	quoteText,
 	retryTarget,
 	botChat = false,
+	directRoom = false,
 	reactionKey,
 	unread = false,
 }: {
@@ -727,6 +736,9 @@ function Row({
 	 *  bubble, quote primary, secondary actions in a "more" menu, and no
 	 *  fork/edit/retry/revert. */
 	botChat?: boolean;
+	/** DM room row (see TranscriptProps.directRoom): suppresses the
+	 *  reaction bar only; quote/more stay. */
+	directRoom?: boolean;
 	/** Canonical reaction key (owning session + entry id); absent falls back
 	 *  to the bare entry id. See {@link botReactionKey}. */
 	reactionKey?: string;
@@ -842,8 +854,12 @@ function Row({
 				{withLabel && <span>{t("settings.copyMessage")}</span>}
 			</button>
 		) : null;
+	// A DM room's bot lines are custom rows carrying assistant actions
+	// (quote/speak/save wired at the EntryRow seam); the media actions read
+	// the same for them as for an assistant row.
+	const speaksLikeAssistant = kind === "assistant" || kind === "custom";
 	const speakButton = (withLabel: boolean): ReactNode =>
-		onSpeak && kind === "assistant" ? (
+		onSpeak && speaksLikeAssistant ? (
 			<button
 				type="button"
 				className={withLabel ? "tr-bot-more-item" : `tr-action${speaking ? " tr-action--speaking" : ""}`}
@@ -866,7 +882,7 @@ function Row({
 	/* Opens the 保存为图片 export dialog (options + preview);
 	 * the dialog's copy button carries the Copy → ✓ morph. */
 	const saveImageButton = (withLabel: boolean): ReactNode =>
-		onSaveImage && kind === "assistant" ? (
+		onSaveImage && speaksLikeAssistant ? (
 			<button
 				type="button"
 				className={withLabel ? "tr-bot-more-item" : "tr-action"}
@@ -883,7 +899,7 @@ function Row({
 			</button>
 		) : null;
 	const hasSecondaryActions = Boolean(
-		quoteText || (onSpeak && kind === "assistant") || (onSaveImage && kind === "assistant"),
+		quoteText || (onSpeak && speaksLikeAssistant) || (onSaveImage && speaksLikeAssistant),
 	);
 	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
@@ -989,7 +1005,7 @@ function Row({
 					 * chips. Then quote (primary) and a "more" menu for the
 					 * secondary actions above. Fork / edit / retry / revert never
 					 * render here — see botChat. */}
-					{botChat && storageKey && (
+					{botChat && !directRoom && storageKey && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
 							{reactions.map(emoji => (
 								<button
@@ -1129,6 +1145,8 @@ interface EntryRowProps {
 	/** A room line's face, by bot id — injected by the host, like the transcript's
 	 *  own `tailAvatar`. Omitted leaves the line name-only. */
 	roomAvatar?(botId: string): ReactNode;
+	/** A room line's name tint, by bot id + display name (see TranscriptProps). */
+	roomSpeakerTint?(botId: string, name: string): string | undefined;
 	userGutter?: ReactNode;
 	agentGutter?: ReactNode;
 	/** True when this row is the live-streaming assistant message. */
@@ -1186,6 +1204,8 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Bot-chat rows (see TranscriptProps.botChat). */
 	botChat?: boolean;
+	/** DM room rows (see TranscriptProps.directRoom). */
+	directRoom?: boolean;
 	/** Bot-chat user row not yet consumed by the bot (see Row.unread). */
 	unread?: boolean;
 	/** Canonical reaction key for this entry (see {@link botReactionKey}). */
@@ -1385,6 +1405,7 @@ export function roomSpeakerOf(details: unknown): {
 }
 
 function renderCustomMessage({
+	id,
 	customType,
 	content,
 	details,
@@ -1395,7 +1416,17 @@ function renderCustomMessage({
 	onToggleAdvisor,
 	ircContinued = false,
 	roomAvatar,
+	roomSpeakerTint,
+	botChat = false,
+	directRoom = false,
+	onQuote,
+	onSpeak,
+	onSaveImage,
+	speaking,
+	onStopSpeak,
 }: {
+	/** Entry id — the quote action reports it back with the quoted text. */
+	id?: string;
 	customType: string;
 	content: CustomMessageEntry["content"];
 	details: unknown;
@@ -1410,6 +1441,17 @@ function renderCustomMessage({
 	ircContinued?: boolean;
 	/** The speaker's face for a room line, injected by the host. */
 	roomAvatar?(botId: string): ReactNode;
+	/** The speaker's name tint for a room line, injected by the host. */
+	roomSpeakerTint?(botId: string, name: string): string | undefined;
+	/** Row-action lane flags (see TranscriptProps.botChat / .directRoom):
+	 *  a DM room's room-message lines carry quote/more like a 1v1 lane's. */
+	botChat?: boolean;
+	directRoom?: boolean;
+	onQuote?(text: string, messageId?: string): void;
+	onSpeak?(text: string, messageId?: string): void;
+	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
+	speaking?: boolean;
+	onStopSpeak?(): void;
 }): ReactNode {
 	if (customType === "collab-prompt") {
 		const from =
@@ -1424,8 +1466,46 @@ function renderCustomMessage({
 	}
 	if (customType === "room-message") {
 		const speaker = roomSpeakerOf(details);
+		// The speaker's name wears the bot's tint when the host supplies one;
+		// without it the name keeps the muted speaker tone.
+		const tint = speaker.kind === "bot" && speaker.botId ? roomSpeakerTint?.(speaker.botId, speaker.name) : undefined;
+		// DM room lines carry the 1v1-lane row actions (quote primary, more
+		// menu; the reaction bar stays gated off by directRoom in Row). The
+		// plain text feeds quote/copy, taken from the content itself.
+		const plainText =
+			typeof content === "string"
+				? content
+				: Array.isArray(content)
+					? content
+							.map(part =>
+								part !== null &&
+								typeof part === "object" &&
+								"text" in part &&
+								typeof (part as { text: unknown }).text === "string"
+									? (part as { text: string }).text
+									: "",
+							)
+							.join("")
+					: "";
 		return (
-			<Row kind={speaker.kind === "person" ? "user" : "custom"} gutter="" title={timestamp}>
+			<Row
+				kind={speaker.kind === "person" ? "user" : "custom"}
+				gutter=""
+				title={timestamp}
+				{...(directRoom
+					? {
+							id,
+							botChat,
+							directRoom,
+							onQuote,
+							quoteText: plainText || undefined,
+							onSpeak,
+							onSaveImage,
+							speaking,
+							onStopSpeak,
+						}
+					: {})}
+			>
 				{speaker.name || (speaker.kind === "bot" && speaker.botId && roomAvatar) ? (
 					<span className="tr-room-head" data-speaker-kind={speaker.kind}>
 						{speaker.kind === "bot" && speaker.botId && roomAvatar ? (
@@ -1433,7 +1513,11 @@ function renderCustomMessage({
 								{roomAvatar(speaker.botId)}
 							</span>
 						) : null}
-						{speaker.name ? <span className="tr-room-speaker">{speaker.name}</span> : null}
+						{speaker.name ? (
+							<span className="tr-room-speaker" style={tint ? { color: tint } : undefined}>
+								{speaker.name}
+							</span>
+						) : null}
 					</span>
 				) : null}
 				<MsgContent content={content} onPreviewImage={onPreviewImage} />
@@ -1688,6 +1772,7 @@ const EntryRow = memo(function EntryRow({
 	host,
 	onOpenBot,
 	roomAvatar,
+	roomSpeakerTint,
 	userGutter,
 	agentGutter,
 	userPlain = false,
@@ -1726,6 +1811,7 @@ const EntryRow = memo(function EntryRow({
 	onStopSpeak,
 	retryTarget,
 	botChat = false,
+	directRoom = false,
 	reactionKey,
 	unread = false,
 	ircContinued = false,
@@ -1752,6 +1838,7 @@ const EntryRow = memo(function EntryRow({
 						onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 						ircContinued,
 						roomAvatar,
+						roomSpeakerTint,
 					});
 				}
 				// A turn that produced no reply at all is a fact about the request, not
@@ -1811,6 +1898,7 @@ const EntryRow = memo(function EntryRow({
 								onRevert={onRevert}
 								onFork={onFork}
 								botChat={botChat}
+								directRoom={directRoom}
 								reactionKey={reactionKey}
 								unread={unread}
 								quoteText={msgText(msg)}
@@ -1845,6 +1933,7 @@ const EntryRow = memo(function EntryRow({
 								speaking={speaking}
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
+								directRoom={directRoom}
 								reactionKey={reactionKey}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
@@ -1890,6 +1979,7 @@ const EntryRow = memo(function EntryRow({
 			}
 			case "custom_message":
 				return renderCustomMessage({
+					id: entry.id,
 					customType: entry.customType,
 					content: entry.content,
 					details: entry.details,
@@ -1900,6 +1990,18 @@ const EntryRow = memo(function EntryRow({
 					onToggleAdvisor: onToggleAdvisor ? () => onToggleAdvisor(advisorKeyOf(entry)) : undefined,
 					ircContinued,
 					roomAvatar,
+					roomSpeakerTint,
+					// A DM room's lines keep the row actions (quote primary, more
+					// menu) like a 1v1 lane's — the reaction bar stays gated off by
+					// directRoom inside Row (#W229). Group rooms keep today's
+					// action-less room lines.
+					botChat,
+					directRoom,
+					onQuote: directRoom ? onQuote : undefined,
+					onSpeak: directRoom ? onSpeak : undefined,
+					onSaveImage: directRoom ? onSaveImage : undefined,
+					speaking: directRoom ? speaking : undefined,
+					onStopSpeak: directRoom ? onStopSpeak : undefined,
 				});
 			case "compaction":
 				return (
@@ -1957,6 +2059,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		thinkingLevel,
 		tailAvatar,
 		roomAvatar,
+		roomSpeakerTint,
 		tailDetail,
 		approvals = 0,
 		paused = false,
@@ -1977,6 +2080,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		hideBotToolActivity,
 		lane = "workbench",
 		botChat = false,
+		directRoom = false,
 		messageLayout = "flat",
 		messageWidth,
 		showThinking,
@@ -3663,6 +3767,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							active={activeTools}
 							host={host}
 							roomAvatar={roomAvatar}
+							roomSpeakerTint={roomSpeakerTint}
 							userGutter={userGutter}
 							agentGutter={rowOwnsOrb ? agentGutter : ""}
 							userPlain={userPlain}
@@ -3695,6 +3800,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onSpeak={onSpeak}
 							onSaveImage={onSaveImage}
 							botChat={botChat}
+							directRoom={directRoom}
 							unread={userUnread}
 							reactionKey={botReactionKey(sessionKey, entry.id)}
 							onPreviewImage={openPreview}

@@ -297,7 +297,7 @@ describe("agent island", () => {
 			],
 			goal: { objective: "ship the thing", status: "active" },
 		};
-		const { rpc } = makeRpc({
+		const { rpc, calls } = makeRpc({
 			role: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo" },
 			room,
 			bots: [
@@ -334,6 +334,23 @@ describe("agent island", () => {
 		expect(host.querySelector('[data-pod="works"]') === null).toBe(true);
 		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("我 ↔ Leo");
 		expect(host.querySelector("[data-bot-dm-capsule]") !== null).toBe(true);
+		// #W226: both capsule segments are buttons into that bot's own chat;
+		// the bottom-center close capsule floats in the DM room; DM rows
+		// keep quote/more but drop the emoji reaction bar.
+		expect(host.querySelector("[data-bot-dm-close-bottom]") !== null).toBe(true);
+		expect(host.querySelector("[data-bot-reaction-button]") === null).toBe(true);
+		expect(host.querySelector(".tr-bot-more") !== null).toBe(true);
+		// #W229: the head capsule carries no × — leaving the room is the
+		// liquid-glass button hung on the island body plus the bottom
+		// capsule — and a DM room renders no composer at all (read-only
+		// timeline; talking to a bot goes through its 1v1 lane).
+		expect(host.querySelector("[data-bot-dm-close]") === null).toBe(true);
+		expect(host.querySelector("[data-bot-dm-close-island]") !== null).toBe(true);
+		expect(host.querySelector(".gui-composer") === null).toBe(true);
+		const seg = host.querySelector<HTMLButtonElement>("[data-bot-dm-seg='leo']");
+		expect(seg !== null).toBe(true);
+		await act(async () => seg?.click());
+		expect(calls).toContain("session.create");
 		await unmount();
 	});
 
@@ -383,6 +400,95 @@ describe("agent island", () => {
 		expect(host.querySelector('[data-pod="group-goal"]') !== null).toBe(true);
 		expect(host.querySelector('[data-pod="works"]') !== null).toBe(true);
 		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("ship the thing");
+		// No DM furniture in a plain group room (control case): no bottom
+		// capsule, no island close button — and the composer is present.
+		expect(host.querySelector("[data-bot-dm-close-bottom]") === null).toBe(true);
+		expect(host.querySelector("[data-bot-dm-close-island]") === null).toBe(true);
+		expect(host.querySelector(".gui-composer") !== null).toBe(true);
 		await unmount();
+	});
+
+	it("a DM room line names its speaker with face and tint, quote/more present, reactions gone", async () => {
+		// The suite mounts with avatars off; the speaker face needs them on.
+		localStorage.setItem("musepi-gui-avatars", "1");
+		// Production DM lines are room-message customs (the daemon writes
+		// speakerKind/botId/name into details). The head must carry the
+		// speaker's face and tinted name, and the row keeps the 1v1-lane
+		// actions — quote primary, more menu — without the reaction bar.
+		const dmEntries = [
+			{
+				type: "custom_message",
+				id: "dm-p1",
+				parentId: null,
+				timestamp: "2026-01-15T10:00:00.000Z",
+				customType: "room-message",
+				content: "帮我看一下这份设计稿的结论是否落地。",
+				details: { speakerKind: "person", name: "" },
+				display: true,
+			},
+			{
+				type: "custom_message",
+				id: "dm-b1",
+				parentId: "dm-p1",
+				timestamp: "2026-01-15T10:01:00.000Z",
+				customType: "room-message",
+				content: "已经按裁决改完，结论见附件。",
+				details: { speakerKind: "bot", botId: "hagen", name: "Hagen·统筹" },
+				display: true,
+			},
+		] as unknown as SessionEntry[];
+		const bots = [
+			{ id: "hagen", name: "Hagen·统筹", avatar: "hex", color: "#0ea371" },
+			{ id: "leo", name: "Leo", color: "#4f7cff" },
+		];
+		const { rpc } = makeRpc({
+			role: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo" },
+			room: {
+				id: "dm-hagen-leo",
+				name: "我 ↔ Leo",
+				dm: true,
+				members: [
+					{ id: "hagen", name: "Hagen·统筹" },
+					{ id: "leo", name: "Leo" },
+				],
+			},
+			bots,
+		});
+		const store = new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace");
+		const { host, unmount } = await mount(store, rpc);
+		await act(async () => {});
+		await act(async () => {});
+		expect(host.querySelector(".tr-row--custom .tr-room-face") !== null).toBe(true);
+		const speaker = host.querySelector<HTMLElement>(".tr-row--custom .tr-room-speaker");
+		expect(speaker?.textContent).toBe("Hagen·统筹");
+		const color = speaker?.style.color ?? "";
+		expect(color === "#0ea371" || color === "rgb(14, 163, 113)").toBe(true);
+		expect(host.querySelector(".tr-row--custom .tr-bot-more") !== null).toBe(true);
+		expect(host.querySelectorAll(".tr-row--custom .tr-actions button").length).toBeGreaterThanOrEqual(2);
+		expect(host.querySelector("[data-bot-reaction-button]") === null).toBe(true);
+		await unmount();
+
+		// Control: the same lines in a plain group room keep today's
+		// action-less form (the row-action wiring is DM-only).
+		const { rpc: groupRpc } = makeRpc({
+			role: { id: "group", name: "Design room", ownerId: "room-1" },
+			room: {
+				id: "room-1",
+				name: "Design room",
+				members: [
+					{ id: "hagen", name: "Hagen·统筹" },
+					{ id: "leo", name: "Leo" },
+				],
+			},
+			bots,
+		});
+		const groupStore = new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace");
+		const group = await mount(groupStore, groupRpc);
+		await act(async () => {});
+		await act(async () => {});
+		expect(group.host.querySelector(".tr-row--custom .tr-room-speaker")?.textContent).toBe("Hagen·统筹");
+		expect(group.host.querySelector(".tr-row--custom .tr-bot-more") === null).toBe(true);
+		expect(group.host.querySelectorAll(".tr-row--custom .tr-actions button").length).toBe(0);
+		await group.unmount();
 	});
 });
