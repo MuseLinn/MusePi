@@ -1585,7 +1585,13 @@ export function ensureModeTemplates(dir: string): void {
 	}
 }
 
-/** 带 mtime 失效缓存的解析器;预设文件变更后首次 resolve 自动重建。 */
+/**
+ * 带 mtime 失效缓存的解析器;预设文件变更后首次 resolve 自动重建。
+ *
+ * 兼容导出:生产读路径已收口到 `PresetRegistry`(`presets/registry.ts`,含
+ * profile 预载分区与会话层指纹)。此工厂保留给直接构造单目录解析器的
+ * 调用方/测试,语义不变(文件 > `extraModes` 兜底,无注册表分层)。
+ */
 export function createModeResolver(dir: string, opts: ResolveOptions = {}): ModeResolver {
 	const mtimes = new Map<string, number>();
 	const resolved = new Map<string, ResolvedMode>();
@@ -1626,8 +1632,8 @@ export function createModeResolver(dir: string, opts: ResolveOptions = {}): Mode
 			}
 			const out = resolveMode(modeId, load, opts);
 			for (const mid of touched) {
-				// 纯扩展 mode(无文件)不参与 mtime 失效;扩展集变化由
-				// runner 侧主动 invalidate(热启用/禁用扩展后调用)。
+				// 纯扩展 mode(无文件)不参与 mtime 失效;扩展集变化经
+				// PresetRegistry 的版本指纹分键失效(本兼容工厂无此层)。
 				const filePath = modeFilePath(dir, mid);
 				try {
 					mtimes.set(mid, statSync(filePath).mtimeMs);

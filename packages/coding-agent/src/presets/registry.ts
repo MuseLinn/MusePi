@@ -39,11 +39,11 @@ import {
 	ensureModeTemplates,
 	listModeIds,
 	loadModeFile,
-	ModeError,
 	type ModeDefinition,
+	ModeError,
 	modeFilePath,
-	resolveMode,
 	type ResolvedMode,
+	resolveMode,
 } from "./resolve";
 
 export interface PresetRegistryDeps {
@@ -116,9 +116,7 @@ export class PresetRegistry {
 		const inflight = this.#profileInflight.get(key);
 		if (inflight) return inflight;
 		const pending = (async () => {
-			const { collectProfilePresetDefinitions } = await import(
-				"../extensibility/plugins/profile/profile-presets"
-			);
+			const { collectProfilePresetDefinitions } = await import("../extensibility/plugins/profile/profile-presets");
 			const defs = await collectProfilePresetDefinitions(cwd, homeDir);
 			const partition = new Map(defs.map(def => [def.id, def]));
 			const previous = this.#profilePartitions.get(key);

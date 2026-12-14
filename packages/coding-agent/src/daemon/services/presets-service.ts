@@ -21,7 +21,6 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import YAML from "yaml";
 import { listAllPresets, PresetRegistry, presetUsableIn } from "../../presets/registry";
-import type { ModeDefinition } from "../../presets/resolve";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
 
@@ -49,8 +48,8 @@ export interface PresetsServiceDeps {
 	presetRegistry?: PresetRegistry;
 }
 
-export { listAllPresets, presetUsableIn };
 export type { ListAllPresetsDeps, PresetSummaryRow } from "../../presets/registry";
+export { listAllPresets, presetUsableIn };
 
 export class PresetsService implements DaemonService {
 	readonly key = "presets";

@@ -166,11 +166,7 @@ import { readAssetPolicy } from "./presets/asset-policy";
 import { readDesignSystemSelection, registerExtensionDesignSystem } from "./presets/design-systems";
 import { presetsDir } from "./presets/locations";
 import { PresetRegistry, type PresetResolveScope } from "./presets/registry";
-import {
-	ensureModeTemplates,
-	type ModeDefinition,
-	type ResolvedMode,
-} from "./presets/resolve";
+import { ensureModeTemplates, type ModeDefinition, type ResolvedMode } from "./presets/resolve";
 import { STANDARD_TOP_LEVEL_TOOL_NAMES } from "./presets/standard-profile";
 import { mergeSectionsIntoBase, PromptComposer } from "./prompts/composer";
 import {
