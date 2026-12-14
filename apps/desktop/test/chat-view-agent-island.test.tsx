@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { setLocale } from "@musepi/client-core";
+import { setLocale, t } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -441,7 +441,7 @@ describe("agent island", () => {
 			{ id: "hagen", name: "Hagen·统筹", avatar: "hex", color: "#0ea371" },
 			{ id: "leo", name: "Leo", color: "#4f7cff" },
 		];
-		const { rpc } = makeRpc({
+		const { rpc, calls } = makeRpc({
 			role: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo" },
 			room: {
 				id: "dm-hagen-leo",
@@ -454,10 +454,26 @@ describe("agent island", () => {
 			},
 			bots,
 		});
+		// Enter the DM the way a person does: from Leo's own lane first (so
+		// the viewing bot is known), then the same ChatView instance swaps
+		// to the DM session — the quote state rides that swap.
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const botStore = new GuiSessionStore("session-bot", { entries, cursor: 0 }, "C:/workspace");
+		const { rpc: botRpc } = makeRpc({ role: { id: "bot", name: "Leo", ownerId: "leo" }, bots });
+		await act(async () => root.render(view(botStore, botRpc)));
+		await act(async () => {});
 		const store = new GuiSessionStore("session-1", { entries: dmEntries, cursor: 0 }, "C:/workspace");
-		const { host, unmount } = await mount(store, rpc);
+		await act(async () => root.render(view(store, rpc)));
 		await act(async () => {});
 		await act(async () => {});
+		const unmount = async (): Promise<void> => {
+			await act(async () => root.unmount());
+			host.remove();
+			store.dispose();
+			botStore.dispose();
+		};
 		expect(host.querySelector(".tr-row--custom .tr-room-face") !== null).toBe(true);
 		const speaker = host.querySelector<HTMLElement>(".tr-row--custom .tr-room-speaker");
 		expect(speaker?.textContent).toBe("Hagen·统筹");
@@ -466,6 +482,15 @@ describe("agent island", () => {
 		expect(host.querySelector(".tr-row--custom .tr-bot-more") !== null).toBe(true);
 		expect(host.querySelectorAll(".tr-row--custom .tr-actions button").length).toBeGreaterThanOrEqual(2);
 		expect(host.querySelector("[data-bot-reaction-button]") === null).toBe(true);
+		// Quoting a DM line exits toward the viewing bot's 1v1 lane (the
+		// quote rides the shared quotes state into that lane's composer):
+		// the lane opens through the same session.create the capsule uses.
+		const quoteBtn = [...host.querySelectorAll<HTMLButtonElement>(".tr-row--custom .tr-actions button")].find(
+			button => button.title === t("settings.quoteReply"),
+		);
+		expect(quoteBtn !== undefined).toBe(true);
+		await act(async () => quoteBtn?.click());
+		expect(calls).toContain("session.create");
 		await unmount();
 
 		// Control: the same lines in a plain group room keep today's

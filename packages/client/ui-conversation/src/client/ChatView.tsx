@@ -4797,6 +4797,20 @@ export function ChatView({
 		const prev = lastNonDmSessionRef.current;
 		if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
 	};
+	// A quote taken inside the DM room does not answer there (the room has
+	// no composer): it carries the quoted line into the viewing bot's own
+	// 1v1 lane — the quotes state lives on this ChatView, which survives
+	// the session switch, so the chip lands in that lane's composer. No
+	// known viewer (cold restore): fall back to the previous non-DM
+	// session, the lane the DM was opened from.
+	const leaveDmForQuote = (): void => {
+		if (dmViewerBotId) void openBotChat(dmViewerBotId);
+		else closeDmRoom();
+	};
+	const quoteFromDm = (text: string, messageId?: string): void => {
+		appendQuote(text, messageId);
+		leaveDmForQuote();
+	};
 	const dmRoomTitle =
 		room && roomIsDirect
 			? roomDisplayName(
@@ -6111,7 +6125,11 @@ export function ChatView({
 																			: "swarm"
 																	}
 																	colorBlind={displaySettings.colorBlindMode === true}
-																	onQuote={(text, messageId) => appendQuote(text, messageId)}
+																	onQuote={
+																		roomIsDirect
+																			? quoteFromDm
+																			: (text, messageId) => appendQuote(text, messageId)
+																	}
 																	onJumpToMessage={entryId => requestJump({ entryId })}
 																	/* 撤回: move the leaf; the prompt is backfilled only
 																	 * into an EMPTY composer (TUI /tree parity — typed
@@ -6341,9 +6359,12 @@ export function ChatView({
 														 * ask about it, or copy it. */}
 														<SelectionToolbar
 															containerRef={transcriptRef}
-															onQuote={(text, _pdf, _office, comment, source) =>
-																appendQuote(text, source?.messageId, comment, source?.anchor)
-															}
+															onQuote={(text, _pdf, _office, comment, source) => {
+																appendQuote(text, source?.messageId, comment, source?.anchor);
+																// A selection quote in a DM room rides the same
+																// exit-to-the-viewer-lane path as a row quote.
+																if (roomIsDirect) leaveDmForQuote();
+															}}
 															onAsk={(text, x, y) =>
 																window.dispatchEvent(
 																	new CustomEvent("musepi-gui-ask", { detail: { text, x, y } }),

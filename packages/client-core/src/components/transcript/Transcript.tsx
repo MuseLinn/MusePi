@@ -1487,6 +1487,10 @@ function renderCustomMessage({
 							)
 							.join("")
 					: "";
+		// The quote carries who said it: in the lane it lands in, the plain
+		// text alone would not say which bot in the DM said it.
+		const dmQuote = (text: string, messageId?: string): void =>
+			onQuote?.(speaker.kind === "bot" && speaker.name ? `${speaker.name}：${text}` : text, messageId);
 		return (
 			<Row
 				kind={speaker.kind === "person" ? "user" : "custom"}
@@ -1497,7 +1501,7 @@ function renderCustomMessage({
 							id,
 							botChat,
 							directRoom,
-							onQuote,
+							onQuote: dmQuote,
 							quoteText: plainText || undefined,
 							onSpeak,
 							onSaveImage,
