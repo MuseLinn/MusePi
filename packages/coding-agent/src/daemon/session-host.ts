@@ -3487,6 +3487,7 @@ export class DaemonSessionHost {
 				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
+				presetRegistry: this.presetRegistry,
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
 				// The bot lane's own rules: no advisor, the denied tools, and the
 				// identity-scoped memory follow-up. Applied to this session's
@@ -4480,6 +4481,7 @@ export class DaemonSessionHost {
 					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
+				presetRegistry: this.presetRegistry,
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
 				...(persistedOwner?.kind === "group"
 					? { sessionSettingsOverrides: laneMemorySettings() }
