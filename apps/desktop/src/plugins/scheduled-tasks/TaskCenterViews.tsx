@@ -39,6 +39,9 @@ export interface TaskCenterTask {
 	triggers: Array<
 		| { kind: "schedule"; schedule: TaskScheduleShape }
 		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; suppressNote?: boolean }
+		| { kind: "chat"; fromBotId?: string; channel?: string; contains?: string[]; where?: Record<string, string[]> }
+		| { kind: "git"; contains?: string[]; where?: Record<string, string[]> }
+		| { kind: "webhook"; contains?: string[]; where?: Record<string, string[]> }
 	>;
 	state: {
 		lastStatus?: "idle" | "running" | "success" | "error";
@@ -81,7 +84,19 @@ export function taskTriggersLabel(task: TaskCenterTask): string {
 		.map(trigger =>
 			trigger.kind === "schedule"
 				? taskScheduleLabel(trigger.schedule)
-				: `watch:${trigger.watch.kind} · ${trigger.everyMinutes}m`,
+				: trigger.kind === "watch"
+					? `watch:${trigger.watch.kind} · ${trigger.everyMinutes}m`
+					: trigger.kind === "chat"
+						? [
+								trigger.fromBotId ?? null,
+								trigger.channel ?? null,
+								...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+							]
+								.filter(Boolean)
+								.join(" · ") || t("settings.scheduledTriggerByChat")
+						: trigger.kind === "git"
+							? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
+							: (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook")),
 		)
 		.join(" · ");
 }
