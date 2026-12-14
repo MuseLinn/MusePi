@@ -201,6 +201,12 @@ export function BotManagePages({
 	const [nameDraft, setNameDraft] = useState(bot.name);
 	const [titleDraft, setTitleDraft] = useState(bot.title ?? "");
 	const [descriptionDraft, setDescriptionDraft] = useState(bot.description ?? "");
+	/** Escape-cancel latch for the About textarea (#W210): Escape resets the
+	 *  draft state and then blurs synchronously, so the blur commit still
+	 *  reads the pre-reset draft closure and would write the discarded
+	 *  text. The latch makes that one blur a no-op (same pattern as the
+	 *  pane's inlineCancelledRef); focus clears it again. */
+	const aboutCancelledRef = useRef(false);
 	/** About-field inline editing: display text + pencil until clicked, then
 	 *  a textarea with explicit Save/Cancel and a row-local error. */
 	const [aboutError, setAboutError] = useState<string | null>(null);
@@ -456,6 +462,10 @@ export function BotManagePages({
 	 *  description — a field changed elsewhere meanwhile is never rewound.
 	 *  Failure stays inline and keeps the draft in the editor. */
 	const saveAboutEdit = async (): Promise<void> => {
+		if (aboutCancelledRef.current) {
+			aboutCancelledRef.current = false;
+			return;
+		}
 		if (readOnly || busy) return;
 		const nextDescription = descriptionDraft.trim();
 		if (nextDescription === (bot.description ?? "")) return;
@@ -1108,11 +1118,15 @@ export function BotManagePages({
 					placeholder={t("agents.botAboutPlaceholder")}
 					aria-label={t("agents.botAbout")}
 					onChange={event => setDescriptionDraft(event.target.value)}
-					onFocus={() => setAboutError(null)}
+					onFocus={() => {
+						aboutCancelledRef.current = false;
+						setAboutError(null);
+					}}
 					onBlur={() => void saveAboutEdit()}
 					onKeyDown={event => {
 						if (event.key === "Escape") {
 							event.stopPropagation();
+							aboutCancelledRef.current = true;
 							setDescriptionDraft(bot.description ?? "");
 							setAboutError(null);
 							event.currentTarget.blur();
