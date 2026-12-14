@@ -26,6 +26,7 @@ import type { SessionNotification } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
 import { type AcpAgentSpec, AcpDriver, AcpDriverError } from "./acp-driver";
+import { ClaudeDriver } from "./claude-driver";
 import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
@@ -188,10 +189,11 @@ function streamLocalAcp(
 				}
 				const kind = deps.resolveKind?.(engineId);
 				let bridge: McpBridgeHandle | undefined;
-				// The MCP bridge serves ACP agents only. Codex runs its own
-				// tools (see codex-driver's tool strategy); offering it the
-				// bridge would imply a tool surface it cannot call back into.
-				if (kind !== "codex") {
+				// The MCP bridge serves ACP agents only. Codex and Claude run
+				// their own tools (see their drivers' tool strategies);
+				// offering them the bridge would imply a tool surface they
+				// cannot call back into.
+				if (kind !== "codex" && kind !== "claude") {
 					const registryTools = [...(deps.session.toolRegistry?.values() ?? [])].filter(
 						tool => deps.session.isToolActive?.(tool.name) !== false,
 					);
@@ -212,12 +214,16 @@ function streamLocalAcp(
 					},
 					permissionBridge: deps.permissionBridge,
 				};
-				// Kind routing: codex engines drive the app-server protocol;
-				// everything else keeps the ACP driver. A test-injected
-				// factory still wins for either kind.
+				// Kind routing: codex engines drive the app-server protocol,
+				// claude engines drive stream-json; everything else keeps
+				// the ACP driver. A test-injected factory still wins.
 				const driver: LocalSessionDriver =
 					deps.createDriver?.(fullSpec, driverHooks) ??
-					(kind === "codex" ? new CodexDriver(fullSpec, driverHooks) : new AcpDriver(fullSpec, driverHooks));
+					(kind === "codex"
+						? new CodexDriver(fullSpec, driverHooks)
+						: kind === "claude"
+							? new ClaudeDriver(fullSpec, driverHooks)
+							: new AcpDriver(fullSpec, driverHooks));
 				live = { driver, bridge };
 				liveBySession.set(key, live);
 			}

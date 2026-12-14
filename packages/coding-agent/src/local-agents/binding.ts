@@ -14,8 +14,8 @@
  *   model (`local/<engineId>`, api `local-acp`) and the ordinary pipeline
  *   drives it (provider.ts).
  *
- * Drivable kinds (`acp`, `codex`) can bind; `claude` bindings are refused
- * with a "pending driver" message rather than accepted-then-dead. Binding
+ * Drivable kinds (`acp`, `codex`, `claude`) can bind; any future kind is
+ * refused with a "pending driver" message rather than accepted-then-dead. Binding
  * requires the engine to exist AND be detected (executable found); a
  * signed-out CLI still binds (sign-in is the vendor's own state and is
  * reported at session entry, not guessed at write time) — but a missing
@@ -39,7 +39,7 @@ export interface BindableEngine {
  * (#W242); claude has none yet and stays refused here. The GUI picker reads
  * the same set to grey out undriven rows instead of hiding them.
  */
-export const DRIVABLE_KINDS: readonly LocalAgentKind[] = ["acp", "codex"];
+export const DRIVABLE_KINDS: readonly LocalAgentKind[] = ["acp", "codex", "claude"];
 
 export function parseEngineBinding(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
@@ -64,7 +64,7 @@ export function validateEngineBinding(
 	}
 	if (!DRIVABLE_KINDS.includes(found.kind)) {
 		throw new Error(
-			`local agent "${engineId}" (${found.kind}) has no driver yet — only acp/codex agents can be bound`,
+			`local agent "${engineId}" (${found.kind}) has no driver yet — only acp/codex/claude agents can be bound`,
 		);
 	}
 	if (!found.detected) {
