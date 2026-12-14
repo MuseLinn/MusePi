@@ -7678,6 +7678,12 @@ export class DaemonServer {
 			case "bot.mcpEndpoint": {
 				return this.#services.get<BotService>("bots").mcpEndpoint();
 			}
+			case "bot.localDiscovery": {
+				return this.#services.get<BotService>("bots").localDiscovery();
+			}
+			case "bot.localDiscoveryPackage": {
+				return this.#services.get<BotService>("bots").localDiscoveryPackage((params ?? {}) as { source?: unknown });
+			}
 			case "mail.accounts": {
 				return this.#services.get<MailDaemonService>("mail").accounts();
 			}
