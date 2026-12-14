@@ -13,6 +13,7 @@ import {
 import { LoaderCircle as LoaderCircleIconData, RefreshCw as RefreshCwIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { UsageDateRangePicker } from "./date-range-picker";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -764,23 +765,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				</button>
 			</div>
 			<div className="gui-usage-custom-range">
-				<input
-					type="date"
-					value={customSpan.from}
-					max={customSpan.to || undefined}
+				<UsageDateRangePicker
+					from={customSpan.from}
+					to={customSpan.to}
 					disabled={range !== "custom"}
-					aria-label={t("settings.usageRangeCustom")}
-					onChange={event => setCustomSpan(span => ({ ...span, from: event.target.value }))}
-				/>
-				<span aria-hidden="true">–</span>
-				<input
-					type="date"
-					value={customSpan.to}
-					min={customSpan.from || undefined}
-					max={dayKeyOfLocal(new Date())}
-					disabled={range !== "custom"}
-					aria-label={t("settings.usageRangeCustom")}
-					onChange={event => setCustomSpan(span => ({ ...span, to: event.target.value }))}
+					onChange={(from, to) => setCustomSpan({ from, to })}
 				/>
 				<span
 					className="gui-usage-custom-note"

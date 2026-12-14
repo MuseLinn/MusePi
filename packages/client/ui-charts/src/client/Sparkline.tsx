@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { smoothLinePath } from "./smooth-path";
 
 /**
  * Zero-dependency responsive sparkline — the mini trend strip under ticker /
@@ -80,13 +81,12 @@ export function Sparkline({
 	const xAt = (i: number): number => (n <= 1 ? W / 2 : XPAD + (i / (n - 1)) * (W - XPAD * 2));
 	const yAt = (v: number): number => YPAD + (1 - (v - dMin) / range) * (H - YPAD * 2);
 
-	const points = data.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
+	const points = data.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
+	const linePath = smoothLinePath(points);
 	const bottom = H - YPAD;
 	const areaPath =
 		fill && n > 1
-			? `M${xAt(0).toFixed(2)},${bottom.toFixed(2)} ${data
-					.map((v, i) => `L${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`)
-					.join(" ")} L${xAt(n - 1).toFixed(2)},${bottom.toFixed(2)} Z`
+			? `${linePath} L${xAt(n - 1).toFixed(2)},${bottom.toFixed(2)} L${xAt(0).toFixed(2)},${bottom.toFixed(2)} Z`
 			: "";
 
 	return (
@@ -104,8 +104,8 @@ export function Sparkline({
 							<path d={areaPath} fill={`url(#${uid}-spark-fill)`} />
 						</>
 					)}
-					<polyline
-						points={points}
+					<path
+						d={linePath}
 						fill="none"
 						stroke={color}
 						strokeWidth={strokeWidth}
