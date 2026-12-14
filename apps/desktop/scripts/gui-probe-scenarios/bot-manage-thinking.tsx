@@ -107,12 +107,24 @@ function measureThinking() {
 		sliderWidthShare:
 			rowBox && sliderBox && rowBox.width > 0 ? Math.round((sliderBox.width / rowBox.width) * 100) : 0,
 		sliderRightGap: rowBox && sliderBox ? Math.round(rowBox.right - sliderBox.right) : -1,
-		// Concentric set inside `.bm-card`: picker card and slider groove
-		// share outer(--radius-xl) − inset(--space-1) = 8px, and the label
-		// sits on the trigger's left edge (both inset by the block's
-		// padding-inline, the same line `.bm-row` text uses).
+		// Concentric set inside `.bm-card`: the picker card shares
+		// outer(--radius-xl) − inset(--space-1) = 8px with the card corner,
+		// and the label sits on the trigger's left edge (both inset by the
+		// block's padding-inline, the same line `.bm-row` text uses). The
+		// groove ends are pill caps (half the track height) — the radius
+		// must reach half the drawn track, and the cap must sit clear of
+		// the card's corner arc on both axes.
 		triggerRadius: radiusOf(trigger),
 		grooveRadius: radiusOf(groove),
+		grooveH: groove instanceof HTMLElement ? Math.round(groove.getBoundingClientRect().height) : -1,
+		grooveLeftGap:
+			groove instanceof HTMLElement && cardBox
+				? Math.round(groove.getBoundingClientRect().left - cardBox.left)
+				: -1,
+		grooveBottomGap:
+			groove instanceof HTMLElement && cardBox
+				? Math.round(cardBox.bottom - groove.getBoundingClientRect().bottom)
+				: -1,
 		labelTriggerLeftGap:
 			labelBox && triggerBox ? Math.round(Math.abs(labelBox.left - triggerBox.left)) : -1,
 		triggerCardTopGap:
@@ -128,7 +140,11 @@ const thinkingExpect = {
 	sliderWidthShare: { min: 98 },
 	sliderRightGap: { min: 0, max: 2 },
 	triggerRadius: { min: 7, max: 9 },
-	grooveRadius: { min: 7, max: 9 },
+	// Pill cap: radius reaches (at least) half the drawn track height.
+	grooveRadius: { min: 10, max: 12 },
+	grooveH: { min: 20, max: 24 },
+	grooveLeftGap: { min: 11, max: 14 },
+	grooveBottomGap: { min: 5, max: 10 },
 	labelTriggerLeftGap: { max: 1 },
 	triggerCardTopGap: { min: 3, max: 7 },
 };

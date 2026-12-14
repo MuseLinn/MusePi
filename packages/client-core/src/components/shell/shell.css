@@ -10029,18 +10029,20 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	padding: var(--space-1) var(--space-3);
 }
 
-/* Concentric inner radii inside `.bm-card` (outer --radius-xl): every
-   inset surface shares outer-minus-inset, so the picker card and the
-   slider track read as one nested system instead of two unrelated
-   roundings. The groove loses its pill ends here (8px caps) — the knob
-   stays a circle and covers the cap center at the extremes. */
+/* Concentric inner radii inside `.bm-card` (outer --radius-xl): the
+   picker card shares outer-minus-inset with the card corner. The slider
+   groove is the exception by shape: a track end is a pill cap (half the
+   track height), not a rounded-rect corner — with the block's inset the
+   cap sits clear of the card corner arc on both axes (measured in the
+   bot-manage-thinking probe: left inset 12px, bottom inset 7px against
+   the card's 12px corner radius), so the pill reads nested, not clipped. */
 .bm-card .gui-bot-picker-trigger {
 	border-radius: calc(var(--radius-xl) - var(--space-1));
 }
 
 .bm-card .bm-thinking-row .gui-slider-groove,
 .bm-card .bm-thinking-row .gui-slider-fill {
-	border-radius: calc(var(--radius-xl) - var(--space-1));
+	border-radius: calc(var(--gui-slider-track) / 2);
 }
 
 /* Inline thinking ladder under the model picker (DS pane parity): first
