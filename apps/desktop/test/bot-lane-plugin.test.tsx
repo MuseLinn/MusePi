@@ -2689,6 +2689,26 @@ describe("bot import", () => {
 		expect(payload.bot).not.toHaveProperty("purpose");
 	});
 
+	it("carries the package sections (skills/routines/memories) beside the identity", () => {
+		const payload = exportPayload(
+			{ id: "hagen", name: "Hagen", title: "Lead", description: "keeps notes" },
+			{
+				memories: { identity: "I am Hagen", soul: "", user: "the team" },
+				skills: [{ name: "review", instructions: "Read the diff" }],
+				routines: [{ name: "nightly", prompt: "Run checks", enabled: false }],
+			},
+		);
+		expect(payload.format).toBe("musepi.package");
+		expect(payload.version).toBe(1);
+		expect(payload.bot).toMatchObject({ name: "Hagen", title: "Lead", description: "keeps notes" });
+		// Empty persona parts never travel as empty strings.
+		expect(payload.memories).toEqual({ identity: "I am Hagen", user: "the team" });
+		expect(payload.skills).toEqual([{ name: "review", instructions: "Read the diff" }]);
+		expect(payload.routines).toEqual([{ name: "nightly", prompt: "Run checks", enabled: false }]);
+		// And the identity leg still round-trips through the legacy reader.
+		expect(identityFromImport(payload, []).identity).toMatchObject({ name: "Hagen", title: "Lead" });
+	});
+
 	it("names the file after the bot, and falls back to the id", () => {
 		expect(exportFileName({ id: "hagen", name: "Hagen·统筹" })).toBe("hagen.json");
 		expect(exportFileName({ id: "bot-2", name: "  " })).toBe("bot-2.json");
