@@ -101,6 +101,21 @@ export function applyNativeCustomAccent(hex: string): void {
 	applyCustomAccent(hex.trim());
 }
 
+/**
+ * Tell the shell the page's font-scale choice.
+ *
+ * The accent has a store subscription for the same job; the font scale has
+ * no store — its setter is the interface font-size control's effect, which
+ * calls this after applying the value. Native-origin changes arrive the
+ * other way (`applyPref` → `__musepiPref`), so both writers end at one
+ * stored value and the shell's type follows either surface.
+ */
+export function publishFontScalePref(value: string): void {
+	if (!isHarmonyShell()) return;
+	if (value !== "13" && value !== "15" && value !== "17") return;
+	pushPref("fontScale", value);
+}
+
 /** Send the page's resolved accent to the native bar. */
 function pushAccentColor(): void {
 	if (!isHarmonyShell()) return;
