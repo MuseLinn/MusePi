@@ -897,7 +897,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 					{/* Overview metrics (dsbot Stats parity): total with previous-window
 					    delta when the backend supplies it, cache hit rate, output, calls. */}
-					<div className="gui-usage-metrics">
+					<div className="gui-usage-metrics gui-settings-group-card gui-settings-group-card--spliced">
 						<div className="gui-stats-card">
 							<div className="flex items-baseline gap-2">
 								<span className="font-mono text-[20px] font-semibold tabular-nums">
