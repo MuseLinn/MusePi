@@ -2583,6 +2583,13 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	min-width: 0;
 	height: 100%;
 	overflow: hidden;
+	/* Width rides the same transient variable as every built-in pane
+	 * (`--gui-side-w`, written per animation frame during a seam drag and
+	 * committed to React state only on release): the slot follows the
+	 * pointer mid-drag instead of jumping on mouseup. The collapsed
+	 * inline width (app.tsx) still wins over this — inline beats sheet —
+	 * and the ≤900px collapse keeps its `!important`. */
+	width: var(--gui-side-w);
 	/* Window band: this slot is the band (gui-window-drag.css), and the strip
 	 * its padding reserves is the part that actually drags; the nav column
 	 * portalled into it opts out.

@@ -3543,17 +3543,21 @@ body.gui-resizing .gui-pane-right {
 .gui-settings-drag-instance {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	/* Same flow gap as the workbench header (gap-2): this strip is the
+	 * header row while settings fills the column, so its leading cluster
+	 * spaces like GuiHeader's. */
+	gap: var(--space-2);
 	flex-shrink: 0;
 	margin-right: auto;
 }
 
 /* The active section's name in the drag strip (the header row while
- * settings fills the column): same voice as a pane header title. */
+ * settings fills the column): same voice as the header session title —
+ * 14px medium (--ui-font-size-sm is the 15px base minus one step). */
 .gui-settings-drag-title {
 	color: var(--color-text);
 	font-size: var(--ui-font-size-sm);
-	font-weight: 600;
+	font-weight: 500;
 	white-space: nowrap;
 }
 
