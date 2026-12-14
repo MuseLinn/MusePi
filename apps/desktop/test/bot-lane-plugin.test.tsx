@@ -1545,6 +1545,71 @@ describe("BotLanePanel delete and first run", () => {
 		expect(closed).toEqual(["session-b"]);
 	});
 
+	it("closes EVERY session of the deleted bot, the current part last", async () => {
+		// A bot with conversation parts owns several sessions; the daemon
+		// tears them all down on delete. Closing only the first listed row
+		// left the OPEN session (the current part, listed second here)
+		// selected in the shell, still showing the deleted bot. The current
+		// part closes LAST so the host's neighbour activation can never
+		// resurrect a sibling part that is also being deleted.
+		const closed: string[] = [];
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({ id: "a", name: "A" }),
+							fullIdentity({ id: "b", name: "B", currentSessionId: "session-b2" }),
+						]
+					: method === "session.list"
+						? [
+								{ id: "session-b1", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-b2", agentRole: { id: "bot", ownerId: "b", name: "B" } },
+								{ id: "session-x", agentRole: { id: "bot", ownerId: "other", name: "Other" } },
+							]
+						: { ok: true },
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} onCloseSession={id => closed.push(id)} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "b", "menu-delete");
+		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.botsDelete"),
+		)!;
+		await click(confirmButton);
+		await flush(30);
+		expect(closed).toEqual(["session-b1", "session-b2"]);
+	});
+
+	it("still closes the current part when the session list read fails", async () => {
+		// The pre-delete session.list read is best-effort (its failure must
+		// not block the delete), but the identity itself names the current
+		// part — that session is the one the shell has open, so it closes
+		// even when the list read gave nothing usable.
+		const closed: string[] = [];
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list")
+					return [fullIdentity({ id: "b", name: "B", currentSessionId: "session-b-live" })];
+				if (method === "session.list") throw new Error("list unavailable");
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} onCloseSession={id => closed.push(id)} />
+			</PromptProvider>,
+		);
+		await chooseMenuAction(container, "b", "menu-delete");
+		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.botsDelete"),
+		)!;
+		await click(confirmButton);
+		await flush(30);
+		expect(closed).toEqual(["session-b-live"]);
+	});
+
 	it("hides the delete action on the main bot", async () => {
 		const rpc = {
 			request: async (method: string) =>
@@ -1640,6 +1705,43 @@ describe("BotLanePanel delete and first run", () => {
 		// …and it is NOT the page: a mark, a heading and three routes in this
 		// column read as a notice nobody dismisses.
 		expect(container.querySelector(".gui-bot-firstrun") === null).toBe(true);
+	});
+});
+
+describe("BotLanePanel back to sessions", () => {
+	it("shows a labelled exit in the head and fires onExitLane", async () => {
+		// While the bot lane shows, the host folds the app rail away; this
+		// action is the only visible way back to the sessions destination,
+		// so it is a labelled button, not an anonymous glyph.
+		let exits = 0;
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "b", name: "B" })] : { ok: true },
+		};
+		const container = await mount(
+			<BotLanePanel
+				rpc={rpc as never}
+				onExitLane={() => {
+					exits += 1;
+				}}
+			/>,
+		);
+		const back = container.querySelector<HTMLElement>("[data-bot-action='back-to-sessions']")!;
+		expect(back !== null).toBe(true);
+		expect(back.textContent).toContain(t("agents.botsBackToSessions"));
+		await click(back);
+		expect(exits).toBe(1);
+	});
+
+	it("hides the exit when the host gives no lane exit", async () => {
+		// Previews/tests mount the panel without a destination to leave; a
+		// dead button there would promise an exit that does nothing.
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "b", name: "B" })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		expect(container.querySelector("[data-bot-action='back-to-sessions']") === null).toBe(true);
 	});
 });
 

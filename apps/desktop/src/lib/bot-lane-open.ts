@@ -72,6 +72,21 @@ export function botFirstRunVisible(input: {
 	return input.botCount === 0;
 }
 
+/**
+ * Whether the bot interface takes the whole left edge: while the `bot`
+ * destination is active the app rail collapses away and the bot list column
+ * becomes the leftmost surface (the references' bot-mode shape). The way
+ * back is the lane panel's own 返回会话 action, never the hidden rail.
+ *
+ * Settings is exempt: the settings shell reuses the workspace layout with
+ * the rail standing (its nav occupies the sidebar slot below it), and
+ * collapsing the rail there would strand the account/settings entries the
+ * settings round-trip relies on.
+ */
+export function botLaneHidesRail(input: { destinationId: string | null; settingsActive: boolean }): boolean {
+	return input.destinationId === "bot" && !input.settingsActive;
+}
+
 /** The label facts a `session.list` row exposes for this decision. */
 export interface LaneLabelRow {
 	title?: string;

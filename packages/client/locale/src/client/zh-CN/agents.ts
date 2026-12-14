@@ -37,6 +37,7 @@ export const agents = {
 	"agents.subagentUnavailableHint": "可在主对话中打开该子代理会话，继续查看其记录。",
 	// bot 车道的二级面板：列表、开始对话、重命名失败提示。
 	"agents.botsTitle": "Bot",
+	"agents.botsBackToSessions": "返回会话",
 	"agents.botsLoading": "正在加载 bot…",
 	"agents.botsLoadFailed": "bot 列表加载失败",
 	"agents.botsNoActivity": "还没说过话",

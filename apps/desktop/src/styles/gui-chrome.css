@@ -175,8 +175,13 @@
 	 * their box and reveal a label — so the transition animates one property and
 	 * the labels never jump (the collapsed rows simply do not render them).
 	 * A duration rather than the pane's spring: a strip widening under a click
-	 * should not overshoot past the chat column. */
-	transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
+	 * should not overshoot past the chat column. `margin-inline` rides along
+	 * so the hidden fold (below) collapses the card's gutter margins on the
+	 * same curve instead of leaving two empty gaps beside a 0-width rail;
+	 * it never changes between the rail's two widths, so they stay put. */
+	transition:
+		width 180ms cubic-bezier(0.2, 0, 0, 1),
+		margin-inline 180ms cubic-bezier(0.2, 0, 0, 1);
 	user-select: none;
 }
 
@@ -188,6 +193,32 @@
  * consumers computing from the collapsed 52px — the handle ended up 156px inside
  * the panel. The root value still means "collapsed strip", which is what the
  * header spacer wants while folded. */
+/* Bot interface owns the left edge: the rail folds to nothing on its own
+ * width transition (the card surface, destinations and thumb stay mounted
+ * for the way back, inert while folded). `visibility` flips only after the
+ * fold finishes hiding, and instantly when showing again (the base
+ * transition carries no visibility delay), so mid-fold the strip is still
+ * painted shrinking instead of blinking out. Both margins collapse with
+ * the width — a 0-width card between two gutters read as a blank column. */
+.gui-rail.gui-rail--hidden {
+	width: 0;
+	margin-inline: 0;
+	padding-inline: 0;
+	visibility: hidden;
+	transition:
+		width 180ms cubic-bezier(0.2, 0, 0, 1),
+		margin-inline 180ms cubic-bezier(0.2, 0, 0, 1),
+		visibility 0s 180ms;
+}
+
+/* While the rail is folded the header spacer must stop subtracting a rail
+ * that is not there: the fixed float cluster now overlaps the chat column
+ * by its full width, not by (width − rail). The host marks the shell with
+ * `data-bot-lane` on `.gui-main` for exactly this republish. */
+.gui-main[data-bot-lane="true"] {
+	--gui-rail-w: 0px;
+}
+
 .gui-rail--wide {
 	--gui-rail-w: var(--gui-rail-w-wide);
 	width: var(--gui-rail-w-wide);

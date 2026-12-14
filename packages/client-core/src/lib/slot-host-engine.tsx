@@ -460,6 +460,10 @@ export interface SlotComponentBaseProps {
 	/** Expand the folded sidebar slot back to full width (the capsule's
 	 *  "show full list" action). Absent when the host cannot fold. */
 	onExpandPanel?: () => void;
+	/** Leave the host's contributed lane for the home destination (the bot
+	 *  panel's 返回会话 action while the app rail is folded away). Absent
+	 *  when the host is not showing a lane this mount owns. */
+	onExitLane?: () => void;
 	/** Active session id, when the host has one. */
 	sessionId?: string | null;
 	/** Session working directory, when the host has one. */
@@ -987,6 +991,7 @@ export function SlotComponentMount({
 	collapsed,
 	width,
 	onExpandPanel,
+	onExitLane,
 	children,
 }: {
 	item: SlotComponent;
@@ -1044,6 +1049,8 @@ export function SlotComponentMount({
 	/** Expand the folded sidebar slot back to full width (the capsule's
 	 *  "show full list" action). Only sidebar.panel.* mounts receive it. */
 	onExpandPanel?: () => void;
+	/** Leave the host's contributed lane for home (see the base props). */
+	onExitLane?: () => void;
 	/** hoc slots: the owner's content, rendered by the contribution. */
 	children?: ReactNode;
 }): ReactNode {
@@ -1237,6 +1244,7 @@ export function SlotComponentMount({
 		collapsed,
 		width,
 		onExpandPanel,
+		onExitLane,
 		// 扩展 RPC 桥(registerRpc):绑定当前
 		// 组件的 extensionId,组件直接调自己扩展的 daemon 侧方法。
 		extensionCall:
