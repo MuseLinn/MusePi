@@ -9976,8 +9976,26 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	 * the avatar column keeps its own track. */
 	max-width: calc(var(--message-w, 78) * 1%);
 }
+/* A marker capsule row is not a bubble: capped at the bubble width and
+ * left-aligned in its spanned track, its pill landed ~68px off the column
+ * centre (#W230). The marker row's own centering (transcript.css) needs the
+ * full row width. */
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body {
+	max-width: none;
+}
 
-.gui-transcript .tr-root[data-message-layout="bubble"] .tr-body > :where(.tr-prose, .tr-markdown, .tr-text) {
+/* The surface belongs on the model's text block. Real rows render their
+ * markdown as a direct-child `.tr-md` (the user lane's own bubble styles it
+ * the same way in transcript.css); the older .tr-prose/.tr-markdown/.tr-text
+ * names are kept for hand-written fixtures. Scoped to assistant rows: the
+ * user's own bubble already wears the accent wash and must not take this
+ * neutral one (#W230 — the unscoped selector simply never matched a real
+ * row, so a bubble-configured bot lane rendered flat). */
+.gui-transcript
+	.tr-root[data-message-layout="bubble"]
+	.tr-row--assistant
+	.tr-body
+	> :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
 	padding: 8px 12px;
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);

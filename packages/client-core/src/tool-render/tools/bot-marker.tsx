@@ -55,10 +55,9 @@ export function BotMessageMarker({
 	peerId: string;
 	peerName: string;
 	host?: ToolRenderHost;
-	/** `received` exists so an incoming-event surface can reuse the same pill
-	 *  with the received wording; the sent tool call is the only wired
-	 *  surface today (incoming bot messages are full messages in MusePi,
-	 *  not events). */
+	/** `received` is the receiver lane's centered capsule (an incoming bot
+	 *  message renders as that event pill only, its body living in the DM
+	 *  transcript); `sent` is the marker on the sender's own tool call. */
 	direction?: "sent" | "received";
 }): ReactNode {
 	const selfId = host?.selfBotId;
