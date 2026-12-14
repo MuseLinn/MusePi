@@ -137,7 +137,7 @@
     },
     "apps/mobile": {
       "name": "@musepi/mobile",
-      "version": "0.7.9",
+      "version": "0.8.1",
       "dependencies": {
         "@aparajita/capacitor-secure-storage": "^8.0.0",
         "@capacitor/app": "^8.0.0",
