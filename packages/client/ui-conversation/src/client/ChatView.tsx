@@ -4681,6 +4681,10 @@ export function ChatView({
 		if (!roomId || !rpc) {
 			setRoomMembers([]);
 			setRoom(null);
+			// Leaving a DM room for a non-room session must clear the direct
+			// flag too: stale-true kept the composer (and DM chrome) gated off
+			// in the lane landed in (#W235 — the DM quote exit lands there).
+			setRoomIsDirect(false);
 			return;
 		}
 		let alive = true;
