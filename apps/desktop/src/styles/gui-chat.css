@@ -7281,6 +7281,25 @@ body.gui-resizing .gui-pane-right {
 	line-height: 1;
 }
 
+/* The main bot's crown disc (AgentAvatar badge="crown"): a raised circle
+ * at the face's top-left corner, ringed in the surface colour so it
+ * separates from whatever art it covers. Inside the corner rather than
+ * straddling it — the tile face clips its art to a rounded square, and a
+ * straddling disc would lose its ring to that clip. */
+.gui-agent-avatar-badge {
+	position: absolute;
+	top: 1px;
+	left: 1px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: var(--color-surface, var(--color-bg));
+	color: var(--color-accent);
+	box-shadow: 0 0 0 2px var(--color-bg, var(--color-surface));
+	pointer-events: none;
+}
+
 /* Idle orb cycling (AgentAvatar): stacked frames crossfade 500ms. */
 .gui-agent-avatar-cycle {
 	position: relative;

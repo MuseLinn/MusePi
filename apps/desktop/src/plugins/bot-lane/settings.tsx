@@ -910,6 +910,8 @@ export function BotSettingsDialog({
 					>
 						<AgentAvatar
 							state="listening"
+							pinnedMood={bot?.defaultMood}
+							badge={bot?.main === true ? "crown" : undefined}
 							size={isDraft ? 88 : 64}
 							seed={previewSeed}
 							preset={face.preset}

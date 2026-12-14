@@ -1,0 +1,57 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * Contract: the crown and the pinned mood reach every bot host face
+ * through AgentAvatar — hosts pass props, none draws its own chief mark.
+ *
+ * The tile used to hand-draw a star at the picture's bottom-right; the
+ * crown is now the avatar's own badge (top-left), so a second host-drawn
+ * mark would double the identity signal. Wide rows keep their existing
+ * "main bot" text pill as the auxiliary label; the corner crown is the
+ * primary mark and no row draws a second crown beside the name.
+ */
+const DESKTOP_SRC = join(import.meta.dir, "../src");
+const PANEL = readFileSync(join(DESKTOP_SRC, "plugins/bot-lane/panel.tsx"), "utf8");
+const UI_AGENTS = join(import.meta.dir, "../../../packages/client/ui-agents/src/client");
+const MANAGE = readFileSync(join(UI_AGENTS, "BotManagePane.tsx"), "utf8");
+const APPEARANCE = readFileSync(join(UI_AGENTS, "appearance.tsx"), "utf8");
+const CHAT_VIEW = readFileSync(
+	join(import.meta.dir, "../../../packages/client/ui-conversation/src/client/ChatView.tsx"),
+	"utf8",
+);
+
+function occurrences(source: string, needle: string): number {
+	return source.split(needle).length - 1;
+}
+
+describe("the crown badge is passed, not drawn per host", () => {
+	test("the lane panel badges tiles, rows and capsule faces", () => {
+		expect(occurrences(PANEL, 'badge={bot.main === true ? "crown" : undefined}')).toBeGreaterThanOrEqual(3);
+		expect(occurrences(PANEL, "pinnedMood={bot.defaultMood}")).toBeGreaterThanOrEqual(3);
+		expect(PANEL).not.toContain("gui-bot-tile-badge--main");
+	});
+
+	test("the manage pane badges its hero and settings identity", () => {
+		expect(occurrences(MANAGE, 'badge={bot.main === true ? "crown" : undefined}')).toBe(2);
+		expect(occurrences(MANAGE, "pinnedMood={bot.defaultMood}")).toBe(2);
+	});
+
+	test("the conversation island and tail faces carry the session bot's pin and crown", () => {
+		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(2);
+		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(2);
+	});
+});
+
+describe("the look picker offers the pinned expression", () => {
+	test("the mood row renders only behind a pick handler", () => {
+		expect(APPEARANCE).toContain("onPickMood?(mood: OrbState | undefined): void");
+		expect(APPEARANCE).toContain('data-bot-mood-auto=""');
+		expect(APPEARANCE).toContain("data-bot-mood={option}");
+	});
+
+	test("the manage pane writes the pick through bot.upsert semantics", () => {
+		expect(MANAGE).toContain("onPickMood={mood => void writeField({ defaultMood: mood })}");
+	});
+});

@@ -169,6 +169,23 @@ describe("BotService", () => {
 		expect(existsSync(botsDir(agentDir))).toBe(false);
 	});
 
+	it("refuses an unknown defaultMood instead of dropping the pin on read", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", defaultMood: "ecstatic" })).toThrow(
+			"bot.upsert: defaultMood must be one of working, searching, solving, listening, composing, shaping, waiting",
+		);
+		expect(() => service.upsert({ id: "marvin", name: "Marvin", defaultMood: 42 })).toThrow(
+			"bot.upsert: defaultMood must be a string",
+		);
+		expect(existsSync(botsDir(agentDir))).toBe(false);
+		service.upsert({ id: "marvin", name: "Marvin", defaultMood: "waiting" });
+		expect(readBot("marvin", agentDir)?.defaultMood).toBe("waiting");
+		// An omitted pin clears on the next whole-identity upsert (replace).
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(readBot("marvin", agentDir)?.defaultMood).toBeUndefined();
+	});
+
 	it("refuses an upsert with no name instead of writing a half identity", () => {
 		const service = new BotService(tempAgentDir());
 		expect(() => service.upsert({ id: "marvin" })).toThrow(/name required/);

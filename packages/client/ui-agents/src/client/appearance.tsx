@@ -21,10 +21,25 @@
 import { t, tLoose } from "@musepi/client-core";
 import { readPhotoFile } from "@musepi/client-core/src/lib/bot-photo";
 import { BOT_TINTS, matchingTint, sameTint, stylesForFamily } from "@musepi/client-core/src/lib/bot-tints";
+import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+
+/** The pinned-expression vocabulary (`BotIdentity.defaultMood`): the orb
+ *  axis every preset projects from. The row renders each state as the
+ *  current face wearing it, so the choice reads visually in any locale. */
+const MOOD_OPTIONS: readonly OrbState[] = [
+	"working",
+	"searching",
+	"solving",
+	"listening",
+	"composing",
+	"shaping",
+	"waiting",
+];
 
 export function BotAppearancePicker({
 	preset,
@@ -32,6 +47,8 @@ export function BotAppearancePicker({
 	seed,
 	color,
 	photoSrc,
+	mood,
+	onPickMood,
 	onPickPreset,
 	onPickLook,
 	onPickStyle,
@@ -58,6 +75,11 @@ export function BotAppearancePicker({
 	onPickColor(hex: string): void;
 	/** A picked image, already face-sized. Absent hides the photo row. */
 	onPickPhoto?(dataUrl: string): void;
+	/** The identity's pinned default expression; absent/empty = automatic.
+	 *  The mood row renders only when `onPickMood` is supplied. */
+	mood?: string;
+	/** Pick a pinned expression (`undefined` = back to automatic). */
+	onPickMood?(mood: OrbState | undefined): void;
 	onRemovePhoto?(): void;
 	onRandom(): void;
 	onReset?(): void;
@@ -258,6 +280,49 @@ export function BotAppearancePicker({
 					/>,
 				)}
 			</div>
+			{onPickMood ? (
+				<div className="gui-bot-look-mood">
+					<span className="gui-bot-look-caption">{t("agents.botsDefaultMood")}</span>
+					<div className="gui-bot-look-mood-row" role="radiogroup" aria-label={t("agents.botsDefaultMood")}>
+						<button
+							type="button"
+							role="radio"
+							aria-checked={!mood}
+							data-bot-mood-auto=""
+							className={`gui-btn gui-btn--small${!mood ? " gui-bot-look-mood-auto--active" : ""}`}
+							onClick={() => onPickMood(undefined)}
+						>
+							{t("agents.botsMoodAuto")}
+						</button>
+						{MOOD_OPTIONS.map(option => {
+							const selected = mood === option;
+							return (
+								<button
+									key={option}
+									type="button"
+									role="radio"
+									aria-checked={selected}
+									aria-label={option}
+									title={option}
+									data-bot-mood={option}
+									className={`gui-bot-look-mood-btn${selected ? " gui-bot-look-mood-btn--active" : ""}`}
+									onClick={() => onPickMood(option)}
+								>
+									<AgentAvatar
+										state={option}
+										pinnedMood={option}
+										size={28}
+										seed={seed}
+										preset={preset}
+										style={style}
+										tint={color}
+									/>
+								</button>
+							);
+						})}
+					</div>
+				</div>
+			) : null}
 			{onReset || onDone ? (
 				<div className="gui-bot-look-actions">
 					{onReset ? (

@@ -588,6 +588,8 @@ export function BotManagePane({
 				key={`${face.preset}:${face.style ?? ""}:${tintColor}:${face.preset === "photo" ? (photoSrc ?? "") : ""}`}
 				className="gui-bot-settings-face--pop"
 				state="listening"
+				pinnedMood={bot.defaultMood}
+				badge={bot.main === true ? "crown" : undefined}
 				size={72}
 				seed={face.seed}
 				preset={face.preset}
@@ -774,6 +776,8 @@ export function BotManagePane({
 		<div className="bm-settings-id">
 			<AgentAvatar
 				state="listening"
+				pinnedMood={bot.defaultMood}
+				badge={bot.main === true ? "crown" : undefined}
 				size={44}
 				seed={face.seed}
 				preset={face.preset}
@@ -951,6 +955,8 @@ export function BotManagePane({
 						style={face.style}
 						seed={face.seed}
 						color={tintColor}
+						mood={bot.defaultMood}
+						onPickMood={mood => void writeField({ defaultMood: mood })}
 						onPickPreset={pickPreset}
 						onPickLook={(presetId, styleId) =>
 							void writeLook({
