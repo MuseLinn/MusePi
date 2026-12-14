@@ -4589,7 +4589,10 @@ button.gui-group-detail-member:hover {
 	overflow-x: clip;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	padding-right: 2px;
+	/* Safety inset: the selected tile's contour glow (and first-row top)
+	 * must stay inside the scrollport — with flush edges the glow clipped
+	 * against the container at the first/last columns. */
+	padding: 4px 6px 8px 6px;
 }
 
 .gui-bot-look-section + .gui-bot-look-section {
@@ -4623,10 +4626,22 @@ button.gui-group-detail-member:hover {
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
-.gui-bot-look-family--active,
-.gui-bot-look-family[aria-checked="true"] {
-	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
-	background: transparent;
+/* Selected: an accent glow hugging the GLYPH's own alpha contour
+ * (drop-shadow follows the rendered shape — orb, pet art, aora body),
+ * not a rectangular ring around the cell. Two stacked 1px shadows at zero
+ * offset intensify the edge without a blur halo. */
+.gui-bot-look-family--active .gui-bot-look-family-stage,
+.gui-bot-look-family[aria-checked="true"] .gui-bot-look-family-stage {
+	filter:
+		drop-shadow(0 0 1.5px var(--color-accent))
+		drop-shadow(0 0 1.5px var(--color-accent));
+}
+
+/* Keyboard focus keeps its own, separate language: a plain ring on the
+ * cell (the global :focus-visible reset removes every ring), so focus and
+ * selection never collapse into one signal. */
+.gui-bot-look-family:focus-visible {
+	box-shadow: 0 0 0 2px var(--color-accent);
 }
 
 .gui-bot-look-family-stage {
@@ -4636,6 +4651,7 @@ button.gui-group-detail-member:hover {
 	width: 28px;
 	height: 28px;
 	pointer-events: none;
+	transition: filter var(--duration-quick) var(--ease-appear-snappy);
 }
 
 /* The uploaded photo: its thumbnail is a seventh face cell, ringed like the
