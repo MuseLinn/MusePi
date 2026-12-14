@@ -19,7 +19,7 @@ import { PROVIDER_REGISTRY } from "@musepi/pi-ai/registry";
 import { resolveModelCapabilities } from "@musepi/pi-catalog/identity";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import YAML from "yaml";
-import { resolveProviderModelReference } from "../../config/model-resolver";
+import { pickDefaultAvailableModel, resolveProviderModelReference } from "../../config/model-resolver";
 import { ModelsConfigFile } from "../../config/models-config";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
@@ -109,7 +109,11 @@ export class ModelsService implements DaemonService {
 		const registry = await this.host.ensureRegistry();
 		if (!registry) return [];
 		await registry.refreshIfStale();
-		return registry.getAvailable().map(model => modelDetailRow(model, registry.getProviderLabel(model.provider)));
+		const available = registry.getAvailable();
+		const fallback = pickDefaultAvailableModel(available);
+		return available.map(model =>
+			modelDetailRow(model, registry.getProviderLabel(model.provider), fallback !== undefined && model === fallback),
+		);
 	}
 
 	async refreshRuntime(params: unknown): Promise<unknown> {
@@ -358,6 +362,7 @@ function modelDetailRow(
 		thinking?: { defaultLevel?: string };
 	},
 	providerLabel?: string,
+	isDefault = false,
 ): {
 	id: string;
 	name: string;
@@ -377,6 +382,10 @@ function modelDetailRow(
 	/** The model's own default effort (catalog `thinking.defaultLevel`); null
 	 *  means "no declared default", so callers fall back to the global setting. */
 	defaultLevel: string | null;
+	/** True on the single catalog-default row (`pickDefaultAvailableModel`
+	 *  over the same available set), so pickers can spell out what an unset
+	 *  model resolves to. Omitted (not false) on non-default rows. */
+	isDefault?: boolean;
 } {
 	const capabilities = resolveModelCapabilities(model.id, model.input);
 	const provider = model.provider ?? "";
@@ -399,5 +408,6 @@ function modelDetailRow(
 		videoGen: capabilities.videoGen,
 		efforts: getSupportedEfforts(model as never).map(e => String(e)),
 		defaultLevel: model.thinking?.defaultLevel ?? null,
+		...(isDefault ? { isDefault: true } : {}),
 	};
 }

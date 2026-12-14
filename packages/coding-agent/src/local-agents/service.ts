@@ -23,6 +23,7 @@ import {
 	sanitizeCustomLocalAgents,
 	upsertCustomLocalAgent,
 } from "./custom";
+import { DRIVABLE_KINDS } from "./binding";
 import { type DetectDeps, detectLocalAgent, detectSignIn, findExecutable, type LocalAgentDetection } from "./detect";
 import { BUILTIN_LOCAL_AGENTS, type LocalAgentEngine } from "./registry";
 
@@ -30,6 +31,9 @@ export const DETECT_CACHE_MS = 30_000;
 
 export interface LocalAgentRow extends LocalAgentDetection {
 	custom?: boolean;
+	/** A driver exists for this kind today (binding.DRIVABLE_KINDS); the
+	 *  management pane badges it instead of re-deriving the set client-side. */
+	drivable: boolean;
 }
 
 export interface LocalAgentsSettingsPort {
@@ -118,7 +122,8 @@ export class LocalAgentsService implements DaemonService {
 		const engines: LocalAgentEngine[] = [...BUILTIN_LOCAL_AGENTS];
 		const rows: LocalAgentRow[] = [];
 		for (const engine of engines) {
-			rows.push(await detectLocalAgent(engine, this.#detectDeps));
+			const detected = await detectLocalAgent(engine, this.#detectDeps);
+			rows.push({ ...detected, drivable: DRIVABLE_KINDS.includes(engine.kind) });
 		}
 		for (const custom of await this.customList()) {
 			rows.push(await this.#detectCustom(custom));
@@ -135,7 +140,12 @@ export class LocalAgentsService implements DaemonService {
 			credentialPaths: [],
 		};
 		const detected = await detectLocalAgent(engine, this.#detectDeps);
-		return { ...detected, custom: true, signedIn: detectSignIn(engine, undefined, this.#detectDeps.fileExists) };
+		return {
+			...detected,
+			custom: true,
+			drivable: DRIVABLE_KINDS.includes(custom.kind),
+			signedIn: detectSignIn(engine, undefined, this.#detectDeps.fileExists),
+		};
 	}
 
 	/** Resolve a custom entry's command without probing (settings page rows). */
