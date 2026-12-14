@@ -10068,10 +10068,18 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
  * rows are assistant-kind only inside a DM, switched at the
  * renderCustomMessage seam); the width cap still comes from --message-w
  * via the layout rules above. */
-.gui-transcript .tr-row--dm .tr-body > .tr-md {
+.gui-transcript .tr-row--dm .tr-room-main > .tr-md,
+.gui-transcript .tr-row--room.tr-row--custom .tr-room-main > .tr-md {
 	padding: 8px 12px;
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+/* Chained room lines join corners (#W253, dsbot data-chain parity). */
+.gui-transcript .tr-room-chain-prev .tr-room-main > .tr-md {
+	border-start-start-radius: 4px;
+}
+.gui-transcript .tr-room-chain-next .tr-room-main > .tr-md {
+	border-end-start-radius: 4px;
 }
 .gui-transcript .tr-row--dm.tr-row--user .tr-body {
 	/* The person's line in a DM left-aligns with the bots'; the accent wash

@@ -58,8 +58,18 @@ const dmEntries = [
 	},
 	{
 		type: "custom_message",
-		id: "dm-b2",
+		id: "dm-b15",
 		parentId: "dm-b1",
+		timestamp: "2026-01-15T10:01:30.000Z",
+		customType: "room-message",
+		content: "补充一句：走新图标那套。",
+		details: { speakerKind: "bot", botId: "hagen", name: "Hagen·统筹" },
+		display: true,
+	},
+	{
+		type: "custom_message",
+		id: "dm-b2",
+		parentId: "dm-b15",
 		timestamp: "2026-01-15T10:02:00.000Z",
 		customType: "room-message",
 		content: "收到，我来跟进。",
@@ -338,6 +348,16 @@ export default {
 		async measure(body: ParentNode) {
 			const segs = [...body.querySelectorAll<HTMLElement>("[data-bot-dm-seg]")];
 			const swap = body.querySelector<HTMLElement>(".gui-bot-dm-capsule-swap");
+			// Segment avatar-vs-name vertical centre delta (#W253): the
+			// avatar must sit on the name text's centre line, not high.
+			const centerDelta = (seg: HTMLElement | undefined): number => {
+				const avatar = seg?.querySelector<HTMLElement>(".gui-agent-avatar");
+				const name = seg?.querySelector<HTMLElement>(".gui-bot-dm-capsule-name");
+				if (!avatar || !name) return -999;
+				const a = avatar.getBoundingClientRect();
+				const n = name.getBoundingClientRect();
+				return Math.round(Math.abs(a.top + a.height / 2 - (n.top + n.height / 2)));
+			};
 			return {
 				segOrder: segs.map(seg => seg.dataset.botDmSeg ?? ""),
 				swapInert: swap !== null && swap.closest("button") === null,
@@ -345,6 +365,7 @@ export default {
 				// The capsule itself carries no close button any more (#W229):
 				// leaving the room is the island hover button + bottom capsule.
 				capsuleCloseCount: body.querySelectorAll("[data-bot-dm-close]").length,
+				avatarCenterDelta: Math.max(centerDelta(segs[0]), centerDelta(segs[1])),
 			};
 		},
 		expect: {
@@ -352,6 +373,7 @@ export default {
 			swapInert: true,
 			opened: "hagen",
 			capsuleCloseCount: 0,
+			avatarCenterDelta: { max: 1 },
 		},
 	},
 	"dm-bottom-close": {
@@ -424,12 +446,15 @@ export default {
 		},
 		async measure(body: ParentNode) {
 			const speaker = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-speaker");
-			const bubbles = [...body.querySelectorAll<HTMLElement>(".tr-row--dm .tr-body > .tr-md")];
-			const lefts = bubbles.map(el => Math.round(el.getBoundingClientRect().left));
-			const face = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-face");
-			const firstMd = body.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-body > .tr-md");
+			const botBubbles = [
+				...body.querySelectorAll<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-main > .tr-md"),
+			];
+			const lefts = botBubbles.map(el => Math.round(el.getBoundingClientRect().left));
+			const leads = [...body.querySelectorAll<HTMLElement>(".tr-room-lead")];
+			const visibleLead = leads.find(el => !el.classList.contains("tr-room-lead--hidden"));
+			const firstMd = botBubbles[0] ?? null;
 			return {
-				speakerFaceCount: body.querySelectorAll(".tr-room-face").length,
+				speakerFaceCount: leads.length,
 				speakerName: speaker?.textContent ?? null,
 				speakerColor: speaker ? getComputedStyle(speaker).color : null,
 				reactionButtons: body.querySelectorAll("[data-bot-reaction-button]").length,
@@ -437,20 +462,28 @@ export default {
 				// Quote (primary) + more toggle ride the DM row's action bar.
 				customRowActionButtons: body.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-actions button")
 					.length,
-				// #W236: every DM bubble (both bots + the person's line) shares
-				// one left edge — no viewer-side splitting.
+				// #W236+#W253: both bots' bubbles share one left edge (lead
+				// column reserved on every bot line, person line excluded —
+				// it has no lead column by design).
 				bubbleLeftsAgree:
 					lefts.length >= 2 && Math.max(...lefts) - Math.min(...lefts) <= 1,
-				// The lead face sits at the bubble's left edge.
+				// The lead face sits one column (20px avatar + 8px gap) left
+				// of the bubble it leads.
 				faceAtBubbleLeft:
-					face !== null &&
+					visibleLead !== undefined &&
 					firstMd !== null &&
-					Math.abs(face.getBoundingClientRect().left - firstMd.getBoundingClientRect().left) <= 2,
+					Math.abs(
+						firstMd.getBoundingClientRect().left - visibleLead.getBoundingClientRect().left - 28,
+					) <= 2,
 				dmBubbleHasSurface: firstMd ? getComputedStyle(firstMd).backgroundColor !== "rgba(0, 0, 0, 0)" : false,
+				// #W253 chain: hagen's two lines name once (head) and lead
+				// once (tail); the chained head lead stays reserved-invisible.
+				nameTexts: [...body.querySelectorAll(".tr-room-speaker")].map(el => el.textContent ?? ""),
+				leadHiddenCount: body.querySelectorAll(".tr-room-lead--hidden").length,
 			};
 		},
 		expect: {
-			speakerFaceCount: 2,
+			speakerFaceCount: 3,
 			speakerName: "Hagen·统筹",
 			speakerColor: "rgb(14, 163, 113)",
 			reactionButtons: 0,
@@ -459,6 +492,8 @@ export default {
 			bubbleLeftsAgree: true,
 			faceAtBubbleLeft: true,
 			dmBubbleHasSurface: true,
+			nameTexts: ["Hagen·统筹", "Leo"],
+			leadHiddenCount: 1,
 		},
 	},
 	"botlane-actions-control": {
@@ -504,7 +539,7 @@ export default {
 				// At rest the hover button is invisible but armed with its pop.
 				islandCloseOpacity: islandClose ? getComputedStyle(islandClose).opacity : null,
 				islandCloseTransits: transition !== "" && transition !== "0s",
-				speakerFaceCount: body.querySelectorAll(".tr-room-face").length,
+				speakerFaceCount: body.querySelectorAll(".tr-room-lead").length,
 				speakerColor: speaker ? getComputedStyle(speaker).color : null,
 				// #W236 single capsule: island position only, no pill, no
 				// 「我 ↔ X」 title, no status line, exactly one capsule.

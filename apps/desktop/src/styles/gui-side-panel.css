@@ -3537,6 +3537,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
+/* The segment avatar sat high against the name text (recurring report):
+ * pin it to a centered inline-flex box with no line-height of its own —
+ * the same fix the message marker carries (.bot-marker .gui-agent-avatar). */
+.gui-bot-dm-capsule-seg .gui-agent-avatar {
+	display: inline-flex;
+	align-items: center;
+	line-height: 0;
+}
 /* DM island hover close (#W229): a liquid-glass × hung on the island
  * body's top-right edge. Hidden at rest (still focusable); revealed while
  * the island or the DM capsule beside it is hovered, or by its own

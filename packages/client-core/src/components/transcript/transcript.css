@@ -162,6 +162,45 @@
 	color: var(--accent);
 }
 
+/* Lead column (#W253, dsbot parity): the speaker's face sits beside the
+ * bubble, bottom-aligned (.bt-msg-line align-items:flex-end); the name row
+ * lives in the main column above the bubble, indented to the bubble text
+ * edge. On chained lines the lead stays as invisible reserved space and
+ * the name row drops, so the chain reads as one speaker's run. */
+.tr-room-line {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+	min-width: 0;
+	width: 100%;
+}
+.tr-room-lead {
+	flex: none;
+	display: flex;
+	width: 20px;
+	height: 20px;
+	margin-bottom: 1px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+	background: none;
+	cursor: pointer;
+}
+.tr-room-lead--hidden {
+	visibility: hidden;
+}
+.tr-room-main {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	flex: 1;
+}
+.tr-room-line:has(> .tr-room-lead) .tr-room-head {
+	/* Align the name with the bubble's text, not its border (bubble padding). */
+	padding-left: 12px;
+}
+
 .tr-body {
 	min-width: 0;
 	/* Stretch the grid track: `.tr-body` is the second column of `.tr-row`'s
@@ -258,7 +297,8 @@
 	margin-left: auto;
 }
 
-.tr-row--user .tr-body > .tr-md {
+.tr-row--user .tr-body > .tr-md,
+.tr-row--user .tr-room-main > .tr-md {
 	align-self: auto;
 	/* The CAP lives on `.tr-body` (`--message-w`, set by the desktop shell), which
 	 * is also what right-aligns the bubble. Capping the bubble again as a
@@ -2211,7 +2251,8 @@ button.tr-display-context-source:hover {
 
 /* A user message is a bubble capped at min(70%, 620px); a wide table needs
  * the row's full width instead of the bubble's measure. */
-.tr-row--user .tr-body > .tr-md:has(.tr-table--wide) {
+.tr-row--user .tr-body > .tr-md:has(.tr-table--wide),
+.tr-row--user .tr-room-main > .tr-md:has(.tr-table--wide) {
 	max-width: 100%;
 }
 

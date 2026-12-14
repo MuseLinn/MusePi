@@ -456,6 +456,16 @@ describe("agent island", () => {
 				details: { speakerKind: "bot", botId: "hagen", name: "Hagen·统筹" },
 				display: true,
 			},
+			{
+				type: "custom_message",
+				id: "dm-b2",
+				parentId: "dm-b1",
+				timestamp: "2026-01-15T10:02:00.000Z",
+				customType: "room-message",
+				content: "补充一句：走新图标那套。",
+				details: { speakerKind: "bot", botId: "hagen", name: "Hagen·统筹" },
+				display: true,
+			},
 		] as unknown as SessionEntry[];
 		const bots = [
 			{ id: "hagen", name: "Hagen·统筹", avatar: "hex", color: "#0ea371" },
@@ -508,7 +518,14 @@ describe("agent island", () => {
 		};
 		// #W236: a DM bot line draws as a left assistant bubble row (dm class),
 		// never split by viewer; the person's line is a dm user row.
-		expect(host.querySelector(".tr-row--dm.tr-row--assistant .tr-room-face") !== null).toBe(true);
+		// #W253: the face moved to the lead column beside the bubble; on a
+		// same-speaker chain the name shows once (head) and the lead avatar
+		// once (tail, column reserved invisibly between).
+		expect(host.querySelector(".tr-row--dm.tr-row--assistant .tr-room-lead") !== null).toBe(true);
+		expect(host.querySelectorAll(".tr-room-lead--hidden").length).toBe(1);
+		expect(
+			[...host.querySelectorAll(".tr-row--dm.tr-row--assistant .tr-room-speaker")].map(el => el.textContent),
+		).toEqual(["Hagen·统筹"]);
 		expect(host.querySelector(".tr-row--dm.tr-row--user") !== null).toBe(true);
 		const speaker = host.querySelector<HTMLElement>(".tr-row--dm.tr-row--assistant .tr-room-speaker");
 		expect(speaker?.textContent).toBe("Hagen·统筹");
