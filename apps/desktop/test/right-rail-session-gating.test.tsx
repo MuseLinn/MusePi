@@ -32,7 +32,7 @@ afterEach(() => {
 	setLocale(originalLocale);
 });
 
-function renderRail(sessionId: string | null): HTMLElement {
+function renderRail(sessionId: string | null, lane?: "workbench" | "bot"): HTMLElement {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = createRoot(host);
@@ -46,12 +46,17 @@ function renderRail(sessionId: string | null): HTMLElement {
 				rightPanelOpen: false,
 				terminalOpen: false,
 				onSelect: () => {},
+				...(lane ? { lane } : {}),
 				// git/notes/trajectory surfaces are plugin tabs now: the rail
 				// only offers them while their contribution is available.
 				extTabs: [
+					{ slot: "panel.tab.files", extensionId: "fixture", code: "" },
 					{ slot: "panel.tab.git", extensionId: "fixture", code: "" },
 					{ slot: "panel.tab.notes", extensionId: "fixture", code: "" },
 					{ slot: "panel.tab.trajectory", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.review", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.jobs", extensionId: "fixture", code: "" },
+					{ slot: "panel.tab.artifacts", extensionId: "fixture", code: "" },
 				],
 			}),
 		);
@@ -83,6 +88,30 @@ describe("right-rail session gating", () => {
 		expect(welcome.has(surfaceLabel("context"))).toBe(false);
 		expect(welcome.has(surfaceLabel("trajectory"))).toBe(false);
 		expect(welcome.has(surfaceLabel("agents"))).toBe(false);
+	});
+
+	it("shows no second plug entry for registry-backed surfaces, in either lane", () => {
+		// git/jobs/review/trajectory render their body from a plugin tab, but
+		// the rail entry is the registry surface (own glyph, lane gating).
+		// A launchable plug twin showed the same face twice — and in the bot
+		// lane it reopened the workbench panes W152 had hidden.
+		for (const lane of ["workbench", "bot"] as const) {
+			const labels = railLabels(renderRail("session-1", lane));
+			for (const slot of ["panel.tab.git", "panel.tab.jobs", "panel.tab.review", "panel.tab.trajectory"]) {
+				expect(labels.has(slot)).toBe(false);
+			}
+		}
+		const bot = railLabels(renderRail("session-1", "bot"));
+		for (const id of ["git", "trajectory", "review"]) {
+			expect(bot.has(surfaceLabel(id))).toBe(false);
+		}
+		for (const id of ["files", "notes", "browser", "agents"]) {
+			expect(bot.has(surfaceLabel(id))).toBe(true);
+		}
+		const workbench = railLabels(renderRail("session-1", "workbench"));
+		for (const id of ["git", "trajectory", "review"]) {
+			expect(workbench.has(surfaceLabel(id))).toBe(true);
+		}
 	});
 
 	it("keeps workspace surfaces on the welcome scene", () => {

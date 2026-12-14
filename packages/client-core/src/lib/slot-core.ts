@@ -163,12 +163,20 @@ export function selectPanelTabComponent<T extends SlotCoreComponent>(
 
 /** Panel tabs the rail already launches through a built-in surface. Their
  *  extension contribution renders the body; a second rail entry would show the
- *  same surface twice (browser appeared as two globes). */
+ *  same surface twice (browser appeared as two globes). The set must cover
+ *  every slot a registry surface launches — git/jobs/review/trajectory were
+ *  missing, so each rendered twice (its registry glyph plus a generic plug),
+ *  and in the bot lane the plug entry also bypassed the registry's
+ *  workbench-only lane gate, reopening git/review/trajectory there. */
 const HOST_OWNED_PANEL_SLOTS: ReadonlySet<string> = new Set([
 	FILE_WORKSPACE_SLOT,
 	"panel.tab.browser",
 	"panel.tab.notes",
 	"panel.tab.artifacts",
+	"panel.tab.git",
+	"panel.tab.jobs",
+	"panel.tab.review",
+	"panel.tab.trajectory",
 ]);
 
 export function selectLaunchablePanelTabs<T extends SlotCoreComponent>(components: readonly T[]): T[] {

@@ -108,6 +108,18 @@ describe("selectLaunchablePanelTabs", () => {
 		expect(selectLaunchablePanelTabs([files, tool])).toEqual([tool]);
 		expect(selectPanelTabComponent([files, tool], "files")).toBe(files);
 	});
+
+	it("keeps every registry-backed panel slot out of the generic launcher", () => {
+		const tool = comp({ slot: "panel.tab.tool", extensionId: "tool", code: "c" });
+		// Each of these already has a built-in rail surface (proper glyph,
+		// lane/session gating in the registry). A second launchable entry
+		// rendered the same body again behind the generic plug icon — and
+		// in the bot lane it bypassed the registry's workbench-only gate.
+		for (const slot of ["panel.tab.git", "panel.tab.jobs", "panel.tab.review", "panel.tab.trajectory"]) {
+			const contribution = comp({ slot, extensionId: "fixture", code: "c" });
+			expect(selectLaunchablePanelTabs([contribution, tool])).toEqual([tool]);
+		}
+	});
 });
 
 describe("compiled plugin host bridges", () => {
