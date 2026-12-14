@@ -5480,6 +5480,24 @@ a.tr-tool-search-title:hover {
 .tr-root[data-message-layout="bubble"] .tr-bot-time {
 	display: none;
 }
+/* Bubble layout surfaces (#W230 rules from desktop gui-chat.css, synced to
+ * the sheet the mobile bundle loads — same declarations; the desktop-only
+ * `.gui-transcript` ancestor prefix is dropped because the mobile shell
+ * scrolls .tr-root itself and has no such ancestor, so the prefixed
+ * selector could never match there). A marker capsule row is not a bubble:
+ * capped at the bubble width and left-aligned in its spanned track, its
+ * pill landed ~68px off the column centre. */
+.tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body {
+	max-width: none;
+}
+/* The surface belongs on the model's text block (.tr-md on real rows),
+ * scoped to assistant rows so the user's own accent-washed bubble keeps
+ * its identity. */
+.tr-root[data-message-layout="bubble"] .tr-row--assistant .tr-body > :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
+	padding: 8px 12px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
 .tr-bot-time {
 	display: block;
 	margin-top: 2px;
