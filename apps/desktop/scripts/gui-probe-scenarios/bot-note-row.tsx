@@ -182,6 +182,17 @@ export default {
 								(nameEl.getBoundingClientRect().top + nameEl.getBoundingClientRect().height / 2),
 						)
 					: -999;
+			// Horizontal centering (#W230 item 2): capsule center against the
+			// body column's center and against the whole transcript root's —
+			// the row grid reserves a gutter track the body column excludes.
+			const centerX = (el: Element | null | undefined): number | null => {
+				if (!el) return null;
+				const box = el.getBoundingClientRect();
+				return box.left + box.width / 2;
+			};
+			const markerCx = centerX(marker);
+			const bodyCx = centerX(marker?.closest(".tr-row")?.querySelector(".tr-body"));
+			const rootCx = centerX(marker?.closest(".tr-root"));
 			return {
 				markerShown: marker !== null,
 				markerText: marker?.textContent ?? "",
@@ -192,6 +203,10 @@ export default {
 				dmOpened: receivedOpened.length > 0 ? receivedOpened[0]!.join(">") : "",
 				// Avatar centre vs name centre — the #W220 alignment fix.
 				avatarCenterDelta: Math.round(centerDelta),
+				bodyCenterDelta:
+					markerCx !== null && bodyCx !== null ? Math.round(Math.abs(markerCx - bodyCx)) : -999,
+				rootCenterDelta:
+					markerCx !== null && rootCx !== null ? Math.round(Math.abs(markerCx - rootCx)) : -999,
 			};
 		},
 		expect: {
@@ -200,6 +215,8 @@ export default {
 			headerHidden: true,
 			dmOpened: "hagen>tinglan",
 			avatarCenterDelta: { max: 2 },
+			bodyCenterDelta: { max: 1 },
+			rootCenterDelta: { max: 1 },
 		},
 	},
 	// No reply yet: the capsule row must not ALSO carry the 未读 tag (the
