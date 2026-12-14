@@ -113,6 +113,10 @@ export function SettingsView({
 	// a retired id) falls back to the default section instead of rendering an
 	// empty content pane. Contract + tests: lib/settings-nav.ts.
 	const activeSection = resolveActiveSection(section, navSectionIds);
+	/** The drag strip is the settings header row (the chat header hides with
+	 *  the keeper): it carries the active section's title next to the
+	 *  instance pill, so the top bar never reads as missing. */
+	const activeSectionLabel = groups.flatMap(g => g.items).find(item => item.id === activeSection)?.label;
 	// Section keep-alive: a visited page stays MOUNTED (hidden) instead of
 	// unmounting on every switch. Unmounting re-imported the plugin module,
 	// tore down its apply()/styles, refetched its data and restarted the
@@ -346,7 +350,10 @@ export function SettingsView({
 				className="gui-settings-drag"
 				style={shellPlatform() === "win32" || shellPlatform() === "linux" ? { paddingRight: 150 } : undefined}
 			>
-				{instanceControl && <div className="gui-settings-drag-instance">{instanceControl}</div>}
+				<div className="gui-settings-drag-instance">
+					{instanceControl}
+					{activeSectionLabel ? <span className="gui-settings-drag-title">{activeSectionLabel}</span> : null}
+				</div>
 				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
 			</div>
 			<div className="flex min-h-0 flex-1">
@@ -380,11 +387,12 @@ export function SettingsView({
 				 * backdrop as the nav (chat-surface parity; no divider line). */}
 				<div className="gui-settings-main">
 					<div className="gui-settings-surface">
-						{/* Section switch is an instant display toggle between
-						 * keep-alive pages (see visitedSections above): no
-						 * fade, no remount, no reload flash. The scroller is
-						 * this plain div; its height is the shell's fixed
-						 * content height, so there is no height to morph. */}
+						{/* Section switch is a display toggle between keep-alive
+						 * pages (see visitedSections above): no remount, no reload
+						 * flash; the active wrapper replays a short fade/rise enter
+						 * (.gui-settings-page-enter) off the display none→shown edge.
+						 * The scroller is this plain div; its height is the shell's
+						 * fixed content height, so there is no height to morph. */}
 						<div
 							ref={settingsContentRef}
 							className={`gui-settings-content${
@@ -406,6 +414,7 @@ export function SettingsView({
 								return (
 									<div
 										key={id}
+										className={isActive ? "gui-settings-page-enter" : undefined}
 										hidden={!isActive}
 										inert={!isActive || undefined}
 										aria-hidden={!isActive || undefined}

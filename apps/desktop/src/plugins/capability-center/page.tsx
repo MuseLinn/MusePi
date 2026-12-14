@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	type CapabilityPluginsMode,
@@ -201,47 +201,31 @@ export function CapabilityCenterPage({
 			 * 仍属于内容列，各面板工具行才能以统一偏移吸顶（subtabs 若在滚动
 			 * 体内，吸顶偏移随面板层级而变）。 */}
 			{tab === "skills" && (
-				<div className="gui-capability-subtabs" role="tablist">
-					{(
-						[
-							["discover", t("general.discover")],
-							["installed", t("general.installedWithCount", { count: installedCount })],
-						] as [SkillPane, string][]
-					).map(([id, label]) => (
-						<button
-							key={id}
-							type="button"
-							role="tab"
-							aria-selected={skillPane === id}
-							className={`gui-capability-subtab${skillPane === id ? " gui-capability-subtab--on" : ""}`}
-							onClick={() => setSkillPane(id)}
-						>
-							{label}
-						</button>
-					))}
+				<div className="gui-capability-subtabs">
+					<Segmented<SkillPane>
+						value={skillPane}
+						options={[
+							{ value: "discover", label: t("general.discover") },
+							{ value: "installed", label: t("general.installedWithCount", { count: installedCount }) },
+						]}
+						onChange={next => setSkillPane(next)}
+						ariaLabel={t("tools.capabilityCenter")}
+					/>
 				</div>
 			)}
 			{/* 插件页模式（管理面/全部库存）与技能子分段同位：唯一插件管理面，
 			 * 设置里的库存已并入这里（inventory 模式），设置只留深链入口。 */}
 			{tab === "plugins" && (
-				<div className="gui-capability-subtabs" role="tablist">
-					{(
-						[
-							["manage", t("tools.pluginsModeManage")],
-							["inventory", t("tools.pluginsModeInventory")],
-						] as [CapabilityPluginsMode, string][]
-					).map(([id, label]) => (
-						<button
-							key={id}
-							type="button"
-							role="tab"
-							aria-selected={pluginsMode === id}
-							className={`gui-capability-subtab${pluginsMode === id ? " gui-capability-subtab--on" : ""}`}
-							onClick={() => onPluginsModeChange?.(id)}
-						>
-							{label}
-						</button>
-					))}
+				<div className="gui-capability-subtabs">
+					<Segmented<CapabilityPluginsMode>
+						value={pluginsMode}
+						options={[
+							{ value: "manage", label: t("tools.pluginsModeManage") },
+							{ value: "inventory", label: t("tools.pluginsModeInventory") },
+						]}
+						onChange={next => onPluginsModeChange?.(next)}
+						ariaLabel={t("tools.capabilityCenter")}
+					/>
 				</div>
 			)}
 			{/* 遮罩必须留在滚动体「外面」：Chromium 不会为滚动容器内部绝对定位
