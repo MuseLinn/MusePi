@@ -273,12 +273,13 @@ fn native_message(id: u32, position: u32, style: u32) -> CoreResult<(u32, usize)
 /// Mandatory integrity-level RID of `process`, or `None` when unreadable.
 fn integrity_level(process: HANDLE) -> Option<u32> {
 	let mut token: HANDLE = null_mut();
-	// SAFETY: `token` is writable; `process` is a live handle owned by the caller.
+	// SAFETY: `token` is writable; `process` is a live handle owned by the
+	// caller.
 	if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
 		return None;
 	}
-	// A mandatory label is a TOKEN_MANDATORY_LABEL followed by a one-subauthority
-	// SID; the u64 array provides the pointer alignment.
+	// A mandatory label is a TOKEN_MANDATORY_LABEL followed by a
+	// one-subauthority SID; the u64 array provides the pointer alignment.
 	let mut label = [0u64; 16];
 	let mut written = 0;
 	// SAFETY: `label` is writable for its full byte length and `token` is live.

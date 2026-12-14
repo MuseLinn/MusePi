@@ -344,7 +344,8 @@ impl Grid {
 			/ interior as f64;
 		let threshold = (mean + variance.sqrt())
 			.round()
-			.clamp(f64::from(MIN_EDGE_STRENGTH), f64::from(MAX_EDGE_STRENGTH)) as u32;
+			.clamp(f64::from(MIN_EDGE_STRENGTH), f64::from(MAX_EDGE_STRENGTH))
+			as u32;
 		let mask = magnitudes.iter().map(|value| *value >= threshold).collect();
 		Some(mask)
 	}
@@ -773,7 +774,8 @@ mod tests {
 	#[test]
 	fn a_frame_with_too_many_components_reports_truncated() {
 		// 33×33 isolated boxes: more edge structure than the component budget,
-		// which is what a wallpaper, a dense canvas or a remote desktop looks like.
+		// which is what a wallpaper, a dense canvas or a remote desktop looks
+		// like.
 		let mut frame = GrayImage::from_pixel(462, 462, Luma([32]));
 		for row in 0..33u32 {
 			for column in 0..33u32 {

@@ -224,8 +224,8 @@ fn step(
 			}
 		},
 		// Xorg sends the core keymap again each time the core keyboard switches
-		// source device, as the takeover's own first XTEST key does after the user
-		// typed; a device's own keymap may have changed with it.
+		// source device, as the takeover's own first XTEST key does after the
+		// user typed; a device's own keymap may have changed with it.
 		Event::MappingNotify(event) if event.request == Mapping::KEYBOARD => {
 			escapes.clear();
 			Step::Next

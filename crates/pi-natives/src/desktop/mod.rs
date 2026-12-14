@@ -583,7 +583,8 @@ impl Worker {
 				let (frame, _) = self.validated_frame(target)?;
 				if matches!(target, Target::Desktop) {
 					// Proposals are frame coordinates: a desktop layout that moved
-					// since the capture would put every rectangle in the wrong display.
+					// since the capture would put every rectangle in the wrong
+					// display.
 					let layout = self.backend()?.displays().map_err(|error| {
 						DesktopError::invalid_coordinate_frame(format!(
 							"could not validate the captured display layout: {error}"
@@ -714,8 +715,8 @@ impl Worker {
 				Ok(Response::Unit)
 			},
 			Request::HoldPointer { target, x, y, button, duration, mode, .. } => {
-				// Same coordinate contract as click: pixels of the latest capture of
-				// this target, mapped to the screen frame the backend receives.
+				// Same coordinate contract as click: pixels of the latest capture
+				// of this target, mapped to the screen frame the backend receives.
 				let (x, y, _) = self.map_point(target, *x, *y)?;
 				self
 					.backend()?
@@ -1962,10 +1963,10 @@ mod capture_tests {
 	}
 
 	// Not ported: upstream's
-	// `desktop_zoom_pins_captured_display_after_active_focus_changes`. It switches
-	// the session's active display at runtime; MusePi fixes the selector once at
-	// construction (`DisplaySelector::All` or one id), so there is no active
-	// display that can change under a captured frame to pin.
+	// `desktop_zoom_pins_captured_display_after_active_focus_changes`. It
+	// switches the session's active display at runtime; MusePi fixes the
+	// selector once at construction (`DisplaySelector::All` or one id), so there
+	// is no active display that can change under a captured frame to pin.
 
 	/// A cancel stops work submitted before it, not only the operation in
 	/// flight: a queued capture fails without reaching the backend or replacing

@@ -11,7 +11,8 @@ use crate::minimizer::{MinimizerCtx, MinimizerOutput, config::OutlineLevel, prim
 /// For `rg`: `-0` / `--null` and `--null-data`.
 fn context_has_nul_output(command: &str, program: &str) -> bool {
 	command.split_whitespace().any(|tok| match program {
-		// -z may be clustered with other short flags (e.g. -zHn); --null-data is long.
+		// -z may be clustered with other short flags (e.g. -zHn); --null-data is
+		// long.
 		"grep" => {
 			tok == "--null-data"
 				|| tok == "--null"
@@ -31,10 +32,12 @@ fn find_outputs_paths_only(command: &str) -> bool {
 			"-print0"
 				| "-printf"
 				| "-fprintf"
-				| "-ls" | "-fls"
+				| "-ls"
+				| "-fls"
 				| "-exec"
 				| "-execdir"
-				| "-ok" | "-okdir"
+				| "-ok"
+				| "-okdir"
 		)
 	})
 }
@@ -231,15 +234,17 @@ fn center_truncate_match(text: &str, max_chars: usize) -> String {
 	}
 
 	// Heuristic:
-	// - If the line has significant leading whitespace, bias toward the code region
-	//   shortly after indentation (common for grep hits inside indented code).
-	// - If the line is effectively one long token, bias earlier so identifiers that
-	//   appear before a long suffix still remain visible.
+	// - If the line has significant leading whitespace, bias toward the code
+	//   region shortly after indentation (common for grep hits inside indented
+	//   code).
+	// - If the line is effectively one long token, bias earlier so identifiers
+	//   that appear before a long suffix still remain visible.
 	// - Otherwise center in the middle of the full line.
 	// Count leading whitespace in CHARS, not bytes: this value is compared and
-	// combined with char-based quantities (`char_count`, `max_chars`) and used as
-	// a char-stepping floor below. `str::find` returns a byte offset, which would
-	// overstate the index for any multibyte leading whitespace (NBSP, U+3000).
+	// combined with char-based quantities (`char_count`, `max_chars`) and used
+	// as a char-stepping floor below. `str::find` returns a byte offset, which
+	// would overstate the index for any multibyte leading whitespace (NBSP,
+	// U+3000).
 	let first_non_ws = text.chars().take_while(|c| c.is_whitespace()).count();
 	let has_whitespace = text.chars().any(char::is_whitespace);
 	let anchor = if first_non_ws > 0 && first_non_ws < char_count / 3 {
@@ -785,15 +790,21 @@ fn is_source_path(path: &str) -> bool {
 	matches!(
 		ext,
 		"rs"
-			| "ts" | "tsx"
-			| "js" | "jsx"
-			| "py" | "go"
+			| "ts"
+			| "tsx"
+			| "js"
+			| "jsx"
+			| "py"
+			| "go"
 			| "java"
-			| "c" | "cc"
+			| "c"
+			| "cc"
 			| "cpp"
-			| "h" | "hpp"
+			| "h"
+			| "hpp"
 			| "swift"
-			| "kt" | "rb"
+			| "kt"
+			| "rb"
 	)
 }
 
@@ -1282,15 +1293,15 @@ mod tests {
 		let line = format!("{indent}{body}");
 		assert!(line.chars().count() > 140, "test line must exceed max_chars");
 		let out = center_truncate_match(&line, 140);
-		// Should show leading … (indentation was skipped), centered code, and …[+N]
-		// tally.
+		// Should show leading … (indentation was skipped), centered code, and
+		// …[+N] tally.
 		assert!(out.starts_with('\u{2026}'), "should start with …: {out}");
 		assert!(out.ends_with(']'), "should end with tally: {out}");
 		assert!(out.contains("result"), "match region 'result' should be visible: {out}");
 		assert!(out.contains("arg5"), "middle args should be visible: {out}");
-		// Should NOT show the raw "let result" from the very front (since indentation
-		// was dropped). But it might appear inside the window. The key assertion:
-		// leading indent chars are dropped.
+		// Should NOT show the raw "let result" from the very front (since
+		// indentation was dropped). But it might appear inside the window. The
+		// key assertion: leading indent chars are dropped.
 		let after_ellipsis = &out['\u{2026}'.len_utf8()..];
 		assert!(
 			!after_ellipsis.starts_with(' '),
@@ -1324,7 +1335,8 @@ mod tests {
 		let line = format!("{prefix}{marker}{suffix}");
 		assert!(line.chars().count() > 140, "test line must exceed max_chars");
 		let out = center_truncate_match(&line, 140);
-		// marker starts at char 40, window is centered, should include the marker.
+		// marker starts at char 40, window is centered, should include the
+		// marker.
 		assert!(out.contains(marker), "match should be visible: {out}");
 	}
 
@@ -1344,7 +1356,8 @@ mod tests {
 		let line = "a".repeat(141);
 		let out = center_truncate_match(&line, 140);
 		assert!(out.contains("\u{2026}[+"), "should have tally: {out}");
-		// With 141 chars, centering produces window_start=0, shows 140 a's, drops 1.
+		// With 141 chars, centering produces window_start=0, shows 140 a's, drops
+		// 1.
 		let content_chars: String = out.chars().filter(|c| *c == 'a').collect();
 		assert_eq!(content_chars.len(), 140);
 	}

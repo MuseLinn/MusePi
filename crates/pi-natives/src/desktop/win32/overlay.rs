@@ -129,7 +129,8 @@ impl Layer {
 			unsafe { ReleaseDC(null_mut(), screen_dc) };
 			return Err(DesktopError::capture_failed("overlay failed to create a memory DC"));
 		}
-		// SAFETY: zeroed BITMAPINFO is a valid empty header before fields are set.
+		// SAFETY: zeroed BITMAPINFO is a valid empty header before fields are
+		// set.
 		let mut info: BITMAPINFO = unsafe { std::mem::zeroed() };
 		info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
 		info.bmiHeader.biWidth = width;
@@ -187,7 +188,8 @@ impl Layer {
 
 	fn paint(&self, hwnd: HWND, origin: (i32, i32), scene: &Scene) {
 		let count = (self.width as usize).saturating_mul(self.height as usize);
-		// SAFETY: pixels spans exactly the live DIB; this thread owns all drawing.
+		// SAFETY: pixels spans exactly the live DIB; this thread owns all
+		// drawing.
 		let pixels = unsafe { std::slice::from_raw_parts_mut(self.pixels, count) };
 		pixels.fill(0);
 		draw_scene(self.mem_dc, self.font, self.width, self.height, scene);

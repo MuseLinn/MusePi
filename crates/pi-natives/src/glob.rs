@@ -22,7 +22,8 @@ use napi::{
 };
 use napi_derive::napi;
 
-// Re-export entry types so existing `glob::FileType` / `glob::GlobMatch` paths still work.
+// Re-export entry types so existing `glob::FileType` / `glob::GlobMatch` paths
+// still work.
 pub use crate::iofs::{FileType, GlobMatch};
 use crate::{glob_util, iofs, task};
 
@@ -217,7 +218,8 @@ fn run_glob(
 	};
 
 	if config.sort_by_mtime {
-		// Sorting mode: rank by mtime descending, then apply max-results truncation.
+		// Sorting mode: rank by mtime descending, then apply max-results
+		// truncation.
 		matches.sort_by(compare_matches_by_rank);
 		matches.truncate(config.max_results);
 		if let Some(callback) = on_match {

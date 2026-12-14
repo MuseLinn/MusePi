@@ -212,7 +212,8 @@ impl PtySession {
 		let ct = task::CancelToken::new(timeout_ms, signal);
 		let core = Arc::clone(&self.core);
 
-		// Register control channel synchronously so write()/kill() work immediately.
+		// Register control channel synchronously so write()/kill() work
+		// immediately.
 		let (control_tx, control_rx) = flume::unbounded::<ControlMessage>();
 		{
 			let mut guard = core.lock();
@@ -400,7 +401,8 @@ fn run_pty_sync(
 							Err(err) => {
 								let valid_up_to = err.valid_up_to();
 								if valid_up_to > 0 {
-									// SAFETY: [..valid_up_to] is guaranteed valid UTF-8 by valid_up_to().
+									// SAFETY: [..valid_up_to] is guaranteed valid UTF-8
+									// by valid_up_to().
 									let text = unsafe { str::from_utf8_unchecked(&pending[..valid_up_to]) };
 									let _ = reader_tx.send(ReaderEvent::Chunk(text.to_string()));
 									buf.copy_within(valid_up_to..it, 0);
@@ -564,15 +566,17 @@ fn run_pty_sync(
 	// --- Teardown ---
 
 	// Step 1: Close the ConPTY input pipe first.
-	// Per Microsoft docs, close the input handle before calling ClosePseudoConsole.
-	// This signals to ConPTY that no more input will arrive, allowing its internal
-	// I/O threads to finish processing and eventually close the output pipe.
+	// Per Microsoft docs, close the input handle before calling
+	// ClosePseudoConsole. This signals to ConPTY that no more input will arrive,
+	// allowing its internal I/O threads to finish processing and eventually
+	// close the output pipe.
 	drop(writer);
 
 	// Step 2: Drain the reader thread.
 	// After the child exits and input is closed, ConPTY should flush remaining
-	// output and signal EOF on the output pipe, causing the reader thread to exit.
-	// On Windows, use a generous timeout to accommodate ConPTY's async teardown.
+	// output and signal EOF on the output pipe, causing the reader thread to
+	// exit. On Windows, use a generous timeout to accommodate ConPTY's async
+	// teardown.
 	if !reader_done {
 		#[cfg(windows)]
 		let drain_timeout = Duration::from_millis(500);

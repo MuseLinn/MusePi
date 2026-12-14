@@ -288,12 +288,14 @@ mod windows_hook {
 				_ => None,
 			};
 			if let Some(kind) = kind {
-				// SAFETY: a nonnegative keyboard hook callback provides this structure.
+				// SAFETY: a nonnegative keyboard hook callback provides this
+				// structure.
 				let key = unsafe { &*(data as *const KBDLLHOOKSTRUCT) };
 				ACTIVE.with_borrow_mut(|active| {
 					if let Some(active) = active {
 						let modifiers_held = active.monitor.chord().modifiers().iter().all(|modifier| {
-							// SAFETY: this only reads the asynchronous state of a virtual key.
+							// SAFETY: this only reads the asynchronous state of a
+							// virtual key.
 							(unsafe { GetAsyncKeyState(*modifier as i32) }) < 0
 						});
 						let transition = active.monitor.reduce(KeyEvent {
@@ -334,7 +336,8 @@ mod windows_hook {
 					ACTIVE.with_borrow_mut(|slot| {
 						*slot = Some(ActiveMonitor { monitor: HoldChordMonitor::new(chord), callback });
 					});
-					// SAFETY: this process-local hook is owned by its dedicated thread.
+					// SAFETY: this process-local hook is owned by its dedicated
+					// thread.
 					let hook = unsafe {
 						SetWindowsHookExW(WH_KEYBOARD_LL, Some(observe), std::ptr::null_mut(), 0)
 					};
@@ -343,14 +346,16 @@ mod windows_hook {
 						ACTIVE.with_borrow_mut(|slot| *slot = None);
 						return;
 					}
-					// SAFETY: create this thread's message queue before publishing its id.
+					// SAFETY: create this thread's message queue before publishing
+					// its id.
 					let mut message: MSG = unsafe { std::mem::zeroed() };
 					// SAFETY: message is writable storage owned by this thread.
 					unsafe { PeekMessageW(&raw mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE) };
 					// SAFETY: GetCurrentThreadId has no preconditions.
 					let _ = ready.send(Some(unsafe { GetCurrentThreadId() }));
 					loop {
-						// SAFETY: message remains writable until this thread exits its loop.
+						// SAFETY: message remains writable until this thread exits
+						// its loop.
 						let status = unsafe { GetMessageW(&raw mut message, std::ptr::null_mut(), 0, 0) };
 						if status <= 0 {
 							break;
@@ -375,8 +380,8 @@ mod windows_hook {
 
 	impl Drop for WindowsDictationMonitor {
 		fn drop(&mut self) {
-			// SAFETY: id names the dedicated live monitor thread; teardown does not retain
-			// input.
+			// SAFETY: id names the dedicated live monitor thread; teardown does
+			// not retain input.
 			unsafe { PostThreadMessageW(self.id, WM_QUIT, 0, 0) };
 			if let Some(worker) = self.thread.take()
 				&& worker.thread().id() != thread::current().id()
@@ -612,7 +617,8 @@ mod macos_hook {
 			let worker = thread::Builder::new()
 				.name("dictation-hotkey".into())
 				.spawn(move || {
-					// SAFETY: context_ptr stays allocated until Drop joins this thread.
+					// SAFETY: context_ptr stays allocated until Drop joins this
+					// thread.
 					let context_ref = unsafe { &*(context_ptr as *const MacMonitorContext) };
 					// kCGEventKeyDown (10) | kCGEventKeyUp (11) mask bits.
 					let mask: u64 = (1 << 10) | (1 << 11);
