@@ -200,6 +200,7 @@ const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 export function BotDmCapsule({
 	bots,
 	onClose,
+	onOpenBot,
 }: {
 	bots: readonly {
 		id: string;
@@ -210,6 +211,10 @@ export function BotDmCapsule({
 		material?: unknown;
 	}[];
 	onClose?(): void;
+	/** Open one side's own 1v1 chat (#W226): each face+name segment becomes
+	 *  a button; the ⇄ glyph between them stays inert. Absent = inert
+	 *  segments (the pre-existing shape). */
+	onOpenBot?(botId: string): void;
 }): ReactNode {
 	return (
 		<span className="gui-bot-dm-capsule" data-bot-dm-capsule="">
@@ -219,13 +224,8 @@ export function BotDmCapsule({
 					BOT_FACE_IDS,
 				);
 				const tint = bot.color ?? tintFromText(bot.name);
-				return (
-					<span key={bot.id} className="gui-bot-dm-capsule-bot">
-						{i > 0 ? (
-							<span className="gui-bot-dm-capsule-swap" aria-hidden="true">
-								⇄
-							</span>
-						) : null}
+				const segment = (
+					<>
 						<AgentAvatar
 							state="listening"
 							size={20}
@@ -239,6 +239,32 @@ export function BotDmCapsule({
 						<span className="gui-bot-dm-capsule-name" style={{ color: tint }} title={bot.name}>
 							{bot.name}
 						</span>
+					</>
+				);
+				return (
+					<span key={bot.id} className="gui-bot-dm-capsule-bot">
+						{i > 0 ? (
+							<span className="gui-bot-dm-capsule-swap" aria-hidden="true">
+								⇄
+							</span>
+						) : null}
+						{onOpenBot ? (
+							<button
+								type="button"
+								className="gui-bot-dm-capsule-seg"
+								data-bot-dm-seg={bot.id}
+								aria-label={t("agents.botDirectOpen", { name: bot.name })}
+								title={t("agents.botDirectOpen", { name: bot.name })}
+								onClick={event => {
+									event.stopPropagation();
+									onOpenBot(bot.id);
+								}}
+							>
+								{segment}
+							</button>
+						) : (
+							segment
+						)}
 					</span>
 				);
 			})}
@@ -263,5 +289,31 @@ export function BotDmCapsule({
 				</button>
 			) : null}
 		</span>
+	);
+}
+
+/**
+ * The DM room's bottom-center close capsule (#W226, ds-bot parity): a
+ * floating pill over the transcript's tail spacer, labeled with the
+ * existing back-to-previous-chat copy — clicking runs the same close
+ * logic as the capsule head's ×. The row itself is pointer-transparent;
+ * only the pill takes clicks. Sticky-bottom positioning lives in CSS
+ * (gui-side-panel.css `.gui-dm-close-row`), offset by the composer's
+ * published inset so the pill clears the floating composer.
+ */
+export function DmCloseCapsule({ onClose }: { onClose(): void }): ReactNode {
+	return (
+		<div className="gui-dm-close-row">
+			<button
+				type="button"
+				className="gui-dm-close-capsule"
+				data-bot-dm-close-bottom=""
+				aria-label={t("agents.directMessageClose")}
+				title={t("agents.directMessageClose")}
+				onClick={onClose}
+			>
+				{t("agents.directMessageClose")}
+			</button>
+		</div>
 	);
 }

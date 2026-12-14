@@ -3394,6 +3394,65 @@ html.gui-vt-bot-pin .gui-bot-list {
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
+/* Clickable capsule segments (#W226): face+name becomes a button; the ⇄
+ * glyph between segments stays inert text. */
+.gui-bot-dm-capsule-seg {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	padding: 1px 4px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.gui-bot-dm-capsule-seg:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+.gui-bot-dm-capsule-seg:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+/* DM bottom close capsule (#W226): sticky to the scroller's bottom edge,
+ * lifted above the floating composer by its published inset + clearance,
+ * pulled up over the tail spacer so it never pushes the last row away. */
+.gui-dm-close-row {
+	position: sticky;
+	bottom: calc(var(--chat-composer-inset, 0px) + var(--chat-floating-panel-clearance, 0px) + 10px);
+	display: flex;
+	justify-content: center;
+	margin-top: -44px;
+	padding: 0 16px;
+	pointer-events: none;
+	z-index: 6;
+}
+.gui-dm-close-capsule {
+	pointer-events: auto;
+	max-width: min(90%, 320px);
+	padding: 7px 18px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md, 0 4px 16px rgb(0 0 0 / 18%));
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 1.2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+.gui-dm-close-capsule:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, var(--color-surface-raised));
+}
+.gui-dm-close-capsule:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
 
 /* ── A room's island faces ───────────────────────────────────────────────
  * The count decides the arrangement, not a fixed stack clipped by width:

@@ -152,6 +152,7 @@ import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowl
 import {
 	BotDirectMessageButton,
 	BotDmCapsule,
+	DmCloseCapsule,
 	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
@@ -4786,6 +4787,13 @@ export function ChatView({
 				? explicitDmViewer.botId
 				: (lastViewedBotId ?? undefined)
 			: undefined;
+	// Leave the DM room for the session before it (#W226): one logic for
+	// both close affordances — the capsule head's × and the bottom-center
+	// close capsule. No previous non-DM session: stay (same as the ×).
+	const closeDmRoom = (): void => {
+		const prev = lastNonDmSessionRef.current;
+		if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
+	};
 	const dmRoomTitle =
 		room && roomIsDirect
 			? roomDisplayName(
@@ -5752,10 +5760,8 @@ export function ChatView({
 														avatar: dmBots[member.id]?.avatar,
 														color: dmBots[member.id]?.color,
 													}))}
-													onClose={() => {
-														const prev = lastNonDmSessionRef.current;
-														if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
-													}}
+													onOpenBot={botId => void openBotChat(botId)}
+													onClose={closeDmRoom}
 												/>
 											) : agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
 												<BotDirectMessageButton
@@ -6080,6 +6086,7 @@ export function ChatView({
 																	 * session hides its own tool activity. */
 																	lane={toolLaneOf(agentRole)}
 																	botChat={toolLaneOf(agentRole) === "bot"}
+																	directRoom={roomIsDirect}
 																	messageLayout={messageLayout}
 																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
 																	showThinking={showThinking}
@@ -6280,6 +6287,9 @@ export function ChatView({
 																}}
 																aria-hidden="true"
 															/>
+															{/* DM room bottom close capsule (#W226): floats over the tail
+															 * spacer above the composer; same close logic as the head ×. */}
+															{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
 														</div>
 														{/* Jump-to-bottom: the shared client-core Transcript owns the
 														 * canonical .tr-back-bottom (M1.10 follow re-arm).

@@ -327,6 +327,10 @@ export interface TranscriptProps {
 	 *  web bundle — gets the same reading); the workbench keeps the full
 	 *  flat action bar. */
 	botChat?: boolean;
+	/** A two-person DM room (#W226): botChat rows keep quote/more, but the
+	 *  emoji reaction bar does not render here (reactions belong to the
+	 *  1v1 bot lane). Host derives it from the room's direct flag. */
+	directRoom?: boolean;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
 	messageLayout?: "bubble" | "flat";
@@ -684,6 +688,7 @@ function Row({
 	quoteText,
 	retryTarget,
 	botChat = false,
+	directRoom = false,
 	reactionKey,
 	unread = false,
 }: {
@@ -727,6 +732,9 @@ function Row({
 	 *  bubble, quote primary, secondary actions in a "more" menu, and no
 	 *  fork/edit/retry/revert. */
 	botChat?: boolean;
+	/** DM room row (see TranscriptProps.directRoom): suppresses the
+	 *  reaction bar only; quote/more stay. */
+	directRoom?: boolean;
 	/** Canonical reaction key (owning session + entry id); absent falls back
 	 *  to the bare entry id. See {@link botReactionKey}. */
 	reactionKey?: string;
@@ -989,7 +997,7 @@ function Row({
 					 * chips. Then quote (primary) and a "more" menu for the
 					 * secondary actions above. Fork / edit / retry / revert never
 					 * render here — see botChat. */}
-					{botChat && storageKey && (
+					{botChat && !directRoom && storageKey && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
 							{reactions.map(emoji => (
 								<button
@@ -1186,6 +1194,8 @@ interface EntryRowProps {
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
 	/** Bot-chat rows (see TranscriptProps.botChat). */
 	botChat?: boolean;
+	/** DM room rows (see TranscriptProps.directRoom). */
+	directRoom?: boolean;
 	/** Bot-chat user row not yet consumed by the bot (see Row.unread). */
 	unread?: boolean;
 	/** Canonical reaction key for this entry (see {@link botReactionKey}). */
@@ -1726,6 +1736,7 @@ const EntryRow = memo(function EntryRow({
 	onStopSpeak,
 	retryTarget,
 	botChat = false,
+	directRoom = false,
 	reactionKey,
 	unread = false,
 	ircContinued = false,
@@ -1811,6 +1822,7 @@ const EntryRow = memo(function EntryRow({
 								onRevert={onRevert}
 								onFork={onFork}
 								botChat={botChat}
+								directRoom={directRoom}
 								reactionKey={reactionKey}
 								unread={unread}
 								quoteText={msgText(msg)}
@@ -1845,6 +1857,7 @@ const EntryRow = memo(function EntryRow({
 								speaking={speaking}
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
+								directRoom={directRoom}
 								reactionKey={reactionKey}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
@@ -1977,6 +1990,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		hideBotToolActivity,
 		lane = "workbench",
 		botChat = false,
+		directRoom = false,
 		messageLayout = "flat",
 		messageWidth,
 		showThinking,
@@ -3695,6 +3709,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							onSpeak={onSpeak}
 							onSaveImage={onSaveImage}
 							botChat={botChat}
+							directRoom={directRoom}
 							unread={userUnread}
 							reactionKey={botReactionKey(sessionKey, entry.id)}
 							onPreviewImage={openPreview}
