@@ -203,6 +203,31 @@ describe("BotService exportPackage / importSkills", () => {
 	});
 });
 
+describe("BotService MCP token", () => {
+	it("issues, reads, rotates and revokes the per-bot bearer token", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir, {
+			botSession: () => null,
+			deleteSession: async () => {},
+			mcpEndpoint: () => "http://127.0.0.1:9/mcp",
+		});
+		service.upsert({ id: "marvin", name: "Marvin" });
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: null });
+		const first = service.mcpTokenRotate({ id: "marvin" }).token;
+		expect(first).toMatch(/^mp_/);
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: first });
+		const second = service.mcpTokenRotate({ id: "marvin" }).token;
+		expect(second).not.toBe(first);
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: second });
+		// The token is a sidecar file, never an identity field.
+		expect(service.get({ id: "marvin" })).not.toHaveProperty("mcpToken");
+		expect(service.mcpTokenRevoke({ id: "marvin" })).toEqual({ ok: true });
+		expect(service.mcpToken({ id: "marvin" })).toEqual({ token: null });
+		expect(service.mcpEndpoint()).toEqual({ url: "http://127.0.0.1:9/mcp" });
+		expect(() => service.mcpToken({ id: "nobody" })).toThrow(/unknown bot/);
+	});
+});
+
 describe("BotService", () => {
 	it("lists, upserts and gets through the store", () => {
 		const service = new BotService(tempAgentDir());
