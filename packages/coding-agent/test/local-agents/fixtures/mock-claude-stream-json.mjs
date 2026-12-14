@@ -1,0 +1,96 @@
+// Mock Claude Code stream-json app for driver contract tests (stdio ndjson).
+// Wire shape follows claude 2.1.340 print mode: system/init, stream_event
+// partials, assistant snapshots, control_request can_use_tool round-trips,
+// result terminators. Behaviour knobs via env:
+//   MOCK_CLAUDE_MODE=crash-on-turn | hang   (default: normal)
+//   MOCK_CLAUDE_APPROVAL=1                  emit a can_use_tool request per turn
+import { createInterface } from "node:readline";
+
+const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
+const mode = process.env.MOCK_CLAUDE_MODE || "normal";
+const sessionId = "session-mock-1";
+let greeted = false;
+let approvalWaiter = null;
+
+// 真 claude 启动即发 system/init（不等首条输入）。
+emit({ type: "system", subtype: "init", session_id: sessionId, tools: [] });
+greeted = true;
+
+async function runTurn() {
+	if (mode === "crash-on-turn") {
+		process.stderr.write("mock claude crash\n");
+		process.exit(7);
+	}
+	if (mode === "hang") return;
+	emit({ type: "stream_event", session_id: sessionId, event: { type: "content_block_start", index: 0 } });
+	emit({
+		type: "stream_event",
+		session_id: sessionId,
+		event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "mock " } },
+	});
+	emit({
+		type: "stream_event",
+		session_id: sessionId,
+		event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "answer" } },
+	});
+	emit({
+		type: "assistant",
+		session_id: sessionId,
+		message: {
+			role: "assistant",
+			model: "mock-model",
+			content: [{ type: "text", text: "mock answer" }],
+		},
+	});
+	if (process.env.MOCK_CLAUDE_APPROVAL === "1") {
+		const behavior = await new Promise(resolve => {
+			approvalWaiter = resolve;
+			emit({
+				type: "control_request",
+				request_id: "req-1",
+				request: {
+					subtype: "can_use_tool",
+					tool_name: "Bash",
+					input: { command: "echo hi" },
+					tool_use_id: "tool-1",
+				},
+			});
+		});
+		emit({
+			type: "user",
+			session_id: sessionId,
+			message: {
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "tool-1",
+						content: behavior === "allow" ? "hi" : "denied",
+						is_error: behavior !== "allow",
+					},
+				],
+			},
+		});
+	}
+	emit({ type: "result", subtype: "success", session_id: sessionId, result: "mock answer", is_error: false });
+}
+
+createInterface({ input: process.stdin }).on("line", line => {
+	let frame;
+	try {
+		frame = JSON.parse(line);
+	} catch {
+		return;
+	}
+	if (frame.type === "user") void runTurn();
+	if (frame.type === "control_response") {
+		const behavior = frame.response?.response?.behavior ?? "deny";
+		approvalWaiter?.(behavior);
+		approvalWaiter = null;
+	}
+	if (frame.type === "control_request" && frame.request?.subtype === "interrupt") {
+		emit({ type: "result", subtype: "error_during_execution", session_id: sessionId, result: "", is_error: true });
+	}
+});
+
+setInterval(() => {}, 1000);
