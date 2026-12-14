@@ -464,6 +464,45 @@ async function deleteBot(rpc: BotRpc, botId: string): Promise<void> {
 	await rpc.request("bot.delete", { id: botId });
 }
 
+/** One `session.list` row, narrowed to the ownership facts a delete needs. */
+export interface BotSessionRowSlim {
+	id: string;
+	owner?: { kind?: string; id?: string };
+	agentRole?: { id?: string; ownerId?: string };
+}
+
+/** Whether a session-list row belongs to `botId`'s own conversations. */
+export function botSessionRowBelongs(row: BotSessionRowSlim, botId: string): boolean {
+	return (
+		(row.agentRole?.id === "bot" && row.agentRole.ownerId === botId) ||
+		(row.owner?.kind === "bot" && row.owner.id === botId)
+	);
+}
+
+/**
+ * Every session the host must close when THIS bot is deleted, in close order.
+ *
+ * The daemon tears down ALL of the bot's sessions (every part), so the host
+ * closes every matching row — closing only the first listed row left the
+ * shell still showing another part of the deleted bot (its detail pane
+ * included) whenever the open chat was not the first row. The identity's
+ * `currentSessionId` joins the set even when the pre-delete list read failed
+ * or missed the row: the current part is the open chat, the one session that
+ * must never be left selected. It closes LAST: the host answers a close of
+ * the selected session by activating a neighbour tab, and a sibling part
+ * closed earlier is already out of the tab strip, so that activation can
+ * never resurrect a session the same delete is removing.
+ */
+export function sessionIdsClosedOnBotDelete(
+	rows: readonly BotSessionRowSlim[],
+	target: Pick<BotIdentity, "id" | "currentSessionId">,
+): string[] {
+	const ids = rows.filter(row => botSessionRowBelongs(row, target.id)).map(row => row.id);
+	const current = target.currentSessionId;
+	if (current && !ids.includes(current)) ids.push(current);
+	return current && ids.includes(current) ? [...ids.filter(id => id !== current), current] : ids;
+}
+
 /** The drag payload's own MIME type: a text drag from another app must not be
  *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
 const BOT_DRAG_TYPE = "application/x-musepi-bot";
@@ -1375,8 +1414,8 @@ export default function BotLanePanel({
 				return;
 			}
 			// Read the bot's sessions before the confirm: the count makes the
-			// consequence list exact, and the rows still name the chat tab to
-			// close after teardown (bot.delete removes them daemon-side).
+			// consequence list exact, and the rows still name every chat tab
+			// to close after teardown (bot.delete removes them daemon-side).
 			// A list failure must not block delete; the list then names the
 			// surface without a count.
 			let sessionRows: Array<{
@@ -1388,11 +1427,7 @@ export default function BotLanePanel({
 			try {
 				const rows = await rpc.request<typeof sessionRows>("session.list");
 				sessionRows = Array.isArray(rows) ? rows : [];
-				sessionCount = sessionRows.filter(
-					row =>
-						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
-						(row.owner?.kind === "bot" && row.owner.id === target.id),
-				).length;
+				sessionCount = sessionRows.filter(row => botSessionRowBelongs(row, target.id)).length;
 			} catch {
 				sessionRows = [];
 			}
@@ -1411,20 +1446,16 @@ export default function BotLanePanel({
 			if (!ok) return;
 			setBusy(true);
 			try {
-				let sessionId: string | null = null;
-				for (const row of sessionRows) {
-					if (
-						(row.agentRole?.id === "bot" && row.agentRole.ownerId === target.id) ||
-						(row.owner?.kind === "bot" && row.owner.id === target.id)
-					) {
-						sessionId = row.id;
-						break;
-					}
-				}
 				await deleteBot(rpc, target.id);
 				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
 				if (selectedId === target.id) setSelectedId(null);
-				if (sessionId && onCloseSession) onCloseSession(sessionId);
+				// Close EVERY session the daemon just tore down (see
+				// sessionIdsClosedOnBotDelete for the order): leaving any of
+				// them open — above all the current part — keeps the shell
+				// showing the deleted bot's chat and detail pane.
+				if (onCloseSession) {
+					for (const sessionId of sessionIdsClosedOnBotDelete(sessionRows, target)) onCloseSession(sessionId);
+				}
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed"), details: errorText(error) });
 			} finally {
@@ -1642,9 +1673,7 @@ export default function BotLanePanel({
 			const applied = await applyBotPackage(rpc, pack);
 			const recordedOnly = pack.pendingApps.filter(app => !app.url).length;
 			if (applied.appDraftsCreated > 0)
-				applied.warnings.push(
-					t("agents.botsImportAppsDrafted", { count: String(applied.appDraftsCreated) }),
-				);
+				applied.warnings.push(t("agents.botsImportAppsDrafted", { count: String(applied.appDraftsCreated) }));
 			if (recordedOnly > 0)
 				applied.warnings.push(t("agents.botsImportAppsPending", { count: String(recordedOnly) }));
 			if (applied.skillsParked > 0 || applied.routinesCreated > 0 || applied.appDraftsCreated > 0) {
