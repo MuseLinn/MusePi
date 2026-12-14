@@ -14,6 +14,23 @@ async function flush(frames = 6): Promise<void> {
 	});
 }
 
+/** Wait until `probe` returns truthy, polling across act() ticks.
+ *  One-shot flushes (60ms) passed on an idle machine but flaked under
+ *  load: three worktrees running this file concurrently starved the
+ *  module-graph import and first renders past the flush window, so
+ *  mounted faces never appeared (the 2-pass/13-fail cascade). Polling
+ *  waits for the DOM fact itself instead of a wall-clock guess; the
+ *  deadline still fails loudly when the fact never lands. */
+async function until(probe: () => boolean, label: string, ticks = 120): Promise<void> {
+	for (let index = 0; index < ticks; index++) {
+		if (probe()) return;
+		await act(async () => {
+			await Bun.sleep(10);
+		});
+	}
+	throw new Error(`until(${label}): condition never became true`);
+}
+
 afterEach(async () => {
 	for (const root of mounted) await act(async () => root.unmount());
 	mounted.clear();
@@ -27,6 +44,13 @@ async function mount(ui: React.ReactNode): Promise<HTMLElement> {
 	mounted.add(root);
 	await act(async () => root.render(ui));
 	await flush();
+	// The hero face renders synchronously, but its inputs mount behind the
+	// pane's first effect frame: a fixed flush raced that frame under load
+	// (see {@link until}) and later cases queried a half-mounted tree.
+	await until(
+		() => container.querySelector(".gui-agent-info-head > .gui-agent-avatar") !== null,
+		"hero avatar",
+	);
 	return container;
 }
 
@@ -72,7 +96,7 @@ describe("BotManagePane", () => {
 		const avatar = container.querySelector<HTMLElement>(".gui-agent-info-head > .gui-agent-avatar");
 		expect(avatar === null).toBe(false);
 		await act(async () => avatar?.click());
-		await flush();
+		await until(() => document.querySelector("[data-bot-look]") !== null, "look popover");
 		// The editor is a popover portal (not an inline block): its surface
 		// mounts on document.body, so queries run against the document.
 		expect(document.querySelector("[data-bot-look]") === null).toBe(false);
@@ -119,7 +143,7 @@ describe("BotManagePane", () => {
 		// The memory row opens the summary dialog (DS parity), not a page.
 		const memory = container.querySelector<HTMLButtonElement>("[data-bot-manage-memory]");
 		await act(async () => memory?.click());
-		await flush();
+		await until(() => document.querySelector(".gui-mem") !== null, "memory dialog");
 		// MemoryDialog renders through DialogFrame's portal on document.body.
 		expect(document.querySelector(".gui-mem") === null).toBe(false);
 		await act(async () => {
@@ -154,7 +178,7 @@ describe("BotManagePane", () => {
 			},
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined }} />);
-		await flush(10);
+		await until(() => container.querySelector("[data-bot-manage-model]") !== null, "model field");
 		expect(container.querySelector("[data-bot-manage-model]") === null).toBe(false);
 		expect(container.querySelector("[data-bot-picker='model']") === null).toBe(false);
 		expect(container.querySelector("[data-bot-picker-value='']") === null).toBe(false);
@@ -184,7 +208,7 @@ describe("BotManagePane", () => {
 			},
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high" }} />);
-		await flush(10);
+		await until(() => container.querySelector("[data-bot-manage-thinking]") !== null, "thinking slider");
 		const row = container.querySelector("[data-bot-manage-thinking]");
 		expect(row === null).toBe(false);
 		expect(row?.querySelector(".gui-slider") === null).toBe(false);
@@ -274,7 +298,7 @@ describe("BotManagePane", () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-name-input]") !== null, "name input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
 			expect(input).toBeTruthy();
 			await act(async () => setFieldValue(input, "Hagen II"));
@@ -291,7 +315,7 @@ describe("BotManagePane", () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-name-input]") !== null, "name input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
 			await act(async () => setFieldValue(input, "Discarded"));
 			await act(async () => {
@@ -307,7 +331,7 @@ describe("BotManagePane", () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-name-input]") !== null, "name input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
 			await act(async () => setFieldValue(input, "Blurred Name"));
 			await act(async () => {
@@ -323,7 +347,7 @@ describe("BotManagePane", () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-name-input]") !== null, "name input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
 			await act(async () => setFieldValue(input, "   "));
 			await act(async () => {
@@ -339,7 +363,7 @@ describe("BotManagePane", () => {
 			const { rpc } = inlineRpc(true);
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-name]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-name-input]") !== null, "name input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-name-input]")!;
 			await act(async () => setFieldValue(input, "Hagen II"));
 			await act(async () => {
@@ -356,7 +380,7 @@ describe("BotManagePane", () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={bot} />);
 			await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-title]")?.click());
-			await flush();
+			await until(() => container.querySelector("[data-bot-manage-title-input]") !== null, "title input");
 			const input = container.querySelector<HTMLInputElement>("[data-bot-manage-title-input]")!;
 			expect(input).toBeTruthy();
 			await act(async () => setFieldValue(input, "Lead"));
@@ -371,7 +395,7 @@ describe("BotManagePane", () => {
 		it("commits the resident description textarea on blur, preserving fresh fields", async () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={{ ...bot, description: "Old brief" }} />);
-			await flush(8);
+			await until(() => container.querySelector("textarea[data-bot-manage-about]") !== null, "about textarea");
 			const area = container.querySelector<HTMLTextAreaElement>("textarea[data-bot-manage-about]")!;
 			expect(area).toBeTruthy();
 			await act(async () => setFieldValue(area, "New brief\nsecond line"));
@@ -391,7 +415,7 @@ describe("BotManagePane", () => {
 		it("cancels the description edit with Escape and writes nothing", async () => {
 			const { rpc, calls } = inlineRpc();
 			const container = await mount(<BotManagePane rpc={rpc} bot={{ ...bot, description: "Old brief" }} />);
-			await flush(8);
+			await until(() => container.querySelector("textarea[data-bot-manage-about]") !== null, "about textarea");
 			const area = container.querySelector<HTMLTextAreaElement>("textarea[data-bot-manage-about]")!;
 			await act(async () => setFieldValue(area, "Discarded"));
 			await act(async () => {
