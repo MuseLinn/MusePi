@@ -7,6 +7,7 @@ import { FilePanel } from "../src/components/panels/FilePanel";
 import { t } from "../src/i18n/index";
 import type { SessionClient } from "../src/lib/client";
 import { MAX_FILE_PREVIEW_BYTES } from "../src/lib/file-preview";
+import { setFieldValue } from "./input-driver";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -124,10 +125,8 @@ describe("FilePanel preview (one read contract on every transport)", () => {
 		const host = await mount(client, false);
 		const input = host.querySelector<HTMLInputElement>(".sh-files-actions input");
 		if (!input) throw new Error("no new-file input");
-		const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 		await act(async () => {
-			setValue?.call(input, "new.md");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
+			setFieldValue(input, "new.md");
 		});
 		const create = [...host.querySelectorAll("button")].find(node => node.textContent === t("peer.createFile"));
 		await act(async () => create?.click());

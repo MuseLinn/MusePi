@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import ModelSettingsPage from "../src/plugins/ui-settings-models/page";
+import { setFieldValue } from "./input-driver";
 
 const mounted = new Set<Root>();
 
@@ -62,7 +63,9 @@ async function renderProviders(
 	}) as typeof rpc.request;
 	await act(async () => root.render(<ModelSettingsPage rpc={rpc} sessionId={null} />));
 	await flush(10);
-	const providersTab = [...document.body.querySelectorAll<HTMLButtonElement>("[role=tab]")].find(
+	// The settings shell's tabs are plain buttons now (no role=tab) — find
+	// the Providers tab by its label instead (#W214 fixture alignment).
+	const providersTab = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
 		tab => tab.textContent === t("settings.providers"),
 	);
 	await act(async () => providersTab?.click());
@@ -138,12 +141,7 @@ describe("provider setup actions", () => {
 		const input = document.body.querySelector<HTMLInputElement>(".gui-provider-flow-dialog input");
 		expect(input === null).toBe(false);
 		await act(async () => {
-			Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, "sk-test");
-			const propsKey = Object.keys(input!).find(key => key.startsWith("__reactProps$"));
-			const props = input![propsKey as keyof HTMLInputElement] as unknown as {
-				onChange(event: { target: HTMLInputElement }): void;
-			};
-			props.onChange({ target: input! });
+			setFieldValue(input!, "sk-test");
 			await Bun.sleep(0);
 		});
 		const submit = [...document.body.querySelectorAll<HTMLButtonElement>(".gui-provider-flow-dialog button")].find(

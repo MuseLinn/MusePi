@@ -24,6 +24,7 @@ import { createRoot } from "react-dom/client";
 import type { FindSheet as FindSheetType } from "../src/components/shell/FindSheet";
 import { t } from "../src/i18n/index.js";
 import type { SessionClient } from "../src/lib/client";
+import { setFieldValue } from "./input-driver";
 
 let FindSheet: typeof FindSheetType;
 let findEntryIdForHit: typeof import("../src/components/shell/FindSheet").findEntryIdForHit;
@@ -55,12 +56,10 @@ async function flush(frames = 8): Promise<void> {
 	});
 }
 
-/** Type into a field the way a user does (React's own input tracking). */
+/** Type into a field the way a user does (shared driver, input-driver.ts). */
 async function typeInto(input: HTMLInputElement | null, value: string): Promise<void> {
 	await act(async () => {
-		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-		setter?.call(input, value);
-		input?.dispatchEvent(new Event("input", { bubbles: true }));
+		if (input) setFieldValue(input, value);
 	});
 }
 

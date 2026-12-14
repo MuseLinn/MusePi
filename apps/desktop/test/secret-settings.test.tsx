@@ -8,6 +8,7 @@ import type { RpcClient } from "../src/lib/rpc";
 import { resolveActiveSection } from "../src/lib/settings-nav";
 import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 import SecretsSettingsPage from "../src/plugins/ui-secrets/page";
+import { setFieldValue } from "./input-driver";
 
 setLocale("zh-CN");
 afterAll(() => {
@@ -87,8 +88,7 @@ async function mount(fake: FakeRpc): Promise<HTMLDivElement> {
 }
 
 function setInput(input: HTMLInputElement, value: string): void {
-	Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-	input.dispatchEvent(new Event("input", { bubbles: true }));
+	setFieldValue(input, value);
 }
 
 function secretEntry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
