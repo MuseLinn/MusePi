@@ -1771,6 +1771,248 @@
 	background: color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(88% * var(--gui-glass-alpha, 1))), transparent);
 }
 
+/* ── Migration wizard (import/export): compact definition rows, stepper,
+ * fold summaries, preview count grid, local-discovery rows. One card
+ * rhythm shared by the Grok wizard, the local sources and the migration
+ * prompt cards (same border/padding treatment as the sections above). */
+.gui-migration-dl {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.gui-migration-dl > div {
+	display: flex;
+	gap: 10px;
+}
+
+.gui-migration-dl dt {
+	flex: none;
+	width: 76px;
+	color: var(--color-text);
+	font-weight: 500;
+}
+
+.gui-migration-dl dd {
+	margin: 0;
+	color: var(--color-text-muted);
+}
+
+.gui-migration-steps {
+	display: flex;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-migration-step {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-migration-step > button {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-migration-step--current > button {
+	border-color: var(--border-strong, var(--border));
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.gui-migration-step-n {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	flex: none;
+	border-radius: 9999px;
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.gui-migration-step--current .gui-migration-step-n,
+.gui-migration-step--done .gui-migration-step-n {
+	background: var(--color-accent);
+	color: var(--accent-fg, #fff);
+}
+
+.gui-migration-step-summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-migration-step-summary-label {
+	flex: none;
+	font-weight: 500;
+	color: var(--color-text);
+}
+
+.gui-migration-step-summary-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-migration-download-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-migration-dropzone {
+	margin-top: 8px;
+	border: 1px dashed var(--border-strong, var(--border));
+	border-radius: var(--radius-lg);
+	padding: 8px;
+}
+
+.gui-migration-dropzone--over {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+
+.gui-migration-dropzone-hint {
+	margin: 6px 2px 0;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-migration-preview-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.gui-migration-preview-bot {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.gui-migration-count-grid {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 6px;
+}
+
+.gui-migration-count-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: 8px 4px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+}
+
+.gui-migration-count-n {
+	font-size: 18px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+}
+
+.gui-migration-count-label {
+	font-size: 11px;
+	color: var(--color-text-muted);
+	text-align: center;
+}
+
+.gui-migration-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-migration-status--ok {
+	color: var(--color-ok, var(--color-accent));
+}
+
+.gui-migration-status--warn {
+	color: var(--color-warn, var(--color-text-muted));
+}
+
+.gui-migration-local-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-migration-local-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	font-size: 12px;
+}
+
+.gui-migration-local-name {
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-migration-count-badge {
+	padding: 1px 7px;
+	border-radius: 9999px;
+	background: var(--color-surface-sunken);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-migration-local-skills {
+	color: var(--color-text-faint);
+	font-size: 11px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-settings-nav-group {
 	padding: 10px 8px 4px;
 	font-size: 11px;

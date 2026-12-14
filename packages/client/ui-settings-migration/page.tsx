@@ -48,6 +48,16 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	const [grokError, setGrokError] = useState<string | null>(null);
 	const [grokDone, setGrokDone] = useState<string | null>(null);
 	const [downloads, setDownloads] = useState<Array<{ name: string; path: string }> | null>(null);
+	// Wizard step focus: the current step expands, finished steps fold to
+	// one summary line they can be reopened from. `null` = follow the
+	// derived current step (copy → paste → preview → confirm/done).
+	const [focusStep, setFocusStep] = useState<number | null>(null);
+	const [promptOpen, setPromptOpen] = useState<boolean | "archive" | "restore">(false);
+	const [dragOver, setDragOver] = useState(false);
+	const currentStep = grokDone ? 3 : grokPreview ? 2 : grokText.trim() ? 1 : copied === "grok" ? 1 : 0;
+	const shownStep = grokPreview && focusStep === null ? 2 : (focusStep ?? currentStep);
+	const stepState = (step: number): "done" | "current" | "todo" =>
+		step < currentStep || (step === 3 && Boolean(grokDone)) ? "done" : step === shownStep ? "current" : "todo";
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -83,6 +93,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			const parsed = parseBotPackage(docs[0], taken);
 			setGrokParsed(parsed);
 			setGrokPreview(previewBotPackage(parsed, names));
+			setFocusStep(2);
 		} catch (error) {
 			setGrokParsed(null);
 			setGrokPreview(null);
@@ -177,56 +188,117 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
    凭据与渠道密钥建议在目标机器重新登录或更新
 6. 汇报恢复结果：会话数、技能数、配置项`;
 
+	const stepDefs = [
+		{ n: 0, label: "复制提示词" },
+		{ n: 1, label: "粘贴或选文件" },
+		{ n: 2, label: "预览清单" },
+		{ n: 3, label: "确认导入" },
+	];
+	const stepSummary = (step: number): string => {
+		if (step === 0) return "提示词已复制，去 Grok Bot 里发送";
+		if (step === 1) return grokText.trim() ? `已收到回复（${grokText.trim().length} 字）` : "粘贴、拖放或从 Downloads 选取";
+		if (step === 2) return grokPreview ? `${grokPreview.botName}：${grokPreview.skills} 技能 · ${grokPreview.routines} 例行` : "—";
+		return grokDone ?? "—";
+	};
+
 	return (
 		<div className="flex flex-col gap-4">
-			<p className="text-[13px] text-[var(--color-text-faint)]">
-				导入与导出有两层：单个 bot 的导出包（bot 面板菜单导出/导入，见下方清单），以及整台电脑的数据迁移（会话、扩展、记忆、技能、配置，打包/解包由
-				Agent 完成——在源机器粘贴「创建压缩包」提示词，目标机器粘贴「恢复」提示词）。
-			</p>
-
+			{/* Compact export-package contents: definition rows, one line each;
+			    the whole-machine migration sentence drops to a footnote. */}
 			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-1 text-[13px] font-semibold">Bot 导出包包含什么</div>
-				<ul className="mb-2 list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					<li>身份：名称、角色标签、一句介绍、头像、颜色、预设、模型、工作目录、置顶。</li>
-					<li>记忆三件全文：IDENTITY / SOUL / USER 三份人格笔记原文。</li>
-					<li>技能：该 bot 已批准技能的名与全文（SKILL.md 正文）。</li>
-					<li>例行任务：定义全文（触发器、提示词、目标），不含运行历史与状态。</li>
-				</ul>
-				<div className="mb-1 text-[13px] font-semibold">不包含什么</div>
-				<ul className="mb-2 list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					<li>登录信息与凭据：API 密钥、OAuth 登录态、连接器密钥、令牌一律不进导出包。</li>
-					<li>会话记录与对话历史、运行状态、主 bot 标记。</li>
-				</ul>
-				<p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					导入口径：技能默认待审阅（先进待批队列）、例行任务默认暂停、文件里出现密钥键整包拒绝；新 bot
-					ID 重新分配，不覆盖本机已有 bot。导出文件就是单个 JSON，可直接转发或粘贴传递；口令保护为后续可选层，
-					本页不提供未生效（无实现背书）的密码开关。
+				<div className="mb-2 text-[13px] font-semibold">Bot 导出包包含什么</div>
+				<dl className="gui-migration-dl">
+					<div>
+						<dt>身份</dt>
+						<dd>名称、角色标签、介绍、头像、颜色、预设、模型、工作目录、置顶</dd>
+					</div>
+					<div>
+						<dt>记忆三件</dt>
+						<dd>IDENTITY / SOUL / USER 人格笔记原文</dd>
+					</div>
+					<div>
+						<dt>技能</dt>
+						<dd>已批准技能的名与全文（SKILL.md）</dd>
+					</div>
+					<div>
+						<dt>例行任务</dt>
+						<dd>定义全文（触发器、提示词、目标），不含运行历史</dd>
+					</div>
+				</dl>
+				<p className="mt-2 text-[12px] text-[var(--color-text-muted)]">
+					不包含：凭据与密钥、会话记录、运行状态、主 bot 标记。技能默认待审、例行默认暂停、新 ID 不覆盖既有。
+				</p>
+				<p className="mt-1 text-[11px] text-[var(--color-text-faint)]">
+					整机迁移（会话、扩展、配置打包）由 Agent 提示词完成，见下方两段。
 				</p>
 			</div>
 
-			<div className="rounded-lg border border-[var(--border)] p-3">
-				<div className="mb-1 text-[13px] font-semibold">从 Grok Bot 搬家</div>
+			{/* Wizard stepper: current step expands below; finished steps fold
+			    to one summary line that can be reopened. */}
+			<ol className="gui-migration-steps" aria-label="从 Grok Bot 搬家步骤">
+				{stepDefs.map(step => (
+					<li key={step.n} className={`gui-migration-step gui-migration-step--${stepState(step.n)}`}>
+						<button type="button" onClick={() => setFocusStep(step.n)} aria-current={step.n === shownStep ? "step" : undefined}>
+							<span className="gui-migration-step-n">{stepState(step.n) === "done" ? "✓" : step.n + 1}</span>
+							<span>{step.label}</span>
+						</button>
+					</li>
+				))}
+			</ol>
+			{stepDefs
+				.filter(step => step.n !== shownStep)
+				.map(step => (
+					<button
+						key={step.n}
+						type="button"
+						className="gui-migration-step-summary"
+						onClick={() => setFocusStep(step.n)}
+						data-migration-summary={step.n}
+					>
+						<span className="gui-migration-step-n">{stepState(step.n) === "done" ? "✓" : step.n + 1}</span>
+						<span className="gui-migration-step-summary-label">{step.label}</span>
+						<span className="gui-migration-step-summary-text">{stepSummary(step.n)}</span>
+					</button>
+				))}
+
+			<div className="rounded-lg border border-[var(--border)] p-3" hidden={shownStep !== 0}>
+				<div className="mb-1 text-[13px] font-semibold">从 Grok Bot 搬家 · 第 1 步：复制提示词</div>
 				<p className="mb-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					Grok Bot 没有导出按钮。复制下面的提示消息粘贴到你的 Grok Bot 里发送，它会把自己的设置写成
-					grok-bot-export 文件（附件、JSON 代码块或 Downloads 文件）；把它的整段回复粘回来先预览再导入。
-					容忍周围文本、弯引号、尾随逗号与多段拼接；带密钥键的文档整包拒绝。
+					Grok Bot 没有导出按钮。把提示词粘贴给你的 Grok Bot 发送，它会把设置写成 grok-bot-export
+					文件（附件、JSON 代码块或 Downloads 文件）。
 				</p>
-				<div className="mb-2 flex gap-2">
-					<button type="button" className="gui-btn" onClick={() => void copy(GROK_EXPORT_PROMPT, "grok")}>
-						{copied === "grok" ? "已复制" : "复制提示消息"}
+				<div className="mb-2 flex items-center gap-2">
+					<button type="button" className="gui-btn gui-btn-primary" onClick={() => void copy(GROK_EXPORT_PROMPT, "grok")}>
+						{copied === "grok" ? "已复制，去粘贴吧" : "复制提示词"}
+					</button>
+					<button
+						type="button"
+						className="gui-btn"
+						aria-expanded={promptOpen === true}
+						onClick={() => setPromptOpen(current => !current)}
+					>
+						{promptOpen ? "收起全文" : "查看全文"}
 					</button>
 				</div>
-				<div className="rounded bg-[var(--color-surface-sunken)] p-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-					<pre className="whitespace-pre-wrap font-mono text-[11px]">{GROK_EXPORT_PROMPT}</pre>
-				</div>
+				{promptOpen ? (
+					<div className="rounded bg-[var(--color-surface-sunken)] p-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+						<pre className="whitespace-pre-wrap font-mono text-[11px]" data-grok-prompt-full="">
+							{GROK_EXPORT_PROMPT}
+						</pre>
+					</div>
+				) : null}
+			</div>
+
+			<div className="rounded-lg border border-[var(--border)] p-3" hidden={shownStep !== 1}>
+				<div className="mb-1 text-[13px] font-semibold">第 2 步：粘贴、拖放或选文件</div>
 				<div className="mt-2 flex gap-2">
 					<button type="button" className="gui-btn" disabled={!rpc} onClick={() => void scanDownloads()}>
-						扫描 Downloads 里的 grok-bot-export 文件
+						扫描 Downloads
 					</button>
 				</div>
 				{downloads !== null ? (
 					downloads.length > 0 ? (
-						<ul className="mt-2 flex flex-col gap-1 text-[12px] text-[var(--color-text-muted)]" data-grok-downloads="">
+						<ul className="gui-migration-download-chips" data-grok-downloads="">
 							{downloads.map(file => (
 								<li key={file.path}>
 									<button type="button" className="gui-btn gui-btn--sm" onClick={() => void useDownload(file.path)}>
@@ -239,31 +311,84 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						<p className="mt-2 text-[12px] text-[var(--color-text-faint)]">Downloads 里没有 grok-bot-export 文件。</p>
 					)
 				) : null}
-				<textarea
-					className="gui-input mt-2 w-full"
-					data-grok-paste=""
-					rows={6}
-					value={grokText}
-					onChange={event => setGrokText(event.target.value)}
-					placeholder="把 Grok Bot 的整段回复粘贴到这里（可含周围文本与多段 JSON）"
-				/>
+				<div
+					className={`gui-migration-dropzone${dragOver ? " gui-migration-dropzone--over" : ""}`}
+					data-grok-dropzone=""
+					onDragOver={event => {
+						event.preventDefault();
+						setDragOver(true);
+					}}
+					onDragLeave={() => setDragOver(false)}
+					onDrop={event => {
+						event.preventDefault();
+						setDragOver(false);
+						const file = event.dataTransfer.files?.[0];
+						if (!file) return;
+						void file.text().then(text => {
+							setGrokText(text);
+							setGrokError(null);
+						});
+					}}
+				>
+					<textarea
+						className="gui-input w-full"
+						data-grok-paste=""
+						rows={5}
+						value={grokText}
+						onChange={event => setGrokText(event.target.value)}
+						placeholder="把 Grok Bot 的整段回复粘贴到这里，或把文件拖进来（可含周围文本与多段 JSON）"
+					/>
+					<p className="gui-migration-dropzone-hint">拖放文件到此处也可填入 · 容忍周围文本与多段拼接</p>
+				</div>
 				{grokError ? <p className="mt-2 text-[12px] text-[var(--color-danger, #b42318)]">{grokError}</p> : null}
 				{grokDone ? <p className="mt-2 text-[12px] text-[var(--color-text-muted)]">{grokDone}</p> : null}
+				{!grokPreview ? (
+					<div className="mt-2">
+						<button type="button" className="gui-btn gui-btn-primary" data-grok-preview-btn="" disabled={!rpc || grokText.trim() === ""} onClick={() => void previewGrok()}>
+							预览清单
+						</button>
+					</div>
+				) : null}
+			</div>
+
+			<div className="rounded-lg border border-[var(--border)] p-3" hidden={shownStep !== 2}>
+				<div className="mb-1 text-[13px] font-semibold">第 3 步：预览清单</div>
 				{grokPreview ? (
-					<div className="mt-2" data-grok-preview="">
-						<div className="mb-1 text-[13px] font-semibold">将要导入的内容</div>
-						<ul className="list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-							<li>
-								{grokPreview.botName}：{grokPreview.skills} 个技能（默认关待审）、{grokPreview.routines}{" "}
-								条例行（暂停）、{grokPreview.memories} 段记忆
-							</li>
-							<li>{grokPreview.appsToConnect} 个 apps 将生成待审连接器草稿</li>
-							<li>{grokPreview.hasHandover ? "带交接笔记（handover 将置于 SOUL 首段）" : "无交接笔记"}</li>
-							{grokPreview.nameTaken ? <li>已有同名 bot，本次将以新 ID 导入不覆盖既有</li> : null}
-							{grokPreview.rejectedFields.length > 0 ? (
-								<li>不会带过来的字段：{grokPreview.rejectedFields.join("、")}</li>
+					<div data-grok-preview="">
+						<div className="gui-migration-preview-head">
+							<span className="gui-migration-preview-bot">{grokPreview.botName}</span>
+							{grokPreview.hasHandover ? (
+								<span className="gui-migration-status gui-migration-status--ok">✓ 交接笔记将置于 SOUL 首段</span>
+							) : (
+								<span className="gui-migration-status">无交接笔记</span>
+							)}
+							{grokPreview.nameTaken ? (
+								<span className="gui-migration-status gui-migration-status--warn">同名已存在，将以新 ID 导入不覆盖</span>
 							) : null}
-						</ul>
+						</div>
+						<div className="gui-migration-count-grid">
+							<div className="gui-migration-count-cell">
+								<span className="gui-migration-count-n">{grokPreview.skills}</span>
+								<span className="gui-migration-count-label">技能 · 默认待审</span>
+							</div>
+							<div className="gui-migration-count-cell">
+								<span className="gui-migration-count-n">{grokPreview.routines}</span>
+								<span className="gui-migration-count-label">例行 · 默认暂停</span>
+							</div>
+							<div className="gui-migration-count-cell">
+								<span className="gui-migration-count-n">{grokPreview.memories}</span>
+								<span className="gui-migration-count-label">记忆段</span>
+							</div>
+							<div className="gui-migration-count-cell">
+								<span className="gui-migration-count-n">{grokPreview.appsToConnect}</span>
+								<span className="gui-migration-count-label">apps 待连草稿</span>
+							</div>
+						</div>
+						{grokPreview.rejectedFields.length > 0 ? (
+							<p className="gui-migration-status gui-migration-status--warn">
+								不会带过来的字段：{grokPreview.rejectedFields.join("、")}
+							</p>
+						) : null}
 						<div className="mt-2 flex gap-2">
 							<button
 								type="button"
@@ -271,44 +396,78 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 								onClick={() => {
 									setGrokPreview(null);
 									setGrokParsed(null);
+									setFocusStep(1);
 								}}
 							>
 								返回换一份
 							</button>
-							<button type="button" className="gui-btn gui-btn-primary" onClick={() => void applyGrok()}>
+							<button
+								type="button"
+								className="gui-btn gui-btn-primary"
+								onClick={() => {
+									setFocusStep(3);
+									void applyGrok();
+								}}
+							>
 								确认导入
 							</button>
 						</div>
 					</div>
 				) : (
-					<div className="mt-2">
-						<button type="button" className="gui-btn" disabled={!rpc || grokText.trim() === ""} onClick={() => void previewGrok()}>
-							预览将要导入的内容
+					<p className="text-[12px] text-[var(--color-text-faint)]">先在第 2 步粘贴内容并点「预览清单」。</p>
+				)}
+			</div>
+
+			<div className="rounded-lg border border-[var(--border)] p-3" hidden={shownStep !== 3}>
+				<div className="mb-1 text-[13px] font-semibold">第 4 步：确认导入</div>
+				{grokDone ? (
+					<p className="gui-migration-status gui-migration-status--ok" data-grok-done="">
+						✓ {grokDone}
+					</p>
+				) : grokPreview ? (
+					<p className="text-[12px] text-[var(--color-text-muted)]">
+						将导入「{grokPreview.botName}」：{grokPreview.skills} 技能、{grokPreview.routines} 例行、
+						{grokPreview.memories} 记忆、{grokPreview.appsToConnect} apps 草稿。
+					</p>
+				) : (
+					<p className="text-[12px] text-[var(--color-text-faint)]">预览后在这里确认。</p>
+				)}
+				{grokPreview && !grokDone ? (
+					<div className="mt-2 flex gap-2">
+						<button
+							type="button"
+							className="gui-btn"
+							onClick={() => setFocusStep(2)}
+						>
+							返回预览
+						</button>
+						<button type="button" className="gui-btn gui-btn-primary" onClick={() => void applyGrok()}>
+							确认导入
 						</button>
 					</div>
-				)}
+				) : null}
 			</div>
 
 			<div className="rounded-lg border border-[var(--border)] p-3">
 				<div className="mb-1 text-[13px] font-semibold">从本机其他应用导入</div>
 				<p className="mb-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					扫描本机 Claude Code / Codex 的已有配置（只回名字与计数，不回内容）；选中后在 bot
-					面板经「导入」入口按保守口径落地：指令进 IDENTITY、技能默认待审、例行强制停。扫描仅复用
-					既有发现层（运行时加载与搬进 bot 包是两回事），与连接器面无涉。
+					只回名字与计数，不回内容；落地走 bot 面板的保守口径（指令进 IDENTITY、技能待审、例行停）。
 				</p>
 				{localSources ? (
-					<ul className="flex flex-col gap-1 text-[12px] text-[var(--color-text-muted)]">
+					<ul className="gui-migration-local-list">
 						{localSources.map(source => (
-							<li key={source.id} data-local-discovery={source.id}>
-								<span className="font-semibold">{source.name}</span>
+							<li key={source.id} data-local-discovery={source.id} className="gui-migration-local-row">
+								<span className="gui-migration-local-name">{source.name}</span>
 								{source.available ? (
 									<>
-										{" — "}
-										{source.contextFiles.length} 个上下文文件、{source.skills.length} 个技能
-										{source.skills.length > 0 ? `（${source.skills.join("、")}）` : ""}
+										<span className="gui-migration-count-badge">{source.contextFiles.length} 文件</span>
+										<span className="gui-migration-count-badge">{source.skills.length} 技能</span>
+										{source.skills.length > 0 ? (
+											<span className="gui-migration-local-skills">{source.skills.join("、")}</span>
+										) : null}
 									</>
 								) : (
-									<span> — 不可用：{source.unavailableReason}</span>
+									<span className="gui-migration-status gui-migration-status--warn">不可用：{source.unavailableReason}</span>
 								)}
 							</li>
 						))}
@@ -320,26 +479,46 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 
 			<div className="rounded-lg border border-[var(--border)] p-3">
 				<div className="mb-1 text-[13px] font-semibold">① 源机器：创建压缩包</div>
-				<div className="mb-2 flex gap-2">
+				<div className="flex items-center gap-2">
 					<button type="button" className="gui-btn" onClick={() => void copy(archivePrompt, "archive")}>
 						{copied === "archive" ? "已复制" : "复制创建压缩包提示词"}
 					</button>
+					<button
+						type="button"
+						className="gui-btn"
+						aria-expanded={promptOpen === "archive" ? true : false}
+						onClick={() => setPromptOpen(current => (current === "archive" ? false : "archive"))}
+					>
+						{promptOpen === "archive" ? "收起全文" : "查看全文"}
+					</button>
 				</div>
-				<div className="rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					<pre className="whitespace-pre-wrap font-mono text-[11px]">{archivePrompt}</pre>
-				</div>
+				{promptOpen === "archive" ? (
+					<div className="mt-2 rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+						<pre className="whitespace-pre-wrap font-mono text-[11px]">{archivePrompt}</pre>
+					</div>
+				) : null}
 			</div>
 
 			<div className="rounded-lg border border-[var(--border)] p-3">
 				<div className="mb-1 text-[13px] font-semibold">② 目标机器：恢复</div>
-				<div className="mb-2 flex gap-2">
+				<div className="flex items-center gap-2">
 					<button type="button" className="gui-btn" onClick={() => void copy(restorePrompt, "restore")}>
 						{copied === "restore" ? "已复制" : "复制恢复提示词"}
 					</button>
+					<button
+						type="button"
+						className="gui-btn"
+						aria-expanded={promptOpen === "restore" ? true : false}
+						onClick={() => setPromptOpen(current => (current === "restore" ? false : "restore"))}
+					>
+						{promptOpen === "restore" ? "收起全文" : "查看全文"}
+					</button>
 				</div>
-				<div className="rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
-					<pre className="whitespace-pre-wrap font-mono text-[11px]">{restorePrompt}</pre>
-				</div>
+				{promptOpen === "restore" ? (
+					<div className="mt-2 rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+						<pre className="whitespace-pre-wrap font-mono text-[11px]">{restorePrompt}</pre>
+					</div>
+				) : null}
 			</div>
 
 			{dirs && (
