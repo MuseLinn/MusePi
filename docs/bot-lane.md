@@ -371,6 +371,38 @@ A task can be **silent** (`silent: true`): it runs exactly as before, in its con
 
 The task center groups by **owner**, not by folder: a bot's routines sit under the bot's name with the bot glyph, and everything else keeps project grouping by `cwd`. A bot uses one folder everywhere, so listing it under both names and paths would read as two unrelated places.
 
+### Webhook and GitHub triggers
+
+A routine can also fire from the outside world: a `webhook` trigger on verified generic deliveries, or a `git`
+trigger on GitHub events. Both endpoints are POST-only on the daemon's loopback listener and need a per-bot
+secret (Bot settings → Webhook: generate/rotate/revoke; the secret is masked until revealed and never travels
+in an export):
+
+| Endpoint | Auth |
+| --- | --- |
+| `POST /api/v1/bots/<botId>/webhook` | `Authorization: Bearer <secret>`, or a Standard Webhooks / Svix signature (`webhook-*` / `svix-*` headers, ±5 min) |
+| `POST /api/v1/bots/<botId>/github` | `X-Hub-Signature-256: sha256=<HMAC-SHA256(secret, raw body)>` |
+
+Bodies over 64 KiB answer 413 before any bot lookup; a missing bot, a missing secret and a bad credential all
+answer the same 401, so bot ids are not enumerable through this surface. A verified delivery narrows against
+the bot's enabled routines of the matching kind (`contains` phrases against the delivery text; `where` fields
+whole-value — for git: `action`, `repository`, `pull_request`, `from`, `branch`, `result`), fires at most five,
+and answers `{ ok: true, ignored: true }` when nothing matches so senders do not retry. GitHub events outside
+the known list still process (they read as plain `event`). Duplicate deliveries collapse in-process (bounded,
+10-minute TTL — a daemon restart forgets them).
+
+The listener binds loopback only; reaching it from the internet is your own tunnel, never a built-in relay.
+Find the port in `~/.musepi/run/webhook.port` (written at daemon start), then either:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:<port>
+ngrok http <port>
+```
+
+For GitHub: create a webhook pointing at `https://<your-tunnel-host>/api/v1/bots/<botId>/github` with the
+bot's secret, content type `application/json`, and let GitHub send the events your routines match on
+(`where.action` etc. narrow further). Keep the secret secret — anyone holding it can fire this bot's routines.
+
 ## Peer clients
 
 Mobile and web peers do not read `session.list`; they render the host's `workspace` frame, whose rows are `WorkspaceSessionInfo`. That type carries the same optional `kind` and `owner`, and the host emits them from the same columns that feed `session.list`. A peer that predates the field, or a host that predates it, simply sees neither and groups by `cwd` as before.

@@ -372,6 +372,15 @@ export const agents = {
 	"agents.botMcpIssue": "Issue token",
 	"agents.botMcpHint":
 		"External MCP clients on this machine authenticate as this bot with this token. Rotating replaces it everywhere; revoking cuts access immediately.",
+	"agents.botWebhookSection": "Webhook",
+	"agents.botWebhookEndpoint": "Webhook endpoint",
+	"agents.botWebhookGithubEndpoint": "GitHub endpoint",
+	"agents.botWebhookSecret": "Webhook secret",
+	"agents.botWebhookReveal": "Reveal",
+	"agents.botWebhookHide": "Hide",
+	"agents.botWebhookIssue": "Issue secret",
+	"agents.botWebhookHint":
+		"Senders authenticate with this secret (Bearer, signed headers, or GitHub's HMAC). Rotating replaces it everywhere; revoking cuts deliveries immediately. Keep it secret — the endpoints are only as safe as this key.",
 	"agents.botComputerTitle": "{name}'s computer",
 	"agents.botComputerEntryIdle": "Idle",
 	"agents.botComputerEntryRunning": "In use",

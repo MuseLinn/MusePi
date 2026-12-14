@@ -1957,7 +1957,10 @@ describe("BotSettingsDialog", () => {
 		const claudeRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "claude",
 		)!;
-		expect(claudeRow.textContent).toContain(t("agents.botEngineNoDriver"));
+		// Claude's stream-json driver landed (phase three): the row is
+		// selectable now, not a no-driver placeholder.
+		expect(claudeRow.getAttribute("disabled")).toBeNull();
+		expect(claudeRow.textContent).toContain(t("agents.botEngineSignedIn"));
 		// Enumerated models replace the CLI-default fallback row.
 		const codexRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "codex",

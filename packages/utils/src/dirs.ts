@@ -806,6 +806,18 @@ export function getBotMcpPortFile(): string {
 	return dirs.rootSubdir(path.join("run", "mcp.port"), "state");
 }
 
+/**
+ * Get the port file of the loopback bot-webhook endpoint
+ * (~/.musepi/run/webhook.port), written by the daemon on start so tunnel
+ * tooling (cloudflared/ngrok) and the settings face can find the listener.
+ * Honors `MUSEPI_WEBHOOK_PORT_FILE`.
+ */
+export function getBotWebhookPortFile(): string {
+	const override = process.env.MUSEPI_WEBHOOK_PORT_FILE;
+	if (override) return override;
+	return dirs.rootSubdir(path.join("run", "webhook.port"), "state");
+}
+
 /** Get the natives directory (~/.musepi/natives). */
 export function getNativesDir(): string {
 	return dirs.rootSubdir("natives", "cache");

@@ -161,6 +161,45 @@ export function chatTriggerMatches(trigger: ChatTrigger, event: ChatEventLike): 
 	return true;
 }
 
+/**
+ * A webhook/git delivery as a modeled trigger's condition reads it: the
+ * text phrases are searched in, and the named fields a `where` clause
+ * narrows on. Field values are whole-value matched, case-folded, like the
+ * chat trigger's — a phrase in `contains` is the substring surface.
+ */
+export interface InboundEventLike {
+	text: string;
+	field(name: string): string | string[] | number | number[] | undefined;
+}
+
+function inboundTriggerMatches(
+	trigger: { contains?: string[]; where?: Record<string, string[]> },
+	event: InboundEventLike,
+): boolean {
+	if (trigger.contains?.length) {
+		const haystack = event.text.toLowerCase();
+		if (!trigger.contains.some(phrase => haystack.includes(phrase.toLowerCase()))) return false;
+	}
+	if (trigger.where) {
+		for (const [field, values] of Object.entries(trigger.where)) {
+			const raw = event.field(field);
+			const actual = (Array.isArray(raw) ? raw : raw !== undefined ? [raw] : []).map(value => String(value));
+			if (!values.some(want => actual.some(got => got.toLowerCase() === want.toLowerCase()))) return false;
+		}
+	}
+	return true;
+}
+
+/** Whether one webhook trigger fires on one verified delivery. */
+export function webhookTriggerMatches(trigger: WebhookTrigger, event: InboundEventLike): boolean {
+	return inboundTriggerMatches(trigger, event);
+}
+
+/** Whether one git trigger fires on one verified GitHub delivery. */
+export function gitTriggerMatches(trigger: GitTrigger, event: InboundEventLike): boolean {
+	return inboundTriggerMatches(trigger, event);
+}
+
 /** The bot a task's occurrences run as, when its target names one. */
 export function targetBotIdOf(
 	task: Pick<CronTask, "target" | "create" | "cwd" | "model" | "thinkingLevel" | "botId">,
@@ -568,9 +607,9 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 			continue;
 		}
 		if (t.kind === "git" || t.kind === "webhook") {
-			// Modeled only (#W249): parsed and persisted with filters, but no
-			// firing surface exists yet — never scheduled, never offered in
-			// the UI. The C batch wires the actual event sources.
+			// Parsed and persisted with filters (#W249); the firing surface is
+			// the daemon's loopback webhook endpoints (webhook-server.ts),
+			// matched by webhookTriggerMatches/gitTriggerMatches above.
 			const parsed = parseModeledEventTrigger(t, t.kind);
 			if ("error" in parsed) return { error: parsed.error };
 			triggers.push(parsed.trigger);

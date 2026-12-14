@@ -358,6 +358,15 @@ export const agents = {
 	"agents.botMcpRevoke": "吊销",
 	"agents.botMcpIssue": "签发令牌",
 	"agents.botMcpHint": "本机外部 MCP 客户端凭此令牌以该 bot 身份访问；轮换后旧令牌在所有客户端失效，吊销立即断开。",
+	"agents.botWebhookSection": "Webhook",
+	"agents.botWebhookEndpoint": "Webhook 端点",
+	"agents.botWebhookGithubEndpoint": "GitHub 端点",
+	"agents.botWebhookSecret": "Webhook 密钥",
+	"agents.botWebhookReveal": "显示",
+	"agents.botWebhookHide": "隐藏",
+	"agents.botWebhookIssue": "签发密钥",
+	"agents.botWebhookHint":
+		"发送方凭此密钥鉴权（Bearer、签名头或 GitHub HMAC）；轮换后旧密钥在所有发送方失效，吊销立即断开。请妥善保管——端点的安全全系于此密钥。",
 
 	"agents.botComputerTitle": "{name} 的电脑",
 	"agents.botComputerEntryIdle": "休眠中",

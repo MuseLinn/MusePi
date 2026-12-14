@@ -1274,6 +1274,16 @@ function chatTriggerValid(t: ScheduleTrigger): boolean {
 	);
 }
 
+function inboundTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "git" && t.kind !== "webhook") return true;
+	// At least one condition must narrow the fire — an unconditional inbound
+	// trigger would run on every verified delivery.
+	return Boolean(
+		t.contains?.some(phrase => phrase.trim() !== "") ||
+			(t.where && Object.values(t.where).some(values => values.some(v => v.trim() !== ""))),
+	);
+}
+
 function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
 	if (triggers.length === 0) return false;
 	const schedules = triggers.filter(t => t.kind === "schedule");
@@ -1287,7 +1297,7 @@ function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
 				? watchTriggerValid(t)
 				: t.kind === "chat"
 					? chatTriggerValid(t)
-					: true,
+					: inboundTriggerValid(t),
 	);
 }
 
@@ -1577,8 +1587,19 @@ export function CronEditor({
 																	]
 																		.filter(Boolean)
 																		.join(" · ") || t("settings.scheduledTriggerByChat")
-																: (trigger.contains?.join(" · ") ??
-																	t("settings.scheduledTriggerByWatch"))}
+																: trigger.kind === "git" || trigger.kind === "webhook"
+																	? [
+																			...(trigger.contains?.length
+																				? [trigger.contains.slice(0, 3).join(" · ")]
+																				: []),
+																			...Object.entries(trigger.where ?? {}).map(
+																				([field, values]) => `${field}: ${values[0] ?? ""}`,
+																			),
+																		].join(" · ") ||
+																		(trigger.kind === "git"
+																			? t("settings.scheduledTriggerByGit")
+																			: t("settings.scheduledTriggerByWebhook"))
+																	: t("settings.scheduledTriggerByWatch")}
 												</span>
 											</button>
 											<button
@@ -1804,6 +1825,24 @@ export function CronEditor({
 									>
 										{t("settings.scheduledTriggerAdd")}
 									</button>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByWebhook")}</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										data-cron-webhook-add=""
+										onClick={() => addTrigger({ kind: "webhook" })}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByGit")}</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										data-cron-git-add=""
+										onClick={() => addTrigger({ kind: "git" })}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
 								</MenuPopup>
 							</div>
 							{/* List above, selected trigger's edit surface below: the
@@ -1974,6 +2013,59 @@ export function CronEditor({
 											}
 										/>
 									</div>
+								</>
+							)}
+							{(sel?.kind === "webhook" || sel?.kind === "git") && (
+								<>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">
+											{sel.kind === "git"
+												? t("settings.scheduledTriggerByGit")
+												: t("settings.scheduledTriggerByWebhook")}
+										</span>
+										<textarea
+											className="gui-task-input gui-widget-editor-textarea"
+											rows={2}
+											data-cron-inbound-contains-edit=""
+											value={(sel.contains ?? []).join("\n")}
+											onChange={e => {
+												const phrases = e.target.value
+													.split("\n")
+													.map(line => line.trim())
+													.filter(Boolean)
+													.slice(0, 10);
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													contains: phrases.length ? phrases : undefined,
+												});
+											}}
+											placeholder={t("settings.scheduledChatContains")}
+											aria-label={t("settings.scheduledChatContains")}
+										/>
+									</div>
+									{sel.kind === "git" &&
+										(["action", "repository", "pull_request", "from", "branch", "result"] as const).map(
+											field => (
+												<div className="gui-widget-editor-field" key={field}>
+													<span className="gui-widget-editor-label">{field}</span>
+													<input
+														className="gui-task-input"
+														data-cron-git-where={field}
+														value={sel.where?.[field]?.[0] ?? ""}
+														onChange={e => {
+															const value = e.target.value;
+															const where = { ...(sel.where ?? {}) };
+															if (value.trim()) where[field] = [value.trim()];
+															else delete where[field];
+															patchTriggerAt(triggers.indexOf(sel), {
+																...sel,
+																where: Object.keys(where).length ? where : undefined,
+															});
+														}}
+													/>
+												</div>
+											),
+										)}
 								</>
 							)}
 							{selSchedule && (

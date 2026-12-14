@@ -100,9 +100,12 @@ import {
 	readBotBackgroundImage,
 	readBotMcpToken,
 	readBotPersona,
+	readBotWebhookSecret,
 	resolveBotWorkspace,
 	revokeBotMcpToken,
+	revokeBotWebhookSecret,
 	rotateBotMcpToken,
+	rotateBotWebhookSecret,
 	setBotArchived,
 	setBotFlags,
 	validateBotBackground,
@@ -162,6 +165,9 @@ export interface BotServiceDeps {
 	/** Loopback MCP endpoint URL for the settings face; null when the MCP
 	 *  listener could not bind. */
 	mcpEndpoint?(): string | null;
+	/** Loopback webhook base URL for the settings face; null when the
+	 *  webhook listener could not bind. */
+	webhookEndpoint?(): string | null;
 	/**
 	 * Start (or resume) the bot's one conversation. Required for
 	 * {@link BotService.opening}; identity-only hosts leave it unset.
@@ -462,6 +468,10 @@ export class BotService implements DaemonService {
 		"bot.mcpTokenRotate": "mcpTokenRotate",
 		"bot.mcpTokenRevoke": "mcpTokenRevoke",
 		"bot.mcpEndpoint": "mcpEndpoint",
+		"bot.webhookSecret": "webhookSecret",
+		"bot.webhookSecretRotate": "webhookSecretRotate",
+		"bot.webhookSecretRevoke": "webhookSecretRevoke",
+		"bot.webhookEndpoint": "webhookEndpoint",
 		"bot.localDiscovery": "localDiscovery",
 		"bot.localDiscoveryPackage": "localDiscoveryPackage",
 		"bot.works": "works",
@@ -1189,6 +1199,43 @@ export class BotService implements DaemonService {
 	/** The loopback MCP endpoint the settings face shows next to the token. */
 	mcpEndpoint(): { url: string | null } {
 		return { url: this.#deps.mcpEndpoint?.() ?? null };
+	}
+
+	/** The bot's webhook secret + inbound paths (settings face: masked by
+	 *  default, revealed on demand; never exported, never logged). */
+	webhookSecret(params: { id?: unknown } = {}): { secret: string | null; path: string; githubPath: string } {
+		const botId = assertBotId("bot.webhookSecret", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.webhookSecret: unknown bot "${botId}"`);
+		return {
+			secret: readBotWebhookSecret(botId, this.#dir()),
+			path: `/api/v1/bots/${botId}/webhook`,
+			githubPath: `/api/v1/bots/${botId}/github`,
+		};
+	}
+
+	/** Issue/rotate the bot's webhook secret. The previous secret stops
+	 *  verifying on the very next delivery (read fresh per request). */
+	webhookSecretRotate(params: { id?: unknown } = {}): { secret: string; path: string; githubPath: string } {
+		const botId = assertBotId("bot.webhookSecretRotate", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.webhookSecretRotate: unknown bot "${botId}"`);
+		return {
+			secret: rotateBotWebhookSecret(botId, this.#dir()),
+			path: `/api/v1/bots/${botId}/webhook`,
+			githubPath: `/api/v1/bots/${botId}/github`,
+		};
+	}
+
+	/** Revoke the bot's webhook secret (idempotent). */
+	webhookSecretRevoke(params: { id?: unknown } = {}): { ok: true } {
+		const botId = assertBotId("bot.webhookSecretRevoke", params.id);
+		if (!readBot(botId, this.#dir())) throw new Error(`bot.webhookSecretRevoke: unknown bot "${botId}"`);
+		revokeBotWebhookSecret(botId, this.#dir());
+		return { ok: true };
+	}
+
+	/** The loopback webhook base URL the settings face shows next to the path. */
+	webhookEndpoint(): { url: string | null } {
+		return { url: this.#deps.webhookEndpoint?.() ?? null };
 	}
 
 	/** Revoke the bot's MCP bearer token (idempotent). */
