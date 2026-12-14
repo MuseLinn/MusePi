@@ -121,6 +121,31 @@ describe("shared plugin horizontal card", () => {
 		host.remove();
 	});
 
+	it("never renders the manifest banner on a list row (#W189)", async () => {
+		// musepi.banner belongs to the detail dialog (PluginDetailDialog);
+		// a card strip here stretched the whole list row it sat above.
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		act(() =>
+			root.render(
+				createElement(ModuleRow, {
+					e: { ...plugin(), banner: "file:///pkg/subagent-kimi-code/banner.png" },
+					rpc: {} as never,
+					busy: false,
+					onOpen: () => {},
+					onToggle: () => {},
+				}),
+			),
+		);
+		expect(host.querySelector(".gui-plugin-card-banner") === null).toBe(true);
+		expect(host.querySelector(".gui-plugin-card") !== null).toBe(true);
+		expect(host.textContent).toContain("Kimi Code");
+
+		await act(async () => root.unmount());
+		host.remove();
+	});
+
 	it("shows technical identity only in the inventory view", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);

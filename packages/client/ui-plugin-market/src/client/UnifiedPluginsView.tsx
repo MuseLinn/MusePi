@@ -474,71 +474,61 @@ function ModulePluginCard({
 	const name = builtinDisplayName(e);
 	const configCount = e.config?.length ?? 0;
 	const componentCount = e.components?.length ?? 0;
-	const [bannerFailed, setBannerFailed] = useState(false);
+	// The manifest banner (`musepi.banner`) renders only in the detail
+	// dialog (PluginDetailDialog). List rows and inventory cards are
+	// icon + name + status only — a banner strip here stretched every
+	// list row that carried one (#W189).
 	return (
-		<>
-			{e.banner && !bannerFailed && (
-				<img className="gui-plugin-card-banner" src={e.banner} alt="" onError={() => setBannerFailed(true)} />
-			)}
-			<PluginHorizontalCard
-				name={name}
-				description={builtinDescription(e)}
-				icon={
-					<PluginIcon
-						name={name}
-						icon={e.icon ?? kindGlyph(e.kind)}
-						size={26}
-						status={
-							e.loadError
-								? "error"
-								: e.state === "active"
-									? "active"
-									: e.state === "shadowed"
-										? "shadowed"
-										: "off"
-						}
+		<PluginHorizontalCard
+			name={name}
+			description={builtinDescription(e)}
+			icon={
+				<PluginIcon
+					name={name}
+					icon={e.icon ?? kindGlyph(e.kind)}
+					size={26}
+					status={
+						e.loadError ? "error" : e.state === "active" ? "active" : e.state === "shadowed" ? "shadowed" : "off"
+					}
+				/>
+			}
+			tags={
+				<>
+					{e.experimental && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--experimental">{t("tools.extExperimental")}</span>
+					)}
+					{detail && e.presetOnly && <span className="gui-ext-item-tag">{t("tools.extPresetOnlyTag")}</span>}
+					{detail && e.readonly && <span className="gui-ext-item-tag">{t("tools.extReadonlyTag")}</span>}
+					{e.enabledInPresets && e.enabledInPresets.length > 0 && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--preset">{t("tools.extPresetTag")}</span>
+					)}
+					<span className={`gui-ext-item-tag${e.loadError ? " gui-ext-item-tag--err" : ""}`}>
+						{pluginStateLabel(e)}
+					</span>
+					{detail && <span className="gui-ext-item-tag">{e.id}</span>}
+					{e.version && <span className="gui-ext-item-tag">{`v${e.version}`}</span>}
+					{detail && configCount > 0 && (
+						<span className="gui-ext-item-tag">{t("tools.extConfigCount", { count: configCount })}</span>
+					)}
+					{detail && componentCount > 0 && (
+						<span className="gui-ext-item-tag">{t("tools.extComponentCount", { count: componentCount })}</span>
+					)}
+				</>
+			}
+			actions={
+				!e.readonly && !readOnly ? (
+					<Switch
+						checked={e.state === "active"}
+						ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
+						size="sm"
+						disabled={!rpc || busy}
+						stopPropagation
+						onChange={() => onToggle(e)}
 					/>
-				}
-				tags={
-					<>
-						{e.experimental && (
-							<span className="gui-ext-item-tag gui-ext-item-tag--experimental">
-								{t("tools.extExperimental")}
-							</span>
-						)}
-						{detail && e.presetOnly && <span className="gui-ext-item-tag">{t("tools.extPresetOnlyTag")}</span>}
-						{detail && e.readonly && <span className="gui-ext-item-tag">{t("tools.extReadonlyTag")}</span>}
-						{e.enabledInPresets && e.enabledInPresets.length > 0 && (
-							<span className="gui-ext-item-tag gui-ext-item-tag--preset">{t("tools.extPresetTag")}</span>
-						)}
-						<span className={`gui-ext-item-tag${e.loadError ? " gui-ext-item-tag--err" : ""}`}>
-							{pluginStateLabel(e)}
-						</span>
-						{detail && <span className="gui-ext-item-tag">{e.id}</span>}
-						{e.version && <span className="gui-ext-item-tag">{`v${e.version}`}</span>}
-						{detail && configCount > 0 && (
-							<span className="gui-ext-item-tag">{t("tools.extConfigCount", { count: configCount })}</span>
-						)}
-						{detail && componentCount > 0 && (
-							<span className="gui-ext-item-tag">{t("tools.extComponentCount", { count: componentCount })}</span>
-						)}
-					</>
-				}
-				actions={
-					!e.readonly && !readOnly ? (
-						<Switch
-							checked={e.state === "active"}
-							ariaLabel={`${e.state === "active" ? t("tools.disableSkill") : t("tools.enableSkill")} ${e.name}`}
-							size="sm"
-							disabled={!rpc || busy}
-							stopPropagation
-							onChange={() => onToggle(e)}
-						/>
-					) : undefined
-				}
-				onOpen={() => onOpen(e)}
-			/>
-		</>
+				) : undefined
+			}
+			onOpen={() => onOpen(e)}
+		/>
 	);
 }
 
@@ -558,6 +548,7 @@ function PackagePluginCard({
 	onToggle,
 	onUninstall,
 	detail = false,
+	readOnly = false,
 }: {
 	pkg: PluginPackageEntry;
 	uninstallBusy: boolean;
@@ -565,6 +556,9 @@ function PackagePluginCard({
 	onToggle(): void;
 	onUninstall(): void;
 	detail?: boolean;
+	/** Inventory browsing: no switch/uninstall on the card — management
+	 *  actions live in the manage view and the package detail dialog. */
+	readOnly?: boolean;
 }): ReactNode {
 	return (
 		<PluginHorizontalCard
@@ -585,30 +579,32 @@ function PackagePluginCard({
 				</>
 			}
 			actions={
-				<>
-					{pkg.removable !== false && (
-						<button
-							type="button"
-							className="gui-icon-btn"
-							disabled={uninstallBusy}
-							title={t("tools.uninstall")}
-							aria-label={`${t("tools.uninstall")} ${pkg.name}`}
-							onClick={event => {
-								event.stopPropagation();
-								onUninstall();
-							}}
-						>
-							<Icon name="delete-bin" className="h-3.5 w-3.5" />
-						</button>
-					)}
-					<Switch
-						checked={pkg.enabled}
-						ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
-						size="sm"
-						stopPropagation
-						onChange={() => onToggle()}
-					/>
-				</>
+				readOnly ? undefined : (
+					<>
+						{pkg.removable !== false && (
+							<button
+								type="button"
+								className="gui-icon-btn"
+								disabled={uninstallBusy}
+								title={t("tools.uninstall")}
+								aria-label={`${t("tools.uninstall")} ${pkg.name}`}
+								onClick={event => {
+									event.stopPropagation();
+									onUninstall();
+								}}
+							>
+								<Icon name="delete-bin" className="h-3.5 w-3.5" />
+							</button>
+						)}
+						<Switch
+							checked={pkg.enabled}
+							ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
+							size="sm"
+							stopPropagation
+							onChange={() => onToggle()}
+						/>
+					</>
+				)
 			}
 			onOpen={onOpen}
 		/>
@@ -629,6 +625,7 @@ export function UnifiedPluginsView({
 	onError,
 	onPackagesRefreshed,
 	onCountChange,
+	onInventoryCountChange,
 	variant = "list",
 }: {
 	rpc: RpcClient | null;
@@ -643,6 +640,9 @@ export function UnifiedPluginsView({
 	/** 本面板可管理条目的总数（官方 manage 层 + 插件包 + 未归属模块），
 	 *  供二级左栏徽标使用；搜索过滤不影响它。 */
 	onCountChange?(count: number): void;
+	/** 库存模式的条目总数（完整库存口径），供页签计数显示；与管理面计数
+	 *  并列时用户能直接看出管理面是库存的子集（#W189）。 */
+	onInventoryCountChange?(count: number): void;
 	/** list = 能力中心管理模式：只列真实插件模块（内置几个 + 用户
 	 *  安装/自建）与插件包；cards = 能力中心全部库存模式：完整库存（含内置
 	 *  插件单元），只读。 */
@@ -796,6 +796,9 @@ export function UnifiedPluginsView({
 	useEffect(() => {
 		onCountChange?.(totalPluginCount);
 	}, [onCountChange, totalPluginCount]);
+	useEffect(() => {
+		if (variant === "cards") onInventoryCountChange?.(totalPluginCount);
+	}, [variant, totalPluginCount, onInventoryCountChange]);
 	const detailItem = detailId ? (modules.find(e => e.id === detailId) ?? null) : null;
 
 	// dsh inventory planes: a preset's flattened composition is the session
@@ -1115,6 +1118,7 @@ export function UnifiedPluginsView({
 											pkg={p}
 											uninstallBusy={uninstallBusy}
 											detail
+											readOnly
 											onOpen={() => setPackageDetail(p)}
 											onToggle={() => onTogglePackage(p)}
 											onUninstall={() => uninstallWithConfirm(p)}
@@ -1145,25 +1149,15 @@ export function UnifiedPluginsView({
 					 * 实验性插件、其余随应用提供的官方包、最后才是用户装的包。
 					 * 官方包绝不进「已安装」，否则用户会以为是自己装的可卸载。
 					 * 预设平面的归类在设置里。 */}
-					{/* 内置插件配置（dsh basicCards 同形）：声明了配置项的官方插件单独成
-					 * 卡区，点开即进详情配置；与下方官方组互斥（同一模块只出现一次）。 */}
+					{/* 内置插件配置：声明了配置项的官方插件单独成组，点开即进详情
+					 * 配置；与下方官方组互斥（同一模块只出现一次）。管理面全程行式
+					 * 渲染，卡片网格只属于库存面。 */}
 					{grouped.settings.length > 0 && (
 						<div className="gui-ext-group">
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsConfig")} · {grouped.settings.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{grouped.settings.map(e => (
-									<ModuleCard
-										key={e.id}
-										e={e}
-										rpc={rpc}
-										busy={busyId !== null}
-										onToggle={toggleModule}
-										onOpen={item => setDetailId(item.id)}
-									/>
-								))}
-							</div>
+							{renderGroupedRows(grouped.settings)}
 						</div>
 					)}
 					{grouped.experimental.length > 0 && (
@@ -1206,18 +1200,16 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsInstalled")} ·{" "}
 								{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{filteredPackages.map(p => (
-									<PackagePluginCard
-										key={p.path}
-										pkg={p}
-										uninstallBusy={uninstallBusy}
-										onOpen={() => setPackageDetail(p)}
-										onToggle={() => onTogglePackage(p)}
-										onUninstall={() => uninstallWithConfirm(p)}
-									/>
-								))}
-							</div>
+							{filteredPackages.map(p => (
+								<PackagePluginCard
+									key={p.path}
+									pkg={p}
+									uninstallBusy={uninstallBusy}
+									onOpen={() => setPackageDetail(p)}
+									onToggle={() => onTogglePackage(p)}
+									onUninstall={() => uninstallWithConfirm(p)}
+								/>
+							))}
 							{grouped.installed.map(e => (
 								<ModuleRow
 									key={e.id}

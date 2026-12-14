@@ -2797,14 +2797,6 @@
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--border);
 }
-/* Same field as a strip at the top of the capability-center card. */
-.gui-plugin-card-banner {
-	width: 100%;
-	height: 72px;
-	object-fit: cover;
-	display: block;
-	border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
 /* 插件安装输出转录：包管理器的实时输出按行追加，失败时是唯一可读的原因。 */
 .gui-plugin-log {
 	flex: 1 1 auto;

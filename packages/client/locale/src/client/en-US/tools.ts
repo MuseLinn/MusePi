@@ -786,6 +786,8 @@ export const tools = {
 		"Optional bundled plugins kept here until enabled; enabling one pins it to the main list.",
 	"tools.pluginsModeManage": "Manage",
 	"tools.pluginsModeInventory": "Full inventory",
+	"tools.pluginsModeManageWithCount": "Manage · {count}",
+	"tools.pluginsModeInventoryWithCount": "Full inventory · {count}",
 	// Plugin list grouped by Agent preset (a preset is a plugin composition)
 	"tools.extPluginsPresetGroup": 'Preset "{name}"',
 	// bundle/profile composition surface (capability center "Composition" tab)
@@ -869,9 +871,9 @@ export const tools = {
 	"tools.extConfigCount": "Config ×{count}",
 	"tools.extPresetProvidedDetail": "Provided per session by agent presets",
 	"tools.pluginsListScopeHint":
-		"Enable and configure plugins here; the groups below are built-in plugin settings, experimental plugins, and installed plugins.",
+		"Manageable plugins are enabled and configured here; the groups below are built-in plugin settings, experimental plugins, bundled plugins provided with the app, and installed plugins.",
 	"tools.pluginsInventoryScopeHint":
-		"Read-only inventory: session and global plugins with their technical identity and state; enabling and configuration happen in the capability center.",
+		"Read-only inventory: session, global, and installed plugins with their technical identity and state; enabling, removing, and configuration happen in the manage view.",
 	"tools.extSearchPlugins": "Search plugins",
 	"tools.extFullName": "Full name",
 	"tools.extensionType": "Type",
