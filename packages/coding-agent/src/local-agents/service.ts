@@ -17,13 +17,13 @@
  * phase only reports detection state.
  */
 import type { DaemonService } from "../daemon/services/types";
+import { DRIVABLE_KINDS } from "./binding";
 import {
 	type CustomLocalAgent,
 	removeCustomLocalAgent,
 	sanitizeCustomLocalAgents,
 	upsertCustomLocalAgent,
 } from "./custom";
-import { DRIVABLE_KINDS } from "./binding";
 import { type DetectDeps, detectLocalAgent, detectSignIn, findExecutable, type LocalAgentDetection } from "./detect";
 import { BUILTIN_LOCAL_AGENTS, type LocalAgentEngine } from "./registry";
 
