@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { smoothLinePath } from "./smooth-path";
 
 /**
  * Zero-dependency responsive line chart.
@@ -91,12 +92,13 @@ export function LineChart({
 		n <= 1 ? (W - PAD.left - PAD.right) / 2 + PAD.left : PAD.left + (i / (n - 1)) * (W - PAD.left - PAD.right);
 	const yAt = (v: number): number => PAD.top + (1 - v / max) * (H - PAD.top - PAD.bottom);
 
-	const linePoints = (data: number[]): string =>
-		data.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
+	// Smoothed (Catmull-Rom) line through every point; endpoints keep their
+	// exact values, and 0/1/2-point series stay literal (see smooth-path).
+	const linePath = (data: number[]): string => smoothLinePath(data.map((v, i) => ({ x: xAt(i), y: yAt(v) })));
 	const areaPath = (data: number[]): string => {
-		if (n === 0) return "";
+		if (n < 2) return "";
 		const y0 = H - PAD.bottom;
-		return `M${xAt(0).toFixed(2)},${y0} ${data.map((v, i) => `L${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ")} L${xAt(n - 1).toFixed(2)},${y0} Z`;
+		return `${linePath(data)} L${xAt(n - 1).toFixed(2)},${y0} L${xAt(0).toFixed(2)},${y0} Z`;
 	};
 
 	// Sparse x labels: show roughly every ceil(n/6)th plus the last, so 7 or
@@ -147,17 +149,20 @@ export function LineChart({
 							s.fill !== false && <path key={`a${si}`} d={areaPath(s.data)} fill={`url(#${uid}-fill-${si})`} />,
 					)}
 
-					{series.map((s, si) => (
-						<polyline
-							key={`l${si}`}
-							points={linePoints(s.data)}
-							fill="none"
-							stroke={s.color}
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					))}
+					{series.map(
+						(s, si) =>
+							n >= 2 && (
+								<path
+									key={`l${si}`}
+									d={linePath(s.data)}
+									fill="none"
+									stroke={s.color}
+									strokeWidth="2"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+								/>
+							),
+					)}
 
 					{dots &&
 						series.map((s, si) =>

@@ -258,18 +258,22 @@ export default {
 			await sleep(500);
 		},
 		async measure(body) {
-			const inputs = [...body.querySelectorAll<HTMLInputElement>(".gui-usage-custom-range input[type='date']")];
+			// Self-drawn calendar triggers replaced the native date inputs:
+			// two buttons, enabled under Custom, zero native inputs left.
+			const triggers = [...body.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
 			const text = body.querySelector(".gui-usage-page")?.textContent ?? "";
 			return {
-				dateInputs: inputs.length,
-				inputsEnabled: inputs.filter(input => !input.disabled).length,
+				dateTriggers: triggers.length,
+				triggersEnabled: triggers.filter(trigger => !trigger.disabled).length,
+				nativeDateInputs: body.querySelectorAll(".gui-usage-custom-range input[type='date']").length,
 				hasDashboardNote: text.includes("总览仍按最近的预设范围") ? 1 : 0,
 				botRows: countAll(body, "[data-usage-bot-row]"),
 			};
 		},
 		expect: {
-			dateInputs: 2,
-			inputsEnabled: 2,
+			dateTriggers: 2,
+			triggersEnabled: 2,
+			nativeDateInputs: 0,
 			hasDashboardNote: 1,
 			botRows: 1,
 		},

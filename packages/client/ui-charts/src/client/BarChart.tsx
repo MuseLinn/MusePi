@@ -60,11 +60,18 @@ export function BarChart({
 	const uid = useId().replace(/:/g, "");
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const [width, setWidth] = useState(0);
+	// Top-corner radius from the design token (--radius-sm), read off the
+	// measured element so the chart follows the theme instead of a guess.
+	const [radiusPx, setRadiusPx] = useState(4);
 
 	useLayoutEffect(() => {
 		const el = wrapRef.current;
 		if (!el) return;
-		const measure = (): void => setWidth(el.clientWidth);
+		const measure = (): void => {
+			setWidth(el.clientWidth);
+			const parsed = Number.parseFloat(getComputedStyle(el).getPropertyValue("--radius-sm"));
+			if (Number.isFinite(parsed) && parsed > 0) setRadiusPx(parsed);
+		};
 		measure();
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
@@ -117,24 +124,33 @@ export function BarChart({
 
 					{Array.from({ length: n }, (_, i) => {
 						let acc = 0;
+						// The topmost visible segment carries the rounded top
+						// corners; stacked middle segments stay square so the
+						// seams between series remain crisp.
+						const topSi = series.reduce((top, se, si) => ((se.data[i] ?? 0) > 0 ? si : top), -1);
 						return series.map((se, si) => {
 							const v = se.data[i] ?? 0;
 							if (v <= 0) return null;
-							const yBottom = yAt(acc + v);
-							const yTop = yAt(acc);
+							const segTop = yAt(acc + v);
+							const segBottom = yAt(acc);
 							acc += v;
+							const x = xAt(i);
+							const segH = Math.max(0.5, segBottom - segTop);
+							const title = `${se.name} · ${labels?.[i] ?? ""} ${formatY(v)}`.trim();
+							if (si !== topSi) {
+								return (
+									<rect key={`${i}-${si}`} x={x} y={segTop} width={barW} height={segH} fill={se.color}>
+										<title>{title}</title>
+									</rect>
+								);
+							}
+							const r = Math.max(0, Math.min(radiusPx, barW / 2, segH));
+							const f2 = (v2: number): string => v2.toFixed(2);
+							const d = `M${f2(x)},${f2(segBottom)} L${f2(x)},${f2(segTop + r)} Q${f2(x)},${f2(segTop)} ${f2(x + r)},${f2(segTop)} L${f2(x + barW - r)},${f2(segTop)} Q${f2(x + barW)},${f2(segTop)} ${f2(x + barW)},${f2(segTop + r)} L${f2(x + barW)},${f2(segBottom)} Z`;
 							return (
-								<rect
-									key={`${i}-${si}`}
-									x={xAt(i)}
-									y={yBottom}
-									width={barW}
-									height={Math.max(0.5, yTop - yBottom)}
-									fill={se.color}
-									rx={1}
-								>
-									<title>{`${se.name} · ${labels?.[i] ?? ""} ${formatY(v)}`.trim()}</title>
-								</rect>
+								<path key={`${i}-${si}`} d={d} fill={se.color}>
+									<title>{title}</title>
+								</path>
 							);
 						});
 					})}

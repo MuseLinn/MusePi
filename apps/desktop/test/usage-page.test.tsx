@@ -32,20 +32,19 @@ async function flush(frames = 8): Promise<void> {
 	});
 }
 
-async function setDateInput(input: HTMLInputElement, value: string): Promise<void> {
-	// happy-dom date inputs do not drive React's change tracking through
-	// dispatched events (verified by probe), so set the value and call the
-	// element's own onChange with itself as the target — the same handler a
-	// real date pick invokes.
-	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-	const propsKey = Object.keys(input).find(candidate => candidate.startsWith("__reactProps$"));
-	const onChange = propsKey
-		? (input as unknown as Record<string, Record<string, unknown>>)[propsKey]?.onChange
-		: undefined;
-	await act(async () => {
-		setter?.call(input, value);
-		(onChange as ((event: unknown) => void) | undefined)?.({ target: input });
-	});
+function addDaysKey(key: string, delta: number): string {
+	const [y, m, d] = key.split("-").map(Number);
+	const date = new Date(y!, (m ?? 1) - 1, (d ?? 1) + delta);
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+async function pickCalendarDays(firstKey: string, secondKey: string): Promise<void> {
+	const dayButton = (key: string): HTMLButtonElement | undefined =>
+		document.querySelector<HTMLButtonElement>(`[data-day-key="${key}"]`);
+	await act(async () => dayButton(firstKey)?.click());
+	await flush(4);
+	await act(async () => dayButton(secondKey)?.click());
 	await flush(10);
 }
 
@@ -328,34 +327,44 @@ describe("UsageSettingsPage", () => {
 		const ledgerOverviews = () => calls.filter(call => call.method === "usage.overview");
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
 
-		// Date inputs stay inert until Custom is selected.
-		const dates = [...container.querySelectorAll<HTMLInputElement>('input[type="date"]')];
-		expect(dates).toHaveLength(2);
-		expect(dates[0]!.disabled).toBe(true);
+		// The self-drawn calendar triggers stay inert until Custom is selected.
+		const triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
+		expect(triggers).toHaveLength(2);
+		expect(triggers[0]!.disabled).toBe(true);
+		expect(container.querySelector('input[type="date"]')).toBeNull();
 
 		await act(async () => buttonByText(container, "Custom")?.click());
 		await flush(12);
 		const expectedDefault = defaultCustomSpan();
-		expect(dates[0]!.disabled).toBe(false);
+		expect(triggers[0]!.disabled).toBe(false);
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: expectedDefault.from, to: expectedDefault.to });
 
-		// A reversed span never reaches the ledger; the note says why.
-		await setDateInput(dates[0]!, "2026-01-10");
-		await setDateInput(dates[1]!, "2026-01-01");
-		expect(container.textContent).toContain("Start date must be on or before the end date");
-		expect(ledgerOverviews().some(call => call.params.from === "2026-01-10" && call.params.to === "2026-01-01")).toBe(
-			false,
-		);
+		// Open the calendar: dual months render, future days are disabled.
+		await act(async () => triggers[0]!.click());
+		await flush(10);
+		expect(document.querySelectorAll(".gui-usage-cal-month")).toHaveLength(2);
+		const tomorrow = addDaysKey(expectedDefault.to, 1);
+		expect(document.querySelector<HTMLButtonElement>(`[data-day-key="${tomorrow}"]`)?.disabled).toBe(true);
 
-		// A valid span goes through verbatim.
-		await setDateInput(dates[0]!, "2026-01-01");
-		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: "2026-01-01", to: "2026-01-01" });
+		// A forward pair goes through verbatim.
+		const firstKey = addDaysKey(expectedDefault.from, 2);
+		const secondKey = addDaysKey(expectedDefault.from, 5);
+		await pickCalendarDays(firstKey, secondKey);
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: firstKey, to: secondKey });
 
-		// Back to a preset: trailing window again, inputs inert.
+		// A reversed click order swaps into a valid span — a reversed range
+		// can never be produced, so it never reaches the ledger.
+		await act(async () => triggers[0]!.click());
+		await flush(10);
+		await pickCalendarDays(secondKey, firstKey);
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: firstKey, to: secondKey });
+		expect(ledgerOverviews().some(call => call.params.from === secondKey && call.params.to === firstKey)).toBe(false);
+
+		// Back to a preset: trailing window again, triggers inert.
 		await act(async () => buttonByText(container, "7 days")?.click());
 		await flush(12);
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
-		expect(dates[0]!.disabled).toBe(true);
+		expect(triggers[0]!.disabled).toBe(true);
 	});
 
 	it("falls back to dashboard-only faces when the ledger endpoints fail", async () => {

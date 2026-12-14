@@ -8289,13 +8289,143 @@ body.gui-resizing {
 	font-size: 12px;
 }
 
-.gui-usage-custom-range input[type="date"] {
+.gui-usage-cal-anchor {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-usage-cal-trigger {
 	border: 1px solid var(--border);
 	border-radius: var(--radius-md);
 	background: var(--color-surface-raised);
 	color: inherit;
 	font: inherit;
+	font-variant-numeric: tabular-nums;
 	padding: 4px 8px;
+	cursor: pointer;
+}
+
+.gui-usage-cal-trigger:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* Self-drawn dual-month calendar on the shared floating-menu glass layer. */
+.gui-usage-cal {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px 12px;
+}
+
+.gui-usage-cal-nav {
+	display: flex;
+	justify-content: space-between;
+}
+
+.gui-usage-cal-navbtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-usage-cal-navbtn:hover:not(:disabled) {
+	background: var(--color-accent-soft);
+	color: var(--color-text);
+}
+
+.gui-usage-cal-navbtn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.gui-usage-cal-months {
+	display: flex;
+	gap: 20px;
+}
+
+.gui-usage-cal-month {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-usage-cal-title {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text);
+	text-align: center;
+}
+
+.gui-usage-cal-week,
+.gui-usage-cal-grid {
+	display: grid;
+	grid-template-columns: repeat(7, 30px);
+	gap: 2px;
+}
+
+.gui-usage-cal-week span {
+	text-align: center;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+}
+
+.gui-usage-cal-day {
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.gui-usage-cal-day:hover:not(:disabled) {
+	background: var(--color-accent-soft);
+}
+
+.gui-usage-cal-day--in-range {
+	background: var(--color-accent-soft);
+	border-radius: 0;
+}
+
+.gui-usage-cal-day--endpoint {
+	background: var(--color-accent);
+	border-radius: var(--radius-md);
+	color: var(--color-on-accent, #fff);
+	font-weight: 600;
+}
+
+.gui-usage-cal-day--today {
+	border-color: var(--color-accent);
+}
+
+.gui-usage-cal-day:disabled {
+	color: var(--color-text-faint);
+	opacity: 0.35;
+	cursor: default;
+}
+
+.gui-usage-cal-blank {
+	width: 30px;
+	height: 30px;
 }
 
 /* Overview metrics row + previous-window delta arrow. */
