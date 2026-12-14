@@ -695,7 +695,7 @@ async fn create_session_for_run(
 		.builtins(default_builtins(BuiltinSet::BashMode))
 		.error_formatter(ShellBehavior::from_source({
 			let cell = config.launch_prefix.clone();
-			Arc::new(move || cell.read().map(|guard| guard.clone()).unwrap_or_default())
+			Arc::new(move || cell.read().map_or_default(|guard| guard.clone()))
 		}))
 		.build()
 		.await

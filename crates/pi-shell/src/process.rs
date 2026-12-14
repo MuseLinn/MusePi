@@ -896,8 +896,7 @@ mod platform {
 		pub fn args(&self) -> Vec<String> {
 			process_command_line(self)
 				.as_deref()
-				.map(split_windows_command_line)
-				.unwrap_or_default()
+				.map_or_default(split_windows_command_line)
 		}
 
 		pub fn children(&self) -> Vec<Self> {
