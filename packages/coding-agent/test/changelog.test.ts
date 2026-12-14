@@ -24,7 +24,10 @@ describe("changelog — one source", () => {
 		// shipped main file.
 		const entries = await parseChangelog(getChangelogPath());
 		const versions = entries.map(e => `${e.major}.${e.minor}.${e.patch}`);
-		expect(versions[0]).toBe("0.8.0");
+		// The first shipped section is the current release; derive it from the
+		// package version so a version bump does not rot this assertion.
+		const pkg = (await Bun.file(new URL("../package.json", import.meta.url)).json()) as { version: string };
+		expect(versions[0]).toBe(pkg.version);
 		expect(versions.some(v => v.startsWith("0.4."))).toBe(false);
 		const archive = await Bun.file(new URL("../CHANGELOG.archive.md", import.meta.url)).text();
 		expect(archive).toContain("## [0.7.6] -");
