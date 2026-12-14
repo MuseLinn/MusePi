@@ -775,6 +775,7 @@ function Row({
 		return () => window.removeEventListener("storage", onStorage);
 	}, [botChat, storageKey]);
 	const [moreOpen, setMoreOpen] = useState(false);
+	const moreMenu = useFloatingMenu(moreOpen, setMoreOpen, { align: "right", material: false });
 	const closeMore = useCallback((): boolean => {
 		setMoreOpen(false);
 		return true;
@@ -1056,6 +1057,7 @@ function Row({
 					{botChat && hasSecondaryActions && (
 						<span className="tr-bot-more">
 							<button
+								ref={moreMenu.anchorRef}
 								type="button"
 								className="tr-action"
 								title={t("settings.botMoreActions")}
@@ -1066,20 +1068,12 @@ function Row({
 							>
 								<MoreHorizontal size={15} />
 							</button>
-							{moreOpen && (
-								<>
-									<button
-										type="button"
-										className="tr-bot-more-backdrop"
-										aria-label={t("settings.botMoreActions")}
-										onClick={() => setMoreOpen(false)}
-									/>
-									<div className="tr-bot-more-pop" role="menu" onClick={() => setMoreOpen(false)}>
-										{copyButton(true)}
-										{speakButton(true)}
-										{saveImageButton(true)}
-									</div>
-								</>
+							{moreMenu.renderMenu(
+								<div className="tr-bot-more-pop" role="menu" onClick={() => setMoreOpen(false)}>
+									{copyButton(true)}
+									{speakButton(true)}
+									{saveImageButton(true)}
+								</div>,
 							)}
 						</span>
 					)}

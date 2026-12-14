@@ -2497,10 +2497,6 @@ button.tr-display-context-source:hover {
 	border-radius: var(--radius-sm);
 }
 .tr-usage-pop {
-	position: absolute;
-	left: 0;
-	bottom: calc(100% + 6px);
-	z-index: 40;
 	min-width: 248px;
 	max-width: 340px;
 	padding: 10px 12px;
@@ -2517,7 +2513,6 @@ button.tr-display-context-source:hover {
 	font-size: 11px;
 	line-height: 17px;
 	color: var(--fg-muted);
-	animation: tr-usage-pop-in 120ms ease-out;
 }
 @keyframes tr-usage-pop-in {
 	from {
@@ -4136,16 +4131,16 @@ a.tr-tool-search-title:hover {
 }
 
 .tv-widget-menu {
-	position: fixed;
-	z-index: 60;
 	min-width: 172px;
 	padding: 4px;
 	display: flex;
 	flex-direction: column;
-	border: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	box-shadow: 0 12px 28px rgb(0 0 0 / 24%);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
 
 .tv-widget-menu button {
@@ -5559,19 +5554,19 @@ a.tr-tool-search-title:hover {
 	border: 0;
 }
 
+/* Anchored by useFloatingMenu (material off): this div is the card, on the
+ * shared glass tokens. */
 .tr-bot-more-pop {
-	position: absolute;
-	right: 0;
-	bottom: calc(100% + 6px);
-	z-index: 62;
 	display: flex;
 	flex-direction: column;
 	min-width: 168px;
 	padding: 6px;
-	border: 1px solid var(--border);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-xl);
-	background: var(--bg-raised, var(--bg));
-	box-shadow: var(--gui-card-shadow, 0 12px 32px rgb(0 0 0 / 0.24));
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
 
 .tr-bot-more-item {

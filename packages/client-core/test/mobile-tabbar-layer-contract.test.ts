@@ -85,31 +85,37 @@ describe("the tab bar sits under every modal scrim", () => {
 		expect(zIndexOf(".sh-tabbar")).toBe(60);
 	});
 
-	test("the transient scrim covers the bar", () => {
-		// The bug: 30 under 60. A scrim that cannot cover the base chrome is not
-		// a scrim — the control it fails to cover stays live and navigates.
-		expect(zIndexOf(".sh-switcher-overlay")).toBeGreaterThan(zIndexOf(".sh-tabbar"));
+	test("header popovers ride the shared floating layer above the bar", () => {
+		// W233 migration: the hand-rolled switcher overlay/popover (own
+		// fixed offsets) is gone; all three header popovers go through
+		// useFloatingMenu, whose .gui-menu-popup shell sits at --z-menu —
+		// the top of the ladder, above the tab bar (60) and the sheets.
+		for (const hook of [
+			"useFloatingMenu(panelMenuOpen",
+			"useFloatingMenu(moreOpen",
+			"useFloatingMenu(appearanceOpen",
+		]) {
+			expect(HEADER).toContain(hook);
+		}
+		for (const render of ["panelMenu.renderMenu(", "moreMenu.renderMenu(", "appearanceMenu.renderMenu("]) {
+			expect(HEADER).toContain(render);
+		}
+		expect(HEADER).not.toContain("sh-switcher-overlay");
+		expect(HEADER).not.toContain("sh-switcher-pop");
+		expect(CSS).not.toContain(".sh-switcher-pop {");
+		const menuCss = fs.readFileSync(
+			path.resolve(import.meta.dir, "../../../apps/desktop/src/styles/gui-settings.css"),
+			"utf8",
+		);
+		expect(menuCss).toContain("z-index: var(--z-menu)");
 	});
 
-	test("the transient popover is above its own scrim", () => {
-		expect(zIndexOf(".sh-switcher-pop")).toBeGreaterThan(zIndexOf(".sh-switcher-overlay"));
-	});
-
-	test("the mobile panel menu stays above both, and above the bar", () => {
-		// Its z-index lives in the ≤599px block, under the longer selector. This
-		// is the SAME bug fixed once before for this one menu — its comment reads
-		// "the bottom-sheet panel menu sat UNDER the floating tab bar (z 60), so
-		// its last row … was half covered and untappable" — which is exactly the
-		// shape of the general defect fixed above; that fix never reached the
-		// other popovers.
-		const panelMenu = zIndexOf(".sh-has-tabbar .sh-switcher-pop.sh-panel-menu-pop");
-		expect(panelMenu).toBeGreaterThan(zIndexOf(".sh-tabbar"));
-		expect(panelMenu).toBeGreaterThan(zIndexOf(".sh-switcher-pop"));
-	});
-
-	test("real modals still outrank the transient layer", () => {
-		// The ladder: chrome 60 → transient 62/63 → panel menu 70 → sheets 2000.
-		expect(zIndexOf(".ss-backdrop")).toBeGreaterThan(zIndexOf(".sh-switcher-pop"));
+	test("real sheets still outrank the bar", () => {
+		// The ladder now: chrome 60 → sheets 2000 → shared menus --z-menu.
+		// The sheet family (.ss-backdrop) stillsit above the bar it must
+		// cover; menus sit above sheets by design (they open from inside
+		// dialogs), with the mutex keeping exactly one open at a time.
+		expect(zIndexOf(".ss-backdrop")).toBeGreaterThan(zIndexOf(".sh-tabbar"));
 	});
 });
 

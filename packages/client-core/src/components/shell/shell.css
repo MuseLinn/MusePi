@@ -1067,6 +1067,44 @@
 	gap: 4px;
 }
 
+/* Mobile right cluster in ONE glass capsule — same height, radius and
+ * --glass-* surface as the left session capsule, buttons flat inside it
+ * with hairline dividers. display:contents keeps the wide layout as-is. */
+.sh-header-capsule {
+	display: contents;
+}
+html.sh-has-tabbar .sh-header-capsule {
+	display: inline-flex;
+	align-items: center;
+	height: 44px;
+	padding: 0 4px;
+	border: 1px solid var(--glass-border);
+	border-radius: 999px;
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+}
+html.sh-has-tabbar .sh-header-capsule .sh-btn-icon.gui-liquid-glass {
+	min-width: 44px;
+	min-height: 44px;
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+/* The liquid-glass material paints through a runtime-inserted warp child
+ * and an ::after rim — inside the capsule the container alone owns the
+ * glass, so both layers go away on its buttons. */
+html.sh-has-tabbar .sh-header-capsule .gui-liquid-glass::after,
+html.sh-has-tabbar .sh-header-capsule .gui-liquid-glass-warp {
+	display: none;
+}
+html.sh-has-tabbar .sh-header-capsule > * + * {
+	border-left: 1px solid var(--glass-border);
+}
+
 /* Grouped panel menu: intent clusters separated by a hairline instead of a
  * flat run of equal-weight rows. No section labels — the spacing carries it. */
 .sh-panel-menu-group {
@@ -3567,43 +3605,20 @@
  * is: chrome 60 → transient 62/63 → panel menu 70 → modals/toasts 100+.
  * The overlay paints no background on purpose: it is an invisible click-catcher,
  * and dimming the bar would read as a state change it does not have. */
-.sh-switcher-overlay {
-	position: fixed;
-	inset: 0;
-	z-index: 62;
-}
-
-.sh-switcher-pop {
-	position: absolute;
-	top: calc(100% + 8px);
-	right: 0;
-	z-index: 63;
-	width: min(320px, calc(100vw - 24px));
+/* Header popovers now ride useFloatingMenu: the hook's wrapper owns
+ * positioning, the glass surface and the enter/exit animation; these
+ * classes carry only the content width. (The old .sh-switcher-overlay +
+ * fixed-offset .sh-switcher-pop hand positioning is gone.) */
+.sh-panel-menu-pop,
+.sh-header-more-pop,
+.sh-appearance-pop {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	padding: 10px;
-	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
-	backdrop-filter: blur(18px) saturate(150%);
-	-webkit-backdrop-filter: blur(18px) saturate(150%);
-	border: 0.5px solid var(--border-strong);
-	border-radius: var(--radius-lg);
-	box-shadow: 0 16px 32px oklch(0 0 0 / 35%), inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
-	animation: sh-connect-in 160ms var(--spring) both;
+	width: min(300px, calc(100vw - 32px));
+	padding: 2px;
 }
-
-/* The panel menu is portalled to <body>, so the shared .sh-switcher-pop
- * `position:absolute` resolves against the initial containing block (viewport
- * height), not the header button. Pin it under the header explicitly — this
- * is the branch wide touch shells (unfolded foldables) now take. The short /
- * narrow block below re-anchors it as a bottom sheet. */
-.sh-switcher-pop.sh-panel-menu-pop {
-	position: fixed;
-	top: calc(12px + var(--safe-top, 0px) + 56px);
-	right: 16px;
-	bottom: auto;
-	left: auto;
-	width: min(320px, calc(100vw - 32px));
+.sh-panel-menu-pop {
 	max-height: calc(100dvh - 100px);
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -8728,10 +8743,9 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * plus its margin as left padding instead. HarmonyOS never reaches
  * here (MobileTabBar renders null; its bar is native). */
 .sh-side-rail .sh-app {
-	/* Rail footprint (8px margin + 91px capsule) plus an 8px breathing gap,
-	 * then the safe-area inset. 92px here left the capsule overlapping the
-	 * first content column by 7px on device. */
-	padding-left: calc(107px + var(--safe-left, 0px));
+	/* Rail footprint (8px margin + 72px bar) plus an 8px breathing gap,
+	 * then the safe-area inset. */
+	padding-left: calc(88px + var(--safe-left, 0px));
 }
 
 /* The disconnected branch never mounts .sh-app (the tab scene replaces
@@ -8740,29 +8754,40 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * this (card x=73 vs rail right edge 148). */
 .sh-side-rail .sh-connect,
 .sh-side-rail .sh-tab-page {
-	padding-left: calc(107px + var(--safe-left, 0px));
+	padding-left: calc(88px + var(--safe-left, 0px));
 }
 
+/* A true rail, not the bottom pill stood up: a fixed 72px vertical glass
+ * bar anchored under the header (same top rhythm as the session capsule),
+ * items full-width rows inside it, the travelling capsule moving
+ * vertically between them. */
 .sh-side-rail .sh-tabbar {
 	left: calc(8px + var(--safe-left, 0px));
 	right: auto;
-	top: 50%;
+	top: calc(var(--safe-top, 0px) + 64px);
 	bottom: auto;
-	transform: translateY(-50%);
+	transform: none;
+	width: 72px;
 	flex-direction: column;
-	gap: 6px;
-	padding: 10px 8px;
-	border-radius: var(--radius-full);
+	align-items: stretch;
+	gap: 4px;
+	padding: 8px 6px;
+	border-radius: var(--radius-xl);
 }
 
 .sh-side-rail .sh-tabbar-item {
-	min-width: 68px;
-	min-height: 56px;
-	border-radius: var(--radius-xl);
+	width: 100%;
+	min-width: 0;
+	min-height: 54px;
+	border-radius: var(--radius-lg);
+}
+
+.sh-side-rail .sh-tabbar-item span {
+	font-size: 10px;
 }
 
 .sh-side-rail .sh-tabbar-indicator {
-	border-radius: var(--radius-xl);
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 }
 

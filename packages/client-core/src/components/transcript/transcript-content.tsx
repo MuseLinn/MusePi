@@ -6,7 +6,7 @@
  * EntryRow dispatch stay there; they import from this module.
  */
 
-import { FoldRegion } from "@musepi/client-ui-primitives/client";
+import { FoldRegion, useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import type {
 	AssistantMessage,
 	ImageContent,
@@ -386,22 +386,10 @@ function usageRow(message: AssistantMessage): string {
  */
 function TurnUsage({ message }: { message: AssistantMessage }): ReactNode {
 	const [open, setOpen] = useState(false);
-	const anchorRef = useRef<HTMLDivElement | null>(null);
-	useEffect(() => {
-		if (!open) return;
-		const onPointerDown = (event: PointerEvent): void => {
-			if (!anchorRef.current?.contains(event.target as Node)) setOpen(false);
-		};
-		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.key === "Escape") setOpen(false);
-		};
-		window.addEventListener("pointerdown", onPointerDown);
-		window.addEventListener("keydown", onKeyDown);
-		return () => {
-			window.removeEventListener("pointerdown", onPointerDown);
-			window.removeEventListener("keydown", onKeyDown);
-		};
-	}, [open]);
+	// Shared floating layer: portal (no transcript-column clipping), flip +
+	// clamp, enter/exit animation and dismissal (outside click / Escape)
+	// come from the hook — the hand-rolled listeners are gone.
+	const usageMenu = useFloatingMenu(open, setOpen, { align: "left", material: false });
 
 	const usage = message.usage;
 	const total = usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
@@ -421,17 +409,19 @@ function TurnUsage({ message }: { message: AssistantMessage }): ReactNode {
 	rows.push({ label: t("sessionInfo.output"), value: full(usage.output) });
 
 	return (
-		<div className="tr-usage-wrap" ref={anchorRef}>
+		<div className="tr-usage-wrap">
 			<button
+				ref={usageMenu.anchorRef}
 				type="button"
 				className="tr-usage tr-usage--button"
 				aria-expanded={open}
+				aria-haspopup="dialog"
 				aria-label={t("transcript.turnUsage")}
 				onClick={() => setOpen(current => !current)}
 			>
 				{usageRow(message)}
 			</button>
-			{open && (
+			{usageMenu.renderMenu(
 				<div className="tr-usage-pop" role="dialog" aria-label={t("transcript.turnUsage")}>
 					<div className="tr-usage-pop-total">
 						<span>{t("transcript.turnUsage")}</span>
@@ -443,7 +433,7 @@ function TurnUsage({ message }: { message: AssistantMessage }): ReactNode {
 							<span className="tr-usage-pop-value tabular-nums">{row.value}</span>
 						</div>
 					))}
-				</div>
+				</div>,
 			)}
 		</div>
 	);
