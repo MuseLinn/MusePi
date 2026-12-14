@@ -95,7 +95,6 @@ import { parseModelPattern } from "../config/model-resolver";
 import type { PromptTemplate } from "../config/prompt-templates";
 import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
-import { collectProfilePresetDefinitions } from "../extensibility/plugins/profile/profile-presets";
 import type { Skill } from "../extensibility/skills";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
 import { FileIndexService } from "../file-index";
@@ -127,7 +126,7 @@ import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } fr
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
 import { presetsDir } from "../presets/locations";
-import { createModeResolver } from "../presets/resolve";
+import { PresetRegistry } from "../presets/registry";
 import { previewLine, TRUNCATE_LENGTHS } from "../render/render-utils";
 import type { AuthStorage } from "../session/auth-storage";
 import type { SessionMemoryMode } from "../session/memory-mode";
@@ -1505,6 +1504,19 @@ export class DaemonSessionHost {
 	get projectionRegistry(): SessionProjectionRegistry {
 		return this.#projections;
 	}
+	/**
+	 * The daemon-level preset registry (one per host): every preset read —
+	 * PresetsService routes, session-create resolution, hot mode switches —
+	 * resolves through this instance's layered lookup. Constructed here and
+	 * injected into PresetsService (server wiring) and into sdk session
+	 * creates (host create/resume paths), so caches and profile preloads are
+	 * shared instead of re-derived per call site.
+	 */
+	readonly presetRegistry = new PresetRegistry({
+		modesDir: () => presetsDir(),
+		cwd: () => this.cwd(),
+		homeDir: () => os.homedir(),
+	});
 	/** Daemon collab share provider (set by DaemonServer on construction) —
 	 *  lets session.create/activate inject the `collab` tool handle into
 	 *  agent sessions. Absent in host-only tests. */
@@ -1658,21 +1670,18 @@ export class DaemonSessionHost {
 	 */
 	/**
 	 * The session preset template's resolved settings fragment, for the
-	 * code-mode assembly bridge. Resolved through the same
-	 * `createModeResolver` createAgentSession uses (file layer first,
-	 * profile declarations as extraModes); a mode that does not resolve
-	 * here returns undefined and the SDK's own resolve reports it as
-	 * before. Extension-code-layer templates are not reachable from the
-	 * host (their modes arrive with the loaded extensions inside
-	 * createAgentSession), so their settings never steer code mode.
+	 * code-mode assembly bridge. Resolved through the host's preset
+	 * registry — the same layered lookup createAgentSession uses (file >
+	 * profile partition for this cwd > static host modes; the live session
+	 * layer is not reachable from here, so extension-code-layer templates
+	 * only steer code mode when they are also host-registered). A mode that
+	 * does not resolve here returns undefined and the SDK's own resolve
+	 * reports it as before.
 	 */
 	async #presetSettingsFor(modeId: string, cwd: string): Promise<Record<string, unknown> | undefined> {
 		try {
-			const profileModes = await collectProfilePresetDefinitions(cwd, os.homedir());
-			const byId = new Map(profileModes.map(def => [def.id, def]));
-			const resolved = createModeResolver(presetsDir(), {
-				extraModes: id => byId.get(id),
-			}).resolve(modeId);
+			await this.presetRegistry.ensureProfile(cwd, os.homedir());
+			const resolved = this.presetRegistry.resolve(modeId, { cwd, homeDir: os.homedir() });
 			return resolved.settings;
 		} catch {
 			return undefined;
@@ -3480,6 +3489,7 @@ export class DaemonSessionHost {
 				...(memoryScope ? { memoryScope } : {}),
 				...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
 				...(agentPreset ? { modeId: agentPreset } : {}),
+				presetRegistry: this.presetRegistry,
 				...(params.memoryMode ? { memoryMode: params.memoryMode } : {}),
 				// The bot lane's own rules: no advisor, the denied tools, and the
 				// identity-scoped memory follow-up. Applied to this session's
@@ -4473,6 +4483,7 @@ export class DaemonSessionHost {
 					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
+				presetRegistry: this.presetRegistry,
 				...(resumeMemoryScope ? { memoryScope: resumeMemoryScope } : {}),
 				...(persistedOwner?.kind === "group"
 					? { sessionSettingsOverrides: laneMemorySettings() }
@@ -5905,6 +5916,12 @@ export class DaemonSessionHost {
 		const { loadSessionPluginsCached } = await import("../extensibility/plugins/runtime/session-loader");
 		const loaded = await loadSessionPluginsCached(discovery.extensionPaths, cwd, this.#eventBus);
 		loaded.release();
+		// Profile preload point (adjacent by requirement): the preset
+		// registry's synchronous lookup reads ONLY its preloaded profile
+		// partition, so every startup-preloaded cwd also preloads that
+		// partition here — after the extension load above has recorded the
+		// static host modes the registry layers over it.
+		await this.presetRegistry.ensureProfile(cwd, os.homedir());
 	}
 
 	/**

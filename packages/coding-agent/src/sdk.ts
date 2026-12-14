@@ -119,13 +119,11 @@ import {
 	wrapRegisteredTools,
 } from "./extensibility/extensions";
 import { defaultExtensionHandlerTimeoutMs } from "./extensibility/extensions/handler-timeout";
-import { listHostExtensionModes } from "./extensibility/extensions/host-modes";
 // Class import off the barrel: the extensions index deliberately omits it, so
 // the preload path takes it from the owning module like `session-loader` does.
 import { PluginRuntime } from "./extensibility/plugin-runtime/plugin-api";
 import { acquirePreset, type PresetLease } from "./extensibility/plugins/preset-pool";
 import type { MountedPresetPlugin } from "./extensibility/plugins/preset-runtime";
-import { collectProfilePresetDefinitions } from "./extensibility/plugins/profile/profile-presets";
 import {
 	defaultSessionConfigReader,
 	loadSessionPlugins,
@@ -167,13 +165,8 @@ import {
 import { readAssetPolicy } from "./presets/asset-policy";
 import { readDesignSystemSelection, registerExtensionDesignSystem } from "./presets/design-systems";
 import { presetsDir } from "./presets/locations";
-import {
-	createModeResolver,
-	type ExtraModeLookup,
-	ensureModeTemplates,
-	type ModeDefinition,
-	type ResolvedMode,
-} from "./presets/resolve";
+import { PresetRegistry, type PresetResolveScope } from "./presets/registry";
+import { ensureModeTemplates, type ModeDefinition, type ResolvedMode } from "./presets/resolve";
 import { STANDARD_TOP_LEVEL_TOOL_NAMES } from "./presets/standard-profile";
 import { mergeSectionsIntoBase, PromptComposer } from "./prompts/composer";
 import {
@@ -722,6 +715,13 @@ export interface CreateAgentSessionOptions {
 	modeDir?: string;
 	/** Profile/plugin composition root used to resolve bundle-declared presets. */
 	profileHome?: string;
+	/**
+	 * Shared preset registry (the daemon host injects its singleton).
+	 * When present it also owns the file layer, so pair it with the default
+	 * `modeDir`; an explicit `modeDir` only applies to the local fallback
+	 * registry built when this is absent.
+	 */
+	presetRegistry?: PresetRegistry;
 	/**
 	 * Legacy alias for `settings`. Older Pi extensions pass SettingsManager.create(...)
 	 * through this field; accept it so their SDK calls keep the configured settings.
@@ -1645,24 +1645,35 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	// Modes v1(§5.4/§6.1):解析会话预设 + 用户全局提示词区块。
 	// composer 统一承载:mode 区块(source=mode:<id>)+ 用户区块(source=user,
 	// 后 add 同名胜 → 用户覆盖预设,§4.3);modeId 只由顶层会话传入。
-	// Modes v2 §5.5:扩展声明预设(registerMode)的查找 —— 文件层未命中时
-	// 兜底。初始集在扩展加载完成后填充(见下方 resolve 注入点);runner
-	// 建好后切换为 runner.getExtensionModes()(含热启用/禁用的扩展,§6.2)。
+	// Modes v2 §5.5 + preset registry 收口:会话预设一律经 PresetRegistry
+	// 解析(文件 > profile 预载分区 > 本会话层 > 静态宿主模式)。本会话层是
+	// 活 provider:扩展加载完成前读 initialExtensionModes,runner 建好后读
+	// runner.getExtensionModes()(含热启用/禁用的扩展,§6.2),每次 lookup 现查、
+	// 不快照;版本指纹由当前会话层内容现算,热切换时缓存自然 miss。宿主静态
+	// 层(全局预设名册)由注册表内部承担——本会话发现未加载的扩展声明预设
+	// 因此仍可解析,否则 agentPresets.list 会列出选不中的行。
+	const presetRegistry =
+		options.presetRegistry ??
+		new PresetRegistry({
+			modesDir: () => options.modeDir ?? presetsDir(),
+			cwd: () => cwd,
+			homeDir: () => options.profileHome ?? os.homedir(),
+		});
 	let extensionRunnerRef: ExtensionRunner | undefined;
 	let initialExtensionModes: Array<{ extensionId: string; mode: ExtensionModeDefinition }> = [];
-	let profileModes: ModeDefinition[] = [];
-	const extensionModeLookup: ExtraModeLookup = modeId => {
-		const profileMatch = profileModes.find(mode => mode.id === modeId);
-		if (profileMatch) return { ...profileMatch };
-		const current = extensionRunnerRef ? extensionRunnerRef.getExtensionModes() : initialExtensionModes;
-		const match = current.find(s => s.mode.id === modeId);
-		if (match) return { ...match.mode } as ModeDefinition;
-		// Host-level registry (the global preset roster): a preset declared by
-		// an extension is resolvable even when THIS session's discovery did not
-		// load that extension — otherwise `agentPresets.list` would show rows a
-		// different workspace cannot select.
-		const hosted = listHostExtensionModes().find(entry => entry.mode.id === modeId);
-		return hosted ? ({ ...hosted.mode } as ModeDefinition) : undefined;
+	const currentSessionModes = (): Array<{ extensionId: string; mode: ExtensionModeDefinition }> =>
+		extensionRunnerRef ? extensionRunnerRef.getExtensionModes() : initialExtensionModes;
+	const presetScope: PresetResolveScope = {
+		cwd,
+		homeDir: options.profileHome ?? os.homedir(),
+		sessionMode: modeId => {
+			const match = currentSessionModes().find(s => s.mode.id === modeId);
+			return match ? ({ ...match.mode } as ModeDefinition) : undefined;
+		},
+		sessionVersion: () =>
+			currentSessionModes()
+				.map(s => `${s.extensionId}\u0000${JSON.stringify(s.mode)}`)
+				.join("\u0000"),
 	};
 
 	// Modes v2:modeRuntime 是可变的 —— session.setMode 热切换原地更新
@@ -2712,10 +2723,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		if (options.modeId) {
 			const modeDir = options.modeDir ?? presetsDir();
 			ensureModeTemplates(modeDir);
-			profileModes = await collectProfilePresetDefinitions(cwd, options.profileHome ?? os.homedir());
-			modeRuntime.resolved = createModeResolver(modeDir, { extraModes: extensionModeLookup }).resolve(
-				options.modeId,
-			);
+			// 预载点(与注册表注释呼应):同步 lookup 只读预载分区,故初始
+			// resolve 前必须 ensureProfile 本会话的 (cwd, home) 分区。
+			await presetRegistry.ensureProfile(presetScope.cwd, presetScope.homeDir);
+			modeRuntime.resolved = presetRegistry.resolve(options.modeId, presetScope);
 			for (const section of modeRuntime.resolved.prompt) {
 				modeRuntime.composer.add({ ...section, source: `mode:${modeRuntime.resolved.id}` });
 			}
@@ -4520,7 +4531,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			try {
 				const dir = options.modeDir ?? presetsDir();
 				ensureModeTemplates(dir);
-				next = createModeResolver(dir, { extraModes: extensionModeLookup }).resolve(modeId);
+				next = presetRegistry.resolve(modeId, presetScope);
 			} catch (error) {
 				return { ok: false, error: error instanceof Error ? error.message : String(error) };
 			}
