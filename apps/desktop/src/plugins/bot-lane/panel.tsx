@@ -35,11 +35,6 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 	onOpenSession?: (arg: string) => void;
 	onCloseSession?: (arg: string) => void;
-	/** Leave the bot lane for the sessions destination. The host hides the
-	 *  app rail while this lane is showing, so this panel's own 返回会话
-	 *  action is the only visible way back; absent in previews/tests, where
-	 *  the action hides. */
-	onExitLane?: () => void;
 	/** Host fold state: true renders the capsule (faces column) form. */
 	collapsed?: boolean;
 	/** Expand the folded slot back to the full panel (the capsule card's
@@ -746,7 +741,6 @@ export default function BotLanePanel({
 	rpc,
 	onOpenSession,
 	onCloseSession,
-	onExitLane,
 	collapsed,
 	onExpandPanel,
 }: SlotProps): ReactNode {
@@ -2612,19 +2606,6 @@ export default function BotLanePanel({
 							))}
 						</div>
 						<div className="gui-bot-capsule-actions">
-							{onExitLane ? (
-								<button
-									type="button"
-									className="gui-bot-capsule-action"
-									data-bot-capsule-back=""
-									onClick={() => {
-										setCapsuleCardOpen(false);
-										onExitLane();
-									}}
-								>
-									{t("agents.botsBackToSessions")}
-								</button>
-							) : null}
 							<button
 								type="button"
 								className="gui-bot-capsule-action"
@@ -2680,43 +2661,7 @@ export default function BotLanePanel({
 			 *  a "start chat" verb would ask the user to pick twice. The head
 			 *  keeps one action — create — and the list carries the rest. */}
 			<div className="gui-side-panel-head gui-bot-head">
-				<div className="gui-bot-head-leading">
-					{/* The way back to the sessions destination. While this lane
-					 * shows, the host folds the app rail away, so this action is
-					 * the only visible exit — it must stay labelled, not degrade
-					 * to an anonymous glyph. Inlined SVG like the room glyph:
-					 * a compiled plugin cannot resolve host icon components. */}
-					{onExitLane ? (
-						<button
-							type="button"
-							className="gui-bot-back"
-							data-bot-action="back-to-sessions"
-							title={t("agents.botsBackToSessions")}
-							onClick={() => onExitLane()}
-						>
-							<svg viewBox="0 0 24 24" aria-hidden="true">
-								<path
-									d="M19 12H5"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="1.8"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								/>
-								<path
-									d="m12 19-7-7 7-7"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="1.8"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								/>
-							</svg>
-							<span>{t("agents.botsBackToSessions")}</span>
-						</button>
-					) : null}
-					<span className="gui-bot-head-title">{t("agents.botsTitle")}</span>
-				</div>
+				<span className="gui-bot-head-title">{t("agents.botsTitle")}</span>
 				<div className="gui-bot-head-actions">
 					<button
 						type="button"

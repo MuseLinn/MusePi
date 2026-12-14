@@ -22,10 +22,7 @@ import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, 
  * Two-tier shell (ChatGPT desktop parity): this column never leaves the
  * window, so every destination stays one click away while the panel slot
  * swaps content underneath it, and collapsing the panel cannot strand the
- * user because the way back never lives inside the collapsed layer. The one
- * exception is the host's bot interface, which takes the whole left edge:
- * there the rail folds to nothing (`hidden`) and the lane panel's own back
- * action is the way out.
+ * user because the way back never lives inside the collapsed layer.
  *
  * The rail is deliberately dumb: it takes prepared destinations and renders
  * them. Selection state lives in `app.tsx`, so the rail can never disagree
@@ -442,7 +439,6 @@ export function AppRail({
 	expanded = false,
 	onToggleExpanded,
 	customizable,
-	hidden = false,
 }: {
 	destinations: readonly RailItem[];
 	/** The persistent user/account entry that replaced the settings
@@ -479,13 +475,6 @@ export function AppRail({
 	/** The community line. Rendered AFTER the account so it closes the rail,
 	 *  whatever order the host passes its other footer controls in. */
 	community?: ReactNode;
-	/** Collapse the rail to nothing while the host's bot interface owns the
-	 *  left edge (`botLaneHidesRail`): the rail stays MOUNTED (its state and
-	 *  the sliding thumb survive the round trip) but folds to width 0 on the
-	 *  rail's own 180ms width transition, inert and hidden from assistive
-	 *  tech. The exit back to the other destinations is the host's own
-	 *  surface (the lane panel's back action), never this rail. */
-	hidden?: boolean;
 }): ReactNode {
 	// The 48px top band is EMPTY by design: the window's own fold/unfold
 	// control lives in the titlebar cluster at the panel's top edge. Rendering
@@ -512,10 +501,8 @@ export function AppRail({
 	const hiddenCount = destinations.length - visibleDestinations.length;
 	return (
 		<nav
-			className={`gui-rail${expanded ? " gui-rail--wide" : ""}${hidden ? " gui-rail--hidden" : ""}`}
+			className={`gui-rail${expanded ? " gui-rail--wide" : ""}`}
 			aria-label={t("general.appRail")}
-			aria-hidden={hidden || undefined}
-			{...(hidden ? { inert: true } : {})}
 			onDoubleClick={onBackgroundDoubleClick}
 		>
 			{/* Brand header: the mark IS the expand/collapse control, and the

@@ -1321,56 +1321,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	white-space: nowrap;
 }
 
-/* Leading group: the back-to-sessions action rides beside the title it
- * leaves from. Kept a labelled 36px-hot button (not the 28px icon squares
- * trailing the head): while this lane shows, the app rail is folded away
- * and this is the only visible exit, so it must read as a destination
- * switch, never as the fold toggle beside it. */
-.gui-bot-head-leading {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-}
-
-.gui-bot-back {
-	display: flex;
-	flex-shrink: 0;
-	align-items: center;
-	gap: 6px;
-	height: 36px;
-	padding: 0 10px 0 8px;
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text-muted);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-	line-height: 1;
-	cursor: pointer;
-}
-
-.gui-bot-back svg {
-	width: 15px;
-	height: 15px;
-	flex-shrink: 0;
-}
-
-.gui-bot-back:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
-	color: var(--color-text);
-}
-
-.gui-bot-back:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 1px;
-}
-
-/* The folded capsule keeps the same exit, at the same 36px floor. */
-.gui-bot-capsule-action[data-bot-capsule-back] {
-	min-height: 36px;
-}
-
 .gui-bot-head-actions {
 	display: flex;
 	flex-shrink: 0;
