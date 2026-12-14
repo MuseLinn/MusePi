@@ -1266,6 +1266,7 @@ export class DaemonServer {
 				homeDir: () => process.env.MUSEPI_HOME ?? os.homedir(),
 				knownExtensions: () => this.#services.get<ExtensionService>("extensions").getExtensions(),
 				broadcastModesChanged: () => this.#services.get<EventService>("events").broadcastModesChanged(),
+				presetRegistry: this.#host.presetRegistry,
 			}),
 		);
 		// Model picker rows, provider-grouped catalog, and models.yml edits.

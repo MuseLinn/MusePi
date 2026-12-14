@@ -11,17 +11,16 @@
  *   answers it so an older client keeps working, but nothing in-tree uses it.
  * - Output: summary rows, one preset's full document, validation verdicts, and
  *   save/delete/select acks. Every write broadcasts `modes-changed`.
- * - Lifecycle: stateless. Presets are files under the modes directory plus
- *   profile/extension code layers; this service only reads and writes them.
- *
- * Lookup order is file > profile > extension code, matching
- * `createModeResolver`.
+ * - Lifecycle: reads go through the host's `PresetRegistry` (layered lookup
+ *   file > profile > session > static extension modes, with its resolved
+ *   cache); writes land in the profile patch and invalidate that registry
+ *   before broadcasting `modes-changed`.
  */
 
 import * as fs from "node:fs";
 import * as os from "node:os";
 import YAML from "yaml";
-import { listAllPresets, presetUsableIn } from "../../presets/registry";
+import { listAllPresets, PresetRegistry, presetUsableIn } from "../../presets/registry";
 import type { ModeDefinition } from "../../presets/resolve";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
@@ -43,6 +42,11 @@ export interface PresetsServiceDeps {
 	homeDir?(): string;
 	knownExtensions(): Promise<readonly KnownExtension[]>;
 	broadcastModesChanged(): void;
+	/** The host-owned preset registry (DaemonSessionHost constructs the
+	 *  daemon singleton). Absent in standalone harnesses: the service then
+	 *  builds a local registry from the deps above — same semantics, no
+	 *  sharing with session resolves. */
+	presetRegistry?: PresetRegistry;
 }
 
 export { listAllPresets, presetUsableIn };
@@ -70,9 +74,27 @@ export class PresetsService implements DaemonService {
 		"agentPresets.select": "selectAgentPreset",
 	} as const;
 
-	constructor(
-		private readonly host: Pick<DaemonSessionHost, "cwd" | "get" | "persistHeaderPatch"> & PresetsServiceDeps,
-	) {}
+	private readonly host: Pick<DaemonSessionHost, "cwd" | "get" | "persistHeaderPatch"> & PresetsServiceDeps;
+	/** The layered preset read side: injected host singleton in the daemon,
+	 *  a deps-built local registry in standalone harnesses. */
+	readonly #registry: PresetRegistry;
+
+	constructor(host: Pick<DaemonSessionHost, "cwd" | "get" | "persistHeaderPatch"> & PresetsServiceDeps) {
+		this.host = host;
+		this.#registry =
+			host.presetRegistry ??
+			new PresetRegistry({
+				modesDir: () => host.modesDir(),
+				cwd: () => host.cwd(),
+				homeDir: () => host.homeDir?.() ?? os.homedir(),
+			});
+	}
+
+	/** The read scope for this service's routes: host cwd + injected home,
+	 *  matching the profile partition the registry preloads for them. */
+	#scope(): { cwd: string; homeDir: string } {
+		return { cwd: this.host.cwd(), homeDir: this.#home() };
+	}
 
 	/** P0-② 挂载校验：白名单扩展实际加载 + 槽位组件编译。不建会话
 	 *  （standingKeyFor 即「真实挂载但不建 agent」）。 */
@@ -103,7 +125,7 @@ export class PresetsService implements DaemonService {
 
 	async list(params: unknown): Promise<unknown> {
 		const dir = this.host.modesDir();
-		const modes = await listAllPresets({
+		const modes = await this.#registry.listAll({
 			modesDir: () => dir,
 			homeDir: () => this.#home(),
 			cwd: () => this.host.cwd(),
@@ -131,22 +153,19 @@ export class PresetsService implements DaemonService {
 		return this.host.homeDir?.() ?? os.homedir();
 	}
 
-	/** One preset declared as a profile row, when the profile has it. */
-	async #fromProfile(id: string): Promise<ModeDefinition | undefined> {
-		const { collectProfilePresetDefinitions } = await import("../../extensibility/plugins/profile/profile-presets");
-		return (await collectProfilePresetDefinitions(this.host.cwd(), this.#home())).find(def => def.id === id);
-	}
-
 	async get(params: unknown): Promise<unknown> {
 		// 单预设完整定义(设置页编辑器用):presets.list 是摘要,编辑页
 		// 按需拉完整(含 prompt 区块数组/settings 覆盖)。
-		const { loadModeFile, ensureModeTemplates } = await import("../../presets/resolve");
+		const { ensureModeTemplates } = await import("../../presets/resolve");
 		const p = (params ?? {}) as { id: string };
 		const dir = this.host.modesDir();
 		ensureModeTemplates(dir);
-		// File presets and profile declarations are both presets; a file wins,
-		// matching the lookup order `createModeResolver` documents.
-		const def = loadModeFile(dir, p.id) ?? (await this.#fromProfile(p.id));
+		// Through the registry's layered lookup (file > profile > static
+		// extension modes): the extension code layer used to be missing
+		// here, so a preset `presets.list` showed could `Unknown mode` on get.
+		const scope = this.#scope();
+		await this.#registry.ensureProfile(scope.cwd, scope.homeDir);
+		const def = this.#registry.lookup(p.id, scope);
 		if (!def) throw new Error(`Unknown mode: ${p.id}`);
 		return def;
 	}
@@ -207,6 +226,9 @@ export class PresetsService implements DaemonService {
 		// so a save always rewrites that declaration instead of appending another.
 		const { writeProfilePreset } = await import("../../extensibility/plugins/profile/profile-presets");
 		await writeProfilePreset(this.host.cwd(), this.#home(), def as never, 0);
+		// 写后失效先于广播:任何会话(含在役)的下一次 resolve 都不得再命中
+		// 旧定义——resolved 缓存与 profile 预载分区一并丢弃,读路由按需重载。
+		this.#registry.invalidateAll();
 		this.host.broadcastModesChanged();
 		return { ok: true };
 	}
@@ -228,25 +250,30 @@ export class PresetsService implements DaemonService {
 		}
 		const { removeProfilePreset } = await import("../../extensibility/plugins/profile/profile-presets");
 		await removeProfilePreset(this.host.cwd(), this.#home(), p.id);
+		// 写后失效先于广播（同 save）：在役会话也不得再 resolve 到已删行。
+		this.#registry.invalidateAll();
 		this.host.broadcastModesChanged();
 		return { ok: true };
 	}
 
 	async validate(params: unknown): Promise<unknown> {
-		const { loadModeFile, resolveMode, validateMode, MODE_ID_PATTERN } = await import("../../presets/resolve");
+		const { resolveMode, validateMode, MODE_ID_PATTERN } = await import("../../presets/resolve");
 		const p = (params ?? {}) as { id: string };
 		if (!MODE_ID_PATTERN.test(p.id)) return { valid: false, errors: [`invalid mode id: ${p.id}`] };
-		const dir = this.host.modesDir();
 		const knownExtensions = (await this.host.knownExtensions()).map(e => e.id);
 		const errors: string[] = [];
 		try {
-			const def = loadModeFile(dir, p.id) ?? (await this.#fromProfile(p.id));
+			// Same layered lookup as get (file > profile > static extension
+			// modes): the extension layer used to be missing here too.
+			const scope = this.#scope();
+			await this.#registry.ensureProfile(scope.cwd, scope.homeDir);
+			const def = this.#registry.lookup(p.id, scope);
 			if (!def) errors.push(`mode "${p.id}" not found`);
 			else {
 				errors.push(...validateMode(def as never, { knownExtensions }));
-				// The preset under test may be a profile declaration, so it resolves to
-				// the in-memory definition rather than a file read.
-				resolveMode(p.id, mid => (mid === p.id ? (def as never) : loadModeFile(dir, mid)), {
+				// The preset under test resolves to the looked-up definition
+				// itself; its extends chain then walks the registry layers.
+				resolveMode(p.id, mid => (mid === p.id ? (def as never) : this.#registry.lookup(mid, scope)), {
 					knownExtensions,
 				});
 				// P0-② 挂载校验:白名单扩展
