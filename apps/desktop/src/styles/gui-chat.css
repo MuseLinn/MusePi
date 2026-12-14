@@ -5989,31 +5989,35 @@ body.gui-resizing .gui-pane-right {
 	margin: 0 14px 8px;
 }
 
+/* Quote family (composer chip + popover card + transcript card): one
+ * language — surface-raised ground, hairline border (no glass sheen),
+ * radius-lg corners, muted meta above secondary quote text above body
+ * comment. The chip carries a 36px touch height; the group count rides
+ * the accent tint like the transcript accent bar. */
 .gui-quote-chip {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	height: 28px;
-	padding: 0 9px;
-	border: 0;
+	height: 36px;
+	padding: 0 11px;
+	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: var(--glass-bg, var(--color-surface-raised));
-	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi, transparent),
-		inset 0 -1px 0 var(--glass-edge-lo, transparent);
+	background: var(--color-surface-raised);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	cursor: pointer;
 	transition:
 		color 150ms ease-out,
 		background 150ms ease-out,
+		border-color 150ms ease-out,
 		transform 150ms var(--spring-snappy, ease-out);
 }
 
 .gui-quote-chip:hover,
 .gui-quote-chip[aria-expanded="true"] {
-	background: var(--color-surface-raised);
+	background: var(--color-surface);
+	border-color: var(--border-strong, var(--border));
 	color: var(--color-text);
 }
 
@@ -6041,7 +6045,10 @@ body.gui-resizing .gui-pane-right {
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-	padding: 10px 12px;
+	padding: 12px 14px;
+	/* Transcript parity: the accent bar down the card's left edge ties the
+	 * popover card to the sent-message quote card below it. */
+	border-left: 3px solid color-mix(in oklab, var(--accent) 58%, var(--border));
 }
 
 .gui-quote-card + .gui-quote-card {
@@ -6058,8 +6065,12 @@ body.gui-resizing .gui-pane-right {
 	align-items: center;
 	gap: 7px;
 	min-width: 0;
-	font-size: var(--ui-font-size-sm);
+	/* Meta above body: faintest xs (transcript source parity), so the
+	 * quote text below — not the file/page name — carries the card. */
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
 	font-weight: 500;
+	line-height: 1.4;
 }
 
 .gui-quote-context-page {
@@ -6117,9 +6128,10 @@ body.gui-resizing .gui-pane-right {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 20px;
-	height: 20px;
-	margin-top: 1px;
+	width: 36px;
+	height: 36px;
+	margin-top: -6px;
+	margin-right: -6px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -6149,9 +6161,11 @@ body.gui-resizing .gui-pane-right {
 	margin: 0;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-	color: var(--color-text-muted);
-	font-size: 0.75rem;
-	line-height: 1.5;
+	/* Secondary text at body size — the same voice as the transcript
+	 * quote, so composer and sent card read as one material. */
+	color: var(--color-text-secondary);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.55;
 }
 
 .gui-quote-context-preview[data-collapsed="true"] pre {
