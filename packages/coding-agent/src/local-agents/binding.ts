@@ -14,10 +14,10 @@
  *   model (`local/<engineId>`, api `local-acp`) and the ordinary pipeline
  *   drives it (provider.ts).
  *
- * only `acp`-kind engines can bind in this phase; codex/claude bindings are
- * refused with a "pending driver" message rather than accepted-then-dead.
- * Binding requires the engine to exist AND be detected (executable found);
- * a signed-out CLI still binds (sign-in is the vendor's own state and is
+ * Drivable kinds (`acp`, `codex`) can bind; `claude` bindings are refused
+ * with a "pending driver" message rather than accepted-then-dead. Binding
+ * requires the engine to exist AND be detected (executable found); a
+ * signed-out CLI still binds (sign-in is the vendor's own state and is
  * reported at session entry, not guessed at write time) — but a missing
  * executable refuses, so a bot never silently runs on a built-in model.
  */
@@ -55,8 +55,10 @@ export function validateEngineBinding(
 	if (!found) {
 		throw new Error(`unknown local agent "${engineId}": register or detect it first`);
 	}
-	if (found.kind !== "acp") {
-		throw new Error(`local agent "${engineId}" (${found.kind}) has no driver yet — only acp agents can be bound`);
+	if (found.kind !== "acp" && found.kind !== "codex") {
+		throw new Error(
+			`local agent "${engineId}" (${found.kind}) has no driver yet — only acp/codex agents can be bound`,
+		);
 	}
 	if (!found.detected) {
 		throw new Error(

@@ -55,7 +55,11 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		command: "codex",
 		// `codex --version` → "codex-cli 0.x.y".
 		credentialPaths: [".codex/auth.json"],
-		installHints: [".local/bin"],
+		// The desktop app's own layout (probed on this machine: ~/.codex holds
+		// config/sessions but no CLI binary — the app-server ships with the
+		// desktop bundle, not as a PATH command).
+		installHints: [".local/bin", "AppData/Local/OpenAI/Codex/bin", ".codex/bin"],
+		notes: "Driven over `codex app-server --stdio` when the CLI is installed; the desktop app's ~/.codex directory alone is not an executable.",
 	},
 	{
 		id: "copilot",

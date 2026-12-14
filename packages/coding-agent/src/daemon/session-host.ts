@@ -3551,6 +3551,11 @@ export class DaemonSessionHost {
 			const builtin = builtinLocalAgent(boundEngineId);
 			const entry = custom.find(candidate => candidate.id === boundEngineId);
 			registerLocalAcpDriver({
+				resolveKind: id => {
+					const customEntry = custom.find(candidate => candidate.id === id);
+					if (customEntry) return customEntry.kind;
+					return builtinLocalAgent(id)?.kind;
+				},
 				resolveSpec: id => {
 					const customEntry = custom.find(candidate => candidate.id === id);
 					if (customEntry) {

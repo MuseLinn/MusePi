@@ -26,6 +26,7 @@ import type { SessionNotification } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
 import { type AcpAgentSpec, AcpDriver, AcpDriverError } from "./acp-driver";
+import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
 
@@ -65,6 +66,9 @@ export function localAgentModel(engineId: string, name?: string): Model<typeof L
 export interface LocalDriverDeps {
 	/** Resolve an engine id to its spawn spec (registry or custom entry). */
 	resolveSpec(engineId: string): AcpAgentSpec | undefined;
+	/** Engine kind for `engineId` (`acp` | `codex`); routes the driver
+	 *  factory. Absent = acp (the phase-two default). */
+	resolveKind?(engineId: string): string | undefined;
 	/** The session whose tools/approvals bridge through. */
 	session: ToolSession;
 	/** Session ClientBridge for permission requests (approval pipeline). */
@@ -78,8 +82,17 @@ export interface LocalDriverDeps {
 	) => AcpDriver;
 }
 
+/** Structural driver surface both kinds implement (see acp-driver/codex-driver). */
+export interface LocalSessionDriver {
+	readonly sessionId: string | undefined;
+	start(): Promise<{ sessionId: string }>;
+	prompt(text: string): Promise<{ stopReason: string }>;
+	cancel(): Promise<void>;
+	dispose(): Promise<void>;
+}
+
 interface LiveDriver {
-	driver: AcpDriver;
+	driver: LocalSessionDriver;
 	bridge?: McpBridgeHandle;
 }
 
@@ -163,42 +176,38 @@ function streamLocalAcp(
 						`local agent "${engineId}" executable "${spec.command}" was not found on this machine; sign in or install it, then retry`,
 					);
 				}
+				const kind = deps.resolveKind?.(engineId);
 				let bridge: McpBridgeHandle | undefined;
-				const registryTools = [...(deps.session.toolRegistry?.values() ?? [])].filter(
-					tool => deps.session.isToolActive?.(tool.name) !== false,
-				);
-				const toolSpecs = bridgeToolSpecs(registryTools);
-				if (toolSpecs.length > 0) {
-					const startBridge = deps.startBridge ?? startMcpBridge;
-					bridge = await startBridge({ session: deps.session, tools: toolSpecs });
-				}
-				const driver =
-					deps.createDriver?.(
-						{
-							...spec,
-							command: executable,
-							...(bridge ? { mcpServers: [{ name: bridge.name, url: bridge.url }] } : {}),
-						},
-						{
-							onUpdate: update => {
-								applyUpdate(assistant, stream, update);
-							},
-							permissionBridge: deps.permissionBridge,
-						},
-					) ??
-					new AcpDriver(
-						{
-							...spec,
-							command: executable,
-							...(bridge ? { mcpServers: [{ name: bridge.name, url: bridge.url }] } : {}),
-						},
-						{
-							onUpdate: update => {
-								applyUpdate(assistant, stream, update);
-							},
-							permissionBridge: deps.permissionBridge,
-						},
+				// The MCP bridge serves ACP agents only. Codex runs its own
+				// tools (see codex-driver's tool strategy); offering it the
+				// bridge would imply a tool surface it cannot call back into.
+				if (kind !== "codex") {
+					const registryTools = [...(deps.session.toolRegistry?.values() ?? [])].filter(
+						tool => deps.session.isToolActive?.(tool.name) !== false,
 					);
+					const toolSpecs = bridgeToolSpecs(registryTools);
+					if (toolSpecs.length > 0) {
+						const startBridge = deps.startBridge ?? startMcpBridge;
+						bridge = await startBridge({ session: deps.session, tools: toolSpecs });
+					}
+				}
+				const fullSpec = {
+					...spec,
+					command: executable,
+					...(bridge ? { mcpServers: [{ name: bridge.name, url: bridge.url }] } : {}),
+				};
+				const driverHooks = {
+					onUpdate: (update: SessionNotification) => {
+						applyUpdate(assistant, stream, update);
+					},
+					permissionBridge: deps.permissionBridge,
+				};
+				// Kind routing: codex engines drive the app-server protocol;
+				// everything else keeps the ACP driver. A test-injected
+				// factory still wins for either kind.
+				const driver: LocalSessionDriver =
+					deps.createDriver?.(fullSpec, driverHooks) ??
+					(kind === "codex" ? new CodexDriver(fullSpec, driverHooks) : new AcpDriver(fullSpec, driverHooks));
 				live = { driver, bridge };
 				liveBySession.set(key, live);
 			}
