@@ -50,6 +50,14 @@ export interface GroupServiceDeps {
 	/** Clear the room's scoped memory (`group:<id>`) on delete, best-effort.
 	 *  Absent leaves the memory store behind like the identity-only fallback. */
 	scrubGroupMemory?(groupId: string): Promise<void>;
+	/** Whole-footprint group delete on the host (#W270): every part session,
+	 *  routines delivering into them disabled, memory cleared, then the
+	 *  record. Absent = identity-only fallback below (single-session
+	 *  teardown), mirroring bot.delete's two shapes. */
+	deleteGroupEverywhere?(groupId: string): Promise<{ name: string }>;
+	/** Fired after a successful delete so other windows refresh their room
+	 *  lists (the bots-changed ride reloads groups with the roster). */
+	onChanged?(): void;
 	/**
 	 * 决策服务的答案：`auto` 规则问它「该谁答」。
 	 *
@@ -309,10 +317,21 @@ export class GroupService implements DaemonService {
 		// Nothing to delete is an answer: the panel may remove a row another
 		// window already deleted.
 		if (!readGroup(groupId, agentDir)) return { ok: false };
+		// Permission (#W270): this RPC is the human surface (the local GUI
+		// user, same trust as bot.delete — there is no bot identity to check
+		// here). The bot-identity admin/main check lives on the tool face
+		// (session-host deleteGroup), where `self` exists. Both faces land
+		// in the same whole-footprint scrub below.
+		if (this.#deps.deleteGroupEverywhere) {
+			await this.#deps.deleteGroupEverywhere(groupId);
+			return { ok: true };
+		}
+		// Identity-only fallback (embedded/test hosts): current-part teardown.
 		const sessionId = this.#deps.groupSession(groupId);
 		if (sessionId) await this.#deps.deleteSession(sessionId);
 		await this.#deps.scrubGroupMemory?.(groupId).catch(() => {});
 		deleteGroup(groupId, agentDir);
+		this.#deps.onChanged?.();
 		return { ok: true };
 	}
 

@@ -353,4 +353,52 @@ describe("GroupService hold + goal runs", () => {
 		expect(service.get({ id: "design" })?.goalRun?.status).toBe("done");
 		expect(kicks).toEqual([]);
 	});
+
+	it("delete delegates to the host whole-footprint scrub when supplied (#W270)", async () => {
+		const agentDir = seeded();
+		const scrubbed: string[] = [];
+		const tornDown: string[] = [];
+		const service = new GroupService(
+			agentDir,
+			fakeDeps({
+				groupSession: () => "room-session-1",
+				deleteSession: async sessionId => {
+					tornDown.push(sessionId);
+				},
+				deleteGroupEverywhere: async groupId => {
+					scrubbed.push(groupId);
+					return { name: "Design" };
+				},
+			}),
+		);
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		expect(await service.delete({ id: "design" })).toEqual({ ok: true });
+		expect(scrubbed).toEqual(["design"]);
+		// The host owns session teardown too: the fallback must not also run.
+		expect(tornDown).toEqual([]);
+	});
+
+	it("delete falls back to single-session teardown and notifies (#W270)", async () => {
+		const agentDir = seeded();
+		const tornDown: string[] = [];
+		let notified = 0;
+		const service = new GroupService(
+			agentDir,
+			fakeDeps({
+				groupSession: () => "room-session-1",
+				deleteSession: async sessionId => {
+					tornDown.push(sessionId);
+				},
+				onChanged: () => {
+					notified += 1;
+				},
+			}),
+		);
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		expect(await service.delete({ id: "design" })).toEqual({ ok: true });
+		expect(tornDown).toEqual(["room-session-1"]);
+		expect(notified).toBe(1);
+		expect(service.get({ id: "design" })).toBeNull();
+		expect(await service.delete({ id: "design" })).toEqual({ ok: false });
+	});
 });

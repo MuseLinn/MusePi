@@ -391,6 +391,39 @@ describe("bot delete keeps a DM room for its survivor (#W260)", () => {
 	}, 30000);
 });
 
+describe("group delete whole footprint (#W270)", () => {
+	it("deletes every part session, disables routines into them, notifies, and removes the record", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "grpdel-a270", name: "A" }, agentDir);
+		writeBot({ id: "grpdel-b270", name: "B" }, agentDir);
+		writeGroup({ id: "grpdel-room270", name: "Room270", memberIds: ["grpdel-a270", "grpdel-b270"] }, agentDir);
+		const first = await host.createSession({ groupId: "grpdel-room270", modelPattern: "mock/mock-model" });
+		const part = await host.startNewGroupPart("grpdel-room270", "manual");
+		expect(part.ok).toBe(true);
+		if (!part.ok) throw new Error("group part did not start");
+		const disabledCalls: string[][] = [];
+		host.setGroupRoutineDisabler(sessionIds => {
+			disabledCalls.push([...sessionIds]);
+			return 0;
+		});
+		let notified = 0;
+		host.setOnBotsChanged(() => {
+			notified += 1;
+		});
+
+		await host.deleteGroupEverywhere("grpdel-room270");
+
+		expect(readGroup("grpdel-room270", agentDir)).toBeNull();
+		// BOTH the archived part and the current part sessions are gone —
+		// the singular finder alone would orphan the archived part.
+		expect(host.get(first.sessionId)).toBeUndefined();
+		expect(host.get(part.sessionId)).toBeUndefined();
+		expect(host.findGroupSession("grpdel-room270")).toBeNull();
+		expect(new Set(disabledCalls.flat())).toEqual(new Set([first.sessionId, part.sessionId]));
+		expect(notified).toBe(1);
+	}, 30000);
+});
+
 describe("bot session resume", () => {
 	it("keeps the bot persona on the prompt after a fresh host reactivates the session", async () => {
 		const { host, agentDir } = await hostForTest();
