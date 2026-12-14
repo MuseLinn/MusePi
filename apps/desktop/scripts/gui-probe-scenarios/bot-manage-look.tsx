@@ -2,7 +2,7 @@
  * Visual of the right-hand bot pane: default identity, then the inline
  * appearance editor after the avatar is clicked.
  */
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
@@ -44,6 +44,78 @@ const pane = (
 	</div>
 );
 
+/** Right-edge panel geometry: the pane hugs the window's right edge (the
+ *  reported clip: popover flipped above the hero into a sliver at the
+ *  window top), at normal and minimum panel widths. The popover is a
+ *  380px card — wider than the narrow panel — so both the vertical flip
+ *  guard and the window-room fallback in useFloatingMenu are exercised. */
+function edgeScene(panelW: number): ReactNode {
+	return (
+		<div
+			style={
+				{
+					width: "100%",
+					height: 720,
+					display: "flex",
+					justifyContent: "flex-end",
+					alignItems: "flex-start",
+					background: "var(--color-background)",
+					padding: 12,
+					boxSizing: "border-box",
+				} as CSSProperties
+			}
+		>
+			<div style={{ width: panelW, height: 700 }}>
+				<PromptProvider>
+					<BotManagePane rpc={rpc} bot={bot} onOpenKnowledge={() => {}} />
+				</PromptProvider>
+			</div>
+		</div>
+	);
+}
+
+async function renderEdgePop(root: HTMLElement, panelW: number): Promise<void> {
+	await mount(edgeScene(panelW), root);
+	await sleep(200);
+	root.querySelector<HTMLElement>("[data-bot-appear-toggle] .gui-agent-avatar")?.click();
+	for (let i = 0; i < 40; i++) {
+		await sleep(100);
+		const pop = document.querySelector<HTMLElement>(".gui-bot-look-pop");
+		if (pop && pop.getBoundingClientRect().height > 50) break;
+	}
+	await sleep(300);
+}
+
+function measureEdgePop() {
+	const pop = document.querySelector<HTMLElement>(".gui-bot-look-pop");
+	const hero = document.querySelector<HTMLElement>("[data-bot-appear-toggle]");
+	const avatar = hero?.querySelector<HTMLElement>(".gui-agent-avatar");
+	const p = pop?.getBoundingClientRect();
+	const h = hero?.getBoundingClientRect();
+	const a = avatar?.getBoundingClientRect();
+	return {
+		elements: {
+			popover: readElement(pop),
+		},
+		popLeftGap: p ? Math.round(p.left) : -1,
+		popRightGap: p ? Math.round(window.innerWidth - p.right) : -1,
+		popTopGap: p ? Math.round(p.top) : -1,
+		popBottomGap: p ? Math.round(window.innerHeight - p.bottom) : -1,
+		popH: p ? Math.round(p.height) : -1,
+		heroGap: p && h ? Math.round(p.top - h.bottom) : -999,
+		avatarLeftVsPopLeft: a && p ? Math.round(a.left - p.left) : -999,
+	};
+}
+
+const edgeExpect = {
+	popLeftGap: { min: 0 },
+	popRightGap: { min: 0 },
+	popTopGap: { min: 0 },
+	popBottomGap: { min: 0 },
+	popH: { min: 200 },
+	heroGap: { min: 0, max: 16 },
+};
+
 const scenarios = {
 	"bot manage pane": {
 		capture: ".gui-bot-manage",
@@ -83,6 +155,24 @@ const scenarios = {
 				},
 			};
 		},
+	},
+	"bot look popover right edge": {
+		capture: "viewport",
+		async render(root) {
+			await renderEdgePop(root, 300);
+			return undefined;
+		},
+		measure: measureEdgePop,
+		expect: edgeExpect,
+	},
+	"bot look popover narrow panel": {
+		capture: "viewport",
+		async render(root) {
+			await renderEdgePop(root, 240);
+			return undefined;
+		},
+		measure: measureEdgePop,
+		expect: edgeExpect,
 	},
 } satisfies Record<string, GuiScenario>;
 

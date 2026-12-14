@@ -31,7 +31,7 @@ const MENU_H = 120;
 const widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
 const heightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
 
-function stubMenuSize(): void {
+function stubMenuSize(menuH: number = MENU_H): void {
 	Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
 		configurable: true,
 		get(this: HTMLElement) {
@@ -41,7 +41,7 @@ function stubMenuSize(): void {
 	Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
 		configurable: true,
 		get(this: HTMLElement) {
-			return this.classList.contains("harness-menu") ? MENU_H : (heightDescriptor?.get?.call(this) ?? 0);
+			return this.classList.contains("harness-menu") ? menuH : (heightDescriptor?.get?.call(this) ?? 0);
 		},
 	});
 }
@@ -85,7 +85,7 @@ function stubAnchor(rect: { left: number; top: number; right: number; bottom: nu
 function renderMenu(
 	side: "bottom" | "left" | "right",
 	anchor: HTMLElement,
-	options: { flip?: boolean; flipMode?: "roomy" | "overflow" } = {},
+	options: { flip?: boolean; flipMode?: "roomy" | "overflow"; menuHeight?: number } = {},
 ): HTMLDivElement {
 	const host = document.createElement("div");
 	host.id = "root";
@@ -105,7 +105,7 @@ function renderMenu(
 		return createElement("div", null, render(createElement("div", null, "item")));
 	}
 
-	stubMenuSize();
+	stubMenuSize(options.menuHeight);
 	act(() => root.render(createElement(Harness)));
 
 	const menu = host.querySelector<HTMLDivElement>(".harness-menu");
@@ -196,6 +196,52 @@ describe("useFloatingMenu flyout side", () => {
 		const menu = renderMenu("bottom", anchor, { flipMode: "overflow" });
 		expect(menu.style.top).toBe("auto");
 		expect(num(menu.style.bottom)).toBeGreaterThanOrEqual(0);
+	});
+
+	test("overflow mode never flips a tall menu into the smaller room above", () => {
+		// The bot look popover shape: a tall hero anchor at the window top and
+		// a menu taller than the room below it. Flipping up would clamp the
+		// menu to the few dozen px above the hero (the reported popover
+		// clipped at the window top, tabs visible, body gone). Staying below
+		// scrolls in the far larger room.
+		const anchor = stubAnchor({ left: 400, top: 48, right: 460, bottom: 238 });
+		const menu = renderMenu("bottom", anchor, { flipMode: "overflow", menuHeight: VIEWPORT_H - 100 });
+		expect(menu.style.bottom).toBe("auto");
+		expect(num(menu.style.top)).toBeGreaterThanOrEqual(238);
+		expect(num(menu.style.maxHeight)).toBeGreaterThan(48);
+	});
+
+	test("a menu wider than its clipping room clamps to the window, not past its edge", () => {
+		// A 168px menu anchored inside a 124px-wide overflow-x clip ancestor
+		// at the window's right edge (a narrow side panel): pinning to the
+		// room's left edge pushes the right side off-window. The portal
+		// escapes the clip ancestor, so the window room governs instead.
+		const clip = document.createElement("div");
+		clip.style.overflowX = "clip";
+		clip.getBoundingClientRect = () =>
+			({
+				left: VIEWPORT_W - 124,
+				top: 0,
+				right: VIEWPORT_W,
+				bottom: VIEWPORT_H,
+				width: 124,
+				height: VIEWPORT_H,
+				x: VIEWPORT_W - 124,
+				y: 0,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		document.body.appendChild(clip);
+		const anchor = stubAnchor({
+			left: VIEWPORT_W - 60,
+			top: 200,
+			right: VIEWPORT_W - 28,
+			bottom: 232,
+		});
+		clip.appendChild(anchor);
+		const menu = renderMenu("bottom", anchor);
+		const left = num(menu.style.left);
+		expect(left).toBeGreaterThanOrEqual(EDGE_PAD);
+		expect(left + MENU_W).toBeLessThanOrEqual(VIEWPORT_W - EDGE_PAD + 0.5);
 	});
 
 	test("side=right opens a flyout beside its menu card, not on top of it", () => {

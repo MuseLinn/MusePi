@@ -199,7 +199,10 @@ export function useFloatingMenu(
 		 *  `"overflow"` is the select shape: hang below the trigger and flip
 		 *  above ONLY when the menu would overflow the bottom edge, so an
 		 *  anchored picker mid-page covers what is below the field, not the
-		 *  rows above it. Height still clamps on the opening side. */
+		 *  rows above it. Height still clamps on the opening side. Neither
+		 *  mode ever flips into the SMALLER room: a tall menu anchored near
+		 *  the top (the bot look popover) would flip up into a sliver and
+		 *  clip at the window edge instead of scrolling in the room below. */
 		flipMode?: "roomy" | "overflow";
 		/** Wear the shared liquid-glass material on the wrapper (default
 		 *  true). The shell owns the surface for every menu by default;
@@ -275,6 +278,14 @@ export function useFloatingMenu(
 				: { left: anchor.x, top: anchor.y, right: anchor.x, bottom: anchor.y, width: 0, height: 0 };
 		const room = menuRoom(anchor instanceof HTMLElement ? anchor : null);
 		const menuW = menuRef.current?.offsetWidth ?? MENU_ESTIMATED_W;
+		// A menu wider than its room (a 380px popover over a 260px side
+		// panel) cannot be clamped INTO the room — pinning its left edge to
+		// the room's left just pushes the overflow out the window's right
+		// edge. The portal is fixed at the root and escapes the clipping
+		// ancestor visually, so fall back to the window room, which always
+		// has the final say on what is actually visible.
+		const roomW = room.right - room.left;
+		const effRoom = menuW > roomW - MENU_EDGE_PAD * 2 ? { left: 0, right: window.innerWidth } : room;
 		// Natural (unclamped) height: after a maxHeight clamp the box
 		// height shrinks, but scrollHeight still reports the FULL content
 		// height — using it keeps the flip decision stable across the
@@ -304,11 +315,14 @@ export function useFloatingMenu(
 			// cover its parent, and then the side that covers less wins.
 			const beside = attach.right + gap;
 			const before = attach.left - gap - menuW;
-			const overflowRight = beside + menuW - (room.right - MENU_EDGE_PAD);
-			const overflowLeft = room.left + MENU_EDGE_PAD - before;
+			const overflowRight = beside + menuW - (effRoom.right - MENU_EDGE_PAD);
+			const overflowLeft = effRoom.left + MENU_EDGE_PAD - before;
 			const left =
 				overflowRight <= 0 ? beside : overflowLeft <= 0 ? before : overflowRight <= overflowLeft ? beside : before;
-			const clampedLeft = Math.max(room.left + MENU_EDGE_PAD, Math.min(left, room.right - MENU_EDGE_PAD - menuW));
+			const clampedLeft = Math.max(
+				effRoom.left + MENU_EDGE_PAD,
+				Math.min(left, effRoom.right - MENU_EDGE_PAD - menuW),
+			);
 			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
 			const clampedH = Math.min(menuH, availH);
 			const top = Math.max(MENU_EDGE_PAD, Math.min(attach.top, window.innerHeight - clampedH - MENU_EDGE_PAD));
@@ -321,8 +335,8 @@ export function useFloatingMenu(
 		}
 		if (side === "left") {
 			const left = Math.max(
-				room.left + MENU_EDGE_PAD,
-				Math.min(r.left - gap - menuW, room.right - menuW - MENU_EDGE_PAD),
+				effRoom.left + MENU_EDGE_PAD,
+				Math.min(r.left - gap - menuW, effRoom.right - menuW - MENU_EDGE_PAD),
 			);
 			const availH = window.innerHeight - MENU_EDGE_PAD * 2;
 			const clampedH = Math.min(menuH, availH);
@@ -341,8 +355,8 @@ export function useFloatingMenu(
 		// on the far-left header got clipped by the window edge.
 		const rawLeft = align === "right" ? r.right - menuW : r.left;
 		const left = Math.min(
-			Math.max(rawLeft, room.left + MENU_EDGE_PAD),
-			Math.max(room.left + MENU_EDGE_PAD, room.right - menuW - MENU_EDGE_PAD),
+			Math.max(rawLeft, effRoom.left + MENU_EDGE_PAD),
+			Math.max(effRoom.left + MENU_EDGE_PAD, effRoom.right - menuW - MENU_EDGE_PAD),
 		);
 		// Bottom edge: a menu that spans the composer's columns must stop above
 		// the composer card instead of running under it (the card paints its own
@@ -360,10 +374,16 @@ export function useFloatingMenu(
 		// axis). In "overflow" (select) mode the roomier-side preference is
 		// dropped: the menu hangs below its trigger unless it truly does not
 		// fit there, so a mid-page picker never covers the rows above the field.
+		// Both modes share one guard: never flip into the SMALLER room. When
+		// the menu overflows below but the space above is even tighter (a
+		// tall popover anchored to a panel head at the window top), flipping
+		// up only swaps a scrollable clamp for a clipped sliver at the edge —
+		// staying below shows strictly more of the menu.
 		const flipUpForBottomOverflow = r.bottom + gap + menuH > bottomEdge;
 		const roomAbove = r.top;
 		const roomBelow = bottomEdge - r.bottom;
-		const up = flip && (flipUpForBottomOverflow || (flipMode !== "overflow" && roomAbove > roomBelow));
+		const roomierAbove = roomAbove > roomBelow;
+		const up = flip && (flipMode === "overflow" ? flipUpForBottomOverflow && roomierAbove : roomierAbove);
 		// Height clamp: never extend past the edge on the opening side (a tall
 		// attach menu anchored near the top opened upward and clipped at the
 		// viewport top). The wrapper scrolls (inline overflowY) when its content
