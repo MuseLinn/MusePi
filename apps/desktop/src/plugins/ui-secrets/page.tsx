@@ -722,9 +722,6 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	return (
 		<div className="gui-settings-section gui-secret-section">
-			<h2 className="gui-settings-page-title">{t("settings.secrets")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.secretsDescription")}</p>
-
 			{!rpc && <WarningLine message={t("settings.secretsOffline")} />}
 			{statusError && (
 				<WarningLine message={t("settings.secretsStatusFailed", { error: statusError })} onRetry={reload} />

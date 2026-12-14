@@ -87,7 +87,6 @@ export function PromptsSection(): ReactNode {
 
 	return (
 		<>
-			<div className="gui-settings-page-title">{t("settings.starterPrompts")}</div>
 			<p className="gui-settings-page-desc">{t("settings.starterPromptsHint")}</p>
 			<div className="gui-settings-section">
 				<div className="gui-suggest-head">

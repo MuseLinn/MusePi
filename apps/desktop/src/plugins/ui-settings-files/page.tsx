@@ -1,5 +1,4 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 
@@ -14,11 +13,5 @@ interface SlotProps {
  *  settings.schema — the single source of truth the TUI panel uses, so
  *  the GUI can't drift from the underlying implementation. */
 export default function FilesSettingsPage({ rpc }: SlotProps): ReactNode {
-	return (
-		<>
-			<h2 className="gui-settings-page-title">{t("general.filesLsp")}</h2>
-			<p className="gui-settings-page-desc">{t("general.filesLspSettings")}</p>
-			<SchemaTabSection rpc={rpc ?? null} tabs={["files"]} />
-		</>
-	);
+	return <SchemaTabSection rpc={rpc ?? null} tabs={["files"]} />;
 }

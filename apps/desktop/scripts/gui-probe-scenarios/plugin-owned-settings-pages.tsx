@@ -65,12 +65,15 @@ export default {
 			return {
 				elements: measure(body, SELECTORS),
 				titleText: body.querySelector(SELECTORS.title)?.textContent ?? null,
+				// Title convergence (#W283): no in-page big title — the resident
+				// header slot names the section; the first group label opens.
+				pageTitleCount: body.querySelectorAll(SELECTORS.title).length,
+				firstGroupLabel: body.querySelector(".gui-settings-group-label")?.textContent?.trim() ?? null,
 			};
 		},
 		expect: {
-			// A page heading: one line tall, not boxed, and carrying the page's own
-			// label (the move must not leave the host's copy or an empty heading).
-			title: { display: "block", "box.h": { min: 16, max: 48 }, "box.w": { min: 200 } },
+			pageTitleCount: 0,
+			row: { display: "flex" },
 		},
 	},
 
@@ -82,10 +85,14 @@ export default {
 			return {
 				elements: measure(body, SELECTORS),
 				titleText: body.querySelector(SELECTORS.title)?.textContent ?? null,
+				pageTitleCount: body.querySelectorAll(SELECTORS.title).length,
 			};
 		},
 		expect: {
-			title: { display: "block", "box.h": { min: 16, max: 48 }, "box.w": { min: 200 } },
+			// No in-page big title (#W283); the informative desc line remains
+			// as the weak pre-group note (asserted via the desc element box).
+			pageTitleCount: 0,
+			desc: { display: "block", "box.w": { min: 200 } },
 		},
 	},
 	"notifications-test-button": {
@@ -129,6 +136,7 @@ export default {
 				// The row keeps its label column and the control — a third child is
 				// the result paragraph that used to push the button.
 				rowChildren: row ? row.children.length : null,
+				// #W283: the in-page big title is gone (header slot names the page).
 				hasHeading: body.querySelector(".gui-settings-page-title") !== null,
 			};
 		},
@@ -138,7 +146,7 @@ export default {
 			movedBy: 0,
 			widthDelta: 0,
 			rowChildren: 2,
-			hasHeading: true,
+			hasHeading: false,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -158,7 +158,6 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.browser")}</h2>
 			<p className="gui-settings-page-desc">{t("tools.browserSettingsDescription")}</p>
 			<Segmented
 				className="gui-browser-settings-tabs"

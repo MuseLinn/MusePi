@@ -275,8 +275,6 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 	}, [rpc]);
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.notificationsSound")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.notificationsSettings")}</p>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.notificationDelivery")}</div>
 				<div className="gui-settings-group-card">

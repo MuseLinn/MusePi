@@ -870,7 +870,6 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.sessionManager.title")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.sessionManager.description")}</p>
 
 			<div className="mt-4 flex flex-wrap items-center gap-2">

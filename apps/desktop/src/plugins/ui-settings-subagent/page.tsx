@@ -32,7 +32,6 @@ const TASKS_TAB = "tasks";
 export default function SubagentsSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.tasksSubagents")}</h2>
 			<ModelPickerRow
 				rpc={rpc ?? null}
 				settingKey={SUBAGENT_MODEL_KEY}

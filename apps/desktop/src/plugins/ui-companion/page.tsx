@@ -677,8 +677,6 @@ export default function PetSettingsPage(): ReactNode {
 	const selectedEntry = allEntries.find(e => e.id === selectedArtId) ?? null;
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.agentCompanion")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.petSettings")}</p>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("tools.petDisplay")}</div>
 				<div className="gui-settings-group-card">

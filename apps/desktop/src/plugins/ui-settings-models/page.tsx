@@ -1444,7 +1444,6 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.modelSettings")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.modelSettingsDescription")}</p>
 
 			<div className="gui-model-pane">

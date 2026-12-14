@@ -122,143 +122,133 @@ export default function AboutSettingsPage({ rpc }: SlotProps): ReactNode {
 	const configDir = info?.configDir ?? "";
 
 	return (
-		<>
-			<h2 className="gui-settings-page-title">{t("settings.about")}</h2>
-			<p className="gui-settings-page-desc">{t("settings.aboutDesc")}</p>
-
-			<div className="gui-settings-group-card">
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.aboutProduct")}</div>
-						<div className="text-[13px] text-[var(--color-text-muted)]">
-							{t("settings.aboutProductName")} {versions.displayVersion ?? "—"}
-							{info?.engineVersion
-								? ` · ${info.engine ?? `${t("settings.aboutProductName")} ${info.engineVersion}`}`
-								: ""}
+		<div className="gui-settings-group-card">
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("settings.aboutProduct")}</div>
+					<div className="text-[13px] text-[var(--color-text-muted)]">
+						{t("settings.aboutProductName")} {versions.displayVersion ?? "—"}
+						{info?.engineVersion
+							? ` · ${info.engine ?? `${t("settings.aboutProductName")} ${info.engineVersion}`}`
+							: ""}
+					</div>
+					{versions.daemonRefreshNeeded ? (
+						<div className="gui-settings-row-desc text-[var(--color-warning)]">
+							{t("settings.daemonRefreshNeeded")}
 						</div>
-						{versions.daemonRefreshNeeded ? (
-							<div className="gui-settings-row-desc text-[var(--color-warning)]">
-								{t("settings.daemonRefreshNeeded")}
-							</div>
-						) : null}
-					</div>
-				</div>
-
-				<div className="gui-settings-row">
-					<div className="w-full">
-						<div className="gui-settings-row-label">{t("settings.checkUpdates")}</div>
-						<div className="gui-settings-row-desc">{updateStatus}</div>
-						{lastCheckedAt ? (
-							<div className="gui-settings-row-desc">
-								{t("settings.aboutLastChecked", {
-									time: lastCheckedAt.toLocaleTimeString(locale === "en-US" ? "en-US" : "zh-CN"),
-								})}
-							</div>
-						) : null}
-						{updateErrorDetail && (
-							<div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
-								{updateErrorDetail}
-							</div>
-						)}
-						{updateResult?.newer ? (
-							<div className="gui-update-result">
-								{updateResult.notes ? (
-									<div className="gui-update-result-notes">
-										<Markdown text={localizeUpdateNotes(updateResult.notes, locale)} />
-									</div>
-								) : null}
-								<div className="gui-update-result-actions">
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
-										onClick={() =>
-											void (updateResult.otaCapable === false && updateResult.url
-												? downloadInstaller(updateResult.url)
-												: downloadUpdate())
-										}
-									>
-										{t(
-											updateResult.otaCapable === false && updateResult.url
-												? "settings.downloadInstaller"
-												: "settings.downloadUpdate",
-										)}
-									</button>
-									<button
-										type="button"
-										className="gui-btn"
-										onClick={() => void openExternalUrl(updateResult.url || RELEASES_URL)}
-									>
-										<Icon name="download" className="h-3.5 w-3.5" />
-										<span>{t("settings.goDownload")}</span>
-									</button>
-								</div>
-							</div>
-						) : null}
-					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						disabled={updateChecking}
-						onClick={() => void runUpdateCheck()}
-					>
-						<Icon name="download" className="h-3.5 w-3.5" />
-						<span>{updateChecking ? t("settings.checking") : t("settings.check")}</span>
-					</button>
-				</div>
-
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.aboutReleaseNotes")}</div>
-						<div className="gui-settings-row-desc">{t("settings.aboutReleaseNotesDesc")}</div>
-					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(RELEASES_URL)}>
-						{t("settings.aboutOpenReleaseNotes")}
-					</button>
-				</div>
-
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.aboutRepo")}</div>
-						<div className="truncate text-[13px] text-[var(--color-text-muted)]">{REPO_URL}</div>
-					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(REPO_URL)}>
-						{t("settings.aboutOpen")}
-					</button>
-				</div>
-
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("settings.aboutReportIssue")}</div>
-						<div className="gui-settings-row-desc">{t("settings.aboutReportIssueDesc")}</div>
-					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(ISSUES_URL)}>
-						{t("settings.aboutOpen")}
-					</button>
-				</div>
-
-				<div className="gui-settings-row">
-					<div className="min-w-0 flex-1">
-						<div className="gui-settings-row-label">{t("settings.aboutConfigDir")}</div>
-						<div className="truncate text-[13px] text-[var(--color-text-muted)]">
-							{configDir || t("settings.aboutConfigDirUnavailable")}
-						</div>
-						{metaErr ? <div className="gui-settings-row-desc text-[var(--color-warning)]">{metaErr}</div> : null}
-					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						disabled={!configDir}
-						onClick={() => {
-							if (!configDir) return;
-							void openPathInFileManager(configDir).then(ok => {
-								if (!ok) pushActionToast({ kind: "error", message: t("settings.openFolderFailed") });
-							});
-						}}
-					>
-						{t("settings.aboutOpenFolder")}
-					</button>
+					) : null}
 				</div>
 			</div>
-		</>
+
+			<div className="gui-settings-row">
+				<div className="w-full">
+					<div className="gui-settings-row-label">{t("settings.checkUpdates")}</div>
+					<div className="gui-settings-row-desc">{updateStatus}</div>
+					{lastCheckedAt ? (
+						<div className="gui-settings-row-desc">
+							{t("settings.aboutLastChecked", {
+								time: lastCheckedAt.toLocaleTimeString(locale === "en-US" ? "en-US" : "zh-CN"),
+							})}
+						</div>
+					) : null}
+					{updateErrorDetail && (
+						<div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+							{updateErrorDetail}
+						</div>
+					)}
+					{updateResult?.newer ? (
+						<div className="gui-update-result">
+							{updateResult.notes ? (
+								<div className="gui-update-result-notes">
+									<Markdown text={localizeUpdateNotes(updateResult.notes, locale)} />
+								</div>
+							) : null}
+							<div className="gui-update-result-actions">
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									onClick={() =>
+										void (updateResult.otaCapable === false && updateResult.url
+											? downloadInstaller(updateResult.url)
+											: downloadUpdate())
+									}
+								>
+									{t(
+										updateResult.otaCapable === false && updateResult.url
+											? "settings.downloadInstaller"
+											: "settings.downloadUpdate",
+									)}
+								</button>
+								<button
+									type="button"
+									className="gui-btn"
+									onClick={() => void openExternalUrl(updateResult.url || RELEASES_URL)}
+								>
+									<Icon name="download" className="h-3.5 w-3.5" />
+									<span>{t("settings.goDownload")}</span>
+								</button>
+							</div>
+						</div>
+					) : null}
+				</div>
+				<button type="button" className="gui-btn" disabled={updateChecking} onClick={() => void runUpdateCheck()}>
+					<Icon name="download" className="h-3.5 w-3.5" />
+					<span>{updateChecking ? t("settings.checking") : t("settings.check")}</span>
+				</button>
+			</div>
+
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("settings.aboutReleaseNotes")}</div>
+					<div className="gui-settings-row-desc">{t("settings.aboutReleaseNotesDesc")}</div>
+				</div>
+				<button type="button" className="gui-btn" onClick={() => void openExternalUrl(RELEASES_URL)}>
+					{t("settings.aboutOpenReleaseNotes")}
+				</button>
+			</div>
+
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("settings.aboutRepo")}</div>
+					<div className="truncate text-[13px] text-[var(--color-text-muted)]">{REPO_URL}</div>
+				</div>
+				<button type="button" className="gui-btn" onClick={() => void openExternalUrl(REPO_URL)}>
+					{t("settings.aboutOpen")}
+				</button>
+			</div>
+
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("settings.aboutReportIssue")}</div>
+					<div className="gui-settings-row-desc">{t("settings.aboutReportIssueDesc")}</div>
+				</div>
+				<button type="button" className="gui-btn" onClick={() => void openExternalUrl(ISSUES_URL)}>
+					{t("settings.aboutOpen")}
+				</button>
+			</div>
+
+			<div className="gui-settings-row">
+				<div className="min-w-0 flex-1">
+					<div className="gui-settings-row-label">{t("settings.aboutConfigDir")}</div>
+					<div className="truncate text-[13px] text-[var(--color-text-muted)]">
+						{configDir || t("settings.aboutConfigDirUnavailable")}
+					</div>
+					{metaErr ? <div className="gui-settings-row-desc text-[var(--color-warning)]">{metaErr}</div> : null}
+				</div>
+				<button
+					type="button"
+					className="gui-btn"
+					disabled={!configDir}
+					onClick={() => {
+						if (!configDir) return;
+						void openPathInFileManager(configDir).then(ok => {
+							if (!ok) pushActionToast({ kind: "error", message: t("settings.openFolderFailed") });
+						});
+					}}
+				>
+					{t("settings.aboutOpenFolder")}
+				</button>
+			</div>
+		</div>
 	);
 }

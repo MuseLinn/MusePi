@@ -328,12 +328,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	};
 
 	if (error) {
-		return (
-			<>
-				<h2 className="gui-settings-page-title">{t("settings.imageVideoGeneration")}</h2>
-				<p className="text-[var(--color-warning)] text-[13px]">{error}</p>
-			</>
-		);
+		return <p className="text-[var(--color-warning)] text-[13px]">{error}</p>;
 	}
 	if (!providers) return null;
 
@@ -358,7 +353,6 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.imageVideoGeneration")}</h2>
 			<p className="gui-settings-page-subtitle">{t("settings.imageVideoGenSubtitle")}</p>
 
 			<MediaProviderGroup

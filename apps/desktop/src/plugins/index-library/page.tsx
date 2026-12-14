@@ -130,7 +130,6 @@ export default function IndexLibraryPage({ rpc, cwd }: SlotProps): ReactNode {
 
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.indexLibrary")}</h2>
 			<p className="gui-settings-page-desc">{t("settings.indexLibraryDescription")}</p>
 
 			<div className="gui-settings-section-title">{t("settings.codeLibrary")}</div>
