@@ -852,6 +852,48 @@ export class DaemonServer {
 				resumeBotWork: workId => this.#host.resumeWorkById(workId),
 				abandonBotWork: workId => this.#host.abandonWorkById(workId),
 				nudgeBotWork: (workId, text) => this.#host.nudgeWorkById(workId, text),
+				// Avatar generation (#W245): run the existing generate_image
+				// tool face on the bot's own live session — same provider
+				// order, credentials and timeouts as the agent tool; the
+				// picker click is the consent surface (no model-initiated
+				// call, so no agent approval gate to reuse). One execute per
+				// candidate; the caller keeps whatever succeeded.
+				generateAvatarImage: async (botId, prompt, count) => {
+					const { imageGenTool } = await import("../tools/image-gen");
+					const sessionId =
+						this.#host.findBotSession(botId) ?? (await this.#host.createSession({ botId })).sessionId;
+					const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));
+					const agent = live.agentSession;
+					const ctx = {
+						sessionManager: agent.sessionManager,
+						modelRegistry: agent.modelRegistry,
+						model: agent.model,
+						isIdle: () => !agent.isStreaming,
+						hasQueuedMessages: () => false,
+						abort: () => {
+							void agent.abort?.();
+						},
+					};
+					const dataUrls: string[] = [];
+					const failures: string[] = [];
+					for (let index = 0; index < count; index++) {
+						try {
+							const result = await imageGenTool.execute(
+								`avatar-generate-${Date.now()}-${index}`,
+								{ subject: prompt, aspect_ratio: "1:1" },
+								() => {},
+								ctx as never,
+								new AbortController().signal,
+							);
+							const first = result.details?.images?.[0];
+							if (!first) failures.push("image provider returned no image");
+							else dataUrls.push(`data:${first.mimeType};base64,${first.data}`);
+						} catch (error) {
+							failures.push(error instanceof Error ? error.message : String(error));
+						}
+					}
+					return { dataUrls, failures };
+				},
 				// Preset hard-check for bot.duplicate: the authoritative
 				// enumeration is the presets service's; the store stays pure.
 				presetUsable: async presetId => {
@@ -7645,6 +7687,36 @@ export class DaemonServer {
 			}
 			case "bot.avatarRemove": {
 				return this.#services.get<BotService>("bots").avatarRemove((params ?? {}) as { id?: unknown });
+			}
+			case "bot.avatarLibraryList": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarLibraryList((params ?? {}) as { id?: unknown; offset?: unknown; limit?: unknown });
+			}
+			case "bot.avatarLibraryAdd": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarLibraryAdd((params ?? {}) as { id?: unknown; dataUrls?: unknown });
+			}
+			case "bot.avatarLibraryRead": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarLibraryRead((params ?? {}) as { id?: unknown; name?: unknown });
+			}
+			case "bot.avatarLibraryRemove": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarLibraryRemove((params ?? {}) as { id?: unknown; name?: unknown });
+			}
+			case "bot.avatarLibrarySetCurrent": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarLibrarySetCurrent((params ?? {}) as { id?: unknown; name?: unknown });
+			}
+			case "bot.avatarGenerate": {
+				return this.#services
+					.get<BotService>("bots")
+					.avatarGenerate((params ?? {}) as { id?: unknown; prompt?: unknown; count?: unknown });
 			}
 			case "bot.templates": {
 				return this.#services.get<BotService>("bots").templates();

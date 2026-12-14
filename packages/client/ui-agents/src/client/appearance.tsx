@@ -16,7 +16,8 @@
  *
  * An uploaded photo is the seventh face: its thumbnail sits in its own row
  * under the families (selecting it writes the `photo` token), with upload
- * and remove beside it. No library — one bot, one picture.
+ * and remove beside it. The per-bot library behind this quick row lives in
+ * the manage popover's third tab (#W245, BotAvatarLibrary).
  */
 import { Segmented, t, tLoose } from "@musepi/client-core";
 import type { BotFaceColor, BotMaterial } from "@musepi/client-core/src/lib/bot-face";

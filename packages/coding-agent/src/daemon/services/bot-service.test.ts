@@ -846,6 +846,100 @@ describe("BotService avatar photo", () => {
 	});
 });
 
+describe("BotService avatar library", () => {
+	const pngUrl = `data:image/png;base64,${Buffer.from("fake png bytes").toString("base64")}`;
+	const jpgUrl = `data:image/jpeg;base64,${Buffer.from("fake jpeg bytes").toString("base64")}`;
+
+	it("adds a batch (bad items reported by index), lists newest-first with paging, and reads back", () => {
+		const service = new BotService(tempAgentDir());
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const added = service.avatarLibraryAdd({
+			id: "marvin",
+			dataUrls: [pngUrl, "data:text/plain;base64,aGk=", jpgUrl],
+		});
+		expect(added.entries.length).toBe(2);
+		expect(added.errors).toEqual([{ index: 1, message: expect.stringMatching(/png, jpeg, webp or gif/) }]);
+		const page = service.avatarLibraryList({ id: "marvin", offset: 0, limit: 1 });
+		expect(page.total).toBe(2);
+		expect(page.entries.length).toBe(1);
+		const rest = service.avatarLibraryList({ id: "marvin", offset: 1, limit: 24 });
+		expect(rest.entries.length).toBe(1);
+		expect(rest.entries[0]?.name).not.toBe(page.entries[0]?.name);
+		const read = service.avatarLibraryRead({ id: "marvin", name: page.entries[0]!.name });
+		expect(read.dataUrl).toMatch(/^data:image\/(png|jpeg);base64,/);
+	});
+
+	it("setCurrent copies the entry into the photo slot", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const { entries } = service.avatarLibraryAdd({ id: "marvin", dataUrls: [jpgUrl] });
+		const applied = service.avatarLibrarySetCurrent({ id: "marvin", name: entries[0]!.name });
+		expect(applied.token).toBe("photo");
+		expect(applied.dataUrl).toBe(jpgUrl);
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBe(jpgUrl);
+	});
+
+	it("removes an entry without touching the photo slot, and refuses unknown bots/entries", () => {
+		const service = new BotService(tempAgentDir());
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const { entries } = service.avatarLibraryAdd({ id: "marvin", dataUrls: [pngUrl] });
+		service.avatarLibrarySetCurrent({ id: "marvin", name: entries[0]!.name });
+		service.avatarLibraryRemove({ id: "marvin", name: entries[0]!.name });
+		expect(service.avatarLibraryList({ id: "marvin" }).total).toBe(0);
+		// The slot copy survives: deleting a library entry never strands the face.
+		expect(service.avatarRead({ id: "marvin" }).dataUrl).toBe(pngUrl);
+		expect(service.avatarLibraryRead({ id: "marvin", name: entries[0]!.name }).dataUrl).toBeNull();
+		expect(() => service.avatarLibraryRemove({ id: "marvin", name: "../avatar.png" })).toThrow(
+			/unknown library entry/,
+		);
+		expect(() => service.avatarLibraryList({ id: "nobody" })).toThrow(/unknown bot/);
+		expect(() => service.avatarLibraryAdd({ id: "nobody", dataUrls: [pngUrl] })).toThrow(/unknown bot/);
+		expect(() => service.avatarLibraryRead({ id: "nobody", name: entries[0]!.name })).toThrow(/unknown bot/);
+	});
+
+	it("duplicate does not carry the library to the copy", async () => {
+		const service = new BotService(tempAgentDir());
+		service.upsert({ id: "marvin", name: "Marvin" });
+		service.avatarLibraryAdd({ id: "marvin", dataUrls: [pngUrl, jpgUrl] });
+		const copy = await service.duplicate({ id: "marvin" });
+		expect(service.avatarLibraryList({ id: copy.id }).total).toBe(0);
+		expect(service.avatarLibraryList({ id: "marvin" }).total).toBe(2);
+	});
+
+	it("generate goes through the host seam, clamps the count, and surfaces failures explicitly", async () => {
+		const seen: Array<{ botId: string; prompt: string; count: number }> = [];
+		const service = new BotService(tempAgentDir(), {
+			botSession: () => null,
+			deleteSession: async () => {},
+			generateAvatarImage: async (botId, prompt, count) => {
+				seen.push({ botId, prompt, count });
+				return { dataUrls: [pngUrl], failures: ["one provider down"] };
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin" });
+		const generated = await service.avatarGenerate({ id: "marvin", prompt: "a fox", count: 99 });
+		expect(generated.candidates).toEqual([pngUrl]);
+		expect(generated.failures).toEqual(["one provider down"]);
+		expect(seen).toEqual([{ botId: "marvin", prompt: "a fox", count: 4 }]);
+
+		const absent = new BotService(tempAgentDir());
+		absent.upsert({ id: "marvin", name: "Marvin" });
+		await expect(absent.avatarGenerate({ id: "marvin", prompt: "a fox" })).rejects.toThrow(/unavailable/);
+
+		const dry = new BotService(tempAgentDir(), {
+			botSession: () => null,
+			deleteSession: async () => {},
+			generateAvatarImage: async () => ({ dataUrls: [], failures: ["no credentials"] }),
+		});
+		dry.upsert({ id: "marvin", name: "Marvin" });
+		await expect(dry.avatarGenerate({ id: "marvin", prompt: "a fox" })).rejects.toThrow(
+			/generation failed: no credentials/,
+		);
+		await expect(dry.avatarGenerate({ id: "nobody", prompt: "a fox" })).rejects.toThrow(/unknown bot/);
+	});
+});
+
 describe("BotService chat background", () => {
 	const pngUrl = `data:image/png;base64,${Buffer.from("fake png bytes").toString("base64")}`;
 
