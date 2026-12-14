@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+	type ChatTrigger,
 	type CronSchedule,
 	type CronTask,
+	chatTriggerMatches,
 	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
@@ -394,7 +396,7 @@ describe("parseCronTriggers", () => {
 	test("unknown trigger kind is rejected whole (no partial list)", () => {
 		const parsed = parseCronTriggers([
 			{ kind: "schedule", schedule: { kind: "daily", time: "09:00" } },
-			{ kind: "webhook", url: "https://x.test/hook" },
+			{ kind: "pigeon", url: "https://x.test/hook" },
 		]);
 		expect(parsed).toEqual({ error: expect.stringContaining("unknown trigger kind") });
 	});
@@ -601,5 +603,100 @@ describe("checkWatchTrigger", () => {
 		);
 		expect(failed.changed).toBe(false);
 		expect(failed.error).toContain("ECONNREFUSED");
+	});
+});
+
+describe("chat trigger parse + match (#W249)", () => {
+	const event = {
+		fromBotId: "hagen",
+		channelId: "dm-hagen-leo",
+		channelName: "Hagen ↔ Leo",
+		text: "Ship the invoice draft please",
+	};
+
+	test("parses a chat trigger with bot, channel, phrases and where; legacy shapes untouched", () => {
+		const parsed = parseCronTriggers([
+			{
+				kind: "chat",
+				fromBotId: "hagen",
+				channel: "dm-hagen-leo",
+				contains: [" invoice "],
+				where: { from: ["hagen"], channel: ["DM-HAGEN-LEO"] },
+			},
+		]);
+		expect(parsed).toEqual({
+			triggers: [
+				{
+					kind: "chat",
+					fromBotId: "hagen",
+					channel: "dm-hagen-leo",
+					contains: ["invoice"],
+					where: { from: ["hagen"], channel: ["DM-HAGEN-LEO"] },
+				},
+			],
+		});
+		// 存量: bare legacy schedule still wraps exactly as before.
+		expect(parseCronTriggers(undefined, { kind: "daily", time: "09:00" })).toEqual({
+			triggers: [{ kind: "schedule", schedule: expect.objectContaining({ kind: "daily", time: "09:00" }) }],
+		});
+	});
+
+	test("rejects an empty chat trigger, bad caps, and where fields outside the chat set", () => {
+		expect(parseCronTriggers([{ kind: "chat" }])).toMatchObject({
+			error: expect.stringContaining("chat trigger needs"),
+		});
+		expect(
+			parseCronTriggers([{ kind: "chat", contains: Array.from({ length: 11 }, (_, i) => `p${i}`) }]),
+		).toMatchObject({ error: expect.stringContaining("at most 10") });
+		expect(parseCronTriggers([{ kind: "chat", where: { subject: ["x"] } }])).toMatchObject({
+			error: expect.stringContaining("fields are from, channel"),
+		});
+	});
+
+	test("matches by bot, channel, phrase and whole-value where; every given condition must pass", () => {
+		const trigger: ChatTrigger = {
+			kind: "chat",
+			fromBotId: "hagen",
+			contains: ["draft"],
+			where: { channel: ["dm-hagen-leo"] },
+		};
+		expect(chatTriggerMatches(trigger, event)).toBe(true);
+		expect(chatTriggerMatches(trigger, { ...event, fromBotId: "leo" })).toBe(false);
+		expect(chatTriggerMatches(trigger, { ...event, text: "Ship the invoice please" })).toBe(false);
+		expect(chatTriggerMatches(trigger, { ...event, channelId: "room-9", channelName: "Other" })).toBe(false);
+		// Whole-value: `hagen` must not match `hagen2`; channel matches the name too.
+		expect(chatTriggerMatches({ kind: "chat", where: { from: ["hage"] } }, event)).toBe(false);
+		expect(chatTriggerMatches({ kind: "chat", channel: "hagen ↔ leo" }, event)).toBe(true);
+		// Phrase matching is case-folded substring.
+		expect(chatTriggerMatches({ kind: "chat", contains: ["INVOICE DRAFT"] }, event)).toBe(true);
+	});
+
+	test("filters without their trigger are refused (schedule/watch carrying contains)", () => {
+		expect(
+			parseCronTriggers([{ kind: "schedule", schedule: { kind: "daily", time: "09:00" }, contains: ["x"] }]),
+		).toMatchObject({ error: expect.stringContaining("need a chat, git or webhook trigger") });
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "files", paths: ["/a"] }, where: { from: ["x"] } }]),
+		).toMatchObject({ error: expect.stringContaining("need a chat, git or webhook trigger") });
+	});
+
+	test("git/webhook parse as modeled filters and never compute a next run", () => {
+		const parsed = parseCronTriggers([
+			{ kind: "git", contains: ["release"], where: { action: ["published"], branch: ["main"] } },
+			{ kind: "webhook", where: { invoice: ["paid"] } },
+		]);
+		expect(parsed).toEqual({
+			triggers: [
+				{ kind: "git", contains: ["release"], where: { action: ["published"], branch: ["main"] } },
+				{ kind: "webhook", where: { invoice: ["paid"] } },
+			],
+		});
+		expect(parseCronTriggers([{ kind: "git", where: { subject: ["x"] } }])).toMatchObject({
+			error: expect.stringContaining("a git event's fields are"),
+		});
+		if (!("error" in parsed)) {
+			const modeled: CronTask = { ...task({ kind: "daily", time: "09:00" }), triggers: parsed.triggers };
+			expect(computeNextRun(modeled, FROM)).toBeNull();
+		}
 	});
 });

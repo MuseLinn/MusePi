@@ -167,6 +167,18 @@ export function describeCronSchedule(schedule: CronSchedule): string {
  *  card and the tool result both render. */
 export function describeCronTrigger(trigger: ScheduleTrigger): string {
 	if (trigger.kind === "schedule") return describeCronSchedule(trigger.schedule);
+	if (trigger.kind === "chat" || trigger.kind === "git" || trigger.kind === "webhook") {
+		const parts: string[] = [];
+		if (trigger.kind === "chat") {
+			if (trigger.fromBotId) parts.push(`from ${trigger.fromBotId}`);
+			if (trigger.channel) parts.push(`in ${trigger.channel}`);
+		}
+		if (trigger.contains?.length) parts.push(`contains ${trigger.contains.join(", ")}`);
+		if (trigger.where) {
+			for (const [field, values] of Object.entries(trigger.where)) parts.push(`${field}=${values.join("|")}`);
+		}
+		return parts.length ? `${trigger.kind} ${parts.join(" · ")}` : trigger.kind;
+	}
 	const spec =
 		trigger.watch.kind === "files"
 			? `files ${trigger.watch.paths.join(", ")}`

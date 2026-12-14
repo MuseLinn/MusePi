@@ -59,10 +59,58 @@ export type WatchSpec =
 	| { kind: "http"; url: string };
 
 /**
- * One way a task can fire. A task carries at least one trigger; schedule and
- * watch triggers combine with OR semantics (any firing runs the task once).
- * The chat/git/webhook sources are a later batch — no variants are reserved
- * for them here, so the UI cannot advertise a source that cannot fire.
+ * Event-filter caps, rakazo `ROUTINE_EVENT_*` parity: at most ten contains
+ * phrases (each a short phrase), at most five `where` fields of at most
+ * fifty whole values each.
+ */
+export const ROUTINE_EVENT_CONTAINS_MAX = 10;
+export const ROUTINE_EVENT_PHRASE_MAX_LENGTH = 200;
+export const ROUTINE_EVENT_WHERE_MAX = 5;
+export const ROUTINE_EVENT_FIELD_VALUES_MAX = 50;
+export const ROUTINE_EVENT_FIELD_MAX_LENGTH = 100;
+
+/** Named whole-value fields a chat event carries (rakazo `ROUTINE_EVENT_FIELDS.chat`). */
+export const CHAT_EVENT_FIELDS = ["from", "channel"] as const;
+/** Named whole-value fields a git event will carry (rakazo parity; modeled only). */
+export const GIT_EVENT_FIELDS = ["action", "repository", "pull_request", "from", "branch", "result"] as const;
+
+/**
+ * A bot-to-bot chat message trigger (#W249): fires when a bot posts in a
+ * DM/group room and every given condition passes. `fromBotId`/`channel`
+ * are whole-value matches (channel accepts the room id or its name);
+ * `contains` phrases match the message text (any one of them);
+ * `where` narrows on the named event fields (`from` = sender bot id,
+ * `channel` = room id/name), each list OR-ed, fields AND-ed.
+ */
+export interface ChatTrigger {
+	kind: "chat";
+	fromBotId?: string;
+	channel?: string;
+	contains?: string[];
+	where?: Record<string, string[]>;
+}
+
+/**
+ * Modeled-only variants (#W249, firing surface is a later batch): parsed
+ * and persisted with their filters, never scheduled, never offered in the
+ * UI — so no task can silently pretend to watch a source that cannot
+ * fire yet. Shapes mirror the chat filters; `where` fields for git are
+ * the named set above, webhook fields come from the request body.
+ */
+export interface GitTrigger {
+	kind: "git";
+	contains?: string[];
+	where?: Record<string, string[]>;
+}
+export interface WebhookTrigger {
+	kind: "webhook";
+	contains?: string[];
+	where?: Record<string, string[]>;
+}
+
+/**
+ * One way a task can fire. A task carries at least one trigger; all
+ * triggers combine with OR semantics (any firing runs the task once).
  */
 export type ScheduleTrigger =
 	| { kind: "schedule"; schedule: CronSchedule }
@@ -76,7 +124,51 @@ export type ScheduleTrigger =
 			 *  Renamed from the first-batch `loud` (loud:false meant the same);
 			 *  the parse layer still maps a stored `loud:false`. */
 			suppressNote?: boolean;
-	  };
+	  }
+	| ChatTrigger
+	| GitTrigger
+	| WebhookTrigger;
+
+/** A chat message as a chat trigger's condition reads it (#W249). */
+export interface ChatEventLike {
+	fromBotId: string;
+	/** Room (DM/group) id the message landed in. */
+	channelId: string;
+	channelName?: string;
+	text: string;
+}
+
+/**
+ * Whether one chat trigger fires on one bot-to-bot message. Every given
+ * condition must pass; `contains` is any-phrase substring (case-folded),
+ * `where.from`/`where.channel` and the `fromBotId`/`channel` fields are
+ * whole-value matches (case-folded) — so `bob` never matches `bobby`.
+ */
+export function chatTriggerMatches(trigger: ChatTrigger, event: ChatEventLike): boolean {
+	if (trigger.fromBotId && event.fromBotId !== trigger.fromBotId) return false;
+	const channelValues = [event.channelId, event.channelName].filter((v): v is string => !!v);
+	if (trigger.channel && !channelValues.some(v => v.toLowerCase() === trigger.channel!.toLowerCase())) return false;
+	if (trigger.contains?.length) {
+		const haystack = event.text.toLowerCase();
+		if (!trigger.contains.some(phrase => haystack.includes(phrase.toLowerCase()))) return false;
+	}
+	if (trigger.where) {
+		for (const [field, values] of Object.entries(trigger.where)) {
+			const actual = field === "from" ? [event.fromBotId] : field === "channel" ? channelValues : [];
+			if (!values.some(want => actual.some(got => got.toLowerCase() === want.toLowerCase()))) return false;
+		}
+	}
+	return true;
+}
+
+/** The bot a task's occurrences run as, when its target names one. */
+export function targetBotIdOf(
+	task: Pick<CronTask, "target" | "create" | "cwd" | "model" | "thinkingLevel" | "botId">,
+): string | undefined {
+	const target = targetOf(task);
+	if (target.kind === "session" && target.sessionId.startsWith("bot:")) return target.sessionId.slice(4);
+	return createSpecOf(task).botId;
+}
 
 /**
  * The destination a task resolves to, reading an older record through the
@@ -200,6 +292,10 @@ export interface CronTask {
 		nextRunAt?: number;
 		/** Per-watch-trigger check state, keyed by `watchKey(spec)`. */
 		watch?: Record<string, WatchCheckState>;
+		/** Last chat-triggered fire (epoch ms) — the self-trigger guard's
+		 *  reference point (#W249): the target bot's own posts inside the
+		 *  window after a chat fire never re-fire this task. */
+		lastChatFireAt?: number;
 	};
 }
 
@@ -311,6 +407,119 @@ function parseWatchSpec(raw: unknown): { spec: WatchSpec } | { error: string } {
 	return { error: `unknown watch kind "${String(w.kind)}" (expected files | command | http)` };
 }
 
+/** Parse a `contains` phrase list (rakazo caps). Absent → no phrases. */
+function parseEventContains(raw: unknown): { contains?: string[] } | { error: string } {
+	if (raw === undefined) return {};
+	if (!Array.isArray(raw)) return { error: "contains must be an array of phrases" };
+	if (raw.length > ROUTINE_EVENT_CONTAINS_MAX) {
+		return { error: `contains takes at most ${ROUTINE_EVENT_CONTAINS_MAX} phrases` };
+	}
+	const phrases: string[] = [];
+	for (const item of raw) {
+		if (typeof item !== "string" || !item.trim()) return { error: "contains phrases must be non-empty strings" };
+		const phrase = item.trim();
+		if (phrase.length > ROUTINE_EVENT_PHRASE_MAX_LENGTH) {
+			return { error: `contains phrases are at most ${ROUTINE_EVENT_PHRASE_MAX_LENGTH} characters` };
+		}
+		phrases.push(phrase);
+	}
+	return phrases.length ? { contains: phrases } : {};
+}
+
+/**
+ * Parse a `where` whole-value field map. `allowed` is the trigger's named
+ * field set (chat/git), or null for webhook (fields come from the body —
+ * any name but `__proto__` within the length cap).
+ */
+function parseEventWhere(
+	raw: unknown,
+	allowed: readonly string[] | null,
+	kindLabel: string,
+): { where?: Record<string, string[]> } | { error: string } {
+	if (raw === undefined) return {};
+	if (!raw || typeof raw !== "object" || Array.isArray(raw))
+		return { error: "where must be an object of field values" };
+	const record = raw as Record<string, unknown>;
+	const keys = Object.keys(record);
+	if (keys.length > ROUTINE_EVENT_WHERE_MAX) return { error: `where takes at most ${ROUTINE_EVENT_WHERE_MAX} fields` };
+	const where: Record<string, string[]> = {};
+	for (const key of keys) {
+		if (!key.trim() || key === "__proto__" || key.length > ROUTINE_EVENT_FIELD_MAX_LENGTH) {
+			return { error: `where has an invalid field name "${key}"` };
+		}
+		if (allowed && !allowed.includes(key)) {
+			return { error: `a ${kindLabel} event's fields are ${allowed.join(", ")} (not "${key}")` };
+		}
+		const values = record[key];
+		if (!Array.isArray(values) || values.length === 0 || values.length > ROUTINE_EVENT_FIELD_VALUES_MAX) {
+			return { error: `where.${key} must list 1 to ${ROUTINE_EVENT_FIELD_VALUES_MAX} values` };
+		}
+		const cleaned: string[] = [];
+		for (const value of values) {
+			if (typeof value !== "string" || !value.trim())
+				return { error: `where.${key} values must be non-empty strings` };
+			const trimmed = value.trim();
+			if (trimmed.length > ROUTINE_EVENT_PHRASE_MAX_LENGTH) {
+				return { error: `where.${key} values are at most ${ROUTINE_EVENT_PHRASE_MAX_LENGTH} characters` };
+			}
+			cleaned.push(trimmed);
+		}
+		where[key] = cleaned;
+	}
+	return Object.keys(where).length ? { where } : {};
+}
+
+/** A filter with no event trigger to hang on is a authoring error, never a
+ *  silently-ignored condition (rakazo `routineEventFiltersIssue` parity). */
+function rejectOrphanFilter(t: Record<string, unknown>, kind: string): string | null {
+	return t.contains !== undefined || t.where !== undefined
+		? `contains/where need a chat, git or webhook trigger (not ${kind})`
+		: null;
+}
+
+function parseChatTrigger(t: Record<string, unknown>): { trigger: ChatTrigger } | { error: string } {
+	const whole = (raw: unknown, field: string): string | undefined | { error: string } => {
+		if (raw === undefined) return undefined;
+		if (typeof raw !== "string" || !raw.trim()) return { error: `chat ${field} must be a non-empty string` };
+		const trimmed = raw.trim();
+		if (trimmed.length > ROUTINE_EVENT_FIELD_MAX_LENGTH) {
+			return { error: `chat ${field} is at most ${ROUTINE_EVENT_FIELD_MAX_LENGTH} characters` };
+		}
+		return trimmed;
+	};
+	const fromBotId = whole(t.fromBotId, "fromBotId");
+	if (typeof fromBotId === "object") return fromBotId;
+	const channel = whole(t.channel, "channel");
+	if (typeof channel === "object") return channel;
+	const contains = parseEventContains(t.contains);
+	if ("error" in contains) return contains;
+	const where = parseEventWhere(t.where, CHAT_EVENT_FIELDS, "chat");
+	if ("error" in where) return where;
+	if (!fromBotId && !channel && !contains.contains && !where.where) {
+		return { error: "chat trigger needs a bot, a channel, a keyword, or a field condition" };
+	}
+	return {
+		trigger: {
+			kind: "chat",
+			...(fromBotId ? { fromBotId } : {}),
+			...(channel ? { channel } : {}),
+			...contains,
+			...where,
+		},
+	};
+}
+
+function parseModeledEventTrigger(
+	t: Record<string, unknown>,
+	kind: "git" | "webhook",
+): { trigger: GitTrigger | WebhookTrigger } | { error: string } {
+	const contains = parseEventContains(t.contains);
+	if ("error" in contains) return contains;
+	const where = parseEventWhere(t.where, kind === "git" ? GIT_EVENT_FIELDS : null, kind);
+	if ("error" in where) return where;
+	return { trigger: { kind, ...contains, ...where } as GitTrigger | WebhookTrigger };
+}
+
 /**
  * Parse + validate a trigger list from any caller shape. Legacy records
  * carry a bare `schedule`; those wrap into one schedule trigger. Anything
@@ -329,6 +538,8 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 		if (!item || typeof item !== "object") return { error: "each trigger must be an object" };
 		const t = item as Record<string, unknown>;
 		if (t.kind === "schedule") {
+			const orphan = rejectOrphanFilter(t, "schedule");
+			if (orphan) return { error: orphan };
 			const rawSchedule = (t.schedule ?? {}) as Record<string, unknown>;
 			const check = validateCronSchedule(rawSchedule);
 			if (!check.ok) return { error: check.error ?? "invalid schedule trigger" };
@@ -336,6 +547,8 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 			continue;
 		}
 		if (t.kind === "watch") {
+			const orphan = rejectOrphanFilter(t, "watch");
+			if (orphan) return { error: orphan };
 			const parsed = parseWatchSpec(t.watch);
 			if ("error" in parsed) return { error: parsed.error };
 			triggers.push({
@@ -348,7 +561,24 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 			});
 			continue;
 		}
-		return { error: `unknown trigger kind "${String(t.kind)}" (expected schedule | watch)` };
+		if (t.kind === "chat") {
+			const parsed = parseChatTrigger(t);
+			if ("error" in parsed) return { error: parsed.error };
+			triggers.push(parsed.trigger);
+			continue;
+		}
+		if (t.kind === "git" || t.kind === "webhook") {
+			// Modeled only (#W249): parsed and persisted with filters, but no
+			// firing surface exists yet — never scheduled, never offered in
+			// the UI. The C batch wires the actual event sources.
+			const parsed = parseModeledEventTrigger(t, t.kind);
+			if ("error" in parsed) return { error: parsed.error };
+			triggers.push(parsed.trigger);
+			continue;
+		}
+		return {
+			error: `unknown trigger kind "${String(t.kind)}" (expected schedule | watch | chat | git | webhook)`,
+		};
 	}
 	// once rule: a one-off schedule trigger may not sit beside a second
 	// schedule-type trigger (watch triggers may still coexist).

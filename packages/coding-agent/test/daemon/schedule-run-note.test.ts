@@ -306,7 +306,7 @@ describe("legacy trigger migration on load", () => {
 							id: "future-kind",
 							name: "future",
 							enabled: true,
-							triggers: [{ kind: "webhook", url: "https://x.test/hook" }],
+							triggers: [{ kind: "pigeon", url: "https://x.test/hook" }],
 							prompt: "p",
 							cwd: process.cwd(),
 							state: { createdAt: 1 },

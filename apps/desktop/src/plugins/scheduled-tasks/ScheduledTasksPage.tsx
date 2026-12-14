@@ -57,10 +57,13 @@ type WatchSpec =
 	| { kind: "command"; command: string; cwd?: string }
 	| { kind: "http"; url: string };
 
-/** Mirrors the wire ScheduleTrigger. */
+/** Mirrors the wire ScheduleTrigger (daemon/crons.ts is the authority). */
 type ScheduleTrigger =
 	| { kind: "schedule"; schedule: CronSchedule }
-	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean };
+	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean }
+	| { kind: "chat"; fromBotId?: string; channel?: string; contains?: string[]; where?: Record<string, string[]> }
+	| { kind: "git"; contains?: string[]; where?: Record<string, string[]> }
+	| { kind: "webhook"; contains?: string[]; where?: Record<string, string[]> };
 
 interface CronTask {
 	id: string;
@@ -123,8 +126,20 @@ function seedTask(task: CronTask): CronTask {
 			if (schedule.weekdays) schedule.weekdays = [...schedule.weekdays];
 			return { ...t, schedule };
 		}
-		if (t.watch.kind === "files") return { ...t, watch: { ...t.watch, paths: [...t.watch.paths] } };
-		return { ...t, watch: { ...t.watch } };
+		if (t.kind === "watch") {
+			if (t.watch.kind === "files") return { ...t, watch: { ...t.watch, paths: [...t.watch.paths] } };
+			return { ...t, watch: { ...t.watch } };
+		}
+		// Chat/git/webhook (#W249): clone the filter arrays so typing in the
+		// editor never writes through to the source record.
+		const cloneFilter = <T extends { contains?: string[]; where?: Record<string, string[]> }>(trigger: T): T => ({
+			...trigger,
+			...(trigger.contains ? { contains: [...trigger.contains] } : {}),
+			...(trigger.where
+				? { where: Object.fromEntries(Object.entries(trigger.where).map(([k, v]) => [k, [...v]])) }
+				: {}),
+		});
+		return cloneFilter(t);
 	});
 	return { ...task, triggers };
 }
@@ -264,7 +279,21 @@ function triggersLabel(task: CronTask): string {
 		.map(trigger =>
 			trigger.kind === "schedule"
 				? scheduleLabel(trigger.schedule)
-				: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledEveryMinutes")} ${trigger.everyMinutes}`,
+				: trigger.kind === "watch"
+					? `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledEveryMinutes")} ${trigger.everyMinutes}`
+					: trigger.kind === "chat"
+						? [
+								trigger.fromBotId ?? null,
+								trigger.channel ?? null,
+								...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+							]
+								.filter(Boolean)
+								.join(" · ") || t("settings.scheduledTriggerByChat")
+						: trigger.kind === "git"
+							? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
+							: trigger.kind === "webhook"
+								? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook"))
+								: "",
 		)
 		.join(" · ");
 	return task.endsAt !== undefined && Date.now() > task.endsAt ? `${base} · ${t("settings.scheduledEnded")}` : base;
@@ -1233,13 +1262,33 @@ function watchTriggerValid(t: ScheduleTrigger): boolean {
 	}
 }
 
+function chatTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "chat") return true;
+	// At least one condition must narrow the fire — an unconditional chat
+	// trigger would run on every bot message in every room.
+	return Boolean(
+		t.fromBotId?.trim() ||
+			t.channel?.trim() ||
+			t.contains?.some(phrase => phrase.trim() !== "") ||
+			(t.where && Object.keys(t.where).length > 0),
+	);
+}
+
 function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
 	if (triggers.length === 0) return false;
 	const schedules = triggers.filter(t => t.kind === "schedule");
 	// once rule (daemon-enforced too): a one-off may not sit beside a second
 	// schedule trigger.
 	if (schedules.length > 1 && schedules.some(t => t.schedule.kind === "once")) return false;
-	return triggers.every(t => (t.kind === "schedule" ? scheduleTriggerValid(t.schedule) : watchTriggerValid(t)));
+	return triggers.every(t =>
+		t.kind === "schedule"
+			? scheduleTriggerValid(t.schedule)
+			: t.kind === "watch"
+				? watchTriggerValid(t)
+				: t.kind === "chat"
+					? chatTriggerValid(t)
+					: true,
+	);
 }
 
 export function CronEditor({
@@ -1270,6 +1319,9 @@ export function CronEditor({
 	const [watchUrl, setWatchUrl] = useState("");
 	const [watchEvery, setWatchEvery] = useState("15");
 	const [watchLoud, setWatchLoud] = useState(true);
+	const [chatFromBot, setChatFromBot] = useState("");
+	const [chatContainsText, setChatContainsText] = useState("");
+	const [chatChannel, setChatChannel] = useState("");
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
 	// DialogFrame stays mounted so it can play its exit animation, so this
 	// editor outlives a close and its `useState` seed only runs once. Every
@@ -1498,12 +1550,35 @@ export function CronEditor({
 												<span className="gui-cron-trigger-kind">
 													{trigger.kind === "schedule"
 														? t("settings.scheduledTriggerBySchedule")
-														: t("settings.scheduledTriggerByWatch")}
+														: trigger.kind === "chat"
+															? t("settings.scheduledTriggerByChat")
+															: trigger.kind === "git"
+																? t("settings.scheduledTriggerByGit")
+																: trigger.kind === "webhook"
+																	? t("settings.scheduledTriggerByWebhook")
+																	: t("settings.scheduledTriggerByWatch")}
 												</span>
 												<span className="gui-cron-trigger-summary">
 													{trigger.kind === "schedule"
 														? scheduleLabel(trigger.schedule)
-														: `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledWatchChecksEvery", { minutes: String(trigger.everyMinutes) })}`}
+														: trigger.kind === "watch"
+															? `${watchTriggerLabel(trigger.watch)} · ${t("settings.scheduledWatchChecksEvery", { minutes: String(trigger.everyMinutes) })}`
+															: trigger.kind === "chat"
+																? [
+																		trigger.fromBotId
+																			? (botNames[trigger.fromBotId] ?? trigger.fromBotId)
+																			: null,
+																		trigger.channel ?? null,
+																		...(trigger.contains?.length
+																			? [
+																					`${trigger.contains.slice(0, 3).join(" · ")}${trigger.contains.length > 3 ? ` +${trigger.contains.length - 3}` : ""}`,
+																				]
+																			: []),
+																	]
+																		.filter(Boolean)
+																		.join(" · ") || t("settings.scheduledTriggerByChat")
+																: (trigger.contains?.join(" · ") ??
+																	t("settings.scheduledTriggerByWatch"))}
 												</span>
 											</button>
 											<button
@@ -1679,6 +1754,56 @@ export function CronEditor({
 									>
 										{t("settings.scheduledTriggerAdd")}
 									</button>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByChat")}</div>
+									<GuiSelect
+										className="gui-settings-select"
+										value={chatFromBot}
+										onChange={setChatFromBot}
+										options={[{ value: "", label: t("settings.scheduledChatAnyBot") }, ...botOptions]}
+										aria-label={t("settings.scheduledChatFromBot")}
+									/>
+									<textarea
+										className="gui-task-input gui-widget-editor-textarea"
+										rows={2}
+										data-cron-chat-contains=""
+										value={chatContainsText}
+										onChange={e => setChatContainsText(e.target.value)}
+										placeholder={t("settings.scheduledChatContains")}
+										aria-label={t("settings.scheduledChatContains")}
+									/>
+									<input
+										className="gui-task-input"
+										data-cron-chat-channel=""
+										value={chatChannel}
+										onChange={e => setChatChannel(e.target.value)}
+										placeholder={t("settings.scheduledChatChannel")}
+										aria-label={t("settings.scheduledChatChannel")}
+									/>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										data-cron-chat-add=""
+										disabled={
+											!chatFromBot &&
+											!chatChannel.trim() &&
+											!chatContainsText.split("\n").some(line => line.trim() !== "")
+										}
+										onClick={() => {
+											const contains = chatContainsText
+												.split("\n")
+												.map(line => line.trim())
+												.filter(Boolean)
+												.slice(0, 10);
+											addTrigger({
+												kind: "chat",
+												...(chatFromBot ? { fromBotId: chatFromBot } : {}),
+												...(chatChannel.trim() ? { channel: chatChannel.trim() } : {}),
+												...(contains.length ? { contains } : {}),
+											});
+										}}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
 								</MenuPopup>
 							</div>
 							{/* List above, selected trigger's edit surface below: the
@@ -1795,6 +1920,59 @@ export function CronEditor({
 											/>
 											<span>{t("settings.scheduledWatchLoud")}</span>
 										</label>
+									</div>
+								</>
+							)}
+							{sel?.kind === "chat" && (
+								<>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledChatFromBot")}</span>
+										<GuiSelect
+											className="gui-settings-select"
+											value={sel.fromBotId ?? ""}
+											onChange={v =>
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													fromBotId: v || undefined,
+												})
+											}
+											options={[{ value: "", label: t("settings.scheduledChatAnyBot") }, ...botOptions]}
+											aria-label={t("settings.scheduledChatFromBot")}
+										/>
+									</div>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledChatContains")}</span>
+										<textarea
+											className="gui-task-input gui-widget-editor-textarea"
+											rows={2}
+											data-cron-chat-contains-edit=""
+											value={(sel.contains ?? []).join("\n")}
+											onChange={e => {
+												const phrases = e.target.value
+													.split("\n")
+													.map(line => line.trim())
+													.filter(Boolean)
+													.slice(0, 10);
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													contains: phrases.length ? phrases : undefined,
+												});
+											}}
+										/>
+									</div>
+									<div className="gui-widget-editor-field">
+										<span className="gui-widget-editor-label">{t("settings.scheduledChatChannel")}</span>
+										<input
+											className="gui-task-input"
+											data-cron-chat-channel-edit=""
+											value={sel.channel ?? ""}
+											onChange={e =>
+												patchTriggerAt(triggers.indexOf(sel), {
+													...sel,
+													channel: e.target.value || undefined,
+												})
+											}
+										/>
 									</div>
 								</>
 							)}
@@ -2091,6 +2269,21 @@ export function CronEditor({
 						disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !triggersValid(triggers)}
 						onClick={() => {
 							const cleaned = triggers.map(trigger => {
+								if (trigger.kind === "chat") {
+									const fromBotId = trigger.fromBotId?.trim() || undefined;
+									const channel = trigger.channel?.trim() || undefined;
+									const contains = trigger.contains
+										?.map(s => s.trim())
+										.filter(Boolean)
+										.slice(0, 10);
+									return {
+										kind: "chat" as const,
+										...(fromBotId ? { fromBotId } : {}),
+										...(channel ? { channel } : {}),
+										...(contains?.length ? { contains } : {}),
+										...(trigger.where ? { where: trigger.where } : {}),
+									};
+								}
 								if (trigger.kind !== "schedule") return trigger;
 								const iw = trigger.schedule.idleWindow;
 								const clean =
