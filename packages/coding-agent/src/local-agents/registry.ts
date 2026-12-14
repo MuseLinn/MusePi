@@ -31,6 +31,10 @@ export interface LocalAgentEngine {
 	command: string;
 	/** Extra args for the version probe (`--version` by default). */
 	versionArgs?: readonly string[];
+	/** CLI subcommand that lists concrete model ids (acp kinds whose CLI
+	 *  ships one, e.g. antigravity's `models`). Absent = no command probe;
+	 *  the picker falls back to the CLI-default row. */
+	modelsArgs?: readonly string[];
 	/** Home-relative credential files; any existing file reads as signed in. */
 	credentialPaths?: readonly string[];
 	/** Common per-user install locations (besides PATH and the login shell). */
@@ -79,6 +83,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		// `antigravity` as a command name was not verified anywhere reliable.
 		credentialPaths: [],
 		installHints: ["AppData/Local/agy/bin"],
+		// `agy models` lists the same concrete ids the ACP session advertises;
+		// the probe merges this with the session-advertised list when present.
+		modelsArgs: ["models"],
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
 	{

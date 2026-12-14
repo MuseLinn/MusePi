@@ -51,6 +51,14 @@ export interface LocalAgentDetection {
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
+	/** Concrete model ids this CLI serves, enumerated at detect time:
+	 *  codex reads its local config's model catalog; acp kinds run their
+	 *  `models` listing command when the registry declares one. Absent =
+	 *  nothing enumerable — the picker falls back to a CLI-default row. */
+	models?: string[];
+	/** Where `models` came from ("config" | "command"), for the fallback
+	 *  row's source label. Absent with `models`. */
+	modelsSource?: "config" | "command";
 }
 
 export interface DetectDeps {
@@ -225,6 +233,50 @@ export function detectSignIn(
 	return !!engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel)));
 }
 
+/** Concrete model ids a CLI serves, for the picker's expanded sub-rows.
+ *
+ *  - codex: its local `~/.codex/config.toml` may pin routing groups under
+ *    `[model_providers.*]` / a top-level `model` — read those names.
+ *  - acp kinds: the registry's `modelsArgs` listing command, when declared
+ *    (e.g. antigravity's `agy models`); one id per line, deduped.
+ *  Anything unreadable yields undefined (the picker falls back to its
+ *  CLI-default row and labels the source) — enumeration never throws. */
+export async function detectEngineModels(
+	engine: LocalAgentEngine,
+	executable: string,
+	deps: DetectDeps & { homeDir?: string } = {},
+): Promise<{ models: string[]; source: "config" | "command" } | undefined> {
+	try {
+		if (engine.kind === "codex") {
+			const home = deps.homeDir ?? os.homedir();
+			const text = fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
+			const parsed = Bun.TOML.parse(text) as Record<string, unknown>;
+			const names = new Set<string>();
+			const providers = parsed.model_providers;
+			if (providers !== null && typeof providers === "object" && !Array.isArray(providers)) {
+				for (const name of Object.keys(providers)) names.add(name);
+			}
+			if (typeof parsed.model === "string" && parsed.model.trim()) names.add(parsed.model.trim());
+			if (names.size > 0) return { models: [...names], source: "config" };
+			return undefined;
+		}
+		if (engine.kind === "acp" && engine.modelsArgs?.length) {
+			const run = deps.runVersion ?? defaultRunVersion;
+			const result = await run([executable, ...engine.modelsArgs]);
+			const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+			const ids = new Set<string>();
+			for (const line of text.split(/\r?\n/)) {
+				const id = line.trim().replace(/^-+\s*/, "");
+				if (/^[A-Za-z0-9][A-Za-z0-9._/-]{1,80}$/.test(id)) ids.add(id);
+			}
+			if (ids.size > 0) return { models: [...ids], source: "command" };
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
 /** Detect one engine end to end. Never throws: probe failures degrade to
  *  `versionUnknown` / unknown sign-in rather than failing the whole scan. */
 export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDeps = {}): Promise<LocalAgentDetection> {
@@ -245,6 +297,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	} catch {
 		versionUnknown = true;
 	}
+	const enumerated = await detectEngineModels(engine, executable, deps).catch(() => undefined);
 	return {
 		id: engine.id,
 		name: engine.name,
@@ -255,5 +308,6 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		signedIn,
 		loginState: signedIn,
 		...(versionUnknown ? { versionUnknown: true } : {}),
+		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
 	};
 }

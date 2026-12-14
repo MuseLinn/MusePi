@@ -261,6 +261,8 @@ export function BotSettingsDialog({
 		command?: string;
 		detected: boolean;
 		loginState: boolean | null;
+		models?: string[];
+		modelsSource?: string;
 	}
 	const [localEngineRows, setLocalEngineRows] = useState<LocalEngineRow[]>([]);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
@@ -279,6 +281,8 @@ export function BotSettingsDialog({
 							command: row.command,
 							detected: row.detected ?? row.command !== undefined,
 							loginState: row.loginState ?? null,
+							models: row.models,
+							modelsSource: row.modelsSource,
 						})),
 					);
 				})
@@ -291,6 +295,37 @@ export function BotSettingsDialog({
 		loadLocalEngines();
 	}, [rpc, open, loadLocalEngines]);
 	const { confirm } = useConfirm();
+	const { prompt } = usePrompt();
+	const addCustomLocalAgent = useCallback(async (): Promise<void> => {
+		if (!rpc) return;
+		const name = await prompt({ title: t("agents.botEngineAddName") });
+		if (!name?.trim()) return;
+		const command = await prompt({ title: t("agents.botEngineAddCommand") });
+		if (!command?.trim()) return;
+		const kindAnswer = await prompt({ title: t("agents.botEngineAddKind") });
+		const kind = kindAnswer?.trim().toLowerCase();
+		if (kind !== "acp" && kind !== "codex" && kind !== "claude") {
+			pushActionToast({ kind: "error", message: t("agents.botEngineAddBadKind") });
+			return;
+		}
+		try {
+			const res = await rpc.request<{ entry: { id: string } }>("localAgents.customUpsert", {
+				entry: { name: name.trim(), command: command.trim(), args: [], kind },
+			});
+			loadLocalEngines(true);
+			pushActionToast({
+				kind: "success",
+				message: t("agents.botEngineAdded"),
+				details: res.entry.id,
+			});
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}, [rpc, prompt, loadLocalEngines]);
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -373,7 +408,6 @@ export function BotSettingsDialog({
 	const [models, setModels] = useState<BotChoiceOption[]>([]);
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
 	const [busy, setBusy] = useState(false);
-	const { prompt } = usePrompt();
 
 	// Re-seed on the identity, not on `open`: a dialog that keeps the previous
 	// bot's values while animating in writes them to the wrong bot on save.
@@ -742,9 +776,12 @@ export function BotSettingsDialog({
 						t("agents.botEngineConfirmPrivate"),
 					]
 				: [];
-			const notes = [t("agents.botEngineConfirmHistory"), t("agents.botEngineConfirmMemory"), ...localWarnings].join(
-				"\n",
-			);
+			const notes = [
+				t("agents.botEngineConfirmHistory"),
+				t("agents.botEngineConfirmMemory"),
+				t("agents.botEngineConfirmRooms"),
+				...localWarnings,
+			].join("\n");
 			const ok = await confirm(
 				`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
 				t("agents.botEngineConfirmOk"),
@@ -846,6 +883,26 @@ export function BotSettingsDialog({
 			for (const part of ["soul", "identity", "user"] as const) {
 				if (persona[part] !== personaBase[part]) {
 					await rpc.request("bot.personaWrite", { id: bot.id, part, text: persona[part] });
+				}
+			}
+			// Engine switch takes effect at the next part boundary: the
+			// confirm card promised a fresh part on the new engine, so roll
+			// one now (the archive stays whole and searchable; the handoff
+			// pack seeds the new part). A busy/pending refusal leaves the
+			// saved binding in place for the next boundary — reported, not
+			// silent. Groups the bot belongs to keep their current part;
+			// their next manual part picks the engine up (see the confirm
+			// card's room sentence).
+			if (!isDraft && engineRoute !== (bot.engine ?? "")) {
+				const rolled = await rpc
+					.request<{ ok: boolean; reason?: string }>("bot.newPart", { id: bot.id })
+					.catch(() => ({ ok: false, reason: "unavailable" }));
+				if (!rolled.ok) {
+					pushActionToast({
+						kind: "warning",
+						message: t("agents.botEnginePartPending"),
+						details: rolled.reason ?? "",
+					});
 				}
 			}
 			if (uploadedPhoto) setCachedBotPhoto(bot.id, uploadedPhoto);
@@ -1295,7 +1352,19 @@ export function BotSettingsDialog({
 												description: `${stateWord}${drivable ? "" : ` · ${t("agents.botEngineNoDriver")}`}`,
 												disabled: !row.detected || !drivable,
 												dot,
-												children: [{ value: `local:${row.id}`, label: "CLI default" }],
+												children:
+													row.models && row.models.length > 0
+														? row.models.map(modelId => ({
+																value: `local:${row.id}/${modelId}`,
+																label: modelId,
+															}))
+														: [
+																{
+																	value: `local:${row.id}`,
+																	label: "CLI default",
+																	description: t("agents.botEngineDefaultSource"),
+																},
+															],
 											} satisfies BotChoiceOption;
 										})
 							}
@@ -1343,6 +1412,15 @@ export function BotSettingsDialog({
 											onClick={() => loadLocalEngines(true)}
 										>
 											{t("agents.botEngineRefresh")}
+										</button>
+										<button
+											type="button"
+											className="gui-btn gui-btn--sm"
+											data-bot-engine-add=""
+											disabled={!rpc || busy}
+											onClick={() => void addCustomLocalAgent()}
+										>
+											{t("agents.botEngineAddLocal")}
 										</button>
 										{localEngineRows.some(row => row.detected && row.loginState === false) ? (
 											<button
