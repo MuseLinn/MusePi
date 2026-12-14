@@ -1708,6 +1708,43 @@ describe("BotLanePanel delete and first run", () => {
 	});
 });
 
+describe("BotLanePanel back to sessions", () => {
+	it("shows a labelled exit in the head and fires onExitLane", async () => {
+		// While the bot lane shows, the host folds the app rail away; this
+		// action is the only visible way back to the sessions destination,
+		// so it is a labelled button, not an anonymous glyph.
+		let exits = 0;
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "b", name: "B" })] : { ok: true },
+		};
+		const container = await mount(
+			<BotLanePanel
+				rpc={rpc as never}
+				onExitLane={() => {
+					exits += 1;
+				}}
+			/>,
+		);
+		const back = container.querySelector<HTMLElement>("[data-bot-action='back-to-sessions']")!;
+		expect(back !== null).toBe(true);
+		expect(back.textContent).toContain(t("agents.botsBackToSessions"));
+		await click(back);
+		expect(exits).toBe(1);
+	});
+
+	it("hides the exit when the host gives no lane exit", async () => {
+		// Previews/tests mount the panel without a destination to leave; a
+		// dead button there would promise an exit that does nothing.
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [fullIdentity({ id: "b", name: "B" })] : { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		expect(container.querySelector("[data-bot-action='back-to-sessions']") === null).toBe(true);
+	});
+});
+
 describe("BotLanePanel create", () => {
 	it("suggests a free name so the dialog is one Enter press", () => {
 		expect(suggestBotName([])).toBe("Bot");
