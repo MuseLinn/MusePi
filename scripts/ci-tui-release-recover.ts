@@ -9,10 +9,30 @@
  * on the tag makes the same workflow treat the ref as a release and run
  * `release_gate` before uploading.
  *
- * The dispatch is skipped when a CI run for this commit is already the
- * release run, including one that failed its gate or its upload. A second
- * run would build the same binaries and upload them again. Re-run the
- * existing workflow instead.
+ * A completed ordinary main CI run is NOT the publisher, even when it
+ * succeeded: its release jobs were skipped and it uploaded nothing. The
+ * dispatch is skipped only on proof a release already happened or is
+ * happening, in this order:
+ *
+ * 1. the GitHub release for the tag already carries TUI binary assets
+ *    (beta tags share the unversioned `channel-beta` release, so assets
+ *    there cannot be attributed to one tag and never count as proof);
+ * 2. a run's publish job is in progress or failed (re-run that run);
+ * 3. when the asset lookup itself failed, a run whose release jobs
+ *    actually started (a release binary building, the release gate
+ *    running, or the publish job succeeding) — those jobs only run when
+ *    `release_metadata` resolved a release tag.
+ *
+ * Job-log text is never proof: a job log prints the step script, so the
+ * metadata step's own `echo "HEAD carries release tag ..."` line appears
+ * in ordinary runs that resolved `is-release=false`. Trusting that
+ * substring classified the ordinary 0.8.1 main run as the publisher and
+ * the terminal binaries were never dispatched.
+ *
+ * When neither the assets nor a started release job prove publishing,
+ * dispatch CI on the tag (conservative recovery). Dispatching again is
+ * safe when the assets are absent: `release_github` adds them to the
+ * existing release without replacing its notes.
  */
 
 interface WorkflowJob {
@@ -36,53 +56,112 @@ export interface RecoveryDecision {
 	reason: string;
 }
 
+/**
+ * What the GitHub release for this tag already carries, looked up live:
+ * `published` only when at least one TUI binary asset is present (GUI
+ * assets such as `MusePi-<version>-*.dmg` never match), `absent` when the
+ * release does not exist or carries no TUI binaries, `unknown` when the
+ * lookup failed or cannot attribute shared beta-channel assets to this tag.
+ */
+export type TuiReleaseAssetEvidence =
+	| { status: "published"; assets: string[] }
+	| { status: "absent" }
+	| { status: "unknown"; detail: string };
+
 const PUBLISH_JOB = "Publish GitHub release";
 const METADATA_JOB = "Resolve release metadata";
+const GATE_JOB = "Release validation gate";
 const BINARY_PREFIX = "Release binary:";
-/** Logged by `release_metadata` only when this run will publish. */
-export const RELEASE_TAG_LOG = "HEAD carries release tag";
 
-type RunClass = "published" | "publishing" | "publish-failed" | "release-attempt" | "not-release" | "unknown";
+/**
+ * Standalone TUI binary asset names. Keep in sync with the targets in
+ * `scripts/ci-release-build-binaries.ts` and the `release_github` upload
+ * list in `ci.yml`; the browser-relay zip and `SHA256SUMS.txt` ride along
+ * in the same job but a lone checksum file does not prove binaries shipped.
+ */
+const TUI_BINARY_ASSETS = new Set([
+	"musepi-darwin-arm64",
+	"musepi-linux-x64",
+	"musepi-linux-arm64",
+	"musepi-linux-musl-x64",
+	"musepi-linux-musl-arm64",
+	"musepi-windows-x64.exe",
+]);
+
+export function isTuiBinaryAsset(name: string): boolean {
+	return TUI_BINARY_ASSETS.has(name);
+}
+
+/** Release the TUI assets upload to: beta tags share `channel-beta` (see `release_github` in `ci.yml`). */
+export function tuiAssetReleaseTag(tag: string): string {
+	return tag.includes("-beta.") ? "channel-beta" : tag;
+}
+
+type RunClass = "published-job" | "publishing" | "publish-failed" | "release-attempt" | "not-release" | "unknown";
 
 function binaryJobs(run: WorkflowRun): WorkflowJob[] {
 	return run.jobs.filter(job => job.name.startsWith(BINARY_PREFIX));
 }
 
-function releaseBuildStarted(run: WorkflowRun): boolean {
-	return binaryJobs(run).some(
-		job => job.conclusion === "success" || job.conclusion === "failure" || job.conclusion === "cancelled",
+function jobStarted(job: WorkflowJob | undefined, conclusions: readonly string[]): boolean {
+	return (
+		job !== undefined &&
+		(job.status === "in_progress" || (job.conclusion !== null && conclusions.includes(job.conclusion)))
 	);
 }
 
-function classifyRun(run: WorkflowRun, logs: ReadonlyMap<number, string>): RunClass {
+/**
+ * Release jobs only start when `release_metadata` resolved `is-release=true`
+ * (`release_binary`, `release_binary_darwin` and `release_gate` in `ci.yml`
+ * all switch on it), so a started binary or gate job — unlike log text —
+ * proves this run took the release path.
+ */
+function releaseJobsStarted(run: WorkflowRun): boolean {
+	if (
+		jobStarted(
+			run.jobs.find(job => job.name === GATE_JOB),
+			["success", "failure", "cancelled"],
+		)
+	)
+		return true;
+	return binaryJobs(run).some(job => jobStarted(job, ["success", "failure", "cancelled"]));
+}
+
+function classifyRun(run: WorkflowRun): RunClass {
 	const publish = run.jobs.find(job => job.name === PUBLISH_JOB);
-	if (publish?.conclusion === "success") return "published";
+	if (publish?.conclusion === "success") return "published-job";
 	if (publish?.status === "in_progress") return "publishing";
 	if (publish?.conclusion === "failure") return "publish-failed";
-	if (releaseBuildStarted(run)) return "release-attempt";
+	if (releaseJobsStarted(run)) return "release-attempt";
 
-	const metadata = run.jobs.find(job => job.name === METADATA_JOB);
-	if (metadata?.status !== "completed") {
-		return run.status === "completed" ? "not-release" : "unknown";
+	if (run.status !== "completed") {
+		// No release job has started yet. Once metadata completed and every
+		// binary job settled as skipped, `is-release=false` is settled too
+		// (the binary jobs switch on the same output), so this run will
+		// never publish and there is no reason to wait for its test fan-out.
+		const metadata = run.jobs.find(job => job.name === METADATA_JOB);
+		const binaries = binaryJobs(run);
+		const settledNotRelease =
+			metadata?.status === "completed" && binaries.length > 0 && binaries.every(job => job.conclusion === "skipped");
+		return settledNotRelease ? "not-release" : "unknown";
 	}
-	const log = logs.get(metadata.id);
-	if (log === undefined) return "unknown";
-	return log.includes(RELEASE_TAG_LOG) ? "release-attempt" : "not-release";
+	return "not-release";
 }
 
 export function decideTuiReleaseRecovery(
 	runs: readonly WorkflowRun[],
-	logs: ReadonlyMap<number, string>,
+	evidence: TuiReleaseAssetEvidence = { status: "unknown", detail: "asset lookup not run" },
 ): RecoveryDecision {
 	const relevant = runs.filter(run => run.name === "CI" && run.event !== "pull_request");
-	const classified = relevant.map(run => ({ run, kind: classifyRun(run, logs) }));
+	const classified = relevant.map(run => ({ run, kind: classifyRun(run) }));
 	const described = (kind: RunClass) => classified.find(item => item.kind === kind);
 
-	const published = described("published");
-	if (published) {
+	if (evidence.status === "published") {
 		return {
 			action: "skip",
-			reason: `CI run ${published.run.id} already published the TUI assets: ${published.run.html_url}`,
+			reason:
+				`The GitHub release already carries the TUI assets (${evidence.assets.join(", ")}), ` +
+				"so dispatching CI again would publish the same binaries twice.",
 		};
 	}
 	const publishing = described("publishing");
@@ -99,6 +178,44 @@ export function decideTuiReleaseRecovery(
 			reason:
 				`CI run ${failed.run.id} failed while publishing the TUI assets. ` +
 				`Re-run that workflow instead of starting another: ${failed.run.html_url}`,
+		};
+	}
+	if (evidence.status === "absent") {
+		// The assets themselves are missing, so a finished run claiming to
+		// have published proves nothing — dispatch recovers it. Only a
+		// release still in flight owns publishing right now.
+		const inflight = classified.find(
+			item => item.run.status !== "completed" && (item.kind === "release-attempt" || item.kind === "published-job"),
+		);
+		if (inflight) {
+			return {
+				action: "skip",
+				reason:
+					`CI run ${inflight.run.id} is the in-progress release run for this commit and publishes ` +
+					`the TUI assets itself: ${inflight.run.html_url}`,
+			};
+		}
+		const pending = described("unknown");
+		if (pending) {
+			return {
+				action: "wait",
+				reason: `Waiting until CI run ${pending.run.id} resolves whether this commit is a release: ${pending.run.html_url}`,
+			};
+		}
+		return {
+			action: "dispatch",
+			reason:
+				"No TUI binary assets are on the GitHub release for this tag and no CI run for this commit " +
+				"is publishing them. Dispatching CI on the tag.",
+		};
+	}
+	// Asset lookup failed: fall back to what the runs' release jobs prove,
+	// and dispatch conservatively when nothing proves publishing.
+	const published = described("published-job");
+	if (published) {
+		return {
+			action: "skip",
+			reason: `CI run ${published.run.id} already published the TUI assets: ${published.run.html_url}`,
 		};
 	}
 	const attempt = described("release-attempt");
@@ -119,7 +236,9 @@ export function decideTuiReleaseRecovery(
 	}
 	return {
 		action: "dispatch",
-		reason: "No CI run for this commit published standalone TUI binaries. Dispatching CI on the tag.",
+		reason:
+			`Could not verify published TUI assets (${evidence.detail}) and no CI run for this commit proved it ` +
+			"published them. Dispatching CI on the tag.",
 	};
 }
 
@@ -147,6 +266,65 @@ interface RecoverOptions {
 	emptyRunGraceMs?: number;
 	sleepImpl?: (ms: number) => Promise<void>;
 	nowImpl?: () => number;
+}
+
+/**
+ * Look up the TUI assets on this tag's GitHub release. Never throws: a
+ * failed lookup is `unknown` evidence, which the decision treats
+ * conservatively instead of aborting the recovery.
+ */
+async function fetchTuiReleaseAssetEvidence({
+	repository,
+	tag,
+	headers,
+	fetchImpl,
+}: {
+	repository: string;
+	tag: string;
+	headers: Record<string, string>;
+	fetchImpl: typeof fetch;
+}): Promise<TuiReleaseAssetEvidence> {
+	const assetTag = tuiAssetReleaseTag(tag);
+	const isBetaChannel = assetTag !== tag;
+	try {
+		const response = await fetchImpl(
+			`https://api.github.com/repos/${repository}/releases/tags/${encodeURIComponent(assetTag)}`,
+			{
+				headers,
+			},
+		);
+		if (response.status === 404) return { status: "absent" };
+		if (!response.ok) {
+			return { status: "unknown", detail: `release lookup for ${assetTag} failed with HTTP ${response.status}` };
+		}
+		const payload = (await response.json()) as { assets?: unknown };
+		if (!Array.isArray(payload.assets)) {
+			return { status: "unknown", detail: `release lookup for ${assetTag} returned no asset list` };
+		}
+		const names: string[] = [];
+		for (const asset of payload.assets) {
+			if (typeof asset !== "object" || asset === null || !("name" in asset) || typeof asset.name !== "string") {
+				return { status: "unknown", detail: `release lookup for ${assetTag} returned a malformed asset entry` };
+			}
+			names.push(asset.name);
+		}
+		const binaries = names.filter(isTuiBinaryAsset);
+		if (binaries.length === 0) return { status: "absent" };
+		if (isBetaChannel) {
+			// Every beta overwrites the same unversioned names on channel-beta,
+			// so assets there may belong to an earlier beta, not this tag.
+			return {
+				status: "unknown",
+				detail: `assets on the shared channel-beta release cannot be attributed to ${tag}`,
+			};
+		}
+		return { status: "published", assets: binaries };
+	} catch (error) {
+		return {
+			status: "unknown",
+			detail: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+		};
+	}
 }
 
 async function readPages<T>(
@@ -243,34 +421,13 @@ export async function recoverTuiRelease({
 			runs.push({ ...run, jobs });
 		}
 
-		const logs = new Map<number, string>();
-		for (const run of runs) {
-			const metadata = run.jobs.find(job => job.name === METADATA_JOB);
-			if (metadata?.status !== "completed") continue;
-			const publish = run.jobs.find(job => job.name === PUBLISH_JOB);
-			if (
-				publish?.conclusion === "success" ||
-				publish?.conclusion === "failure" ||
-				publish?.status === "in_progress"
-			) {
-				continue;
-			}
-			if (releaseBuildStarted(run)) continue;
-			const logResponse = await fetchImpl(
-				`https://api.github.com/repos/${repository}/actions/jobs/${metadata.id}/logs`,
-				{ headers },
+		const evidence = await fetchTuiReleaseAssetEvidence({ repository, tag, headers, fetchImpl });
+		if (evidence.status === "unknown") {
+			console.log(
+				`TUI release asset lookup unavailable: ${evidence.detail}. Falling back to CI run job conclusions.`,
 			);
-			if (!logResponse.ok) {
-				const body = await logResponse.text();
-				throw new Error(
-					`Release-metadata log for job ${metadata.id} failed with HTTP ${logResponse.status}: ` +
-						body.slice(0, 300),
-				);
-			}
-			logs.set(metadata.id, await logResponse.text());
 		}
-
-		const decision = decideTuiReleaseRecovery(runs, logs);
+		const decision = decideTuiReleaseRecovery(runs, evidence);
 		console.log(decision.reason);
 		if (decision.action === "dispatch" && runs.length === 0 && nowImpl() < started + emptyRunGraceMs) {
 			if (nowImpl() >= deadline) {

@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import {
 	decideTuiReleaseRecovery,
 	isRecoverableReleaseTag,
-	RELEASE_TAG_LOG,
+	isTuiBinaryAsset,
 	recoverTuiRelease,
+	type TuiReleaseAssetEvidence,
+	tuiAssetReleaseTag,
 } from "./ci-tui-release-recover";
 
 function job(name: string, status: string, conclusion: string | null, id = 1) {
@@ -30,6 +32,7 @@ function run(overrides: {
 const metadata = (id: number, status = "completed", conclusion: string | null = "success") =>
 	job("Resolve release metadata", status, conclusion, id);
 const publish = (status: string, conclusion: string | null) => job("Publish GitHub release", status, conclusion, 90);
+const gate = (status: string, conclusion: string | null) => job("Release validation gate", status, conclusion, 70);
 const binary = (conclusion: string | null, status = "completed") =>
 	job(
 		conclusion === "skipped" ? "Release binary: ${{ matrix.target_id }}" : "Release binary: linux-x64",
@@ -38,21 +41,35 @@ const binary = (conclusion: string | null, status = "completed") =>
 		80,
 	);
 
+/** The tag's GitHub release exists but carries no TUI binary assets. */
+const absentEvidence: TuiReleaseAssetEvidence = { status: "absent" };
+/** The asset lookup failed, so only job conclusions can prove publishing. */
+const unknownEvidence: TuiReleaseAssetEvidence = { status: "unknown", detail: "HTTP 500" };
+const publishedEvidence: TuiReleaseAssetEvidence = { status: "published", assets: ["musepi-linux-x64"] };
+
+/** A run whose every release job was skipped: ordinary main CI, never a publisher. */
+const ordinaryRun = () => run({ jobs: [metadata(1), binary("skipped"), publish("completed", "skipped")] });
+
 describe("decideTuiReleaseRecovery", () => {
 	it("dispatches when the main push finished without publishing TUI assets", () => {
-		const decision = decideTuiReleaseRecovery(
-			[
-				run({
-					jobs: [metadata(1), binary("skipped"), publish("completed", "skipped")],
-				}),
-			],
-			new Map([[1, "HEAD is not a release\n"]]),
-		);
+		// 0.8.1 regression: the ordinary run's metadata log prints the step
+		// script (`echo "HEAD carries release tag $release_tag; ..."`), so the
+		// log text appears even though is-release=false. Log text is no longer
+		// consulted at all — the skipped release jobs and the absent assets
+		// decide, and both say this run never published.
+		const decision = decideTuiReleaseRecovery([ordinaryRun()], absentEvidence);
 		expect(decision.action).toBe("dispatch");
 	});
 
+	it("dispatches conservatively when assets cannot be verified and no run proved a release", () => {
+		const decision = decideTuiReleaseRecovery([ordinaryRun()], unknownEvidence);
+		expect(decision.action).toBe("dispatch");
+		expect(decision.reason).toContain("Could not verify");
+	});
+
 	it("dispatches when this commit has no CI run", () => {
-		expect(decideTuiReleaseRecovery([], new Map()).action).toBe("dispatch");
+		expect(decideTuiReleaseRecovery([], absentEvidence).action).toBe("dispatch");
+		expect(decideTuiReleaseRecovery([], unknownEvidence).action).toBe("dispatch");
 	});
 
 	it("ignores a pull request run for the same commit", () => {
@@ -64,7 +81,7 @@ describe("decideTuiReleaseRecovery", () => {
 					jobs: [metadata(1, "queued", null)],
 				}),
 			],
-			new Map(),
+			absentEvidence,
 		);
 		expect(decision.action).toBe("dispatch");
 	});
@@ -72,16 +89,25 @@ describe("decideTuiReleaseRecovery", () => {
 	it("skips when the release run already published", () => {
 		const decision = decideTuiReleaseRecovery(
 			[run({ jobs: [metadata(1), binary("success"), publish("completed", "success")] })],
-			new Map(),
+			unknownEvidence,
 		);
 		expect(decision.action).toBe("skip");
 		expect(decision.reason).toContain("already published");
 	});
 
+	it("skips without dispatching when the release already carries TUI assets", () => {
+		// Asset evidence wins even over an ordinary-looking run list: the
+		// binaries are already there, a second dispatch would re-upload them.
+		const withOrdinaryRun = decideTuiReleaseRecovery([ordinaryRun()], publishedEvidence);
+		expect(withOrdinaryRun.action).toBe("skip");
+		expect(withOrdinaryRun.reason).toContain("already carries the TUI assets");
+		expect(decideTuiReleaseRecovery([], publishedEvidence).action).toBe("skip");
+	});
+
 	it("skips when a release upload is in progress", () => {
 		const decision = decideTuiReleaseRecovery(
 			[run({ status: "in_progress", jobs: [metadata(1), binary("success"), publish("in_progress", null)] })],
-			new Map(),
+			unknownEvidence,
 		);
 		expect(decision.action).toBe("skip");
 		expect(decision.reason).toContain("is publishing");
@@ -90,43 +116,69 @@ describe("decideTuiReleaseRecovery", () => {
 	it("skips a failed upload instead of starting a second publish", () => {
 		const decision = decideTuiReleaseRecovery(
 			[run({ jobs: [metadata(1), binary("success"), publish("completed", "failure")] })],
-			new Map(),
+			absentEvidence,
 		);
 		expect(decision.action).toBe("skip");
 		expect(decision.reason).toContain("failed while publishing");
 	});
 
-	it("skips when the metadata log says this in-progress run is the release", () => {
+	it("skips while a release binary is already building in an in-progress run", () => {
+		// Assets are absent because publishing has not happened yet; the
+		// started binary job proves this run is the release run, so a second
+		// dispatch now would duplicate it.
 		const decision = decideTuiReleaseRecovery(
 			[
 				run({
 					status: "in_progress",
-					jobs: [metadata(7), binary("skipped", "queued"), publish("queued", null)],
+					jobs: [metadata(7), binary(null, "in_progress"), publish("queued", null)],
 				}),
 			],
-			new Map([[7, `HEAD carries release tag v0.7.8; this run builds and publishes the release.\n`]]),
+			absentEvidence,
+		);
+		expect(decision.action).toBe("skip");
+		expect(decision.reason).toContain("in-progress release run");
+	});
+
+	it("treats a started release gate as release proof when no binary started", () => {
+		const decision = decideTuiReleaseRecovery(
+			[
+				run({
+					jobs: [metadata(4), binary("skipped"), gate("completed", "success"), publish("completed", "skipped")],
+				}),
+			],
+			unknownEvidence,
 		);
 		expect(decision.action).toBe("skip");
 		expect(decision.reason).toContain("release run");
 	});
 
-	it("skips a finished release run whose binaries never started", () => {
+	it("dispatches when the publish job claims success but the assets are absent", () => {
+		// Explicit asset evidence beats the job claim: the binaries recover
+		// cares about are not on the release.
 		const decision = decideTuiReleaseRecovery(
-			[run({ jobs: [metadata(4), binary("skipped"), publish("completed", "skipped")] })],
-			new Map([[4, `${RELEASE_TAG_LOG} v0.7.8\n`]]),
+			[run({ jobs: [metadata(1), binary("success"), publish("completed", "success")] })],
+			absentEvidence,
 		);
-		expect(decision.action).toBe("skip");
+		expect(decision.action).toBe("dispatch");
+	});
+
+	it("dispatches when a finished release attempt left no assets", () => {
+		const decision = decideTuiReleaseRecovery(
+			[run({ jobs: [metadata(1), binary("success"), publish("completed", "skipped")] })],
+			absentEvidence,
+		);
+		expect(decision.action).toBe("dispatch");
 	});
 
 	it("waits while release metadata has not finished", () => {
-		const decision = decideTuiReleaseRecovery(
-			[run({ status: "in_progress", jobs: [metadata(3, "in_progress", null)] })],
-			new Map(),
-		);
-		expect(decision.action).toBe("wait");
+		const pendingRun = run({ status: "in_progress", jobs: [metadata(3, "in_progress", null)] });
+		expect(decideTuiReleaseRecovery([pendingRun], unknownEvidence).action).toBe("wait");
+		expect(decideTuiReleaseRecovery([pendingRun], absentEvidence).action).toBe("wait");
 	});
 
 	it("dispatches a late tag while an unrelated main run is still testing", () => {
+		// Metadata completed and the binary jobs settled as skipped, so
+		// is-release=false is settled even though the test fan-out still runs.
 		const decision = decideTuiReleaseRecovery(
 			[
 				run({
@@ -134,7 +186,7 @@ describe("decideTuiReleaseRecovery", () => {
 					jobs: [metadata(5), binary("skipped", "queued"), publish("queued", null)],
 				}),
 			],
-			new Map([[5, "ordinary main push\n"]]),
+			absentEvidence,
 		);
 		expect(decision.action).toBe("dispatch");
 	});
@@ -145,7 +197,7 @@ describe("decideTuiReleaseRecovery", () => {
 				run({
 					id: 1,
 					status: "in_progress",
-					jobs: [metadata(11), publish("completed", "skipped")],
+					jobs: [metadata(11), binary("success"), publish("completed", "skipped")],
 				}),
 				run({
 					id: 2,
@@ -153,10 +205,33 @@ describe("decideTuiReleaseRecovery", () => {
 					jobs: [metadata(12, "in_progress", null)],
 				}),
 			],
-			new Map([[11, `${RELEASE_TAG_LOG} v0.7.8\n`]]),
+			absentEvidence,
 		);
 		expect(decision.action).toBe("skip");
 		expect(decision.reason).toContain("run/1");
+	});
+});
+
+describe("TUI release asset names", () => {
+	it("matches the standalone binaries and never the GUI assets", () => {
+		for (const name of [
+			"musepi-darwin-arm64",
+			"musepi-linux-x64",
+			"musepi-linux-arm64",
+			"musepi-linux-musl-x64",
+			"musepi-linux-musl-arm64",
+			"musepi-windows-x64.exe",
+		]) {
+			expect(isTuiBinaryAsset(name), name).toBe(true);
+		}
+		expect(isTuiBinaryAsset("MusePi-0.7.8-arm64.dmg")).toBe(false);
+		expect(isTuiBinaryAsset("SHA256SUMS.txt")).toBe(false);
+		expect(isTuiBinaryAsset("musepi-browser-relay-extension.zip")).toBe(false);
+	});
+
+	it("sends beta tags to the shared channel-beta release", () => {
+		expect(tuiAssetReleaseTag("v0.7.8")).toBe("v0.7.8");
+		expect(tuiAssetReleaseTag("v0.7.8-beta.1")).toBe("channel-beta");
 	});
 });
 
@@ -173,9 +248,10 @@ describe("recoverTuiRelease", () => {
 	function route(handlers: {
 		runs: unknown;
 		jobs?: unknown;
-		log?: string;
 		compare?: { status?: string; ahead_by?: number };
+		release?: { status: number; assets?: string[]; throws?: boolean };
 		onDispatch?: (body: string) => void;
+		onReleaseUrl?: (url: string) => void;
 	}): typeof fetch {
 		return (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
@@ -186,8 +262,17 @@ describe("recoverTuiRelease", () => {
 				handlers.onDispatch?.(String(init?.body ?? ""));
 				return new Response(null, { status: 204 });
 			}
-			if (url.includes("/jobs/") && url.endsWith("/logs")) {
-				return new Response(handlers.log ?? "ordinary main push\n", { status: 200 });
+			if (url.includes("/releases/tags/")) {
+				handlers.onReleaseUrl?.(url);
+				const release = handlers.release ?? { status: 404 };
+				if (release.throws) throw new TypeError("network down");
+				if (release.status !== 200) {
+					return Response.json({ message: "error" }, { status: release.status });
+				}
+				return Response.json({
+					tag_name: "v0.7.8",
+					assets: (release.assets ?? []).map(name => ({ name })),
+				});
 			}
 			if (url.includes("/jobs?")) {
 				return Response.json(handlers.jobs ?? { jobs: [] });
@@ -199,31 +284,27 @@ describe("recoverTuiRelease", () => {
 		}) as typeof fetch;
 	}
 
+	const ordinaryListedRun = {
+		workflow_runs: [
+			{ id: 10, name: "CI", event: "push", status: "completed", html_url: "https://example.test/run/10" },
+		],
+	};
+	const ordinaryJobs = {
+		jobs: [
+			job("Resolve release metadata", "completed", "success", 1),
+			job("Release binary: ${{ matrix.target_id }}", "completed", "skipped", 2),
+			job("Publish GitHub release", "completed", "skipped", 3),
+		],
+	};
+
 	it("dispatches ci.yml on a version tag when the main push did not publish", async () => {
 		let body = "";
 		const decision = await recoverTuiRelease({
 			...base,
 			tag: "v0.7.8",
 			fetchImpl: route({
-				runs: {
-					workflow_runs: [
-						{
-							id: 10,
-							name: "CI",
-							event: "push",
-							status: "completed",
-							html_url: "https://example.test/run/10",
-						},
-					],
-				},
-				jobs: {
-					jobs: [
-						job("Resolve release metadata", "completed", "success", 1),
-						job("Release binary: ${{ matrix.target_id }}", "completed", "skipped", 2),
-						job("Publish GitHub release", "completed", "skipped", 3),
-					],
-				},
-				log: "not a release\n",
+				runs: ordinaryListedRun,
+				jobs: ordinaryJobs,
 				onDispatch: value => {
 					body = value;
 				},
@@ -233,7 +314,7 @@ describe("recoverTuiRelease", () => {
 		expect(JSON.parse(body)).toEqual({ ref: "v0.7.8" });
 	});
 
-	it("does not dispatch the official release's tag push", async () => {
+	it("does not dispatch the atomic release push while its binaries build", async () => {
 		let dispatched = false;
 		const decision = await recoverTuiRelease({
 			...base,
@@ -251,9 +332,11 @@ describe("recoverTuiRelease", () => {
 					],
 				},
 				jobs: {
-					jobs: [job("Resolve release metadata", "completed", "success", 4)],
+					jobs: [
+						job("Resolve release metadata", "completed", "success", 4),
+						job("Release binary: linux-x64", "in_progress", null, 5),
+					],
 				},
-				log: "HEAD carries release tag v0.7.8; this run builds and publishes the release.\n",
 				onDispatch: () => {
 					dispatched = true;
 				},
@@ -362,5 +445,109 @@ describe("recoverTuiRelease", () => {
 		expect(decision.action).toBe("skip");
 		expect(isRecoverableReleaseTag("v0.7.8-beta.1")).toBe(true);
 		expect(isRecoverableReleaseTag("v")).toBe(false);
+	});
+
+	it("does not dispatch again when the release already carries the TUI assets", async () => {
+		let dispatched = false;
+		const decision = await recoverTuiRelease({
+			...base,
+			tag: "v0.7.8",
+			fetchImpl: route({
+				runs: ordinaryListedRun,
+				jobs: ordinaryJobs,
+				release: { status: 200, assets: ["MusePi-0.7.8-arm64.dmg", "musepi-linux-x64", "SHA256SUMS.txt"] },
+				onDispatch: () => {
+					dispatched = true;
+				},
+			}),
+		});
+		expect(decision.action).toBe("skip");
+		expect(decision.reason).toContain("already carries the TUI assets");
+		expect(dispatched).toBe(false);
+	});
+
+	it("dispatches when the release exists but carries only GUI assets", async () => {
+		let dispatched = false;
+		const decision = await recoverTuiRelease({
+			...base,
+			tag: "v0.7.8",
+			fetchImpl: route({
+				runs: ordinaryListedRun,
+				jobs: ordinaryJobs,
+				release: { status: 200, assets: ["MusePi-0.7.8-arm64.dmg", "update-manifest.json"] },
+				onDispatch: () => {
+					dispatched = true;
+				},
+			}),
+		});
+		expect(decision.action).toBe("dispatch");
+		expect(dispatched).toBe(true);
+	});
+
+	it("dispatches conservatively when the release lookup fails", async () => {
+		for (const release of [{ status: 500 }, { status: 403 }, { status: 0, throws: true }] as const) {
+			let dispatched = false;
+			const decision = await recoverTuiRelease({
+				...base,
+				tag: "v0.7.8",
+				fetchImpl: route({
+					runs: ordinaryListedRun,
+					jobs: ordinaryJobs,
+					release,
+					onDispatch: () => {
+						dispatched = true;
+					},
+				}),
+			});
+			expect(decision.action, JSON.stringify(release)).toBe("dispatch");
+			expect(dispatched, JSON.stringify(release)).toBe(true);
+		}
+	});
+
+	it("looks up channel-beta for a beta tag and does not treat its shared assets as this tag's", async () => {
+		let dispatched = false;
+		let releaseUrl = "";
+		const decision = await recoverTuiRelease({
+			...base,
+			tag: "v0.7.8-beta.1",
+			fetchImpl: route({
+				runs: ordinaryListedRun,
+				jobs: ordinaryJobs,
+				release: { status: 200, assets: ["musepi-linux-x64"] },
+				onReleaseUrl: url => {
+					releaseUrl = url;
+				},
+				onDispatch: () => {
+					dispatched = true;
+				},
+			}),
+		});
+		expect(releaseUrl).toContain("/releases/tags/channel-beta");
+		expect(decision.action).toBe("dispatch");
+		expect(dispatched).toBe(true);
+	});
+
+	it("still trusts a successful publish job for a beta tag when assets are ambiguous", async () => {
+		let dispatched = false;
+		const decision = await recoverTuiRelease({
+			...base,
+			tag: "v0.7.8-beta.1",
+			fetchImpl: route({
+				runs: ordinaryListedRun,
+				jobs: {
+					jobs: [
+						job("Resolve release metadata", "completed", "success", 1),
+						job("Release binary: linux-x64", "completed", "success", 2),
+						job("Publish GitHub release", "completed", "success", 3),
+					],
+				},
+				release: { status: 200, assets: ["musepi-linux-x64"] },
+				onDispatch: () => {
+					dispatched = true;
+				},
+			}),
+		});
+		expect(decision.action).toBe("skip");
+		expect(dispatched).toBe(false);
 	});
 });
