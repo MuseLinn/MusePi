@@ -418,7 +418,7 @@ import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
 import { SummaryService } from "./services/summary-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
-import { UsageService } from "./services/usage-service";
+import { type UsageLedgerParams, UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
 import { VoiceService } from "./services/voice-service";
 import { WidgetService } from "./services/widget-service";
@@ -7380,6 +7380,18 @@ export class DaemonServer {
 				// 与注释全部保留在服务内）。
 				const p = (params ?? {}) as { sessionId?: string };
 				return this.#services.get<UsageService>("usage").reports(p);
+			}
+			case "usage.overview": {
+				return this.#services.get<UsageService>("usage").overview((params ?? {}) as UsageLedgerParams);
+			}
+			case "usage.byOwner": {
+				return this.#services.get<UsageService>("usage").byOwner((params ?? {}) as UsageLedgerParams);
+			}
+			case "usage.byModel": {
+				return this.#services.get<UsageService>("usage").byModel((params ?? {}) as UsageLedgerParams);
+			}
+			case "usage.heatmap": {
+				return this.#services.get<UsageService>("usage").heatmap((params ?? {}) as UsageLedgerParams);
 			}
 			case "fs.read": {
 				// 实现归 FileService（512 KiB 文本软帽语义不变）。

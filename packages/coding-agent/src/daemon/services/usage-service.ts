@@ -7,6 +7,19 @@ import {
 	selectReportableAccounts,
 } from "../usage-shared";
 import type { DaemonService } from "./types";
+import {
+	DAY_MS,
+	groupRows,
+	heatmapRows,
+	hourKeyOf,
+	mondayOf,
+	presetRange,
+	spanOf,
+	spanRange,
+	summarizeRows,
+	type UsageRange,
+	usageLedgerFor,
+} from "./usage-ledger";
 
 /**
  * UsageService — 订阅用量面板（L2 宿主服务，P1 首批抽取）。
@@ -56,14 +69,89 @@ export interface UsageReportsResult {
 	activeAccount?: { provider: string; accountId?: string; email?: string };
 }
 
+export interface UsageLedgerParams {
+	range?: string;
+	from?: string;
+	to?: string;
+	now?: number;
+}
+
+const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function resolveUsageRange(params: UsageLedgerParams): { range: UsageRange; now: number } {
+	const now = typeof params.now === "number" && Number.isFinite(params.now) ? params.now : Date.now();
+	if (params.from !== undefined || params.to !== undefined) {
+		if (!params.from || !params.to || !DAY_KEY_PATTERN.test(params.from) || !DAY_KEY_PATTERN.test(params.to)) {
+			throw new Error("usage range: from and to must be YYYY-MM-DD day keys");
+		}
+		return { range: spanRange(params.from, params.to), now };
+	}
+	const preset = presetRange(params.range ?? "30d");
+	if (!preset) throw new Error(`usage range: unknown range "${params.range}"`);
+	return { range: preset, now };
+}
+
 export class UsageService implements DaemonService {
 	readonly key = "usage";
-	readonly routes = { "usage.reports": "reports" } as const;
+	readonly routes = {
+		"usage.reports": "reports",
+		"usage.overview": "overview",
+		"usage.byOwner": "byOwner",
+		"usage.byModel": "byModel",
+		"usage.heatmap": "heatmap",
+	} as const;
 
 	readonly #host: UsageServiceHostAccess;
+	readonly #ledgerPath: string | undefined;
+	readonly #now: (() => number) | undefined;
 
-	constructor(host: UsageServiceHostAccess) {
+	constructor(host: UsageServiceHostAccess, deps: { ledgerPath?: string; now?: () => number } = {}) {
 		this.#host = host;
+		this.#ledgerPath = deps.ledgerPath;
+		this.#now = deps.now;
+	}
+
+	#ledger() {
+		return usageLedgerFor(this.#ledgerPath);
+	}
+
+	#resolve(params: UsageLedgerParams): { range: UsageRange; now: number } {
+		const resolved = resolveUsageRange(params);
+		return { range: resolved.range, now: this.#now ? this.#now() : resolved.now };
+	}
+
+	/** Hourly-ledger trend for one range: per-bucket sums + span total +
+	 *  the previous same-length span's token total (the delta the page
+	 *  shows beside the total). */
+	async overview(params: UsageLedgerParams = {}) {
+		const { range, now } = this.#resolve(params);
+		const span = spanOf(range, now);
+		const rows = this.#ledger().rows(span.before, span.to);
+		return summarizeRows(rows, range, now);
+	}
+
+	/** Current-span totals grouped by owner (bot / workbench / room). */
+	async byOwner(params: UsageLedgerParams = {}) {
+		const { range, now } = this.#resolve(params);
+		const span = spanOf(range, now);
+		const rows = this.#ledger().rows(span.before, span.to);
+		return { range, owners: groupRows(rows, range, now, "owner") };
+	}
+
+	/** Current-span totals grouped by model (`provider/model-id`). */
+	async byModel(params: UsageLedgerParams = {}) {
+		const { range, now } = this.#resolve(params);
+		const span = spanOf(range, now);
+		const rows = this.#ledger().rows(span.before, span.to);
+		return { range, models: groupRows(rows, range, now, "model") };
+	}
+
+	/** 53 Monday-weeks of daily totals ending at the current week. */
+	async heatmap(params: UsageLedgerParams = {}) {
+		const now = this.#now ? this.#now() : typeof params.now === "number" ? params.now : Date.now();
+		const firstMonday = mondayOf(now) - 52 * 7 * DAY_MS;
+		const rows = this.#ledger().rows(hourKeyOf(firstMonday), hourKeyOf(now));
+		return { weeks: heatmapRows(rows, now) };
 	}
 
 	async reports(params: UsageReportsParams): Promise<UsageReportsResult> {
