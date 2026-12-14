@@ -813,7 +813,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * With the count following the tiles, a short row shrinks to its own width
 	 * and centres, and a fourth tile still starts under the first column. */
 	grid-template-columns: repeat(var(--tile-cols, 3), minmax(0, 1fr));
-	width: min(100%, calc(var(--tile-cols, 3) * 96px + (var(--tile-cols, 3) - 1) * 4px));
+	width: min(100%, calc(var(--tile-cols, 3) * (var(--gui-bot-tile-w) + 1px) + (var(--tile-cols, 3) - 1) * 4px));
 	margin-inline: auto;
 	gap: 12px 4px;
 	padding: 10px var(--gui-side-panel-inset) 16px;
@@ -885,7 +885,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
-	width: 95px;
+	width: var(--gui-bot-tile-w);
 	/* Height follows the content, not a fixed box.
 	 *
 	 * The tile is a 64px face, a 4px gap, a 16px name line and 14px of padding —
@@ -906,12 +906,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
 }
 
-/* A tile fills its column so the three per row are equal, up to the reference's
- * 95px: a wider pane must not stretch one face out of proportion. Declared after
- * the base rule because `width` otherwise resolves by source order. */
+/* A tile fills its column so the three per row are equal, up to the token
+ * cap (--gui-bot-tile-w): a wider pane must not stretch one face out of
+ * proportion. Declared after the base rule because `width` otherwise
+ * resolves by source order. */
 .gui-bot-tile {
 	width: 100%;
-	max-width: 95px;
+	max-width: var(--gui-bot-tile-w);
 }
 
 /* The face and every mark that belongs to it share one positioning context.
@@ -994,8 +995,10 @@ html.gui-vt-bot-pin .gui-bot-list {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 15px;
-	height: 15px;
+	/* 19px disc (11px glyph + 4px padding): one size for tile name lines,
+	 * list rows and the chat-head pill — the component's single geometry. */
+	width: 19px;
+	height: 19px;
 	margin-left: 5px;
 	flex: none;
 	border-radius: 9999px;
@@ -1006,7 +1009,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-bot-engine-badge-mono {
-	font-size: 8px;
+	font-size: 9.5px;
 	font-weight: 600;
 	line-height: 1;
 	letter-spacing: 0.02em;
@@ -2460,7 +2463,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
-	width: 95px;
+	width: var(--gui-bot-tile-w);
 	padding: 8px 6px 6px;
 	border: 0;
 	border-radius: var(--radius-xl);

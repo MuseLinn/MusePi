@@ -65,6 +65,9 @@ describe("BotEngineBadge", () => {
 		expect(badge === null).toBe(false);
 		expect(badge?.querySelector("svg path") === null).toBe(false);
 		expect(badge?.querySelector(".gui-bot-engine-badge-mono")).toBeNull();
+		// Glyph at the enlarged 11px (19px disc) — the component's one size
+		// across tile name lines, list rows and the chat-head pill.
+		expect(badge?.querySelector("svg")?.getAttribute("width")).toBe("11");
 	});
 
 	it("renders the monogram fallback where no mark ships (codex/antigravity/custom)", async () => {

@@ -18,7 +18,8 @@ import { mount, readElement, sleep } from "../gui-probe-helpers";
 const bots = [
 	{
 		id: "chief",
-		name: "Whale·主理人",
+		name: "Whale·主理人全能管家·统筹部",
+		title: "统筹",
 		main: true,
 		pinned: true,
 		model: "deepseek/deepseek-chat",
@@ -174,6 +175,14 @@ function measureTile(body: ParentNode) {
 		marksShareCorner: Boolean(shareCorner(bc, uc) || shareCorner(bc, mc) || shareCorner(mc, uc)),
 		enginePresent: engine.present,
 		engineId: engine.present ? engine.engine : "",
+		// The tile button fills its grid column; the cap binds the column
+		// track (grid width / cols), not the button box.
+		tileW: tile ? Math.round(tile.getBoundingClientRect().width) : -1,
+		tileCols: tile?.closest<HTMLElement>(".gui-bot-tiles")?.style.getPropertyValue("--tile-cols") ?? "none",
+		gridW: tile?.closest<HTMLElement>(".gui-bot-tiles")
+			? Math.round(tile.closest<HTMLElement>(".gui-bot-tiles")!.getBoundingClientRect().width)
+			: -1,
+		tokenW: getComputedStyle(document.documentElement).getPropertyValue("--gui-bot-tile-w").trim(),
 		engineDiscW: engine.present ? engine.discW : -1,
 		engineDiscH: engine.present ? engine.discH : -1,
 		engineGapAfterName: engine.present ? engine.gapAfterName : -1,
@@ -215,6 +224,10 @@ const capsuleBadgeExpect = {
 };
 
 const tileExpect = {
+	// Narrow rail (280px): three columns share the pane (~88px each) —
+	// the cap binds only when the pane has room (wide scenario).
+	tileW: { min: 80, max: 96 },
+	tokenW: "107px",
 	present: true,
 	badgeW: { min: 16, max: 18 },
 	badgeH: { min: 16, max: 18 },
@@ -232,8 +245,8 @@ const tileExpect = {
 	modelProvider: "deepseek",
 	enginePresent: true,
 	engineId: "claude",
-	engineDiscW: { min: 14, max: 16 },
-	engineDiscH: { min: 14, max: 16 },
+	engineDiscW: { min: 18, max: 20 },
+	engineDiscH: { min: 18, max: 20 },
 	engineSameLine: true,
 	plainEngineCount: 0,
 	badgeOnName: false,
@@ -250,7 +263,9 @@ export default {
 		capture: ".gui-side-keeper",
 		async render(root: HTMLElement) {
 			localStorage.clear();
-			await mount(pane(280), root);
+			// 360px pane: three 107px tiles (token cap) + gaps need ~330px;
+			// the 280px narrow rail keeps its 88px columns (see wide case).
+			await mount(pane(360), root);
 			await sleep(200);
 		},
 		async measure(body: ParentNode) {
@@ -265,13 +280,17 @@ export default {
 		capture: ".gui-side-keeper",
 		async render(root: HTMLElement) {
 			localStorage.clear();
+			// Wide pane: the single main tile takes the token cap (107px)
+			// instead of stretching — the add-width proof.
 			await mount(pane(420), root);
 			await sleep(200);
 		},
 		async measure(body: ParentNode) {
 			return measureTile(body);
 		},
-		expect: tileExpect,
+		// Wide pane, one tile: the grid column track takes the token cap
+		// (107px + 1px slack in the container formula → 108px grid).
+		expect: { ...tileExpect, gridW: { min: 104, max: 112 } },
 	},
 	// The unpinned main bot as a list row: same fixed disc on the 32px row
 	// face, whose box used to clip it via overflow hidden.

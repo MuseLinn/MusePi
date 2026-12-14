@@ -101,6 +101,12 @@
 	--gui-space-5: 20px;
 	--gui-space-6: 24px;
 
+	/* Bot tile width: the lane's pinned tiles (and the first-run faces)
+	 * share one cap. 107px = 95px reference face box + the name-line
+	 * marks the name row now carries (engine badge 19px + gaps), so a
+	 * long name + badge + role tag fit before the name itself ellipsizes. */
+	--gui-bot-tile-w: 107px;
+
 	/* ── Pane splitter grip (one primitive for every resizable seam) ───────
 	 * Sidebar | chat, chat | right panel and chat | terminal dock share ONE
 	 * grip: the same pill, the same three states (rest / hover+focus /
