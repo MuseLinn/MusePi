@@ -1877,6 +1877,8 @@ export default function BotLanePanel({
 										<AgentAvatar
 											state={botFaceState(bot.activity, unread.has(bot.id))}
 											signals={botFaceSignals(bot.activity)}
+											pinnedMood={bot.defaultMood}
+											badge={bot.main === true ? "crown" : undefined}
 											size={64}
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}
@@ -1885,29 +1887,16 @@ export default function BotLanePanel({
 											photoSrc={botPhotos[bot.id]}
 										/>
 									</span>
-									{/* One mark, on one tile. Being in this row already IS the
-									 *  pin — a star on every pinned tile repeats what the row
-									 *  says — so only the main bot's role is drawn, as the
-									 *  reference's chief badge: a star at the picture's
-									 *  bottom-right, ringed in the pane's own colour so it
-									 *  separates from whatever it covers. A role is read from
-									 *  the picture, not from a corner of the tile. */}
-									{bot.main === true ? (
-										<span className="gui-bot-tile-badge gui-bot-tile-badge--main" aria-hidden="true">
-											<svg viewBox="0 0 24 24" aria-hidden="true">
-												<path
-													d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94z"
-													strokeLinejoin="round"
-												/>
-											</svg>
-										</span>
-									) : null}
+									{/* The main bot's crown rides the avatar itself (AgentAvatar
+									 *  badge="crown" at the picture's top-left) — one mark drawn
+									 *  by the face component everywhere it appears, replacing
+									 *  the star this tile used to draw by hand at bottom-right. */}
 								</span>
 								<span className="gui-bot-tile-name">{bot.name}</span>
 								{/* The dot follows the bot, not the row: pinning one with unread
 								 *  lines must not hide them, which is what a row-only marker
-								 *  did. Top-left is the one corner neither the crown nor the
-								 *  pin star uses. */}
+								 *  did. It sits top-right now: the crown owns the face's
+								 *  top-left corner. */}
 								{unread.has(bot.id) ? (
 									<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
 								) : null}
@@ -1945,6 +1934,8 @@ export default function BotLanePanel({
 									<AgentAvatar
 										state={botFaceState(drag.activity)}
 										signals={botFaceSignals(drag.activity)}
+										pinnedMood={drag.defaultMood}
+										badge={drag.main === true ? "crown" : undefined}
 										size={64}
 										preset={faceOf(drag).preset}
 										seed={faceOf(drag).seed}
@@ -2153,6 +2144,8 @@ export default function BotLanePanel({
 											<AgentAvatar
 												state={botFaceState(bot.activity, unread.has(bot.id))}
 												signals={botFaceSignals(bot.activity)}
+												pinnedMood={bot.defaultMood}
+												badge={bot.main === true ? "crown" : undefined}
 												size={32}
 												preset={faceOf(bot).preset}
 												seed={faceOf(bot).seed}
@@ -2294,6 +2287,8 @@ export default function BotLanePanel({
 							<AgentAvatar
 								state={botFaceState(pillBot.activity, unread.has(pillBot.id))}
 								signals={botFaceSignals(pillBot.activity)}
+								pinnedMood={pillBot.defaultMood}
+								badge={pillBot.main === true ? "crown" : undefined}
 								size={28}
 								preset={faceOf(pillBot).preset}
 								seed={faceOf(pillBot).seed}
@@ -2363,6 +2358,8 @@ export default function BotLanePanel({
 										<AgentAvatar
 											state={botFaceState(bot.activity, unread.has(bot.id))}
 											signals={botFaceSignals(bot.activity)}
+											pinnedMood={bot.defaultMood}
+											badge={bot.main === true ? "crown" : undefined}
 											size={32}
 											preset={faceOf(bot).preset}
 											seed={faceOf(bot).seed}

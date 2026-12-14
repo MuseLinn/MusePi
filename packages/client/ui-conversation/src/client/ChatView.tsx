@@ -5620,6 +5620,8 @@ export function ChatView({
 																						: store.sessionId
 																				}
 																				state={orb}
+																				pinnedMood={sessionBot?.defaultMood}
+																				badge={sessionBot?.main === true ? "crown" : undefined}
 																				size={28}
 																				signals={agentSignals}
 																				seed={
@@ -6196,6 +6198,8 @@ export function ChatView({
 																		showAvatars ? (
 																			<AgentAvatar
 																				state={orb}
+																				pinnedMood={sessionBot?.defaultMood}
+																				badge={sessionBot?.main === true ? "crown" : undefined}
 																				size={28}
 																				signals={agentSignals}
 																				seed={sessionFace?.seed ?? store.sessionId}

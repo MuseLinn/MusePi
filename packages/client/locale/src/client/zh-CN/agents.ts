@@ -117,6 +117,8 @@ export const agents = {
 	"agents.botsLookReset": "重置",
 	"agents.botsLookDone": "完成",
 	"agents.botsLookEdit": "更改形象",
+	"agents.botsDefaultMood": "默认表情",
+	"agents.botsMoodAuto": "跟随状态",
 	"agents.botsPhoto": "照片",
 	"agents.botsPhotoUpload": "上传照片",
 	"agents.botsPhotoRemove": "删除照片",

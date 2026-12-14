@@ -66,9 +66,12 @@ import {
 	BOT_AVATAR_PHOTO_MIMES,
 	BOT_COMPUTER_LEVEL_SET,
 	BOT_COMPUTER_LEVELS,
+	BOT_DEFAULT_MOOD_SET,
+	BOT_DEFAULT_MOODS,
 	BOT_PERMISSIONS,
 	type BotAvatarPhotoMime,
 	type BotComputerLevel,
+	type BotDefaultMood,
 	type BotFlags,
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -256,6 +259,16 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	// upload would mint a bot whose face falls back silently everywhere.
 	if (identity.avatar && parseBotAvatar(identity.avatar, id).preset === "photo" && !botHasAvatarPhoto(id, agentDir)) {
 		throw new Error(`${route}: avatar is "photo" but no photo has been uploaded for this bot`);
+	}
+	// `defaultMood` is an enum like `permission`: refused, never dropped —
+	// a silently-lost pin would read as "automatic" and nobody would know
+	// the choice never landed. Absent = clear the pin (replace semantics).
+	const defaultMood = text("defaultMood");
+	if (defaultMood !== undefined) {
+		if (!BOT_DEFAULT_MOOD_SET.has(defaultMood)) {
+			throw new Error(`${route}: defaultMood must be one of ${BOT_DEFAULT_MOODS.join(", ")}`);
+		}
+		identity.defaultMood = defaultMood as BotDefaultMood;
 	}
 	const title = text("title");
 	if (title !== undefined) identity.title = title;

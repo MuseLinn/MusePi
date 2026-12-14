@@ -962,12 +962,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 	white-space: nowrap;
 }
 
-/* Unread on a tile: the same dot as a row's, kept clear of the main bot's
- * crown at the face's bottom-right. */
+/* Unread on a tile: the same dot as a row's. It sits at the tile's
+ * top-right because the top-left corner of the face now carries the main
+ * bot's crown disc (drawn by AgentAvatar itself). */
 .gui-bot-tile-unread {
 	position: absolute;
 	top: 8px;
-	left: 10px;
+	right: 10px;
 	width: 6px;
 	height: 6px;
 	border-radius: 999px;
@@ -4720,6 +4721,41 @@ button.gui-group-detail-member:hover {
 .gui-bot-look-caption--colors {
 	border-top: 1px solid var(--border);
 	padding-top: var(--gui-space-3);
+}
+
+/* The pinned-expression row at the picker's foot: the current face worn
+ * at each mood, plus the automatic (unpinned) choice as a text chip. */
+.gui-bot-look-mood {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gui-space-2);
+	width: 100%;
+}
+
+.gui-bot-look-mood-row {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+	flex-wrap: wrap;
+}
+
+.gui-bot-look-mood-btn {
+	display: flex;
+	padding: 3px;
+	border: 1px solid transparent;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-bot-look-mood-btn--active {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-bot-look-mood-auto--active {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
 }
 
 /* Colour is a quiet third property of the current face, not a competing section.

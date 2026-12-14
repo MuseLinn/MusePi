@@ -122,6 +122,8 @@ export const agents = {
 	"agents.botsLookReset": "Reset",
 	"agents.botsLookDone": "Done",
 	"agents.botsLookEdit": "Change appearance",
+	"agents.botsDefaultMood": "Default expression",
+	"agents.botsMoodAuto": "Follow activity",
 	"agents.botsPhoto": "Photo",
 	"agents.botsPhotoUpload": "Upload photo",
 	"agents.botsPhotoRemove": "Remove photo",

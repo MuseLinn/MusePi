@@ -1,6 +1,7 @@
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { USER_AVATAR_EVENT } from "@musepi/client-core/src/lib/user-avatar";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs/index";
+import { Crown } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_TO_SIGNALS } from "./avatar-presets";
 
@@ -24,8 +25,26 @@ import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_
  * effects (wave → globe → morph) every few seconds, crossfaded — a subtle
  * "waiting for you" pulse instead of a frozen waveform. Working/composing
  * states stay pinned to their distinct animation.
+ *
+ * A call site may pin the expression (`pinnedMood`, from a bot identity's
+ * `defaultMood`): a valid pin wins over both the `state` prop and live
+ * `signals`, in the reference's order (OpenMausBot `stateForBot`: pinned
+ * first, derivation only after). Hover/poke gestures still layer on top.
+ * `badge="crown"` hangs the main bot's crown disc on the face's top-left
+ * corner, so no host draws its own chief mark.
  */
 const IDLE_CYCLE: OrbState[] = ["listening", "searching", "shaping"];
+/** Every state a pin may name — the full OrbState axis, validated at render
+ *  so an identity written by another build degrades to automatic. */
+const ORB_STATES: readonly OrbState[] = [
+	"working",
+	"searching",
+	"solving",
+	"listening",
+	"composing",
+	"shaping",
+	"waiting",
+];
 const CYCLE_MS = 4000;
 /** How long a click reaction holds before the live mood shows through again
  *  (the desktop pet's own reaction uses the same 1.5s). */
@@ -36,6 +55,8 @@ export function AgentAvatar({
 	size = 20,
 	seed,
 	signals,
+	pinnedMood,
+	badge,
 	preset: pinnedPreset,
 	tint,
 	style: aoraStyle,
@@ -56,6 +77,14 @@ export function AgentAvatar({
 	/** The shared presence contract. Presets that declare `renderSignals`
 	 *  (Aora) render from this instead of the compact OrbState. */
 	signals?: AgentSignals;
+	/** The identity's pinned default expression (`BotIdentity.defaultMood`).
+	 *  A valid OrbState wins over `state` and `signals`; anything else is
+	 *  automatic (the historical derivation, untouched). */
+	pinnedMood?: string;
+	/** `"crown"` hangs the main bot's crown disc on the face's top-left
+	 *  corner. Hosts pass it for the main bot only; the disc separating
+	 *  ring is painted here so no host improvises its own badge. */
+	badge?: "crown";
 	/** The face this call site draws, overriding the app-wide choice.
 	 *
 	 *  An identity that carries its own face (a bot's `avatar`) cannot use the
@@ -140,7 +169,18 @@ export function AgentAvatar({
 	// binding (THINKING_ORB_TO_SPRITE_MOOD in avatar-presets.tsx) and Aora's
 	// signal projection are authoritative — a scripted cycle would fake work
 	// states (searching/shaping) while the session is simply idle.
-	const cycling = state === "listening" && !motionOff && resolvedPresetId !== "pet" && resolvedPresetId !== "aora";
+	// The pin resolves before any derivation (and silences the idle cycle,
+	// which would fake searching/shaping over a listening pin).
+	const pinnedState: OrbState | undefined =
+		pinnedMood !== undefined && (ORB_STATES as readonly string[]).includes(pinnedMood)
+			? (pinnedMood as OrbState)
+			: undefined;
+	const cycling =
+		pinnedState === undefined &&
+		state === "listening" &&
+		!motionOff &&
+		resolvedPresetId !== "pet" &&
+		resolvedPresetId !== "aora";
 	useEffect(() => {
 		if (!cycling) return;
 		let id = window.setInterval(() => setCycleIndex(i => (i + 1) % IDLE_CYCLE.length), CYCLE_MS);
@@ -156,7 +196,7 @@ export function AgentAvatar({
 			document.removeEventListener("visibilitychange", onVis);
 		};
 	}, [cycling]);
-	const active = cycling ? IDLE_CYCLE[cycleIndex % IDLE_CYCLE.length] : state;
+	const active = pinnedState ?? (cycling ? IDLE_CYCLE[cycleIndex % IDLE_CYCLE.length] : state);
 	// Signal-driven presets (Aora) render the richer contract when the call
 	// site has it; every other preset, and every legacy call site, keeps the
 	// compact OrbState path.
@@ -165,7 +205,7 @@ export function AgentAvatar({
 		if (!preset.renderSignals) return preset.render(s, size, seed, look);
 		// No live signals (toolbar, previews) still renders honestly: the compact
 		// orb state is the base, the gesture is layered on top.
-		const base = signals ?? ORB_TO_SIGNALS[s];
+		const base = pinnedState ? ORB_TO_SIGNALS[pinnedState] : (signals ?? ORB_TO_SIGNALS[s]);
 		const merged: AgentSignals = poked
 			? { ...base, interaction: "poke" }
 			: hovered
@@ -174,6 +214,10 @@ export function AgentAvatar({
 		return preset.renderSignals(merged, size, seed, look);
 	};
 	const tintStyle = tint ? ({ "--bot-tint": tint, "--accent": tint, color: tint } as CSSProperties) : undefined;
+	const rootStyle: CSSProperties | undefined =
+		badge === "crown" ? { ...(tintStyle ?? {}), position: "relative" } : tintStyle;
+	const badgeSize = Math.min(20, Math.max(13, Math.round(size * 0.42)));
+	const badgeIconSize = Math.max(8, badgeSize - 6);
 	// A photo face is a picture, not an orb state: while its turn runs, the
 	// ring of motion stays with the procedural faces — a still photo with a
 	// working badge reads better than a wobbling picture. The letter disc is
@@ -207,8 +251,9 @@ export function AgentAvatar({
 		<span
 			className={`gui-agent-avatar${className ? ` ${className}` : ""}`}
 			role="img"
-			aria-label={`agent ${state}`}
-			style={tintStyle}
+			aria-label={`agent ${active}`}
+			data-agent-mood={active}
+			style={rootStyle}
 			onPointerEnter={() => setHovered(true)}
 			onPointerLeave={() => setHovered(false)}
 			// Only presets with a signal renderer (Aora) take the poke here; the
@@ -230,6 +275,11 @@ export function AgentAvatar({
 				) : (
 					draw(active)
 				))}
+			{badge === "crown" ? (
+				<span className="gui-agent-avatar-badge" aria-hidden="true" style={{ width: badgeSize, height: badgeSize }}>
+					<Crown size={badgeIconSize} strokeWidth={2.25} />
+				</span>
+			) : null}
 		</span>
 	);
 }

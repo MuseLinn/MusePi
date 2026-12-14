@@ -49,6 +49,16 @@ export interface BotIdentity {
 	 */
 	description?: string;
 	avatar?: string;
+	/**
+	 * The face this bot wears by default, pinned ahead of its live state
+	 * (OpenMausBot `mascotExpression` parity): when set, every surface
+	 * draws this expression instead of deriving one from the session.
+	 * The vocabulary is the avatar renderers' own seven-state axis
+	 * (client-core `OrbState`); absent = fully automatic, the historical
+	 * behaviour. Illegal values are refused at the write boundary
+	 * (`bot.upsert`) and read back as unset — never a silent mood swap.
+	 */
+	defaultMood?: BotDefaultMood;
 	color?: string;
 	preset?: string;
 	/** `provider/id:effort`；与预设同一套模型标识约定。 */
@@ -202,6 +212,36 @@ export function parseBotComputerLevel(value: unknown): BotComputerLevel | undefi
 	return undefined;
 }
 
+/**
+ * The pinned default expression's vocabulary: the avatar axis the orb,
+ * pet and Aora presets all project from (client-core `OrbState`). Kept as
+ * its own union here so the store never imports a renderer package; the
+ * avatar validates again at render, so a future renderer-side rename
+ * degrades to automatic instead of a blank face.
+ */
+export type BotDefaultMood = "working" | "searching" | "solving" | "listening" | "composing" | "shaping" | "waiting";
+
+export const BOT_DEFAULT_MOODS: readonly BotDefaultMood[] = [
+	"working",
+	"searching",
+	"solving",
+	"listening",
+	"composing",
+	"shaping",
+	"waiting",
+];
+
+const BOT_DEFAULT_MOOD_SET: ReadonlySet<string> = new Set(BOT_DEFAULT_MOODS);
+
+export { BOT_DEFAULT_MOOD_SET };
+
+/** Parse a stored/supplied `defaultMood` value. Exact enum strings pass;
+ *  anything else is undefined ("not pinned" — automatic derivation). */
+export function parseBotDefaultMood(value: unknown): BotDefaultMood | undefined {
+	if (typeof value === "string" && BOT_DEFAULT_MOOD_SET.has(value)) return value as BotDefaultMood;
+	return undefined;
+}
+
 /** 产品自选、无参考实现：per-bot 聊天背景的种类（见 {@link BotIdentity.background}）。 */
 export type BotChatBackgroundKind = "none" | "color" | "gradient" | "image";
 
@@ -340,6 +380,12 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.title !== undefined) picked.title = identity.title;
 	if (identity.description !== undefined) picked.description = identity.description;
 	if (identity.avatar !== undefined) picked.avatar = identity.avatar;
+	// `defaultMood` is an enum like `permission` below: an unknown value
+	// must not rest on disk to be silently read as "automatic" later —
+	// the upsert boundary refuses it, and this drop is the same rule for
+	// anything that reaches the store by another path.
+	const defaultMood = parseBotDefaultMood(identity.defaultMood);
+	if (defaultMood !== undefined) picked.defaultMood = defaultMood;
 	if (identity.color !== undefined) picked.color = identity.color;
 	if (identity.preset !== undefined) picked.preset = identity.preset;
 	if (identity.model !== undefined) picked.model = identity.model;
@@ -402,6 +448,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (description !== undefined) identity.description = description;
 	const avatar = text("avatar");
 	if (avatar !== undefined) identity.avatar = avatar;
+	const storedDefaultMood = parseBotDefaultMood(value.defaultMood);
+	if (storedDefaultMood !== undefined) identity.defaultMood = storedDefaultMood;
 	const color = text("color");
 	if (color !== undefined) identity.color = color;
 	const preset = text("preset");
