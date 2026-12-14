@@ -2877,6 +2877,22 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: var(--glass-bg-strong);
 }
 
+/* Light scheme: white-alpha glass on a near-white pane vanishes (the
+ * picker read as an unstyled row on light). The pane-tint ladder is the
+ * light-scheme glass fill — a neutral grey step the eye can find — plus
+ * the pane hairline for an edge; hover takes the next step up. Dark
+ * keeps the translucent glass above untouched. */
+[data-theme="light"] .gui-bot-picker-trigger,
+[data-color-scheme="light"] .gui-bot-picker-trigger {
+	background: var(--glass-pane-tint-thick);
+	border-color: var(--glass-pane-hairline);
+}
+
+[data-theme="light"] .gui-bot-picker-trigger:hover:not(:disabled),
+[data-color-scheme="light"] .gui-bot-picker-trigger:hover:not(:disabled) {
+	background: var(--glass-pane-tint-ultrathick);
+}
+
 .gui-bot-picker-trigger:focus-visible {
 	outline: none;
 	border-color: var(--control-focus-border);

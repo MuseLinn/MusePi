@@ -10020,16 +10020,40 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	width: 100%;
 }
 
+/* Field block inside a grouped card: the card itself is flush (`.bm-card`
+   has no padding, its rows pad-inline), so the block insets here — inline
+   12px puts the picker/label/slider on the same left edge as `.bm-row`
+   text, and the 4px vertical inset is the spacing the concentric radii
+   below are derived from (outer --radius-xl minus this inset). */
+.bm-card .bm-field-block {
+	padding: var(--space-1) var(--space-3);
+}
+
+/* Concentric inner radii inside `.bm-card` (outer --radius-xl): every
+   inset surface shares outer-minus-inset, so the picker card and the
+   slider track read as one nested system instead of two unrelated
+   roundings. The groove loses its pill ends here (8px caps) — the knob
+   stays a circle and covers the cap center at the extremes. */
+.bm-card .gui-bot-picker-trigger {
+	border-radius: calc(var(--radius-xl) - var(--space-1));
+}
+
+.bm-card .bm-thinking-row .gui-slider-groove,
+.bm-card .bm-thinking-row .gui-slider-fill {
+	border-radius: calc(var(--radius-xl) - var(--space-1));
+}
+
 /* Inline thinking ladder under the model picker (DS pane parity): first
    line is label left / current rung right, the slider takes the full
-   second line below them. */
+   second line below them. Vertical rhythm is one step throughout:
+   card inset edge → picker, 8px → label line, 8px → slider. */
 .bm-thinking-row {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	column-gap: 8px;
-	row-gap: 6px;
-	margin-top: 8px;
+	row-gap: var(--space-2);
+	margin-top: var(--space-2);
 }
 
 .bm-thinking-label {

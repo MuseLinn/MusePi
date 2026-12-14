@@ -76,16 +76,24 @@ function measureThinking() {
 	const label = row?.querySelector(".bm-thinking-label");
 	const value = document.querySelector("[data-bot-manage-thinking-value]");
 	const sliderBlock = row?.querySelector(".gui-model-think");
+	const trigger = document.querySelector(".bm-card .gui-bot-picker-trigger");
+	const groove = document.querySelector(".bm-card .bm-thinking-row .gui-slider-groove");
+	const card = document.querySelector(".bm-card");
 	const rect = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.getBoundingClientRect() : null);
 	const rowBox = rect(row);
 	const labelBox = rect(label);
 	const valueBox = rect(value);
 	const sliderBox = rect(sliderBlock);
+	const triggerBox = rect(trigger);
+	const cardBox = rect(card);
+	const radiusOf = (el: Element | null | undefined) =>
+		el instanceof HTMLElement ? Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 : -1;
 	return {
 		elements: {
 			thinkingRow: readElement(row instanceof HTMLElement ? row : null),
 			thinkingValue: readElement(value instanceof HTMLElement ? value : null),
 			slider: readElement(document.querySelector("[data-bot-manage-thinking] [role='slider']")),
+			pickerTrigger: readElement(trigger instanceof HTMLElement ? trigger : null),
 		},
 		// Two-line geometry (the layout this scenario exists to pin): the
 		// rung readout shares the label's line and ends flush with the row's
@@ -99,6 +107,16 @@ function measureThinking() {
 		sliderWidthShare:
 			rowBox && sliderBox && rowBox.width > 0 ? Math.round((sliderBox.width / rowBox.width) * 100) : 0,
 		sliderRightGap: rowBox && sliderBox ? Math.round(rowBox.right - sliderBox.right) : -1,
+		// Concentric set inside `.bm-card`: picker card and slider groove
+		// share outer(--radius-xl) − inset(--space-1) = 8px, and the label
+		// sits on the trigger's left edge (both inset by the block's
+		// padding-inline, the same line `.bm-row` text uses).
+		triggerRadius: radiusOf(trigger),
+		grooveRadius: radiusOf(groove),
+		labelTriggerLeftGap:
+			labelBox && triggerBox ? Math.round(Math.abs(labelBox.left - triggerBox.left)) : -1,
+		triggerCardTopGap:
+			triggerBox && cardBox ? Math.round(triggerBox.top - cardBox.top) : -1,
 	};
 }
 
@@ -109,6 +127,10 @@ const thinkingExpect = {
 	valueRightGap: { min: 0, max: 2 },
 	sliderWidthShare: { min: 98 },
 	sliderRightGap: { min: 0, max: 2 },
+	triggerRadius: { min: 7, max: 9 },
+	grooveRadius: { min: 7, max: 9 },
+	labelTriggerLeftGap: { max: 1 },
+	triggerCardTopGap: { min: 3, max: 7 },
 };
 
 export default {

@@ -7306,8 +7306,12 @@ function AppInner(): ReactNode {
 								/* Window band: the portalled nav starts below this slot's
 								 * top padding, so this strip — not the nav column — is the
 								 * part above 返回 / 搜索 that moves the window. The band and
-								 * the nav column's opt-out both live in gui-window-drag.css. */
-								style={{ width: sideCollapsed ? 256 : sideWidth }}
+								 * the nav column's opt-out both live in gui-window-drag.css.
+								 * Expanded width comes from `--gui-side-w` in the sheet
+								 * (gui-board.css) so the slot tracks the seam drag
+								 * transiently like every built-in pane; only the
+								 * collapsed 256px is inline, overriding the variable. */
+								style={sideCollapsed ? { width: 256 } : undefined}
 							/>
 							{!sideCollapsed && (
 								<div
