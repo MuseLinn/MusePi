@@ -59,6 +59,7 @@ import { type AgentOutcome, agentSignalsFromSnapshot } from "@musepi/client-core
 import { readAutoOpenGit } from "@musepi/client-core/src/lib/auto-open-git";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { browserPanelDescriptor } from "@musepi/client-core/src/lib/browser-panel-tabs";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
@@ -153,6 +154,7 @@ import {
 	BotDirectMessageButton,
 	BotDmCapsule,
 	DmCloseCapsule,
+	DmIslandCloseButton,
 	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
@@ -4787,9 +4789,10 @@ export function ChatView({
 				? explicitDmViewer.botId
 				: (lastViewedBotId ?? undefined)
 			: undefined;
-	// Leave the DM room for the session before it (#W226): one logic for
-	// both close affordances — the capsule head's × and the bottom-center
-	// close capsule. No previous non-DM session: stay (same as the ×).
+	// Leave the DM room for the session before it: one logic for both close
+	// affordances — the island hover button and the bottom-center close
+	// capsule (#W229; the head capsule itself carries no ×). No previous
+	// non-DM session: stay.
 	const closeDmRoom = (): void => {
 		const prev = lastNonDmSessionRef.current;
 		if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
@@ -5734,6 +5737,11 @@ export function ChatView({
 															</span>
 														) : null}
 													</button>
+													{/* DM room close (#W229): the liquid-glass button hung on the
+													 * island body's edge, revealed on island/capsule hover. A sibling
+													 * of the pill button (never nested inside it); same close logic
+													 * as the bottom-center capsule. */}
+													{roomIsDirect ? <DmIslandCloseButton onClose={closeDmRoom} /> : null}
 													{/* Pod deck inside the same body: session status (waiting
 													 *  approval, todos, background jobs) as compact rows under
 													 *  the pill row, expanding in place; the deck morphs its
@@ -5761,7 +5769,6 @@ export function ChatView({
 														color: dmBots[member.id]?.color,
 													}))}
 													onOpenBot={botId => void openBotChat(botId)}
-													onClose={closeDmRoom}
 												/>
 											) : agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
 												<BotDirectMessageButton
@@ -6224,16 +6231,43 @@ export function ChatView({
 																		) : undefined
 																	}
 																	/* A room line's face: the same avatar the lane
-																	 * draws for that bot, seeded on its id. The
+																	 * draws for that bot — its configured look when
+																	 * the roster knows it, seeded on its id otherwise
+																	 * (the capsule's botFace path, #W229). The
 																	 * transcript has none of its own, so the host
 																	 * supplies it — and only a shared timeline asks,
 																	 * because only there must several voices be told
-																	 * apart within one column. */
+																	 * apart within one column. The speaker's name
+																	 * wears the same tint (configured color, else
+																	 * the name hash the capsule falls back to). */
 																	roomAvatar={
 																		roomId && showAvatars
-																			? botId => (
-																					<AgentAvatar state="listening" size={20} seed={botId} />
-																				)
+																			? botId => {
+																					const bot = dmBots[botId];
+																					const face = botFace(
+																						{ id: botId, avatar: bot?.avatar },
+																						AVATAR_PRESETS.map(preset => preset.id),
+																					);
+																					return (
+																						<AgentAvatar
+																							state="listening"
+																							size={20}
+																							preset={face.preset}
+																							seed={face.seed}
+																							style={face.style}
+																							tint={bot?.color}
+																							ink={face.faceColor}
+																							material={face.material}
+																						/>
+																					);
+																				}
+																			: undefined
+																	}
+																	roomSpeakerTint={
+																		roomId && showAvatars
+																			? (botId, name) =>
+																					dmBots[botId]?.color ??
+																					tintFromText(name.trim() ? name : botId)
 																			: undefined
 																	}
 																	tailDetail={tailDetailNode}
@@ -6274,21 +6308,27 @@ export function ChatView({
 															 * left the last line under the glass. The ask card
 															 * above the composer is absolutely anchored (not part
 															 * of the wrap), so its published clearance is added
-															 * on top. */}
+															 * on top. A DM room has no composer (#W229): its band
+															 * is just the bottom close capsule's height plus any
+															 * floating-panel clearance, so the last line rests
+															 * right above the capsule. */}
 															<div
 																className="gui-chat-tail-spacer flex-shrink-0"
 																ref={registerComposerInsetReader}
 																style={{
-																	height: `calc(${
-																		(snap?.working ?? false)
-																			? `max(var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px), calc(var(--chat-composer-inset, 0px) + ${FLOATING_COMPOSER_GAP_PX}px))`
-																			: `var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px)`
-																	} + var(--chat-floating-panel-clearance, 0px))`,
+																	height: roomIsDirect
+																		? "calc(56px + var(--chat-floating-panel-clearance, 0px))"
+																		: `calc(${
+																				(snap?.working ?? false)
+																					? `max(var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px), calc(var(--chat-composer-inset, 0px) + ${FLOATING_COMPOSER_GAP_PX}px))`
+																					: `var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px)`
+																			} + var(--chat-floating-panel-clearance, 0px))`,
 																}}
 																aria-hidden="true"
 															/>
-															{/* DM room bottom close capsule (#W226): floats over the tail
-															 * spacer above the composer; same close logic as the head ×. */}
+															{/* DM room bottom close capsule: floats over the tail
+															 * spacer at the scroller's bottom edge (no composer in a
+															 * DM room); same close logic as the island hover button. */}
 															{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
 														</div>
 														{/* Jump-to-bottom: the shared client-core Transcript owns the
@@ -6672,8 +6712,12 @@ export function ChatView({
 										}}
 									/>
 								)}
+								{/* A DM room is a read-only two-bot timeline (#W229): no composer
+								 * at all — talking to one of them goes through its own 1v1 lane
+								 * (capsule segments / island faces). Prompting the room session
+								 * from here used to send into the shared group session. */}
 								{store ? (
-									readOnly ? (
+									roomIsDirect ? null : readOnly ? (
 										<div className="gui-readonly-bar" role="note">
 											<Icon name="sparkling" className="h-3.5 w-3.5" />
 											<span>{t("general.advisorTranscriptReadonly")}</span>

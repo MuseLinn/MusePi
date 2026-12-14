@@ -196,10 +196,11 @@ const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 /** The DM head capsule: both bots' faces and tinted names with the swap
  *  glyph between them — the destination rectangle of the message-marker
  *  morph (its CSS carries the shared view-transition-name only under the
- *  morph's scene class). Optional close returns to the previous session. */
+ *  morph's scene class). There is no close button on the capsule itself:
+ *  leaving the DM room hangs off the island head (#W229, DmIslandCloseButton)
+ *  and the bottom-center capsule (DmCloseCapsule). */
 export function BotDmCapsule({
 	bots,
-	onClose,
 	onOpenBot,
 }: {
 	bots: readonly {
@@ -210,9 +211,8 @@ export function BotDmCapsule({
 		mascotFaceColor?: unknown;
 		material?: unknown;
 	}[];
-	onClose?(): void;
-	/** Open one side's own 1v1 chat (#W226): each face+name segment becomes
-	 *  a button; the ⇄ glyph between them stays inert. Absent = inert
+	/** Open one side's own 1v1 chat: each face+name segment becomes a
+	 *  button; the ⇄ glyph between them stays inert. Absent = inert
 	 *  segments (the pre-existing shape). */
 	onOpenBot?(botId: string): void;
 }): ReactNode {
@@ -268,38 +268,17 @@ export function BotDmCapsule({
 					</span>
 				);
 			})}
-			{onClose ? (
-				<button
-					type="button"
-					className="gui-bot-dm-capsule-close"
-					data-bot-dm-close=""
-					aria-label={t("agents.directMessageClose")}
-					title={t("agents.directMessageClose")}
-					onClick={onClose}
-				>
-					<svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
-						<path
-							d="M6 6l12 12M18 6L6 18"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.8"
-							strokeLinecap="round"
-						/>
-					</svg>
-				</button>
-			) : null}
 		</span>
 	);
 }
 
 /**
- * The DM room's bottom-center close capsule (#W226, ds-bot parity): a
- * floating pill over the transcript's tail spacer, labeled with the
- * existing back-to-previous-chat copy — clicking runs the same close
- * logic as the capsule head's ×. The row itself is pointer-transparent;
- * only the pill takes clicks. Sticky-bottom positioning lives in CSS
- * (gui-side-panel.css `.gui-dm-close-row`), offset by the composer's
- * published inset so the pill clears the floating composer.
+ * The DM room's bottom-center close capsule (ds-bot parity): a floating
+ * pill over the transcript's tail spacer, labeled with the existing
+ * back-to-previous-chat copy — clicking runs the same close logic as the
+ * island hover button. The row itself is pointer-transparent; only the
+ * pill takes clicks. A DM room has no composer (#W229), so the pill sticks
+ * to the scroller's bottom edge (gui-side-panel.css `.gui-dm-close-row`).
  */
 export function DmCloseCapsule({ onClose }: { onClose(): void }): ReactNode {
 	return (
@@ -315,5 +294,31 @@ export function DmCloseCapsule({ onClose }: { onClose(): void }): ReactNode {
 				{t("agents.directMessageClose")}
 			</button>
 		</div>
+	);
+}
+
+/**
+ * The DM island's hover close button (#W229): a small liquid-glass × hung
+ * on the island body's top-right edge, revealed while the island or the DM
+ * capsule beside it is hovered (CSS in gui-side-panel.css; keyboard reaches
+ * it through its own :focus-visible). Clicking runs the same
+ * back-to-previous-session logic as the bottom capsule. The host renders
+ * this inside `.gui-agent-island-body`, as a sibling of the island pill —
+ * never inside the pill button itself.
+ */
+export function DmIslandCloseButton({ onClose }: { onClose(): void }): ReactNode {
+	return (
+		<button
+			type="button"
+			className="gui-dm-island-close"
+			data-bot-dm-close-island=""
+			aria-label={t("agents.directMessageClose")}
+			title={t("agents.directMessageClose")}
+			onClick={onClose}
+		>
+			<svg viewBox="0 0 24 24" className="h-3 w-3" aria-hidden="true">
+				<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+			</svg>
+		</button>
 	);
 }
