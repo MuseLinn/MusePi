@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import { CommandPalette } from "../src/plugins/settings-shell/CommandPalette";
+import { setFieldValue } from "./input-driver";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
@@ -122,9 +123,7 @@ describe("CommandPalette settings search", () => {
 		);
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
 		act(() => {
-			const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-			setValue.call(input, "accent");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
+			setFieldValue(input, "accent");
 		});
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
@@ -144,9 +143,7 @@ describe("CommandPalette settings search", () => {
 describe("CommandPalette search language and fuzziness", () => {
 	async function type(input: HTMLInputElement, text: string, settleMs = 40): Promise<void> {
 		act(() => {
-			const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-			setValue.call(input, text);
-			input.dispatchEvent(new Event("input", { bubbles: true }));
+			setFieldValue(input, text);
 		});
 		await act(async () => {
 			await new Promise(resolve => setTimeout(resolve, settleMs));
@@ -249,9 +246,7 @@ describe("CommandPalette result ordering", () => {
 		);
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
 		act(() => {
-			const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-			setValue.call(input, "鹅鹅");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
+			setFieldValue(input, "鹅鹅");
 		});
 		// The daemon search is debounced; wait past the 250ms window.
 		await act(async () => {

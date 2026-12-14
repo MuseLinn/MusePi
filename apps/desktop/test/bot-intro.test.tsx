@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { BotIntro, saveBotPurpose } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { setFieldValue } from "./input-driver";
 
 /**
  * A brand-new bot's "what am I for" screen.
@@ -38,15 +39,12 @@ async function mount(ui: React.ReactNode): Promise<HTMLElement> {
 	return container;
 }
 
-/** Type into the field the way a person does: the native setter, so React's
- *  own change tracking sees it. */
+/** Type into the field the way a person does (shared driver, input-driver.ts). */
 async function type(container: HTMLElement, value: string): Promise<void> {
 	const input = container.querySelector<HTMLInputElement>(".gui-bot-intro-input");
 	expect(input !== null).toBe(true);
 	if (!input) return;
-	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-	setter?.call(input, value);
-	await act(async () => input.dispatchEvent(new Event("input", { bubbles: true })));
+	await act(async () => setFieldValue(input, value));
 	await flush(2);
 }
 

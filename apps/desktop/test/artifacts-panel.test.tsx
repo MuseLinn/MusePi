@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
 import { ArtifactsPanel } from "../src/plugins/panel-artifacts/panel";
+import { setFieldValue } from "./input-driver";
 
 const roots: Array<{ root: Root; host: HTMLElement }> = [];
 
@@ -128,8 +129,7 @@ describe("ArtifactsPanel design outputs", () => {
 		const input = host.querySelector<HTMLInputElement>('input[type="search"]');
 		expect(input === null).toBe(false);
 		await act(async () => {
-			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "About");
-			input?.dispatchEvent(new Event("input", { bubbles: true }));
+			if (input) setFieldValue(input, "About");
 		});
 		await flush();
 		const cards = [...host.querySelectorAll(".gui-art-card")];

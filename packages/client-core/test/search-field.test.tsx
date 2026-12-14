@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { setFieldValue } from "./input-driver";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,11 +64,7 @@ describe("shared search field", () => {
 		);
 		const input = host.querySelector("input")!;
 		act(() => {
-			// React tracks the value property, so the event only fires onChange
-			// when the native setter writes it (the testing-library trick).
-			const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-			setValue.call(input, "connector");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
+			setFieldValue(input, "connector");
 		});
 		expect(seen).toEqual(["connector"]);
 		expect(host.querySelector("label.gui-search")!.textContent).toContain("clear");
