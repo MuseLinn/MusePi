@@ -4006,6 +4006,41 @@ textarea.gui-input,
 	overflow: hidden;
 }
 
+/* Dual input form (composer-input-style preference): the frame morphs
+ * between the radius-xl frame and the radius-full capsule on the same
+ * beat as the autosize height spring. In pill form the attachment/quote/
+ * footer rows fold away (the frame keeps only the textarea row; the
+ * attach intake stays reachable through the drop anchor + paste, and
+ * any attachment forces the frame back — see useComposerForm), and the
+ * spotlight glow goes off with the ordinary glass edge retained. */
+.gui-composer-frame {
+	transition:
+		border-radius 180ms
+			linear(
+				0, 0.05322 8.333%, 0.16852 16.667%, 0.30261 25%,
+				0.43297 33.333%, 0.54919 41.667%, 0.6476 50%,
+				0.72816 58.333%, 0.79252 66.667%, 0.84303 75%,
+				0.8821 83.333%, 0.912 91.667%, 1 100%
+			),
+		height 180ms
+			linear(
+				0, 0.05322 8.333%, 0.16852 16.667%, 0.30261 25%,
+				0.43297 33.333%, 0.54919 41.667%, 0.6476 50%,
+				0.72816 58.333%, 0.79252 66.667%, 0.84303 75%,
+				0.8821 83.333%, 0.912 91.667%, 1 100%
+			);
+}
+
+.gui-composer-shell > .gui-composer-frame--pill {
+	border-radius: var(--radius-full);
+}
+
+.gui-composer-frame--pill .gui-attach-row,
+.gui-composer-frame--pill .gui-quote-contexts,
+.gui-composer-frame--pill .gui-composer-row {
+	display: none;
+}
+
 .gui-composer-spotlight .gui-spotlight-glow {
 	border-radius: inherit;
 }

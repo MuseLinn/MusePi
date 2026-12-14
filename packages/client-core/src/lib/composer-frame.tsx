@@ -15,10 +15,11 @@ import {
 	useSeasonalTouches,
 	writeSeasonalEnabled,
 } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ComposerFrostCorners, ComposerSnowCap } from "../components/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
+import { type ComposerInputStyle, readComposerInputStyle, subscribeComposerInputStyle } from "./composer-input-style";
 
 /**
  * Shared composer container (welcome + in-session parity): one frame shell
@@ -333,6 +334,77 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 	);
 }
 
+/** Dataset key the autosize probe writes the measured form hint onto the
+ *  textarea (`"pill"` | `"frame"`); mirrored here so the frame never
+ *  imports the composer's autosize module for one string rule. */
+const COMPOSER_FORM_KEY = "composerForm";
+const COMPOSER_CONTENT_HEIGHT_KEY = "composerContentHeight";
+const FORM_THRESHOLD_PX = 16 + 20 * 1.5;
+
+/**
+ * The frame's resting form under the input-style preference:
+ *  - `"frame"` setting: always the frame (hero included untouched).
+ *  - `"pill"` setting: capsule while the probed content is one line,
+ *    frame once it crosses the 1.5-line threshold; collapsing back
+ *    re-verifies on the next frame so a stale probe height (mid-shrink
+ *    transition) cannot fake a collapse.
+ *  Attachments force the frame: the chip row must stay reachable.
+ */
+function useComposerForm(hasAttachments: boolean): "pill" | "frame" {
+	const style: ComposerInputStyle = useSyncExternalStore(
+		subscribeComposerInputStyle,
+		readComposerInputStyle,
+		readComposerInputStyle,
+	);
+	const [form, setForm] = useState<"pill" | "frame">("frame");
+	useEffect(() => {
+		if (style !== "pill" || hasAttachments) {
+			setForm("frame");
+			return;
+		}
+		let raf = 0;
+		let cancelled = false;
+		const read = (): void => {
+			const ta = document.querySelector<HTMLTextAreaElement>("[data-composer-form-root] textarea");
+			if (!ta) return;
+			const hint = ta.dataset[COMPOSER_FORM_KEY];
+			if (hint === "frame") {
+				setForm(current => (current === "frame" ? current : "frame"));
+				return;
+			}
+			if (hint === "pill") {
+				// Collapse direction: re-verify next frame (bitfun rAF 复核)
+				// so a probe read mid-shrink can't fake the pill.
+				const verify = (): void => {
+					if (cancelled) return;
+					const again = ta.dataset[COMPOSER_FORM_KEY];
+					const h = Number(ta.dataset[COMPOSER_CONTENT_HEIGHT_KEY]);
+					if (again === "frame" || (Number.isFinite(h) && h > FORM_THRESHOLD_PX)) {
+						setForm("frame");
+						return;
+					}
+					setForm(current => (current === "pill" ? current : "pill"));
+				};
+				raf = requestAnimationFrame(verify);
+				return;
+			}
+			// No probe yet: stay frame until the first autosize lands.
+		};
+		read();
+		const mo = new MutationObserver(read);
+		const ta = document.querySelector<HTMLTextAreaElement>("[data-composer-form-root] textarea");
+		if (ta) {
+			mo.observe(ta, { attributes: true, attributeFilter: ["data-composer-form", "data-composer-content-height"] });
+		}
+		return () => {
+			cancelled = true;
+			cancelAnimationFrame(raf);
+			mo.disconnect();
+		};
+	}, [style, hasAttachments]);
+	return form;
+}
+
 export function ComposerFrame({
 	className = "",
 	children,
@@ -431,6 +503,7 @@ export function ComposerFrame({
 	/** Optional header row seated inside the outer shell above the inner card. */
 	shellHeader?: ReactNode;
 }): ReactNode {
+	const form = useComposerForm(attachments.length > 0);
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
 	const seasonalActive = snow && seasonal.enabled;
@@ -546,11 +619,12 @@ export function ComposerFrame({
 	const petNode = pet ? <ComposerPet>{pet}</ComposerPet> : null;
 	const frame = (
 		<SpotlightCard
-			className={`${className} gui-composer-frame gui-composer-spotlight`}
+			className={`${className} gui-composer-frame ${form === "pill" ? "gui-composer-frame--pill" : "gui-composer-spotlight"}`}
 			restingOpacity={0}
 			data-enhancing={enhancing || undefined}
 			data-chat-input={chatInput ? "true" : undefined}
 			data-pet={pet ? "true" : undefined}
+			data-composer-form={form}
 		>
 			{seasonalActive && <ComposerFrostCorners textLength={textLength} season={activeSeason} />}
 			{!shellHeader && petNode}
@@ -561,7 +635,7 @@ export function ComposerFrame({
 			 * floating in the input (redundant: the attach menu in the footer
 			 * already owns "+ add"). Show the row only when it has chips, and
 			 * the trailing "+" only once there are chips to append to. */}
-			{attachments.length > 0 && (
+			{attachments.length > 0 && form !== "pill" && (
 				<div
 					className="gui-attach-row px-4 pb-2"
 					// Capture-phase click guard: a drag that activated eats the
@@ -638,6 +712,7 @@ export function ComposerFrame({
 			// edge — a child of the pane cannot refract, so the material itself
 			// must live here, not one level down.
 			className="gui-composer-shell gui-liquid-glass"
+			data-composer-form-root=""
 			data-snow={seasonalActive ? "true" : undefined}
 			data-season={seasonalActive ? activeSeason : undefined}
 			data-has-header={shellHeader ? "true" : undefined}

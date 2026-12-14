@@ -67,6 +67,11 @@ import {
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import {
+	type ComposerInputStyle,
+	useComposerInputStyle,
+	writeComposerInputStyle,
+} from "@musepi/client-core/src/lib/composer-input-style";
 import { nativeHighlight } from "@musepi/client-core/src/lib/highlight";
 import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
@@ -134,6 +139,11 @@ const MOTION_SEGMENTS: SegmentedOption<"full" | "reduced" | "off">[] = [
 const THEME_MODE_SEGMENTS: SegmentedOption<"separate" | "unified">[] = [
 	{ value: "separate", label: t("settings.themeModeSeparate") },
 	{ value: "unified", label: t("settings.themeModeUnified") },
+];
+
+const COMPOSER_INPUT_STYLE_SEGMENTS: SegmentedOption<ComposerInputStyle>[] = [
+	{ value: "frame", label: t("settings.composerInputStyleFrame") },
+	{ value: "pill", label: t("settings.composerInputStylePill") },
 ];
 
 /** Follow-system / light / dark with per-mode icons (monitor / sun / moon) —
@@ -320,6 +330,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	const [transcriptFont, setTranscriptFont] = useState<string>(
 		() => localStorage.getItem(TRANSCRIPT_FONT_KEY) ?? DEFAULT_TRANSCRIPT_FONT.id,
 	);
+	const composerInputStyle = useComposerInputStyle();
 	const [turnRailSide, setTurnRailSide] = useState<TurnNavigatorSide>(() => readTurnNavPref().side);
 	const [turnRailStyle, setTurnRailStyle] = useState<TurnNavigatorStyle>(() => readTurnNavPref().style);
 	const [glassEnabled, setGlassEnabled] = useState<boolean>(
@@ -539,6 +550,16 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							<Icon name="restart" className="h-3.5 w-3.5" />
 						</button>
 					</div>
+				</div>
+				<div className="gui-settings-field">
+					<div className="gui-settings-field-label">{t("settings.composerInputStyle")}</div>
+					<Segmented
+						value={composerInputStyle}
+						options={COMPOSER_INPUT_STYLE_SEGMENTS}
+						onChange={writeComposerInputStyle}
+						ariaLabel={t("settings.composerInputStyle")}
+					/>
+					<div className="gui-settings-field-hint">{t("settings.composerInputStyleDesc")}</div>
 				</div>
 				<div className="gui-settings-field">
 					<div className="gui-settings-field-label">{t("general.transcriptFont")}</div>
