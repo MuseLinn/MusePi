@@ -2284,6 +2284,7 @@ export const settings = {
 	"settings.usageRangeCustom": "自定义",
 	"settings.usageCustomPending": "自定义范围待后端支持",
 	"settings.usageCustomDashboardNote": "自定义范围只作用于按机器人统计；总览仍按最近的预设范围",
+	"settings.usageCustomInvalidRange": "开始日期不能晚于结束日期",
 	"settings.usageResetsIn": "{label} · {value} 后重置",
 	"settings.usageShowAll": "查看全部",
 	"settings.usageLeaderboardBots": "Bot 排行榜",

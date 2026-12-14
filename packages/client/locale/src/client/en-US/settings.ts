@@ -2396,6 +2396,7 @@ export const settings = {
 	"settings.usageCustomPending": "Custom range pending backend support",
 	"settings.usageCustomDashboardNote":
 		"The custom range applies to per-bot stats only; the overview follows the nearest preset range",
+	"settings.usageCustomInvalidRange": "Start date must be on or before the end date",
 	"settings.usageResetsIn": "{label} resets in {value}",
 	"settings.usageShowAll": "Show all",
 	"settings.usageLeaderboardBots": "Top bots",
