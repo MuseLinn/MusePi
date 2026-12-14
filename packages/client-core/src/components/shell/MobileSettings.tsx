@@ -28,6 +28,7 @@ import {
 	renameHost,
 } from "../../lib/hosts.js";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
+import { publishFontScalePref } from "../../lib/native-prefs";
 import { ACCENT_PRESETS, type AccentPreference, useAccentPreference } from "../../lib/theme.js";
 import { VoicePanel } from "../panels/VoicePanel";
 import { pressableProps } from "./Pressable";
@@ -49,6 +50,9 @@ export function InterfaceFontSizeControl(): ReactNode {
 	useEffect(() => {
 		document.documentElement.style.setProperty("--gui-font-scale", `${value}px`);
 		localStorage.setItem(INTERFACE_FONT_SCALE_KEY, value);
+		// Sync emission only (the application above is unchanged): on
+		// HarmonyOS the shell mirrors this stop for its native surfaces.
+		publishFontScalePref(value);
 	}, [value]);
 
 	return (

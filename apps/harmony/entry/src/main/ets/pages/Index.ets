@@ -23,6 +23,7 @@ import {
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
+import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { PairError, resolvePairCode } from '../common/pair-code';
@@ -510,6 +511,7 @@ struct Index {
 			// creation) rendered its light variant over a dark page.
 			this.applyAppColorMode(this.window.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
+			this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
 			// Launch destination. The connect guide is a first-run wall, not the
 			// front door: a device that has ever bound a computer lands on the
@@ -1213,6 +1215,9 @@ struct Index {
 		if (key === 'tabBarMaterial') {
 			this.materialStyle = Number(value);
 		}
+		if (key === 'fontScale') {
+			this.nativeFontScaleStep = fontScaleStepOf(value);
+		}
 	}
 
 	/**
@@ -1245,6 +1250,12 @@ struct Index {
 			if (style >= 0 && style <= 3) {
 				this.materialStyle = style;
 			}
+		}
+		if (key === 'fontScale') {
+			// Same rule as the bar material above: the choice was made on a
+			// native surface, so the native type follows it now, not on the
+			// next launch. The page still gets the push below.
+			this.nativeFontScaleStep = fontScaleStepOf(value);
 		}
 		const js = `window.__musepiPref && window.__musepiPref(${JSON.stringify(key)}, ${JSON.stringify(value)})`;
 		this.controller.runJavaScript(js).catch((e: BusinessError) => {
@@ -1589,7 +1600,7 @@ struct Index {
 	paneRowBody(row: HarmonySessionRow) {
 		Column({ space: 2 }) {
 			Text(row.title)
-				.fontSize(14)
+				.fontSize(this.nativeFontSize(14))
 				.fontWeight(row.current ? FontWeight.Medium : FontWeight.Normal)
 				.fontColor(row.current ? this.primaryTextColor() : this.secondaryTextColor())
 				.maxLines(1)
@@ -1597,7 +1608,7 @@ struct Index {
 				.width('100%')
 			if (row.meta !== '') {
 				Text(row.meta)
-					.fontSize(11)
+					.fontSize(this.nativeFontSize(11))
 					.fontColor(this.secondaryTextColor())
 					.maxLines(1)
 					.width('100%')
@@ -1627,13 +1638,13 @@ struct Index {
 				Image($r('app.media.brand_32')).width(26).height(26)
 				Column({ space: 2 }) {
 					Text($r('app.string.app_name'))
-						.fontSize(15)
+						.fontSize(this.nativeFontSize(15))
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.primaryTextColor())
 					Text(this.sessionRows.length === 0
 						? $r('app.string.sessions_none')
 						: `${this.sessionRows.length}`)
-						.fontSize(11)
+						.fontSize(this.nativeFontSize(11))
 						.fontColor(this.secondaryTextColor())
 				}
 				.alignItems(HorizontalAlign.Start)
@@ -1650,8 +1661,8 @@ struct Index {
 			if (this.sessionRows.length > 6) {
 				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
 					.height(36)
-					.textFont({ size: 13 })
-					.placeholderFont({ size: 13 })
+					.textFont({ size: this.nativeFontSize(13) })
+					.placeholderFont({ size: this.nativeFontSize(13) })
 					.placeholderColor(this.secondaryTextColor())
 					.fontColor(this.primaryTextColor())
 					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
@@ -1672,11 +1683,11 @@ struct Index {
 						.height(34)
 						.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
 					Text($r('app.string.sessions_none'))
-						.fontSize(14)
+						.fontSize(this.nativeFontSize(14))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.primaryTextColor())
 					Text($r('app.string.sessions_connect_hint'))
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 				}
 				.width('100%')
@@ -1687,7 +1698,7 @@ struct Index {
 				// A filter that matched nothing is not an empty workspace: say
 				// what is empty, and leave the filter in place to be corrected.
 				Text($r('app.string.sessions_empty'))
-					.fontSize(13)
+					.fontSize(this.nativeFontSize(13))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
 					.textAlign(TextAlign.Center)
@@ -1723,9 +1734,9 @@ struct Index {
 			// list can scroll under the thumb without a floating button.
 			Button({ type: ButtonType.Normal }) {
 				Row({ space: 6 }) {
-					Text('＋').fontSize(15).fontColor(this.inkOnAccent())
+					Text('＋').fontSize(this.nativeFontSize(15)).fontColor(this.inkOnAccent())
 					Text($r('app.string.sessions_new'))
-						.fontSize(14)
+						.fontSize(this.nativeFontSize(14))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.inkOnAccent())
 				}
@@ -1931,21 +1942,21 @@ struct Index {
 			Column({ space: 14 }) {
 				Row({ space: 8 }) {
 					Text(`v${this.appVersion}`)
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.tabSelectedColor())
 						.padding({ left: 10, right: 10, top: 4, bottom: 4 })
 						.borderRadius(999)
 						.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.16))
 					Text($r('app.string.whats_new'))
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.layoutWeight(1)
 				}
 				.width('100%')
 
 				Text($r('app.string.whats_new_title'))
-					.fontSize(24)
+					.fontSize(this.nativeFontSize(24))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
 					.width('100%')
@@ -1962,7 +1973,7 @@ struct Index {
 								.margin({ top: 7 })
 								.backgroundColor(this.tabSelectedColor())
 							Text(item)
-								.fontSize(14)
+								.fontSize(this.nativeFontSize(14))
 								.lineHeight(20)
 								.fontColor(this.secondaryTextColor())
 								.layoutWeight(1)
@@ -1975,7 +1986,7 @@ struct Index {
 
 				Button({ type: ButtonType.Normal }) {
 					Text($r('app.string.whats_new_ok'))
-						.fontSize(15)
+						.fontSize(this.nativeFontSize(15))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.inkOnAccent())
 				}
@@ -2094,6 +2105,18 @@ struct Index {
 	 */
 	@Local accentHex: string = '#D9A441';
 
+	/**
+	 * The interface font-size stop (13 / 15 / 17), mirrored from the
+	 * `fontScale` preference. The native surfaces paint themselves, so
+	 * they cannot read the page's `--gui-font-scale`: without this mirror
+	 * the composer, connect guide and disconnected layer kept their
+	 * designed sizes while the web surface honoured the setting — one
+	 * screen, two type scales. Seeded from the store in `aboutToAppear`
+	 * and moved by `setPref` / `applyPref`, the same two writers the tab
+	 * bar material has.
+	 */
+	@Local nativeFontScaleStep: number = 15;
+
 	/** Page → native: mirror the accent. Shape-checked, not trusted. */
 	setAccentColor(hex: string): void {
 		if (!/^#[0-9a-fA-F]{6}$/.test(hex) || hex.toLowerCase() === this.accentHex.toLowerCase()) {
@@ -2130,6 +2153,13 @@ struct Index {
 	 *  accent without changing the theme. */
 	private sheetActionFg(): ResourceColor {
 		return inkOn(this.accentHex);
+	}
+
+	/** A designed font size at the mirrored `fontScale` stop. Read inside
+	 *  builders so the `@Local` read lands in the tracked render scope and
+	 *  a stop change repaints every surface that calls this. */
+	private nativeFontSize(base: number): number {
+		return scaledFontSize(base, this.nativeFontScaleStep);
 	}
 
 	/* ---- connect-page palette (same tokens as the settings page) ------- */
@@ -2204,7 +2234,7 @@ struct Index {
 			.labelStyle({
 				selectedColor: selected,
 				unselectedColor: idle,
-				font: { size: 11, weight: FontWeight.Medium },
+				font: { size: this.nativeFontSize(11), weight: FontWeight.Medium },
 			})
 			.iconStyle({ selectedColor: selected, unselectedColor: idle });
 	}
@@ -2319,7 +2349,7 @@ struct Index {
 				// back is the same place the way out was.
 				Button() {
 					Text(this.cDraft !== '' ? this.cDraft : this.cPlaceholder)
-						.fontSize(15)
+						.fontSize(this.nativeFontSize(15))
 						.fontColor(this.cDraft !== '' ? (this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
 							: this.tabIdleColor())
 						.maxLines(1)
@@ -2340,7 +2370,7 @@ struct Index {
 			} else {
 				if (this.cAttach > 0) {
 					Text(`+${this.cAttach}`)
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.tabIdleColor())
 						.padding({ left: 8, right: 8, top: 4, bottom: 4 })
 						.borderRadius(10)
@@ -2348,10 +2378,10 @@ struct Index {
 				}
 				TextInput({ text: this.cDraft, placeholder: this.cPlaceholder })
 					.layoutWeight(1)
-					.fontSize(15)
+					.fontSize(this.nativeFontSize(15))
 					.fontColor(this.window.themeDark ? '#F2F1F3' : '#1B1A1D')
 					.placeholderColor(this.window.themeDark ? '#8E8A93' : '#9C9AA1')
-					.placeholderFont({ size: 15 })
+					.placeholderFont({ size: this.nativeFontSize(15) })
 					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
 					.borderRadius(20)
 					.height(40)
@@ -2387,9 +2417,9 @@ struct Index {
 				// thumb never has to learn a second position.
 				Button() {
 					if (this.cStreaming) {
-						Text('■').fontSize(14).fontColor(this.inkOnAccent())
+						Text('■').fontSize(this.nativeFontSize(14)).fontColor(this.inkOnAccent())
 					} else {
-						Text('↑').fontSize(18).fontColor(this.inkOnAccent())
+						Text('↑').fontSize(this.nativeFontSize(18)).fontColor(this.inkOnAccent())
 					}
 				}
 				.width(40)
@@ -2848,7 +2878,7 @@ struct Index {
 	@Builder
 	sessionGroupHeader(title: ResourceStr) {
 		Text(title)
-			.fontSize(12)
+			.fontSize(this.nativeFontSize(12))
 			.fontWeight(FontWeight.Medium)
 			.fontColor(this.secondaryTextColor())
 			.width('100%')
@@ -2868,13 +2898,13 @@ struct Index {
 				.backgroundColor(row.current ? this.tabSelectedColor() : this.secondaryTextColor())
 			Column({ space: 2 }) {
 				Text(row.title)
-					.fontSize(16)
+					.fontSize(this.nativeFontSize(16))
 					.fontWeight(FontWeight.Medium)
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
 				if (row.cwd !== '') {
 					Text(row.cwd)
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -2884,12 +2914,12 @@ struct Index {
 			.layoutWeight(1)
 			Column({ space: 2 }) {
 				Text(row.meta)
-					.fontSize(12)
+					.fontSize(this.nativeFontSize(12))
 					.fontColor(this.secondaryTextColor())
 					.maxLines(1)
 				if (row.when !== '') {
 					Text(row.when)
-						.fontSize(12)
+						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
 				}
@@ -2902,7 +2932,7 @@ struct Index {
 					.color(this.tabSelectedColor())
 			} else if (row.current) {
 				Text('✓')
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.tabSelectedColor())
 			}
 		}
@@ -2928,7 +2958,7 @@ struct Index {
 				Text(this.sessionRows.length === 0
 					? $r('app.string.sessions_none')
 					: $r('app.string.sessions_empty'))
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
 					.textAlign(TextAlign.Center)
@@ -2962,7 +2992,7 @@ struct Index {
 					.height(48)
 					.type(ButtonType.Normal)
 					.borderRadius(12)
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.backgroundColor('#0D000000')
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
@@ -2973,7 +3003,7 @@ struct Index {
 					.height(48)
 					.type(ButtonType.Normal)
 					.borderRadius(12)
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.backgroundColor('#0D000000')
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
@@ -2984,7 +3014,7 @@ struct Index {
 					.height(48)
 					.type(ButtonType.Normal)
 					.borderRadius(12)
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.backgroundColor('#0D000000')
 					.fontColor(this.primaryTextColor())
 					.onClick(() => {
@@ -3096,7 +3126,7 @@ struct Index {
 				// surface stops reaching it.
 				Stack() {
 					Text($r('app.string.action_pair'))
-						.fontSize(16)
+						.fontSize(this.nativeFontSize(16))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.sheetActionFg())
 				}
@@ -3134,7 +3164,7 @@ struct Index {
 					})
 				Stack() {
 					Text($r('app.string.action_connect'))
-						.fontSize(16)
+						.fontSize(this.nativeFontSize(16))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.sheetActionFg())
 				}
@@ -3159,7 +3189,7 @@ struct Index {
 			// both the reason and the values that need correcting.
 			if (this.connectError !== '') {
 				Text(this.connectError)
-					.fontSize(12.5)
+					.fontSize(this.nativeFontSize(12.5))
 					.fontColor(this.window.themeDark ? '#FF7B72' : '#C62828')
 					.padding({ left: 2, top: -4 })
 					.maxLines(2)
@@ -3196,7 +3226,7 @@ struct Index {
 					.width(42)
 					.height(42)
 				Text($r('app.string.app_name'))
-					.fontSize(20)
+					.fontSize(this.nativeFontSize(20))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
 				Blank()
@@ -3233,12 +3263,12 @@ struct Index {
 					// product from the client it mirrors.
 					Column({ space: 10 }) {
 						Text($r('app.string.connect_title'))
-							.fontSize(26)
+							.fontSize(this.nativeFontSize(26))
 							.fontWeight(FontWeight.Bold)
 							.fontColor(this.primaryTextColor())
 							.textAlign(TextAlign.Center)
 						Text($r('app.string.connect_sub'))
-							.fontSize(13)
+							.fontSize(this.nativeFontSize(13))
 							.fontColor(this.secondaryTextColor())
 							.textAlign(TextAlign.Center)
 					}
@@ -3255,6 +3285,7 @@ struct Index {
 							.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
 							.systemMaterial(this.accentMaterialStrong())
 							.fontColor(this.sheetActionFg())
+							.fontSize(this.nativeFontSize(16))
 							.stateStyles({
 								pressed: {
 									.scale({ x: 0.97, y: 0.97 })
@@ -3269,7 +3300,7 @@ struct Index {
 						if (this.connectOffline) {
 							Row() {
 								Text($r('app.string.connect_offline'))
-									.fontSize(13)
+									.fontSize(this.nativeFontSize(13))
 									.fontColor(this.secondaryTextColor())
 									.layoutWeight(1)
 							}
@@ -3292,7 +3323,7 @@ struct Index {
 									.height(20)
 									.fillColor(this.sheetActionFg())
 								Text($r('app.string.connect_scan'))
-									.fontSize(16)
+									.fontSize(this.nativeFontSize(16))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.sheetActionFg())
 							}
@@ -3326,7 +3357,7 @@ struct Index {
 
 						if (this.connectError !== '') {
 							Text(this.connectError)
-								.fontSize(13)
+								.fontSize(this.nativeFontSize(13))
 								.fontColor(this.errorColor())
 								.width('100%')
 								.textAlign(TextAlign.Start)
@@ -3345,7 +3376,7 @@ struct Index {
 			// squeeze it away — last resort, visually the quietest element.
 			if (!this.connectSkipped) {
 				Text($r('app.string.connect_skip'))
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
 					.textAlign(TextAlign.Center)
@@ -3387,17 +3418,17 @@ struct Index {
 					.height(36)
 					.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
 				Text($r('app.string.disconnected_title'))
-					.fontSize(22)
+					.fontSize(this.nativeFontSize(22))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
 					.textAlign(TextAlign.Center)
 				Text($r('app.string.disconnected_sub'))
-					.fontSize(14)
+					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.secondaryTextColor())
 					.textAlign(TextAlign.Center)
 				if (this.connectHosts.length > 0) {
 					Text(this.connectHosts[0]!.label)
-						.fontSize(13)
+						.fontSize(this.nativeFontSize(13))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -3415,7 +3446,7 @@ struct Index {
 					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
 					.systemMaterial(this.accentMaterialStrong())
 					.fontColor(this.sheetActionFg())
-					.fontSize(16)
+					.fontSize(this.nativeFontSize(16))
 					.fontWeight(FontWeight.Medium)
 					.stateStyles({
 						pressed: {
@@ -3432,14 +3463,14 @@ struct Index {
 					Row({ space: 12 }) {
 						Column({ space: 2 }) {
 							Text($r('app.string.sessions_hosts'))
-								.fontSize(16)
+								.fontSize(this.nativeFontSize(16))
 								.fontWeight(FontWeight.Medium)
 								.fontColor(this.primaryTextColor())
 						}
 						.alignItems(HorizontalAlign.Start)
 						.layoutWeight(1)
 						Text('›')
-							.fontSize(18)
+							.fontSize(this.nativeFontSize(18))
 							.fontColor(this.secondaryTextColor())
 					}
 					.width('100%')
@@ -3456,13 +3487,13 @@ struct Index {
 				}
 				if (this.connectError !== '') {
 					Text(this.connectError)
-						.fontSize(13)
+						.fontSize(this.nativeFontSize(13))
 						.fontColor(this.errorColor())
 						.width('100%')
 						.padding({ top: 12 })
 				} else if (this.connectOffline) {
 					Text($r('app.string.connect_offline'))
-						.fontSize(13)
+						.fontSize(this.nativeFontSize(13))
 						.fontColor(this.secondaryTextColor())
 						.width('100%')
 						.padding({ top: 12 })
@@ -3485,11 +3516,11 @@ struct Index {
 		Column({ space: 0 }) {
 			Row() {
 				Text($r('app.string.connect_computers'))
-					.fontSize(13)
+					.fontSize(this.nativeFontSize(13))
 					.fontColor(this.secondaryTextColor())
 					.layoutWeight(1)
 				Text(`${this.connectHosts.length}`)
-					.fontSize(13)
+					.fontSize(this.nativeFontSize(13))
 					.fontColor(this.secondaryTextColor())
 			}
 			.width('100%')
@@ -3506,14 +3537,14 @@ struct Index {
 								.height(28)
 							Column({ space: 2 }) {
 								Text(row.label)
-									.fontSize(16)
+									.fontSize(this.nativeFontSize(16))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.primaryTextColor())
 									.maxLines(1)
 									.textOverflow({ overflow: TextOverflow.Ellipsis })
 								if (row.subtitle !== '') {
 									Text(row.subtitle)
-										.fontSize(12)
+										.fontSize(this.nativeFontSize(12))
 										.fontColor(this.secondaryTextColor())
 										.maxLines(1)
 										.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -3522,7 +3553,7 @@ struct Index {
 							.alignItems(HorizontalAlign.Start)
 							.layoutWeight(1)
 							Text('›')
-								.fontSize(18)
+								.fontSize(this.nativeFontSize(18))
 								.fontColor(this.secondaryTextColor())
 						}
 						.width('100%')
@@ -3575,17 +3606,17 @@ struct Index {
 				.fillColor(this.secondaryTextColor())
 			Column({ space: 2 }) {
 				Text(title)
-					.fontSize(16)
+					.fontSize(this.nativeFontSize(16))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.primaryTextColor())
 				Text(subtitle)
-					.fontSize(12)
+					.fontSize(this.nativeFontSize(12))
 					.fontColor(this.secondaryTextColor())
 			}
 			.alignItems(HorizontalAlign.Start)
 			.layoutWeight(1)
 			Text('›')
-				.fontSize(18)
+				.fontSize(this.nativeFontSize(18))
 				.fontColor(this.secondaryTextColor())
 		}
 		.width('100%')
@@ -3809,7 +3840,7 @@ struct Index {
 				.height(22)
 				.fillColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
 			Text(label)
-				.fontSize(11)
+				.fontSize(this.nativeFontSize(11))
 				.fontWeight(FontWeight.Medium)
 				.fontColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
 		}
