@@ -945,6 +945,8 @@ export class DaemonServer {
 				scrubGroupMemory: groupId => this.#host.clearGroupMemory(groupId),
 				groupActivity: groupId => this.#host.groupActivity(groupId),
 				deleteSession: sessionId => this.#host.deleteSession(sessionId),
+				deleteGroupEverywhere: groupId => this.#host.deleteGroupEverywhere(groupId),
+				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 				decide: async input => this.#host.decideGroupResponder(input),
 				roomSession: async groupId => (await this.#host.createSession({ groupId })).sessionId,
 				runMemberTurn: input => this.#host.runRoomMemberTurn(input),
@@ -1018,6 +1020,7 @@ export class DaemonServer {
 		// Optional on the host seam: test stubs (and any host that cannot
 		// delete bots) omit it; the real session host always implements it.
 		this.#host.setBotRoutineDisabler?.(botId => schedule.disableForBot(botId));
+		this.#host.setGroupRoutineDisabler?.(sessionIds => schedule.disableForSessions(sessionIds));
 		// Chat triggers (#W249): room lines the host appends are offered to
 		// the schedule service, whose chat triggers decide whether they
 		// fire a routine. The sink only forwards; matching lives there.

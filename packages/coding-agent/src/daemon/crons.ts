@@ -676,6 +676,11 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 		// dropped here would turn a bot's routine into an anonymous session
 		// after the first restart — silently, and only on a reloaded profile.
 		botId: typeof o.botId === "string" && o.botId ? o.botId : undefined,
+		// The destination survives restart too (#W270): a target dropped here
+		// would silently re-home every occurrence to a fresh session — and
+		// made group-delete routine disabling blind after a restart.
+		target: sanitizeTarget(o.target),
+		create: sanitizeCreateSpec(o.create),
 		thinkingLevel: ["default", "low", "medium", "high"].includes(o.thinkingLevel as string)
 			? (o.thinkingLevel as CronTask["thinkingLevel"])
 			: undefined,
@@ -690,10 +695,43 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				lastSessionId: typeof st.lastSessionId === "string" ? (st.lastSessionId as string) : undefined,
 				lastResult: typeof st.lastResult === "string" ? (st.lastResult as string) : undefined,
 				nextRunAt: typeof st.nextRunAt === "number" ? (st.nextRunAt as number) : undefined,
+				lastChatFireAt: typeof st.lastChatFireAt === "number" ? (st.lastChatFireAt as number) : undefined,
 				watch: sanitizeWatchState(st.watch),
 			};
 		})(),
 	};
+}
+
+/** Well-formed targets only (same shape rules as validateCronTask). */
+function sanitizeTarget(raw: unknown): ScheduleTarget | undefined {
+	if (!raw || typeof raw !== "object") return undefined;
+	const t = raw as Record<string, unknown>;
+	if (t.kind === "session") {
+		return typeof t.sessionId === "string" && t.sessionId.trim()
+			? { kind: "session", sessionId: t.sessionId }
+			: undefined;
+	}
+	if (t.kind === "new_once") {
+		return {
+			kind: "new_once",
+			...(typeof t.createdSessionId === "string" ? { createdSessionId: t.createdSessionId } : {}),
+		};
+	}
+	return t.kind === "new" ? { kind: "new" } : undefined;
+}
+
+function sanitizeCreateSpec(raw: unknown): ScheduleCreateSpec | undefined {
+	if (!raw || typeof raw !== "object") return undefined;
+	const c = raw as Record<string, unknown>;
+	const spec: ScheduleCreateSpec = {
+		...(typeof c.cwd === "string" && c.cwd ? { cwd: c.cwd } : {}),
+		...(typeof c.model === "string" && c.model ? { model: c.model } : {}),
+		...(c.thinkingLevel === "low" || c.thinkingLevel === "medium" || c.thinkingLevel === "high"
+			? { thinkingLevel: c.thinkingLevel }
+			: {}),
+		...(typeof c.botId === "string" && c.botId ? { botId: c.botId } : {}),
+	};
+	return Object.keys(spec).length ? spec : undefined;
 }
 
 function sanitizeWatchState(raw: unknown): Record<string, WatchCheckState> | undefined {

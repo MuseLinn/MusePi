@@ -2468,17 +2468,12 @@ export class DaemonSessionHost {
 				if (!isMain && !adminsOf(group).includes(self)) {
 					return { error: "only this group's admins or the main bot can delete it" };
 				}
-				const sessionId = this.findGroupSession(input.groupId);
 				try {
-					if (sessionId) await this.deleteSession(sessionId);
+					const deleted = await this.deleteGroupEverywhere(input.groupId);
+					return { groupId: group.id, name: deleted.name };
 				} catch (error) {
 					return { error: error instanceof Error ? error.message : String(error) };
 				}
-				await this.clearGroupMemory(input.groupId).catch(error => {
-					logger.warn("group delete: clearing memory failed", { groupId: input.groupId, error: String(error) });
-				});
-				deleteGroup(input.groupId, dir);
-				return { groupId: group.id, name: group.name };
 			},
 			leaveGroup: input => {
 				const dir = agentDir();
@@ -4041,6 +4036,61 @@ export class DaemonSessionHost {
 	setBotRoutineDisabler(fn: (botId: string) => number): void {
 		this.#botRoutineDisabler = fn;
 	}
+	/** Routines delivering into a deleted group's sessions (#W270): same
+	 *  provider shape as the bot disabler above — the schedule service
+	 *  owns the cron store and stops those tasks (visible, reversible). */
+	#groupRoutineDisabler: ((sessionIds: readonly string[]) => number) | null = null;
+	setGroupRoutineDisabler(fn: (sessionIds: readonly string[]) => number): void {
+		this.#groupRoutineDisabler = fn;
+	}
+
+	/** Every timeline session a group names: the owner-scan set plus the
+	 *  recorded current/archived parts. Deleting a group must take ALL of
+	 *  them (#W270, dsbot deleteRoom collects current + parts + segments);
+	 *  the singular finder only ever sees the current part. */
+	#allGroupSessionIds(group: GroupIdentity): string[] {
+		const ids = new Set<string>();
+		for (const sessionId of pickGroupSessions(this.#sessionOwners(), group.id)) ids.add(sessionId);
+		if (group.currentSessionId) ids.add(group.currentSessionId);
+		for (const sessionId of group.parts ?? []) ids.add(sessionId);
+		return [...ids];
+	}
+
+	/**
+	 * Delete a group with its whole footprint (#W270, dsbot deleteRoom
+	 * parity): streaming sessions refuse BEFORE anything mutates, routines
+	 * delivering into its sessions are disabled, every part session is
+	 * torn down, scoped memory cleared, the group record removed, and
+	 * other windows refresh via the bots-changed ride. Both delete faces
+	 * (the bot tool's permission-checked path and the human RPC) land
+	 * here; callers keep their own permission rules. A manual delete of a
+	 * DM room deletes it whole by design (the survivor-keep rule applies
+	 * only when a BOT is deleted, #W260).
+	 */
+	async deleteGroupEverywhere(groupId: string): Promise<{ name: string }> {
+		const dir = this.agentDir();
+		const group = readGroup(groupId, dir);
+		if (!group) throw new Error(`unknown group "${groupId}"`);
+		const sessionIds = this.#allGroupSessionIds(group);
+		for (const sessionId of sessionIds) {
+			const live = this.get(sessionId);
+			if (live && (live.view.snapshot().state.isStreaming || live.agentSession.isStreaming)) {
+				throw new Error("Cannot delete the session while streaming.");
+			}
+		}
+		try {
+			this.#groupRoutineDisabler?.(sessionIds);
+		} catch (error) {
+			logger.warn("group delete: disabling routines failed", { groupId, error: String(error) });
+		}
+		for (const sessionId of sessionIds) await this.deleteSession(sessionId);
+		await this.clearGroupMemory(groupId).catch(error => {
+			logger.warn("group delete: clearing memory failed", { groupId, error: String(error) });
+		});
+		deleteGroup(groupId, dir);
+		this.#onBotsChanged?.();
+		return { name: group.name };
+	}
 
 	/**
 	 * Delete a bot with its whole footprint — the alignment the references
@@ -4067,9 +4117,9 @@ export class DaemonSessionHost {
 		const doomedGroups = groups.filter(group => group.memberIds.includes(botId) && group.memberIds.length === 1);
 		const doomedGroupIds = new Set(doomedGroups.map(group => group.id));
 		const sessionIds = this.findBotSessions(botId);
-		const groupSessionIds = doomedGroups
-			.map(group => this.findGroupSession(group.id))
-			.filter((sessionId): sessionId is string => sessionId !== null);
+		// Doomed groups lose EVERY part session, not just the current one
+		// (#W270): archived parts would otherwise orphan in the journal.
+		const groupSessionIds = doomedGroups.flatMap(group => this.#allGroupSessionIds(group));
 		for (const sessionId of [...sessionIds, ...groupSessionIds]) {
 			const live = this.get(sessionId);
 			if (live && (live.view.snapshot().state.isStreaming || live.agentSession.isStreaming)) {

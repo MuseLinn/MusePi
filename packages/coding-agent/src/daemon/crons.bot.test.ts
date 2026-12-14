@@ -88,6 +88,34 @@ describe("a scheduled task's bot owner", () => {
 		}
 	});
 
+	it("disableForSessions stops routines delivering into a deleted group's sessions (#W270)", async () => {
+		await freshConfigRoot();
+		saveCronTasks([
+			task({ id: "cron-group", target: { kind: "session", sessionId: "room-s1" } }),
+			task({ id: "cron-once", target: { kind: "new_once", createdSessionId: "room-s2" } }),
+			task({ id: "cron-other", target: { kind: "session", sessionId: "elsewhere" } }),
+			task({ id: "cron-anon" }),
+		]);
+		const service = new ScheduleService({
+			createSession: async () => ({ sessionId: "s" }),
+			get: () => undefined,
+			deleteSession: async () => {},
+			onCronsChanged: () => {},
+		});
+		service.start();
+		try {
+			expect(service.disableForSessions(["room-s1", "room-s2"])).toBe(2);
+			const byId = new Map(loadCronTasks().map(loaded => [loaded.id, loaded.enabled]));
+			expect(byId.get("cron-group")).toBe(false);
+			expect(byId.get("cron-once")).toBe(false);
+			expect(byId.get("cron-other")).toBe(true);
+			expect(byId.get("cron-anon")).toBe(true);
+			expect(service.disableForSessions(["room-s1"])).toBe(0);
+		} finally {
+			service.stop();
+		}
+	});
+
 	it("keeps a bot-owned task's own cwd in the file, even though the run ignores it", async () => {
 		// The editor still stores what it shows. The run path sends `botId`
 		// alone because the host refuses a caller-supplied cwd beside it — the

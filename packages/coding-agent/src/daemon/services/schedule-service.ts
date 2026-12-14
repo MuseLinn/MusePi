@@ -617,6 +617,37 @@ export class ScheduleService implements DaemonService {
 		return disabled;
 	}
 
+	/**
+	 * Disable every routine delivering into one of the given sessions
+	 * (#W270, dsbot `stopRoomTasks` parity): called when their group is
+	 * deleted, so a routine cannot silently mint a fresh session and keep
+	 * firing into a room that no longer exists. Same reversible shape as
+	 * disableForBot — tasks stay listed, stopped.
+	 */
+	disableForSessions(sessionIds: readonly string[]): number {
+		const doomed = new Set(sessionIds);
+		if (doomed.size === 0) return 0;
+		let disabled = 0;
+		for (const task of this.#cronTasks) {
+			if (!task.enabled) continue;
+			const target = targetOf(task);
+			const hit =
+				(target.kind === "session" && doomed.has(target.sessionId)) ||
+				(target.kind === "new_once" &&
+					target.createdSessionId !== undefined &&
+					doomed.has(target.createdSessionId));
+			if (!hit) continue;
+			task.enabled = false;
+			task.state.nextRunAt = undefined;
+			disabled += 1;
+		}
+		if (disabled > 0) {
+			saveCronTasks(this.#cronTasks);
+			this.#deps.onCronsChanged();
+		}
+		return disabled;
+	}
+
 	/** RPC cron.runNow：立即在全新会话中执行一次任务（fire-and-forget）。 */
 	runNow(params: unknown): { ok: true; tasks: CronTask[] } {
 		const { id } = (params ?? {}) as { id?: string };
