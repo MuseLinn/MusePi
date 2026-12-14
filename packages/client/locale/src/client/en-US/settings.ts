@@ -1640,6 +1640,9 @@ export const settings = {
 	"settings.welcomeGreetingDescription": "Leave blank for a time-aware greeting",
 	"settings.welcomeGreetingPlaceholder": "Enter a greeting for the welcome page",
 	"settings.dotMatrixBackground": "Dot matrix brand background",
+	"settings.generalGroupBehavior": "Behavior",
+	"settings.generalGroupDotMatrix": "Dot matrix",
+	"settings.generalGroupDaemon": "Daemon & updates",
 	"settings.agentAvatarStyle": "Agent avatar style",
 	"settings.agentAvatarStyleDescription":
 		"Animation style for the agent avatar in the conversation and side-session transcripts: a thinking orb by default, or MusePi, a hexagon, a spark glyph, a pixel punk face or Aora.",
