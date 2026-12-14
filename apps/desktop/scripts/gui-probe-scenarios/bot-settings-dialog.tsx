@@ -33,7 +33,15 @@ const engineProbeRpc = () => ({
 		if (method === "localAgents.list" || method === "localAgents.refresh")
 			return [
 				{ id: "opencode", name: "OpenCode", kind: "acp", command: "/usr/bin/opencode", detected: true, loginState: true },
-				{ id: "codex", name: "Codex", kind: "codex", command: "/usr/bin/codex", detected: true, loginState: false },
+				{
+					id: "codex",
+					name: "Codex",
+					kind: "codex",
+					command: "/usr/bin/codex",
+					detected: true,
+					loginState: false,
+					models: ["gpt-5-codex", "gpt-5-mini"],
+				},
 				{ id: "kimi", name: "Kimi Code", kind: "acp", detected: false, loginState: null },
 			];
 		return { ok: true };
@@ -476,27 +484,36 @@ const scenarios = {
 			const host = document.body;
 			host.querySelector<HTMLElement>("[data-bot-picker='engine']")?.click();
 			await new Promise(resolve => setTimeout(resolve, 200));
-			host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='opencode']")?.click();
+			host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='codex']")?.click();
+			await new Promise(resolve => setTimeout(resolve, 200));
+			// Search narrows agents AND expanded model sub-rows together.
+			const search = host.querySelector<HTMLInputElement>(".gui-bot-picker-input");
+			if (search) {
+				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+				setter?.call(search, "gpt-5-mini");
+				search.dispatchEvent(new Event("input", { bubbles: true }));
+			}
 			await new Promise(resolve => setTimeout(resolve, 200));
 		},
 		async measure(body: ParentNode) {
 			const activeTab = body.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
-			const child = body.querySelector<HTMLElement>("[data-bot-picker-kind='child']");
+			const children = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")];
 			const kimi = body.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='kimi']");
 			return {
 				elements: {
 					panel: readElement(body.querySelector<HTMLElement>(".gui-bot-picker-panel")),
 					activeTab: readElement(activeTab),
-					childRow: readElement(child),
+					childRow: readElement(children[0] ?? null),
 				},
 				activeTabId: activeTab?.dataset.engineTab ?? "",
-				childLabel: child?.textContent ?? "",
+				childValues: children.map(row => row.dataset.botPickerValue ?? ""),
 				kimiDisabled: kimi?.getAttribute("disabled") !== null,
 			};
 		},
 		expect: {
 			panel: { "box.w": { min: 240 } },
 			activeTabId: "local",
+			childValues: ["local:codex/gpt-5-mini"],
 			kimiDisabled: true,
 		},
 	},

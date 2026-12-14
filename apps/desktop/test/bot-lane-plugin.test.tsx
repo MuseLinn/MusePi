@@ -1796,7 +1796,15 @@ describe("BotSettingsDialog", () => {
 				detected: true,
 				loginState: true,
 			},
-			{ id: "codex", name: "Codex", kind: "codex", command: "/usr/bin/codex", detected: true, loginState: false },
+			{
+				id: "codex",
+				name: "Codex",
+				kind: "codex",
+				command: "/usr/bin/codex",
+				detected: true,
+				loginState: false,
+				models: ["gpt-5-codex", "gpt-5-mini"],
+			},
 			{ id: "kimi", name: "Kimi", kind: "acp", detected: false, loginState: null },
 			{
 				id: "claude",
@@ -1851,6 +1859,26 @@ describe("BotSettingsDialog", () => {
 			r => r.dataset.botPickerValue === "claude",
 		)!;
 		expect(claudeRow.textContent).toContain(t("agents.botEngineNoDriver"));
+		// Enumerated models replace the CLI-default fallback row.
+		const codexRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			r => r.dataset.botPickerValue === "codex",
+		)!;
+		await click(codexRow);
+		await flush(4);
+		const codexChildren = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')]
+			.map(r => r.dataset.botPickerValue)
+			.filter(v => v?.startsWith("local:codex"));
+		expect(codexChildren).toEqual(["local:codex/gpt-5-codex", "local:codex/gpt-5-mini"]);
+		// The search box filters agents and expanded model sub-rows alike,
+		// without moving the landing tab.
+		const search = document.querySelector<HTMLInputElement>(".gui-bot-picker-input")!;
+		await typeInto(search, "gpt-5-mini");
+		await flush(4);
+		const visibleChildren = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].map(
+			r => r.dataset.botPickerValue,
+		);
+		expect(visibleChildren).toEqual(["local:codex/gpt-5-mini"]);
+		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tab--active")?.dataset.engineTab).toBe("local");
 	});
 
 	it("engine switch asks confirmation and clears the effort suffix on save", async () => {
@@ -1923,6 +1951,8 @@ describe("BotSettingsDialog", () => {
 		const params = upsert!.params as Record<string, unknown>;
 		expect(params.engine).toBe("local:opencode");
 		expect(params.model).toBe("mock/alpha");
+		// The switch rolls a fresh part on the new engine after the save.
+		expect(calls.map(c => c.method)).toContain("bot.newPart");
 	});
 
 	it("writes a chat background color through Confirm", async () => {

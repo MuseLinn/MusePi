@@ -302,6 +302,14 @@ export const agents = {
 	"agents.botEngineSignInNeeded": "未登录",
 	"agents.botEngineLoginUnknown": "登录态未知",
 	"agents.botEngineNoDriver": "暂无驱动",
+	"agents.botEngineDefaultSource": "未枚举到模型列表 — CLI 默认",
+	"agents.botEngineAddLocal": "本地 Agent…",
+	"agents.botEngineAddName": "自定义本地 Agent 名称",
+	"agents.botEngineAddCommand": "命令（程序名或路径）",
+	"agents.botEngineAddKind": "类型：acp、codex 或 claude",
+	"agents.botEngineAddBadKind": "类型必须是 acp、codex 或 claude。",
+	"agents.botEngineAdded": "本地 Agent 已注册",
+
 	"agents.botEngineRefresh": "刷新",
 	"agents.botEngineSignIn": "去登录",
 	"agents.botEngineConfirmTitle": "切换 {name} 的引擎？",
@@ -310,7 +318,9 @@ export const agents = {
 	"agents.botEngineConfirmLocalMcp": "本地引擎够不到共享 MCP 与技能。",
 	"agents.botEngineConfirmSignIn": "该 CLI 报告未登录——请先登录，否则其会话会失败。",
 	"agents.botEngineConfirmPrivate": "private 隐私不覆盖本地 CLI 的自有工具——它仍能读此工作区。",
-	"agents.botEngineConfirmOk": "确认切换（新会话生效）",
+	"agents.botEngineConfirmOk": "确认切换（下一轮生效）",
+	"agents.botEnginePartPending": "引擎已保存——新段将在下一轮边界开始",
+	"agents.botEngineConfirmRooms": "该 bot 所在的每个房间也会在下一段切到新引擎（已开的房间保持当前段）。",
 
 	"agents.localAgentsTab": "本地 Agent",
 	"agents.localAgentsDesc": "在本机检测到的编码 CLI 与你自行登记的 Agent。本期只做检测，驱动能力后续落地。",
@@ -409,7 +419,6 @@ export const agents = {
 	"agents.botsImportAppsPending": "文件里的 {count} 个应用没有网址，仅已记录",
 	"agents.botsImportAppsDrafted": "已在连接器页生成 {count} 个待审草稿（默认停用）",
 	"agents.botsImportViewDrafts": "查看待审草稿",
-
 
 	"agents.groupsCreateNeedsTwo": "群聊至少需要两个 bot",
 	"agents.groupsDirect": "私聊",

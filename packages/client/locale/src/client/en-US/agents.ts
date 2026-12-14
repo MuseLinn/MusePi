@@ -303,6 +303,13 @@ export const agents = {
 	"agents.botEngineSignInNeeded": "Not signed in",
 	"agents.botEngineLoginUnknown": "Sign-in unknown",
 	"agents.botEngineNoDriver": "No driver yet",
+	"agents.botEngineDefaultSource": "No model list found — CLI default",
+	"agents.botEngineAddLocal": "Local Agent…",
+	"agents.botEngineAddName": "Custom local agent name",
+	"agents.botEngineAddCommand": "Command (program name or path)",
+	"agents.botEngineAddKind": "Kind: acp, codex, or claude",
+	"agents.botEngineAddBadKind": "Kind must be acp, codex, or claude.",
+	"agents.botEngineAdded": "Local agent registered",
 	"agents.botEngineRefresh": "Refresh",
 	"agents.botEngineSignIn": "Sign in",
 	"agents.botEngineConfirmTitle": "Switch {name}'s engine?",
@@ -312,7 +319,10 @@ export const agents = {
 	"agents.botEngineConfirmSignIn": "This CLI reports not signed in — sign in first or its sessions will fail.",
 	"agents.botEngineConfirmPrivate":
 		"Private-bot privacy doesn't cover the local CLI's own tools — it can still read this workspace.",
-	"agents.botEngineConfirmOk": "Switch for new conversations",
+	"agents.botEngineConfirmOk": "Switch from the next turn",
+	"agents.botEnginePartPending": "Engine saved — the new part starts at the next turn boundary",
+	"agents.botEngineConfirmRooms":
+		"Each room this bot is in starts its next part on the new engine too (rooms already open keep theirs).",
 	"agents.localAgentsTab": "Local agents",
 	"agents.localAgentsDesc":
 		"Coding CLIs detected on this machine and the agents you register yourself. Detection only for now — driving them lands later.",

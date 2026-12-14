@@ -148,6 +148,42 @@ describe("splitPathDirs / commonInstallDirs", () => {
 	});
 });
 
+describe("detectEngineModels", () => {
+	it("reads codex routing groups from its local config, labels the source", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const home = "/home/tester";
+		const codex = {
+			id: "codex",
+			name: "Codex",
+			kind: "codex" as const,
+			command: "codex",
+		};
+		const missing = await detectEngineModels(codex, "/usr/bin/codex", { homeDir: home, platform: "linux" });
+		expect(missing).toBeUndefined();
+	});
+
+	it("runs the declared models listing for acp kinds and dedupes ids", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const acp = {
+			id: "antigravity",
+			name: "Antigravity",
+			kind: "acp" as const,
+			command: "agy",
+			modelsArgs: ["models"],
+		};
+		const found = await detectEngineModels(acp, "/usr/bin/agy", {
+			platform: "linux",
+			runVersion: async () => ({
+				stdout: "flash-2.5\npro-3\nflash-2.5\nnoise line here\n- gemini-2\n",
+				stderr: "",
+				ok: true,
+			}),
+		});
+		expect(found?.source).toBe("command");
+		expect(found?.models).toEqual(["flash-2.5", "pro-3", "gemini-2"]);
+	});
+});
+
 describe("parseCliVersion", () => {
 	it("reads the vendors' output shapes", () => {
 		expect(parseCliVersion("2.1.340 (Claude Code)")).toBe("2.1.340");

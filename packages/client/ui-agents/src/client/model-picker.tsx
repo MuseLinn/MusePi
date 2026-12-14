@@ -212,6 +212,9 @@ export function BotChoicePicker({
 			});
 			if (isGroup && (searching || expandedGroups.has(option.value))) {
 				for (const child of option.children ?? []) {
+					// While searching, only matching sub-rows show — a group whose
+					// name misses but a model hits still surfaces that model.
+					if (searching && !matchesFuzzyQuery(query, `${child.label} ${child.value}`)) continue;
 					visible.push({
 						key: `${option.value}\u0000${child.value}`,
 						kind: "child",
