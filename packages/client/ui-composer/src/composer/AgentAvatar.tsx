@@ -30,9 +30,19 @@ import { AVATAR_PRESETS, AVATAR_STORAGE_KEY, type AvatarLook, avatarPreset, ORB_
  * `defaultMood`): a valid pin wins over both the `state` prop and live
  * `signals`, in the reference's order (OpenMausBot `stateForBot`: pinned
  * first, derivation only after). Hover/poke gestures still layer on top.
- * `badge="crown"` hangs the main bot's crown disc on the face's top-left
- * corner, so no host draws its own chief mark.
+ * `badge="crown"` hangs the main bot's crown disc straddling the face's
+ * top-left corner, so no host draws its own chief mark.
  */
+/** Crown disc geometry (fixed, never scaled with the face): a 17px disc
+ *  (11px icon + 3px padding) whose center sits just inside the corner —
+ *  it overhangs the top/left edges by 5px so the disc reads as pinned ON
+ *  the corner from outside the picture, not printed on the art. Hosts
+ *  that clip the art (tile/row faces) must clip the art itself, never
+ *  this badge: see the `.gui-agent-avatar > *:not(.gui-agent-avatar-badge)`
+ *  rules beside their wrappers. */
+const BADGE_DISC_PX = 17;
+const BADGE_ICON_PX = 11;
+const BADGE_OVERHANG_PX = 5;
 const IDLE_CYCLE: OrbState[] = ["listening", "searching", "shaping"];
 /** Every state a pin may name — the full OrbState axis, validated at render
  *  so an identity written by another build degrades to automatic. */
@@ -83,8 +93,10 @@ export function AgentAvatar({
 	 *  A valid OrbState wins over `state` and `signals`; anything else is
 	 *  automatic (the historical derivation, untouched). */
 	pinnedMood?: string;
-	/** `"crown"` hangs the main bot's crown disc on the face's top-left
-	 *  corner. Hosts pass it for the main bot only; the disc separating
+	/** `"crown"` hangs the main bot's fixed-size crown disc straddling the
+	 *  face's top-left corner. Hosts pass it for the main bot only, and only
+	 *  on identity surfaces (tiles, rows, panes) — conversation chrome
+	 *  (island, DM capsule, transcript) passes none. The disc separating
 	 *  ring is painted here so no host improvises its own badge. */
 	badge?: "crown";
 	/** The face this call site draws, overriding the app-wide choice.
@@ -224,8 +236,8 @@ export function AgentAvatar({
 	const tintStyle = tint ? ({ "--bot-tint": tint, "--accent": tint, color: tint } as CSSProperties) : undefined;
 	const rootStyle: CSSProperties | undefined =
 		badge === "crown" ? { ...(tintStyle ?? {}), position: "relative" } : tintStyle;
-	const badgeSize = Math.min(20, Math.max(13, Math.round(size * 0.42)));
-	const badgeIconSize = Math.max(8, badgeSize - 6);
+	const badgeSize = BADGE_DISC_PX;
+	const badgeIconSize = BADGE_ICON_PX;
 	// A photo face is a picture, not an orb state: while its turn runs, the
 	// ring of motion stays with the procedural faces — a still photo with a
 	// working badge reads better than a wobbling picture. The letter disc is
@@ -284,7 +296,16 @@ export function AgentAvatar({
 					draw(active)
 				))}
 			{badge === "crown" ? (
-				<span className="gui-agent-avatar-badge" aria-hidden="true" style={{ width: badgeSize, height: badgeSize }}>
+				<span
+					className="gui-agent-avatar-badge"
+					aria-hidden="true"
+					style={{
+						width: badgeSize,
+						height: badgeSize,
+						top: -BADGE_OVERHANG_PX,
+						left: -BADGE_OVERHANG_PX,
+					}}
+				>
 					<Crown size={badgeIconSize} strokeWidth={2.25} />
 				</span>
 			) : null}

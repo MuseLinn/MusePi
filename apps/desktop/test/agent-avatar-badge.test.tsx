@@ -72,4 +72,17 @@ describe("AgentAvatar crown badge", () => {
 		const plain = await mount(<AgentAvatar state="listening" preset="hex" size={32} seed="s" />);
 		expect(plain.querySelector(".gui-agent-avatar-badge")).toBeNull();
 	});
+
+	it("the disc is a fixed 17px straddle at every face size (never scaled with the face)", async () => {
+		for (const size of [20, 32, 72]) {
+			const mounted = await mount(<AgentAvatar state="listening" badge="crown" preset="hex" size={size} seed="s" />);
+			const badge = mounted.querySelector<HTMLElement>(".gui-agent-avatar-badge");
+			expect(badge?.style.width).toBe("17px");
+			expect(badge?.style.height).toBe("17px");
+			// Straddling offsets: the disc overhangs the top/left edges.
+			expect(badge?.style.top).toBe("-5px");
+			expect(badge?.style.left).toBe("-5px");
+			expect(badge?.querySelector("svg")?.getAttribute("width")).toBe("11");
+		}
+	});
 });

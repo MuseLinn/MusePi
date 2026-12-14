@@ -100,6 +100,21 @@ function measureDialog(body: ParentNode) {
 			return hero ? getComputedStyle(hero).borderTopWidth !== "0px" : null;
 		})(),
 		pinSwitch: dialog?.querySelector<HTMLElement>("[data-bot-pinned]")?.dataset.botPinned ?? null,
+		// Hero crown disc (main bot only): fixed 17px straddling the avatar's
+		// top-left — measured against the avatar box, not the hero wrapper
+		// (the 72px face box centers a 64px avatar, offsetting both).
+		heroBadgeW: (() => {
+			const badge = dialog?.querySelector<HTMLElement>(".gui-bot-settings-face .gui-agent-avatar-badge");
+			return badge ? Math.round(badge.getBoundingClientRect().width) : -1;
+		})(),
+		heroBadgeOverhang: (() => {
+			const avatar = dialog?.querySelector<HTMLElement>(".gui-bot-settings-face .gui-agent-avatar");
+			const badge = avatar?.querySelector<HTMLElement>(".gui-agent-avatar-badge");
+			if (!avatar || !badge) return -1;
+			const a = avatar.getBoundingClientRect();
+			const b = badge.getBoundingClientRect();
+			return Math.round(Math.max(a.left - b.left, a.top - b.top));
+		})(),
 		// Content inset from the dialog's own edge: the tall-form tier's 20px.
 		// This dialog once declared 2px, pinning every field against the
 		// glass border while the radius curved away — measured, not eyeballed.
@@ -243,6 +258,10 @@ const scenarios = {
 			// The rest of the form is unchanged: it is still a full identity card.
 			dialog: { "box.w": { min: 300 } },
 			placement: { "box.w": { min: 200 } },
+			// The main bot's crown: fixed 17px disc straddling the hero
+			// avatar's corner, whole inside the dialog.
+			heroBadgeW: { min: 16, max: 18 },
+			heroBadgeOverhang: { min: 3, max: 7 },
 		},
 	},
 	// The model and preset fields are pickers, not text boxes. This proves the

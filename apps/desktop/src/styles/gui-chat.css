@@ -7300,15 +7300,15 @@ body.gui-resizing .gui-pane-right {
 	line-height: 1;
 }
 
-/* The main bot's crown disc (AgentAvatar badge="crown"): a raised circle
- * at the face's top-left corner, ringed in the surface colour so it
- * separates from whatever art it covers. Inside the corner rather than
- * straddling it — the tile face clips its art to a rounded square, and a
- * straddling disc would lose its ring to that clip. */
+/* The main bot's crown disc (AgentAvatar badge="crown"): a FIXED 17px
+ * raised circle straddling the face's top-left corner (offsets are inline
+ * from AgentAvatar's BADGE_* constants: the disc overhangs the top/left
+ * edges by 5px), ringed in the surface colour so it separates from
+ * whatever art it covers. It must never be clipped by a host wrapper —
+ * tile/row/capsule faces clip the ART children instead (see
+ * gui-side-panel.css), so the disc + ring stay whole. */
 .gui-agent-avatar-badge {
 	position: absolute;
-	top: 1px;
-	left: 1px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
