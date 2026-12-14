@@ -39,8 +39,16 @@ export interface LocalAgentDetection {
 	kind: string;
 	/** Resolved executable path (absolute), when found. */
 	command?: string;
-	version?: string;
+	/** True when the executable was found on this machine. The picker rows
+	 *  render undetected engines as greyed placeholders, so this is spelled
+	 *  out rather than left to infer from `command`. */
+	detected: boolean;
+	/** Sign-in probe result, spelled for the picker: the same three-state
+	 *  credential-file tripwire as `signedIn`. */
 	signedIn: SignInState;
+	/** Login-state spell-out for picker rows (`signedIn` kept for callers). */
+	loginState: SignInState;
+	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
 }
@@ -225,7 +233,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	const executable = findExecutable(engine.command, deps);
 	const signedIn = detectSignIn(engine, home, fileExists);
 	if (!executable) {
-		return { id: engine.id, name: engine.name, kind: engine.kind, signedIn };
+		return { id: engine.id, name: engine.name, kind: engine.kind, detected: false, signedIn, loginState: signedIn };
 	}
 	const runVersion = deps.runVersion ?? defaultRunVersion;
 	let version: string | undefined;
@@ -242,8 +250,10 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		name: engine.name,
 		kind: engine.kind,
 		command: executable,
+		detected: true,
 		...(version ? { version } : {}),
 		signedIn,
+		loginState: signedIn,
 		...(versionUnknown ? { versionUnknown: true } : {}),
 	};
 }
