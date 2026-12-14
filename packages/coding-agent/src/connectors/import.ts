@@ -244,6 +244,64 @@ export async function importConnectors(
 	return { imported, skipped };
 }
 
+export interface GrokAppDraft {
+	name: string;
+	url?: string;
+}
+
+/**
+ * Land imported Grok-style `apps` as pending-review connector drafts.
+ *
+ * An app entry carrying an `mcp_url` (or `url`) becomes one custom-catalog
+ * entry — disabled by construction (no state entry is written, and a missing
+ * state entry reads as not-enabled), with `auth.mode: "none"` and no secret
+ * material of any kind: the user reviews it on the Connectors page and
+ * enables it (and fills any credential) by hand. Apps without a URL stay
+ * caller-side records only. Ids are minted against the existing catalog and
+ * never collide with or overwrite an existing entry.
+ */
+export async function importGrokAppDrafts(
+	apps: readonly GrokAppDraft[],
+	options: { agentDir?: string } = {},
+): Promise<{ created: string[]; recordedOnly: string[] }> {
+	const agentDir = options.agentDir ?? getAgentDir();
+	const existing = await readCustomEntries(agentDir);
+	const byId = new Map(existing.map(entry => [entry.id, entry]));
+	const taken = new Set(byId.keys());
+	const created: string[] = [];
+	const recordedOnly: string[] = [];
+	let dirty = false;
+	for (const app of apps) {
+		const name = app.name.trim();
+		if (!name) continue;
+		const url = app.url?.trim();
+		if (!url) {
+			recordedOnly.push(name);
+			continue;
+		}
+		const id = importConnectorId(name, taken);
+		if (!CONNECTOR_ID_PATTERN.test(id)) {
+			recordedOnly.push(name);
+			continue;
+		}
+		const entry: ConnectorCatalogEntry = {
+			id,
+			name,
+			description: "Imported app draft — review before enabling.",
+			auth: { mode: "none" },
+			server: { type: "http", url },
+			source: connectorCustomPath(agentDir),
+			sourceKind: "index",
+		};
+		byId.set(id, entry);
+		taken.add(id);
+		created.push(id);
+		dirty = true;
+	}
+	if (dirty) await writeCustomEntries([...byId.values()], agentDir);
+	return { created, recordedOnly };
+}
+
 /** Read the user's own catalog entries. */
 export async function readCustomEntries(agentDir: string = getAgentDir()): Promise<ConnectorCatalogEntry[]> {
 	const filePath = connectorCustomPath(agentDir);

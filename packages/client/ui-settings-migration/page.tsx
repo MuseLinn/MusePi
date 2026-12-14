@@ -20,13 +20,30 @@ interface MigrationSettingsProps {
  *  - daemonDir: RUNTIME-ONLY temp dir (os.tmpdir()/musepi-daemon) — socket,
  *    journal/, materialized.db, channels.json. Ephemeral; never a backup
  *    source except channels.json, which lives there too by design. */
+interface LocalSourceSummary {
+	id: string;
+	name: string;
+	root: string;
+	available: boolean;
+	unavailableReason?: string;
+	contextFiles: string[];
+	skills: string[];
+}
+
 export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): ReactNode {
 	const [dirs, setDirs] = useState<{ agentDir: string; daemonDir: string } | null>(null);
 	const [copied, setCopied] = useState<string | null>(null);
+	const [localSources, setLocalSources] = useState<LocalSourceSummary[] | null>(null);
 
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
+		void rpc
+			.request<{ sources: LocalSourceSummary[] }>("bot.localDiscovery", {})
+			.then(d => {
+				if (alive) setLocalSources(d.sources);
+			})
+			.catch(() => {});
 		void rpc
 			.request<{ agentDir: string; daemonDir: string }>("migrate.dirs", {})
 			.then(d => {
@@ -98,6 +115,35 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 					ID 重新分配，不覆盖本机已有 bot。导出文件就是单个 JSON，可直接转发或粘贴传递；口令保护为后续可选层，
 					本页不提供未生效（无实现背书）的密码开关。
 				</p>
+			</div>
+
+			<div className="rounded-lg border border-[var(--border)] p-3">
+				<div className="mb-1 text-[13px] font-semibold">从本机其他应用导入</div>
+				<p className="mb-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+					扫描本机 Claude Code / Codex 的已有配置（只回名字与计数，不回内容）；选中后在 bot
+					面板经「导入」入口按保守口径落地：指令进 IDENTITY、技能默认待审、例行强制停。扫描仅复用
+					既有发现层（运行时加载与搬进 bot 包是两回事），与连接器面无涉。
+				</p>
+				{localSources ? (
+					<ul className="flex flex-col gap-1 text-[12px] text-[var(--color-text-muted)]">
+						{localSources.map(source => (
+							<li key={source.id} data-local-discovery={source.id}>
+								<span className="font-semibold">{source.name}</span>
+								{source.available ? (
+									<>
+										{" — "}
+										{source.contextFiles.length} 个上下文文件、{source.skills.length} 个技能
+										{source.skills.length > 0 ? `（${source.skills.join("、")}）` : ""}
+									</>
+								) : (
+									<span> — 不可用：{source.unavailableReason}</span>
+								)}
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className="text-[12px] text-[var(--color-text-faint)]">正在扫描本机来源…</p>
+				)}
 			</div>
 
 			<div className="rounded-lg border border-[var(--border)] p-3">

@@ -377,7 +377,10 @@ export const agents = {
 	"agents.botsImportUnreadable": "这个文件读不出来",
 	"agents.botsImportNotJson": "这个文件不是 bot 的 JSON",
 	"agents.botsImportExtras": "已导入 — {skills} 个技能待你审阅、{routines} 条例行已暂停创建",
-	"agents.botsImportAppsPending": "文件里的 {count} 个连接应用未导入，请到连接器页手动连接",
+	"agents.botsImportAppsPending": "文件里的 {count} 个应用没有网址，仅已记录",
+	"agents.botsImportAppsDrafted": "已在连接器页生成 {count} 个待审草稿（默认停用）",
+	"agents.botsImportViewDrafts": "查看待审草稿",
+
 
 	"agents.groupsCreateNeedsTwo": "群聊至少需要两个 bot",
 	"agents.groupsDirect": "私聊",

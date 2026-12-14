@@ -438,6 +438,8 @@ export class BotService implements DaemonService {
 		"bot.mcpTokenRotate": "mcpTokenRotate",
 		"bot.mcpTokenRevoke": "mcpTokenRevoke",
 		"bot.mcpEndpoint": "mcpEndpoint",
+		"bot.localDiscovery": "localDiscovery",
+		"bot.localDiscoveryPackage": "localDiscoveryPackage",
 		"bot.works": "works",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
@@ -1020,6 +1022,25 @@ export class BotService implements DaemonService {
 		const botId = assertBotId("bot.mcpTokenRotate", params.id);
 		if (!readBot(botId, this.#dir())) throw new Error(`bot.mcpTokenRotate: unknown bot "${botId}"`);
 		return { token: rotateBotMcpToken(botId, this.#dir()) };
+	}
+
+	/** Names+counts scan of the local discovery sources (MVP: claude/codex).
+	 *  Never returns content; an unavailable source says so explicitly. */
+	async localDiscovery(): Promise<{ sources: Awaited<ReturnType<typeof scanLocalDiscovery>> }> {
+		const { scanLocalDiscovery } = await import("../../local-agents/local-discovery");
+		return { sources: await scanLocalDiscovery() };
+	}
+
+	/** The importable content of one local source, as the Grok-shaped
+	 *  single-JSON fields `parseBotPackage` maps conservatively. Content
+	 *  read happens only here, on the explicit import step. */
+	async localDiscoveryPackage(params: { source?: unknown } = {}): Promise<Record<string, unknown>> {
+		const source = params.source;
+		if (source !== "claude" && source !== "codex") {
+			throw new Error(`bot.localDiscoveryPackage: source must be "claude" or "codex"`);
+		}
+		const { readLocalDiscoveryPackage } = await import("../../local-agents/local-discovery");
+		return readLocalDiscoveryPackage(source);
 	}
 
 	/** The loopback MCP endpoint the settings face shows next to the token. */
