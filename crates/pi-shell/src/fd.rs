@@ -1725,14 +1725,15 @@ mod tests {
 
 	// Regression note (#3949): both call sites in this file feed the walker
 	// `cancel_heartbeat(cancelled)` — one via `collect_with_heartbeat` in the
-	// gitignore-respecting fallback path, one via `for_each_entry_with_heartbeat`
-	// in the fast path. `search`/`try_search_fast` also carry an outer
-	// pre-loop `if cancelled { break }` guard that fires when the flag is
-	// already set before search runs, so a pre-set-flag test at the `search()`
-	// level never reaches the walker (the outer guard short-circuits first) and
-	// therefore does not protect the regression. The tests below drive both
-	// walker APIs directly with `cancel_heartbeat` so a revert to the pre-fix
-	// no-op heartbeat fails immediately.
+	// gitignore-respecting fallback path, one via
+	// `for_each_entry_with_heartbeat` in the fast path.
+	// `search`/`try_search_fast` also carry an outer pre-loop `if cancelled {
+	// break }` guard that fires when the flag is already set before search runs,
+	// so a pre-set-flag test at the `search()` level never reaches the walker
+	// (the outer guard short-circuits first) and therefore does not protect the
+	// regression. The tests below drive both walker APIs directly with
+	// `cancel_heartbeat` so a revert to the pre-fix no-op heartbeat fails
+	// immediately.
 
 	#[test]
 	fn cancel_heartbeat_aborts_collect_with_heartbeat() {
