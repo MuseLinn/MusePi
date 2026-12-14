@@ -10,6 +10,7 @@ import UsageSettingsPage, {
 	defaultCustomSpan,
 	isValidCustomSpan,
 	ledgerParamsFor,
+	mapLedgerToBotExtension,
 } from "../src/plugins/ui-settings-usage/page";
 
 /**
@@ -238,6 +239,30 @@ describe("usage pure helpers", () => {
 		expect(cacheHitRatePct({ totalInputTokens: 600, totalCacheReadTokens: 200 } as never)).toBe(25);
 		expect(cacheHitRatePct({ totalInputTokens: 0, totalCacheReadTokens: 0 } as never)).toBeNull();
 		expect(cacheHitRatePct(null)).toBeNull();
+	});
+
+	it("labels ledger owners missing from the roster as deleted bots (#W258 G3)", () => {
+		const owner = (key: string) => ({
+			key,
+			ownerKind: "bot",
+			input: 1,
+			cacheRead: 0,
+			cacheWrite: 0,
+			output: 1,
+			calls: 1,
+			total: 2,
+			buckets: [],
+		});
+		const byOwner = { owners: [owner("hagen"), owner("gone-12345678")] };
+		const known = mapLedgerToBotExtension(null, byOwner, new Map([["hagen", "Hagen"]]));
+		expect(known.byBot?.find(row => row.botId === "hagen")?.name).toBe("Hagen");
+		const orphanName = known.byBot?.find(row => row.botId === "gone-12345678")?.name ?? "";
+		// Deleted-bot label + short id, never the bare id posing as a live bot.
+		expect(orphanName).not.toBe("gone-12345678");
+		expect(orphanName).toContain("gone-123");
+		// Roster load failed: keep the bare id rather than mislabel everyone.
+		const unknown = mapLedgerToBotExtension(null, byOwner, new Map(), false);
+		expect(unknown.byBot?.find(row => row.botId === "gone-12345678")?.name).toBe("gone-12345678");
 	});
 
 	it("folds series beyond the top 7 into one aggregated rest", () => {
