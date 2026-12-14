@@ -98,6 +98,10 @@ export interface ParsedBotPackage {
 	id: string;
 	identity: Record<string, unknown>;
 	persona?: { identity?: string; soul?: string; user?: string };
+	/** Grok handover note (where its work stands), when the source carried
+	 *  one. Lands as a marked section at the top of SOUL — see the import
+	 *  preview; the field is absent (not empty) when none was written. */
+	handover?: string;
 	skills: Array<BotPackageSkill & { enabled: false; review: true }>;
 	routines: Array<Record<string, unknown>>;
 	/** Connector app declarations seen in a source file (e.g. Grok `apps`).
@@ -187,15 +191,22 @@ const ROUTINE_KEYS = [
 function packageRoutineOf(raw: unknown, newBotId: string): Record<string, unknown> | undefined {
 	const record = asRecord(raw);
 	if (!record) return undefined;
-	const name = textOf(record.name);
-	const prompt = textOf(record.prompt);
-	const hasTrigger = record.triggers !== undefined || record.schedule !== undefined;
+	const name = textOf(record.name) ?? textOf(record.title);
+	// MusePi spelling is `prompt`; the Grok export spells it `instruction`.
+	const prompt = textOf(record.prompt) ?? textOf(record.instruction) ?? textOf(record.instructions);
+	const grokCron = textOf(record.schedule_cron) ?? textOf(record.cron) ?? textOf(record.cronExpression);
+	const hasTrigger = record.triggers !== undefined || record.schedule !== undefined || grokCron !== undefined;
 	if (!name || !prompt || !hasTrigger) return undefined;
 	const routine: Record<string, unknown> = { name, prompt, enabled: false };
 	for (const key of ROUTINE_KEYS) {
 		if (key === "name" || key === "prompt") continue;
 		const value = record[key];
 		if (value !== undefined) routine[key] = value;
+	}
+	// Grok cron spelling → MusePi schedule trigger (the routine still lands
+	// paused; enablement stays the person's call).
+	if (grokCron !== undefined && routine.triggers === undefined && routine.schedule === undefined) {
+		routine.triggers = [{ kind: "schedule", schedule: { kind: "cron", cron: grokCron } }];
 	}
 	const target = asRecord(routine.target);
 	if (target) {
@@ -226,6 +237,41 @@ function personaOf(raw: unknown): { identity?: string; soul?: string; user?: str
 	return Object.keys(persona).length > 0 ? persona : undefined;
 }
 
+/** Unwrap a `{bots:[…]}` export document to the single-bot record the
+ *  parser reads. Same-name split parts merge their list sections in order;
+ *  text fields keep the longest non-empty value (the split prompt puts
+ *  title/description/instructions in the first part only). A document with
+ *  more than one distinct bot name is refused rather than guessed at. */
+function unwrapBots(source: Record<string, unknown>): Record<string, unknown> {
+	if (!Array.isArray(source.bots)) return source;
+	const parts = source.bots.flatMap(row => {
+		const record = asRecord(row);
+		return record ? [record] : [];
+	});
+	if (parts.length === 0) return source;
+	const names = new Set(parts.map(part => (textOf(part.name) ?? "").toLowerCase()).filter(Boolean));
+	if (names.size > 1) {
+		throw new Error(
+			`The file carries ${names.size} different bots (${[...names].join(", ")}); import one bot at a time.`,
+		);
+	}
+	const merged: Record<string, unknown> = { ...parts[0] };
+	const pickLongest = (key: string): void => {
+		let best = textOf(merged[key]);
+		for (const part of parts.slice(1)) {
+			const candidate = textOf(part[key]);
+			if (candidate && (!best || candidate.length > best.length)) best = candidate;
+			if (candidate) merged[key] = best;
+		}
+	};
+	for (const key of ["title", "description", "instructions", "handover"]) pickLongest(key);
+	for (const key of ["skills", "routines", "memories", "user_facts", "apps"]) {
+		const rows = parts.flatMap(part => (Array.isArray(part[key]) ? part[key] : []));
+		if (rows.length > 0) merged[key] = rows;
+	}
+	return merged;
+}
+
 /**
  * Parse one import file into its conservative apply-plan.
  *
@@ -249,8 +295,12 @@ export function parseBotPackage(raw: unknown, taken: readonly string[]): ParsedB
 		throw new Error(
 			`The file carries a credential-shaped key ("${secretAt}") and was refused whole — remove credential fields and try again.`,
 		);
-	const source = asRecord(raw);
-	if (!source) throw new Error("The file does not contain a bot.");
+	const source0 = asRecord(raw);
+	if (!source0) throw new Error("The file does not contain a bot.");
+	// Grok export documents carry `bots: [...]` (possibly split across parts
+	// with the same name). Unwrap to the single-bot shape parseBotPackage
+	// reads, merging same-name parts' arrays in order.
+	const source = unwrapBots(source0);
 	if (source.format === BOT_PACKAGE_FORMAT) {
 		const version = source.version;
 		if (typeof version !== "number" || version > BOT_PACKAGE_VERSION)
@@ -258,8 +308,16 @@ export function parseBotPackage(raw: unknown, taken: readonly string[]): ParsedB
 				`Unsupported bot package version: ${String(version)} (this reader understands up to ${BOT_PACKAGE_VERSION}).`,
 			);
 	}
-	const { id, identity } = identityFromImport(raw, taken);
+	const { id, identity } = identityFromImport(source, taken);
 	let persona = personaOf(source.memories) ?? personaOf(source.persona);
+	const handoverRaw = source.handover;
+	const handoverText =
+		typeof handoverRaw === "string"
+			? handoverRaw
+			: Array.isArray(handoverRaw)
+				? handoverRaw.filter(t => typeof t === "string").join("\n")
+				: undefined;
+	const handover = handoverText?.trim() ? handoverText.trim() : undefined;
 	const skills: ParsedBotPackage["skills"] = [];
 	const skillRows = Array.isArray(source.skills) ? source.skills : [];
 	for (const row of skillRows) {
@@ -306,7 +364,170 @@ export function parseBotPackage(raw: unknown, taken: readonly string[]): ParsedB
 		if (soulText?.trim()) grok.soul = soulText;
 		if (Object.keys(grok).length > 0) persona = grok;
 	}
-	return { id, identity, persona, skills, routines, pendingApps };
+	return { id, identity, persona, ...(handover ? { handover } : {}), skills, routines, pendingApps };
+}
+
+/** The prompt the person pastes into Grok Bot (written for this surface,
+ *  field list per the OpenMausBot move docs: name/title/instructions/
+ *  memories/user_facts/handover/skills/routines/apps; no secrets; unread
+ *  fields stated, never guessed). */
+export const GROK_EXPORT_PROMPT = `I'm moving to a new assistant and need a complete, machine-readable copy of your setup. Do not change, pause or delete anything while you write it.
+
+Write one JSON document with exactly this shape, then save it as grok-bot-export-<your name>.json (your name in lowercase, spaces as hyphens): in my Downloads folder if you can write to my computer, otherwise in your workspace, and attach it to your reply. If you cannot attach files, put the whole document in a single \`\`\`json code block instead.
+
+{
+  "format": "grok-bot-export",
+  "version": 1,
+  "bots": [{
+    "name": "your name",
+    "title": "your label or job title, or empty",
+    "instructions": "your full role, job description and lasting rules, verbatim where you can",
+    "memories": ["each thing you remember about the work, one string per fact"],
+    "user_facts": ["each fact you know about me (name, time zone, preferences), one per string"],
+    "handover": "your handover note: for each project or ongoing piece of work, what it is, where it stands, the next steps, open questions, decisions made, and the files it uses (each file's name and what it holds). Plain text, under 100 lines",
+    "skills": [{"name": "skill name", "description": "when to use it", "instructions": "the COMPLETE skill text, every step, verbatim"}],
+    "routines": [{"name": "routine name", "instruction": "the COMPLETE instruction the routine runs, verbatim", "trigger": "schedule | slack | github | email | webhook | other", "schedule_cron": "5-field cron expression (empty when not on a schedule)", "schedule_text": "when to run, in words", "timezone": "IANA time zone", "paused": false}],
+    "apps": [{"name": "connected app or MCP server name", "mcp_url": "remote MCP URL if any, else empty"}]
+  }]
+}
+
+Rules: include EVERY routine you own (paused ones too) and EVERY skill enabled for you, with full text, not summaries. Write the handover note yourself, from what you know of your work. If you cannot read something, leave it out and tell me in your reply what you left out; never guess or fill it in from memory. Never include passwords, API keys, tokens, webhook keys, cookies or card numbers: leave those out entirely. Output valid JSON only. Never write a file larger than 3.5 MB — if one document would pass that, split it: send several complete documents in this same shape with the same bot name, each under 3.5 MB, each holding the part the others do not.`;
+
+/** Drop commas that directly precede `}`/`]` outside string values. */
+function dropTrailingCommas(text: string): string {
+	let out = "";
+	let quoted = false;
+	let escaped = false;
+	for (let i = 0; i < text.length; i += 1) {
+		const ch = text[i]!;
+		if (quoted) {
+			if (escaped) escaped = false;
+			else if (ch === "\\") escaped = true;
+			else if (ch === '"') quoted = false;
+		} else if (ch === '"') quoted = true;
+		else if (ch === "," && /^\s*[}\]]/.test(text.slice(i + 1, i + 200))) continue;
+		out += ch;
+	}
+	return out;
+}
+
+function tryParseJson(text: string): unknown {
+	for (const attempt of [text, dropTrailingCommas(text)]) {
+		try {
+			return JSON.parse(attempt) as unknown;
+		} catch {
+			// Next repair.
+		}
+	}
+	return undefined;
+}
+
+/** Every top-level `{…}` in a chat reply, brace-matching that respects strings. */
+function bracedObjects(text: string): string[] {
+	const found: string[] = [];
+	let unbalanced = 0;
+	for (let at = text.indexOf("{"); at >= 0 && unbalanced < 50; ) {
+		let depth = 0;
+		let quoted = false;
+		let end = -1;
+		for (let i = at; i < text.length && end < 0; i += 1) {
+			const ch = text[i]!;
+			if (quoted) {
+				if (ch === "\\") i += 1;
+				else if (ch === '"') quoted = false;
+			} else if (ch === '"') quoted = true;
+			else if (ch === "{") depth += 1;
+			else if (ch === "}" && --depth === 0) end = i;
+		}
+		if (end < 0) {
+			unbalanced += 1;
+			at = text.indexOf("{", at + 1);
+		} else {
+			found.push(text.slice(at, end + 1));
+			at = text.indexOf("{", end + 1);
+		}
+	}
+	return found;
+}
+
+function isImportDocument(value: unknown): value is Record<string, unknown> {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+	const record = value as Record<string, unknown>;
+	return (
+		record.format === BOT_PACKAGE_FORMAT ||
+		record.format === "grok-bot-export" ||
+		record.format === "openmaus.grok/1" ||
+		Array.isArray(record.bots) ||
+		(record.bot !== null && typeof record.bot === "object") ||
+		typeof record.name === "string"
+	);
+}
+
+/**
+ * Recover import documents from a chat reply or pasted text: whole-text
+ * JSON first, then the curly-quote repair, then every braced object in
+ * order (multi-part replies concatenate). Throws with the position of the
+ * first unrecoverable brace when nothing export-shaped is found — the UI
+ * surfaces it verbatim instead of importing nothing silently.
+ */
+export function recoverImportDocuments(text: string): unknown[] {
+	const repaired = text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+	for (const version of repaired === text ? [text] : [text, repaired]) {
+		const whole = tryParseJson(version.trim());
+		if (whole !== undefined) {
+			if (Array.isArray(whole)) {
+				const docs = whole.filter(isImportDocument);
+				if (docs.length) return docs;
+			} else if (isImportDocument(whole)) return [whole];
+		}
+		const docs = bracedObjects(version).map(tryParseJson).filter(isImportDocument);
+		if (docs.length) return docs;
+	}
+	const at = text.indexOf("{");
+	throw new Error(
+		at >= 0
+			? `No complete bot document could be read (first “{” at character ${at}). The reply may be cut off — paste the rest, or ask the Bot to resend.`
+			: "No bot document found in that text. Paste the Bot's whole reply, or choose the file it made.",
+	);
+}
+
+/** What an import would bring over, for the pre-import preview (counts and
+ *  presence only — the applied plan says the same numbers). */
+export interface BotImportPreview {
+	botName: string;
+	skills: number;
+	routines: number;
+	memories: number;
+	appsToConnect: number;
+	appsRecordedOnly: number;
+	hasHandover: boolean;
+	nameTaken: boolean;
+	rejectedFields: string[];
+}
+
+export function previewBotPackage(parsed: ParsedBotPackage, existingNames: readonly string[]): BotImportPreview {
+	const name = String(parsed.identity.name ?? "");
+	const memoriesCount = parsed.persona
+		? [parsed.persona.identity, parsed.persona.soul, parsed.persona.user].filter(Boolean).length
+		: 0;
+	return {
+		botName: name,
+		skills: parsed.skills.length,
+		routines: parsed.routines.length,
+		memories: memoriesCount,
+		appsToConnect: parsed.pendingApps.filter(app => app.url).length,
+		appsRecordedOnly: parsed.pendingApps.filter(app => !app.url).length,
+		hasHandover: parsed.handover !== undefined,
+		nameTaken: existingNames.some(existing => existing.trim().toLowerCase() === name.trim().toLowerCase()),
+		rejectedFields: collectRejectedFields(parsed),
+	};
+}
+
+function collectRejectedFields(parsed: ParsedBotPackage): string[] {
+	const fields: string[] = [];
+	if (parsed.identity.main !== undefined) fields.push("main");
+	if (parsed.identity.hidden !== undefined) fields.push("hidden");
+	return fields;
 }
 
 /** The structural RPC surface the import apply needs; the daemon arrives via
@@ -329,8 +550,30 @@ export async function applyBotPackage(
 ): Promise<{ skillsParked: number; routinesCreated: number; appDraftsCreated: number; warnings: string[] }> {
 	const warnings: string[] = [];
 	await rpc.request("bot.upsert", { id: parsed.id, ...parsed.identity });
+	// Handover lands as a marked section at the TOP of SOUL (the OpenMausBot
+	// MEMORY.md-first-section caliber adapted to our three-note persona):
+	// the first thing read on every turn, replaceable on a re-move by a
+	// follow-up import since the markers delimit it. No separate file.
+	if (parsed.handover) {
+		const heading = "## Where things stand (handover from Grok Bot)";
+		const section = `<!-- handover:start -->\n${heading}\n\n${parsed.handover.trim()}\n<!-- handover:end -->`;
+		const soul = parsed.persona?.soul?.trim();
+		try {
+			await rpc.request("bot.personaWrite", {
+				id: parsed.id,
+				part: "soul",
+				text: soul ? `${section}\n\n${soul}` : section,
+			});
+		} catch (error) {
+			warnings.push(`soul: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
 	if (parsed.persona) {
 		for (const part of ["identity", "soul", "user"] as const) {
+			// Soul was already written above when a handover exists (the
+			// section carries the soul text after it); writing again here
+			// would erase the handover.
+			if (part === "soul" && parsed.handover) continue;
 			const text = parsed.persona[part];
 			if (!text) continue;
 			try {

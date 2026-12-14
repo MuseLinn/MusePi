@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "@musepi/client-core";
+import {
+	applyBotPackage,
+	GROK_EXPORT_PROMPT,
+	parseBotPackage,
+	type ParsedBotPackage,
+	previewBotPackage,
+	recoverImportDocuments,
+} from "@musepi/client-core/src/lib/bot-identity";
 
 /** What this page renders with. Declared here rather than taken from the host's
  *  slot interface: a contribution depends on the members it uses. */
@@ -34,6 +42,12 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	const [dirs, setDirs] = useState<{ agentDir: string; daemonDir: string } | null>(null);
 	const [copied, setCopied] = useState<string | null>(null);
 	const [localSources, setLocalSources] = useState<LocalSourceSummary[] | null>(null);
+	const [grokText, setGrokText] = useState("");
+	const [grokPreview, setGrokPreview] = useState<ReturnType<typeof previewBotPackage> | null>(null);
+	const [grokParsed, setGrokParsed] = useState<ParsedBotPackage | null>(null);
+	const [grokError, setGrokError] = useState<string | null>(null);
+	const [grokDone, setGrokDone] = useState<string | null>(null);
+	const [downloads, setDownloads] = useState<Array<{ name: string; path: string }> | null>(null);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -54,6 +68,79 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			alive = false;
 		};
 	}, [rpc]);
+
+	const previewGrok = async (): Promise<void> => {
+		if (!rpc) return;
+		setGrokError(null);
+		setGrokDone(null);
+		try {
+			const docs = recoverImportDocuments(grokText);
+			const existing = await rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => []);
+			const taken = (existing ?? []).map(bot => bot.id);
+			const names = (existing ?? []).map(bot => bot.name);
+			// Multi-part replies: parse each document, keep the first bot; a
+			// second distinct name is surfaced by parseBotPackage's unwrap.
+			const parsed = parseBotPackage(docs[0], taken);
+			setGrokParsed(parsed);
+			setGrokPreview(previewBotPackage(parsed, names));
+		} catch (error) {
+			setGrokParsed(null);
+			setGrokPreview(null);
+			setGrokError(error instanceof Error ? error.message : String(error));
+		}
+	};
+
+	const applyGrok = async (): Promise<void> => {
+		if (!rpc || !grokParsed) return;
+		try {
+			const summary = await applyBotPackage(rpc, grokParsed);
+			const parts = [
+				`技能待审 ${summary.skillsParked}`,
+				`例行暂停 ${summary.routinesCreated}`,
+				`apps 草稿 ${summary.appDraftsCreated}`,
+			];
+			setGrokDone(`已导入 ${grokParsed.identity.name}：${parts.join("、")}。`);
+			setGrokParsed(null);
+			setGrokPreview(null);
+			setGrokText("");
+		} catch (error) {
+			setGrokError(error instanceof Error ? error.message : String(error));
+		}
+	};
+
+	const scanDownloads = async (): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const home = await rpc.request<{ path: string }>("fs.list", { path: "" }).then(
+				res => res.path,
+				() => "",
+			);
+			// fs.list with no path lists the daemon home; Downloads sits under it.
+			const listed = await rpc.request<{
+				entries: Array<{ name: string; path: string; isDir: boolean }>;
+				error?: string;
+			}>("fs.list", { path: home ? `${home}/Downloads` : "" });
+			const found = (listed.entries ?? [])
+				.filter(entry => !entry.isDir && /^grok-bot-export[^/\\]*\.(json|md|txt)$/i.test(entry.name))
+				.map(entry => ({ name: entry.name, path: entry.path }));
+			setDownloads(found);
+		} catch {
+			setDownloads([]);
+		}
+	};
+
+	const useDownload = async (filePath: string): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const read = await rpc.request<{ content: string | null }>("fs.read", { path: filePath });
+			if (!read?.content) throw new Error("文件不可读");
+			setGrokText(read.content);
+			setGrokError(null);
+			await previewGrok();
+		} catch (error) {
+			setGrokError(error instanceof Error ? error.message : String(error));
+		}
+	};
 
 	const copy = async (text: string, key: string): Promise<void> => {
 		try {
@@ -115,6 +202,91 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 					ID 重新分配，不覆盖本机已有 bot。导出文件就是单个 JSON，可直接转发或粘贴传递；口令保护为后续可选层，
 					本页不提供未生效（无实现背书）的密码开关。
 				</p>
+			</div>
+
+			<div className="rounded-lg border border-[var(--border)] p-3">
+				<div className="mb-1 text-[13px] font-semibold">从 Grok Bot 搬家</div>
+				<p className="mb-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+					Grok Bot 没有导出按钮。复制下面的提示消息粘贴到你的 Grok Bot 里发送，它会把自己的设置写成
+					grok-bot-export 文件（附件、JSON 代码块或 Downloads 文件）；把它的整段回复粘回来先预览再导入。
+					容忍周围文本、弯引号、尾随逗号与多段拼接；带密钥键的文档整包拒绝。
+				</p>
+				<div className="mb-2 flex gap-2">
+					<button type="button" className="gui-btn" onClick={() => void copy(GROK_EXPORT_PROMPT, "grok")}>
+						{copied === "grok" ? "已复制" : "复制提示消息"}
+					</button>
+				</div>
+				<div className="rounded bg-[var(--color-surface-sunken)] p-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+					<pre className="whitespace-pre-wrap font-mono text-[11px]">{GROK_EXPORT_PROMPT}</pre>
+				</div>
+				<div className="mt-2 flex gap-2">
+					<button type="button" className="gui-btn" disabled={!rpc} onClick={() => void scanDownloads()}>
+						扫描 Downloads 里的 grok-bot-export 文件
+					</button>
+				</div>
+				{downloads !== null ? (
+					downloads.length > 0 ? (
+						<ul className="mt-2 flex flex-col gap-1 text-[12px] text-[var(--color-text-muted)]" data-grok-downloads="">
+							{downloads.map(file => (
+								<li key={file.path}>
+									<button type="button" className="gui-btn gui-btn--sm" onClick={() => void useDownload(file.path)}>
+										{file.name}
+									</button>
+								</li>
+							))}
+						</ul>
+					) : (
+						<p className="mt-2 text-[12px] text-[var(--color-text-faint)]">Downloads 里没有 grok-bot-export 文件。</p>
+					)
+				) : null}
+				<textarea
+					className="gui-input mt-2 w-full"
+					data-grok-paste=""
+					rows={6}
+					value={grokText}
+					onChange={event => setGrokText(event.target.value)}
+					placeholder="把 Grok Bot 的整段回复粘贴到这里（可含周围文本与多段 JSON）"
+				/>
+				{grokError ? <p className="mt-2 text-[12px] text-[var(--color-danger, #b42318)]">{grokError}</p> : null}
+				{grokDone ? <p className="mt-2 text-[12px] text-[var(--color-text-muted)]">{grokDone}</p> : null}
+				{grokPreview ? (
+					<div className="mt-2" data-grok-preview="">
+						<div className="mb-1 text-[13px] font-semibold">将要导入的内容</div>
+						<ul className="list-disc pl-5 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+							<li>
+								{grokPreview.botName}：{grokPreview.skills} 个技能（默认关待审）、{grokPreview.routines}{" "}
+								条例行（暂停）、{grokPreview.memories} 段记忆
+							</li>
+							<li>{grokPreview.appsToConnect} 个 apps 将生成待审连接器草稿</li>
+							<li>{grokPreview.hasHandover ? "带交接笔记（handover 将置于 SOUL 首段）" : "无交接笔记"}</li>
+							{grokPreview.nameTaken ? <li>已有同名 bot，本次将以新 ID 导入不覆盖既有</li> : null}
+							{grokPreview.rejectedFields.length > 0 ? (
+								<li>不会带过来的字段：{grokPreview.rejectedFields.join("、")}</li>
+							) : null}
+						</ul>
+						<div className="mt-2 flex gap-2">
+							<button
+								type="button"
+								className="gui-btn"
+								onClick={() => {
+									setGrokPreview(null);
+									setGrokParsed(null);
+								}}
+							>
+								返回换一份
+							</button>
+							<button type="button" className="gui-btn gui-btn-primary" onClick={() => void applyGrok()}>
+								确认导入
+							</button>
+						</div>
+					</div>
+				) : (
+					<div className="mt-2">
+						<button type="button" className="gui-btn" disabled={!rpc || grokText.trim() === ""} onClick={() => void previewGrok()}>
+							预览将要导入的内容
+						</button>
+					</div>
+				)}
 			</div>
 
 			<div className="rounded-lg border border-[var(--border)] p-3">
