@@ -53,6 +53,7 @@ import {
 	useState,
 } from "react";
 import { BotAppearancePicker } from "./appearance";
+import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { joinBotModel, splitBotModel } from "./bot-model-level";
@@ -193,7 +194,7 @@ export function BotManagePane({
 	onOpenKnowledge?(): void;
 }): ReactNode {
 	const [appearOpen, setAppearOpen] = useState(false);
-	const [lookTab, setLookTab] = useState<"bot" | "upload">("bot");
+	const [lookTab, setLookTab] = useState<"bot" | "upload" | "library">("bot");
 	const heroRef = useRef<HTMLElement | null>(null);
 	const lookPhotoInputRef = useRef<HTMLInputElement | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -603,6 +604,30 @@ export function BotManagePane({
 		try {
 			const written = await rpc.request<{ dataUrl: string }>("bot.avatarWrite", { id: bot.id, dataUrl });
 			setCachedBotPhoto(bot.id, written.dataUrl);
+			const identity = await saveIdentity(rpc, bot.id, { avatar: "photo", color: tintColor });
+			onSaved?.(identity);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botsSaveFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	/** Apply a library/candidate photo (#W245): the slot file is already
+	 *  written daemon-side (setCurrent), so this only switches the identity
+	 *  token (the uploadPhoto order minus its avatarWrite). */
+	const applyLibraryPhoto = async (dataUrl: string): Promise<void> => {
+		if (busy) {
+			pushActionToast({ kind: "error", message: t("agents.botsBusySave") });
+			return;
+		}
+		setBusy(true);
+		try {
+			setCachedBotPhoto(bot.id, dataUrl);
 			const identity = await saveIdentity(rpc, bot.id, { avatar: "photo", color: tintColor });
 			onSaved?.(identity);
 		} catch (error) {
@@ -1061,9 +1086,9 @@ export function BotManagePane({
 			 * of the section they were in. */}
 			{hero}
 			{/* The look editor as a floating layer off the hero (dsbot parity):
-			    the Bot tab carries the picker, Upload the photo path, and the
-			    foot resets to the derived default. No Library tab — there is no
-			    host photo library behind it to list. */}
+			    the Bot tab carries the picker, Upload the photo path, Library
+			    the per-bot saved faces + generation (#W245), and the foot
+			    resets to the derived default. */}
 			<MenuPopup
 				open={appearOpen}
 				onOpenChange={setAppearOpen}
@@ -1078,11 +1103,12 @@ export function BotManagePane({
 				    sit in a footer band at full button weight, competing with
 				    the tabs. */}
 				<div className="gui-bot-look-pop-head">
-					<Segmented<"bot" | "upload">
+					<Segmented<"bot" | "upload" | "library">
 						value={lookTab}
 						options={[
 							{ value: "bot", label: t("agents.botsAvatar") },
 							{ value: "upload", label: t("agents.botsPhoto") },
+							{ value: "library", label: t("agents.botsAvatarLibraryTab") },
 						]}
 						onChange={setLookTab}
 						ariaLabel={t("agents.botsLookEdit")}
@@ -1124,7 +1150,7 @@ export function BotManagePane({
 						onApplyToOthers={() => void applyLookToOthers()}
 						onRandom={shuffle}
 					/>
-				) : (
+				) : lookTab === "upload" ? (
 					<div className="gui-bot-look-pop-upload">
 						{photoSrc ? (
 							<>
@@ -1173,6 +1199,14 @@ export function BotManagePane({
 							}}
 						/>
 					</div>
+				) : (
+					<BotAvatarLibrary
+						rpc={rpc}
+						botId={bot.id}
+						busy={busy}
+						onApplyPhoto={dataUrl => void applyLibraryPhoto(dataUrl)}
+						onError={message => pushActionToast({ kind: "error", message })}
+					/>
 				)}
 			</MenuPopup>
 			<div className="gui-bot-manage-tabs">

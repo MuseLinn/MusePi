@@ -5087,6 +5087,94 @@ button.gui-group-detail-member:hover {
 	gap: var(--gui-space-2);
 }
 
+/* Avatar library tab (#W245): saved faces grid + generation row. */
+.gui-bot-avatar-library {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gui-space-2);
+}
+.gui-bot-avatar-library-actions {
+	display: flex;
+	gap: var(--gui-space-2);
+}
+.gui-bot-avatar-library-empty {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+}
+.gui-bot-avatar-library-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+	gap: var(--gui-space-2);
+}
+.gui-bot-avatar-library-tile-wrap {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.gui-bot-avatar-library-tile {
+	width: 56px;
+	height: 56px;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	cursor: pointer;
+}
+.gui-bot-avatar-library-tile img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+.gui-bot-avatar-library-tile-pending {
+	display: block;
+	width: 100%;
+	height: 100%;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+.gui-btn.gui-bot-avatar-library-delete {
+	position: absolute;
+	top: -6px;
+	right: -6px;
+	min-width: 20px;
+	height: 20px;
+	min-height: 20px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	line-height: 1;
+}
+.gui-bot-avatar-generate {
+	display: flex;
+	align-items: center;
+	gap: var(--gui-space-2);
+	margin-top: var(--gui-space-2);
+}
+.gui-bot-avatar-generate .gui-seg {
+	flex: none;
+}
+.gui-bot-avatar-candidates {
+	grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+}
+.gui-bot-avatar-candidate .gui-btn {
+	padding: 2px 4px;
+	font-size: 11px;
+	white-space: nowrap;
+}
+.gui-bot-avatar-generate-prompt {
+	flex: 1 1 140px;
+	min-width: 0;
+	padding: 5px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
 /* Popover-scoped tightening (the create dialog keeps the roomy picker):
  * smaller cells/stages/dots and a shorter scroll view, so the whole
  * popover sits lower and denser. The colour zone separates from the

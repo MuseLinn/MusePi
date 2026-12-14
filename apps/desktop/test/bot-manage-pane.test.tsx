@@ -85,6 +85,63 @@ describe("BotManagePane", () => {
 		expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen", color: BOT_TINTS[0] });
 	});
 
+	it("avatar library tab applies a saved face and saves a generated candidate", async () => {
+		const png = `data:image/png;base64,${Buffer.from("libpng").toString("base64")}`;
+		const entry = { name: "photo-abc12345-deadbeef.png", mime: "image/png", bytes: 6, modifiedAt: 1 };
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot };
+				if (method === "bot.avatarLibraryList") return { entries: [entry], total: 1 };
+				if (method === "bot.avatarLibraryRead") return { dataUrl: png };
+				if (method === "bot.avatarLibrarySetCurrent") return { token: "photo", dataUrl: png };
+				if (method === "bot.avatarGenerate") return { candidates: [png], failures: [] };
+				if (method === "bot.avatarLibraryAdd") {
+					return { entries: [{ ...entry, name: "photo-xyz98765-01234567.png" }], errors: [] };
+				}
+				return { ...bot, ...params };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={bot} />);
+		const avatar = container.querySelector<HTMLElement>(".gui-agent-info-head > .gui-agent-avatar");
+		await act(async () => avatar?.click());
+		await flush();
+		const tabBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+			button => button.textContent === t("agents.botsAvatarLibraryTab"),
+		);
+		expect(tabBtn !== undefined).toBe(true);
+		await act(async () => tabBtn?.click());
+		await flush(8);
+		const tile = document.querySelector<HTMLButtonElement>("[data-bot-avatar-library-entry]");
+		expect(tile !== null).toBe(true);
+		await act(async () => tile?.click());
+		await flush(8);
+		expect(calls.some(call => call.method === "bot.avatarLibrarySetCurrent" && call.params.name === entry.name)).toBe(
+			true,
+		);
+		expect(calls.some(call => call.method === "bot.upsert" && call.params.avatar === "photo")).toBe(true);
+
+		// Generate a candidate, then save it into the library.
+		const prompt = document.querySelector<HTMLInputElement>("[data-bot-avatar-generate-prompt]")!;
+		expect(prompt === null).toBe(false);
+		Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(prompt, "a fox");
+		prompt.focus();
+		for (const type of ["keydown", "keypress", "input", "keyup"] as const) {
+			prompt.dispatchEvent(new window.KeyboardEvent(type, { bubbles: true, key: "x" }));
+		}
+		await flush();
+		const generateBtn = document.querySelector<HTMLButtonElement>("[data-bot-avatar-generate]");
+		await act(async () => generateBtn?.click());
+		await flush(8);
+		expect(calls.some(call => call.method === "bot.avatarGenerate" && call.params.prompt === "a fox")).toBe(true);
+		const saveBtn = document.querySelector<HTMLButtonElement>("[data-bot-avatar-candidate-save='0']");
+		expect(saveBtn !== null).toBe(true);
+		await act(async () => saveBtn?.click());
+		await flush(8);
+		expect(calls.some(call => call.method === "bot.avatarLibraryAdd")).toBe(true);
+	});
+
 	it("lists memory and knowledge in the pane and can open the knowledge library", async () => {
 		const calls: string[] = [];
 		let opened = false;
