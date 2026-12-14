@@ -6,9 +6,25 @@ import {
 
 const LINE_PX = 20;
 const PAD_Y = 16;
-/** Minimum textarea rows; shared with the session composer markup. */
-export const MIN_ROWS = 2;
+/** Resting rows for the frame form (the frame default floor). The capsule
+ *  form rests at this same one row: one floor for both shapes. */
+export const MIN_ROWS = 1;
 const MAX_ROWS = 8;
+
+/** Dataset key on the textarea carrying the measured content height (px)
+ *  from the probe, for the composer shell's form decision. */
+export const COMPOSER_CONTENT_HEIGHT_KEY = "composerContentHeight";
+/** Dataset key on the textarea carrying the measured form hint:
+ *  `"pill"` when the content is a single line, `"frame"` otherwise. The
+ *  shell only honors it under the pill input-style preference. */
+export const COMPOSER_FORM_KEY = "composerForm";
+
+/** The pill↔frame flip threshold: padding block + 1.5 lines — the
+ *  midpoint between one and two lines, so wrap jitter around the second
+ *  line cannot oscillate the form. Below it the content is one line. */
+export function composerFormForContentHeight(contentHeightPx: number): "pill" | "frame" {
+	return contentHeightPx <= PAD_Y + LINE_PX * 1.5 ? "pill" : "frame";
+}
 
 /**
  * Breathing room between the composer's top edge and the surface it floats
@@ -68,6 +84,10 @@ export function autosize(el: HTMLTextAreaElement | ComposerEditorHandle | null):
 	el.style.height = "0px";
 	void el.offsetHeight;
 	const contentHeight = el.scrollHeight;
+	// Form hint for the shell (see COMPOSER_FORM_KEY): measured here, at
+	// the probe, where the content height is transition-free truth.
+	el.dataset[COMPOSER_CONTENT_HEIGHT_KEY] = String(Math.round(contentHeight));
+	el.dataset[COMPOSER_FORM_KEY] = composerFormForContentHeight(contentHeight);
 	const target = Math.max(MIN_ROWS * LINE_PX + PAD_Y, Math.min(contentHeight, max));
 	// A scrollbar only when the content genuinely overflows: content that exactly
 	// fits still reports a pixel or two (the drawn caret, font metrics,
