@@ -1,12 +1,12 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import UsageSettingsPage, {
 	backendRangeFor,
 	buildTrendSeries,
 	cacheHitRatePct,
 } from "../src/plugins/ui-settings-usage/page";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 
 /**
  * Usage page: skeleton extensions (previousOverall / byBot / botSeries) are
@@ -97,7 +97,13 @@ function dashboard(withBotExtension: boolean) {
 		sessionCount: 3,
 		...(withBotExtension
 			? {
-					previousOverall: { ...overall, totalInputTokens: 400, totalOutputTokens: 300, totalCacheReadTokens: 200, totalCacheWriteTokens: 100 },
+					previousOverall: {
+						...overall,
+						totalInputTokens: 400,
+						totalOutputTokens: 300,
+						totalCacheReadTokens: 200,
+						totalCacheWriteTokens: 100,
+					},
 					byBot: [
 						{
 							...overall,
