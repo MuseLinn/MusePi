@@ -24,7 +24,6 @@ mod regions;
 	not(any(target_os = "windows", target_os = "linux", test)),
 	allow(
 		dead_code,
-		clippy::redundant_pub_crate,
 		reason = "consumed by the windows and linux menu backends and by this module's tests"
 	)
 )]

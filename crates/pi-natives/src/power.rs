@@ -149,7 +149,7 @@ mod platform {
 		}
 	}
 
-	/// Records how long the assertion may live on its own. IOKit reads
+	/// Records how long the assertion may live on its own. `IOKit` reads
 	/// `TimeoutSeconds` at acquisition, so the property is written right after
 	/// the assertion exists and before it is published to the caller.
 	fn set_timeout(assertion_id: IOPMAssertionID, seconds: u32) -> Result<()> {
@@ -209,14 +209,14 @@ mod platform {
 					"Failed to acquire macOS power assertion {kind:?} (IOReturn={status})"
 				)));
 			}
-			if let Some(seconds) = timeout_seconds {
-				if let Err(error) = set_timeout(assertion_id, seconds) {
-					// SAFETY: `assertion_id` was created just above and is still
-					// owned here, so releasing it drops the assertion this call
-					// failed to configure.
-					unsafe { IOPMAssertionRelease(assertion_id) };
-					return Err(error);
-				}
+			if let Some(seconds) = timeout_seconds
+				&& let Err(error) = set_timeout(assertion_id, seconds)
+			{
+				// SAFETY: `assertion_id` was created just above and is still
+				// owned here, so releasing it drops the assertion this call
+				// failed to configure.
+				unsafe { IOPMAssertionRelease(assertion_id) };
+				return Err(error);
 			}
 			Ok(Self { assertion_id })
 		}
