@@ -3297,71 +3297,19 @@ struct Index {
 								this.returnToConnect();
 							})
 					} else {
-						if (this.connectOffline) {
-							Row() {
-								Text($r('app.string.connect_offline'))
-									.fontSize(this.nativeFontSize(13))
-									.fontColor(this.secondaryTextColor())
-									.layoutWeight(1)
-							}
-							.width('100%')
-							.padding({ left: 14, right: 14, top: 10, bottom: 10 })
+						// Information groups as cards, top to bottom by intent:
+						// connection state first (only when there is state to
+						// report), then saved computers, then how to connect.
+						if (this.connectOffline || this.connectError !== '') {
+							this.connectStatusCard()
 						}
-						// Saved computers lead, exactly as on the web guide:
-						// reconnecting to a known machine is the likeliest
+						// Saved computers lead the actions, exactly as on the web
+						// guide: reconnecting to a known machine is the likeliest
 						// intent, scanning/adding is for a new one.
 						if (this.connectHosts.length > 0) {
 							this.connectComputers()
 						}
-						// Primary action for a NEW connection: scanning — one
-						// full-width accent button, the same press language as
-						// every other primary control in the app.
-						Button() {
-							Row({ space: 8 }) {
-								Image($r('app.media.shortcut_scan'))
-									.width(20)
-									.height(20)
-									.fillColor(this.sheetActionFg())
-								Text($r('app.string.connect_scan'))
-									.fontSize(this.nativeFontSize(16))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.sheetActionFg())
-							}
-						}
-						.width('100%')
-						.height(52)
-						.type(ButtonType.Normal)
-						.borderRadius(12)
-						// A filled brand action, not glass. The immersive material
-						// tints by alpha over whatever is behind it — measured on
-						// device, a 45% accent tint over the light page produced a
-						// button indistinguishable from the page (the fill vanished
-						// entirely once the label was corrected to dark ink). Glass
-						// is for surfaces that float over content; the one primary
-						// action is the place where the accent is the surface.
-						.backgroundColor(this.tabSelectedColor())
-						.stateStyles({
-							pressed: {
-								.scale({ x: 0.97, y: 0.97 })
-								.opacity(0.9)
-							},
-						})
-						.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-						.onClick(() => {
-							this.openScanner();
-						})
-
-						// Secondary: pair code and remote link as icon rows in
-						// one glass card — the reference guide's list language.
 						this.connectMethodGroup()
-
-						if (this.connectError !== '') {
-							Text(this.connectError)
-								.fontSize(this.nativeFontSize(13))
-								.fontColor(this.errorColor())
-								.width('100%')
-								.textAlign(TextAlign.Start)
-						}
 					}
 				}
 				.width('100%')
@@ -3399,8 +3347,8 @@ struct Index {
 	 *
 	 * Full-window (it paints over the session column and the WebView alike,
 	 * where the page's own block could only ever fill its rectangle), in the
-	 * connect page's flat language: centred copy, one full-width accent
-	 * action, then hairline rows — no card container. The bottom tab bar
+	 * connect page's card language: centred hero copy, then one immersed
+	 * card holding the accent action and hairline rows. The bottom tab bar
 	 * keeps floating above it (this layer's zIndex stays under the bar's),
 	 * so leaving for Connect or Settings never needs the layer's leave.
 	 *
@@ -3438,13 +3386,16 @@ struct Index {
 			.alignItems(HorizontalAlign.Center)
 
 			Column({ space: 0 }) {
+				// Solid accent, not glass: inside the white card the material's
+				// alpha tint over cardBg measured as plain text (no button
+				// edge at all), so the fill is the surface here — the scan
+				// button's rule, one language for primaries.
 				Button($r('app.string.disconnected_reconnect'))
 					.width('100%')
 					.height(50)
 					.type(ButtonType.Normal)
 					.borderRadius(12)
-					.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-					.systemMaterial(this.accentMaterialStrong())
+					.backgroundColor(this.tabSelectedColor())
 					.fontColor(this.sheetActionFg())
 					.fontSize(this.nativeFontSize(16))
 					.fontWeight(FontWeight.Medium)
@@ -3500,6 +3451,12 @@ struct Index {
 				}
 			}
 			.width('100%')
+			.padding({ left: 12, right: 12, top: 12, bottom: 12 })
+			.borderRadius(22)
+			.clip(true)
+			.backgroundColor(this.cardBg())
+			.systemMaterial(this.surfaceMaterial())
+			.border({ width: 0.5, color: this.dividerColor() })
 		}
 		.width(Math.min(460, Math.max(300, this.metrics.widthVp - 40)))
 		.alignItems(HorizontalAlign.Center)
@@ -3510,7 +3467,44 @@ struct Index {
 		.zIndex(4)
 	}
 
-	/** Saved-computer section of the connect page: full-width list rows. */
+	/**
+	 * Connection-state card: the offline notice and/or the last error, in
+	 * the same immersed card language as the computer and method cards
+	 * below. Rendered only when there is state to report — a healthy,
+	 * empty guide shows no fabricated status line.
+	 */
+	@Builder
+	connectStatusCard() {
+		Column({ space: 6 }) {
+			if (this.connectError !== '') {
+				Text(this.connectError)
+					.fontSize(this.nativeFontSize(13))
+					.fontColor(this.errorColor())
+					.width('100%')
+			}
+			if (this.connectOffline) {
+				Text($r('app.string.connect_offline'))
+					.fontSize(this.nativeFontSize(13))
+					.fontColor(this.secondaryTextColor())
+					.width('100%')
+			}
+		}
+		.width('100%')
+		.alignItems(HorizontalAlign.Start)
+		.padding(14)
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.dividerColor() })
+	}
+
+	/**
+	 * Saved-computer card: the section head and its full-width rows inside
+	 * one immersed card (the settings groups' recipe: raised surface,
+	 * thin system material, 22vp radius clipped so the material cannot
+	 * paint square corners over the radius).
+	 */
 	@Builder
 	connectComputers() {
 		Column({ space: 0 }) {
@@ -3524,10 +3518,16 @@ struct Index {
 					.fontColor(this.secondaryTextColor())
 			}
 			.width('100%')
-			.padding({ left: 4, right: 4, bottom: 8 })
+			.padding({ left: 16, right: 16, top: 14, bottom: 10 })
 
-			// Full-width list rows, no card container — the same language as the
-			// settings groups and the web connect page. Rows separate by hairline.
+			if (this.connectHosts.length === 0) {
+				Text($r('app.string.connect_empty'))
+					.fontSize(this.nativeFontSize(12))
+					.fontColor(this.secondaryTextColor())
+					.padding({ left: 16, right: 16, bottom: 6 })
+			}
+
+			// Full-width list rows inside the card. Rows separate by hairline.
 			Column({ space: 0 }) {
 				ForEach(this.connectHosts, (row: ConnectHostRow, index: number) => {
 					Column({ space: 0 }) {
@@ -3577,14 +3577,54 @@ struct Index {
 			.width('100%')
 		}
 		.width('100%')
+		.padding({ bottom: 8 })
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.dividerColor() })
 	}
 
-	/** Secondary connect methods (pair code / remote link) as full-width list
-	 *  rows divided by hairlines — scanning is the primary button above them.
-	 *  No card container: the rows sit on the page, like the settings list. */
+	/**
+	 * How-to-connect card: the scan primary action on top, then pair code
+	 * and remote link as hairline-separated rows — one immersed card, the
+	 * same recipe as the saved-computer card above it. Scanning stays a
+	 * filled brand action, not glass (measured on device: the material's
+	 * alpha tint over the light page made a glass primary indistinguishable
+	 * from the page; the accent fill is the surface here).
+	 */
 	@Builder
 	connectMethodGroup() {
 		Column({ space: 0 }) {
+			Button() {
+				Row({ space: 8 }) {
+					Image($r('app.media.shortcut_scan'))
+						.width(20)
+						.height(20)
+						.fillColor(this.sheetActionFg())
+					Text($r('app.string.connect_scan'))
+						.fontSize(this.nativeFontSize(16))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.sheetActionFg())
+				}
+			}
+			.width('100%')
+			.height(52)
+			.type(ButtonType.Normal)
+			.borderRadius(12)
+			.backgroundColor(this.tabSelectedColor())
+			.margin({ left: 12, right: 12, top: 12 })
+			.stateStyles({
+				pressed: {
+					.scale({ x: 0.97, y: 0.97 })
+					.opacity(0.9)
+				},
+			})
+			.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+			.onClick(() => {
+				this.openScanner();
+			})
+			Divider().color(this.hairline()).margin({ left: 54, right: 14, top: 12 })
 			this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair'),
 				$r('app.string.sheet_pair_hint'), 1)
 			Divider().color(this.hairline()).margin({ left: 48, right: 14 })
@@ -3592,6 +3632,12 @@ struct Index {
 				$r('app.string.sheet_link_hint'), 2)
 		}
 		.width('100%')
+		.padding({ bottom: 8 })
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.dividerColor() })
 	}
 
 	/** One connect method row: icon + title/subtitle + chevron, the reference
