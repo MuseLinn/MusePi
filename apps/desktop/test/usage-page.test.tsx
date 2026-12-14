@@ -6,6 +6,9 @@ import UsageSettingsPage, {
 	backendRangeFor,
 	buildTrendSeries,
 	cacheHitRatePct,
+	dayKeyOfLocal,
+	defaultCustomSpan,
+	isValidCustomSpan,
 	ledgerParamsFor,
 } from "../src/plugins/ui-settings-usage/page";
 
@@ -27,6 +30,29 @@ async function flush(frames = 8): Promise<void> {
 	await act(async () => {
 		for (let i = 0; i < frames; i++) await Bun.sleep(10);
 	});
+}
+
+async function setDateInput(input: HTMLInputElement, value: string): Promise<void> {
+	// happy-dom date inputs do not drive React's change tracking through
+	// dispatched events (verified by probe), so set the value and call the
+	// element's own onChange with itself as the target — the same handler a
+	// real date pick invokes.
+	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+	const propsKey = Object.keys(input).find(candidate => candidate.startsWith("__reactProps$"));
+	const onChange = propsKey
+		? (input as unknown as Record<string, Record<string, unknown>>)[propsKey]?.onChange
+		: undefined;
+	await act(async () => {
+		setter?.call(input, value);
+		(onChange as ((event: unknown) => void) | undefined)?.({ target: input });
+	});
+	await flush(10);
+}
+
+function buttonByText(container: HTMLElement, text: string): HTMLButtonElement | undefined {
+	return [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+		button.textContent?.trim().includes(text),
+	);
 }
 
 async function mount(ui: React.ReactNode): Promise<HTMLElement> {
@@ -147,9 +173,16 @@ const LEDGER_OWNERS = [
 	},
 ];
 
-function rpcFor(withBotExtension: boolean, ledgerMode: "ok" | "fail" | "empty" = withBotExtension ? "ok" : "fail") {
+type RpcCall = { method: string; params: Record<string, unknown> };
+
+function rpcFor(
+	withBotExtension: boolean,
+	ledgerMode: "ok" | "fail" | "empty" = withBotExtension ? "ok" : "fail",
+	calls?: RpcCall[],
+) {
 	return {
 		request: async (method: string, params: Record<string, unknown> = {}) => {
+			calls?.push({ method, params });
 			if (method === "stats.sync") return {};
 			if (method === "stats.dashboard") {
 				return params.range === "1y"
@@ -244,7 +277,24 @@ describe("UsageSettingsPage", () => {
 			from: "2026-01-01",
 			to: "2026-01-31",
 		});
-		expect(ledgerParamsFor("custom", null)).toEqual({ range: "30d" });
+		// No silent fallback window: an absent or reversed span is refused
+		// here, so the backend never receives a span it would swap silently.
+		expect(() => ledgerParamsFor("custom", null)).toThrow(/custom range/);
+		expect(() => ledgerParamsFor("custom", { from: "2026-01-31", to: "2026-01-01" })).toThrow(/from <= to/);
+		expect(() => ledgerParamsFor("custom", { from: "2026-1-1", to: "2026-01-31" })).toThrow(/YYYY-MM-DD/);
+		// An unknown range is an explicit error on both mapping surfaces.
+		expect(() => ledgerParamsFor("13x" as never)).toThrow(/unknown usage range "13x"/);
+		expect(() => backendRangeFor("13x" as never)).toThrow(/unknown usage range "13x"/);
+	});
+
+	it("validates custom spans and seeds the trailing 30 days", () => {
+		expect(isValidCustomSpan({ from: "2026-01-01", to: "2026-01-01" })).toBe(true);
+		expect(isValidCustomSpan({ from: "2026-01-02", to: "2026-01-01" })).toBe(false);
+		expect(isValidCustomSpan({ from: "", to: "2026-01-01" })).toBe(false);
+		expect(isValidCustomSpan(null)).toBe(false);
+		expect(isValidCustomSpan(undefined)).toBe(false);
+		expect(dayKeyOfLocal(new Date(2026, 11, 5))).toBe("2026-12-05");
+		expect(defaultCustomSpan(new Date(2026, 0, 31))).toEqual({ from: "2026-01-02", to: "2026-01-31" });
 	});
 
 	it("wires ledger endpoints into the bot leaderboard, trend and delta (#W206)", async () => {
@@ -254,6 +304,11 @@ describe("UsageSettingsPage", () => {
 		await flush(12);
 		expect(container.querySelector("[data-usage-bot-row='hagen']")).toBeTruthy();
 		expect(container.textContent).toContain("Hagen");
+		// The ledger has no cost dimension: the bot row shows requests and
+		// tokens only — never a fabricated $0.0000. Model rows keep cost.
+		const botRowText = container.querySelector("[data-usage-bot-row='hagen']")?.textContent ?? "";
+		expect(botRowText).not.toContain("$");
+		expect(container.textContent).toContain("$1.25");
 		// Delta vs ledger previous (1300 current vs 1000 previous = +30%).
 		expect(container.textContent).toContain("30%");
 		// By-bot trend: switching the dimension shows the chart, not the pending note.
@@ -264,6 +319,43 @@ describe("UsageSettingsPage", () => {
 		await act(async () => byBotTab?.click());
 		await flush(8);
 		expect(container.querySelector(".gui-usage-trend-pending") === null).toBe(true);
+	});
+
+	it("enables the custom span, refuses a reversed one, and restores trailing presets", async () => {
+		const calls: RpcCall[] = [];
+		const container = await mount(<UsageSettingsPage rpc={rpcFor(false, "ok", calls)} />);
+		await flush(12);
+		const ledgerOverviews = () => calls.filter(call => call.method === "usage.overview");
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
+
+		// Date inputs stay inert until Custom is selected.
+		const dates = [...container.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+		expect(dates).toHaveLength(2);
+		expect(dates[0]!.disabled).toBe(true);
+
+		await act(async () => buttonByText(container, "Custom")?.click());
+		await flush(12);
+		const expectedDefault = defaultCustomSpan();
+		expect(dates[0]!.disabled).toBe(false);
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: expectedDefault.from, to: expectedDefault.to });
+
+		// A reversed span never reaches the ledger; the note says why.
+		await setDateInput(dates[0]!, "2026-01-10");
+		await setDateInput(dates[1]!, "2026-01-01");
+		expect(container.textContent).toContain("Start date must be on or before the end date");
+		expect(ledgerOverviews().some(call => call.params.from === "2026-01-10" && call.params.to === "2026-01-01")).toBe(
+			false,
+		);
+
+		// A valid span goes through verbatim.
+		await setDateInput(dates[0]!, "2026-01-01");
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: "2026-01-01", to: "2026-01-01" });
+
+		// Back to a preset: trailing window again, inputs inert.
+		await act(async () => buttonByText(container, "7 days")?.click());
+		await flush(12);
+		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
+		expect(dates[0]!.disabled).toBe(true);
 	});
 
 	it("falls back to dashboard-only faces when the ledger endpoints fail", async () => {

@@ -157,9 +157,53 @@ export interface LedgerParams {
 	to?: string;
 }
 
+const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A custom span is sendable only as two day keys with from <= to. The
+ *  backend would silently swap a reversed span (`spanRange`), which is
+ *  exactly the mistranslation this surface must not make: an invalid
+ *  span blocks the ledger fetch and the control says why, instead of
+ *  quietly querying the swapped window. No day-count cap is invented:
+ *  the backend auto-selects its bucket unit (hour/day/week/month) for
+ *  any span length, so the page's only range rules are the day-key
+ *  shape and the order. */
+export function isValidCustomSpan(
+	span: { from: string; to: string } | null | undefined,
+): span is { from: string; to: string } {
+	return span != null && DAY_KEY_PATTERN.test(span.from) && DAY_KEY_PATTERN.test(span.to) && span.from <= span.to;
+}
+
+/** Local calendar day key (YYYY-MM-DD) for a date-input value. */
+export function dayKeyOfLocal(date: Date): string {
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Default custom window: the trailing 30 local days, today included. */
+export function defaultCustomSpan(now: Date = new Date()): { from: string; to: string } {
+	const from = new Date(now);
+	from.setDate(from.getDate() - 29);
+	return { from: dayKeyOfLocal(from), to: dayKeyOfLocal(now) };
+}
+
 export function ledgerParamsFor(range: UsageRange, customSpan?: { from: string; to: string } | null): LedgerParams {
-	if (range === "custom") return customSpan ? { from: customSpan.from, to: customSpan.to } : { range: "30d" };
-	return { range };
+	switch (range) {
+		case "24h":
+		case "7d":
+		case "30d":
+		case "12w":
+		case "12m":
+			return { range };
+		case "custom":
+			if (!isValidCustomSpan(customSpan)) {
+				throw new Error("usage custom range: from/to must be YYYY-MM-DD day keys with from <= to");
+			}
+			return { from: customSpan.from, to: customSpan.to };
+		default:
+			// An unrecognised range must surface, never fall back to a
+			// default window the user did not pick.
+			throw new Error(`unknown usage range "${String(range)}"`);
+	}
 }
 
 /**
@@ -210,14 +254,16 @@ export function mapLedgerToBotExtension(
 }
 
 /** UI ranges; 12w/12m ride the backend's nearest trailing buckets (90d/1y).
- *  Custom is the skeleton slot for a backend from/to window: its control
- *  stays disabled until the RPC accepts one — never a silently-wrong range. */
+ *  Custom rides the ledger endpoints' from/to span; the dashboard faces
+ *  keep their nearest-preset behaviour (see the note under the inputs). */
 export type UsageRange = "24h" | "7d" | "30d" | "12w" | "12m" | "custom";
 
 export function backendRangeFor(range: UsageRange): string {
 	switch (range) {
 		case "24h":
 			return "24h";
+		case "7d":
+			return "7d";
 		case "30d":
 			return "30d";
 		case "12w":
@@ -227,7 +273,9 @@ export function backendRangeFor(range: UsageRange): string {
 		case "custom":
 			return "custom";
 		default:
-			return "7d";
+			// Same rule as the ledger params: an unknown range is an
+			// explicit error, never a silently-substituted window.
+			throw new Error(`unknown usage range "${String(range)}"`);
 	}
 }
 
@@ -323,8 +371,8 @@ const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 const RANGE_PREF_KEY = "musepi-gui-usage-range";
 
 /** Seed the range from the persisted preference; anything unrecognised
- * (unset, garbage, private-mode, or the skeleton-only custom) falls back
- * to 7 days. */
+ * (unset, garbage, private-mode, or custom — its span is session state,
+ * re-seeded to the trailing 30 days each visit) falls back to 7 days. */
 const USAGE_RANGES: readonly UsageRange[] = ["24h", "7d", "30d", "12w", "12m", "custom"];
 function loadPersistedRange(): UsageRange {
 	try {
@@ -398,10 +446,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [stats, setStats] = useState<UsageDashboard | null>(null);
 	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
 	const [range, setRange] = useState<UsageRange>(loadPersistedRange);
-	// Custom day span for the ledger endpoints. The date inputs stay
-	// disabled (skeleton) until the custom UI is enabled; the wiring reads
-	// the span whenever range === "custom" so enabling them is a local change.
-	const [customSpan] = useState<{ from: string; to: string } | null>(null);
+	// Custom day span for the ledger endpoints, seeded to the trailing 30
+	// days. The date inputs edit it directly; every change re-runs the
+	// load effect (ledgerParamsFor validates before anything is sent).
+	const [customSpan, setCustomSpan] = useState<{ from: string; to: string }>(defaultCustomSpan);
 	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
 	const [trendKey, setTrendKey] = useState<string | null>(null);
 	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
@@ -687,6 +735,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						{ value: "30d", label: t("settings.last30Days") },
 						{ value: "12w", label: t("settings.usageRange12w") },
 						{ value: "12m", label: t("settings.usageRange12m") },
+						{ value: "custom", label: t("settings.usageRangeCustom") },
 					]}
 					onChange={r => {
 						setRange(r);
@@ -714,13 +763,41 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					<span>{t("settings.refresh")}</span>
 				</button>
 			</div>
-			<div className="gui-usage-custom-range" title={t("settings.usageCustomPending")}>
-				<input type="date" disabled aria-label={t("settings.usageRangeCustom")} />
+			<div className="gui-usage-custom-range">
+				<input
+					type="date"
+					value={customSpan.from}
+					max={customSpan.to || undefined}
+					disabled={range !== "custom"}
+					aria-label={t("settings.usageRangeCustom")}
+					onChange={event => setCustomSpan(span => ({ ...span, from: event.target.value }))}
+				/>
 				<span aria-hidden="true">–</span>
-				<input type="date" disabled aria-label={t("settings.usageRangeCustom")} />
-				<span className="gui-usage-custom-note">
-					{t("settings.usageRangeCustom")} ·{" "}
-					{range === "custom" ? t("settings.usageCustomDashboardNote") : t("settings.usageCustomPending")}
+				<input
+					type="date"
+					value={customSpan.to}
+					min={customSpan.from || undefined}
+					max={dayKeyOfLocal(new Date())}
+					disabled={range !== "custom"}
+					aria-label={t("settings.usageRangeCustom")}
+					onChange={event => setCustomSpan(span => ({ ...span, to: event.target.value }))}
+				/>
+				<span
+					className="gui-usage-custom-note"
+					style={
+						range === "custom" && !isValidCustomSpan(customSpan) ? { color: "var(--color-error)" } : undefined
+					}
+				>
+					{t("settings.usageRangeCustom")}
+					{range === "custom" ? (
+						<>
+							{" "}
+							·{" "}
+							{isValidCustomSpan(customSpan)
+								? t("settings.usageCustomDashboardNote")
+								: t("settings.usageCustomInvalidRange")}
+						</>
+					) : null}
 				</span>
 			</div>
 			{quotaReports.length > 0 ? (
@@ -1290,8 +1367,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 											<div className="min-w-0 flex-1">
 												<div className="truncate text-[13px] font-medium">{row.name ?? row.botId}</div>
 												<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+													{/* No cost figure: the ledger has no cost dimension, so the
+													    mapped totalCost is a fabricated $0.0000. Requests, tokens
+													    and the share bar are the row's honest facts. */}
 													{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
-													{fmtCompact(rowTokens)} tok · {fmtCost(row.totalCost)}
+													{fmtCompact(rowTokens)} tok
 												</div>
 												<div className="gui-usage-share" aria-hidden="true">
 													<span

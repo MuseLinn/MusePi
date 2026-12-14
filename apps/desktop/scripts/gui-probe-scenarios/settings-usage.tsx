@@ -238,4 +238,40 @@ export default {
 			hasBotName: 1,
 		},
 	},
+	// Custom range activated: the date inputs enable, the dashboard note
+	// states the overview keeps its nearest preset, and the ledger faces
+	// ride the exact span. Run with `--height 1500`.
+	"settings-usage-custom": {
+		capture: ".gui-usage-page",
+		async render(root) {
+			await mount(
+				<div style={{ width: 840 }}>
+					<UsageSettingsPage rpc={ledgerRpc} />
+				</div>,
+				root,
+			);
+			await sleep(300);
+			const custom = [...root.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+				button.textContent?.includes("自定义"),
+			);
+			custom?.click();
+			await sleep(500);
+		},
+		async measure(body) {
+			const inputs = [...body.querySelectorAll<HTMLInputElement>(".gui-usage-custom-range input[type='date']")];
+			const text = body.querySelector(".gui-usage-page")?.textContent ?? "";
+			return {
+				dateInputs: inputs.length,
+				inputsEnabled: inputs.filter(input => !input.disabled).length,
+				hasDashboardNote: text.includes("总览仍按最近的预设范围") ? 1 : 0,
+				botRows: countAll(body, "[data-usage-bot-row]"),
+			};
+		},
+		expect: {
+			dateInputs: 2,
+			inputsEnabled: 2,
+			hasDashboardNote: 1,
+			botRows: 1,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
