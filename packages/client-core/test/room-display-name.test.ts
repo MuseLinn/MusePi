@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { t } from "../src/i18n/index.js";
-import { roomDisplayName } from "../src/lib/room-settings";
+import { roomDisplayName, viewerFirstMembers } from "../src/lib/room-settings";
 
 /**
  * A DM room's stored name was written from its initiator's side ("我 ↔ 对方").
@@ -37,5 +37,26 @@ describe("roomDisplayName", () => {
 
 	test("a nameless room joins member names", () => {
 		expect(roomDisplayName({ name: "  ", dm: false, memberIds: ["hagen", "leo"] }, members)).toBe("Hagen、Leo");
+	});
+});
+
+describe("viewerFirstMembers (#W219)", () => {
+	const trio = [...members, { id: "dan", name: "Dan" }];
+
+	test("leads a DM pair with the viewer from either side", () => {
+		expect(viewerFirstMembers(members, "leo").map(m => m.id)).toEqual(["leo", "hagen"]);
+		expect(viewerFirstMembers(members, "hagen").map(m => m.id)).toEqual(["hagen", "leo"]);
+	});
+
+	test("keeps stored order without a viewer, for outsiders, and for groups", () => {
+		expect(viewerFirstMembers(members, undefined).map(m => m.id)).toEqual(["hagen", "leo"]);
+		expect(viewerFirstMembers(members, "outsider").map(m => m.id)).toEqual(["hagen", "leo"]);
+		expect(viewerFirstMembers(trio, "leo").map(m => m.id)).toEqual(["hagen", "leo", "dan"]);
+	});
+
+	test("does not mutate the input array", () => {
+		const input = [...members];
+		viewerFirstMembers(input, "leo");
+		expect(input.map(m => m.id)).toEqual(["hagen", "leo"]);
 	});
 });

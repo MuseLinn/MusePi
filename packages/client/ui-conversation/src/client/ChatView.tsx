@@ -101,7 +101,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@muse
 import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
-import { roomDisplayName } from "@musepi/client-core/src/lib/room-settings";
+import { roomDisplayName, viewerFirstMembers } from "@musepi/client-core/src/lib/room-settings";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
 import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
@@ -5601,6 +5601,7 @@ export function ChatView({
 																			color: dmBots[member.id]?.color,
 																		}))}
 																		direct={roomIsDirect}
+																		viewerId={dmViewerBotId}
 																		onOpenBot={botId => void openBotChat(botId)}
 																	/>
 																) : (
@@ -5745,16 +5746,12 @@ export function ChatView({
 											 *  while there is another bot to talk to. */}
 											{roomIsDirect && roomMembers.length === 2 ? (
 												<BotDmCapsule
-													bots={[...roomMembers]
-														.sort((a, b) =>
-															a.id === dmViewerBotId ? -1 : b.id === dmViewerBotId ? 1 : 0,
-														)
-														.map(member => ({
-															id: member.id,
-															name: dmBots[member.id]?.name ?? member.name,
-															avatar: dmBots[member.id]?.avatar,
-															color: dmBots[member.id]?.color,
-														}))}
+													bots={viewerFirstMembers(roomMembers, dmViewerBotId).map(member => ({
+														id: member.id,
+														name: dmBots[member.id]?.name ?? member.name,
+														avatar: dmBots[member.id]?.avatar,
+														color: dmBots[member.id]?.color,
+													}))}
 													onClose={() => {
 														const prev = lastNonDmSessionRef.current;
 														if (prev && prev !== store?.sessionId) onOpenSession?.(prev);

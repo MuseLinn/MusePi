@@ -23,6 +23,7 @@
 import { t } from "@musepi/client-core";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
+import { viewerFirstMembers } from "@musepi/client-core/src/lib/room-settings";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { type CSSProperties, type ReactNode, useCallback } from "react";
@@ -100,6 +101,7 @@ export function RoomFaceStack({
 	members,
 	direct,
 	onOpenBot,
+	viewerId,
 	/** 20, not 22: the orb engine tunes 20/32/64 as separate designs, and a 22
 	 *  box would render the 20 design into a slightly larger canvas. The CSS
 	 *  slot stays 22px, so the face centres inside it. */
@@ -110,11 +112,17 @@ export function RoomFaceStack({
 	direct: boolean;
 	/** Open a bot's own conversation. Only used when `direct` is true. */
 	onOpenBot?(botId: string): void;
+	/** The viewing bot in a DM (#W219): leads the pair, same comparator as
+	 *  the DM capsule head. Absent (cold restore) or a group: stored order. */
+	viewerId?: string;
 	size?: number;
 }): ReactNode {
 	const open = useCallback((botId: string) => onOpenBot?.(botId), [onOpenBot]);
-	const layout = faceLayoutFor(members.length);
-	const shown = layout.kind === "overflow" ? members.slice(0, layout.shown) : members;
+	// DM pairs lead with the viewer; groups and viewer-less stacks keep
+	// the stored order (viewerFirstMembers itself guards the pair case).
+	const ordered = direct ? viewerFirstMembers(members, viewerId) : members;
+	const layout = faceLayoutFor(ordered.length);
+	const shown = layout.kind === "overflow" ? ordered.slice(0, layout.shown) : ordered;
 	const fan = layout.kind === "fan";
 
 	return (
@@ -168,7 +176,7 @@ export function RoomFaceStack({
 			{/* The count, not a fourth six-pixel face: at this size a face carries
 			 *  no identity, and "+5" is information where a sliver is noise. */}
 			{layout.kind === "overflow" ? (
-				<span className="gui-room-face gui-room-face--count" title={members.map(m => m.name).join("、")}>
+				<span className="gui-room-face gui-room-face--count" title={ordered.map(m => m.name).join("、")}>
 					{`+${layout.rest}`}
 				</span>
 			) : null}
