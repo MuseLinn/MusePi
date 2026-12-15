@@ -82,6 +82,21 @@ describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
 		expect(() => validateEngineBinding("local:display-only", withNone)).toThrow(/no driver yet/);
 	});
 
+	it("login command probes are declared only where a status subcommand exists (dsbot signedIn.args caliber)", () => {
+		const withLogin = Object.fromEntries(
+			BUILTIN_LOCAL_AGENTS.filter(engine => engine.loginArgs).map(engine => [engine.id, engine.loginArgs]),
+		);
+		expect(withLogin).toEqual({
+			claude: ["auth", "status"],
+			codex: ["login", "status"],
+			devin: ["auth", "status"],
+			cursor: ["status"],
+		});
+		for (const engine of BUILTIN_LOCAL_AGENTS) {
+			if (engine.loginArgs) expect(engine.loginArgs.every(arg => arg.length > 0)).toBe(true);
+		}
+	});
+
 	it("every entry is enumerable through detect without throwing", async () => {
 		const { detectLocalAgent } = await import("../../src/local-agents/detect");
 		for (const engine of BUILTIN_LOCAL_AGENTS) {

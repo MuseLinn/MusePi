@@ -18,7 +18,10 @@
  * existence of the CLI's own credential state (its auth file), which the
  * vendors write on sign-in. A stale file can outlive a revoked login —
  * the three-state result (`signedIn: true | false | null`) keeps "unknown"
- * distinct from "signed out" precisely for that reason.
+ * distinct from "signed out" precisely for that reason. Where the file
+ * probe misses, entries that declare `loginArgs` fall back to the CLI's
+ * own status command (dsbot `signedIn.args` caliber: claude/codex/devin/
+ * cursor) — only an explicit verdict counts, never a bare failure.
  */
 
 export type LocalAgentKind = "acp" | "codex" | "claude";
@@ -60,6 +63,12 @@ export interface LocalAgentEngine {
 	 *  ships one, e.g. antigravity's `models`). Absent = no command probe;
 	 *  the picker falls back to the CLI-default row. */
 	modelsArgs?: readonly string[];
+	/** Login-state subcommand run when the credential-file probe misses
+	 *  (e.g. claude's `auth status`, whose JSON verdict covers stores the
+	 *  file probe cannot see — the OS credential manager). Absent = file
+	 *  probe only. Only an explicit signed-in/signed-out verdict from the
+	 *  command overrides the file result; anything else reads unknown. */
+	loginArgs?: readonly string[];
 	/** Home-relative credential files; any existing file reads as signed in. */
 	credentialPaths?: readonly string[];
 	/** Common per-user install locations (besides PATH and the login shell). */
@@ -76,6 +85,10 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		badge: { glyph: "CC", ink: "accent" },
 		command: "claude",
 		// `claude --version` → "2.1.340 (Claude Code)" (verified on this machine).
+		// `claude auth status` prints JSON with `loggedIn` (verified: exit 0,
+		// `{"loggedIn": true, ...}` while no credential file exists — Windows
+		// keeps the token in the OS credential manager).
+		loginArgs: ["auth", "status"],
 		credentialPaths: [".claude/.credentials.json"],
 		installHints: [".local/bin"],
 	},
@@ -87,6 +100,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		badge: { glyph: "CX", ink: "success" },
 		command: "codex",
 		// `codex --version` → "codex-cli 0.x.y".
+		// `login status` is dsbot's signed-in command for codex; unverified
+		// here (no codex binary on this machine).
+		loginArgs: ["login", "status"],
 		credentialPaths: [".codex/auth.json"],
 		// The desktop app's own layout (probed on this machine: ~/.codex holds
 		// config/sessions but no CLI binary — the app-server ships with the
@@ -104,6 +120,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		// Documented layouts (unverified here): %APPDATA%\devin\credentials.toml
 		// on Windows, ~/.local/share/devin/credentials.toml elsewhere.
+		// `auth status` is dsbot's signed-in command for devin (it can be slow
+		// offline — the probe timeout keeps it inconclusive rather than wrong).
+		loginArgs: ["auth", "status"],
 		credentialPaths: ["AppData/Roaming/devin/credentials.toml", ".local/share/devin/credentials.toml"],
 		installHints: [],
 		notes: "Probe layout unverified on this machine.",
@@ -116,6 +135,9 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		badge: { glyph: "CU", ink: "accent" },
 		command: "cursor-agent",
 		args: ["acp"],
+		// `status` is dsbot's signed-in command for cursor-agent (it validates
+		// over the network and can take seconds — probe timeout applies).
+		loginArgs: ["status"],
 		credentialPaths: [".cursor/auth.json", "AppData/Roaming/Cursor/auth.json", ".config/cursor/auth.json"],
 		installHints: [],
 		notes: "Probe layout unverified on this machine.",

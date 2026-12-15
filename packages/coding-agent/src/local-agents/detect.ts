@@ -17,7 +17,15 @@
  *
  * Sign-in state is three-state: the credential file existing reads
  * signed-in, its known location missing reads signed-out, and no known
- * location (or an unresolvable home) reads unknown.
+ * location (or an unresolvable home) reads unknown. Entries that declare
+ * `loginArgs` add a command-probe fallback (dsbot `signedIn.args` caliber)
+ * when the file probe misses — some CLIs keep the token outside any file
+ * (claude on Windows uses the OS credential manager, so the file probe
+ * alone reports a signed-in user as signed out). Only an explicit verdict
+ * from the status command counts; an inconclusive, failed, or timed-out
+ * probe reads unknown for those entries (a missing file in one store
+ * proves nothing once a status command exists to ask), while entries
+ * without `loginArgs` keep the file-only caliber above.
  */
 
 import * as fs from "node:fs";
@@ -30,6 +38,14 @@ import type { LocalAgentEngine } from "./registry";
 export const VERSION_PROBE_TIMEOUT_MS = 5_000;
 /** Version-probe output cap in characters (matches the connector artifact cap order). */
 export const VERSION_OUTPUT_MAX_CHARS = 8_192;
+/** Login-probe budget: status commands are network-backed on some CLIs
+ *  (dsbot allows 6 s for the same reason); 5 s matches the version probe. */
+export const LOGIN_PROBE_TIMEOUT_MS = 5_000;
+
+/** One captured probe run: argv in, stdout/stderr (already truncated) and
+ *  the exit-code verdict out. `ok` is exit code 0. */
+export type ProbeRunResult = { stdout: string; stderr: string; ok: boolean };
+export type ProbeRunner = (argv: readonly string[]) => Promise<ProbeRunResult>;
 
 export type SignInState = boolean | null;
 
@@ -43,10 +59,11 @@ export interface LocalAgentDetection {
 	 *  render undetected engines as greyed placeholders, so this is spelled
 	 *  out rather than left to infer from `command`. */
 	detected: boolean;
-	/** Sign-in probe result, spelled for the picker: the same three-state
-	 *  credential-file tripwire as `signedIn`. */
+	/** Sign-in probe result, spelled for the picker: the merged file +
+	 *  login-command verdict (`detectLoginState`). */
 	signedIn: SignInState;
-	/** Login-state spell-out for picker rows (`signedIn` kept for callers). */
+	/** Login-state spell-out for picker rows (same merged verdict as
+	 *  `signedIn`). */
 	loginState: SignInState;
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
@@ -74,7 +91,12 @@ export interface DetectDeps {
 	/** Executable existence+readability probe (tests inject a virtual FS). */
 	fileExists?: (candidate: string) => boolean;
 	/** Run the version probe; argv in, captured output out. */
-	runVersion?: (argv: readonly string[]) => Promise<{ stdout: string; stderr: string; ok: boolean }>;
+	runVersion?: ProbeRunner;
+	/** Run the login-state probe; falls back to `runVersion`, then the
+	 *  default connector runner. */
+	runLoginProbe?: ProbeRunner;
+	/** Login-probe timeout in ms (defaults to {@link LOGIN_PROBE_TIMEOUT_MS}). */
+	loginProbeTimeoutMs?: number;
 	platform?: NodeJS.Platform;
 }
 
@@ -237,6 +259,92 @@ export function detectSignIn(
 	return !!engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel)));
 }
 
+/** Signed-in verdict from a login-probe run, or null when the output does
+ *  not explicitly say either way (dsbot `classifySignIn` caliber, which is
+ *  also the only place a probe may say false — a missing credential in one
+ *  store proves nothing). JSON first (`claude auth status` →
+ *  `{"loggedIn": true}`), then the signed-out phrasings, then signed-in.
+ *  The exit code alone never decides: status commands disagree on whether
+ *  "logged out" is an error exit, so only the words count. */
+export function classifyLoginProbe(stdout: string, stderr: string): boolean | null {
+	const fromJson = parseJsonSignIn(stdout);
+	if (fromJson !== null) return fromJson;
+	const text = `${stdout ?? ""}\n${stderr ?? ""}`;
+	if (
+		/not (?:logged|signed) in|not authenticated|unauthenticated|partially authenticated|no (?:active )?(?:account|credentials|token)|please (?:log ?in|sign ?in|authenticate)/i.test(
+			text,
+		)
+	) {
+		return false;
+	}
+	if (/(?:logged|signed) in/i.test(text) || /^authenticated(?:\s|$|[:.,])/im.test(text)) return true;
+	return null;
+}
+
+function parseJsonSignIn(stdout: string): boolean | null {
+	const trimmed = String(stdout ?? "").trim();
+	if (trimmed === "") return null;
+	const candidate = trimmed.startsWith("{") ? trimmed : trimmed.match(/\{[\s\S]*\}$/)?.[0];
+	if (!candidate) return null;
+	try {
+		const parsed = JSON.parse(candidate) as Record<string, unknown> | null;
+		if (parsed === null || typeof parsed !== "object") return null;
+		for (const key of ["loggedIn", "logged_in", "authenticated", "signedIn", "signed_in"]) {
+			if (typeof parsed[key] === "boolean") return parsed[key] as boolean;
+		}
+	} catch {
+		return null;
+	}
+	return null;
+}
+
+/** Race a probe run against its timeout; null on timeout or throw. The
+ *  losing run keeps its own kill timer in the default runner, so a timed-out
+ *  probe never leaves a stray process behind beyond the runner's budget. */
+async function runProbeWithTimeout(
+	run: () => Promise<ProbeRunResult>,
+	timeoutMs: number,
+): Promise<ProbeRunResult | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<null>(resolve => {
+		timer = setTimeout(() => resolve(null), timeoutMs);
+	});
+	try {
+		return await Promise.race([run(), timeout]);
+	} catch {
+		return null;
+	} finally {
+		if (timer) clearTimeout(timer);
+	}
+}
+
+/**
+ * Merged sign-in verdict for a detected executable. The credential-file
+ * probe decides when it hits (short-circuit: no command is spawned). When
+ * it misses and the entry declares `loginArgs`, the CLI's own status
+ * command is asked: an explicit signed-in/signed-out verdict wins, and
+ * anything inconclusive (noise output, spawn failure, timeout) reads
+ * unknown — for an entry with a status command, a missing file alone no
+ * longer asserts signed-out. Entries without `loginArgs` keep the
+ * file-only result. Never throws. */
+export async function detectLoginState(
+	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs">,
+	executable: string,
+	deps: DetectDeps = {},
+): Promise<SignInState> {
+	const home = deps.homeDir ?? os.homedir();
+	const fileExists = deps.fileExists ?? defaultFileExists;
+	const fileState = detectSignIn(engine, home, fileExists);
+	if (fileState === true) return true;
+	const loginArgs = engine.loginArgs;
+	if (!loginArgs?.length) return fileState;
+	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
+	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
+	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs]), timeoutMs);
+	if (result === null) return null;
+	return classifyLoginProbe(result.stdout, result.stderr) ?? null;
+}
+
 /** Concrete model ids a CLI serves, for the picker's expanded sub-rows.
  *
  *  - codex: its local `~/.codex/config.toml` may pin routing groups under
@@ -310,7 +418,10 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	} catch {
 		versionUnknown = true;
 	}
-	const enumerated = await detectEngineModels(engine, executable, deps).catch(() => undefined);
+	const [enumerated, mergedSignIn] = await Promise.all([
+		detectEngineModels(engine, executable, deps).catch(() => undefined),
+		detectLoginState(engine, executable, deps),
+	]);
 	return {
 		id: engine.id,
 		name: engine.name,
@@ -320,8 +431,8 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		driver: engine.driver,
 		badge: engine.badge,
 		...(version ? { version } : {}),
-		signedIn,
-		loginState: signedIn,
+		signedIn: mergedSignIn,
+		loginState: mergedSignIn,
 		...(versionUnknown ? { versionUnknown: true } : {}),
 		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
 	};
