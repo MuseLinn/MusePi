@@ -54,6 +54,7 @@ import {
 } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
+import { normalizeReaction, type ReactionEntry, ReactionsStore, reactionKey } from "../bots/reactions";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
 import {
@@ -179,6 +180,7 @@ import { computerHolders } from "../tools/computer/holder";
 import { createManageBotProfileTool } from "../tools/manage-bot-profile";
 import { createMessageBotTool, type MessageBotHandle } from "../tools/message-bot";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
+import { createReactTool } from "../tools/react";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
 import {
@@ -1454,6 +1456,9 @@ const BOT_PART_HARD_PERCENT = 95;
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
+	/** Message reactions sidecar (W372): canonical-key map persisted in
+	 *  the agent dir; the transcript rows read it through bot.reactions. */
+	readonly #reactions = new ReactionsStore(() => path.join(this.agentDir(), "reactions.json"));
 	/** Last incoming cross-bot hop count per receiver session (W340 D3):
 	 *  the next outbound message from that session continues at +1. */
 	readonly #hopBySession = new Map<string, number>();
@@ -2906,6 +2911,10 @@ export class DaemonSessionHost {
 				resolve: target => this.#resolveBotTargetFor(target, self),
 				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
 			}),
+			// Quiet emoji feedback on this session's messages (W372).
+			createReactTool({
+				react: input => this.reactAsBot(self, input),
+			}),
 			createListBotsTool(team),
 			createCreateBotTool(team),
 			createCreateGroupTool(team),
@@ -3151,6 +3160,101 @@ export class DaemonSessionHost {
 			await Bun.sleep(200);
 		}
 		return undefined;
+	}
+
+	/** All reactions for one session, keyed by entry id (bot.reactions RPC). */
+	reactionsForSession(sessionId: string): Record<string, ReactionEntry[]> {
+		return this.#reactions.forSession(sessionId);
+	}
+
+	/** Flatten a session entry's message text for excerpts (reaction notes). */
+	#entryText(entryId: string, sessionId: string): string {
+		const live = this.get(sessionId);
+		const entry = live?.agentSession.sessionManager
+			.getEntries()
+			.find(candidate => candidate.type === "message" && candidate.id === entryId);
+		if (!entry || entry.type !== "message") return "";
+		return flattenStoreContent((entry.message as { content?: unknown })?.content);
+	}
+
+	/**
+	 * The person's own reaction toggle (bot.reactionToggle RPC): writes the
+	 * sidecar store and, when the pick changed and the bot session is live,
+	 * leaves a quiet `(The user reacted …)` context entry — triggerTurn
+	 * false, so reactions never wake the bot; they ride the next turn's
+	 * context like any transcript entry. Aggregation is inherent: many
+	 * toggles, zero turns.
+	 */
+	async toggleUserReaction(input: {
+		sessionId: string;
+		entryId: string;
+		emoji: unknown;
+	}): Promise<{ reactions: ReactionEntry[] }> {
+		const emoji = normalizeReaction(input.emoji);
+		if (!emoji) throw new Error(`unsupported reaction emoji: ${String(input.emoji)}`);
+		const key = reactionKey(input.sessionId, input.entryId);
+		const { entries, changed } = this.#reactions.toggleUser(key, emoji);
+		if (changed) {
+			const own = entries.find(entry => entry.by === "user")?.emoji;
+			const live = this.get(input.sessionId);
+			if (live) {
+				const excerpt = this.#entryText(input.entryId, input.sessionId).replace(/\s+/g, " ").trim().slice(0, 160);
+				const content = own
+					? `(The user reacted ${own} to your message “${excerpt}”.)`
+					: `(The user removed their reaction from your message “${excerpt}”.)`;
+				await live.agentSession
+					.sendCustomMessage(
+						{
+							customType: "bot-reaction",
+							content,
+							display: true,
+							details: { entryId: input.entryId, emoji: own ?? emoji, ...(own ? {} : { removed: true }) },
+						},
+						{ triggerTurn: false },
+					)
+					.catch(() => {});
+			}
+		}
+		return { reactions: entries };
+	}
+
+	/**
+	 * The bot's own quiet reaction (model `react` tool, W372 — OMB
+	 * internal-reactions caliber): never starts a turn, never answers a
+	 * card. Target resolution is explicit: a given messageId must exist in
+	 * this session, absent means the newest user message.
+	 */
+	async reactAsBot(
+		botId: string,
+		input: { messageId?: string; emoji: unknown; on: boolean },
+	): Promise<{ ok: true; entryId: string; changed: boolean; ownEmoji?: string } | { ok: false; error: string }> {
+		const emoji = normalizeReaction(input.emoji);
+		if (!emoji) return { ok: false, error: `unsupported reaction emoji: ${String(input.emoji)}` };
+		const sessionId = this.findBotSession(botId);
+		if (!sessionId) return { ok: false, error: "this bot has no live session to react in" };
+		const live = this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null));
+		if (!live) return { ok: false, error: "this bot has no live session to react in" };
+		const entries = live.agentSession.sessionManager.getEntries().filter(entry => entry.type === "message");
+		const target = input.messageId
+			? entries.find(entry => entry.id === input.messageId)
+			: [...entries].reverse().find(entry => entry.type === "message" && entry.message.role === "user");
+		if (!target) {
+			return {
+				ok: false,
+				error: input.messageId
+					? `no message "${input.messageId}" in this session`
+					: "no user message to react to yet",
+			};
+		}
+		const botName = botNameForListing(botId, this.agentDir()) ?? botId;
+		const key = reactionKey(sessionId, target.id);
+		const { entries: after, changed } = this.#reactions.set(
+			key,
+			{ by: botId, name: botName },
+			input.on ? emoji : null,
+		);
+		const ownEmoji = after.find(entry => entry.by === botId)?.emoji;
+		return { ok: true, entryId: target.id, changed, ...(ownEmoji ? { ownEmoji } : {}) };
 	}
 
 	/** The newest assistant prose a settled turn left after `baseline` (the

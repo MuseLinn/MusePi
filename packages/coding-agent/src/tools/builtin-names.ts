@@ -86,6 +86,7 @@ export const PLUGIN_TOOL_NAMES = ["widget", "board"] as const;
 export const BOT_TOOL_NAMES = [
 	"manage_bot_profile",
 	"message_bot",
+	"react",
 	"list_bots",
 	"create_bot",
 	"create_group",
