@@ -3163,12 +3163,13 @@ export class DaemonSessionHost {
 	}
 
 	/**
-	 * The person's own reaction toggle (bot.reactionToggle RPC): writes the
-	 * sidecar store and, when the pick changed and the bot session is live,
-	 * leaves a quiet `(The user reacted …)` context entry — triggerTurn
-	 * false, so reactions never wake the bot; they ride the next turn's
-	 * context like any transcript entry. Aggregation is inherent: many
-	 * toggles, zero turns.
+	 * The person's own reaction toggle (session.reactionToggle RPC): writes
+	 * the sidecar store and, when the pick changed and the bot session is
+	 * live, either settles a pending ask/handoff (👍/👎 answer semantics,
+	 * W374) or leaves a quiet `(The user reacted …)` context entry —
+	 * triggerTurn false, so reactions never wake the bot; they ride the
+	 * next turn's context like any transcript entry. Aggregation is
+	 * inherent: many toggles, zero turns.
 	 */
 	async toggleUserReaction(input: {
 		sessionId: string;
@@ -3181,26 +3182,115 @@ export class DaemonSessionHost {
 		const { entries, changed } = this.#reactions.toggleUser(key, emoji);
 		if (changed) {
 			const own = entries.find(entry => entry.by === "user")?.emoji;
-			const live = this.get(input.sessionId);
-			if (live) {
-				const excerpt = this.#entryText(input.entryId, input.sessionId).replace(/\s+/g, " ").trim().slice(0, 160);
-				const content = own
-					? `(The user reacted ${own} to your message “${excerpt}”.)`
-					: `(The user removed their reaction from your message “${excerpt}”.)`;
-				await live.agentSession
-					.sendCustomMessage(
-						{
-							customType: "bot-reaction",
-							content,
-							display: true,
-							details: { entryId: input.entryId, emoji: own ?? emoji, ...(own ? {} : { removed: true }) },
-						},
-						{ triggerTurn: false },
-					)
-					.catch(() => {});
+			// Answer settlement (W374): a 👍/👎 newly left on the newest
+			// assistant message settles a pending ask (or, for 👍, a parked
+			// computer handoff) like a card answer — the ask result itself
+			// is the bot's feedback, so no quiet note follows a settle.
+			const settled =
+				(emoji === "👍" || emoji === "👎") && own === emoji
+					? this.#settlePendingByReaction(input.sessionId, input.entryId, emoji)
+					: false;
+			if (!settled) {
+				const live = this.get(input.sessionId);
+				if (live) {
+					const excerpt = this.#entryText(input.entryId, input.sessionId)
+						.replace(/\s+/g, " ")
+						.trim()
+						.slice(0, 160);
+					const content = own
+						? `(The user reacted ${own} to your message “${excerpt}”.)`
+						: `(The user removed their reaction from your message “${excerpt}”.)`;
+					await live.agentSession
+						.sendCustomMessage(
+							{
+								customType: "bot-reaction",
+								content,
+								display: true,
+								details: { entryId: input.entryId, emoji: own ?? emoji, ...(own ? {} : { removed: true }) },
+							},
+							{ triggerTurn: false },
+						)
+						.catch(() => {});
+				}
 			}
 		}
 		return { reactions: entries };
+	}
+
+	/**
+	 * Settle a pending ask (or computer handoff) from a 👍/👎 reaction
+	 * (W374, rakazo/OMB caliber). Eligibility mirrors rakazo: the reacted
+	 * message must be the newest assistant entry, exactly one ask may be
+	 * pending (a bare reaction cannot disambiguate two), and a settled
+	 * ask is final — resolveAsk returning false (already answered) falls
+	 * through to the quiet note, never a second settlement.
+	 *
+	 * Mapping (OMB cardReply shape on MusePi's ask card):
+	 * - select: the option whose label reads yes/no (exactly one match).
+	 * - input: "Yes"/"No" text (rakazo's plain-text answer).
+	 * - dialog: single non-multi question only — matched option, else
+	 *   custom input "Yes"/"No"; multi-question/multi-select never settle.
+	 * - computer handoff (PendingComputerHandoff, rakazo waiting_takeover
+	 *   analog): 👍 alone resolves "done"; 👎 never settles a handoff.
+	 */
+	#settlePendingByReaction(sessionId: string, entryId: string, emoji: "👍" | "👎"): boolean {
+		const live = this.get(sessionId);
+		const approvals = live?.approvals;
+		if (!live || !approvals) return false;
+		const entries = live.agentSession.sessionManager.getEntries();
+		const latestAssistant = [...entries]
+			.reverse()
+			.find(entry => entry.type === "message" && entry.message.role === "assistant");
+		if (!latestAssistant || latestAssistant.id !== entryId) return false;
+		const yes = emoji === "👍";
+		const YES_RE =
+			/(^|\W)(yes|y|ok|okay|confirm|confirmed|approve|approved|allow|proceed|go ahead|同意|确认|是的|是|好|可以)(\W|$)/i;
+		const NO_RE =
+			/(^|\W)(no|n|cancel|cancelled|canceled|deny|denied|reject|rejected|stop|abort|拒绝|取消|否|不要|不)(\W|$)/i;
+		const matchLabel = (labels: readonly string[]): string | undefined => {
+			const hits = labels.filter(label => (yes ? YES_RE : NO_RE).test(label.trim()));
+			return hits.length === 1 ? hits[0] : undefined;
+		};
+
+		const asks = [...approvals.pendingAsks.values()];
+		if (asks.length === 1) {
+			const ask = asks[0];
+			if (ask.mode === "select" && ask.options) {
+				const label = matchLabel(ask.options);
+				if (label !== undefined) return approvals.resolveAsk(ask.requestId, label);
+			} else if (ask.mode === "input") {
+				return approvals.resolveAsk(ask.requestId, yes ? "Yes" : "No");
+			} else if (ask.mode === "dialog") {
+				const questions = ask.questions ?? [];
+				if (questions.length === 1 && questions[0].multi !== true) {
+					const q = questions[0];
+					const label = matchLabel(q.options.map(option => option.label));
+					return approvals.resolveAsk(ask.requestId, {
+						kind: "submit",
+						results: [
+							{
+								id: q.id,
+								question: q.question,
+								options: q.options.map(option => option.label),
+								multi: false,
+								selectedOptions: label !== undefined ? [label] : [],
+								...(label === undefined ? { customInput: yes ? "Yes" : "No" } : {}),
+							},
+						],
+					});
+				}
+			}
+			return false;
+		}
+		if (asks.length > 1) return false;
+
+		if (yes) {
+			const handoffs = [...approvals.pendingComputerHandoffs.values()];
+			if (handoffs.length === 1) {
+				return approvals.resolveComputerHandoff(handoffs[0].requestId, "done");
+			}
+		}
+		return false;
 	}
 
 	/**

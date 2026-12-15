@@ -539,7 +539,7 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
  *  suffix is the only join), the next write migrates it to the canonical
  *  key and drops the legacy entry, and legacy emojis outside the offered
  *  set (🎉) are discarded. */
-export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+export const BOT_REACTION_EMOJI = ["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 /** One server-side reaction entry (bot.reactions projection, W372): the
  *  person's own pick (`by: "user"`) highlights as mine; bot picks show as
