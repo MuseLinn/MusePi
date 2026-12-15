@@ -52,7 +52,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
 import { OnboardingVoiceSetup } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
 import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
-import { GuiSelect, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { GuiSelect, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
@@ -1484,6 +1484,10 @@ export function OnboardingOverlay({
 	// backdrop-filter element kills the frost — gui/implementation.md §6.5).
 	const enteredCls = useTwoPhaseEnter(open);
 	const overlayRef = useModalFocus<HTMLDivElement>(open);
+	// Hand-rolled modal (not DialogFrame): mark the root so shell chrome
+	// behind the scrim — the sidebar fold toggle and its tooltip — hides
+	// instead of floating over the primer (#W306).
+	useGuiModalOpen(open);
 
 	const requestClose = useCallback((): void => {
 		setClosing(true);

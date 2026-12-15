@@ -21,7 +21,7 @@ import { checkAppUpdates, getShellVersion, openExternalUrl } from "@musepi/clien
 import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { Reveal } from "@musepi/client-ui-primitives";
+import { Reveal, useGuiModalOpen } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { ExternalLink, Info, Palette, Sparkles, Trash2, Wrench, X } from "lucide-react";
@@ -223,6 +223,8 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 	const [expandedVersions, setExpandedVersions] = useState<ReadonlySet<string>>(() => new Set());
 	const [reducedMotion, setReducedMotion] = useState(false);
 	const cardRef = useModalFocus<HTMLDivElement>(open && !reward);
+	// Hand-rolled modal backdrop: mark the root like DialogFrame (#W306).
+	useGuiModalOpen(open);
 	const enteredCls = useTwoPhaseEnter(open);
 	// Stay mounted through the exit so the fade-out plays instead of cutting.
 	const [closing, setClosing] = useState(false);
