@@ -226,6 +226,27 @@ describe("UsageService ledger endpoints (#W204)", () => {
 		expect(models.models[0]).toMatchObject({ key: "openai/gpt-5.5", total: 1100 });
 	});
 
+	it("modelDetail filters one model across total, buckets and owners (#W296)", async () => {
+		const detail = await service.modelDetail({ range: "7d", model: "agnes/agnes-3.0-flash" });
+		expect(detail.model).toBe("agnes/agnes-3.0-flash");
+		expect(detail.total).toMatchObject({
+			input: 150,
+			cacheRead: 10,
+			cacheWrite: 5,
+			output: 30,
+			calls: 2,
+			total: 195,
+		});
+		expect(detail.buckets).toHaveLength(7);
+		expect(detail.buckets[6]).toMatchObject({ key: "2026-01-15", input: 150, output: 30, calls: 2, total: 195 });
+		expect(detail.owners).toHaveLength(1);
+		expect(detail.owners[0]).toMatchObject({ key: "marvin", ownerKind: "bot", total: 195, calls: 2 });
+		// Bare-id suffix tolerance: a display-shaped provider still resolves.
+		const bare = await service.modelDetail({ range: "7d", model: "SomeSesame/agnes-3.0-flash" });
+		expect(bare.total.total).toBe(195);
+		await expect(service.modelDetail({ range: "7d" })).rejects.toThrow(/model .* required/);
+	});
+
 	it("heatmap returns 53 weeks through the service", async () => {
 		const result = await service.heatmap({});
 		expect(result.weeks).toHaveLength(53);

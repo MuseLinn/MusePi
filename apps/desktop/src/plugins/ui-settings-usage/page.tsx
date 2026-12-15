@@ -21,7 +21,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
-import { Icon } from "@musepi/client-ui-primitives";
+import { HeightMorph, Icon } from "@musepi/client-ui-primitives";
 
 /* ============ 数据与统计: 使用统计 / 索引库 / 钩子 ============ */
 
@@ -145,6 +145,63 @@ interface LedgerOwnerShape {
 }
 interface LedgerByOwnerShape {
 	owners?: LedgerOwnerShape[];
+}
+/** Wire shape of `usage.modelDetail` (one model's buckets + total + owners). */
+interface LedgerModelBucketShape {
+	start: number;
+	key: string;
+	input: number;
+	cacheRead: number;
+	cacheWrite: number;
+	output: number;
+	calls: number;
+	total: number;
+}
+interface LedgerModelDetailShape {
+	model?: string;
+	total?: { input: number; cacheRead: number; cacheWrite: number; output: number; calls: number; total: number };
+	buckets?: LedgerModelBucketShape[];
+	owners?: LedgerOwnerShape[];
+}
+
+/** Resolve a UI model reference to the ledger `provider/model-id` key the
+ *  detail endpoint filters by. Dashboard rows carry provider + bare model,
+ *  trend series carry the bare id (or the full key on ledger-fed faces) —
+ *  exact full-key wins, then the bare-id row, then the ref as given. */
+export function resolveLedgerModelKey(models: readonly { provider?: string; model: string }[], ref: string): string {
+	if (models.some(m => m.provider && `${m.provider}/${m.model}` === ref)) return ref;
+	const bare = models.find(m => m.model === ref);
+	if (bare?.provider) return `${bare.provider}/${bare.model}`;
+	return ref;
+}
+
+export interface ModelDetailOwnerRow {
+	key: string;
+	ownerKind: string;
+	label: string;
+	total: number;
+	calls: number;
+	sharePct: number;
+}
+
+/** Shape a modelDetail response for the drill-down view: owners sorted by
+ *  total with their share of the model's span total, buckets as sent. */
+export function mapModelDetail(
+	detail: LedgerModelDetailShape,
+	labelForOwner: (owner: LedgerOwnerShape) => string,
+): { total: LedgerModelDetailShape["total"]; buckets: LedgerModelBucketShape[]; owners: ModelDetailOwnerRow[] } {
+	const total = detail.total ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, calls: 0, total: 0 };
+	const owners = [...(detail.owners ?? [])]
+		.map(owner => ({
+			key: owner.key,
+			ownerKind: owner.ownerKind ?? "",
+			label: labelForOwner(owner),
+			total: owner.total,
+			calls: owner.calls,
+			sharePct: total.total > 0 ? Math.round((owner.total / total.total) * 1000) / 10 : 0,
+		}))
+		.sort((a, b) => b.total - a.total);
+	return { total, buckets: detail.buckets ?? [], owners };
 }
 
 /** Range params for the ledger endpoints: presets ride their own ids
@@ -464,6 +521,12 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [lineHighlight, setLineHighlight] = useState<string | null>(null);
 	const [trendHighlight, setTrendHighlight] = useState<string | null>(null);
 	const [trendKey, setTrendKey] = useState<string | null>(null);
+	// Model drill-down (#W296): the full ledger key (`provider/model-id`) of
+	// the model whose detail replaces the home body. Range/trend state is
+	// untouched by the round-trip — returning lands on the same view.
+	const [drillModel, setDrillModel] = useState<string | null>(null);
+	const [modelDetail, setModelDetail] = useState<LedgerModelDetailShape | null>(null);
+	const [modelDetailError, setModelDetailError] = useState<string | null>(null);
 	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
 	const [quotaNow, setQuotaNow] = useState(() => Date.now());
 	const [busy, setBusy] = useState(false);
@@ -563,6 +626,39 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	useEffect(() => {
 		void load(true, range);
 	}, [load, range]);
+	// Detail fetch rides the same range state (presets + custom span via
+	// ledgerParamsFor); a stale response for a model the user already left
+	// is dropped by the alive flag.
+	useEffect(() => {
+		if (!drillModel || !rpc) {
+			setModelDetail(null);
+			setModelDetailError(null);
+			return;
+		}
+		let alive = true;
+		setModelDetail(null);
+		setModelDetailError(null);
+		let params: LedgerParams & { model: string };
+		try {
+			params = { ...ledgerParamsFor(range, customSpan), model: drillModel };
+		} catch (err) {
+			setModelDetailError(err instanceof Error ? err.message : String(err));
+			return;
+		}
+		void rpc
+			.request<LedgerModelDetailShape>("usage.modelDetail", params)
+			.then(res => {
+				if (!alive) return;
+				setModelDetail(res ?? null);
+				if (!res) setModelDetailError(t("settings.usageModelDetailLoadFailed"));
+			})
+			.catch(err => {
+				if (alive) setModelDetailError(err instanceof Error ? err.message : String(err));
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, drillModel, range, customSpan]);
 	const overall = stats?.overall;
 	const series = stats?.timeSeries ?? [];
 	const modelSeries = stats?.modelSeries ?? [];
@@ -736,6 +832,33 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				{ label: t("settings.cacheTokens"), value: cacheTokensTotal, color: "#9b7bff" },
 			]
 		: [];
+	// ── Model drill-down derived faces ────────────────────────────────────
+	const openModelDetail = useCallback(
+		(ref: string): void => {
+			setDrillModel(resolveLedgerModelKey(stats?.byModel ?? [], ref));
+		},
+		[stats],
+	);
+	const detailView = modelDetail
+		? mapModelDetail(modelDetail, owner => {
+				if (owner.ownerKind === "bot") return botNameOf.get(owner.key) ?? owner.key;
+				if (owner.ownerKind === "room") return `${t("settings.usageRoomOwner")} · ${owner.key.slice(0, 8)}`;
+				if (owner.ownerKind === "workbench") return t("settings.usageWorkbenchOwner");
+				return owner.key;
+			})
+		: null;
+	const drillProvider = drillModel ? modelDetail?.model?.split("/")[0] : undefined;
+	const drillBareModel = drillModel
+		? (modelDetail?.model ?? drillModel).split("/").slice(1).join("/") || drillModel
+		: "";
+	// Bucket keys ride the span unit (hour "… 14" / day / week Monday /
+	// month "YYYY-MM"): render the short calendar label for chart + table.
+	const fmtBucketKey = (key: string): string => {
+		if (key.includes(" ")) return `${key.slice(11)}:00`;
+		const parts = key.split("-");
+		if (parts.length === 2) return `${Number(parts[1])}月`;
+		return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : key;
+	};
 	return (
 		<div className="gui-usage-page">
 			<p className="gui-settings-page-desc">{t("settings.usageStatisticsDescription")}</p>
@@ -803,638 +926,853 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					) : null}
 				</span>
 			</div>
-			{quotaReports.length > 0 ? (
-				<div className="gui-settings-section gui-usage-panel">
-					<div className="gui-settings-section-title">{t("settings.usageQuotaTitle")}</div>
-					<div className="gui-usage-quota-grid">
-						{quotaReports.map(report => (
-							<div key={report.provider} className="gui-usage-quota-card">
-								<div className="gui-usage-quota-head">
-									<ModelBrandIcon provider={report.provider} modelId="" size={16} />
-									<span>{report.provider}</span>
-								</div>
-								{report.limits.map(limit => {
-									const fraction = quotaUsedFraction(limit);
-									const pct = fraction == null ? null : Math.min(100, Math.max(0, Math.round(fraction * 100)));
-									const resetsIn = limit.window?.resetsAt
-										? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
-										: null;
-									return (
-										<div key={limit.id} className="gui-usage-quota-limit">
-											<div className="gui-usage-quota-limit-head">
-												<span>{limit.label}</span>
-												{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
-											</div>
-											{pct != null ? (
-												<div className="gui-usage-share" aria-hidden="true">
-													<span
-														style={{
-															width: `${pct}%`,
-															...(limit.status === "exhausted"
-																? { background: "var(--color-danger)" }
-																: {}),
-														}}
-													/>
-												</div>
-											) : null}
-											{resetsIn ? (
-												<div className="gui-usage-quota-meta">
-													{t("settings.usageResetsIn", {
-														label: limit.window?.label ?? limit.label,
-														value: resetsIn,
-													})}
-												</div>
-											) : null}
-										</div>
-									);
-								})}
-							</div>
-						))}
-					</div>
-				</div>
-			) : null}
-			{error ? (
-				<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{error}</div>
-			) : !stats || !overall ? (
-				<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
-			) : (
-				<>
-					{/* Hero: the range headline (dsbot's near-7-days card at page
-					 * width) — total tokens, daily bars, today + average + cost. */}
-					<div className="gui-usage-hero">
-						<div className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-text-muted)]">
-							<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
-							<span>{t(rangeLabelKey as never)}</span>
-							<span className="ml-auto tabular-nums" title={t("settings.cost")}>
-								{fmtCost(overall.totalCost)}
+			<HeightMorph morphKey={drillModel ?? "__home"}>
+				{drillModel ? (
+					<div className="gui-usage-model-detail" data-usage-model-detail={drillModel}>
+						<div className="gui-usage-drill-row">
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								aria-label={t("settings.usageBackToOverview")}
+								onClick={() => setDrillModel(null)}
+							>
+								<Icon name="arrow-left-s" className="h-3.5 w-3.5" />
+								<span>{t("settings.usageBackToOverview")}</span>
+							</button>
+							<span className="gui-usage-crumb">
+								{t("settings.usageStatistics")} /{" "}
+								<span className="gui-usage-crumb-model">{drillBareModel}</span>
 							</span>
 						</div>
-						<div className="flex items-end justify-between gap-4">
+						<div className="gui-usage-detail-head">
+							<ModelBrandIcon provider={drillProvider ?? ""} modelId={drillBareModel} size={20} />
 							<div className="min-w-0">
-								<span className="font-mono text-[28px] font-semibold leading-none">
-									{fmtCompact(tokensTotal)}
-								</span>
-								<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">Token</span>
-								<div className="mt-1.5 text-[11.5px] text-[var(--color-text-faint)]">
-									{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
-									{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
+								<div className="truncate text-[15px] font-semibold" title={drillModel}>
+									{drillBareModel}
+								</div>
+								<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+									{t("settings.usageModelDetail")}
+									{drillProvider ? ` · ${drillProvider}` : ""}
 								</div>
 							</div>
-							<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
-								{heroBarValues.map((v, i) => {
-									const max = Math.max(1, ...heroBarValues);
-									return (
-										<span
-											key={i}
-											className={`gui-overview-bar${v <= 0 ? " gui-overview-bar--zero" : ""}`}
-											style={{ height: v > 0 ? `${Math.max(10, (v / max) * 100)}%` : undefined }}
-										/>
-									);
-								})}
-							</div>
 						</div>
-					</div>
-					{/* Overview metrics (dsbot Stats parity): total with previous-window
-					    delta when the backend supplies it, cache hit rate, output, calls. */}
-					<div className="gui-usage-metrics gui-settings-group-card gui-settings-group-card--spliced">
-						<div className="gui-stats-card">
-							<div className="flex items-baseline gap-2">
-								<span className="font-mono text-[20px] font-semibold tabular-nums">
-									{fmtCompact(tweenedTotal)}
-								</span>
-								<span className="text-[11px] text-[var(--color-text-faint)]">Token</span>
-								{totalDeltaPct != null ? (
-									<span
-										className="gui-usage-delta"
-										data-up={totalDeltaPct >= 0 ? "true" : "false"}
-										title={t("settings.usageComparePrev")}
-									>
-										{totalDeltaPct >= 0 ? "↑" : "↓"} {Math.abs(totalDeltaPct)}%
-									</span>
-								) : null}
+						{modelDetailError ? (
+							<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{modelDetailError}</div>
+						) : !detailView || !detailView.total ? (
+							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
+						) : detailView.total.total <= 0 && detailView.buckets.length === 0 ? (
+							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">
+								{t("settings.usageModelNoData")}
 							</div>
-							<div className="text-[11px] text-[var(--color-text-faint)]">{t(rangeLabelKey as never)}</div>
-						</div>
-						<div className="gui-stats-card">
-							<div className="font-mono text-[20px] font-semibold tabular-nums">
-								{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
-							</div>
-							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageCacheHitRate")}</div>
-						</div>
-						<div className="gui-stats-card">
-							<div className="font-mono text-[20px] font-semibold tabular-nums">
-								{fmtCompact(overall.totalOutputTokens)}
-							</div>
-							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageOutput")}</div>
-						</div>
-						<div className="gui-stats-card">
-							<div className="font-mono text-[20px] font-semibold tabular-nums">
-								{overall.totalRequests.toLocaleString()}
-							</div>
-							<div className="text-[11px] text-[var(--color-text-faint)]">{t("settings.usageCalls")}</div>
-						</div>
-					</div>
-					<div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
-						{[
-							{ icon: "flashlight", label: t("settings.tokenUsage"), value: fmtCompact(tokensTotal), sub: null },
-							{
-								icon: "chat-3",
-								label: t("settings.sessionCount"),
-								value: String(stats.sessionCount ?? 0),
-								sub: null,
-							},
-							{ icon: "chat-4", label: t("settings.messageCount"), value: fmtCompact(msgTotal), sub: null },
-							{
-								icon: "calendar-schedule",
-								label: t("settings.activeDays"),
-								value: String(activeDays),
-								sub: null,
-							},
-							{ icon: "bar-chart-box", label: t("settings.currentStreak"), value: String(streak), sub: null },
-							{
-								icon: "equalizer-2",
-								label: t("settings.mostUsedModel"),
-								value: topModel ? topModel.model : "—",
-								sub: topModel ? `${t("settings.usageShare")} ${topShare}%` : null,
-							},
-							{
-								icon: "shield-check",
-								label: t("settings.successRate"),
-								value: successRatePct == null ? "—" : `${successRatePct}%`,
-								sub: overall ? `${fmtCompact(overall.failedRequests)} ${t("settings.failedRequests")}` : null,
-							},
-							{
-								icon: "timer",
-								label: t("settings.avgTtft"),
-								value: fmtMs(overall?.avgTtft ?? null),
-								sub: null,
-							},
-							{
-								icon: "pulse",
-								label: t("settings.tokensPerSecond"),
-								value:
-									overall?.avgTokensPerSecond == null
-										? "—"
-										: `${fmtCompact(overall.avgTokensPerSecond)} tok/s`,
-								sub: null,
-							},
-							{
-								icon: "database-2",
-								label: t("settings.cacheTokens"),
-								value: fmtCompact(cacheTokensTotal),
-								sub: null,
-							},
-						].map(card => (
-							<div key={card.label} className="gui-stats-card">
-								<div
-									className="truncate font-mono text-[17px] font-semibold leading-none"
-									title={typeof card.value === "string" && card.value.length > 18 ? card.value : undefined}
-								>
-									{card.value}
-								</div>
-								<div className="flex items-center justify-between gap-1.5 text-[11px] text-[var(--color-text-faint)]">
-									<span className="flex min-w-0 items-center gap-1.5">
-										<Icon name={card.icon as never} className="h-3 w-3 shrink-0" />
-										<span className="truncate">{card.label}</span>
-									</span>
-									{card.sub && <span className="shrink-0 text-[var(--color-text-muted)]">{card.sub}</span>}
-								</div>
-							</div>
-						))}
-					</div>
-					{/* Token composition: input / output / cache share of the range. */}
-					{tokensTotal > 0 && (
-						<div className="gui-settings-section gui-usage-panel">
-							<div className="gui-settings-section-title">{t("settings.usageCompositionTitle")}</div>
-							<div
-								className="mt-3 flex h-3 w-full overflow-hidden rounded-full"
-								style={{ background: "var(--border)" }}
-							>
-								{composition.map(seg => {
-									const share = tokensTotal > 0 ? seg.value / tokensTotal : 0;
-									if (share <= 0) return null;
-									return (
-										<div
-											key={seg.label}
-											className="h-full"
-											style={{ width: `${share * 100}%`, background: seg.color }}
-											title={`${seg.label}: ${fmtCompact(seg.value)}`}
-										/>
-									);
-								})}
-							</div>
-							<div className="mt-2.5 space-y-1.5">
-								{composition.map(seg => (
-									<div key={seg.label} className="flex items-center justify-between gap-3 text-[12px]">
-										<div className="flex min-w-0 items-center gap-2">
-											<span
-												className="h-2.5 w-2.5 shrink-0 rounded-full"
-												style={{ background: seg.color }}
-											/>
-											<span className="truncate text-[var(--color-text-primary)]">{seg.label}</span>
+						) : (
+							<>
+								<div className="gui-usage-metrics gui-settings-group-card gui-settings-group-card--spliced">
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{fmtCompact(detailView.total.total)}
 										</div>
-										<div className="flex items-center gap-3 whitespace-nowrap">
-											<span className="text-[var(--color-text-muted)]">{fmtCompact(seg.value)} tok</span>
-											<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
-												{Math.round((seg.value / tokensTotal) * 100)}%
+										<div className="text-[11px] text-[var(--color-text-faint)]">Token</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{fmtCompact(detailView.total.calls)}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageCalls")}
+										</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{fmtCompact(detailView.total.cacheRead)}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageCacheRead")}
+										</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{fmtCompact(detailView.total.output)}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageOutput")}
+										</div>
+									</div>
+								</div>
+								{detailView.buckets.length > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
+										<BarChart
+											className="mt-2"
+											height={140}
+											hover
+											formatTipValue={n => fmtCompact(n)}
+											tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
+											series={[
+												{
+													name: drillBareModel,
+													color: "#4c8dff",
+													data: detailView.buckets.map(b => b.total),
+												},
+											]}
+											labels={detailView.buckets.map(b => fmtBucketKey(b.key))}
+											formatY={n => fmtCompact(n)}
+										/>
+									</div>
+								)}
+								{detailView.owners.length > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.usageModelByBotShare")}</div>
+										<div className="gui-settings-group-card">
+											{detailView.owners.map(owner => (
+												<div
+													key={`${owner.ownerKind}:${owner.key}`}
+													className="gui-settings-row"
+													data-usage-detail-owner={owner.key}
+												>
+													<div className="min-w-0 flex-1">
+														<div className="truncate text-[13px] font-medium">{owner.label}</div>
+														<div className="gui-usage-share" aria-hidden="true">
+															<span style={{ width: `${Math.max(2, owner.sharePct)}%` }} />
+														</div>
+													</div>
+													<div className="flex items-center gap-3 whitespace-nowrap text-[12px]">
+														<span className="text-[var(--color-text-muted)]">
+															{fmtCompact(owner.calls)} {t("settings.usageCalls")}
+														</span>
+														<span className="text-[var(--color-text-muted)]">
+															{fmtCompact(owner.total)} tok
+														</span>
+														<span className="font-mono font-semibold tabular-nums">
+															{owner.sharePct}%
+														</span>
+													</div>
+												</div>
+											))}
+										</div>
+									</div>
+								)}
+								{detailView.buckets.length > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.usageModelDailyDetail")}</div>
+										<div className="gui-settings-group-card gui-usage-detail-table" data-usage-detail-table>
+											<div className="gui-usage-detail-row gui-usage-detail-row--head" aria-hidden="true">
+												<span>{t("settings.date")}</span>
+												<span>{t("settings.inputTokens")}</span>
+												<span>{t("settings.usageCacheRead")}</span>
+												<span>{t("settings.outputTokens")}</span>
+												<span>{t("settings.usageCalls")}</span>
+											</div>
+											{detailView.buckets.map(bucket => (
+												<div key={bucket.key} className="gui-usage-detail-row">
+													<span className="tabular-nums">{fmtBucketKey(bucket.key)}</span>
+													<span>{fmtCompact(bucket.input)}</span>
+													<span>{fmtCompact(bucket.cacheRead)}</span>
+													<span>{fmtCompact(bucket.output)}</span>
+													<span>{fmtCompact(bucket.calls)}</span>
+												</div>
+											))}
+										</div>
+									</div>
+								)}
+							</>
+						)}
+					</div>
+				) : (
+					<>
+						{quotaReports.length > 0 ? (
+							<div className="gui-settings-section gui-usage-panel">
+								<div className="gui-settings-section-title">{t("settings.usageQuotaTitle")}</div>
+								<div className="gui-usage-quota-grid">
+									{quotaReports.map(report => (
+										<div key={report.provider} className="gui-usage-quota-card">
+											<div className="gui-usage-quota-head">
+												<ModelBrandIcon provider={report.provider} modelId="" size={16} />
+												<span>{report.provider}</span>
+											</div>
+											{report.limits.map(limit => {
+												const fraction = quotaUsedFraction(limit);
+												const pct =
+													fraction == null ? null : Math.min(100, Math.max(0, Math.round(fraction * 100)));
+												const resetsIn = limit.window?.resetsAt
+													? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
+													: null;
+												return (
+													<div key={limit.id} className="gui-usage-quota-limit">
+														<div className="gui-usage-quota-limit-head">
+															<span>{limit.label}</span>
+															{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
+														</div>
+														{pct != null ? (
+															<div className="gui-usage-share" aria-hidden="true">
+																<span
+																	style={{
+																		width: `${pct}%`,
+																		...(limit.status === "exhausted"
+																			? { background: "var(--color-danger)" }
+																			: {}),
+																	}}
+																/>
+															</div>
+														) : null}
+														{resetsIn ? (
+															<div className="gui-usage-quota-meta">
+																{t("settings.usageResetsIn", {
+																	label: limit.window?.label ?? limit.label,
+																	value: resetsIn,
+																})}
+															</div>
+														) : null}
+													</div>
+												);
+											})}
+										</div>
+									))}
+								</div>
+							</div>
+						) : null}
+						{error ? (
+							<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{error}</div>
+						) : !stats || !overall ? (
+							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
+						) : (
+							<>
+								{/* Hero: the range headline (dsbot's near-7-days card at page
+								 * width) — total tokens, daily bars, today + average + cost. */}
+								<div className="gui-usage-hero">
+									<div className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-text-muted)]">
+										<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
+										<span>{t(rangeLabelKey as never)}</span>
+										<span className="ml-auto tabular-nums" title={t("settings.cost")}>
+											{fmtCost(overall.totalCost)}
+										</span>
+									</div>
+									<div className="flex items-end justify-between gap-4">
+										<div className="min-w-0">
+											<span className="font-mono text-[28px] font-semibold leading-none">
+												{fmtCompact(tokensTotal)}
+											</span>
+											<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">Token</span>
+											<div className="mt-1.5 text-[11.5px] text-[var(--color-text-faint)]">
+												{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
+												{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
+											</div>
+										</div>
+										<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
+											{heroBarValues.map((v, i) => {
+												const max = Math.max(1, ...heroBarValues);
+												return (
+													<span
+														key={i}
+														className={`gui-overview-bar${v <= 0 ? " gui-overview-bar--zero" : ""}`}
+														style={{ height: v > 0 ? `${Math.max(10, (v / max) * 100)}%` : undefined }}
+													/>
+												);
+											})}
+										</div>
+									</div>
+								</div>
+								{/* Overview metrics (dsbot Stats parity): total with previous-window
+					    delta when the backend supplies it, cache hit rate, output, calls. */}
+								<div className="gui-usage-metrics gui-settings-group-card gui-settings-group-card--spliced">
+									<div className="gui-stats-card">
+										<div className="flex items-baseline gap-2">
+											<span className="font-mono text-[20px] font-semibold tabular-nums">
+												{fmtCompact(tweenedTotal)}
+											</span>
+											<span className="text-[11px] text-[var(--color-text-faint)]">Token</span>
+											{totalDeltaPct != null ? (
+												<span
+													className="gui-usage-delta"
+													data-up={totalDeltaPct >= 0 ? "true" : "false"}
+													title={t("settings.usageComparePrev")}
+												>
+													{totalDeltaPct >= 0 ? "↑" : "↓"} {Math.abs(totalDeltaPct)}%
+												</span>
+											) : null}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t(rangeLabelKey as never)}
+										</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageCacheHitRate")}
+										</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{fmtCompact(overall.totalOutputTokens)}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageOutput")}
+										</div>
+									</div>
+									<div className="gui-stats-card">
+										<div className="font-mono text-[20px] font-semibold tabular-nums">
+											{overall.totalRequests.toLocaleString()}
+										</div>
+										<div className="text-[11px] text-[var(--color-text-faint)]">
+											{t("settings.usageCalls")}
+										</div>
+									</div>
+								</div>
+								<div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
+									{[
+										{
+											icon: "flashlight",
+											label: t("settings.tokenUsage"),
+											value: fmtCompact(tokensTotal),
+											sub: null,
+										},
+										{
+											icon: "chat-3",
+											label: t("settings.sessionCount"),
+											value: String(stats.sessionCount ?? 0),
+											sub: null,
+										},
+										{
+											icon: "chat-4",
+											label: t("settings.messageCount"),
+											value: fmtCompact(msgTotal),
+											sub: null,
+										},
+										{
+											icon: "calendar-schedule",
+											label: t("settings.activeDays"),
+											value: String(activeDays),
+											sub: null,
+										},
+										{
+											icon: "bar-chart-box",
+											label: t("settings.currentStreak"),
+											value: String(streak),
+											sub: null,
+										},
+										{
+											icon: "equalizer-2",
+											label: t("settings.mostUsedModel"),
+											value: topModel ? topModel.model : "—",
+											sub: topModel ? `${t("settings.usageShare")} ${topShare}%` : null,
+										},
+										{
+											icon: "shield-check",
+											label: t("settings.successRate"),
+											value: successRatePct == null ? "—" : `${successRatePct}%`,
+											sub: overall
+												? `${fmtCompact(overall.failedRequests)} ${t("settings.failedRequests")}`
+												: null,
+										},
+										{
+											icon: "timer",
+											label: t("settings.avgTtft"),
+											value: fmtMs(overall?.avgTtft ?? null),
+											sub: null,
+										},
+										{
+											icon: "pulse",
+											label: t("settings.tokensPerSecond"),
+											value:
+												overall?.avgTokensPerSecond == null
+													? "—"
+													: `${fmtCompact(overall.avgTokensPerSecond)} tok/s`,
+											sub: null,
+										},
+										{
+											icon: "database-2",
+											label: t("settings.cacheTokens"),
+											value: fmtCompact(cacheTokensTotal),
+											sub: null,
+										},
+									].map(card => (
+										<div key={card.label} className="gui-stats-card">
+											<div
+												className="truncate font-mono text-[17px] font-semibold leading-none"
+												title={
+													typeof card.value === "string" && card.value.length > 18 ? card.value : undefined
+												}
+											>
+												{card.value}
+											</div>
+											<div className="flex items-center justify-between gap-1.5 text-[11px] text-[var(--color-text-faint)]">
+												<span className="flex min-w-0 items-center gap-1.5">
+													<Icon name={card.icon as never} className="h-3 w-3 shrink-0" />
+													<span className="truncate">{card.label}</span>
+												</span>
+												{card.sub && (
+													<span className="shrink-0 text-[var(--color-text-muted)]">{card.sub}</span>
+												)}
+											</div>
+										</div>
+									))}
+								</div>
+								{/* Token composition: input / output / cache share of the range. */}
+								{tokensTotal > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.usageCompositionTitle")}</div>
+										<div
+											className="mt-3 flex h-3 w-full overflow-hidden rounded-full"
+											style={{ background: "var(--border)" }}
+										>
+											{composition.map(seg => {
+												const share = tokensTotal > 0 ? seg.value / tokensTotal : 0;
+												if (share <= 0) return null;
+												return (
+													<div
+														key={seg.label}
+														className="h-full"
+														style={{ width: `${share * 100}%`, background: seg.color }}
+														title={`${seg.label}: ${fmtCompact(seg.value)}`}
+													/>
+												);
+											})}
+										</div>
+										<div className="mt-2.5 space-y-1.5">
+											{composition.map(seg => (
+												<div
+													key={seg.label}
+													className="flex items-center justify-between gap-3 text-[12px]"
+												>
+													<div className="flex min-w-0 items-center gap-2">
+														<span
+															className="h-2.5 w-2.5 shrink-0 rounded-full"
+															style={{ background: seg.color }}
+														/>
+														<span className="truncate text-[var(--color-text-primary)]">{seg.label}</span>
+													</div>
+													<div className="flex items-center gap-3 whitespace-nowrap">
+														<span className="text-[var(--color-text-muted)]">
+															{fmtCompact(seg.value)} tok
+														</span>
+														<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+															{Math.round((seg.value / tokensTotal) * 100)}%
+														</span>
+													</div>
+												</div>
+											))}
+										</div>
+									</div>
+								)}
+								{/* Active heatmap: one cell per day, depth = tokens */}
+								<div className="gui-settings-section gui-usage-panel">
+									<div className="flex items-center justify-between">
+										<div className="gui-settings-section-title">{t("settings.activeHeatmap")}</div>
+										<div className="flex items-center gap-1 text-[10.5px] text-[var(--color-text-muted)]">
+											<span>{t("settings.lessActivity")}</span>
+											<span className="flex gap-0.5">
+												{[0.08, 0.2, 0.4, 0.65, 1].map(a => (
+													<span
+														key={a}
+														className="h-2.5 w-2.5 rounded-[3px]"
+														style={{
+															background: `color-mix(in oklab, var(--color-accent) ${a * 100}%, transparent)`,
+														}}
+													/>
+												))}
+											</span>
+											<span>{t("settings.moreActivity")}</span>
+										</div>
+									</div>
+									<div className="mt-2">
+										{/* Fluid graph (user callout: the fixed 11px grid left the
+										 * wide settings pane mostly empty): the graph is a centered
+										 * column capped at ~920px (53 cols × 15px + labels); below
+										 * the cap columns share the free width (`flex-1`), cells
+										 * track their column via aspect-square, so the grid fills
+										 * narrow panes and centers wide ones. Month + weekday
+										 * labels mirror the column geometry to stay aligned. */}
+										<div className="flex justify-center">
+											<div className="flex min-w-0 w-full max-w-[920px] flex-col">
+												{/* Month labels: shown when a column's data first rolls
+												 * into a new month (GitHub contribution-graph style). */}
+												<div className="flex gap-[2px]">
+													<div className="w-[13px] shrink-0" />
+													{heatGrid.map((_col, ci) => {
+														// GitHub rule: the column containing the 1st of a month
+														// shows that month — independent of data, so all 12
+														// months label the year view.
+														const firstOfMonth = Array.from(
+															{ length: 7 },
+															(_, r) => gridStart + (ci * 7 + r) * DAY_MS,
+														).find(ts => new Date(ts).getDate() === 1);
+														const label = firstOfMonth
+															? `${new Date(firstOfMonth).getMonth() + 1}月`
+															: "";
+														return (
+															<div
+																key={ci}
+																className="min-w-0 max-w-[15px] flex-1 overflow-visible whitespace-nowrap text-center text-[8.5px] leading-[11px] text-[var(--color-text-faint)]"
+															>
+																{label}
+															</div>
+														);
+													})}
+												</div>
+												<div className="mt-[2px] flex gap-[2px]">
+													{/* Weekday row labels: Mon / Wed / Fri (GitHub parity).
+													 * 1fr rows stretch with the fluid columns above. */}
+													<div
+														className="grid w-[13px] shrink-0 self-stretch pr-[4px] text-[8.5px] leading-none text-[var(--color-text-faint)]"
+														style={{ gridTemplateRows: "repeat(7, 1fr)", gap: "2px" }}
+													>
+														<span className="flex items-center">{heatRowLabels[0]}</span>
+														<span />
+														<span className="flex items-center">{heatRowLabels[1]}</span>
+														<span />
+														<span className="flex items-center">{heatRowLabels[2]}</span>
+													</div>
+													{heatGrid.map((col, ci) => (
+														<div key={ci} className="flex min-w-0 max-w-[15px] flex-1 flex-col gap-[2px]">
+															{col.map((d, ri) =>
+																d === undefined ? (
+																	// Future day (beyond today) — no cell at all.
+																	<div key={ri} className="aspect-square w-full" />
+																) : (
+																	<div
+																		key={ri}
+																		title={
+																			d
+																				? `${fmtDay(d.timestamp)}: ${fmtCompact(d.tokens)} Tokens · ${d.requests} 轮`
+																				: undefined
+																		}
+																		className="aspect-square w-full rounded-[2px] hover:scale-110"
+																		style={{
+																			background: d
+																				? d.requests > 0
+																					? `color-mix(in oklab, var(--color-accent) ${Math.max(12, (d.tokens / heatMax) * 100)}%, transparent)`
+																					: "color-mix(in oklab, var(--color-text) 6%, transparent)"
+																				: "color-mix(in oklab, var(--color-text) 3%, transparent)",
+																			// Selected range (last 7/30 days) stays full color; older
+																			// history dims — the 7d↔30d switch morphs which days are lit.
+																			opacity: d && !inWindow(d.timestamp) ? 0.35 : 1,
+																			transition:
+																				"background 200ms ease, opacity 200ms ease, transform 100ms ease",
+																		}}
+																	/>
+																),
+															)}
+														</div>
+													))}
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+								{/* Token usage by agent (main / subagent / advisor) — CLI parity */}
+								{agentTotalTokens > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.byAgent")}</div>
+										<div
+											className="mt-2 flex h-3 w-full overflow-hidden rounded-full"
+											style={{ background: "var(--border)" }}
+										>
+											{Object.keys(AGENT_META).map(k => {
+												const seg = agentTokens.find(a => a.key === k);
+												const share = seg ? seg.tokens / agentTotalTokens : 0;
+												if (share <= 0) return null;
+												return (
+													<div
+														key={k}
+														className="h-full"
+														style={{ width: `${share * 100}%`, background: AGENT_META[k].color }}
+														title={`${AGENT_META[k].label}: ${Math.round(share * 100)}%`}
+													/>
+												);
+											})}
+										</div>
+										<div className="mt-2 space-y-1.5">
+											{Object.keys(AGENT_META).map(k => {
+												const seg = agentTokens.find(a => a.key === k);
+												const tokens = seg?.tokens ?? 0;
+												const share = agentTotalTokens > 0 ? tokens / agentTotalTokens : 0;
+												return (
+													<div key={k} className="flex items-center justify-between gap-3 text-[12px]">
+														<div className="flex min-w-0 items-center gap-2">
+															<span
+																className="h-2.5 w-2.5 shrink-0 rounded-full"
+																style={{ background: AGENT_META[k].color }}
+															/>
+															<span className="truncate text-[var(--color-text-primary)]">
+																{AGENT_META[k].label}
+															</span>
+														</div>
+														<div className="flex items-center gap-3 whitespace-nowrap">
+															<span className="text-[var(--color-text-muted)]">
+																{fmtCompact(tokens)} tok
+															</span>
+															<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+																{Math.round(share * 100)}%
+															</span>
+														</div>
+													</div>
+												);
+											})}
+										</div>
+									</div>
+								)}
+								{/* Requests & errors over time — now rendered by the shared
+								 * zero-dependency <LineChart> (responsive pixel-coordinate
+								 * SVG, no preserveAspectRatio stretch, CSS-var theme). */}
+								{series.length > 0 && (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-settings-section-title">{t("settings.requestsErrors")}</div>
+										<LineChart
+											className="mt-2"
+											height={120}
+											hover
+											highlight={lineHighlight}
+											formatTipValue={n => fmtCompact(n)}
+											tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
+											yMax={Math.max(1, ...series.map(p => Math.max(p.requests, p.errors)))}
+											series={[
+												{
+													name: t("settings.requests"),
+													color: "#5ad8e6",
+													data: series.map(p => p.requests),
+												},
+												{ name: t("settings.errors"), color: "#ff6b7d", data: series.map(p => p.errors) },
+											]}
+											labels={series.map(p => fmtDay(p.timestamp))}
+											formatY={n => fmtCompact(n)}
+										/>
+										<div className="mt-1.5 flex items-center gap-4 text-[10.5px] text-[var(--color-text-muted)]">
+											<span
+												className="flex items-center gap-1.5"
+												onMouseEnter={() => setLineHighlight(t("settings.requests"))}
+												onMouseLeave={() => setLineHighlight(null)}
+											>
+												<span className="h-2 w-2 rounded-full" style={{ background: "#5ad8e6" }} />
+												{t("settings.requests")}
+											</span>
+											<span
+												className="flex items-center gap-1.5"
+												onMouseEnter={() => setLineHighlight(t("settings.errors"))}
+												onMouseLeave={() => setLineHighlight(null)}
+											>
+												<span className="h-2 w-2 rounded-full" style={{ background: "#ff6b7d" }} />
+												{t("settings.errors")}
 											</span>
 										</div>
 									</div>
-								))}
-							</div>
-						</div>
-					)}
-					{/* Active heatmap: one cell per day, depth = tokens */}
-					<div className="gui-settings-section gui-usage-panel">
-						<div className="flex items-center justify-between">
-							<div className="gui-settings-section-title">{t("settings.activeHeatmap")}</div>
-							<div className="flex items-center gap-1 text-[10.5px] text-[var(--color-text-muted)]">
-								<span>{t("settings.lessActivity")}</span>
-								<span className="flex gap-0.5">
-									{[0.08, 0.2, 0.4, 0.65, 1].map(a => (
-										<span
-											key={a}
-											className="h-2.5 w-2.5 rounded-[3px]"
-											style={{
-												background: `color-mix(in oklab, var(--color-accent) ${a * 100}%, transparent)`,
-											}}
-										/>
-									))}
-								</span>
-								<span>{t("settings.moreActivity")}</span>
-							</div>
-						</div>
-						<div className="mt-2">
-							{/* Fluid graph (user callout: the fixed 11px grid left the
-							 * wide settings pane mostly empty): the graph is a centered
-							 * column capped at ~920px (53 cols × 15px + labels); below
-							 * the cap columns share the free width (`flex-1`), cells
-							 * track their column via aspect-square, so the grid fills
-							 * narrow panes and centers wide ones. Month + weekday
-							 * labels mirror the column geometry to stay aligned. */}
-							<div className="flex justify-center">
-								<div className="flex min-w-0 w-full max-w-[920px] flex-col">
-									{/* Month labels: shown when a column's data first rolls
-									 * into a new month (GitHub contribution-graph style). */}
-									<div className="flex gap-[2px]">
-										<div className="w-[13px] shrink-0" />
-										{heatGrid.map((_col, ci) => {
-											// GitHub rule: the column containing the 1st of a month
-											// shows that month — independent of data, so all 12
-											// months label the year view.
-											const firstOfMonth = Array.from(
-												{ length: 7 },
-												(_, r) => gridStart + (ci * 7 + r) * DAY_MS,
-											).find(ts => new Date(ts).getDate() === 1);
-											const label = firstOfMonth ? `${new Date(firstOfMonth).getMonth() + 1}月` : "";
-											return (
-												<div
-													key={ci}
-													className="min-w-0 max-w-[15px] flex-1 overflow-visible whitespace-nowrap text-center text-[8.5px] leading-[11px] text-[var(--color-text-faint)]"
-												>
-													{label}
-												</div>
-											);
-										})}
-									</div>
-									<div className="mt-[2px] flex gap-[2px]">
-										{/* Weekday row labels: Mon / Wed / Fri (GitHub parity).
-										 * 1fr rows stretch with the fluid columns above. */}
-										<div
-											className="grid w-[13px] shrink-0 self-stretch pr-[4px] text-[8.5px] leading-none text-[var(--color-text-faint)]"
-											style={{ gridTemplateRows: "repeat(7, 1fr)", gap: "2px" }}
-										>
-											<span className="flex items-center">{heatRowLabels[0]}</span>
-											<span />
-											<span className="flex items-center">{heatRowLabels[1]}</span>
-											<span />
-											<span className="flex items-center">{heatRowLabels[2]}</span>
+								)}
+								{/* Token trend, stacked — shared <BarChart>. The By-bot dimension rides
+					    the backend botSeries when it lands; until then that mode shows its
+					    pending note instead of an empty chart. Top-7 + folded rest. */}
+								{trendBuckets.length > 0 || trendBy === "bot" ? (
+									<div className="gui-settings-section gui-usage-panel">
+										<div className="gui-usage-trend-head">
+											<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
+											<Segmented<"model" | "bot">
+												className="gui-seg--compact"
+												ariaLabel={t("settings.dailyTokenTrend")}
+												value={trendBy}
+												options={[
+													{ value: "model", label: t("settings.usageByModel") },
+													{ value: "bot", label: t("settings.usageByBot") },
+												]}
+												onChange={next => {
+													setTrendBy(next);
+													setTrendKey(null);
+												}}
+											/>
 										</div>
-										{heatGrid.map((col, ci) => (
-											<div key={ci} className="flex min-w-0 max-w-[15px] flex-1 flex-col gap-[2px]">
-												{col.map((d, ri) =>
-													d === undefined ? (
-														// Future day (beyond today) — no cell at all.
-														<div key={ri} className="aspect-square w-full" />
-													) : (
-														<div
-															key={ri}
-															title={
-																d
-																	? `${fmtDay(d.timestamp)}: ${fmtCompact(d.tokens)} Tokens · ${d.requests} 轮`
-																	: undefined
-															}
-															className="aspect-square w-full rounded-[2px] hover:scale-110"
-															style={{
-																background: d
-																	? d.requests > 0
-																		? `color-mix(in oklab, var(--color-accent) ${Math.max(12, (d.tokens / heatMax) * 100)}%, transparent)`
-																		: "color-mix(in oklab, var(--color-text) 6%, transparent)"
-																	: "color-mix(in oklab, var(--color-text) 3%, transparent)",
-																// Selected range (last 7/30 days) stays full color; older
-																// history dims — the 7d↔30d switch morphs which days are lit.
-																opacity: d && !inWindow(d.timestamp) ? 0.35 : 1,
-																transition:
-																	"background 200ms ease, opacity 200ms ease, transform 100ms ease",
-															}}
-														/>
-													),
+										{trendBy === "bot" && !stats.botSeries?.length ? (
+											<div className="gui-usage-trend-pending">{t("settings.usageByBotPending")}</div>
+										) : (
+											<>
+												{trendKey ? (
+													<div className="gui-usage-drill-row">
+														<span className="gui-usage-drill-chip">{trendKey}</span>
+														<button
+															type="button"
+															className="gui-btn gui-btn--small"
+															onClick={() => setTrendKey(null)}
+														>
+															{t("settings.usageShowAll")}
+														</button>
+													</div>
+												) : null}
+												<BarChart
+													className="mt-2"
+													height={140}
+													hover
+													highlight={trendHighlight}
+													formatTipValue={n => fmtCompact(n)}
+													tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
+													series={trendSeries}
+													labels={trendLabels}
+													formatY={n => fmtCompact(n)}
+												/>
+												{trendSeries.length > 1 && (
+													<div
+														className="mt-2 flex flex-wrap gap-x-3 gap-y-1"
+														onMouseLeave={() => setTrendHighlight(null)}
+													>
+														{trendSeries.map(serie => {
+															const drillable = trendBy === "model" && serie.key !== "__other";
+															return (
+																<span
+																	key={serie.key}
+																	className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+																	data-usage-legend-model={drillable ? serie.key : undefined}
+																	title={drillable ? t("settings.usageModelOpenDetail") : undefined}
+																	style={{
+																		...(trendHighlight && trendHighlight !== serie.name
+																			? { opacity: 0.45 }
+																			: {}),
+																		...(drillable ? { cursor: "pointer" } : {}),
+																	}}
+																	onMouseEnter={() => setTrendHighlight(serie.name)}
+																	onClick={drillable ? () => openModelDetail(serie.key) : undefined}
+																>
+																	<span
+																		className="h-2 w-2 rounded-full"
+																		style={{ background: serie.color }}
+																	/>
+																	<span className="max-w-[140px] truncate">{serie.name}</span>
+																</span>
+															);
+														})}
+													</div>
 												)}
+											</>
+										)}
+									</div>
+								) : null}
+								{/* Dual leaderboards with share bars; rows drill into the trend above. */}
+								<div className="gui-usage-leaderboards">
+									{(stats.byModel?.length ?? 0) > 0 ? (
+										<div className="gui-settings-section">
+											<div className="gui-settings-section-title">{t("settings.byModel")}</div>
+											{stats.byModel.map(m => {
+												const ledgerKey = resolveLedgerModelKey(stats.byModel ?? [], m.model);
+												const selected = drillModel === ledgerKey;
+												return (
+													<div
+														key={`${m.provider}:${m.model}`}
+														className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+														role="button"
+														tabIndex={0}
+														aria-pressed={selected}
+														aria-label={`${t("settings.usageModelOpenDetail")}: ${m.model}`}
+														title={t("settings.usageModelOpenDetail")}
+														data-usage-model-row={m.model}
+														onClick={() => {
+															setTrendBy("model");
+															openModelDetail(m.model);
+														}}
+														onKeyDown={event => {
+															if (event.key === "Enter" || event.key === " ") {
+																event.preventDefault();
+																setTrendBy("model");
+																openModelDetail(m.model);
+															}
+														}}
+													>
+														<div className="min-w-0 flex-1">
+															<div className="truncate text-[13px] font-medium">{m.model}</div>
+															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+																{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
+																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok ·{" "}
+																{fmtCost(m.totalCost)}
+															</div>
+															<div className="gui-usage-share" aria-hidden="true">
+																<span
+																	style={{
+																		width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
+																	}}
+																/>
+															</div>
+														</div>
+														<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
+															{fmtMs(m.avgDuration)}
+														</div>
+													</div>
+												);
+											})}
+										</div>
+									) : null}
+									{(stats.byBot?.length ?? 0) > 0 ? (
+										<div className="gui-settings-section">
+											<div className="gui-settings-section-title">{t("settings.usageLeaderboardBots")}</div>
+											{(stats.byBot ?? []).map(row => {
+												const selected = trendBy === "bot" && trendKey === row.botId;
+												const rowTokens =
+													row.totalInputTokens +
+													row.totalOutputTokens +
+													row.totalCacheReadTokens +
+													row.totalCacheWriteTokens;
+												return (
+													<div
+														key={row.botId}
+														className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
+														role="button"
+														tabIndex={0}
+														aria-pressed={selected}
+														data-usage-bot-row={row.botId}
+														onClick={() => {
+															setTrendBy("bot");
+															setTrendKey(selected ? null : row.botId);
+														}}
+														onKeyDown={event => {
+															if (event.key === "Enter" || event.key === " ") {
+																event.preventDefault();
+																setTrendBy("bot");
+																setTrendKey(selected ? null : row.botId);
+															}
+														}}
+													>
+														<div className="min-w-0 flex-1">
+															<div className="truncate text-[13px] font-medium">
+																{row.name ?? row.botId}
+															</div>
+															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+																{/* No cost figure: the ledger has no cost dimension, so the
+													    mapped totalCost is a fabricated $0.0000. Requests, tokens
+													    and the share bar are the row's honest facts. */}
+																{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
+																{fmtCompact(rowTokens)} tok
+															</div>
+															<div className="gui-usage-share" aria-hidden="true">
+																<span
+																	style={{
+																		width: `${tokensTotal > 0 ? Math.max(2, (rowTokens / tokensTotal) * 100) : 0}%`,
+																	}}
+																/>
+															</div>
+														</div>
+													</div>
+												);
+											})}
+										</div>
+									) : null}
+								</div>
+								{(stats.byFolder?.length ?? 0) > 0 && (
+									<div className="gui-settings-section">
+										<div className="gui-settings-section-title">{t("settings.byFolder")}</div>
+										{stats.byFolder.map(f => (
+											<div key={f.folder} className="gui-agent-card">
+												<div className="min-w-0 flex-1">
+													<div className="truncate text-[13px] font-medium" title={f.folder}>
+														{folderLabels.get(f.folder) ?? f.folder}
+													</div>
+													<div className="truncate text-[12px] text-[var(--color-text-muted)]">
+														{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
+														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)} tok ·{" "}
+														{fmtCost(f.totalCost)}
+													</div>
+												</div>
 											</div>
 										))}
 									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-					{/* Token usage by agent (main / subagent / advisor) — CLI parity */}
-					{agentTotalTokens > 0 && (
-						<div className="gui-settings-section gui-usage-panel">
-							<div className="gui-settings-section-title">{t("settings.byAgent")}</div>
-							<div
-								className="mt-2 flex h-3 w-full overflow-hidden rounded-full"
-								style={{ background: "var(--border)" }}
-							>
-								{Object.keys(AGENT_META).map(k => {
-									const seg = agentTokens.find(a => a.key === k);
-									const share = seg ? seg.tokens / agentTotalTokens : 0;
-									if (share <= 0) return null;
-									return (
-										<div
-											key={k}
-											className="h-full"
-											style={{ width: `${share * 100}%`, background: AGENT_META[k].color }}
-											title={`${AGENT_META[k].label}: ${Math.round(share * 100)}%`}
-										/>
-									);
-								})}
-							</div>
-							<div className="mt-2 space-y-1.5">
-								{Object.keys(AGENT_META).map(k => {
-									const seg = agentTokens.find(a => a.key === k);
-									const tokens = seg?.tokens ?? 0;
-									const share = agentTotalTokens > 0 ? tokens / agentTotalTokens : 0;
-									return (
-										<div key={k} className="flex items-center justify-between gap-3 text-[12px]">
-											<div className="flex min-w-0 items-center gap-2">
-												<span
-													className="h-2.5 w-2.5 shrink-0 rounded-full"
-													style={{ background: AGENT_META[k].color }}
-												/>
-												<span className="truncate text-[var(--color-text-primary)]">
-													{AGENT_META[k].label}
-												</span>
-											</div>
-											<div className="flex items-center gap-3 whitespace-nowrap">
-												<span className="text-[var(--color-text-muted)]">{fmtCompact(tokens)} tok</span>
-												<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
-													{Math.round(share * 100)}%
-												</span>
-											</div>
-										</div>
-									);
-								})}
-							</div>
-						</div>
-					)}
-					{/* Requests & errors over time — now rendered by the shared
-					 * zero-dependency <LineChart> (responsive pixel-coordinate
-					 * SVG, no preserveAspectRatio stretch, CSS-var theme). */}
-					{series.length > 0 && (
-						<div className="gui-settings-section gui-usage-panel">
-							<div className="gui-settings-section-title">{t("settings.requestsErrors")}</div>
-							<LineChart
-								className="mt-2"
-								height={120}
-								hover
-								highlight={lineHighlight}
-								formatTipValue={n => fmtCompact(n)}
-								tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
-								yMax={Math.max(1, ...series.map(p => Math.max(p.requests, p.errors)))}
-								series={[
-									{ name: t("settings.requests"), color: "#5ad8e6", data: series.map(p => p.requests) },
-									{ name: t("settings.errors"), color: "#ff6b7d", data: series.map(p => p.errors) },
-								]}
-								labels={series.map(p => fmtDay(p.timestamp))}
-								formatY={n => fmtCompact(n)}
-							/>
-							<div className="mt-1.5 flex items-center gap-4 text-[10.5px] text-[var(--color-text-muted)]">
-								<span
-									className="flex items-center gap-1.5"
-									onMouseEnter={() => setLineHighlight(t("settings.requests"))}
-									onMouseLeave={() => setLineHighlight(null)}
-								>
-									<span className="h-2 w-2 rounded-full" style={{ background: "#5ad8e6" }} />
-									{t("settings.requests")}
-								</span>
-								<span
-									className="flex items-center gap-1.5"
-									onMouseEnter={() => setLineHighlight(t("settings.errors"))}
-									onMouseLeave={() => setLineHighlight(null)}
-								>
-									<span className="h-2 w-2 rounded-full" style={{ background: "#ff6b7d" }} />
-									{t("settings.errors")}
-								</span>
-							</div>
-						</div>
-					)}
-					{/* Token trend, stacked — shared <BarChart>. The By-bot dimension rides
-					    the backend botSeries when it lands; until then that mode shows its
-					    pending note instead of an empty chart. Top-7 + folded rest. */}
-					{trendBuckets.length > 0 || trendBy === "bot" ? (
-						<div className="gui-settings-section gui-usage-panel">
-							<div className="gui-usage-trend-head">
-								<div className="gui-settings-section-title">{t("settings.dailyTokenTrend")}</div>
-								<Segmented<"model" | "bot">
-									className="gui-seg--compact"
-									ariaLabel={t("settings.dailyTokenTrend")}
-									value={trendBy}
-									options={[
-										{ value: "model", label: t("settings.usageByModel") },
-										{ value: "bot", label: t("settings.usageByBot") },
-									]}
-									onChange={next => {
-										setTrendBy(next);
-										setTrendKey(null);
-									}}
-								/>
-							</div>
-							{trendBy === "bot" && !stats.botSeries?.length ? (
-								<div className="gui-usage-trend-pending">{t("settings.usageByBotPending")}</div>
-							) : (
-								<>
-									{trendKey ? (
-										<div className="gui-usage-drill-row">
-											<span className="gui-usage-drill-chip">{trendKey}</span>
-											<button
-												type="button"
-												className="gui-btn gui-btn--small"
-												onClick={() => setTrendKey(null)}
-											>
-												{t("settings.usageShowAll")}
-											</button>
-										</div>
-									) : null}
-									<BarChart
-										className="mt-2"
-										height={140}
-										hover
-										highlight={trendHighlight}
-										formatTipValue={n => fmtCompact(n)}
-										tipTotalLabel={total => `${Math.round(total).toLocaleString("en-US")} tok`}
-										series={trendSeries}
-										labels={trendLabels}
-										formatY={n => fmtCompact(n)}
-									/>
-									{trendSeries.length > 1 && (
-										<div
-											className="mt-2 flex flex-wrap gap-x-3 gap-y-1"
-											onMouseLeave={() => setTrendHighlight(null)}
-										>
-											{trendSeries.map(serie => (
-												<span
-													key={serie.key}
-													className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
-													style={
-														trendHighlight && trendHighlight !== serie.name
-															? { opacity: 0.45 }
-															: undefined
-													}
-													onMouseEnter={() => setTrendHighlight(serie.name)}
-												>
-													<span className="h-2 w-2 rounded-full" style={{ background: serie.color }} />
-													<span className="max-w-[140px] truncate">{serie.name}</span>
-												</span>
-											))}
-										</div>
-									)}
-								</>
-							)}
-						</div>
-					) : null}
-					{/* Dual leaderboards with share bars; rows drill into the trend above. */}
-					<div className="gui-usage-leaderboards">
-						{(stats.byModel?.length ?? 0) > 0 ? (
-							<div className="gui-settings-section">
-								<div className="gui-settings-section-title">{t("settings.byModel")}</div>
-								{stats.byModel.map(m => {
-									const selected = trendBy === "model" && trendKey === m.model;
-									return (
-										<div
-											key={`${m.provider}:${m.model}`}
-											className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
-											role="button"
-											tabIndex={0}
-											aria-pressed={selected}
-											data-usage-model-row={m.model}
-											onClick={() => {
-												setTrendBy("model");
-												setTrendKey(selected ? null : m.model);
-											}}
-											onKeyDown={event => {
-												if (event.key === "Enter" || event.key === " ") {
-													event.preventDefault();
-													setTrendBy("model");
-													setTrendKey(selected ? null : m.model);
-												}
-											}}
-										>
-											<div className="min-w-0 flex-1">
-												<div className="truncate text-[13px] font-medium">{m.model}</div>
-												<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-													{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
-													{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok ·{" "}
-													{fmtCost(m.totalCost)}
-												</div>
-												<div className="gui-usage-share" aria-hidden="true">
-													<span
-														style={{
-															width: `${overall.totalRequests > 0 ? Math.max(2, (m.totalRequests / overall.totalRequests) * 100) : 0}%`,
-														}}
-													/>
-												</div>
-											</div>
-											<div className="text-right font-mono text-[12px] text-[var(--color-text-muted)]">
-												{fmtMs(m.avgDuration)}
-											</div>
-										</div>
-									);
-								})}
-							</div>
-						) : null}
-						{(stats.byBot?.length ?? 0) > 0 ? (
-							<div className="gui-settings-section">
-								<div className="gui-settings-section-title">{t("settings.usageLeaderboardBots")}</div>
-								{(stats.byBot ?? []).map(row => {
-									const selected = trendBy === "bot" && trendKey === row.botId;
-									const rowTokens =
-										row.totalInputTokens +
-										row.totalOutputTokens +
-										row.totalCacheReadTokens +
-										row.totalCacheWriteTokens;
-									return (
-										<div
-											key={row.botId}
-											className={`gui-agent-card gui-usage-row${selected ? " gui-usage-row--active" : ""}`}
-											role="button"
-											tabIndex={0}
-											aria-pressed={selected}
-											data-usage-bot-row={row.botId}
-											onClick={() => {
-												setTrendBy("bot");
-												setTrendKey(selected ? null : row.botId);
-											}}
-											onKeyDown={event => {
-												if (event.key === "Enter" || event.key === " ") {
-													event.preventDefault();
-													setTrendBy("bot");
-													setTrendKey(selected ? null : row.botId);
-												}
-											}}
-										>
-											<div className="min-w-0 flex-1">
-												<div className="truncate text-[13px] font-medium">{row.name ?? row.botId}</div>
-												<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-													{/* No cost figure: the ledger has no cost dimension, so the
-													    mapped totalCost is a fabricated $0.0000. Requests, tokens
-													    and the share bar are the row's honest facts. */}
-													{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
-													{fmtCompact(rowTokens)} tok
-												</div>
-												<div className="gui-usage-share" aria-hidden="true">
-													<span
-														style={{
-															width: `${tokensTotal > 0 ? Math.max(2, (rowTokens / tokensTotal) * 100) : 0}%`,
-														}}
-													/>
-												</div>
-											</div>
-										</div>
-									);
-								})}
-							</div>
-						) : null}
-					</div>
-					{(stats.byFolder?.length ?? 0) > 0 && (
-						<div className="gui-settings-section">
-							<div className="gui-settings-section-title">{t("settings.byFolder")}</div>
-							{stats.byFolder.map(f => (
-								<div key={f.folder} className="gui-agent-card">
-									<div className="min-w-0 flex-1">
-										<div className="truncate text-[13px] font-medium" title={f.folder}>
-											{folderLabels.get(f.folder) ?? f.folder}
-										</div>
-										<div className="truncate text-[12px] text-[var(--color-text-muted)]">
-											{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
-											{fmtCompact(f.totalInputTokens + f.totalOutputTokens)} tok · {fmtCost(f.totalCost)}
-										</div>
-									</div>
-								</div>
-							))}
-						</div>
-					)}
-				</>
-			)}
+								)}
+							</>
+						)}
+					</>
+				)}
+			</HeightMorph>
 		</div>
 	);
 }

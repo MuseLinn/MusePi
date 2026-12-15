@@ -354,10 +354,9 @@ import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-man
 import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
-import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import type { InboundEventLike } from "./crons";
+import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import { startBotMcpServer } from "./mcp-server";
-import { startBotWebhookServer } from "./webhook-server";
 import { readPauseSidecar } from "./pause-sidecar";
 import { AgentsService } from "./services/agents-service";
 import { ApprovalService } from "./services/approval-service";
@@ -455,6 +454,7 @@ import { projectTrayBots } from "./tray-bots";
 import { UpdateAdmissionLock } from "./update-admission";
 import { summarizeUpdateTasks } from "./update-tasks";
 import type { WebRouteRegistry } from "./web-routes";
+import { startBotWebhookServer } from "./webhook-server";
 import { type DaemonWsHandle, startDaemonWs } from "./ws-transport";
 
 export type { DaemonConnection, DaemonOptions, IdleCandidate, LiveSession } from "./session-host";
@@ -7511,6 +7511,9 @@ export class DaemonServer {
 			}
 			case "usage.byModel": {
 				return this.#services.get<UsageService>("usage").byModel((params ?? {}) as UsageLedgerParams);
+			}
+			case "usage.modelDetail": {
+				return this.#services.get<UsageService>("usage").modelDetail((params ?? {}) as UsageLedgerParams);
 			}
 			case "usage.heatmap": {
 				return this.#services.get<UsageService>("usage").heatmap((params ?? {}) as UsageLedgerParams);

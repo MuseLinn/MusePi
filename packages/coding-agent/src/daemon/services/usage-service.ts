@@ -74,6 +74,8 @@ export interface UsageLedgerParams {
 	from?: string;
 	to?: string;
 	now?: number;
+	/** `usage.modelDetail` only: the full `provider/model-id` ledger key. */
+	model?: string;
 }
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,6 +100,7 @@ export class UsageService implements DaemonService {
 		"usage.overview": "overview",
 		"usage.byOwner": "byOwner",
 		"usage.byModel": "byModel",
+		"usage.modelDetail": "modelDetail",
 		"usage.heatmap": "heatmap",
 	} as const;
 
@@ -144,6 +147,33 @@ export class UsageService implements DaemonService {
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
 		return { range, models: groupRows(rows, range, now, "model") };
+	}
+
+	/** One model's drill-down over the current span: its bucket series and
+	 *  span total (the trend + metrics), plus the same rows grouped by
+	 *  owner (the per-bot share) — `byOwner`/`byModel` each collapse the
+	 *  other dimension away, so the detail view needs this cross-filter,
+	 *  computed from the same ledger rows with the same bucket assignment
+	 *  (`summarizeRows`/`groupRows` over the model-filtered rows). */
+	async modelDetail(params: UsageLedgerParams = {}) {
+		if (!params.model) throw new Error("usage modelDetail: model (provider/model-id) is required");
+		const { range, now } = this.#resolve(params);
+		const span = spanOf(range, now);
+		// Exact ledger key wins; a bare-id suffix match keeps the detail
+		// reachable when a caller's provider label is not the ledger's
+		// machine id (the dashboard's provider is display-shaped).
+		const bare = params.model.includes("/") ? params.model.slice(params.model.lastIndexOf("/") + 1) : params.model;
+		const rows = this.#ledger()
+			.rows(span.before, span.to)
+			.filter(row => row.model === params.model || row.model.slice(row.model.lastIndexOf("/") + 1) === bare);
+		const summary = summarizeRows(rows, range, now);
+		return {
+			range,
+			model: params.model,
+			total: summary.total,
+			buckets: summary.buckets,
+			owners: groupRows(rows, range, now, "owner"),
+		};
 	}
 
 	/** 53 Monday-weeks of daily totals ending at the current week. */
