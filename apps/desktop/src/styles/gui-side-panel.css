@@ -453,6 +453,11 @@
 	color: var(--color-text);
 }
 
+.gui-sidebar-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
 /* One static panel glyph in every width state (the reference panels' fold
  * control): state reads from the icon's own open/closed variant, not from a
  * hover nudge — the button is furniture, not a toy. */

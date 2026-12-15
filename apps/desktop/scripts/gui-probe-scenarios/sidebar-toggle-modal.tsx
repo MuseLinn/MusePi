@@ -44,12 +44,18 @@ function keeperScene() {
 function toggleState(body: ParentNode) {
 	const toggle = body.querySelector<HTMLElement>(".gui-sidebar-toggle");
 	const style = toggle ? getComputedStyle(toggle) : null;
+	// Keyboard reachability: focusing the toggle must paint a visible ring
+	// (native button, tabbable, aria-expanded/controls already pinned by
+	// the unit test — this is the visual half).
+	if (toggle && style?.visibility === "visible") toggle.focus();
+	const focusStyle = toggle ? getComputedStyle(toggle) : null;
 	return {
 		toggleCount: toggle ? 1 : 0,
 		toggleVisibility: style?.visibility ?? "",
 		toggleDisplay: style?.display ?? "",
 		modalMarked: document.documentElement.dataset.guiModalOpen === "true" ? 1 : 0,
 		overlayPresent: countAll(body, ".gui-onboarding-backdrop"),
+		focusOutlineWidth: focusStyle?.outlineWidth ?? "",
 	};
 }
 
@@ -84,6 +90,7 @@ export default {
 			toggleVisibility: "visible",
 			modalMarked: 0,
 			overlayPresent: 0,
+			focusOutlineWidth: "2px",
 		},
 	},
 } satisfies Record<string, GuiScenario>;
