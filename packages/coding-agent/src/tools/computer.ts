@@ -224,6 +224,12 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 				lastFrame = frame;
 				publish();
 			},
+			// Cross-session holder identity (W337): bot sessions name their
+			// bot; other sessions fall back to their session id.
+			{
+				botId: this.session.botId ?? snapshot.sessionId,
+				level: snapshot.computerLevel,
+			},
 		);
 		throwIfAborted(signal);
 

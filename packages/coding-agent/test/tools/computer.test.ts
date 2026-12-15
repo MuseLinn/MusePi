@@ -112,6 +112,7 @@ class FakeNativeSession implements NativeDesktopSession {
 	) => Promise<void>;
 	clickCount = 0;
 	closeCount = 0;
+	escapeStops = 0;
 	sourceWidth = 64;
 	sourceHeight = 32;
 
@@ -588,6 +589,30 @@ describe("computer supervisor recovery", () => {
 		expect(result.returnValue).toBe("fresh");
 		expect(workers).toBe(2);
 		await supervisor.close();
+	});
+});
+
+describe("computer user takeover (W337)", () => {
+	it("a physical-Escape stop mid-run aborts the run naming the takeover", async () => {
+		const transport = new MemoryTransport();
+		const session = new FakeNativeSession();
+		new ComputerWorkerCore(transport, () => session);
+		const pending = runWorker(
+			transport,
+			"takeover",
+			"await new Promise(r => setTimeout(r, 900)); return 'done'",
+			false,
+			3_000,
+		);
+		await Bun.sleep(350);
+		session.escapeStops = 1;
+		const result = await pending;
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.error.message).toContain("user took over the desktop");
+		// The abort cuts the race, but the script's own timer keeps the
+		// same-realm runtime owner until it settles (~900ms from start);
+		// wait it out so later tests can construct their own runtime.
+		await Bun.sleep(800);
 	});
 });
 

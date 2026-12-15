@@ -6,6 +6,7 @@ import { workerHostEntry } from "@musepi/pi-utils/worker-host";
 import type { ToolSession } from "../index";
 import { ToolAbortError, ToolError } from "../tool-errors";
 import { type ApplicationProviderRegistry, applicationProviders as applicationProviderRegistry } from "./app-provider";
+import { type ComputerHolderAcquireInput, computerHolders } from "./holder";
 import { registerOwnerRelease, releaseOwnerResources } from "./owner-release";
 import {
 	BUILTIN_COMPUTER_PROVIDER,
@@ -44,6 +45,9 @@ export interface ComputerController {
 		onInput?: (event: ComputerInputEvent) => void,
 		/** Streams throttled preview frames for the GUI picture-in-picture. */
 		onViewerFrame?: (frame: ComputerViewerFrame) => void,
+		/** Cross-session holder identity (bot + tier); absent = uncontended
+		 *  legacy callers keep the pre-registry behavior. */
+		holder?: ComputerHolderAcquireInput,
 	): Promise<ComputerRunOk>;
 	capabilities(): Promise<DesktopCapabilities | undefined>;
 	close(): Promise<void>;
@@ -85,6 +89,9 @@ interface PendingRun {
 	toolCalls: Map<string, AbortController>;
 	onInput?: (event: ComputerInputEvent) => void;
 	onViewerFrame?: (frame: ComputerViewerFrame) => void;
+	/** Cross-session holder token while this run owns the desktop. */
+	holderToken?: object;
+	holderRelease?: () => void;
 }
 
 function wrapWorker(worker: Worker): ComputerWorkerHandle {
@@ -199,15 +206,30 @@ export class ComputerSupervisor implements ComputerController {
 		signal?: AbortSignal,
 		onInput?: (event: ComputerInputEvent) => void,
 		onViewerFrame?: (frame: ComputerViewerFrame) => void,
+		holder?: ComputerHolderAcquireInput,
 	): Promise<ComputerRunOk> {
 		if (this.#closed) throw new ToolError("Computer session is closed");
 		if (signal?.aborted) throw new ToolAbortError();
 		await this.#start();
 		if (signal?.aborted) throw new ToolAbortError();
 
+		// Cross-session mutual exclusion (W337): one bot holds the desktop
+		// at a time. A contended caller waits briefly, then refuses naming
+		// the holder — never piles onto the desktop concurrently.
+		const lease = holder ? await computerHolders.acquire(holder, { signal }) : undefined;
+
 		const id = `computer-${++this.#nextId}`;
 		const { promise, resolve, reject } = Promise.withResolvers<ComputerRunOk>();
-		const pending: PendingRun = { resolve, reject, signal, toolCalls: new Map(), onInput, onViewerFrame };
+		const pending: PendingRun = {
+			resolve,
+			reject,
+			signal,
+			toolCalls: new Map(),
+			onInput,
+			onViewerFrame,
+			holderToken: lease?.token,
+			holderRelease: lease ? () => lease.release() : undefined,
+		};
 		this.#pending.set(id, pending);
 		const abort = (): void => {
 			this.#safeSend({ type: "abort", id });
@@ -233,6 +255,7 @@ export class ComputerSupervisor implements ComputerController {
 		} finally {
 			signal?.removeEventListener("abort", abort);
 			this.#pending.delete(id);
+			pending.holderRelease?.();
 		}
 	}
 
@@ -294,12 +317,14 @@ export class ComputerSupervisor implements ComputerController {
 		}
 		if (message.type === "input") {
 			const pending = this.#pending.get(message.runId);
+			if (pending?.holderToken) computerHolders.touch(pending.holderToken, message.event.app);
 			pending?.onInput?.(message.event);
 			return;
 		}
 		if (message.type === "frame") {
 			const pending = this.#pending.get(message.runId);
 			if (!pending) return;
+			if (pending.holderToken) computerHolders.touch(pending.holderToken);
 			pending.onViewerFrame?.(message.frame);
 		}
 	}

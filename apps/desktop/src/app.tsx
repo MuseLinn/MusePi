@@ -5023,6 +5023,7 @@ function AppInner(): ReactNode {
 						appName: typeof row.appName === "string" ? row.appName : "",
 						sinceTs: typeof row.sinceTs === "number" ? row.sinceTs : undefined,
 						level: typeof row.level === "string" ? row.level : "",
+						color: typeof row.color === "string" ? row.color : undefined,
 					}))
 					.filter(entry => entry.botId || entry.name);
 				void api.computerHolders?.(entries, {

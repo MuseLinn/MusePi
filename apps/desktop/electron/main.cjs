@@ -2770,6 +2770,14 @@ ipcMain.handle("cua:holders", (_event, entries, labels) => {
 		glowLabel = nextLabel;
 		if (glowActive) for (const w of glowWindows) sendGlowTheme(w);
 	}
+	// Holder bot color feeds the glow accent (W337): daemon rows carry the
+	// bot's configured color (cobalt default daemon-side); a missing color
+	// keeps the renderer's resolved app accent.
+	const nextAccent = typeof first?.color === "string" && first.color.trim() ? first.color.trim() : null;
+	if (nextAccent && nextAccent !== glowAccent) {
+		glowAccent = nextAccent;
+		if (glowActive) for (const w of glowWindows) sendGlowTheme(w);
+	}
 	return { ok: true };
 });
 

@@ -68,6 +68,9 @@ interface NativeApplication {
 /** Native desktop operations consumed by the script runtime. */
 export interface NativeDesktopSession {
 	readonly capabilities: DesktopCapabilities;
+	/** Physical-Escape takeover stops counted by the native session
+	 *  (absent on older addons); the worker polls it mid-run (W337). */
+	readonly escapeStops?: number;
 	listDisplays(): Promise<DesktopDisplay[]>;
 	listWindows(): Promise<DesktopWindow[]>;
 	/** Native application catalogue; absent on addons built before it. */
@@ -935,6 +938,29 @@ class FollowController {
 }
 
 /** Hosts the persistent JavaScript runtime and native desktop session. */
+/** Polls the native session's physical-Escape stop counter for one run
+ *  (W337 takeover): a rise over the run-start baseline fires `onTakeover`
+ *  exactly once. Sessions without the counter (fakes, older natives) get
+ *  a no-op stopper. */
+function startEscapeWatch(session: { escapeStops?: number }, onTakeover: () => void): () => void {
+	if (typeof session.escapeStops !== "number") return () => {};
+	const baseline = session.escapeStops;
+	let fired = false;
+	const timer = setInterval(() => {
+		try {
+			if (!fired && typeof session.escapeStops === "number" && session.escapeStops > baseline) {
+				fired = true;
+				clearInterval(timer);
+				onTakeover();
+			}
+		} catch {
+			// Native session already gone; the run's own exit path reports it.
+		}
+	}, 250);
+	timer.unref?.();
+	return () => clearInterval(timer);
+}
+
 export class ComputerWorkerCore {
 	readonly #transport: ComputerWorkerTransport;
 	readonly #createSession: NativeDesktopSessionFactory;
@@ -1084,6 +1110,7 @@ export class ComputerWorkerCore {
 		};
 		let stopViewer: (() => void) | undefined;
 		let follow: FollowController | undefined;
+		let stopTakeoverWatch: (() => void) | undefined;
 		let returnValue: unknown;
 		let failure: { error: unknown } | undefined;
 		let completed = false;
@@ -1091,6 +1118,13 @@ export class ComputerWorkerCore {
 			throwIfAborted(signal);
 			const session = this.#ensureSession(message.session);
 			const runtime = this.#ensureRuntime(message.session);
+			// User takeover (W337): the native session counts physical-Escape
+			// stops of takeover input; a rise mid-run aborts this run with a
+			// named error instead of the script charging on after the person
+			// at the keyboard already said stop.
+			stopTakeoverWatch = startEscapeWatch(session, () =>
+				ac.abort(new ToolAbortError("the user took over the desktop (physical Escape) — computer run aborted")),
+			);
 			runtime.setCwd(message.session.cwd);
 			// A viewer loop exists only when the session asked for one: without
 			// a GUI subscriber the worker issues no preview capture at all. It
@@ -1160,6 +1194,7 @@ export class ComputerWorkerCore {
 		} finally {
 			runAc.abort(postmortem.markExpectedCleanupError(new ToolAbortError("Computer run ended")));
 			stopViewer?.();
+			stopTakeoverWatch?.();
 			follow?.stop();
 			if (this.#active?.id === message.id) this.#active = null;
 		}

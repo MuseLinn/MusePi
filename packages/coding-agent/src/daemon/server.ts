@@ -349,6 +349,7 @@ import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
 import { dropManagedBrowserBridge } from "../tools/browser/managed-bridge";
+import { computerHolders } from "../tools/computer/holder";
 import { isFileIndexBackendEnabled } from "../tools/file-backend";
 import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-manager";
 import { openPath } from "../utils/open";
@@ -6925,6 +6926,33 @@ export class DaemonServer {
 				// 不依赖特定会话;native 会话单例懒加载(worker 线程常驻,避免
 				// 每次 RPC 新建泄漏线程)。未启动时 listDisplays 触发初始化。
 				return await getDesktopCapabilities();
+			}
+			case "cua.holders": {
+				// Cross-session computer holder (#W326/#W337): at most one row —
+				// the bot/session currently driving the desktop. Name/color are
+				// enriched here from the bot record (registry stores ids only);
+				// color defaults to the cobalt palette entry (#2563eb).
+				const holder = computerHolders.current();
+				if (!holder) return { holders: [] };
+				let bot: { name?: string; color?: string } | null = null;
+				try {
+					bot = this.#services.get<BotService>("bots").get({ id: holder.botId });
+				} catch {
+					// Enrichment is best-effort; the registry row stands alone.
+				}
+				return {
+					holders: [
+						{
+							botId: holder.botId,
+							name: bot?.name ?? holder.botName,
+							appKey: holder.appKey,
+							appName: holder.appName || "Desktop",
+							sinceTs: holder.sinceTs,
+							level: holder.level,
+							color: bot?.color ?? "#2563eb",
+						},
+					],
+				};
 			}
 			case "session.setVisionMode": {
 				// TUI /vision parity:会话内覆盖 inspect_image 委托模式。
