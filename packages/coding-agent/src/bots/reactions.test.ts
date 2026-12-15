@@ -25,11 +25,24 @@ describe("normalizeReaction", () => {
 		expect(normalizeReaction(" ❤️️ ")).toBe("❤️");
 	});
 
-	it("rejects outside the offered set and oversized input", () => {
-		expect(normalizeReaction("👀")).toBeNull();
-		expect(normalizeReaction("🎉")).toBeNull();
+	// #W373: validation is structural — any single emoji grapheme passes,
+	// the six quick picks are a UI shortcut, not a gate.
+	it("accepts any single emoji grapheme (structural, not the offered set)", () => {
+		expect(normalizeReaction("👀")).toBe("👀");
+		expect(normalizeReaction("🎉")).toBe("🎉");
+		// ZWJ sequence counts as one grapheme; skin tone folds away.
+		expect(normalizeReaction("👨‍👩‍👧‍👦")).toBe("👨‍👩‍👧‍👦");
+		expect(normalizeReaction("👨🏽‍💻")).toBe("👨‍💻");
+		// Flag (regional-indicator pair) and keycap sequences.
+		expect(normalizeReaction("🇺🇸")).toBe("🇺🇸");
+		expect(normalizeReaction("#️⃣")).toBe("#⃣");
+	});
+
+	it("rejects multi-grapheme text and oversized input", () => {
 		expect(normalizeReaction("hello")).toBeNull();
+		expect(normalizeReaction("👍👍")).toBeNull();
 		expect(normalizeReaction("👍".repeat(40))).toBeNull();
+		expect(normalizeReaction("")).toBeNull();
 		expect(normalizeReaction(42)).toBeNull();
 		expect(normalizeReaction(undefined)).toBeNull();
 	});

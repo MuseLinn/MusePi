@@ -1532,6 +1532,8 @@ export type RelayControlMessage = RelayControlToHost | RelayControlToPeer;
 export * from "./agent-lineage";
 /** 插件声明式配置契约(§4 管理页 schema 驱动表单,daemon/GUI 共用)。 */
 export * from "./plugin-config";
+/** 反应 emoji 结构校验(daemon store / react 工具 / transcript 共用单源,#W373)。 */
+export * from "./reactions";
 /** Agent 密钥 wire 契约(daemon ↔ GUI,值永不回传)。 */
 export * from "./secret";
 /** 可见窗口性能折叠(`session.contextUsage.windowStats`,daemon 与 renderer 共用)。 */

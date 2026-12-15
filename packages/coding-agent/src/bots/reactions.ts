@@ -11,27 +11,24 @@
  * writes are whole-file (the map is small and session-host is the only
  * writer), reads are tolerant (corrupt/missing = empty).
  *
- * The offered set stays the transcript picker's six (BOT_REACTION_EMOJI
- * in client-core) — normalize strips skin tones / variation selectors
- * the way OMB's normalizeReaction does, so the same pick from any
- * client or platform lands on the canonical base emoji.
+ * Validation is structural (#W373): exactly one emoji grapheme in the
+ * shared wire normalizer (`normalizeReactionEmoji` in @musepi/pi-wire) —
+ * skin tones / variation selectors fold away there, ZWJ sequences count
+ * as one, anything else is refused. The quick picks
+ * (BOT_REACTION_EMOJI in client-core) are a UI shortcut, not a gate.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { normalizeReactionEmoji } from "@musepi/pi-wire";
 
+/** The quick picks (UI shortcut set; validation itself is structural). */
 export const REACTION_EMOJI = ["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"] as const;
-export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
+export type ReactionEmoji = string;
 
-const VARIANTS = /[\u{1F3FB}-\u{1F3FF}]|️/gu;
-
-/** The canonical reaction a raw pick means, or null outside the offered set. */
+/** The canonical reaction a raw pick means, or null when it is not exactly
+ *  one emoji grapheme. Delegates to the shared wire normalizer. */
 export function normalizeReaction(raw: unknown): ReactionEmoji | null {
-	if (typeof raw !== "string" || raw.length > 64) return null;
-	const bare = raw.trim().replace(VARIANTS, "");
-	const found = (REACTION_EMOJI as readonly string[]).find(emoji => emoji.replace(VARIANTS, "") === bare) as
-		| ReactionEmoji
-		| undefined;
-	return found ?? null;
+	return normalizeReactionEmoji(raw);
 }
 
 export interface ReactionEntry {

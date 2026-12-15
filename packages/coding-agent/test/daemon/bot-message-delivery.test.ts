@@ -241,7 +241,7 @@ describe("message reactions wiring (W372)", () => {
 		expect(await host.reactAsBot("bob", { messageId: "ghost", emoji: "👍", on: true })).toMatchObject({
 			ok: false,
 		});
-		expect(await host.reactAsBot("bob", { emoji: "🎉", on: true })).toMatchObject({ ok: false });
+		expect(await host.reactAsBot("bob", { emoji: "ab", on: true })).toMatchObject({ ok: false });
 	});
 
 	it("user toggle stores the pick and appends one quiet context entry (no turn)", async () => {

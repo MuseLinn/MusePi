@@ -1171,6 +1171,7 @@ export const settings = {
 	"settings.quote": "Quote",
 	"settings.quoteReply": "Quote and reply",
 	"settings.botReact": "React",
+	"settings.botReactMore": "More emoji",
 	"settings.botMoreActions": "More actions",
 	"settings.pinTask": "Pin task",
 	"settings.unpinTask": "Unpin task",

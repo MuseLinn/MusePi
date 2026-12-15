@@ -52,7 +52,7 @@ describe("react tool", () => {
 		expect(String(removed.note)).toContain("Your ❤️ reaction remains.");
 	});
 
-	it("rejects unsupported emoji before calling the host", async () => {
+	it("rejects structurally invalid emoji before calling the host", async () => {
 		let called = false;
 		const tool = createReactTool({
 			react: async () => {
@@ -60,7 +60,7 @@ describe("react tool", () => {
 				return { ok: true, entryId: "e9", changed: true };
 			},
 		});
-		const body = bodyOf(await runTool(tool, { emoji: "🎉", on: true }));
+		const body = bodyOf(await runTool(tool, { emoji: "ab", on: true }));
 		expect(body.ok).toBe(false);
 		expect(String(body.error)).toContain("unsupported reaction emoji");
 		expect(called).toBe(false);
