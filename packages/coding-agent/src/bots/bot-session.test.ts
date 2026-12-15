@@ -556,32 +556,73 @@ describe("bot lane policy", () => {
 		}
 	}, 30000);
 
-	it("code mode lifts the lane denylist for that bot's session only", async () => {
+	it("the coding-surface entitlement (not the code-mode tier) lifts the lane denylist (W347)", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "codemode", name: "Codemode", codeMode: "hybrid" }, agentDir);
+		writeBot({ id: "entitled", name: "Entitled", fullCodingSurface: true }, agentDir);
 		writeBot({ id: "plain", name: "Plain" }, agentDir);
 
-		const coder =
-			host.get((await host.createSession({ botId: "codemode", modelPattern: "mock/mock-model" })).sessionId) ??
+		const boot = async (id: string) =>
+			host.get((await host.createSession({ botId: id, modelPattern: "mock/mock-model" })).sessionId) ??
 			(() => {
-				throw new Error("code-mode bot session did not boot");
+				throw new Error(`${id} session did not boot`);
 			})();
-		const coderTools = new Set(coder.agentSession.getEnabledToolNames());
+
+		// Tier alone (hybrid) lifts nothing: denylist still applies.
+		const coderTools = new Set((await boot("codemode")).agentSession.getEnabledToolNames());
 		for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
-			expect(coderTools.has(name)).toBe(true);
+			expect(coderTools.has(name)).toBe(false);
 		}
-		// The bot's own surface is still there alongside the coding tools.
 		expect(coderTools.has("delegate_bot")).toBe(true);
 
-		const plain =
-			host.get((await host.createSession({ botId: "plain", modelPattern: "mock/mock-model" })).sessionId) ??
-			(() => {
-				throw new Error("plain bot session did not boot");
-			})();
-		const plainTools = new Set(plain.agentSession.getEnabledToolNames());
+		// Explicit entitlement lifts it for that bot only.
+		const entitledTools = new Set((await boot("entitled")).agentSession.getEnabledToolNames());
+		for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+			expect(entitledTools.has(name)).toBe(true);
+		}
+		expect(entitledTools.has("delegate_bot")).toBe(true);
+
+		const plainTools = new Set((await boot("plain")).agentSession.getEnabledToolNames());
 		for (const name of ["task", "workflow", "send_message"]) {
 			expect(plainTools.has(name)).toBe(false);
 		}
+	}, 30000);
+
+	it("wiring: off/hybrid tiers hide workbench slash commands; entitlement shows them (W347)", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "prompt-off", name: "PromptOff" }, agentDir);
+		writeBot({ id: "prompt-hybrid", name: "PromptHybrid", codeMode: "hybrid" }, agentDir);
+		writeBot({ id: "prompt-entitled", name: "PromptEntitled", fullCodingSurface: true }, agentDir);
+
+		const bootPrompt = async (id: string) => {
+			const live =
+				host.get((await host.createSession({ botId: id, modelPattern: "mock/mock-model" })).sessionId) ??
+				(() => {
+					throw new Error(`${id} session did not boot`);
+				})();
+			return live.agentSession.systemPrompt.join("\n");
+		};
+
+		const offPrompt = await bootPrompt("prompt-off");
+		expect(offPrompt).not.toContain("`/goal`");
+		expect(offPrompt).not.toContain("`/vibe`");
+		expect(offPrompt).not.toContain("`/tan`");
+		expect(offPrompt).toContain("`/plan`");
+
+		// Decoupled (W347): a hybrid call-shape tier alone does not surface
+		// the workbench commands — entitlement does.
+		const hybridPrompt = await bootPrompt("prompt-hybrid");
+		expect(hybridPrompt).not.toContain("`/goal`");
+		expect(hybridPrompt).toContain("代码模式（hybrid）");
+
+		const entitledPrompt = await bootPrompt("prompt-entitled");
+		expect(entitledPrompt).toContain("`/goal`");
+
+		// Workbench comparison: ordinary session keeps the full list.
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "lane-workbench-prompt-"));
+		cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+		const bench = await workbench(host, root);
+		expect(bench.agentSession.systemPrompt.join("\n")).toContain("`/goal`");
 	}, 30000);
 
 	it("gives a bot identity memory and keeps it on after a fresh host resume", async () => {

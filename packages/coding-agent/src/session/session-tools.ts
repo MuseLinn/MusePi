@@ -885,14 +885,15 @@ export class SessionTools {
 		// script removes the program tools from the direct set (they stay
 		// callable inside run_code), code-only leaves run_code alone.
 		// Filtering here covers every later refresh through this method.
-		const directAllowed = this.#codeMode
-			? new Set(
-					directToolNamesForMode(
-						selectedToolsAll.map(selected => selected.name),
-						this.#codeMode,
-					),
-				)
-			: undefined;
+		const directAllowed =
+			this.#codeMode && this.#codeMode !== "off"
+				? new Set(
+						directToolNamesForMode(
+							selectedToolsAll.map(selected => selected.name),
+							this.#codeMode,
+						),
+					)
+				: undefined;
 		const selectedTools = directAllowed
 			? selectedToolsAll.filter(selected => directAllowed.has(selected.name))
 			: selectedToolsAll;

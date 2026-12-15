@@ -101,16 +101,21 @@ export interface BotIdentity {
 	 */
 	permission?: BotPermission;
 	/**
-	 * 代码模式（DS-Bot parity）：这个 bot 的模式档位（off / hybrid / script /
-	 * code-only， absent = 跟随全局 `bots.codeMode`）。模式非 off 时
-	 * lane-policy 的 deny 名单（goal/task/workflow 与工作台 peer verbs）与
-	 * advisor 锁定都不生效（equivalently to the old boolean `true`);run_code
-	 * 通道的分档装配见 tools/run-code.ts。只对 bot 本人的会话生效；
-	 * 群会话由群的 lane 策略决定，不读成员的 codeMode。
-	 * 旧盘面布尔 `true`/`false` 按迁移规则读作 hybrid/off（见
-	 * {@link parseBotCodeMode}）。
+	 * 代码模式（DS-Bot parity）：这个 bot 的调用方式档位
+	 * （off / hybrid / script / code-only，absent = 跟随全局 `bots.codeMode`）。
+	 * 只管 run_code 通道与直调分档（见 tools/run-code.ts），与 lane 工具
+	 * 解禁无关（W347 解耦，DS Bot 证据：bot-code-mode.js 仅装 run_code 并按
+	 * 档门控直调）。旧盘面布尔 `true`/`false` 按迁移规则读作 hybrid/off
+	 * （见 {@link parseBotCodeMode}）。
 	 */
 	codeMode?: BotCodeMode;
+	/**
+	 * 工作台编码工具面解禁（W347，与 codeMode 调用方式解耦）：true 时本 bot
+	 * 会话不受 lane denylist（goal/task/workflow 与工作台 peer verbs）与
+	 * advisor 锁定限制，等同工作台工具面。缺省 false；preset 模板可经
+	 * `bots.fullCodingSurface` 设置钉住。只对 bot 本人的会话生效。
+	 */
+	fullCodingSurface?: boolean;
 	/**
 	 * Per-bot desktop-control tier (dsbot `bot.computer.level`, five tiers):
 	 * off （电脑工具拒绝）/ view （只观察）/ background （后台操作）/ foreground
@@ -512,6 +517,8 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// （true→hybrid、false→off），读回永远是新枚举。
 	const codeMode = parseBotCodeMode(identity.codeMode);
 	if (codeMode !== undefined) picked.codeMode = codeMode;
+	// 解禁与档位解耦（W347）：只有显式 true 落盘。
+	if (identity.fullCodingSurface === true) picked.fullCodingSurface = true;
 	// `computer.level`: like permission, an illegal tier must never silently
 	// rest at the background default — the write paths refuse outright
 	// (bot-service `toUpsertIdentity`), and anything illegal that still
@@ -582,6 +589,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
 	const storedCodeMode = parseBotCodeMode(value.codeMode);
 	if (storedCodeMode !== undefined) identity.codeMode = storedCodeMode;
+	if (value.fullCodingSurface === true) identity.fullCodingSurface = true;
 	const storedComputerLevel = parseBotComputerLevel(
 		typeof value.computer === "object" && value.computer !== null
 			? (value.computer as { level?: unknown }).level

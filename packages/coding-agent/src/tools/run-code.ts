@@ -11,11 +11,12 @@
  * (`directToolNamesForMode` below is the single source): hybrid = direct
  * set untouched; script = the allowlist tools leave the direct set;
  * code-only = direct set is run_code alone and the bridge lets every
- * registered tool through. Two mappings are kept deliberately separate:
- * - `bots.codeMode` non-off also lifts the bot-lane denylist (lane-policy) —
- *   that relief is unchanged by this tool's existence;
- * - the channel itself opens only when the same resolution is non-off,
- *   threaded into the session as `codeMode` by the daemon host.
+ * registered tool through. Two mappings are kept deliberately separate (W347):
+ * - the `bots.codeMode` tier is call shape only — this channel opens when
+ *   the resolution is non-off, threaded into the session as `codeMode`
+ *   by the daemon host;
+ * - the bot-lane denylist relief is the separate `fullCodingSurface`
+ *   entitlement (lane-policy), unchanged by this tool's existence.
  *
  * Inner calls are NOT a side door: they dispatch through the same
  * session tool registry the agent loop uses, i.e. the same

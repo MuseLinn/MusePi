@@ -30,10 +30,16 @@
  * tasks and the bot's own `manage_bot_profile` tool are the bot's working surface, not
  * workbench-only extras.
  *
- * Code mode (`resolveBotCodeMode`) is the deliberate exception: an identity
- * (or the global default) may opt the bot into the full coding surface, in
- * which case none of the above restrictions apply — the bot spawns subagents
- * in its own conversation, visibly, like a workbench session would.
+ * Code mode (`resolveBotCodeMode`) is ONLY the call-shape tier (off /
+ * hybrid / script / code-only: whether `run_code` is installed and which
+ * tools stay direct — DS Bot evidence: bot-code-mode.js/code-mode.js gate
+ * direct callability per tier and nothing else). It does NOT lift this
+ * denylist. The lift is the separate explicit entitlement
+ * {@link resolveCodingSurfaceEntitlement} (`fullCodingSurface`): only an
+ * identity pin (or a preset template pinning `bots.fullCodingSurface`)
+ * opens the full workbench coding surface (denied tools + advisor) to a
+ * bot session (W347 decoupling). Memory still resolves to the
+ * identity-scoped store either way.
  */
 
 import type { Settings } from "../config/settings";
@@ -100,13 +106,11 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  * fragment (the same object createAgentSession merges into the session
  * settings), so a template like `ptc` can pin code-only for every session
  * it mounts without touching the identity or the global default. Returns
- * the mode tier, not a boolean: every non-off tier (hybrid / script /
- * code-only) lifts exactly the lane restrictions this module exists to
- * impose — the denied coding tools and the advisor lock — and nothing
- * else: memory still resolves to the identity-scoped store. Legacy boolean
- * values (identity files, settings or template fragments written before
- * the enum) parse through the same migration rule as the store
- * (`true` → hybrid, `false` → off).
+ * the CALL-SHAPE tier only (W347): it never lifts the lane denylist or
+ * the advisor lock — that is {@link resolveCodingSurfaceEntitlement}'s
+ * separate explicit entitlement. Legacy boolean values (identity files,
+ * settings or template fragments written before the enum) parse through
+ * the same migration rule as the store (`true` → hybrid, `false` → off).
  */
 export function resolveBotCodeMode(
 	identity: Pick<BotIdentity, "codeMode">,
@@ -121,11 +125,28 @@ export function resolveBotCodeMode(
 	);
 }
 
+/**
+ * Workbench coding-surface entitlement (W347, decoupled from the
+ * call-shape tier): identity `fullCodingSurface: true` pins it on; a
+ * preset template fragment pinning `bots.fullCodingSurface: true` turns
+ * it on for sessions mounted from that template. Default false — a
+ * codeMode tier alone never grants it.
+ */
+export function resolveCodingSurfaceEntitlement(
+	identity: Pick<BotIdentity, "fullCodingSurface">,
+	presetSettings?: Readonly<Record<string, unknown>>,
+	inherited?: Pick<Settings, "get">,
+): boolean {
+	if (identity.fullCodingSurface === true) return true;
+	if (presetSettings?.["bots.fullCodingSurface"] === true) return true;
+	return inherited?.get("bots.fullCodingSurface") === true;
+}
+
 export function botLaneSettings(
 	inherited: Pick<Settings, "get">,
-	codeMode: BotCodeMode = "off",
+	fullCodingSurface = false,
 ): Array<[SettingPath, unknown]> {
-	if (codeMode !== "off") {
+	if (fullCodingSurface) {
 		// Full coding toolset (the person's own tools.disabled still applies
 		// through the normal settings path — we just add nothing to it), and
 		// the inherited advisor setting stands.

@@ -6,6 +6,7 @@ import {
 	canBotReachBot,
 	laneMemorySettings,
 	resolveBotCodeMode,
+	resolveCodingSurfaceEntitlement,
 } from "./lane-policy";
 
 /** A settings-shaped fake: only the two reads `botLaneSettings` performs. */
@@ -64,15 +65,25 @@ describe("botLaneSettings", () => {
 		expect(disabled.filter(name => name === "task")).toHaveLength(1);
 	});
 
-	test("code mode lifts the denylist and the advisor lock, keeps the memory lane", () => {
-		for (const mode of ["hybrid", "script", "code-only"] as const) {
-			const applied = new Map(botLaneSettings(inherited(undefined), mode) as Array<[string, unknown]>);
-			expect(applied.has("tools.disabled")).toBe(false);
-			expect(applied.has("advisor.enabled")).toBe(false);
-			expect(applied.get("memory.backend")).toBe("musemem");
-		}
-		const off = new Map(botLaneSettings(inherited(undefined), "off") as Array<[string, unknown]>);
+	test("the coding-surface entitlement lifts the denylist and advisor lock, keeps the memory lane (W347)", () => {
+		const applied = new Map(botLaneSettings(inherited(undefined), true) as Array<[string, unknown]>);
+		expect(applied.has("tools.disabled")).toBe(false);
+		expect(applied.has("advisor.enabled")).toBe(false);
+		expect(applied.get("memory.backend")).toBe("musemem");
+		const off = new Map(botLaneSettings(inherited(undefined), false) as Array<[string, unknown]>);
 		expect(off.has("tools.disabled")).toBe(true);
+	});
+
+	test("resolveCodingSurfaceEntitlement: identity pin, preset pin, then global default", () => {
+		const inherited = (value: unknown): Pick<Settings, "get"> =>
+			({
+				get: ((key: string) => (key === "bots.fullCodingSurface" ? value : undefined)) as never,
+			}) as Pick<Settings, "get">;
+		expect(resolveCodingSurfaceEntitlement({ fullCodingSurface: true }, undefined, inherited(false))).toBe(true);
+		expect(resolveCodingSurfaceEntitlement({}, { "bots.fullCodingSurface": true }, inherited(false))).toBe(true);
+		expect(resolveCodingSurfaceEntitlement({}, undefined, inherited(true))).toBe(true);
+		expect(resolveCodingSurfaceEntitlement({}, undefined, inherited(false))).toBe(false);
+		expect(resolveCodingSurfaceEntitlement({}, undefined, undefined)).toBe(false);
 	});
 
 	test("resolveBotCodeMode: identity pin wins, global default otherwise, off when unset", () => {
