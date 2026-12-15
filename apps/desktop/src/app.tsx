@@ -2416,6 +2416,12 @@ function AppInner(): ReactNode {
 	/** Bounded reconnect restore of the session on screen when the socket
 	 *  dropped; assigned below, once the open path exists. */
 	const restoreSessionRef = useRef<(sessionId: string) => void>(() => {});
+	/** Boot restore intent: unlike `restoreSessionRef` (reconnect/resync of
+	 *  the already-selected session), booting must RECORD the pick first —
+	 *  `scheduler.restore` never selects, so its stillWanted check cancels
+	 *  the run before attempt one when nothing is selected yet (the W295
+	 *  live finding: persisted id present, landing still the welcome page). */
+	const bootRestoreRef = useRef<(sessionId: string) => void>(() => {});
 	// Header tab strip (multi-session tabs, settings 外观 → 聊天): ids, order,
 	// and the single preview id persist independently; titles and live status
 	// resolve from session metadata.
@@ -2784,7 +2790,7 @@ function AppInner(): ReactNode {
 			});
 			if (action === "restore") {
 				clearInterval(timer);
-				restoreSessionRef.current(persisted);
+				bootRestoreRef.current(persisted);
 				return;
 			}
 			if (action === "restore-bot") {
@@ -2793,7 +2799,7 @@ function AppInner(): ReactNode {
 				// order: the destination sync and the first ChatView frame
 				// read the lane from the seed until the list row lands.
 				seedAgentRole(persisted, { id: "bot", ownerId: botOwnerId ?? undefined });
-				restoreSessionRef.current(persisted);
+				bootRestoreRef.current(persisted);
 				return;
 			}
 			if (action === "restore-group") {
@@ -2802,7 +2808,7 @@ function AppInner(): ReactNode {
 				// (`startGroupChat`): the group role lands the shell in the
 				// lane and gives ChatView its room surface on the first frame.
 				seedAgentRole(persisted, { id: "group", ownerId: groupOwnerId ?? undefined });
-				restoreSessionRef.current(persisted);
+				bootRestoreRef.current(persisted);
 				return;
 			}
 			if (action === "clear") {
@@ -4418,6 +4424,9 @@ function AppInner(): ReactNode {
 	// never records a pick of its own.
 	restoreSessionRef.current = (sessionId: string): void => {
 		void scheduler.restore(sessionId).catch(err => console.error("[open] restore error", err));
+	};
+	bootRestoreRef.current = (sessionId: string): void => {
+		void scheduler.open(sessionId).catch(err => console.error("[open] boot restore error", err));
 	};
 	// Mini chat deep-link (?mini=1&session=<id>, Electron mini-chat-open IPC):
 	// open the requested session once the socket is up. The id is consumed

@@ -385,6 +385,27 @@ test("an open that throws a connection error is retried, not lost", async () => 
 	expect(attempts).toBe(2);
 });
 
+test("boot restore must record the pick: scheduler.restore with nothing selected cancels before attempt one", async () => {
+	// The W295 live finding: at boot nothing is selected yet, so the
+	// reconnect-shaped `restore` (which never records intent) fails its own
+	// stillWanted check and issues no request — the persisted session never
+	// opens and the landing stays on the welcome page. Boot restore must go
+	// through `open`, which selects first.
+	let attempts = 0;
+	const app = harness(
+		async () => {
+			attempts++;
+			return { status: "opened" as const };
+		},
+		{ selected: null, wait: noopWait },
+	);
+	expect((await app.scheduler.restore("boot-target")).status).toBe("cancelled");
+	expect(attempts).toBe(0);
+	expect((await app.scheduler.open("boot-target")).status).toBe("opened");
+	expect(attempts).toBe(1);
+	expect(app.selected()).toBe("boot-target");
+});
+
 test("an open that throws a session verdict fails once, visibly", async () => {
 	let attempts = 0;
 	const app = harness(
