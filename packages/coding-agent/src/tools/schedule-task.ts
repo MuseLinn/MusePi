@@ -59,7 +59,7 @@ const scheduleTaskSchema = type({
 	),
 	"schedule?": scheduleSchema.describe('When to run (required for action="create" unless `triggers` is given)'),
 	"triggers?": type("unknown").describe(
-		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command}|{kind:"http",url},everyMinutes?,suppressNote?} entries',
+		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command,track?}|{kind:"tool",toolName,args,track?}|{kind:"http",url,track?},everyMinutes?,suppressNote?} entries. A tool watch calls a read-only MCP tool already connected in the workspace with fixed literal args; `track` (command/tool/http) compares JSON result items by the listed fields only',
 	),
 	"endsAt?": type("string").describe(
 		"ISO 8601 datetime after which the task stops firing (e.g. 2026-12-31T23:59:59+08:00); the task then reads as ended, distinct from disabled",
@@ -183,8 +183,10 @@ export function describeCronTrigger(trigger: ScheduleTrigger): string {
 		trigger.watch.kind === "files"
 			? `files ${trigger.watch.paths.join(", ")}`
 			: trigger.watch.kind === "command"
-				? `command \`${trigger.watch.command}\``
-				: `http ${trigger.watch.url}`;
+				? `command \`${trigger.watch.command}\`${trigger.watch.track ? ` (track ${trigger.watch.track.join(", ")})` : ""}`
+				: trigger.watch.kind === "tool"
+					? `tool ${trigger.watch.toolName}${trigger.watch.track ? ` (track ${trigger.watch.track.join(", ")})` : ""}`
+					: `http ${trigger.watch.url}${trigger.watch.track ? ` (track ${trigger.watch.track.join(", ")})` : ""}`;
 	return `watch ${spec} every ${trigger.everyMinutes}m`;
 }
 

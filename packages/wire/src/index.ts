@@ -1338,11 +1338,13 @@ export interface CronSchedule {
 	timezone?: string;
 }
 
-/** What a watch trigger watches (see ScheduleTrigger). */
+/** What a watch trigger watches (see ScheduleTrigger). `track` (command/
+ *  tool/http) narrows a JSON result to items compared by the listed fields. */
 export type WatchSpec =
 	| { kind: "files"; paths: string[] }
-	| { kind: "command"; command: string; cwd?: string }
-	| { kind: "http"; url: string };
+	| { kind: "command"; command: string; cwd?: string; track?: string[] }
+	| { kind: "tool"; toolName: string; args: Record<string, unknown>; track?: string[] }
+	| { kind: "http"; url: string; track?: string[] };
 
 /** One way a scheduled task can fire; a task carries at least one. */
 export type ScheduleTrigger =
