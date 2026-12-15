@@ -1,3 +1,5 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { buildDocsIndexPayload } from "./generate-docs-index";
 import { createLegacyPiVirtualModulePlugin } from "./legacy-pi-virtual-module";
 
@@ -22,6 +24,17 @@ export interface CodingAgentCompileOptions {
 	readonly minifyIdentifiers?: boolean;
 	/** Disable Bun's built-in Darwin signing before the caller re-signs. */
 	readonly skipBuiltinCodesign?: boolean;
+	/** Where the build metafile lands. Defaults beside `outfile` as
+	 *  `<outfile sans extension>.metafile.json` (release builds therefore
+	 *  write `binaries/<target>.metafile.json`, a gitignored process
+	 *  artifact for `scripts/audit-binary-graph.ts`). */
+	readonly metafilePath?: string;
+}
+
+/** Default metafile path for a compile target outfile. */
+export function metafilePathForOutfile(outfile: string): string {
+	const stem = outfile.replace(/\.exe$/i, "");
+	return `${stem}.metafile.json`;
 }
 
 /**
@@ -36,6 +49,7 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 	try {
 		const output = await Bun.build({
 			entrypoints: [options.entrypoint],
+			metafile: true,
 			// No `root`: a repo-root root makes Bun.build resolve @musepi/*
 			// from the root node_modules, where bun never links workspace
 			// packages (they live per-package) — subpath exports like
@@ -69,6 +83,21 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 		});
 		if (!output.success) {
 			throw new Error(`Coding-agent binary bundle failed:\n${output.logs.map(log => log.message).join("\n")}`);
+		}
+		// Audit artifact only: a metafile write failure must never fail the
+		// release build itself — warn and move on.
+		const metafile = (output as { metafile?: unknown }).metafile;
+		if (metafile && typeof metafile === "object") {
+			const metafilePath = options.metafilePath ?? metafilePathForOutfile(options.outfile);
+			try {
+				fs.mkdirSync(path.dirname(metafilePath), { recursive: true });
+				fs.writeFileSync(metafilePath, JSON.stringify(metafile));
+				console.log(`metafile: ${metafilePath}`);
+			} catch (error) {
+				console.warn(
+					`warning: could not write build metafile ${metafilePath}: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
 		}
 	} finally {
 		if (previousCodesignSetting === undefined) {
