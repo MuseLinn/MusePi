@@ -205,7 +205,7 @@ describe("MaterializedView retry_failure projection", () => {
 });
 
 describe("MaterializedView persistence round-trip", () => {
-	test("fromSnapshot restores entries, agents, streaming and cursor", () => {
+	test("fromSnapshot restores entries, agents and cursor, finalizing the interrupted tail", () => {
 		const view = new MaterializedView(SESSION, CWD);
 		view.apply({ type: "agent_start" });
 		view.apply({ type: "message_start", message: userMessage({ content: "keep me" }) });
@@ -217,7 +217,11 @@ describe("MaterializedView persistence round-trip", () => {
 		expect(snap.cursor).toBe(3);
 		expect(snap.entries).toHaveLength(1);
 		expect((snap.entries[0] as { message: UserMessage }).message.content).toBe("keep me");
-		expect(snap.state.isStreaming).toBe(true);
+		// fromSnapshot is a persisted-load path: a snapshot taken mid-turn is
+		// an interrupted stream by the time it is restored, so it reads as
+		// not streaming (the live view above still is).
+		expect(view.snapshot().state.isStreaming).toBe(true);
+		expect(snap.state.isStreaming).toBe(false);
 		expect(snap.agents[0]!.status).toBe("running");
 	});
 
@@ -317,7 +321,14 @@ describe("MaterializedView TTSR / IRC projection", () => {
 		const incremental = new MaterializedView(SESSION, CWD, undefined, undefined, now);
 		for (const e of events) incremental.apply(e);
 		const replayed = MaterializedView.replay(SESSION, CWD, events, undefined, false, now);
-		expect(replayed.snapshot()).toEqual(incremental.snapshot());
+		const incSnap = incremental.snapshot();
+		const repSnap = replayed.snapshot();
+		// Replay is a persisted-load path: it finalizes an interrupted tail,
+		// so the still-open turn_start reads as not streaming there while the
+		// live incremental view keeps streaming. Everything else must match.
+		expect(incSnap.state.isStreaming).toBe(true);
+		expect(repSnap.state.isStreaming).toBe(false);
+		expect({ ...repSnap, state: incSnap.state }).toEqual(incSnap);
 		// Guard: the projection really read the injected clock (a wall-clock
 		// read here is exactly what made the comparison flaky).
 		const ttsr = incremental
