@@ -3044,6 +3044,26 @@ struct Index {
 	 * The confirm copy is the web sheet's (删除「name」?), spelled once in the
 	 * dialog message from the row's own title — no second wording to drift.
 	 */
+	/**
+	 * Immersive material for system dialogs. The app-level switch
+	 * (module.json5 `ohos.arkui.UIMaterial.state=enable`) already defaults
+	 * dialogs to ULTRA_THICK; stating it per call keeps the confirm boxes
+	 * immersive even if that switch is ever turned down for performance,
+	 * and matches the sheets' tint rule (theme-derived, so a dialog opened
+	 * right at a theme flip is born in the right scheme).
+	 */
+	private dialogMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (this.apiLevel < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.ULTRA_THICK,
+			materialColor: this.window.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
+			interactive: false,
+			applyShadow: true,
+		});
+	}
+
 	private confirmRowAction(row: HarmonySessionRow): void {
 		const lane = row.lane ?? '';
 		const type = lane === 'bot'
@@ -3054,6 +3074,7 @@ struct Index {
 		this.getUIContext().getPromptAction().showDialog({
 			title: $r('app.string.sessions_delete_confirm_title'),
 			message: name,
+			systemMaterial: this.dialogMaterial(),
 			buttons: [
 				{ text: $r('app.string.action_cancel'), color: '#666666' },
 				{ text: $r('app.string.sessions_delete'), color: '#D64541' },
