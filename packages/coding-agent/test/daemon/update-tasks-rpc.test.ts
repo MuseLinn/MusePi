@@ -41,6 +41,7 @@ describe("system.updateTasks", () => {
 		const { rpc } = makeHarness();
 		expect(await rpc("system.updateTasks", { mode: "inspect" })).toEqual({
 			locked: false,
+			admissionGeneration: 0,
 			activeSessions: 0,
 			queuedMessages: 0,
 			runningJobs: 0,
@@ -56,22 +57,36 @@ describe("system.updateTasks", () => {
 		expect(await rpc("system.updateTasks", { mode: "nope" })).toMatchObject({ locked: false });
 	});
 
-	test("lock refuses new sends until unlock opens admission again", async () => {
+	test("lock refuses new sends and creates until its generation unlocks", async () => {
 		const { rpc } = makeHarness();
-		expect(await rpc("system.updateTasks", { mode: "lock" })).toMatchObject({ locked: true });
+		const locked = (await rpc("system.updateTasks", { mode: "lock" })) as { admissionGeneration: number };
+		expect(locked).toMatchObject({ locked: true });
+		expect(typeof locked.admissionGeneration).toBe("number");
+		expect(await rejection(rpc("session.send", { sessionId: "missing", text: "hi" }))).toContain(
+			"UPDATE_RESTART_PENDING",
+		);
+		expect(await rejection(rpc("session.create", {}))).toContain("UPDATE_RESTART_PENDING");
+
+		// A late unlock from an older attempt must not open this lock.
+		expect(
+			await rpc("system.updateTasks", { mode: "unlock", generation: locked.admissionGeneration + 99 }),
+		).toMatchObject({ locked: true });
 		expect(await rejection(rpc("session.send", { sessionId: "missing", text: "hi" }))).toContain(
 			"UPDATE_RESTART_PENDING",
 		);
 
-		expect(await rpc("system.updateTasks", { mode: "unlock" })).toMatchObject({ locked: false });
+		expect(await rpc("system.updateTasks", { mode: "unlock", generation: locked.admissionGeneration })).toMatchObject(
+			{ locked: false },
+		);
 		const after = await rejection(rpc("session.send", { sessionId: "missing", text: "hi" }));
 		expect(after).not.toContain("UPDATE_RESTART_PENDING");
 	});
 
 	test("a second lock keeps the first engagement", async () => {
 		const { rpc } = makeHarness();
-		await rpc("system.updateTasks", { mode: "lock" });
-		expect(await rpc("system.updateTasks", { mode: "lock" })).toMatchObject({ locked: true });
+		const first = (await rpc("system.updateTasks", { mode: "lock" })) as { admissionGeneration: number };
+		const second = (await rpc("system.updateTasks", { mode: "lock" })) as { admissionGeneration: number };
+		expect(second.admissionGeneration).toBe(first.admissionGeneration);
 		await rpc("system.updateTasks", { mode: "unlock" });
 		expect(await rpc("system.updateTasks", { mode: "inspect" })).toMatchObject({ locked: false });
 	});

@@ -23,6 +23,7 @@ interface HarnessOptions {
 
 function harness(options: HarnessOptions = {}) {
 	const calls: string[] = [];
+	const unlockGenerations: Array<number | undefined> = [];
 	const summaries = [...(options.inspect ?? [{ activeSessions: 0 }])];
 	const handoff = createRestartHandoff({
 		inspectTasks: async () => {
@@ -34,8 +35,9 @@ function harness(options: HarnessOptions = {}) {
 			if ("lock" in options) return typeof options.lock === "function" ? options.lock() : options.lock;
 			return { activeSessions: 0 };
 		},
-		unlockTasks: async () => {
+		unlockTasks: async (generation?: number) => {
 			calls.push("unlock");
+			unlockGenerations.push(generation);
 		},
 		stopDaemon: async () => {
 			calls.push("stop");
@@ -46,7 +48,7 @@ function harness(options: HarnessOptions = {}) {
 			if (options.handoffError) throw options.handoffError;
 		},
 	});
-	return { handoff, calls };
+	return { handoff, calls, unlockGenerations };
 }
 
 describe("createRestartHandoff", () => {
@@ -101,12 +103,24 @@ describe("createRestartHandoff", () => {
 		expect(calls).toEqual(["inspect", "lock", "stop", "unlock"]);
 	});
 
-	test("reports a failed installer handoff", async () => {
-		const { handoff } = harness({ handoffError: new Error("signature rejected") });
+	test("reports a failed installer handoff and reopens admission", async () => {
+		const { handoff, calls } = harness({ handoffError: new Error("signature rejected") });
 		await expect(handoff.install({ auto: true })).resolves.toMatchObject({
 			ok: false,
 			reason: "handoff-failed",
 		});
+		// Every failure path reopens admission, the handoff's included: a
+		// daemon that survived the failed stop/handoff must serve again.
+		expect(calls).toEqual(["inspect", "lock", "stop", "handoff", "unlock"]);
+	});
+
+	test("unlocks carry the generation the lock summary minted", async () => {
+		const { handoff, unlockGenerations } = harness({
+			lock: { activeSessions: 0, admissionGeneration: 7 },
+			stopOk: false,
+		});
+		await expect(handoff.install({ auto: true })).resolves.toMatchObject({ ok: false, reason: "stop-failed" });
+		expect(unlockGenerations).toEqual([7]);
 	});
 
 	test("continues an explicit install when the lock goes unanswered", async () => {

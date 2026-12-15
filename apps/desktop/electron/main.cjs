@@ -1975,9 +1975,12 @@ function lockUpdateAdmission() {
 	return trayRequest("system.updateTasks", { mode: "lock" }, 3000);
 }
 
-/** Release admission after a failed handoff. */
-function unlockUpdateAdmission() {
-	return trayRequest("system.updateTasks", { mode: "unlock" }, 1500);
+/** Release admission after a failed handoff, for the lock generation the
+ *  handoff engaged (a stale generation is a daemon-side no-op). */
+function unlockUpdateAdmission(generation) {
+	const params = { mode: "unlock" };
+	if (typeof generation === "number") params.generation = generation;
+	return trayRequest("system.updateTasks", params, 1500);
 }
 
 /**
