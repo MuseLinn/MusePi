@@ -71,8 +71,11 @@ describe("shared slider tokens", () => {
 			expect(new RegExp(`${token}:\\s*[^;]+;`).test(css), `${token} undefined`).toBe(true);
 		}
 		// A rail, a detent and a knob cannot drift apart: the inset derives
-		// from the knob instead of restating a number.
-		expect(css).toMatch(/--gui-slider-inset:\s*calc\(var\(--gui-slider-knob-size\)\s*\/\s*2\)/);
+		// from the groove instead of restating a number. It is the groove
+		// cap radius (track/2, #W299): the knob centers, the rung dots and
+		// the measured rail travel between the two cap centers, so an end
+		// stop is concentric with its cap circle.
+		expect(css).toMatch(/--gui-slider-inset:\s*calc\(var\(--gui-slider-track\)\s*\/\s*2\)/);
 		// The handle sits on the accent fill and takes text ink: the accent is
 		// mid-luminance, so text always contrasts with it while an accent disc
 		// would need a rim that reads as a ring at 18px.
@@ -103,9 +106,10 @@ describe("shared slider tokens", () => {
 		expect(groove.some(rule => uses(rule.body, "--gui-slider-rest"))).toBe(true);
 		expect(groove.some(rule => rule.body.includes("--gui-slider-hairline"))).toBe(true);
 		const fill = rules(chat, ".gui-slider-fill");
-		// The fill runs from the pill's edge and grows by the handle's diameter,
-		// so even the first rung sits on accent instead of bare groove.
-		expect(fill.some(rule => uses(rule.body, "--gui-slider-knob-size"))).toBe(true);
+		// The fill runs from the pill's edge and grows by the cap diameter
+		// (inset*2, #W299), so even the first rung sits on accent instead of
+		// bare groove.
+		expect(fill.some(rule => uses(rule.body, "--gui-slider-inset"))).toBe(true);
 		expect(fill.some(rule => uses(rule.body, "--gui-slider-p"))).toBe(true);
 		const knob = rules(chat, ".gui-slider-knob");
 		expect(knob.some(rule => uses(rule.body, "--gui-slider-knob-size"))).toBe(true);
