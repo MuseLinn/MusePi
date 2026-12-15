@@ -464,7 +464,8 @@
  * The card opts out of the keeper's band (gui-window-drag.css), so every click
  * inside it lands while the empty strip above moves the window; the card's own
  * `.gui-pane-drag` row stays a band. */
-.gui-side-keeper > .gui-pane-side {
+.gui-side-keeper > .gui-pane-side,
+[data-contributed-panel] > .gui-pane-side {
 	border-radius: var(--radius-2xl);
 	box-shadow: var(--gui-card-shadow);
 	background: var(--color-surface);
