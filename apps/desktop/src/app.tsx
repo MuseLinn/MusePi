@@ -283,7 +283,13 @@ import {
 } from "./lib/nav-history";
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
-import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "./lib/rail-peek";
+import {
+	contributedSidebarPanels,
+	PEEK_CLOSED,
+	peekReducer,
+	railPeekEligible,
+	resolveSidebarPanel,
+} from "./lib/rail-peek";
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
@@ -2184,16 +2190,12 @@ function AppInner(): ReactNode {
 						? null
 						: "home";
 	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
-	/** One contributed pane slot: whatever `data-panel` resolves to, when that
-	 *  id is not one of the three built-ins. Selecting a destination whose
+	/** Resident contributed panes (W304): every registered plugin sidebar
+	 *  panel stays mounted like the built-ins; `data-panel` alone decides
+	 *  which one the slot promotes. The old single-mount form unmounted the
+	 *  whole subtree on every destination change (poll/search/selection
+	 *  restarted on return — the switch lag). Selecting a destination whose
 	 *  plugin is disabled resolves nothing and the slot stays empty. */
-	const contributedPanelContribution =
-		activeDestinationPanelId !== null &&
-		activeDestinationPanelId !== "home" &&
-		activeDestinationPanelId !== "scheduled" &&
-		activeDestinationPanelId !== "capability"
-			? selectSidebarPanelComponent(sidebarPanels, activeDestinationPanelId)
-			: undefined;
 	const activePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed,
@@ -2201,6 +2203,9 @@ function AppInner(): ReactNode {
 		activePanelId: activeDestinationPanelId,
 		pageDestinationActive: pageSurfaceActive,
 	});
+	// Promotion follows the RESOLVED panel (peek may name a pane the docked
+	// destination does not), so the resident list is keyed off `activePanelId`.
+	const residentContributedPanels = contributedSidebarPanels(sidebarPanels, activePanelId);
 	const togglePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed: false,
@@ -7371,30 +7376,37 @@ function AppInner(): ReactNode {
 								width={sideWidth}
 							/>
 						) : null}
-						{/* A plugin destination's own pane (`sidebar.panel.<id>`), the
-						 * open-ended third case: the id is the active destination's
-						 * `panelId`, so no host rule enumerates plugin ids. Only the
-						 * active one mounts; `data-panel` still decides visibility, and
-						 * `.gui-contributed-slot` is what the stylesheet promotes. No
-						 * built-in fallback exists — the rail row leaves with the plugin,
+						{/* Plugin destinations' own panes (`sidebar.panel.<id>`), the
+						 * open-ended third case: the id is each destination's
+						 * `panelId`, so no host rule enumerates plugin ids. Every
+						 * contribution stays mounted (W304 resident, like the
+						 * built-ins); `data-panel` + `data-contributed-panel`
+						 * decide which one the stylesheet promotes. No built-in
+						 * fallback exists — the rail row leaves with the plugin,
 						 * and 首页 brings the session list back. */}
-						{contributedPanelContribution ? (
-							<SlotComponentMount
-								item={contributedPanelContribution}
-								rpc={rpc}
-								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-								width={sideWidth}
-								onExpandPanel={() => toggleSidebar()}
-								// A contributed pane that starts a conversation must be able to
-								// OPEN it: without this a lane like the bot column could only
-								// tell the user to go find the session. The host owns session
-								// switching, so it hands the pane the same opener the sidebar uses.
-								onOpenSession={openSessionFromLane}
-								// bot.delete tears the session down on the daemon; the lane then
-								// asks the host to drop the matching header tab.
-								onCloseSession={handleCloseTab}
-							/>
-						) : null}
+						{residentContributedPanels.map(panel => (
+							<div
+								key={`${panel.extensionId ?? panel.slot}:${panel.panelId}`}
+								data-contributed-panel={panel.panelId}
+								data-promoted={panel.promoted ? "true" : undefined}
+							>
+								<SlotComponentMount
+									item={panel}
+									rpc={rpc}
+									collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+									width={sideWidth}
+									onExpandPanel={() => toggleSidebar()}
+									// A contributed pane that starts a conversation must be able to
+									// OPEN it: without this a lane like the bot column could only
+									// tell the user to go find the session. The host owns session
+									// switching, so it hands the pane the same opener the sidebar uses.
+									onOpenSession={openSessionFromLane}
+									// bot.delete tears the session down on the daemon; the lane then
+									// asks the host to drop the matching header tab.
+									onCloseSession={handleCloseTab}
+								/>
+							</div>
+						))}
 					</div>
 					{settingsActive && (
 						/* Settings nav slot: the sidebar slot's stand-in while the

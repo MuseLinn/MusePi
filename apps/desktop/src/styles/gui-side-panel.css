@@ -73,8 +73,7 @@
 .gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
 .gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-panel]:not([data-panel="home"]):not([data-panel="scheduled"]):not([data-panel="capability"])
-	> .gui-contributed-slot {
+.gui-side-keeper[data-panel] > [data-contributed-panel][data-promoted="true"] {
 	position: relative;
 	width: var(--gui-side-w) !important;
 	/* The chat card starts ONE gutter below the header (gui-chat.css folds the
@@ -104,9 +103,41 @@
 .gui-side-keeper[data-capsule="true"][data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-capsule="true"][data-panel="scheduled"] > .gui-scheduled-slot,
 .gui-side-keeper[data-capsule="true"][data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-capsule="true"][data-panel]:not([data-panel="home"]):not([data-panel="scheduled"]):not([data-panel="capability"])
-	> .gui-contributed-slot {
+.gui-side-keeper[data-capsule="true"] [data-panel] > [data-contributed-panel][data-promoted="true"] {
 	width: var(--gui-side-capsule-w) !important;
+}
+
+/* Resident contributed panes (W304): the wrapper carries the promotion box
+ * and its inner pane fills it — the pane's own width/height/margin rules
+ * above address direct keeper children, so inside the wrapper they would
+ * shrink the pane to the inactive 0-width state. The wrapper itself rests
+ * out of flow like an inactive pane; the promoted one takes its place. */
+.gui-side-keeper > [data-contributed-panel] {
+	position: absolute;
+	display: flex;
+	width: 0 !important;
+	min-width: 0;
+	height: 0;
+	margin: 0;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	content-visibility: hidden;
+}
+
+.gui-side-keeper > [data-contributed-panel][data-promoted="true"] {
+	position: relative;
+}
+
+[data-contributed-panel] > .gui-pane-side {
+	position: relative;
+	width: 100% !important;
+	height: 100%;
+	margin: 0;
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	content-visibility: visible;
 }
 
 /* The capsule column every folded panel shares: centered 32px glyph buttons
@@ -622,10 +653,28 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	> .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="scheduled"] > .gui-scheduled-slot,
 .gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-peek="true"][data-peek-open="true"][data-panel]:not([data-panel="home"]):not(
-		[data-panel="scheduled"]
-	):not([data-panel="capability"])
-	> .gui-contributed-slot {
+.gui-side-keeper[data-peek="true"] > [data-contributed-panel][data-promoted="true"] {
+	position: absolute !important;
+	top: calc(var(--gui-header-h) + var(--gui-card-gutter));
+	bottom: calc(var(--gui-card-gutter) * 2);
+	left: var(--gui-card-gutter);
+	right: auto;
+	z-index: var(--z-dropdown);
+	height: auto !important;
+	margin: 0 !important;
+	width: var(--gui-side-w) !important;
+	min-width: 0;
+	visibility: visible;
+	opacity: 0;
+	transform: translateX(-8px);
+	pointer-events: none;
+	content-visibility: hidden;
+	transition:
+		opacity 140ms ease-out,
+		transform 140ms var(--spring);
+}
+
+.gui-side-keeper[data-peek="true"][data-peek-open="true"] > [data-contributed-panel][data-promoted="true"] {
 	opacity: 1;
 	transform: translateX(0);
 	pointer-events: auto;
@@ -634,13 +683,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 }
 
 /* Narrow windows already have a full drawer. */
-.gui-main[data-narrow-sidebar="true"] .gui-side-keeper[data-peek="true"] > .gui-pane-side {
+.gui-main[data-narrow-sidebar="true"] .gui-side-keeper[data-peek="true"] > .gui-pane-side,
+.gui-main[data-narrow-sidebar="true"] .gui-side-keeper[data-peek="true"] > [data-contributed-panel] {
 	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-side-keeper[data-peek="true"] > .gui-pane-side,
-	.gui-side-keeper > .gui-pane-side {
+	.gui-side-keeper > .gui-pane-side,
+	.gui-side-keeper[data-peek="true"] > [data-contributed-panel],
+	.gui-side-keeper > [data-contributed-panel] {
 		transition: none;
 	}
 }

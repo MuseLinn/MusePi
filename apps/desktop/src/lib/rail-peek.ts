@@ -68,6 +68,51 @@ export function peekReducer(state: PeekPhase, action: PeekAction): PeekPhase {
 	}
 }
 
+/** Panel ids the host mounts itself (built-in panes + the rail capsule). */
+const HOST_OWNED_PANEL_IDS: ReadonlySet<string> = new Set(["home", "scheduled", "capability", "gettingStarted"]);
+
+/** The structural slice of a slot component this decision needs. */
+export interface ContributedPanelCandidate {
+	slot: string;
+	code?: string;
+	url?: string;
+	error?: string;
+}
+
+/**
+ * Which plugin-contributed sidebar panels mount RESIDENTLY (W304), and which
+ * one the active destination promotes.
+ *
+ * Built-in panes (home/scheduled/capability) already stay mounted and swap
+ * by `data-panel` alone. Contributed panes mount the same way: every
+ * registered `sidebar.panel.<id>` contribution outside the host-owned set
+ * stays mounted for the app's lifetime, and at most one — the active
+ * destination's — is marked promoted, which is exactly the pane the CSS
+ * `data-panel` rules lift into view. A failed compile never mounts (no
+ * error card in the slot, the `selectSidebarPanelComponent` rule).
+ *
+ * The old single-mount form unmounted the whole contributed subtree on
+ * every destination change (bot lane included): its poll, search text and
+ * selection restarted on return, which read as switch lag. Resident
+ * mounting removes that class of jank; hidden panes cost no layout under
+ * the keeper's `content-visibility: hidden` base rule.
+ */
+export function contributedSidebarPanels<T extends ContributedPanelCandidate>(
+	components: readonly T[],
+	activePanelId: string | null,
+): Array<T & { promoted: boolean; panelId: string }> {
+	const out: Array<T & { promoted: boolean; panelId: string }> = [];
+	for (const component of components) {
+		if (!component.slot.startsWith("sidebar.panel.")) continue;
+		if (component.error) continue;
+		if ((component.code?.length ?? 0) === 0 && !component.url) continue;
+		const panelId = component.slot.slice("sidebar.panel.".length);
+		if (HOST_OWNED_PANEL_IDS.has(panelId)) continue;
+		out.push({ ...component, panelId, promoted: panelId === activePanelId });
+	}
+	return out;
+}
+
 /**
  * Resolve the pane visible in the docked (or floating) sidebar slot.
  * `null` means every mounted pane stays hidden — a folded panel with no
