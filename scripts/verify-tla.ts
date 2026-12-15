@@ -50,6 +50,15 @@ const cases: TlaCase[] = [
 		expect: "counterexample",
 		invariant: "NoRollbackLoss",
 	},
+	{ name: "Boot restore safe", module: "BootRestore.tla", config: "BootRestore_Safe.cfg", expect: "pass" },
+	{ name: "Boot restore live", module: "BootRestore.tla", config: "BootRestore_Live.cfg", expect: "pass" },
+	{
+		name: "Boot restore partial clear",
+		module: "BootRestore.tla",
+		config: "BootRestore_Unsafe.cfg",
+		expect: "counterexample",
+		invariant: "ClearSafe",
+	},
 ];
 
 export function tlaCaseFailure(testCase: TlaCase, output: string, code: number): string | null {
