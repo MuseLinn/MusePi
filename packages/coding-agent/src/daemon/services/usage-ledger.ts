@@ -1,7 +1,14 @@
 /**
- * UsageLedger — the daemon's hourly token ledger (backend for the usage
+ * UsageLedger — the daemon's token ledger (backend for the usage
  * page's trends/leaderboards/heatmap; the quota reports pool in
  * `usage-service.ts` is a separate surface and stays untouched).
+ *
+ * Storage grain (#W360 item 3): new writes land in `usage_slots` —
+ * quarter-hour buckets keyed (slot, owner, provider, model, kind), the DS
+ * `call_slots` shape. The legacy `usage_hourly` table is read alongside
+ * (provider derived from the model prefix) so pre-upgrade history stays
+ * on every surface; `rows()` collapses slots back to hour rows, which is
+ * the shape every aggregation below already consumes.
  *
  * Seam:
  * - Input: one record per settled model call, written live by the
@@ -14,10 +21,9 @@
  *   (RANGES/spanRange/spanBuckets/bucketsOf, Monday weeks, hour keys
  *   read as UTC so calendar steps stay exact in any zone).
  * - Lifecycle: one process-lifetime SQLite file (`usage.db` in the
- *   agent dir, WAL). Rows are keyed (hour, owner, model, kind) and only
- *   ever accumulate. Retention: hourly rows are kept for at least
- *   12 months — no pruning runs in v1; a future GC may drop rows older
- *   than 12 months, never younger.
+ *   agent dir, WAL). Rows only ever accumulate. Retention: rows are kept
+ *   for at least 12 months — no pruning runs in v1; a future GC may drop
+ *   rows older than 12 months, never younger.
  *
  * History before this ledger shipped is NOT backfilled (ds-bot scans
  * session logs; this writer is live-only by design — the stats.db sync
@@ -44,6 +50,10 @@ export interface UsageLedgerRecord extends UsageTokens {
 	timeMs: number;
 	owner: string;
 	ownerKind: UsageOwnerKind;
+	/** Provider id (the `provider` half of `provider/model-id`, now its own
+	 *  dimension — #W360 item 3). Empty on legacy-shaped inputs; the writer
+	 *  derives it from the model prefix as a fallback. */
+	provider?: string;
 	/** `provider/model-id` — the model identity convention everywhere else. */
 	model: string;
 	/** `turn` for transcript calls, the model-usage purpose base otherwise. */
@@ -55,6 +65,8 @@ export interface UsageLedgerRow extends UsageTokens {
 	hour: string;
 	owner: string;
 	ownerKind: UsageOwnerKind | string;
+	/** Provider dimension; derived from the model prefix on legacy rows. */
+	provider: string;
 	model: string;
 	kind: string;
 	calls: number;
@@ -62,6 +74,22 @@ export interface UsageLedgerRow extends UsageTokens {
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
+/** Quarter-hour storage grain (#W360 item 3, DS `call_slots` parity): every
+ *  time-zone offset divides 15 minutes, so slot keys stay exact in any zone. */
+export const SLOT_MS = 15 * 60_000;
+
+/** Quarter-hour slot keys are `YYYY-MM-DD HH:MM` in UTC, minutes floored to
+ *  00/15/30/45. */
+export function slotKeyOf(ms: number): string {
+	const floored = ms - (ms % SLOT_MS);
+	return new Date(floored).toISOString().slice(0, 16).replace("T", " ");
+}
+
+/** Provider half of a `provider/model-id` ledger key ("" when unprefixed). */
+export function providerOfModel(model: string): string {
+	const at = model.indexOf("/");
+	return at > 0 ? model.slice(0, at) : "";
+}
 
 /** Hour keys are `YYYY-MM-DD HH` in UTC (ds-bot convention: reading them
  *  back as UTC keeps every calendar step exact in any local zone). */
@@ -130,7 +158,7 @@ export function usageRowForEntry(
 		const provider = typeof e.message.provider === "string" ? e.message.provider : "";
 		const model = typeof e.message.model === "string" ? e.message.model : "";
 		if (!provider || !model) return null;
-		return { timeMs, ...ownerPart, model: `${provider}/${model}`, kind: "turn", ...tokens };
+		return { timeMs, ...ownerPart, provider, model: `${provider}/${model}`, kind: "turn", ...tokens };
 	}
 	if (e.type === "model_usage") {
 		const tokens = tokensOf(e.usage as Record<string, unknown> | undefined);
@@ -142,6 +170,7 @@ export function usageRowForEntry(
 		return {
 			timeMs,
 			...ownerPart,
+			provider,
 			model: `${provider}/${model}`,
 			kind: purpose.split(":")[0] || purpose,
 			...tokens,
@@ -173,23 +202,43 @@ export class UsageLedger {
 				calls INTEGER NOT NULL DEFAULT 0,
 				PRIMARY KEY (hour, owner, model, kind)
 			)`);
+		// Quarter-hour slots with an explicit provider dimension (#W360 item
+		// 3). The hourly table above is legacy: rows() still reads it (provider
+		// derived from the model prefix), but new writes go to slots only.
+		this.#db.run(`
+			CREATE TABLE IF NOT EXISTS usage_slots (
+				slot TEXT NOT NULL,
+				owner TEXT NOT NULL,
+				owner_kind TEXT NOT NULL,
+				provider TEXT NOT NULL,
+				model TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				input INTEGER NOT NULL DEFAULT 0,
+				cache_read INTEGER NOT NULL DEFAULT 0,
+				cache_write INTEGER NOT NULL DEFAULT 0,
+				output INTEGER NOT NULL DEFAULT 0,
+				calls INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (slot, owner, provider, model, kind)
+			)`);
 	}
 
-	/** Accumulate one settled call into its hourly row. */
+	/** Accumulate one settled call into its quarter-hour slot row. */
 	record(row: UsageLedgerRecord): void {
+		const provider = row.provider || providerOfModel(row.model);
 		this.#db.run(
-			`INSERT INTO usage_hourly (hour, owner, owner_kind, model, kind, input, cache_read, cache_write, output, calls)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-			 ON CONFLICT (hour, owner, model, kind) DO UPDATE SET
+			`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+			 ON CONFLICT (slot, owner, provider, model, kind) DO UPDATE SET
 			   input = input + excluded.input,
 			   cache_read = cache_read + excluded.cache_read,
 			   cache_write = cache_write + excluded.cache_write,
 			   output = output + excluded.output,
 			   calls = calls + 1`,
 			[
-				hourKeyOf(row.timeMs),
+				slotKeyOf(row.timeMs),
 				row.owner,
 				row.ownerKind,
+				provider,
 				row.model,
 				row.kind,
 				row.input,
@@ -200,15 +249,34 @@ export class UsageLedger {
 		);
 	}
 
-	/** Stored rows with `fromHour <= hour <= toHour` (hour keys, inclusive). */
+	/**
+	 * Stored rows with `fromHour <= hour <= toHour` (hour keys, inclusive),
+	 * in the aggregation input shape: quarter-hour slots collapse to their
+	 * hour, and legacy hourly rows read alongside (provider derived from the
+	 * model prefix). A daemon upgrading mid-flight sees both generations.
+	 */
 	rows(fromHour: string, toHour: string): UsageLedgerRow[] {
-		return this.#db
+		const fromSlot = `${fromHour}:00`;
+		const toSlotExclusive = slotKeyOf(hourMs(toHour) + HOUR_MS);
+		const slotRows = this.#db
+			.query(
+				`SELECT substr(slot, 1, 13) AS hour, owner, owner_kind AS ownerKind, provider, model, kind,
+				        SUM(input) AS input, SUM(cache_read) AS cacheRead,
+				        SUM(cache_write) AS cacheWrite, SUM(output) AS output, SUM(calls) AS calls
+				 FROM usage_slots WHERE slot >= ? AND slot < ?
+				 GROUP BY hour, owner, owner_kind, provider, model, kind ORDER BY hour`,
+			)
+			.all(fromSlot, toSlotExclusive) as UsageLedgerRow[];
+		const legacy = this.#db
 			.query(
 				`SELECT hour, owner, owner_kind AS ownerKind, model, kind, input, cache_read AS cacheRead,
 				        cache_write AS cacheWrite, output, calls
 				 FROM usage_hourly WHERE hour >= ? AND hour <= ? ORDER BY hour`,
 			)
-			.all(fromHour, toHour) as UsageLedgerRow[];
+			.all(fromHour, toHour) as Omit<UsageLedgerRow, "provider">[];
+		return [...slotRows, ...legacy.map(row => ({ ...row, provider: providerOfModel(row.model) }))].sort((a, b) =>
+			a.hour.localeCompare(b.hour),
+		);
 	}
 
 	close(): void {
@@ -459,7 +527,8 @@ export interface UsageGroupRow extends UsageSums {
 	buckets: UsageBucketSum[];
 }
 
-/** Group the current span's rows by owner or model, largest total first.
+/** Group the current span's rows by owner, model, or provider (#W360 item
+ *  3), largest total first.
  *  Each group also carries its per-bucket series (zero-filled alignment
  *  with the span buckets) so a caller can trend one owner/model without
  *  re-bucketing. */
@@ -467,14 +536,15 @@ export function groupRows(
 	rows: readonly UsageLedgerRow[],
 	range: UsageRange,
 	now: number,
-	by: "owner" | "model",
+	by: "owner" | "model" | "provider",
 ): UsageGroupRow[] {
 	const span = spanOf(range, now);
 	const at = bucketIndexer(range, span.buckets);
 	const groups = new Map<string, UsageGroupRow>();
 	for (const row of rows) {
 		if (row.hour < span.from || row.hour > span.to) continue;
-		const key = by === "owner" ? row.owner : row.model;
+		const key =
+			by === "owner" ? row.owner : by === "provider" ? row.provider || providerOfModel(row.model) : row.model;
 		const groupKey = by === "owner" ? `${row.ownerKind}\n${row.owner}` : key;
 		const group =
 			groups.get(groupKey) ??

@@ -7576,6 +7576,9 @@ export class DaemonServer {
 			case "usage.byModel": {
 				return this.#services.get<UsageService>("usage").byModel((params ?? {}) as UsageLedgerParams);
 			}
+			case "usage.byProvider": {
+				return this.#services.get<UsageService>("usage").byProvider((params ?? {}) as UsageLedgerParams);
+			}
 			case "usage.modelDetail": {
 				return this.#services.get<UsageService>("usage").modelDetail((params ?? {}) as UsageLedgerParams);
 			}

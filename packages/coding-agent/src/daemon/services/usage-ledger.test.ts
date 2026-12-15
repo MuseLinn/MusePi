@@ -1,12 +1,17 @@
+import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	closeUsageLedger,
+	groupRows,
 	heatmapRows,
+	presetRange,
+	slotKeyOf,
 	spanRange,
 	summarizeRows,
+	UsageLedger,
 	usageLedgerFor,
 	usageRowForEntry,
 } from "./usage-ledger";
@@ -257,5 +262,69 @@ describe("UsageService ledger endpoints (#W204)", () => {
 		await expect(service.overview({ range: "5y" })).rejects.toThrow(/unknown range/);
 		await expect(service.overview({ from: "2026-01-01" })).rejects.toThrow(/YYYY-MM-DD/);
 		await expect(service.byOwner({ from: "01/01/2026", to: "2026-01-02" })).rejects.toThrow(/YYYY-MM-DD/);
+	});
+});
+
+describe("quarter-hour slots + provider dimension (#W360 item 3)", () => {
+	it("floors slot keys to the quarter hour", () => {
+		expect(slotKeyOf(Date.UTC(2026, 0, 15, 10, 7))).toBe("2026-01-15 10:00");
+		expect(slotKeyOf(Date.UTC(2026, 0, 15, 10, 15))).toBe("2026-01-15 10:15");
+		expect(slotKeyOf(Date.UTC(2026, 0, 15, 10, 44))).toBe("2026-01-15 10:30");
+		expect(slotKeyOf(Date.UTC(2026, 0, 15, 10, 59))).toBe("2026-01-15 10:45");
+	});
+
+	it("writes distinct quarter slots with their own provider column", () => {
+		const raw = new Database(dbPath, { readonly: true });
+		const rows = raw
+			.query(
+				`SELECT slot, provider, input, calls FROM usage_slots
+				 WHERE owner = 'marvin' ORDER BY slot`,
+			)
+			.all() as Array<{ slot: string; provider: string; input: number; calls: number }>;
+		raw.close();
+		expect(rows).toEqual([
+			{ slot: "2026-01-15 10:15", provider: "agnes", input: 100, calls: 1 },
+			{ slot: "2026-01-15 10:45", provider: "agnes", input: 50, calls: 1 },
+		]);
+	});
+
+	it("byProvider groups the span by provider", async () => {
+		const service = new UsageService(
+			{ get: () => undefined, ensureRegistry: async () => null },
+			{ ledgerPath: dbPath, now: () => NOW },
+		);
+		const result = await service.byProvider({ range: "30d" });
+		expect(result.providers[0]).toMatchObject({ key: "openai", total: 1100 });
+		expect(result.providers.find(p => p.key === "agnes")?.total).toBe(272);
+		expect(result.providers.find(p => p.key === "zai")?.total).toBe(240);
+	});
+
+	it("legacy hourly-only databases read back with derived providers and equal totals", () => {
+		const legacyPath = join(dir, "legacy.db");
+		const raw = new Database(legacyPath);
+		raw.run(`
+			CREATE TABLE usage_hourly (
+				hour TEXT NOT NULL, owner TEXT NOT NULL, owner_kind TEXT NOT NULL,
+				model TEXT NOT NULL, kind TEXT NOT NULL,
+				input INTEGER NOT NULL DEFAULT 0, cache_read INTEGER NOT NULL DEFAULT 0,
+				cache_write INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+				calls INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (hour, owner, model, kind)
+			)`);
+		raw.run(
+			`INSERT INTO usage_hourly VALUES ('2026-01-15 10', 'marvin', 'bot', 'agnes/agnes-3.0-flash', 'turn', 150, 10, 5, 30, 2)`,
+		);
+		raw.close();
+		const legacy = new UsageLedger(legacyPath);
+		const legacyRows = legacy.rows("2026-01-15 10", "2026-01-15 10");
+		legacy.close();
+		expect(legacyRows).toHaveLength(1);
+		expect(legacyRows[0]).toMatchObject({ provider: "agnes", input: 150, output: 30, calls: 2 });
+		const range = presetRange("30d")!;
+		const legacyGroups = groupRows(legacyRows, range, NOW, "provider");
+		const slotRows = ledger.rows("2026-01-15 10", "2026-01-15 10");
+		const slotGroups = groupRows(slotRows, range, NOW, "provider");
+		expect(slotGroups).toEqual(legacyGroups);
+		expect(summarizeRows(legacyRows, range, NOW).total).toEqual(summarizeRows(slotRows, range, NOW).total);
 	});
 });
