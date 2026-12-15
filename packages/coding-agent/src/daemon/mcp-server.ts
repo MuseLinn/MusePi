@@ -113,7 +113,7 @@ async function callCustomTool(
 	tool: { execute(...args: any[]): Promise<any> },
 	args: Record<string, unknown>,
 ): Promise<{ text: string; isError: boolean }> {
-	const result = (await tool.execute("mcp", args as never)) as {
+	const result = (await tool.execute(`mcp-${crypto.randomUUID()}`, args as never)) as {
 		content?: Array<{ type?: string; text?: string }>;
 		isError?: boolean;
 	};

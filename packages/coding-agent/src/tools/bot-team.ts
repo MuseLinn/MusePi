@@ -217,6 +217,9 @@ export interface BotTeamHandle {
 		toBotId: string;
 		task: string;
 		context?: string;
+		/** Busy-lane choice (W340): now = steer into the receiver's current
+		 *  turn (default, unchanged), queue = its own turn after. */
+		when?: "now" | "queue";
 	}): { workId: string; status: string } | { error: string };
 	/** Delegations this bot handed out, newest first. */
 	listWorks(fromBotId: string): BotTeamWork[];
@@ -1177,6 +1180,11 @@ const delegateBotSchema = type({
 	"context?": type("string").describe(
 		"Optional one-line label for why this was delegated (a task name, a decision id).",
 	),
+	"when?": type
+		.enumerated("now", "queue")
+		.describe(
+			"Busy-receiver lane: now (default) starts/steers the receiver's current turn as before; queue makes the work its own turn after the receiver's current one finishes.",
+		),
 });
 
 export type DelegateBotParams = typeof delegateBotSchema.infer;
@@ -1204,6 +1212,7 @@ export function createDelegateBotTool(handle: BotTeamHandle): CustomTool<typeof 
 				toBotId: target.botId,
 				task,
 				...(params.context ? { context: params.context } : {}),
+				...(params.when ? { when: params.when } : {}),
 			});
 			if ("error" in delegated) return textResult({ ok: false, error: delegated.error });
 			return textResult({

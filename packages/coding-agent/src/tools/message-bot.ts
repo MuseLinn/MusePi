@@ -33,6 +33,11 @@ const messageBotSchema = type({
 		.describe(
 			"ask sends and waits for the reply; tell sends and does not wait (the receiver is woken and acts); note leaves a silent message the receiver reads next time it works, without being woken and without starting a turn.",
 		),
+	"when?": type
+		.enumerated("now", "queue")
+		.describe(
+			"Busy-receiver lane (ask/tell only): now = steer into the receiver's current turn at the next step boundary (may redirect its work; an ask reply is then marked steered and read back from after the injection); queue = wait for its own turn after the current one (ask then waits for that new turn — the default when the receiver is busy). Idle receivers start a turn immediately either way. note ignores this.",
+		),
 	message: type("string").describe("What to say. Self-contained: the receiver does not see this conversation."),
 	"context?": type("string").describe(
 		"Optional one-line label for why this was sent (a task name, a decision id), kept with the message.",
@@ -52,7 +57,12 @@ export interface MessageBotHandle {
 		mode: "ask" | "tell" | "note";
 		message: string;
 		context?: string;
-	}): Promise<{ delivered: true; reply?: string; woke: boolean }>;
+		/** Busy-lane choice (W340): now=steer current turn, queue=own turn after. */
+		when?: "now" | "queue";
+		/** Idempotency key derived from this tool call (W340): a repeat
+		 *  delivery with the same key returns the first result. */
+		requestIdentity?: string;
+	}): Promise<{ delivered: true; reply?: string; woke: boolean; steered?: boolean }>;
 }
 
 function textResult(value: unknown): AgentToolResult<unknown, unknown> {
@@ -65,10 +75,10 @@ export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeo
 		label: "Message a bot",
 		loadMode: "essential",
 		description:
-			"Message another bot on this team. mode=ask when you need an answer to continue; mode=tell to hand on finished work (the receiver is woken); mode=note to leave a silent note the receiver reads next time it works — a note never wakes it and never starts a turn. The receiver does not see this conversation, so the message must stand alone.",
+			"Message another bot on this team. mode=ask when you need an answer to continue; mode=tell to hand on finished work (the receiver is woken); mode=note to leave a silent note the receiver reads next time it works — a note never wakes it and never starts a turn. When the receiver is busy, ask defaults to queue (its own turn after the current one; the reply is that new turn's answer) and tell defaults to queue too (no mid-turn redirect); pass when=now only to deliberately steer its current turn mid-flight (an ask then returns steered:true with the reply read from after the injection). The receiver does not see this conversation, so the message must stand alone.",
 		parameters: messageBotSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
-		async execute(_toolCallId: string, params: BotMessageParams): Promise<AgentToolResult<unknown, unknown>> {
+		async execute(toolCallId: string, params: BotMessageParams): Promise<AgentToolResult<unknown, unknown>> {
 			const sender = handle.sender();
 			if (!sender) {
 				return textResult({
@@ -91,12 +101,17 @@ export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeo
 				mode: params.mode,
 				message,
 				...(params.context ? { context: params.context } : {}),
+				...(params.when ? { when: params.when } : {}),
+				// Idempotency (W340): the tool-call id names this delivery;
+				// a retried tool call with the same id dedupes receiver-side.
+				requestIdentity: toolCallId,
 			});
 			return textResult({
 				ok: true,
 				to: target,
 				mode: params.mode,
 				woke: sent.woke,
+				...(sent.steered ? { steered: true } : {}),
 				// Only `ask` has an answer to return; saying so explicitly keeps a
 				// missing reply from reading as a failed one.
 				...(sent.reply !== undefined ? { reply: sent.reply } : {}),

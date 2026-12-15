@@ -183,6 +183,8 @@ export type DisplayContext =
 			fromBotId: string;
 			fromName: string;
 			context?: string;
+			/** Cross-bot relay hop count (W340 D3); absent on legacy records. */
+			hop?: number;
 	  };
 
 export type MessageDisplayContext = DisplayContext | DisplayContext[];
