@@ -594,7 +594,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Bots",
 			label: "Bot code mode (default)",
 			description:
-				"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — that is the separate full-coding-surface entitlement. Legacy boolean values migrate true→hybrid, false→off.",
+				"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.",
 			options: [
 				{ value: "off", label: "Off", description: "Call tools directly, one by one" },
 				{
@@ -609,21 +609,6 @@ export const SETTINGS_SCHEMA = {
 				},
 				{ value: "code-only", label: "Code only", description: "Every visible tool runs inside run_code" },
 			],
-		},
-	},
-	// Coding-surface entitlement default (W347, decoupled from the tier):
-	// when true, bot sessions run with the full workbench coding toolset
-	// (lane denylist lifted, advisor unlocked). Per-bot identity pins and
-	// preset template fragments still override per session.
-	"bots.fullCodingSurface": {
-		type: "boolean",
-		default: false,
-		ui: {
-			tab: "model",
-			group: "Bots",
-			label: "Bot full coding surface (default)",
-			description:
-				"Default workbench-tool entitlement for bot sessions: when on, bots keep the task/workflow/goal tools and advisor instead of the bot-lane denylist. Independent of the code-mode call tier above.",
 		},
 	},
 	// User-registered custom local agents (name/command/args/kind/env).

@@ -169,8 +169,6 @@ export interface AgentSessionConfig {
 	/** Resolved code-mode tier (bot sessions): tiers the direct tool set
 	 *  and installs run_code. See session/session-tools.ts. */
 	codeMode?: import("../bots/store").BotCodeMode;
-	/** Coding-surface entitlement (W347), threaded to the tool session. */
-	codingSurface?: boolean;
 	/** Custom TypeScript slash commands. */
 	customCommands?: LoadedCustomCommand[];
 	skillsSettings?: SkillsSettings;

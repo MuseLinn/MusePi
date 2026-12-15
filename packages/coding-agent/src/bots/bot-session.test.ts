@@ -556,43 +556,37 @@ describe("bot lane policy", () => {
 		}
 	}, 30000);
 
-	it("the coding-surface entitlement (not the code-mode tier) lifts the lane denylist (W347)", async () => {
+	it("the lane denylist applies at every code-mode tier (W349: tier is call shape only)", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "codemode", name: "Codemode", codeMode: "hybrid" }, agentDir);
-		writeBot({ id: "entitled", name: "Entitled", fullCodingSurface: true }, agentDir);
+		writeBot({ id: "codeonly", name: "CodeOnly", codeMode: "code-only" }, agentDir);
 		writeBot({ id: "plain", name: "Plain" }, agentDir);
 
-		const boot = async (id: string) =>
-			host.get((await host.createSession({ botId: id, modelPattern: "mock/mock-model" })).sessionId) ??
-			(() => {
-				throw new Error(`${id} session did not boot`);
-			})();
+		const bootTools = async (id: string) => {
+			const live =
+				host.get((await host.createSession({ botId: id, modelPattern: "mock/mock-model" })).sessionId) ??
+				(() => {
+					throw new Error(`${id} session did not boot`);
+				})();
+			return new Set(live.agentSession.getEnabledToolNames());
+		};
 
-		// Tier alone (hybrid) lifts nothing: denylist still applies.
-		const coderTools = new Set((await boot("codemode")).agentSession.getEnabledToolNames());
-		for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
-			expect(coderTools.has(name)).toBe(false);
+		for (const id of ["codemode", "codeonly", "plain"]) {
+			const tools = await bootTools(id);
+			for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+				expect(tools.has(name)).toBe(false);
+			}
+			expect(tools.has("delegate_bot")).toBe(true);
 		}
-		expect(coderTools.has("delegate_bot")).toBe(true);
-
-		// Explicit entitlement lifts it for that bot only.
-		const entitledTools = new Set((await boot("entitled")).agentSession.getEnabledToolNames());
-		for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
-			expect(entitledTools.has(name)).toBe(true);
-		}
-		expect(entitledTools.has("delegate_bot")).toBe(true);
-
-		const plainTools = new Set((await boot("plain")).agentSession.getEnabledToolNames());
-		for (const name of ["task", "workflow", "send_message"]) {
-			expect(plainTools.has(name)).toBe(false);
-		}
+		// Call-shape tier still assembles run_code for non-off tiers.
+		expect((await bootTools("codeonly")).has("run_code")).toBe(true);
 	}, 30000);
 
-	it("wiring: off/hybrid tiers hide workbench slash commands; entitlement shows them (W347)", async () => {
+	it("wiring: every tier hides workbench slash commands in the bot prompt (W349)", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "prompt-off", name: "PromptOff" }, agentDir);
 		writeBot({ id: "prompt-hybrid", name: "PromptHybrid", codeMode: "hybrid" }, agentDir);
-		writeBot({ id: "prompt-entitled", name: "PromptEntitled", fullCodingSurface: true }, agentDir);
+		writeBot({ id: "prompt-codeonly", name: "PromptCodeOnly", codeMode: "code-only" }, agentDir);
 
 		const bootPrompt = async (id: string) => {
 			const live =
@@ -609,14 +603,16 @@ describe("bot lane policy", () => {
 		expect(offPrompt).not.toContain("`/tan`");
 		expect(offPrompt).toContain("`/plan`");
 
-		// Decoupled (W347): a hybrid call-shape tier alone does not surface
-		// the workbench commands — entitlement does.
+		// Every tier: lane policy is unconditional (W349) — no tier
+		// surfaces the workbench commands.
 		const hybridPrompt = await bootPrompt("prompt-hybrid");
 		expect(hybridPrompt).not.toContain("`/goal`");
 		expect(hybridPrompt).toContain("代码模式（hybrid）");
 
-		const entitledPrompt = await bootPrompt("prompt-entitled");
-		expect(entitledPrompt).toContain("`/goal`");
+		const codeOnlyPrompt = await bootPrompt("prompt-codeonly");
+		expect(codeOnlyPrompt).not.toContain("`/goal`");
+		expect(codeOnlyPrompt).not.toContain("`/vibe`");
+		expect(codeOnlyPrompt).not.toContain("`/tan`");
 
 		// Workbench comparison: ordinary session keeps the full list.
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "lane-workbench-prompt-"));

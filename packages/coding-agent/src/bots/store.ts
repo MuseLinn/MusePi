@@ -110,13 +110,6 @@ export interface BotIdentity {
 	 */
 	codeMode?: BotCodeMode;
 	/**
-	 * 工作台编码工具面解禁（W347，与 codeMode 调用方式解耦）：true 时本 bot
-	 * 会话不受 lane denylist（goal/task/workflow 与工作台 peer verbs）与
-	 * advisor 锁定限制，等同工作台工具面。缺省 false；preset 模板可经
-	 * `bots.fullCodingSurface` 设置钉住。只对 bot 本人的会话生效。
-	 */
-	fullCodingSurface?: boolean;
-	/**
 	 * Per-bot desktop-control tier (dsbot `bot.computer.level`, five tiers):
 	 * off （电脑工具拒绝）/ view （只观察）/ background （后台操作）/ foreground
 	 * （前台类）/ full （完全类）。缺席 = background（dsbot 缺省口径）。
@@ -517,8 +510,6 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// （true→hybrid、false→off），读回永远是新枚举。
 	const codeMode = parseBotCodeMode(identity.codeMode);
 	if (codeMode !== undefined) picked.codeMode = codeMode;
-	// 解禁与档位解耦（W347）：只有显式 true 落盘。
-	if (identity.fullCodingSurface === true) picked.fullCodingSurface = true;
 	// `computer.level`: like permission, an illegal tier must never silently
 	// rest at the background default — the write paths refuse outright
 	// (bot-service `toUpsertIdentity`), and anything illegal that still
@@ -589,7 +580,6 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (permission !== undefined && BOT_PERMISSIONS.has(permission)) identity.permission = permission as BotPermission;
 	const storedCodeMode = parseBotCodeMode(value.codeMode);
 	if (storedCodeMode !== undefined) identity.codeMode = storedCodeMode;
-	if (value.fullCodingSurface === true) identity.fullCodingSurface = true;
 	const storedComputerLevel = parseBotComputerLevel(
 		typeof value.computer === "object" && value.computer !== null
 			? (value.computer as { level?: unknown }).level

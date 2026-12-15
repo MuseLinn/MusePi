@@ -340,9 +340,6 @@ export interface ToolSession {
 	 *  tier the direct tool set (see session/session-tools.ts). Distinct
 	 *  from the lane-policy denylist relief the same resolution drives. */
 	codeMode?: import("../bots/store").BotCodeMode;
-	/** Workbench coding-surface entitlement (W347): true lifts the bot-lane
-	 *  denylist/advisor lock. Independent of the codeMode call-shape tier. */
-	codingSurface?: boolean;
 	/** MCP manager visible to subagents without relying on the process-global singleton. */
 	mcpManager?: MCPManager;
 	/** Extension runner owning this session's registered subagent types (see

@@ -33,13 +33,15 @@
  * Code mode (`resolveBotCodeMode`) is ONLY the call-shape tier (off /
  * hybrid / script / code-only: whether `run_code` is installed and which
  * tools stay direct — DS Bot evidence: bot-code-mode.js/code-mode.js gate
- * direct callability per tier and nothing else). It does NOT lift this
- * denylist. The lift is the separate explicit entitlement
- * {@link resolveCodingSurfaceEntitlement} (`fullCodingSurface`): only an
- * identity pin (or a preset template pinning `bots.fullCodingSurface`)
- * opens the full workbench coding surface (denied tools + advisor) to a
- * bot session (W347 decoupling). Memory still resolves to the
- * identity-scoped store either way.
+ * direct callability per tier and nothing else). It never lifts this
+ * denylist or the advisor lock: in DS Bot the lane restrictions are
+ * runtime refusals at the goal/task seams (tools.js GOAL_REFUSAL,
+ * task-global masks), not a user-facing entitlement switch, and there is
+ * no independent coding-surface toggle to mirror. The denylist below is
+ * MusePi's own lane policy, applied unconditionally to every bot
+ * session (bot chats offer no advisor either: a second voice in someone
+ * else's conversation is cost without a control surface). Memory still
+ * resolves to the identity-scoped store either way.
  */
 
 import type { Settings } from "../config/settings";
@@ -106,11 +108,11 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
  * fragment (the same object createAgentSession merges into the session
  * settings), so a template like `ptc` can pin code-only for every session
  * it mounts without touching the identity or the global default. Returns
- * the CALL-SHAPE tier only (W347): it never lifts the lane denylist or
- * the advisor lock — that is {@link resolveCodingSurfaceEntitlement}'s
- * separate explicit entitlement. Legacy boolean values (identity files,
- * settings or template fragments written before the enum) parse through
- * the same migration rule as the store (`true` → hybrid, `false` → off).
+ * the CALL-SHAPE tier only (W347/W349): it never lifts the lane denylist
+ * or the advisor lock — those are unconditional lane policy (see header).
+ * Legacy boolean values (identity files, settings or template fragments
+ * written before the enum) parse through the same migration rule as the
+ * store (`true` → hybrid, `false` → off).
  */
 export function resolveBotCodeMode(
 	identity: Pick<BotIdentity, "codeMode">,
@@ -125,33 +127,8 @@ export function resolveBotCodeMode(
 	);
 }
 
-/**
- * Workbench coding-surface entitlement (W347, decoupled from the
- * call-shape tier): identity `fullCodingSurface: true` pins it on; a
- * preset template fragment pinning `bots.fullCodingSurface: true` turns
- * it on for sessions mounted from that template. Default false — a
- * codeMode tier alone never grants it.
- */
-export function resolveCodingSurfaceEntitlement(
-	identity: Pick<BotIdentity, "fullCodingSurface">,
-	presetSettings?: Readonly<Record<string, unknown>>,
-	inherited?: Pick<Settings, "get">,
-): boolean {
-	if (identity.fullCodingSurface === true) return true;
-	if (presetSettings?.["bots.fullCodingSurface"] === true) return true;
-	return inherited?.get("bots.fullCodingSurface") === true;
-}
-
-export function botLaneSettings(
-	inherited: Pick<Settings, "get">,
-	fullCodingSurface = false,
-): Array<[SettingPath, unknown]> {
-	if (fullCodingSurface) {
-		// Full coding toolset (the person's own tools.disabled still applies
-		// through the normal settings path — we just add nothing to it), and
-		// the inherited advisor setting stands.
-		return [...laneMemorySettings()];
-	}
+export function botLaneSettings(inherited: Pick<Settings, "get">): Array<[SettingPath, unknown]> {
+	// Unconditional lane policy (W349): no tier or entitlement lifts it.
 	const denied = inherited.get("tools.disabled");
 	const disabled = new Set<string>(Array.isArray(denied) ? (denied as string[]) : []);
 	for (const name of BOT_DENIED_TOOL_NAMES) disabled.add(name);
