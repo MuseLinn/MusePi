@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { getLatestRelease, releaseBinaryName, runUpdateCommand } from "../../src/cli/update-cli";
+import {
+	getLatestRelease,
+	releaseBinaryName,
+	resolveConfiguredUpdateChannel,
+	runUpdateCommand,
+} from "../../src/cli/update-cli";
+import { Settings } from "../../src/config/settings";
 
 type FetchInput = string | URL | Request;
 type FetchInit = RequestInit | BunFetchRequestInit;
@@ -24,6 +30,32 @@ describe("runUpdateCommand fetch cancellation", () => {
 		await runUpdateCommand({ force: false, check: true });
 
 		expect(requestSignal).toBeInstanceOf(AbortSignal);
+	});
+});
+
+describe("resolveConfiguredUpdateChannel", () => {
+	const withChannel = (value: string | undefined) => async () =>
+		Settings.isolated(value === undefined ? {} : { "update.channel": value });
+
+	it("follows a beta update.channel setting from a stable build", async () => {
+		expect(await resolveConfiguredUpdateChannel("0.8.2", withChannel("beta"))).toBe("beta");
+	});
+
+	it("keeps the stable default when the setting is absent or stable", async () => {
+		expect(await resolveConfiguredUpdateChannel("0.8.2", withChannel(undefined))).toBe("stable");
+		expect(await resolveConfiguredUpdateChannel("0.8.2", withChannel("stable"))).toBe("stable");
+	});
+
+	it("never downgrades a beta build to stable", async () => {
+		expect(await resolveConfiguredUpdateChannel("0.8.2-beta.1", withChannel("stable"))).toBe("beta");
+	});
+
+	it("falls back to the version-derived channel when settings fail to load", async () => {
+		const failing = async () => {
+			throw new Error("settings unavailable");
+		};
+		expect(await resolveConfiguredUpdateChannel("0.8.2", failing)).toBe("stable");
+		expect(await resolveConfiguredUpdateChannel("0.8.2-beta.1", failing)).toBe("beta");
 	});
 });
 

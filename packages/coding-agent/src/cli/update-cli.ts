@@ -17,14 +17,17 @@ import {
 	APP_NAME,
 	compareVersions,
 	formatBytes,
+	getProjectDir,
 	isEnoent,
 	type ReleaseChannel,
 	releaseChannelForVersion,
+	resolveReleaseChannel,
 	VERSION,
 } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { withFileLock } from "@musepi/pi-utils/file-lock";
 import { $ } from "bun";
+import { Settings } from "../config/settings";
 import { theme } from "../render/theme/theme";
 import { isTimeoutError, withTimeoutSignal } from "../utils/fetch-timeout";
 
@@ -775,6 +778,25 @@ export async function getLatestRelease(
 			return getLatestReleaseFromGitHub(timeoutMs, channel);
 		}
 		throw err;
+	}
+}
+
+/**
+ * The update channel `musepi update` follows: the `update.channel` setting
+ * resolved against this build's own channel (a beta build never leaves
+ * beta), matching the desktop updater and the startup check. Reading the
+ * setting is best-effort — a settings load failure falls back to the
+ * version-derived channel instead of failing the update check.
+ */
+export async function resolveConfiguredUpdateChannel(
+	currentVersion: string = VERSION,
+	loadSettings: () => Promise<Settings> = () => Settings.init({ cwd: getProjectDir() }),
+): Promise<ReleaseChannel> {
+	try {
+		const settings = await loadSettings();
+		return resolveReleaseChannel(currentVersion, settings.get("update.channel"));
+	} catch {
+		return releaseChannelForVersion(currentVersion);
 	}
 }
 
@@ -1871,10 +1893,12 @@ function installerHint(): string {
 export async function runUpdateCommand(opts: { force: boolean; check: boolean }): Promise<void> {
 	console.log(chalk.dim(`Current version: ${VERSION}`));
 
-	// Check for updates
+	// Check for updates on the configured channel (see
+	// resolveConfiguredUpdateChannel); a beta build stays on beta.
+	const channel = await resolveConfiguredUpdateChannel();
 	let release: ReleaseInfo;
 	try {
-		release = await getLatestRelease();
+		release = await getLatestRelease({ channel });
 	} catch (err) {
 		console.error(chalk.red(`Failed to check for updates: ${err}`));
 		process.exit(1);

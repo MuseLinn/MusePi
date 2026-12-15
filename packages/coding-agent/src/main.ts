@@ -17,6 +17,7 @@ import {
 	logger,
 	normalizePathForComparison,
 	postmortem,
+	resolveReleaseChannel,
 	setInteractiveHost,
 	setProjectDir,
 	VERSION,
@@ -130,7 +131,10 @@ async function checkForNewVersion(currentVersion: string): Promise<string | unde
 		return;
 	}
 	try {
-		const release = await getLatestRelease({ timeoutMs: 5_000 });
+		// Follow the configured update channel like the desktop updater and
+		// `musepi update` do; a beta build never leaves the beta channel.
+		const channel = resolveReleaseChannel(currentVersion, settings.get("update.channel"));
+		const release = await getLatestRelease({ timeoutMs: 5_000, channel });
 		return Bun.semver.order(release.version, currentVersion) > 0 ? release.version : undefined;
 	} catch {
 		return undefined;
