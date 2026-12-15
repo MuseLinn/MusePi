@@ -196,6 +196,47 @@ function rpcFor(
 				}
 				return { owners: ledgerMode === "empty" ? [] : LEDGER_OWNERS };
 			}
+			if (method === "usage.modelDetail") {
+				return {
+					model: params.model,
+					total: { input: 500, cacheRead: 50, cacheWrite: 10, output: 200, calls: 9, total: 760 },
+					buckets: [
+						{
+							start: today - DAY,
+							key: "2026-01-14",
+							input: 200,
+							cacheRead: 20,
+							cacheWrite: 5,
+							output: 80,
+							calls: 4,
+							total: 305,
+						},
+						{
+							start: today,
+							key: "2026-01-15",
+							input: 300,
+							cacheRead: 30,
+							cacheWrite: 5,
+							output: 120,
+							calls: 5,
+							total: 455,
+						},
+					],
+					owners: [
+						{
+							key: "hagen",
+							ownerKind: "bot",
+							input: 500,
+							cacheRead: 50,
+							cacheWrite: 10,
+							output: 200,
+							calls: 9,
+							total: 760,
+							buckets: [],
+						},
+					],
+				};
+			}
 			if (method === "bot.list") return [{ id: "hagen", name: "Hagen" }];
 			if (method === "usage.reports") {
 				return {
@@ -406,6 +447,31 @@ describe("UsageSettingsPage", () => {
 		expect(container.querySelector("[data-usage-bot-row]") === null).toBe(true);
 		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
 		expect(container.textContent).not.toContain("30%");
+	});
+
+	it("drills into a model from its leaderboard row and back, keeping range state (#W296)", async () => {
+		const calls: RpcCall[] = [];
+		const container = await mount(<UsageSettingsPage rpc={rpcFor(true, "ok", calls)} />);
+		await flush(12);
+		const row = container.querySelector<HTMLElement>("[data-usage-model-row]");
+		expect(row).toBeTruthy();
+		await act(async () => row?.click());
+		await flush(12);
+		const detail = container.querySelector("[data-usage-model-detail]");
+		expect(detail?.querySelector("[data-usage-detail-table]")).toBeTruthy();
+		expect(detail?.querySelector("[data-usage-detail-owner='hagen']")).toBeTruthy();
+		expect(calls.some(call => call.method === "usage.modelDetail")).toBe(true);
+		const detailCall = calls.find(call => call.method === "usage.modelDetail");
+		expect(detailCall?.params.model).toBe("mock/model-0");
+		// Home hero is replaced while drilling; back restores it.
+		expect(container.querySelector(".gui-usage-hero") === null).toBe(true);
+		const back = [...detail!.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+			button.getAttribute("aria-label")?.includes("Back"),
+		);
+		await act(async () => back?.click());
+		await flush(12);
+		expect(container.querySelector("[data-usage-model-detail]") === null).toBe(true);
+		expect(container.querySelector(".gui-usage-hero")).toBeTruthy();
 	});
 
 	it("hides bot-dimension surfaces while the backend extension is absent, without breaking the page", async () => {

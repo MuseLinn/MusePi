@@ -8932,6 +8932,60 @@ body.gui-resizing {
 	font-weight: 600;
 }
 
+/* Model drill-down (#W296): breadcrumb + header over the spliced metric
+ * card; the daily table rides the shared group card (inset hairlines). */
+.gui-usage-crumb {
+	font-size: 12px;
+	color: var(--color-text-faint);
+}
+
+.gui-usage-crumb-model {
+	color: var(--color-text-muted);
+	font-weight: 600;
+}
+
+.gui-usage-detail-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.gui-usage-detail-table {
+	margin-top: 10px;
+}
+
+.gui-usage-detail-row {
+	position: relative;
+	display: grid;
+	grid-template-columns: 84px repeat(3, minmax(0, 1fr)) 72px;
+	gap: 12px;
+	padding: 10px 16px;
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.gui-usage-detail-row > span:first-child {
+	text-align: left;
+	color: var(--color-text-muted);
+}
+
+.gui-usage-detail-row + .gui-usage-detail-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 16px;
+	height: 1px;
+	background: var(--border);
+}
+
+.gui-usage-detail-row--head {
+	color: var(--color-text-faint);
+	font-size: 11px;
+}
+
 /* Dual leaderboards: model board always, bot board when backend lands it. */
 .gui-usage-leaderboards {
 	display: grid;

@@ -151,6 +151,47 @@ const ledgerRpc = {
 			};
 		}
 		if (method === "bot.list") return [{ id: "hagen", name: "Hagen" }];
+		if (method === "usage.modelDetail") {
+			return {
+				range: { id: "7d", unit: "day", count: 7, stride: 1 },
+				model: "DeepSeek/deepseek-v4",
+				total: { input: 700_000, cacheRead: 20_000, cacheWrite: 4_567, output: 200_000, calls: 90, total: 924_567 },
+				buckets: Array.from({ length: 7 }, (_, i) => ({
+					start: ledgerDayStart(6 - i),
+					key: new Date(ledgerDayStart(6 - i)).toISOString().slice(0, 10),
+					input: 80_000 + i * 5_000,
+					cacheRead: 2_000,
+					cacheWrite: 500,
+					output: 25_000,
+					calls: 12,
+					total: 107_500 + i * 5_000,
+				})),
+				owners: [
+					{
+						key: "hagen",
+						ownerKind: "bot",
+						input: 500_000,
+						cacheRead: 15_000,
+						cacheWrite: 3_000,
+						output: 140_000,
+						calls: 60,
+						total: 658_000,
+						buckets: [],
+					},
+					{
+						key: "workbench",
+						ownerKind: "workbench",
+						input: 200_000,
+						cacheRead: 5_000,
+						cacheWrite: 1_567,
+						output: 60_000,
+						calls: 30,
+						total: 266_567,
+						buckets: [],
+					},
+				],
+			};
+		}
 		if (method === "usage.reports") return { reports: [], unreportedAccounts: [], disabledCredentials: [], reloginDeadlines: [] };
 		throw new Error(`unexpected ${method}`);
 	},
@@ -285,6 +326,42 @@ export default {
 			nativeDateInputs: 0,
 			hasDashboardNote: 1,
 			botRows: 1,
+		},
+	},
+	// #W296 model drill-down: click a model leaderboard row → detail replaces
+	// the home body (spliced metrics, trend, per-bot share, daily table);
+	// back returns. Range state rides along untouched. `--height 1700`.
+	"settings-usage-model-drilldown": {
+		capture: ".gui-usage-page",
+		async render(root) {
+			await mount(
+				<div style={{ width: 840 }}>
+					<UsageSettingsPage rpc={ledgerRpc} />
+				</div>,
+				root,
+			);
+			await sleep(400);
+			const row = root.querySelector<HTMLElement>("[data-usage-model-row]");
+			row?.click();
+			await sleep(900);
+		},
+		async measure(body) {
+			const detail = body.querySelector<HTMLElement>("[data-usage-model-detail]");
+			return {
+				detailPresent: detail ? 1 : 0,
+				detailModel: detail?.getAttribute("data-usage-model-detail") ?? "",
+				homeHeroPresent: body.querySelector(".gui-usage-hero") ? 1 : 0,
+				ownerRows: countAll(body, "[data-usage-detail-owner]"),
+				tableRows: countAll(body, "[data-usage-detail-table] .gui-usage-detail-row"),
+				backButton: body.querySelectorAll("button").length > 0 ? 1 : 0,
+			};
+		},
+		expect: {
+			detailPresent: 1,
+			detailModel: "DeepSeek/deepseek-v4",
+			homeHeroPresent: 0,
+			ownerRows: 2,
+			tableRows: 8,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
