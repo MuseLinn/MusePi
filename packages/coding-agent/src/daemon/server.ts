@@ -7919,6 +7919,23 @@ export class DaemonServer {
 					.get<BotService>("bots")
 					.avatarGenerate((params ?? {}) as { id?: unknown; prompt?: unknown; count?: unknown });
 			}
+			case "session.reactions": {
+				const p = (params ?? {}) as { sessionId?: unknown };
+				if (typeof p.sessionId !== "string" || !p.sessionId)
+					throw new Error("session.reactions: sessionId is required");
+				return { reactions: this.#host.reactionsForSession(p.sessionId) };
+			}
+			case "session.reactionToggle": {
+				const p = (params ?? {}) as { sessionId?: unknown; entryId?: unknown; emoji?: unknown };
+				if (typeof p.sessionId !== "string" || !p.sessionId || typeof p.entryId !== "string" || !p.entryId) {
+					throw new Error("session.reactionToggle: sessionId and entryId are required");
+				}
+				return await this.#host.toggleUserReaction({
+					sessionId: p.sessionId,
+					entryId: p.entryId,
+					emoji: p.emoji,
+				});
+			}
 			case "bot.templates": {
 				return this.#services.get<BotService>("bots").templates();
 			}

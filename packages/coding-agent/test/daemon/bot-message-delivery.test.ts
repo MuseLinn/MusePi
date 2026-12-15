@@ -28,7 +28,7 @@ interface SentCall {
 	options?: Record<string, unknown>;
 }
 
-function fakeLive(streaming: boolean) {
+function fakeLive(streaming: boolean, entries: Array<Record<string, unknown>> = []) {
 	const userMessages: SentCall[] = [];
 	const customMessages: Array<{ msg: Record<string, unknown>; opts?: unknown }> = [];
 	return {
@@ -37,6 +37,7 @@ function fakeLive(streaming: boolean) {
 		live: {
 			agentSession: {
 				isStreaming: streaming,
+				sessionManager: { getEntries: () => entries },
 				sendUserMessage: async (text: string, options?: Record<string, unknown>) => {
 					userMessages.push({ text, options });
 				},
@@ -53,7 +54,7 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function hostWithFakes(streaming: boolean) {
+async function hostWithFakes(streaming: boolean, bobEntries: Array<Record<string, unknown>> = []) {
 	const configRoot = await isolateConfigRootForTest("bot-delivery-config-");
 	const agentDir = await isolateAgentDirForTest("bot-delivery-");
 	const host = new DaemonSessionHost({ botQueuedReplyTimeoutMs: 300 });
@@ -63,7 +64,7 @@ async function hostWithFakes(streaming: boolean) {
 	});
 	const sessions: Record<string, string> = { alice: "sess-a", bob: "sess-b" };
 	const fakeA = fakeLive(streaming);
-	const fakeB = fakeLive(streaming);
+	const fakeB = fakeLive(streaming, bobEntries);
 	const lives: Record<string, unknown> = { "sess-a": fakeA.live, "sess-b": fakeB.live };
 	const stub = host as unknown as Record<string, unknown>;
 	stub.createSession = async ({ botId }: { botId: string }) => ({ sessionId: sessions[botId] });
@@ -180,5 +181,52 @@ describe("sendBotMessage idempotency + hops (W340 D2/D3)", () => {
 			[from, to] = [to, from];
 		}
 		await expect(note(from, to)).rejects.toThrow(/hop limit \(100\) reached/);
+	});
+});
+
+describe("message reactions wiring (W372)", () => {
+	const bobEntries = [
+		{ type: "message", id: "u1", message: { role: "user", content: "first thing" } },
+		{ type: "message", id: "a1", message: { role: "assistant", content: "working on it" } },
+		{ type: "message", id: "u2", message: { role: "user", content: "newest ask here" } },
+	];
+
+	it("bot react defaults to the newest user message and is idempotent", async () => {
+		const { host } = await hostWithFakes(false, bobEntries);
+		const first = await host.reactAsBot("bob", { emoji: "👍🏽", on: true });
+		expect(first).toMatchObject({ ok: true, entryId: "u2", changed: true, ownEmoji: "👍" });
+		const again = await host.reactAsBot("bob", { emoji: "👍", on: true });
+		expect(again).toMatchObject({ ok: true, changed: false });
+		const removed = await host.reactAsBot("bob", { emoji: "👍", on: false });
+		expect(removed).toMatchObject({ ok: true, changed: true });
+		expect(removed.ok && removed.ownEmoji).toBeUndefined();
+	});
+
+	it("bot react by explicit id, unknown id and bad emoji refuse explicitly", async () => {
+		const { host } = await hostWithFakes(false, bobEntries);
+		expect(await host.reactAsBot("bob", { messageId: "a1", emoji: "❤️", on: true })).toMatchObject({
+			ok: true,
+			entryId: "a1",
+		});
+		expect(await host.reactAsBot("bob", { messageId: "ghost", emoji: "👍", on: true })).toMatchObject({
+			ok: false,
+		});
+		expect(await host.reactAsBot("bob", { emoji: "🎉", on: true })).toMatchObject({ ok: false });
+	});
+
+	it("user toggle stores the pick and appends one quiet context entry (no turn)", async () => {
+		const { host, fakeB } = await hostWithFakes(false, bobEntries);
+		const res = await host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "❤️" });
+		expect(res.reactions).toEqual([{ emoji: "❤️", by: "user", at: expect.any(Number) }]);
+		expect(fakeB.customMessages).toHaveLength(1);
+		expect(fakeB.customMessages[0].msg.customType).toBe("bot-reaction");
+		expect(fakeB.customMessages[0].opts).toEqual({ triggerTurn: false });
+		expect(String(fakeB.customMessages[0].msg.content)).toContain("reacted ❤️");
+		expect(String(fakeB.customMessages[0].msg.content)).toContain("working on it");
+		// Second tap clears: store empties and the removal is also noted.
+		const cleared = await host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "❤️" });
+		expect(cleared.reactions).toEqual([]);
+		expect(fakeB.customMessages).toHaveLength(2);
+		expect(host.reactionsForSession("sess-b")).toEqual({});
 	});
 });
