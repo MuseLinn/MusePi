@@ -328,17 +328,19 @@ turn
 
 ## 液态玻璃材质与动效
 
-> 总纲：**整个产品统一液态玻璃视觉与交互效果，动效丰富流畅，一镜到底。** 双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
+> 总纲：**液态玻璃是悬浮交互层的材质语言，不是全产品默认皮肤；动效丰富流畅，一镜到底。** 静态内容容器（L0/L1）一律实底，玻璃只给与内容重叠的悬浮交互元素（L2/L3）——与 Apple HIG Materials、华为沉浸光感指南的共同规则一致，产品内以层级表为准。双基准：client-core `tokens.css`（web/安卓/desktop 共享渲染层，`--glass-*`/`--spring-liquid`）+ desktop-app `gui.css`（桌面壳，`--gui-motion-*`）。收敛方式是**单向映射层**而非合并词汇：desktop 壳保留 `--gui-motion-*`（motion-pack 皮肤机制是产品特性），取值与曲线锚定 client-core 玻璃语言；client-core 不引入 `--gui-motion-*`。
 
-### 玻璃 = 三层配方（缺一不可，blur 缺席时后两层独立成立）
+### 玻璃 = 三层配方（仅 L2/L3 悬浮与覆盖层适用；缺一不可，blur 缺席时后两层独立成立）
 
 1. **底** `--glass-bg` / `--glass-bg-strong`（卡面 7% / 浮层 11%；亮色 55%/72%）。平色填充，不叠任何渐变洗层——旧的对角 sheen 层已退役，大卡面上读成廉价渐变面板。
 2. **缘** `--glass-border` + 内 rim（edge-hi 上缘高光 30% / edge-lo 下缘收 7%）——"液态"读感主要来自 rim 的 1px 高光，不是 blur
 3. **影** `--glass-shadow` 双层（近环 + 远落地）
 
-**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 pane（滚动面板底/输入条：全无）/ L1 card（折叠段、消息卡、工具卡：底+缘）/ L2 float（ApprovalCard、TurnNavigator 预览、回到底部钮、lightbox：强底+缘+rim+近环）/ L3 overlay（对话框、GlobalPause、导览：双层全量）。
+**层级表（新增组件必须按级取值，禁止跳级发明）**：L0 内容面（滚动面板底/页面内容面：全无，实底）/ L1 内容卡（分组卡、消息卡、工具卡、图表卡等静态容器：实底 raised + 发丝线 + 浅阴影，不用玻璃）/ L2 悬浮交互件（岛、握柄、悬停卡、预览浮层、composer 浮动条、移动端悬浮胶囊：液态玻璃全量配方——强底+缘+rim+近环）/ L3 覆盖层（对话框、菜单、全局遮罩：双层全量）。
 
-**活态**（玻璃随会话状态呼吸）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落 L1。
+**玻璃判定三问**（新增或改动材质时逐项回答，任一为是才允许玻璃）：①元素是否与内容重叠（浮在内容之上而非排在流内）？②是否瞬态出现或移动（出现即消失、跟随指针/拖拽）？③是否需要按压/悬停反馈面？三问全否——静态内容容器——不得用玻璃。控件的 hover/active recessed 玻璃填充属交互态，允许在 L1 实底面之上保留（底色实底，仅交互态升一步玻璃填充）。
+
+**活态**（仅 L2/L3 悬浮件；L1 内容卡不随状态升玻璃）：streaming/进行中 → rim 高光换 accent、底升 strong；审批等待 → 进度线（peer）/pulse beam（desktop）+ 底升 strong；冻结态回落实底。
 
 ### 动效语言
 
@@ -357,11 +359,11 @@ turn
 | 淡入淡出 | 160ms ease（不新建变量） | `--gui-motion-fade-in/out` 时长语义 |
 | 高度形变 | delta/6 capped | `--gui-motion-height(-max)` 同一规则 |
 
-**纪律**：新组件先查本表与层级表；两表没有才提案新增，新增必须双面上报（更新本章）。
+**纪律**：新组件先查本表与层级表；两表没有才提案新增，新增必须双面上报（更新本章）。玻璃 token（`--glass-*`）仅供 L2/L3 与控件交互态消费；L0/L1 静态面引用即违规。
 
 ### 批次计划（随里程碑推进）
 
-A（顺手带）：M2-2.10 设置面板审计对齐玻璃层级；回到底部按钮（L2 规格，已落地）。B（peer/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
+A（顺手带）：设置面板按层级表审计收口（分组卡/右面板实底，#W299/#W300）；回到底部按钮（L2 规格，已落地）。B（peer/安卓壳）：ConnectScreen→会话 morph、移动端列表↔会话 morph、composer 浮层升 L2。C（desktop 壳）：面板浮层（ContextPanel/DetailsPanel）层级审计到 L2/L3；会话切换 morph 推广到 chat→chat。D（收口）：映射表 CI lint（check-radius-tokens 先例）、双平台截图对比报告。
 
 **验收**：映射表与层级表即本章（已合入）；逐面板收敛 biome+tsgo 全绿、无"表外" token、motion-off 无中间帧；Windows blur 缺席下与 macOS 并排截图对比可读性；动效抽查（无黑场、entrance 全走 `--spring-liquid`、时长落阶梯）。
 

@@ -3299,13 +3299,11 @@
 	border: 0;
 	border-radius: var(--radius-xl);
 	overflow: hidden;
-	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
-	background: var(--glass-on-pane-tint);
+	/* Shared solid card face (see .gui-settings-group-card in gui-chat.css,
+	 * #W299/#W300): static content container, no glass. */
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
 .gui-plugin-card {

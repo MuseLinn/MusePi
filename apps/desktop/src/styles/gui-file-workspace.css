@@ -259,7 +259,7 @@
 	gap: 6px;
 	margin: 0 0 10px;
 	padding: 9px 11px;
-	border: 1px solid var(--glass-hairline);
+	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 }
