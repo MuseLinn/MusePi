@@ -23,6 +23,7 @@ import {
 	restoreConfigRootForTest,
 } from "../../test/helpers/isolate-agent-dir";
 import { writeBot } from "../bots/store";
+import { writeGroup } from "../groups/store";
 import type { DaemonSessionHost as DaemonHost } from "./session-host";
 
 // session-host freezes JOURNAL_DIR at import, so the daemon dir is settled
@@ -109,5 +110,23 @@ describe("workspace cards carry the lane", () => {
 		// exclusion could land on a row an earlier case left behind.
 		const legacy = cards.find(c => c.id === plain.sessionId)!;
 		expect(Object.hasOwn(legacy, "owner")).toBe(false);
+	}, 30000);
+
+	it("marks a direct room's card dm and a plain group's absent", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "kim", name: "Kim" }, agentDir);
+		writeBot({ id: "lee", name: "Lee" }, agentDir);
+		writeGroup({ id: "dm-kim-lee", name: "Kim ↔ Lee", memberIds: ["kim", "lee"], dm: true }, agentDir);
+		writeGroup({ id: "trio-room", name: "Trio", memberIds: ["kim", "lee", "sully"] }, agentDir);
+		const dm = await host.createSession({ groupId: "dm-kim-lee", modelPattern: "mock/mock-model" });
+		const plain = await host.createSession({ groupId: "trio-room", modelPattern: "mock/mock-model" });
+
+		const cards = JSON.parse(JSON.stringify(await host.listWorkspaceSessions())) as Array<{
+			id: string;
+			kind?: string;
+			dm?: boolean;
+		}>;
+		expect(cards.find(c => c.id === dm.sessionId)).toMatchObject({ kind: "group", dm: true });
+		expect(Object.hasOwn(cards.find(c => c.id === plain.sessionId)!, "dm")).toBe(false);
 	}, 30000);
 });

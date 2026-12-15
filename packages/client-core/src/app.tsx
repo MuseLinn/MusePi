@@ -801,11 +801,14 @@ function TranscriptPane({
 	const botChat = mobileSurface && lane === "bot";
 	/** Two-bot DM room (#W392): the card's `dm` flag is the host's own
 	 *  isDirectRoom verdict, so the phone opens the same read-only direct
-	 *  form the desktop derives from its room lookup. */
-	const directRoom = usePeerSelector(
-		client,
-		s => s.workspace?.find(card => card.id === s.focusedSessionId)?.dm === true,
-	);
+	 *  form the desktop derives from its room lookup. The owner-group
+	 *  check is the belt-and-suspenders for hosts whose directory frame
+	 *  predates the flag: `dm-` id + group owner can only be a direct room
+	 *  (directRoomId sorts the pair into that prefix). */
+	const directRoom = usePeerSelector(client, s => {
+		const card = s.workspace?.find(c => c.id === s.focusedSessionId);
+		return card?.dm === true || (card?.owner?.kind === "group" && card.owner.id.startsWith("dm-"));
+	});
 	const treeActionsOff = readOnly || botChat || directRoom;
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
@@ -1410,12 +1413,12 @@ function Session({
 		if (!inWorkspace && activePanel === null) stageMobileSceneMorph();
 		client.selectWorkspaceSession(null);
 	}, [activePanel, client, inWorkspace, stageMobileSceneMorph]);
-	/** Two-bot DM room (see TranscriptPane's directRoom): the focused
-	 *  card's `dm` flag decides the read-only direct form here too. */
-	const directRoom = usePeerSelector(
-		client,
-		s => s.workspace?.find(card => card.id === s.focusedSessionId)?.dm === true,
-	);
+	/** Two-bot DM room (see TranscriptPane's directRoom): same verdict as
+	 *  there — card `dm` flag, with the `dm-` group-owner fallback. */
+	const directRoom = usePeerSelector(client, s => {
+		const card = s.workspace?.find(c => c.id === s.focusedSessionId);
+		return card?.dm === true || (card?.owner?.kind === "group" && card.owner.id.startsWith("dm-"));
+	});
 	/** The last non-DM session, for the DM close capsule's return target
 	 *  (desktop parity: a DM is a detour, not a destination). */
 	const lastNonDmSessionRef = useRef<string | null>(null);
