@@ -11,7 +11,18 @@ import {
 import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+
+/** Computer-tier label keys (mirrors BotComputerPane's map, #W329 — the
+ *  settings page keeps its own copy to avoid pulling the bot pane graph). */
+const LEVEL_LABEL_KEYS: Record<string, string> = {
+	off: "agents.botControlOff",
+	view: "agents.botControlView",
+	background: "agents.botControlBackground",
+	foreground: "agents.botControlForeground",
+	full: "agents.botControlFull",
+};
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pickDirectory } from "../../lib/electron";
 import { BrowserExtensionsPanel } from "./browser-extensions-panel";
@@ -46,6 +57,14 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [clearing, setClearing] = useState(false);
 	const [glow, setGlow] = useState<boolean | null>(null);
 	const [viewer, setViewer] = useState<boolean | null>(null);
+	// Current computer holder for the glow preview identity bar (#W329):
+	// defensive read of the holders registry; absent RPC = empty state.
+	const [holderEntry, setHolderEntry] = useState<{
+		name?: string;
+		appName?: string;
+		level?: string;
+		color?: string;
+	} | null>(null);
 	// 托管浏览器桥是**渲染端**事实(主进程 CDP 桥的绑定端口、agent 标签页),
 	// 不经过 daemon —— 直接订阅宿主 store,与右栏面板同源。
 	const [guiUrl, setGuiUrl] = useState<string | null>(null);
@@ -119,6 +138,30 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			.request<{ tabs?: BrowserTabInfo[] }>("browser.tabs", {})
 			.then(res => setTabCount(res?.tabs?.length ?? 0))
 			.catch(() => setTabCount(0));
+		void rpc
+			.request<{ holders?: unknown; rows?: unknown } | unknown[]>("cua.holders", {})
+			.then(res => {
+				const rows = Array.isArray(res)
+					? res
+					: ((res as { holders?: unknown })?.holders ?? (res as { rows?: unknown })?.rows);
+				const first = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+				const next =
+					first && typeof first === "object"
+						? {
+								name: typeof first.name === "string" ? first.name : undefined,
+								appName: typeof first.appName === "string" ? first.appName : undefined,
+								level: typeof first.level === "string" ? first.level : undefined,
+								color:
+									typeof first.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(first.color)
+										? first.color
+										: undefined,
+							}
+						: null;
+				// refresh() is re-created every render and its effect re-runs —
+				// a fresh object identity each tick would loop renders forever.
+				setHolderEntry(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+			})
+			.catch(() => {});
 	};
 
 	useEffect(() => {
@@ -416,11 +459,36 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								/>
 							</div>
 							{glow === true && (
-								<div className="gui-computer-glow-preview" aria-hidden="true">
+								<div
+									className="gui-computer-glow-preview"
+									aria-hidden="true"
+									style={
+										holderEntry?.color ? ({ "--cgp-accent": holderEntry.color } as CSSProperties) : undefined
+									}
+								>
 									<div className="gui-cgp-edge" />
 									<div className="gui-cgp-badge">
 										<span className="gui-cgp-dot" />
 										<span>AI 正在操作桌面</span>
+									</div>
+									{/* Identity bar (#W329): the current holder when the
+									    registry has one; muted empty state otherwise — the
+									    mock never invents a holder. */}
+									<div className="gui-cgp-idbar" data-holder={holderEntry ? "" : undefined}>
+										{holderEntry ? (
+											<>
+												<span className="gui-cgp-dot" />
+												<b>{holderEntry.name}</b>
+												{holderEntry.appName ? <i>{holderEntry.appName}</i> : null}
+												{holderEntry.level && LEVEL_LABEL_KEYS[holderEntry.level] ? (
+													<span className="gui-cgp-idbar-level">
+														{t(LEVEL_LABEL_KEYS[holderEntry.level] as never)}
+													</span>
+												) : null}
+											</>
+										) : (
+											<span className="gui-cgp-idbar-idle">{t("tools.computerNotInUse")}</span>
+										)}
 									</div>
 									<div className="gui-cgp-finder">
 										<div className="gui-cgp-finder-bar">

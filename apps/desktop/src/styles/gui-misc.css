@@ -1916,6 +1916,64 @@
 	animation: gui-glow-breathe 1.6s ease-in-out infinite;
 }
 
+/* Identity bar in the glow preview (#W329): holder name + app + level at
+ * the preview's top-left; muted idle line when nobody holds the machine. */
+.gui-cgp-idbar {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: calc(100% - 24px);
+	padding: 4px 10px;
+	border-radius: 999px;
+	white-space: nowrap;
+	font-size: 11px;
+	color: #fff;
+	background: color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 26%, #1b191f);
+	border: 1px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 55%, transparent);
+}
+
+.gui-cgp-idbar b {
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-cgp-idbar i {
+	font-style: normal;
+	opacity: 0.75;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 110px;
+}
+
+.gui-cgp-idbar-level {
+	flex: none;
+	padding: 1px 7px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 60%, transparent);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+.gui-cgp-idbar-idle {
+	color: color-mix(in oklab, #fff 55%, transparent);
+}
+
+.gui-cgp-idbar:not([data-holder]) {
+	background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+	border-color: var(--border);
+	color: var(--color-text-muted);
+}
+
+.gui-cgp-idbar:not([data-holder]) .gui-cgp-dot {
+	background: var(--color-text-faint);
+	box-shadow: none;
+	animation: none;
+}
+
 
 .gui-cgp-ring {
 	position: absolute;
@@ -1959,10 +2017,12 @@
 	width: 210px;
 	height: 96px;
 	border-radius: var(--radius-lg);
-	/* Target outline parity with the live overlay (dsh cobalt 3px stroke). */
-	border: 3px solid rgb(42 102 217 / 0.9);
+	/* Target outline parity with the live overlay (dsh cobalt 3px stroke);
+	 * --cgp-accent carries the current holder's color when the registry
+	 * provides one (#W329), cobalt otherwise. */
+	border: 3px solid color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 90%, transparent);
 	background: color-mix(in oklab, var(--color-surface) 88%, var(--color-surface-raised));
-	box-shadow: 0 6px 20px color-mix(in oklab, var(--color-accent) 22%, transparent), 0 0 0 3px color-mix(in oklab, var(--color-accent) 14%, transparent);
+	box-shadow: 0 6px 20px color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 28%, transparent), 0 0 0 3px color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 16%, transparent);
 	overflow: hidden;
 	animation: gui-cgp-target-pop 220ms ease-out both;
 }
