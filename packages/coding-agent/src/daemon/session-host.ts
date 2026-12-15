@@ -109,6 +109,7 @@ import {
 	type GroupIdentity,
 	goalRunAfterWrite,
 	groupWorkspaceDir,
+	isDirectRoom,
 	listGroups,
 	mutateGroupTasks,
 	mutateGroupTodos,
@@ -4069,7 +4070,7 @@ export class DaemonSessionHost {
 		// transcript that did not exist, making `activate` answer "Unknown
 		// session" forever. Force the file now, exactly as ACP `session/new`
 		// does for the same reason.
-		if (bot) await live.agentSession.sessionManager.ensureOnDisk();
+		if (bot || group) await live.agentSession.sessionManager.ensureOnDisk();
 		this.#notifyWorkspaceChanged();
 		return { sessionId: live.sessionId };
 	}
@@ -6164,7 +6165,18 @@ export class DaemonSessionHost {
 				working: live?.pauseGate.paused === true ? false : (agentSession?.isStreaming ?? false),
 				paused: live?.pauseGate.paused === true,
 				live: live !== undefined,
-				...workspaceKindOf(row),
+				...workspaceKindOf(
+					row,
+					row.owner?.kind === "group" &&
+						(() => {
+							try {
+								const room = readGroup(row.owner.id, this.agentDir());
+								return room !== null && isDirectRoom(room);
+							} catch {
+								return false;
+							}
+						})(),
+				),
 				...(ownerName ? { ownerName } : {}),
 				updatedAt: row.updatedAt,
 			});

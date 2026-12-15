@@ -1,3 +1,4 @@
+import { DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -798,7 +799,14 @@ function TranscriptPane({
 	// (fork / edit-resend / retry / revert) are withheld below — a bot
 	// conversation is a message stream, not a tree to operate on.
 	const botChat = mobileSurface && lane === "bot";
-	const treeActionsOff = readOnly || botChat;
+	/** Two-bot DM room (#W392): the card's `dm` flag is the host's own
+	 *  isDirectRoom verdict, so the phone opens the same read-only direct
+	 *  form the desktop derives from its room lookup. */
+	const directRoom = usePeerSelector(
+		client,
+		s => s.workspace?.find(card => card.id === s.focusedSessionId)?.dm === true,
+	);
+	const treeActionsOff = readOnly || botChat || directRoom;
 	// Read-aloud wiring (design 「语音输出四帧」): the Transcript's onSpeak slot
 	// was always there — this is the shell side that was never connected. The
 	// controller is shared with the composer mini-player/barge-in via the
@@ -1045,6 +1053,7 @@ function TranscriptPane({
 				roundDurations={roundDurations}
 				lane={lane}
 				botChat={botChat}
+				directRoom={directRoom}
 				host={host}
 				emptySlot={emptySlot}
 				userGutter={singleParty ? "" : undefined}
@@ -1401,6 +1410,23 @@ function Session({
 		if (!inWorkspace && activePanel === null) stageMobileSceneMorph();
 		client.selectWorkspaceSession(null);
 	}, [activePanel, client, inWorkspace, stageMobileSceneMorph]);
+	/** Two-bot DM room (see TranscriptPane's directRoom): the focused
+	 *  card's `dm` flag decides the read-only direct form here too. */
+	const directRoom = usePeerSelector(
+		client,
+		s => s.workspace?.find(card => card.id === s.focusedSessionId)?.dm === true,
+	);
+	/** The last non-DM session, for the DM close capsule's return target
+	 *  (desktop parity: a DM is a detour, not a destination). */
+	const lastNonDmSessionRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (focusedSessionId && !directRoom) lastNonDmSessionRef.current = focusedSessionId;
+	}, [focusedSessionId, directRoom]);
+	const closeDirectRoom = useCallback((): void => {
+		const target = lastNonDmSessionRef.current;
+		if (target && target !== focusedSessionId) selectSession(target);
+		else backToWorkspace();
+	}, [backToWorkspace, focusedSessionId, selectSession]);
 	const newSession = useCallback((): void => {
 		setActivePanel(null);
 		setRailOpen(false);
@@ -1647,12 +1673,13 @@ function Session({
 			{/* The composer stays on the inner screen: the chat is still on screen
 			 * behind the panel modal, so hiding its input would leave a panel
 			 * floating over a conversation the person can no longer reply to. */}
-			{!inWorkspace && (activePanel === null || innerScreen) && (
+			{!inWorkspace && (activePanel === null || innerScreen) && !directRoom && (
 				<>
 					<CompatSlotHost slot="conversation.composer.dock" className="sh-compat-dock" />
 					<Composer client={client} draftScope={currentLink} />
 				</>
 			)}
+			{!inWorkspace && directRoom && <DmCloseCapsule onClose={closeDirectRoom} />}
 			{!inWorkspace && (activePanel === null || innerScreen) && <ApprovalCard client={client} />}
 			{/* Find sits above the transcript and below the sheets that own a
 			 * destructive decision: a search result must never cover an approval

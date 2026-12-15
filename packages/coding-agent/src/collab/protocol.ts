@@ -81,6 +81,8 @@ export interface WorkspaceSessionInfo {
 	kind?: SessionKind;
 	/** 归属：缺失 = 客户端按 cwd 归到项目。 */
 	owner?: SessionOwner;
+	/** True for a two-member direct (`dm`) room's session (see pi-wire). */
+	dm?: boolean;
 	updatedAt: number;
 }
 

@@ -7,11 +7,15 @@
  */
 import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 
-export function workspaceKindOf(row: { kind: SessionKind; owner: SessionOwner | null }): {
+export function workspaceKindOf(
+	row: { kind: SessionKind; owner: SessionOwner | null },
+	directRoom: boolean,
+): {
 	kind: SessionKind;
 	owner: SessionOwner | undefined;
+	dm?: boolean;
 } {
-	return { kind: row.kind, owner: row.owner ?? undefined };
+	return { kind: row.kind, owner: row.owner ?? undefined, ...(directRoom ? { dm: true } : {}) };
 }
 
 /**

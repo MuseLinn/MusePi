@@ -1279,6 +1279,13 @@ export interface WorkspaceSessionInfo {
 	/** 归属：缺失 = 客户端按 cwd 归到项目。 */
 	owner?: SessionOwner;
 	/**
+	 * True when this card is a two-member direct (`dm`) room's session —
+	 * the phone reads the DM timeline in its read-only direct-room form
+	 * (`directRoom` in the transcript) off this flag; a plain group room
+	 * leaves it absent.
+	 */
+	dm?: boolean;
+	/**
 	 * The owner's readable name — a bot's own name, or a room's.
 	 *
 	 * Sent because every client that renders a lane needs it and none of them

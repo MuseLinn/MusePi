@@ -969,6 +969,16 @@ export function HeaderBar({
 					onClose={() => setManageOpen(false)}
 					readOnly={readOnly}
 					onSaved={next => setManageBot(next)}
+					onOpenDm={roomId => {
+						void client
+							.rpc<{ sessionId?: string }>("group.open", { groupId: roomId })
+							.then(res => {
+								if (res?.sessionId) onSelectSession(res.sessionId);
+							})
+							.catch(() => {
+								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+							});
+					}}
 				/>
 			)}
 			{(mobile || narrow) && (
