@@ -62,43 +62,9 @@ function readFrame(partialResult: unknown): ViewerFrame | undefined {
 	return frame as ViewerFrame;
 }
 
-/** One holders-registry row (defensive shape; the RPC may not exist yet). */
-interface HolderEntry {
-	botId?: string;
-	name?: string;
-	appName?: string;
-	sinceTs?: number;
-	level?: string;
-	color?: string;
-}
-
-/** Computer-tier label keys, shared with the settings glow preview (#W329). */
-export const COMPUTER_LEVEL_LABEL_KEYS: Record<string, string> = {
-	off: "agents.botControlOff",
-	view: "agents.botControlView",
-	background: "agents.botControlBackground",
-	foreground: "agents.botControlForeground",
-	full: "agents.botControlFull",
-};
-
-function formatHeldFor(sinceTs: number | undefined): string {
-	if (typeof sinceTs !== "number" || !Number.isFinite(sinceTs)) return "";
-	const s = Math.max(0, Math.floor((Date.now() - sinceTs) / 1000));
-	const h = Math.floor(s / 3600);
-	const m = Math.floor((s % 3600) / 60);
-	const x = s % 60;
-	return h > 0
-		? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`
-		: `${m}:${String(x).padStart(2, "0")}`;
-}
-
 interface BotComputerPaneProps {
 	rpc: RpcClient;
 	sessionId?: string;
-	/** This bot's id: matches its holders-registry row for the identity bar. */
-	botId?: string;
-	/** The bot's tint (#W329): the live stage ring wears it while running. */
-	accent?: string;
 	/** 这个会话的工具开关状态（`computer` 在不在工具表里）。 */
 	enabled?: boolean;
 	onToggle?(next: boolean): void;
@@ -142,8 +108,6 @@ function CapabilityRow({
 export function BotComputerPane({
 	rpc,
 	sessionId,
-	botId,
-	accent,
 	enabled,
 	onToggle,
 	busy = false,
@@ -215,42 +179,7 @@ export function BotComputerPane({
 		setRetained(undefined);
 	}, [sessionId]);
 
-	// Holder identity (#W329): poll the holders registry defensively — the
-	// RPC lands separately; until then this stays empty and the bar runs
-	// on the running/botName facts the pane already owns (no fake rows).
-	const [holder, setHolder] = useState<HolderEntry | null>(null);
-	useEffect(() => {
-		let alive = true;
-		const tick = (): void => {
-			void rpc
-				.request<{ holders?: unknown; rows?: unknown } | unknown[]>("cua.holders", {})
-				.then(res => {
-					if (!alive) return;
-					const rows = Array.isArray(res)
-						? res
-						: ((res as { holders?: unknown })?.holders ?? (res as { rows?: unknown })?.rows);
-					const list = Array.isArray(rows) ? (rows as HolderEntry[]) : [];
-					const hit =
-						list.find(row => botId && row?.botId === botId) ??
-						list.find(row => botName && row?.name === botName) ??
-						null;
-					setHolder(hit);
-				})
-				.catch(() => {});
-		};
-		tick();
-		const id = window.setInterval(tick, 2000);
-		return () => {
-			alive = false;
-			window.clearInterval(id);
-		};
-	}, [rpc, botId, botName]);
-
 	const frame = liveFrame ?? retained;
-	const holderName = holder?.name?.trim() || botName || "";
-	const holderApp = holder?.appName?.trim() || frame?.target?.trim() || "";
-	const holderLevelKey = holder?.level ? COMPUTER_LEVEL_LABEL_KEYS[holder.level] : undefined;
-	const heldFor = formatHeldFor(holder?.sinceTs);
 	// `undefined` = 还在读；`null` = 后端没有桌面能力（非 macOS / 未启动）。
 	const reading = caps === undefined;
 	const available = caps !== null && caps !== undefined;
@@ -286,7 +215,6 @@ export function BotComputerPane({
 					className="bm-computer-stage"
 					data-live={running ? "" : undefined}
 					data-empty={frame ? undefined : ""}
-					style={accent ? ({ "--bm-computer-accent": accent } as React.CSSProperties) : undefined}
 					aria-label={t("tools.computerWindowOpen")}
 					onClick={() => onOpenWindow?.()}
 					disabled={!onOpenWindow}
@@ -306,20 +234,6 @@ export function BotComputerPane({
 							</span>
 						</div>
 					)}
-					{/* Identity bar (#W329): who holds this machine, mirroring the
-					    floating indicator — real holder row when the registry has
-					    one, the running state + this bot's name until it does. */}
-					{running || holder ? (
-						<span className="bm-computer-idbar" aria-hidden="true">
-							<span className="bm-computer-live-dot" />
-							<span className="bm-computer-idbar-name">{holderName}</span>
-							{holderApp ? <span className="bm-computer-idbar-app">{holderApp}</span> : null}
-							{holderLevelKey ? (
-								<span className="bm-computer-idbar-level">{t(holderLevelKey as never)}</span>
-							) : null}
-							{heldFor ? <span className="bm-computer-idbar-dur">{heldFor}</span> : null}
-						</span>
-					) : null}
 					{running ? (
 						<span className="bm-computer-live" aria-hidden="true">
 							<span className="bm-computer-live-dot" />
@@ -327,7 +241,6 @@ export function BotComputerPane({
 						</span>
 					) : null}
 				</button>
-				{frame ? <p className="bm-computer-cursor-note">{t("tools.computerViewerCursorNote")}</p> : null}
 			</section>
 
 			{/* 状态行（OMB 页同款）：谁在用、停下。开关在下面的能力区，停下在这里。 */}

@@ -65,6 +65,10 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		level?: string;
 		color?: string;
 	} | null>(null);
+	// Demo identity for the banner (#W342): when no holder is live, the
+	// banner shows the roster's main bot as an explicitly-labelled demo
+	// (same bot.list source as the lane) — never a fake lock row.
+	const [demoBot, setDemoBot] = useState<{ name: string; color?: string } | null>(null);
 	// 托管浏览器桥是**渲染端**事实(主进程 CDP 桥的绑定端口、agent 标签页),
 	// 不经过 daemon —— 直接订阅宿主 store,与右栏面板同源。
 	const [guiUrl, setGuiUrl] = useState<string | null>(null);
@@ -162,6 +166,24 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				setHolderEntry(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
 			})
 			.catch(() => {});
+		void rpc
+			.request<unknown[]>("bot.list", {})
+			.then(res => {
+				const list = Array.isArray(res) ? (res as Array<Record<string, unknown>>) : [];
+				const pick = list.find(bot => bot.main === true) ?? list[0];
+				const next =
+					pick && typeof pick.name === "string" && pick.name
+						? {
+								name: pick.name,
+								color:
+									typeof pick.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(pick.color)
+										? pick.color
+										: undefined,
+							}
+						: null;
+				setDemoBot(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+			})
+			.catch(() => {});
 	};
 
 	useEffect(() => {
@@ -191,6 +213,13 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			else window.dispatchEvent(new Event("musepi-browser-settings-changed"));
 		});
 	};
+
+	// Banner identity (#W342): the live holder when the registry has one;
+	// otherwise the roster demo bot, explicitly badged as 示意/Demo.
+	const shownHolder =
+		holderEntry ??
+		(demoBot ? { name: demoBot.name, appName: "Finder", level: "background", color: demoBot.color } : null);
+	const holderIsDemo = !holderEntry && !!demoBot;
 
 	const setValue = (key: string, value: string | number): void => {
 		void rpc?.request("settings.set", { key, value }).then(() => {
@@ -443,27 +472,18 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					</div>
 					{/* Computer-use screen glow: full-screen edge + target highlight
 					 * while the agent operates the desktop (computer.glow) — its own
-					 * section, this tab covers desktop automation too. */}
+					 * section, this tab covers desktop automation too. The mock is
+					 * the group's top banner (#W342), same seat and rhythm as the
+					 * appearance page's hero: preview first, switch rows below. */}
 					<div className="gui-settings-section">
 						<div className="gui-settings-section-title">{t("tools.desktopOperationHints")}</div>
 						<div className="gui-settings-group-card">
-							<div className="gui-settings-row">
-								<div>
-									<div className="gui-settings-row-label">{t("tools.computerGlow")}</div>
-									<div className="gui-settings-row-desc">{t("tools.computerGlowDescription")}</div>
-								</div>
-								<Switch
-									checked={glow === true}
-									ariaLabel={t("tools.computerGlow")}
-									onChange={next => setBool("computer.glow", next)}
-								/>
-							</div>
 							{glow === true && (
 								<div
 									className="gui-computer-glow-preview"
 									aria-hidden="true"
 									style={
-										holderEntry?.color ? ({ "--cgp-accent": holderEntry.color } as CSSProperties) : undefined
+										shownHolder?.color ? ({ "--cgp-accent": shownHolder.color } as CSSProperties) : undefined
 									}
 								>
 									<div className="gui-cgp-edge" />
@@ -471,19 +491,22 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 										<span className="gui-cgp-dot" />
 										<span>AI 正在操作桌面</span>
 									</div>
-									{/* Identity bar (#W329): the current holder when the
-									    registry has one; muted empty state otherwise — the
-									    mock never invents a holder. */}
-									<div className="gui-cgp-idbar" data-holder={holderEntry ? "" : undefined}>
-										{holderEntry ? (
+									{/* Identity line: the live holder when the registry
+									    has one; the roster demo bot, badged 示意, when it
+									    does not; muted idle line with neither (#W342). */}
+									<div className="gui-cgp-idbar" data-holder={shownHolder ? "" : undefined}>
+										{shownHolder ? (
 											<>
 												<span className="gui-cgp-dot" />
-												<b>{holderEntry.name}</b>
-												{holderEntry.appName ? <i>{holderEntry.appName}</i> : null}
-												{holderEntry.level && LEVEL_LABEL_KEYS[holderEntry.level] ? (
+												<b>{shownHolder.name}</b>
+												{shownHolder.appName ? <i>{shownHolder.appName}</i> : null}
+												{shownHolder.level && LEVEL_LABEL_KEYS[shownHolder.level] ? (
 													<span className="gui-cgp-idbar-level">
-														{t(LEVEL_LABEL_KEYS[holderEntry.level] as never)}
+														{t(LEVEL_LABEL_KEYS[shownHolder.level] as never)}
 													</span>
+												) : null}
+												{holderIsDemo ? (
+													<span className="gui-cgp-idbar-demo">{t("tools.computerGlowDemo")}</span>
 												) : null}
 											</>
 										) : (
@@ -496,6 +519,9 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 											<span className="gui-cgp-light gui-cgp-light--min" />
 											<span className="gui-cgp-light gui-cgp-light--max" />
 											<span className="gui-cgp-finder-title">Finder</span>
+											{shownHolder?.name ? (
+												<span className="gui-cgp-botlabel">{shownHolder.name}</span>
+											) : null}
 										</div>
 										<div className="gui-cgp-finder-body">
 											<div className="gui-cgp-finder-side" />
@@ -512,6 +538,17 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									<div className="gui-cgp-ring" />
 								</div>
 							)}
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">{t("tools.computerGlow")}</div>
+									<div className="gui-settings-row-desc">{t("tools.computerGlowDescription")}</div>
+								</div>
+								<Switch
+									checked={glow === true}
+									ariaLabel={t("tools.computerGlow")}
+									onChange={next => setBool("computer.glow", next)}
+								/>
+							</div>
 							<div className="gui-settings-row">
 								<div>
 									<div className="gui-settings-row-label">{t("tools.computerViewer")}</div>

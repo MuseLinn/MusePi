@@ -283,7 +283,7 @@ export const tools = {
 	"tools.computerViewerDescription":
 		"computer 工具运行时，在聊天窗口内以画中画显示桌面，并跟随最近一次操作；关闭后不再抓取预览帧",
 	"tools.computerViewerLive": "正在操作桌面",
-	"tools.computerViewerCursorNote": "画面里的光标是虚拟光标，bot 不会移动你的真实鼠标",
+	"tools.computerGlowDemo": "示意",
 	"tools.computerViewerRecent": "上次桌面操作",
 	"tools.computerPreview": "屏幕",
 	"tools.computerNotInUse": "现在没有在用它的电脑",
