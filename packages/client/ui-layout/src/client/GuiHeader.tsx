@@ -123,6 +123,8 @@ export function GuiHeader({
 	sideCollapsed,
 	panelAvailable = true,
 	settingsActive = false,
+	botLane = false,
+	botIdentity,
 	paused,
 	pausedAt,
 	onTogglePause,
@@ -180,6 +182,13 @@ export function GuiHeader({
 	 *  controls (hamburger, history, instance pill, command capsule, bell)
 	 *  stay live exactly as in the chat column. */
 	settingsActive?: boolean;
+	/** Bot lane (#W341): the header carries no workbench session chrome. With
+	 *  tabs off the title seat is the minimal bot identity (face + name, no
+	 *  switcher, no subrow, no title menu); with tabs on the strip lists bot
+	 *  sessions only and the title menu keeps only read-only exports. */
+	botLane?: boolean;
+	/** The current bot's face+name node for the minimal title seat. */
+	botIdentity?: ReactNode;
 	/** Per-session agent freeze (TUI `/pause` parity): engaged state + epoch
 	 *  ms when the freeze began (drives the live hold timer). */
 	paused?: boolean;
@@ -867,6 +876,20 @@ export function GuiHeader({
 					<div className="gui-header-title">
 						<span id="gui-settings-header-title-slot" className="gui-settings-header-title-slot" />
 					</div>
+				) : botLane && !(tabs && tabs.length > 0) ? (
+					/* Bot lane, tabs off (#W341): identity only — face + name, no
+					 * switcher trigger, no branch/project subrow, no title menu.
+					 * The island already carries status; the header must not
+					 * re-stack the workbench session furniture over it. */
+					<div className="gui-header-title">
+						<span className="gui-header-bot-title" title={title}>
+							{botIdentity ?? (
+								<span className="min-w-0 truncate text-[14px] font-medium text-[var(--color-text)]">
+									{title}
+								</span>
+							)}
+						</span>
+					</div>
 				) : tabs && tabs.length > 0 ? (
 					<>
 						<button
@@ -881,6 +904,7 @@ export function GuiHeader({
 							<Icon name="chat-thread" className="h-3.5 w-3.5" />
 						</button>
 						<SessionTabsStrip
+							botLane={botLane}
 							tabs={tabs}
 							activeId={store?.sessionId ?? null}
 							previewTabId={previewTabId ?? null}
@@ -1011,8 +1035,9 @@ export function GuiHeader({
 				</MenuPopup>
 				{/* Session-title menu: horizontal
 				 * ellipsis; rename / copy id / share / export / worktree /
-				 * archive / delete. */}
-				{store && !settingsActive && (
+				 * archive / delete. In the bot lane with tabs off the minimal
+				 * title carries no menu at all (#W341). */}
+				{store && !settingsActive && !(botLane && !(tabs && tabs.length > 0)) && (
 					<div className="relative">
 						<button
 							type="button"
@@ -1032,39 +1057,47 @@ export function GuiHeader({
 							anchor={titleMenuBtnRef.current}
 							onOpenChange={setTitleMenuOpen}
 						>
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									renameActiveSession();
-								}}
-							>
-								<Icon name="pencil" className="h-3.5 w-3.5" />
-								<span>{t("settings.renameSession")}</span>
-							</button>
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									if (store) void copyToClipboard(store.sessionId);
-								}}
-							>
-								<Icon name="clipboard" className="h-3.5 w-3.5" />
-								<span>{t("transcript.copySessionId")}</span>
-							</button>
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									onOpenCollab();
-								}}
-							>
-								<Icon name="share-2" className="h-3.5 w-3.5" />
-								<span>{t("settings.shareCurrentSession")}</span>
-							</button>
+							{/* Bot lane (#W341): rename/copy-id/share are workbench
+							    session ops — a bot chat's title IS the bot, and its
+							    session id/share surface belong to the bot's own
+							    surfaces. Read-only exports stay below. */}
+							{!botLane && (
+								<>
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											renameActiveSession();
+										}}
+									>
+										<Icon name="pencil" className="h-3.5 w-3.5" />
+										<span>{t("settings.renameSession")}</span>
+									</button>
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											if (store) void copyToClipboard(store.sessionId);
+										}}
+									>
+										<Icon name="clipboard" className="h-3.5 w-3.5" />
+										<span>{t("transcript.copySessionId")}</span>
+									</button>
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											onOpenCollab();
+										}}
+									>
+										<Icon name="share-2" className="h-3.5 w-3.5" />
+										<span>{t("settings.shareCurrentSession")}</span>
+									</button>
+								</>
+							)}
 							<button
 								type="button"
 								className="gui-view-opt"
@@ -1100,40 +1133,48 @@ export function GuiHeader({
 								<Icon name="clipboard" className="h-3.5 w-3.5" />
 								<span>{t("general.copyFinalSummary")}</span>
 							</button>
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									void moveToNewWorktree();
-								}}
-							>
-								<Icon name="folder-shared" className="h-3.5 w-3.5" />
-								<span>{t("general.moveNewWorktree")}</span>
-							</button>
-							<div className="my-1 border-t border-[var(--border)]" />
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									archiveActiveSession();
-								}}
-							>
-								<Icon name="inbox-archive" className="h-3.5 w-3.5" />
-								<span>{t("settings.archive")}</span>
-							</button>
-							<button
-								type="button"
-								className="gui-view-opt gui-view-opt--danger"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									deleteActiveSession();
-								}}
-							>
-								<Icon name="delete-bin" className="h-3.5 w-3.5" />
-								<span>{t("general.deleteSession")}</span>
-							</button>
+							{/* Bot lane (#W341): worktree moves are workspace ops and
+							    archive/delete would tear the bot's current
+							    conversation out from under the lane — all hidden.
+							    The read-only exports above remain. */}
+							{!botLane && (
+								<>
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											void moveToNewWorktree();
+										}}
+									>
+										<Icon name="folder-shared" className="h-3.5 w-3.5" />
+										<span>{t("general.moveNewWorktree")}</span>
+									</button>
+									<div className="my-1 border-t border-[var(--border)]" />
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											archiveActiveSession();
+										}}
+									>
+										<Icon name="inbox-archive" className="h-3.5 w-3.5" />
+										<span>{t("settings.archive")}</span>
+									</button>
+									<button
+										type="button"
+										className="gui-view-opt gui-view-opt--danger"
+										onClick={() => {
+											setTitleMenuOpen(false);
+											deleteActiveSession();
+										}}
+									>
+										<Icon name="delete-bin" className="h-3.5 w-3.5" />
+										<span>{t("general.deleteSession")}</span>
+									</button>
+								</>
+							)}
 						</MenuPopup>
 					</div>
 				)}
