@@ -313,8 +313,11 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 			// Direct child of the root <svg>, not inside <defs>: the reference
 			// has to resolve from CSS for every pane's own filter.
 			root.appendChild(filter);
-			pane.style.setProperty("--gui-liquid-glass-filter", `url(#${id})`);
-			pane.dataset.lgFilter = "";
+			// The dataset/var are set only once the map has decoded (in
+			// sync's mapFor.then below): pointing the frost at a filter
+			// whose feImage has no href yet renders the empty-map frame
+			// Chromium never repaints — the "flat until it settles" pane
+			// (#W308). Plain frost (no url) is the correct interim.
 			entry.id = id;
 			entry.filter = filter;
 			entry.image = image;
@@ -355,7 +358,12 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		// needs twice the intended pixel offset. The band IS the peak offset.
 		displace.setAttribute("scale", String(Number((bandFor(width, height) * 2).toFixed(2))));
 		void mapFor(width, height, radius, inset).then(url => {
-			if (url) image.setAttribute("href", url);
+			// A resize during decode queued a newer map; the stale one must
+			// not stamp its href over it when it lands last.
+			if (!url || width !== lastW || height !== lastH) return;
+			image.setAttribute("href", url);
+			pane.style.setProperty("--gui-liquid-glass-filter", `url(#${entry.id})`);
+			pane.dataset.lgFilter = "";
 		});
 	};
 
@@ -396,6 +404,13 @@ function watch(root: SVGElement): void {
 	attach(document);
 	const observer = new MutationObserver(records => {
 		for (const record of records) {
+			if (record.type === "attributes") {
+				const target = record.target;
+				if (target instanceof HTMLElement && target.matches(PANE_SELECTOR) && !panes.has(target)) {
+					panes.set(target, watchPane(target, root));
+				}
+				continue;
+			}
 			for (const node of record.addedNodes) {
 				if (node instanceof Element) attach(node);
 			}
@@ -408,7 +423,16 @@ function watch(root: SVGElement): void {
 			}
 		}
 	});
-	observer.observe(document.body, { childList: true, subtree: true });
+	observer.observe(document.body, {
+		childList: true,
+		subtree: true,
+		// A pane that gains the glass class AFTER mount (class toggled onto
+		// an existing element) never arrives via addedNodes — without this
+		// it stayed plain frost forever (#W308). Attribute records only
+		// ever check the target itself, never a subtree scan.
+		attributes: true,
+		attributeFilter: ["class"],
+	});
 }
 
 /** Arm the material: one shared SVG root for the per-pane filters, plus the

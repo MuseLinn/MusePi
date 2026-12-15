@@ -178,11 +178,11 @@
 		 * single-pixel peak reads as no band at all — the reference material
 		 * carries exactly two #ffffff inside the hairline. */
 		inset 0 2px 0 var(--glass-pane-band),
-		inset 0 -2px 0 var(--glass-pane-band),
+		inset 0 -2px 0 var(--glass-pane-band-bottom),
 		inset 0 2px calc(var(--glass-pane-spill) * 0.6) 0
 			color-mix(in srgb, var(--glass-pane-band) 30%, transparent),
 		inset 0 -2px calc(var(--glass-pane-spill) * 0.6) 0
-			color-mix(in srgb, var(--glass-pane-band) 30%, transparent),
+			color-mix(in srgb, var(--glass-pane-band-bottom) 30%, transparent),
 		/* outer hairlines, half a pixel outside each lit band */
 		0 -0.5px 0 0 var(--glass-pane-hairline),
 		0 0.5px 0 0 var(--glass-pane-hairline),

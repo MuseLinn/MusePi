@@ -385,6 +385,7 @@
 	--glass-pane-tint-ultrathick: color-mix(in oklab, var(--glass-pane-tint-neutral) 78%, transparent);
 	--glass-pane-tint-step: var(--glass-pane-tint-thin);
 	--glass-pane-band-plain: color-mix(in srgb, var(--fg) 22%, transparent);
+	--glass-pane-band-bottom: var(--glass-pane-band-plain);
 	/* A pane's tint and band are read by the material on the host, so a hue or
 	 * hover state must swap THESE — a property cannot read itself, which is why
 	 * the plain values live beside them and the working tokens alias them. */
@@ -548,11 +549,11 @@
 	--glass-bg: oklch(1 0 0 / 55%);
 	--glass-bg-strong: oklch(1 0 0 / 72%);
 	--glass-border: oklch(1 0 0 / 65%);
-	--glass-edge-hi: oklch(1 0 0 / 92%);
+	--glass-edge-hi: oklch(1 0 0 / 60%);
 	--glass-edge-lo: oklch(0.4 0.02 60 / 10%);
 	--glass-shadow:
 		0 24px 60px oklch(0.3 0.02 60 / 18%),
-		inset 0 1px 0 oklch(1 0 0 / 92%),
+		inset 0 1px 0 oklch(1 0 0 / 60%),
 		inset 0 -1px 0 oklch(0.4 0.02 60 / 10%);
 
 	/* The L1 ladder (fills, hairlines, rim-hi, hover) is DERIVED in :root
@@ -577,11 +578,16 @@
 	--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 	--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 	--glass-on-pane-tint-warn: color-mix(in srgb, var(--color-warning) 18%, var(--glass-on-pane-tint));
-	--glass-pane-band-plain: oklch(1 0 0 / 100%);
+	/* Light bands retuned to the KiroCrew magnitude (#W308): top band at
+	 * 60% white (was a full-white 100% that vanished on light pages), the
+	 * BOTTOM band is an fg-mix shadow line instead of white, and the outer
+	 * hairline darkens 20% -> 30% so the pane outline stays readable. */
+	--glass-pane-band-plain: oklch(1 0 0 / 60%);
+	--glass-pane-band-bottom: color-mix(in srgb, var(--fg) 22%, transparent);
 	--glass-pane-tint: var(--glass-pane-tint-step);
 	--glass-pane-band: var(--glass-pane-band-plain);
 	--glass-pane-side: oklch(0 0 0 / 24%);
-	--glass-pane-hairline: oklch(0 0 0 / 20%);
+	--glass-pane-hairline: oklch(0 0 0 / 30%);
 	--glass-pane-shadow: 0 0 18px oklch(0 0 0 / 6%);
 	--glass-active: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	--glass-card-shadow:
@@ -685,11 +691,11 @@
 		--glass-bg: oklch(1 0 0 / 55%);
 		--glass-bg-strong: oklch(1 0 0 / 72%);
 		--glass-border: oklch(1 0 0 / 65%);
-		--glass-edge-hi: oklch(1 0 0 / 92%);
+		--glass-edge-hi: oklch(1 0 0 / 60%);
 		--glass-edge-lo: oklch(0.4 0.02 60 / 10%);
 		--glass-shadow:
 			0 24px 60px oklch(0.3 0.02 60 / 18%),
-			inset 0 1px 0 oklch(1 0 0 / 92%),
+			inset 0 1px 0 oklch(1 0 0 / 60%),
 			inset 0 -1px 0 oklch(0.4 0.02 60 / 10%);
 		--glass-pane-tint-neutral: oklch(0.95 0 0);
 		--glass-pane-tint-plain: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
@@ -702,11 +708,12 @@
 		--glass-on-pane-tint: color-mix(in oklab, var(--glass-pane-tint-neutral) 45%, transparent);
 		--glass-on-pane-tint-hover: color-mix(in srgb, var(--fg) 6%, var(--glass-on-pane-tint));
 	--glass-on-pane-tint-warn: color-mix(in srgb, var(--color-warning) 18%, var(--glass-on-pane-tint));
-		--glass-pane-band-plain: oklch(1 0 0 / 100%);
+		--glass-pane-band-plain: oklch(1 0 0 / 60%);
+		--glass-pane-band-bottom: color-mix(in srgb, var(--fg) 22%, transparent);
 		--glass-pane-tint: var(--glass-pane-tint-step);
 		--glass-pane-band: var(--glass-pane-band-plain);
 		--glass-pane-side: oklch(0 0 0 / 24%);
-		--glass-pane-hairline: oklch(0 0 0 / 20%);
+		--glass-pane-hairline: oklch(0 0 0 / 30%);
 		--glass-pane-shadow: 0 0 18px oklch(0 0 0 / 6%);
 	}
 
