@@ -8568,23 +8568,19 @@ body.gui-resizing {
  * optional sub-metric (e.g. 占比) bottom row. Fixed min-height keeps all
  * six cards the same size regardless of label length or sub presence.
  *
- * The face is the on-pane glass material (see gui-overview.css): one tint
- * step plus the material's 1px edge, never a border — the flat bordered
- * white card read as a plain box next to the glass shell. The hero strip,
- * chart panels and this page's agent-card rows wear the same face. */
+ * The face is the solid settings card (see gui-overview.css, #W302): raised
+ * fill + inset hairline + shallow elevation. The hero strip, chart panels
+ * and this page's agent-card rows wear the same face; chart hover layers
+ * and tooltip surfaces are unchanged. */
 .gui-stats-card,
 .gui-usage-hero,
 .gui-usage-panel {
 	position: relative;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
 
@@ -8649,13 +8645,10 @@ body.gui-resizing {
 	border: 0;
 	border-radius: var(--radius-xl);
 	padding: 12px 14px;
-	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
-	background: var(--glass-on-pane-tint);
+	/* Shared solid card face (.gui-settings-group-card family, #W302). */
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
 

@@ -7536,12 +7536,11 @@ button.traj-error-note:hover {
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
-	border: 1px solid var(--glass-border, var(--border));
+	border: 1px solid var(--border);
 	border-radius: var(--radius-xl);
-	background: var(--glass-bg);
-	box-shadow: var(--glass-shadow);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	/* Solid content pane (#W302): no glass, no backdrop sampling. */
+	background: var(--color-surface-raised);
+	box-shadow: 0 1px 3px oklch(0 0 0 / 8%);
 	overflow-x: clip;
 }
 
@@ -7582,7 +7581,7 @@ button.traj-error-note:hover {
 }
 
 .gui-pr-detail-pane {
-	border-top: 1px solid var(--glass-border, var(--border));
+	border-top: 1px solid var(--border);
 }
 
 .gui-pr-list-row {
