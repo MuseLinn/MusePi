@@ -27,10 +27,8 @@ import type { BotCodeMode, BotIdentity } from "./store";
 export interface BotTeamPromptInput {
 	/** The bot this session belongs to. */
 	bot: Pick<BotIdentity, "id" | "name" | "main">;
-	/** Resolved code-mode tier (call shape only, W347); absent/off = direct calls. */
+	/** Resolved code-mode tier (call shape only, W347/W349); absent/off = direct calls. */
 	codeMode?: BotCodeMode;
-	/** Workbench coding-surface entitlement (lane denylist lifted, W347). */
-	codingSurface?: boolean;
 	/** Every bot on the machine, itself included. */
 	bots: readonly Pick<BotIdentity, "id" | "name" | "title" | "main" | "archivedAt">[];
 	/** Every group on the machine. */
@@ -60,11 +58,9 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 		"",
 		`你是一个名为「${bot.name}」（id: ${bot.id}）的 bot，运行在自己的会话里，工作目录、模型与记忆都属于你自己。队伍的现状以 \`list_bots\` 为准——它变化时以工具返回为准，不要凭这段快照或记忆作答。`,
 		"",
-		input.codingSurface
-			? `和其他 bot 打交道用下面这组工具（本会话已解禁工作台编码工具面：\`list_agents\` / \`send_message\` 描述的是本会话的子代理，不是你的队友${input.codeMode && input.codeMode !== "off" ? `；代码模式 ${input.codeMode}：${input.codeMode === "code-only" ? "本会话没有直调工具（run_code 除外），全部工具都在 run_code 脚本里以 await tools.<name>(...) 调用" : input.codeMode === "script" ? "程序工具（bash/read/write/edit/grep/glob 等）只能在 run_code 脚本里以 await tools.<name>(...) 调用，其余工具直调" : "也可把一串工具编排进 run_code 脚本（await tools.<name>(...)）"}` : ""}）：`
-			: input.codeMode && input.codeMode !== "off"
-				? `和其他 bot 打交道用下面这组工具（你已开启代码模式（${input.codeMode}）：本会话有 run_code 调用通道（${input.codeMode === "code-only" ? "本会话没有直调工具（run_code 除外），全部工具都在 run_code 脚本里以 await tools.<name>(...) 调用" : input.codeMode === "script" ? "程序工具（bash/read/write/edit/grep/glob 等）只能在 run_code 脚本里以 await tools.<name>(...) 调用，其余工具直调" : "也可把一串工具编排进 run_code 脚本（await tools.<name>(...)）"}），但工作台的编码工具面（task/workflow/goal 等）仍不可用，\`list_agents\` / \`send_message\` 描述的是子代理，不是你的队友）：`
-				: "和其他 bot 打交道用下面这组工具（工作台的 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友）：",
+		input.codeMode && input.codeMode !== "off"
+			? `和其他 bot 打交道用下面这组工具（你已开启代码模式（${input.codeMode}）：本会话有 run_code 调用通道（${input.codeMode === "code-only" ? "本会话没有直调工具（run_code 除外），全部工具都在 run_code 脚本里以 await tools.<name>(...) 调用" : input.codeMode === "script" ? "程序工具（bash/read/write/edit/grep/glob 等）只能在 run_code 脚本里以 await tools.<name>(...) 调用，其余工具直调" : "也可把一串工具编排进 run_code 脚本（await tools.<name>(...)）"}）；工作台的编码工具面（task/workflow/goal 等）与 \`list_agents\` / \`send_message\` 在 bot 车道不可用，子代理类工作走 \`delegate_bot\` 委派给队友）：`
+			: "和其他 bot 打交道用下面这组工具（工作台的编码工具面（task/workflow/goal 等）与 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友；子代理类工作走 `delegate_bot` 委派给队友）：",
 		"",
 		"- **发现**：`list_bots` 列出你能看见的全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。标了私密的 bot 只对它自己、主 bot 和人可见可达：它不在你的名册里，给它私聊/委派会被拒，群发也不会路由到它（除非你是主 bot）。",
 

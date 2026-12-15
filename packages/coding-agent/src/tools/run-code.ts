@@ -15,8 +15,8 @@
  * - the `bots.codeMode` tier is call shape only — this channel opens when
  *   the resolution is non-off, threaded into the session as `codeMode`
  *   by the daemon host;
- * - the bot-lane denylist relief is the separate `fullCodingSurface`
- *   entitlement (lane-policy), unchanged by this tool's existence.
+ * - the bot-lane denylist is unconditional lane policy (lane-policy),
+ *   unchanged by this tool's existence.
  *
  * Inner calls are NOT a side door: they dispatch through the same
  * session tool registry the agent loop uses, i.e. the same
