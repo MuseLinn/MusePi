@@ -124,4 +124,33 @@ describe("a scheduled task's bot owner", () => {
 		saveCronTasks([task({ botId: "hagen", cwd: "/tmp/project" })]);
 		expect(loadCronTasks()[0]?.cwd).toBe("/tmp/project");
 	});
+
+	it("a routine firing refused by the update admission lock keeps the task and its next run (#W324)", async () => {
+		await freshConfigRoot();
+		saveCronTasks([task()]);
+		const service = new ScheduleService({
+			createSession: async () => {
+				throw new Error("UPDATE_RESTART_PENDING: MusePi is restarting to install an update; retry in a moment");
+			},
+			get: () => undefined,
+			deleteSession: async () => {},
+			onCronsChanged: () => {},
+		});
+		service.start();
+		try {
+			service.runNow({ id: "cron-1" });
+			// #cronRun is fire-and-forget; let the refusal land.
+			for (let i = 0; i < 10; i++) await Promise.resolve();
+			const [reloaded] = loadCronTasks();
+			expect(reloaded?.id).toBe("cron-1");
+			expect(reloaded?.enabled).toBe(true);
+			// The occurrence was refused, not consumed silently: the run is
+			// recorded as an error and the next run is already scheduled.
+			expect(reloaded?.state.lastStatus).toBe("error");
+			expect(reloaded?.state.lastError).toContain("UPDATE_RESTART_PENDING");
+			expect(reloaded?.state.nextRunAt).toBeGreaterThan(0);
+		} finally {
+			service.stop();
+		}
+	});
 });

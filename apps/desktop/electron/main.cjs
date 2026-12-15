@@ -3840,7 +3840,7 @@ ipcMain.handle("updater-flash-frame", () => {
  * daemon stop, installer handoff — lives in update-restart.cjs, shared with
  * the idle watchdog.
  */
-ipcMain.handle("updater-install", () => installUpdate("manual"));
+ipcMain.handle("updater-install", (_event, confirmed) => installUpdate("manual", { confirmed: confirmed === true }));
 // OTA/发布一致性:renderer 拿 GUI 版本,与 daemon 的 system.meta
 // musepiVersion 比对 —— 不一致说明运行中的 daemon 是旧进程,走
 // daemon-restart 刷新(见 app.tsx boot)。

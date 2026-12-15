@@ -154,7 +154,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	/** OTA: release notes from update-manifest.json (main-process fetch, cached). */
 	getUpdateNotes: () => ipcRenderer.invoke("updater-notes"),
 	/** OTA: kill daemon + quitAndInstall (restart into the new version). */
-	installUpdate: () => ipcRenderer.invoke("updater-install"),
+	installUpdate: confirmed => ipcRenderer.invoke("updater-install", confirmed === true),
 	/** OTA: flash the taskbar icon once (download ready while unfocused). */
 	flashUpdateAttention: () => ipcRenderer.invoke("updater-flash-frame"),
 	/** OTA: listen for an auto-checked update notice. */

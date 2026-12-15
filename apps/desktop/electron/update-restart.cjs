@@ -61,7 +61,7 @@ function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockT
 
 	const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
-	async function run({ auto }) {
+	async function run({ auto, forceConfirmed = false }) {
 		const before = await inspect();
 		// `null` means no daemon is running: nothing to inspect or interrupt.
 		if (auto && before !== null) {
@@ -100,6 +100,21 @@ function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockT
 						inFlight: updateInFlightCount(locked) ?? undefined,
 					});
 				}
+				if (!auto && forceConfirmed && afterBlockers.length > 0) {
+					// The user confirmed stopping the work the inspection saw.
+					// Work that appeared after that inspection (more in flight
+					// now than then) was never consented to — abort exactly
+					// like the automatic path (dsh force-confirm recheck).
+					const beforeCount = updateInFlightCount(before) ?? 0;
+					const afterCount = updateInFlightCount(locked) ?? 0;
+					if (afterCount > beforeCount) {
+						await unlock();
+						return fail("tasks-changed", {
+							blockers: afterBlockers,
+							inFlight: afterCount,
+						});
+					}
+				}
 				log("restart: admission locked", auto ? "(auto)" : "(manual)", "inFlight", updateInFlightCount(locked) ?? "?");
 			}
 		}
@@ -129,10 +144,10 @@ function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockT
 
 	return {
 		inspect,
-		/** @param {{ auto?: boolean }} [options] */
+		/** @param {{ auto?: boolean, forceConfirmed?: boolean }} [options] */
 		install(options = {}) {
 			if (pending) return pending;
-			pending = run({ auto: options.auto === true })
+			pending = run({ auto: options.auto === true, forceConfirmed: options.forceConfirmed === true })
 				.catch(error => fail("handoff-failed", { error: String(error?.message ?? error) }))
 				.finally(() => {
 					pending = null;
