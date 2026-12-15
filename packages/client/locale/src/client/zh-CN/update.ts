@@ -34,9 +34,14 @@ export const update = {
 	"update.restartBlockedBusy": "有会话刚刚开始运行，已暂停自动重启",
 	"update.restartBlockedUnavailable": "无法确认运行状态，已暂停自动重启",
 	"update.restartBlockedFailed": "上次重启未完成，可稍后重试",
+	"update.restartAttemptsExhausted": "自动更新多次未完成，请点「立即重启」手动更新",
 	// 下载末段相位文案（§3.3-1 阶梯语义）。
 	"update.preparingUpdate": "正在准备更新…",
 	"update.verifyingUpdate": "正在校验安装包…",
+	// 手动强制确认卡（在途工作时立即重启）：文案写明代价。
+	"update.forceTitle": "停掉当前工作并更新？",
+	"update.forceBody": "当前还有 {count} 个请求正在进行。立即更新会停掉它们，未落盘的内容可能丢失。",
+	"update.forceConfirm": "停掉任务并更新",
 	// Rail 账户菜单更新行 + 手动打开的更新卡（musepi-open-update）。
 	"update.updateAvailableTo": "更新到 {version}",
 	"update.restartToVersion": "重启并更新到 {version}",

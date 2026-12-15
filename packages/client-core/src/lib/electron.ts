@@ -69,8 +69,9 @@ export interface ElectronAPI {
 	updaterOtaCapable(): Promise<boolean>;
 	/** Release notes from update-manifest.json (main-process fetch, cached). */
 	getUpdateNotes(): Promise<string | null>;
-	/** Kill daemon + quitAndInstall (restart into the new version). */
-	installUpdate(): Promise<UpdateInstallResult>;
+	/** Kill daemon + quitAndInstall (restart into the new version).
+	 *  `confirmed` is the user's force-confirmation over live work. */
+	installUpdate(confirmed?: boolean): Promise<UpdateInstallResult>;
 	/** Flash the taskbar icon once (download ready while unfocused). */
 	flashUpdateAttention(): Promise<void>;
 	/** Startup auto-check notice; returns the unsubscribe function. */
@@ -247,7 +248,8 @@ type UpdateRestartBlocker =
 	| "tasks-unavailable"
 	| "tasks-changed"
 	| "stop-failed"
-	| "handoff-failed";
+	| "handoff-failed"
+	| "attempts-exhausted";
 
 /** Idle-restart progress for a downloaded package (main-process watchdog). */
 export interface UpdateRestartProgress {
@@ -323,11 +325,17 @@ export interface UpdateInstallerResult {
 }
 
 /** Result of updater-install: ok=true → app is restarting into the new
- *  version; ok=false + error → the installer rejected the update (signature
- *  failure, disabled Squirrel session) and the app is still running. */
+ *  version; ok=false + needsConfirmation → live work is running and the
+ *  user must force-confirm stopping it; ok=false + error → the installer
+ *  rejected the update (signature failure, disabled Squirrel session) and
+ *  the app is still running. */
 export interface UpdateInstallResult {
 	ok: boolean;
 	error?: string;
+	/** Host refused because work is in flight and no confirmation was given. */
+	needsConfirmation?: boolean;
+	/** In-flight work count at refusal time (force-confirm body copy). */
+	inFlight?: number;
 }
 
 export function isElectron(): boolean {
@@ -720,10 +728,10 @@ export async function getUpdateNotes(): Promise<string | null> {
 }
 
 /** Kill daemon + quitAndInstall (restart into the new version). */
-export function installUpdate(): Promise<UpdateInstallResult> {
+export function installUpdate(confirmed?: boolean): Promise<UpdateInstallResult> {
 	if (!isElectron()) return Promise.resolve({ ok: false, error: "not in electron" });
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
-	return electronAPI.installUpdate();
+	return electronAPI.installUpdate(confirmed === true);
 }
 
 /** Flash the taskbar icon once (download ready while the window is

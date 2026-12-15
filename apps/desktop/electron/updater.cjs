@@ -70,7 +70,9 @@ const {
 	releaseDownloadUrl,
 	shouldAutoRestart,
 	updateFeedForChannel,
+	updateInFlightCount,
 	updateManifestUrlForVersion,
+	updateRestartBlockers,
 	UPDATE_IDLE_SAMPLE_MS,
 } = require("./update-logic.cjs");
 
@@ -312,11 +314,51 @@ function readAutoRestart() {
 
 let autoRestart = readAutoRestart();
 
+/**
+ * Per-version automatic-install attempt budget (OMB parity: 3 strikes per
+ * version). Persisted beside channel/autoRestart so a repeatedly failing
+ * package stops nagging the idle watchdog; manual install and any new
+ * version reset it. Manual attempts never count.
+ */
+const AUTO_INSTALL_MAX_ATTEMPTS = 3;
+
+function readAutoAttempts() {
+	try {
+		const raw = JSON.parse(fs.readFileSync(CHANNEL_FILE, "utf8"));
+		const saved = raw?.autoAttempts;
+		if (saved && typeof saved.version === "string" && Number.isFinite(saved.count)) {
+			return { version: saved.version, count: Math.max(0, Math.floor(saved.count)) };
+		}
+	} catch {
+		// fall through to the empty record
+	}
+	return { version: null, count: 0 };
+}
+
+let autoAttempts = readAutoAttempts();
+
+function autoAttemptsFor(version) {
+	return version && autoAttempts.version === version ? autoAttempts.count : 0;
+}
+
+function recordAutoAttempt(version) {
+	if (!version) return;
+	autoAttempts = { version, count: autoAttemptsFor(version) + 1 };
+	writePreferences();
+	log("auto-restart: attempt recorded", autoAttempts.count, "for", version);
+}
+
+function clearAutoAttempts() {
+	if (autoAttempts.version === null && autoAttempts.count === 0) return;
+	autoAttempts = { version: null, count: 0 };
+	writePreferences();
+}
+
 /** Persist both main-process update preferences (channel + auto-restart). */
 function writePreferences() {
 	try {
 		fs.mkdirSync(nodePath.dirname(CHANNEL_FILE), { recursive: true });
-		fs.writeFileSync(CHANNEL_FILE, JSON.stringify({ channel: requestedChannel, autoRestart }));
+		fs.writeFileSync(CHANNEL_FILE, JSON.stringify({ channel: requestedChannel, autoRestart, autoAttempts }));
 	} catch (error) {
 		log("failed to persist update preferences:", String(error));
 	}
@@ -508,6 +550,18 @@ function stopIdleWatch(reason) {
 /** Arm the watchdog for a downloaded package (idempotent). */
 function armIdleWatch() {
 	if (!restartHandoff || idleTimer || installing || restart.status === "blocked") return;
+	// Per-version failure cap: a package that already failed automatic
+	// install AUTO_INSTALL_MAX_ATTEMPTS times stays manual-only (the
+	// banner switches to manual guidance via the attempts-exhausted
+	// blocker) until a manual success or a new version resets the count.
+	if (state.version && autoAttemptsFor(state.version) >= AUTO_INSTALL_MAX_ATTEMPTS) {
+		restart.auto = false;
+		restart.status = "blocked";
+		restart.blockers = ["attempts-exhausted"];
+		log("auto-restart: capped for version", state.version);
+		emitState();
+		return;
+	}
 	if (!shouldAutoRestart({ status: state.status, mode: state.mode, autoRestart, otaCapable: otaCapable() })) {
 		if (restart.status !== "idle") {
 			restart.status = "idle";
@@ -561,21 +615,44 @@ async function idleTick() {
 /**
  * Hand the downloaded package to the installer.
  * @param {"manual"|"auto"} [reason] `auto` refuses while work is in flight.
+ * @param {{ confirmed?: boolean }} [options] Manual installs over live work
+ *   require the user's force confirmation (the dialog owns that prompt);
+ *   without it a busy daemon refuses with `needsConfirmation` instead of
+ *   stopping work behind the user's back.
  */
-async function installUpdate(reason = "manual") {
+async function installUpdate(reason = "manual", options = {}) {
 	if (installing) return { ok: false, error: "install already in progress" };
 	if (!restartHandoff) return { ok: false, error: "update handoff unavailable" };
 	// Nothing to hand off: never stop the daemon for a package that is not
 	// downloaded and verified.
 	if (state.status !== "downloaded") return { ok: false, error: "no downloaded update" };
+	const forced = reason === "manual" && options.confirmed === true;
+	if (reason === "manual" && !forced) {
+		const summary = await restartHandoff.inspect();
+		const blockers = updateRestartBlockers(summary);
+		const inFlight = updateInFlightCount(summary) ?? 0;
+		if (blockers.length > 0 || inFlight > 0) {
+			log("install refused: work in flight and no force confirmation");
+			return { ok: false, error: "busy", reason: "busy", needsConfirmation: true, inFlight, blockers };
+		}
+	}
+	if (reason === "auto" && state.version && autoAttemptsFor(state.version) >= AUTO_INSTALL_MAX_ATTEMPTS) {
+		restart.status = "blocked";
+		restart.blockers = ["attempts-exhausted"];
+		emitState();
+		return { ok: false, error: "auto install attempts exhausted for this version", reason: "attempts-exhausted" };
+	}
 	stopIdleWatch(reason === "auto" ? "handing off" : "manual install");
 	installing = true;
 	restart.status = "installing";
 	restart.blockers = [];
 	emitState();
 	try {
-		const result = await restartHandoff.install({ auto: reason === "auto" });
-		if (result.ok) return { ok: true };
+		const result = await restartHandoff.install({ auto: reason === "auto", forceConfirmed: forced });
+		if (result.ok) {
+			if (reason === "manual") clearAutoAttempts();
+			return { ok: true };
+		}
 		// Keep the verified package and the retry entry: a refused handoff never
 		// discards the download.
 		restart.status = "blocked";
@@ -583,6 +660,13 @@ async function installUpdate(reason = "manual") {
 		restart.inFlight = result.inFlight ?? restart.inFlight;
 		log("install refused:", result.reason);
 		emitState();
+		if (reason === "auto") {
+			recordAutoAttempt(state.version);
+			if (autoAttemptsFor(state.version) >= AUTO_INSTALL_MAX_ATTEMPTS) {
+				restart.blockers = ["attempts-exhausted"];
+				emitState();
+			}
+		}
 		return { ok: false, error: result.reason };
 	} finally {
 		installing = false;

@@ -13,6 +13,8 @@ import {
 } from "@musepi/client-core/src/lib/electron";
 import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
 import {
+	clearForceConfirm,
+	getForceConfirmInFlight,
 	getInstallFailureCount,
 	isUpdateInstalling,
 	isUpdateToastVisible,
@@ -46,11 +48,32 @@ const RELEASES_PAGE = "https://github.com/MuseLinn/MusePi/releases/latest";
 const REBOOT_NUDGE_AFTER_MS = 10 * 60_000;
 /** Poll cadence for the ≥10-min check (no timers per state push needed). */
 const NUDGE_CHECK_INTERVAL_MS = 30_000;
+/** Per-version seen record for the reboot nudge: once a version's card
+ *  has popped, that version never pops it again (a new version does). */
+const NUDGED_VERSION_KEY = "musepi-update-nudged-version";
+
+function nudgedVersion(): string | null {
+	try {
+		return localStorage.getItem(NUDGED_VERSION_KEY);
+	} catch {
+		return null;
+	}
+}
+
+function recordNudgedVersion(version: string | null | undefined): void {
+	if (!version) return;
+	try {
+		localStorage.setItem(NUDGED_VERSION_KEY, version);
+	} catch {
+		// storage unavailable: the in-memory latch still dedupes this session
+	}
+}
 
 export function UpdateDialog(): ReactNode {
 	const locale = useLocale();
 	const [open, setOpen] = useState(false);
-	const [mode, setMode] = useState<"reboot" | "failure" | "manual">("reboot");
+	const [mode, setMode] = useState<"reboot" | "failure" | "manual" | "force">("reboot");
+	const [forceInFlight, setForceInFlight] = useState(0);
 	// Manual mode (rail account menu → musepi-open-update): latest updater
 	// snapshot + the checkAppUpdates result it triggered, so the card can show
 	// up-to-date / available / progress without waiting for a push.
@@ -81,7 +104,10 @@ export function UpdateDialog(): ReactNode {
 			snapRef.current = s;
 			setSnap(s);
 			if (s.version) setVersion(s.version);
-			if (s.status === "downloaded") downloadedAtRef.current = Date.now();
+			if (s.status === "downloaded") {
+				downloadedAtRef.current = Date.now();
+				rebootNudgedRef.current = nudgedVersion() === s.version;
+			}
 		});
 
 		const unsubState = onUpdateState(s => {
@@ -107,7 +133,9 @@ export function UpdateDialog(): ReactNode {
 			if (s.status === "downloaded") {
 				const arrived = statusRef.current !== "downloaded";
 				downloadedAtRef.current = Date.now();
-				rebootNudgedRef.current = false;
+				// Per-version seen record: a version whose nudge already
+				// popped (this or a previous app session) stays quiet.
+				rebootNudgedRef.current = nudgedVersion() === s.version;
 				downloadFailuresRef.current = 0;
 				resetInstallFailures();
 				// One-shot taskbar flash when the package lands while the
@@ -121,6 +149,13 @@ export function UpdateDialog(): ReactNode {
 
 		const unsubUx = subscribeUpdateUx(() => {
 			setInstalling(isUpdateInstalling());
+			const forceInFlight = getForceConfirmInFlight();
+			if (forceInFlight !== null && !openRef.current) {
+				setForceInFlight(forceInFlight);
+				setMode("force");
+				setOpen(true);
+				return;
+			}
 			if (getInstallFailureCount() >= 2 && !openRef.current) {
 				resetInstallFailures();
 				setFailureInfo(lastInstallErrorRef.current ?? { kind: "install", message: "" });
@@ -166,6 +201,7 @@ export function UpdateDialog(): ReactNode {
 			if (isUpdateToastVisible()) return;
 			if (Date.now() - downloadedAtRef.current >= REBOOT_NUDGE_AFTER_MS) {
 				rebootNudgedRef.current = true;
+				recordNudgedVersion(snapRef.current?.version);
 				setMode("reboot");
 				setOpen(true);
 			}
@@ -192,13 +228,21 @@ export function UpdateDialog(): ReactNode {
 			downloadFailuresRef.current = 0;
 			resetInstallFailures();
 		}
+		if (mode === "force") clearForceConfirm();
 	};
 
 	// Install via the shared store (flips both surfaces into the
-	// installing copy). A failed retry switches the open card to the
-	// failure decision instead of silently doing nothing.
-	const doInstall = async (): Promise<void> => {
-		const res = await requestUpdateInstall();
+	// installing copy). A busy refusal switches the open card to the
+	// force-confirm card instead of silently doing nothing; a failed
+	// retry switches to the failure decision.
+	const doInstall = async (confirmed = false): Promise<void> => {
+		const res = await requestUpdateInstall(confirmed);
+		if (res.needsConfirmation && !confirmed) {
+			setForceInFlight(res.inFlight ?? 0);
+			setMode("force");
+			setOpen(true);
+			return;
+		}
 		if (!res.ok && openRef.current) {
 			setFailureInfo(lastInstallErrorRef.current ?? { kind: "install", message: res.error ?? "" });
 			setMode("failure");
@@ -277,7 +321,8 @@ export function UpdateDialog(): ReactNode {
 			if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === "BUTTON") return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (mode === "reboot" || (mode === "manual" && manualStatus === "downloaded")) void doInstall();
+			if (mode === "reboot" || mode === "force") void doInstall(mode === "force");
+			else if (mode === "manual" && manualStatus === "downloaded") void doInstall();
 			else if (mode === "manual") manualPrimary();
 			else retry();
 		};
@@ -287,17 +332,21 @@ export function UpdateDialog(): ReactNode {
 
 	const failedInstall = mode === "failure" && failureInfo?.kind.startsWith("install");
 	const title =
-		mode === "reboot" || (mode === "manual" && manualStatus === "downloaded")
-			? t("update.updateReadyTitle")
-			: mode === "manual"
-				? t("update.manualTitle")
-				: t(failedInstall ? "update.updateFailedTitleInstall" : "update.updateFailedTitleDownload");
+		mode === "force"
+			? t("update.forceTitle")
+			: mode === "reboot" || (mode === "manual" && manualStatus === "downloaded")
+				? t("update.updateReadyTitle")
+				: mode === "manual"
+					? t("update.manualTitle")
+					: t(failedInstall ? "update.updateFailedTitleInstall" : "update.updateFailedTitleDownload");
 	const body =
-		mode === "reboot"
-			? t("update.updateReadyBody", { version: version ?? "" })
-			: mode === "manual"
-				? manualBody
-				: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
+		mode === "force"
+			? t("update.forceBody", { count: String(forceInFlight) })
+			: mode === "reboot"
+				? t("update.updateReadyBody", { version: version ?? "" })
+				: mode === "manual"
+					? manualBody
+					: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
 	const localizedNotes = notes ? localizeUpdateNotes(notes, locale) : null;
 
 	// DialogFrame is ALWAYS rendered (never conditionally mounted) — it owns
@@ -348,7 +397,11 @@ export function UpdateDialog(): ReactNode {
 								{t("settings.goDownload")}
 							</button>
 						)}
-						{mode === "manual" ? (
+						{mode === "force" ? (
+							<button type="button" className="gui-btn gui-btn-primary" onClick={() => void doInstall(true)}>
+								{t("update.forceConfirm")}
+							</button>
+						) : mode === "manual" ? (
 							!manualBusy && (manualStatus === "downloaded" || manualAvailable) ? (
 								<button type="button" className="gui-btn gui-btn-primary" onClick={manualPrimary}>
 									{manualStatus === "downloaded" ? t("settings.restartNow") : t("settings.downloadUpdate")}

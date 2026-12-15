@@ -1,6 +1,7 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
+import { clearForceConfirm } from "@musepi/client-core/src/lib/update-ux";
 import { UpdateDialog } from "@musepi/client-ui-layout/src/client/UpdateDialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -122,5 +123,48 @@ describe("manual update card", () => {
 
 		expect(text).toContain("v9.9.9");
 		expect(text).toContain(t("update.updateAvailableBody", { version: "9.9.9" }));
+	});
+
+	test("busy manual install asks force confirmation before stopping work (#W324)", async () => {
+		const installCalls: boolean[] = [];
+		(window as unknown as Record<string, unknown>).electronAPI = {
+			platform: "win32",
+			getUpdateState: async () => ({
+				status: "downloaded",
+				version: "9.9.9",
+				progress: { percent: 100, transferred: 0, total: 0 },
+				restart: { auto: true, status: "waiting", inFlight: 2, blockers: ["active-sessions"] },
+			}),
+			onUpdateState: () => () => {},
+			checkUpdates: async () => ({ enabled: true, newer: true, latest: "9.9.9", current: "1.2.3", url: "" }),
+			getUpdateNotes: async () => null,
+			installUpdate: async (confirmed?: boolean) => {
+				installCalls.push(confirmed === true);
+				return confirmed === true ? { ok: true } : { ok: false, needsConfirmation: true, inFlight: 2 };
+			},
+		};
+		try {
+			await renderDialog();
+			await openManualCard();
+			const clickByText = async (label: string): Promise<void> => {
+				const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+					node => node.textContent?.trim() === label,
+				);
+				expect(button === undefined, `button "${label}" should exist`).toBe(false);
+				await act(async () => button!.click());
+				await flush();
+				await flush();
+			};
+			// First click: host refuses (work in flight) → force card.
+			await clickByText(t("settings.restartNow"));
+			expect(installCalls).toEqual([false]);
+			const dialogText = document.querySelector(".gui-dialog")?.textContent ?? "";
+			expect(dialogText).toContain(t("update.forceBody", { count: "2" }));
+			// Confirm: install re-issued with confirmation.
+			await clickByText(t("update.forceConfirm"));
+			expect(installCalls).toEqual([false, true]);
+		} finally {
+			clearForceConfirm();
+		}
 	});
 });

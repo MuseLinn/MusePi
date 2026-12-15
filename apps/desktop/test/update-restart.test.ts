@@ -91,6 +91,22 @@ describe("createRestartHandoff", () => {
 		expect(calls).toEqual(["inspect", "lock", "stop", "handoff"]);
 	});
 
+	test("force-confirmed manual install proceeds over the work the user consented to stop", async () => {
+		const { handoff, calls } = harness({ inspect: [{ activeSessions: 2 }], lock: { activeSessions: 2 } });
+		await expect(handoff.install({ auto: false, forceConfirmed: true })).resolves.toEqual({ ok: true });
+		expect(calls).toEqual(["inspect", "lock", "stop", "handoff"]);
+	});
+
+	test("force-confirmed manual install aborts when new work appeared after inspection", async () => {
+		const { handoff, calls } = harness({ inspect: [{ activeSessions: 1 }], lock: { activeSessions: 3 } });
+		await expect(handoff.install({ auto: false, forceConfirmed: true })).resolves.toMatchObject({
+			ok: false,
+			reason: "tasks-changed",
+			inFlight: 3,
+		});
+		expect(calls).toEqual(["inspect", "lock", "unlock"]);
+	});
+
 	test("skips admission when no daemon is running", async () => {
 		const { handoff, calls } = harness({ inspect: [null] });
 		await expect(handoff.install({ auto: true })).resolves.toEqual({ ok: true });

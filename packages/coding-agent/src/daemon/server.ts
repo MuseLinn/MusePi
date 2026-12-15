@@ -1038,7 +1038,13 @@ export class DaemonServer {
 		);
 		this.#services.register(new RemoteService());
 		const schedule = new ScheduleService({
-			createSession: opts => this.#host.createSession(opts),
+			// Routine ignition is new-work admission like any prompt: while
+			// the update handoff holds the lock, a firing creates nothing —
+			// the run records the refusal and the task keeps its next run.
+			createSession: opts => {
+				this.#updateAdmission.assertAdmitted();
+				return this.#host.createSession(opts);
+			},
 			get: sessionId => this.#host.get(sessionId),
 			deleteSession: sessionId => this.#host.deleteSession(sessionId),
 			onCronsChanged: () => this.#services.get<EventService>("events").broadcastCronsChanged(),

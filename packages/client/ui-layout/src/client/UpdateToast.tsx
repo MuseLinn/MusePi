@@ -15,6 +15,7 @@ import {
 	isUpdateInstalling,
 	requestUpdateInstall,
 	setUpdateToastVisible,
+	signalForceConfirm,
 	subscribeUpdateUx,
 	UPDATE_ERROR_BODY_KEYS,
 } from "@musepi/client-core/src/lib/update-ux";
@@ -201,9 +202,16 @@ export function UpdateToast(): ReactNode {
 		// Shared install path (update-ux store): flips both surfaces into
 		// the non-clickable installing copy for the quitAndInstall grace
 		// window and counts consecutive failures toward the dialog card.
+		// Busy work goes through the dialog's force-confirm card instead
+		// of stopping it behind the user's back.
 		setInstallError(null);
+		const inFlight = state?.restart?.inFlight ?? 0;
+		if (inFlight > 0) {
+			signalForceConfirm(inFlight);
+			return;
+		}
 		void requestUpdateInstall().then(res => {
-			if (!res.ok) setInstallError(res.error ?? t("settings.updateInstallFailed"));
+			if (!res.ok && !res.needsConfirmation) setInstallError(res.error ?? t("settings.updateInstallFailed"));
 		});
 	};
 	const goManual = (): void => {

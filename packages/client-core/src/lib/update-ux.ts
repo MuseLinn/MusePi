@@ -37,6 +37,10 @@ export const UPDATE_ERROR_BODY_KEYS: Record<UpdateErrorInfo["kind"], Translation
 let toastVisible = false;
 let installing = false;
 let installFailures = 0;
+/** A manual install was refused because work is in flight: the dialog
+ *  opens its force-confirm card from this signal (toast-originated
+ *  clicks have no dialog of their own to switch modes in). */
+let forceConfirmInFlight: number | null = null;
 
 const listeners = new Set<Listener>();
 
@@ -70,6 +74,23 @@ export function getInstallFailureCount(): number {
 	return installFailures;
 }
 
+/** In-flight count of a pending force-confirmation request, or null. */
+export function getForceConfirmInFlight(): number | null {
+	return forceConfirmInFlight;
+}
+
+/** Ask the dialog to open its force-confirm card (busy manual install). */
+export function signalForceConfirm(inFlight: number): void {
+	forceConfirmInFlight = inFlight;
+	emit();
+}
+
+export function clearForceConfirm(): void {
+	if (forceConfirmInFlight === null) return;
+	forceConfirmInFlight = null;
+	emit();
+}
+
 export function resetInstallFailures(): void {
 	installFailures = 0;
 }
@@ -86,12 +107,20 @@ function setInstalling(value: boolean): void {
  * the grace window ends and the consecutive-failure count increments
  * (the failure-decision card opens at ≥2).
  */
-export async function requestUpdateInstall(): Promise<{ ok: boolean; error?: string }> {
+export async function requestUpdateInstall(
+	confirmed = false,
+): Promise<{ ok: boolean; error?: string; needsConfirmation?: boolean; inFlight?: number }> {
 	setInstalling(true);
 	try {
-		const result = await installUpdate();
+		const result = await installUpdate(confirmed);
 		if (result.ok) {
 			// App is shutting down; nothing left to notify about.
+			return result;
+		}
+		if (result.needsConfirmation) {
+			// Not a failure: the host is asking for the user's force
+			// confirmation. Surface it and let the dialog card decide.
+			signalForceConfirm(result.inFlight ?? 0);
 			return result;
 		}
 		installFailures += 1;
