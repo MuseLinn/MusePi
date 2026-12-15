@@ -29,8 +29,8 @@ const V2 = "musepi.botReactions.v2";
 const V1 = "musepi.botReactions.v1";
 
 describe("bot reactions (local multi-toggle store)", () => {
-	test("the offered set is the dsbot six", () => {
-		expect(BOT_REACTION_EMOJI).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
+	test("the quick set is the dsbot six plus 👎", () => {
+		expect(BOT_REACTION_EMOJI).toEqual(["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"]);
 	});
 
 	test("canonical key anchors to the owning session, entry fallback when unknown", () => {
@@ -52,17 +52,20 @@ describe("bot reactions (local multi-toggle store)", () => {
 		expect(botReactionFor(key, storage)).toEqual([]);
 	});
 
-	test("entries are independent and unknown emojis are ignored", () => {
+	test("entries are independent; invalid picks are ignored, other emojis toggle", () => {
 		const { storage } = fakeStorage();
 		toggleBotReaction(botReactionKey("s1", "a"), "😂", storage);
 		toggleBotReaction(botReactionKey("s1", "b"), "🙏", storage);
 		expect(botReactionFor(botReactionKey("s1", "a"), storage)).toEqual(["😂"]);
 		expect(botReactionFor(botReactionKey("s1", "b"), storage)).toEqual(["🙏"]);
-		// 🎉 was in the old four; the dsbot set dropped it — toggling it is a no-op.
-		expect(toggleBotReaction(botReactionKey("s1", "a"), "🎉", storage)).toEqual(["😂"]);
+		// Structural gate (#W373): any single emoji toggles on; multi-grapheme
+		// text and plain words are no-ops.
+		expect(toggleBotReaction(botReactionKey("s1", "a"), "🎉", storage)).toEqual(["😂", "🎉"]);
+		expect(toggleBotReaction(botReactionKey("s1", "a"), "👍👍", storage)).toEqual(["😂", "🎉"]);
+		expect(toggleBotReaction(botReactionKey("s1", "a"), "hello", storage)).toEqual(["😂", "🎉"]);
 	});
 
-	test("legacy v1 single reactions migrate by bare entry id; unmappable ones drop", () => {
+	test("legacy v1 single reactions migrate by bare entry id; invalid ones drop", () => {
 		const { storage, values } = fakeStorage({
 			[V1]: JSON.stringify({ "entry-1": "👍", "entry-2": "🎉" }),
 		});
@@ -73,8 +76,8 @@ describe("bot reactions (local multi-toggle store)", () => {
 		toggleBotReaction(key, "❤️", storage);
 		expect(JSON.parse(values.get(V2) ?? "{}")).toEqual({ "s1:entry-1": ["👍", "❤️"] });
 		expect(JSON.parse(values.get(V1) ?? "{}")).toEqual({ "entry-2": "🎉" });
-		// 🎉 is not in the offered set: its legacy entry never surfaces or migrates.
-		expect(botReactionFor(botReactionKey("s1", "entry-2"), storage)).toEqual([]);
+		// 🎉 is structurally valid (#W373): its legacy entry folds in too.
+		expect(botReactionFor(botReactionKey("s1", "entry-2"), storage)).toEqual(["🎉"]);
 	});
 
 	test("corrupt stored JSON reads as no reaction and recovers on write", () => {
