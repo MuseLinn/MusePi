@@ -1,5 +1,6 @@
 import { useFloatingMenu, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { AssistantMessage, CustomMessageEntry, SessionEntry, ToolResultMessage } from "@musepi/pi-wire";
+import { normalizeReactionEmoji } from "@musepi/pi-wire";
 import { play } from "cuelume";
 import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
 import {
@@ -9,8 +10,8 @@ import {
 	MessageSquare,
 	MoreHorizontal,
 	Pencil,
+	Plus,
 	RefreshCw,
-	Smile,
 	Undo2,
 	Volume2,
 } from "lucide-react";
@@ -66,6 +67,7 @@ import { entryHasOmittedPayload } from "./omitted-payload.js";
 import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from "./presentation-policy.js";
 import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
+import { ReactionEmojiPanel } from "./ReactionEmojiPanel.js";
 import { ReplyGuide } from "./ReplyGuide.js";
 import { roundTimerKeyByRow } from "./render-units";
 import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
@@ -535,10 +537,9 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
  *  ownership rule), so a reaction survives part rollovers and reloads: with
  *  a bare entry id the same entry under a later part would miss its pick.
  *  Legacy v1 picks were keyed by bare entry id with a single emoji; reads
- *  fold a mappable legacy pick in (its session is unknowable, so the bare
- *  suffix is the only join), the next write migrates it to the canonical
- *  key and drops the legacy entry, and legacy emojis outside the offered
- *  set (🎉) are discarded. */
+ *  fold a structurally valid legacy pick in (its session is unknowable, so
+ *  the bare suffix is the only join), the next write migrates it to the
+ *  canonical key and drops the legacy entry. */
 export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 /** One server-side reaction entry (bot.reactions projection, W372): the
@@ -577,8 +578,11 @@ export function botReactionKey(sessionId: string | null | undefined, entryId: st
 	return owner ? `${owner}:${entryId}` : entryId;
 }
 
-function isOfferedReaction(emoji: unknown): emoji is string {
-	return typeof emoji === "string" && (BOT_REACTION_EMOJI as readonly string[]).includes(emoji);
+/** Structural gate (#W373): any single emoji grapheme is a valid reaction;
+ *  the six quick picks above are a shortcut row, not the gate. Canonical
+ *  form comes from the shared wire normalizer (skin-tone/VS16 folding). */
+function canonicalReaction(emoji: unknown): string | null {
+	return normalizeReactionEmoji(emoji);
 }
 
 function loadReactionMap(storage: ReactionStorage | null): Record<string, string[]> {
@@ -589,7 +593,7 @@ function loadReactionMap(storage: ReactionStorage | null): Record<string, string
 		const out: Record<string, string[]> = {};
 		for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
 			if (Array.isArray(list)) {
-				const picked = list.filter(isOfferedReaction);
+				const picked = [...new Set(list.map(canonicalReaction).filter((e): e is string => e !== null))];
 				if (picked.length > 0) out[key] = picked;
 			}
 		}
@@ -627,22 +631,24 @@ export function botReactionFor(key: string, storage: ReactionStorage | null = bo
 	if (own && own.length > 0) return own;
 	const entryId = legacyEntryIdFor(key);
 	if (entryId) {
-		const legacy = loadLegacyReactions(storage)[entryId];
-		if (isOfferedReaction(legacy)) return [legacy];
+		const legacy = canonicalReaction(loadLegacyReactions(storage)[entryId]);
+		if (legacy) return [legacy];
 	}
 	return own ?? [];
 }
 
 /** Toggle one reaction on one entry (multi-select): picking an active emoji
  *  again removes only it. Returns the entry's reactions after the toggle.
- *  Emoji outside the offered set are a no-op. The write also migrates any
- *  folded legacy pick into the canonical key and drops its v1 entry. */
+ *  Anything that is not exactly one emoji grapheme is a no-op. The write
+ *  also migrates any folded legacy pick into the canonical key and drops
+ *  its v1 entry. */
 export function toggleBotReaction(
 	key: string,
-	emoji: string,
+	rawEmoji: string,
 	storage: ReactionStorage | null = botReactionStorage(),
 ): string[] {
-	if (!isOfferedReaction(emoji)) return botReactionFor(key, storage);
+	const emoji = canonicalReaction(rawEmoji);
+	if (!emoji) return botReactionFor(key, storage);
 	const current = botReactionFor(key, storage);
 	const next = current.includes(emoji) ? current.filter(e => e !== emoji) : [...current, emoji];
 	const map = loadReactionMap(storage);
@@ -814,7 +820,9 @@ function Row({
 				})()
 			: undefined;
 	const serverOwn = new Set(serverChips?.filter(chip => chip.mine).map(chip => chip.emoji) ?? []);
-	const handleReactionToggle = (emoji: string): void => {
+	const handleReactionToggle = (rawEmoji: string): void => {
+		const emoji = canonicalReaction(rawEmoji);
+		if (!emoji) return;
 		if (serverReactions !== undefined) {
 			onToggleReaction?.(emoji);
 			return;
@@ -1063,11 +1071,12 @@ function Row({
 					)}
 					{!botChat && speakButton(false)}
 					{!botChat && saveImageButton(false)}
-					{/* Bot chat: reaction button opens the six-emoji picker bar
-					 * (multi-toggle, dsbot form); chosen reactions stay visible as
-					 * chips. Then quote (primary) and a "more" menu for the
-					 * secondary actions above. Fork / edit / retry / revert never
-					 * render here — see botChat. */}
+					{/* Bot chat: chosen reactions stay visible as chips, the six
+					 * quick picks sit inline (multi-toggle, dsbot form), and the
+					 * + button opens the full emoji panel (#W373). Then quote
+					 * (primary) and a "more" menu for the secondary actions
+					 * above. Fork / edit / retry / revert never render here —
+					 * see botChat. */}
 					{botChat && !directRoom && storageKey && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
 							{(serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }))).map(chip => (
@@ -1090,47 +1099,49 @@ function Row({
 								</button>
 							))}
 							<span className="tr-bot-react-picker-wrap">
+								{BOT_REACTION_EMOJI.map(emoji => (
+									<button
+										key={emoji}
+										type="button"
+										className={`tr-action tr-bot-react${(serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)) ? " tr-bot-react--on" : ""}`}
+										data-bot-reaction-emoji={emoji}
+										title={`${t("settings.botReact")} ${emoji}`}
+										aria-label={`${t("settings.botReact")} ${emoji}`}
+										aria-pressed={
+											serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)
+										}
+										onClick={() => {
+											play("press");
+											hapticTap();
+											handleReactionToggle(emoji);
+										}}
+									>
+										{emoji}
+									</button>
+								))}
 								<button
 									ref={reactionAnchorRef}
 									type="button"
 									className="tr-action tr-bot-react-btn"
 									data-bot-reaction-button=""
-									title={t("settings.botReact")}
-									aria-label={t("settings.botReact")}
+									data-bot-reaction-more=""
+									title={t("settings.botReactMore")}
+									aria-label={t("settings.botReactMore")}
 									aria-haspopup="true"
 									aria-expanded={pickerOpen}
 									onClick={() => setPickerOpen(open => !open)}
 								>
-									<Smile size={13} />
+									<Plus size={13} />
 								</button>
 								{renderReactionMenu(
-									<span
-										className="tr-bot-reaction-picker"
-										data-bot-reaction-picker=""
-										role="group"
-										aria-label={t("settings.botReact")}
-									>
-										{BOT_REACTION_EMOJI.map(emoji => (
-											<button
-												key={emoji}
-												type="button"
-												className={`tr-action tr-bot-react${(serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)) ? " tr-bot-react--on" : ""}`}
-												data-bot-reaction-emoji={emoji}
-												title={`${t("settings.botReact")} ${emoji}`}
-												aria-label={`${t("settings.botReact")} ${emoji}`}
-												aria-pressed={
-													serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)
-												}
-												onClick={() => {
-													play("press");
-													hapticTap();
-													handleReactionToggle(emoji);
-												}}
-											>
-												{emoji}
-											</button>
-										))}
-									</span>,
+									<ReactionEmojiPanel
+										onPick={native => {
+											play("press");
+											hapticTap();
+											handleReactionToggle(native);
+											setPickerOpen(false);
+										}}
+									/>,
 								)}
 							</span>
 						</span>

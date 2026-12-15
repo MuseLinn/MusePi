@@ -16,7 +16,7 @@ import type { AgentToolResult, CustomTool } from "../extensibility/custom-tools/
 
 const reactSchema = type({
 	emoji: type("string").describe(
-		`One emoji from the offered set: ${REACTION_EMOJI.join(" ")}. Skin tones and presentation suffixes normalize to the base emoji.`,
+		`Exactly one emoji (any single emoji is accepted; quick picks: ${REACTION_EMOJI.join(" ")}). Skin tones and presentation suffixes normalize to the base emoji.`,
 	),
 	on: type("boolean").describe("true adds this bot's reaction; false removes it. Repeating the same state is safe."),
 	"messageId?": type("string").describe("Target entry id in this session. Omit to react to the newest user message."),
@@ -51,7 +51,7 @@ export function createReactTool(handle: ReactHandle): CustomTool<typeof reactSch
 			if (!emoji) {
 				return textResult({
 					ok: false,
-					error: `unsupported reaction emoji ${JSON.stringify(params.emoji)} — use one of ${REACTION_EMOJI.join(" ")}`,
+					error: `unsupported reaction emoji ${JSON.stringify(params.emoji)} — use exactly one emoji (quick picks: ${REACTION_EMOJI.join(" ")})`,
 				});
 			}
 			const result = await handle.react({
