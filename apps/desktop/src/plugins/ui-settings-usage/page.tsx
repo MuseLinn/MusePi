@@ -927,6 +927,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<div className="gui-usage-page">
 			<p className="gui-settings-page-desc">{t("settings.usageStatisticsDescription")}</p>
+			<p className="gui-settings-page-desc">{t("settings.usageDaemonFaceNote")}</p>
 			<div className="flex items-center justify-between">
 				<Segmented<UsageRange>
 					className="gui-seg--compact"

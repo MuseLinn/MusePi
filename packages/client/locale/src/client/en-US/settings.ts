@@ -2458,6 +2458,8 @@ export const settings = {
 	"settings.comingSoon": "Coming soon",
 	"settings.usageStatisticsDescription":
 		"Cross-session model usage and cost statistics (same source as the terminal `musepi stats`, aggregated from local session files)",
+	"settings.usageDaemonFaceNote":
+		"The bot & model ledger below is recorded live by the daemon (usage.db) and only covers calls since the ledger shipped.",
 	"settings.statsSync": "Sync session data",
 	"settings.statsSyncDescription":
 		"Incrementally scan all historical sessions (already-synced files are skipped), then refresh statistics",

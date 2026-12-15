@@ -299,6 +299,26 @@ describe("quarter-hour slots + provider dimension (#W360 item 3)", () => {
 		expect(result.providers.find(p => p.key === "zai")?.total).toBe(240);
 	});
 
+	it("swallows write failures but counts them (#W364-4 observability)", () => {
+		const failing = new UsageLedger(join(dir, "failing.db"));
+		failing.close();
+		// Must not throw (the host's append path depends on the swallow), and
+		// the failure must be countable instead of disappearing.
+		failing.record({
+			timeMs: NOW,
+			owner: "marvin",
+			ownerKind: "bot",
+			provider: "agnes",
+			model: "agnes/agnes-3.0-flash",
+			kind: "turn",
+			input: 1,
+			cacheRead: 0,
+			cacheWrite: 0,
+			output: 1,
+		});
+		expect(failing.failedWrites).toBe(1);
+	});
+
 	it("legacy hourly-only databases read back with derived providers and equal totals", () => {
 		const legacyPath = join(dir, "legacy.db");
 		const raw = new Database(legacyPath);
