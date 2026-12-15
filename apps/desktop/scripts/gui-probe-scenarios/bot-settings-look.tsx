@@ -56,7 +56,7 @@ const scenarios = {
 				const box = el.getBoundingClientRect();
 				return box.height > 0 && box.top >= frameBox.top - 1 && box.bottom <= frameBox.bottom + 1;
 			};
-			const rows = dialog ? [...dialog.querySelectorAll(".gui-bot-settings-row")] : [];
+			const rows = dialog ? [...dialog.querySelectorAll(".gui-bot-settings-field")] : [];
 			const persona = dialog?.querySelector<HTMLElement>("[data-bot-persona]") ?? null;
 			const personaBox = persona?.getBoundingClientRect();
 			let personaVisibleHeight = 0;

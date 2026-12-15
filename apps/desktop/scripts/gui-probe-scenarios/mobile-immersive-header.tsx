@@ -18,12 +18,18 @@
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
-/** A fake client: the header only reads fields off the snapshot. */
+/** A fake client: the header only reads fields off the snapshot. The
+ *  snapshot carries the full PeerSnapshot shape (Maps included) because
+ *  the mobile island reads `activeTools.size` unguarded (#W361). */
 function fakeClient(): never {
 	const snapshot = {
 		phase: "live",
-		header: { title: "relay reconnect audit" },
+		endedReason: null,
+		header: { type: "session", id: "s-1", timestamp: "2026-12-03T00:00:00Z", cwd: "/Users/muse/projects/musepi", title: "relay reconnect audit" },
+		entries: [],
 		state: {
+			isStreaming: false,
+			queuedMessageCount: 0,
 			sessionName: "relay reconnect audit",
 			model: { name: "deepseek-v4.1-flash" },
 			thinkingLevel: "medium",
@@ -32,7 +38,20 @@ function fakeClient(): never {
 			contextUsage: { percent: 27 },
 		},
 		agents: [],
+		progress: new Map(),
+		lifecycle: new Map(),
+		stream: null,
+		streamDone: false,
+		activeTools: new Map(),
+		working: false,
+		compacting: false,
+		roundDurations: new Map(),
 		readOnly: false,
+		workspace: [],
+		focusedSessionId: "s-1",
+		uiRequest: null,
+		uiRequestPending: false,
+		approvalRequest: null,
 	};
 	return {
 		getSnapshot: () => snapshot,

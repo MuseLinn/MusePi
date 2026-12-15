@@ -1050,7 +1050,7 @@ export function BotSettingsDialog({
 					 * first line is only the fallback for identities written
 					 * before the field existed (bot-service `purpose`). */}
 					{!isDraft ? (
-						<div className="gui-field gui-bot-settings-row">
+						<div className="gui-field gui-bot-settings-field">
 							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldDescription")}</span>
 							<input
 								className="gui-input"
@@ -1069,7 +1069,7 @@ export function BotSettingsDialog({
 					 * Everything stays editable — a template is a default, and the
 					 * description under the picker says what each one gives you. */}
 					{isDraft && templates.length > 0 ? (
-						<div className="gui-field gui-bot-settings-row">
+						<div className="gui-field gui-bot-settings-field">
 							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsTemplate")}</span>
 							<BotChoicePicker
 								field="template"
@@ -1094,7 +1094,7 @@ export function BotSettingsDialog({
 					 * IDENTITY) and editable in settings after — one purpose
 					 * conversation, not three text fields racing it here. */}
 					{isDraft ? (
-						<div className="gui-field gui-bot-settings-row">
+						<div className="gui-field gui-bot-settings-field">
 							<span className="gui-field-label gui-bot-settings-label">{t("agents.botsLookEdit")}</span>
 							<BotLookTabs
 								botTab={
@@ -1173,7 +1173,7 @@ export function BotSettingsDialog({
 					{/* Chat background （产品自选、无参考实现）: a 2×2 choice of none /
 					    color / gradient / image, its value written only by Confirm
 					    like the other identity fields. */}
-					<div className="gui-field gui-bot-settings-row">
+					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsChatBackground")}</span>
 						<div
 							className="gui-bot-background-grid"
@@ -1264,7 +1264,7 @@ export function BotSettingsDialog({
 						) : null}
 					</div>
 
-					<div className="gui-field gui-bot-settings-row">
+					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
 						{/* The catalog is the list; the trigger shows the stored value
 						 *  even when no row names it, so a bot whose model was retired
@@ -1307,7 +1307,7 @@ export function BotSettingsDialog({
 					{/* Engine binding: dual-tab picker (model / local). Opening
 					    lands on the tab matching the stored engine. Rebinding
 					    applies to new conversations only. */}
-					<div className="gui-field gui-bot-settings-row">
+					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botEngineSection")}</span>
 						<BotChoicePicker
 							field="engine"
@@ -1455,7 +1455,7 @@ export function BotSettingsDialog({
 						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineHint")}</span>
 					</div>
 
-					<div className="gui-field gui-bot-settings-row">
+					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldPreset")}</span>
 						<BotChoicePicker
 							field="preset"
@@ -1473,7 +1473,7 @@ export function BotSettingsDialog({
 
 					{!isDraft && (
 						<>
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
 								<div className="gui-bot-settings-inline">
 									<input
@@ -1499,7 +1499,7 @@ export function BotSettingsDialog({
 							 *  opens. The inherit row is the follow-global stop; the
 							 *  hint underneath carries the lane-policy half (every
 							 *  non-off tier also lifts the denylist). */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
 								<BotChoicePicker
 									field="codeMode"
@@ -1544,7 +1544,7 @@ export function BotSettingsDialog({
 							 *  against, so an explicit background pin is written just
 							 *  like any other) and the hint carries the global-switch
 							 *  relation: computer.enabled off makes every tier moot. */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botControlSection")}</span>
 								<BotChoicePicker
 									field="computerLevel"
@@ -1593,7 +1593,7 @@ export function BotSettingsDialog({
 							 *  by nothing. One textarea with a part switch keeps the dialog
 							 *  one column; a tab per file would be three empty boxes until
 							 *  someone filled them. */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPersona")}</span>
 								<div className="gui-bot-settings-tabs" role="tablist" aria-label={t("agents.botsPersona")}>
 									{(["soul", "identity", "user"] as const).map(part => (
@@ -1645,7 +1645,7 @@ export function BotSettingsDialog({
 							 *  be a second writer racing it. The gauge is the one number a person
 							 *  acts on — it says how much of the budget is spent, and the list
 							 *  below says which files are doing it. */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsMemory")}</span>
 								{memory === null ? (
 									<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsMemoryLoading")}</span>
@@ -1714,7 +1714,7 @@ export function BotSettingsDialog({
 							 *  The main bot has no hide: it is how the lane opens, and the
 							 *  daemon refuses it too. It keeps its pin, because a pin on the
 							 *  main bot is still a real statement ("reach for this first"). */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsPlacement")}</span>
 								{!isDraft && (
 									<div className="gui-bot-settings-switchrow">
@@ -1789,7 +1789,7 @@ export function BotSettingsDialog({
 							{/* The bot's routines, the reference's ScheduleSummary: what it does
 							 *  on a schedule, with the next run. Pausing and running happen
 							 *  here; editing the task itself stays in the task center. */}
-							<div className="gui-field gui-bot-settings-row">
+							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.groupRoutines")}</span>
 								<RoutineList
 									routines={routines}

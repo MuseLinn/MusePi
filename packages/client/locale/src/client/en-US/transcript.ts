@@ -97,6 +97,8 @@ export const transcript = {
 	"transcript.justNow": "Just now",
 	"transcript.minAgoWithCount": "{count} min ago",
 	"transcript.hAgoWithCount": "{count} h ago",
+	"transcript.daysAgoWithCount": "{count} d ago",
+	"transcript.activityDate": "{date}",
 	"transcript.dAgoWithCount": "{count} d ago",
 	"transcript.messagesWithCount": "{count} messages",
 	"transcript.sessionNotLiveCannot": "Session not live — cannot stream",

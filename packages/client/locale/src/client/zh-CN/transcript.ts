@@ -95,6 +95,8 @@ export const transcript = {
 	"transcript.justNow": "刚刚",
 	"transcript.minAgoWithCount": "{count} 分钟前",
 	"transcript.hAgoWithCount": "{count} 小时前",
+	"transcript.daysAgoWithCount": "{count} 天前",
+	"transcript.activityDate": "{date}",
 	"transcript.dAgoWithCount": "{count} 天前",
 	"transcript.messagesWithCount": "{count} 条消息",
 	"transcript.sessionNotLiveCannot": "会话未激活 — 无法实时观看",

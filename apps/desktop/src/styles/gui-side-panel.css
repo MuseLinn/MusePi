@@ -2896,8 +2896,10 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 /* A labelled field stack — the shared `.gui-field` language, not a nested
- * sunken card. The row class stays as a hook for the bot form layout. */
-.gui-bot-settings-row {
+ * sunken card. Named `-field`, NOT `-row`: the settings-page roster owns
+ * `.gui-bot-settings-row` (centred stack, gui-chat.css) and the shared
+ * name silently centred every dialog picker at content width (#W361). */
+.gui-bot-settings-field {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -5332,8 +5334,10 @@ button.gui-group-detail-member:hover {
 }
 
 .gui-bot-look-pop-tabs {
-	flex: 0 1 auto;
-	min-width: 0;
+	/* Never shrink below the segmented fit width: the shared control
+	 * publishes --seg-min from its longest label, and a shrinkable flex
+	 * basis here overrode that floor and clipped 头像库 to 头… (#W361). */
+	flex: 0 0 auto;
 }
 
 .gui-bot-look-pop-reset {
