@@ -35,7 +35,12 @@ interface DetectedRow {
 	logoutGuided?: boolean;
 	/** Account subtitle ("email · Plan") when the CLI vouches for one. */
 	accountLabel?: string;
+	/** Named-account profile this row belongs to; rows show name (profile). */
+	profileId?: string;
+	profileName?: string;
 }
+
+const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
 
 const INK_VARS: Record<string, string> = {
 	accent: "var(--color-accent)",
@@ -118,6 +123,8 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [busy, setBusy] = useState(false);
 	const [form, setForm] = useState<FormState | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
+	const [profileForm, setProfileForm] = useState<{ engineId: string; name: string; configDir: string } | null>(null);
+	const [armedProfile, setArmedProfile] = useState<string | null>(null);
 
 	const load = useCallback(
 		async (refresh = false): Promise<void> => {
@@ -192,6 +199,52 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		[rpc, load],
 	);
 
+	const saveProfile = useCallback(async (): Promise<void> => {
+		if (!rpc || !profileForm) return;
+		setBusy(true);
+		try {
+			await rpc.request("localAgents.profileUpsert", {
+				entry: {
+					engineId: profileForm.engineId,
+					name: profileForm.name.trim(),
+					...(profileForm.configDir.trim() ? { configDir: profileForm.configDir.trim() } : {}),
+				},
+			});
+			setProfileForm(null);
+			await load(true);
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.localAgentsSaveFailed"),
+				details: error instanceof Error ? error.message : String(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	}, [rpc, profileForm, load]);
+
+	const removeProfile = useCallback(
+		async (engineId: string, profileId: string): Promise<void> => {
+			if (!rpc) return;
+			setBusy(true);
+			try {
+				await rpc.request("localAgents.profileRemove", { engineId, profileId });
+				setArmedProfile(null);
+				await load(false);
+			} catch (error) {
+				// Bound-bot refusal lands here by design (the error names the bot).
+				pushActionToast({
+					kind: "error",
+					message: t("agents.localAgentsSaveFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, load],
+	);
+
 	if (rows === null) {
 		return (
 			<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
@@ -207,15 +260,32 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
 			<div className="flex items-start justify-between gap-3">
 				<p className="text-[13px] text-[var(--color-text-muted)]">{t("agents.localAgentsDesc")}</p>
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					disabled={busy}
-					onClick={() => void load(true)}
-					data-local-agent-refresh=""
-				>
-					{t("agents.localAgentsRefresh")}
-				</button>
+				<div className="flex shrink-0 gap-2">
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						disabled={busy}
+						onClick={() =>
+							setProfileForm({
+								engineId: PROFILE_ENGINE_IDS.find(id => builtinRows.some(row => row.id === id)) ?? "claude",
+								name: "",
+								configDir: "",
+							})
+						}
+						data-local-agent-add-profile=""
+					>
+						{t("agents.localAgentAddProfile")}
+					</button>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						disabled={busy}
+						onClick={() => void load(true)}
+						data-local-agent-refresh=""
+					>
+						{t("agents.localAgentsRefresh")}
+					</button>
+				</div>
 			</div>
 
 			<ul className="mt-3 flex flex-col gap-1" data-local-agent-rows="">
@@ -233,7 +303,9 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						/>
 						<BadgeChip badge={row.badge} />
 						<span className="flex min-w-0 flex-col">
-							<span className="font-medium">{row.name}</span>
+							<span className="font-medium">
+								{row.profileId ? `${row.name} (${row.profileName ?? row.profileId})` : row.name}
+							</span>
 							{row.accountLabel ? (
 								<span className="text-[var(--color-text-faint)]">{row.accountLabel}</span>
 							) : null}
@@ -297,9 +369,93 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								{t("agents.botEngineSignIn")}
 							</button>
 						) : null}
+						{row.profileId ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-local-agent-profile-remove={row.id}
+								disabled={busy}
+								onClick={() => {
+									if (armedProfile === row.id) {
+										void removeProfile(row.id.split("@")[0] ?? row.id, row.profileId as string);
+									} else {
+										setArmedProfile(row.id);
+									}
+								}}
+							>
+								{armedProfile === row.id
+									? t("agents.localAgentProfileDeleteArmed")
+									: t("agents.localAgentProfileDelete")}
+							</button>
+						) : null}
 					</li>
 				))}
 			</ul>
+
+			{profileForm ? (
+				<form
+					className="mt-2 flex flex-col gap-2"
+					data-local-agent-profile-form=""
+					onSubmit={event => {
+						event.preventDefault();
+						void saveProfile();
+					}}
+				>
+					<label className="flex flex-col gap-1 text-[13px]">
+						<span>{t("agents.localAgentsKind")}</span>
+						<select
+							className="gui-input"
+							value={profileForm.engineId}
+							onChange={event => setProfileForm({ ...profileForm, engineId: event.target.value })}
+							data-local-agent-profile-form-engine=""
+						>
+							{PROFILE_ENGINE_IDS.filter(id => builtinRows.some(row => row.id === id)).map(id => (
+								<option key={id} value={id}>
+									{builtinRows.find(row => row.id === id)?.name ?? id}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="flex flex-col gap-1 text-[13px]">
+						<span>{t("agents.localAgentProfileName")}</span>
+						<input
+							className="gui-input"
+							value={profileForm.name}
+							onChange={event => setProfileForm({ ...profileForm, name: event.target.value })}
+							data-local-agent-profile-form-name=""
+						/>
+					</label>
+					<label className="flex flex-col gap-1 text-[13px]">
+						<span>{t("agents.localAgentProfileDir")}</span>
+						<input
+							className="gui-input"
+							value={profileForm.configDir}
+							onChange={event => setProfileForm({ ...profileForm, configDir: event.target.value })}
+							placeholder={t("agents.localAgentProfileDirAuto")}
+							data-local-agent-profile-form-dir=""
+						/>
+					</label>
+					<div className="flex gap-2">
+						<button
+							type="submit"
+							className="gui-btn gui-btn--small"
+							disabled={busy}
+							data-local-agent-profile-form-save=""
+						>
+							{t("agents.localAgentsSave")}
+						</button>
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							disabled={busy}
+							onClick={() => setProfileForm(null)}
+							data-local-agent-profile-form-cancel=""
+						>
+							{t("agents.localAgentsCancel")}
+						</button>
+					</div>
+				</form>
+			) : null}
 
 			{guidedLogin.state ? (
 				<GuidedLoginPanel
