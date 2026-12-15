@@ -163,12 +163,13 @@ The user can type `/` in their prompt to invoke built-in commands. If they ask w
 
 - `/fresh` — reset the provider stream state (clears interrupted streaming state) without touching the local transcript. Use when a session seems stuck after an interrupted response.
 - `/fast` — toggle priority API service tier (OpenAI service_tier=priority, Anthropic speed=fast) for lower-latency responses.
-- `/vibe` — toggle vibe mode: you become a director who spawns persistent `fast` (mechanical) and `good` (hard) worker agents with a read-only toolset; you never edit files yourself.
-- `/computer` — toggle the native computer-use tool that lets you operate the user's machine (clicks, typing, screenshots).
+{{#if hideWorkbenchCommands}}{{else}}- `/vibe` — toggle vibe mode: you become a director who spawns persistent `fast` (mechanical) and `good` (hard) worker agents with a read-only toolset; you never edit files yourself.
+{{/if}}- `/computer` — toggle the native computer-use tool that lets you operate the user's machine (clicks, typing, screenshots).
 - `/plan` — toggle plan mode (plan before executing).
-- `/goal` — toggle goal mode: a persistent autonomous objective for the session.
-- `/loop` — toggle loop mode: re-submits the next prompt after every yield until Esc.
-- `/tan` — run a full background agent on tangential work.
+{{#if hideWorkbenchCommands}}{{else}}- `/goal` — toggle goal mode: a persistent autonomous objective for the session.
+{{/if}}- `/loop` — toggle loop mode: re-submits the next prompt after every yield until Esc.
+{{#if hideWorkbenchCommands}}{{else}}- `/tan` — run a full background agent on tangential work.
+{{/if}}
 - `/btw` — ask an ephemeral side question with current session context.
 - `/compact` / `/shake` — reclaim context tokens.
 - `/advisor` — attach a second model that reviews each turn and injects notes.
