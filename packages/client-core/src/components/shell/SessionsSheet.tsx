@@ -116,6 +116,8 @@ export function SessionsSheet({
 	onCreateGroup,
 	onDeleteBot,
 	onDeleteGroup,
+	armGroupPicker = false,
+	onGroupPickerArmed,
 }: {
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
@@ -144,11 +146,27 @@ export function SessionsSheet({
 	/** Remove an identity. Absent when the host refuses peer deletion. */
 	onDeleteBot?(botId: string): void;
 	onDeleteGroup?(groupId: string): void;
+	/**
+	 * Start with the room-member picker expanded (the native sheet's
+	 * create-group entry arms it, since the picker lives only here).
+	 * Consumed on open; `onGroupPickerArmed` clears the caller's flag.
+	 */
+	armGroupPicker?: boolean;
+	onGroupPickerArmed?(): void;
 }): ReactNode {
 	/** The identity awaiting a second press before it is removed. */
 	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
 	/** The room being assembled: member ids picked so far, or null when closed. */
 	const [picking, setPicking] = useState<readonly string[] | null>(null);
+	// The native sheet's create-group entry arms the picker for this open:
+	// expand it once, then hand the flag back so a later plain open of the
+	// web sheet does not resurrect the picker.
+	useEffect(() => {
+		if (open && armGroupPicker) {
+			setPicking([]);
+			onGroupPickerArmed?.();
+		}
+	}, [open, armGroupPicker, onGroupPickerArmed]);
 	const [dragY, setDragY] = useState(0);
 	// True while a finger owns the card: the inline transition must stay off so
 	// the card tracks the finger exactly, and come back for the settle.

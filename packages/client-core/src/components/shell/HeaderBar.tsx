@@ -41,7 +41,7 @@ import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { MobileAgentIsland } from "./MobileAgentIsland";
 import { phaseLabel } from "./phase-label";
-import { type LaneIdentity, SessionsSheet } from "./SessionsSheet";
+import { bodyNames, type LaneIdentity, orphanIdentities, SessionsSheet, suggestedBotName } from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
@@ -96,7 +96,12 @@ const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: T
  * it needs no session state and no i18n of its own. Times and counts are
  * pre-formatted here for the same reason.
  */
-function nativeSessionPayload(sessions: readonly WorkspaceSessionInfo[], currentId: string | null): string {
+function nativeSessionPayload(
+	sessions: readonly WorkspaceSessionInfo[],
+	currentId: string | null,
+	orphans: readonly LaneIdentity[] = [],
+	botCount = 0,
+): string {
 	return JSON.stringify({
 		current: currentId ?? "",
 		sessions: sessions.map(session => ({
@@ -108,9 +113,22 @@ function nativeSessionPayload(sessions: readonly WorkspaceSessionInfo[], current
 			current: session.id === currentId,
 			working: session.working === true,
 			// The lane travels with the row so the ArkTS sheet can group without
-			// repeating the owner rule; it is not a display string.
+			// repeating the owner rule; it is not a display string. The owner
+			// id rides along so the sheet's delete can name the bot/room the
+			// row belongs to (deleting a bot removes its conversations, like
+			// the web sheet; the row id alone is only the session).
 			lane: laneOf(session),
+			ownerId: session.owner?.id ?? "",
 		})),
+		// Identities with no session row yet (the same orphans the web sheet
+		// lists under each lane heading), so the native sheet can open a bot
+		// that has never spoken. Ships only the orphans: the shell renders
+		// rows, it does not re-derive the rule (orphanIdentities owns it).
+		orphans: orphans.map(identity => ({ id: identity.id, name: identity.name, lane: identity.kind })),
+		// Whether a room can be built at all (the daemon refuses fewer than
+		// two members): the native create entry hides without it, like the
+		// web picker's "+" (`bots.length >= 2`).
+		canCreateGroup: botCount >= 2,
 	});
 }
 
@@ -230,10 +248,15 @@ export function HeaderBar({
 	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	/** Whether the NATIVE (HarmonyOS) switcher sheet is up; declared here
+	 *  because the identities read below arms on either sheet opening. */
+	const [nativeSheetOpen, setNativeSheetOpen] = useState(false);
 	// Read once per open of the sheet: the peer has no push channel for the
 	// lane, and this is cheap enough that a poll would be worse than a read.
+	// The native sheet counts as an open too: on HarmonyOS `sheetOpen` never
+	// flips, and without this the identity orphans never reach the payload.
 	useEffect(() => {
-		if (!sheetOpen) return;
+		if (!sheetOpen && !nativeSheetOpen) return;
 		let alive = true;
 		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
 			([bots, groups]) => {
@@ -257,7 +280,7 @@ export function HeaderBar({
 		return () => {
 			alive = false;
 		};
-	}, [sheetOpen, client]);
+	}, [sheetOpen, nativeSheetOpen, client]);
 	// The manage sheet needs the identity, not just the session card: model,
 	// folder and colour live on bot.list, which a header already knows how to ask.
 	useEffect(() => {
@@ -285,21 +308,34 @@ export function HeaderBar({
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
 	const nativeSessions = isHarmonyShell() && typeof window.harmonyNative?.openSessionsSheet === "function";
-	const [nativeSheetOpen, setNativeSheetOpen] = useState(false);
+	/** Payload extras both pushes share: session-less identities + the room gate. */
+	const nativePayloadExtras = useCallback(
+		(): { orphans: LaneIdentity[]; botCount: number } => ({
+			orphans: orphanIdentities(laneIdentities, sessions ?? []),
+			botCount: laneIdentities.filter(identity => identity.kind === "bot").length,
+		}),
+		[laneIdentities, sessions],
+	);
 	/** Wide-shell appearance popover: theme, accent and language share one
 	 *  button instead of three separate controls competing with the panels. */
 	const [appearanceOpen, setAppearanceOpen] = useState(false);
 
 	/** One "open the session list" path for the title and the native side
 	 *  rail: on HarmonyOS the list is a native sheet, elsewhere the web sheet. */
+	/** Arm the web sheet's group-member picker on its next open (native create entry). */
+	const [armGroupPicker, setArmGroupPicker] = useState(false);
+
 	const openSessionList = useCallback((): void => {
 		if (nativeSessions && sessions != null) {
-			window.harmonyNative?.openSessionsSheet?.(nativeSessionPayload(sessions, focusedSessionId));
+			const extras = nativePayloadExtras();
+			window.harmonyNative?.openSessionsSheet?.(
+				nativeSessionPayload(sessions, focusedSessionId, extras.orphans, extras.botCount),
+			);
 			setNativeSheetOpen(true);
 			return;
 		}
 		setSheetOpen(open => !open);
-	}, [focusedSessionId, nativeSessions, sessions]);
+	}, [focusedSessionId, nativeSessions, nativePayloadExtras, sessions]);
 
 	// The native side rail (unfolded foldable / landscape) has no session list
 	// of its own; it asks this header to run the same open path as the title.
@@ -319,8 +355,121 @@ export function HeaderBar({
 	// still happens (it re-reads on open); this is now the unconditional path.
 	useEffect(() => {
 		if (!nativeSessions || sessions == null) return;
-		window.harmonyNative?.setSessions?.(nativeSessionPayload(sessions, focusedSessionId));
-	}, [nativeSessions, sessions, focusedSessionId]);
+		const extras = nativePayloadExtras();
+		window.harmonyNative?.setSessions?.(
+			nativeSessionPayload(sessions, focusedSessionId, extras.orphans, extras.botCount),
+		);
+	}, [nativeSessions, nativePayloadExtras, sessions, focusedSessionId]);
+
+	// The lane verbs, shared by the web sheet's props and the native sheet's
+	// actions (SESSION_ACTION_EVENT), so the two switchers can never drift:
+	// one minting rule, one failure surface. Both close their sheet first —
+	// the web sheet via setSheetOpen in each prop below, the native one via
+	// setNativeSheetOpen in the action listener.
+	const openBotIdentity = useCallback(
+		(botId: string): void => {
+			void client.rpc<{ sessionId?: string }>("bot.open", { botId }).then(res => {
+				if (res?.sessionId) onSelectSession(res.sessionId);
+			});
+		},
+		[client, onSelectSession],
+	);
+	const openGroupIdentity = useCallback(
+		(groupId: string): void => {
+			void client
+				.rpc<{ sessionId?: string }>("group.open", { groupId })
+				.then(res => {
+					if (res?.sessionId) onSelectSession(res.sessionId);
+				})
+				.catch(() => {
+					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+				});
+		},
+		[client, onSelectSession],
+	);
+	const deleteBotIdentity = useCallback(
+		(botId: string): void => {
+			// The list is re-read on the next open, so the row leaves by
+			// itself; a daemon refusal (a running turn) leaves it in place
+			// and says why, instead of failing silently.
+			void client.rpc("bot.delete", { botId }).catch(() => {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
+			});
+		},
+		[client],
+	);
+	const deleteGroupIdentity = useCallback(
+		(groupId: string): void => {
+			void client.rpc("group.delete", { groupId }).catch(() => {
+				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
+			});
+		},
+		[client],
+	);
+	const deleteSessionById = useCallback(
+		(sessionId: string): void => {
+			void client.rpc("session.delete", { sessionId }).catch(() => {
+				// Deletion failures surface through the workspace tree state,
+				// same as the web sheet's swipe-confirm path.
+			});
+		},
+		[client],
+	);
+	const createBotIdentity = useCallback(
+		(name: string): void => {
+			// `bot.upsert` replaces the whole identity, so the id is minted
+			// against the lane's existing ids: re-deriving the slug here and
+			// sending it blind would overwrite the bot that already owns it
+			// (its model, preset and folder). Same rule as the desktop lane.
+			// A list read that fails aborts the create — minting against an
+			// empty taken-list is exactly the blind overwrite above.
+			void (async () => {
+				const list = await client.rpc<unknown>("bot.list").catch(() => null);
+				if (!Array.isArray(list)) {
+					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+					return;
+				}
+				const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
+				const id = freeBotId(name, taken);
+				const created = await client.rpc<{ id?: string }>("bot.upsert", { id, name });
+				const opened = await client.rpc<{ sessionId?: string }>("bot.open", { botId: created?.id ?? id });
+				if (opened?.sessionId) onSelectSession(opened.sessionId);
+			})().catch((error: unknown) => {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsSaveFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			});
+		},
+		[client, onSelectSession],
+	);
+	const createGroupIdentity = useCallback(
+		(name: string, memberIds: readonly string[]): void => {
+			// Same collision rule as bot creation: `group.upsert` replaces
+			// the whole room, so the id is minted against the existing
+			// groups (a failed listing aborts, never guesses).
+			void (async () => {
+				const list = await client.rpc<unknown>("group.list").catch(() => null);
+				if (!Array.isArray(list)) {
+					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+					return;
+				}
+				const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
+				const id = freeBotId(name.trim() || "room", taken);
+				await client.rpc("group.upsert", { id, name, memberIds });
+				const res = await client.rpc<{ sessionId?: string }>("group.open", { groupId: id });
+				if (res?.sessionId) onSelectSession(res.sessionId);
+			})().catch((error: unknown) => {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.botsSaveFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			});
+		},
+		[client, onSelectSession],
+	);
 
 	useEffect(() => {
 		if (!nativeSessions) return;
@@ -331,10 +480,36 @@ export function HeaderBar({
 			else if (detail.type === "new") onNewSession();
 			else if (detail.type === "settings") onSelectPanel("settings");
 			else if (detail.type === "hosts") setHostManagerOpen(true);
+			else if (detail.type === "openBot") openBotIdentity(detail.id);
+			else if (detail.type === "openGroup") openGroupIdentity(detail.id);
+			else if (detail.type === "deleteBot") deleteBotIdentity(detail.id);
+			else if (detail.type === "deleteGroup") deleteGroupIdentity(detail.id);
+			else if (detail.type === "deleteSession") deleteSessionById(detail.id);
+			else if (detail.type === "createBot") createBotIdentity(suggestedBotName(bodyNames(laneIdentities)));
+			else if (detail.type === "createGroup") {
+				// The room picker already chose its members in the WEB sheet;
+				// the native sheet's create entry opens that same picker
+				// there (armed so it starts expanded; cancelling there
+				// returns to a closed sheet, never a native one).
+				setArmGroupPicker(true);
+				setSheetOpen(true);
+			}
 		};
 		window.addEventListener(SESSION_ACTION_EVENT, onAction);
 		return () => window.removeEventListener(SESSION_ACTION_EVENT, onAction);
-	}, [nativeSessions, onSelectSession, onNewSession, onSelectPanel]);
+	}, [
+		createBotIdentity,
+		deleteBotIdentity,
+		deleteGroupIdentity,
+		deleteSessionById,
+		laneIdentities,
+		nativeSessions,
+		onNewSession,
+		onSelectPanel,
+		onSelectSession,
+		openBotIdentity,
+		openGroupIdentity,
+	]);
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [panelMenuOpen, setPanelMenuOpen] = useState(false);
 	// Header popovers ride the shared floating-menu layer (portal, flip +
@@ -771,85 +946,28 @@ export function HeaderBar({
 					laneIdentities={laneIdentities}
 					onOpenBot={botId => {
 						setSheetOpen(false);
-						void client.rpc<{ sessionId?: string }>("bot.open", { botId }).then(res => {
-							if (res?.sessionId) onSelectSession(res.sessionId);
-						});
+						openBotIdentity(botId);
 					}}
 					onOpenGroup={groupId => {
 						setSheetOpen(false);
-						void client
-							.rpc<{ sessionId?: string }>("group.open", { groupId })
-							.then(res => {
-								if (res?.sessionId) onSelectSession(res.sessionId);
-							})
-							.catch(() => {
-								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
-							});
+						openGroupIdentity(groupId);
 					}}
 					onCreateBot={name => {
 						setSheetOpen(false);
-						// `bot.upsert` replaces the whole identity, so the id is minted
-						// against the lane's existing ids: re-deriving the slug here and
-						// sending it blind would overwrite the bot that already owns it
-						// (its model, preset and folder). Same rule as the desktop lane.
-						// A list read that fails aborts the create — minting against an
-						// empty taken-list is exactly the blind overwrite above.
-						void (async () => {
-							const list = await client.rpc<unknown>("bot.list").catch(() => null);
-							if (!Array.isArray(list)) {
-								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
-								return;
-							}
-							const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
-							const id = freeBotId(name, taken);
-							const created = await client.rpc<{ id?: string }>("bot.upsert", { id, name });
-							const opened = await client.rpc<{ sessionId?: string }>("bot.open", { botId: created?.id ?? id });
-							if (opened?.sessionId) onSelectSession(opened.sessionId);
-						})().catch((error: unknown) => {
-							pushActionToast({
-								kind: "error",
-								message: t("agents.botsSaveFailed"),
-								details: error instanceof Error ? error.message : String(error),
-							});
-						});
+						createBotIdentity(name);
 					}}
 					onDeleteBot={botId => {
-						// The list is re-read on the next open, so the row leaves by
-						// itself; a daemon refusal (a running turn) leaves it in place
-						// and says why, instead of failing silently.
-						void client.rpc("bot.delete", { botId }).catch(() => {
-							pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
-						});
+						deleteBotIdentity(botId);
 					}}
 					onDeleteGroup={groupId => {
-						void client.rpc("group.delete", { groupId }).catch(() => {
-							pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
-						});
+						deleteGroupIdentity(groupId);
 					}}
 					onCreateGroup={(name, memberIds) => {
 						setSheetOpen(false);
-						// Same collision rule as bot creation: `group.upsert`
-						// replaces the whole room, so the id is minted against the
-						// existing groups (a failed listing aborts, never guesses).
-						void (async () => {
-							const list = await client.rpc<unknown>("group.list").catch(() => null);
-							if (!Array.isArray(list)) {
-								pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
-								return;
-							}
-							const taken = list.map(row => String((row as { id?: unknown })?.id ?? "")).filter(id => id !== "");
-							const id = freeBotId(name.trim() || "room", taken);
-							await client.rpc("group.upsert", { id, name, memberIds });
-							const res = await client.rpc<{ sessionId?: string }>("group.open", { groupId: id });
-							if (res?.sessionId) onSelectSession(res.sessionId);
-						})().catch((error: unknown) => {
-							pushActionToast({
-								kind: "error",
-								message: t("agents.botsSaveFailed"),
-								details: error instanceof Error ? error.message : String(error),
-							});
-						});
+						createGroupIdentity(name, memberIds);
 					}}
+					armGroupPicker={armGroupPicker}
+					onGroupPickerArmed={() => setArmGroupPicker(false)}
 				/>
 			)}
 			{manageBot && (

@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
-import { curves, display, uiMaterial, window } from '@kit.ArkUI';
+import { curves, display, promptAction, uiMaterial, window } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
@@ -118,6 +118,12 @@ interface HarmonySessionRow {
 	 *  session. Optional because an older host omits it, and a row predating
 	 *  the lanes is a project session by definition. */
 	lane?: string;
+	/** Owning bot/group id for lane rows (delete names the identity, not the
+	 *  session). Empty/absent on project rows and older payloads. */
+	ownerId?: string;
+	/** True for session-less identity rows built shell-side: picking one
+	 *  opens the identity (bot.open/group.open), never a session id. */
+	orphan?: boolean;
 }
 
 /** One destination in the side rail shown on tablet / unfolded / landscape. */
@@ -138,12 +144,28 @@ interface MuseSideTab {
 interface HarmonySessionGroup {
 	header: ResourceStr;
 	rows: HarmonySessionRow[];
+	/** Stable identity for the sheet's ForEach: a ResourceStr in a template
+	 *  key stringifies identically for every heading, so filtered updates
+	 *  reused the wrong group slot (W362). Lane+split names, not display text. */
+	key: string;
 }
 
 /** Payload of `openSessionsSheet` / `setSessions`. */
 interface HarmonySessionPayload {
 	current: string;
 	sessions: HarmonySessionRow[];
+	/** Lane identities with no session row yet (bots/groups never spoken
+	 *  to). Absent on older payloads; the sheet then lists none. */
+	orphans?: HarmonyOrphanRow[];
+	/** Whether a room can be built (two bots exist). Absent → no entry. */
+	canCreateGroup?: boolean;
+}
+
+/** One session-less lane identity in the switcher (see HarmonySessionPayload). */
+interface HarmonyOrphanRow {
+	id: string;
+	name: string;
+	lane: string;
 }
 
 /**
@@ -449,6 +471,10 @@ struct Index {
 	/** Native session switcher: rows fed by the page, one intent sent back. */
 	@Local sessionSheetOpen: boolean = false;
 	@Local sessionRows: HarmonySessionRow[] = [];
+	/** Session-less lane identities, fed with the rows (see payload). */
+	@Local sessionOrphans: HarmonyOrphanRow[] = [];
+	/** Whether the create-group entry shows (two bots exist). */
+	@Local sessionCanCreateGroup: boolean = false;
 	@Local sessionQuery: string = '';
 	/** Filter typed into the wide-window list column (not the sheet's). */
 	@Local paneQuery: string = '';
@@ -1728,7 +1754,7 @@ struct Index {
 								.onClick(() => this.pushSessionAction('pick', row.id))
 							}, (row: HarmonySessionRow) => `${row.id}|${row.current}|${row.meta}|${row.title}`)
 						}
-					}, (group: HarmonySessionGroup) => `${group.header}|${group.rows.length}`)
+					}, (group: HarmonySessionGroup) => group.key)
 				}
 				.width('100%')
 				.layoutWeight(1)
@@ -2777,6 +2803,8 @@ struct Index {
 			return;
 		}
 		this.sessionRows = parsed.sessions;
+		this.sessionOrphans = parsed.orphans ?? [];
+		this.sessionCanCreateGroup = parsed.canCreateGroup === true;
 		this.sessionQuery = '';
 		this.sessionSheetOpen = true;
 	}
@@ -2791,6 +2819,8 @@ struct Index {
 			return;
 		}
 		this.sessionRows = parsed.sessions;
+		this.sessionOrphans = parsed.orphans ?? [];
+		this.sessionCanCreateGroup = parsed.canCreateGroup === true;
 		this.publishCard();
 	}
 
@@ -2960,22 +2990,82 @@ struct Index {
 				projectRows.push(row);
 			}
 		}
+		// Session-less identities join their own lane's tail (a bot that has
+		// never spoken is still a bot, an unopened room is still a room):
+		// same heading, same rows, delete names the identity itself.
+		for (const row of this.filteredOrphans(query)) {
+			if (row.lane === 'group') {
+				groupRows.push(row);
+			} else {
+				botRows.push(row);
+			}
+		}
 		const groups: HarmonySessionGroup[] = [];
-		this.pushWorkingSplit(groups, projectRows);
+		this.pushWorkingSplit(groups, projectRows, 'project');
 		// The bot lane names itself before its first row: without it a bot row
 		// reads as another project folder in the same list. Appended after the
 		// project groups, which is where its rows are.
 		if (botRows.length > 0) {
-			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [] });
+			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [], key: 'bot-head' });
 		}
-		this.pushWorkingSplit(groups, botRows);
+		this.pushWorkingSplit(groups, botRows, 'bot');
 		// A room's timeline belongs to several bots at once, so it cannot sit
 		// under one of them: it carries its own heading after the bot lane.
 		if (groupRows.length > 0) {
-			groups.push({ header: $r('app.string.sessions_group_group'), rows: [] });
+			groups.push({ header: $r('app.string.sessions_group_group'), rows: [], key: 'group-head' });
 		}
-		this.pushWorkingSplit(groups, groupRows);
+		this.pushWorkingSplit(groups, groupRows, 'group');
 		return groups;
+	}
+
+	/** Orphan rows in sheet-row shape, name-matched against the query. */
+	private filteredOrphans(query: string): HarmonySessionRow[] {
+		const needle = query.trim().toLowerCase();
+		const kept = needle === ''
+			? this.sessionOrphans
+			: this.sessionOrphans.filter((row: HarmonyOrphanRow): boolean =>
+				row.name.toLowerCase().includes(needle));
+		return kept.map((row: HarmonyOrphanRow): HarmonySessionRow => ({
+			id: row.id,
+			title: row.name,
+			cwd: '',
+			meta: '',
+			when: '',
+			current: false,
+			working: false,
+			lane: row.lane,
+			ownerId: row.id,
+			orphan: true,
+		}));
+	}
+
+	/**
+	 * Confirm a destructive row action, then report it like any other pick.
+	 * The confirm copy is the web sheet's (删除「name」?), spelled once in the
+	 * dialog message from the row's own title — no second wording to drift.
+	 */
+	private confirmRowAction(row: HarmonySessionRow): void {
+		const lane = row.lane ?? '';
+		const type = lane === 'bot'
+			? 'deleteBot'
+			: (lane === 'group' ? 'deleteGroup' : 'deleteSession');
+		const target = lane === '' ? row.id : (row.ownerId ?? row.id);
+		const name = row.title;
+		this.getUIContext().getPromptAction().showDialog({
+			title: $r('app.string.sessions_delete_confirm_title'),
+			message: name,
+			buttons: [
+				{ text: $r('app.string.action_cancel'), color: '#666666' },
+				{ text: $r('app.string.sessions_delete'), color: '#D64541' },
+			],
+		}).then((res: promptAction.ShowDialogSuccessResponse) => {
+			if (res.index === 1) {
+				this.sessionSheetOpen = false;
+				this.pushSessionAction(type, target);
+			}
+		}).catch((e: BusinessError) => {
+			console.warn(`[musepi] delete confirm failed: ${JSON.stringify(e)}`);
+		});
 	}
 
 	/**
@@ -2987,7 +3077,7 @@ struct Index {
 	 * already guaranteed it is non-empty) because its rows are otherwise
 	 * indistinguishable from a project folder.
 	 */
-	private pushWorkingSplit(groups: HarmonySessionGroup[], rows: HarmonySessionRow[]): void {
+	private pushWorkingSplit(groups: HarmonySessionGroup[], rows: HarmonySessionRow[], keyPrefix: string): void {
 		if (rows.length === 0) {
 			return;
 		}
@@ -3002,10 +3092,18 @@ struct Index {
 		}
 		const split = running.length > 0 && rest.length > 0;
 		if (running.length > 0) {
-			groups.push({ header: split ? $r('app.string.sessions_group_running') : '', rows: running });
+			groups.push({
+				header: split ? $r('app.string.sessions_group_running') : '',
+				rows: running,
+				key: `${keyPrefix}-running`,
+			});
 		}
 		if (rest.length > 0) {
-			groups.push({ header: split ? $r('app.string.sessions_group_recent') : '', rows: rest });
+			groups.push({
+				header: split ? $r('app.string.sessions_group_recent') : '',
+				rows: rest,
+				key: `${keyPrefix}-recent`,
+			});
 		}
 	}
 
@@ -3069,6 +3167,19 @@ struct Index {
 			}
 			.alignItems(HorizontalAlign.Start)
 			.layoutWeight(1)
+			// Row-tail delete (the web sheet's ✕ seat): confirm first, then the
+			// identity/session deletion the page already owns. Its own tap
+			// target so the row's pick never fires from it.
+			Text('✕')
+				.fontSize(this.nativeFontSize(14))
+				.fontColor(this.secondaryTextColor())
+				.width(36)
+				.height(36)
+				.textAlign(TextAlign.Center)
+				.accessibilityText($r('app.string.sessions_delete'))
+				.onClick(() => {
+					this.confirmRowAction(row);
+				})
 			Column({ space: 2 }) {
 				Text(row.meta)
 					.fontSize(this.nativeFontSize(12))
@@ -3111,8 +3222,8 @@ struct Index {
 				.onChange((value: string) => {
 					this.sessionQuery = value;
 				})
-			if (this.filteredSessions().length === 0) {
-				Text(this.sessionRows.length === 0
+			if (this.sessionGroups(this.sessionQuery).length === 0) {
+				Text(this.sessionRows.length === 0 && this.sessionOrphans.length === 0
 					? $r('app.string.sessions_none')
 					: $r('app.string.sessions_empty'))
 					.fontSize(this.nativeFontSize(14))
@@ -3133,15 +3244,51 @@ struct Index {
 								ListItem() {
 									this.sessionRowBody(row)
 								}
-								.onClick(() => this.sessionAction('pick', row.id))
+								.onClick(() => {
+									if (row.orphan) {
+										this.sessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+									} else {
+										this.sessionAction('pick', row.id);
+									}
+								})
 							}, (row: HarmonySessionRow) => `${row.id}|${row.current}|${row.meta}|${row.when}|${row.title}`)
 						}
-					}, (group: HarmonySessionGroup) => `${group.header}|${group.rows.length}`)
+					}, (group: HarmonySessionGroup) => group.key)
 				}
 				.width('100%')
 				.layoutWeight(1)
 				.divider({ strokeWidth: 0.5, color: this.dividerColor() })
 				.scrollBar(BarState.Off)
+			}
+			// Lane creation entries (the web sheet's heading "+" seats): the
+			// flows themselves stay page-side — createBot mints+opens with a
+			// suggested name like the web button, createGroup arms the web
+			// sheet's member picker. Group entry hides below two bots.
+			Row({ space: 8 }) {
+				Button($r('app.string.sessions_create_bot'))
+					.layoutWeight(1)
+					.height(48)
+					.type(ButtonType.Normal)
+					.borderRadius(12)
+					.fontSize(this.nativeFontSize(14))
+					.backgroundColor('#0D000000')
+					.fontColor(this.primaryTextColor())
+					.onClick(() => {
+						this.sessionAction('createBot', '');
+					})
+				if (this.sessionCanCreateGroup) {
+					Button($r('app.string.sessions_create_group'))
+						.layoutWeight(1)
+						.height(48)
+						.type(ButtonType.Normal)
+						.borderRadius(12)
+						.fontSize(this.nativeFontSize(14))
+						.backgroundColor('#0D000000')
+						.fontColor(this.primaryTextColor())
+						.onClick(() => {
+							this.sessionAction('createGroup', '');
+						})
+				}
 			}
 			Row({ space: 8 }) {
 				Button($r('app.string.sessions_new'))

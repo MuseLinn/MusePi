@@ -353,9 +353,36 @@ export const SESSION_ACTION_EVENT = "musepi:session-action";
 
 /** Detail carried by `SESSION_ACTION_EVENT`. */
 export interface SessionActionDetail {
-	type: "pick" | "new" | "settings" | "hosts" | "closed";
+	type:
+		| "pick"
+		| "new"
+		| "settings"
+		| "hosts"
+		| "openBot"
+		| "openGroup"
+		| "deleteBot"
+		| "deleteGroup"
+		| "deleteSession"
+		| "createBot"
+		| "createGroup"
+		| "closed";
 	id: string;
 }
+
+/** The native sheet actions the page accepts; anything else reads as dismissed. */
+const SESSION_ACTION_TYPES: ReadonlySet<string> = new Set([
+	"pick",
+	"new",
+	"settings",
+	"hosts",
+	"openBot",
+	"openGroup",
+	"deleteBot",
+	"deleteGroup",
+	"deleteSession",
+	"createBot",
+	"createGroup",
+]);
 
 /**
  * Deep link that arrived before the app's event listener mounted (cold start:
@@ -451,7 +478,7 @@ export async function setupDeepLinkHandler(): Promise<void> {
 		// page handed it, so the reply is just the intent plus the chosen id.
 		(window as unknown as Record<string, unknown>).__musepiSessionAction = (type: string, id: string): void => {
 			const detail: SessionActionDetail = {
-				type: type === "pick" || type === "new" || type === "settings" || type === "hosts" ? type : "closed",
+				type: SESSION_ACTION_TYPES.has(type) ? (type as SessionActionDetail["type"]) : "closed",
 				id: id,
 			};
 			window.dispatchEvent(new CustomEvent(SESSION_ACTION_EVENT, { detail: detail }));
