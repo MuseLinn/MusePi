@@ -496,7 +496,7 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		window.dispatchEvent(event);
 	}
 
-	it("opens the six-emoji picker from the reaction button and toggles several at once", async () => {
+	it("toggles the quick picks inline and opens the full emoji panel from the + button", async () => {
 		localStorage.removeItem(V2_KEY);
 		localStorage.setItem(V2_KEY, JSON.stringify({ "session-1:assistant-2": ["👍"] }));
 		const { container, root } = await mount(
@@ -504,20 +504,23 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		);
 		const row = container.querySelector<HTMLElement>(".tr-row--assistant");
 		expect(row).not.toBeNull();
-		// The seeded reaction shows as a chip; the picker bar starts closed.
+		// The seeded reaction shows as a chip; the full panel starts closed.
 		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
-		// The picker rides the shared floating-menu portal (document level),
+		// The panel rides the shared floating-menu portal (document level),
 		// so it is queried on the document, not inside the row.
-		expect(document.querySelector("[data-bot-reaction-picker]")).toBeNull();
+		expect(document.querySelector("[data-bot-emoji-panel]")).toBeNull();
 
+		// The quick picks sit inline as toggles (seven: 👍👎❤️😂😮😢🙏).
+		const options = [...row!.querySelectorAll<HTMLButtonElement>("[data-bot-reaction-emoji]")];
+		expect(options.map(o => o.dataset.botReactionEmoji)).toEqual(["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"]);
+		expect(options.find(o => o.dataset.botReactionEmoji === "👍")?.getAttribute("aria-pressed")).toBe("true");
+
+		// The + button opens the full emoji panel in the portal.
 		const reactButton = row!.querySelector<HTMLButtonElement>("[data-bot-reaction-button]");
 		expect(reactButton).not.toBeNull();
 		await act(async () => reactButton!.click());
-		const picker = document.querySelector<HTMLElement>("[data-bot-reaction-picker]");
-		expect(picker).not.toBeNull();
-		const options = [...picker!.querySelectorAll<HTMLButtonElement>("[data-bot-reaction-emoji]")];
-		expect(options.map(o => o.dataset.botReactionEmoji)).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
-		expect(options.find(o => o.dataset.botReactionEmoji === "👍")?.getAttribute("aria-pressed")).toBe("true");
+		expect(document.querySelector("[data-bot-emoji-panel]")).not.toBeNull();
+		expect(reactButton!.getAttribute("aria-expanded")).toBe("true");
 
 		// Multi-toggle: ❤️ stacks beside 👍; a second click on ❤️ removes only it.
 		const heart = options.find(o => o.dataset.botReactionEmoji === "❤️")!;
