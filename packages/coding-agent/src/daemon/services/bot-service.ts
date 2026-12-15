@@ -118,6 +118,7 @@ import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
+import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
 import { type CronTask, createSpecOf, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
@@ -312,6 +313,17 @@ function readCustomAgents(agentDir: string) {
 	}
 }
 
+/** Named-account profiles as stored in settings.json (binding validation). */
+function readAgentProfiles(agentDir: string) {
+	try {
+		const file = join(agentDir, "settings.json");
+		const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+		return sanitizeLocalAgentProfiles(parsed["localAgents.profiles"]);
+	} catch {
+		return [];
+	}
+}
+
 /** Shape an upsert into a `BotIdentity`, refusing anything the store would
  *  silently drop on the next read. A `preset: 42` written as-is reappears as
  *  "no preset", which is a lost field the caller never hears about. */
@@ -375,7 +387,13 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	const engine = text("engine");
 	if (engine !== undefined) {
 		try {
-			validateEngineBinding(engine, bindableEngines({ customEntries: readCustomAgents(agentDir) }));
+			validateEngineBinding(
+				engine,
+				bindableEngines({
+					customEntries: readCustomAgents(agentDir),
+					profileEntries: readAgentProfiles(agentDir),
+				}),
+			);
 		} catch (error) {
 			throw new Error(`${route}: ${error instanceof Error ? error.message : String(error)}`);
 		}

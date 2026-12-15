@@ -468,6 +468,10 @@ export interface LocalEngineRowView {
 	loginFlow?: string;
 	/** Guided logout available for this engine. */
 	logoutGuided?: boolean;
+	/** Named-account profile this row belongs to (id `claude@work`); absent
+	 *  on the global account row. */
+	profileId?: string;
+	profileName?: string;
 }
 
 /** The minimal RPC surface the engine surface needs. */
@@ -503,6 +507,8 @@ export function useLocalEngineRows(
 						signIn: row.signIn,
 						loginFlow: row.loginFlow,
 						logoutGuided: row.logoutGuided,
+						profileId: row.profileId,
+						profileName: row.profileName,
 					})),
 				);
 			})
@@ -524,32 +530,71 @@ export interface EngineOptionLabels {
 	defaultSource: string;
 }
 
-/** Local-tab options: one expandable group per engine, enumerated models as
- *  children (or the labelled CLI-default fallback), greyed when undetected
- *  or undriven. Undetected engines stay visible as placeholders. */
+/** Local-tab options: one expandable group per base engine. Named-account
+ *  profile rows (W338) nest as children of their base CLI group first
+ *  (each with its own login dot/state and model sub-rows), then the
+ *  global account's enumerated models (or the labelled CLI-default
+ *  fallback). Greyed when undetected or undriven; undetected engines
+ *  stay visible as placeholders. */
 export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: EngineOptionLabels): BotChoiceOption[] {
-	return rows.map(row => {
+	const stateOf = (row: LocalEngineRowView): { dot: BotChoiceOption["dot"]; word: string; drivable: boolean } => {
 		const drivable = row.drivable ?? (row.kind === "acp" || row.kind === "codex" || row.kind === "claude");
-		const dot = !row.detected ? "off" : row.loginState ? "ok" : row.loginState === false ? "warn" : "off";
-		const stateWord = !row.detected
-			? labels.notDetected
-			: row.loginState === true
-				? labels.signedIn
-				: row.loginState === false
-					? labels.signInNeeded
-					: labels.loginUnknown;
 		return {
-			value: row.id,
-			label: row.name,
-			description: `${stateWord}${drivable ? "" : ` · ${labels.noDriver}`}`,
-			disabled: !row.detected || !drivable,
-			dot: dot as BotChoiceOption["dot"],
-			children:
-				row.models && row.models.length > 0
-					? row.models.map(modelId => ({ value: `local:${row.id}/${modelId}`, label: modelId }))
-					: [{ value: `local:${row.id}`, label: "CLI default", description: labels.defaultSource }],
+			drivable,
+			dot: (!row.detected
+				? "off"
+				: row.loginState
+					? "ok"
+					: row.loginState === false
+						? "warn"
+						: "off") as BotChoiceOption["dot"],
+			word: !row.detected
+				? labels.notDetected
+				: row.loginState === true
+					? labels.signedIn
+					: row.loginState === false
+						? labels.signInNeeded
+						: labels.loginUnknown,
 		};
-	});
+	};
+	const modelChildren = (row: LocalEngineRowView): BotChoiceOption[] =>
+		row.models && row.models.length > 0
+			? row.models.map(modelId => ({ value: `local:${row.id}/${modelId}`, label: modelId }))
+			: [{ value: `local:${row.id}`, label: "CLI default", description: labels.defaultSource }];
+	const groups = new Map<string, { base?: LocalEngineRowView; profiles: LocalEngineRowView[] }>();
+	for (const row of rows) {
+		const baseId = row.id.split("@")[0] ?? row.id;
+		const group = groups.get(baseId) ?? { profiles: [] as LocalEngineRowView[] };
+		if (row.profileId) group.profiles.push(row);
+		else group.base = row;
+		groups.set(baseId, group);
+	}
+	const options: BotChoiceOption[] = [];
+	for (const [baseId, group] of groups) {
+		const base = group.base;
+		if (!base) continue;
+		const { dot, word, drivable } = stateOf(base);
+		const profileChildren: BotChoiceOption[] = group.profiles.map(profile => {
+			const state = stateOf(profile);
+			return {
+				value: `local:${profile.id}`,
+				label: profile.profileName ?? profile.id,
+				description: `${state.word}${state.drivable ? "" : ` · ${labels.noDriver}`}`,
+				disabled: !profile.detected || !state.drivable,
+				dot: state.dot,
+				children: modelChildren(profile),
+			};
+		});
+		options.push({
+			value: baseId,
+			label: base.name,
+			description: `${word}${drivable ? "" : ` · ${labels.noDriver}`}`,
+			disabled: !base.detected || !drivable,
+			dot,
+			children: [...profileChildren, ...modelChildren(base)],
+		});
+	}
+	return options;
 }
 
 /** The dual-tab header both surfaces render above the picker list. */
@@ -701,6 +746,7 @@ export function resolvedDefaultLabel(
 
 export interface GuidedLoginState {
 	engineId: string;
+	profileId?: string;
 	flow: string;
 	phase: string;
 	url?: string;
@@ -714,6 +760,7 @@ export interface GuidedLoginState {
 
 interface GuidedLoginSnapshot {
 	engineId: string;
+	profileId?: string;
 	flow?: string;
 	state: string;
 	url?: string;
@@ -730,6 +777,7 @@ const GUIDED_TERMINAL_PHASES = new Set(["complete", "completed", "failed", "canc
 function guidedFromSnapshot(snapshot: GuidedLoginSnapshot): GuidedLoginState {
 	return {
 		engineId: snapshot.engineId,
+		...(snapshot.profileId !== undefined ? { profileId: snapshot.profileId } : {}),
 		flow: snapshot.flow ?? "browser",
 		phase: snapshot.state,
 		...(snapshot.url ? { url: snapshot.url } : {}),
@@ -744,6 +792,7 @@ function guidedFromSnapshot(snapshot: GuidedLoginSnapshot): GuidedLoginState {
 function mergeGuidedSnapshot(current: GuidedLoginState, snapshot: GuidedLoginSnapshot): GuidedLoginState {
 	return {
 		engineId: snapshot.engineId,
+		profileId: snapshot.profileId ?? current.profileId,
 		flow: snapshot.flow ?? current.flow,
 		phase: snapshot.state,
 		url: snapshot.url ?? current.url,
@@ -765,20 +814,24 @@ export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
 } {
 	const [state, setState] = useState<GuidedLoginState | null>(null);
 	const engineId = state?.engineId ?? null;
+	const profileId = state?.profileId ?? null;
 	const phase = state?.phase ?? null;
 
 	useEffect(() => {
 		if (!rpc || !engineId || (phase !== null && GUIDED_TERMINAL_PHASES.has(phase))) return;
 		const timer = setInterval(() => {
 			void rpc
-				.request<GuidedLoginSnapshot>("localAgents.loginStatus", { id: engineId })
+				.request<GuidedLoginSnapshot>("localAgents.loginStatus", {
+					id: engineId,
+					...(profileId ? { profileId } : {}),
+				})
 				.then(snapshot => {
 					setState(current => (current?.engineId === engineId ? mergeGuidedSnapshot(current, snapshot) : current));
 				})
 				.catch(() => {});
 		}, 2_000);
 		return () => clearInterval(timer);
-	}, [rpc, engineId, phase]);
+	}, [rpc, engineId, profileId, phase]);
 
 	return {
 		state,
@@ -801,8 +854,13 @@ export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
 		submit: (value: string): void => {
 			if (!rpc || !state) return;
 			const id = state.engineId;
+			const profile = state.profileId;
 			void rpc
-				.request<GuidedLoginSnapshot>("localAgents.loginSubmit", { id, value })
+				.request<GuidedLoginSnapshot>("localAgents.loginSubmit", {
+					id,
+					value,
+					...(profile ? { profileId: profile } : {}),
+				})
 				.then(snapshot =>
 					setState(current => (current?.engineId === id ? mergeGuidedSnapshot(current, snapshot) : current)),
 				)
@@ -817,8 +875,12 @@ export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
 		cancel: (): void => {
 			if (!rpc || !state) return;
 			const id = state.engineId;
+			const profile = state.profileId;
 			void rpc
-				.request<GuidedLoginSnapshot>("localAgents.loginCancel", { id })
+				.request<GuidedLoginSnapshot>("localAgents.loginCancel", {
+					id,
+					...(profile ? { profileId: profile } : {}),
+				})
 				.then(snapshot =>
 					setState(current =>
 						current?.engineId === id ? { ...guidedFromSnapshot(snapshot), cancelFailed: false } : current,

@@ -943,6 +943,11 @@ export class DaemonServer {
 		// 与 SettingsService 同款懒引导：会话前先 ensureRegistry 再取实例。
 		this.#services.register(
 			new LocalAgentsService({
+				boundBots: () =>
+					this.#services
+						.get<BotService>("bots")
+						.list()
+						.map(bot => ({ id: bot.id, name: bot.name, engine: bot.engine })),
 				settings: {
 					get: async (key: "localAgents.custom") => {
 						if (!this.#host.settings()) await this.#host.ensureRegistry();
@@ -7741,6 +7746,19 @@ export class DaemonServer {
 				return this.#services
 					.get<LocalAgentsService>("localAgents")
 					.customRemove((params ?? {}) as { id?: unknown });
+			}
+			case "localAgents.profileList": {
+				return this.#services.get<LocalAgentsService>("localAgents").profileList();
+			}
+			case "localAgents.profileUpsert": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.profileUpsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.profileRemove": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.profileRemove((params ?? {}) as Record<string, unknown>);
 			}
 			case "localAgents.loginBegin": {
 				return this.#services

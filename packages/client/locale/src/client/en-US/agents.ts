@@ -369,6 +369,12 @@ export const agents = {
 	"agents.localAgentsEdit": "Edit",
 	"agents.localAgentsLoadFailed": "Could not load local agents",
 	"agents.localAgentsSaveFailed": "Could not save the local agent",
+	"agents.localAgentAddProfile": "Add account",
+	"agents.localAgentProfileName": "Account name",
+	"agents.localAgentProfileDir": "Config directory",
+	"agents.localAgentProfileDirAuto": "Auto (leave empty)",
+	"agents.localAgentProfileDelete": "Delete account",
+	"agents.localAgentProfileDeleteArmed": "Confirm delete?",
 	"agents.botCodeModeSection": "Code mode",
 	"agents.botCodeModeDesc":
 		"Any tier other than Off also lifts the lane denylist (the six blocked tools and the forced advisor-off).",

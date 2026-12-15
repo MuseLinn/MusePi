@@ -16,6 +16,7 @@
  */
 import { planSpawn } from "../connectors/cli";
 import { classifyLoginProbe, type DetectDeps, defaultRunVersion, findExecutable } from "./detect";
+import { type LocalAgentProfile, profileEnvFor } from "./profiles";
 import { builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const LOGIN_TIMEOUT_MS = 10 * 60_000;
@@ -277,6 +278,8 @@ export type LoginRunState =
  *  been seen (device codes/expiry announced earlier ride along then). */
 export interface LoginRunSnapshot {
 	engineId: string;
+	/** Named-account profile id when this run targets one (keyed runs). */
+	profileId?: string;
 	flow?: LoginFlowKind;
 	state: LoginRunState | "complete";
 	runId?: string;
@@ -386,7 +389,12 @@ export class LoginFlowError extends Error {
 
 interface LoginRun {
 	id: string;
+	/** Map/mutex key: bare engine id, or `<engineId>@<profileId>` (W338). */
+	key: string;
 	engineId: string;
+	profileId?: string;
+	/** Spawn env merged for this run (profile isolation env included). */
+	env: Record<string, string>;
 	engineName: string;
 	flow: LoginFlowDef;
 	executable: string;
@@ -470,7 +478,7 @@ export class LocalLoginRunner {
 		// (dsbot linger semantics).
 		if (!run.childGone) return false;
 		if (run.terminalAt !== undefined && this.#now() - run.terminalAt > LOGIN_LINGER_MS) {
-			this.#runs.delete(run.engineId);
+			this.#runs.delete(run.key);
 			return true;
 		}
 		return false;
@@ -479,6 +487,7 @@ export class LocalLoginRunner {
 	#snapshot(run: LoginRun): LoginRunSnapshot {
 		return {
 			engineId: run.engineId,
+			...(run.profileId !== undefined ? { profileId: run.profileId } : {}),
 			flow: run.flow.flow,
 			state: run.state === "completed" ? "complete" : run.state,
 			runId: run.id,
@@ -498,14 +507,18 @@ export class LocalLoginRunner {
 		};
 	}
 
-	#idle(engineId: string): LoginRunSnapshot {
-		return { engineId, state: "idle" };
+	#idle(engineId: string, profile?: LocalAgentProfile): LoginRunSnapshot {
+		return { engineId, ...(profile ? { profileId: profile.id } : {}), state: "idle" };
 	}
 
-	status(engineId: string): LoginRunSnapshot {
+	#key(engineId: string, profile?: LocalAgentProfile): string {
+		return profile ? `${engineId}@${profile.id}` : engineId;
+	}
+
+	status(engineId: string, profile?: LocalAgentProfile): LoginRunSnapshot {
 		this.#engine(engineId);
-		const run = this.#runs.get(engineId);
-		if (!run || this.#prune(run)) return this.#idle(engineId);
+		const run = this.#runs.get(this.#key(engineId, profile));
+		if (!run || this.#prune(run)) return this.#idle(engineId, profile);
 		return this.#snapshot(run);
 	}
 
@@ -625,7 +638,7 @@ export class LocalLoginRunner {
 		if (statusArgs?.length) {
 			try {
 				const runProbe = this.#detectDeps.runVersion ?? defaultRunVersion;
-				const result = await runProbe([run.executable, ...statusArgs]);
+				const result = await runProbe([run.executable, ...statusArgs], { env: run.env });
 				const verdict = classifyLoginProbe(result.stdout, result.stderr);
 				run.verified = verdict;
 				if (verdict === false) {
@@ -640,10 +653,11 @@ export class LocalLoginRunner {
 		this.#finish(run, "completed");
 	}
 
-	async beginLogin(engineId: string): Promise<LoginRunSnapshot> {
+	async beginLogin(engineId: string, profile?: LocalAgentProfile): Promise<LoginRunSnapshot> {
 		const engine = this.#engine(engineId);
-		return this.#withLock(engineId, async () => {
-			const existing = this.#runs.get(engineId);
+		const key = this.#key(engineId, profile);
+		return this.#withLock(key, async () => {
+			const existing = this.#runs.get(key);
 			if (existing && !this.#prune(existing)) {
 				if (!TERMINAL_STATES.has(existing.state)) return this.#snapshot(existing);
 				const settled = await this.#settleRun(existing);
@@ -672,9 +686,13 @@ export class LocalLoginRunner {
 				throw new LoginFlowError("bot/not-found", `${engine.name} is not installed`);
 			}
 			const startedAt = this.#now();
+			const profileEnv = profile ? profileEnvFor(engineId, profile.configDir, this.#platform()) : {};
 			const run: LoginRun = {
 				id: `login-${++this.#runSeq}`,
+				key,
 				engineId,
+				...(profile ? { profileId: profile.id } : {}),
+				env: { ...loginEnv(flow.extraEnv), ...profileEnv },
 				engineName: engine.name,
 				flow,
 				executable,
@@ -690,10 +708,14 @@ export class LocalLoginRunner {
 				lines: [],
 				secrets: new Set(),
 			};
-			this.#runs.set(engineId, run);
+			this.#runs.set(key, run);
+			const loginArgs =
+				profile && engineId === "antigravity"
+					? ["acp", "--gemini-dir", profile.configDir, "--app-data-dir", "antigravity-acp", "--login"]
+					: flow.args;
 			try {
-				run.child = this.#spawn([executable, ...flow.args], {
-					env: loginEnv(flow.extraEnv),
+				run.child = this.#spawn([executable, ...loginArgs], {
+					env: run.env,
 					onLine: line => {
 						if (!TERMINAL_STATES.has(run.state)) this.#feedLine(run, line);
 					},
@@ -719,16 +741,21 @@ export class LocalLoginRunner {
 		});
 	}
 
-	async submitLogin(engineId: string, value: string): Promise<LoginRunSnapshot> {
+	async submitLogin(
+		engineId: string,
+		profile: LocalAgentProfile | undefined,
+		value: string,
+	): Promise<LoginRunSnapshot> {
 		const engine = this.#engine(engineId);
+		const key = this.#key(engineId, profile);
 		// Code validation first (dsbot order): shape before state.
 		// eslint-disable-next-line no-control-regex
 		if (typeof value !== "string" || value.trim() === "" || value.length > 2048 || /[\u0000-\u001f]/.test(value)) {
 			throw new LoginFlowError("bot/invalid", "a valid authorization code is required");
 		}
 		const trimmed = value.trim();
-		return this.#withLock(engineId, async () => {
-			const run = this.#runs.get(engineId);
+		return this.#withLock(key, async () => {
+			const run = this.#runs.get(key);
 			if (!run || TERMINAL_STATES.has(run.state) || run.cancelRequested) {
 				throw new LoginFlowError("bot/invalid", "no login is waiting for a code on this route");
 			}
@@ -756,11 +783,12 @@ export class LocalLoginRunner {
 		});
 	}
 
-	async cancelLogin(engineId: string): Promise<LoginRunSnapshot> {
+	async cancelLogin(engineId: string, profile?: LocalAgentProfile): Promise<LoginRunSnapshot> {
 		this.#engine(engineId);
-		return this.#withLock(engineId, async () => {
-			const run = this.#runs.get(engineId);
-			if (!run || this.#prune(run)) return this.#idle(engineId);
+		const key = this.#key(engineId, profile);
+		return this.#withLock(key, async () => {
+			const run = this.#runs.get(key);
+			if (!run || this.#prune(run)) return this.#idle(engineId, profile);
 			if (!TERMINAL_STATES.has(run.state)) {
 				run.cancelRequested = true;
 				run.child?.kill();
@@ -780,9 +808,10 @@ export class LocalLoginRunner {
 		});
 	}
 
-	async logout(engineId: string): Promise<{ ok: true; engineId: string }> {
+	async logout(engineId: string, profile?: LocalAgentProfile): Promise<{ ok: true; engineId: string }> {
 		const engine = this.#engine(engineId);
-		return this.#withLock(engineId, async () => {
+		const key = this.#key(engineId, profile);
+		return this.#withLock(key, async () => {
 			const flow = LOGIN_FLOWS[engineId];
 			if (!flow?.logoutArgs) {
 				throw new LoginFlowError(
@@ -790,7 +819,7 @@ export class LocalLoginRunner {
 					`${engine.name} has no guided logout; use its manual sign-in command instead${engine.signIn ? `: ${engine.signIn}` : ""}`,
 				);
 			}
-			const existing = this.#runs.get(engineId);
+			const existing = this.#runs.get(key);
 			if (existing && !TERMINAL_STATES.has(existing.state)) {
 				existing.cancelRequested = true;
 				existing.child?.kill();
@@ -808,8 +837,9 @@ export class LocalLoginRunner {
 				throw new LoginFlowError("bot/not-found", `${engine.name} is not installed`);
 			}
 			let lastLine = "";
+			const profileEnv = profile ? profileEnvFor(engineId, profile.configDir, this.#platform()) : {};
 			const child = this.#spawn([executable, ...flow.logoutArgs], {
-				env: loginEnv(flow.extraEnv),
+				env: { ...loginEnv(flow.extraEnv), ...profileEnv },
 				onLine: line => {
 					const trimmed = line.trim();
 					if (trimmed) lastLine = trimmed;
@@ -831,7 +861,7 @@ export class LocalLoginRunner {
 					`${engine.name} logout failed${lastLine ? `: ${tailMessage(lastLine, new Set())}` : ""}`,
 				);
 			}
-			this.#runs.delete(engineId);
+			this.#runs.delete(key);
 			return { ok: true as const, engineId };
 		});
 	}

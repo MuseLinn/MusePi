@@ -45,7 +45,7 @@ export const LOGIN_PROBE_TIMEOUT_MS = 5_000;
 /** One captured probe run: argv in, stdout/stderr (already truncated) and
  *  the exit-code verdict out. `ok` is exit code 0. */
 export type ProbeRunResult = { stdout: string; stderr: string; ok: boolean };
-export type ProbeRunner = (argv: readonly string[]) => Promise<ProbeRunResult>;
+export type ProbeRunner = (argv: readonly string[], opts?: { env?: Record<string, string> }) => Promise<ProbeRunResult>;
 
 export type SignInState = boolean | null;
 
@@ -78,6 +78,10 @@ export interface LocalAgentDetection {
 	/** Account subtitle ("email · Plan") from the CLI's own status output
 	 *  or credential file, when signed in; absent otherwise. */
 	accountLabel?: string;
+	/** Named-account profile this row detects (`local:<engine>@<profile>`),
+	 *  when the row comes from the profile registry (W338). */
+	profileId?: string;
+	profileName?: string;
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
@@ -110,6 +114,9 @@ export interface DetectDeps {
 	runLoginProbe?: ProbeRunner;
 	/** Login-probe timeout in ms (defaults to {@link LOGIN_PROBE_TIMEOUT_MS}). */
 	loginProbeTimeoutMs?: number;
+	/** Extra environment merged over the inherited env for spaws in this
+	 *  detection (profile isolation, W338). Absent = inherited env only. */
+	env?: Record<string, string>;
 	platform?: NodeJS.Platform;
 }
 
@@ -219,8 +226,9 @@ export function truncateProbeOutput(text: string): string {
 /** Default version runner: the connector spawn discipline via planSpawn. */
 export async function defaultRunVersion(
 	argv: readonly string[],
+	opts?: { env?: Record<string, string> },
 ): Promise<{ stdout: string; stderr: string; ok: boolean }> {
-	const env = { ...process.env } as Record<string, string | undefined>;
+	const env = { ...process.env, ...(opts?.env ?? {}) } as Record<string, string | undefined>;
 	const searchPath = env.PATH ?? "";
 	const plan = planSpawn([...argv], searchPath);
 	let timedOut = false;
@@ -269,7 +277,9 @@ export function detectSignIn(
 	fileExists: (candidate: string) => boolean = defaultFileExists,
 ): SignInState {
 	if (!homeDir || !engine.credentialPaths || engine.credentialPaths.length === 0) return null;
-	return !!engine.credentialPaths.some(rel => fileExists(path.join(homeDir, rel)));
+	// Absolute entries (profile credential files, W338) are used verbatim;
+	// home-relative paths resolve under the home dir as before.
+	return !!engine.credentialPaths.some(rel => fileExists(path.isAbsolute(rel) ? rel : path.join(homeDir, rel)));
 }
 
 /** Signed-in verdict from a login-probe run, or null when the output does
@@ -353,7 +363,7 @@ async function probeLoginCommand(
 	if (!loginArgs?.length) return { state: fileState, output: "" };
 	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
 	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
-	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs]), timeoutMs);
+	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs], { env: deps.env }), timeoutMs);
 	if (result === null) return { state: null, output: "" };
 	const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 	return { state: classifyLoginProbe(result.stdout, result.stderr) ?? null, output };
@@ -514,7 +524,13 @@ export async function detectEngineModels(
 	try {
 		if (engine.kind === "codex") {
 			const home = deps.homeDir ?? os.homedir();
-			const text = fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
+			// Profile rows carry CODEX_HOME in deps.env: their config lives
+			// in the profile dir, not the global ~/.codex (W338).
+			const codexHome = deps.env?.CODEX_HOME;
+			const text = fs.readFileSync(
+				codexHome ? path.join(codexHome, "config.toml") : path.join(home, ".codex", "config.toml"),
+				"utf8",
+			);
 			const parsed = Bun.TOML.parse(text) as Record<string, unknown>;
 			const names = new Set<string>();
 			const providers = parsed.model_providers;
@@ -527,7 +543,7 @@ export async function detectEngineModels(
 		}
 		if (engine.kind === "acp" && engine.modelsArgs?.length) {
 			const run = deps.runVersion ?? defaultRunVersion;
-			const result = await run([executable, ...engine.modelsArgs]);
+			const result = await run([executable, ...engine.modelsArgs], { env: deps.env });
 			const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 			const ids = new Set<string>();
 			for (const line of text.split(/\r?\n/)) {
@@ -586,7 +602,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	let version: string | undefined;
 	let versionUnknown = false;
 	try {
-		const result = await runVersion([executable, ...(engine.versionArgs ?? ["--version"])]);
+		const result = await runVersion([executable, ...(engine.versionArgs ?? ["--version"])], { env: deps.env });
 		version = parseCliVersion(`${result.stdout}\n${result.stderr}`);
 		versionUnknown = !version;
 	} catch {

@@ -44,6 +44,22 @@ describe("validateEngineBinding", () => {
 		expect(validateEngineBinding("local:codex", engines)).toEqual({ engineId: "codex", kind: "codex" });
 		expect(validateEngineBinding("local:claude", engines)).toEqual({ engineId: "claude", kind: "claude" });
 	});
+
+	it("binds named-account profiles by their full engine@profile id (W338)", () => {
+		const withProfile: BindableEngine[] = [
+			...engines,
+			{ id: "claude@work", name: "Claude Code (Work)", kind: "claude", detected: true },
+		];
+		expect(validateEngineBinding("local:claude@work", withProfile)).toEqual({
+			engineId: "claude@work",
+			kind: "claude",
+		});
+		// Model segment still parses off the profiled id.
+		expect(validateEngineBinding("local:claude@work/sonnet", withProfile).engineId).toBe("claude@work");
+		expect(() => validateEngineBinding("local:claude@ghost", withProfile)).toThrow(
+			/unknown local agent "claude@ghost"/,
+		);
+	});
 });
 
 describe("parseEngineBinding", () => {

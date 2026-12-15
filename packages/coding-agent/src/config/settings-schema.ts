@@ -618,6 +618,13 @@ export const SETTINGS_SCHEMA = {
 		type: "array",
 		default: [] as unknown[],
 	},
+	// Named-account profiles (engineId/id/name/configDir, W338). Machine
+	// data on the settings surface — the Local agents settings page owns
+	// its editor; there is deliberately no schema-driven row for it.
+	"localAgents.profiles": {
+		type: "array",
+		default: [] as unknown[],
+	},
 	"advisor.enabled": {
 		type: "boolean",
 		default: false,

@@ -23,8 +23,9 @@
  */
 import type { CustomLocalAgent } from "./custom";
 import { findExecutable } from "./detect";
+import type { LocalAgentProfile } from "./profiles";
 import { LOCAL_ENGINE_PREFIX, localEngineIdOf } from "./provider";
-import { BUILTIN_LOCAL_AGENTS, type LocalAgentDriver, type LocalAgentKind } from "./registry";
+import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentDriver, type LocalAgentKind } from "./registry";
 
 export interface BindableEngine {
 	id: string;
@@ -81,6 +82,8 @@ export function validateEngineBinding(
 export interface EngineCatalogInput {
 	builtinExecutable?: (command: string) => boolean;
 	customEntries?: readonly CustomLocalAgent[];
+	/** Named-account profiles (W338): each binds as `<engineId>@<profileId>`. */
+	profileEntries?: readonly LocalAgentProfile[];
 }
 
 /** The engines a binding may target, with detection folded in. */
@@ -95,6 +98,19 @@ export function bindableEngines(input: EngineCatalogInput = {}): BindableEngine[
 			detected: input.builtinExecutable
 				? input.builtinExecutable(engine.command)
 				: findExecutable(engine.command) !== undefined,
+		});
+	}
+	for (const profile of input.profileEntries ?? []) {
+		const base = builtinLocalAgent(profile.engineId);
+		if (!base) continue;
+		out.push({
+			id: `${profile.engineId}@${profile.id}`,
+			name: `${base.name} (${profile.name})`,
+			kind: base.kind,
+			driver: base.driver,
+			detected: input.builtinExecutable
+				? input.builtinExecutable(base.command)
+				: findExecutable(base.command) !== undefined,
 		});
 	}
 	for (const custom of input.customEntries ?? []) {

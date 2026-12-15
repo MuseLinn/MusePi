@@ -53,6 +53,16 @@ export function localEngineModelOf(engine: string | undefined): string | undefin
 	return model || undefined;
 }
 
+/** The named-account profile id in `local:<engineId>@<profileId>[/<model>]`,
+ *  when present (W338). */
+export function localEngineProfileOf(engine: string | undefined): string | undefined {
+	const id = localEngineIdOf(engine);
+	if (!id) return undefined;
+	const at = id.indexOf("@");
+	if (at <= 0) return undefined;
+	return id.slice(at + 1) || undefined;
+}
+
 export function isLocalEngineBinding(engine: string | undefined): boolean {
 	return localEngineIdOf(engine) !== undefined;
 }
