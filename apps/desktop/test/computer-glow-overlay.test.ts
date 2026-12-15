@@ -36,7 +36,11 @@ describe("target outline uses the dsh cobalt stroke", () => {
 	test("the settings preview mock wears the same outline", () => {
 		const css = read(MISC_CSS);
 		const finder = css.slice(css.indexOf(".gui-cgp-finder {"), css.indexOf(".gui-cgp-finder-bar"));
-		expect(compact(finder)).toContain("border: 3px solid rgb(42 102 217 / 0.9)");
+		// 3px cobalt stroke at 90% — the holder accent carries the color when
+		// the registry provides one, cobalt is the fallback (#W329).
+		expect(compact(finder)).toContain(
+			"border: 3px solid color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 90%, transparent)",
+		);
 	});
 });
 
