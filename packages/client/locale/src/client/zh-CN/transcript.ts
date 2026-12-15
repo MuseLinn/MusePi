@@ -53,6 +53,11 @@ export const transcript = {
 	"transcript.ircShowMore": "展开全文",
 	"transcript.ircShowLess": "收起",
 	"transcript.unread": "未读",
+	"transcript.replyGuideStart": "回到回复开头",
+	"transcript.replyGuideStartTitle": "回到本回复开头",
+	"transcript.replyGuideSections": "本回复章节：{section}",
+	"transcript.replyGuideMenu": "回复章节",
+	"transcript.replyGuideContents": "目录",
 	// ── 后台任务结算卡 ────────────────────────────────────────────────────────
 	"transcript.thinkingInProgress": "思考中",
 	"transcript.thinkingProcess": "思考过程",

@@ -6828,3 +6828,128 @@ a.tr-tool-search-title:hover {
 		-webkit-backdrop-filter: none;
 	}
 }
+
+/* Reply reading guide (#W343): floating capsule over a long assistant reply
+ * (back-to-start + chapter dropdown). L2 floating layer — glass recipe via
+ * .gui-liquid-glass; placement is fixed by the component (portal to body). */
+.gui-reply-guide {
+	position: fixed;
+	z-index: 120;
+	display: flex;
+	align-items: center;
+	height: 28px;
+	border-radius: var(--radius-full);
+	/* Stronger than the bare glass tint: the pill floats over running text,
+	 * so its ground must stay readable on busy content in both schemes. */
+	background: color-mix(in oklab, var(--color-surface) 78%, transparent);
+	border: 1px solid var(--border);
+	box-shadow: 0 4px 16px oklch(0 0 0 / 12%);
+	animation: gui-reply-guide-in 140ms ease-out both;
+}
+
+@keyframes gui-reply-guide-in {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.gui-reply-guide button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 100%;
+	padding: 0 8px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.gui-reply-guide button:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-reply-guide-start {
+	border-radius: var(--radius-full);
+}
+
+.gui-reply-guide-up {
+	border-radius: var(--radius-full) 0 0 var(--radius-full);
+	padding-inline: 7px 4px;
+}
+
+.gui-reply-guide-section {
+	border-radius: 0 var(--radius-full) var(--radius-full) 0;
+	min-width: 0;
+}
+
+.gui-reply-guide-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-reply-guide-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	min-width: 200px;
+	max-width: 320px;
+	max-height: 46vh;
+	overflow-y: auto;
+	padding: 4px;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
+	box-shadow: 0 10px 32px oklch(0 0 0 / 18%);
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-reply-guide-menu button {
+	justify-content: flex-start;
+	height: auto;
+	min-height: 28px;
+	padding: 5px 10px;
+	border-radius: var(--radius-lg);
+	font-size: 12.5px;
+	text-align: left;
+}
+
+.gui-reply-guide-menu button:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+.gui-reply-guide-menu button[aria-current="true"] {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-weight: 600;
+}
+
+.gui-reply-guide-menu button[data-depth="1"] {
+	padding-left: 24px;
+}
+
+.gui-reply-guide-menu button[data-depth="2"] {
+	padding-left: 38px;
+}
+
+.gui-reply-guide-menu .gui-context-menu-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-reply-guide {
+		animation: none;
+	}
+}

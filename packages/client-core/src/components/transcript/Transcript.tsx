@@ -66,6 +66,7 @@ import { entryHasOmittedPayload } from "./omitted-payload.js";
 import { type TranscriptPresentationPolicy, transcriptPresentationPolicy } from "./presentation-policy.js";
 import { collectQuoteMarks } from "./quote-anchor";
 import { QuoteHighlightLayer } from "./quote-highlight";
+import { ReplyGuide } from "./ReplyGuide.js";
 import { roundTimerKeyByRow } from "./render-units";
 import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
@@ -696,6 +697,7 @@ function Row({
 	directRoom = false,
 	reactionKey,
 	unread = false,
+	replyGuide = false,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -748,6 +750,9 @@ function Row({
 	/** Bot-chat user row the bot has not consumed yet (no assistant entry
 	 *  after it): shows 未读 under the body instead of the timestamp. */
 	unread?: boolean;
+	/** Reply reading guide (#W343): mount the back-to-start/chapter capsule
+	 *  over this row's body. Set only by the settled-assistant call site. */
+	replyGuide?: boolean;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -918,6 +923,7 @@ function Row({
 			<div className="tr-body" ref={bodyRef}>
 				{children}
 			</div>
+			{replyGuide && kind === "assistant" ? <ReplyGuide boxRef={bodyRef} /> : null}
 			{(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText) && kind !== "marker" && (
 				<div className="tr-actions">
 					{!botChat && timeText && <span className="tr-action-time">{timeText}</span>}
@@ -1993,6 +1999,7 @@ const EntryRow = memo(function EntryRow({
 								reactionKey={reactionKey}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
+								replyGuide={!streamingLast}
 							>
 								{foldHeader}
 								<AssistantBody

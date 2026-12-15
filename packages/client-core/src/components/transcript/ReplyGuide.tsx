@@ -1,0 +1,348 @@
+/**
+ * Reply reading guide (#W343): the floating capsule over a long assistant
+ * reply — back-to-start arrow + current-section dropdown (the reply's own
+ * heading outline). Ported semantics from DS Bot's `reading.js` ReplyGuide:
+ * headings are the reply markdown's h1–h4 (outside blockquote/table/details),
+ * the capsule appears only while the reply fills most of the reading band,
+ * and the current section tracks the scroll position. With fewer than two
+ * headings the capsule degrades to a single "back to start" pill.
+ */
+
+import { ArrowUp, ChevronDown } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../../i18n/index.js";
+
+const PAD = 8;
+const PILL_H = 28;
+const MAX_W = 360;
+const CURRENT_BONUS = 24;
+const HIDE_SLACK = 96;
+const FILL_RATIO = 0.75;
+const HEADING_SELECTOR = "h1, h2, h3, h4";
+
+/** Headings that count as outline entries: real section titles of the reply,
+ *  not headings quoted inside blockquotes/tables/collapsed details. */
+export function headingsIn(box: HTMLElement): HTMLElement[] {
+	return Array.from(box.querySelectorAll<HTMLElement>(HEADING_SELECTOR)).filter(
+		heading => !heading.closest("blockquote, table, details") && heading.textContent.trim() !== "",
+	);
+}
+
+export interface OutlineEntry {
+	text: string;
+	/** 0 = shallowest present level; capped at 2. */
+	depth: number;
+}
+
+/** ≥2 headings make an outline; a lone heading navigates no better than the
+ *  back-to-start pill, so it does not. */
+export function outlineOf(headings: HTMLElement[]): OutlineEntry[] {
+	if (headings.length < 2) return [];
+	const levels = headings.map(heading => Number(heading.tagName.slice(1)));
+	const min = Math.min(...levels);
+	return headings.map((heading, index) => ({
+		text: (heading.textContent ?? "").trim().replace(/\s+/g, " "),
+		depth: Math.min(levels[index] - min, 2),
+	}));
+}
+
+/** Last heading whose top has crossed the reading threshold (-1 = none yet). */
+export function sectionAt(tops: number[], threshold: number): number {
+	let current = -1;
+	for (let index = 0; index < tops.length && tops[index] <= threshold; index++) current = index;
+	return current;
+}
+
+interface Band {
+	top: number;
+	bottom: number;
+	left: number;
+	right: number;
+}
+
+/** The readable viewport band inside the scroller: below any floating head
+ *  element (chat island/header) overlapping the scroller's top edge. */
+function readingBand(scroller: HTMLElement): Band {
+	const rect = scroller.getBoundingClientRect();
+	let top = rect.top;
+	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header")) {
+		const head = el.getBoundingClientRect();
+		if (
+			head.height > 0 &&
+			head.left < rect.right &&
+			head.right > rect.left &&
+			head.bottom > rect.top &&
+			head.bottom < rect.bottom
+		) {
+			top = Math.max(top, head.bottom);
+		}
+	}
+	return { top: top + PAD, bottom: rect.bottom, left: rect.left, right: rect.right };
+}
+
+interface Place {
+	top: number;
+	left: number;
+	maxWidth: number;
+}
+
+function pillPlace(boxRect: DOMRect, band: Band): Place | null {
+	if (band.bottom <= band.top || boxRect.height <= band.bottom - band.top) {
+		// The reply must be taller than the band for the guide to have room
+		// to be useful; short replies never grow one.
+		if (boxRect.height <= band.bottom - band.top) return null;
+	}
+	if (boxRect.bottom < band.top + PILL_H + HIDE_SLACK) return null;
+	const left = Math.max(boxRect.left, band.left + PAD);
+	const maxWidth = Math.max(120, Math.min(MAX_W, Math.floor(band.right - boxRect.left - PAD)));
+	return { top: band.top, left, maxWidth };
+}
+
+function fillsBand(boxRect: DOMRect, band: Band): boolean {
+	return boxRect.height > (band.bottom - band.top) * FILL_RATIO;
+}
+
+function scrollByDelta(scroller: HTMLElement, delta: number): void {
+	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+	scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: reduced ? "auto" : "smooth" });
+}
+
+export function ReplyGuide({
+	boxRef,
+	active = true,
+}: {
+	boxRef: RefObject<HTMLElement | null>;
+	/** False while the reply streams (its outline is still being written). */
+	active?: boolean;
+}): ReactNode {
+	const [scroller, setScroller] = useState<HTMLElement | null>(null);
+	const [visible, setVisible] = useState(false);
+	const [place, setPlace] = useState<Place | null>(null);
+	const [outline, setOutline] = useState<OutlineEntry[]>([]);
+	const [current, setCurrent] = useState(-1);
+	const [open, setOpen] = useState(false);
+	const pillRef = useRef<HTMLDivElement | null>(null);
+	const menuRef = useRef<HTMLDivElement | null>(null);
+	const sectionBtnRef = useRef<HTMLButtonElement | null>(null);
+	const headingsRef = useRef<HTMLElement[]>([]);
+
+	// Locate the scroll container + decide visibility (reply fills the band).
+	useEffect(() => {
+		const box = boxRef.current;
+		if (!active || !box) {
+			setVisible(false);
+			setScroller(null);
+			return;
+		}
+		const found =
+			box.closest<HTMLElement>(".gui-transcript") ??
+			((): HTMLElement | null => {
+				let node: HTMLElement | null = box;
+				while (node && node !== document.body) {
+					const style = getComputedStyle(node);
+					if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node;
+					node = node.parentElement;
+				}
+				return null;
+			})();
+		setScroller(found);
+		if (!found) {
+			setVisible(false);
+			return;
+		}
+		const measure = (): void => {
+			setVisible(fillsBand(box.getBoundingClientRect(), readingBand(found)));
+		};
+		measure();
+		const observer =
+			typeof IntersectionObserver === "function" ? new IntersectionObserver(measure, { root: found }) : null;
+		observer?.observe(box);
+		const onScroll = (): void => measure();
+		found.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onScroll);
+		return () => {
+			observer?.disconnect();
+			found.removeEventListener("scroll", onScroll);
+			window.removeEventListener("resize", onScroll);
+		};
+	}, [active, boxRef]);
+
+	// Scroll-synced placement + outline + current section.
+	useEffect(() => {
+		const box = boxRef.current;
+		if (!visible || !scroller || !box) {
+			setPlace(null);
+			setOutline([]);
+			return;
+		}
+		let raf = 0;
+		const sync = (): void => {
+			const band = readingBand(scroller);
+			const nextPlace = pillPlace(box.getBoundingClientRect(), band);
+			const headings = headingsIn(box);
+			headingsRef.current = headings;
+			const nextOutline = outlineOf(headings);
+			setPlace(prev =>
+				prev &&
+				prev.top === nextPlace?.top &&
+				prev.left === nextPlace?.left &&
+				prev.maxWidth === nextPlace?.maxWidth
+					? prev
+					: nextPlace,
+			);
+			setOutline(prev =>
+				prev.length === nextOutline.length &&
+				prev.every((entry, i) => entry.text === nextOutline[i].text && entry.depth === nextOutline[i].depth)
+					? prev
+					: nextOutline,
+			);
+			if (nextPlace) {
+				const nextCurrent = sectionAt(
+					headings.map(heading => heading.getBoundingClientRect().top),
+					nextPlace.top + PILL_H + CURRENT_BONUS,
+				);
+				setCurrent(prev => (prev === nextCurrent ? prev : nextCurrent));
+			}
+		};
+		const schedule = (): void => {
+			if (raf === 0) {
+				raf = requestAnimationFrame(() => {
+					raf = 0;
+					sync();
+				});
+			}
+		};
+		sync();
+		scroller.addEventListener("scroll", schedule, { passive: true });
+		window.addEventListener("resize", schedule);
+		const mutation = typeof MutationObserver === "function" ? new MutationObserver(() => sync()) : null;
+		mutation?.observe(box, { childList: true, subtree: true, characterData: true });
+		return () => {
+			cancelAnimationFrame(raf);
+			scroller.removeEventListener("scroll", schedule);
+			window.removeEventListener("resize", schedule);
+			mutation?.disconnect();
+		};
+	}, [visible, scroller, boxRef]);
+
+	// Menu dismissal: outside press closes; Escape closes and refocuses.
+	useEffect(() => {
+		if (!open) return;
+		const onPress = (event: Event): void => {
+			const target = event.target as Node;
+			if (menuRef.current?.contains(target) || pillRef.current?.contains(target)) return;
+			setOpen(false);
+		};
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				event.stopPropagation();
+				setOpen(false);
+				sectionBtnRef.current?.focus();
+			}
+		};
+		window.addEventListener("mousedown", onPress, true);
+		window.addEventListener("touchstart", onPress, true);
+		window.addEventListener("keydown", onKey, true);
+		return () => {
+			window.removeEventListener("mousedown", onPress, true);
+			window.removeEventListener("touchstart", onPress, true);
+			window.removeEventListener("keydown", onKey, true);
+		};
+	}, [open]);
+
+	useLayoutEffect(() => {
+		if (!open) return;
+		(
+			menuRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
+			menuRef.current?.querySelector<HTMLElement>("button")
+		)?.focus();
+	}, [open]);
+
+	if (!visible || !scroller || !place) return null;
+
+	const goToStart = (): void => {
+		setOpen(false);
+		const box = boxRef.current;
+		if (!box) return;
+		scrollByDelta(scroller, box.getBoundingClientRect().top - readingBand(scroller).top + PAD);
+	};
+	const goToSection = (index: number): void => {
+		setOpen(false);
+		const heading = headingsRef.current[index] ?? headingsIn(boxRef.current ?? document.createElement("div"))[index];
+		if (!heading) return;
+		scrollByDelta(scroller, heading.getBoundingClientRect().top - place.top - PILL_H - PAD);
+	};
+	const currentLabel = outline[current]?.text ?? t("transcript.replyGuideContents");
+
+	// Inline fixed positioning (no portal): the pill must not fight
+	// transcript clipping, and inline keeps React events on the normal
+	// path for every host shell.
+	return (
+		<div
+			ref={pillRef}
+			className="gui-reply-guide gui-liquid-glass"
+			data-reply-guide=""
+			style={{ top: place.top, left: place.left, maxWidth: place.maxWidth }}
+		>
+			{outline.length === 0 ? (
+				<button type="button" className="gui-reply-guide-start" onClick={goToStart}>
+					<ArrowUp size={13} aria-hidden="true" />
+					<span>{t("transcript.replyGuideStart")}</span>
+				</button>
+			) : (
+				<>
+					<button
+						type="button"
+						className="gui-reply-guide-up"
+						aria-label={t("transcript.replyGuideStartTitle")}
+						title={t("transcript.replyGuideStartTitle")}
+						onClick={goToStart}
+					>
+						<ArrowUp size={13} aria-hidden="true" />
+					</button>
+					<button
+						type="button"
+						ref={sectionBtnRef}
+						className="gui-reply-guide-section"
+						aria-haspopup="menu"
+						aria-expanded={open}
+						aria-label={t("transcript.replyGuideSections", { section: currentLabel })}
+						title={currentLabel}
+						onClick={() => setOpen(value => !value)}
+						onKeyDown={event => {
+							if (event.key === "ArrowDown" && !open) {
+								event.preventDefault();
+								setOpen(true);
+							}
+						}}
+					>
+						<span className="gui-reply-guide-label">{currentLabel}</span>
+						<ChevronDown size={13} aria-hidden="true" />
+					</button>
+				</>
+			)}
+			{open && outline.length > 0 ? (
+				<div
+					ref={menuRef}
+					className="gui-reply-guide-menu gui-liquid-glass"
+					role="menu"
+					aria-label={t("transcript.replyGuideMenu")}
+				>
+					{outline.map((entry, index) => (
+						<button
+							key={`${index}-${entry.text}`}
+							type="button"
+							role="menuitem"
+							data-depth={entry.depth || undefined}
+							aria-current={index === current ? true : undefined}
+							onClick={() => goToSection(index)}
+						>
+							<span className="gui-context-menu-label">{entry.text}</span>
+						</button>
+					))}
+				</div>
+			) : null}
+		</div>
+	);
+}
