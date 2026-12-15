@@ -7,6 +7,7 @@ import {
 	isBranchFormingEntry,
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	motionDisabled,
+	type ReactionEntryView,
 	relTime,
 	SessionErrorDock,
 	springEasing,
@@ -3246,6 +3247,45 @@ export function ChatView({
 	 */
 	const [botWorks, setBotWorks] = useState<IslandWorkView[]>([]);
 	const [botLearnings, setBotLearnings] = useState<IslandPendingLearning[]>([]);
+	// Server-side message reactions (W372 session.reactions): fetched for
+	// the bot lane's current session; toggles write through and refresh
+	// the touched entry from the RPC response.
+	const [serverReactions, setServerReactions] = useState<ReadonlyMap<string, ReactionEntryView[]>>(new Map());
+	useEffect(() => {
+		if (!rpc || !store?.sessionId || toolLaneOf(agentRole) !== "bot") {
+			setServerReactions(new Map());
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<{ reactions?: Record<string, ReactionEntryView[]> }>("session.reactions", {
+				sessionId: store.sessionId,
+			})
+			.then(res => {
+				if (alive) setServerReactions(new Map(Object.entries(res?.reactions ?? {})));
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, store?.sessionId, agentRole]);
+	const handleToggleReaction = useCallback(
+		(sessionId: string, entryId: string, emoji: string): void => {
+			if (!rpc) return;
+			void rpc
+				.request<{ reactions: ReactionEntryView[] }>("session.reactionToggle", { sessionId, entryId, emoji })
+				.then(res => {
+					setServerReactions(prev => {
+						const next = new Map(prev);
+						if (res.reactions.length > 0) next.set(entryId, res.reactions);
+						else next.delete(entryId);
+						return next;
+					});
+				})
+				.catch(() => {});
+		},
+		[rpc],
+	);
 	const [memoryReviews, setMemoryReviews] = useState<IslandMemoryReview[]>([]);
 	const [workNudges, setWorkNudges] = useState<Record<string, string>>({});
 	const refreshBotWorks = useCallback((): void => {
@@ -6179,6 +6219,12 @@ export function ChatView({
 																	lane={toolLaneOf(agentRole)}
 																	botChat={toolLaneOf(agentRole) === "bot"}
 																	directRoom={roomIsDirect}
+																	serverReactions={
+																		toolLaneOf(agentRole) === "bot" ? serverReactions : undefined
+																	}
+																	onToggleReaction={
+																		toolLaneOf(agentRole) === "bot" ? handleToggleReaction : undefined
+																	}
 																	messageLayout={messageLayout}
 																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
 																	showThinking={showThinking}

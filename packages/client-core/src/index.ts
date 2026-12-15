@@ -155,6 +155,7 @@ export * from "./components/transcript/session-error-dock";
 export { ToolCard, type ToolCardProps } from "./components/transcript/ToolCard";
 export {
 	isBranchFormingEntry,
+	type ReactionEntryView,
 	Transcript,
 	type TranscriptAnchor,
 	type TranscriptAnchorCtl,
