@@ -18,13 +18,13 @@ import type { ReviewSuggestion } from "../memories/review-plan";
 
 export type MemoryReviewOwnerKind = "bot" | "group";
 
-export interface PendingMemoryReview {
+interface PendingMemoryReview {
 	id: string;
 	at: number;
 	suggestions: ReviewSuggestion[];
 }
 
-export const MAX_PENDING_MEMORY_REVIEWS = 20;
+const MAX_PENDING_MEMORY_REVIEWS = 20;
 
 function reviewsPath(ownerKind: MemoryReviewOwnerKind, ownerId: string, agentDir: string): string {
 	return join(agentDir, ownerKind === "bot" ? "bots" : "groups", ownerId, "memory-reviews.json");

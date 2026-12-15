@@ -12,7 +12,7 @@
  * route that sends the prompt, not in this text helper.
  */
 
-export interface BotOpeningInput {
+interface BotOpeningInput {
 	/** Display name, for the prompt to address the bot as itself. */
 	name: string;
 	/** Main bot: slightly different framing (runs the team). */

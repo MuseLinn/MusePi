@@ -24,7 +24,7 @@
 import type { GroupIdentity } from "../groups/store";
 import type { BotCodeMode, BotIdentity } from "./store";
 
-export interface BotTeamPromptInput {
+interface BotTeamPromptInput {
 	/** The bot this session belongs to. */
 	bot: Pick<BotIdentity, "id" | "name" | "main">;
 	/** Resolved code-mode tier (call shape only, W347/W349); absent/off = direct calls. */

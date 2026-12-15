@@ -56,7 +56,7 @@ interface DiscoveryState {
 }
 
 /** Optional checker families enabled for a cleanse run. */
-export interface CleanseDiagnosticSuiteOptions {
+interface CleanseDiagnosticSuiteOptions {
 	includeTests?: boolean;
 }
 

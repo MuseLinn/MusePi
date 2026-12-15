@@ -17,7 +17,7 @@ import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from
 import { join } from "node:path";
 import { getAgentDir, isEnoent, removeSyncWithRetries } from "@musepi/pi-utils";
 
-export type BotWorkStatus = "running" | "done" | "failed" | "cancelled" | "abandoned";
+type BotWorkStatus = "running" | "done" | "failed" | "cancelled" | "abandoned";
 
 export interface BotWork {
 	id: string;
@@ -41,7 +41,7 @@ export function isValidWorkId(id: string): boolean {
 	return WORK_ID_PATTERN.test(id) && !id.startsWith(".");
 }
 
-export function worksDir(agentDir: string = getAgentDir()): string {
+function worksDir(agentDir: string = getAgentDir()): string {
 	return join(agentDir, "works");
 }
 

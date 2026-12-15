@@ -25,7 +25,7 @@ export type AuthorizationLevel = "unknown" | "low" | "medium" | "high";
 export type ReviewOutcome = "allow" | "reject" | "manual";
 
 /** 最终裁决。`manual` 不是失败——它是"这件事该由人决定"。 */
-export type ApprovalDecisionKind = "allow" | "reject" | "manual";
+type ApprovalDecisionKind = "allow" | "reject" | "manual";
 
 /** 一次审批请求的终态。`superseded` 与 `cancelled` 也是终态，不是"还没定"。 */
 export type ApprovalTerminalOutcome = "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded";

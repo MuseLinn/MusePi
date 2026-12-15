@@ -34,7 +34,7 @@ export interface PendingLearning {
 
 /** Cap on one bot's pending queue; beyond it parking refuses (the bot is
  *  told to stop proposing until the person reviews). */
-export const MAX_PENDING_LEARNINGS = 50;
+const MAX_PENDING_LEARNINGS = 50;
 
 function learningsPath(botId: string, agentDir: string): string {
 	return join(agentDir, "bots", botId, "learnings.json");

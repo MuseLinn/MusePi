@@ -32,7 +32,7 @@ export interface CodingAgentCompileOptions {
 }
 
 /** Default metafile path for a compile target outfile. */
-export function metafilePathForOutfile(outfile: string): string {
+function metafilePathForOutfile(outfile: string): string {
 	const stem = outfile.replace(/\.exe$/i, "");
 	return `${stem}.metafile.json`;
 }

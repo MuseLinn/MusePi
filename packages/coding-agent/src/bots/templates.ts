@@ -19,7 +19,7 @@ import { isLegalBotTint, validateBotAvatar } from "./look";
 import { isValidBotId } from "./store";
 
 /** One persona note set, as `bot.json`'s siblings would hold it. */
-export interface BotTemplatePersona {
+interface BotTemplatePersona {
 	identity?: string;
 	soul?: string;
 	user?: string;
@@ -102,7 +102,7 @@ export function parseBotTemplate(raw: unknown, id: string): BotTemplate | null {
 	};
 }
 
-export const BUILTIN_BOT_TEMPLATES: readonly BotTemplate[] = [
+const BUILTIN_BOT_TEMPLATES: readonly BotTemplate[] = [
 	{
 		id: "researcher",
 		name: "Researcher",
@@ -202,7 +202,7 @@ export function readBotTemplate(id: string, agentDir: string = getAgentDir()): B
 }
 
 /** The fields a creation input carries, before persona notes. */
-export interface BotCreateFields {
+interface BotCreateFields {
 	name: string;
 	title?: string;
 	description?: string;

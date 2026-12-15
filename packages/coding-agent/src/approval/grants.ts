@@ -23,7 +23,7 @@
  */
 import * as path from "node:path";
 
-export type ApprovalGrantScope = "bot" | "group";
+type ApprovalGrantScope = "bot" | "group";
 
 export interface ApprovalGrant {
 	/** Normalized absolute directory (realpath-resolved at grant time). */
@@ -32,10 +32,6 @@ export interface ApprovalGrant {
 	/** Group id when scope is "group". */
 	roomId?: string;
 	createdAt: number;
-}
-
-export interface ApprovalGrantStore {
-	grants: ApprovalGrant[];
 }
 
 /** Tools a folder grant may ever cover. Exec/delete-shaped tools never match. */
@@ -83,11 +79,6 @@ export function normalizeGrantTarget(
 	}
 }
 
-/** The containing directory of a normalized target (writes aim at files). */
-export function targetDirOf(normalizedTarget: string): string {
-	return path.dirname(normalizedTarget);
-}
-
 /** True when `dir` equals or contains `candidate` (both normalized). */
 export function dirContains(dir: string, candidate: string): boolean {
 	const rel = path.relative(dir, candidate);
@@ -97,39 +88,6 @@ export function dirContains(dir: string, candidate: string): boolean {
 /** True when `candidate` is inside at least one allowed root. */
 export function isInsideRoots(candidate: string, roots: readonly string[]): boolean {
 	return roots.some(root => dirContains(root, candidate));
-}
-
-/**
- * The grant dirs `target` still needs: the normalized target's directory
- * unless already inside a workspace root (nothing to grant) — returned as
- * the single directory a grant would cover. Null when no grant applies
- * (non-local path, or already inside).
- */
-export function extraDirForTarget(
-	targetPath: string,
-	cwd: string,
-	roots: readonly string[],
-	realpath?: (p: string) => string,
-): string | null {
-	const normalized = normalizeGrantTarget(targetPath, cwd, realpath);
-	if (!normalized) return null;
-	if (isInsideRoots(normalized, roots)) return null;
-	return targetDirOf(normalized);
-}
-
-/** First grant covering `normalizedTarget` for this owner scope, if any. */
-export function matchingGrant(
-	grants: readonly ApprovalGrant[],
-	normalizedTarget: string,
-	scope: ApprovalGrantScope,
-	roomId?: string,
-): ApprovalGrant | undefined {
-	return grants.find(
-		grant =>
-			grant.scope === scope &&
-			(scope === "bot" || grant.roomId === roomId) &&
-			dirContains(grant.dir, normalizedTarget),
-	);
 }
 
 /** Append a grant (deduped by dir+scope+room), newest last. Pure. */
