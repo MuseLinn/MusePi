@@ -1,13 +1,13 @@
 /**
- * Cold derivation bench for session switching (#W382 step 2): times the
- * transcript derivation faces over synthetic journals. Standalone script
- * (not run in CI): `bun scripts/bench-session-derive.ts`.
+ * Cold derivation bench for session switching (#W382 step 2, baseline
+ * snapshot #W406): times the transcript derivation faces over synthetic
+ * journals. Standalone script (not run in CI):
+ * `bun scripts/bench-session-derive.ts`.
  * Warmup run discarded; medians of 7 reported per size.
  */
-
-import type { SessionEntry } from "@musepi/pi-wire";
-import { deriveTurnsUncached } from "../packages/client-core/src/components/transcript/turn-derive";
 import { collectTurnReviews } from "../packages/client-core/src/components/transcript/turn-files";
+import { deriveTurnsUncached } from "../packages/client-core/src/components/transcript/turn-derive";
+import type { SessionEntry } from "@musepi/pi-wire";
 
 function buildEntries(turns: number): SessionEntry[] {
 	const out: SessionEntry[] = [];
