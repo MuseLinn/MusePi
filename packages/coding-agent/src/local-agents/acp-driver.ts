@@ -44,6 +44,11 @@ export interface AcpAgentSpec {
 	/** MCP servers offered at session/new (name/url). */
 	mcpServers?: Array<{ name: string; url: string }>;
 	cwd?: string;
+	/** Enumerated model selected in the binding route's model segment
+	 *  (`local:<engine>/<model>`); absent = the CLI's own default. Each
+	 *  driver passes it in its native shape (codex thread/start `model`,
+	 *  claude `--model`, ACP session config option). */
+	model?: string;
 }
 
 export interface AcpDriverHooks {
@@ -252,6 +257,47 @@ export class AcpDriver {
 				() => fail(new Error(`session creation timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
 			);
 			this.#sessionId = session.sessionId;
+			// Enumerated selection (W339): this ACP dialect has no model
+			// field on session/new — the model rides a session config
+			// option instead. Absent option = refuse visibly, never run
+			// the CLI default under a chosen-model binding.
+			if (this.#spec.model) {
+				const wanted = this.#spec.model;
+				const selects = (session.configOptions ?? []).filter(
+					(option): option is Extract<typeof option, { type: "select" }> => option.type === "select",
+				);
+				const modelish = selects.filter(
+					option =>
+						option.id.toLowerCase().includes("model") ||
+						(option.category?.toLowerCase().includes("model") ?? false),
+				);
+				const target =
+					modelish.find(option => option.options.some(candidate => candidate.value === wanted)) ??
+					(modelish.length === 1 && modelish[0].options.some(candidate => candidate.value === wanted)
+						? modelish[0]
+						: undefined);
+				if (!target) {
+					await this.dispose();
+					throw new AcpDriverError(
+						"unavailable",
+						`local agent "${this.#spec.id}" does not offer model "${wanted}" as a session config option`,
+					);
+				}
+				try {
+					await withTimeout(
+						connection.setSessionConfigOption({
+							sessionId: session.sessionId,
+							configId: target.id,
+							value: wanted,
+						}),
+						HANDSHAKE_TIMEOUT_MS,
+						() => fail(new Error(`setting model "${wanted}" timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
+					);
+				} catch (error) {
+					await this.dispose();
+					throw error instanceof AcpDriverError ? error : fail(error);
+				}
+			}
 			return { sessionId: session.sessionId };
 		} catch (error) {
 			await this.dispose();

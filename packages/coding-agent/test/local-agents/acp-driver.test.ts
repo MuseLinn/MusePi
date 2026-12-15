@@ -105,4 +105,31 @@ describe("AcpDriver against fake agent", () => {
 		expect(thrown).toBeInstanceOf(AcpDriverError);
 		expect((thrown as AcpDriverError).code).toBe("not-found");
 	});
+
+	it("applies the selected model via the session config option (W339)", async () => {
+		const updates: SessionNotification[] = [];
+		const driver = new AcpDriver(
+			{ ...fakeSpec("model-select"), model: "m-fast" },
+			{ onUpdate: update => updates.push(update) },
+		);
+		try {
+			await driver.start();
+			await driver.prompt("hello");
+			const texts = updates
+				.map(update => (update.update as { content?: { text?: string } }).content?.text ?? "")
+				.join("");
+			expect(texts).toContain("model:m-fast");
+		} finally {
+			await driver.dispose();
+		}
+	});
+
+	it("an unoffered selected model refuses start instead of silently using the default", async () => {
+		const driver = new AcpDriver({ ...fakeSpec("model-select"), model: "m-missing" }, {});
+		try {
+			await expect(driver.start()).rejects.toThrow(/does not offer model "m-missing"/);
+		} finally {
+			await driver.dispose();
+		}
+	});
 });

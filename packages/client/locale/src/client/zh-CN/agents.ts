@@ -321,6 +321,7 @@ export const agents = {
 	"agents.botEngineConfirmSignIn": "该 CLI 报告未登录——请先登录，否则其会话会失败。",
 	"agents.botEngineConfirmPrivate": "private 隐私不覆盖本地 CLI 的自有工具——它仍能读此工作区。",
 	"agents.botEngineConfirmOk": "确认切换（下一轮生效）",
+	"agents.botEngineConfirmModel": "模型：{model}",
 	"agents.botEnginePartPending": "引擎已保存——新段将在下一轮边界开始",
 	"agents.botEngineConfirmRooms": "该 bot 所在的每个房间也会在下一段切到新引擎（已开的房间保持当前段）。",
 

@@ -199,7 +199,66 @@ describe("detectEngineModels", () => {
 			}),
 		});
 		expect(found?.source).toBe("command");
-		expect(found?.models).toEqual(["flash-2.5", "pro-3", "gemini-2"]);
+		expect(found?.models).toEqual([
+			{ id: "flash-2.5", label: "flash-2.5" },
+			{ id: "pro-3", label: "pro-3" },
+			{ id: "gemini-2", label: "gemini-2" },
+		]);
+	});
+
+	it("merges the codex model_catalog_json routing groups with labels (W339)", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const home = mkdtempSync(join(tmpdir(), "musepi-codex-home-"));
+		try {
+			const codexHome = join(home, ".codex");
+			mkdirSync(codexHome, { recursive: true });
+			writeFileSync(
+				join(codexHome, "config.toml"),
+				[
+					'model = "agiplan/gemini-4-hydrogen"',
+					'model_catalog_json = "magpie-models.json"',
+					"[model_providers.magpie]",
+					"[model_providers.custom]",
+				].join("\n"),
+			);
+			writeFileSync(
+				join(codexHome, "magpie-models.json"),
+				JSON.stringify({
+					models: [
+						{ slug: "group/deepseek-v4.1-flash", display_name: "干活DeepSeek V4.1 Flash · routing group" },
+						{ slug: "auto/glm-5.4", display_name: "GLM-5.4 · routing group" },
+						{ slug: "custom", display_name: "Custom Display" },
+						{ display_name: "no slug entry" },
+					],
+				}),
+			);
+			const codex = {
+				id: "codex",
+				name: "Codex",
+				kind: "codex" as const,
+				driver: "native" as const,
+				badge: { glyph: "CX", ink: "success" as const },
+				command: "codex",
+			};
+			const found = await detectEngineModels(codex, "/usr/bin/codex", { homeDir: home, platform: "linux" });
+			expect(found?.source).toBe("config");
+			expect(found?.models).toContainEqual({ id: "magpie", label: "magpie" });
+			expect(found?.models).toContainEqual({ id: "agiplan/gemini-4-hydrogen", label: "agiplan/gemini-4-hydrogen" });
+			expect(found?.models).toContainEqual({
+				id: "group/deepseek-v4.1-flash",
+				label: "干活DeepSeek V4.1 Flash · routing group",
+			});
+			// Catalog label wins over the provider-key placeholder for the same id.
+			expect(found?.models).toContainEqual({ id: "custom", label: "Custom Display" });
+			// magpie + custom providers, top-level model, two catalog slugs
+			// (custom deduped into the catalog entry) = 5.
+			expect(found?.models).toHaveLength(5);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 });
 

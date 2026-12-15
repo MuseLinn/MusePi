@@ -49,7 +49,9 @@ export function localEngineIdOf(engine: string | undefined): string | undefined 
 export function localEngineModelOf(engine: string | undefined): string | undefined {
 	if (!engine?.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
 	const rest = engine.slice(LOCAL_ENGINE_PREFIX.length).trim();
-	const model = rest.slice(rest.indexOf("/") + 1).trim();
+	const slash = rest.indexOf("/");
+	if (slash < 0) return undefined;
+	const model = rest.slice(slash + 1).trim();
 	return model || undefined;
 }
 

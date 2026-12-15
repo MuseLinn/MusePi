@@ -321,6 +321,7 @@ export const agents = {
 	"agents.botEngineConfirmPrivate":
 		"Private-bot privacy doesn't cover the local CLI's own tools — it can still read this workspace.",
 	"agents.botEngineConfirmOk": "Switch from the next turn",
+	"agents.botEngineConfirmModel": "Model: {model}",
 	"agents.botEnginePartPending": "Engine saved — the new part starts at the next turn boundary",
 	"agents.botEngineConfirmRooms":
 		"Each room this bot is in starts its next part on the new engine too (rooms already open keep theirs).",

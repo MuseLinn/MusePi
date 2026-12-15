@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { readBot } from "../../src/bots/store";
 import { BotService } from "../../src/daemon/services/bot-service";
 import { type BindableEngine, parseEngineBinding, validateEngineBinding } from "../../src/local-agents/binding";
+import { localEngineModelOf } from "../../src/local-agents/provider";
 
 /**
  * Binding rules: only detected drivable-kind engines bind; unknown and
@@ -69,6 +70,12 @@ describe("parseEngineBinding", () => {
 		expect(parseEngineBinding("openai/gpt-5")).toBeUndefined();
 		expect(parseEngineBinding(undefined)).toBeUndefined();
 		expect(parseEngineBinding("")).toBeUndefined();
+	});
+
+	it("keeps slashy catalog model ids whole in the model segment (W339)", () => {
+		expect(parseEngineBinding("local:codex/group/deepseek-v4.1-flash")).toBe("codex");
+		expect(localEngineModelOf("local:codex/group/deepseek-v4.1-flash")).toBe("group/deepseek-v4.1-flash");
+		expect(localEngineModelOf("local:codex")).toBeUndefined();
 	});
 });
 

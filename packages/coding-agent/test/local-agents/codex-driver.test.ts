@@ -12,9 +12,16 @@ const updates: Array<Record<string, unknown>> = [];
 function makeDriver(
 	envExtra: Record<string, string> = {},
 	permissionBridge?: import("../../src/session/client-bridge").ClientBridge,
+	model?: string,
 ) {
 	return new CodexDriver(
-		{ id: "codex", command: process.execPath, args: [FIXTURE], env: envExtra },
+		{
+			id: "codex",
+			command: process.execPath,
+			args: [FIXTURE],
+			env: envExtra,
+			...(model ? { model } : {}),
+		},
 		{
 			onUpdate: update => {
 				updates.push(update as Record<string, unknown>);
@@ -75,6 +82,22 @@ describe("CodexDriver (mock app-server)", () => {
 		await driver.dispose();
 		expect(driver.exited).toBe(true);
 		await driver.dispose();
+	});
+
+	it("passes the selected model to thread/start; absent model passes none (W339)", async () => {
+		driver = makeDriver({ MOCK_CODEX_ECHO_MODEL: "1" }, undefined, "group/deepseek-v4.1-flash");
+		await driver.start();
+		await driver.prompt("hi");
+		const texts = updates.map(u => (u.update as { content?: { text?: string } })?.content?.text).filter(Boolean);
+		expect(texts).toContain("model:group/deepseek-v4.1-flash");
+		await driver.dispose();
+		updates.length = 0;
+
+		driver = makeDriver({ MOCK_CODEX_ECHO_MODEL: "1" });
+		await driver.start();
+		await driver.prompt("hi");
+		const texts2 = updates.map(u => (u.update as { content?: { text?: string } })?.content?.text).filter(Boolean);
+		expect(texts2).toContain("model:<none>");
 	});
 });
 

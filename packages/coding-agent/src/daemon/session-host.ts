@@ -125,7 +125,7 @@ import {
 	profileSpawnArgs,
 	sanitizeLocalAgentProfiles,
 } from "../local-agents/profiles";
-import { localAgentModel, localEngineIdOf, registerLocalAcpDriver } from "../local-agents/provider";
+import { localAgentModel, localEngineIdOf, localEngineModelOf, registerLocalAcpDriver } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
@@ -3415,6 +3415,10 @@ export class DaemonSessionHost {
 		// a built-in model. Unknown/undetected engines refuse HERE, visibly —
 		// never a silent fall-back to the built-in model (dsbot 口径）.
 		const boundEngineId = bot ? localEngineIdOf(bot.engine) : undefined;
+		// Enumerated selection in the route (`local:<engine>/<model>`):
+		// carried into the driver spec so thread/start / --model / the ACP
+		// config option actually receive it (W339).
+		const boundSelectedModel = bot ? localEngineModelOf(bot.engine) : undefined;
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
 		if (bot && boundEngineId) {
 			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
@@ -3442,9 +3446,10 @@ export class DaemonSessionHost {
 					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
 				);
 			}
+			const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
 			boundLocalModel = localAgentModel(
 				boundEngineId,
-				entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name),
+				boundSelectedModel && baseName ? `${baseName} · ${boundSelectedModel}` : baseName,
 			);
 		}
 		/**
@@ -3616,6 +3621,7 @@ export class DaemonSessionHost {
 							args: customEntry.args,
 							env: customEntry.env,
 							cwd,
+							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
 						};
 					}
 					const ref = parseProfileEngineRef(id);
@@ -3628,6 +3634,7 @@ export class DaemonSessionHost {
 						args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
 						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
 						cwd,
+						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
 					};
 				},
 				session: live.agentSession as never,
