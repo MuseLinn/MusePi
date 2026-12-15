@@ -169,6 +169,7 @@ import {
 	createUpdateGroupTool,
 } from "../tools/bot-team";
 import type { CollabToolHandle } from "../tools/collab";
+import { computerHolders } from "../tools/computer/holder";
 import { createManageBotProfileTool } from "../tools/manage-bot-profile";
 import { createMessageBotTool, type MessageBotHandle } from "../tools/message-bot";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
@@ -3688,6 +3689,19 @@ export class DaemonSessionHost {
 		if (!sessionId) return null;
 		const live = this.#sessions.get(sessionId);
 		const presence = deriveSessionPresence(live, { sessionId, updatedAt: new Date().toISOString() });
+		// Queued behind another bot's computer hold (W337): the waiting
+		// line replaces the stale reply so the row says whose turn it is
+		// and which app it is waiting on.
+		const waiter = computerHolders.waiterFor(botId);
+		if (waiter) {
+			return {
+				text: `Waiting for ${waiter.forName} to finish with ${waiter.appName || "the desktop"}`,
+				working: true,
+				phase: presence.phase,
+				tool: "computer",
+				updatedAt: waiter.sinceTs,
+			};
+		}
 		const working = presence.working;
 		const messages = this.#store.messagesFor(sessionId, 20, true);
 		let text = "";
