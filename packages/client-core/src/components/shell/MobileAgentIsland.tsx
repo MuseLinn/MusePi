@@ -181,12 +181,13 @@ export function MobileAgentIsland({
 		<span className="sh-mobile-island">
 			<button
 				type="button"
-				className={`gui-agent-island${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
+				className={`gui-agent-island gui-agent-island--compact${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
 				data-agent-status={identity.status.key}
 				data-agent-role={identity.role.id}
 				data-notice={notice ? notice.kind : undefined}
 				aria-expanded={showDeck}
-				title={displayName}
+				aria-label={`${displayName} — ${identity.status.label}`}
+				title={`${displayName} — ${identity.status.label}`}
 				onClick={() => setExpanded(open => !open)}
 			>
 				<span className="gui-agent-island-avatar">

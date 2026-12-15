@@ -673,7 +673,11 @@ export function HeaderBar({
 				 * a phone; both facts stay live in the composer/session info. */}
 				{!mobile && state?.model && <span className="sh-chip sh-chip-meta">{state.model.name}</span>}
 				{!mobile && thinkingText && <span className="sh-chip sh-chip-meta">{thinkingText}</span>}
-				{pct != null && (
+				{/* Context gauge is desktop chrome: on a phone its track+% text
+				    competes with the island capsule for the same row. The fact
+				    stays reachable (composer/session info on mobile); here it
+				    only renders where the row has width to spare. */}
+				{!mobile && pct != null && (
 					<span
 						className={pct > 80 ? "sh-gauge sh-gauge-warn" : "sh-gauge"}
 						title={`${t("shell.contextWithPct", { pct: fmtPercent(pct) })}`}
@@ -821,11 +825,27 @@ export function HeaderBar({
 									onClick={() => {
 										setMoreOpen(false);
 										setSheetOpen(false);
-										setManageOpen(open => !open);
+										setManageOpen(true);
 									}}
 								>
 									<CircleUser size={16} aria-hidden />
 									<span>{t("agents.botManageOpen")}</span>
+								</button>
+							) : null}
+							{focusedSessionId !== null && onToggleFind !== undefined ? (
+								<button
+									type="button"
+									role="menuitem"
+									className="sh-more-row"
+									data-header-more-find=""
+									onClick={() => {
+										setMoreOpen(false);
+										setSheetOpen(false);
+										onToggleFind();
+									}}
+								>
+									<Search size={16} aria-hidden />
+									<span>{t("transcript.findInConversation")}</span>
 								</button>
 							) : null}
 							<button
@@ -843,38 +863,9 @@ export function HeaderBar({
 							</button>
 						</div>,
 					)}
-					{(mobile || narrow) && currentBotId !== null && manageBot !== null && activePanel === null ? (
-						<button
-							type="button"
-							className={iconClass(false)}
-							data-bot-manage-open=""
-							onClick={() => setManageOpen(true)}
-							title={t("agents.botManageOpen")}
-							aria-label={t("agents.botManageOpen")}
-						>
-							<CircleUser size={16} />
-						</button>
-					) : null}
-					{mobile || narrow
-						? focusedSessionId !== null &&
-							activePanel === null &&
-							onToggleFind !== undefined && (
-								<button
-									type="button"
-									className={iconClass(findOpen)}
-									data-find-open=""
-									onClick={() => {
-										setSheetOpen(false);
-										onToggleFind();
-									}}
-									title={t("transcript.findInConversation")}
-									aria-label={t("transcript.findInConversation")}
-									aria-expanded={findOpen}
-								>
-									<Search size={16} />
-								</button>
-							)
-						: null}
+					{/* Bot-manage and Find used to duplicate More rows as standalone
+					    capsule buttons (Bot manage even twice: capsule + More).
+					    Both now live ONLY in More — one button per action. */}
 					{!mobile && !narrow && (
 						<>
 							<button

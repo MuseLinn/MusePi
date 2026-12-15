@@ -843,6 +843,34 @@
 	min-width: 0;
 }
 
+/* Compact island (W367 subtraction): one line. The status text folds into
+ * the button's accessible name; the capsule keeps only avatar + name, and
+ * the second line's height is gone, so at 360px the capsule reads full
+ * instead of ellipsis-eaten. Notices still render (transient), just inline. */
+.sh-mobile-island .gui-agent-island--compact {
+	min-height: 44px;
+	padding: 4px 12px 4px 6px;
+}
+.sh-mobile-island .gui-agent-island--compact .gui-agent-island-copy {
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+}
+/* The island wrapper takes the left cluster's flexible share; the button
+ * inside must grow to fill it or the name squeezes against the avatar
+ * while the row's spare width sits empty (measured at 360px: button stuck
+ * at its 92px content width with the name fully ellipsized away). */
+.sh-mobile-island .gui-agent-island {
+	flex: 1 1 auto;
+}
+.sh-mobile-island .gui-agent-island--compact .gui-agent-island-meta {
+	display: none;
+}
+.sh-mobile-island .gui-agent-island--compact .gui-agent-island-meta:has(.gui-agent-island-notice) {
+	display: flex;
+	min-width: 0;
+}
+
 .sh-mobile-island .gui-agent-island-line {
 	display: flex;
 	align-items: center;
