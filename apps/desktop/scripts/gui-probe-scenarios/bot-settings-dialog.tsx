@@ -84,7 +84,7 @@ const paneFor = (bot: typeof baseBot) => (
 /** The parts of the dialog every scenario reads: fields, labels, visibility. */
 function measureDialog(body: ParentNode) {
 	const dialog = body.querySelector<HTMLElement>(".gui-bot-settings");
-	const rows = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-row")) : [];
+	const rows = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-field")) : [];
 	const inputs = dialog ? Array.from(dialog.querySelectorAll<HTMLInputElement>(".gui-bot-settings-input")) : [];
 	const hints = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(".gui-bot-settings-hint")) : [];
 	return {
@@ -176,9 +176,10 @@ const scenarios = {
 	},
 	// The face grid: a bot's avatar used to be a typed id, which meant the one
 	// field about "how this bot is told apart" was the one that changed nothing
-	// visible. What this proves is that the cards exist, that every shipped
-	// preset is offered, and that choosing one writes a value `botFace` reads
-	// back as that preset — a grid that renders but writes an unreadable string
+	// visible. What this proves is that the flat look library offers every
+	// shipped face (all AVATAR_PRESETS sections, each with selectable tiles),
+	// and that choosing a tile in the LAST section writes a value the save
+	// path carries — a grid that renders but writes an unreadable string
 	// would look correct and change nothing.
 	"bot-settings-face-grid": {
 		capture: ".gui-bot-settings",
@@ -213,11 +214,14 @@ const scenarios = {
 			await mount(monitored, root);
 			const host = document.body;
 			// The face grid lives on the CREATE form (an existing bot changes
-			// its look in the right pane), open in the form.
-			// Pick the third card: a preset, so the written value must name one
-			// rather than clear the field.
-			const cards = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family")];
-			cards[2]?.click();
+			// its look in the right pane), open in the form. Pick the first
+			// tile of the LAST section: reachable only if the flat-scroll
+			// library really mounts every family, not just the first rows.
+			const sections = [...host.querySelectorAll<HTMLElement>(".gui-bot-look-section")];
+			const lastTile = sections[sections.length - 1]?.querySelector<HTMLElement>(
+				".gui-bot-look-flat button[role='radio']",
+			);
+			lastTile?.click();
 			await new Promise(resolve => setTimeout(resolve, 80));
 			const log = host.querySelector<HTMLElement>("[data-call-log]");
 			// The commit button by class, not by its label: the probe renders in
@@ -231,38 +235,52 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			const raw = body.querySelector<HTMLElement>("[data-call-log]")?.textContent ?? "[]";
 			const calls = JSON.parse(raw || "[]") as Array<{ method: string; params: unknown }>;
-			const cards = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family")];
-			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-families .gui-bot-look-family-stage")];
+			const sections = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-section")];
+			const tilesPerSection = sections.map(section =>
+				section.querySelectorAll(".gui-bot-look-flat button[role='radio']").length,
+			);
+			const tiles = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-flat button[role='radio']")];
+			const stages = [...body.querySelectorAll<HTMLElement>(".gui-bot-look-family-stage")];
+			const selectedTiles = tiles.filter(tile => tile.getAttribute("aria-checked") === "true");
 			const upsert = calls.find(call => call.method === "bot.upsert");
 			const written = (upsert?.params as { avatar?: string } | undefined)?.avatar ?? null;
-			// A card is only usable if the art inside it has a real box: the
-			// pet/orb renderers size themselves, and a zero-height stage is a row
-			// of blank tiles that still measures as "six cards".
+			// The clicked tile is in the last section; the written avatar must
+			// name that tile's preset/style rather than the draft default.
+			const clicked = selectedTiles[0];
+			const clickedFace =
+				clicked?.dataset.botAoraShape ?? clicked?.dataset.botPetBody ?? clicked?.dataset.botFaceId ?? null;
+			// A tile is only usable if the art inside it has a real box: the
+			// pet/orb renderers size themselves, and a zero-height stage is a
+			// row of blank tiles that still measures as present.
 			const smallestStage = stages.reduce((min, node) => Math.min(min, node.getBoundingClientRect().height), Infinity);
 			return {
 				elements: {
-					grid: readElement(body.querySelector(".gui-bot-look-families")),
-					firstCard: readElement(cards[0] ?? null),
+					grid: readElement(body.querySelector(".gui-bot-look-flat-scroll")),
+					firstCard: readElement(tiles[0] ?? null),
 				},
-				cards: cards.length,
-				// Every shipped preset. A "follow appearance" card is deliberately
-				// absent — it drew the same orb as 光球, and unset has its own
-				// control in the row below. The shared look picker ships the full
-				// AVATAR_PRESETS set (six faces).
-				offersEveryFace: cards.length === 6,
-				selected: cards.filter(card => card.getAttribute("aria-checked") === "true").length,
+				sections: sections.length,
+				tiles: tiles.length,
+				everySectionHasTiles: tilesPerSection.every(count => count >= 1),
+				selected: selectedTiles.length,
+				selectedInLastSection:
+					clicked && sections[sections.length - 1]?.contains(clicked) ? 1 : 0,
+				writtenMatchesClick:
+					written !== null && clickedFace !== null && written.includes(clickedFace) ? 1 : 0,
 				stageHeight: Number.isFinite(smallestStage) ? Math.round(smallestStage) : 0,
 				written,
 			};
 		},
 		expect: {
-			// The family chips must be one labelled row of real targets at the
-			// content width, never a single unreadable column; each chip's
-			// face preview is a 20px glyph inside a 32px target.
+			// Every AVATAR_PRESETS family section renders with selectable
+			// tiles (82 faces total across sections), one selected at a time.
 			grid: { "box.w": { min: 260 } },
-			firstCard: { "box.w": { min: 36 } },
-			offersEveryFace: true,
+			firstCard: { "box.w": { min: 28 } },
+			sections: { min: 5 },
+			tiles: { min: 80 },
+			everySectionHasTiles: true,
 			selected: 1,
+			selectedInLastSection: 1,
+			writtenMatchesClick: 1,
 			stageHeight: { min: 18 },
 		},
 	},
@@ -607,10 +625,11 @@ const scenarios = {
 	// The memory panel: a gauge that says how much of the budget is spent, and
 	// the files that spend it. A gauge with no fill or a file list with no rows
 	// would still "render"; only measurement sees the difference.
-	// The privacy switch: a private bot's placement group carries a third
-	// switch beside pin/hide, reporting its own state. The main bot has none
-	// of hide/private (bot-settings-dialog-main covers hide); this one proves
-	// the switch exists and reads ON for a bot stored private.
+	// The privacy switch: a non-main bot's placement group carries four
+	// switches (main/pin/hide/private), the private one reporting its own
+	// state. The main bot has none of hide/private (bot-settings-dialog-main
+	// covers hide); this one proves the switch exists and reads ON for a
+	// bot stored private.
 	"bot-settings-private": {
 		async render(root: HTMLElement) {
 			await mount(paneFor({ ...baseBot, main: false, private: true } as typeof baseBot), root);
@@ -638,7 +657,7 @@ const scenarios = {
 		expect: {
 			privateState: "true",
 			privateRow: { "box.w": { min: 200 } },
-			switchRows: 3,
+			switchRows: 4,
 		},
 	},
 	"bot-settings-memory": {
@@ -680,7 +699,13 @@ const scenarios = {
 				</div>,
 				root,
 			);
-			await new Promise(resolve => setTimeout(resolve, 200));
+			// The gauge fill only exists once memory.workspace lands; poll for
+			// it instead of a fixed sleep that now races the dialog's loads.
+			for (let attempt = 0; attempt < 40; attempt++) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+				const fill = document.querySelector<HTMLElement>(".gui-bot-memory-gauge-fill");
+				if (fill && fill.getBoundingClientRect().width > 0) break;
+			}
 		},
 		async measure(body: ParentNode) {
 			const gauge = body.querySelector<HTMLElement>(".gui-bot-memory-gauge");

@@ -86,9 +86,15 @@ const scenarios = {
 			document.querySelector<HTMLButtonElement>(".gui-bot-settings .gui-btn-primary")?.click();
 			// Saving is async (upsert, then session.create); the log is read after it
 			// settles rather than at the moment the form was still loading itself.
+			// The dialog also unmounts after Confirm (exit transition first, so
+			// wait for it to actually leave the tree before measuring formOpen).
 			for (let attempt = 0; attempt < 40; attempt++) {
 				await sleep(50);
-				if (calls.some(call => call.method === "session.create")) break;
+				if (
+					calls.some(call => call.method === "session.create") &&
+					!document.querySelector(".gui-bot-settings")
+				)
+					break;
 			}
 			return undefined;
 		},
@@ -102,8 +108,20 @@ const scenarios = {
 					.map(call => call.method)
 					.slice(calls.findIndex(call => call.method === "bot.get")),
 				// What the write actually carried: a name is required, and this is
-				// the one field a person sees before saving.
-				upserted: calls.find(call => call.method === "bot.upsert")?.params ?? null,
+				// the one field a person sees before saving. The draft face/colour
+				// are randomised on open (#W276), so assert presence, not values.
+				upserted: (() => {
+					const params = (calls.find(call => call.method === "bot.upsert")?.params ?? {}) as Record<
+						string,
+						unknown
+					>;
+					return {
+						name: params.name ?? null,
+						id: params.id ?? null,
+						hasAvatar: typeof params.avatar === "string" && params.avatar !== "",
+						hasColor: typeof params.color === "string" && params.color !== "",
+					};
+				})(),
 				opened: [...opened],
 				formOpen: document.querySelector(".gui-bot-settings") !== null,
 				element: readElement(body.querySelector(".gui-side-panel")),
@@ -120,13 +138,14 @@ const scenarios = {
 				"bot.flags",
 				"session.create",
 				"group.list",
+				"bot.sections",
 				"bot.list",
 			],
 			opened: ["session-from-create"],
 			formOpen: false,
-			// The suggested name is the store's own default for a first bot.
-			// The face defaults to the first shipped preset and a name-derived tint.
-			upserted: { name: "Bot", avatar: "orbs", color: "#a16207", id: "bot" },
+			// The suggested name/id are the store's defaults for a first bot;
+			// the draft face is randomised (#W276), so only presence is pinned.
+			upserted: { name: "Bot", id: "bot", hasAvatar: true, hasColor: true },
 		},
 	},
 } satisfies Record<string, GuiScenario>;

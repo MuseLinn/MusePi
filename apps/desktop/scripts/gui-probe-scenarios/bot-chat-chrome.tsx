@@ -23,6 +23,7 @@ import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import type { RpcClient } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import type { UsePanelTabsResult } from "@musepi/client-core/src/lib/use-panel-tabs";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
@@ -128,6 +129,7 @@ const panel = (
 			rpc={botRpc()}
 			bot={BOT}
 			onBotSaved={() => {}}
+			renderBotManagePane={props => <BotManagePane {...props} />}
 			open
 			onViewChange={() => {}}
 			panelTabs={panelTabs}

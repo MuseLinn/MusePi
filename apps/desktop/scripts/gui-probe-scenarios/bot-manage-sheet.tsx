@@ -1,6 +1,12 @@
 /**
  * The mobile/narrow bot-manage sheet: the real HeaderBar opener, the
  * paged details home, and a pushed knowledge page.
+ *
+ * Run at PHONE width (`--width 390`): below 600px the probe emulates a
+ * phone (touch + no-hover), which is what makes HeaderBar take its
+ * mobile branch and show the manage opener at all. At desktop width the
+ * same surface is the docked right pane — covered by bot-chat-chrome's
+ * right-panel scenario instead.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "@musepi/client-core";
@@ -149,6 +155,7 @@ const header = (
 export default {
 	"bot manage sheet closed": {
 		capture: "viewport",
+		rootClasses: ["sh-mobile"],
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(250);
@@ -169,6 +176,7 @@ export default {
 	},
 	"bot manage sheet open": {
 		capture: "viewport",
+		rootClasses: ["sh-mobile"],
 		async render(root) {
 			await mount(phoneScene(header), root);
 			await sleep(200);
