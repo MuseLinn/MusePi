@@ -28,9 +28,17 @@ function fakeRpc() {
 			command: "/bin/claude",
 			version: "2.1.340",
 			signedIn: true,
+			loginFlow: "browser",
 			drivable: false,
 		},
-		{ id: "codex", name: "Codex", kind: "codex", signedIn: false, drivable: true },
+		{
+			id: "codex",
+			name: "Codex",
+			kind: "codex",
+			signedIn: false,
+			accountLabel: "2316171020@qq.com · Free",
+			drivable: true,
+		},
 		{ id: "agy", name: "Antigravity", kind: "acp", signedIn: null, drivable: true },
 	];
 	let custom: unknown[] = [];
@@ -108,6 +116,10 @@ describe("LocalAgentsPane", () => {
 		expect(text).toContain("Codex");
 		expect(text).toContain("Driver available");
 		expect(text).toContain("No driver yet");
+		// Account subtitle (email · plan) renders when the daemon vouches.
+		expect(text).toContain("2316171020@qq.com · Free");
+		// A signed-in guided engine offers re-login, not just sign-in.
+		expect(host.querySelector("[data-local-agent-guided-relogin='claude']") !== null).toBe(true);
 		expect(host.querySelector("[data-local-agent-refresh]") !== null).toBe(true);
 	});
 
@@ -119,11 +131,11 @@ describe("LocalAgentsPane", () => {
 		});
 		const nameInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-name]")!;
 		const commandInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-command]")!;
-		const argsInput = host.querySelector<HTMLTextAreaElement>("[data-local-agent-form-args]")!;
+		const argsInput = host.querySelector<HTMLInputElement>("[data-local-agent-form-args]")!;
 		await act(async () => {
 			setInput(nameInput, "Mine");
 			setInput(commandInput, "mycli");
-			setInput(argsInput, "--flag\n--other");
+			setInput(argsInput, "--flag --other");
 		});
 		await act(async () => {
 			host.querySelector<HTMLButtonElement>("[data-local-agent-form-save]")?.click();

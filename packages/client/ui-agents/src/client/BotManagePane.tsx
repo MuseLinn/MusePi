@@ -1269,7 +1269,7 @@ export function BotManagePane({
 								>
 									{t("agents.botEngineAddLocal")}
 								</button>
-								{localEngineRows.some(row => row.detected && row.loginState === false && row.loginFlow) ? (
+								{localEngineRows.some(row => row.detected && row.loginState !== true && row.loginFlow) ? (
 									<button
 										type="button"
 										className="gui-btn gui-btn--sm"
@@ -1277,7 +1277,7 @@ export function BotManagePane({
 										disabled={busy}
 										onClick={() => {
 											const target = localEngineRows.find(
-												row => row.detected && row.loginState === false && row.loginFlow,
+												row => row.detected && row.loginState !== true && row.loginFlow,
 											);
 											if (target) guidedLogin.begin(target.id);
 										}}
@@ -1304,14 +1304,14 @@ export function BotManagePane({
 										{t("agents.localLoginLogout")}
 									</button>
 								) : null}
-								{localEngineRows.some(row => row.detected && row.loginState === false && row.signIn) ? (
+								{localEngineRows.some(row => row.detected && row.loginState !== true && row.signIn) ? (
 									<button
 										type="button"
 										className="gui-btn gui-btn--sm"
 										disabled={busy}
 										onClick={() => {
 											const target = localEngineRows.find(
-												row => row.detected && row.loginState === false && row.signIn,
+												row => row.detected && row.loginState !== true && row.signIn,
 											);
 											if (target?.signIn) void navigator.clipboard?.writeText(target.signIn).catch(() => {});
 										}}
@@ -1325,8 +1325,9 @@ export function BotManagePane({
 									state={guidedLogin.state}
 									onSubmit={value => guidedLogin.submit(value)}
 									onCancel={() => guidedLogin.cancel()}
+									onRetry={id => guidedLogin.begin(id)}
 									onDismiss={() => {
-										const completed = guidedLogin.state?.phase === "completed";
+										const completed = guidedLogin.state?.phase === "complete";
 										guidedLogin.dismiss();
 										if (completed) reloadLocalEngines(true);
 									}}
