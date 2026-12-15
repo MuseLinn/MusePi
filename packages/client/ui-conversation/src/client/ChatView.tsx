@@ -431,6 +431,7 @@ export function ChatView({
 	onStop,
 	onDecideApproval,
 	onAllowApprovalForSession,
+	onAlwaysAllowApproval,
 	onReloadSession,
 	onForkSession,
 	modes,
@@ -513,6 +514,10 @@ export function ChatView({
 	onStop(): void;
 	onDecideApproval(requestId: string, approved: boolean, note?: string): void;
 	onAllowApprovalForSession?(requestId: string, tool: string, note?: string): void;
+	/** Persistent folder-grant answer (#W360 item 1): approve once and store
+	 *  the grant for future sessions. Only invoked when the request carries
+	 *  an alwaysAllow offer. */
+	onAlwaysAllowApproval?(requestId: string): void;
 	/** Reload the active session snapshot (revert/edit truncation). */
 	onReloadSession?(): Promise<void> | void;
 	/** Open a forked session (session.forkAt result) — switches the UI to
@@ -6654,6 +6659,7 @@ export function ChatView({
 										count={snap.approvals.length}
 										onDecide={onDecideApproval}
 										onAllowForSession={onAllowApprovalForSession}
+										onAlwaysAllow={onAlwaysAllowApproval}
 									/>
 								))}
 								{secretRequests.map((request, index) => (

@@ -381,7 +381,10 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 			let choice: string | undefined;
 			if (!settledByReview) {
 				try {
-					choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], { purpose: "approval" });
+					choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], {
+						purpose: "approval",
+						toolArgs: resolvedArgs,
+					});
 				} catch (err) {
 					await emitApprovalResolved(false, err instanceof Error ? err.message : "approval aborted");
 					throw err;

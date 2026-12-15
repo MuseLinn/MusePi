@@ -2131,6 +2131,8 @@ export const settings = {
 	"Origin: MCP server tool": "来源：MCP 服务器工具",
 	"settings.approveForSession": "本次会话总是允许",
 	"settings.approveForSessionHint": "之后这个工具的调用不再询问；审批模式本身不变",
+	"settings.approveAlways": "始终允许",
+	"settings.approveAlwaysHint": "之后此 bot 在这些目录的写入不再询问",
 	"settings.cancel2": "取消",
 	"settings.connect": "连接",
 	"settings.deny": "拒绝",

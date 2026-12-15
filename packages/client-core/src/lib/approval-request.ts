@@ -5,4 +5,7 @@ export interface ApprovalRequest {
 	/** Full approval prompt body (Allow tool / Reason / command+args) —
 	 *  present on daemon >= 2026-08-20; older daemons omit it. */
 	prompt?: string;
+	/** Persistent folder-grant offer (#W360 item 1): present only for a direct
+	 *  bot/group file-tool request escaping the workspace roots. */
+	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
 }

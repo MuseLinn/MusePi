@@ -5413,6 +5413,24 @@ function AppInner(): ReactNode {
 		[selectedId],
 	);
 
+	/** Approve now and persist the folder grant (#W360 item 1): the daemon
+	 *  prepares+verifies the grant before settling, so a refusal here leaves
+	 *  the card on screen for an ordinary answer. */
+	const alwaysAllowApproval = useCallback(
+		(requestId: string): void => {
+			const client = rpcRef.current;
+			const id = selectedId;
+			const current = storeRef.current;
+			if (!client || !id || !current) return;
+			setError(null);
+			void client
+				.request("tool.alwaysAllow", { sessionId: id, requestId })
+				.then(() => current.dismissApproval(requestId))
+				.catch(err => setError(fmtError("tool.alwaysAllow", err)));
+		},
+		[selectedId],
+	);
+
 	/** Ask answer (TUI ask parity): the floating AskCard above the composer
 	 *  answered — resolve the daemon's ask-request promise.
 	 *
@@ -7054,6 +7072,7 @@ function AppInner(): ReactNode {
 							onStop: stop,
 							onDecideApproval: decideApproval,
 							onAllowApprovalForSession: allowApprovalForSession,
+							onAlwaysAllowApproval: alwaysAllowApproval,
 							onReloadSession: () => (selectedId ? openSession(selectedId) : undefined),
 							onForkSession: async forkId => {
 								await refreshSessions(rpc);
@@ -7782,6 +7801,7 @@ function AppInner(): ReactNode {
 												onStop: stop,
 												onDecideApproval: decideApproval,
 												onAllowApprovalForSession: allowApprovalForSession,
+												onAlwaysAllowApproval: alwaysAllowApproval,
 												onReloadSession: () => (selectedId ? openSession(selectedId) : undefined),
 												onForkSession: async forkId => {
 													await refreshSessions(rpc);

@@ -2240,6 +2240,8 @@ export const settings = {
 	"settings.approveForSession": "Always allow this session",
 	"settings.approveForSessionHint":
 		"This tool stops asking for the rest of the session; the approval mode itself is unchanged",
+	"settings.approveAlways": "Always allow",
+	"settings.approveAlwaysHint": "Always allow writing in these folders for this bot",
 	"settings.cancel2": "Cancel",
 	"settings.connect": "Connect",
 	"settings.deny": "Deny",

@@ -120,6 +120,7 @@ import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
+import { readApprovalGrants, removeApprovalGrant } from "../approval-grants-store";
 import { type CronTask, createSpecOf, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
@@ -462,6 +463,8 @@ export class BotService implements DaemonService {
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
 		"bot.pinOrder": "pinOrder",
+		"bot.grants": "grants",
+		"bot.grantRevoke": "grantRevoke",
 		"bot.archive": "archive",
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
@@ -691,6 +694,32 @@ export class BotService implements DaemonService {
 		} catch (error) {
 			throw new Error(`bot.pinOrder: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	}
+
+	/**
+	 * List one owner's persistent folder grants (#W360 item 1): the Bot
+	 * settings approval face renders these with a revoke verb each.
+	 * `kind: "group"` reads a room's grant file instead of a bot's.
+	 */
+	grants(params: { id?: unknown; kind?: unknown } = {}): {
+		grants: Array<{ dir: string; scope: "bot" | "group"; roomId?: string; createdAt: number }>;
+	} {
+		const kind = params.kind === "group" ? "group" : "bot";
+		const ownerId = assertBotId("bot.grants", params.id);
+		return { grants: readApprovalGrants(this.#dir(), kind, ownerId) };
+	}
+
+	/** Revoke one folder grant by dir (the settings face's delete verb). */
+	grantRevoke(params: { id?: unknown; kind?: unknown; dir?: unknown } = {}): {
+		ok: true;
+		grants: Array<{ dir: string; scope: "bot" | "group"; roomId?: string; createdAt: number }>;
+	} {
+		const kind = params.kind === "group" ? "group" : "bot";
+		const ownerId = assertBotId("bot.grantRevoke", params.id);
+		if (typeof params.dir !== "string" || !params.dir) throw new Error("bot.grantRevoke: dir required");
+		const grants = removeApprovalGrant(this.#dir(), kind, ownerId, params.dir);
+		this.#notifyChanged();
+		return { ok: true, grants };
 	}
 
 	/**

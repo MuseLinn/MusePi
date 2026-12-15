@@ -147,6 +147,33 @@ export function BotPermissionPane({
 }: BotPermissionPaneProps): ReactNode {
 	const [rows, setRows] = useState<PermissionRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
+	const [grants, setGrants] = useState<Array<{ dir: string; createdAt: number }> | null>(null);
+
+	const loadGrants = useCallback(async (): Promise<void> => {
+		try {
+			const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grants", {
+				id: botId,
+			});
+			setGrants(Array.isArray(res?.grants) ? res.grants : []);
+		} catch {
+			setGrants([]);
+		}
+	}, [rpc, botId]);
+
+	const revokeGrant = useCallback(
+		async (dir: string): Promise<void> => {
+			try {
+				const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grantRevoke", {
+					id: botId,
+					dir,
+				});
+				setGrants(Array.isArray(res?.grants) ? res.grants : []);
+			} catch {
+				// Keep the list as-is; the next load reconciles.
+			}
+		},
+		[rpc, botId],
+	);
 	const now = Date.now();
 
 	const load = useCallback(async (): Promise<void> => {
@@ -168,10 +195,11 @@ export function BotPermissionPane({
 		void load().then(() => {
 			if (!alive) return;
 		});
+		void loadGrants();
 		return () => {
 			alive = false;
 		};
-	}, [load]);
+	}, [load, loadGrants]);
 
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
@@ -216,6 +244,29 @@ export function BotPermissionPane({
 						</p>
 					);
 				})()}
+			</section>
+
+			<section className="bm-section">
+				<div className="bm-section-label">{t("agents.botManageApprovalGrants")}</div>
+				{grants === null ? null : grants.length === 0 ? (
+					<p className="bm-empty">{t("agents.botManageApprovalGrantsEmpty")}</p>
+				) : (
+					<ul className="bm-audit-list">
+						{grants.map(grant => (
+							<li key={grant.dir} className="bm-audit-row" data-approval-grant={grant.dir}>
+								<span className="bm-audit-tool">{grant.dir}</span>
+								<button
+									type="button"
+									className="gui-btn gui-btn-quiet"
+									disabled={busy}
+									onClick={() => void revokeGrant(grant.dir)}
+								>
+									{t("agents.botManageApprovalGrantRevoke")}
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
 			</section>
 
 			<section className="bm-section">

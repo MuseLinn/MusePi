@@ -237,6 +237,14 @@ export interface ExtensionUIDialogOptions {
 	 * approval never resolved. The purpose is data, not text.
 	 */
 	purpose?: "approval";
+	/**
+	 * The tool call's resolved arguments, set by the approval wrapper on
+	 * approval-purpose selects only. Hosts that offer folder-grant
+	 * "always allow" (#W360 item 1) match grants against these paths; the
+	 * prompt text is display copy and is never parsed for them. Absent on
+	 * every non-approval select.
+	 */
+	toolArgs?: unknown;
 	/** Invoked when the UI times out while waiting for a selection/input */
 	onTimeout?: () => void;
 	/** Invoked when the UI-managed timeout countdown starts */

@@ -7501,6 +7501,11 @@ export class DaemonServer {
 						(params ?? {}) as { sessionId: string; requestId: string; tool?: string; note?: string },
 					);
 			}
+			case "tool.alwaysAllow": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.alwaysAllow((params ?? {}) as { sessionId: string; requestId: string });
+			}
 			case "session.askAnswer": {
 				return this.#services
 					.get<ApprovalService>("approvals")
@@ -7829,6 +7834,14 @@ export class DaemonServer {
 			}
 			case "bot.pinOrder": {
 				return this.#services.get<BotService>("bots").pinOrder((params ?? {}) as { orderedIds?: unknown });
+			}
+			case "bot.grants": {
+				return this.#services.get<BotService>("bots").grants((params ?? {}) as { id?: unknown; kind?: unknown });
+			}
+			case "bot.grantRevoke": {
+				return this.#services
+					.get<BotService>("bots")
+					.grantRevoke((params ?? {}) as { id?: unknown; kind?: unknown; dir?: unknown });
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });

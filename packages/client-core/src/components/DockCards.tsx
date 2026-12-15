@@ -25,12 +25,14 @@ export function DockedApprovalCard({
 	count,
 	onDecide,
 	onAllowForSession,
+	onAlwaysAllow,
 }: {
 	approval: ApprovalRequest;
 	index: number;
 	count: number;
 	onDecide(requestId: string, approved: boolean, note?: string): void;
 	onAllowForSession?(requestId: string, tool: string, note?: string): void;
+	onAlwaysAllow?(requestId: string): void;
 }): ReactNode {
 	return (
 		<DockFold index={index} count={count}>
@@ -39,8 +41,10 @@ export function DockedApprovalCard({
 					requestId={approval.requestId}
 					tool={approval.tool}
 					prompt={approval.prompt}
+					alwaysAllow={approval.alwaysAllow}
 					onDecide={onDecide}
 					onAllowForSession={onAllowForSession}
+					onAlwaysAllow={onAlwaysAllow}
 					{...fold}
 				/>
 			)}
