@@ -1272,6 +1272,14 @@ export const settings = {
 	"settings.scheduledWatchCommandPlaceholder": "git status --porcelain",
 	"settings.scheduledWatchUrl": "URL (https only, no credentials)",
 	"settings.scheduledWatchUrlPlaceholder": "https://example.com/health",
+	"settings.scheduledWatchTool": "Tool result changes",
+	"settings.scheduledWatchToolName": "Read-only tool name (from a connected MCP server)",
+	"settings.scheduledWatchToolArgs": "Fixed arguments (JSON object)",
+	"settings.scheduledWatchToolArgsPlaceholder": '{"repo": "musepi"}',
+	"settings.scheduledWatchToolHint":
+		"Only tools a connected server marks read-only can be watched; a missing or writable tool fails the check instead of firing.",
+	"settings.scheduledWatchTrack": "Tracked fields (comma-separated; first is the item id)",
+	"settings.scheduledWatchTrackPlaceholder": "id, status",
 	"Block Desktop Preview": "Block Desktop Preview",
 	"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs":
 		"Computer-use plugin preference: never show the picture-in-picture desktop preview while the tool runs",
@@ -1285,7 +1293,7 @@ export const settings = {
 	"settings.scheduledWatchChecksEvery": "checks every {minutes} min",
 	"settings.scheduledTriggerRemove": "Remove trigger",
 	"settings.scheduledTriggersInvalid":
-		"At least one valid trigger is required: complete the schedule, fill in the watch path, command or URL, or pick a bot/keyword for a chat trigger.",
+		"At least one valid trigger is required: complete the schedule, fill in the watch path, command, tool name or URL, or pick a bot/keyword for a chat trigger.",
 	"settings.scheduledWatchLoud": "Note the change in the run record",
 	"settings.scheduledWatchSuppressHint": "Unchecked: no change description is recorded; the run still happens.",
 	"settings.scheduledTriggerByChat": "On a bot message",

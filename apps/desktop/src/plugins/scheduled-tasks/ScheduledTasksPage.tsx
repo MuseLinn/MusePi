@@ -54,8 +54,9 @@ interface CronSchedule {
 /** Mirrors the wire WatchSpec (daemon/crons.ts is the authority). */
 type WatchSpec =
 	| { kind: "files"; paths: string[] }
-	| { kind: "command"; command: string; cwd?: string }
-	| { kind: "http"; url: string };
+	| { kind: "command"; command: string; cwd?: string; track?: string[] }
+	| { kind: "tool"; toolName: string; args: Record<string, unknown>; track?: string[] }
+	| { kind: "http"; url: string; track?: string[] };
 
 /** Mirrors the wire ScheduleTrigger (daemon/crons.ts is the authority). */
 type ScheduleTrigger =
@@ -128,7 +129,17 @@ function seedTask(task: CronTask): CronTask {
 		}
 		if (t.kind === "watch") {
 			if (t.watch.kind === "files") return { ...t, watch: { ...t.watch, paths: [...t.watch.paths] } };
-			return { ...t, watch: { ...t.watch } };
+			if (t.watch.kind === "tool") {
+				return {
+					...t,
+					watch: {
+						...t.watch,
+						args: { ...t.watch.args },
+						...(t.watch.track ? { track: [...t.watch.track] } : {}),
+					},
+				};
+			}
+			return { ...t, watch: { ...t.watch, ...(t.watch.track ? { track: [...t.watch.track] } : {}) } };
 		}
 		// Chat/git/webhook (#W249): clone the filter arrays so typing in the
 		// editor never writes through to the source record.
@@ -223,6 +234,8 @@ function watchTriggerLabel(w: WatchSpec): string {
 			return `${t("settings.scheduledWatchCommand")}: ${w.command}`;
 		case "http":
 			return `${t("settings.scheduledWatchHttp")}: ${w.url}`;
+		case "tool":
+			return `${t("settings.scheduledWatchTool")}: ${w.toolName}`;
 	}
 }
 
@@ -1244,21 +1257,51 @@ function scheduleTriggerValid(s: CronSchedule): boolean {
 	}
 }
 
+function watchTrackValid(track: readonly string[] | undefined): boolean {
+	return !track || (track.length >= 1 && track.length <= 5 && track.every(field => field.trim() !== ""));
+}
+
 function watchTriggerValid(t: ScheduleTrigger): boolean {
 	if (t.kind !== "watch") return true;
 	switch (t.watch.kind) {
 		case "files":
 			return t.watch.paths.length > 0;
 		case "command":
-			return t.watch.command.trim() !== "";
+			return t.watch.command.trim() !== "" && watchTrackValid(t.watch.track);
+		case "tool":
+			return t.watch.toolName.trim() !== "" && watchTrackValid(t.watch.track);
 		case "http": {
 			try {
 				const url = new URL(t.watch.url);
-				return url.protocol === "https:" && !url.username && !url.password;
+				return url.protocol === "https:" && !url.username && !url.password && watchTrackValid(t.watch.track);
 			} catch {
 				return false;
 			}
 		}
+	}
+}
+
+/** Track text (comma-separated) → field list; empty text → undefined. */
+function parseWatchTrackText(text: string): string[] | undefined {
+	const fields = text
+		.split(",")
+		.map(field => field.trim())
+		.filter(Boolean);
+	return fields.length ? fields : undefined;
+}
+
+/** Tool-args text → JSON record; empty text is the empty record, anything
+ *  unparseable or non-record is undefined (the add button stays disabled /
+ *  the edit reverts). */
+function parseWatchToolArgsText(text: string): Record<string, unknown> | undefined {
+	const trimmed = text.trim();
+	if (!trimmed) return {};
+	try {
+		const parsed: unknown = JSON.parse(trimmed);
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+		return parsed as Record<string, unknown>;
+	} catch {
+		return undefined;
 	}
 }
 
@@ -1327,6 +1370,10 @@ export function CronEditor({
 	const [watchPathsText, setWatchPathsText] = useState("");
 	const [watchCommand, setWatchCommand] = useState("");
 	const [watchUrl, setWatchUrl] = useState("");
+	const [watchToolName, setWatchToolName] = useState("");
+	const [watchToolArgsText, setWatchToolArgsText] = useState("{}");
+	const [watchTrackText, setWatchTrackText] = useState("");
+	const [toolArgsText, setToolArgsText] = useState("{}");
 	const [watchEvery, setWatchEvery] = useState("15");
 	const [watchLoud, setWatchLoud] = useState(true);
 	const [chatFromBot, setChatFromBot] = useState("");
@@ -1347,6 +1394,20 @@ export function CronEditor({
 		seededTask.current = task;
 		setDraft(seedTask(task));
 	}, [open, task]);
+	// Tool-args JSON draft for the selected trigger's edit surface: seeded
+	// whenever the selection moves (commits on blur, reverts when invalid),
+	// so re-rendering the draft mid-typing never reformats the text.
+	const selToolArgsKey =
+		draft.triggers[selIdx]?.kind === "watch" && draft.triggers[selIdx].watch.kind === "tool"
+			? JSON.stringify(draft.triggers[selIdx].watch.args)
+			: null;
+	const toolArgsSeededFor = useRef<string | null>(null);
+	useEffect(() => {
+		const key = selIdx < 0 ? null : `${selIdx}:${selToolArgsKey ?? ""}`;
+		if (toolArgsSeededFor.current === key) return;
+		toolArgsSeededFor.current = key;
+		if (selToolArgsKey !== null) setToolArgsText(JSON.stringify(JSON.parse(selToolArgsKey), null, 2));
+	}, [selIdx, selToolArgsKey]);
 	const [cronPreview, setCronPreview] = useState<string[]>([]);
 	const patch = (p: Partial<CronTask>): void => setDraft(prev => ({ ...prev, ...p }));
 	const triggers = draft.triggers;
@@ -1691,6 +1752,7 @@ export function CronEditor({
 										options={[
 											{ value: "files", label: t("settings.scheduledWatchFiles") },
 											{ value: "command", label: t("settings.scheduledWatchCommand") },
+											{ value: "tool", label: t("settings.scheduledWatchTool") },
 											{ value: "http", label: t("settings.scheduledWatchHttp") },
 										]}
 									/>
@@ -1711,12 +1773,44 @@ export function CronEditor({
 											placeholder={t("settings.scheduledWatchCommandPlaceholder")}
 										/>
 									)}
+									{watchKind === "tool" && (
+										<>
+											<input
+												className="gui-task-input"
+												data-cron-watch-tool-name=""
+												value={watchToolName}
+												onChange={e => setWatchToolName(e.target.value)}
+												placeholder={t("settings.scheduledWatchToolName")}
+												aria-label={t("settings.scheduledWatchToolName")}
+											/>
+											<textarea
+												className="gui-task-input gui-widget-editor-textarea"
+												rows={2}
+												data-cron-watch-tool-args=""
+												value={watchToolArgsText}
+												onChange={e => setWatchToolArgsText(e.target.value)}
+												placeholder={t("settings.scheduledWatchToolArgsPlaceholder")}
+												aria-label={t("settings.scheduledWatchToolArgs")}
+											/>
+											<span className="gui-widget-editor-hint">{t("settings.scheduledWatchToolHint")}</span>
+										</>
+									)}
 									{watchKind === "http" && (
 										<input
 											className="gui-task-input"
 											value={watchUrl}
 											onChange={e => setWatchUrl(e.target.value)}
 											placeholder={t("settings.scheduledWatchUrlPlaceholder")}
+										/>
+									)}
+									{watchKind !== "files" && (
+										<input
+											className="gui-task-input"
+											data-cron-watch-track=""
+											value={watchTrackText}
+											onChange={e => setWatchTrackText(e.target.value)}
+											placeholder={t("settings.scheduledWatchTrackPlaceholder")}
+											aria-label={t("settings.scheduledWatchTrack")}
 										/>
 									)}
 									<div className="gui-cron-trigger-watch-row">
@@ -1748,10 +1842,14 @@ export function CronEditor({
 												? watchPathsText.trim() === ""
 												: watchKind === "command"
 													? watchCommand.trim() === ""
-													: watchUrl.trim() === ""
+													: watchKind === "tool"
+														? watchToolName.trim() === "" ||
+															parseWatchToolArgsText(watchToolArgsText) === undefined
+														: watchUrl.trim() === ""
 										}
 										onClick={() => {
 											const everyMinutes = Number(watchEvery) || 15;
+											const track = watchKind === "files" ? undefined : parseWatchTrackText(watchTrackText);
 											const watch: WatchSpec =
 												watchKind === "files"
 													? {
@@ -1763,8 +1861,23 @@ export function CronEditor({
 																.slice(0, 20),
 														}
 													: watchKind === "command"
-														? { kind: "command", command: watchCommand.trim() }
-														: { kind: "http", url: watchUrl.trim() };
+														? {
+																kind: "command",
+																command: watchCommand.trim(),
+																...(track ? { track } : {}),
+															}
+														: watchKind === "tool"
+															? {
+																	kind: "tool",
+																	toolName: watchToolName.trim(),
+																	args: parseWatchToolArgsText(watchToolArgsText) ?? {},
+																	...(track ? { track } : {}),
+																}
+															: {
+																	kind: "http",
+																	url: watchUrl.trim(),
+																	...(track ? { track } : {}),
+																};
 											addTrigger({
 												kind: "watch",
 												watch,
@@ -1862,13 +1975,16 @@ export function CronEditor({
 														? { kind: "files", paths: [] }
 														: nextKind === "command"
 															? { kind: "command", command: "" }
-															: { kind: "http", url: "" };
+															: nextKind === "tool"
+																? { kind: "tool", toolName: "", args: {} }
+																: { kind: "http", url: "" };
 												patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
 											}}
 											ariaLabel={t("settings.scheduledTriggerByWatch")}
 											options={[
 												{ value: "files", label: t("settings.scheduledWatchFiles") },
 												{ value: "command", label: t("settings.scheduledWatchCommand") },
+												{ value: "tool", label: t("settings.scheduledWatchTool") },
 												{ value: "http", label: t("settings.scheduledWatchHttp") },
 											]}
 										/>
@@ -1910,6 +2026,9 @@ export function CronEditor({
 															kind: "command",
 															command: e.target.value,
 															cwd: sel.watch.kind === "command" ? sel.watch.cwd : undefined,
+															...(sel.watch.kind === "command" && sel.watch.track
+																? { track: sel.watch.track }
+																: {}),
 														},
 													})
 												}
@@ -1925,9 +2044,109 @@ export function CronEditor({
 												onChange={e =>
 													patchTriggerAt(triggers.indexOf(sel), {
 														...sel,
-														watch: { kind: "http", url: e.target.value },
+														watch: {
+															kind: "http",
+															url: e.target.value,
+															...(sel.watch.kind === "http" && sel.watch.track
+																? { track: sel.watch.track }
+																: {}),
+														},
 													})
 												}
+											/>
+										</div>
+									)}
+									{sel.watch.kind === "tool" && (
+										<>
+											<div className="gui-widget-editor-field">
+												<span className="gui-widget-editor-label">
+													{t("settings.scheduledWatchToolName")}
+												</span>
+												<input
+													className="gui-task-input"
+													data-cron-watch-tool-name-edit=""
+													value={sel.watch.toolName}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															watch: {
+																kind: "tool",
+																toolName: e.target.value,
+																args: sel.watch.kind === "tool" ? sel.watch.args : {},
+																...(sel.watch.kind === "tool" && sel.watch.track
+																	? { track: sel.watch.track }
+																	: {}),
+															},
+														})
+													}
+												/>
+											</div>
+											<div className="gui-widget-editor-field">
+												<span className="gui-widget-editor-label">
+													{t("settings.scheduledWatchToolArgs")}
+												</span>
+												<textarea
+													className="gui-task-input gui-widget-editor-textarea"
+													rows={2}
+													data-cron-watch-tool-args-edit=""
+													value={toolArgsText}
+													onChange={e => setToolArgsText(e.target.value)}
+													onBlur={() => {
+														const parsed = parseWatchToolArgsText(toolArgsText);
+														if (parsed === undefined) {
+															setToolArgsText(
+																JSON.stringify(
+																	sel.watch.kind === "tool" ? sel.watch.args : {},
+																	null,
+																	2,
+																),
+															);
+															return;
+														}
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															watch: {
+																kind: "tool",
+																toolName: sel.watch.kind === "tool" ? sel.watch.toolName : "",
+																args: parsed,
+																...(sel.watch.kind === "tool" && sel.watch.track
+																	? { track: sel.watch.track }
+																	: {}),
+															},
+														});
+													}}
+												/>
+												<span className="gui-widget-editor-hint">
+													{t("settings.scheduledWatchToolHint")}
+												</span>
+											</div>
+										</>
+									)}
+									{sel.watch.kind !== "files" && (
+										<div className="gui-widget-editor-field">
+											<span className="gui-widget-editor-label">{t("settings.scheduledWatchTrack")}</span>
+											{/* Uncontrolled on purpose: the parsed-and-rejoined value would eat the
+											    separator mid-typing ("id, " → "id"); the DOM text is the draft. */}
+											<input
+												key={`${triggers.indexOf(sel)}:${sel.watch.kind}`}
+												className="gui-task-input"
+												data-cron-watch-track-edit=""
+												defaultValue={(sel.watch.track ?? []).join(", ")}
+												onChange={e => {
+													const track = parseWatchTrackText(e.target.value);
+													const watch: WatchSpec =
+														sel.watch.kind === "command"
+															? {
+																	...sel.watch,
+																	...(track ? { track } : { track: undefined }),
+																}
+															: sel.watch.kind === "tool"
+																? { ...sel.watch, ...(track ? { track } : { track: undefined }) }
+																: sel.watch.kind === "http"
+																	? { ...sel.watch, ...(track ? { track } : { track: undefined }) }
+																	: sel.watch;
+													patchTriggerAt(triggers.indexOf(sel), { ...sel, watch });
+												}}
 											/>
 										</div>
 									)}
