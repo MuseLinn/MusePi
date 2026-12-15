@@ -7708,6 +7708,31 @@ export class DaemonServer {
 					.get<LocalAgentsService>("localAgents")
 					.customRemove((params ?? {}) as { id?: unknown });
 			}
+			case "localAgents.loginBegin": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.loginBegin((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.loginStatus": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.loginStatus((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.loginSubmit": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.loginSubmit((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.loginCancel": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.loginCancel((params ?? {}) as Record<string, unknown>);
+			}
+			case "localAgents.loginLogout": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.loginLogout((params ?? {}) as Record<string, unknown>);
+			}
 			case "bot.list": {
 				return this.#services.get<BotService>("bots").list();
 			}

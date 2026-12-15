@@ -40,10 +40,12 @@ import {
 	BotChoicePicker,
 	EngineTabs,
 	engineSwitchNotes,
+	GuidedLoginPanel,
 	inheritLabel,
 	localEngineOptions,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
+	useLocalAgentLogin,
 	useLocalEngineRows,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useModelLadder } from "@musepi/client-ui-agents/src/client/use-model-ladder";
@@ -270,6 +272,7 @@ export function BotSettingsDialog({
 	 *  engines — no silent fall-back to the built-in model). */
 	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
 	const { rows: localEngineRows, reload: loadLocalEngines } = useLocalEngineRows(rpc, open);
+	const guidedLogin = useLocalAgentLogin(rpc);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
 	const { prompt } = usePrompt();
@@ -1354,41 +1357,96 @@ export function BotSettingsDialog({
 							}
 							footer={
 								engineTab === "local" ? (
-									<div className="gui-bot-picker-footer">
-										<button
-											type="button"
-											className="gui-btn gui-btn--sm"
-											disabled={busy}
-											onClick={() => loadLocalEngines(true)}
-										>
-											{t("agents.botEngineRefresh")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn--sm"
-											data-bot-engine-add=""
-											disabled={!rpc || busy}
-											onClick={() => void addCustomLocalAgent()}
-										>
-											{t("agents.botEngineAddLocal")}
-										</button>
-										{localEngineRows.some(row => row.detected && row.loginState === false && row.signIn) ? (
+									<>
+										<div className="gui-bot-picker-footer">
 											<button
 												type="button"
 												className="gui-btn gui-btn--sm"
 												disabled={busy}
-												onClick={() => {
-													const target = localEngineRows.find(
-														row => row.detected && row.loginState === false && row.signIn,
-													);
-													if (target?.signIn)
-														void navigator.clipboard?.writeText(target.signIn).catch(() => {});
-												}}
+												onClick={() => loadLocalEngines(true)}
 											>
-												{t("agents.botEngineSignIn")}
+												{t("agents.botEngineRefresh")}
 											</button>
+											<button
+												type="button"
+												className="gui-btn gui-btn--sm"
+												data-bot-engine-add=""
+												disabled={!rpc || busy}
+												onClick={() => void addCustomLocalAgent()}
+											>
+												{t("agents.botEngineAddLocal")}
+											</button>
+											{localEngineRows.some(
+												row => row.detected && row.loginState === false && row.loginFlow,
+											) ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn--sm"
+													data-bot-engine-guided-signin=""
+													disabled={busy}
+													onClick={() => {
+														const target = localEngineRows.find(
+															row => row.detected && row.loginState === false && row.loginFlow,
+														);
+														if (target) guidedLogin.begin(target.id);
+													}}
+												>
+													{t("agents.localLoginGuided")}
+												</button>
+											) : null}
+											{localEngineRows.some(
+												row => row.detected && row.loginState === true && row.logoutGuided,
+											) ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn--sm"
+													data-bot-engine-guided-logout=""
+													disabled={busy}
+													onClick={() => {
+														const target = localEngineRows.find(
+															row => row.detected && row.loginState === true && row.logoutGuided,
+														);
+														if (target)
+															void guidedLogin.logout(target.id).then(ok => {
+																if (ok) loadLocalEngines(true);
+															});
+													}}
+												>
+													{t("agents.localLoginLogout")}
+												</button>
+											) : null}
+											{localEngineRows.some(
+												row => row.detected && row.loginState === false && row.signIn,
+											) ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn--sm"
+													disabled={busy}
+													onClick={() => {
+														const target = localEngineRows.find(
+															row => row.detected && row.loginState === false && row.signIn,
+														);
+														if (target?.signIn)
+															void navigator.clipboard?.writeText(target.signIn).catch(() => {});
+													}}
+												>
+													{t("agents.botEngineSignIn")}
+												</button>
+											) : null}
+										</div>
+										{guidedLogin.state ? (
+											<GuidedLoginPanel
+												state={guidedLogin.state}
+												onSubmit={value => guidedLogin.submit(value)}
+												onCancel={() => guidedLogin.cancel()}
+												onDismiss={() => {
+													const completed = guidedLogin.state?.phase === "completed";
+													guidedLogin.dismiss();
+													if (completed) loadLocalEngines(true);
+												}}
+											/>
 										) : null}
-									</div>
+									</>
 								) : null
 							}
 						/>

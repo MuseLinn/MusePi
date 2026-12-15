@@ -10,6 +10,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 interface DetectedRow {
@@ -28,6 +29,10 @@ interface DetectedRow {
 	/** Copyable sign-in command when the daemon generated one (absent rows
 	 *  get no copy button — fail-closed). */
 	signIn?: string;
+	/** Guided login flow kind when the daemon offers one on this platform. */
+	loginFlow?: string;
+	/** Guided logout available for this engine. */
+	logoutGuided?: boolean;
 }
 
 const INK_VARS: Record<string, string> = {
@@ -105,6 +110,7 @@ interface FormState {
 }
 
 export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
+	const guidedLogin = useLocalAgentLogin(rpc);
 	const [rows, setRows] = useState<DetectedRow[] | null>(null);
 	const [custom, setCustom] = useState<CustomEntry[]>([]);
 	const [busy, setBusy] = useState(false);
@@ -238,6 +244,32 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 						</span>
 						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
+						{row.signedIn === false && row.loginFlow ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-local-agent-guided-signin={row.id}
+								disabled={busy}
+								onClick={() => guidedLogin.begin(row.id)}
+							>
+								{t("agents.localLoginGuided")}
+							</button>
+						) : null}
+						{row.signedIn === true && row.logoutGuided ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-local-agent-guided-logout={row.id}
+								disabled={busy}
+								onClick={() =>
+									void guidedLogin.logout(row.id).then(ok => {
+										if (ok) void load(true);
+									})
+								}
+							>
+								{t("agents.localLoginLogout")}
+							</button>
+						) : null}
 						{row.signedIn === false && row.signIn ? (
 							<button
 								type="button"
@@ -253,6 +285,19 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					</li>
 				))}
 			</ul>
+
+			{guidedLogin.state ? (
+				<GuidedLoginPanel
+					state={guidedLogin.state}
+					onSubmit={value => guidedLogin.submit(value)}
+					onCancel={() => guidedLogin.cancel()}
+					onDismiss={() => {
+						const completed = guidedLogin.state?.phase === "completed";
+						guidedLogin.dismiss();
+						if (completed) void load(true);
+					}}
+				/>
+			) : null}
 
 			<div className="mt-5 flex items-center justify-between">
 				<h3 className="text-[13px] font-semibold">{t("agents.localAgentsCustomSection")}</h3>

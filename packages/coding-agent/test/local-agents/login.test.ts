@@ -1,0 +1,276 @@
+import { describe, expect, it } from "bun:test";
+import * as path from "node:path";
+import type { DetectDeps } from "../../src/local-agents/detect";
+import {
+	guidedLoginFlow,
+	LocalLoginRunner,
+	type LoginChildHandle,
+	type LoginSpawnFn,
+	parseUserCode,
+	sanitizeLoginUrl,
+	scanLoginUrls,
+} from "../../src/local-agents/login";
+
+/**
+ * Guided login runner against a fake spawn: no real CLI is ever executed.
+ * Covers the URL sanitizer table (official hosts, phishing, credential
+ * params, loopback), challenge parsing, per-engine mutex, code submit,
+ * cancel/timeout kills, output flooding, and logout argv.
+ */
+const join = (...parts: string[]): string => path.join(...parts);
+const HOME = join(path.sep === "\\" ? "C:\\Users\\tester" : "/home/tester");
+
+function fakeFs(existing: readonly string[]): (candidate: string) => boolean {
+	const norm = (p: string) => p.split("\\").join("/");
+	const set = new Set(existing.map(norm));
+	return candidate => set.has(norm(candidate));
+}
+
+interface FakeSpawn {
+	argv: readonly string[];
+	env: Record<string, string>;
+	stdin: string[];
+	killed: boolean;
+	emit(line: string): void;
+	finish(code: number | null): void;
+}
+
+function fakeSpawnFactory() {
+	const spawns: FakeSpawn[] = [];
+	const spawnLogin: LoginSpawnFn = (argv, opts) => {
+		let resolveExit!: (code: number | null) => void;
+		const exited = new Promise<number | null>(resolve => {
+			resolveExit = resolve;
+		});
+		const rec: FakeSpawn = {
+			argv,
+			env: opts.env,
+			stdin: [],
+			killed: false,
+			emit: line => opts.onLine(line),
+			finish: code => resolveExit(code),
+		};
+		spawns.push(rec);
+		const handle: LoginChildHandle = {
+			kill: () => {
+				rec.killed = true;
+				resolveExit(143);
+			},
+			writeStdin: text => {
+				rec.stdin.push(text);
+			},
+			exited,
+		};
+		return handle;
+	};
+	return { spawnLogin, spawns };
+}
+
+function runnerWith(
+	executables: string[],
+	over: { platform?: NodeJS.Platform; timeoutMs?: number; runVersion?: DetectDeps["runVersion"] } = {},
+) {
+	const fake = fakeSpawnFactory();
+	const deps: DetectDeps = {
+		pathEnv: "/bin",
+		homeDir: HOME,
+		platform: over.platform ?? "linux",
+		fileExists: fakeFs(executables),
+		...(over.runVersion ? { runVersion: over.runVersion } : {}),
+	};
+	const runner = new LocalLoginRunner({
+		detectDeps: deps,
+		spawnLogin: fake.spawnLogin,
+		loginTimeoutMs: over.timeoutMs,
+	});
+	return { runner, spawns: fake.spawns };
+}
+
+const bin = (name: string) => join("/bin", name);
+const tick = async () => {
+	for (let i = 0; i < 6; i++) await Promise.resolve();
+};
+
+describe("sanitizeLoginUrl", () => {
+	const hosts = ["claude.ai", "console.anthropic.com"];
+	it("allows official hosts and their subdomains over https", () => {
+		expect(sanitizeLoginUrl("https://claude.ai/oauth/authorize?client_id=x&state=y", hosts)).toBe(
+			"https://claude.ai/oauth/authorize?client_id=x&state=y",
+		);
+		expect(sanitizeLoginUrl("https://auth.claude.ai/login", hosts)).toBe("https://auth.claude.ai/login");
+	});
+
+	it("rejects phishing hosts and lookalikes", () => {
+		expect(sanitizeLoginUrl("https://claude.ai.evil.example/login", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://evilclaude.ai/login", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://example.com/login", hosts)).toBeUndefined();
+	});
+
+	it("rejects credential params in query or fragment, decoded or not", () => {
+		expect(sanitizeLoginUrl("https://claude.ai/cb?code=abc123", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://claude.ai/cb?%63ode=abc123", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://claude.ai/cb#access_token=xyz", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://claude.ai/cb?token=xyz", hosts)).toBeUndefined();
+	});
+
+	it("allows plain http only on loopback, never https loopback or link-local", () => {
+		expect(sanitizeLoginUrl("http://127.0.0.1:8765/auth", hosts)).toBe("http://127.0.0.1:8765/auth");
+		expect(sanitizeLoginUrl("http://localhost:8765/auth", hosts)).toBe("http://localhost:8765/auth");
+		expect(sanitizeLoginUrl("https://127.0.0.1:8765/auth", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("http://169.254.169.254/latest/meta-data", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("https://169.254.169.254/", hosts)).toBeUndefined();
+	});
+
+	it("rejects userinfo and non-http(s) schemes", () => {
+		expect(sanitizeLoginUrl("https://user@claude.ai/login", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("javascript:alert(1)", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl("not a url", hosts)).toBeUndefined();
+		expect(sanitizeLoginUrl(undefined, hosts)).toBeUndefined();
+	});
+});
+
+describe("challenge parsing", () => {
+	it("scanLoginUrls extracts only sanitized URLs from noisy lines", () => {
+		const found = scanLoginUrls("open https://claude.ai/login?x=1. then https://evil.example/phish", ["claude.ai"]);
+		expect(found).toEqual([{ url: "https://claude.ai/login?x=1", loopback: false }]);
+	});
+
+	it("parseUserCode reads the device-code shapes", () => {
+		expect(parseUserCode("Enter the code: ABCD-1234")).toBe("ABCD-1234");
+		expect(parseUserCode("To continue, enter code: WXYZ-9")).toBe("WXYZ-9");
+		expect(parseUserCode("Your code: QWER-42")).toBe("QWER-42");
+		expect(parseUserCode("no code here at all")).toBeUndefined();
+	});
+});
+
+describe("LocalLoginRunner", () => {
+	it("begin spawns the official argv verbatim and surfaces the challenge", async () => {
+		const { runner, spawns } = runnerWith([bin("claude")], {
+			runVersion: async () => ({ stdout: '{"loggedIn": true}', stderr: "", ok: true }),
+		});
+		const started = await runner.beginLogin("claude");
+		expect(started.state).toBe("starting");
+		expect(spawns).toHaveLength(1);
+		expect([...spawns[0].argv].slice(1)).toEqual(["auth", "login"]);
+		spawns[0].emit("Open this link: https://claude.ai/oauth/authorize?state=abc");
+		const waiting = runner.status("claude");
+		expect(waiting.state).toBe("waiting");
+		expect(waiting.url).toBe("https://claude.ai/oauth/authorize?state=abc");
+		spawns[0].finish(0);
+		await tick();
+		expect(runner.status("claude").state).toBe("completed");
+	});
+
+	it("a still-signed-out verdict after exit 0 fails the run honestly", async () => {
+		const { runner, spawns } = runnerWith([bin("claude")], {
+			runVersion: async () => ({ stdout: '{"loggedIn": false}', stderr: "", ok: false }),
+		});
+		await runner.beginLogin("claude");
+		spawns[0].finish(0);
+		await tick();
+		const snap = runner.status("claude");
+		expect(snap.state).toBe("failed");
+		expect(snap.message).toContain("still reports signed out");
+	});
+
+	it("per-engine mutex: a second begin joins the live run instead of respawning", async () => {
+		const { runner, spawns } = runnerWith([bin("codex")]);
+		const [a, b] = await Promise.all([runner.beginLogin("codex"), runner.beginLogin("codex")]);
+		expect(spawns).toHaveLength(1);
+		expect(a.engineId).toBe(b.engineId);
+		await runner.cancelLogin("codex");
+	});
+
+	it("submit writes the code to stdin only on acceptsCode flows", async () => {
+		const claudeSide = runnerWith([bin("claude")]);
+		await claudeSide.runner.beginLogin("claude");
+		claudeSide.spawns[0].emit("Enter the code:");
+		expect(claudeSide.runner.status("claude").waitingInput).toBe(true);
+		await claudeSide.runner.submitLogin("claude", "ABCD-1234");
+		expect(claudeSide.spawns[0].stdin).toEqual(["ABCD-1234\n"]);
+		expect(claudeSide.runner.status("claude").waitingInput).toBe(false);
+		await claudeSide.runner.cancelLogin("claude");
+
+		const codexSide = runnerWith([bin("codex")]);
+		await codexSide.runner.beginLogin("codex");
+		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("does not accept");
+		await codexSide.runner.cancelLogin("codex");
+	});
+
+	it("cancel kills the child and latches the terminal state for polling", async () => {
+		const { runner, spawns } = runnerWith([bin("codex")]);
+		await runner.beginLogin("codex");
+		const cancelled = await runner.cancelLogin("codex");
+		expect(spawns[0].killed).toBe(true);
+		expect(cancelled.state).toBe("cancelled");
+		expect(runner.status("codex").state).toBe("cancelled");
+	});
+
+	it("timeout expires the run and kills the child", async () => {
+		const { runner, spawns } = runnerWith([bin("codex")], { timeoutMs: 40 });
+		await runner.beginLogin("codex");
+		await Bun.sleep(90);
+		expect(spawns[0].killed).toBe(true);
+		expect(runner.status("codex").state).toBe("expired");
+	});
+
+	it("output flooding fails the run instead of buffering unboundedly", async () => {
+		const { runner, spawns } = runnerWith([bin("claude")]);
+		await runner.beginLogin("claude");
+		for (let i = 0; i < 40; i++) spawns[0].emit("x".repeat(2048));
+		expect(runner.status("claude").state).toBe("failed");
+		expect(runner.status("claude").message).toContain("safety limit");
+	});
+
+	it("a killed stream needs the synthetic abort before the next prompt (interrupted latch inputs)", async () => {
+		const { runner, spawns } = runnerWith([bin("codex")]);
+		await runner.beginLogin("codex");
+		spawns[0].emit("Enter the code: ABCD-1234");
+		await runner.cancelLogin("codex");
+		const snap = runner.status("codex");
+		expect(snap.state).toBe("cancelled");
+		// The challenge the user saw stays on the lingering snapshot for
+		// the polling UI; the run does not resurrect on later status reads.
+		expect(snap.userCode).toBe("ABCD-1234");
+	});
+
+	it("logout runs the official argv; antigravity has no guided logout", async () => {
+		const { runner, spawns } = runnerWith([bin("claude"), bin("agy")]);
+		await expect(runner.logout("antigravity")).rejects.toThrow("no guided logout");
+		const pending = runner.logout("claude");
+		await tick();
+		expect(spawns).toHaveLength(1);
+		expect([...spawns[0].argv].slice(1)).toEqual(["auth", "logout"]);
+		spawns[0].finish(0);
+		await expect(pending).resolves.toEqual({ ok: true, engineId: "claude" });
+	});
+
+	it("refusals: unsupported flow, win32 PTY, missing binary, unknown engine", async () => {
+		const kilo = runnerWith([bin("kilo")]);
+		await expect(kilo.runner.beginLogin("kilo")).rejects.toThrow("no guided login flow");
+		await expect(kilo.runner.beginLogin("kilo")).rejects.toThrow("kilo auth");
+
+		const devinWin = runnerWith([bin("devin")], { platform: "win32" });
+		expect(guidedLoginFlow("devin", "win32")).toBeUndefined();
+		await expect(devinWin.runner.beginLogin("devin")).rejects.toThrow("POSIX terminal");
+
+		const missing = runnerWith([]);
+		await expect(missing.runner.beginLogin("codex")).rejects.toThrow("not installed");
+		expect(() => missing.runner.status("nope")).toThrow("unknown local agent");
+	});
+
+	it("login env never carries credential-shaped variables", async () => {
+		const previous = process.env.MUSEPI_TEST_TOKEN;
+		process.env.MUSEPI_TEST_TOKEN = "must-not-leak";
+		try {
+			const { runner, spawns } = runnerWith([bin("cursor-agent")]);
+			await runner.beginLogin("cursor");
+			expect(spawns[0].env.MUSEPI_TEST_TOKEN).toBeUndefined();
+			expect(spawns[0].env.NO_OPEN_BROWSER).toBe("1");
+			await runner.cancelLogin("cursor");
+		} finally {
+			if (previous === undefined) delete process.env.MUSEPI_TEST_TOKEN;
+			else process.env.MUSEPI_TEST_TOKEN = previous;
+		}
+	});
+});
