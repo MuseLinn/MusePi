@@ -357,6 +357,8 @@ export const transcript = {
 	"transcript.turnFilesNoDiffShort": "无逐行改动",
 	"transcript.turnFilesRebuilding": "正在加载本轮改动…",
 	"transcript.turnFilesOpenFile": "打开文件",
+	"transcript.turnFilesFailed": "失败",
+	"transcript.turnFilesFailedWithCount": "{count} 个失败",
 	"transcript.bootPreparing": "正在准备会话界面",
 	"transcript.phaseThinking": "正在仔细思考",
 	"transcript.phaseReading": "正在读文件",

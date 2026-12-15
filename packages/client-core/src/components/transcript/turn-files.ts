@@ -11,7 +11,7 @@
 import type { SessionEntry } from "@musepi/pi-wire";
 import { diffStats } from "../../tool-render/tools/edit.js";
 import { isRecord, str } from "../../tool-render/util.js";
-import { finalArtifacts } from "./file-artifacts.js";
+import { artifactPaths, finalArtifacts } from "./file-artifacts.js";
 
 export interface TurnFileChange {
 	path: string;
@@ -19,6 +19,10 @@ export interface TurnFileChange {
 	removed: number;
 	/** The tool result carried a per-file diff; false → no line-by-line view. */
 	hasDiff: boolean;
+	/** Every write-class attempt on this path failed (#W380): the file never
+	 *  landed, so the card marks it failed instead of dropping it silently.
+	 *  A later success on the same path clears the mark (last-write wins). */
+	failed?: boolean;
 	/** Each edit operation's unified diff text, in execution order. Absent
 	 *  when no operation carried one (plain writes) — the review surface
 	 *  falls back to the working-tree diff for those. */
@@ -84,7 +88,7 @@ export function collectTurnFiles(
 		const result = resultOf(id);
 		return result !== undefined && result.isError !== true;
 	});
-	return artifacts.map(artifact => {
+	const files: TurnFileChange[] = artifacts.map(artifact => {
 		const row = stats.get(artifact.path);
 		return {
 			path: artifact.path,
@@ -94,6 +98,25 @@ export function collectTurnFiles(
 			...(row ? { diffs: row.diffs } : {}),
 		};
 	});
+	// Failed writes (#W380): a write-class call that errored and whose path
+	// never landed a success this turn still gets a row (marked failed),
+	// appended after the successes in encounter order. Paths come from the
+	// same artifactPaths reading as the success set — no invented data.
+	const succeeded = new Set(files.map(file => file.path));
+	const failedSeen = new Set<string>();
+	for (const block of blocks) {
+		if (block.type !== "toolCall" || block.name === undefined) continue;
+		const id = block.id ?? "";
+		if (!id) continue;
+		const result = resultOf(id);
+		if (result === undefined || result.isError !== true) continue;
+		for (const path of artifactPaths(block.name, block.arguments)) {
+			if (succeeded.has(path) || failedSeen.has(path)) continue;
+			failedSeen.add(path);
+			files.push({ path, added: 0, removed: 0, hasDiff: false, failed: true });
+		}
+	}
+	return files;
 }
 
 /** One turn's changed files for the review surface, oldest first. */

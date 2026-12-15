@@ -360,6 +360,8 @@ export const transcript = {
 	"transcript.turnFilesNoDiffShort": "no line diff",
 	"transcript.turnFilesRebuilding": "Loading this turn’s changes…",
 	"transcript.turnFilesOpenFile": "Open file",
+	"transcript.turnFilesFailed": "failed",
+	"transcript.turnFilesFailedWithCount": "{count} failed",
 	"transcript.bootPreparing": "Preparing the conversation",
 	"transcript.phaseThinking": "Thinking it through",
 	"transcript.phaseReading": "Reading a file",
