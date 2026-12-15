@@ -10,7 +10,7 @@
  * resume.
  */
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Icon, useGuiModalOpen } from "@musepi/client-ui-primitives";
 import { useEffect, useState } from "react";
 
 /** "mm:ss" hold time; re-rendered by a 1s tick. */
@@ -31,6 +31,8 @@ export function GlobalPauseOverlay({
 	onResume(): void;
 }): React.ReactNode {
 	const [, setTick] = useState(0);
+	// Fullscreen modal scrim: hide shell chrome behind it (#W306).
+	useGuiModalOpen(paused);
 	useEffect(() => {
 		if (!paused) return;
 		const timer = setInterval(() => setTick(v => v + 1), 1_000);

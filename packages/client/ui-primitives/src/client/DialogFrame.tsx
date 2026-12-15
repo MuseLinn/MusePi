@@ -12,6 +12,29 @@ import { HeightMorph } from "./HeightMorph";
 let modalOpenCount = 0;
 
 /**
+ * Mark the root while a hand-rolled modal surface (onboarding primer,
+ * global-pause scrim, announcement overlay — surfaces not built on
+ * DialogFrame) is up, so the shared chrome-hiding rule applies to them
+ * exactly as to DialogFrame modals: `[data-gui-modal-open]` hides the
+ * sidebar fold toggle, splitter grips, and any already-shown tooltip.
+ * Refcounted with DialogFrame's own marks on the same counter.
+ */
+export function useGuiModalOpen(active: boolean): void {
+	useEffect(() => {
+		if (!active) return;
+		modalOpenCount++;
+		document.documentElement.dataset.guiModalOpen = "true";
+		return () => {
+			modalOpenCount--;
+			if (modalOpenCount <= 0) {
+				modalOpenCount = 0;
+				delete document.documentElement.dataset.guiModalOpen;
+			}
+		};
+	}, [active]);
+}
+
+/**
  * Modal dialog shell with the same two-phase enter / closing exit the
  * floating menus use (Pop.tsx): the first frame paints at opacity 0 with no
  * animation class so the frosted backdrop composites before the fade starts
@@ -87,18 +110,7 @@ export function DialogFrame({
 	onCloseRef.current = onClose;
 	phaseRef.current = phase;
 
-	useEffect(() => {
-		if (!mounted) return;
-		modalOpenCount++;
-		document.documentElement.dataset.guiModalOpen = "true";
-		return () => {
-			modalOpenCount--;
-			if (modalOpenCount <= 0) {
-				modalOpenCount = 0;
-				delete document.documentElement.dataset.guiModalOpen;
-			}
-		};
-	}, [mounted]);
+	useGuiModalOpen(mounted);
 
 	useEffect(() => {
 		if (!mounted) return;

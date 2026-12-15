@@ -6,6 +6,13 @@
 	visibility: hidden;
 }
 
+/* A tooltip already showing when a modal opens must not outlive it: the
+ * tip element lives on <body> with an inline visibility, so only an
+ * !important rule beats it (#W306 — the stuck「关闭侧边栏」pill). */
+[data-gui-modal-open] .gui-tooltip {
+	visibility: hidden !important;
+}
+
 .gui-task-modal {
 	position: fixed;
 	inset: 0;
