@@ -1230,14 +1230,6 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				client.sendAbort();
 				return;
 			}
-			if (intent.type === "attach") {
-				// The native bar's attach button. Opening the (always-mounted)
-				// file input routes through the shell's system picker where
-				// one exists (ArkWeb fires its file-selector callback), and
-				// the pick lands back through addFiles like any other.
-				fileRef.current?.click();
-				return;
-			}
 			if (intent.type === "voice") {
 				// The native bar's mic toggle. Recording stops; idle (or a
 				// dismissed error) starts. Transcribing/setup have their own
@@ -1350,6 +1342,37 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		},
 		[canPrompt, addFiles],
 	);
+
+	// Native attach push (HarmonyOS): the shell presents the system picker
+	// itself and pushes base64 files here — ArkWeb only surfaces a file
+	// input's selector for a trusted tap, which a JS-side click dispatched
+	// from a native intent is not (verified on device, W312: the synthetic
+	// click opened nothing). Decoded files re-enter the normal addFiles
+	// chain (image previews, uploads, count badge).
+	useEffect(() => {
+		if (!nativeComposer) return;
+		const w = window as unknown as { __musepiAttachFiles?: (payload: unknown) => void };
+		w.__musepiAttachFiles = (payload: unknown): void => {
+			if (!Array.isArray(payload)) return;
+			const picked: File[] = [];
+			for (const raw of payload as Array<{ name?: string; type?: string; data?: string }>) {
+				try {
+					const bin = atob(raw.data ?? "");
+					const bytes = new Uint8Array(bin.length);
+					for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+					picked.push(
+						new File([bytes], raw.name || "attachment", { type: raw.type || "application/octet-stream" }),
+					);
+				} catch (error) {
+					console.warn("[musepi] attach decode failed:", raw?.name, error);
+				}
+			}
+			if (picked.length > 0) void addFiles(picked);
+		};
+		return () => {
+			delete w.__musepiAttachFiles;
+		};
+	}, [nativeComposer, addFiles]);
 
 	const removePending = useCallback((id: string): void => {
 		setPending(current => {
