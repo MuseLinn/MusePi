@@ -133,6 +133,33 @@ describe("Composer file attachments", () => {
 		expect(document.querySelector(".sh-attach-file")).not.toBeNull();
 	});
 
+	it("ingests a native-shell attach push (base64 files) through the same chain", async () => {
+		// HarmonyOS shell: the native bar is present, so the push handler
+		// registers. Stubbing the bridge is enough — nativeComposerEnabled
+		// is a capability test on setComposerState.
+		(window as unknown as Record<string, unknown>).harmonyNative = { setComposerState: () => {} };
+		try {
+			const client = liveClient();
+			const upload = Promise.withResolvers<unknown>();
+			vi.spyOn(client, "rpc").mockReturnValue(upload.promise as Promise<never>);
+			await renderComposer(client);
+
+			const push = (window as unknown as { __musepiAttachFiles?: (p: unknown) => void }).__musepiAttachFiles;
+			expect(typeof push).toBe("function");
+			await act(async () => {
+				// "AAEC" is base64 for bytes [0, 1, 2] — the NOTES fixture.
+				push?.([{ name: "notes.txt", type: "text/plain", data: "AAEC" }]);
+				await Promise.resolve();
+			});
+
+			const chip = document.querySelector<HTMLElement>(".sh-attach-file");
+			expect(chip?.dataset.status).toBe("uploading");
+			expect(chip?.textContent).toContain("notes.txt");
+		} finally {
+			delete (window as unknown as Record<string, unknown>).harmonyNative;
+		}
+	});
+
 	it("uploads a multi-file pick one file at a time", async () => {
 		const client = liveClient();
 		const first = Promise.withResolvers<unknown>();

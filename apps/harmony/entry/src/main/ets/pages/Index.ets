@@ -1,5 +1,5 @@
 import { webview } from '@kit.ArkWeb';
-import { picker } from '@kit.CoreFileKit';
+import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { curves, display, uiMaterial, window } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
@@ -97,6 +97,8 @@ const RAIL_ROW_MIN: number = 64;
 const SIDE_RAIL_WIDTH: number = 80;
 /** Hit strip for the session-column divider (the visible grip is 3vp). */
 const PANE_HANDLE: number = 14;
+/** Largest single file the attach push carries (base64 inflates ~4/3). */
+const ATTACH_MAX_BYTES: number = 20 * 1024 * 1024;
 
 /**
  * One row of the native session sheet. Every string arrives already localized
@@ -218,6 +220,17 @@ interface ComposerStatePayload {
 interface ComposerIntentPayload {
 	type: string;
 	text: string;
+}
+
+/**
+ * One picked file, pushed to the page as base64. The page rebuilds a
+ * File and runs its normal addFiles chain, so previews and uploads
+ * behave exactly as a web-side pick.
+ */
+interface AttachPayloadItem {
+	name: string;
+	type: string;
+	data: string;
 }
 
 /** Shape of the javaScriptProxy bridge the page calls. */
@@ -2299,6 +2312,137 @@ struct Index {
 	}
 
 	/**
+	 * Attach: the shell presents the system document picker itself, reads
+	 * the picks, and pushes them to the page as base64 files.
+	 *
+	 * The picker cannot ride on the page's <input type="file">: ArkWeb
+	 * only surfaces its file selector for a trusted (real-tap) click on
+	 * the input, and a JS click() dispatched from a native intent does
+	 * not count — verified on device (W312), where the synthetic click
+	 * silently opened nothing. Presenting from the native button (itself
+	 * a real tap) sidesteps the activation rule entirely.
+	 */
+	private async presentAttachPicker(): Promise<void> {
+		const ctx = this.getUIContext().getHostContext();
+		if (!ctx) {
+			console.warn('[musepi] attach pick skipped: host context unavailable');
+			return;
+		}
+		const docPicker = new picker.DocumentViewPicker(ctx);
+		const options = new picker.DocumentSelectOptions();
+		options.maxSelectNumber = 500;
+		let uris: Array<string> = [];
+		try {
+			uris = await docPicker.select(options);
+		} catch (e) {
+			console.warn(`[musepi] document pick failed: ${JSON.stringify(e)}`);
+			return;
+		}
+		if (uris.length === 0) {
+			return;
+		}
+		const items: Array<AttachPayloadItem> = [];
+		for (const uri of uris) {
+			const item = await this.readAttachFile(uri);
+			if (item) {
+				items.push(item);
+			}
+		}
+		if (items.length === 0) {
+			return;
+		}
+		const json = JSON.stringify(items);
+		this.controller
+			.runJavaScript(`window.__musepiAttachFiles && window.__musepiAttachFiles(${json})`)
+			.catch((e: BusinessError) => {
+				console.warn(`[musepi] attach push failed: ${JSON.stringify(e)}`);
+			});
+	}
+
+	/**
+	 * Read one picked file into a base64 payload item. Files over the
+	 * push cap are skipped with a log line (the page would ingest them
+	 * whole either way; the cap keeps one pick from wedging the
+	 * runJavaScript channel), as are unreadable and empty picks.
+	 */
+	private async readAttachFile(uri: string): Promise<AttachPayloadItem | null> {
+		const name = this.attachFileName(uri);
+		try {
+			const stat = await fs.stat(uri);
+			if (stat.size <= 0 || stat.size > ATTACH_MAX_BYTES) {
+				console.warn(`[musepi] attach skipped "${name}": ${stat.size} bytes (cap ${ATTACH_MAX_BYTES})`);
+				return null;
+			}
+			const file = await fs.open(uri, fs.OpenMode.READ_ONLY);
+			const buffer = new ArrayBuffer(stat.size);
+			const read = await fs.read(file.fd, buffer);
+			await fs.close(file);
+			if (read !== stat.size) {
+				console.warn(`[musepi] attach short read "${name}": ${read}/${stat.size}`);
+				return null;
+			}
+			return { name: name, type: this.attachMimeOf(name), data: this.toBase64(buffer) };
+		} catch (e) {
+			console.warn(`[musepi] attach read failed "${name}": ${JSON.stringify(e)}`);
+			return null;
+		}
+	}
+
+	private attachFileName(uri: string): string {
+		const slash = uri.lastIndexOf('/');
+		const raw = slash >= 0 ? uri.substring(slash + 1) : uri;
+		try {
+			return decodeURIComponent(raw);
+		} catch (e) {
+			return raw;
+		}
+	}
+
+	/** MIME by extension, for the File the page rebuilds; unknown → octet-stream. */
+	private attachMimeOf(name: string): string {
+		const dot = name.lastIndexOf('.');
+		const ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+		switch (ext) {
+			case 'jpg':
+			case 'jpeg':
+				return 'image/jpeg';
+			case 'png':
+				return 'image/png';
+			case 'gif':
+				return 'image/gif';
+			case 'webp':
+				return 'image/webp';
+			case 'bmp':
+				return 'image/bmp';
+			case 'txt':
+				return 'text/plain';
+			case 'pdf':
+				return 'application/pdf';
+			case 'json':
+				return 'application/json';
+			default:
+				return 'application/octet-stream';
+		}
+	}
+
+	/** Base64 of a whole buffer (ArkTS has no Buffer/atob). */
+	private toBase64(buffer: ArrayBuffer): string {
+		const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+		const bytes = new Uint8Array(buffer);
+		const parts: Array<string> = [];
+		for (let i = 0; i < bytes.length; i += 3) {
+			const b0 = bytes[i];
+			const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+			const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+			parts.push(alphabet.charAt(b0 >> 2));
+			parts.push(alphabet.charAt(((b0 & 3) << 4) | (b1 >> 4)));
+			parts.push(i + 1 < bytes.length ? alphabet.charAt(((b1 & 15) << 2) | (b2 >> 6)) : '=');
+			parts.push(i + 2 < bytes.length ? alphabet.charAt(b2 & 63) : '=');
+		}
+		return parts.join('');
+	}
+
+	/**
 	 * The native composer bar.
 	 *
 	 * A text field, a send/stop control and the attachment count. The point of
@@ -2361,10 +2505,11 @@ struct Index {
 					});
 				})
 			} else {
-				// Attach: opens the page's file input, which the shell answers
-				// with the system picker (onShowFileSelector). The pick lands
-				// back through the page's own addFiles chain — preview chips
-				// above the native bar, count badge here.
+				// Attach: the shell presents the system picker itself (see
+				// presentAttachPicker for why the page's file input cannot
+				// be used from here) and pushes the picks back as Files;
+				// they land through the page's own addFiles chain — preview
+				// chips above the native bar, count badge here.
 				Button() {
 					Image($r('app.media.composer_attach'))
 						.width(20)
@@ -2378,7 +2523,7 @@ struct Index {
 				.accessibilityText($r('app.string.composer_attach_a11y'))
 				.onClick(() => {
 					this.tapHaptic();
-					this.composerIntent('attach', '');
+					void this.presentAttachPicker();
 				})
 				if (this.cAttach > 0) {
 					Text(`+${this.cAttach}`)
@@ -4197,40 +4342,10 @@ struct Index {
 						this.pushChromeLayout();
 						this.logViewport();
 					})
-					.onShowFileSelector((event) => {
-						// The page's <input type="file"> surfaces here: open the
-						// system document picker and hand the chosen URIs
-						// straight back, so the pick flows through the page's
-						// own addFiles chain (images preview, files upload).
-						// Folder/save modes (2/3) have no meaning for an
-						// attachment pick, and a missing host context cannot
-						// present a picker — both decline visibly in the log
-						// instead of dropping the selector on the floor.
-						// The callback must return true to keep the selector
-						// open (the picker answers asynchronously).
-						const mode = event.fileSelector.getMode();
-						const ctx = this.getUIContext().getHostContext();
-						if (!ctx || mode === 2 || mode === 3) {
-							console.warn(`[musepi] file selector declined (mode ${mode})`);
-							event.result.handleFileList([]);
-							return false;
-						}
-						const accept = event.fileSelector.getAcceptType();
-						const docPicker = new picker.DocumentViewPicker(ctx);
-						const options = new picker.DocumentSelectOptions();
-						options.maxSelectNumber = mode === 1 ? 500 : 1;
-						if (accept.length === 1 && accept[0] === 'image/*') {
-							options.fileSuffixFilters =
-								['Images (.jpg, .jpeg, .png, .gif, .webp, .bmp)|.jpg,.jpeg,.png,.gif,.webp,.bmp'];
-						}
-						docPicker.select(options).then((uris: Array<string>) => {
-							event.result.handleFileList(uris);
-						}).catch((e: BusinessError) => {
-							console.warn(`[musepi] document pick failed: ${JSON.stringify(e)}`);
-							event.result.handleFileList([]);
-						});
-						return true;
-					})
+					// No onShowFileSelector: ArkWeb only fires it for a
+					// trusted tap on the page's file input, which the native
+					// bar cannot produce (see presentAttachPicker). The
+					// shell presents its own picker instead.
 					.onInterceptRequest((event) => {
 						if (!event) {
 							return null;
