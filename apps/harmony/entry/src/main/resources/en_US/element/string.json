@@ -97,6 +97,22 @@
       "value": "New session"
     },
     {
+      "name": "sessions_create_bot",
+      "value": "New bot"
+    },
+    {
+      "name": "sessions_create_group",
+      "value": "New group"
+    },
+    {
+      "name": "sessions_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "sessions_delete_confirm_title",
+      "value": "Confirm deletion"
+    },
+    {
       "name": "sessions_hosts",
       "value": "Computers"
     },
