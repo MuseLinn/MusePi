@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { RpcClient } from "@musepi/client-core";
+import { type RpcClient, t } from "@musepi/client-core";
 import { hasBrandIcon, ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { HeightMorph } from "@musepi/client-ui-primitives";
 import {
@@ -11,12 +11,6 @@ import {
 	previewBotPackage,
 	recoverImportDocuments,
 } from "@musepi/client-core/src/lib/bot-identity";
-import {
-	backupZipFileName,
-	backupZipFromExport,
-	type BotPackageExport,
-	readBackupZip,
-} from "@musepi/client-core/src/lib/backup-zip";
 
 /** What this page renders with. Declared here rather than taken from the host's
  *  slot interface: a contribution depends on the members it uses. */
@@ -68,10 +62,28 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	// the wizard (HeightMorph), 收起/完成 morphs back. Unstarted, the page
 	// is a clean card list — no stepper, no long copy (OpenMausBot parity).
 	const [started, setStarted] = useState(false);
-	const [backupBots, setBackupBots] = useState<Array<{ id: string; name: string }> | null>(null);
-	const [backupBotId, setBackupBotId] = useState("");
 	const [backupError, setBackupError] = useState<string | null>(null);
-	const [backupBusy, setBackupBusy] = useState(false);
+	// Full encrypted backup (#W350): export password pair, import preview +
+	// REPLACE confirmation. The single-bot zip path (#W346) is superseded by
+	// the full-install backup on this page (OMB dual-track: full backup is
+	// the primary surface; the bot zip entry was removed, not kept mixed).
+	const [fullExportOpen, setFullExportOpen] = useState(false);
+	const [fullPassword, setFullPassword] = useState("");
+	const [fullPasswordConfirm, setFullPasswordConfirm] = useState("");
+	const [fullBusy, setFullBusy] = useState(false);
+	const [fullImportFile, setFullImportFile] = useState<File | null>(null);
+	const [fullImportPassword, setFullImportPassword] = useState("");
+	const [fullStagedId, setFullStagedId] = useState<string | null>(null);
+	const [fullPreview, setFullPreview] = useState<{
+		createdAt: string;
+		appVersion: string;
+		bots: number;
+		groups: number;
+		routines: number;
+		files: number;
+	} | null>(null);
+	const [fullReplaceText, setFullReplaceText] = useState("");
+	const [fullDone, setFullDone] = useState<string | null>(null);
 	const currentStep = grokDone ? 3 : grokPreview ? 2 : grokText.trim() ? 1 : copied === "grok" ? 1 : 0;
 	const shownStep = grokPreview && focusStep === null ? 2 : (focusStep ?? currentStep);
 	const stepState = (step: number): "done" | "current" | "todo" =>
@@ -84,14 +96,6 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			.request<{ sources: LocalSourceSummary[] }>("bot.localDiscovery", {})
 			.then(d => {
 				if (alive) setLocalSources(d.sources);
-			})
-			.catch(() => {});
-		void rpc
-			.request<Array<{ id: string; name: string }>>("bot.list", {})
-			.then(list => {
-				if (!alive) return;
-				setBackupBots(list ?? []);
-				setBackupBotId(current => current || (list?.[0]?.id ?? ""));
 			})
 			.catch(() => {});
 		void rpc
@@ -179,42 +183,87 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 		}
 	};
 
-	/** Backup zip direct path (#W346): safe-unpack one musepi-package.json
-	 *  out of the archive, then feed the SAME preview wizard the paste path
-	 *  uses (conservative import unchanged downstream). */
-	const loadZipFile = async (file: File): Promise<void> => {
-		setBackupError(null);
-		try {
-			const pkg = readBackupZip(new Uint8Array(await file.arrayBuffer()));
-			const text = JSON.stringify(pkg);
-			setGrokText(text);
-			setGrokError(null);
-			setStarted(true);
-			await previewGrok(text);
-		} catch (error) {
-			setBackupError(error instanceof Error ? error.message : String(error));
-		}
-	};
+	const fullPasswordInvalid =
+		fullPassword.length < 12 ||
+		new TextEncoder().encode(fullPassword).length > 1024 ||
+		fullPassword !== fullPasswordConfirm;
 
-	const exportBackupZip = async (): Promise<void> => {
-		if (!rpc || !backupBotId) return;
+	const exportFullBackup = async (): Promise<void> => {
+		if (!rpc || fullPasswordInvalid) return;
 		setBackupError(null);
-		setBackupBusy(true);
+		setFullBusy(true);
 		try {
-			const exported = await rpc.request<BotPackageExport>("bot.exportPackage", { id: backupBotId });
-			const bytes = backupZipFromExport(exported);
-			const name = backupBots?.find(b => b.id === backupBotId)?.name ?? "bot";
-			const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/zip" });
+			const created = await rpc.request<{ path: string; filename: string }>("backup.fullExport", {
+				password: fullPassword,
+			});
+			const read = await rpc.request<{ base64?: string; error?: string }>("fs.readBytes", {
+				path: created.path,
+				maxBytes: 32 * 1024 * 1024,
+			});
+			if (read.error || typeof read.base64 !== "string") {
+				throw new Error(read.error ?? "backup file could not be read for download");
+			}
+			const bytes = Uint8Array.from(atob(read.base64), c => c.charCodeAt(0));
+			const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/octet-stream" });
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement("a");
 			a.href = url;
-			a.download = backupZipFileName(name);
+			a.download = created.filename;
 			a.click();
 			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			setFullExportOpen(false);
+			setFullPassword("");
+			setFullPasswordConfirm("");
 		} catch (error) {
 			setBackupError(error instanceof Error ? error.message : String(error));
 		} finally {
-			setBackupBusy(false);
+			setFullBusy(false);
+		}
+	};
+
+	const previewFullBackup = async (): Promise<void> => {
+		if (!rpc || !fullImportFile) return;
+		setBackupError(null);
+		setFullDone(null);
+		setFullBusy(true);
+		try {
+			const bytes = new Uint8Array(await fullImportFile.arrayBuffer());
+			let binary = "";
+			for (let i = 0; i < bytes.length; i += 0x8000) {
+				binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+			}
+			const staged = await rpc.request<{ id: string; summary: NonNullable<typeof fullPreview> }>(
+				"backup.fullPreview",
+				{ base64: btoa(binary), password: fullImportPassword },
+			);
+			setFullStagedId(staged.id);
+			setFullPreview(staged.summary);
+			setFullReplaceText("");
+		} catch (error) {
+			setFullPreview(null);
+			setFullStagedId(null);
+			setBackupError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setFullBusy(false);
+		}
+	};
+
+	const commitFullBackup = async (): Promise<void> => {
+		if (!rpc || !fullStagedId || fullReplaceText !== "REPLACE") return;
+		setBackupError(null);
+		setFullBusy(true);
+		try {
+			await rpc.request("backup.fullCommit", { id: fullStagedId });
+			setFullDone(t("settings.backupRestartRequired"));
+			setFullPreview(null);
+			setFullStagedId(null);
+			setFullImportFile(null);
+			setFullImportPassword("");
+			setFullReplaceText("");
+		} catch (error) {
+			setBackupError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setFullBusy(false);
 		}
 	};
 
@@ -389,10 +438,6 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						setDragOver(false);
 						const file = event.dataTransfer.files?.[0];
 						if (!file) return;
-						if (/\.zip$/i.test(file.name)) {
-							void loadZipFile(file);
-							return;
-						}
 						void file.text().then(text => {
 							setGrokText(text);
 							setGrokError(null);
@@ -414,7 +459,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 				{!grokPreview ? (
 					<div className="mt-2">
 						<button type="button" className="gui-btn gui-btn-primary" data-grok-preview-btn="" disabled={!rpc || grokText.trim() === ""} onClick={() => void previewGrok()}>
-							预览清单
+							导入这些内容
 						</button>
 					</div>
 				) : null}
@@ -483,7 +528,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						</div>
 					</div>
 				) : (
-					<p className="text-[12px] text-[var(--color-text-faint)]">先在第 2 步粘贴内容并点「预览清单」。</p>
+					<p className="text-[12px] text-[var(--color-text-faint)]">先在第 2 步粘贴内容并点「导入这些内容」。</p>
 				)}
 			</div>
 
@@ -614,32 +659,21 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			<div className="gui-migration-backup-block">
 				<div className="gui-migration-row gui-migration-row--backup">
 					<span className="gui-migration-row-copy">
-						<span className="gui-migration-row-title">源机器：创建压缩包</span>
+						<span className="gui-migration-row-title">{t("settings.backupFullExport")}</span>
 						<span className="gui-migration-row-sub">把本机 MusePi 数据打成迁移压缩包（会话、扩展、技能、记忆、配置）</span>
 					</span>
 				<div className="flex items-center gap-2">
-					<select
-						className="gui-input"
-						data-backup-bot-select=""
-						value={backupBotId}
-						onChange={e => setBackupBotId(e.target.value)}
-						disabled={!rpc || !(backupBots?.length ?? 0)}
-						aria-label="选择要导出的 bot"
-					>
-						{(backupBots ?? []).map(b => (
-							<option key={b.id} value={b.id}>
-								{b.name}
-							</option>
-						))}
-					</select>
 					<button
 						type="button"
 						className="gui-btn gui-btn-primary"
-						data-backup-export=""
-						disabled={!rpc || !backupBotId || backupBusy}
-						onClick={() => void exportBackupZip()}
+						data-full-backup-export-open=""
+						disabled={!rpc}
+						onClick={() => {
+							setBackupError(null);
+							setFullExportOpen(true);
+						}}
 					>
-						{backupBusy ? "正在导出…" : "导出备份包 (.zip)"}
+						{t("settings.backupExportAction")}
 					</button>
 					<button type="button" className="gui-btn" onClick={() => void copy(archivePrompt, "archive")}>
 						{copied === "archive" ? "已复制" : "复制创建压缩包提示词"}
@@ -659,29 +693,109 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						<pre className="whitespace-pre-wrap font-mono text-[11px]">{archivePrompt}</pre>
 					</div>
 				) : null}
+				{fullExportOpen ? (
+					<div className="mt-2 flex flex-col gap-2" data-full-backup-export-dialog="">
+						<p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+							{t("settings.backupPasswordHint")}
+						</p>
+						<label className="flex items-center gap-2 text-[12px]">
+							<span className="w-28 shrink-0">{t("settings.backupPassword")}</span>
+							<input
+								type="password"
+								className="gui-input flex-1"
+								data-full-export-password=""
+								value={fullPassword}
+								onChange={e => setFullPassword(e.target.value)}
+								autoComplete="new-password"
+							/>
+						</label>
+						<label className="flex items-center gap-2 text-[12px]">
+							<span className="w-28 shrink-0">{t("settings.backupConfirmPassword")}</span>
+							<input
+								type="password"
+								className="gui-input flex-1"
+								data-full-export-confirm=""
+								value={fullPasswordConfirm}
+								onChange={e => setFullPasswordConfirm(e.target.value)}
+								autoComplete="new-password"
+							/>
+						</label>
+						{fullPasswordConfirm.length > 0 && fullPassword !== fullPasswordConfirm ? (
+							<p className="text-[12px] text-[var(--color-danger, #b42318)]">
+								{t("settings.backupPasswordMismatch")}
+							</p>
+						) : null}
+						<div className="flex items-center gap-2">
+							<button
+								type="button"
+								className="gui-btn gui-btn-primary"
+								data-full-backup-export=""
+								disabled={!rpc || fullPasswordInvalid || fullBusy}
+								onClick={() => void exportFullBackup()}
+							>
+								{fullBusy ? "…" : t("settings.backupExportAction")}
+							</button>
+							<button
+								type="button"
+								className="gui-btn"
+								onClick={() => {
+									setFullExportOpen(false);
+									setFullPassword("");
+									setFullPasswordConfirm("");
+								}}
+							>
+								取消
+							</button>
+						</div>
+					</div>
+				) : null}
 			</div>
 
 			<div className="gui-migration-divider" />
 			<div className="gui-migration-backup-block">
 				<div className="gui-migration-row gui-migration-row--backup">
 					<span className="gui-migration-row-copy">
-						<span className="gui-migration-row-title">目标机器：恢复备份</span>
+						<span className="gui-migration-row-title">{t("settings.backupFullImport")}</span>
 						<span className="gui-migration-row-sub">按提示词把压缩包解压回数据目录（恢复前先备份现数据）</span>
 					</span>
 				<div className="flex items-center gap-2">
-					<label className="gui-btn gui-btn-primary" data-backup-import="">
-						导入备份包 (.zip)
+					<label className="gui-btn gui-btn-primary" data-full-backup-choose="">
+						{t("settings.backupChooseFile")}
 						<input
 							type="file"
-							accept=".zip,application/zip"
+							accept=".musebackup,.ombbackup,.zip,application/zip,application/octet-stream"
 							className="hidden"
 							onChange={e => {
-								const file = e.target.files?.[0];
-								if (file) void loadZipFile(file);
+								const file = e.target.files?.[0] ?? null;
+								setFullImportFile(file);
+								setFullPreview(null);
+								setFullStagedId(null);
+								setFullDone(null);
 								e.target.value = "";
 							}}
 						/>
 					</label>
+					<span className="max-w-44 truncate text-[12px] text-[var(--color-text-faint)]">
+						{fullImportFile ? fullImportFile.name : ""}
+					</span>
+					<input
+						type="password"
+						className="gui-input"
+						data-full-import-password=""
+						placeholder={t("settings.backupPassword")}
+						value={fullImportPassword}
+						onChange={e => setFullImportPassword(e.target.value)}
+						autoComplete="current-password"
+					/>
+					<button
+						type="button"
+						className="gui-btn"
+						data-full-backup-validate=""
+						disabled={!rpc || !fullImportFile || fullImportPassword.length < 12 || fullBusy}
+						onClick={() => void previewFullBackup()}
+					>
+						{t("settings.backupValidate")}
+					</button>
 					<button type="button" className="gui-btn" onClick={() => void copy(restorePrompt, "restore")}>
 						{copied === "restore" ? "已复制" : "复制恢复提示词"}
 					</button>
@@ -699,6 +813,68 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 					<div className="mt-2 rounded bg-[var(--color-surface-sunken)] p-2 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
 						<pre className="whitespace-pre-wrap font-mono text-[11px]">{restorePrompt}</pre>
 					</div>
+				) : null}
+				{fullPreview ? (
+					<div className="mt-2 flex flex-col gap-2" data-full-backup-preview="">
+						<dl className="gui-migration-dl">
+							<div>
+								<dt>{t("settings.backupCreatedAt")}</dt>
+								<dd>{fullPreview.createdAt}</dd>
+							</div>
+							<div>
+								<dt>{t("settings.backupVersion")}</dt>
+								<dd>{fullPreview.appVersion}</dd>
+							</div>
+							<div>
+								<dt>{t("settings.backupBots")}</dt>
+								<dd>{fullPreview.bots}</dd>
+							</div>
+							<div>
+								<dt>{t("settings.backupGroups")}</dt>
+								<dd>{fullPreview.groups}</dd>
+							</div>
+							<div>
+								<dt>{t("settings.backupRoutines")}</dt>
+								<dd>{fullPreview.routines}</dd>
+							</div>
+							<div>
+								<dt>{t("settings.backupFiles")}</dt>
+								<dd>{fullPreview.files}</dd>
+							</div>
+						</dl>
+						<p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+							{t("settings.backupReplaceWarning")}
+						</p>
+						<p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+							{t("settings.backupTrustWarning")}
+						</p>
+						<label className="flex items-center gap-2 text-[12px]">
+							<span className="shrink-0">{t("settings.backupConfirmReplace")}</span>
+							<input
+								type="text"
+								className="gui-input"
+								data-full-backup-replace-input=""
+								value={fullReplaceText}
+								onChange={e => setFullReplaceText(e.target.value)}
+							/>
+						</label>
+						<div>
+							<button
+								type="button"
+								className="gui-btn gui-btn-primary"
+								data-full-backup-replace=""
+								disabled={!rpc || fullReplaceText !== "REPLACE" || fullBusy}
+								onClick={() => void commitFullBackup()}
+							>
+								{t("settings.backupReplace")}
+							</button>
+						</div>
+					</div>
+				) : null}
+				{fullDone ? (
+					<p className="mt-2 text-[12px] text-[var(--color-text-muted)]" data-full-backup-done="">
+						{fullDone}
+					</p>
 				) : null}
 			</div>
 

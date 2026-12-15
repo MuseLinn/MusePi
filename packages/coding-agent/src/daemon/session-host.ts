@@ -557,6 +557,7 @@ import {
 	type PendingApproval,
 	secretRequestPayload,
 } from "./approval-bridge";
+import { addApprovalGrant, readApprovalGrants } from "./approval-grants-store";
 import { type BatchedEvent, EventBatcher } from "./event-batcher";
 import { AppendJournal, catchupPlan, catchupRecordsPlan } from "./journal";
 import { type McpAuthFlowPort, type McpAuthRequest, runMcpAuthorization } from "./mcp-auth-bridge";
@@ -5150,6 +5151,55 @@ export class DaemonSessionHost {
 						authorization: decided.authorization ?? null,
 						context: decided.context,
 					};
+				},
+				// Folder grants (#W360 item 1): injected only for bot/group
+				// direct sessions. Owner and roots are read lazily (the bridge
+				// is built before `live` exists); a subagent transcript path
+				// (depth-3) reads as no owner, so child sessions never match a
+				// grant and never see the always-allow offer.
+				grants: {
+					owner: () => {
+						const host = this;
+						const current = live;
+						const file = current.agentSession.sessionFile;
+						if (file && subagentParentIdOf(file) !== null) return null;
+						const resolved = host.#cachePartOwner(current, current.sessionId);
+						return resolved ? { kind: resolved.kind, id: resolved.id } : null;
+					},
+					roots: owner => {
+						const roots = [live.cwd, getAgentDir()];
+						if (owner.kind === "bot") roots.push(path.join(getAgentDir(), "bots", owner.id));
+						return roots;
+					},
+					list: owner => readApprovalGrants(getAgentDir(), owner.kind, owner.id),
+					prepare: async (owner, dirs) => {
+						const agentDir = getAgentDir();
+						const pending: Array<{ dir: string; existed: boolean }> = [];
+						for (const dir of dirs) {
+							let existed = false;
+							try {
+								existed = fs.statSync(dir).isDirectory();
+							} catch {
+								existed = false;
+							}
+							pending.push({ dir, existed });
+						}
+						return {
+							verifySync: () => pending.every(p => p.existed),
+							commit: async () => {
+								const at = Date.now();
+								for (const p of pending) {
+									addApprovalGrant(agentDir, {
+										dir: p.dir,
+										scope: owner.kind,
+										...(owner.kind === "group" ? { roomId: owner.id } : {}),
+										createdAt: at,
+										ownerId: owner.id,
+									});
+								}
+							},
+						};
+					},
 				},
 				// 审计：一次审批请求一行，写在 settle 之后。桥是唯一知道终态的
 				// 地方，宿主只负责落盘。

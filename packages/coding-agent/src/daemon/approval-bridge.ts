@@ -15,6 +15,16 @@
  * carries the rendered prompt only.)
  */
 
+import { realpathSync } from "node:fs";
+import * as path from "node:path";
+import {
+	type ApprovalGrant,
+	dirContains,
+	fileToolTargetPaths,
+	GRANTABLE_FILE_TOOLS,
+	isInsideRoots,
+	normalizeGrantTarget,
+} from "../approval/grants";
 import type { ContextLine } from "../approval/matrix";
 import { copyFor } from "../approval/matrix";
 import type {
@@ -40,6 +50,23 @@ export interface PendingApproval {
 	prompt: string;
 	/** 触发这次审批的原始参数。裁决要拿它看动作本身，卡片也据此显示细节。 */
 	args?: unknown;
+	/**
+	 * Persistent folder-grant offer (#W360 item 1): present only for a direct
+	 * bot/group file-tool request whose targets escape the workspace roots.
+	 * The card shows "Always allow" only when this is set; answering it
+	 * settles the request once AND persists the grant (see
+	 * {@link ApprovalBridgebridgeOptions.grants}).
+	 */
+	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	/** Two-phase grant preparation for an always-allow answer (bridge-internal;
+	 *  set at record creation when an alwaysAllow offer exists). */
+	prepareAlways?: () => Promise<{ verifySync(): boolean; commit(): Promise<void> }>;
+	/** True while an always-allow answer is in its prepare phase: plain
+	 *  approve/deny are refused until it settles or fails. */
+	answering?: boolean;
+	/** Set by resolveAlways before settling, so the select path's own audit
+	 *  row is suppressed (one request, one terminal audit row). */
+	alwaysSettled?: boolean;
 	/** `note` is the operator's free-text reason (TUI ask-dialog "✎ note"
 	 *  parity). On DENY it becomes part of the denial the agent sees;
 	 *  on approve it is recorded on the request only (the approval label
@@ -136,8 +163,15 @@ export function approvalRequestPayload(record: PendingApproval): {
 	tool: string;
 	args: unknown;
 	prompt?: string;
+	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
 } {
-	return { requestId: record.requestId, tool: record.tool, args: null, prompt: record.prompt };
+	return {
+		requestId: record.requestId,
+		tool: record.tool,
+		args: null,
+		prompt: record.prompt,
+		...(record.alwaysAllow ? { alwaysAllow: record.alwaysAllow } : {}),
+	};
 }
 
 /** One parked `connector_catalog` action `request`, waiting for the user. */
@@ -356,6 +390,10 @@ export interface ApprovalBridge {
 	/** Answer a pending request. Returns false when unknown/already resolved.
 	 *  `note` is the operator's free-text reason. */
 	resolve(requestId: string, approved: boolean, note?: string): boolean;
+	/** Answer with "always allow": prepare the folder grant first, settle
+	 *  allowed-once, then commit the grant. Throws coded errors
+	 *  (`bot/refused` unavailable/failed validation, `bot/stale` gone). */
+	resolveAlways(requestId: string): Promise<void>;
 	/** Tool names this session has chosen to stop asking about.
 	 *
 	 *  Session-scoped on purpose: "always allow this tool" is a decision about the
@@ -454,6 +492,26 @@ export interface ApprovalBridgeOptions {
 	review?: ApprovalReviewer;
 	/** Called after every settled approval so the host can write its audit row. */
 	onAudited?: (record: ApprovalAuditRecord) => void;
+	/**
+	 * Persistent folder grants (#W360 item 1). Supplied only for sessions
+	 * whose owner is a bot or a group: the bridge then (a) auto-approves a
+	 * direct file-tool request fully covered by a stored grant, and
+	 * (b) offers "always allow" on an escaping request by preparing the
+	 * grant BEFORE settling allowed-once (two-phase: prepare validates,
+	 * then the answer commits — a prepare failure leaves the card open).
+	 * `owner()` is read lazily per request (the bridge is constructed
+	 * before the live session exists); `null` means workbench — no grants.
+	 */
+	grants?: {
+		owner(): { kind: "bot" | "group"; id: string } | null;
+		/** Workspace roots a target inside of needs no grant (session cwd + owner dir). */
+		roots(owner: { kind: "bot" | "group"; id: string }): string[];
+		list(owner: { kind: "bot" | "group"; id: string }): ApprovalGrant[];
+		prepare(
+			owner: { kind: "bot" | "group"; id: string },
+			dirs: string[],
+		): Promise<{ verifySync(): boolean; commit(): Promise<void> }>;
+	};
 }
 
 /** What the bridge needs from a reviewer. Structural, so tests pass a stub. */
@@ -484,6 +542,9 @@ export function createApprovalBridge(
 	onAskResolved?: (requestId: string) => void,
 	options: ApprovalBridgeOptions = {},
 ): ApprovalBridge {
+	// `select()`'s own parameter is also named `options` (the choices list) —
+	// capture the bridge options under a name the shadow cannot reach.
+	const bridgeOptions = options;
 	const pending = new Map<string, PendingApproval>();
 	/** Tools allowed for the rest of this session (see `ApprovalBridge`). */
 	const allowedTools = new Set<string>();
@@ -709,6 +770,65 @@ export function createApprovalBridge(
 				rememberApproval(`session-allow-${allowedTool}`, true, "allowed for this session");
 				return "Approve";
 			}
+			// Folder grants (#W360 item 1): a direct bot/group file-tool request
+			// whose every target already sits under a stored grant settles
+			// without a card. Anything uncovered falls through to the card,
+			// carrying an always-allow offer for the escaping dirs.
+			const grantOwner = bridgeOptions.grants?.owner() ?? null;
+			const grantTool = allowedTool ?? "";
+			const grantTargets =
+				grantOwner && GRANTABLE_FILE_TOOLS.has(grantTool)
+					? fileToolTargetPaths(grantTool, dialogOptions?.toolArgs)
+					: [];
+			const realpathOrSelf = (p: string): string => {
+				try {
+					return realpathSync(p);
+				} catch {
+					return p;
+				}
+			};
+			const grantCwd = grantOwner ? (bridgeOptions.grants?.roots(grantOwner)?.[0] ?? "") : "";
+			const normalizedTargets = grantTargets
+				.map(target => normalizeGrantTarget(target, grantCwd, realpathOrSelf))
+				.filter((target): target is string => target !== null);
+			let alwaysOffer: { dirs: string[]; scope: "bot" | "group"; roomId?: string } | undefined;
+			if (grantOwner && normalizedTargets.length > 0) {
+				const stored = bridgeOptions.grants!.list(grantOwner);
+				const covered = normalizedTargets.every(target =>
+					stored.some(
+						grant =>
+							grant.scope === grantOwner.kind &&
+							(grant.scope === "bot" || grant.roomId === grantOwner.id) &&
+							dirContains(grant.dir, target),
+					),
+				);
+				if (covered) {
+					rememberApproval(`grant-allow-${grantTool}`, true, "allowed by folder grant");
+					audit({
+						id: `grant-allow-${grantTool}`,
+						tool: grantTool,
+						outcome: "allowed-once",
+						reasonCode: "policy-allowed",
+						reason: "allowed by a persistent folder grant",
+					});
+					return "Approve";
+				}
+				const roots = bridgeOptions.grants!.roots(grantOwner);
+				const escaping = [
+					...new Set(
+						normalizedTargets
+							.map(target => (isInsideRoots(target, roots) ? null : path.dirname(target)))
+							.filter((dir): dir is string => dir !== null),
+					),
+				];
+				if (escaping.length > 0) {
+					alwaysOffer = {
+						dirs: escaping,
+						scope: grantOwner.kind,
+						...(grantOwner.kind === "group" ? { roomId: grantOwner.id } : {}),
+					};
+				}
+			}
 			const requestId = `daemon-approval-${Date.now()}-${++counter}`;
 			const { promise, resolve } = Promise.withResolvers<{ approved: boolean; note?: string }>();
 			// The rendered prompt starts with `Allow tool: <name>` (approval.ts
@@ -718,6 +838,11 @@ export function createApprovalBridge(
 				requestId,
 				tool: toolMatch?.[1] ?? "unknown",
 				prompt: title,
+				args: dialogOptions?.toolArgs,
+				...(alwaysOffer ? { alwaysAllow: alwaysOffer } : {}),
+				...(alwaysOffer && grantOwner && bridgeOptions.grants
+					? { prepareAlways: () => bridgeOptions.grants!.prepare(grantOwner, alwaysOffer.dirs) }
+					: {}),
 				resolve: (approved: boolean, note?: string) => {
 					if (!pending.has(requestId)) return;
 					pending.delete(requestId);
@@ -744,14 +869,16 @@ export function createApprovalBridge(
 			const answer = await promise;
 			// Audit the human decision once, on the settle path, so the panel can
 			// answer "who decided this" for every request that ever showed a card.
-			audit({
-				id: requestId,
-				tool: record.tool,
-				outcome: answer.approved ? "allowed-once" : "rejected",
-				reasonCode: answer.approved ? "policy-manual" : "policy-denied",
-				reason: answer.approved ? "you approved this action once" : "you denied this action",
-				...(answer.note ? { note: answer.note } : {}),
-			});
+			// The always-allow path already wrote its own terminal row.
+			if (!record.alwaysSettled)
+				audit({
+					id: requestId,
+					tool: record.tool,
+					outcome: answer.approved ? "allowed-once" : "rejected",
+					reasonCode: answer.approved ? "policy-manual" : "policy-denied",
+					reason: answer.approved ? "you approved this action once" : "you denied this action",
+					...(answer.note ? { note: answer.note } : {}),
+				});
 			if (!answer.approved && answer.note) {
 				// The label contract has no room for a reason, so a noted denial
 				// travels as the rejection error instead: the wrapper's catch
@@ -1068,6 +1195,9 @@ export function createApprovalBridge(
 		resolve(requestId, approved, note) {
 			const record = pending.get(requestId);
 			if (!record) return false;
+			// An always-allow answer in its prepare phase owns the record:
+			// plain approve/deny are refused until it settles or fails.
+			if (record.answering) return false;
 			// The record's own resolve() deletes from pending before settling
 			// the select promise (double-resolve guard lives there).
 			clearTimer(requestId);
@@ -1075,6 +1205,46 @@ export function createApprovalBridge(
 			onResolved?.(requestId, approved, note);
 			rememberApproval(requestId, approved, note);
 			return true;
+		},
+		async resolveAlways(requestId) {
+			const record = pending.get(requestId);
+			if (!record?.alwaysAllow || typeof record.prepareAlways !== "function") {
+				throw Object.assign(new Error("Always allow is not available for this request"), { code: "bot/refused" });
+			}
+			if (record.answering) {
+				throw Object.assign(new Error("This approval is no longer open"), { code: "bot/stale" });
+			}
+			record.answering = true;
+			let prepared: Awaited<ReturnType<NonNullable<PendingApproval["prepareAlways"]>>>;
+			try {
+				prepared = await record.prepareAlways();
+			} catch (error) {
+				record.answering = false;
+				throw error;
+			}
+			if (!pending.has(requestId)) {
+				throw Object.assign(new Error("This approval is no longer open"), { code: "bot/stale" });
+			}
+			if (!prepared.verifySync()) {
+				record.answering = false;
+				throw Object.assign(new Error("Always allow is not available for this request"), {
+					code: "bot/refused",
+				});
+			}
+			record.answering = false;
+			record.alwaysSettled = true;
+			clearTimer(requestId);
+			record.resolve(true);
+			onResolved?.(requestId, true);
+			rememberApproval(requestId, true, "allowed by folder grant (always allow)");
+			audit({
+				id: requestId,
+				tool: record.tool,
+				outcome: "allowed-once",
+				reasonCode: "policy-allowed",
+				reason: "allowed by a persistent folder grant (always allow)",
+			});
+			await prepared.commit();
 		},
 		subscribe(listener) {
 			listeners.add(listener);

@@ -1368,12 +1368,30 @@ export class GuiSessionStore {
 		}
 		// Pending tool approvals — the GUI answers via tool.approve / tool.deny.
 		if (event.kind === "approval-request") {
-			const p = event.payload as { requestId?: unknown; tool?: unknown; prompt?: unknown };
+			const p = event.payload as {
+				requestId?: unknown;
+				tool?: unknown;
+				prompt?: unknown;
+				alwaysAllow?: { dirs?: unknown; scope?: unknown; roomId?: unknown };
+			};
 			if (typeof p?.requestId !== "string") return false;
+			const offer = p.alwaysAllow;
+			const alwaysAllow =
+				offer &&
+				Array.isArray(offer.dirs) &&
+				offer.dirs.every(dir => typeof dir === "string") &&
+				offer.dirs.length > 0
+					? {
+							dirs: offer.dirs as string[],
+							scope: offer.scope === "group" ? ("group" as const) : ("bot" as const),
+							...(typeof offer.roomId === "string" ? { roomId: offer.roomId } : {}),
+						}
+					: undefined;
 			this.#approvals.set(p.requestId, {
 				requestId: p.requestId,
 				tool: typeof p.tool === "string" ? p.tool : "unknown",
 				prompt: typeof p.prompt === "string" ? p.prompt : undefined,
+				...(alwaysAllow ? { alwaysAllow } : {}),
 			});
 			// The agent is asking the user a question (approval request). The
 			// centre note carries the decision identity — see #dispatchApprovalNote.

@@ -50,6 +50,7 @@ export class ApprovalService implements DaemonService {
 		"tool.approve": "approve",
 		"tool.deny": "deny",
 		"tool.allowForSession": "allowForSession",
+		"tool.alwaysAllow": "alwaysAllow",
 		"approval.audit": "audit",
 		"approval.summary": "summary",
 		"computer.handoffAnswer": "handoffAnswer",
@@ -71,6 +72,19 @@ export class ApprovalService implements DaemonService {
 		const note = typeof p.note === "string" && p.note.trim() ? p.note.trim() : undefined;
 		if (!live.approvals.resolve(p.requestId, true, note)) throw new Error(`Unknown approval request: ${p.requestId}`);
 		return { ok: true };
+	}
+
+	/** RPC tool.alwaysAllow：批准当前请求并持久化文件夹授权（#W360 item 1）。
+	 *  两阶段在桥内完成（prepare→verify→settle→commit）；不可用时桥抛
+	 *  coded 错误（bot/refused / bot/stale），卡仍留在屏上可普通应答。 */
+	async alwaysAllow(params: { sessionId: string; requestId: string }): Promise<{ ok: true; dirs: string[] }> {
+		const p = (params ?? {}) as { sessionId: string; requestId: string };
+		const live = this.#deps.get(p.sessionId);
+		if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+		const record = live.approvals.pending.get(p.requestId);
+		const dirs = record?.alwaysAllow?.dirs ?? [];
+		await live.approvals.resolveAlways(p.requestId);
+		return { ok: true, dirs };
 	}
 
 	/** RPC tool.allowForSession：批准当前请求，并且本次会话不再询问这个工具。

@@ -26,6 +26,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { Markdown, t } from "@musepi/client-core";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Pin, PinOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** Shared-surface name pairing the trigger element with `.gui-mem`. */
@@ -52,6 +53,7 @@ export function closeMemorySummaryDialog(origin: HTMLElement | null | undefined,
 interface MemoryEntryView {
 	id: string;
 	text: string;
+	pinned?: boolean;
 	// "bot"/"group" are real scopes (an identity root's own store) — leaving
 	// them out of the union silently dropped those entries from the groups
 	// below, which is how a bot's dialog showed a count over an empty body.
@@ -208,6 +210,26 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 				// Reload rather than splice locally: the backend is the authority on
 				// what is left, and an id that no longer exists must not linger in
 				// the list where the next action would fail.
+				await load();
+			} catch (failure) {
+				setError(failure instanceof Error ? failure.message : String(failure));
+			} finally {
+				setBusyId(null);
+			}
+		},
+		[rpc, sessionId, load],
+	);
+
+	const togglePin = useCallback(
+		async (entry: MemoryEntryView): Promise<void> => {
+			if (!rpc) return;
+			setBusyId(entry.id);
+			try {
+				await rpc.request("memory.entryEdit", {
+					op: entry.pinned ? "unpin" : "pin",
+					id: entry.id,
+					...(sessionId ? { sessionId } : {}),
+				});
 				await load();
 			} catch (failure) {
 				setError(failure instanceof Error ? failure.message : String(failure));
@@ -397,6 +419,22 @@ export function MemoryDialog({ open, onClose, rpc, botId, sessionId, name }: Mem
 											{group.rows.map(entry => (
 												<div key={entry.id} className="gui-mem-entry" role="listitem">
 													<span className="gui-mem-entry-text">{entry.text}</span>
+													<button
+														type="button"
+														className="gui-mem-entry-remove"
+														aria-label={
+															entry.pinned ? t("agents.memoryUnpinEntry") : t("agents.memoryPinEntry")
+														}
+														aria-pressed={entry.pinned === true}
+														disabled={busyId === entry.id}
+														onClick={() => void togglePin(entry)}
+													>
+														{entry.pinned ? (
+															<PinOff size={13} aria-hidden />
+														) : (
+															<Pin size={13} aria-hidden />
+														)}
+													</button>
 													<button
 														type="button"
 														className="gui-mem-entry-remove"

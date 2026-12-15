@@ -108,6 +108,7 @@ import {
 	rotateBotWebhookSecret,
 	setBotArchived,
 	setBotFlags,
+	setBotPinOrder,
 	validateBotBackground,
 	writeBot,
 	writeBotAvatarPhoto,
@@ -119,6 +120,7 @@ import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
+import { readApprovalGrants, removeApprovalGrant } from "../approval-grants-store";
 import { type CronTask, createSpecOf, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
@@ -460,6 +462,9 @@ export class BotService implements DaemonService {
 		"bot.get": "get",
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
+		"bot.pinOrder": "pinOrder",
+		"bot.grants": "grants",
+		"bot.grantRevoke": "grantRevoke",
 		"bot.archive": "archive",
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
@@ -620,9 +625,19 @@ export class BotService implements DaemonService {
 	 *
 	 * Each field is optional and an omitted one is left alone; `false` clears.
 	 */
-	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown; private?: unknown } = {}): {
+	flags(
+		params: {
+			id?: unknown;
+			pinned?: unknown;
+			pinOrder?: unknown;
+			main?: unknown;
+			hidden?: unknown;
+			private?: unknown;
+		} = {},
+	): {
 		ok: true;
 		pinned: boolean;
+		pinOrder?: number;
 		main: boolean;
 		hidden: boolean;
 		private: boolean;
@@ -635,12 +650,19 @@ export class BotService implements DaemonService {
 			if (typeof value !== "boolean") throw new Error(`bot.flags: ${key} must be a boolean`);
 			patch[key] = value;
 		}
+		if (params.pinOrder !== undefined) {
+			if (params.pinOrder !== null && (typeof params.pinOrder !== "number" || !Number.isFinite(params.pinOrder))) {
+				throw new Error("bot.flags: pinOrder must be a finite number or null");
+			}
+			patch.pinOrder = params.pinOrder as number | null;
+		}
 		try {
 			const stored = setBotFlags(botId, patch, this.#dir());
 			this.#notifyChanged();
 			return {
 				ok: true,
 				pinned: stored.pinned === true,
+				...(typeof stored.pinOrder === "number" ? { pinOrder: stored.pinOrder } : {}),
 				main: stored.main === true,
 				hidden: stored.hidden === true,
 				private: stored.private === true,
@@ -648,6 +670,56 @@ export class BotService implements DaemonService {
 		} catch (error) {
 			throw new Error(`bot.flags: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	}
+
+	/**
+	 * Rewrite the pinned zone's manual order (#W360 item 4): `orderedIds`
+	 * must name every pinned bot exactly once. The store refuses partial
+	 * or foreign lists rather than guessing at the rest.
+	 */
+	pinOrder(params: { orderedIds?: unknown } = {}): { ok: true; bots: Array<{ id: string; pinOrder?: number }> } {
+		const orderedIds = params.orderedIds;
+		if (!Array.isArray(orderedIds) || orderedIds.some(id => typeof id !== "string")) {
+			throw new Error("bot.pinOrder: orderedIds must be an array of bot ids");
+		}
+		try {
+			const bots = setBotPinOrder(orderedIds, this.#dir());
+			this.#notifyChanged();
+			return {
+				ok: true,
+				bots: bots
+					.filter(bot => bot.pinned === true)
+					.map(bot => ({ id: bot.id, ...(bot.pinOrder !== undefined ? { pinOrder: bot.pinOrder } : {}) })),
+			};
+		} catch (error) {
+			throw new Error(`bot.pinOrder: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/**
+	 * List one owner's persistent folder grants (#W360 item 1): the Bot
+	 * settings approval face renders these with a revoke verb each.
+	 * `kind: "group"` reads a room's grant file instead of a bot's.
+	 */
+	grants(params: { id?: unknown; kind?: unknown } = {}): {
+		grants: Array<{ dir: string; scope: "bot" | "group"; roomId?: string; createdAt: number }>;
+	} {
+		const kind = params.kind === "group" ? "group" : "bot";
+		const ownerId = assertBotId("bot.grants", params.id);
+		return { grants: readApprovalGrants(this.#dir(), kind, ownerId) };
+	}
+
+	/** Revoke one folder grant by dir (the settings face's delete verb). */
+	grantRevoke(params: { id?: unknown; kind?: unknown; dir?: unknown } = {}): {
+		ok: true;
+		grants: Array<{ dir: string; scope: "bot" | "group"; roomId?: string; createdAt: number }>;
+	} {
+		const kind = params.kind === "group" ? "group" : "bot";
+		const ownerId = assertBotId("bot.grantRevoke", params.id);
+		if (typeof params.dir !== "string" || !params.dir) throw new Error("bot.grantRevoke: dir required");
+		const grants = removeApprovalGrant(this.#dir(), kind, ownerId, params.dir);
+		this.#notifyChanged();
+		return { ok: true, grants };
 	}
 
 	/**

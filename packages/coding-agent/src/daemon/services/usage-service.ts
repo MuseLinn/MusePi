@@ -100,6 +100,7 @@ export class UsageService implements DaemonService {
 		"usage.overview": "overview",
 		"usage.byOwner": "byOwner",
 		"usage.byModel": "byModel",
+		"usage.byProvider": "byProvider",
 		"usage.modelDetail": "modelDetail",
 		"usage.heatmap": "heatmap",
 	} as const;
@@ -139,6 +140,14 @@ export class UsageService implements DaemonService {
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
 		return { range, owners: groupRows(rows, range, now, "owner") };
+	}
+
+	/** Current-span totals grouped by provider (#W360 item 3). */
+	async byProvider(params: UsageLedgerParams = {}) {
+		const { range, now } = this.#resolve(params);
+		const span = spanOf(range, now);
+		const rows = this.#ledger().rows(span.before, span.to);
+		return { range, providers: groupRows(rows, range, now, "provider") };
 	}
 
 	/** Current-span totals grouped by model (`provider/model-id`). */

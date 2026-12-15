@@ -356,6 +356,7 @@ import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
+import { applyPendingFullRestore } from "./full-backup";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import { startBotMcpServer } from "./mcp-server";
 import { readPauseSidecar } from "./pause-sidecar";
@@ -388,6 +389,7 @@ import { EditorService } from "./services/editor-service";
 import { EventService } from "./services/event-service";
 import { ExtensionService } from "./services/extension-service";
 import { FileService } from "./services/file-service";
+import { FullBackupService } from "./services/full-backup-service";
 import { GitContextService } from "./services/git-context-service";
 import { GitService } from "./services/git-service";
 import { GitWatchService } from "./services/git-watch-service";
@@ -827,6 +829,10 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		// FullBackupService：整安装加密备份（#W350）——导出读 agentDir、
+		// preview 只写 .backups job 目录、commit 只写 pending 标记；真正的
+		// 数据替换在下次启动 applyPendingFullRestore（见 startDaemon）。
+		this.#services.register(new FullBackupService());
 		// DeepseekChatImportService：官网导出导入是 daemon 本地文件面（与 import.*
 		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。活实例归
 		// `musepi-deepseek-chat-import` host 插件；本注册是其回退（插件未挂载
@@ -1888,6 +1894,21 @@ export class DaemonServer {
 				const { getAgentDir } = await import("@musepi/pi-utils");
 				const resolved = await resolveMemoryBackend(live.agentSession.settings);
 				await resolved.enqueue(getAgentDir(), cwd, live.agentSession);
+				// Owner memory review (#W360 item 2): bot/group sessions only —
+				// the person's own words in their identity's conversation are
+				// reviewed into PENDING suggestions, never written directly.
+				const scope = live.agentSession.getMemoryScope?.();
+				const ownerKind = scope?.startsWith("bot:") ? "bot" : scope?.startsWith("group:") ? "group" : null;
+				if (ownerKind) {
+					const { runOwnerMemoryReview } = await import("../memories/review-runner");
+					await runOwnerMemoryReview({
+						session: live.agentSession,
+						agentDir: getAgentDir(),
+						cwd,
+						ownerKind,
+						ownerId: scope!.slice(ownerKind.length + 1),
+					});
+				}
 			},
 		});
 	}
@@ -7069,6 +7090,12 @@ export class DaemonServer {
 			case "memory.ask": {
 				return this.#services.get<MemoryService>("memory").ask(params ?? {});
 			}
+			case "memory.reviews": {
+				return this.#services.get<MemoryService>("memory").reviews(params ?? {});
+			}
+			case "memory.reviewDecide": {
+				return this.#services.get<MemoryService>("memory").reviewDecide(params ?? {});
+			}
 			case "memory.journal": {
 				return this.#services.get<MemoryService>("memory").journal(params ?? {});
 			}
@@ -7495,6 +7522,11 @@ export class DaemonServer {
 						(params ?? {}) as { sessionId: string; requestId: string; tool?: string; note?: string },
 					);
 			}
+			case "tool.alwaysAllow": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.alwaysAllow((params ?? {}) as { sessionId: string; requestId: string });
+			}
 			case "session.askAnswer": {
 				return this.#services
 					.get<ApprovalService>("approvals")
@@ -7564,6 +7596,9 @@ export class DaemonServer {
 			}
 			case "usage.byModel": {
 				return this.#services.get<UsageService>("usage").byModel((params ?? {}) as UsageLedgerParams);
+			}
+			case "usage.byProvider": {
+				return this.#services.get<UsageService>("usage").byProvider((params ?? {}) as UsageLedgerParams);
 			}
 			case "usage.modelDetail": {
 				return this.#services.get<UsageService>("usage").modelDetail((params ?? {}) as UsageLedgerParams);
@@ -7678,6 +7713,18 @@ export class DaemonServer {
 			}
 			case "archive.status": {
 				return this.#services.get<ArchiveService>("archive").status((params ?? {}) as { id?: string });
+			}
+			case "backup.fullExport": {
+				// 委托 FullBackupService（整安装加密备份导出；密码不落日志）。
+				return this.#services.get<FullBackupService>("backup").fullExport((params ?? {}) as { password?: unknown });
+			}
+			case "backup.fullPreview": {
+				return this.#services
+					.get<FullBackupService>("backup")
+					.fullPreview((params ?? {}) as { base64?: unknown; password?: unknown });
+			}
+			case "backup.fullCommit": {
+				return this.#services.get<FullBackupService>("backup").fullCommit((params ?? {}) as { id?: unknown });
 			}
 			case "deepseekChat.limits": {
 				return this.#services.get<DeepseekChatImportService>("deepseekChatImport").limits();
@@ -7802,11 +7849,23 @@ export class DaemonServer {
 					(params ?? {}) as {
 						id?: unknown;
 						pinned?: unknown;
+						pinOrder?: unknown;
 						main?: unknown;
 						hidden?: unknown;
 						private?: unknown;
 					},
 				);
+			}
+			case "bot.pinOrder": {
+				return this.#services.get<BotService>("bots").pinOrder((params ?? {}) as { orderedIds?: unknown });
+			}
+			case "bot.grants": {
+				return this.#services.get<BotService>("bots").grants((params ?? {}) as { id?: unknown; kind?: unknown });
+			}
+			case "bot.grantRevoke": {
+				return this.#services
+					.get<BotService>("bots")
+					.grantRevoke((params ?? {}) as { id?: unknown; kind?: unknown; dir?: unknown });
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
@@ -8121,6 +8180,11 @@ export async function startDaemon(
 	process.on("unhandledRejection", (reason: unknown) => {
 		logger.error("Unhandled rejection in daemon", { reason: String(reason) });
 	});
+	// Full-backup restore (#W350): a committed restore swaps the data tree
+	// HERE, before the host loads any session/settings (the OMB ordering);
+	// a swap interrupted by a crash rolls back to the safety copy instead
+	// of booting a half-replaced tree.
+	applyPendingFullRestore(getAgentDir(), getConfigRootDir());
 	const socketPath = options.socketPath ?? DEFAULT_SOCKET;
 	await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
 	try {

@@ -79,6 +79,8 @@ export function ApprovalCard({
 	prompt,
 	onDecide,
 	onAllowForSession,
+	onAlwaysAllow,
+	alwaysAllow,
 	collapsed = false,
 	onToggleCollapsed,
 	badge,
@@ -91,6 +93,12 @@ export function ApprovalCard({
 	/** Approve now and stop asking about this tool for the rest of the session.
 	 *  Omitted when the caller cannot scope an allowance to a session. */
 	onAllowForSession?(requestId: string, tool: string, note?: string): void;
+	/** Approve now and persist a folder grant for future sessions (#W360
+	 *  item 1). Rendered only when the request carries an alwaysAllow offer
+	 *  AND the caller can persist it. */
+	onAlwaysAllow?(requestId: string): void;
+	/** The daemon's folder-grant offer for this request, when one applies. */
+	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
 	/** Fold the body behind the one-line header. Pending cards start open. */
 	collapsed?: boolean;
 	/** Present when the header is clickable to fold/unfold. */
@@ -168,6 +176,22 @@ export function ApprovalCard({
 									}}
 								>
 									{t("settings.approveForSession")}
+								</button>
+							) : null}
+							{onAlwaysAllow && alwaysAllow ? (
+								// Persistent extension of Approve, folder-scoped: the title
+								// names the folders so the widening is never implicit.
+								<button
+									type="button"
+									className="gui-btn gui-btn-quiet"
+									title={`${t("settings.approveAlwaysHint")}: ${alwaysAllow.dirs.join(", ")}`}
+									onClick={() => {
+										sfxFor("approval-ok");
+										haptic(1);
+										onAlwaysAllow(requestId);
+									}}
+								>
+									{t("settings.approveAlways")}
 								</button>
 							) : null}
 							<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>

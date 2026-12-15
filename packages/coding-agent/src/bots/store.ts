@@ -129,6 +129,13 @@ export interface BotIdentity {
 	background?: BotChatBackground;
 	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
 	pinned?: boolean;
+	/**
+	 * Manual order inside the pinned zone (lower first). Absent on rows
+	 * pinned before this field existed: the lane falls back to list order
+	 * for those, and the first reorder writes explicit values for the
+	 * whole zone. Written only by `bot.flags` reorders.
+	 */
+	pinOrder?: number;
 	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
 	 *  缺席 = 不是主 bot。 */
 	main?: boolean;
@@ -359,6 +366,9 @@ export const OPTIONAL_BOT_FIELDS = [
 export interface BotFlags {
 	/** Offered first in the panel and pinned above the rest. */
 	pinned?: boolean;
+	/** Manual order inside the pinned zone (see {@link BotIdentity.pinOrder}):
+	 *  a finite number writes it, `null` clears it back to the fallback. */
+	pinOrder?: number | null;
 	/** The bot the lane opens by default, listed above the pinned ones.
 	 *  At most one in the whole store; {@link writeMainBot} enforces that. */
 	main?: boolean;
@@ -525,6 +535,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	// Booleans are written as-is; only a real `true` is stored, so an old file
 	// and an unpinned bot read the same.
 	if (identity.pinned === true) picked.pinned = true;
+	if (typeof identity.pinOrder === "number" && Number.isFinite(identity.pinOrder)) picked.pinOrder = identity.pinOrder;
 	if (identity.main === true) picked.main = true;
 	if (identity.hidden === true) picked.hidden = true;
 	if (identity.private === true) picked.private = true;
@@ -591,6 +602,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 		identity.background = storedBackground.background;
 	}
 	if (value.pinned === true) identity.pinned = true;
+	if (typeof value.pinOrder === "number" && Number.isFinite(value.pinOrder)) identity.pinOrder = value.pinOrder;
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
 	if (value.private === true) identity.private = true;
@@ -801,7 +813,16 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 		throw new Error(`bot ${id} is the only main bot; the lane needs at least one main bot`);
 	}
 	const next: BotIdentity = { ...target };
-	if (flags.pinned !== undefined) next.pinned = flags.pinned;
+	if (flags.pinned !== undefined) {
+		next.pinned = flags.pinned;
+		// Unpinning clears the manual order in the same write: a stale order
+		// must not resurrect when the bot is pinned again later.
+		if (flags.pinned === false) delete next.pinOrder;
+	}
+	if (flags.pinOrder !== undefined) {
+		if (flags.pinOrder === null) delete next.pinOrder;
+		else next.pinOrder = flags.pinOrder;
+	}
 	if (flags.hidden !== undefined) next.hidden = flags.hidden;
 	if (flags.private !== undefined) next.private = flags.private;
 	// Promoting unhides in the same write: the two facts contradict each other.
@@ -826,7 +847,46 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	// Read back rather than echo the patch: `false` is written as absence, and
 	// a caller that renders from the echo would show a flag the file lacks.
 	const stored = readBot(id, agentDir);
-	return { pinned: stored?.pinned, main: stored?.main, hidden: stored?.hidden, private: stored?.private };
+	return {
+		pinned: stored?.pinned,
+		pinOrder: stored?.pinOrder,
+		main: stored?.main,
+		hidden: stored?.hidden,
+		private: stored?.private,
+	};
+}
+
+/**
+ * Rewrite the pinned zone's manual order (#W360 item 4).
+ *
+ * `orderedIds` must name EVERY currently-pinned bot exactly once, in the
+ * order the lane should show them: a partial list would silently drop the
+ * unlisted from the zone's order, so it is refused rather than guessed at.
+ * Each bot's `pinOrder` becomes its index; bots already holding that value
+ * are not rewritten. Unpinned bots are rejected — ordering is a pinned-zone
+ * fact, and an unpin clears the value (see {@link setBotFlags}).
+ */
+export function setBotPinOrder(orderedIds: readonly string[], agentDir: string = getAgentDir()): BotIdentity[] {
+	const bots = listBots(agentDir);
+	const byId = new Map(bots.map(bot => [bot.id, bot]));
+	const seen = new Set<string>();
+	for (const id of orderedIds) {
+		if (typeof id !== "string" || !byId.has(id) || seen.has(id)) {
+			throw new Error(`bot pin order: invalid or duplicate bot "${String(id)}"`);
+		}
+		seen.add(id);
+		if (byId.get(id)!.pinned !== true) throw new Error(`bot pin order: bot "${id}" is not pinned`);
+	}
+	for (const bot of bots) {
+		if (bot.pinned === true && !seen.has(bot.id)) {
+			throw new Error(`bot pin order: pinned bot "${bot.id}" is missing from the order`);
+		}
+	}
+	orderedIds.forEach((id, index) => {
+		const bot = byId.get(id)!;
+		if (bot.pinOrder !== index) writeBot({ ...bot, pinOrder: index }, agentDir);
+	});
+	return listBots(agentDir);
 }
 
 /**

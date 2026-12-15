@@ -46,7 +46,7 @@ import { withViewTransition } from "@musepi/client-core/src/lib/view-transition"
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
-import { archiveBot, hideBot, pinBot, setMainBot } from "./flags";
+import { archiveBot, hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
 import { pinRoom } from "./room-flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
@@ -637,6 +637,10 @@ export function pinFirst(bots: readonly BotRow[]): BotRow[] {
 		else if (bot.pinned === true) pinned.push(bot);
 		else rest.push(bot);
 	}
+	// Manual order inside the pinned zone (#W360 item 4): explicit pinOrder
+	// wins; rows pinned before the field existed (undefined) keep their
+	// incoming relative order after the ordered ones (stable sort).
+	pinned.sort((a, b) => (a.pinOrder ?? Number.MAX_SAFE_INTEGER) - (b.pinOrder ?? Number.MAX_SAFE_INTEGER));
 	return [...working, ...main, ...pinned, ...rest];
 }
 
@@ -2110,6 +2114,54 @@ export default function BotLanePanel({
 									event.preventDefault();
 									setSelectedId(bot.id);
 									setMenu({ bot, point: { x: event.clientX, y: event.clientY } });
+								}}
+								onDragOver={event => {
+									// Manual order inside the pinned zone (#W360 item 4):
+									// a pinned tile dropped on another pinned tile rewrites
+									// pinOrder for the whole zone; unpinned drags keep the
+									// container's zone-pin gesture.
+									const id = draggingRef.current;
+									if (id === null || id === bot.id) return;
+									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
+									const dragged = (bots ?? []).find(candidate => candidate.id === id);
+									if (!dragged || dragged.pinned !== true) return;
+									event.preventDefault();
+									event.dataTransfer.dropEffect = "move";
+								}}
+								onDrop={event => {
+									const id = draggingRef.current;
+									if (id === null || id === bot.id) return;
+									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
+									const dragged = (bots ?? []).find(candidate => candidate.id === id);
+									if (!dragged || dragged.pinned !== true || !rpc) return;
+									event.preventDefault();
+									event.stopPropagation();
+									draggingRef.current = null;
+									setDraggingId(null);
+									setDropZone(null);
+									const ordered = tiles.map(tile => tile.id).filter(tileId => tileId !== id);
+									ordered.splice(ordered.indexOf(bot.id), 0, id);
+									setBusy(true);
+									void (async () => {
+										try {
+											await setBotPinOrder(rpc, ordered);
+											setBots(
+												previous =>
+													previous?.map(row => {
+														const at = ordered.indexOf(row.id);
+														return at === -1 ? row : { ...row, pinOrder: at };
+													}) ?? null,
+											);
+										} catch (error) {
+											pushActionToast({
+												kind: "error",
+												message: t("agents.botsSaveFailed"),
+												details: errorText(error),
+											});
+										} finally {
+											setBusy(false);
+										}
+									})();
 								}}
 								onKeyDown={event => {
 									if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;

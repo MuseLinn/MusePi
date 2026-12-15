@@ -201,6 +201,9 @@ export interface MemoryEntry {
 	source?: string;
 	/** ISO date the entry was added, when the store records one. */
 	added?: string;
+	/** Pinned facts list first and survive tidy eviction (#W360 item 2, DS
+	 *  `isPinned` parity). Absent/false = ordinary. */
+	pinned?: boolean;
 }
 
 /** What the memory dialog can do to one entry. */
@@ -208,7 +211,11 @@ export type MemoryEntryEdit =
 	/** Replace the text, keeping the entry's place and identity. */
 	| { op: "update"; id: string; text: string }
 	/** Delete it. */
-	| { op: "forget"; id: string };
+	| { op: "forget"; id: string }
+	/** Pin it: lists first, never evicted by tidy. */
+	| { op: "pin"; id: string }
+	/** Remove the pin, keeping the fact. */
+	| { op: "unpin"; id: string };
 
 export interface MemoryEntryEditResult {
 	ok: boolean;
