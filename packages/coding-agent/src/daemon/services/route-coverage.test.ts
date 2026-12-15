@@ -26,6 +26,7 @@ import { EditorService } from "./editor-service";
 import { EventService } from "./event-service";
 import { ExtensionService } from "./extension-service";
 import { FileService } from "./file-service";
+import { FullBackupService } from "./full-backup-service";
 import { GitContextService } from "./git-context-service";
 import { GitService } from "./git-service";
 import { GitWatchService } from "./git-watch-service";
@@ -414,6 +415,14 @@ function buildRegistry(): HostServices {
 	);
 	// ArchiveService：无宿主依赖（本测试不发起归档），仅需认领路由参与闭包。
 	services.register(new ArchiveService({ archivesDir: () => join(mkdtempSync(join(tmpdir(), "musepi-arch-")), "z") }));
+	// FullBackupService：仅认领路由（本测试不触备份流程），目录指向隔离 temp。
+	services.register(
+		new FullBackupService({
+			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-backup-")), "agent"),
+			configRoot: () => join(mkdtempSync(join(tmpdir(), "musepi-backup-root-"))),
+			appVersion: () => "0.0.0",
+		}),
+	);
 	services.register(new DeepseekChatImportService({ hostCwd: () => undefined, accountToken: () => undefined }));
 	// WorkspaceService：注册表文件指向隔离 temp，仅认领路由（本测试不触会话）。
 	services.register(

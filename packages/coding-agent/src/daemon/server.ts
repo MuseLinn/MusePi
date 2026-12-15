@@ -356,6 +356,7 @@ import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
+import { applyPendingFullRestore } from "./full-backup";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import { startBotMcpServer } from "./mcp-server";
 import { readPauseSidecar } from "./pause-sidecar";
@@ -388,6 +389,7 @@ import { EditorService } from "./services/editor-service";
 import { EventService } from "./services/event-service";
 import { ExtensionService } from "./services/extension-service";
 import { FileService } from "./services/file-service";
+import { FullBackupService } from "./services/full-backup-service";
 import { GitContextService } from "./services/git-context-service";
 import { GitService } from "./services/git-service";
 import { GitWatchService } from "./services/git-watch-service";
@@ -827,6 +829,10 @@ export class DaemonServer {
 		this.#services.register(new WidgetService());
 		// ArchiveService 无宿主依赖：归档落 agent dir 下，随会话隔离走。
 		this.#services.register(new ArchiveService());
+		// FullBackupService：整安装加密备份（#W350）——导出读 agentDir、
+		// preview 只写 .backups job 目录、commit 只写 pending 标记；真正的
+		// 数据替换在下次启动 applyPendingFullRestore（见 startDaemon）。
+		this.#services.register(new FullBackupService());
 		// DeepseekChatImportService：官网导出导入是 daemon 本地文件面（与 import.*
 		// 同命名空间）；账号凭据只从环境读，GUI 不接触令牌。活实例归
 		// `musepi-deepseek-chat-import` host 插件；本注册是其回退（插件未挂载
@@ -7679,6 +7685,18 @@ export class DaemonServer {
 			case "archive.status": {
 				return this.#services.get<ArchiveService>("archive").status((params ?? {}) as { id?: string });
 			}
+			case "backup.fullExport": {
+				// 委托 FullBackupService（整安装加密备份导出；密码不落日志）。
+				return this.#services.get<FullBackupService>("backup").fullExport((params ?? {}) as { password?: unknown });
+			}
+			case "backup.fullPreview": {
+				return this.#services
+					.get<FullBackupService>("backup")
+					.fullPreview((params ?? {}) as { base64?: unknown; password?: unknown });
+			}
+			case "backup.fullCommit": {
+				return this.#services.get<FullBackupService>("backup").fullCommit((params ?? {}) as { id?: unknown });
+			}
 			case "deepseekChat.limits": {
 				return this.#services.get<DeepseekChatImportService>("deepseekChatImport").limits();
 			}
@@ -8121,6 +8139,11 @@ export async function startDaemon(
 	process.on("unhandledRejection", (reason: unknown) => {
 		logger.error("Unhandled rejection in daemon", { reason: String(reason) });
 	});
+	// Full-backup restore (#W350): a committed restore swaps the data tree
+	// HERE, before the host loads any session/settings (the OMB ordering);
+	// a swap interrupted by a crash rolls back to the safety copy instead
+	// of booting a half-replaced tree.
+	applyPendingFullRestore(getAgentDir(), getConfigRootDir());
 	const socketPath = options.socketPath ?? DEFAULT_SOCKET;
 	await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
 	try {
