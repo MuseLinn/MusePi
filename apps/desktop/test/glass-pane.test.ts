@@ -273,9 +273,9 @@ describe("floating-glass pane", () => {
 		await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 		const { fill, edgeShadow, band, side, hairline, shadow } = await readPane();
 		expect(fill).toContain("/ 0.45)");
-		expect(band).toBe("oklch(1 0 0)");
+		expect(band).toBe("oklch(1 0 0 / 0.6)");
 		expect(side).toBe("oklch(0 0 0 / 0.24)");
-		expect(hairline).toBe("oklch(0 0 0 / 0.2)");
+		expect(hairline).toBe("oklch(0 0 0 / 0.3)");
 		expect(edgeShadow).toContain("oklch(0 0 0 / 0.24) 1px 0px");
 		expect(shadow).toContain("/ 0.06)");
 		await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
