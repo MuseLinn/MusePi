@@ -86,7 +86,11 @@ interface Window {
 		openExternal(url: string): Promise<void>;
 		/** Computer-use overlay glow: ring the displays while the agent
 		 *  drives the desktop (`computer` tool running). */
-		computerGlow(on: boolean): Promise<unknown>;
+		computerGlow(on: boolean, accent?: string | null, label?: string | null): Promise<unknown>;
+		/** Computer-use identity bar (#W326): holder snapshots for main. */
+		computerHolders(entries: Array<Record<string, unknown>>, labels?: Record<string, string>): Promise<unknown>;
+		/** Indicator Stop click forwarded from main: {action, botId}. */
+		onCuaStopRequest(cb: (request: { action: string; botId: string | null }) => void): () => void;
 		/** Computer-use overlay target: highlight one desktop input action
 		 *  (window/element frame + action point) on the glow overlay. */
 		glowTarget(event: unknown): Promise<unknown>;

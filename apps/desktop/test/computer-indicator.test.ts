@@ -1,0 +1,162 @@
+import { describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
+
+/**
+ * Computer-use identity indicator (#W326): the floating holders bar is an
+ * Electron main-process module (computer-indicator.cjs) fed by injected
+ * BrowserWindow/screen/ipcMain — driven here with fakes, mirroring the
+ * dsbot reference test's approach. Pins: empty hides (no window), the
+ * window opts (transparent/always-on-top/unfocusable), content
+ * protection, entry sanitization (markup never reaches the page raw),
+ * signature dedupe, and Stop forwarding pinned to the current window.
+ */
+
+interface ComputerIndicatorModule {
+	createComputerIndicator(options: Record<string, unknown>): {
+		update(rows: unknown): void;
+		dispose(): void;
+	};
+	indicatorHtml(entries: unknown[], labels: Record<string, string>): string;
+	sanitizeEntry(entry: unknown): Record<string, unknown> | null;
+}
+const { createComputerIndicator, indicatorHtml, sanitizeEntry } = createRequire(import.meta.url)(
+	"../electron/computer-indicator.cjs",
+) as ComputerIndicatorModule;
+
+function makeHarness() {
+	const windows: Array<Record<string, unknown>> = [];
+	const handlers = new Map<string, (event: unknown, ...args: unknown[]) => void>();
+	class FakeWindow {
+		opts: Record<string, unknown>;
+		webContents: Record<string, unknown>;
+		protection = 0;
+		closed = false;
+		loads = 0;
+		constructor(opts: Record<string, unknown>) {
+			this.opts = opts;
+			this.webContents = {
+				executeJavaScript: async () => 320,
+				loadURL: async () => {
+					this.loads++;
+				},
+				once: () => {},
+				on: () => {},
+			};
+			windows.push(this as unknown as Record<string, unknown>);
+		}
+		loadURL() {
+			this.loads++;
+			return Promise.resolve();
+		}
+		setContentProtection() {
+			this.protection++;
+		}
+		setVisibleOnAllWorkspaces() {}
+		setBounds() {}
+		once() {}
+		on() {}
+		showInactive() {}
+		close() {
+			this.closed = true;
+		}
+	}
+	const screen = {
+		getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0 }, workAreaSize: { width: 1920, height: 1040 } }),
+	};
+	const ipcMain = {
+		on: (channel: string, fn: (event: unknown, ...args: unknown[]) => void) => handlers.set(channel, fn),
+	};
+	const actions: Array<[string, string | null]> = [];
+	const indicator = createComputerIndicator({
+		BrowserWindow: FakeWindow as never,
+		screen: screen as never,
+		platform: "win32",
+		ipcMain: ipcMain as never,
+		preload: "fake-preload.cjs",
+		onAction: (action: string, botId: string | null) => actions.push([action, botId]),
+		log: { warn: () => {} },
+	});
+	return { windows, handlers, actions, indicator };
+}
+
+const entry = {
+	botId: "bot-1",
+	name: "鲸娘",
+	appKey: "chrome",
+	appName: "Chrome",
+	sinceTs: 1_700_000_000_000,
+	level: "holding",
+};
+
+describe("computer indicator window lifecycle", () => {
+	test("empty entries never open a window", () => {
+		const h = makeHarness();
+		h.indicator.update([]);
+		h.indicator.update([]);
+		expect(h.windows).toHaveLength(0);
+	});
+
+	test("holders open a transparent unfocusable content-protected window", async () => {
+		const h = makeHarness();
+		h.indicator.update([entry]);
+		expect(h.windows).toHaveLength(1);
+		const win = h.windows[0] as unknown as { opts: Record<string, unknown>; protection: number };
+		expect(win.opts.transparent).toBe(true);
+		expect(win.opts.alwaysOnTop).toBe(true);
+		expect(win.opts.focusable).toBe(false);
+		expect(win.opts.frame).toBe(false);
+		expect(win.protection).toBe(1);
+		// Identical snapshot re-renders nothing (signature dedupe).
+		h.indicator.update([entry]);
+		await Bun.sleep(10);
+		expect(h.windows).toHaveLength(1);
+	});
+});
+
+describe("computer indicator actions", () => {
+	test("Stop clicks forward only from the indicator window itself", () => {
+		const h = makeHarness();
+		h.indicator.update([entry]);
+		const act = h.handlers.get("cua:indicator-act");
+		const sender = (h.windows[0] as unknown as { webContents: unknown }).webContents;
+		act?.({ sender: {} }, "stop", "bot-1");
+		expect(h.actions).toEqual([]);
+		act?.({ sender }, "stop", "bot-1");
+		act?.({ sender }, "stopall", null);
+		expect(h.actions).toEqual([
+			["stop", "bot-1"],
+			["stopall", null],
+		]);
+	});
+});
+
+describe("sanitizeEntry + indicatorHtml", () => {
+	test("keeps only the holders shape fields", () => {
+		expect(sanitizeEntry({ ...entry, evil: "<script>", color: "red" })).toEqual({
+			botId: "bot-1",
+			name: "鲸娘",
+			appKey: "chrome",
+			appName: "Chrome",
+			level: "holding",
+			sinceTs: entry.sinceTs,
+		});
+		expect(sanitizeEntry(null)).toBeNull();
+		expect(sanitizeEntry({})).toBeNull();
+	});
+
+	test("the page names the holder, its app, duration and Stop, escaped", () => {
+		const html = indicatorHtml([sanitizeEntry({ ...entry, name: "<b>x</b>" }) as never], {});
+		expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+		expect(html).not.toContain("<b>x</b>");
+		expect(html).toContain("Chrome");
+		expect(html).toContain('data-since="1700000000000"');
+		expect(html).toContain('data-act="stop:bot-1"');
+	});
+
+	test("two holders get Stop all; a waiting holder gets Let it continue", () => {
+		const two = indicatorHtml([entry, { ...entry, botId: "bot-2", name: "砥柱" }].map(sanitizeEntry) as never[], {});
+		expect(two).toContain('data-act="stopall:"');
+		const waiting = indicatorHtml([sanitizeEntry({ ...entry, level: "waiting" }) as never], {});
+		expect(waiting).toContain('data-act="letgo:bot-1"');
+	});
+});

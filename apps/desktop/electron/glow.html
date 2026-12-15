@@ -135,6 +135,37 @@
 				transition-duration: 220ms;
 				animation: target-pop 220ms ease-out;
 			}
+			/* Holder identity chip (#W326): the operating bot's name riding the
+			 * frame's top-right OUTER corner — outside the ring so it never
+			 * covers the operated window's content. Hidden until a theme
+			 * payload carries a label; accent follows --glow-accent. */
+			.bot-label {
+				position: absolute;
+				top: -15px;
+				right: -10px;
+				display: none;
+				align-items: center;
+				gap: 5px;
+				padding: 3px 9px;
+				border-radius: 999px;
+				background: color-mix(in oklch, var(--glow-accent) 30%, oklch(0.16 0.01 160 / 0.94));
+				border: 1px solid color-mix(in oklch, var(--glow-accent) 65%, transparent);
+				color: #fff;
+				font: 600 11px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+				white-space: nowrap;
+				box-shadow: 0 4px 14px oklch(0 0 0 / 0.3);
+				pointer-events: none;
+			}
+			.bot-label.is-on {
+				display: inline-flex;
+			}
+			.bot-label .dot {
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: var(--glow-accent);
+				flex: none;
+			}
 			.target-label {
 				position: absolute;
 				left: 50%;
@@ -324,6 +355,13 @@
 			const frameLabel = document.createElement("span");
 			frameLabel.className = "target-label";
 			frame.appendChild(frameLabel);
+			const botLabel = document.createElement("span");
+			botLabel.className = "bot-label";
+			const botLabelDot = document.createElement("span");
+			botLabelDot.className = "dot";
+			const botLabelText = document.createElement("span");
+			botLabel.append(botLabelDot, botLabelText);
+			frame.appendChild(botLabel);
 			document.body.appendChild(frame);
 			let cursorHideTimer = 0;
 			let frameHideTimer = 0;
@@ -384,9 +422,18 @@
 					setTimeout(boot, 60);
 					return;
 				}
-				bridge.onTheme?.(accent => {
+				bridge.onTheme?.(payload => {
+					// Legacy string accent, or the {accent,label} carrier (#W326).
+					const accent = typeof payload === "string" ? payload : payload?.accent;
+					const label = typeof payload === "string" ? null : payload?.label;
 					if (typeof accent === "string" && accent.trim().length > 0) {
 						document.documentElement.style.setProperty("--glow-accent", accent.trim());
+					}
+					if (typeof label === "string" && label.trim().length > 0) {
+						botLabelText.textContent = label.trim();
+						botLabel.classList.add("is-on");
+					} else {
+						botLabel.classList.remove("is-on");
 					}
 				});
 				bridge.onEnding?.(() => endOverlays());
