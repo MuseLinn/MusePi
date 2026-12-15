@@ -336,6 +336,12 @@ export interface TranscriptProps {
 	 *  emoji reaction bar does not render here (reactions belong to the
 	 *  1v1 bot lane). Host derives it from the room's direct flag. */
 	directRoom?: boolean;
+	/** Server-side reactions by entry id (W372 session.reactions projection).
+	 *  When present (even empty), rows render from it and toggles go through
+	 *  onToggleReaction; absent keeps the legacy device-local picks. */
+	serverReactions?: ReadonlyMap<string, ReactionEntryView[]>;
+	/** Toggle the person's reaction server-side (host owns the RPC). */
+	onToggleReaction?(sessionId: string, entryId: string, emoji: string): void;
 	/** How messages are drawn: `bubble` (rounded surfaces) or `flat` (edge to
 	 *  edge in the column). Defaults to the workbench's flat reading. */
 	messageLayout?: "bubble" | "flat";
@@ -535,6 +541,15 @@ function selectionTextWithin(root: HTMLElement | null): string | null {
  *  set (🎉) are discarded. */
 export const BOT_REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
+/** One server-side reaction entry (bot.reactions projection, W372): the
+ *  person's own pick (`by: "user"`) highlights as mine; bot picks show as
+ *  their bot's quiet feedback. */
+export interface ReactionEntryView {
+	emoji: string;
+	by: string;
+	name?: string;
+}
+
 const BOT_REACTIONS_V2_KEY = "musepi.botReactions.v2";
 const BOT_REACTIONS_V1_KEY = "musepi.botReactions.v1";
 
@@ -696,6 +711,8 @@ function Row({
 	botChat = false,
 	directRoom = false,
 	reactionKey,
+	serverReactions,
+	onToggleReaction,
 	unread = false,
 	replyGuide = false,
 }: {
@@ -747,6 +764,10 @@ function Row({
 	/** Canonical reaction key (owning session + entry id); absent falls back
 	 *  to the bare entry id. See {@link botReactionKey}. */
 	reactionKey?: string;
+	/** Server-side reactions for this entry (W372); undefined = legacy local picks. */
+	serverReactions?: ReactionEntryView[];
+	/** Toggle via the host RPC (server mode); absent = legacy local toggle. */
+	onToggleReaction?(emoji: string): void;
 	/** Bot-chat user row the bot has not consumed yet (no assistant entry
 	 *  after it): shows 未读 under the body instead of the timestamp. */
 	unread?: boolean;
@@ -768,6 +789,38 @@ function Row({
 	const [reactions, setReactions] = useState<string[]>(() =>
 		botChat && storageKey ? botReactionFor(storageKey) : [],
 	);
+	// Server-mode reactions (W372): grouped chips (emoji + count, mine
+	// highlighted) replace the device-local list when the host supplies
+	// the projection; toggles then go through the RPC, not localStorage.
+	const serverChips: Array<{ emoji: string; count: number; mine: boolean }> | undefined =
+		serverReactions !== undefined
+			? (() => {
+					const byEmoji = new Map<string, { count: number; mine: boolean }>();
+					for (const entry of serverReactions) {
+						const chip = byEmoji.get(entry.emoji) ?? { count: 0, mine: false };
+						chip.count += 1;
+						if (entry.by === "user") chip.mine = true;
+						byEmoji.set(entry.emoji, chip);
+					}
+					return [...byEmoji.entries()]
+						.sort(([a], [b]) => {
+							const rank = (e: string) => {
+								const i = (BOT_REACTION_EMOJI as readonly string[]).indexOf(e);
+								return i < 0 ? BOT_REACTION_EMOJI.length : i;
+							};
+							return rank(a) - rank(b);
+						})
+						.map(([emoji, chip]) => ({ emoji, ...chip }));
+				})()
+			: undefined;
+	const serverOwn = new Set(serverChips?.filter(chip => chip.mine).map(chip => chip.emoji) ?? []);
+	const handleReactionToggle = (emoji: string): void => {
+		if (serverReactions !== undefined) {
+			onToggleReaction?.(emoji);
+			return;
+		}
+		if (storageKey) setReactions(toggleBotReaction(storageKey, emoji));
+	};
 	const [pickerOpen, setPickerOpen] = useState(false);
 	// The reaction strip rides the shared floating-menu layer (portal,
 	// flip + viewport clamp, glass material, enter/exit animation): the
@@ -1017,22 +1070,23 @@ function Row({
 					 * render here — see botChat. */}
 					{botChat && !directRoom && storageKey && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
-							{reactions.map(emoji => (
+							{(serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }))).map(chip => (
 								<button
-									key={emoji}
+									key={chip.emoji}
 									type="button"
-									className="tr-action tr-bot-react tr-bot-react--on"
-									data-bot-reaction-chip={emoji}
-									title={`${t("settings.botReact")} ${emoji}`}
-									aria-label={`${t("settings.botReact")} ${emoji}`}
-									aria-pressed={true}
+									className={`tr-action tr-bot-react${chip.mine ? " tr-bot-react--on" : ""}`}
+									data-bot-reaction-chip={chip.emoji}
+									title={`${t("settings.botReact")} ${chip.emoji}${chip.count > 1 ? ` ×${chip.count}` : ""}`}
+									aria-label={`${t("settings.botReact")} ${chip.emoji}`}
+									aria-pressed={chip.mine}
 									onClick={() => {
 										play("press");
 										hapticTap();
-										setReactions(toggleBotReaction(storageKey, emoji));
+										handleReactionToggle(chip.emoji);
 									}}
 								>
-									{emoji}
+									{chip.emoji}
+									{chip.count > 1 ? chip.count : null}
 								</button>
 							))}
 							<span className="tr-bot-react-picker-wrap">
@@ -1060,15 +1114,17 @@ function Row({
 											<button
 												key={emoji}
 												type="button"
-												className={`tr-action tr-bot-react${reactions.includes(emoji) ? " tr-bot-react--on" : ""}`}
+												className={`tr-action tr-bot-react${(serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)) ? " tr-bot-react--on" : ""}`}
 												data-bot-reaction-emoji={emoji}
 												title={`${t("settings.botReact")} ${emoji}`}
 												aria-label={`${t("settings.botReact")} ${emoji}`}
-												aria-pressed={reactions.includes(emoji)}
+												aria-pressed={
+													serverReactions !== undefined ? serverOwn.has(emoji) : reactions.includes(emoji)
+												}
 												onClick={() => {
 													play("press");
 													hapticTap();
-													setReactions(toggleBotReaction(storageKey, emoji));
+													handleReactionToggle(emoji);
 												}}
 											>
 												{emoji}
@@ -1217,6 +1273,10 @@ interface EntryRowProps {
 	unread?: boolean;
 	/** Canonical reaction key for this entry (see {@link botReactionKey}). */
 	reactionKey?: string;
+	/** Server-side reactions for this entry (W372); undefined = legacy local picks. */
+	serverReactions?: ReactionEntryView[];
+	/** Toggle via the host RPC (server mode); absent = legacy local toggle. */
+	onToggleReaction?(emoji: string): void;
 	/** Open the full-size image preview lightbox (transcript-level state). */
 	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 	/** Open the full summary for a compaction entry in the host UI. */
@@ -1870,6 +1930,8 @@ const EntryRow = memo(function EntryRow({
 	botChat = false,
 	directRoom = false,
 	reactionKey,
+	serverReactions,
+	onToggleReaction,
 	unread = false,
 	ircContinued = false,
 	roomChainPrev = false,
@@ -1962,6 +2024,8 @@ const EntryRow = memo(function EntryRow({
 								botChat={botChat}
 								directRoom={directRoom}
 								reactionKey={reactionKey}
+								serverReactions={serverReactions}
+								onToggleReaction={onToggleReaction}
 								unread={unread}
 								quoteText={msgText(msg)}
 							>
@@ -1997,6 +2061,8 @@ const EntryRow = memo(function EntryRow({
 								botChat={botChat}
 								directRoom={directRoom}
 								reactionKey={reactionKey}
+								serverReactions={serverReactions}
+								onToggleReaction={onToggleReaction}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
 								replyGuide={!streamingLast}
@@ -2147,6 +2213,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		lane = "workbench",
 		botChat = false,
 		directRoom = false,
+		serverReactions,
+		onToggleReaction,
 		messageLayout = "flat",
 		messageWidth,
 		showThinking,
@@ -3878,6 +3946,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							directRoom={directRoom}
 							unread={userUnread}
 							reactionKey={botReactionKey(sessionKey, entry.id)}
+							serverReactions={serverReactions?.get(entry.id)}
+							onToggleReaction={
+								onToggleReaction && sessionKey
+									? emoji => onToggleReaction(sessionKey, entry.id, emoji)
+									: undefined
+							}
 							onPreviewImage={openPreview}
 							onOpenCompaction={onOpenCompaction}
 							onCloseCompaction={onCloseCompaction}
