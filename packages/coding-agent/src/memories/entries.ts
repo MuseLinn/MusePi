@@ -44,6 +44,21 @@ function factOf(line: string): string {
 	return line.replace(BULLET, "").trim();
 }
 
+/**
+ * The pin suffix `learned.md` already carries (#W360 item 2): tidy keeps
+ * pinned rows first and never evicts them. Same grammar as the tidy's, so
+ * a hand-pinned line and a dialog-pinned line are the same fact.
+ */
+const PIN_SUFFIX = /_\(pinned(?::\s*[^)]*)?\)_/;
+
+/** Split a fact into its display text and pin state. The id still digests
+ *  the FULL fact (suffix included), so matching an edit back to its line
+ *  is unchanged by what the dialog shows. */
+function pinStateOf(fact: string): { text: string; pinned: boolean } {
+	if (!PIN_SUFFIX.test(fact)) return { text: fact, pinned: false };
+	return { text: fact.replace(PIN_SUFFIX, "").replace(/\s+$/, ""), pinned: true };
+}
+
 async function readIfPresent(file: string): Promise<string> {
 	try {
 		return await fs.readFile(file, "utf8");
@@ -89,17 +104,22 @@ export async function listMemoryEntries(
 		if (!raw) continue;
 		for (const line of raw.split("\n")) {
 			if (!BULLET.test(line)) continue;
-			const text = factOf(line);
+			const fact = factOf(line);
+			if (!fact) continue;
+			const { text, pinned } = pinStateOf(fact);
 			if (!text) continue;
 			entries.push({
-				id: entryId(source.source, text),
+				id: entryId(source.source, fact),
 				text,
 				scope: source.scope,
 				source: source.source,
+				...(pinned ? { pinned: true } : {}),
 			});
 		}
 	}
-	return entries;
+	// Pinned first (DS `isPinned` sort), stable within each run so the
+	// newest-first file order survives among equals.
+	return entries.sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
 }
 
 /**
@@ -113,7 +133,7 @@ export async function listMemoryEntries(
 async function rewriteEntry(
 	file: string,
 	match: (fact: string) => boolean,
-	replacement: string | null,
+	replacement: string | null | ((fact: string) => string | null),
 ): Promise<MemoryEntryEditResult> {
 	const raw = await readIfPresent(file);
 	if (!raw) return { ok: false, error: "That entry is no longer there." };
@@ -123,8 +143,9 @@ async function rewriteEntry(
 	for (const line of lines) {
 		if (!hit && BULLET.test(line) && match(factOf(line))) {
 			hit = true;
+			const resolved = typeof replacement === "function" ? replacement(factOf(line)) : replacement;
 			// `null` means forget: the whole line goes, marker included.
-			if (replacement !== null) next.push(line.replace(/^(\s*-\s+).*$/, `$1${replacement}`));
+			if (resolved !== null) next.push(line.replace(/^(\s*-\s+).*$/, `$1${resolved}`));
 			continue;
 		}
 		next.push(line);
@@ -170,6 +191,20 @@ export async function editMemoryEntry(
 	// Match by recomputing the digest from each candidate's text. That is what
 	// makes a stale id safe: after an edit the text changes, so the old id matches
 	// nothing and the caller is told so instead of silently hitting a neighbour.
+	if (edit.op === "pin") {
+		return rewriteEntry(
+			file,
+			fact => digestOf(fact) === wantedDigest,
+			fact => (PIN_SUFFIX.test(fact) ? fact : `${fact} _(pinned)_`),
+		);
+	}
+	if (edit.op === "unpin") {
+		return rewriteEntry(
+			file,
+			fact => digestOf(fact) === wantedDigest,
+			fact => fact.replace(PIN_SUFFIX, "").replace(/\s+$/, ""),
+		);
+	}
 	return rewriteEntry(
 		file,
 		fact => digestOf(fact) === wantedDigest,

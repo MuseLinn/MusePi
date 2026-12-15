@@ -167,11 +167,13 @@ import {
 	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
+	type IslandMemoryReview,
 	type IslandPendingLearning,
 	type IslandWorkView,
 	jobsIslandPod,
 	learningIslandPod,
 	memoryIslandPod,
+	memoryReviewIslandPod,
 	sessionGoalIslandPod,
 	todoIslandPod,
 	worksIslandPod,
@@ -3238,11 +3240,13 @@ export function ChatView({
 	 */
 	const [botWorks, setBotWorks] = useState<IslandWorkView[]>([]);
 	const [botLearnings, setBotLearnings] = useState<IslandPendingLearning[]>([]);
+	const [memoryReviews, setMemoryReviews] = useState<IslandMemoryReview[]>([]);
 	const [workNudges, setWorkNudges] = useState<Record<string, string>>({});
 	const refreshBotWorks = useCallback((): void => {
 		if (!rpc || (!sessionBotId && !roomId)) {
 			setBotWorks([]);
 			setBotLearnings([]);
+			setMemoryReviews([]);
 			return;
 		}
 		void rpc
@@ -3257,6 +3261,19 @@ export function ChatView({
 				.then(list => setBotLearnings(Array.isArray(list) ? list : []))
 				.catch(() => {});
 		}
+		// Pending idle memory reviews (#W360 item 2) ride the same cadence,
+		// for the bot's own chat or the room the person is speaking in.
+		const reviewOwner = sessionBotId
+			? { ownerKind: "bot" as const, ownerId: sessionBotId }
+			: roomId
+				? { ownerKind: "group" as const, ownerId: roomId }
+				: null;
+		if (reviewOwner) {
+			void rpc
+				.request<{ reviews?: IslandMemoryReview[] }>("memory.reviews", reviewOwner)
+				.then(result => setMemoryReviews(Array.isArray(result?.reviews) ? result.reviews : []))
+				.catch(() => {});
+		}
 	}, [rpc, sessionBotId, roomId]);
 	const decideLearning = useCallback(
 		(learningId: string, approve: boolean): void => {
@@ -3267,6 +3284,21 @@ export function ChatView({
 				.catch(() => refreshBotWorks());
 		},
 		[rpc, sessionBotId, refreshBotWorks],
+	);
+	const decideMemoryReview = useCallback(
+		(reviewId: string, approve: boolean): void => {
+			if (!rpc || (!sessionBotId && !roomId)) return;
+			void rpc
+				.request("memory.reviewDecide", {
+					ownerKind: sessionBotId ? "bot" : "group",
+					ownerId: sessionBotId ?? roomId ?? "",
+					reviewId,
+					approve,
+				})
+				.then(refreshBotWorks)
+				.catch(() => refreshBotWorks());
+		},
+		[rpc, sessionBotId, roomId, refreshBotWorks],
 	);
 	useEffect(() => {
 		refreshBotWorks();
@@ -3358,6 +3390,10 @@ export function ChatView({
 		learningIslandPod({
 			items: sessionBotId ? botLearnings : [],
 			onDecide: decideLearning,
+		}),
+		memoryReviewIslandPod({
+			items: memoryReviews,
+			onDecide: decideMemoryReview,
 		}),
 		jobsIslandPod({
 			running: runningJobs,

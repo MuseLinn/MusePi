@@ -39,6 +39,9 @@ export class MemoryService implements DaemonService {
 		"memory.undoBatch": "undoBatch",
 		// One input that either answers a question about memory or changes it.
 		"memory.ask": "ask",
+		// Pending idle-review suggestions (#W360 item 2): list + person-decide.
+		"memory.reviews": "reviews",
+		"memory.reviewDecide": "reviewDecide",
 	} as const;
 
 	constructor(private readonly host: Pick<DaemonSessionHost, "cwd" | "settings" | "allSessions">) {}
@@ -326,7 +329,8 @@ export class MemoryService implements DaemonService {
 		if (!settings) throw new Error("settings unavailable");
 		const p = (params ?? {}) as { sessionId?: unknown; op?: unknown; id?: unknown; text?: unknown };
 		const op = p.op;
-		if (op !== "update" && op !== "forget") throw new Error("op must be update or forget");
+		if (op !== "update" && op !== "forget" && op !== "pin" && op !== "unpin")
+			throw new Error("op must be update, forget, pin or unpin");
 		if (typeof p.id !== "string" || !p.id) throw new Error("id is required");
 		if (op === "update" && typeof p.text !== "string") throw new Error("text is required for update");
 		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
@@ -338,7 +342,13 @@ export class MemoryService implements DaemonService {
 				: undefined;
 		const result = await backend.editEntry(
 			{ agentDir: getAgentDir(), cwd: this.host.cwd(), ...(session ? { session } : {}) },
-			op === "update" ? { op: "update", id: p.id, text: p.text as string } : { op: "forget", id: p.id },
+			op === "update"
+				? { op: "update", id: p.id, text: p.text as string }
+				: op === "pin"
+					? { op: "pin", id: p.id }
+					: op === "unpin"
+						? { op: "unpin", id: p.id }
+						: { op: "forget", id: p.id },
 		);
 		return result;
 	}
@@ -477,5 +487,66 @@ export class MemoryService implements DaemonService {
 			changes: { applied: plan.adds.length + plan.edits.length, failures },
 			entries: listed,
 		};
+	}
+
+	/** Pending idle-review suggestions for one owner (the island pod reads these). */
+	async reviews(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { ownerKind?: unknown; ownerId?: unknown };
+		const ownerKind = p.ownerKind === "group" ? "group" : "bot";
+		if (typeof p.ownerId !== "string" || !p.ownerId) throw new Error("ownerId is required");
+		const { readPendingMemoryReviews } = await import("../../bots/memory-reviews");
+		return { reviews: readPendingMemoryReviews(ownerKind, p.ownerId, getAgentDir()) };
+	}
+
+	/**
+	 * Decide one pending memory review (#W360 item 2). Approve applies its
+	 * change/remove suggestions through the backend's `editEntry` — the only
+	 * write path — in the owner's identity directory (the same derivation
+	 * the review runner used). Per-suggestion failures are reported, not
+	 * hidden; the record is consumed either way, since a stale suggestion
+	 * against edited facts is moot by the time a person answers it.
+	 */
+	async reviewDecide(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { ownerKind?: unknown; ownerId?: unknown; reviewId?: unknown; approve?: unknown };
+		const ownerKind = p.ownerKind === "group" ? "group" : "bot";
+		if (typeof p.ownerId !== "string" || !p.ownerId) throw new Error("ownerId is required");
+		if (typeof p.reviewId !== "string" || !p.reviewId) throw new Error("reviewId is required");
+		const { readPendingMemoryReviews, removePendingMemoryReview } = await import("../../bots/memory-reviews");
+		const record = readPendingMemoryReviews(ownerKind, p.ownerId, getAgentDir()).find(r => r.id === p.reviewId);
+		if (!record) throw new Error(`Unknown memory review: ${p.reviewId}`);
+		const failures: string[] = [];
+		let applied = 0;
+		if (p.approve === true) {
+			const settings = this.host.settings();
+			if (!settings) throw new Error("settings unavailable");
+			const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+			const { memoryDirectoryFor } = await import("../../memory-backend/memory-directory");
+			const backend = await resolveMemoryBackend(settings);
+			if (!backend.editEntry) throw new Error("this memory backend cannot edit individual entries");
+			const scope = `${ownerKind}:${p.ownerId}`;
+			const live = [...this.host.allSessions()].find(s => s.agentSession.getMemoryScope?.() === scope);
+			const context = {
+				agentDir: getAgentDir(),
+				cwd: live ? memoryDirectoryFor(live.cwd, scope) : this.host.cwd(),
+				...(live ? { session: live.agentSession } : {}),
+			};
+			for (const suggestion of record.suggestions) {
+				if (suggestion.action === "keep") continue;
+				try {
+					const result = await backend.editEntry(
+						context,
+						suggestion.action === "remove"
+							? { op: "forget", id: suggestion.entryId }
+							: { op: "update", id: suggestion.entryId, text: suggestion.newText ?? "" },
+					);
+					if (result.ok) applied++;
+					else failures.push(result.error ?? `entry ${suggestion.entryText} could not be changed`);
+				} catch (failure) {
+					failures.push(failure instanceof Error ? failure.message : String(failure));
+				}
+			}
+		}
+		removePendingMemoryReview(ownerKind, p.ownerId, p.reviewId, getAgentDir());
+		return { ok: true, applied, failures };
 	}
 }

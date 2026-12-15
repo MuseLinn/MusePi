@@ -1894,6 +1894,21 @@ export class DaemonServer {
 				const { getAgentDir } = await import("@musepi/pi-utils");
 				const resolved = await resolveMemoryBackend(live.agentSession.settings);
 				await resolved.enqueue(getAgentDir(), cwd, live.agentSession);
+				// Owner memory review (#W360 item 2): bot/group sessions only —
+				// the person's own words in their identity's conversation are
+				// reviewed into PENDING suggestions, never written directly.
+				const scope = live.agentSession.getMemoryScope?.();
+				const ownerKind = scope?.startsWith("bot:") ? "bot" : scope?.startsWith("group:") ? "group" : null;
+				if (ownerKind) {
+					const { runOwnerMemoryReview } = await import("../memories/review-runner");
+					await runOwnerMemoryReview({
+						session: live.agentSession,
+						agentDir: getAgentDir(),
+						cwd,
+						ownerKind,
+						ownerId: scope!.slice(ownerKind.length + 1),
+					});
+				}
 			},
 		});
 	}
@@ -7074,6 +7089,12 @@ export class DaemonServer {
 			}
 			case "memory.ask": {
 				return this.#services.get<MemoryService>("memory").ask(params ?? {});
+			}
+			case "memory.reviews": {
+				return this.#services.get<MemoryService>("memory").reviews(params ?? {});
+			}
+			case "memory.reviewDecide": {
+				return this.#services.get<MemoryService>("memory").reviewDecide(params ?? {});
 			}
 			case "memory.journal": {
 				return this.#services.get<MemoryService>("memory").journal(params ?? {});

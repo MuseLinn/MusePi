@@ -15,6 +15,7 @@ import {
 	Play,
 	RotateCcw,
 	ShieldAlert,
+	Sparkles,
 	Target,
 	Terminal,
 	WifiOff,
@@ -280,6 +281,74 @@ export function learningIslandPod({
 				{items.length > 8 ? (
 					<div className="gui-island-work-more">{t("agents.worksMore", { count: String(items.length - 8) })}</div>
 				) : null}
+			</div>
+		),
+	};
+}
+
+/** One pending memory review as the island pod reads it (`memory.reviews`). */
+export interface IslandMemoryReview {
+	id: string;
+	at: number;
+	suggestions: Array<{ action: "keep" | "change" | "remove"; entryText: string; newText?: string; reason?: string }>;
+}
+
+/**
+ * Pending memory reviews (#W360 item 2): the idle review's keep/change/
+ * remove suggestions, parked until the person decides. Approve applies
+ * them through the memory backend; reject drops the whole review. Nothing
+ * here ever wrote to memory on its own.
+ */
+export function memoryReviewIslandPod({
+	items,
+	onDecide,
+}: {
+	items: readonly IslandMemoryReview[];
+	onDecide(reviewId: string, approve: boolean): void;
+}): IslandPodModel | null {
+	if (items.length === 0) return null;
+	const actionLabel = (action: string): string =>
+		action === "change"
+			? t("agents.memoryReviewChange")
+			: action === "remove"
+				? t("agents.memoryReviewRemove")
+				: t("agents.memoryReviewKeep");
+	return {
+		id: "memory-review",
+		icon: <Sparkles size={14} />,
+		dotTone: "warn",
+		label: t("agents.memoryReviewPodLabel", { count: String(items.length) }),
+		count: items.length > 1 ? String(items.length) : undefined,
+		panelLabel: t("agents.memoryReviewPodLabel", { count: String(items.length) }),
+		panel: (
+			<div className="gui-island-works">
+				{items.slice(0, 4).map(item => (
+					<div key={item.id} className="gui-island-work">
+						{item.suggestions.slice(0, 6).map((suggestion, at) => (
+							<div key={`${item.id}-${at}`}>
+								<div className="gui-island-work-head">
+									<span className="gui-island-work-route">{actionLabel(suggestion.action)}</span>
+								</div>
+								<div className="gui-island-work-task" title={suggestion.reason ?? ""}>
+									{suggestion.entryText}
+									{suggestion.action === "change" && suggestion.newText ? ` → ${suggestion.newText}` : ""}
+								</div>
+							</div>
+						))}
+						<div className="gui-island-work-actions">
+							<button
+								type="button"
+								className="gui-goal-btn gui-goal-btn--primary"
+								onClick={() => onDecide(item.id, true)}
+							>
+								{t("agents.learningApprove")}
+							</button>
+							<button type="button" className="gui-goal-btn" onClick={() => onDecide(item.id, false)}>
+								{t("agents.learningReject")}
+							</button>
+						</div>
+					</div>
+				))}
 			</div>
 		),
 	};
