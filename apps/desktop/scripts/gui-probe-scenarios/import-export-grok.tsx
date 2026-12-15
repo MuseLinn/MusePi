@@ -131,4 +131,38 @@ export default {
 			hasCollisionLine: true,
 		},
 	},
+	// #W371: the full-backup export password block (inline expand, not a modal):
+	// clicking 导出… opens the password+confirm pair inside the backup row.
+	"import-export-full-backup-export": {
+		capture: ".gui-settings-page, body",
+		async render(root: HTMLElement) {
+			await mount(
+				<div style={{ width: 900, height: 1200, background: "var(--color-background)" } as CSSProperties}>
+					<MigrationSettingsPage rpc={grokProbeRpc()} />
+				</div>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 300));
+			document.querySelector<HTMLElement>("[data-full-backup-export-open]")?.click();
+			await new Promise(resolve => setTimeout(resolve, 300));
+		},
+		async measure(body: ParentNode) {
+			const dialog = body.querySelector<HTMLElement>("[data-full-backup-export-dialog]");
+			return {
+				elements: {
+					exportDialog: readElement(dialog),
+				},
+				hasPasswordField: body.querySelector("[data-full-export-password]") !== null,
+				hasConfirmField: body.querySelector("[data-full-export-confirm]") !== null,
+				hasExportButton: body.querySelector("[data-full-backup-export]") !== null,
+				hasPasswordHint: dialog?.textContent?.includes("12") ?? false,
+			};
+		},
+		expect: {
+			hasPasswordField: true,
+			hasConfirmField: true,
+			hasExportButton: true,
+			hasPasswordHint: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
