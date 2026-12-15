@@ -58,7 +58,7 @@ function toRecord(row: AuditRow): ApprovalAuditRecord {
 }
 
 /** 账本默认保留的行数。超出后裁掉最旧的——这是一份诊断记录，不是无限日志。 */
-export const AUDIT_KEEP_ROWS = 500;
+const AUDIT_KEEP_ROWS = 500;
 
 export class ApprovalLedger {
 	readonly #db: Database;

@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { mapWithConcurrency } from "@musepi/pi-utils";
 import { ToolAbortError, throwIfAborted } from "../tools/tool-errors";
 
 /** Project type detection result */
@@ -163,28 +164,6 @@ export function combineProjectDescriptions(projectTypes: readonly ProjectType[])
 export function combineDiagnosticsOutputs(sections: readonly { description: string; output: string }[]): string {
 	if (sections.length === 1) return sections[0]?.output ?? "";
 	return sections.map(section => `=== ${section.description} ===\n${section.output}`).join("\n\n");
-}
-
-/** Run a bounded number of tasks at a time, preserving input order in the results. */
-async function mapWithConcurrency<T, R>(
-	items: readonly T[],
-	limit: number,
-	run: (item: T) => Promise<R>,
-): Promise<R[]> {
-	const results: R[] = new Array(items.length);
-	let cursor = 0;
-
-	const worker = async (): Promise<void> => {
-		while (true) {
-			const index = cursor++;
-			const item = items[index];
-			if (index >= items.length || item === undefined) return;
-			results[index] = await run(item);
-		}
-	};
-
-	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-	return results;
 }
 
 /** Run one language's checker and render its output. */

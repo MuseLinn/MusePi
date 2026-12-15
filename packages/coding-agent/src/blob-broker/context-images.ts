@@ -76,19 +76,6 @@ export function decorateContextImages(
 	});
 }
 
-/** Attach provider-native file references without disturbing independent URL mirrors. */
-export function decorateContextProviderFiles(
-	context: GenerateContext,
-	referenceFor: (block: ImageContent) => ImageContent["providerFile"] | undefined,
-): GenerateContext {
-	return mapContextImages(context, block => {
-		if (block.url) return block;
-		const providerFile = referenceFor(block);
-		if (!providerFile || providerFile === block.providerFile) return block;
-		return { ...block, providerFile };
-	});
-}
-
 /**
  * Attach provider-native file references to image AND video blocks.
  *
@@ -128,16 +115,6 @@ export function contextHasMedia(context: GenerateContext): boolean {
 	);
 }
 
-/** True when any user/developer/toolResult message carries an image block. */
-export function contextHasImages(context: GenerateContext): boolean {
-	return context.messages.some(
-		message =>
-			isImageBearing(message) &&
-			Array.isArray(message.content) &&
-			message.content.some(block => block.type === "image"),
-	);
-}
-
 /**
  * Rewrite a decorated context back to pure inline base64 for a provider
  * retry: URLs are dropped, and URL-only placeholder blocks (lazy frames with
@@ -171,24 +148,6 @@ export async function inlineContextImages(
 		}),
 	);
 	return messagesChanged ? { ...context, messages } : context;
-}
-
-/** Remove every image URL so the request carries pure inline base64. */
-export function stripContextImageUrls(context: GenerateContext): GenerateContext {
-	return mapContextImages(context, block => {
-		if (!block.url) return block;
-		const { url: _url, ...rest } = block;
-		return rest;
-	});
-}
-
-/** Remove provider-native references without disturbing independent URL mirrors. */
-export function stripContextProviderFiles(context: GenerateContext): GenerateContext {
-	return mapContextImages(context, block => {
-		if (!block.providerFile) return block;
-		const { providerFile: _providerFile, ...rest } = block;
-		return rest;
-	});
 }
 
 /** True when any outgoing image block carries a provider-native reference. */

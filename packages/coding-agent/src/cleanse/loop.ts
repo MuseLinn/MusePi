@@ -2,7 +2,7 @@ import { balanceDiagnostics } from "./balance";
 import type { CleanseAgentOutcome, CleanseAssignment, CleanseDiagnosticReport, CleanseLoopResult } from "./types";
 
 /** Runtime seams for one bounded diagnose, dispatch, and verify pass. */
-export interface CleanseLoopDependencies {
+interface CleanseLoopDependencies {
 	collect(signal?: AbortSignal): Promise<CleanseDiagnosticReport>;
 	dispatch(
 		assignments: CleanseAssignment[],
@@ -15,7 +15,7 @@ export interface CleanseLoopDependencies {
 }
 
 /** Inputs controlling one complete cleanse loop. */
-export interface CleanseLoopOptions {
+interface CleanseLoopOptions {
 	maxAgents: number;
 	initialReport: CleanseDiagnosticReport;
 	signal?: AbortSignal;

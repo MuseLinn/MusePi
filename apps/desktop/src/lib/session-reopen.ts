@@ -37,7 +37,7 @@ export interface SessionReopenResult {
 /** The scheduler's two intent facts, split so the retry decision can stay
  *  a pure function (`reopenStep`): only their conjunction decides, but
  *  the spec pins which half failed. */
-export interface ReopenIntent {
+interface ReopenIntent {
 	/** This run's generation is still the newest one. */
 	generationCurrent: boolean;
 	/** The screen still shows this run's session. */

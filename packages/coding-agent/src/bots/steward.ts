@@ -19,7 +19,7 @@ import { resolveRoleSelection } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import type { HandoffEntry } from "./handoff";
 
-export type StewardVerdict = "switch" | "compact";
+type StewardVerdict = "switch" | "compact";
 
 const STEWARD_SYSTEM_PROMPT = [
 	"You are the context steward for a long-lived bot conversation that is running low on context window.",
@@ -84,7 +84,7 @@ export function parseStewardVerdict(text: string): StewardVerdict | null {
 	}
 }
 
-export interface StewardDeps {
+interface StewardDeps {
 	settings: Settings;
 	registry: ModelRegistry;
 	sessionId: string;

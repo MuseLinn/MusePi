@@ -32,10 +32,10 @@ export {
 	getSessionState,
 } from "./verify.ts";
 
-export const ASSEMBLY_MANIFEST_FILENAME = "assembly.toml";
+const ASSEMBLY_MANIFEST_FILENAME = "assembly.toml";
 const ASSEMBLY_DIR = ".musepi";
 
-export interface AssemblyLoadResult {
+interface AssemblyLoadResult {
 	manifest: AssemblyManifest | null;
 	manifestPath: string | null;
 	surface: Surface;
@@ -159,44 +159,4 @@ async function loadAssemblySync(cwd: string, home: string): Promise<AssemblyMani
 	} catch {
 		return null;
 	}
-}
-
-/**
- * Compute assembly status rows for the `musepi assembly status` output.
- */
-export function buildAssemblyStatusRows(): string[] {
-	const state = assemblySessionState;
-	const rows: string[] = [];
-	rows.push(`surface: ${state.surface}`);
-	rows.push(`manifest: ${state.manifestPath ?? "(none — defaults: all capabilities enabled)"}`);
-	const mft = state.manifest;
-	if (mft) {
-		rows.push(`degraded_ok: ${mft.degradedOk}`);
-		if (mft.seams.terminal?.provider) rows.push(`terminal.provider: ${mft.seams.terminal.provider}`);
-		if (mft.seams.compaction?.method) rows.push(`compaction.method: ${mft.seams.compaction.method}`);
-		const ext = mft.extensions;
-		if (ext.include && ext.include.length > 0) rows.push(`extensions.include: [${ext.include.join(", ")}]`);
-		if (ext.exclude && ext.exclude.length > 0) rows.push(`extensions.exclude: [${ext.exclude.join(", ")}]`);
-	} else {
-		rows.push("no manifest — all extensions unmanaged (soft-fail)");
-	}
-	const verify = state.lastVerify;
-	if (!verify) {
-		rows.push("boot: not yet verified");
-	} else {
-		const nFatal = verify.fatalIssues.length;
-		const nWarn = verify.warnings.length;
-		rows.push(`boot: ${verify.ok ? "OK" : `FAILED (${nFatal} managed error(s), ${nWarn} warning(s))`}`);
-		for (const e of verify.fatalIssues) {
-			rows.push(`  [MANAGED ERROR] ${e.id} @ ${e.path}`);
-			rows.push(`    ${e.error.split("\n")[0]}`);
-		}
-		for (const e of verify.warnings.slice(0, 5)) {
-			rows.push(`  [WARN] ${e.id} @ ${e.path}`);
-		}
-		if (verify.warnings.length > 5) {
-			rows.push(`  ... and ${verify.warnings.length - 5} more warning(s) — run musepi assembly verify`);
-		}
-	}
-	return rows;
 }

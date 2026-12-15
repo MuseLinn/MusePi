@@ -30,7 +30,7 @@
  * pipeline remains the historical record).
  */
 
-import { Database } from "bun:sqlite";
+import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir, logger } from "@musepi/pi-utils";
@@ -185,6 +185,8 @@ export class UsageLedger {
 	 *  break on ledger trouble, but silent loss is not acceptable either —
 	 *  the count + throttled warn make a wedged DB visible in logs. */
 	#failedWrites = 0;
+	/** Resident slot insert, prepared once: record() is the hot append path. */
+	readonly #recordSlotStmt: Statement;
 
 	get failedWrites(): number {
 		return this.#failedWrites;
@@ -228,6 +230,16 @@ export class UsageLedger {
 				calls INTEGER NOT NULL DEFAULT 0,
 				PRIMARY KEY (slot, owner, provider, model, kind)
 			)`);
+		this.#recordSlotStmt = this.#db.prepare(
+			`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+			 ON CONFLICT (slot, owner, provider, model, kind) DO UPDATE SET
+			   input = input + excluded.input,
+			   cache_read = cache_read + excluded.cache_read,
+			   cache_write = cache_write + excluded.cache_write,
+			   output = output + excluded.output,
+			   calls = calls + 1`,
+		);
 	}
 
 	/** Accumulate one settled call into its quarter-hour slot row.
@@ -236,27 +248,17 @@ export class UsageLedger {
 	record(row: UsageLedgerRecord): void {
 		const provider = row.provider || providerOfModel(row.model);
 		try {
-			this.#db.run(
-				`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-			 ON CONFLICT (slot, owner, provider, model, kind) DO UPDATE SET
-			   input = input + excluded.input,
-			   cache_read = cache_read + excluded.cache_read,
-			   cache_write = cache_write + excluded.cache_write,
-			   output = output + excluded.output,
-			   calls = calls + 1`,
-				[
-					slotKeyOf(row.timeMs),
-					row.owner,
-					row.ownerKind,
-					provider,
-					row.model,
-					row.kind,
-					row.input,
-					row.cacheRead,
-					row.cacheWrite,
-					row.output,
-				],
+			this.#recordSlotStmt.run(
+				slotKeyOf(row.timeMs),
+				row.owner,
+				row.ownerKind,
+				provider,
+				row.model,
+				row.kind,
+				row.input,
+				row.cacheRead,
+				row.cacheWrite,
+				row.output,
 			);
 		} catch (error) {
 			this.#failedWrites++;
@@ -300,6 +302,7 @@ export class UsageLedger {
 	}
 
 	close(): void {
+		this.#recordSlotStmt.finalize();
 		this.#db.close();
 	}
 }

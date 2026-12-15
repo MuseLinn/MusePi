@@ -7,7 +7,7 @@ const SEVERITY_WEIGHT: Record<CleanseSeverity, number> = {
 };
 
 /** Estimate repair burden from severity and available location/fix evidence. */
-export function diagnosticWeight(diagnostic: CleanseDiagnostic): number {
+function diagnosticWeight(diagnostic: CleanseDiagnostic): number {
 	let weight = SEVERITY_WEIGHT[diagnostic.severity];
 	if (diagnostic.line === undefined) weight += 2;
 	if (!diagnostic.code) weight += 1;

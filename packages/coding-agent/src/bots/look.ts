@@ -8,8 +8,6 @@
  */
 export const BOT_FACE_FAMILIES = ["orbs", "pet", "hex", "spark", "punk", "aora"] as const;
 
-export type BotFaceFamily = (typeof BOT_FACE_FAMILIES)[number];
-
 /** Concrete Aora 0.2.0 listed bodies, matching the desktop picker. */
 export const AORA_BODY_IDS = [
 	"circle",
@@ -85,12 +83,8 @@ export const AORA_BODY_IDS = [
 	"fluff",
 ] as const;
 
-export type AoraBodyId = (typeof AORA_BODY_IDS)[number];
-
 /** Concrete r22 companion bodies, matching the desktop pet style picker. */
 export const PET_BODY_IDS = ["sphere", "capsule", "bean", "tablet", "cloud", "clover", "heart"] as const;
-
-export type PetBodyId = (typeof PET_BODY_IDS)[number];
 
 /** Concrete styles a family may wear, or undefined when it has only one look. */
 export function stylesForFamily(preset: string | undefined): readonly string[] | undefined {
@@ -165,7 +159,7 @@ export const BOT_PROFILE_TITLE_MAX = 24;
  */
 export const BOT_PROFILE_DESCRIPTION_MAX = 80;
 
-export interface ParsedBotAvatar {
+interface ParsedBotAvatar {
 	/** Family id, absent when the token is a bare seed. */
 	preset?: string;
 	/** Concrete style (Aora body or r22 companion body), when the token named one. */

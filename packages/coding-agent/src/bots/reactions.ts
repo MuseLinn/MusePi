@@ -23,7 +23,7 @@ import { normalizeReactionEmoji } from "@musepi/pi-wire";
 
 /** The quick picks (UI shortcut set; validation itself is structural). */
 export const REACTION_EMOJI = ["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"] as const;
-export type ReactionEmoji = string;
+type ReactionEmoji = string;
 
 /** The canonical reaction a raw pick means, or null when it is not exactly
  *  one emoji grapheme. Delegates to the shared wire normalizer. */

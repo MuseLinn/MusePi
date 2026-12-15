@@ -12,7 +12,7 @@ const DEFAULT_MODEL = "@smol";
 const DISPLAY_FILE_LIMIT = 50;
 
 /** User-facing options for `musepi cleanse`. */
-export interface CleanseCommandOptions {
+interface CleanseCommandOptions {
 	maxAgents?: number;
 	model?: string;
 	includeTests?: boolean;
@@ -23,7 +23,7 @@ export interface CleanseCommandOptions {
 }
 
 /** Observable completion state returned to the CLI adapter. */
-export interface CleanseCommandResult {
+interface CleanseCommandResult {
 	exitCode: number;
 	status: "clean" | "unresolved" | "unsupported" | "cancelled";
 	report: CleanseDiagnosticReport;

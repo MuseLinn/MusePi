@@ -11,7 +11,6 @@
  *                  loadURLs this origin (MUSEPI_GUI_COMPAT_URL).
  */
 import { Command, Flags } from "@musepi/pi-utils/cli";
-import { startDaemon } from "../daemon/server";
 
 export default class Serve extends Command {
 	static description = "Start the MusePi daemon (unix socket JSON-RPC)";
@@ -57,6 +56,9 @@ export default class Serve extends Command {
 		if (parentPid !== undefined && parentPid <= 0) {
 			throw new Error(`Invalid --parent-pid: ${parentPid}`);
 		}
+		// The daemon graph loads only here: --help rendering and flag
+		// validation above must not pay the cold-start module graph.
+		const { startDaemon } = await import("../daemon/server");
 		const {
 			socketPath,
 			wsPort: boundWsPort,

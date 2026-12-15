@@ -89,3 +89,31 @@ export class AsyncDrain<T> {
 		return this.#promise;
 	}
 }
+
+/**
+ * Run `run` over `items` with at most `limit` tasks in flight, preserving
+ * input order in the results. Rejects with the first task failure;
+ * already-running tasks still settle in the background (Promise.all
+ * semantics) — callers that need every task attempted must not throw.
+ */
+export async function mapWithConcurrency<T, R>(
+	items: readonly T[],
+	limit: number,
+	run: (item: T) => Promise<R>,
+): Promise<R[]> {
+	const results: R[] = new Array(items.length);
+	const width = Math.max(1, Math.min(Math.floor(limit), items.length));
+	let cursor = 0;
+
+	const worker = async (): Promise<void> => {
+		while (true) {
+			const index = cursor++;
+			const item = items[index];
+			if (index >= items.length || item === undefined) return;
+			results[index] = await run(item);
+		}
+	};
+
+	await Promise.all(Array.from({ length: width }, worker));
+	return results;
+}

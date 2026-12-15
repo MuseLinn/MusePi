@@ -32,9 +32,6 @@ import { containsRegisteredSecret, redactValue } from "./redact";
 import { analyzeShell, hardFloorShell, type ShellAnalysis } from "./shell-scan";
 import type { ApprovalDecision, InspectionRequest, ReviewVerdict } from "./types";
 
-/** 整条裁决链的总预算。它**不**为新增的探查轮次重置。 */
-export const REVIEW_TIMEOUT_MS = 30_000;
-
 /** 送进模型的载荷上限。超了就作废——一件装不进预算的事，人也看不快。 */
 const INPUT_MAX = 96_000;
 
@@ -93,7 +90,7 @@ export interface ReviewAction {
 }
 
 /** 一次裁决的输入。 */
-export interface ReviewInput {
+interface ReviewInput {
 	action: ReviewAction;
 	/** 已排好序的上下文行（旧到新）。 */
 	context: readonly ContextLine[];

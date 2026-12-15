@@ -20,7 +20,7 @@ import { createOpenAIFileClient } from "./provider-files-openai";
 export type ProviderFileCredentialResolver = (model: Model) => Promise<string | undefined>;
 
 /** Select a provider-native file client for a model and resolved credential. */
-export type ProviderFileClientFactory = (model: Model, credential: string) => ProviderFileClient | null;
+type ProviderFileClientFactory = (model: Model, credential: string) => ProviderFileClient | null;
 
 const DEFAULT_CLIENT_FACTORIES: readonly ProviderFileClientFactory[] = [
 	createGeminiProviderFileClient,

@@ -21,7 +21,7 @@
 
 import { logger } from "@musepi/pi-utils";
 
-import type { Provider, SourceMeta } from "./types.ts";
+import type { Provider } from "./types.ts";
 
 // =============================================================================
 // State model
@@ -169,11 +169,6 @@ function aggregateError(providers: ProviderReadiness[]): string | undefined {
 /** Snapshot the current readiness for a capability. Always synchronous. */
 export function getReadiness(capabilityId: string): CapabilityReadiness {
 	return readEntry(capabilityId);
-}
-
-/** Return readiness for every one we know about. Used by the status panel. */
-export function getAllReadiness(): CapabilityReadiness[] {
-	return Array.from(store.keys()).map(readEntry);
 }
 
 /**
@@ -384,8 +379,3 @@ function decrementAttempt(capabilityId: string, providerId: string): void {
 	if (!entry) return;
 	entry.activeAttempts = Math.max(0, entry.activeAttempts - 1);
 }
-
-// Keep `SourceMeta` reference for callers that may want to extend readiness
-// with source-level diagnostics in the future; the type import avoids a TS
-// warning without dragging it into the public surface.
-export type _SourceMetaRef = SourceMeta;

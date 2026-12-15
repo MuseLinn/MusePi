@@ -188,7 +188,7 @@ export { BOT_PERMISSIONS };
  *  script=程序工具只进脚本；code-only=直调只剩 run_code。缺席 = 跟随全局。 */
 export type BotCodeMode = "off" | "hybrid" | "script" | "code-only";
 
-export const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
+const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
 
 const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
 
@@ -259,7 +259,7 @@ export interface BotChatBackground {
 }
 
 /** 渐变串的长度上限：一行 CSS 里装得下的量，挡住把整段样式塞进身份文件。 */
-export const BOT_BACKGROUND_MAX_GRADIENT_LENGTH = 512;
+const BOT_BACKGROUND_MAX_GRADIENT_LENGTH = 512;
 
 const BOT_BACKGROUND_KINDS: ReadonlySet<string> = new Set(["none", "color", "gradient", "image"]);
 const BOT_BACKGROUND_COLOR_RE =
@@ -944,7 +944,7 @@ function botModelStillServed(model: string | undefined): boolean {
 /** Optional hard-checks for {@link duplicateBot}, injected by the service
  *  layer (the store stays a pure file layer and never imports daemon
  *  enumeration). */
-export interface DuplicateBotOptions {
+interface DuplicateBotOptions {
 	/** Whether the source's pinned preset is in the authoritative usable
 	 *  set. Absent = no check (current default). */
 	presetUsable?: (presetId: string) => boolean;
@@ -1089,7 +1089,7 @@ const PHOTO_EXT_TO_MIME: Readonly<Record<string, BotAvatarPhotoMime>> = {
 	gif: "image/gif",
 };
 
-export function botAvatarPhotoPath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
+function botAvatarPhotoPath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
 	return join(botDir(id, agentDir), `avatar.${BOT_AVATAR_PHOTO_MIMES[mime]}`);
 }
 
@@ -1225,7 +1225,7 @@ export function readBotAvatarPhoto(
  * never strand the identity. Bot copy does not carry the library over
  * (same downgrade family as the photo slot: `duplicateBot` territory).
  */
-export const BOT_AVATAR_LIBRARY_DIR = "avatar-library";
+const BOT_AVATAR_LIBRARY_DIR = "avatar-library";
 export const BOT_AVATAR_LIBRARY_NAME_RE = /^photo-[a-z0-9]+-[a-f0-9]{8}\.(png|jpg|webp|gif)$/;
 
 export interface BotAvatarLibraryEntry {
@@ -1235,7 +1235,7 @@ export interface BotAvatarLibraryEntry {
 	modifiedAt: number;
 }
 
-export function botAvatarLibraryDir(id: string, agentDir: string = getAgentDir()): string {
+function botAvatarLibraryDir(id: string, agentDir: string = getAgentDir()): string {
 	return join(botDir(id, agentDir), BOT_AVATAR_LIBRARY_DIR);
 }
 
@@ -1343,7 +1343,7 @@ export function deleteBotAvatarPhoto(id: string, agentDir: string = getAgentDir(
  * ceiling, {@link writeBotAvatarPhoto}) but a separate file — the face slot
  * must never be clobbered by a background pick. 产品自选、无参考实现。
  */
-export function botBackgroundImagePath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
+function botBackgroundImagePath(id: string, mime: BotAvatarPhotoMime, agentDir: string = getAgentDir()): string {
 	return join(botDir(id, agentDir), `background.${BOT_AVATAR_PHOTO_MIMES[mime]}`);
 }
 
@@ -1379,14 +1379,6 @@ export function readBotBackgroundImage(
 		}
 	}
 	return null;
-}
-
-export function botHasBackgroundImage(id: string, agentDir: string = getAgentDir()): boolean {
-	try {
-		return Object.keys(PHOTO_EXT_TO_MIME).some(ext => existsSync(join(botDir(id, agentDir), `background.${ext}`)));
-	} catch {
-		return false;
-	}
 }
 
 /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */ /** bot 工作目录的根：`MUSEPI_BOT_WORKSPACE` 优先（与 `MUSEPI_MODES_DIR` 同款覆盖），否则 `<agentDir>/workspace`。 */

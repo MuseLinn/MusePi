@@ -46,7 +46,7 @@ export interface AssemblyManifest {
 	seams: ManifestSeams;
 }
 
-export interface ManifestExtensions {
+interface ManifestExtensions {
 	/** Explicitly enabled extension ids (overrides discovery). When set,
 	 * only these ids are considered from discovered paths. */
 	include?: string[];
@@ -70,7 +70,7 @@ export interface ManifestExtensionItem {
 	surfaces?: Surface[];
 }
 
-export interface ManifestSeams {
+interface ManifestSeams {
 	/** Terminal provider selection. */
 	terminal?: { provider?: TerminalProvider };
 	/** Preferred compaction method (hint; validated against known methods). */

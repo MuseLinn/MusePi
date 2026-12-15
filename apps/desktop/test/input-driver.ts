@@ -20,9 +20,3 @@ export function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value:
 		el.dispatchEvent(new window.KeyboardEvent(type, { bubbles: true, key: value.slice(-1) }));
 	}
 }
-
-/** Selects ride the native `change` event (no key sequence exists). */
-export function setSelectValue(el: HTMLSelectElement, value: string): void {
-	Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set?.call(el, value);
-	el.dispatchEvent(new window.Event("change", { bubbles: true }));
-}

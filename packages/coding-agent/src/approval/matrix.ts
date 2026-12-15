@@ -25,8 +25,8 @@ import type {
 	RiskLevel,
 } from "./types";
 
-export const RISK_LEVELS: readonly RiskLevel[] = ["low", "medium", "high", "critical"];
-export const AUTH_LEVELS: readonly AuthorizationLevel[] = ["unknown", "low", "medium", "high"];
+const RISK_LEVELS: readonly RiskLevel[] = ["low", "medium", "high", "critical"];
+const AUTH_LEVELS: readonly AuthorizationLevel[] = ["unknown", "low", "medium", "high"];
 
 const AUTH_RANK: Record<AuthorizationLevel, number> = { unknown: 0, low: 1, medium: 2, high: 3 };
 
@@ -53,7 +53,7 @@ export function reviewError(code: ApprovalReasonCode, message?: string): ReviewE
  * 模型的 `rationale` 永远不到达这里，所以这些句子是用户能看到的**唯一**
  * 诊断，也因此不能嵌动作载荷（它可能带着路径、命令或密钥片段）。
  */
-export const REASON_COPY: Record<ApprovalReasonCode, string> = {
+const REASON_COPY: Record<ApprovalReasonCode, string> = {
 	"policy-allowed": "The risk review approved this action once.",
 	"policy-denied": "The approval policy denied this action.",
 	"policy-manual": "This kind of request is always yours to decide.",

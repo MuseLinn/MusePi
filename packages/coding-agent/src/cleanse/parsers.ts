@@ -39,7 +39,7 @@ export const CLEANSE_PARSER_KINDS = [
 export type CleanseParserKind = (typeof CLEANSE_PARSER_KINDS)[number];
 
 /** Captured checker process output passed to a format parser. */
-export interface CleanseParserInput {
+interface CleanseParserInput {
 	checker: string;
 	projectCwd: string;
 	checkerCwd: string;
