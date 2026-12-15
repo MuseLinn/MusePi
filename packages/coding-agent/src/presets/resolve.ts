@@ -455,6 +455,9 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		// bridge gating inside run_code is the control surface.
 		settings: {
 			"bots.codeMode": "code-only",
+			// W347: ptc sessions also carry the coding-surface entitlement
+			// (call tier and tool entitlement are separate pins).
+			"bots.fullCodingSurface": true,
 		},
 	},
 	minimal: {

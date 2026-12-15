@@ -672,9 +672,14 @@ export interface CreateAgentSessionOptions {
 	botId?: string;
 	/** Code-mode tier for bot sessions: installs `run_code` and tiers the
 	 *  direct tool set (see session/session-tools.ts). Set by the daemon
-	 *  host from the bot's resolved `bots.codeMode`; the lane denylist
-	 *  relief is a separate setting derivation. */
+	 *  host from the bot's resolved `bots.codeMode`. Call-shape only —
+	 *  lane denylist relief is the separate `codingSurface` entitlement. */
 	codeMode?: BotCodeMode;
+	/** Workbench coding-surface entitlement for bot sessions (W347):
+	 *  true lifts the lane denylist + advisor lock. Threaded to the tool
+	 *  session for prompt gating; the settings derivation already
+	 *  happened host-side. */
+	codingSurface?: boolean;
 	/** Display name for the agent in IRC. Default: "main" or "sub". */
 	agentDisplayName?: string;
 	/** Optional shared agent registry for IRC routing. Default: AgentRegistry.global(). */
@@ -2374,6 +2379,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			...(options.botLane ? { botLane: true } : {}),
 			...(options.botId ? { botId: options.botId } : {}),
 			...(options.codeMode ? { codeMode: options.codeMode } : {}),
+			...(options.codingSurface ? { codingSurface: true } : {}),
 		};
 
 		// Wire process-wide internal URL singletons owned by their real classes.
@@ -3825,9 +3831,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				model: getActiveModelString(),
 				includeModelInPrompt: settings.get("includeModelInPrompt"),
 				personality: agentKind === "sub" ? "none" : settings.get("personality"),
-				// Bot lane (code mode off): the denied-tool slash commands
-				// (/goal, /vibe, /tan) must not be advertised (W345).
-				hideWorkbenchCommands: toolSession.botLane === true && !toolSession.codeMode,
+				// Bot lane without the coding-surface entitlement (W347):
+				// the denied-tool slash commands (/goal, /vibe, /tan) must
+				// not be advertised. Tier comparison is explicit — the
+				// tier is a string ("off" is truthy), never a boolean.
+				hideWorkbenchCommands: toolSession.botLane === true && toolSession.codingSurface !== true,
 				renderMermaid: settings.get("tui.renderMermaid"),
 				activeRepoContext,
 				projectContextOwnedByHost: true,
@@ -4758,6 +4766,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillWarnings,
 			skillsReloadable: options.skills === undefined,
 			codeMode: options.codeMode,
+			codingSurface: options.codingSurface,
 			skillsSettings: settings.getGroup("skills"),
 			modelRegistry,
 			toolRegistry,

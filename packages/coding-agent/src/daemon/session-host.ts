@@ -51,6 +51,7 @@ import {
 	canBotReachBot,
 	laneMemorySettings,
 	resolveBotCodeMode,
+	resolveCodingSurfaceEntitlement,
 } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
@@ -306,6 +307,7 @@ async function botSessionPromptInputs(
 	botId: string | undefined,
 	agentDir: string,
 	codeMode: BotCodeMode = "off",
+	codingSurface = false,
 ): Promise<{ customSystemPrompt?: string; appendSystemPrompt?: string }> {
 	const base = await desktopSessionPromptInputs(cwd);
 	if (!botId) return base;
@@ -323,6 +325,7 @@ async function botSessionPromptInputs(
 			team = renderBotTeamSection({
 				bot: { id: bot.id, name: bot.name, main: bot.main },
 				codeMode,
+				codingSurface,
 				bots: listBots(agentDir),
 				groups: listGroups(agentDir),
 			});
@@ -3683,6 +3686,11 @@ export class DaemonSessionHost {
 		const sessionCodeMode: BotCodeMode = bot
 			? resolveBotCodeMode(bot, discovery.settings, presetSettings)
 			: (parseBotCodeMode(presetSettings?.["bots.codeMode"]) ?? "off");
+		// Lane entitlement is decoupled from the call-shape tier (W347):
+		// only an explicit identity/preset pin lifts the denylist + advisor lock.
+		const sessionCodingSurface = bot
+			? resolveCodingSurfaceEntitlement(bot, presetSettings, discovery.settings)
+			: false;
 		// Owned subagent frames must be tagged with this session's id so the
 		// per-session stream fan-out routes them here only. session.create
 		// mints the id inside createAgentSession, so bind it after adoption.
@@ -3736,7 +3744,13 @@ export class DaemonSessionHost {
 						});
 					}
 				},
-				...(await botSessionPromptInputs(cwd, params.botId, this.agentDir(), sessionCodeMode)),
+				...(await botSessionPromptInputs(
+					cwd,
+					params.botId,
+					this.agentDir(),
+					sessionCodeMode,
+					sessionCodingSurface,
+				)),
 				// M3 §3: designSystemId 随创建进 SDK——rebuildSystemPrompt 每次
 				// 重解析注册表注入设计体系简报（composer source=design-system）。
 				...(projectMetadata ? { projectMetadata } : {}),
@@ -3756,7 +3770,7 @@ export class DaemonSessionHost {
 				...(bot
 					? {
 							sessionSettingsOverrides: [
-								...botLaneSettings(discovery.settings, sessionCodeMode),
+								...botLaneSettings(discovery.settings, sessionCodingSurface),
 								...botPermissionSettings(bot.permission),
 								...botComputerLevelSettings(bot),
 							],
@@ -3766,10 +3780,11 @@ export class DaemonSessionHost {
 						: {}),
 				...(bot
 					? {
-							advisorLockedOff: sessionCodeMode === "off",
+							advisorLockedOff: !sessionCodingSurface,
 							botLane: true,
 							botId: bot.id,
 							codeMode: sessionCodeMode,
+							codingSurface: sessionCodingSurface,
 						}
 					: sessionCodeMode !== "off"
 						? { codeMode: sessionCodeMode }
@@ -4822,6 +4837,9 @@ export class DaemonSessionHost {
 		const resumedCodeModeOn: BotCodeMode = resumedBotIdentity
 			? resolveBotCodeMode(resumedBotIdentity, discovery.settings, resumePresetSettings)
 			: (parseBotCodeMode(resumePresetSettings?.["bots.codeMode"]) ?? "off");
+		const resumedCodingSurface = resumedBotIdentity
+			? resolveCodingSurfaceEntitlement(resumedBotIdentity, resumePresetSettings, discovery.settings)
+			: false;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
@@ -4873,7 +4891,13 @@ export class DaemonSessionHost {
 				// way on reactivate or the identity would silently drop after idle
 				// close or a daemon restart.
 				...(await (persistedOwner?.kind === "bot"
-					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir(), resumedCodeModeOn)
+					? botSessionPromptInputs(
+							resumeCwd,
+							persistedOwner.id,
+							this.agentDir(),
+							resumedCodeModeOn,
+							resumedCodingSurface,
+						)
 					: desktopSessionPromptInputs(resumeCwd))),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
@@ -4884,7 +4908,7 @@ export class DaemonSessionHost {
 					: resumedBot
 						? {
 								sessionSettingsOverrides: [
-									...botLaneSettings(discovery.settings, resumedCodeModeOn),
+									...botLaneSettings(discovery.settings, resumedCodingSurface),
 									// The bot's own permission preset, re-read on every
 									// resume: a person who tightened a bot's permissions
 									// expects the next conversation to honour it, not only
@@ -4905,10 +4929,11 @@ export class DaemonSessionHost {
 						: {}),
 				...(resumedBot
 					? {
-							advisorLockedOff: resumedCodeModeOn === "off",
+							advisorLockedOff: !resumedCodingSurface,
 							botLane: true,
 							botId: resumedBotId,
 							codeMode: resumedCodeModeOn,
+							codingSurface: resumedCodingSurface,
 						}
 					: resumedCodeModeOn !== "off"
 						? { codeMode: resumedCodeModeOn }
