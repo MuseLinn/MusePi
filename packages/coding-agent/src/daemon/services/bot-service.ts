@@ -1195,7 +1195,7 @@ export class BotService implements DaemonService {
 		return { token: rotateBotMcpToken(botId, this.#dir()) };
 	}
 
-	/** Names+counts scan of the local discovery sources (MVP: claude/codex).
+	/** Names+counts scan of the local discovery sources.
 	 *  Never returns content; an unavailable source says so explicitly. */
 	async localDiscovery(): Promise<{ sources: Awaited<ReturnType<typeof scanLocalDiscovery>> }> {
 		const { scanLocalDiscovery } = await import("../../local-agents/local-discovery");
@@ -1206,12 +1206,14 @@ export class BotService implements DaemonService {
 	 *  single-JSON fields `parseBotPackage` maps conservatively. Content
 	 *  read happens only here, on the explicit import step. */
 	async localDiscoveryPackage(params: { source?: unknown } = {}): Promise<Record<string, unknown>> {
+		const { LOCAL_DISCOVERY_SOURCE_IDS, readLocalDiscoveryPackage } = await import(
+			"../../local-agents/local-discovery"
+		);
 		const source = params.source;
-		if (source !== "claude" && source !== "codex") {
-			throw new Error(`bot.localDiscoveryPackage: source must be "claude" or "codex"`);
+		if (typeof source !== "string" || !(LOCAL_DISCOVERY_SOURCE_IDS as readonly string[]).includes(source)) {
+			throw new Error(`bot.localDiscoveryPackage: source must be one of: ${LOCAL_DISCOVERY_SOURCE_IDS.join(", ")}`);
 		}
-		const { readLocalDiscoveryPackage } = await import("../../local-agents/local-discovery");
-		return readLocalDiscoveryPackage(source);
+		return readLocalDiscoveryPackage(source as (typeof LOCAL_DISCOVERY_SOURCE_IDS)[number]);
 	}
 
 	/** The loopback MCP endpoint the settings face shows next to the token. */

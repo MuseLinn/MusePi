@@ -117,7 +117,7 @@ function capabilityCacheKey(capabilityId: string, ctx: LoadContext, options: Loa
 	// omp 兼容 force 集参与缓存键 —— 否则 setForceEnabled 后命中旧结果。
 	const force = Array.isArray(options.forceEnabledIds) ? options.forceEnabledIds.sort().join(",") : "";
 	const extra = options.cacheKeyExtra ?? "";
-	return `${capabilityId}|${ctx.cwd}|${ctx.repoRoot ?? ""}|${disabled}|${ext}|${force}|${extra}`;
+	return `${capabilityId}|${ctx.cwd}|${ctx.repoRoot ?? ""}|${ctx.home}|${disabled}|${ext}|${force}|${extra}`;
 }
 
 /**
@@ -317,7 +317,7 @@ export async function loadCapability<T>(
 	}
 
 	const cwd = options.cwd ?? getProjectDir();
-	const home = os.homedir();
+	const home = options.home ?? os.homedir();
 	const repoRoot = await findRepoRoot(cwd);
 	const ctx: LoadContext = { cwd, home, repoRoot };
 	const allProviders = capability.providers as Provider<T>[];

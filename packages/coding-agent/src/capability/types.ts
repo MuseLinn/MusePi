@@ -76,6 +76,15 @@ export interface LoadOptions<T = unknown> {
 	excludeProviders?: string[];
 	/** Custom cwd. Default: getProjectDir() */
 	cwd?: string;
+	/**
+	 * Override the user home the providers resolve against (`ctx.home`).
+	 * Default: os.homedir(). Exists for redirected-home consumers (the
+	 * local-discovery import scan enumerates a caller-supplied home
+	 * against provider roots without touching the real one); providers
+	 * that resolve from their own env seam (claude, kimi-code) keep
+	 * reading it, so callers set both.
+	 */
+	home?: string;
 	/** Include items even if they fail validation. Default: false */
 	includeInvalid?: boolean;
 	/** Include items disabled via settings. Default: false */

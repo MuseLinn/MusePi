@@ -38,6 +38,8 @@ interface LocalSourceSummary {
 	unavailableReason?: string;
 	contextFiles: string[];
 	skills: string[];
+	tools: string[];
+	rulesCount?: number;
 }
 
 export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): ReactNode {
@@ -518,8 +520,17 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 									<>
 										<span className="gui-migration-count-badge">{source.contextFiles.length} 文件</span>
 										<span className="gui-migration-count-badge">{source.skills.length} 技能</span>
+										{(source.tools?.length ?? 0) > 0 ? (
+											<span className="gui-migration-count-badge">{source.tools.length} 工具</span>
+										) : null}
+										{source.rulesCount !== undefined && source.rulesCount > 0 ? (
+											<span className="gui-migration-count-badge">规则 {source.rulesCount} 条</span>
+										) : null}
 										{source.skills.length > 0 ? (
 											<span className="gui-migration-local-skills">{source.skills.join("、")}</span>
+										) : null}
+										{(source.tools?.length ?? 0) > 0 ? (
+											<span className="gui-migration-local-skills">{source.tools.join("、")}</span>
 										) : null}
 									</>
 								) : (
