@@ -3,14 +3,19 @@ import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
 
 describe("workspace session card kind", () => {
 	it("carries the recorded kind", () => {
-		expect(workspaceKindOf({ kind: "bot", owner: { kind: "bot", id: "marvin" } })).toEqual({
+		expect(workspaceKindOf({ kind: "bot", owner: { kind: "bot", id: "marvin" } }, false)).toEqual({
 			kind: "bot",
 			owner: { kind: "bot", id: "marvin" },
 		});
 	});
 
 	it("leaves a legacy row without an owner", () => {
-		expect(workspaceKindOf({ kind: "coding", owner: null })).toEqual({ kind: "coding", owner: undefined });
+		expect(workspaceKindOf({ kind: "coding", owner: null }, false)).toEqual({ kind: "coding", owner: undefined });
+	});
+
+	it("marks a direct room card and leaves a plain group unmarked", () => {
+		expect(workspaceKindOf({ kind: "group", owner: { kind: "group", id: "dm-a-b" } }, true).dm).toBe(true);
+		expect(workspaceKindOf({ kind: "group", owner: { kind: "group", id: "room" } }, false).dm).toBeUndefined();
 	});
 });
 
