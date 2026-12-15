@@ -459,6 +459,9 @@ export interface LocalEngineRowView {
 	drivable?: boolean;
 	driver?: string;
 	badge?: { glyph: string; ink: string };
+	/** Copyable sign-in command (daemon-generated from the registry entry);
+	 *  absent rows render no Sign-in button (fail-closed). */
+	signIn?: string;
 }
 
 /** The minimal RPC surface the engine surface needs. */
@@ -491,6 +494,7 @@ export function useLocalEngineRows(
 						drivable: row.drivable,
 						driver: row.driver,
 						badge: row.badge,
+						signIn: row.signIn,
 					})),
 				);
 			})

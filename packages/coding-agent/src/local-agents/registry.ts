@@ -69,6 +69,12 @@ export interface LocalAgentEngine {
 	 *  probe only. Only an explicit signed-in/signed-out verdict from the
 	 *  command overrides the file result; anything else reads unknown. */
 	loginArgs?: readonly string[];
+	/** Copyable one-line sign-in command (dsbot `engines.js` `signIn`
+	 *  verbatim, qualified per engine): the picker/pane copy button puts
+	 *  exactly this on the clipboard for the user to run in a terminal.
+	 *  Absent = no safe one-line form, and the copy affordance is not
+	 *  rendered (fail-closed, dsbot `signInFor` caliber). */
+	signIn?: string;
 	/** Home-relative credential files; any existing file reads as signed in. */
 	credentialPaths?: readonly string[];
 	/** Common per-user install locations (besides PATH and the login shell). */
@@ -84,6 +90,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "native",
 		badge: { glyph: "CC", ink: "accent" },
 		command: "claude",
+		signIn: "claude",
 		// `claude --version` → "2.1.340 (Claude Code)" (verified on this machine).
 		// `claude auth status` prints JSON with `loggedIn` (verified: exit 0,
 		// `{"loggedIn": true, ...}` while no credential file exists — Windows
@@ -99,6 +106,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "native",
 		badge: { glyph: "CX", ink: "success" },
 		command: "codex",
+		signIn: "codex login",
 		// `codex --version` → "codex-cli 0.x.y".
 		// `login status` is dsbot's signed-in command for codex; unverified
 		// here (no codex binary on this machine).
@@ -117,6 +125,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "DV", ink: "accent" },
 		command: "devin",
+		signIn: "devin auth login",
 		args: ["acp"],
 		// Documented layouts (unverified here): %APPDATA%\devin\credentials.toml
 		// on Windows, ~/.local/share/devin/credentials.toml elsewhere.
@@ -134,6 +143,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "CU", ink: "accent" },
 		command: "cursor-agent",
+		signIn: "cursor-agent login",
 		args: ["acp"],
 		// `status` is dsbot's signed-in command for cursor-agent (it validates
 		// over the network and can take seconds — probe timeout applies).
@@ -149,6 +159,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "GH", ink: "muted" },
 		command: "copilot",
+		signIn: "copilot",
 		args: ["--acp"],
 		// The VS Code shim prints its install hint when the real CLI is absent.
 		credentialPaths: [".copilot/config.json"],
@@ -161,6 +172,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "GM", ink: "warning" },
 		command: "gemini",
+		signIn: "gemini",
 		args: ["--acp"],
 		credentialPaths: [".gemini/oauth_creds.json"],
 		installHints: [],
@@ -173,6 +185,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "AG", ink: "accent" },
 		command: "agy",
+		signIn: "agy acp --login",
 		args: ["acp"],
 		// `agy --version` → "1.5.25" (verified). The vendor renamed the binary
 		// (agy); `antigravity` as a command name was not verified anywhere reliable.
@@ -190,6 +203,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "OC", ink: "accent" },
 		command: "opencode",
+		signIn: "opencode auth login",
 		args: ["acp"],
 		// `opencode --version` → "opencode v2.4.6" (verified).
 		credentialPaths: [".local/share/opencode/auth.json"],
@@ -202,6 +216,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "CL", ink: "accent" },
 		command: "cline",
+		signIn: "cline auth",
 		args: ["--acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -214,6 +229,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "KL", ink: "warning" },
 		command: "kilo",
+		signIn: "kilo auth",
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -226,6 +242,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "GS", ink: "accent" },
 		command: "goose",
+		signIn: "goose configure",
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -238,6 +255,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "GX", ink: "muted" },
 		command: "grok",
+		signIn: "grok",
 		args: ["agent", "stdio"],
 		credentialPaths: [".grok/auth.json"],
 		installHints: [],
@@ -250,6 +268,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "KM", ink: "muted" },
 		command: "kimi",
+		signIn: "kimi login",
 		args: ["acp"],
 		// `kimi --version` → "2.5.3" (verified).
 		credentialPaths: [".kimi-code/config.toml", ".kimi/credentials.json"],
@@ -263,6 +282,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "QW", ink: "accent" },
 		command: "qwen",
+		signIn: "qwen",
 		args: ["--acp"],
 		credentialPaths: [".qwen/oauth_creds.json"],
 		installHints: [],
@@ -275,6 +295,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "CB", ink: "accent" },
 		command: "codebuddy",
+		signIn: "codebuddy",
 		args: ["--acp"],
 		// `codebuddy --version` → "2.189.0" (verified).
 		credentialPaths: [".codebuddy/auth.json"],
@@ -288,6 +309,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "QD", ink: "success" },
 		command: "qodercli",
+		signIn: "qodercli",
 		args: ["--acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -300,6 +322,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "MM", ink: "accent" },
 		command: "mcode",
+		signIn: "mcode",
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -312,6 +335,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "GL", ink: "accent" },
 		command: "glm-acp-agent",
+		signIn: "glm-acp-agent --setup",
 		args: [],
 		credentialPaths: [],
 		installHints: [],
@@ -324,6 +348,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "KR", ink: "accent" },
 		command: "kiro-cli",
+		signIn: "kiro-cli login",
 		args: ["acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -336,6 +361,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "DR", ink: "accent" },
 		command: "droid",
+		signIn: "droid",
 		args: ["exec", "--output-format", "acp-daemon"],
 		credentialPaths: [],
 		installHints: [],
@@ -348,6 +374,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "AU", ink: "accent" },
 		command: "auggie",
+		signIn: "auggie login",
 		args: ["--acp"],
 		credentialPaths: [],
 		installHints: [],
@@ -360,6 +387,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "MV", ink: "accent" },
 		command: "vibe-acp",
+		signIn: "vibe",
 		args: [],
 		credentialPaths: [],
 		installHints: [],
@@ -372,6 +400,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "JN", ink: "success" },
 		command: "junie",
+		signIn: "junie",
 		args: ["--acp=true"],
 		credentialPaths: [],
 		installHints: [],
@@ -384,6 +413,7 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		driver: "acp",
 		badge: { glyph: "IF", ink: "accent" },
 		command: "iflow",
+		signIn: "iflow",
 		args: ["--experimental-acp"],
 		credentialPaths: [],
 		installHints: [],

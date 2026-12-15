@@ -25,6 +25,9 @@ interface DetectedRow {
 	drivable?: boolean;
 	driver?: string;
 	badge?: { glyph: string; ink: string };
+	/** Copyable sign-in command when the daemon generated one (absent rows
+	 *  get no copy button — fail-closed). */
+	signIn?: string;
 }
 
 const INK_VARS: Record<string, string> = {
@@ -235,6 +238,18 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 						</span>
 						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
+						{row.signedIn === false && row.signIn ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-local-agent-signin-copy={row.id}
+								onClick={() => {
+									if (row.signIn) void navigator.clipboard?.writeText(row.signIn).catch(() => {});
+								}}
+							>
+								{t("agents.botEngineSignIn")}
+							</button>
+						) : null}
 					</li>
 				))}
 			</ul>

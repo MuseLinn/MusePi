@@ -1902,6 +1902,7 @@ describe("BotSettingsDialog", () => {
 				command: "/usr/bin/codex",
 				detected: true,
 				loginState: false,
+				signIn: "/usr/bin/codex login",
 				models: ["gpt-5-codex", "gpt-5-mini"],
 			},
 			{ id: "kimi", name: "Kimi", kind: "acp", detected: false, loginState: null },
@@ -1981,6 +1982,31 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(visibleChildren).toEqual(["local:codex/gpt-5-mini"]);
 		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tab--active")?.dataset.engineTab).toBe("local");
+		// The Sign in footer button copies the daemon-generated sign-in
+		// command for the first signed-out row that has one — never a
+		// guessed `${command} login` suffix.
+		const copied: string[] = [];
+		const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+		Object.defineProperty(navigator, "clipboard", {
+			configurable: true,
+			value: {
+				writeText: async (text: string) => {
+					copied.push(text);
+				},
+			},
+		});
+		try {
+			const signInButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+				button => button.textContent?.trim() === t("agents.botEngineSignIn"),
+			);
+			expect(signInButton).toBeTruthy();
+			await click(signInButton!);
+			await flush(4);
+			expect(copied).toEqual(["/usr/bin/codex login"]);
+		} finally {
+			if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+			else Reflect.deleteProperty(navigator, "clipboard");
+		}
 	});
 
 	it("engine switch asks confirmation and clears the effort suffix on save", async () => {
