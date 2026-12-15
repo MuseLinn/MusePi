@@ -821,6 +821,8 @@ export const settings = {
 	"settings.settings": "Settings",
 	"settings.ready": "Ready",
 	"settings.stop": "Stop",
+	"settings.cuaStopAll": "Stop all",
+	"settings.cuaLetContinue": "Let it continue",
 	"settings.refreshQrCode": "Refresh QR code",
 	"settings.copyLink": "Copy link",
 	"settings.linkCopied": "Copied",

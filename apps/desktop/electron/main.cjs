@@ -59,6 +59,7 @@ const {
 const { createRestartHandoff } = require("./update-restart.cjs");
 const { ManagedBrowserController } = require("./managed-browser.cjs");
 const { createLidPower } = require("./lid-power.cjs");
+const { createComputerIndicator } = require("./computer-indicator.cjs");
 // Lid-closed sleep prevention lives here, not in the daemon: the macOS
 // assertion has to survive daemon restarts, and the Windows/Linux mechanisms
 // change machine state the shell must restore on quit.
@@ -2648,14 +2649,22 @@ let glowActive = false;
 let glowDestroyTimer = null;
 /** Accent passed by the renderer; the overlay falls back to its own green. */
 let glowAccent = null;
+/** Holder bot name for the glow corner label (#W326); null = unlabeled. */
+let glowLabel = null;
 
 function sendGlowTheme(win) {
-	if (!glowAccent || win.isDestroyed()) return;
-	win.webContents.send("glow:theme", glowAccent);
+	if ((!glowAccent && !glowLabel) || win.isDestroyed()) return;
+	win.webContents.send("glow:theme", { accent: glowAccent, label: glowLabel });
 }
 
-function setComputerGlow(on, accent) {
+function setComputerGlow(on, accent, label) {
+	// Accept the {accent,label} carrier too: the renderer may pass either.
+	if (accent && typeof accent === "object") {
+		label = accent.label ?? label;
+		accent = accent.accent;
+	}
 	if (typeof accent === "string" && accent.trim()) glowAccent = accent;
+	if (label !== undefined) glowLabel = typeof label === "string" && label.trim() ? label.trim() : null;
 	if (on) {
 		if (glowDestroyTimer) {
 			// Re-enabled inside the fade window: keep the same overlay windows
@@ -2736,8 +2745,36 @@ function setComputerGlow(on, accent) {
 	glowDestroyTimer.unref?.();
 }
 
+// Computer-use identity indicator (#W326): the renderer pushes holder
+// snapshots (daemon holders RPC, sanitized in the module); Stop clicks
+// come back here and forward to the renderer, which owns the session
+// abort face. The first holder's name also feeds the glow corner label.
+const computerIndicator = createComputerIndicator({
+	BrowserWindow,
+	screen,
+	platform: process.platform,
+	ipcMain,
+	preload: path.join(__dirname, "computer-indicator-preload.cjs"),
+	onAction: (action, botId) => {
+		if (mainWindow && !mainWindow.isDestroyed()) {
+			mainWindow.webContents.send("cua:stop-request", { action, botId });
+		}
+	},
+	log: console,
+});
+ipcMain.handle("cua:holders", (_event, entries, labels) => {
+	computerIndicator.update(entries, labels);
+	const first = Array.isArray(entries?.rows) ? entries.rows[0] : Array.isArray(entries) ? entries[0] : null;
+	const nextLabel = typeof first?.name === "string" && first.name.trim() ? first.name.trim() : null;
+	if (nextLabel !== glowLabel) {
+		glowLabel = nextLabel;
+		if (glowActive) for (const w of glowWindows) sendGlowTheme(w);
+	}
+	return { ok: true };
+});
+
 // Main-window renderer toggles the glow when a computer tool starts/ends.
-ipcMain.handle("computer-glow", async (event, on, accent) => {
+ipcMain.handle("computer-glow", async (event, on, accent, label) => {
 	// The renderer owns the theme; read its resolved accent when it was not
 	// passed explicitly, so the overlay matches the app without another channel.
 	let resolved = typeof accent === "string" && accent.trim() ? accent : null;
@@ -2751,7 +2788,7 @@ ipcMain.handle("computer-glow", async (event, on, accent) => {
 			// Keep the overlay's fallback accent.
 		}
 	}
-	setComputerGlow(on === true, resolved);
+	setComputerGlow(on === true, resolved, label);
 	return { ok: true };
 });
 // Computer input action → the overlay window covering the target display,

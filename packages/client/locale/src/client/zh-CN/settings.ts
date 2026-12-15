@@ -768,6 +768,8 @@ export const settings = {
 	"settings.settings": "设置",
 	"settings.ready": "已就绪",
 	"settings.stop": "停止",
+	"settings.cuaStopAll": "停止全部",
+	"settings.cuaLetContinue": "让它继续",
 	"settings.refreshQrCode": "刷新二维码",
 	"settings.copyLink": "复制链接",
 	"settings.linkCopied": "已复制",

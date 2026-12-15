@@ -4969,6 +4969,70 @@ function AppInner(): ReactNode {
 		}
 	}, [selectedId]);
 
+	// Computer-use identity bar (#W326): poll the daemon holders snapshot
+	// and push it to main (which owns the floating window). The RPC lands
+	// with the holders work; until then every poll misses and the bar
+	// stays hidden — never a fake holder row. Stop clicks come back from
+	// main and abort through the same session.abort face as `stop` above.
+	useEffect(() => {
+		const api = window.electronAPI;
+		if (!api?.computerHolders) return;
+		let alive = true;
+		const tick = async (): Promise<void> => {
+			const client = rpcRef.current;
+			if (!client) return;
+			try {
+				const res = (await client.request("cua.holders", {})) as {
+					holders?: unknown;
+					rows?: unknown;
+				} | null;
+				if (!alive) return;
+				const raw = Array.isArray(res) ? res : (res?.holders ?? res?.rows ?? []);
+				const entries = (Array.isArray(raw) ? raw : [])
+					.filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
+					.map(row => ({
+						botId: typeof row.botId === "string" ? row.botId : "",
+						name: typeof row.name === "string" ? row.name : "",
+						appKey: typeof row.appKey === "string" ? row.appKey : "",
+						appName: typeof row.appName === "string" ? row.appName : "",
+						sinceTs: typeof row.sinceTs === "number" ? row.sinceTs : undefined,
+						level: typeof row.level === "string" ? row.level : "",
+					}))
+					.filter(entry => entry.botId || entry.name);
+				void api.computerHolders?.(entries, {
+					stop: t("settings.stop"),
+					stopAll: t("settings.cuaStopAll"),
+					letGo: t("settings.cuaLetContinue"),
+				});
+			} catch {
+				// No holders RPC yet (or daemon down): bar stays hidden.
+			}
+		};
+		void tick();
+		const id = window.setInterval(() => void tick(), 2000);
+		return () => {
+			alive = false;
+			window.clearInterval(id);
+		};
+	}, []);
+
+	useEffect(() => {
+		const api = window.electronAPI;
+		if (!api?.onCuaStopRequest) return;
+		return api.onCuaStopRequest(({ action, botId }) => {
+			// "letgo" releases a waiting holder via the holders surface
+			// itself, not an abort — nothing to do on this face.
+			if (action !== "stop" && action !== "stopall") return;
+			const client = rpcRef.current;
+			if (!client) return;
+			for (const [sessionId, meta] of sessionMeta) {
+				if (!meta.working) continue;
+				if (botId && meta.agentRole?.id !== botId) continue;
+				void client.request("session.abort", { sessionId, clearQueue: true }).catch(() => {});
+			}
+		});
+	}, [sessionMeta]);
+
 	// M3.7a 模式页「发送」(v2 内联形态):以 design 预设 + project metadata
 	// 建会话,然后把欢迎页 composer 的首轮消息发进新会话(附件先落盘再前
 	// 缀进提示词,与欢迎页同一 uploadFirstMessageFiles 通道)。成功后弹保

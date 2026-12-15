@@ -1,0 +1,249 @@
+// The floating computer-use identity bar (#W326): a small always-on-top,
+// transparent, unfocusable pill at the top-center of the primary display
+// naming who currently holds a computer lease (bot face initial + name +
+// app + held-for duration) with Stop / Stop all buttons. `focusable:
+// false` so it never steals the cursor, `setContentProtection(true)` so
+// it never appears inside a Bot's own screenshot. Mirrors the dsbot
+// computer-indicator shape, adapted to the holders payload
+// ({botId,name,appKey,appName,sinceTs,level}): sanitize on the way in,
+// render a single-row pill (overflow ellipsizes), hide when empty.
+/* eslint-disable @typescript-eslint/no-require-imports -- plain main-process CJS */
+"use strict";
+
+function escapeHtml(value) {
+	return String(value ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+}
+
+/**
+ * What the bar may put on a row: ids and text from the holders payload,
+ * an optional hex color, timestamps as numbers. Anything else is dropped
+ * before it reaches the page (the page is a data URL with a preload
+ * bridge, so untrusted strings never become markup).
+ */
+function sanitizeEntry(entry) {
+	if (entry === null || typeof entry !== "object") return null;
+	const clean = {};
+	for (const key of ["botId", "name", "appKey", "appName", "level"]) {
+		if (entry[key] !== undefined && entry[key] !== null) clean[key] = String(entry[key]);
+	}
+	if (!clean.botId && !clean.name && !clean.appName) return null;
+	if (typeof entry.sinceTs === "number" && Number.isFinite(entry.sinceTs)) clean.sinceTs = entry.sinceTs;
+	if (typeof entry.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(entry.color)) clean.color = entry.color;
+	if (clean.level === "waiting") clean.waiting = true;
+	return clean;
+}
+
+function indicatorHtml(entries, labels = {}) {
+	const stop = labels.stop ?? "Stop";
+	const stopAll = labels.stopAll ?? "Stop all";
+	const letGo = labels.letGo ?? "Let it continue";
+	const avatar = entry =>
+		`<span class="ava" style="background:${escapeHtml(entry.color ?? "#8a8f98")}">${escapeHtml(
+			String(entry.name ?? entry.botId ?? "?").slice(0, 1),
+		)}</span>`;
+	const duration = entry =>
+		typeof entry.sinceTs === "number" ? `<span class="dur" data-since="${entry.sinceTs}">0:00</span>` : "";
+	const row = entry => `
+    <span class="entry">${avatar(entry)}<span class="text"><b>${escapeHtml(entry.name ?? entry.botId ?? "")}</b>${entry.appName ? `<i>${escapeHtml(entry.appName)}</i>` : ""}</span>${duration(entry)}${
+		entry.waiting
+			? `<button class="go" data-act="letgo:${escapeHtml(entry.botId ?? "")}">${escapeHtml(letGo)}</button>`
+			: `<button class="stop" data-act="stop:${escapeHtml(entry.botId ?? "")}" aria-label="${escapeHtml(stop)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
+	}</span>`;
+	const rows = entries.map((entry, index) => `${index > 0 ? '<span class="sep"></span>' : ""}${row(entry)}`).join("");
+	const stopAllBtn =
+		entries.filter(entry => !entry.waiting).length > 1
+			? `<button class="all" data-act="stopall:">${escapeHtml(stopAll)}</button>`
+			: "";
+	return `<!doctype html><html><head><meta charset="utf-8"><style>
+:root{color-scheme:light dark}
+body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-app-region:no-drag;user-select:none}
+.bar{display:inline-flex;align-items:center;gap:8px;height:36px;white-space:nowrap;padding:0 12px;margin:4px 12px;border-radius:999px;backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 24px)}
+@media (prefers-color-scheme:light){.bar{background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(0,0,0,.14);color:#1c1c1e}.bar i,.go{color:#555}.dur{color:#555}}
+@media (prefers-color-scheme:dark){.bar{background:rgba(30,30,32,.88);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 24px rgba(0,0,0,.4);color:#f2f2f7}.bar i{color:#aaa}.dur{color:#aaa}.go{color:#0a84ff}}
+@media (prefers-reduced-transparency:reduce){.bar{backdrop-filter:none;-webkit-backdrop-filter:none}}
+.live{flex:none;width:7px;height:7px;border-radius:50%;background:#ff453a;box-shadow:0 0 0 3px rgba(255,69,58,.24)}
+.sep{flex:none;width:1px;height:14px;background:currentColor;opacity:.2}
+.entry{display:flex;align-items:center;gap:6px;min-width:0}
+.ava{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:700}
+.text{display:flex;align-items:baseline;gap:5px;min-width:0;overflow:hidden}
+.text b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.text i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px;opacity:.8}
+.dur{flex:none;font-variant-numeric:tabular-nums;opacity:.8;font-size:11.5px}
+.stop{flex:none;width:22px;height:22px;border:0;border-radius:50%;background:rgba(128,128,128,.2);color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sq{width:8px;height:8px;border-radius:2px;background:currentColor}
+.stop:hover{background:#ff453a;color:#fff}
+.go,.all{flex:none;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;border:1px solid transparent}
+.go{background:rgba(10,132,255,.16);border-color:rgba(10,132,255,.32);color:#0a84ff}
+.all{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.3);color:#ff453a}
+</style></head><body onclick="const a=event.target.closest('[data-act]')?.dataset?.act;if(a&&window.computerIndicator){const i=a.indexOf(':');computerIndicator.act(a.slice(0,i),a.slice(i+1)||null)}"><div class="bar"><span class="live"></span>${rows}${stopAllBtn}</div><script>
+function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h>0?h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'):m+':'+String(x).padStart(2,'0')}
+function tick(){var n=Date.now();document.querySelectorAll('[data-since]').forEach(function(el){el.textContent=fmt((n-Number(el.dataset.since))/1000)})}
+tick();setInterval(tick,1000);
+</script></body></html>`;
+}
+
+/**
+ * @param {{
+ *   BrowserWindow: new (options: object) => object,
+ *   screen: { getPrimaryDisplay: () => { workAreaSize: { width: number, height: number }, workArea: { x: number, y: number } } },
+ *   platform?: NodeJS.Platform,
+ *   ipcMain?: { on: (channel: string, listener: (event: { sender: object }, ...args: any[]) => void) => void },
+ *   preload?: string,
+ *   onAction?: (action: string, botId: string | null) => void,
+ *   log?: Pick<Console, 'warn'>,
+ * }} options
+ */
+function createComputerIndicator({
+	BrowserWindow,
+	screen,
+	platform = process.platform,
+	ipcMain,
+	preload,
+	onAction = () => {},
+	log = console,
+}) {
+	let win = null;
+	// One listener for the indicator's whole life: a listener per open()
+	// would multiply each click on reopen. The sender check pins it to
+	// the current window.
+	ipcMain?.on?.("cua:indicator-act", (event, action, botId) => {
+		if (event?.sender !== win?.webContents) return;
+		onAction(String(action ?? ""), botId === "" || botId === undefined || botId === null ? null : String(botId));
+	});
+	let entries = [];
+	let labels = {};
+	let lastSignature = null;
+	// Fit the transparent window to the pill: only the pill is painted, so
+	// the window shrinks to its width and stays centered on the primary
+	// work area (single-row ellipsis when it would outgrow the screen).
+	const fit = async () => {
+		try {
+			const width = await win?.webContents?.executeJavaScript(
+				"document.querySelector('.bar')?.scrollWidth ?? 0",
+			);
+			if (win === null || typeof width !== "number" || width <= 0) return;
+			const area = screen.getPrimaryDisplay();
+			const full = Math.min(Math.ceil(width) + 24, area.workAreaSize.width - 16);
+			win.setBounds({
+				width: full,
+				height: 48,
+				x: Math.round(area.workArea.x + (area.workAreaSize.width - full) / 2),
+				y: area.workArea.y + 8,
+			});
+		} catch {}
+	};
+	const open = () => {
+		if (win !== null) return;
+		const area = screen.getPrimaryDisplay();
+		const width = area.workAreaSize.width - 64;
+		win = new BrowserWindow({
+			width,
+			height: 48,
+			x: Math.round(area.workArea.x + (area.workAreaSize.width - width) / 2),
+			y: area.workArea.y + 8,
+			frame: false,
+			transparent: true,
+			alwaysOnTop: true,
+			focusable: false,
+			resizable: false,
+			movable: false,
+			skipTaskbar: true,
+			hasShadow: false,
+			show: false,
+			...(platform === "darwin" ? { type: "panel" } : {}),
+			webPreferences: { sandbox: true, preload },
+		});
+		// The bar must never appear inside a screenshot a Bot receives.
+		try {
+			win.setContentProtection(true);
+		} catch (error) {
+			log.warn(
+				`MusePi: the computer indicator could not hide from screenshots: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+		// A macOS panel can join fullscreen spaces while the app keeps its Dock icon.
+		try {
+			win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+		} catch {}
+		win.once("ready-to-show", () => {
+			win?.showInactive();
+		});
+		win.on("closed", () => {
+			win = null;
+			lastSignature = null;
+		});
+		const page = indicatorHtml(entries, labels);
+		const openingSignature = lastSignature;
+		win
+			.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`)
+			.then(fit)
+			.catch(error => {
+				if (lastSignature === openingSignature) lastSignature = null;
+				log.warn(
+					`MusePi: the computer indicator did not load: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			});
+	};
+	const close = () => {
+		lastSignature = null;
+		if (win === null) return;
+		const closing = win;
+		win = null;
+		try {
+			closing.close();
+		} catch (error) {
+			log.warn(
+				`MusePi: the computer indicator did not close: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	};
+	return {
+		/** Re-render the bar; empty entries hide the window, entries show it. */
+		update(next, nextLabels) {
+			entries = (Array.isArray(next?.rows) ? next.rows : Array.isArray(next) ? next : [])
+				.map(sanitizeEntry)
+				.filter(Boolean);
+			labels = nextLabels ?? next?.labels ?? {};
+			if (entries.length === 0) {
+				close();
+				return;
+			}
+			const signature = JSON.stringify({ entries, labels });
+			if (win !== null && signature === lastSignature) return;
+			lastSignature = signature;
+			if (win === null) {
+				open();
+				return;
+			}
+			try {
+				Promise.resolve(
+					win.webContents?.loadURL(
+						`data:text/html;charset=utf-8,${encodeURIComponent(indicatorHtml(entries, labels))}`,
+					),
+				)
+					.then(fit)
+					.catch(error => {
+						if (lastSignature === signature) lastSignature = null;
+						log.warn(
+							`MusePi: the computer indicator did not update: ${error instanceof Error ? error.message : String(error)}`,
+						);
+					});
+			} catch (error) {
+				if (lastSignature === signature) lastSignature = null;
+				log.warn(
+					`MusePi: the computer indicator did not update: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+		},
+		dispose() {
+			entries = [];
+			close();
+		},
+	};
+}
+
+module.exports = { createComputerIndicator, indicatorHtml, sanitizeEntry };

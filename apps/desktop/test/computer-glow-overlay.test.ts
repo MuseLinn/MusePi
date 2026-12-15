@@ -53,6 +53,18 @@ describe("outline and pointer fade out when the sequence ends", () => {
 		expect(html).toContain('cursor.classList.remove("is-live")');
 	});
 
+	test("the holder corner label rides the frame and follows {accent,label} themes (#W326)", () => {
+		const html = read(GLOW_HTML);
+		expect(html).toContain(".bot-label");
+		expect(html).toContain('botLabel.className = "bot-label"');
+		expect(html).toContain("frame.appendChild(botLabel)");
+		expect(html).toContain("payload?.label");
+		expect(html).toContain('botLabel.classList.add("is-on")');
+		const main = read(MAIN);
+		expect(main).toContain('win.webContents.send("glow:theme", { accent: glowAccent, label: glowLabel })');
+		expect(main).toContain('ipcMain.handle("cua:holders"');
+	});
+
 	test("main sends ending before a delayed destroy, and restart aborts it", () => {
 		const main = read(MAIN);
 		expect(main).toContain('w.webContents.send("glow:ending")');
