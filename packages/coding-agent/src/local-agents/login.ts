@@ -42,6 +42,8 @@ const USER_CODE_PATTERNS = [
 	/\bcode:\s*([A-Z0-9][A-Z0-9-]{2,23})\s*$/i,
 ];
 const EXPECT_CODE_PROMPT_RE = /\benter\s+(?:the|this)(?:\s+(?:one-time|verification|device))?\s+code\b/i;
+const BARE_TOKEN_RE = /^[A-Z0-9][A-Z0-9-]{3,23}$/;
+const EXPIRES_RE = /expires in (\d+)\s*(minutes?|mins?|seconds?|secs?|hours?)/i;
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
@@ -258,18 +260,35 @@ export function guidedRowFields(
 	};
 }
 
-export type LoginRunState = "idle" | "starting" | "waiting" | "completed" | "failed" | "cancelled" | "expired";
+export type LoginRunState =
+	| "idle"
+	| "starting"
+	| "waiting"
+	| "submitting"
+	| "completed"
+	| "failed"
+	| "cancelled"
+	| "expired";
 
+/** Snapshot as served to the polling UI. State spelling follows dsbot's
+ *  snapshotOf: a completed round reads `complete`; `error` carries the
+ *  terminal failure text; `verified` is the post-login sign-in probe
+ *  verdict when one ran; challenge fields appear together once a URL has
+ *  been seen (device codes/expiry announced earlier ride along then). */
 export interface LoginRunSnapshot {
 	engineId: string;
-	flow: LoginFlowKind;
-	state: LoginRunState;
+	flow?: LoginFlowKind;
+	state: LoginRunState | "complete";
+	runId?: string;
 	url?: string;
 	userCode?: string;
-	message?: string;
-	waitingInput: boolean;
-	startedAt: number;
-	expiresAt: number;
+	expiresAt?: number;
+	acceptsCode?: boolean;
+	error?: string;
+	verified?: boolean | null;
+	waitingInput?: boolean;
+	startedAt?: number;
+	endedAt?: number;
 }
 
 export interface LoginChildHandle {
@@ -366,13 +385,19 @@ export class LoginFlowError extends Error {
 }
 
 interface LoginRun {
+	id: string;
 	engineId: string;
 	engineName: string;
 	flow: LoginFlowDef;
+	executable: string;
 	state: LoginRunState;
+	challengeSeen: boolean;
 	url?: string;
-	userCode?: string;
-	message?: string;
+	pendingUserCode?: string;
+	pendingExpiry?: number;
+	expectCodeLines: number;
+	error?: string;
+	verified?: boolean | null;
 	waitingInput: boolean;
 	startedAt: number;
 	expiresAt: number;
@@ -380,6 +405,7 @@ interface LoginRun {
 	childGone: boolean;
 	cancelRequested: boolean;
 	outputBytes: number;
+	lines: string[];
 	secrets: Set<string>;
 	terminalAt?: number;
 	timer?: ReturnType<typeof setTimeout>;
@@ -391,6 +417,9 @@ export interface LocalLoginRunnerDeps {
 	spawnLogin?: LoginSpawnFn;
 	now?: () => number;
 	loginTimeoutMs?: number;
+	/** Budget for proving a killed child is dead before cancel/retry
+	 *  proceeds (dsbot settleRun budget, 30s). */
+	settleTimeoutMs?: number;
 }
 
 export class LocalLoginRunner {
@@ -398,14 +427,17 @@ export class LocalLoginRunner {
 	readonly #spawn: LoginSpawnFn;
 	readonly #now: () => number;
 	readonly #timeoutMs: number;
+	readonly #settleMs: number;
 	readonly #runs = new Map<string, LoginRun>();
 	readonly #locks = new Map<string, Promise<unknown>>();
+	#runSeq = 0;
 
 	constructor(deps: LocalLoginRunnerDeps = {}) {
 		this.#detectDeps = deps.detectDeps ?? {};
 		this.#spawn = deps.spawnLogin ?? defaultLoginSpawn;
 		this.#now = deps.now ?? Date.now;
 		this.#timeoutMs = deps.loginTimeoutMs ?? LOGIN_TIMEOUT_MS;
+		this.#settleMs = deps.settleTimeoutMs ?? 30_000;
 	}
 
 	async #withLock<T>(engineId: string, fn: () => Promise<T>): Promise<T> {
@@ -433,6 +465,10 @@ export class LocalLoginRunner {
 	}
 
 	#prune(run: LoginRun): boolean {
+		// A run whose child is still alive never drops: its record is the
+		// only handle a cancel/retry has to wait the process out with
+		// (dsbot linger semantics).
+		if (!run.childGone) return false;
 		if (run.terminalAt !== undefined && this.#now() - run.terminalAt > LOGIN_LINGER_MS) {
 			this.#runs.delete(run.engineId);
 			return true;
@@ -444,25 +480,26 @@ export class LocalLoginRunner {
 		return {
 			engineId: run.engineId,
 			flow: run.flow.flow,
-			state: run.state,
-			...(run.url !== undefined ? { url: run.url } : {}),
-			...(run.userCode !== undefined ? { userCode: run.userCode } : {}),
-			...(run.message !== undefined ? { message: run.message } : {}),
+			state: run.state === "completed" ? "complete" : run.state,
+			runId: run.id,
+			...(run.challengeSeen
+				? {
+						...(run.url !== undefined ? { url: run.url } : {}),
+						...(run.pendingUserCode !== undefined ? { userCode: run.pendingUserCode } : {}),
+						expiresAt: run.pendingExpiry ?? run.expiresAt,
+						acceptsCode: run.flow.acceptsCode,
+					}
+				: {}),
+			...(run.error !== undefined ? { error: run.error } : {}),
+			...(run.verified !== undefined ? { verified: run.verified } : {}),
 			waitingInput: run.waitingInput,
 			startedAt: run.startedAt,
-			expiresAt: run.expiresAt,
+			...(run.terminalAt !== undefined ? { endedAt: run.terminalAt } : {}),
 		};
 	}
 
 	#idle(engineId: string): LoginRunSnapshot {
-		return {
-			engineId,
-			flow: LOGIN_FLOWS[engineId]?.flow ?? "browser",
-			state: "idle",
-			waitingInput: false,
-			startedAt: 0,
-			expiresAt: 0,
-		};
+		return { engineId, state: "idle" };
 	}
 
 	status(engineId: string): LoginRunSnapshot {
@@ -483,22 +520,48 @@ export class LocalLoginRunner {
 		}
 		const text = line.length > MAX_LOGIN_LINE_LENGTH ? line.slice(0, MAX_LOGIN_LINE_LENGTH) : line;
 		const trimmed = text.trim();
-		if (trimmed) run.message = tailMessage(trimmed, run.secrets);
+		if (trimmed) {
+			run.lines.push(trimmed);
+			if (run.lines.length > 8) run.lines.shift();
+		}
+		// Challenge fields assemble independently of print order: the
+		// snapshot only grows a challenge once a URL has been seen, so a
+		// code/expiry announced first ride along when it lands.
 		for (const found of scanLoginUrls(text, run.flow.authHosts)) {
 			if (run.url === undefined || (found.loopback === false && run.url.startsWith("http://"))) {
 				run.url = found.url;
-				if (run.state === "starting") run.state = "waiting";
+				run.challengeSeen = true;
 			}
 		}
-		const code = parseUserCode(text);
-		if (code !== undefined) {
-			run.userCode = code;
-			if (run.state === "starting") run.state = "waiting";
+		if (run.pendingUserCode === undefined) {
+			const code = parseUserCode(text);
+			if (code !== undefined) {
+				run.pendingUserCode = code;
+			} else if (EXPECT_CODE_PROMPT_RE.test(trimmed)) {
+				run.expectCodeLines = 2;
+				run.waitingInput = true;
+			} else if (run.expectCodeLines > 0) {
+				run.expectCodeLines -= 1;
+				if (BARE_TOKEN_RE.test(trimmed)) run.pendingUserCode = trimmed;
+			}
 		}
-		if (EXPECT_CODE_PROMPT_RE.test(text)) run.waitingInput = true;
+		if (run.pendingExpiry === undefined) {
+			const expires = EXPIRES_RE.exec(trimmed);
+			if (expires) {
+				const amount = Number(expires[1]);
+				const unit = (expires[2] ?? "").toLowerCase();
+				const ms = unit.startsWith("hour")
+					? amount * 3_600_000
+					: unit.startsWith("min")
+						? amount * 60_000
+						: amount * 1_000;
+				if (ms > 0) run.pendingExpiry = this.#now() + ms;
+			}
+		}
+		if (run.challengeSeen && run.state === "starting") run.state = "waiting";
 	}
 
-	#finish(run: LoginRun, state: "completed" | "failed" | "cancelled" | "expired", message?: string): void {
+	#finish(run: LoginRun, state: "completed" | "failed" | "cancelled" | "expired", error?: string): void {
 		if (TERMINAL_STATES.has(run.state)) return;
 		run.state = state;
 		run.waitingInput = false;
@@ -507,7 +570,7 @@ export class LocalLoginRunner {
 			clearTimeout(run.timer);
 			run.timer = undefined;
 		}
-		if (message !== undefined) run.message = tailMessage(message, run.secrets);
+		if (error !== undefined) run.error = tailMessage(error, run.secrets);
 	}
 
 	#scheduleForceKill(run: LoginRun): void {
@@ -525,18 +588,14 @@ export class LocalLoginRunner {
 		run.killTimer.unref?.();
 	}
 
-	async #settleRun(run: LoginRun): Promise<boolean> {
+	async #settleRun(run: LoginRun, budgetMs?: number): Promise<boolean> {
 		if (run.childGone || !run.child) return true;
+		this.#scheduleForceKill(run);
 		const exited = run.child.exited;
-		const settled = await Promise.race([
+		return Promise.race([
 			exited.then(() => true),
-			new Promise<false>(resolve => setTimeout(() => resolve(false), LOGIN_SETTLE_GRACE_MS)),
+			new Promise<false>(resolve => setTimeout(() => resolve(false), budgetMs ?? this.#settleMs)),
 		]);
-		if (!settled) {
-			this.#scheduleForceKill(run);
-			return false;
-		}
-		return true;
 	}
 
 	#onChildExit(run: LoginRun, exitCode: number | null): void {
@@ -551,7 +610,9 @@ export class LocalLoginRunner {
 			return;
 		}
 		if (exitCode !== 0) {
-			this.#finish(run, "failed", run.message ?? `${run.engineName} login failed`);
+			const detail = tailMessage(run.lines.slice(-8).join(" · "), run.secrets);
+			const why = exitCode !== null ? ` (exit ${exitCode})` : "";
+			this.#finish(run, "failed", `${run.engineName} login failed${why}${detail !== "" ? `: ${detail}` : ""}`);
 			return;
 		}
 		// Exit 0 is the CLI's claim; where a status verb exists, a still
@@ -563,14 +624,14 @@ export class LocalLoginRunner {
 		const statusArgs = run.flow.statusArgs;
 		if (statusArgs?.length) {
 			try {
-				const executable = findExecutable(this.#engine(run.engineId).command, this.#detectDeps);
-				if (executable) {
-					const runProbe = this.#detectDeps.runVersion ?? defaultRunVersion;
-					const result = await runProbe([executable, ...statusArgs]);
-					if (classifyLoginProbe(result.stdout, result.stderr) === false) {
-						this.#finish(run, "failed", `${run.engineName} login finished but still reports signed out`);
-						return;
-					}
+				const runProbe = this.#detectDeps.runVersion ?? defaultRunVersion;
+				const result = await runProbe([run.executable, ...statusArgs]);
+				const verdict = classifyLoginProbe(result.stdout, result.stderr);
+				run.verified = verdict;
+				if (verdict === false) {
+					this.#finish(run, "failed", `${run.engineName} reported success but no sign-in was found`);
+					run.verified = undefined;
+					return;
 				}
 			} catch {
 				// verification is best-effort; exit 0 stands
@@ -612,16 +673,21 @@ export class LocalLoginRunner {
 			}
 			const startedAt = this.#now();
 			const run: LoginRun = {
+				id: `login-${++this.#runSeq}`,
 				engineId,
 				engineName: engine.name,
 				flow,
+				executable,
 				state: "starting",
+				challengeSeen: false,
+				expectCodeLines: 0,
 				waitingInput: false,
 				startedAt,
 				expiresAt: startedAt + this.#timeoutMs,
 				childGone: false,
 				cancelRequested: false,
 				outputBytes: 0,
+				lines: [],
 				secrets: new Set(),
 			};
 			this.#runs.set(engineId, run);
@@ -639,7 +705,11 @@ export class LocalLoginRunner {
 			}
 			run.timer = setTimeout(() => {
 				if (TERMINAL_STATES.has(run.state)) return;
-				this.#finish(run, "expired", "login timed out");
+				if (run.challengeSeen) {
+					this.#finish(run, "expired", "the login challenge expired before it was completed");
+				} else {
+					this.#finish(run, "failed", `${engine.name} produced no login challenge in time`);
+				}
 				run.child?.kill();
 				this.#scheduleForceKill(run);
 			}, this.#timeoutMs);
@@ -651,19 +721,37 @@ export class LocalLoginRunner {
 
 	async submitLogin(engineId: string, value: string): Promise<LoginRunSnapshot> {
 		const engine = this.#engine(engineId);
-		const trimmed = typeof value === "string" ? value.trim() : "";
+		// Code validation first (dsbot order): shape before state.
+		// eslint-disable-next-line no-control-regex
+		if (typeof value !== "string" || value.trim() === "" || value.length > 2048 || /[\u0000-\u001f]/.test(value)) {
+			throw new LoginFlowError("bot/invalid", "a valid authorization code is required");
+		}
+		const trimmed = value.trim();
 		return this.#withLock(engineId, async () => {
 			const run = this.#runs.get(engineId);
-			if (!run || TERMINAL_STATES.has(run.state)) {
-				throw new LoginFlowError("bot/invalid", `no login is running for ${engine.name}`);
+			if (!run || TERMINAL_STATES.has(run.state) || run.cancelRequested) {
+				throw new LoginFlowError("bot/invalid", "no login is waiting for a code on this route");
+			}
+			if (run.state === "submitting") {
+				throw new LoginFlowError("bot/invalid", "a code is already being submitted for this login");
 			}
 			if (!run.flow.acceptsCode) {
-				throw new LoginFlowError("bot/invalid", `${engine.name} login does not accept a pasted code`);
+				throw new LoginFlowError(
+					"bot/unsupported",
+					`${engine.name}'s ${run.flow.flow} login does not accept a pasted code`,
+				);
 			}
-			if (!trimmed) throw new LoginFlowError("bot/invalid", "the submitted code is empty");
+			if (!run.child || run.childGone) {
+				throw new LoginFlowError("bot/invalid", "the login process is no longer running");
+			}
 			run.secrets.add(trimmed);
-			run.child?.writeStdin(`${trimmed}\n`);
+			try {
+				run.child.writeStdin(`${trimmed}\n`);
+			} catch {
+				throw new LoginFlowError("bot/invalid", `could not pass the code to ${engine.name}`);
+			}
 			run.waitingInput = false;
+			run.state = "submitting";
 			return this.#snapshot(run);
 		});
 	}
@@ -677,9 +765,17 @@ export class LocalLoginRunner {
 				run.cancelRequested = true;
 				run.child?.kill();
 				this.#scheduleForceKill(run);
-				await this.#settleRun(run);
-				this.#finish(run, "cancelled");
 			}
+			// Every path — live, expired, failed — waits for proof the
+			// child is down before reporting. Unproven means the cancel
+			// itself failed and the run stays for a retry (dsbot).
+			if (!(await this.#settleRun(run))) {
+				throw new LoginFlowError(
+					"bot/invalid",
+					"the login process did not stop in time; retry the cancel before continuing",
+				);
+			}
+			if (!TERMINAL_STATES.has(run.state)) this.#finish(run, "cancelled");
 			return this.#snapshot(run);
 		});
 	}

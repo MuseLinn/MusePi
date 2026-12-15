@@ -88,7 +88,7 @@ function runnerWith(
 
 const bin = (name: string) => join("/bin", name);
 const tick = async () => {
-	for (let i = 0; i < 6; i++) await Promise.resolve();
+	for (let i = 0; i < 25; i++) await Promise.resolve();
 };
 
 describe("sanitizeLoginUrl", () => {
@@ -156,9 +156,13 @@ describe("LocalLoginRunner", () => {
 		const waiting = runner.status("claude");
 		expect(waiting.state).toBe("waiting");
 		expect(waiting.url).toBe("https://claude.ai/oauth/authorize?state=abc");
+		expect(waiting.acceptsCode).toBe(true);
 		spawns[0].finish(0);
 		await tick();
-		expect(runner.status("claude").state).toBe("completed");
+		const done = runner.status("claude");
+		expect(done.state).toBe("complete");
+		expect(done.verified).toBe(true);
+		expect(done.endedAt).toBeGreaterThan(0);
 	});
 
 	it("a still-signed-out verdict after exit 0 fails the run honestly", async () => {
@@ -170,7 +174,7 @@ describe("LocalLoginRunner", () => {
 		await tick();
 		const snap = runner.status("claude");
 		expect(snap.state).toBe("failed");
-		expect(snap.message).toContain("still reports signed out");
+		expect(snap.error).toContain("reported success but no sign-in was found");
 	});
 
 	it("per-engine mutex: a second begin joins the live run instead of respawning", async () => {
@@ -188,13 +192,28 @@ describe("LocalLoginRunner", () => {
 		expect(claudeSide.runner.status("claude").waitingInput).toBe(true);
 		await claudeSide.runner.submitLogin("claude", "ABCD-1234");
 		expect(claudeSide.spawns[0].stdin).toEqual(["ABCD-1234\n"]);
-		expect(claudeSide.runner.status("claude").waitingInput).toBe(false);
+		const submitting = claudeSide.runner.status("claude");
+		expect(submitting.state).toBe("submitting");
+		expect(submitting.waitingInput).toBe(false);
+		// A second submit while submitting is refused, dsbot-verbatim.
+		await expect(claudeSide.runner.submitLogin("claude", "WXYZ-9999")).rejects.toThrow("already being submitted");
 		await claudeSide.runner.cancelLogin("claude");
 
 		const codexSide = runnerWith([bin("codex")]);
 		await codexSide.runner.beginLogin("codex");
-		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("does not accept");
+		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("bot/unsupported");
+		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("does not accept a pasted code");
 		await codexSide.runner.cancelLogin("codex");
+	});
+
+	it("submit validates the code shape before touching the run", async () => {
+		const { runner, spawns } = runnerWith([bin("claude")]);
+		await runner.beginLogin("claude");
+		await expect(runner.submitLogin("claude", "  ")).rejects.toThrow("valid authorization code");
+		await expect(runner.submitLogin("claude", "x".repeat(2049))).rejects.toThrow("valid authorization code");
+		await expect(runner.submitLogin("claude", "bad\u0001code")).rejects.toThrow("valid authorization code");
+		expect(spawns[0].stdin).toEqual([]);
+		await runner.cancelLogin("claude");
 	});
 
 	it("cancel kills the child and latches the terminal state for polling", async () => {
@@ -206,12 +225,57 @@ describe("LocalLoginRunner", () => {
 		expect(runner.status("codex").state).toBe("cancelled");
 	});
 
-	it("timeout expires the run and kills the child", async () => {
-		const { runner, spawns } = runnerWith([bin("codex")], { timeoutMs: 40 });
-		await runner.beginLogin("codex");
+	it("timeout with a challenge expires; without one it fails as no-challenge", async () => {
+		const withChallenge = runnerWith([bin("codex")], { timeoutMs: 40 });
+		await withChallenge.runner.beginLogin("codex");
+		withChallenge.spawns[0].emit("Open https://auth.openai.com/codex/device");
 		await Bun.sleep(90);
-		expect(spawns[0].killed).toBe(true);
-		expect(runner.status("codex").state).toBe("expired");
+		expect(withChallenge.spawns[0].killed).toBe(true);
+		const expired = withChallenge.runner.status("codex");
+		expect(expired.state).toBe("expired");
+		expect(expired.error).toContain("challenge expired");
+
+		const noChallenge = runnerWith([bin("codex")], { timeoutMs: 40 });
+		await noChallenge.runner.beginLogin("codex");
+		await Bun.sleep(90);
+		const failed = noChallenge.runner.status("codex");
+		expect(failed.state).toBe("failed");
+		expect(failed.error).toContain("produced no login challenge in time");
+	});
+
+	it("cancel that cannot prove the child stopped fails instead of finishing", async () => {
+		const fake = fakeSpawnFactory();
+		// A child whose kill never lands: override kill to a no-op.
+		const stubbornSpawn: LoginSpawnFn = (argv, opts) => {
+			const handle = fake.spawnLogin(argv, opts);
+			return { ...handle, kill: () => {} };
+		};
+		const runner = new LocalLoginRunner({
+			detectDeps: { pathEnv: "/bin", homeDir: HOME, platform: "linux", fileExists: fakeFs([bin("codex")]) },
+			spawnLogin: stubbornSpawn,
+			settleTimeoutMs: 60,
+		});
+		await runner.beginLogin("codex");
+		await expect(runner.cancelLogin("codex")).rejects.toThrow("did not stop in time");
+		expect(runner.status("codex").state).not.toBe("cancelled");
+		fake.spawns[0].finish(0);
+		await tick();
+	});
+
+	it("challenge fields assemble independently of print order", async () => {
+		const { runner, spawns } = runnerWith([bin("codex")]);
+		await runner.beginLogin("codex");
+		spawns[0].emit("Enter the code: ABCD-1234");
+		// No URL yet: the challenge is not exposed at all (dsbot).
+		const early = runner.status("codex");
+		expect(early.url).toBeUndefined();
+		expect(early.userCode).toBeUndefined();
+		spawns[0].emit("Open https://auth.openai.com/codex/device");
+		spawns[0].emit("This code expires in 5 minutes");
+		const snap = runner.status("codex");
+		expect(snap.userCode).toBe("ABCD-1234");
+		expect(snap.expiresAt).toBeGreaterThan(Date.now() + 280_000);
+		await runner.cancelLogin("codex");
 	});
 
 	it("output flooding fails the run instead of buffering unboundedly", async () => {
@@ -219,12 +283,13 @@ describe("LocalLoginRunner", () => {
 		await runner.beginLogin("claude");
 		for (let i = 0; i < 40; i++) spawns[0].emit("x".repeat(2048));
 		expect(runner.status("claude").state).toBe("failed");
-		expect(runner.status("claude").message).toContain("safety limit");
+		expect(runner.status("claude").error).toContain("safety limit");
 	});
 
 	it("a killed stream needs the synthetic abort before the next prompt (interrupted latch inputs)", async () => {
 		const { runner, spawns } = runnerWith([bin("codex")]);
 		await runner.beginLogin("codex");
+		spawns[0].emit("Open https://auth.openai.com/codex/device");
 		spawns[0].emit("Enter the code: ABCD-1234");
 		await runner.cancelLogin("codex");
 		const snap = runner.status("codex");

@@ -6,8 +6,11 @@ import {
 	detectLocalAgent,
 	detectLoginState,
 	detectSignIn,
+	extractAccountIdentity,
 	findExecutable,
+	formatAccountLabel,
 	parseCliVersion,
+	readFileAccountIdentity,
 	signInCommandFor,
 	splitPathDirs,
 	truncateProbeOutput,
@@ -516,6 +519,120 @@ describe("signInCommandFor (copyable sign-in command generation)", () => {
 			runVersion: async () => ({ stdout: "2.1.340\n", stderr: "", ok: true }),
 		});
 		expect(without.signIn).toBeUndefined();
+	});
+});
+
+describe("account identity subtitle", () => {
+	it("extracts claude status JSON identity when the CLI vouches for it", () => {
+		const identity = extractAccountIdentity(
+			"claude",
+			JSON.stringify({ loggedIn: true, email: "someone@example.com", subscriptionType: "max" }),
+		);
+		expect(identity).toEqual({ accountLabel: "someone@example.com", plan: "Max" });
+		expect(formatAccountLabel(identity)).toBe("someone@example.com · Max");
+	});
+
+	it("reads devin Email/Plan lines and generic logged-in-as shapes", () => {
+		expect(extractAccountIdentity("devin", "Email: dev@example.com\nPlan: team\n")).toEqual({
+			accountLabel: "dev@example.com",
+			plan: "Team",
+		});
+		expect(extractAccountIdentity("codex", "Logged in using ChatGPT as someone@example.com").accountLabel).toBe(
+			"someone@example.com",
+		);
+	});
+
+	it("never invents an identity from noise or secret-shaped values", () => {
+		expect(extractAccountIdentity("claude", '{"loggedIn": true}')).toEqual({ accountLabel: null, plan: null });
+		expect(extractAccountIdentity("codex", "totally unrelated output")).toEqual({
+			accountLabel: null,
+			plan: null,
+		});
+		expect(extractAccountIdentity("claude", '{"email": "sk-live-secret-value"}').accountLabel).toBeNull();
+	});
+
+	it("reads the codex account from auth.json's id_token claims", async () => {
+		const fs = await import("node:fs");
+		const os = await import("node:os");
+		const pathModule = await import("node:path");
+		const home = fs.mkdtempSync(pathModule.join(os.tmpdir(), "codex-identity-"));
+		const payload = Buffer.from(
+			JSON.stringify({
+				email: "2316171020@qq.com",
+				"https://api.openai.com/auth": { chatgpt_plan_type: "free" },
+			}),
+		).toString("base64url");
+		fs.mkdirSync(pathModule.join(home, ".codex"), { recursive: true });
+		fs.writeFileSync(
+			pathModule.join(home, ".codex", "auth.json"),
+			JSON.stringify({ tokens: { id_token: `header.${payload}.sig` } }),
+		);
+		const identity = readFileAccountIdentity({ id: "codex" }, home);
+		expect(formatAccountLabel(identity)).toBe("2316171020@qq.com · Free");
+		fs.rmSync(home, { recursive: true, force: true });
+	});
+
+	it("detectLocalAgent carries accountLabel only when signed in with a vouched identity", async () => {
+		const binClaude = join("/bin", "claude");
+		const engine: LocalAgentEngine = { ...claudeEngine, loginArgs: ["auth", "status"] };
+		const result = await detectLocalAgent(engine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binClaude]),
+			runVersion: async argv =>
+				argv[1] === "auth"
+					? {
+							stdout: JSON.stringify({ loggedIn: true, email: "someone@example.com", subscriptionType: "max" }),
+							stderr: "",
+							ok: true,
+						}
+					: { stdout: "2.1.340 (Claude Code)\n", stderr: "", ok: true },
+		});
+		expect(result.signedIn).toBe(true);
+		expect(result.accountLabel).toBe("someone@example.com · Max");
+	});
+});
+
+describe("copilot shim sign-in unknown", () => {
+	const copilotEngine: LocalAgentEngine = {
+		id: "copilot",
+		name: "Muse",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "GH", ink: "muted" },
+		command: "copilot",
+		credentialPaths: [join(".copilot", "config.json")],
+	};
+
+	it("a version-less copilot shim reads unknown, not signed-out", async () => {
+		const binCopilot = join("/bin", "copilot");
+		const result = await detectLocalAgent(copilotEngine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binCopilot]),
+			runVersion: async () => ({
+				stdout: "GitHub Copilot CLI was not found. Run copilot in a terminal to install it",
+				stderr: "",
+				ok: false,
+			}),
+		});
+		expect(result.versionUnknown).toBe(true);
+		expect(result.signedIn).toBeNull();
+		expect(result.loginState).toBeNull();
+	});
+
+	it("a credential file still proves a shim-carried copilot signed in", async () => {
+		const binCopilot = join("/bin", "copilot");
+		const result = await detectLocalAgent(copilotEngine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binCopilot, join(HOME, ".copilot", "config.json")]),
+			runVersion: async () => ({ stdout: "GitHub Copilot CLI was not found.", stderr: "", ok: false }),
+		});
+		expect(result.signedIn).toBe(true);
 	});
 });
 
