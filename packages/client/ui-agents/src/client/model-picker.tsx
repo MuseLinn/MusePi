@@ -454,7 +454,10 @@ export interface LocalEngineRowView {
 	command?: string;
 	detected: boolean;
 	loginState: boolean | null;
-	models?: string[];
+	/** Enumerated models: wire id + display label (catalog display names
+	 *  for codex routing groups); plain strings from older daemons read
+	 *  as id==label. */
+	models?: Array<string | { id: string; label?: string }>;
 	modelsSource?: string;
 	/** Daemon-computed: a driver exists for this row (kind + attribution). */
 	drivable?: boolean;
@@ -546,7 +549,11 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 			dot: dot as BotChoiceOption["dot"],
 			children:
 				row.models && row.models.length > 0
-					? row.models.map(modelId => ({ value: `local:${row.id}/${modelId}`, label: modelId }))
+					? row.models.map(model => {
+							const id = typeof model === "string" ? model : model.id;
+							const label = typeof model === "string" ? model : (model.label ?? model.id);
+							return { value: `local:${row.id}/${id}`, label };
+						})
 					: [{ value: `local:${row.id}`, label: "CLI default", description: labels.defaultSource }],
 		};
 	});
@@ -599,6 +606,9 @@ export interface EngineSwitchNotes {
 	localMcp: string;
 	signIn: string;
 	privateSide: string;
+	/** Pre-formatted model line ("Model: X") when a specific enumerated
+	 *  model is selected; absent/empty omits the line. */
+	model?: string;
 }
 
 /** Confirmation notes for an engine switch, from the target row's state. */
@@ -612,7 +622,8 @@ export function engineSwitchNotes(
 	const localWarnings = nextRoute
 		? [labels.localMcp, ...(targetRow && targetRow.loginState === false ? [labels.signIn] : []), labels.privateSide]
 		: [];
-	return [labels.history, labels.memory, labels.rooms, ...localWarnings];
+	const modelLine = labels.model?.trim() ? [labels.model] : [];
+	return [labels.history, labels.memory, labels.rooms, ...modelLine, ...localWarnings];
 }
 
 /** Roll the bot's next part after a confirmed engine save, so the new

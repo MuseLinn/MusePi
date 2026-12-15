@@ -1138,6 +1138,17 @@ export function BotManagePane({
 				localMcp: t("agents.botEngineConfirmLocalMcp"),
 				signIn: t("agents.botEngineConfirmSignIn"),
 				privateSide: t("agents.botEngineConfirmPrivate"),
+				// Route model segment (`local:<engine>/<model>`; ids may
+				// contain slashes) named in the confirmation (W339).
+				model: nextRoute.includes("/")
+					? t("agents.botEngineConfirmModel", {
+							model: nextRoute
+								.replace(/^local:/, "")
+								.split("/")
+								.slice(1)
+								.join("/"),
+						})
+					: undefined,
 			},
 			localEngineRows,
 			nextRoute,
