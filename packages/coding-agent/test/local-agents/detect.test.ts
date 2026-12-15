@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import {
+	classifyLoginProbe,
 	commonInstallDirs,
 	detectLocalAgent,
+	detectLoginState,
 	detectSignIn,
 	findExecutable,
 	parseCliVersion,
@@ -42,6 +44,13 @@ const claudeEngine: LocalAgentEngine = {
 	badge: { glyph: "CC", ink: "accent" },
 	command: "claude",
 	credentialPaths: [join(".claude", ".credentials.json")],
+};
+
+/** Same engine with the `auth status` command probe declared (the shipped
+ *  claude entry's shape). */
+const claudeLoginEngine: LocalAgentEngine = {
+	...claudeEngine,
+	loginArgs: ["auth", "status"],
 };
 
 describe("findExecutable (three search paths)", () => {
@@ -279,6 +288,178 @@ describe("detectLocalAgent", () => {
 		});
 		expect(result.command).toBeUndefined();
 		expect(result.signedIn).toBe(true);
+	});
+});
+
+describe("classifyLoginProbe (three-state verdicts)", () => {
+	it("reads claude's JSON shape (verified on this machine)", () => {
+		expect(classifyLoginProbe('{"loggedIn": true, "authMethod": "oauth_token"}', "")).toBe(true);
+		expect(classifyLoginProbe('{"loggedIn": false}', "")).toBe(false);
+	});
+
+	it("reads the snake_case and after-banner JSON keys", () => {
+		expect(classifyLoginProbe('{"logged_in": false}', "")).toBe(false);
+		expect(classifyLoginProbe('banner text\n{"signedIn": true}', "")).toBe(true);
+	});
+
+	it("reads signed-out phrasings before any signed-in substring", () => {
+		expect(classifyLoginProbe("Not logged in. Please log in again.", "")).toBe(false);
+		expect(classifyLoginProbe("", "not authenticated")).toBe(false);
+		expect(classifyLoginProbe("No active account found", "")).toBe(false);
+	});
+
+	it("reads signed-in phrasings", () => {
+		expect(classifyLoginProbe("You are logged in as someone@example.com", "")).toBe(true);
+		expect(classifyLoginProbe("Authenticated", "")).toBe(true);
+	});
+
+	it("noise verdicts stay unknown (never guessed)", () => {
+		expect(classifyLoginProbe("usage: claude [options]", "")).toBeNull();
+		expect(classifyLoginProbe("", "")).toBeNull();
+		expect(classifyLoginProbe('{"email": "someone@example.com"}', "")).toBeNull();
+		expect(classifyLoginProbe("not json {", "")).toBeNull();
+	});
+});
+
+describe("detectLoginState (file probe + login command merge)", () => {
+	const binClaude = join("/bin", "claude");
+
+	it("credential file hit short-circuits: the command is never spawned", async () => {
+		let loginCalls = 0;
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([join(HOME, ".claude", ".credentials.json")]),
+			runLoginProbe: async () => {
+				loginCalls += 1;
+				return { stdout: '{"loggedIn": false}', stderr: "", ok: false };
+			},
+		});
+		expect(state).toBe(true);
+		expect(loginCalls).toBe(0);
+	});
+
+	it("file miss + command logged-in reads signed-in (the credential-manager case)", async () => {
+		const calls: string[][] = [];
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runLoginProbe: async argv => {
+				calls.push([...argv]);
+				return { stdout: '{"loggedIn": true}', stderr: "", ok: true };
+			},
+		});
+		expect(state).toBe(true);
+		expect(calls).toEqual([[binClaude, "auth", "status"]]);
+	});
+
+	it("file miss + explicit logged-out reads signed-out", async () => {
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runLoginProbe: async () => ({ stdout: "Not logged in", stderr: "", ok: false }),
+		});
+		expect(state).toBe(false);
+	});
+
+	it("file miss + inconclusive command reads unknown, not a guessed signed-out", async () => {
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runLoginProbe: async () => ({ stdout: "some banner noise", stderr: "", ok: true }),
+		});
+		expect(state).toBeNull();
+	});
+
+	it("probe timeout falls back to unknown without throwing", async () => {
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			loginProbeTimeoutMs: 10,
+			runLoginProbe: () => new Promise(() => {}),
+		});
+		expect(state).toBeNull();
+	});
+
+	it("probe throw falls back to unknown without throwing", async () => {
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runLoginProbe: async () => {
+				throw new Error("spawn ENOENT");
+			},
+		});
+		expect(state).toBeNull();
+	});
+
+	it("no loginArgs keeps the file-only caliber (known locations missing → signed-out)", async () => {
+		const state = await detectLoginState(claudeEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runLoginProbe: async () => {
+				throw new Error("must not be called");
+			},
+		});
+		expect(state).toBe(false);
+	});
+
+	it("runs through runVersion when no dedicated login runner is injected", async () => {
+		const calls: string[][] = [];
+		const state = await detectLoginState(claudeLoginEngine, binClaude, {
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([]),
+			runVersion: async argv => {
+				calls.push([...argv]);
+				return { stdout: '{"logged_in": true}', stderr: "", ok: true };
+			},
+		});
+		expect(state).toBe(true);
+		expect(calls).toEqual([[binClaude, "auth", "status"]]);
+	});
+});
+
+describe("detectLocalAgent (login probe end to end)", () => {
+	const binClaude = join("/bin", "claude");
+
+	it("login command overrides a missing credential file", async () => {
+		const result = await detectLocalAgent(claudeLoginEngine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binClaude]),
+			runVersion: async argv =>
+				argv[1] === "auth"
+					? { stdout: '{"loggedIn": true}', stderr: "", ok: true }
+					: { stdout: "2.1.340 (Claude Code)\n", stderr: "", ok: true },
+		});
+		expect(result.version).toBe("2.1.340");
+		expect(result.signedIn).toBe(true);
+		expect(result.loginState).toBe(true);
+	});
+
+	it("a hung login probe degrades the row to unknown, never fails detection", async () => {
+		const result = await detectLocalAgent(claudeLoginEngine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binClaude]),
+			loginProbeTimeoutMs: 10,
+			runVersion: async argv => {
+				if (argv[1] === "auth") return new Promise(() => {});
+				return { stdout: "2.1.340\n", stderr: "", ok: true };
+			},
+		});
+		expect(result.detected).toBe(true);
+		expect(result.version).toBe("2.1.340");
+		expect(result.signedIn).toBeNull();
+		expect(result.loginState).toBeNull();
 	});
 });
 
