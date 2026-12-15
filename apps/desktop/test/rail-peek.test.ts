@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PEEK_CLOSED, peekReducer, railPeekEligible, resolveSidebarPanel } from "../src/lib/rail-peek";
+import {
+	contributedSidebarPanels,
+	PEEK_CLOSED,
+	peekReducer,
+	railPeekEligible,
+	resolveSidebarPanel,
+} from "../src/lib/rail-peek";
 
 const base = {
 	sideCollapsed: true,
@@ -73,6 +79,84 @@ describe("resolveSidebarPanel", () => {
 				activePanelId: "scheduled",
 			}),
 		).toBeNull();
+	});
+});
+
+describe("contributedSidebarPanels (resident contributed panes, W304)", () => {
+	test("every contributed panel stays mounted; only the active one is promoted", () => {
+		// The bot lane used to mount only while its destination was active:
+		// leaving unmounted the whole tree (poll, search, selection all
+		// restarted on return — the switch lag). Resident like the built-in
+		// panes, visibility is data-panel's job alone.
+		const panels = contributedSidebarPanels(
+			[
+				{ slot: "sidebar.panel.bot", code: "x" },
+				{ slot: "sidebar.panel.extra", code: "x" },
+				{ slot: "sidebar.panel.home", code: "x" },
+				{ slot: "sidebar.panel.scheduled", code: "x" },
+				{ slot: "sidebar.panel.capability", code: "x" },
+				{ slot: "sidebar.panel.gettingStarted", code: "x" },
+				{ slot: "sidebar.panel.bot", code: "y", error: "boom" },
+				{ slot: "panel.tab.notes", code: "x" },
+			],
+			"bot",
+		);
+		expect(panels.map(p => p.slot)).toEqual(["sidebar.panel.bot", "sidebar.panel.extra"]);
+		expect(panels.map(p => p.promoted)).toEqual([true, false]);
+	});
+
+	test("no active contributed destination promotes nothing (all stay resident-hidden)", () => {
+		const panels = contributedSidebarPanels(
+			[
+				{ slot: "sidebar.panel.bot", code: "x" },
+				{ slot: "sidebar.panel.extra", code: "x" },
+			],
+			null,
+		);
+		expect(panels.map(p => p.promoted)).toEqual([false, false]);
+	});
+
+	test("an errored contribution never mounts (no error card in the slot)", () => {
+		const panels = contributedSidebarPanels(
+			[
+				{ slot: "sidebar.panel.bot", code: "", error: "compile failed" },
+				{ slot: "sidebar.panel.extra", code: "x" },
+			],
+			"bot",
+		);
+		expect(panels.map(p => p.slot)).toEqual(["sidebar.panel.extra"]);
+	});
+});
+
+/**
+ * Resident contributed panes (W304): the wrapper carries the promotion box.
+ * The old direct-child selector promoted EVERY `.gui-contributed-slot`
+ * whenever `data-panel` held any non-built-in id, which is harmless with
+ * one mount and wrong with resident mounts — the contributed wrapper must
+ * be selected by its own `data-contributed-panel` identity, and the inner
+ * pane must fill the promoted wrapper instead of sizing itself.
+ */
+describe("resident contributed pane promotion (CSS contract)", () => {
+	const sheet = readFileSync(join(import.meta.dir, "../src/styles/gui-side-panel.css"), "utf8");
+
+	test("the docked promotion targets the promoted contributed wrapper by its panel id", () => {
+		// `data-panel` lives on the keeper and the contributed wrapper carries
+		// both its own panel id and the promotion marker, so the selector
+		// walks keeper → promoted wrapper (never the same-element compound,
+		// which can never match across the two elements).
+		expect(sheet).toContain('[data-panel] > [data-contributed-panel][data-promoted="true"] {');
+		expect(sheet).not.toContain("[data-panel] > [data-contributed-panel] {");
+		expect(sheet).not.toContain("> .gui-contributed-slot {\n\tposition: relative;");
+	});
+
+	test("capsule and peek promotions follow the same wrapper", () => {
+		expect(sheet).toContain('[data-capsule="true"] [data-panel] > [data-contributed-panel][data-promoted="true"] {');
+		expect(sheet).toContain('[data-peek="true"] > [data-contributed-panel][data-promoted="true"] {');
+		expect(sheet).not.toContain('\n.gui-side-keeper[data-peek="true"] > [data-contributed-panel] {');
+	});
+
+	test("the inner pane fills the promoted wrapper", () => {
+		expect(sheet).toContain("[data-contributed-panel] > .gui-pane-side");
 	});
 });
 
