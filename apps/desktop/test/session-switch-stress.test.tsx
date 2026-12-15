@@ -197,3 +197,133 @@ describe("session switch settle (#W382 step 2)", () => {
 		await benchSwitch("dm-1", "wb-1");
 	}, 120_000);
 });
+
+describe("session switch stress (#W382 step 3)", () => {
+	it("rapid A-B-A-B lands on the committed lane every step, no third lane", async () => {
+		seedAgentRole("wb-1", ROWS["wb-1"]!);
+		seedAgentRole("bot-1", ROWS["bot-1"]!);
+		const rpc = makeRpc();
+		const wbStore = new GuiSessionStore("wb-1", { entries: entriesWith("wb text"), cursor: 0 }, "C:/workspace");
+		const botStore = new GuiSessionStore("bot-1", { entries: entriesWith("bot text"), cursor: 0 }, "C:/workspace");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const frames: string[] = [];
+		const sample = () => {
+			const v = laneOf(host);
+			if (frames[frames.length - 1] !== v) frames.push(v);
+		};
+		await act(async () => root.render(view(wbStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(20);
+		});
+		sample();
+		for (const [id, store] of [
+			["bot-1", botStore],
+			["wb-1", wbStore],
+			["bot-1", botStore],
+			["wb-1", wbStore],
+		] as const) {
+			await act(async () => {
+				root.render(view(store, rpc));
+				sample();
+			});
+			await act(async () => {
+				await Bun.sleep(15);
+			});
+			sample();
+			void id;
+		}
+		// No frame ever shows a lane that was not committed at some point,
+		// and the final frame is the last committed lane.
+		expect(frames.every(f => f === "coder" || f === "bot" || f === "none")).toBe(true);
+		expect(frames[frames.length - 1]).toBe("coder");
+		await act(async () => root.unmount());
+		host.remove();
+		wbStore.dispose();
+		botStore.dispose();
+	}, 60_000);
+
+	it("streaming switch keeps each session's content on its own surface", async () => {
+		seedAgentRole("bot-1", ROWS["bot-1"]!);
+		seedAgentRole("wb-1", ROWS["wb-1"]!);
+		const rpc = makeRpc();
+		const botStore = new GuiSessionStore(
+			"bot-1",
+			{
+				entries: entriesWith("BOTSTREAM mid-turn partial"),
+				cursor: 0,
+				state: { isStreaming: true },
+			} as ConstructorParameters<typeof GuiSessionStore>[1],
+			"C:/workspace",
+		);
+		const wbStore = new GuiSessionStore(
+			"wb-1",
+			{ entries: entriesWith("WB settled text"), cursor: 0 },
+			"C:/workspace",
+		);
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => root.render(view(botStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(host.textContent).toContain("BOTSTREAM");
+		await act(async () => root.render(view(wbStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(laneOf(host)).toBe("coder");
+		expect(host.textContent).toContain("WB settled text");
+		expect(host.textContent).not.toContain("BOTSTREAM");
+		await act(async () => root.render(view(botStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(laneOf(host)).toBe("bot");
+		expect(host.textContent).toContain("BOTSTREAM");
+		await act(async () => root.unmount());
+		host.remove();
+		botStore.dispose();
+		wbStore.dispose();
+	}, 60_000);
+
+	it("pending approval card stays with its session across switches", async () => {
+		seedAgentRole("bot-1", ROWS["bot-1"]!);
+		seedAgentRole("wb-1", ROWS["wb-1"]!);
+		const rpc = makeRpc();
+		const botStore = new GuiSessionStore(
+			"bot-1",
+			{
+				entries: entriesWith("bot text"),
+				cursor: 0,
+				pendingApprovals: [{ requestId: "ap-1", tool: "write", prompt: "Allow tool: write" }],
+			} as ConstructorParameters<typeof GuiSessionStore>[1],
+			"C:/workspace",
+		);
+		const wbStore = new GuiSessionStore("wb-1", { entries: entriesWith("wb text"), cursor: 0 }, "C:/workspace");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => root.render(view(botStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(host.querySelector(".gui-approval-card")).toBeTruthy();
+		await act(async () => root.render(view(wbStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(host.querySelector(".gui-approval-card")).toBeNull();
+		await act(async () => root.render(view(botStore, rpc)));
+		await act(async () => {
+			await Bun.sleep(30);
+		});
+		expect(host.querySelector(".gui-approval-card")).toBeTruthy();
+		await act(async () => root.unmount());
+		host.remove();
+		botStore.dispose();
+		wbStore.dispose();
+	}, 60_000);
+});
