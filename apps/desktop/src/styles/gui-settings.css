@@ -5966,29 +5966,29 @@
 	}
 }
 
-/* Sidebar/chat splitter. Its centre is the seam between the two CARDS: the
- * sidebar card's right edge (rail + side + one gutter) through the chat
- * card's left edge (rail + side + three gutters). That gap's midpoint is
- * rail + side + two gutters — anchoring one gutter closer (…* 1.5) put the
- * pill 4px toward the sidebar, the "偏向左侧面板" report.
+/* Sidebar/chat splitter. Its centre is the seam between the panel card and
+ * the frameless chat column: the sidebar card's right edge (rail + side +
+ * one gutter) through the column's left edge (rail + side + two gutters —
+ * the surface's window gutter only, since #W344). That gap's midpoint is
+ * rail + side + 1.5 gutters.
  *
  * Vertically the band is bound to the CARD, not the workspace: the card
  * insets itself by header + two gutters at the top and two at the bottom,
  * so a workspace-relative 50% rode ~24px above the seam. */
 .gui-resize-x--side {
-	/* The seam is the GAP between the panel card and the chat card.
+	/* The seam is the GAP between the panel card and the chat column.
 	 *
 	 * The band is a child of `.gui-side-keeper`, whose right edge IS the panel
 	 * card's right edge (the docked pane keeps its left gutter and drops its
-	 * right one, see gui-side-panel.css). The chat card is TWO gutters away,
-	 * not one: `.gui-chat-surface` carries the window gutter (its inline
-	 * margin) and `.gui-chat-column` carries the card gutter inside it. The
-	 * gap is 2 × gutter, so its midpoint is a FULL gutter past the keeper —
-	 * the earlier `gutter / 2` assumed one gutter and left the pill 4px toward
-	 * the sidebar ("偏向左侧面板"). The right panel never had this bug because
-	 * `panelSeamX` measures both card edges; this side now uses the same
-	 * midpoint. */
-	left: calc(100% + var(--gui-card-gutter));
+	 * right one, see gui-side-panel.css). The chat column is ONE gutter away:
+	 * `.gui-chat-surface` carries the window gutter (its inline margin) and
+	 * the column itself is frameless/full-bleed (#W344 — no card gutter of
+	 * its own). The gap is 1 × gutter, so its midpoint is HALF a gutter past
+	 * the keeper. (When the column still carried its own card gutter the gap
+	 * was two gutters and this read a full gutter; the midpoint halves with
+	 * the gap.) The right panel measures both edges directly (`panelSeamX`);
+	 * this side stays formulaic. */
+	left: calc(100% + var(--gui-card-gutter) / 2);
 	transform: translateX(-50%);
 	width: 12px;
 	/* Same vertical box as the docked pane card (its margins). */

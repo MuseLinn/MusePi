@@ -5469,17 +5469,17 @@ export function ChatView({
 							<div
 								className={`gui-scene gui-scene-welcome relative min-h-0 flex-1 gui-scene--enter${welcomeLeaving ? " gui-scene--leaving" : ""}`}
 							>
-								{/* Same rounded floating card as the chat scene and the
-								 * settings main view: the welcome scene used to sit
-								 * directly on the glass, so it read as "not a rounded
-								 * container" (user report 2026-09-16). */}
+								{/* Frameless like the chat scene (#W344): the middle column
+								 * lost its rounded card frame, so the welcome scene sits
+								 * full-bleed on the same glass instead of reintroducing
+								 * a frame the chat scene no longer has. */}
 								<div
 									ref={el => {
 										welcomeCardRef.current = el;
 									}}
-									className="gui-float-card gui-welcome-card flex min-h-0 flex-1 flex-col bg-[var(--color-surface)]"
+									className="gui-welcome-card flex min-h-0 flex-1 flex-col"
 									style={{
-										margin: "var(--gui-card-gutter)",
+										margin: "var(--gui-card-gutter) 0",
 										position: "relative",
 										paddingRight: terminalPlacement === "right" && terminalOpen ? rightWidth : 0,
 									}}
@@ -5504,7 +5504,7 @@ export function ChatView({
 										ref={el => {
 											chatColumnRef.current = el;
 										}}
-										className="gui-chat-column gui-float-card flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-surface)]"
+										className="gui-chat-column flex min-h-0 min-w-0 flex-1 flex-col"
 										style={{ position: "relative", zIndex: 0 }}
 									>
 										{/* Per-bot chat background layer （产品自选、无参考实现）:

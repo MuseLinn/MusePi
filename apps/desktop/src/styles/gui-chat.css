@@ -7967,10 +7967,18 @@ body.gui-resizing .gui-pane-right {
  * 那一层外距) — every card carries the gutter margin so card-to-card and
  * card-to-window spacing read as one uniform breath. Appended last so the
  * margin wins over the base rules above. */
-.gui-chat-column,
 .gui-pane-right--inner,
 .gui-right-rail {
 	margin: var(--gui-card-gutter);
+}
+
+/* The chat column is frameless since #W344 (no radius/shadow/clip), so it
+ * keeps only the vertical card gutters: its top/bottom stay aligned with
+ * the neighbouring cards, while left/right run full-bleed into the surface
+ * gutter. Dropping the horizontal margins is also what the sidebar seam
+ * grip now assumes (one gutter of seam, not two). */
+.gui-chat-column {
+	margin: var(--gui-card-gutter) 0;
 }
 
 /* The right rail is the LAST card inside the content surface, and that surface
