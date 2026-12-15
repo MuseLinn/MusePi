@@ -4,19 +4,11 @@
  * groups with `.gui-settings-section-title` heads (the same 15px/600 title
  * every other settings page opens with).
  *
- * Card faces wear the on-pane glass material (docs/gui/components.md § Glass
- * pane): a control inside an opaque card cannot frost its own backdrop, so
- * it takes one more tint step of the shared neutral (`--glass-on-pane-tint`)
- * plus the material's own 1px edge — both lit bands, two dark sides, the dim
- * bevel — never a border. Flat fill, no sheen wash: the diagonal
- * `--glass-sheen` gradient that rode these cards read as a cheap gradient
- * panel at card scale, and the inputs (`gui-input`: "No sheen wash") and the
- * composer capsule family have already dropped it — the material's edge is
- * what separates a card from the page, not a wash behind the content. The
- * old flat faces (1px border + raised-surface mix + radius-lg) read as plain
- * white boxes next to the glass shell; the dsbot overview this page now
- * follows gets its finish from exactly this edge, so the recipe is shared
- * here rather than restated per card.
+ * Card faces wear the normal solid settings card (`.gui-settings-group-card`
+ * family, #W299): raised fill + inset hairline + the shallow elevation
+ * layer, radius-xl — in-pane grouped cards no longer take the liquid-glass
+ * tint in either glass state. Hover lifts one shade step on the same
+ * solid fill.
  */
 
 /* Attention row: icon tile + title/body stack + one action, on the glass
@@ -38,12 +30,9 @@
 	position: relative;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 	color: var(--color-text);
 	font: inherit;
@@ -130,13 +119,10 @@ button.gui-overview-card {
 }
 
 button.gui-overview-card:hover:not(:disabled) {
-	background: var(--glass-on-pane-tint-hover);
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 5%);
 	transform: translateY(-1px);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
 		0 6px 18px oklch(0 0 0 / 14%);
 }
@@ -318,13 +304,10 @@ button.gui-overview-card:focus-visible .gui-overview-card-go {
 }
 
 .gui-overview-link:hover:not(:disabled) {
-	background: var(--glass-on-pane-tint-hover);
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 5%);
 	transform: translateY(-1px);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent),
 		0 6px 18px oklch(0 0 0 / 14%);
 }

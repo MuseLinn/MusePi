@@ -2308,8 +2308,8 @@
 
 /* Knowledge entry card: collapsed
  * opens on a click anywhere, expanded closes only via its collapse action.
- * Face is the on-pane glass material (see gui-overview.css), hover is one
- * more tint step — the edge never changes. */
+ * Face is the solid settings card (see gui-overview.css, #W299), hover is
+ * one shade step on the same fill — the edge never changes. */
 .gui-knowledge-card {
 	display: flex;
 	flex-direction: column;
@@ -2317,12 +2317,9 @@
 	padding: 7px 9px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 	transition: background 120ms ease;
 }
@@ -2332,7 +2329,7 @@
 }
 
 .gui-knowledge-card--collapsed:hover {
-	background: var(--glass-on-pane-tint-hover);
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 5%);
 }
 
 /* Content-boundary feather on the note editor (openchamber Textarea
@@ -7608,9 +7605,8 @@ body.gui-resizing {
 }
 
 /* ── Settings: agent roster cards (agents.list) ───────────────────────
- * The face is the on-pane glass material (see gui-overview.css): flat tint
- * step + the material's 1px edge, never a border — the old bordered
- * raised-surface box read as a plain white card next to the glass shell.
+ * The face is the solid settings card (see gui-overview.css, #W299):
+ * raised fill + inset hairline + shallow elevation, radius-xl.
  * Connector/secret/model rows compose this class, so they converge here. */
 .gui-agent-card {
 	display: flex;
@@ -7620,12 +7616,9 @@ body.gui-resizing {
 	margin-bottom: 8px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
@@ -8236,12 +8229,9 @@ body.gui-resizing {
 	/* Same face as `.gui-settings-group-card` (one card material). */
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
@@ -8460,12 +8450,9 @@ body.gui-resizing {
 	/* Same face as `.gui-settings-group-card` (one card material). */
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
 		0 1px 3px oklch(0 0 0 / 8%);
 }

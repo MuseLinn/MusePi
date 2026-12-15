@@ -21,14 +21,16 @@
 	 * the ink on purpose — a 6px rail is a 6px target — while the groove stays
 	 * a single rounded band, the inline shape the reference menu uses. The
 	 * handle rides inside the groove (18px in 22px) and `--gui-slider-inset` is
-	 * its radius: the invisible measured rail is inset by that radius, so an end
-	 * stop never hangs past the pill, and the slider measures that rail instead
-	 * of restating the radius in JS. */
+	 * the GROOVE CAP radius (track/2): the knob centers, the rung dots and the
+	 * invisible measured rail all travel between the two cap centers, so an
+	 * end stop is concentric with its cap circle instead of riding 2px inside
+	 * it (knob-radius inset read as a clipped oval at both ends, #W299). The
+	 * slider measures that rail instead of restating the radius in JS. */
 	--gui-slider-hit: 28px;
 	--gui-slider-track: 22px;
 	--gui-slider-dot-size: 4px;
 	--gui-slider-knob-size: 18px;
-	--gui-slider-inset: calc(var(--gui-slider-knob-size) / 2);
+	--gui-slider-inset: calc(var(--gui-slider-track) / 2);
 	--gui-slider-rest: color-mix(in oklab, var(--color-text) 16%, transparent);
 	--gui-slider-hairline: color-mix(in oklab, var(--color-text) 14%, transparent);
 	--gui-slider-fill: var(--color-accent);
@@ -48,16 +50,33 @@
 	 * ladder reads as "selected up to here". Opaque measures 3.7–5.3:1 light
 	 * and 7.0–8.2:1 dark — above the floor at every position. */
 	--gui-slider-dot-on: var(--color-accent-fg);
-	/* The handle sits on the accent fill, so it takes the page's text ink: the
-	 * accent is mid-luminance in both schemes, which makes text ink the colour
-	 * that always contrasts with it. An accent disc needed a rim to separate it
-	 * from its own fill and that rim read as a heavy dark ring at this size. */
+	/* The handle is a LIGHT disc in both schemes (toggle-knob layering,
+	 * #W299): the raised surface in light, the text ink in dark — semantic
+	 * tokens flipped by the scheme blocks below, never a hard-coded hex.
+	 * The old text-ink disc read as a black blob on the light theme's
+	 * accent fill. Separation comes from the contact shadow + theme-ink
+	 * hairline below, the same recipe `.gui-toggle-knob` uses. */
 	--gui-slider-knob: var(--color-text);
-	--gui-slider-knob-shadow: 0 1px 3px color-mix(in oklab, var(--color-text) 28%, transparent);
+	--gui-slider-knob-shadow:
+		0 1px 3px color-mix(in oklab, var(--color-text) 28%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 16%, transparent);
 	--gui-slider-focus: 0 0 0 3px color-mix(in oklab, var(--color-accent) 40%, transparent);
 	--gui-slider-hover-scale: 1.08;
 	--gui-slider-ease: 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	--gui-slider-disabled-opacity: 0.45;
+}
+
+/* Light scheme: the knob disc takes the raised surface (near-white), the
+ * same flip tokens.css applies to its own surfaces — explicit attribute
+ * first, then the no-attribute system fallback, mirroring that block. */
+[data-color-scheme="light"] {
+	--gui-slider-knob: var(--color-surface-raised);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) {
+		--gui-slider-knob: var(--color-surface-raised);
+	}
 }
 
 .gui-terminal-host {
@@ -1431,12 +1450,9 @@ html.gui-vt-surface-only::view-transition-new(root),
 	/* Same face as `.gui-settings-group-card` (one card material). */
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
@@ -3914,22 +3930,22 @@ body.gui-resizing .gui-pane-right {
 }
 
 /* One card face for every grouped surface (settings sections, usage
- * panels, provider/capability cards): the on-pane glass material —
- * tint fill plus the material's 1px lit edge (no hard border). With
- * liquid glass off the pane itself goes opaque (--gui-glass-overlay
- * 100%), so the same face reads as a raised surface; geometry (radius,
- * padding, dividers) is identical in both states. */
+ * metrics spliced row, provider/capability cards): a NORMAL solid card
+ * (#W299 — the liquid-glass tint was judged overuse on these in-pane
+ * grouped surfaces): raised solid fill in both glass states (the toggle
+ * never changes this family's material), radius-xl, an inset hairline
+ * (zero geometry change vs the old borderless face) and the shallow
+ * elevation layer the glass stack already ended with. Floating elements
+ * (popovers, island, grips) keep their glass; usage CHART panels
+ * (`.gui-usage-panel`) keep theirs — this face is the group-card family
+ * only. */
 .gui-settings-group-card {
 	margin-top: 12px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 	overflow: hidden;
 }
@@ -4422,22 +4438,18 @@ body.gui-resizing .gui-pane-right {
 /* Schema rows inside a rounded card (model/providers tab bottoms): the
  * page-bottom flat blocks were visually inconsistent with the provider
  * cards above — this container gives schema groups the same card shell.
- * Same face as `.gui-settings-group-card` (one card material system-wide):
- * on-pane glass tint + inset lit-edge stack, radius-xl, no hard border;
- * the padding/margin stay because the surviving consumers (minimizer
- * stats, local agents) hold custom grids, not `.gui-settings-row`s. */
+ * Same normal solid face as `.gui-settings-group-card` (#W299): raised
+ * fill + inset hairline + the shallow elevation layer; the padding/margin
+ * stay because the surviving consumers (minimizer stats, local agents)
+ * hold custom grids, not `.gui-settings-row`s. */
 .gui-schema-card {
 	margin-top: 20px;
 	padding: 14px 16px 10px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
 
@@ -4804,27 +4816,19 @@ body.gui-resizing .gui-pane-right {
 	padding: 12px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	/* Shared card face (see .gui-settings-group-card): on-pane glass. */
-	background: var(--glass-on-pane-tint);
+	/* Shared solid card face (see .gui-settings-group-card, #W299). */
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
-		0 1px 3px oklch(0 0 0 / 8%);
+		inset 0 0 0 1px var(--border),0 1px 3px oklch(0 0 0 / 8%);
 	transition:
 		background-color 120ms ease,
 		box-shadow 120ms ease;
 }
 
 .gui-provider-card:hover {
-	background: var(--glass-on-pane-tint-hover, var(--glass-on-pane-tint));
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 5%);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
-		0 4px 14px oklch(0 0 0 / 12%);
+		inset 0 0 0 1px var(--border),0 4px 14px oklch(0 0 0 / 12%);
 }
 
 .gui-provider-card-head {
@@ -5699,12 +5703,9 @@ body.gui-resizing .gui-pane-right {
 	/* Same face as `.gui-settings-group-card` (one card material). */
 	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--glass-on-pane-tint);
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
 		0 1px 3px oklch(0 0 0 / 8%);
 }
@@ -9170,9 +9171,9 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	box-shadow: var(--gui-slider-knob-shadow), var(--gui-slider-focus);
 }
 /* Two layers, two jobs. `.gui-slider-rail` is INVISIBLE and exists only so the
- * pointer can measure the travel span: it is inset by the knob radius, so the
- * extreme rungs land where the handle can sit inside the pill and a knob-size
- * change moves hit-testing with it. `.gui-slider-groove` is the band you see,
+ * pointer can measure the travel span: it is inset by the groove-cap radius,
+ * so the extreme rungs land concentric with the pill's end caps and a track
+ * size change moves hit-testing with it. `.gui-slider-groove` is the band you see,
  * and it is full-bleed: the handle travels between the pill's capped ends, so a
  * groove that stopped short of them would read as a rail with dead ears. */
 .gui-slider-rail {
@@ -9199,12 +9200,12 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 }
 /* The fill runs from the pill's left edge to the handle, so the filled end is
  * covered all the way through rung 0 instead of leaving the first detent on
- * bare groove. Its width therefore starts at the handle's own diameter and
- * grows by the travel span; at the last rung its right edge is exactly the
- * handle's right edge, which is the groove's right cap. */
+ * bare groove. Its width therefore starts at the left cap's diameter (the
+ * travel inset, concentric with the end knob) and grows by the travel span;
+ * at the last rung its right edge is the groove's right cap itself. */
 .gui-slider-fill {
 	left: 0;
-	width: calc(var(--gui-slider-knob-size) + (100% - var(--gui-slider-knob-size)) * var(--gui-slider-p, 0));
+	width: calc(var(--gui-slider-inset) * 2 + (100% - var(--gui-slider-inset) * 2) * var(--gui-slider-p, 0));
 	background: linear-gradient(90deg, var(--gui-slider-fill-hot), var(--gui-slider-fill));
 }
 .gui-slider-dot {

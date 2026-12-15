@@ -14,6 +14,7 @@ import PetSettingsPage from "../../src/plugins/ui-companion/page";
 import GitSection from "../../src/plugins/settings-git/page";
 import { SessionMemorySection } from "../../src/plugins/settings-session-memory/page";
 import ShortcutsSettingsPage from "../../../../packages/client/ui-settings-shortcuts/page";
+import ContextSettingsPage from "../../src/plugins/ui-settings-context/page";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { sleep } from "../gui-probe-helpers";
 import { mount } from "../gui-probe-helpers";
@@ -120,7 +121,38 @@ const appearanceRpc = {
 	addEventListener: () => () => {},
 } as never;
 
+// #W299 same-page evidence: the context page's two detent ladders
+// （压缩阈值 / 固定 Token 上限） at their first rung, inside the solid
+// group cards — the user screenshot's exact surface.
+const contextRpc = {
+	request: async (method: string, params?: { keys?: string[] }) => {
+		if (method === "settings.schema") {
+			const ladder = (key: string, label: string, values: number[]) => ({
+				key,
+				type: "number",
+				default: values[0],
+				ui: {
+					group: "settings.compactionGroup",
+					label,
+					options: values.map(v => ({ value: String(v), label: `${v}` })),
+				},
+			});
+			return {
+				context: [
+					ladder("compaction.thresholdRatio", "settings.compressionThreshold", [0.5, 0.6, 0.7, 0.8, 0.9]),
+					ladder("compaction.tokenCap", "settings.fixedTokenCap", [0, 10000, 20000, 50000, 100000]),
+				],
+			};
+		}
+		if (method === "settings.get") return { "compaction.thresholdRatio": 0.5, "compaction.tokenCap": 0 };
+		if (method === "settings.set") return {};
+		return {};
+	},
+	addEventListener: () => () => {},
+} as never;
+
 export default {
+	"settings cards context": scenario(<ContextSettingsPage rpc={contextRpc} />, 2),
 	"settings cards appearance-schema": scenario(<AppearanceSettingsPage rpc={appearanceRpc} />, 5),
 	"settings cards shortcuts": scenario(<ShortcutsSettingsPage />, 3),
 	"settings cards voice": scenario(<VoiceSection rpc={rpc} sessionId={null} />, 2),

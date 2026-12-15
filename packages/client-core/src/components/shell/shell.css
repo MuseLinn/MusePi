@@ -10280,7 +10280,11 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	flex-direction: column;
 	border: 0.5px solid var(--border);
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--bg) 55%, transparent);
+	/* Normal solid card (#W299): opaque raised fill in both glass states
+	 * with the group-card family's shallow elevation — the translucent
+	 * wash let the pane show through the grouped rows. */
+	background: var(--color-surface-raised);
+	box-shadow: 0 1px 3px oklch(0 0 0 / 8%);
 	overflow: hidden;
 }
 
