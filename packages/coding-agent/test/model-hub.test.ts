@@ -254,10 +254,10 @@ describe("ModelHub", () => {
 			expect(settings.getModelRole("smol")).toBeUndefined();
 			const lines = hub.render(220).map(line => stripVTControlCharacters(line));
 			const smolRow = lines.find(line => line.includes("SMOL"));
-			// No auto candidate resolves for this synthetic model, so the row
-			// reads as unassigned instead of keeping the cleared value.
-			expect(smolRow).not.toContain("worker-model");
-			expect(smolRow).toContain("—");
+			// An unset role follows the catalog default, so with this sole
+			// candidate the cleared row reads as auto-selected to it instead
+			// of keeping the cleared value or reading as unassigned.
+			expect(smolRow).toContain("auto → test/worker-model");
 		});
 	});
 
