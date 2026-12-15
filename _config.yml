@@ -19,6 +19,7 @@ exclude:
   - target
   - node_modules
   - perler-showcase
+  - prototype
   - "NVIDIA Corporation"
   - AGENTS.md
   - BUILD.bazel
