@@ -97,6 +97,42 @@ describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
 		}
 	});
 
+	it("signIn copy strings match the dsbot engines.js table entry for entry", () => {
+		// Expected table transcribed from dsbot engines.js `signIn` fields
+		// (references/ds-bot/.../engines.js, line per entry in the W317
+		// report). Every builtin declares one; changing either side reds.
+		const expected: Record<string, string> = {
+			claude: "claude",
+			codex: "codex login",
+			devin: "devin auth login",
+			cursor: "cursor-agent login",
+			copilot: "copilot",
+			gemini: "gemini",
+			antigravity: "agy acp --login",
+			opencode: "opencode auth login",
+			cline: "cline auth",
+			kilo: "kilo auth",
+			goose: "goose configure",
+			grok: "grok",
+			kimi: "kimi login",
+			qwen: "qwen",
+			codebuddy: "codebuddy",
+			qoder: "qodercli",
+			minimax: "mcode",
+			glm: "glm-acp-agent --setup",
+			kiro: "kiro-cli login",
+			"factory-droid": "droid",
+			auggie: "auggie login",
+			"mistral-vibe": "vibe",
+			junie: "junie",
+			iflow: "iflow",
+		};
+		expect(BUILTIN_LOCAL_AGENTS).toHaveLength(24);
+		for (const engine of BUILTIN_LOCAL_AGENTS) {
+			expect(engine.signIn, engine.id).toBe(expected[engine.id]);
+		}
+	});
+
 	it("every entry is enumerable through detect without throwing", async () => {
 		const { detectLocalAgent } = await import("../../src/local-agents/detect");
 		for (const engine of BUILTIN_LOCAL_AGENTS) {

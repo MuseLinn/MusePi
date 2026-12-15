@@ -65,6 +65,11 @@ export interface LocalAgentDetection {
 	/** Login-state spell-out for picker rows (same merged verdict as
 	 *  `signedIn`). */
 	loginState: SignInState;
+	/** Copyable sign-in command for this row, generated from the registry
+	 *  entry's `signIn` against the resolved executable path (quoted when
+	 *  the path needs it). Absent when the entry declares no safe one-line
+	 *  form — the copy affordance is then not rendered (fail-closed). */
+	signIn?: string;
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
@@ -389,6 +394,27 @@ export async function detectEngineModels(
 	return undefined;
 }
 
+/** Copyable sign-in command for one engine (dsbot `signInFor` caliber,
+ *  minimal form): the registry `signIn` string with its leading command
+ *  name replaced by the resolved executable path. A path containing
+ *  whitespace is quoted — PowerShell gets the `&` call operator, other
+ *  shells a plain quoted path. Profile/env prefixes (dsbot's named-account
+ *  isolation) are out of scope: MusePi has no profile surface here.
+ *  Undefined when the entry declares no `signIn`. */
+export function signInCommandFor(
+	engine: Pick<LocalAgentEngine, "command" | "signIn">,
+	executable: string | undefined,
+	platform: NodeJS.Platform = process.platform,
+): string | undefined {
+	const base = engine.signIn;
+	if (!base) return undefined;
+	if (!executable) return base;
+	const rest = base.startsWith(engine.command) ? base.slice(engine.command.length) : "";
+	if (!/[\s"']/.test(executable)) return `${executable}${rest}`;
+	const quoted = `"${executable.replace(/"/g, "")}"`;
+	return platform === "win32" ? `& ${quoted}${rest}` : `${quoted}${rest}`;
+}
+
 /** Detect one engine end to end. Never throws: probe failures degrade to
  *  `versionUnknown` / unknown sign-in rather than failing the whole scan. */
 export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDeps = {}): Promise<LocalAgentDetection> {
@@ -422,6 +448,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		detectEngineModels(engine, executable, deps).catch(() => undefined),
 		detectLoginState(engine, executable, deps),
 	]);
+	const signIn = signInCommandFor(engine, executable, deps.platform ?? process.platform);
 	return {
 		id: engine.id,
 		name: engine.name,
@@ -433,6 +460,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		...(version ? { version } : {}),
 		signedIn: mergedSignIn,
 		loginState: mergedSignIn,
+		...(signIn !== undefined ? { signIn } : {}),
 		...(versionUnknown ? { versionUnknown: true } : {}),
 		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
 	};

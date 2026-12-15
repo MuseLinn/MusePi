@@ -8,6 +8,7 @@ import {
 	detectSignIn,
 	findExecutable,
 	parseCliVersion,
+	signInCommandFor,
 	splitPathDirs,
 	truncateProbeOutput,
 	VERSION_OUTPUT_MAX_CHARS,
@@ -460,6 +461,61 @@ describe("detectLocalAgent (login probe end to end)", () => {
 		expect(result.version).toBe("2.1.340");
 		expect(result.signedIn).toBeNull();
 		expect(result.loginState).toBeNull();
+	});
+});
+
+describe("signInCommandFor (copyable sign-in command generation)", () => {
+	it("splices the resolved path in front of the sign-in arguments", () => {
+		expect(signInCommandFor({ command: "codex", signIn: "codex login" }, "/usr/bin/codex", "linux")).toBe(
+			"/usr/bin/codex login",
+		);
+		expect(signInCommandFor({ command: "claude", signIn: "claude" }, "/usr/bin/claude", "linux")).toBe(
+			"/usr/bin/claude",
+		);
+	});
+
+	it("quotes a spaced path, with the PowerShell call operator on win32", () => {
+		expect(
+			signInCommandFor({ command: "codex", signIn: "codex login" }, "C:\\Program Files\\Codex\\codex.exe", "win32"),
+		).toBe('& "C:\\Program Files\\Codex\\codex.exe" login');
+		expect(signInCommandFor({ command: "codex", signIn: "codex login" }, "/opt/my tools/codex", "linux")).toBe(
+			'"/opt/my tools/codex" login',
+		);
+	});
+
+	it("keeps only the path when the sign-in head is another command name (vibe)", () => {
+		expect(signInCommandFor({ command: "vibe-acp", signIn: "vibe" }, "/usr/bin/vibe-acp", "linux")).toBe(
+			"/usr/bin/vibe-acp",
+		);
+	});
+
+	it("falls back to the bare string without an executable, and to undefined without signIn", () => {
+		expect(signInCommandFor({ command: "codex", signIn: "codex login" }, undefined, "linux")).toBe("codex login");
+		expect(signInCommandFor({ command: "codex" }, "/usr/bin/codex", "linux")).toBeUndefined();
+	});
+
+	it("detectLocalAgent carries the generated command on detected rows only", async () => {
+		const binClaude = join("/bin", "claude");
+		const withSignIn = await detectLocalAgent(
+			{ ...claudeEngine, signIn: "claude" },
+			{
+				pathEnv: "/bin",
+				homeDir: HOME,
+				platform: "linux",
+				fileExists: fakeFs([binClaude]),
+				runVersion: async () => ({ stdout: "2.1.340\n", stderr: "", ok: true }),
+			},
+		);
+		expect(withSignIn.signIn).toBe(binClaude);
+
+		const without = await detectLocalAgent(claudeEngine, {
+			pathEnv: "/bin",
+			homeDir: HOME,
+			platform: "linux",
+			fileExists: fakeFs([binClaude]),
+			runVersion: async () => ({ stdout: "2.1.340\n", stderr: "", ok: true }),
+		});
+		expect(without.signIn).toBeUndefined();
 	});
 });
 
