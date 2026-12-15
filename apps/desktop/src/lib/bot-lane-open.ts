@@ -140,6 +140,61 @@ export function destinationForSelectedSession(input: {
 	return input.destinationId === "bot" ? null : undefined;
 }
 
+/** The role facts a selection carries synchronously (see {@link AgentRole}). */
+export interface SelectionLaneRole {
+	id: string;
+	name?: string;
+	ownerId?: string;
+}
+
+/**
+ * The synchronous half of "the interface follows the conversation", taken
+ * at the moment of the pick instead of in the effect that follows the
+ * paint (W301).
+ *
+ * Two facts are already known at click time wherever they can be: an
+ * opener that minted the session seeded its lane (`seedRoleId`), and the
+ * shell's published `session.list` row carries the role for every session
+ * it has listed (`metaRole`, authoritative over the seed). Folding both
+ * into the selection batch — seed the chat's role from the row when the
+ * row knows a lane and no opener seeded, and move the destination in the
+ * same commit — makes the FIRST painted frame the destination's own,
+ * instead of one workbench frame (coder chrome, home panel) that the
+ * post-paint effect then corrects. Anything still unknown stays
+ * `unknown`: the effect-side sync above remains the backstop for rows
+ * that publish late, and `blocked` defers only the destination move —
+ * the seed is still taken, because the chat surface reads it whatever
+ * owns the frame around it.
+ */
+export function selectionLaneSync(input: {
+	/** Whether the shell's published row for this session exists. */
+	metaKnown: boolean;
+	/** That row's `agentRole`, when it carries one. */
+	metaRole?: SelectionLaneRole;
+	/** The synchronous seed an opener minted for this session, if any. */
+	seedRoleId?: string;
+	destinationId: string | null;
+	laneRegistered: boolean;
+	blocked: boolean;
+}): { seedRole?: SelectionLaneRole; destination?: string | null } {
+	const kind: SelectedLaneKind = input.metaKnown
+		? isLaneRoleId(input.metaRole?.id)
+			? "lane"
+			: "coder"
+		: isLaneRoleId(input.seedRoleId)
+			? "lane"
+			: "unknown";
+	return {
+		...(input.metaKnown && isLaneRoleId(input.metaRole?.id) && input.metaRole ? { seedRole: input.metaRole } : {}),
+		destination: destinationForSelectedSession({
+			kind,
+			destinationId: input.destinationId,
+			laneRegistered: input.laneRegistered,
+			blocked: input.blocked,
+		}),
+	};
+}
+
 /** The bot identity facts boot restore needs: which sessions a bot owns. */
 export interface BotSessionOwnerRow {
 	id: string;

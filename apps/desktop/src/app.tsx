@@ -262,6 +262,7 @@ import {
 	recordInterfaceScene,
 	resolveLandingScene,
 	selectedSessionLaneKind,
+	selectionLaneSync,
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
@@ -2221,6 +2222,17 @@ function AppInner(): ReactNode {
 		metaKnown: selectedSessionMeta !== undefined,
 		seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 	});
+	// The selection-time mirror of the destination sync below: commitSelection
+	// (the scheduler's synchronous select hook) reads it to seed the chat's
+	// lane and move the destination IN THE SAME BATCH as the pick, so the
+	// first painted frame is already the conversation's own interface
+	// instead of one workbench frame the effect then corrects (W301).
+	const selectionSyncRef = useRef({ destinationId: contributedDestinationId, laneRegistered: false, blocked: false });
+	selectionSyncRef.current = {
+		destinationId: contributedDestinationId,
+		laneRegistered: contributedDestinations.some(destination => destination.id === "bot"),
+		blocked: settingsActive || pageDestinationActive,
+	};
 	useEffect(() => {
 		const next = destinationForSelectedSession({
 			kind: selectedLaneKind,
@@ -3969,6 +3981,24 @@ function AppInner(): ReactNode {
 			return next;
 		});
 		void rpcRef.current?.request("sessionStatus.mark", { sessionId, read: true }).catch(() => {});
+		// Synchronous lane sync (W301): an opener's seed or the published
+		// row already knows this session's lane at pick time — seed the
+		// chat's role from the row when no opener did, and move the
+		// destination in this same batch. The destination effect below
+		// stays as the backstop for rows that publish late, but it runs
+		// after the paint, so waiting for it painted one workbench frame
+		// on every bot open from outside the lane.
+		const pickedMeta = sessionMetaRef.current.get(sessionId);
+		const laneSync = selectionLaneSync({
+			metaKnown: pickedMeta !== undefined,
+			metaRole: pickedMeta?.agentRole,
+			seedRoleId: peekAgentRoleSeed(sessionId)?.id,
+			destinationId: selectionSyncRef.current.destinationId,
+			laneRegistered: selectionSyncRef.current.laneRegistered,
+			blocked: selectionSyncRef.current.blocked,
+		});
+		if (laneSync.seedRole) seedAgentRole(sessionId, laneSync.seedRole);
+		if (laneSync.destination !== undefined) setContributedDestinationId(laneSync.destination);
 		setSelectedId(sessionId);
 		selectedIdRef.current = sessionId;
 	}, []);
