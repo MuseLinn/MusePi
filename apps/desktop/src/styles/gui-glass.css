@@ -102,7 +102,7 @@
 
 /* Dividers and secondary affordances follow the same hairline. */
 .gui-context-divider {
-	background: var(--glass-hairline);
+	background: var(--border);
 }
 
 /* The getting-started panel is a plain second-tier column now (no nested

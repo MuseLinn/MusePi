@@ -83,18 +83,18 @@
  * blocks declare only text colour + a tinted wash per state. */
 .gui-mode-chip--goal {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--color-surface-raised));
 }
 
 .gui-mode-chip--goal:hover {
-	background-color: color-mix(in oklab, currentColor 24%, var(--glass-bg));
+	background-color: color-mix(in oklab, currentColor 24%, var(--color-surface-raised));
 }
 
 /* Paused goal (session.goal pause): the record survives but the agent
  * isn't tracking it — warning tint instead of the live accent. */
 .gui-mode-chip--paused {
 	color: var(--color-warning, #f5a524);
-	background-color: color-mix(in oklab, var(--color-warning, #f5a524) 14%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-warning, #f5a524) 14%, var(--color-surface-raised));
 }
 
 /* Armed goal (openchamber parity): the chip is lit but the objective is
@@ -102,7 +102,7 @@
  * outer pulse read as "armed, not yet live". */
 .gui-mode-chip--armed {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--color-surface-raised));
 	/* The chip arms in place when a mode is picked, so it grows from its own
 	 * leading edge — at the centre it would look like a separate badge appearing
 	 * over the row. */
@@ -1273,13 +1273,11 @@
 	padding: 12px 14px 14px;
 	border: 0;
 	border-radius: var(--radius-xl);
-	/* Shared card face (see .gui-settings-group-card in gui-chat.css). */
-	background: var(--glass-on-pane-tint);
+	/* Shared solid card face (see .gui-settings-group-card in gui-chat.css,
+	 * #W299/#W300): static content card, no glass. */
+	background: var(--color-surface-raised);
 	box-shadow:
-		inset 0 1px 0 var(--glass-pane-band),
-		inset 1px 0 0 var(--glass-pane-side),
-		inset -1px 0 0 var(--glass-pane-side),
-		inset 0 -1px 0 var(--glass-pane-band),
+		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
 	cursor: pointer;
 	transition:
@@ -5800,7 +5798,7 @@
 
 .gui-skill-market-chip--on {
 	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-bg));
+	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--color-surface-raised));
 	box-shadow:
 		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 48%, transparent),
 		inset 0 1px 0 var(--glass-edge-hi);
