@@ -159,4 +159,27 @@ describe("sanitizeEntry + indicatorHtml", () => {
 		const waiting = indicatorHtml([sanitizeEntry({ ...entry, level: "waiting" }) as never], {});
 		expect(waiting).toContain('data-act="letgo:bot-1"');
 	});
+
+	// #W384 single-holder capsule form: hanging disc + task slot; the
+	// multi-holder and waiting rows above keep their byte format.
+	test("single holder hangs the disc and shows the task line", () => {
+		const html = indicatorHtml([sanitizeEntry({ ...entry, task: "整理发布说明" }) as never], {});
+		expect(html).toContain("bar--solo");
+		expect(html).toContain('class="hang"');
+		expect(html).toContain("整理发布说明");
+		expect(html).toContain('data-act="stop:bot-1"');
+		// The row format (avatar + name) is gone in solo form.
+		expect(html).not.toContain('class="entry"');
+	});
+
+	test("single holder without a task falls back to the app name", () => {
+		const html = indicatorHtml([sanitizeEntry(entry) as never], {});
+		expect(html).toContain("bar--solo");
+		expect(html).toContain("Chrome");
+	});
+
+	test("sanitizeEntry keeps a task string and still drops unknown fields", () => {
+		expect(sanitizeEntry({ ...entry, task: "写周报", evil: 1 })).toMatchObject({ task: "写周报" });
+		expect((sanitizeEntry({ ...entry, task: "写周报" }) as Record<string, unknown>).evil).toBeUndefined();
+	});
 });

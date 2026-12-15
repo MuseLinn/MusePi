@@ -27,7 +27,7 @@ function escapeHtml(value) {
 function sanitizeEntry(entry) {
 	if (entry === null || typeof entry !== "object") return null;
 	const clean = {};
-	for (const key of ["botId", "name", "appKey", "appName", "level"]) {
+	for (const key of ["botId", "name", "appKey", "appName", "task", "level"]) {
 		if (entry[key] !== undefined && entry[key] !== null) clean[key] = String(entry[key]);
 	}
 	if (!clean.botId && !clean.name && !clean.appName) return null;
@@ -58,12 +58,26 @@ function indicatorHtml(entries, labels = {}) {
 		entries.filter(entry => !entry.waiting).length > 1
 			? `<button class="all" data-act="stopall:">${escapeHtml(stopAll)}</button>`
 			: "";
+	// Single-holder capsule form (#W384, Skydive-shape): the bot's 28px
+	// coloured disc hangs centred on the capsule's top edge, the text slot
+	// carries the sanitized task line (app name when the holder sent none),
+	// Stop stays reachable at the right edge. One entry but downsized
+	// text keeps the disc clear of the words: label max-width ellipsizes.
+	const solo = entries.length === 1 && !entries[0].waiting ? entries[0] : null;
+	const soloInner = solo
+		? `<span class="hang" style="background:${escapeHtml(solo.color ?? "#8a8f98")}" title="${escapeHtml(solo.name ?? solo.botId ?? "")}">${escapeHtml(
+				String(solo.name ?? solo.botId ?? "?").slice(0, 1),
+			)}</span><span class="text-main">${escapeHtml(solo.task || solo.appName || "")}</span>${duration(solo)}<button class="stop" data-act="stop:${escapeHtml(solo.botId ?? "")}" aria-label="${escapeHtml(stop)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
+		: "";
 	return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{color-scheme:light dark}
 body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-app-region:no-drag;user-select:none}
-.bar{display:inline-flex;align-items:center;gap:8px;height:36px;white-space:nowrap;padding:0 12px;margin:4px 12px;border-radius:999px;backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 24px)}
-@media (prefers-color-scheme:light){.bar{background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(0,0,0,.14);color:#1c1c1e}.bar i,.go{color:#555}.dur{color:#555}}
-@media (prefers-color-scheme:dark){.bar{background:rgba(30,30,32,.88);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 24px rgba(0,0,0,.4);color:#f2f2f7}.bar i{color:#aaa}.dur{color:#aaa}.go{color:#0a84ff}}
+.bar{display:inline-flex;align-items:center;gap:8px;height:36px;white-space:nowrap;padding:0 12px;margin:4px 12px;border-radius:999px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 24px)}
+.bar--solo{margin-top:18px}
+.hang{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
+.text-main{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;font-weight:600}
+@media (prefers-color-scheme:light){.bar{--bar-bg:rgba(255,255,255,.92);background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(0,0,0,.14);color:#1c1c1e}.bar i,.go{color:#555}.dur{color:#555}}
+@media (prefers-color-scheme:dark){.bar{--bar-bg:rgba(30,30,32,.88);background:rgba(30,30,32,.88);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 24px rgba(0,0,0,.4);color:#f2f2f7}.bar i{color:#aaa}.dur{color:#aaa}.go{color:#0a84ff}}
 @media (prefers-reduced-transparency:reduce){.bar{backdrop-filter:none;-webkit-backdrop-filter:none}}
 .live{flex:none;width:7px;height:7px;border-radius:50%;background:#ff453a;box-shadow:0 0 0 3px rgba(255,69,58,.24)}
 .sep{flex:none;width:1px;height:14px;background:currentColor;opacity:.2}
@@ -79,7 +93,7 @@ body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"
 .go,.all{flex:none;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;border:1px solid transparent}
 .go{background:rgba(10,132,255,.16);border-color:rgba(10,132,255,.32);color:#0a84ff}
 .all{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.3);color:#ff453a}
-</style></head><body onclick="const a=event.target.closest('[data-act]')?.dataset?.act;if(a&&window.computerIndicator){const i=a.indexOf(':');computerIndicator.act(a.slice(0,i),a.slice(i+1)||null)}"><div class="bar"><span class="live"></span>${rows}${stopAllBtn}</div><script>
+</style></head><body onclick="const a=event.target.closest('[data-act]')?.dataset?.act;if(a&&window.computerIndicator){const i=a.indexOf(':');computerIndicator.act(a.slice(0,i),a.slice(i+1)||null)}"><div class="bar${solo ? " bar--solo" : ""}">${solo ? soloInner : `<span class="live"></span>${rows}${stopAllBtn}`}</div><script>
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h>0?h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'):m+':'+String(x).padStart(2,'0')}
 function tick(){var n=Date.now();document.querySelectorAll('[data-since]').forEach(function(el){el.textContent=fmt((n-Number(el.dataset.since))/1000)})}
 tick();setInterval(tick,1000);
@@ -128,9 +142,10 @@ function createComputerIndicator({
 			if (win === null || typeof width !== "number" || width <= 0) return;
 			const area = screen.getPrimaryDisplay();
 			const full = Math.min(Math.ceil(width) + 24, area.workAreaSize.width - 16);
+			const solo = entries.length === 1 && !entries[0].waiting;
 			win.setBounds({
 				width: full,
-				height: 48,
+				height: solo ? 62 : 48,
 				x: Math.round(area.workArea.x + (area.workAreaSize.width - full) / 2),
 				y: area.workArea.y + 8,
 			});
@@ -142,7 +157,7 @@ function createComputerIndicator({
 		const width = area.workAreaSize.width - 64;
 		win = new BrowserWindow({
 			width,
-			height: 48,
+			height: 62,
 			x: Math.round(area.workArea.x + (area.workAreaSize.width - width) / 2),
 			y: area.workArea.y + 8,
 			frame: false,

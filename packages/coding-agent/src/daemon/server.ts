@@ -6973,6 +6973,9 @@ export class DaemonServer {
 							name: bot?.name ?? holder.botName,
 							appKey: holder.appKey,
 							appName: holder.appName || "Desktop",
+							// One-line task for the single-holder capsule form
+							// (#W384); already sanitized at registration.
+							...(holder.task ? { task: holder.task } : {}),
 							sinceTs: holder.sinceTs,
 							level: holder.level,
 							color: bot?.color ?? "#2563eb",

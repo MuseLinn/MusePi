@@ -29,6 +29,10 @@ export interface ComputerHolderRecord {
 	botName: string;
 	appKey: string;
 	appName: string;
+	/** One-line task description for the identity bar (#W384), sanitized by
+	 *  {@link sanitizeHolderTask} at registration. Absent = old payload
+	 *  shape (the bar falls back to appName). */
+	task?: string;
 	sinceTs: number;
 	lastActivityAt: number;
 	level: string;
@@ -47,6 +51,56 @@ export interface ComputerHolderAcquireInput {
 	botId: string;
 	botName?: string;
 	level?: string;
+	/** Raw task candidate (computer-code leading comment at the call site);
+	 *  stored only after {@link sanitizeHolderTask}. */
+	task?: string;
+}
+
+/** Max graphemes kept in a holder task line (ellipsis included). */
+export const HOLDER_TASK_MAX_GRAPHEMES = 40;
+
+/**
+ * The leak-safe one-liner the identity bar may show (#W384): the bar is a
+ * screen-shared surface, so the task text passes a strict funnel —
+ * first line only, whitespace collapsed, ≤40 graphemes (ellipsis when
+ * cut), and anything path/URL-shaped is dropped ENTIRELY (a task that
+ * mentions a file path must not widen the leak; the bar falls back to
+ * the app name instead). Slashes in prose ("登录/注册页") also drop —
+ * the safe direction wins over recall.
+ */
+export function sanitizeHolderTask(raw: unknown): string | undefined {
+	if (typeof raw !== "string") return undefined;
+	const firstLine = raw
+		.split(/\r?\n/, 1)[0]
+		.replace(/^\s*(?:\/\/|#|--)\s*/, "")
+		.trim()
+		.replace(/\s+/g, " ");
+	if (!firstLine) return undefined;
+	// Path/URL-shaped text never reaches the shared screen.
+	if (/[\\/]/.test(firstLine) || /^[a-zA-Z]:/.test(firstLine) || firstLine.includes("://")) return undefined;
+	if (/[.\w-]+\.(?:png|jpe?g|gif|webp|json|md|txt|html?|log|zip|dmg|exe|apk)$/i.test(firstLine)) return undefined;
+	const graphemes =
+		typeof Intl !== "undefined" && "Segmenter" in Intl
+			? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(firstLine)].map(s => s.segment)
+			: [...firstLine];
+	if (graphemes.length <= HOLDER_TASK_MAX_GRAPHEMES) return firstLine;
+	return `${graphemes.slice(0, HOLDER_TASK_MAX_GRAPHEMES - 1).join("")}…`;
+}
+
+/**
+ * The task candidate a computer run carries (#W384): the first comment
+ * line of the tool code (models conventionally open a run with a
+ * one-line intent comment), or undefined when the code has none. The
+ * sanitizer above still has the final word at registration.
+ */
+export function taskFromComputerCode(code: string): string | undefined {
+	for (const line of code.split(/\r?\n/)) {
+		const trimmed = line.trim();
+		if (!trimmed) continue;
+		if (trimmed.startsWith("//") || trimmed.startsWith("#")) return trimmed;
+		return undefined;
+	}
+	return undefined;
 }
 
 interface HolderEntry extends ComputerHolderRecord {
@@ -137,12 +191,15 @@ export class ComputerHolderRegistry {
 					holder.token = token;
 					holder.lastActivityAt = this.#now();
 					if (input.botName && holder.botName === holder.botId) holder.botName = input.botName;
+					const task = sanitizeHolderTask(input.task);
+					if (task) holder.task = task;
 				} else {
 					this.#holder = {
 						botId: input.botId,
 						botName: input.botName?.trim() || input.botId,
 						appKey: "desktop",
 						appName: "",
+						task: sanitizeHolderTask(input.task),
 						sinceTs: this.#now(),
 						lastActivityAt: this.#now(),
 						level: input.level ?? "",

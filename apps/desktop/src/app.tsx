@@ -5021,6 +5021,7 @@ function AppInner(): ReactNode {
 						name: typeof row.name === "string" ? row.name : "",
 						appKey: typeof row.appKey === "string" ? row.appKey : "",
 						appName: typeof row.appName === "string" ? row.appName : "",
+						task: typeof row.task === "string" ? row.task : undefined,
 						sinceTs: typeof row.sinceTs === "number" ? row.sinceTs : undefined,
 						level: typeof row.level === "string" ? row.level : "",
 						color: typeof row.color === "string" ? row.color : undefined,
