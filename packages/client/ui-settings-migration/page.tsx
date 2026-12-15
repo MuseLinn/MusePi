@@ -11,6 +11,12 @@ import {
 	previewBotPackage,
 	recoverImportDocuments,
 } from "@musepi/client-core/src/lib/bot-identity";
+import {
+	backupZipFileName,
+	backupZipFromExport,
+	type BotPackageExport,
+	readBackupZip,
+} from "@musepi/client-core/src/lib/backup-zip";
 
 /** What this page renders with. Declared here rather than taken from the host's
  *  slot interface: a contribution depends on the members it uses. */
@@ -62,6 +68,10 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 	// the wizard (HeightMorph), 收起/完成 morphs back. Unstarted, the page
 	// is a clean card list — no stepper, no long copy (OpenMausBot parity).
 	const [started, setStarted] = useState(false);
+	const [backupBots, setBackupBots] = useState<Array<{ id: string; name: string }> | null>(null);
+	const [backupBotId, setBackupBotId] = useState("");
+	const [backupError, setBackupError] = useState<string | null>(null);
+	const [backupBusy, setBackupBusy] = useState(false);
 	const currentStep = grokDone ? 3 : grokPreview ? 2 : grokText.trim() ? 1 : copied === "grok" ? 1 : 0;
 	const shownStep = grokPreview && focusStep === null ? 2 : (focusStep ?? currentStep);
 	const stepState = (step: number): "done" | "current" | "todo" =>
@@ -77,6 +87,14 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			})
 			.catch(() => {});
 		void rpc
+			.request<Array<{ id: string; name: string }>>("bot.list", {})
+			.then(list => {
+				if (!alive) return;
+				setBackupBots(list ?? []);
+				setBackupBotId(current => current || (list?.[0]?.id ?? ""));
+			})
+			.catch(() => {});
+		void rpc
 			.request<{ agentDir: string; daemonDir: string }>("migrate.dirs", {})
 			.then(d => {
 				if (alive) setDirs({ agentDir: d.agentDir, daemonDir: d.daemonDir });
@@ -87,12 +105,12 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 		};
 	}, [rpc]);
 
-	const previewGrok = async (): Promise<void> => {
+	const previewGrok = async (textOverride?: string): Promise<void> => {
 		if (!rpc) return;
 		setGrokError(null);
 		setGrokDone(null);
 		try {
-			const docs = recoverImportDocuments(grokText);
+			const docs = recoverImportDocuments(textOverride ?? grokText);
 			const existing = await rpc.request<Array<{ id: string; name: string }>>("bot.list", {}).catch(() => []);
 			const taken = (existing ?? []).map(bot => bot.id);
 			const names = (existing ?? []).map(bot => bot.name);
@@ -155,9 +173,48 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 			if (!read?.content) throw new Error("文件不可读");
 			setGrokText(read.content);
 			setGrokError(null);
-			await previewGrok();
+			await previewGrok(read.content);
 		} catch (error) {
 			setGrokError(error instanceof Error ? error.message : String(error));
+		}
+	};
+
+	/** Backup zip direct path (#W346): safe-unpack one musepi-package.json
+	 *  out of the archive, then feed the SAME preview wizard the paste path
+	 *  uses (conservative import unchanged downstream). */
+	const loadZipFile = async (file: File): Promise<void> => {
+		setBackupError(null);
+		try {
+			const pkg = readBackupZip(new Uint8Array(await file.arrayBuffer()));
+			const text = JSON.stringify(pkg);
+			setGrokText(text);
+			setGrokError(null);
+			setStarted(true);
+			await previewGrok(text);
+		} catch (error) {
+			setBackupError(error instanceof Error ? error.message : String(error));
+		}
+	};
+
+	const exportBackupZip = async (): Promise<void> => {
+		if (!rpc || !backupBotId) return;
+		setBackupError(null);
+		setBackupBusy(true);
+		try {
+			const exported = await rpc.request<BotPackageExport>("bot.exportPackage", { id: backupBotId });
+			const bytes = backupZipFromExport(exported);
+			const name = backupBots?.find(b => b.id === backupBotId)?.name ?? "bot";
+			const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/zip" });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = backupZipFileName(name);
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+		} catch (error) {
+			setBackupError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setBackupBusy(false);
 		}
 	};
 
@@ -332,6 +389,10 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						setDragOver(false);
 						const file = event.dataTransfer.files?.[0];
 						if (!file) return;
+						if (/\.zip$/i.test(file.name)) {
+							void loadZipFile(file);
+							return;
+						}
 						void file.text().then(text => {
 							setGrokText(text);
 							setGrokError(null);
@@ -467,7 +528,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						) : (
 							<div className="gui-migration-grok-row" data-grok-collapsed="">
 								<span className="gui-migration-row-icon" aria-hidden="true">
-									<ModelBrandIcon provider="grok" modelId="" size={18} />
+									<ModelBrandIcon provider="grokbot" modelId="" size={18} />
 								</span>
 								<span className="gui-migration-row-copy">
 									<span className="gui-migration-row-title">从 Grok Bot 迁移</span>
@@ -542,6 +603,11 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 				) : (
 					<p className="text-[12px] text-[var(--color-text-faint)]">正在扫描本机来源…</p>
 				)}
+				{backupError ? (
+					<p className="mt-2 text-[12px] text-[var(--color-danger, #b42318)]" data-backup-error="">
+						备份包错误：{backupError}
+					</p>
+				) : null}
 			</div>
 
 			<div className="gui-migration-divider" />
@@ -552,6 +618,29 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						<span className="gui-migration-row-sub">把本机 MusePi 数据打成迁移压缩包（会话、扩展、技能、记忆、配置）</span>
 					</span>
 				<div className="flex items-center gap-2">
+					<select
+						className="gui-input"
+						data-backup-bot-select=""
+						value={backupBotId}
+						onChange={e => setBackupBotId(e.target.value)}
+						disabled={!rpc || !(backupBots?.length ?? 0)}
+						aria-label="选择要导出的 bot"
+					>
+						{(backupBots ?? []).map(b => (
+							<option key={b.id} value={b.id}>
+								{b.name}
+							</option>
+						))}
+					</select>
+					<button
+						type="button"
+						className="gui-btn gui-btn-primary"
+						data-backup-export=""
+						disabled={!rpc || !backupBotId || backupBusy}
+						onClick={() => void exportBackupZip()}
+					>
+						{backupBusy ? "正在导出…" : "导出备份包 (.zip)"}
+					</button>
 					<button type="button" className="gui-btn" onClick={() => void copy(archivePrompt, "archive")}>
 						{copied === "archive" ? "已复制" : "复制创建压缩包提示词"}
 					</button>
@@ -580,6 +669,19 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						<span className="gui-migration-row-sub">按提示词把压缩包解压回数据目录（恢复前先备份现数据）</span>
 					</span>
 				<div className="flex items-center gap-2">
+					<label className="gui-btn gui-btn-primary" data-backup-import="">
+						导入备份包 (.zip)
+						<input
+							type="file"
+							accept=".zip,application/zip"
+							className="hidden"
+							onChange={e => {
+								const file = e.target.files?.[0];
+								if (file) void loadZipFile(file);
+								e.target.value = "";
+							}}
+						/>
+					</label>
 					<button type="button" className="gui-btn" onClick={() => void copy(restorePrompt, "restore")}>
 						{copied === "restore" ? "已复制" : "复制恢复提示词"}
 					</button>
