@@ -175,6 +175,7 @@ export class MaterializedView {
 	): MaterializedView {
 		const view = new MaterializedView(sessionId, cwd, createdAt, undefined, now);
 		for (const event of events) view.apply(event, { recordRoundDurations });
+		view.#finalizeInterruptedTail();
 		return view;
 	}
 
@@ -207,6 +208,7 @@ export class MaterializedView {
 			view.#mainAgent = snap.agents[0] as AgentSnapshot;
 		}
 		view.#isStreaming = (snap.state as SessionState | undefined)?.isStreaming ?? false;
+		view.#finalizeInterruptedTail();
 		if (Array.isArray(snap.roundDurations)) {
 			for (const pair of snap.roundDurations) {
 				if (Array.isArray(pair) && pair.length === 2 && Number.isInteger(pair[0]) && Number.isInteger(pair[1])) {
@@ -362,6 +364,44 @@ export class MaterializedView {
 			// carry the tool trace. See module doc.
 			default:
 				break;
+		}
+	}
+
+	/**
+	 * Finalize a stream the journal/snapshot captured mid-flight (#W311):
+	 * the daemon died (or was quit) between message_update frames, so the
+	 * trailing assistant entry never saw message_end. Left as-is it
+	 * replays with the stream's placeholder stopReason and reads as a
+	 * completed reply — half-finished text wearing a formal message's
+	 * clothes, while the persisted transcript (the provider-context
+	 * source) has no such entry at all. Marking it aborted keeps the
+	 * partial visible (the interrupted-turn convention) with the
+	 * interruption labelled instead of silent. Only the persisted-load
+	 * paths call this (replay / fromSnapshot); the live apply() path
+	 * never does, so an actively streaming partial stays streaming.
+	 */
+	#finalizeInterruptedTail(): void {
+		if (!this.#isStreaming) return;
+		this.#isStreaming = false;
+		for (let index = this.#entries.length - 1; index >= 0; index--) {
+			const entry = this.#entries[index];
+			if (!entry || entry.type !== "message") continue;
+			const message = entry.message;
+			if (message.role !== "assistant") return;
+			if (message.stopReason === "aborted" || message.stopReason === "error") return;
+			const updated: MessageEntry = {
+				...entry,
+				message: {
+					...message,
+					stopReason: "aborted",
+					errorMessage: message.errorMessage ?? "Request was aborted",
+				},
+			};
+			this.#entries[index] = updated;
+			this.#messages.set(entry.id, updated);
+			this.#entriesRev += 1;
+			this.#dirtyEntries.add(updated);
+			return;
 		}
 	}
 
