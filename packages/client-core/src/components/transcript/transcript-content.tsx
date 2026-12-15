@@ -43,6 +43,7 @@ import { type FileCardItem, FileCards } from "./FileCards";
 import { ImageCardStack } from "./image-card-stack";
 import { type InlineRef, parseInlineRefs } from "./inline-refs";
 import { Markdown } from "./Markdown";
+import { compactPathLabel, scanPathRefs, scanUrlRefs } from "./path-refs";
 import { requestQuoteReveal } from "./quote-highlight";
 import type { RoundFold, ToolRunSummary } from "./round-collapse";
 import { ToolCard } from "./ToolCard";
@@ -571,36 +572,117 @@ function UserTextWithRefs({
 	// The chip copy is localized, and `t()` is resolved during render: without
 	// subscribing, a language switch would leave the previous language painted.
 	useLocale();
-	const refs = recorded && recorded.length > 0 ? matchRecordedRefs(text, recorded) : parseInlineRefs(text);
-	if (refs.length === 0) return text;
+	const recordedRefs = recorded && recorded.length > 0 ? matchRecordedRefs(text, recorded) : parseInlineRefs(text);
+	// Path and URL spans (#W375): explicit paths (`src/a.ts:42`, `@src/a.ts`,
+	// `./x`) chipify in user text too; recorded attachment refs keep priority,
+	// and an `@path` span beats the bot-mention reading of the same run.
+	const pathRefs = scanPathRefs(text, { allowAt: true }).filter(
+		path =>
+			!recordedRefs.some(
+				ref =>
+					ref.kind !== "bot" &&
+					((path.start >= ref.start && path.start < ref.end) || (ref.start >= path.start && ref.start < path.end)),
+			),
+	);
+	const botRefs = recordedRefs.filter(
+		ref => ref.kind !== "bot" || !pathRefs.some(path => path.start <= ref.start && ref.start < path.end),
+	);
+	const urlRefs = scanUrlRefs(text).filter(
+		url =>
+			!botRefs.some(ref => url.start >= ref.start && url.start < ref.end) &&
+			!pathRefs.some(path => url.start >= path.start && url.start < path.end),
+	);
+	type Span =
+		| { start: number; end: number; kind: "ref"; ref: InlineRef }
+		| { start: number; end: number; kind: "path"; display: string; path: string; line: number | null; isDir: boolean }
+		| { start: number; end: number; kind: "url"; url: string };
+	const spans: Span[] = [
+		...botRefs.map(ref => ({ start: ref.start, end: ref.end, kind: "ref" as const, ref })),
+		...pathRefs.map(path => ({
+			start: path.start,
+			end: path.end,
+			kind: "path" as const,
+			display: path.target.display,
+			path: path.target.path,
+			line: path.target.line,
+			isDir: path.target.isDir,
+		})),
+		...urlRefs.map(url => ({ start: url.start, end: url.end, kind: "url" as const, url: url.url })),
+	].sort((a, b) => a.start - b.start || b.end - a.end);
+	if (spans.length === 0) return text;
 	const parts: ReactNode[] = [];
 	let cursor = 0;
-	for (const ref of refs) {
-		if (ref.start > cursor) parts.push(text.slice(cursor, ref.start));
-		const label = (
-			<span className="tr-inline-ref-label">{ref.kind === "bot" ? refChipLabel(ref) : refChipLabel(ref)}</span>
-		);
-		// A mention is a way to reach another bot, so it behaves like a link when
-		// the host can resolve one. Without a resolver it stays a span: an inert
-		// chip that looks clickable is worse than one that does not.
-		parts.push(
-			ref.kind === "bot" && onOpenBot ? (
-				<button
-					key={ref.start}
-					type="button"
-					className="tr-inline-ref tr-inline-ref--bot tr-inline-ref--action"
-					title={`@${ref.label}`}
-					onClick={() => onOpenBot(ref.label)}
+	for (const span of spans) {
+		if (span.start < cursor) continue;
+		if (span.start > cursor) parts.push(text.slice(cursor, span.start));
+		if (span.kind === "url") {
+			parts.push(
+				<a
+					key={span.start}
+					href={span.url}
+					target="_blank"
+					rel="noopener"
+					onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+						if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+						event.preventDefault();
+						window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: span.url } }));
+					}}
 				>
-					{label}
-				</button>
-			) : (
-				<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
-					{label}
-				</span>
-			),
-		);
-		cursor = ref.end;
+					{span.url}
+				</a>,
+			);
+		} else if (span.kind === "path") {
+			parts.push(
+				<button
+					key={span.start}
+					type="button"
+					className={`tr-inline-ref tr-inline-ref--${span.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`}
+					title={span.display}
+					aria-label={span.display}
+					onClick={() =>
+						window.dispatchEvent(
+							new CustomEvent("musepi-open-file", {
+								detail: { path: span.path, ...(span.line ? { line: span.line } : {}) },
+							}),
+						)
+					}
+				>
+					<span className="tr-inline-ref-label">
+						{compactPathLabel({
+							path: span.path,
+							line: span.line,
+							endLine: null,
+							isDir: span.isDir,
+							display: span.display,
+						})}
+					</span>
+				</button>,
+			);
+		} else {
+			const ref = span.ref;
+			const label = <span className="tr-inline-ref-label">{refChipLabel(ref)}</span>;
+			// A mention is a way to reach another bot, so it behaves like a link when
+			// the host can resolve one. Without a resolver it stays a span: an inert
+			// chip that looks clickable is worse than one that does not.
+			parts.push(
+				ref.kind === "bot" && onOpenBot ? (
+					<button
+						key={ref.start}
+						type="button"
+						className="tr-inline-ref tr-inline-ref--bot tr-inline-ref--action"
+						title={`@${ref.label}`}
+						onClick={() => onOpenBot(ref.label)}
+					>
+						{label}
+					</button>
+				) : (
+					<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
+						{label}
+					</span>
+				),
+			);
+		}
+		cursor = span.end;
 	}
 	if (cursor < text.length) parts.push(text.slice(cursor));
 	return <>{parts}</>;
@@ -694,7 +776,8 @@ function UserBody({
 			</span>
 		);
 	}
-	if (!hasRefs && parseInlineRefs(text).length === 0) return <Markdown text={text} repair="off" />;
+	if (!hasRefs && parseInlineRefs(text).length === 0)
+		return <Markdown text={text} repair="off" onOpenBot={onOpenBot} />;
 	// Whitespace-preserving so the reader's own line breaks survive.
 	return (
 		<span className="tr-md tr-user-plain tr-user-refs">
@@ -1477,6 +1560,7 @@ function StreamingTextBlock({
 	working,
 	smoothStreaming,
 	onImagePreview,
+	onOpenBot,
 }: {
 	text: string;
 	/** This block is the message's last text block and the message is
@@ -1491,6 +1575,8 @@ function StreamingTextBlock({
 	smoothStreaming?: boolean;
 	/** Forwarded to Markdown: prose pictures (markdown / ui-block) preview. */
 	onImagePreview?(img: HTMLImageElement): void;
+	/** Forwarded to Markdown: `@bot` mentions in assistant prose chipify. */
+	onOpenBot?(botName: string): void;
 }): ReactNode {
 	const [streaming, setStreaming] = useState(live);
 	// useLayoutEffect so the resume lands before paint (an idle → growing
@@ -1513,6 +1599,7 @@ function StreamingTextBlock({
 			repair="reply"
 			smoothStreaming={smoothStreaming}
 			onImagePreview={onImagePreview}
+			onOpenBot={onOpenBot}
 		/>
 	);
 }
@@ -1552,6 +1639,8 @@ export function AssistantBody({
 	 *  surface plan. This message owns its round's reason, so the count belongs
 	 *  here rather than on a second row repeating the failure. */
 	errorAttempt,
+	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
+	onOpenBot,
 }: {
 	message: AssistantMessage;
 	results: ReadonlyMap<string, ToolResultMessage>;
@@ -1604,6 +1693,8 @@ export function AssistantBody({
 	onPreviewImage?: (images: { src: string; alt: string }[], index: number, element?: HTMLElement | null) => void;
 	/** Attempt count for a failed turn (see the prop comment above). */
 	errorAttempt?: number;
+	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
+	onOpenBot?: (botName: string) => void;
 }): ReactNode {
 	// Caret goes on the LAST text block only (not the last block of any
 	// kind — a trailing thinking/tool block must not get the caret).
@@ -1660,6 +1751,7 @@ export function AssistantBody({
 								? img => onPreviewImage([{ src: img.currentSrc || img.src, alt: img.alt }], 0, img)
 								: undefined
 						}
+						onOpenBot={onOpenBot}
 					/>
 				);
 			case "toolCall": {

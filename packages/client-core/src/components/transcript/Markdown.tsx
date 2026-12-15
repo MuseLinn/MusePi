@@ -49,6 +49,7 @@ import { isUiBlockLanguage, renderUiBlockFence, splitOpenUiFence } from "../../u
 import { flyFrame, motionDisabled } from "../image-morph";
 import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
+import { parseInlineRefs } from "./inline-refs";
 import { isLocalImageSrc, localImagePath } from "./local-image.js";
 import { isLocalFilePath } from "./markdown-shared";
 import { displayMathSource, mathExtensions, renderDisplayHtml } from "./math";
@@ -61,6 +62,7 @@ import {
 	renderDiagramSync,
 	renderMermaidAsyncHtml,
 } from "./mermaid";
+import { compactPathLabel, type FileTarget, isInlineCodeFilePath, scanPathRefs } from "./path-refs";
 
 import "../../ui-blocks/ui-blocks.css";
 import { useStreamingReveal } from "./use-streaming-reveal";
@@ -1178,6 +1180,80 @@ function applyHighlight(el: HTMLElement, html: string): void {
 	delete el.dataset.hlHash;
 }
 
+/**
+ * Inline chipify pass (#W375): wrap unambiguous file/folder paths in prose
+ * text nodes and strict inline-code spans in clickable chips, and (when the
+ * host supplies `onOpenBot`) `@bot` mentions likewise. Fenced/code-block
+ * content, links and existing buttons are never touched; clicks ride the
+ * delegated handlers above (`[data-open-path]` / `[data-open-bot]`).
+ */
+function pathChipButton(target: FileTarget): HTMLButtonElement {
+	const btn = document.createElement("button");
+	btn.type = "button";
+	btn.className = `tr-inline-ref tr-inline-ref--${target.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`;
+	btn.dataset.openPath = target.path;
+	if (target.line) btn.dataset.openLine = String(target.line);
+	btn.title = target.display;
+	btn.setAttribute("aria-label", target.display);
+	const label = document.createElement("span");
+	label.className = "tr-inline-ref-label";
+	label.textContent = compactPathLabel(target);
+	btn.appendChild(label);
+	return btn;
+}
+
+function chipifyMarkdownRoot(root: HTMLElement, opts: { onOpenBot?: (name: string) => void }): void {
+	for (const code of Array.from(root.querySelectorAll<HTMLElement>("code"))) {
+		if (code.closest("pre") || code.childElementCount > 0) continue;
+		const target = isInlineCodeFilePath(code.textContent ?? "");
+		if (!target) continue;
+		code.replaceWith(pathChipButton(target));
+	}
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	const textNodes: Text[] = [];
+	for (;;) {
+		const current = walker.nextNode();
+		if (!current) break;
+		textNodes.push(current as Text);
+	}
+	for (const textNode of textNodes) {
+		const parent = textNode.parentElement;
+		if (!parent || parent.closest("pre, code, a, button, .tr-inline-ref")) continue;
+		const text = textNode.nodeValue ?? "";
+		if (!text) continue;
+		const paths = scanPathRefs(text);
+		const mentions = opts.onOpenBot
+			? parseInlineRefs(text).filter(
+					ref => ref.kind === "bot" && !paths.some(p => ref.start >= p.start && ref.start < p.end),
+				)
+			: [];
+		if (paths.length === 0 && mentions.length === 0) continue;
+		type Seg = { start: number; end: number; el: HTMLElement };
+		const segs: Seg[] = [
+			...paths.map(p => ({ start: p.start, end: p.end, el: pathChipButton(p.target) })),
+			...mentions.map(m => {
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.className = "tr-inline-ref tr-inline-ref--bot tr-inline-ref--action";
+				btn.dataset.openBot = m.label;
+				btn.title = `@${m.label}`;
+				btn.textContent = `@${m.label}`;
+				return { start: m.start, end: m.end, el: btn };
+			}),
+		].sort((a, b) => a.start - b.start);
+		const frag = document.createDocumentFragment();
+		let cursor = 0;
+		for (const seg of segs) {
+			if (seg.start < cursor) continue;
+			if (seg.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, seg.start)));
+			frag.appendChild(seg.el);
+			cursor = seg.end;
+		}
+		if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+		textNode.replaceWith(frag);
+	}
+}
+
 export const Markdown = memo(function Markdown({
 	text: fullText,
 	basePath,
@@ -1188,6 +1264,7 @@ export const Markdown = memo(function Markdown({
 	smoothStreaming,
 	allowHtml = false,
 	onImagePreview,
+	onOpenBot,
 }: {
 	text: string;
 	basePath?: string;
@@ -1221,6 +1298,9 @@ export const Markdown = memo(function Markdown({
 	 *  Omitted elsewhere (file previews, thinking, user text), where
 	 *  images stay inert. */
 	onImagePreview?(img: HTMLImageElement): void;
+	/** `@bot` mentions in prose chipify into buttons only when the host can
+	 *  open the named bot (bot/room conversations); absent = plain text. */
+	onOpenBot?(botName: string): void;
 }): ReactNode {
 	const highlight = useCodeHighlight();
 	// Long-message budget (craft-agents large-response parity): render only
@@ -1357,20 +1437,36 @@ export const Markdown = memo(function Markdown({
 					return;
 				}
 			}
+			const botEl = target.closest<HTMLElement>("[data-open-bot]");
+			if (botEl) {
+				e.preventDefault();
+				window.dispatchEvent(
+					new CustomEvent("musepi-open-bot-mention", { detail: { name: botEl.dataset.openBot ?? "" } }),
+				);
+				return;
+			}
 			const pathEl = target.closest<HTMLElement>("[data-open-path]");
 			if (pathEl) {
 				const path = pathEl.getAttribute("data-open-path") ?? "";
+				const line = Number.parseInt(pathEl.dataset.openLine ?? "", 10);
 				// Desktop GUI: dispatch for right-panel preview (ChatView listens);
 				// fall back to the system default app when no panel handles it.
-				const bridge = electronBridge();
-				const openWith = bridge?.openWith;
+				// The preview panel (ChatView) is the primary channel and hears
+				// its own dispatch; the desktop bridge's default-app open is only
+				// the fallback when nobody handled it. Dispatch unconditionally
+				// so non-Electron hosts with a panel listener still work (#W375).
+				const openWith = electronBridge()?.openWith;
+				let handled = false;
+				const onHandled = (ev: Event): void => {
+					if ((ev as CustomEvent<{ path: string }>).detail?.path === path) handled = true;
+				};
+				window.addEventListener("musepi-open-file", onHandled, { once: true });
+				window.dispatchEvent(
+					new CustomEvent("musepi-open-file", {
+						detail: { path, ...(Number.isInteger(line) && line > 0 ? { line } : {}) },
+					}),
+				);
 				if (openWith) {
-					let handled = false;
-					const onHandled = (ev: Event): void => {
-						if ((ev as CustomEvent<{ path: string }>).detail?.path === path) handled = true;
-					};
-					window.addEventListener("musepi-open-file", onHandled, { once: true });
-					window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path } }));
 					window.setTimeout(() => {
 						window.removeEventListener("musepi-open-file", onHandled);
 						if (!handled && path) void openWith("", path);
@@ -1517,6 +1613,15 @@ export const Markdown = memo(function Markdown({
 		if (!root) return;
 		resolveLocalImages(root, localImageBridge() ?? {}, localImageCache, basePath);
 	}, [text]);
+
+	// Inline chipify (#W375): paths in prose + strict inline-code files become
+	// clickable chips on the fresh DOM each commit (innerHTML rebuilds per
+	// text change, so the pass re-runs like the local-images one).
+	useLayoutEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		chipifyMarkdownRoot(root, { onOpenBot });
+	}, [text, onOpenBot]);
 
 	// P1/P2: official-mermaid fallback for blocks beautiful-mermaid can't
 	// render synchronously (gantt/pie/timeline/…). A module-level

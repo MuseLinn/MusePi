@@ -6832,6 +6832,17 @@ a.tr-tool-search-title:hover {
 	--tr-inline-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M6%202h7l5%205v15H6V2zm7%201.6V8h4.4L13%203.6z'/></svg>");
 }
 
+.tr-inline-ref--folder {
+	--tr-inline-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M20%2020a2%202%200%200%200%202-2V8a2%202%200%200%200-2-2h-7.9a2%202%200%200%201-1.69-.9L9.6%203.9A2%202%200%200%200%207.93%203H4a2%202%200%200%200-2%202v13a2%202%200%200%200%202%202Z'/></svg>");
+}
+
+/* Prose path chips (#W375): solid faint fill + hairline border pill — an
+ * inline content element, deliberately NOT the glass card material. */
+.tr-inline-ref--path {
+	border: 0.5px solid color-mix(in oklab, var(--accent) 32%, transparent);
+	border-radius: var(--radius-full);
+}
+
 /* A mention names a PERSON, so its glyph is a head-and-shoulders mark rather than
  * a page. Without this rule the kind falls back to the base `::before` mask with
  * no image, which paints a solid square. */
