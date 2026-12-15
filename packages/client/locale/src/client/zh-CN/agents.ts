@@ -288,7 +288,7 @@ export const agents = {
 	"agents.botControlForeground": "前台",
 	"agents.botControlForegroundDesc": "可置前窗口、聚焦元素、前台启动应用",
 	"agents.botControlFull": "完全",
-	"agents.botControlFullDesc": "电脑工具能做的一切",
+	"agents.botControlFullDesc": "预留档：目前与前台同效，预留给完全信任动作",
 	"agents.botEngineSection": "引擎",
 	"agents.botEngineBuiltin": "内置模型",
 	"agents.botEngineBuiltinDesc": "使用 MusePi 模型（下方模型选择器）",

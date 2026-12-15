@@ -286,7 +286,7 @@ export const agents = {
 	"agents.botControlForeground": "Foreground",
 	"agents.botControlForegroundDesc": "May also raise windows, focus elements and launch apps in front",
 	"agents.botControlFull": "Full",
-	"agents.botControlFullDesc": "Everything the computer tool can do",
+	"agents.botControlFullDesc": "Reserved: currently behaves like Foreground; held for full-trust actions",
 	"agents.botEngineSection": "Engine",
 	"agents.botEngineBuiltin": "Built-in model",
 	"agents.botEngineBuiltinDesc": "Runs on a MusePi model (the model picker below)",

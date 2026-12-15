@@ -1527,6 +1527,8 @@ export function BotManagePane({
 							<BotComputerPane
 								rpc={rpc}
 								botName={bot.name}
+								botId={bot.id}
+								accent={tintColor}
 								sessionId={sessionId}
 								enabled={computerOn}
 								busy={busy}
