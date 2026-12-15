@@ -61,16 +61,17 @@ describe("ModelBrandIcon style", () => {
 		expect(openai).not.toContain("M8.086.457");
 	});
 
-	// grok (model brand) and grokbot (app source) are different keys with
-	// different marks — neither falls through to the other's glyph.
-	it("keeps grok and grokbot on separate marks", () => {
+	// grok (model brand) and grokbot (app source) are different keys on
+	// different Lobe glyphs (#W352): both 24×24 now, paths must differ and
+	// grokbot must carry the Lobe GrokBot Mono path head.
+	it("keeps grok and grokbot on separate Lobe marks", () => {
 		const grok = render("grok", "");
 		const grokbot = render("grokbot", "");
 		expect(grok).not.toBe(grokbot);
 		expect(grok).toContain('fill="currentColor"');
-		// The OMB port draws on a 70×70 canvas; Lobe's Grok is 24×24.
-		expect(grokbot).toContain('viewBox="0 0 70 70"');
-		expect(grok).toContain('viewBox="0 0 24 24"');
+		expect(grokbot).toContain('fill="currentColor"');
+		expect(grokbot).toContain("M 21.675 8.364");
+		expect(grok).not.toContain("M 21.675 8.364");
 	});
 });
 
