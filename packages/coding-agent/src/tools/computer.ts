@@ -16,6 +16,7 @@ import { enforceInlineByteCap } from "../session/streaming-output";
 import { truncateForPrompt } from "./approval";
 import { managedBrowserEnabled } from "./browser/managed-bridge";
 import { applicationProviders } from "./computer/app-provider";
+import { taskFromComputerCode } from "./computer/holder";
 import type {
 	ComputerInputEvent,
 	ComputerScreenshot,
@@ -239,10 +240,13 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 				publish();
 			},
 			// Cross-session holder identity (W337): bot sessions name their
-			// bot; other sessions fall back to their session id.
+			// bot; other sessions fall back to their session id. The task
+			// line (#W384) is the code's leading intent comment when the
+			// model wrote one; the registry sanitizes it before display.
 			{
 				botId: this.session.botId ?? snapshot.sessionId,
 				level: snapshot.computerLevel,
+				task: taskFromComputerCode(params.code),
 			},
 		);
 		throwIfAborted(signal);

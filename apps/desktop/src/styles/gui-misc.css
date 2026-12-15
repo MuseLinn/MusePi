@@ -1938,6 +1938,34 @@
 	border: 1px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 55%, transparent);
 }
 
+/* Hanging bot disc (#W384 solo subform示意): centred on the identity
+ * bar's top edge, accent-filled from --cgp-accent. */
+.gui-cgp-hang {
+	position: absolute;
+	top: -14px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 700;
+	background: var(--cgp-accent, rgb(42 102 217));
+	border: 2px solid var(--color-surface);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.gui-cgp-idbar { margin-top: 14px; }
+
+.gui-cgp-idbar-task {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .gui-cgp-idbar b {
 	font-weight: 600;
 	overflow: hidden;

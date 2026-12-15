@@ -18,6 +18,7 @@ const holder = {
 	name: "砥柱",
 	appKey: "finder",
 	appName: "Finder",
+	task: "整理发布说明并核对数字",
 	sinceTs: Date.now() - 65_000,
 	level: "foreground",
 };
@@ -147,6 +148,7 @@ export default {
 				hasHolder: bar?.hasAttribute("data-holder") ? 1 : 0,
 				demoChip: countAll(body, ".gui-cgp-idbar-demo"),
 				botlabel: countAll(body, ".gui-cgp-botlabel"),
+				hang: countAll(body, ".gui-cgp-hang"),
 				bannerFirst,
 				idbarText: bar?.textContent?.trim() ?? "",
 			};
@@ -156,6 +158,7 @@ export default {
 			hasHolder: 1,
 			demoChip: 0,
 			botlabel: 1,
+			hang: 1,
 			bannerFirst: 1,
 		},
 	},
@@ -177,6 +180,7 @@ export default {
 				idbar: bar ? 1 : 0,
 				demoChip: countAll(body, ".gui-cgp-idbar-demo"),
 				botlabel: countAll(body, ".gui-cgp-botlabel"),
+				hang: countAll(body, ".gui-cgp-hang"),
 				idbarText: bar?.textContent?.trim() ?? "",
 			};
 		},
@@ -184,6 +188,7 @@ export default {
 			idbar: 1,
 			demoChip: 1,
 			botlabel: 1,
+			hang: 1,
 		},
 	},
 	"cua-preview-settings-empty": {

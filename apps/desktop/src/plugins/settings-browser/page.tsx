@@ -62,6 +62,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [holderEntry, setHolderEntry] = useState<{
 		name?: string;
 		appName?: string;
+		task?: string;
 		level?: string;
 		color?: string;
 	} | null>(null);
@@ -154,6 +155,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						? {
 								name: typeof first.name === "string" ? first.name : undefined,
 								appName: typeof first.appName === "string" ? first.appName : undefined,
+								task: typeof first.task === "string" ? first.task : undefined,
 								level: typeof first.level === "string" ? first.level : undefined,
 								color:
 									typeof first.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(first.color)
@@ -493,13 +495,19 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									</div>
 									{/* Identity line: the live holder when the registry
 									    has one; the roster demo bot, badged 示意, when it
-									    does not; muted idle line with neither (#W342). */}
+									    does not; muted idle line with neither (#W342).
+									    Single-holder subform (#W384): the bot disc hangs
+									    on the bar's top edge and the text slot carries
+									    the task line (app name when none was sent). */}
 									<div className="gui-cgp-idbar" data-holder={shownHolder ? "" : undefined}>
 										{shownHolder ? (
 											<>
-												<span className="gui-cgp-dot" />
-												<b>{shownHolder.name}</b>
-												{shownHolder.appName ? <i>{shownHolder.appName}</i> : null}
+												<span className="gui-cgp-hang" aria-hidden="true">
+													{String(shownHolder.name ?? "?").slice(0, 1)}
+												</span>
+												<b className="gui-cgp-idbar-task" title={shownHolder.name}>
+													{shownHolder.task || shownHolder.appName || shownHolder.name}
+												</b>
 												{shownHolder.level && LEVEL_LABEL_KEYS[shownHolder.level] ? (
 													<span className="gui-cgp-idbar-level">
 														{t(LEVEL_LABEL_KEYS[shownHolder.level] as never)}
