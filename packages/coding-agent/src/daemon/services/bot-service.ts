@@ -108,6 +108,7 @@ import {
 	rotateBotWebhookSecret,
 	setBotArchived,
 	setBotFlags,
+	setBotPinOrder,
 	validateBotBackground,
 	writeBot,
 	writeBotAvatarPhoto,
@@ -460,6 +461,7 @@ export class BotService implements DaemonService {
 		"bot.get": "get",
 		"bot.upsert": "upsert",
 		"bot.flags": "flags",
+		"bot.pinOrder": "pinOrder",
 		"bot.archive": "archive",
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
@@ -620,9 +622,19 @@ export class BotService implements DaemonService {
 	 *
 	 * Each field is optional and an omitted one is left alone; `false` clears.
 	 */
-	flags(params: { id?: unknown; pinned?: unknown; main?: unknown; hidden?: unknown; private?: unknown } = {}): {
+	flags(
+		params: {
+			id?: unknown;
+			pinned?: unknown;
+			pinOrder?: unknown;
+			main?: unknown;
+			hidden?: unknown;
+			private?: unknown;
+		} = {},
+	): {
 		ok: true;
 		pinned: boolean;
+		pinOrder?: number;
 		main: boolean;
 		hidden: boolean;
 		private: boolean;
@@ -635,18 +647,49 @@ export class BotService implements DaemonService {
 			if (typeof value !== "boolean") throw new Error(`bot.flags: ${key} must be a boolean`);
 			patch[key] = value;
 		}
+		if (params.pinOrder !== undefined) {
+			if (params.pinOrder !== null && (typeof params.pinOrder !== "number" || !Number.isFinite(params.pinOrder))) {
+				throw new Error("bot.flags: pinOrder must be a finite number or null");
+			}
+			patch.pinOrder = params.pinOrder as number | null;
+		}
 		try {
 			const stored = setBotFlags(botId, patch, this.#dir());
 			this.#notifyChanged();
 			return {
 				ok: true,
 				pinned: stored.pinned === true,
+				...(typeof stored.pinOrder === "number" ? { pinOrder: stored.pinOrder } : {}),
 				main: stored.main === true,
 				hidden: stored.hidden === true,
 				private: stored.private === true,
 			};
 		} catch (error) {
 			throw new Error(`bot.flags: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/**
+	 * Rewrite the pinned zone's manual order (#W360 item 4): `orderedIds`
+	 * must name every pinned bot exactly once. The store refuses partial
+	 * or foreign lists rather than guessing at the rest.
+	 */
+	pinOrder(params: { orderedIds?: unknown } = {}): { ok: true; bots: Array<{ id: string; pinOrder?: number }> } {
+		const orderedIds = params.orderedIds;
+		if (!Array.isArray(orderedIds) || orderedIds.some(id => typeof id !== "string")) {
+			throw new Error("bot.pinOrder: orderedIds must be an array of bot ids");
+		}
+		try {
+			const bots = setBotPinOrder(orderedIds, this.#dir());
+			this.#notifyChanged();
+			return {
+				ok: true,
+				bots: bots
+					.filter(bot => bot.pinned === true)
+					.map(bot => ({ id: bot.id, ...(bot.pinOrder !== undefined ? { pinOrder: bot.pinOrder } : {}) })),
+			};
+		} catch (error) {
+			throw new Error(`bot.pinOrder: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
 

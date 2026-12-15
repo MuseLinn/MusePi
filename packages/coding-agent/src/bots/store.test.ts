@@ -12,6 +12,8 @@ import {
 	readBotPersona,
 	resolveBotWorkspace,
 	setBotCurrentPart,
+	setBotFlags,
+	setBotPinOrder,
 	writeBot,
 } from "./store";
 
@@ -87,6 +89,53 @@ describe("bots store", () => {
 	it("refuses an id that would escape the bots directory", () => {
 		const agentDir = tempAgentDir();
 		expect(() => writeBot({ id: "../escape", name: "x" }, agentDir)).toThrow(/invalid bot id/i);
+	});
+});
+
+describe("bot pinOrder (#W360 item 4)", () => {
+	function pinnedLane(agentDir: string): void {
+		writeBot({ id: "alpha", name: "Alpha", pinned: true }, agentDir);
+		writeBot({ id: "bravo", name: "Bravo", pinned: true }, agentDir);
+		writeBot({ id: "charlie", name: "Charlie", pinned: true }, agentDir);
+		writeBot({ id: "delta", name: "Delta" }, agentDir);
+	}
+
+	it("round-trips through bot.json and reads back unset on legacy rows", () => {
+		const agentDir = tempAgentDir();
+		pinnedLane(agentDir);
+		expect(readBot("alpha", agentDir)?.pinOrder).toBeUndefined();
+		setBotPinOrder(["charlie", "alpha", "bravo"], agentDir);
+		expect(readBot("charlie", agentDir)?.pinOrder).toBe(0);
+		expect(readBot("alpha", agentDir)?.pinOrder).toBe(1);
+		expect(readBot("bravo", agentDir)?.pinOrder).toBe(2);
+		const raw = JSON.parse(readFileSync(join(botsDir(agentDir), "alpha", "bot.json"), "utf8")) as {
+			pinOrder?: unknown;
+		};
+		expect(raw.pinOrder).toBe(1);
+	});
+
+	it("refuses partial, duplicate, unknown and unpinned lists", () => {
+		const agentDir = tempAgentDir();
+		pinnedLane(agentDir);
+		expect(() => setBotPinOrder(["alpha", "bravo"], agentDir)).toThrow(/missing/);
+		expect(() => setBotPinOrder(["alpha", "alpha", "bravo", "charlie"], agentDir)).toThrow(/duplicate/);
+		expect(() => setBotPinOrder(["alpha", "bravo", "charlie", "nobody"], agentDir)).toThrow(/invalid or duplicate/);
+		expect(() => setBotPinOrder(["alpha", "bravo", "charlie", "delta"], agentDir)).toThrow(/not pinned/);
+	});
+
+	it("unpinning clears the manual order; pinOrder alone leaves the pin untouched", () => {
+		const agentDir = tempAgentDir();
+		pinnedLane(agentDir);
+		setBotPinOrder(["bravo", "alpha", "charlie"], agentDir);
+		setBotFlags("bravo", { pinOrder: 7 }, agentDir);
+		expect(readBot("bravo", agentDir)?.pinOrder).toBe(7);
+		expect(readBot("bravo", agentDir)?.pinned).toBe(true);
+		setBotFlags("bravo", { pinned: false }, agentDir);
+		expect(readBot("bravo", agentDir)?.pinned).toBeUndefined();
+		expect(readBot("bravo", agentDir)?.pinOrder).toBeUndefined();
+		setBotFlags("bravo", { pinned: true, pinOrder: null }, agentDir);
+		expect(readBot("bravo", agentDir)?.pinned).toBe(true);
+		expect(readBot("bravo", agentDir)?.pinOrder).toBeUndefined();
 	});
 });
 

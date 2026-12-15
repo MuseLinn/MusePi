@@ -29,6 +29,15 @@ export async function pinBot(rpc: BotRpc, botId: string, pinned: boolean): Promi
 	await writeBotFlags(rpc, botId, { pinned });
 }
 
+/**
+ * Rewrite the pinned zone's manual order (#W360 item 4): `orderedIds` must
+ * name every pinned bot exactly once, front to back. The daemon refuses
+ * partial lists rather than guessing at the unlisted.
+ */
+export async function setBotPinOrder(rpc: BotRpc, orderedIds: readonly string[]): Promise<void> {
+	await rpc.request("bot.pinOrder", { orderedIds: [...orderedIds] });
+}
+
 export async function setMainBot(rpc: BotRpc, botId: string, main: boolean): Promise<void> {
 	await writeBotFlags(rpc, botId, { main });
 }

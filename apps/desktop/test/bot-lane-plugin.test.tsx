@@ -524,6 +524,18 @@ describe("pinning", () => {
 		expect(pinFirst(bots).map(bot => bot.id)).toEqual(["b", "d", "a", "c"]);
 	});
 
+	it("orders the pinned run by pinOrder, legacy rows (no pinOrder) keep host order after", () => {
+		const rows = [
+			{ id: "a", name: "A" },
+			{ id: "b", name: "B", pinned: true, pinOrder: 2 },
+			{ id: "c", name: "C" },
+			{ id: "d", name: "D", pinned: true, pinOrder: 0 },
+			{ id: "e", name: "E", pinned: true },
+			{ id: "f", name: "F", pinned: true, pinOrder: 1 },
+		];
+		expect(pinFirst(rows).map(bot => bot.id)).toEqual(["d", "f", "b", "e", "a", "c"]);
+	});
+
 	it("floats a working bot above a pinned one, because it is why the panel is open", () => {
 		const rows = [
 			...bots,

@@ -7820,11 +7820,15 @@ export class DaemonServer {
 					(params ?? {}) as {
 						id?: unknown;
 						pinned?: unknown;
+						pinOrder?: unknown;
 						main?: unknown;
 						hidden?: unknown;
 						private?: unknown;
 					},
 				);
+			}
+			case "bot.pinOrder": {
+				return this.#services.get<BotService>("bots").pinOrder((params ?? {}) as { orderedIds?: unknown });
 			}
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
