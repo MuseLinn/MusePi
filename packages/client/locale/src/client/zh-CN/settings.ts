@@ -2346,6 +2346,7 @@ export const settings = {
 	"settings.comingSoon": "即将推出",
 	"settings.usageStatisticsDescription":
 		"跨会话的模型用量与成本统计（与终端 `musepi stats` 同源，由本机会话文件聚合）",
+	"settings.usageDaemonFaceNote": "下方 Bot 与模型账本由 daemon 实时记录（usage.db），仅覆盖账本启用后的调用。",
 	"settings.statsSync": "同步会话数据",
 	"settings.statsSyncDescription": "增量扫描全部历史会话（已同步的文件自动跳过）后刷新统计",
 	"settings.syncing": "同步中…",

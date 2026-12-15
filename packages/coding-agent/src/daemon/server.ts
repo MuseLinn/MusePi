@@ -7870,11 +7870,6 @@ export class DaemonServer {
 			case "bot.duplicate": {
 				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
 			}
-			case "bot.archive": {
-				return this.#services
-					.get<BotService>("bots")
-					.archive((params ?? {}) as { id?: unknown; archived?: unknown });
-			}
 			case "bot.persona": {
 				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });
 			}

@@ -106,7 +106,6 @@ import {
 	revokeBotWebhookSecret,
 	rotateBotMcpToken,
 	rotateBotWebhookSecret,
-	setBotArchived,
 	setBotFlags,
 	setBotPinOrder,
 	validateBotBackground,
@@ -465,7 +464,6 @@ export class BotService implements DaemonService {
 		"bot.pinOrder": "pinOrder",
 		"bot.grants": "grants",
 		"bot.grantRevoke": "grantRevoke",
-		"bot.archive": "archive",
 		"bot.duplicate": "duplicate",
 		"bot.persona": "persona",
 		"bot.personaWrite": "personaWrite",
@@ -561,10 +559,6 @@ export class BotService implements DaemonService {
 		// Privacy is a flag of the same file: a rename must not quietly make a
 		// private bot reachable again.
 		if (stored?.private === true) identity.private = true;
-		// The archive stamp is carried over for the same reason, one step further:
-		// archiving says "this role is finished", and an edit that never mentioned
-		// it must not quietly bring the bot back. Restoring is its own route.
-		if (stored?.archivedAt !== undefined) identity.archivedAt = stored.archivedAt;
 		// Conversation parts are machine-managed facts (written only by the
 		// part-switch route): an identity edit must never reset which
 		// session is current or resurrect an archived part.
@@ -597,21 +591,6 @@ export class BotService implements DaemonService {
 		}
 		this.#notifyChanged();
 		return { ok: true };
-	}
-
-	/**
-	 * Archive or restore a bot.
-	 *
-	 * Archiving keeps the identity, its conversations, its workspace and its
-	 * memory; it only marks the role as finished so the lane can stop listing it.
-	 * Deleting is the destructive option and is left as its own route.
-	 */
-	archive(params: { id?: unknown; archived?: unknown } = {}): BotIdentity {
-		const botId = assertBotId("bot.archive", params.id);
-		if (typeof params.archived !== "boolean") throw new Error("bot.archive: archived must be a boolean");
-		const result = setBotArchived(botId, params.archived, this.#dir());
-		this.#notifyChanged();
-		return result;
 	}
 
 	/**
@@ -911,11 +890,12 @@ export class BotService implements DaemonService {
 		params: { id?: unknown; prompt?: unknown; count?: unknown } = {},
 	): Promise<{ candidates: string[]; failures: string[] }> {
 		const botId = assertBotId("bot.avatarGenerate", params.id);
-		// No existence gate here (unlike the library routes below): generation
-		// writes nothing — candidates return for preview — so the create
-		// dialog may generate under a draft id before the identity exists.
-		// The chosen candidate lands via the draft-tolerant avatarWrite at
-		// save; library read/write keeps the owner check (#libraryDir).
+		// Existence gate (#W364-3), aligned with the library routes'
+		// #libraryDir owner check: generation runs on the bot's own session,
+		// and the host seam mints one when none is live — for an unknown or
+		// draft id that created a ghost session for a bot that does not
+		// exist. Refuse before the seam runs; nothing is created.
+		this.#libraryDir(botId, "bot.avatarGenerate");
 		if (typeof params.prompt !== "string" || !params.prompt.trim()) {
 			throw new Error("bot.avatarGenerate: prompt must be a non-empty string");
 		}

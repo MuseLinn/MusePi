@@ -1,4 +1,4 @@
-Permanently delete another bot: its identity and its own conversation go away. This cannot be undone — archiving (`archive_bot`) is the way to retire a role while keeping its history.
+Permanently delete another bot: its identity and its own conversation go away. This cannot be undone — to merely take a bot out of the lane list while keeping everything, the person hides it (the `hidden` mark) instead.
 
 - **`bot`** (required) — the bot to delete, by id or unambiguous display name (from `list_bots`).
 

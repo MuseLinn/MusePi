@@ -33,7 +33,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getAgentDir } from "@musepi/pi-utils";
+import { getAgentDir, logger } from "@musepi/pi-utils";
 
 /** One settled call's tokens, already sanitized to non-negative ints. */
 export interface UsageTokens {
@@ -181,6 +181,14 @@ export function usageRowForEntry(
 
 export class UsageLedger {
 	readonly #db: Database;
+	/** Write failures swallowed so far (#W364-4): the append path must never
+	 *  break on ledger trouble, but silent loss is not acceptable either —
+	 *  the count + throttled warn make a wedged DB visible in logs. */
+	#failedWrites = 0;
+
+	get failedWrites(): number {
+		return this.#failedWrites;
+	}
 
 	constructor(dbPath: string) {
 		mkdirSync(dirname(dbPath), { recursive: true });
@@ -222,11 +230,14 @@ export class UsageLedger {
 			)`);
 	}
 
-	/** Accumulate one settled call into its quarter-hour slot row. */
+	/** Accumulate one settled call into its quarter-hour slot row.
+	 *  Never throws: a failed write is counted (and throttled-logged) so the
+	 *  loss is observable without breaking the caller's append path. */
 	record(row: UsageLedgerRecord): void {
 		const provider = row.provider || providerOfModel(row.model);
-		this.#db.run(
-			`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
+		try {
+			this.#db.run(
+				`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 			 ON CONFLICT (slot, owner, provider, model, kind) DO UPDATE SET
 			   input = input + excluded.input,
@@ -234,19 +245,28 @@ export class UsageLedger {
 			   cache_write = cache_write + excluded.cache_write,
 			   output = output + excluded.output,
 			   calls = calls + 1`,
-			[
-				slotKeyOf(row.timeMs),
-				row.owner,
-				row.ownerKind,
-				provider,
-				row.model,
-				row.kind,
-				row.input,
-				row.cacheRead,
-				row.cacheWrite,
-				row.output,
-			],
-		);
+				[
+					slotKeyOf(row.timeMs),
+					row.owner,
+					row.ownerKind,
+					provider,
+					row.model,
+					row.kind,
+					row.input,
+					row.cacheRead,
+					row.cacheWrite,
+					row.output,
+				],
+			);
+		} catch (error) {
+			this.#failedWrites++;
+			if (this.#failedWrites === 1 || this.#failedWrites % 100 === 0) {
+				logger.warn("usage ledger write failed", {
+					failedWrites: this.#failedWrites,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
 	}
 
 	/**

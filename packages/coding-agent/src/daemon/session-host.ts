@@ -69,7 +69,6 @@ import {
 	readBot,
 	readBotPersona,
 	resolveBotWorkspace,
-	setBotArchived,
 	setBotCurrentPart,
 	writeBot,
 	writeBotAvatarPhotoFromDataUrl,
@@ -152,7 +151,6 @@ import {
 	type BotTeamHandle,
 	createAbandonWorkTool,
 	createAnswerWorkTool,
-	createArchiveBotTool,
 	createAskDelegatorTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
@@ -2208,7 +2206,6 @@ export class DaemonSessionHost {
 							...(bot.pinned === true ? { pinned: true } : {}),
 							...(bot.hidden === true ? { hidden: true } : {}),
 							...(bot.private === true ? { private: true } : {}),
-							...(bot.archivedAt !== undefined ? { archived: true } : {}),
 						})),
 					groups: listGroups(dir).map(group => {
 						const memberIds = group.memberIds.filter(visible);
@@ -2494,17 +2491,6 @@ export class DaemonSessionHost {
 				try {
 					const deleted = await this.deleteBotEverywhere(input.botId);
 					return { botId: bot.id, name: deleted.name };
-				} catch (error) {
-					return { error: error instanceof Error ? error.message : String(error) };
-				}
-			},
-			archiveBot: input => {
-				const dir = agentDir();
-				const bot = readBot(input.botId, dir);
-				if (!bot) return { error: `no bot "${input.botId}" exists` };
-				try {
-					const updated = setBotArchived(input.botId, input.archived, dir);
-					return { botId: updated.id, name: updated.name, archived: input.archived };
 				} catch (error) {
 					return { error: error instanceof Error ? error.message : String(error) };
 				}
@@ -2914,7 +2900,6 @@ export class DaemonSessionHost {
 			createGroupTaskTool(team),
 			createReadGroupChatTool(team),
 			createDeleteBotTool(team),
-			createArchiveBotTool(team),
 			createDeleteGroupTool(team),
 			createLeaveGroupTool(team),
 			createListBotTemplatesTool(team),

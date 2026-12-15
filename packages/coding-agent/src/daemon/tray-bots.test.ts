@@ -53,12 +53,11 @@ describe("projectTrayBots", () => {
 		expect(rows.map(r => r.state)).toEqual(["waiting", "working"]);
 	});
 
-	test("hidden and archived bots are out, the hidden main bot stays", () => {
+	test("hidden bots are out, the hidden main bot stays (#W364-1: no archive state)", () => {
 		const rows = projectTrayBots(
 			facts({
 				identities: [
 					{ id: "hidden", name: "Hidden", hidden: true },
-					{ id: "gone", name: "Gone", archivedAt: 123 },
 					{ id: "main", name: "Main", hidden: true, main: true },
 					{ id: "seen", name: "Seen" },
 				],
