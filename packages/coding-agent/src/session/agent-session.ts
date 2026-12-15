@@ -1073,6 +1073,42 @@ export class AgentSession {
 		return cards;
 	}
 
+	/** Bot-injected steers awaiting injection (W340 D6): a deliberate user
+	 *  stop drops these instead of letting the stranded drain auto-resume
+	 *  them into the next turn — the stop was the user's answer to the
+	 *  current run, and a queued bot steer must not resurrect it. Real user
+	 *  steers and ALL follow-ups stay queued untouched. Synchronous. */
+	#extractQueuedBotSteers(): AgentMessage[] {
+		const isBotSteer = (m: AgentMessage): boolean =>
+			m.role === "user" && (m as { displayContext?: { kind?: string } }).displayContext?.kind === "bot-message";
+		const steering = this.agent.peekSteeringQueue();
+		const dropped = steering.filter(isBotSteer);
+		if (dropped.length === 0) return [];
+		this.agent.replaceQueues(
+			steering.filter(m => !isBotSteer(m)),
+			[...this.agent.peekFollowUpQueue()],
+		);
+		this.#reconcileQueuedMessageDrain();
+		return dropped;
+	}
+
+	/** Visible trace for a bot steer dropped by a user stop (W340 D6):
+	 *  preserved like an advisor card (parked hidden mid-abort, replayed as
+	 *  a display entry once idle) so the sender's message never vanishes
+	 *  without a record in the receiver transcript. */
+	#botSteerDroppedTrace(message: AgentMessage): CustomMessage {
+		const ctx = (message as { displayContext?: { fromBotId?: string; fromName?: string } }).displayContext;
+		const who = ctx?.fromName ?? ctx?.fromBotId ?? "another bot";
+		logger.warn("Dropping queued bot steer after user stop", { fromBotId: ctx?.fromBotId });
+		return {
+			role: "custom",
+			customType: "bot-steer-dropped",
+			content: `Steered message from ${who} was dropped when you stopped the run.`,
+			display: true,
+			details: { fromBotId: ctx?.fromBotId },
+		} as CustomMessage;
+	}
+
 	/** Record a suppressed advisor concern as visible, persisted advice without
 	 *  triggering a turn. When the agent is idle (the normal post-interrupt case,
 	 *  including the post-prompt unwind window where the core loop has ended), emit
@@ -8208,6 +8244,10 @@ export class AgentSession {
 		// the post-abort stranded-message drain can't auto-resume the run on them.
 		// They are re-recorded as visible advice once the agent settles (below).
 		const strandedAdvisorCards = userInterrupt ? this.#extractQueuedAdvisorCards() : [];
+		// Bot-injected steers drop with the same interrupt (W340 D6): they
+		// must not auto-resume via the stranded drain after the user stopped
+		// the run. Follow-ups (incl. bot queue-lane deliveries) stay queued.
+		const droppedBotSteers = userInterrupt ? this.#extractQueuedBotSteers() : [];
 		// Session switch/compact paths disconnect first; explicit aborts should
 		// leave any queued steer/follow-up visible for the user rather than
 		// auto-starting a fresh turn during cleanup.
@@ -8266,6 +8306,10 @@ export class AgentSession {
 			}
 			for (const card of [...strandedAdvisorCards, ...parkedAdvisorCards]) {
 				this.#preserveAdvisorCard(card);
+			}
+			// Dropped bot steers leave their visible trace the same way.
+			for (const dropped of droppedBotSteers) {
+				this.#preserveAdvisorCard(this.#botSteerDroppedTrace(dropped));
 			}
 		} finally {
 			this.#abortInProgress = false;

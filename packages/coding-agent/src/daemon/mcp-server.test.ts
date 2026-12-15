@@ -10,7 +10,7 @@ let agentDir: string;
 let server: BotMcpServerHandle | null = null;
 let chiefToken = "";
 let writerToken = "";
-const sent: Array<{ botId: string; mode: string; message: string }> = [];
+const sent: Array<{ botId: string; mode: string; message: string; requestIdentity?: string }> = [];
 const upserts: Array<Record<string, unknown>> = [];
 
 function fakeHandles(botId: string) {
@@ -170,7 +170,10 @@ describe("bot MCP server", () => {
 			arguments: { to: "writer", mode: "ask", message: "status?" },
 		});
 		expect(JSON.parse(msg.body.result.content[0].text)).toMatchObject({ ok: true, reply: "answer" });
-		expect(sent).toEqual([{ botId: "writer", mode: "ask", message: "status?" }]);
+		// The MCP boundary derives a per-call requestIdentity (W340 D2).
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toMatchObject({ botId: "writer", mode: "ask", message: "status?" });
+		expect(sent[0].requestIdentity).toMatch(/^mcp-/);
 
 		const delegated = await rpc(writerToken, "tools/call", {
 			name: "delegate_bot",

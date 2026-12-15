@@ -590,6 +590,8 @@ export interface DaemonOptions {
 	 * able to exercise the teardown without taking its host down.
 	 */
 	onShutdownComplete?: () => void;
+	/** Queue-lane ask reply wait budget (W340); tests shrink it. */
+	botQueuedReplyTimeoutMs?: number;
 }
 
 /**
@@ -1056,6 +1058,30 @@ export function stampLiveMessageParentId(
  *  collab/relay-server.ts's DEFAULT_MAX_FRAME_BYTES, so the two transports no
  *  longer disagree about what "too large" means. */
 export const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
+
+/** Cross-bot relay ceiling (W340 D3, rakazo `BOT_MESSAGE_MAX_HOPS`):
+ *  hop = sender session's last incoming hop + 1 per ask/tell/note. */
+export const BOT_MESSAGE_MAX_HOPS = 100;
+/** How long a completed bot delivery stays dedupe-replayable (W340 D2). */
+export const BOT_DELIVERY_DEDUPE_TTL_MS = 10 * 60 * 1000;
+export const BOT_DELIVERY_CACHE_MAX = 256;
+/** Upper bound for a queue-lane ask waiting on the receiver's new turn. */
+export const BOT_QUEUED_REPLY_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** Store-entry content to searchable text (string or text-part array). */
+function flattenStoreContent(content: unknown): string {
+	if (typeof content === "string") return content;
+	if (Array.isArray(content)) {
+		return content
+			.map(part =>
+				part && typeof part === "object" && (part as { type?: unknown }).type === "text"
+					? String((part as { text?: unknown }).text ?? "")
+					: "",
+			)
+			.join("");
+	}
+	return "";
+}
 /** Journal catch-up pages: flush + yield every N records so a huge replay
  *  (long idle gap) interleaves with other traffic instead of flooding. */
 const CATCHUP_PAGE_SIZE = 500;
@@ -1427,6 +1453,16 @@ const BOT_PART_HARD_PERCENT = 95;
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
+	/** Last incoming cross-bot hop count per receiver session (W340 D3):
+	 *  the next outbound message from that session continues at +1. */
+	readonly #hopBySession = new Map<string, number>();
+	/** In-flight/completed bot deliveries by idempotency key (W340 D2):
+	 *  a repeat of the same tool-call delivery returns the first result
+	 *  instead of enqueueing twice. Bounded by age + size on access. */
+	readonly #botDeliveries = new Map<
+		string,
+		{ at: number; promise: Promise<{ delivered: true; reply?: string; woke: boolean; steered?: boolean }> }
+	>();
 	/** Workspace-directory subscribers (collab peers). Notified on live-session
 	 *  open/close in addition to agent activity — an idle new session emits no
 	 *  agent_start, so without this a peer's directory stays stale until it
@@ -2631,7 +2667,7 @@ export class DaemonSessionHost {
 					return { error: `"${receiver.name}" is private; only the main bot and the person can reach it` };
 				}
 				const work: BotWork = createBotWork(input, dir);
-				void this.runBotWork(work.id).catch(() => {
+				void this.runBotWork(work.id, input.when === "queue" ? { when: "queue" } : undefined).catch(() => {
 					// runBotWork records its own failure; this only guards the kick.
 				});
 				return { workId: work.id, status: work.status };
@@ -2903,6 +2939,16 @@ export class DaemonSessionHost {
 	 * `note` records without starting a turn (`sendCustomMessage` with
 	 * `triggerTurn: false`) — the same primitive `appendRoomMessage` uses — so a
 	 * silent note reaches the receiver's context and is read next time it works.
+	 *
+	 * Delivery lanes (W340 D1, dsbot `steer` caliber): when the receiver is
+	 * busy, `when:"now"` steers into its current turn at the next step
+	 * boundary; `when:"queue"` (the busy default for both ask and tell)
+	 * enqueues a follow-up that becomes its own turn. An ask on the queue
+	 * lane waits for that new turn and reads back ITS reply; an ask on the
+	 * steer lane reads back only what follows the injection and is marked
+	 * `steered`. Idle receivers start a turn immediately on either lane.
+	 * Deliveries dedupe by `requestIdentity` (D2) and carry a hop count
+	 * capped at {@link BOT_MESSAGE_MAX_HOPS} (D3).
 	 */
 	async sendBotMessage(input: {
 		fromBotId: string;
@@ -2910,7 +2956,40 @@ export class DaemonSessionHost {
 		mode: "ask" | "tell" | "note";
 		message: string;
 		context?: string;
-	}): Promise<{ delivered: true; reply?: string; woke: boolean }> {
+		when?: "now" | "queue";
+		requestIdentity?: string;
+	}): Promise<{ delivered: true; reply?: string; woke: boolean; steered?: boolean }> {
+		const identity = input.requestIdentity;
+		if (!identity) return this.#sendBotMessageOnce(input);
+		const key = `${input.fromBotId}->${input.botId}:${identity}`;
+		const now = Date.now();
+		for (const [k, entry] of this.#botDeliveries) {
+			if (now - entry.at > BOT_DELIVERY_DEDUPE_TTL_MS) this.#botDeliveries.delete(k);
+		}
+		const existing = this.#botDeliveries.get(key);
+		if (existing) return existing.promise;
+		const promise = this.#sendBotMessageOnce(input).catch(error => {
+			this.#botDeliveries.delete(key);
+			throw error;
+		});
+		this.#botDeliveries.set(key, { at: now, promise });
+		while (this.#botDeliveries.size > BOT_DELIVERY_CACHE_MAX) {
+			const oldest = this.#botDeliveries.keys().next().value;
+			if (oldest === undefined) break;
+			this.#botDeliveries.delete(oldest);
+		}
+		return promise;
+	}
+
+	async #sendBotMessageOnce(input: {
+		fromBotId: string;
+		botId: string;
+		mode: "ask" | "tell" | "note";
+		message: string;
+		context?: string;
+		when?: "now" | "queue";
+		requestIdentity?: string;
+	}): Promise<{ delivered: true; reply?: string; woke: boolean; steered?: boolean }> {
 		// The write boundary re-checks privacy itself: the tool layer resolves
 		// through the same rule, but a caller that skipped resolution must not
 		// reach a private bot either.
@@ -2920,9 +2999,19 @@ export class DaemonSessionHost {
 		if (target && !canBotReachBot(target, sender)) {
 			throw new Error(`"${target.name}" is private; only the main bot and the person can reach it`);
 		}
+		// Hop ceiling (W340 D3, rakazo BOT_MESSAGE_MAX_HOPS caliber): the
+		// sender session's last incoming hop, +1 for this delivery.
+		const senderSessionId = this.findBotSession(input.fromBotId);
+		const hop = (senderSessionId ? (this.#hopBySession.get(senderSessionId) ?? 0) : 0) + 1;
+		if (hop > BOT_MESSAGE_MAX_HOPS) {
+			throw new Error(
+				`bot message hop limit (${BOT_MESSAGE_MAX_HOPS}) reached — report to the user instead of relaying further`,
+			);
+		}
 		const { sessionId } = await this.createSession({ botId: input.botId });
 		const live = this.get(sessionId) ?? (await this.activate(sessionId));
 		if (!live) throw new Error(`bot ${input.botId} has no session to receive this`);
+		this.#hopBySession.set(sessionId, hop);
 
 		const senderName = botNameForListing(input.fromBotId, this.agentDir()) ?? input.fromBotId;
 		const header = input.context ? `[${senderName} · ${input.context}]` : `[${senderName}]`;
@@ -2938,6 +3027,7 @@ export class DaemonSessionHost {
 					details: {
 						fromBotId: input.fromBotId,
 						name: senderName,
+						hop,
 						...(input.context ? { context: input.context } : {}),
 					},
 				},
@@ -2952,20 +3042,114 @@ export class DaemonSessionHost {
 		// what the receiver model reads; this record lets the transcript hang
 		// the received marker capsule (sender face/name, click into the DM)
 		// over the full message instead of parsing the [Sender] header back.
+		const displayContext = {
+			kind: "bot-message" as const,
+			fromBotId: input.fromBotId,
+			fromName: senderName,
+			hop,
+			...(input.context ? { context: input.context } : {}),
+		};
+		const busy = live.agentSession.isStreaming === true;
+		const lane = input.when ?? (busy ? "queue" : "now");
+
+		if (lane === "queue") {
+			await live.agentSession.sendUserMessage(body, {
+				deliverAs: "followUp",
+				displayContext,
+				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
+			});
+			if (input.mode === "tell") return { delivered: true, woke: true };
+			const reply = await this.#waitForQueuedReply(sessionId, baseline, input);
+			return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
+		}
+
+		if (busy && input.mode === "tell") {
+			// Explicit now on a busy receiver: steer without waiting.
+			await live.agentSession.sendUserMessage(body, {
+				deliverAs: "steer",
+				displayContext,
+				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
+			});
+			return { delivered: true, woke: true };
+		}
+
 		await live.agentSession.sendUserMessage(body, {
-			displayContext: {
-				kind: "bot-message",
-				fromBotId: input.fromBotId,
-				fromName: senderName,
-				...(input.context ? { context: input.context } : {}),
-			},
+			displayContext,
+			...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
 		});
 		// `tell` has handed on finished work and does not need an answer; only
 		// `ask` waits for it.
 		if (input.mode === "tell") return { delivered: true, woke: true };
 
+		if (busy) {
+			// Steered ask (W340 D4): the reply is only what followed the
+			// injection — never the pre-steer current-turn text.
+			const injectedSeq = this.#firstUserSeqAfter(sessionId, baseline, input);
+			const reply = injectedSeq !== undefined ? this.#assistantReplyAfterUserSeq(sessionId, injectedSeq) : "";
+			return { delivered: true, woke: true, steered: true, ...(reply ? { reply } : {}) };
+		}
 		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
 		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
+	}
+
+	/** First user entry after `baseline` that is this delivery (matched by
+	 *  request identity when the store carries it, else by body text). */
+	#firstUserSeqAfter(
+		sessionId: string,
+		baseline: number,
+		input: { message: string; requestIdentity?: string },
+	): number | undefined {
+		for (const entry of this.#store.messagesFor(sessionId, 50, true)) {
+			const message = entry as unknown as {
+				seq?: number;
+				role?: string;
+				content?: unknown;
+				requestIdentity?: string;
+			};
+			if (typeof message.seq !== "number" || message.seq <= baseline || message.role !== "user") continue;
+			if (input.requestIdentity && message.requestIdentity === input.requestIdentity) return message.seq;
+			const flat = flattenStoreContent(message.content);
+			if (flat.includes(input.message.slice(0, 80))) return message.seq;
+		}
+		return undefined;
+	}
+
+	/** Assistant prose of the turn that starts at `userSeq`, stopping at the
+	 *  next user entry (W340 D4 readback truncation). */
+	#assistantReplyAfterUserSeq(sessionId: string, userSeq: number): string {
+		let reply = "";
+		for (const entry of this.#store.messagesFor(sessionId, 50, true)) {
+			const message = entry as unknown as { seq?: number; role?: string; content?: unknown };
+			if (typeof message.seq !== "number" || message.seq <= userSeq) continue;
+			if (message.role === "user") break;
+			if (message.role !== "assistant") continue;
+			const flat = flattenStoreContent(message.content).trim();
+			if (flat) reply = flat;
+		}
+		return reply;
+	}
+
+	/** Queue-lane ask wait (W340 D1): poll until our follow-up turn has been
+	 *  consumed and settled, then read back that turn's reply. Bounded so a
+	 *  wedged receiver cannot park the sender forever. */
+	async #waitForQueuedReply(
+		sessionId: string,
+		baseline: number,
+		input: { message: string; requestIdentity?: string },
+	): Promise<string | undefined> {
+		const deadline = Date.now() + (this.#options.botQueuedReplyTimeoutMs ?? BOT_QUEUED_REPLY_TIMEOUT_MS);
+		while (Date.now() < deadline) {
+			const userSeq = this.#firstUserSeqAfter(sessionId, baseline, input);
+			if (userSeq !== undefined) {
+				const live = this.get(sessionId);
+				if (live && live.agentSession.isStreaming !== true) {
+					const reply = this.#assistantReplyAfterUserSeq(sessionId, userSeq);
+					return reply || undefined;
+				}
+			}
+			await Bun.sleep(200);
+		}
+		return undefined;
 	}
 
 	/** The newest assistant prose a settled turn left after `baseline` (the
@@ -2990,7 +3174,7 @@ export class DaemonSessionHost {
 	 *  awaits it), so the reply is read back from the receiver's transcript
 	 *  like `message_bot` ask. A work cancelled mid-turn stays cancelled:
 	 *  `updateBotWork` refuses to move it out of `cancelled`. */
-	async runBotWork(workId: string, opts?: { resumed?: boolean }): Promise<void> {
+	async runBotWork(workId: string, opts?: { resumed?: boolean; when?: "queue" }): Promise<void> {
 		const dir = this.agentDir();
 		const work = readBotWork(workId, dir);
 		if (work?.status !== "running") return;
@@ -3010,6 +3194,14 @@ export class DaemonSessionHost {
 				work.task,
 				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"；确实做不了时用 abandon_work 放弃并说明，不要硬交一份假成果。）`,
 			].join(String.fromCharCode(10));
+			if (opts?.when === "queue") {
+				// Queue lane (W340): the work becomes the receiver's own next
+				// turn; completion readback waits for that turn like ask.
+				await live.agentSession.sendUserMessage(body, { deliverAs: "followUp" });
+				const reply = await this.#waitForQueuedReply(sessionId, baseline, { message: work.task });
+				updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
+				return;
+			}
 			await live.agentSession.sendUserMessage(body);
 			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
 			updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
