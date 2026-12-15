@@ -44,6 +44,11 @@ export interface SessionTabRow {
 	/** Fresh draft (no messages yet) — the title renders italic. */
 	draft?: boolean;
 	cwd?: string;
+	/** Bot-lane identity (#W341): the bot's configured face node + its tint
+	 *  (bot color, else name-hash). Present only on bot-lane rows; the tab
+	 *  shows the face and tints its active/hover ground with the bot color
+	 *  so adjacent bot tabs read apart at a glance. */
+	bot?: { face: ReactNode; tint: string };
 }
 
 interface SessionTabActions {
@@ -60,27 +65,55 @@ interface SessionTabActions {
 	onClose(id: string): void;
 }
 
-function tabMenuItems(tab: SessionTabRow, isPreview: boolean, actions: SessionTabActions): ContextMenuItem[] {
+function tabMenuItems(
+	tab: SessionTabRow,
+	isPreview: boolean,
+	actions: SessionTabActions,
+	botLane = false,
+): ContextMenuItem[] {
+	// Bot lane (#W341): rename/copy-id/worktree/archive/delete are workbench
+	// session ops — hidden here exactly as in the header title menu. Export,
+	// mini-chat and tab lifecycle (close/close-others) stay.
 	return [
 		...(isPreview
 			? [{ label: t("keep tab open"), icon: "pushpin", onSelect: () => actions.onKeepOpen(tab.id) }]
 			: []),
-		{ label: t("settings.renameSession"), icon: "pencil", onSelect: () => actions.onRename(tab.id) },
-		{ label: t("transcript.copySessionId"), icon: "clipboard", onSelect: () => actions.onCopyId(tab.id) },
+		...(botLane
+			? []
+			: [{ label: t("settings.renameSession"), icon: "pencil", onSelect: () => actions.onRename(tab.id) }]),
+		...(botLane
+			? []
+			: [
+					{
+						label: t("transcript.copySessionId"),
+						icon: "clipboard",
+						onSelect: () => actions.onCopyId(tab.id),
+					},
+				]),
 		{ label: t("general.exportMarkdown"), icon: "download", onSelect: () => actions.onExport(tab.id) },
 		{ label: t("general.openMiniChat"), icon: "chat-1", onSelect: () => actions.onOpenMiniChat(tab.id) },
-		{
-			label: t("general.moveNewWorktree"),
-			icon: "folder-shared",
-			onSelect: () => actions.onMoveToWorktree(tab.id),
-		},
-		{ label: t("settings.archiveTask"), icon: "archive", onSelect: () => actions.onArchive(tab.id) },
-		{
-			label: t("general.deleteSession"),
-			icon: "delete-bin",
-			danger: true,
-			onSelect: () => actions.onDelete(tab.id),
-		},
+		...(botLane
+			? []
+			: [
+					{
+						label: t("general.moveNewWorktree"),
+						icon: "folder-shared",
+						onSelect: () => actions.onMoveToWorktree(tab.id),
+					},
+				]),
+		...(botLane
+			? []
+			: [{ label: t("settings.archiveTask"), icon: "archive", onSelect: () => actions.onArchive(tab.id) }]),
+		...(botLane
+			? []
+			: [
+					{
+						label: t("general.deleteSession"),
+						icon: "delete-bin",
+						danger: true,
+						onSelect: () => actions.onDelete(tab.id),
+					},
+				]),
 		{
 			label: t("close other tabs"),
 			icon: "subtract",
@@ -132,6 +165,8 @@ function SessionTabItem({
 				aria-selected={isActive}
 				tabIndex={isActive ? 0 : -1}
 				data-active-session-tab={isActive ? true : undefined}
+				data-bot-tab={tab.bot ? "" : undefined}
+				style={tab.bot ? ({ "--tab-tint": tab.bot.tint } as React.CSSProperties) : undefined}
 				className={`gui-session-tab group/session-tab${isActive ? " gui-session-tab--active" : ""}`}
 				onClick={select}
 				onDoubleClick={() => {
@@ -172,6 +207,11 @@ function SessionTabItem({
 				}}
 			>
 				<span className="gui-session-tab-main">
+					{tab.bot ? (
+						<span className="gui-session-tab-face" aria-hidden="true">
+							{tab.bot.face}
+						</span>
+					) : null}
 					<span
 						className={`gui-session-tab-label${tab.draft ? " gui-session-tab-label--draft" : ""}${isPreview ? " gui-session-tab-label--preview" : ""}`}
 						dir="auto"
@@ -234,6 +274,8 @@ export interface SessionTabsStripProps extends SessionTabActions {
 	activeId: string | null;
 	previewTabId: string | null;
 	onReorder(activeId: string, overId: string): void;
+	/** Bot lane (#W341): tab menus drop workbench session ops. */
+	botLane?: boolean;
 }
 
 export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
@@ -343,7 +385,7 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 				open={menuTab !== undefined}
 				x={menu?.x ?? 0}
 				y={menu?.y ?? 0}
-				items={menuTab ? tabMenuItems(menuTab, menuTab.id === previewTabId, props) : []}
+				items={menuTab ? tabMenuItems(menuTab, menuTab.id === previewTabId, props, props.botLane ?? false) : []}
 				onClose={() => setMenu(null)}
 			/>
 		</div>

@@ -2537,7 +2537,7 @@ export const settings = {
 	"settings.onboardingStep3": "Choose your workflow and keep several sessions within easy reach.",
 	"settings.onboardingRecommended": "Recommended",
 	"settings.onboardingSessionTabsDescription":
-		"Switch between sessions in the header. Closing a tab only removes its shortcut; it never deletes the session.",
+		"Switch between sessions in the header. In Bot mode the strip lists bot chats only, with no session-actions menu. Closing a tab only removes its shortcut; it never deletes the session.",
 	"settings.onboardingFeatS1": "Create, archive and restore past sessions",
 	"settings.onboardingFeatS2": "Project groups and folder management, run multiple projects",
 	"settings.onboardingFeatS3": "Session search and index, find any conversation instantly",
@@ -2671,7 +2671,7 @@ export const settings = {
 	"settings.autoOpenGit": "Auto-open Git panel",
 	"settings.autoOpenGitDescription": "When a turn changes files, open the Git surface in the side panel",
 	"settings.sessionTabsDescription":
-		"Show recently opened sessions as tabs in the window header; drag to reorder, and closing a tab never deletes the session",
+		"Show recently opened sessions as tabs in the window header (bot chats only in Bot mode, with no session-actions menu); drag to reorder, and closing a tab never deletes the session",
 	"settings.hoverCard": "Hover quick-reply card",
 	"settings.hoverCardDescription":
 		"Resting on a sidebar session row (or pressing → on it) opens a card beside the row: what it is doing, anything waiting on you, and a quick reply without switching sessions. Advisor transcripts stay read-only.",

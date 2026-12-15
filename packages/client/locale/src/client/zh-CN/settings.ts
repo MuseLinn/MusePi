@@ -2417,7 +2417,8 @@ export const settings = {
 	"settings.onboardingStep2": "选择主题与配色：深色、浅色或跟随系统，品牌金到单色随意切换。",
 	"settings.onboardingStep3": "选择适合你的工作方式，再用标签页同时处理多个会话。",
 	"settings.onboardingRecommended": "推荐",
-	"settings.onboardingSessionTabsDescription": "在顶栏并行切换会话；关闭标签只会收起入口，不会删除会话。",
+	"settings.onboardingSessionTabsDescription":
+		"在顶栏并行切换会话；Bot 模式只列 Bot 会话、无会话操作菜单。关闭标签只收起入口，不删会话。",
 	"settings.onboardingFeatS1": "新建、归档与恢复历史会话",
 	"settings.onboardingFeatS2": "项目分组与文件夹管理，多项目并行",
 	"settings.onboardingFeatS3": "会话搜索与索引库，随时找回上下文",
@@ -2544,7 +2545,7 @@ export const settings = {
 	"settings.autoOpenGit": "自动打开 Git 面板",
 	"settings.autoOpenGitDescription": "回合改动文件后，在侧面板打开 Git 表面",
 	"settings.sessionTabsDescription":
-		"在窗口顶栏以标签页形式展示最近打开的多路会话，可拖动排序，关闭标签不影响会话本身",
+		"在窗口顶栏以标签页形式展示最近打开的多路会话（Bot 模式只列 Bot 会话、无会话操作菜单），可拖动排序，关闭标签不影响会话本身",
 	"settings.hoverCard": "悬停快速回复卡",
 	"settings.hoverCardDescription":
 		"在侧栏会话行上停留（或聚焦该行按 →）时在行旁浮出卡片：它在做什么、有什么在等你处理，并可直接回复一句而不用切换会话。顾问会话保持只读。",

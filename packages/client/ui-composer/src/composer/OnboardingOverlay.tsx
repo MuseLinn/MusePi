@@ -531,7 +531,10 @@ function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(en
 					}}
 				/>
 			</div>
-			<FeatureList keys={PROMO_FEATURES["settings.onboardingStep3"]} />
+			{/* No feature bullet rail here (#W341): the workbench-shaped promo
+			    list misdescribed what the switch does in Bot mode, so this
+			    row now carries only the label, one honest sentence, and the
+			    switch. */}
 		</>
 	);
 }

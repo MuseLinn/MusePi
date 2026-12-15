@@ -24,6 +24,7 @@ import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/ag
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
+import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { writeBrowserSettingsTab } from "@musepi/client-core/src/lib/browser-preferences";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
 import {
@@ -147,6 +148,7 @@ import { createProject, type WorkspaceMutationResult } from "@musepi/client-core
 import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import {
 	DICTATE_NO_SURFACE_ERROR,
@@ -257,6 +259,7 @@ import {
 	EMPTY_SCENES,
 	groupOwnerOfSession,
 	type InterfaceScenes,
+	isLaneRoleId,
 	laneNameOf,
 	laneOpenLeavesLane,
 	recordInterfaceScene,
@@ -327,6 +330,7 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
+import { faceOf } from "./plugins/bot-lane/panel";
 import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
 import "./styles/gui.css";
 import "./styles/gui-taskcenter.css";
@@ -1701,11 +1705,33 @@ function AppInner(): ReactNode {
 	 *  whether a chat is open: `selectedId` is the open session, so keying the
 	 *  page on it showed "还没有 bot" beside a populated lane. */
 	const [botCount, setBotCount] = useState<number | null>(null);
+	/** Bot identities by id (#W341): face/tint source for the bot-lane tab
+	 *  strip and the minimal header title. Filled by the same bot.list read
+	 *  that counts the roster; a failed read keeps the last map. */
+	const [botIdentities, setBotIdentities] = useState<
+		ReadonlyMap<string, { name: string; avatar?: string; color?: string }>
+	>(new Map());
 	const readBotCount = useCallback(async (client: RpcClient | null): Promise<number | null> => {
 		if (!client) return null;
 		try {
 			const list = await client.request<unknown[]>("bot.list", {});
-			return Array.isArray(list) ? list.length : 0;
+			if (!Array.isArray(list)) return 0;
+			setBotIdentities(
+				new Map(
+					list
+						.filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
+						.filter(row => typeof row.id === "string")
+						.map(row => [
+							row.id as string,
+							{
+								name: typeof row.name === "string" ? row.name : (row.id as string),
+								avatar: typeof row.avatar === "string" && row.avatar ? row.avatar : undefined,
+								color: typeof row.color === "string" && row.color.trim() ? row.color.trim() : undefined,
+							},
+						]),
+				),
+			);
+			return list.length;
 		} catch {
 			// A failed read is not an answer: the last known count stands rather
 			// than the lane claiming it is empty.
@@ -6802,13 +6828,56 @@ function AppInner(): ReactNode {
 	 *  ghost ids stay stored but hidden (partial session list must not destroy
 	 *  the working set). */
 	const tabRenderable = (id: string): boolean => sessionMeta.has(id) || treeLabelById.has(id);
+	/** One bot-lane tab row's face+tint (#W341): the bot's configured face
+	 *  (same AgentAvatar the lane rows draw) tinted by its configured color,
+	 *  falling back to the name-hash tint. */
+	const botTabOf = (botId: string, name: string): { face: ReactNode; tint: string } => {
+		const ident = botIdentities.get(botId);
+		const tint = ident?.color?.trim() || tintFromText(name || botId);
+		const face = faceOf({ id: botId, avatar: ident?.avatar });
+		return {
+			tint,
+			face: <AgentAvatar size={16} preset={face.preset} seed={face.seed} style={face.style} tint={tint} />,
+		};
+	};
 	const sessionTabRows = ((): SessionTabRow[] => {
 		if (!tabsEnabled) return [];
-		// The bot interface has no tab strip at all (the references keep
-		// tabs a coder-interface affordance), and a lane chat never becomes
-		// a tab even when the strip shows — its id may sit in tabIds from
-		// the preview auto-open, so the row filter is the authority.
-		if (contributedDestinationId === "bot") return [];
+		// Bot lane (#W341): the strip lists ONLY bot-lane sessions (never the
+		// workbench tabIds working set), each tab carrying its bot's face +
+		// tint. Order: prior tab order first, then the rest newest-first; the
+		// open bot chat always has a tab so the strip never renders empty
+		// over a live conversation.
+		if (contributedDestinationId === "bot") {
+			const botSessions = [...sessionMeta.entries()].filter(([, meta]) => isLaneRoleId(meta.agentRole?.id));
+			const byId = new Map(botSessions);
+			const orderedIds: string[] = [];
+			for (const id of tabIds) if (byId.has(id) && !orderedIds.includes(id)) orderedIds.push(id);
+			if (selectedId && byId.has(selectedId) && !orderedIds.includes(selectedId)) orderedIds.unshift(selectedId);
+			const rest = botSessions
+				.filter(([id]) => !orderedIds.includes(id))
+				.sort((a, b) => String(b[1].timestamp ?? "").localeCompare(String(a[1].timestamp ?? "")))
+				.map(([id]) => id);
+			return [...orderedIds, ...rest].map(id => {
+				const meta = byId.get(id);
+				const roleId = meta?.agentRole?.id ?? "";
+				const botId = roleId === "bot" ? (meta?.agentRole?.ownerId ?? "") : "";
+				const name =
+					(botId ? botIdentities.get(botId)?.name : undefined) ||
+					meta?.agentRole?.name ||
+					meta?.title?.trim() ||
+					treeLabelById.get(id)?.trim() ||
+					t("transcript.untitledSession");
+				return {
+					id,
+					label: name,
+					working: meta?.working === true && meta?.paused !== true,
+					unread: unreadSessions.has(id),
+					draft: meta ? (meta.messageCount ?? 0) === 0 : false,
+					cwd: meta?.cwd,
+					...(botId ? { bot: botTabOf(botId, name) } : {}),
+				};
+			});
+		}
 		const rows: SessionTabRow[] = [];
 		for (const id of tabIds) {
 			if (!tabRenderable(id)) continue;
@@ -6830,6 +6899,27 @@ function AppInner(): ReactNode {
 		}
 		return rows;
 	})();
+	/** Bot-lane header identity (#W341): the open bot chat's face + name for
+	 *  the minimal no-tabs title seat. */
+	const botLaneActive = contributedDestinationId === "bot";
+	const headerBotIdentity = ((): ReactNode => {
+		if (!botLaneActive || !selectedId) return undefined;
+		const meta = sessionMeta.get(selectedId);
+		if (!isLaneRoleId(meta?.agentRole?.id)) return undefined;
+		const botId = meta?.agentRole?.ownerId ?? "";
+		const ident = botId ? botIdentities.get(botId) : undefined;
+		const name = ident?.name || meta?.agentRole?.name || sessionLabel?.trim() || "";
+		if (!name) return undefined;
+		const tint = ident?.color?.trim() || tintFromText(name);
+		const face = faceOf({ id: botId || name, avatar: ident?.avatar });
+		return (
+			<span className="gui-header-bot-id">
+				<AgentAvatar size={18} preset={face.preset} seed={face.seed} style={face.style} tint={tint} />
+				<span className="min-w-0 truncate">{name}</span>
+			</span>
+		);
+	})();
+
 	const handleKeepOpenTab = (id: string): void => {
 		updatePreviewTabId(pinPreviewTab(previewTabIdRef.current, id));
 	};
@@ -6837,6 +6927,20 @@ function AppInner(): ReactNode {
 		void openSession(id);
 	};
 	const handleCloseTab = (id: string): void => {
+		// Bot-lane tabs are derived from the lane roster, not the persisted
+		// workbench tabIds (#W341): closing one activates its neighbour bot
+		// chat, and closing the last one exits to the lane's home — the
+		// persisted workbench working set is never touched from here.
+		if (botLaneActive && isLaneRoleId(sessionMeta.get(id)?.agentRole?.id)) {
+			const at = sessionTabRows.findIndex(row => row.id === id);
+			const next = sessionTabRows[at + 1] ?? sessionTabRows[at - 1];
+			if (next) {
+				if (next.id !== selectedId) void openSession(next.id);
+			} else if (id === selectedId) {
+				goHomeDestination();
+			}
+			return;
+		}
 		// Computed outside the state updater — the open/next side effects
 		// must run exactly once.
 		const { ids, nextId } = closeTabAndActivateNeighbour(tabIdsRef.current, id, selectedId, tabRenderable);
@@ -6849,6 +6953,12 @@ function AppInner(): ReactNode {
 	};
 	closeTabRef.current = handleCloseTab;
 	const handleCloseOtherTabs = (id: string): void => {
+		// Bot lane: derived rows have no stored set to prune (#W341) —
+		// close-others just activates the chosen bot chat.
+		if (botLaneActive && isLaneRoleId(sessionMeta.get(id)?.agentRole?.id)) {
+			if (id !== selectedId) void openSession(id);
+			return;
+		}
 		const next = closeOtherTabIds(tabIdsRef.current, id);
 		saveTabIds(next);
 		tabIdsRef.current = next;
@@ -7571,6 +7681,8 @@ function AppInner(): ReactNode {
 							}
 							panelAvailable={!pageDestinationActive || secondTierPanelVisible}
 							settingsActive={settingsActive}
+							botLane={botLaneActive}
+							botIdentity={headerBotIdentity}
 							paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
 							pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
 							onTogglePause={() => void togglePause()}

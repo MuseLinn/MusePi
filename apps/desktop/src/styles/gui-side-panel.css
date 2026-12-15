@@ -938,6 +938,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 	align-items: center;
 	gap: 4px;
 	width: var(--gui-bot-tile-w);
+	/* Solid card face (#W341, #W299 recipe): the tile reads as a card again
+	 * instead of a face floating on the panel — hero tiles and list rows
+	 * share one material level. */
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		0 1px 3px oklch(0 0 0 / 8%);
 	/* Height follows the content, not a fixed box.
 	 *
 	 * The tile is a 64px face, a 4px gap, a 16px name line and 14px of padding —
@@ -955,7 +962,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-bot-tile:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 11%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 5%);
+}
+
+.gui-bot-tile[aria-current="true"] {
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
 /* A tile fills its column so the three per row are equal, up to the token
@@ -1270,6 +1284,10 @@ html.gui-vt-bot-pin .gui-bot-list {
  * section rather than on a row, because the drop is about the list as a whole
  * — this panel keeps no order of its own to drop between. */
 .gui-bot-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-inline: var(--gui-side-panel-inset);
 	transition:
 		background 140ms ease-out,
 		border-radius 140ms ease-out;
@@ -1663,12 +1681,24 @@ html.gui-vt-bot-pin .gui-bot-list {
  * it last did. That is two lines where every other panel's row is one, so the
  * height comes from this block rather than the shared 32px token — raising the
  * token would change the task center and the capability list too. */
+/* Row cards (#W341): solid raised face with the group-card recipe — the
+ * list reads as stacked rounded cards again, not flat rows. The active
+ * row keeps its accent ground below. */
 .gui-bot-row {
 	height: auto;
 	min-height: 44px;
 	padding: 6px 8px;
 	gap: 10px;
 	align-items: center;
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		0 1px 3px oklch(0 0 0 / 8%);
+}
+
+.gui-bot-row.gui-side-panel-row--active {
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised));
 }
 
 .gui-bot-row-face {
