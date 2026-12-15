@@ -1265,17 +1265,16 @@ export function BotManagePane({
 							>
 								{t("agents.botEngineAddLocal")}
 							</button>
-							{localEngineRows.some(row => row.detected && row.loginState === false) ? (
+							{localEngineRows.some(row => row.detected && row.loginState === false && row.signIn) ? (
 								<button
 									type="button"
 									className="gui-btn gui-btn--sm"
 									disabled={busy}
 									onClick={() => {
-										const target = localEngineRows.find(row => row.detected && row.loginState === false);
-										if (target)
-											void navigator.clipboard
-												?.writeText(`${target.command ?? target.name} login`)
-												.catch(() => {});
+										const target = localEngineRows.find(
+											row => row.detected && row.loginState === false && row.signIn,
+										);
+										if (target?.signIn) void navigator.clipboard?.writeText(target.signIn).catch(() => {});
 									}}
 								>
 									{t("agents.botEngineSignIn")}
