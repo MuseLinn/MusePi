@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MusePi — 你的 AI 搭档（0.8.2 改版原型）</title>
+<meta name="color-scheme" content="light dark" />
+<style>
+:root {
+  --bg: #faf8f4;
+  --bg-soft: #f3efe8;
+  --surface: #ffffff;
+  --surface-2: #f7f4ee;
+  --ink: #292524;
+  --ink-2: #57534e;
+  --ink-3: #8a8378;
+  --line: rgba(41, 37, 36, 0.12);
+  --accent: #b47818;
+  --accent-soft: rgba(180, 120, 24, 0.12);
+  --ok: #3f7d4e;
+  --radius: 18px;
+  --radius-lg: 24px;
+  --shadow: 0 1px 2px rgba(41,37,36,.05), 0 12px 32px -12px rgba(41,37,36,.18);
+  --font: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+html[data-theme="dark"] {
+  --bg: #161412;
+  --bg-soft: #1d1a17;
+  --surface: #23201c;
+  --surface-2: #2a2621;
+  --ink: #ece7df;
+  --ink-2: #b8b0a4;
+  --ink-3: #8d8578;
+  --line: rgba(236, 231, 223, 0.14);
+  --accent: #e0a94a;
+  --accent-soft: rgba(224, 169, 74, 0.16);
+  --ok: #7fb069;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -16px rgba(0,0,0,.55);
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { font-family: var(--font); background: var(--bg); color: var(--ink); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+/* ── topbar ── */
+.topbar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid var(--line); }
+.topbar-in { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; letter-spacing: .01em; }
+.brand .ver { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
+.nav { display: flex; gap: 22px; font-size: 14px; color: var(--ink-2); margin-left: auto; }
+.nav a:hover { color: var(--ink); }
+.top-cta { background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; padding: 8px 18px; border-radius: 999px; }
+.top-cta:hover { opacity: .88; }
+
+/* ── hero ── */
+.hero { padding: 72px 0 56px; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; }
+.badge { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 14px 5px 10px; box-shadow: var(--shadow); }
+.badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.badge .sep { width: 1px; height: 12px; background: var(--line); }
+h1 { font-size: clamp(34px, 4.6vw, 54px); line-height: 1.18; letter-spacing: -.01em; font-weight: 800; margin: 22px 0 18px; }
+h1 .amber { color: var(--accent); }
+.hero-sub { font-size: 16.5px; color: var(--ink-2); max-width: 34em; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 14px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 12px 22px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
+.btn-primary { background: var(--accent); color: #fff; }
+html[data-theme="dark"] .btn-primary { color: #1d1608; }
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-soft { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.btn-ghost { color: var(--ink-2); }
+.btn-ghost:hover { color: var(--ink); }
+.term { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; max-width: 520px; }
+.term-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--ink-3); }
+.term-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+.term-tabs { display: flex; gap: 4px; margin-left: auto; }
+.term-tabs button { font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-3); background: none; border: 0; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.term-tabs button.is-active { background: var(--accent-soft); color: var(--accent); }
+.term code { display: block; padding: 14px 16px; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12.5px; color: var(--ink-2); word-break: break-all; }
+.term code .url { color: var(--accent); }
+.term-note { padding: 0 16px 12px; font-size: 12.5px; color: var(--ink-3); }
+
+/* ── product window mock (solid content card, L1) ── */
+.window { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }
+.win-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.win-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); display: block; }
+.win-body { display: grid; grid-template-columns: 150px 1fr; min-height: 320px; }
+.roster { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--surface-2); }
+.roster .r-title { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; padding: 2px 8px 8px; }
+.member { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 12px; font-size: 13.5px; font-weight: 600; }
+.member.sel { background: var(--accent-soft); }
+.face { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; }
+.f-amber { background: #d99a2b; } .f-rose { background: #d95f7c; } .f-blue { background: #4f7dd9; } .f-green { background: #4f9d63; } .f-violet { background: #8a63d2; }
+.member .tag { font-size: 10px; font-weight: 600; color: var(--ink-3); }
+.chat { padding: 18px 20px 14px; position: relative; }
+.capsule { position: absolute; top: 12px; left: 20px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.bubble { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.55; margin-bottom: 10px; }
+.bubble.user { background: var(--accent-soft); margin-left: auto; border-bottom-right-radius: 6px; }
+.bubble.bot { background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.bubble h4 { font-size: 13.5px; margin-bottom: 2px; }
+.reactions { display: flex; align-items: center; gap: 5px; margin: 2px 0 12px; }
+.rchip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.rchip.on { border-color: var(--accent); background: var(--accent-soft); }
+.rbtn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-size: 14px; line-height: 1; cursor: default; }
+.rbtn.plus { color: var(--ink-2); font-weight: 600; }
+.composer { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: 13px; color: var(--ink-3); background: var(--surface-2); display: flex; justify-content: space-between; align-items: center; }
+.composer .send { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+/* ── sections ── */
+section.block { padding: 72px 0; }
+section.block.tint { background: var(--bg-soft); border-block: 1px solid var(--line); }
+.kicker { font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--accent); text-transform: uppercase; margin-bottom: 10px; }
+h2 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.25; font-weight: 800; letter-spacing: -.01em; }
+.desc { color: var(--ink-2); max-width: 42em; margin-top: 12px; font-size: 15.5px; }
+
+/* role cards */
+.roles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 36px; }
+.role { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+.role .face { width: 34px; height: 34px; font-size: 13px; margin-bottom: 12px; }
+.role h3 { font-size: 15.5px; margin-bottom: 6px; }
+.role p { font-size: 13px; color: var(--ink-2); line-height: 1.55; }
+.role .job { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .05em; margin-bottom: 10px; }
+
+/* capability tabs */
+.caps { display: grid; grid-template-columns: 260px 1fr; gap: 20px; margin-top: 36px; }
+.cap-tabs { display: flex; flex-direction: column; gap: 4px; }
+.cap-tab { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink-2); background: none; border: 0; padding: 13px 16px; border-radius: 14px; cursor: pointer; }
+.cap-tab .idx { font-size: 11px; font-weight: 800; color: var(--ink-3); }
+.cap-tab.is-active { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.cap-tab.is-active .idx { color: var(--accent); }
+.cap-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 32px 36px; }
+.cap-panel .eyebrow { font-size: 12.5px; font-weight: 700; color: var(--accent); letter-spacing: .04em; margin-bottom: 8px; }
+.cap-panel h3 { font-size: 22px; margin-bottom: 12px; }
+.cap-panel p { color: var(--ink-2); font-size: 15px; }
+.cap-panel ul { margin: 16px 0 0 18px; color: var(--ink-2); font-size: 14.5px; display: grid; gap: 6px; }
+.proof { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.proof span { font-size: 12px; font-weight: 700; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+
+/* stats + log */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 36px 0 8px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); text-align: center; }
+.stat .num { font-size: 32px; font-weight: 800; color: var(--accent); }
+.stat .lab { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+.log { list-style: none; margin-top: 18px; display: grid; gap: 10px; }
+.log li { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; box-shadow: var(--shadow); font-size: 14.5px; color: var(--ink-2); align-items: baseline; }
+.log .tag { flex: none; font-size: 12px; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 12px; }
+
+/* download rows */
+.dl-rows { margin-top: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }
+.dl-row { display: flex; align-items: center; gap: 18px; padding: 20px 26px; border-bottom: 1px solid var(--line); }
+.dl-row:last-child { border-bottom: 0; }
+.dl-row .os { font-size: 16px; font-weight: 700; min-width: 110px; }
+.dl-row .note { font-size: 13.5px; color: var(--ink-3); flex: 1; }
+.dl-row .btn { padding: 9px 18px; font-size: 14px; }
+
+/* footer */
+footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--ink-3); font-size: 13px; }
+.foot-in { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+
+@media (max-width: 980px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .roles { grid-template-columns: repeat(2, 1fr); }
+  .caps { grid-template-columns: 1fr; }
+  .cap-tabs { flex-direction: row; flex-wrap: wrap; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .nav { display: none; }
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) { color-scheme: dark; }
+}
+</style>
+<script>
+  // 原型主题: ?theme=dark|light 覆盖系统偏好(截图两版用)
+  (function () {
+    var q = new URLSearchParams(location.search).get("theme");
+    var t = q === "dark" || q === "light" ? q : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="#home"><span class="face f-amber" style="width:26px;height:26px;font-size:11px;border-radius:8px">π</span>MusePi<span class="ver">v0.8.2</span></a>
+    <nav class="nav">
+      <a href="#preview">界面预览</a><a href="#bots">Bot 团队</a><a href="#caps">工作台能力</a><a href="#download">下载</a><a href="#faq">常见问题</a>
+    </nav>
+    <a class="top-cta" href="#download">下载</a>
+  </div>
+</header>
+
+<main>
+  <!-- 首屏: 文案左, 产品窗口右(吸收 rakazo「首屏即产品面板」) -->
+  <div class="hero" id="home">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="badge"><span class="dot"></span>免费测试版<span class="sep"></span>v0.8.2<span class="sep"></span>macOS · Windows · Linux · Android 测试版 · 终端</p>
+        <h1>你的 <span class="amber">AI 搭档</span>，<br />不止会写代码，<br />还能按你的流程改造。</h1>
+        <p class="hero-sub">写代码、跑命令、开浏览器、管记忆——还能组一支 Bot 团队，让每个搭档各领一个岗位，在同一条会话里协作，私聊随时点开。桌面、终端、手机共用同一个后台：换界面，不换上下文。</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">下载桌面版</a>
+          <a class="btn btn-soft" href="#bots">认识 Bot 团队</a>
+          <a class="btn btn-ghost" href="#preview">先看看界面</a>
+        </div>
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i> install
+            <span class="term-tabs"><button class="is-active" type="button">macOS / Linux</button><button type="button">Windows</button></span>
+          </div>
+          <code><span style="color:var(--ink-3)">$</span> curl -fsSL <span class="url">https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh</span> | sh</code>
+          <p class="term-note">装好终端版（含后台服务）；图形界面选下方平台安装包。桌面与终端共用同一批会话。</p>
+        </div>
+      </div>
+
+      <div class="window" id="preview" aria-label="产品界面示意">
+        <div class="win-bar"><i></i><i></i><i></i> MusePi — Bot 车道</div>
+        <div class="win-body">
+          <div class="roster">
+            <div class="r-title">团队成员</div>
+            <div class="member sel"><span class="face f-amber">鲸</span><span>鲸娘<br /><span class="tag">主 bot</span></span></div>
+            <div class="member"><span class="face f-rose">砥</span><span>砥柱</span></div>
+            <div class="member"><span class="face f-blue">狐</span><span>阿狐</span></div>
+            <div class="member"><span class="face f-green">组</span><span>发布群聊</span></div>
+          </div>
+          <div class="chat">
+            <span class="capsule">↑ 回到开头 · 第二章 方案 ▾</span>
+            <div class="bubble user" style="margin-top:34px">这周的发布说明整理好了吗？</div>
+            <div class="bubble bot">
+              <h4>发布说明已按模块分组</h4>
+              核心改动两条、修复三条，缺的两条我补上了，链接都已核对。
+            </div>
+            <div class="reactions">
+              <span class="rchip on">👍</span><span class="rchip">❤️</span>
+              <button class="rbtn" type="button">😂</button><button class="rbtn" type="button">😮</button><button class="rbtn" type="button">😢</button><button class="rbtn" type="button">🙏</button>
+              <button class="rbtn plus" type="button" aria-label="更多表情">+</button>
+            </div>
+            <div class="composer"><span>对鲸娘说点什么…</span><span class="send">↑</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bot 团队: 每个搭档一个岗位(吸收 rakazo 角色卡叙事) -->
+  <section class="block tint" id="bots">
+    <div class="wrap">
+      <p class="kicker">Bot 团队</p>
+      <h2>给每个搭档一个岗位</h2>
+      <p class="desc">每个 Bot 有自己的形象、模型、记忆和工作目录。让统筹的负责拆解、调研的负责查证、工程师负责实现、画师负责视觉——群聊里点名 `@名字` 就单独叫它，私聊点开头像胶囊直达。</p>
+      <div class="roles">
+        <article class="role"><span class="face f-amber">鲸</span><p class="job">统筹</p><h3>鲸娘</h3><p>拆解任务、分工跟进、汇总交付。</p></article>
+        <article class="role"><span class="face f-rose">砥</span><p class="job">调研</p><h3>砥柱</h3><p>查实现、读代码、把结论带回来。</p></article>
+        <article class="role"><span class="face f-blue">工</span><p class="job">工程</p><h3>阿工</h3><p>按验收标准实现，跑测试交证据。</p></article>
+        <article class="role"><span class="face f-green">画</span><p class="job">视觉</p><h3>阿画</h3><p>界面与素材，照设计契约出帧。</p></article>
+        <article class="role"><span class="face f-violet">记</span><p class="job">助理</p><h3>阿记</h3><p>盯例行任务与收件箱，不打扰主线。</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 工作台能力 -->
+  <section class="block" id="caps">
+    <div class="wrap">
+      <p class="kicker">工作台能力</p>
+      <h2>从会做事，到也能一起审阅和改造</h2>
+      <div class="caps">
+        <div class="cap-tabs" role="tablist" aria-label="工作台能力">
+          <button class="cap-tab is-active" type="button"><span class="idx">01</span>Agent 面板与密钥</button>
+          <button class="cap-tab" type="button"><span class="idx">02</span>文件工作区</button>
+          <button class="cap-tab" type="button"><span class="idx">03</span>Office 编辑与引用</button>
+          <button class="cap-tab" type="button"><span class="idx">04</span>插件与预设</button>
+          <button class="cap-tab" type="button"><span class="idx">05</span>外部子智能体</button>
+          <button class="cap-tab" type="button"><span class="idx">06</span>代码模式与例行任务</button>
+        </div>
+        <article class="cap-panel">
+          <p class="eyebrow">工具怎么被调用，任务何时触发，都由你定</p>
+          <h3>代码模式四档，例行任务多触发器</h3>
+          <p>代码模式只决定<strong>工具的调用方式</strong>：关时直调，混合让常用工具直调、MCP 工具进脚本，脚本把程序工具收进 run_code 编排，仅代码只剩 run_code 一个直调面。它不解禁任何车道限制——Bot 车道的工具禁区是车道政策，始终生效。例行任务把计划触发器与监听触发器装进同一任务，变化才运行。</p>
+          <ul>
+            <li>四档按 Bot 单独设置，或跟随全局默认</li>
+            <li>监听触发器只在真实变化时运行，不空转轮询</li>
+            <li>Bot 之间发消息在流里收成头像胶囊，点开直达私聊</li>
+          </ul>
+          <div class="proof"><span>run_code</span><span>Watch</span><span>Triggers</span><span>DM</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 迭代进行时 -->
+  <section class="block tint" id="momentum">
+    <div class="wrap">
+      <p class="kicker">迭代进行时</p>
+      <h2>0.8.2 已经发出的东西</h2>
+      <div class="stats">
+        <div class="stat"><div class="num">60+</div><div class="lab">LLM 提供商</div></div>
+        <div class="stat"><div class="num">4</div><div class="lab">已发布平台</div></div>
+        <div class="stat"><div class="num">82</div><div class="lab">款 Bot 形象</div></div>
+        <div class="stat"><div class="num">1</div><div class="lab">共享后台</div></div>
+      </div>
+      <ul class="log">
+        <li><span class="tag">Bot 团队</span><span>多 Bot 车道、群聊与私聊、实例面板、点名与引用跳转——每个 Bot 有自己的会话、记忆与工作目录。</span></li>
+        <li><span class="tag">消息反应</span><span>六枚快捷反应 + 全量表情面板：搜索、分类、最近使用，任意单枚 emoji 都可回应（肤色自动折叠到基础形）。</span></li>
+        <li><span class="tag">长回复导航</span><span>顶部胶囊随时回到回复开头，章节大纲下拉跟随滚动——长文不用滚到底找标题。</span></li>
+        <li><span class="tag">用量</span><span>按模型下钻趋势与每日明细，自定义日期范围跨访问保留。</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 下载: 平台行(吸收 rakazo 下载页排布) -->
+  <section class="block" id="download">
+    <div class="wrap">
+      <p class="kicker">下载</p>
+      <h2>挑你的平台</h2>
+      <p class="desc">桌面安装包与 Android 测试包随版本发布；终端版一行命令全平台通用。</p>
+      <div class="dl-rows">
+        <div class="dl-row"><span class="os">macOS</span><span class="note">Apple 芯片 · .dmg</span><a class="btn btn-soft" href="https://github.com/MuseLinn/MusePi/releases/latest">下载</a></div>
+        <div class="dl-row"><span class="os">Windows</span><span class="note">x64 与 ARM64 · .exe 安装包</span><a class="btn btn-soft" href="https://github.com/MuseLinn/MusePi/releases/latest">下载</a></div>
+        <div class="dl-row"><span class="os">Linux</span><span class="note">x64 · .AppImage / .deb</span><a class="btn btn-soft" href="https://github.com/MuseLinn/MusePi/releases/latest">下载</a></div>
+        <div class="dl-row"><span class="os">Android</span><span class="note">arm64 · .apk 测试版（与桌面同一后台）</span><a class="btn btn-soft" href="https://github.com/MuseLinn/MusePi/releases/latest">下载 APK</a></div>
+        <div class="dl-row"><span class="os">终端 TUI</span><span class="note">全平台 · 安装脚本（含后台服务）</span><a class="btn btn-primary" href="#home">看安装命令</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="block tint" id="faq" style="padding-top:56px">
+    <div class="wrap">
+      <p class="kicker">常见问题</p>
+      <h2>你可能想先问的</h2>
+      <div class="log" style="margin-top:28px">
+        <li><span class="tag">收费</span><span>免费测试阶段全部核心能力开放、不限用量；社区版永久免费。</span></li>
+        <li><span class="tag">平台</span><span>桌面覆盖 macOS / Windows / Linux；终端 TUI 三平台 + WSL；Android 为测试版构建，与桌面共用同一后台。</span></li>
+        <li><span class="tag">密钥</span><span>自带模型提供商密钥，费用直付供应商；MusePi 不中转、不抽成。</span></li>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <span>© 2026 MusePi · Apache-2.0</span>
+    <span>本地运行——你的代码与密钥始终留在自己的机器上。</span>
+  </div>
+</footer>
+</body>
+</html>
