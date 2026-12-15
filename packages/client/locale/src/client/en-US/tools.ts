@@ -295,7 +295,7 @@ export const tools = {
 	"tools.computerViewerDescription":
 		"While the computer tool runs, show a picture-in-picture preview of the desktop inside the chat that follows the last action; turning this off stops preview captures entirely",
 	"tools.computerViewerLive": "Operating desktop",
-	"tools.computerViewerCursorNote": "The cursor in the picture is virtual — the bot never moves your real pointer",
+	"tools.computerGlowDemo": "Demo",
 	"tools.computerPreview": "Screen",
 	"tools.computerNotInUse": "Not using its computer right now",
 	"tools.computerViewerConnecting": "Fetching the first frame…",

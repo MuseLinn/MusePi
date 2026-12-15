@@ -1853,12 +1853,15 @@
 /* Computer-use glow preview (settings 桌面操作提示): a miniature desktop
  * mock reproducing the full-screen glow window — four breathing accent
  * edge rings, the top status badge, the target frame + click pulse. */
+/* Group-top banner (#W342): the mock leads the computer group like the
+ * appearance page's hero leads its group — inset from the card edges with
+ * the hero card's radius, preview as the banner body. */
 .gui-computer-glow-preview {
 	position: relative;
-	margin-top: 14px;
-	width: 100%;
-	height: 170px;
-	border-radius: var(--radius-xl);
+	margin: 12px 12px 2px;
+	width: auto;
+	height: 208px;
+	border-radius: var(--radius-2xl);
 	border: 1px solid var(--border);
 	background:
 		linear-gradient(180deg, color-mix(in oklab, var(--color-text) 6%, transparent), transparent 40%),
@@ -1974,10 +1977,37 @@
 	animation: none;
 }
 
+/* Demo badge (#W342): dashed outline reads as "not a live lock" at a glance. */
+.gui-cgp-idbar-demo {
+	flex: none;
+	padding: 1px 7px;
+	border-radius: 999px;
+	border: 1px dashed color-mix(in oklab, #fff 55%, transparent);
+	color: color-mix(in oklab, #fff 75%, transparent);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+/* Bot name label at the target frame's title-bar end (#W342), mirroring the
+ * live glow overlay's label chip. Inside the bar (not over the frame edge)
+ * because the finder mock clips overflow. */
+.gui-cgp-botlabel {
+	margin-left: auto;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.6;
+	color: #fff;
+	background: color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 88%, #1b191f);
+	box-shadow: 0 2px 8px color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 40%, transparent);
+	white-space: nowrap;
+}
+
 
 .gui-cgp-ring {
 	position: absolute;
-	top: 116px;
+	top: 130px;
 	left: calc(26% + 210px - 12px);
 	width: 20px;
 	height: 20px;
@@ -2012,7 +2042,7 @@
  * the glow window overlays). */
 .gui-cgp-finder {
 	position: absolute;
-	top: 44px;
+	top: 58px;
 	left: 26%;
 	width: 210px;
 	height: 96px;
@@ -2064,6 +2094,7 @@
 }
 
 .gui-cgp-finder-files i {
+	height: 20px;
 	border-radius: var(--radius-sm);
 	background: color-mix(in oklab, var(--color-text) 10%, transparent);
 }
