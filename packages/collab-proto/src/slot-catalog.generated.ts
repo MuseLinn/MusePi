@@ -449,6 +449,12 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"occupants": [
 			{
 				"slot": "settings.section",
+				"source": "apps/desktop/src/plugins/bot-lane/index.ts",
+				"plugin": "musepi-bot-lane",
+				"id": "bots"
+			},
+			{
+				"slot": "settings.section",
 				"source": "apps/desktop/src/plugins/connectors-settings/index.ts",
 				"plugin": "musepi-connectors-settings",
 				"id": "connectors"

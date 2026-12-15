@@ -7,7 +7,7 @@
  * client keeps the message and retries after the relaunch. A handoff that
  * fails releases the lock, so the daemon returns to normal.
  *
- * Generations follow dsh `installDesktopUpdateTaskControl`: engaging mints
+ * Generations are monotonic: engaging mints
  * the next generation, and a successful release advances it again — so a
  * late unlock carrying an older attempt's generation can never open a newer
  * attempt's lock. `release()` without a generation is the legacy

@@ -11,8 +11,8 @@
  * at React 18 while the shell runs React 19.
  */
 import type { ReactNode } from "react";
-import { t } from "../../i18n/index.js";
 import { useEffect, useRef, useState } from "react";
+import { t } from "../../i18n/index.js";
 
 interface EmojiMartEmoji {
 	native?: string;

@@ -373,7 +373,7 @@ function useComposerForm(hasAttachments: boolean): "pill" | "frame" {
 				return;
 			}
 			if (hint === "pill") {
-				// Collapse direction: re-verify next frame (bitfun rAF 复核)
+				// Collapse direction: re-verify next frame
 				// so a probe read mid-shrink can't fake the pill.
 				const verify = (): void => {
 					if (cancelled) return;
@@ -492,8 +492,8 @@ export function ComposerFrame({
 	 *  session scenes share one placement. Pass a function to react to the
 	 *  user poking it. */
 	pet?: ReactNode | ((s: ComposerPetState) => ReactNode);
-	/** Mark the frame as the chat-input host ([data-chat-input="true"],
-	 *  openchamber parity) so global selection capture never re-quotes
+	/** Mark the frame as the chat-input host ([data-chat-input="true"])
+	 *  so global selection capture never re-quotes
 	 *  what is being typed. */
 	chatInput?: boolean;
 	/** Render seasonal touches (snow/frost/particles) on the composer. */

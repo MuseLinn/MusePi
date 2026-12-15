@@ -22,7 +22,9 @@ const STRINGS_EN = readFileSync(join(HARMONY, "entry/src/main/resources/en_US/el
 
 describe("the page ships orphans and accepts the new actions", () => {
 	test("payload carries orphans, the create-group gate and the owner id", () => {
-		expect(HEADER).toContain("orphans: orphans.map(identity => ({ id: identity.id, name: identity.name, lane: identity.kind }))");
+		expect(HEADER).toContain(
+			"orphans: orphans.map(identity => ({ id: identity.id, name: identity.name, lane: identity.kind }))",
+		);
 		expect(HEADER).toContain("canCreateGroup: botCount >= 2");
 		expect(HEADER).toContain('ownerId: session.owner?.id ?? ""');
 	});
@@ -32,7 +34,15 @@ describe("the page ships orphans and accepts the new actions", () => {
 	});
 
 	test("the action channel accepts the parity verbs", () => {
-		for (const verb of ["openBot", "openGroup", "deleteBot", "deleteGroup", "deleteSession", "createBot", "createGroup"]) {
+		for (const verb of [
+			"openBot",
+			"openGroup",
+			"deleteBot",
+			"deleteGroup",
+			"deleteSession",
+			"createBot",
+			"createGroup",
+		]) {
 			expect(CAPACITOR).toContain(`"${verb}"`);
 		}
 	});
@@ -93,7 +103,12 @@ describe("the native sheet renders and reports them", () => {
 	});
 
 	test("copy exists in both harmony locales", () => {
-		for (const key of ["sessions_create_bot", "sessions_create_group", "sessions_delete", "sessions_delete_confirm_title"]) {
+		for (const key of [
+			"sessions_create_bot",
+			"sessions_create_group",
+			"sessions_delete",
+			"sessions_delete_confirm_title",
+		]) {
 			expect(STRINGS_ZH).toContain(`"name": "${key}"`);
 			expect(STRINGS_EN).toContain(`"name": "${key}"`);
 		}

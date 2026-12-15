@@ -385,7 +385,7 @@ export class MaterializedView {
 		this.#isStreaming = false;
 		for (let index = this.#entries.length - 1; index >= 0; index--) {
 			const entry = this.#entries[index];
-			if (!entry || entry.type !== "message") continue;
+			if (entry?.type !== "message") continue;
 			const message = entry.message;
 			if (message.role !== "assistant") return;
 			if (message.stopReason === "aborted" || message.stopReason === "error") return;

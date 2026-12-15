@@ -592,7 +592,7 @@ function validateStagedDirectory(stagedDir: string, inspection: ZipInspection): 
 				checkDir(absolute, rel);
 			} else if (stat.isFile()) {
 				const entry = declared.get(rel.toLowerCase());
-				if (!entry || entry.type !== "file" || entry.size !== stat.size) {
+				if (entry?.type !== "file" || entry.size !== stat.size) {
 					throw new Error("Staged backup files do not match the backup manifest.");
 				}
 				if (sha256Hex(new Uint8Array(fs.readFileSync(absolute))) !== entry.sha256) {

@@ -1029,7 +1029,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						</div>
 						{modelDetailError ? (
 							<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{modelDetailError}</div>
-						) : !detailView || !detailView.total ? (
+						) : !detailView?.total ? (
 							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
 						) : detailView.total.total <= 0 && detailView.buckets.length === 0 ? (
 							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">
@@ -1506,10 +1506,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																		title={
 																			d
 																				? t("settings.usageDayTitle", {
-																					date: fmtDay(d.timestamp),
-																					tokens: fmtCompact(d.tokens),
-																					requests: String(d.requests),
-																				})
+																						date: fmtDay(d.timestamp),
+																						tokens: fmtCompact(d.tokens),
+																						requests: String(d.requests),
+																					})
 																				: undefined
 																		}
 																		className="aspect-square w-full rounded-[2px] hover:scale-110"
@@ -1750,8 +1750,8 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 															<div className="truncate text-[13px] font-medium">{m.model}</div>
 															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
 																{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
-																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} {t("settings.tokensUnit")} ·{" "}
-																{fmtCost(m.totalCost)}
+																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)}{" "}
+																{t("settings.tokensUnit")} · {fmtCost(m.totalCost)}
 															</div>
 															<div className="gui-usage-share" aria-hidden="true">
 																<span
@@ -1835,8 +1835,8 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													</div>
 													<div className="truncate text-[12px] text-[var(--color-text-muted)]">
 														{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
-														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)} {t("settings.tokensUnit")} ·{" "}
-														{fmtCost(f.totalCost)}
+														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)}{" "}
+														{t("settings.tokensUnit")} · {fmtCost(f.totalCost)}
 													</div>
 												</div>
 											</div>
