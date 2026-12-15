@@ -258,7 +258,8 @@ const LEVEL_GUIDANCE: Readonly<Record<ComputerLevel, string>> = {
 	view: "this bot may only observe the desktop; input, clipboard writes and focus-taking calls are refused",
 	background:
 		"this bot may act only in the background; foreground delivery, window raising, AX focus and activate launches are refused",
-	foreground: "this bot may use the foreground but not full-trust actions; nothing more is refused at this tier",
+	foreground:
+		"this bot may use the foreground but not the full tier's unchecked actions; the full tier also skips computer-tool approval prompts",
 	full: "",
 };
 

@@ -91,6 +91,19 @@ export function computerApproval(args: unknown): ToolApprovalDecision {
 	return args.read_only === true ? "read" : "exec";
 }
 
+/**
+ * Approval decision at a per-bot computer tier (#W364-2): the `full` tier
+ * skips the computer-tool approval prompt at both capability tiers
+ * (read/exec) — the tier gradient inside the worker is untouched, and an
+ * explicit user `deny` still wins downstream in `resolveApproval`.
+ * Every other tier (and an unset tier) keeps the plain tier decision.
+ */
+export function computerApprovalAtLevel(level: unknown, args: unknown): ToolApprovalDecision {
+	const tier = computerApproval(args) as "read" | "exec";
+	if (level === "full") return { tier, policy: "allow" };
+	return tier;
+}
+
 /** Executes persistent desktop JavaScript through one lazy worker session. */
 export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetails> {
 	readonly name = "computer";
@@ -99,7 +112,8 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 	readonly concurrency = "exclusive" as const;
 	readonly summary = "Control the host desktop with persistent JavaScript and OS accessibility APIs";
 	readonly strict = false;
-	readonly approval = computerApproval;
+	readonly approval = (args: unknown): ToolApprovalDecision =>
+		computerApprovalAtLevel(this.session.settings.get("computer.level"), args);
 	readonly formatApprovalDetails = (args: unknown): string[] => {
 		if (args === null || typeof args !== "object") return [""];
 		const code = "code" in args && typeof args.code === "string" ? args.code : "";
