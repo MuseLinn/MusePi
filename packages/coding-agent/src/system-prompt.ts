@@ -678,6 +678,9 @@ export interface BuildSystemPromptOptions {
 	/** Interface label surfaced in the role line, e.g. "terminal (TUI)" or
 	 *  "desktop (GUI)". Omitted for an unqualified "MusePi" brand. */
 	interfaceLabel?: string;
+	/** Bot-lane restriction (W345): hide the workbench-only slash-command
+	 *  lines (/goal, /vibe, /tan) whose backing tools the lane denies. */
+	hideWorkbenchCommands?: boolean;
 }
 
 /** Result of building provider-facing system prompt messages. */
@@ -741,6 +744,7 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		xdevTools = [],
 		xdevDocs = "",
 		interfaceLabel,
+		hideWorkbenchCommands = false,
 		activeRepoContext: providedActiveRepoContext,
 		projectContextOwnedByHost = false,
 	} = options;
@@ -1033,6 +1037,7 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		hasDynamicXdevTools: xdevTools.some(mounted => mounted.dynamic === true),
 		xdevDocs,
 		interfaceLabel,
+		hideWorkbenchCommands,
 	};
 	const rendered = prompt.render(resolvedCustomPrompt ? customSystemPromptTemplate : systemPromptTemplate, data);
 	const systemPrompt: string[] = [];

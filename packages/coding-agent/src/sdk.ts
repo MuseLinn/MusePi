@@ -3825,6 +3825,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				model: getActiveModelString(),
 				includeModelInPrompt: settings.get("includeModelInPrompt"),
 				personality: agentKind === "sub" ? "none" : settings.get("personality"),
+				// Bot lane (code mode off): the denied-tool slash commands
+				// (/goal, /vibe, /tan) must not be advertised (W345).
+				hideWorkbenchCommands: toolSession.botLane === true && !toolSession.codeMode,
 				renderMermaid: settings.get("tui.renderMermaid"),
 				activeRepoContext,
 				projectContextOwnedByHost: true,
