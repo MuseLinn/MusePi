@@ -1,5 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
 	bootRestoreAction,
 	botFirstRunVisible,
@@ -14,6 +16,7 @@ import {
 	recordInterfaceScene,
 	resolveLandingScene,
 	selectedSessionLaneKind,
+	selectionLaneSync,
 	tabEligibleForRole,
 } from "../src/lib/bot-lane-open";
 
@@ -278,6 +281,99 @@ describe("interface follows the conversation", () => {
 				blocked: false,
 			}),
 		).toBeUndefined();
+	});
+
+	it("decides seed and destination synchronously at selection time (W301)", () => {
+		// The click is the moment both facts are known where they are known
+		// at all: the shell's published row carries the lane role, and an
+		// opener's seed carries it before the row lands. Taking both HERE —
+		// in the same batch as the selection — is what keeps the first
+		// painted frame off the workbench; the effect-side sync alone
+		// paints one home frame first.
+		const laneMeta = { id: "bot", name: "Kimi", ownerId: "kimi" };
+		expect(
+			selectionLaneSync({
+				metaKnown: true,
+				metaRole: laneMeta,
+				destinationId: null,
+				laneRegistered: true,
+				blocked: false,
+			}),
+		).toEqual({ seedRole: laneMeta, destination: "bot" });
+		// Already on the lane: no destination move, but the seed still
+		// stands so the chat's first frame reads the lane.
+		expect(
+			selectionLaneSync({
+				metaKnown: true,
+				metaRole: laneMeta,
+				destinationId: "bot",
+				laneRegistered: true,
+				blocked: false,
+			}).destination,
+		).toBeUndefined();
+		// A seeded opener (no row yet): destination follows the seed; the
+		// entry already seeded, so no seed comes back.
+		expect(
+			selectionLaneSync({
+				metaKnown: false,
+				seedRoleId: "group",
+				destinationId: null,
+				laneRegistered: true,
+				blocked: false,
+			}),
+		).toEqual({ destination: "bot" });
+		// Nothing known yet: leave both alone (the row/effect sync decides
+		// later) rather than guessing the shell onto an interface.
+		expect(
+			selectionLaneSync({
+				metaKnown: false,
+				destinationId: "bot",
+				laneRegistered: true,
+				blocked: false,
+			}),
+		).toEqual({});
+		// A known coder row hands the shell back synchronously and never
+		// seeds (the coder fallback is correct for it by construction).
+		const coderSync = selectionLaneSync({
+			metaKnown: true,
+			metaRole: { id: "coder" },
+			destinationId: "bot",
+			laneRegistered: true,
+			blocked: false,
+		});
+		expect(coderSync.seedRole).toBeUndefined();
+		expect(coderSync.destination).toBeNull();
+		// Blocked (settings/page owns the shell): the destination wait is
+		// deferred to the effect sync, but the seed is still taken — the
+		// chat surface reads it whatever owns the frame around it.
+		const blockedSync = selectionLaneSync({
+			metaKnown: true,
+			metaRole: laneMeta,
+			destinationId: null,
+			laneRegistered: true,
+			blocked: true,
+		});
+		expect(blockedSync.seedRole).toEqual(laneMeta);
+		expect(blockedSync.destination).toBeUndefined();
+	});
+
+	it("wires the sync into commitSelection, before the selection commits (W301)", () => {
+		// The pure decision above only prevents the flash if the pick
+		// applies it in the same batch — after the paint is the defect.
+		// Pin the wiring and its order inside the scheduler's select hook:
+		// decision first, then the selected id.
+		const app = fs.readFileSync(path.join(import.meta.dir, "../src/app.tsx"), "utf8");
+		const start = app.indexOf("const commitSelection");
+		const end = app.indexOf("const doOpenSession", start);
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		const body = app.slice(start, end);
+		const syncAt = body.indexOf("selectionLaneSync(");
+		const commitAt = body.indexOf("setSelectedId(sessionId)");
+		expect(syncAt).toBeGreaterThan(-1);
+		expect(commitAt).toBeGreaterThan(syncAt);
+		expect(body).toContain("seedAgentRole(sessionId, laneSync.seedRole)");
+		expect(body).toContain("setContributedDestinationId(laneSync.destination)");
 	});
 
 	it("keeps lane chats out of the header tabs", () => {

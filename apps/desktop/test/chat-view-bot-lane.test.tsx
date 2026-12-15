@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
+import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView, resolveMessageLayout } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -151,6 +152,97 @@ async function render(
 	return { html, openingCalls, assistantActionTitles };
 }
 
+/** Mount like `render` but sample the painted island role per frame until
+ *  it settles — the sequence a user sees (W301). The `session.list` read is
+ *  gated: the first sample is taken BEFORE the row lands, exactly like a
+ *  click whose daemon round trip has not answered yet. */
+async function renderRoleFrames(
+	role: { id: string; name?: string; ownerId?: string },
+	opts: { seed?: boolean; sessionId?: string } = {},
+): Promise<string[]> {
+	const sessionId = opts.sessionId ?? "session-1";
+	if (opts.seed) seedAgentRole(sessionId, role);
+	let releaseList: (rows: unknown[]) => void = () => {};
+	const listGate = new Promise<unknown[]>(resolve => {
+		releaseList = resolve;
+	});
+	const rpc = {
+		request: (method: string) => {
+			if (method.startsWith("models.list")) return Promise.resolve([]);
+			if (method === "session.list") return listGate;
+			if (method === "bot.get")
+				return Promise.resolve({
+					id: role.ownerId ?? "kimi",
+					name: role.name ?? "Kimi",
+					avatar: "punk:notes",
+					color: "#4f7cff",
+				});
+			if (method === "bot.avatarRead") return Promise.resolve({ dataUrl: "data:image/png;base64,iVBORw0KGgo=" });
+			if (method === "settings.get") return Promise.resolve({});
+			return Promise.resolve({});
+		},
+		addEventListener: () => () => {},
+	} as unknown as RpcClient;
+	const store = new GuiSessionStore(sessionId, { entries: entriesWith(false), cursor: 0 }, "C:/workspace");
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	const frames: string[] = [];
+	const sample = (): void => {
+		const el = host.querySelector("[data-agent-role]");
+		const value = el?.getAttribute("data-agent-role") ?? "none";
+		if (frames[frames.length - 1] !== value) frames.push(value);
+	};
+	await act(async () => {
+		root.render(
+			<ChatView
+				store={store}
+				rpc={rpc}
+				onSend={() => {}}
+				onStop={() => {}}
+				onDecideApproval={() => {}}
+				busy={false}
+				project="C:/workspace"
+				onProject={() => {}}
+				onSubmitNewSession={() => {}}
+				rightPanelOpen={false}
+				terminalOpen={false}
+				focusMode={false}
+				onToggleFocus={() => {}}
+			/>,
+		);
+		sample();
+	});
+	// First painted frames, taken while the row read is still in flight.
+	// ("none" is the pre-mount/boot frame before the island exists; the
+	// first non-"none" sample is the first role a user can see.)
+	sample();
+	for (let index = 0; index < 5; index++) {
+		await act(async () => {
+			await Bun.sleep(10);
+		});
+		sample();
+	}
+	releaseList([
+		{
+			id: sessionId,
+			agentRole: role,
+			owner: role.ownerId ? { kind: "bot", id: role.ownerId } : undefined,
+		},
+	]);
+	for (let index = 0; index < 12; index++) {
+		await act(async () => {
+			await Bun.sleep(10);
+		});
+		sample();
+		if (frames[frames.length - 1] === role.id) break;
+	}
+	await act(async () => root.unmount());
+	host.remove();
+	store.dispose();
+	return frames;
+}
+
 describe("ChatView lane", () => {
 	it("keeps the workbench lane's tool card", async () => {
 		expect((await render({ id: "coder" })).html).toContain(TOOL_LABEL);
@@ -164,6 +256,33 @@ describe("ChatView lane", () => {
 		expect((await render({ id: "coder" })).html).toContain("gui-turn-nav");
 		expect((await render({ id: "bot", name: "Kimi", ownerId: "kimi" })).html).not.toContain("gui-turn-nav");
 		expect((await render({ id: "group", name: "设计组", ownerId: "design" })).html).not.toContain("gui-turn-nav");
+	});
+
+	it("cold-opening a seeded bot chat paints the bot lane on its first frame (no double jump)", async () => {
+		// W301: a click-known bot session must land on the bot lane on its
+		// FIRST frame, before the session.list row lands. The seed is the
+		// synchronous answer useAgentRole reads while the row is in flight;
+		// without it the first frame falls back to coder (next case).
+		const frames = await renderRoleFrames(
+			{ id: "bot", name: "Kimi", ownerId: "kimi" },
+			{ seed: true, sessionId: "session-w301-seeded" },
+		);
+		expect(frames.find(frame => frame !== "none")).toBe("bot");
+		expect(frames).not.toContain("coder");
+	});
+
+	it("an unseeded cold open paints the coder fallback until the row lands", async () => {
+		// The other half of the W301 evidence: with no seed, the first frame
+		// is the workbench fallback and the lane flips only when the row
+		// read settles — the reported double jump. Every host entry that
+		// knows the lane at click time must therefore seed (or be seeded by
+		// the shell from its known row) before the session switches.
+		const frames = await renderRoleFrames(
+			{ id: "bot", name: "Kimi", ownerId: "kimi" },
+			{ sessionId: "session-w301-unseeded" },
+		);
+		expect(frames.find(frame => frame !== "none")).toBe("coder");
+		expect(frames).toContain("bot");
 	});
 
 	it("keeps a bot session's tool card out of the conversation", async () => {
