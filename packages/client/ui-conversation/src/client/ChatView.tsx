@@ -1556,6 +1556,8 @@ export function ChatView({
 	// activity landed (the reference bot island's hierarchy). The 15s clock
 	// above keeps it current without a per-frame timer.
 	const agentLastActivity = useMemo(() => {
+		// The island second line is a relative clock, always spelled out in
+		// full ("1 小时前", never a bare "1/1" that reads as a counter).
 		const last = snap?.entries[snap.entries.length - 1];
 		if (!last) return null;
 		let at = 0;
@@ -1569,8 +1571,12 @@ export function ChatView({
 		if (diff < 60_000) return t("transcript.justNow");
 		if (diff < 3_600_000) return t("transcript.minAgoWithCount", { count: String(Math.floor(diff / 60_000)) });
 		if (diff < 86_400_000) return t("transcript.hAgoWithCount", { count: String(Math.floor(diff / 3_600_000)) });
+		if (diff < 30 * 86_400_000)
+			return t("transcript.daysAgoWithCount", { count: String(Math.floor(diff / 86_400_000)) });
 		const date = new Date(at);
-		return Number.isNaN(date.getTime()) ? null : `${date.getMonth() + 1}/${date.getDate()}`;
+		return Number.isNaN(date.getTime())
+			? null
+			: t("transcript.activityDate", { date: `${date.getMonth() + 1}/${date.getDate()}` });
 	}, [snap?.entries, nowMs]);
 	/* What this turn is running, for the tail presence's expandable card: the
 	 * counts by family plus the newest running call's own name. Read from the

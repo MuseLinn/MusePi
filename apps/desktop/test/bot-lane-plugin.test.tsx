@@ -2136,7 +2136,7 @@ describe("BotSettingsDialog", () => {
 				input => input !== doc.querySelector(".gui-bot-settings-name-input"),
 			),
 		).toBe(true);
-		expect(doc.querySelector(".gui-bot-settings-row.gui-field")).toBeTruthy();
+		expect(doc.querySelector(".gui-bot-settings-field.gui-field")).toBeTruthy();
 		const confirm = [...doc.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(button =>
 			button.classList.contains("gui-btn-primary"),
 		);
