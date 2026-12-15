@@ -707,41 +707,51 @@ export interface GuidedLoginState {
 	userCode?: string;
 	message?: string;
 	waitingInput: boolean;
+	acceptsCode?: boolean;
+	expiresAt?: number;
+	cancelFailed?: boolean;
 }
 
 interface GuidedLoginSnapshot {
 	engineId: string;
-	flow: string;
+	flow?: string;
 	state: string;
 	url?: string;
 	userCode?: string;
 	message?: string;
+	error?: string;
+	acceptsCode?: boolean;
+	expiresAt?: number;
 	waitingInput?: boolean;
 }
 
-const GUIDED_TERMINAL_PHASES = new Set(["completed", "failed", "cancelled", "expired"]);
+const GUIDED_TERMINAL_PHASES = new Set(["complete", "completed", "failed", "cancelled", "expired"]);
 
 function guidedFromSnapshot(snapshot: GuidedLoginSnapshot): GuidedLoginState {
 	return {
 		engineId: snapshot.engineId,
-		flow: snapshot.flow,
+		flow: snapshot.flow ?? "browser",
 		phase: snapshot.state,
 		...(snapshot.url ? { url: snapshot.url } : {}),
 		...(snapshot.userCode ? { userCode: snapshot.userCode } : {}),
-		...(snapshot.message ? { message: snapshot.message } : {}),
+		...((snapshot.error ?? snapshot.message) ? { message: snapshot.error ?? snapshot.message } : {}),
 		waitingInput: snapshot.waitingInput === true,
+		...(snapshot.acceptsCode !== undefined ? { acceptsCode: snapshot.acceptsCode } : {}),
+		...(snapshot.expiresAt !== undefined ? { expiresAt: snapshot.expiresAt } : {}),
 	};
 }
 
 function mergeGuidedSnapshot(current: GuidedLoginState, snapshot: GuidedLoginSnapshot): GuidedLoginState {
 	return {
 		engineId: snapshot.engineId,
-		flow: snapshot.flow || current.flow,
+		flow: snapshot.flow ?? current.flow,
 		phase: snapshot.state,
 		url: snapshot.url ?? current.url,
 		userCode: snapshot.userCode ?? current.userCode,
-		message: snapshot.message ?? current.message,
+		message: snapshot.error ?? snapshot.message ?? current.message,
 		waitingInput: snapshot.waitingInput ?? current.waitingInput,
+		acceptsCode: snapshot.acceptsCode ?? current.acceptsCode,
+		expiresAt: snapshot.expiresAt ?? current.expiresAt,
 	};
 }
 
@@ -809,8 +819,17 @@ export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
 			const id = state.engineId;
 			void rpc
 				.request<GuidedLoginSnapshot>("localAgents.loginCancel", { id })
-				.then(snapshot => setState(current => (current?.engineId === id ? guidedFromSnapshot(snapshot) : current)))
-				.catch(() => setState(null));
+				.then(snapshot =>
+					setState(current =>
+						current?.engineId === id ? { ...guidedFromSnapshot(snapshot), cancelFailed: false } : current,
+					),
+				)
+				.catch(() => {
+					// The host could not prove the stop: keep the panel open
+					// with a retry affordance instead of stranding a live
+					// login process behind a closed dialog (dsbot).
+					setState(current => (current?.engineId === id ? { ...current, cancelFailed: true } : current));
+				});
 		},
 		logout: async (id: string): Promise<boolean> => {
 			if (!rpc) return false;
@@ -825,60 +844,145 @@ export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
 	};
 }
 
+function guidedClock(ms: number): string {
+	const total = Math.max(0, Math.ceil(ms / 1000));
+	return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
 export function GuidedLoginPanel({
 	state,
 	onSubmit,
 	onCancel,
 	onDismiss,
+	onRetry,
 }: {
 	state: GuidedLoginState;
 	onSubmit(value: string): void;
 	onCancel(): void;
 	onDismiss(): void;
+	/** Restart the flow after a terminal failure (dsbot "Try again"). */
+	onRetry(engineId: string): void;
 }): ReactNode {
 	const [value, setValue] = useState("");
+	const [now, setNow] = useState(() => Date.now());
 	const terminal = GUIDED_TERMINAL_PHASES.has(state.phase);
+	const expiredByClock =
+		!terminal &&
+		state.expiresAt !== undefined &&
+		state.expiresAt <= now &&
+		(state.phase === "waiting" || state.phase === "starting" || state.phase === "submitting");
+	const shown = expiredByClock ? "expired" : state.phase;
+	const cancelRequested = useRef(false);
+	useEffect(() => {
+		if (terminal || state.expiresAt === undefined) return;
+		const timer = setInterval(() => setNow(Date.now()), 1_000);
+		return () => clearInterval(timer);
+	}, [terminal, state.expiresAt]);
+	useEffect(() => {
+		// Challenge expiry is the host's call too, but the panel must not
+		// keep polling a dead challenge: ask the host to stop it once.
+		if (expiredByClock && !cancelRequested.current) {
+			cancelRequested.current = true;
+			onCancel();
+		}
+	}, [expiredByClock, onCancel]);
+	const showCodeForm = !terminal && !expiredByClock && state.acceptsCode === true;
+	const safeUrl = state.url && /^https?:\/\//i.test(state.url) ? state.url : undefined;
 	return (
-		<div className="gui-guided-login" data-guided-login={state.engineId}>
+		<div
+			className="gui-guided-login"
+			data-guided-login={state.engineId}
+			role="group"
+			aria-label={t("agents.localLoginTitle")}
+		>
 			<div className="gui-guided-login-title">{t("agents.localLoginTitle")}</div>
-			{state.url ? (
-				<a className="gui-guided-login-link" href={state.url} target="_blank" rel="noreferrer">
-					{t("agents.localLoginOpenLink")}
-				</a>
-			) : null}
-			{state.userCode ? (
-				<div className="gui-guided-login-code" data-guided-login-code="">
-					{state.userCode}
-				</div>
-			) : null}
-			{state.phase === "completed" ? <p className="gui-guided-login-message">{t("agents.localLoginDone")}</p> : null}
-			{state.message ? <p className="gui-guided-login-message">{state.message}</p> : null}
-			{!terminal && state.waitingInput ? (
-				<form
-					className="gui-guided-login-form"
-					onSubmit={event => {
-						event.preventDefault();
-						onSubmit(value);
-						setValue("");
-					}}
-				>
-					<input
-						className="gui-task-input"
-						value={value}
-						onChange={event => setValue(event.target.value)}
-						placeholder={t("agents.localLoginCodeLabel")}
-						aria-label={t("agents.localLoginCodeLabel")}
-					/>
-					<button type="submit" className="gui-btn gui-btn--sm" disabled={!value.trim()}>
-						{t("agents.localLoginSubmitCode")}
-					</button>
-				</form>
+			{shown === "complete" ? (
+				<p className="gui-guided-login-message" role="status">
+					{t("agents.localLoginDone")}
+				</p>
+			) : shown === "expired" ? (
+				<p className="gui-guided-login-message" role="alert">
+					{t("agents.localLoginExpired")}
+				</p>
+			) : shown === "cancelled" ? (
+				<p className="gui-guided-login-message" role="alert">
+					{t("agents.localLoginCancelled")}
+				</p>
+			) : shown === "failed" ? (
+				<p className="gui-guided-login-message" role="alert">
+					{state.message ?? t("agents.localLoginFailed")}
+				</p>
+			) : (
+				<>
+					<p className="gui-guided-login-hint">
+						{state.acceptsCode === true
+							? t("agents.localLoginHintCode")
+							: state.flow === "device"
+								? t("agents.localLoginHintDevice")
+								: t("agents.localLoginHintBrowser")}
+					</p>
+					{safeUrl ? (
+						<a className="gui-guided-login-link" href={safeUrl} target="_blank" rel="noreferrer">
+							{t("agents.localLoginOpenLink")}
+						</a>
+					) : null}
+					{state.userCode ? (
+						<div className="gui-guided-login-code" data-guided-login-code="">
+							{state.userCode}
+						</div>
+					) : null}
+					{state.message ? <p className="gui-guided-login-message">{state.message}</p> : null}
+					{showCodeForm ? (
+						<form
+							className="gui-guided-login-form"
+							onSubmit={event => {
+								event.preventDefault();
+								onSubmit(value);
+								setValue("");
+							}}
+						>
+							<input
+								className="gui-task-input"
+								value={value}
+								onChange={event => setValue(event.target.value)}
+								placeholder={t("agents.localLoginCodeLabel")}
+								aria-label={t("agents.localLoginCodeLabel")}
+								autoComplete="off"
+								spellCheck={false}
+							/>
+							<button type="submit" className="gui-btn gui-btn--sm" disabled={!value.trim()}>
+								{t("agents.localLoginSubmitCode")}
+							</button>
+						</form>
+					) : null}
+					<p className="gui-guided-login-message" role="status">
+						{state.expiresAt !== undefined && !expiredByClock
+							? `${t("agents.localLoginWaiting")} ${t("agents.localLoginExpiresIn", { time: guidedClock(state.expiresAt - now) })}`
+							: t("agents.localLoginWaiting")}
+					</p>
+				</>
+			)}
+			{state.cancelFailed ? (
+				<p className="gui-guided-login-message" role="alert">
+					{t("agents.localLoginCancelFailed")}
+				</p>
 			) : null}
 			<div className="gui-guided-login-actions">
-				{terminal ? (
-					<button type="button" className="gui-btn gui-btn--sm" onClick={onDismiss}>
-						{t("agents.localLoginDismiss")}
+				{state.cancelFailed ? (
+					<button type="button" className="gui-btn gui-btn--sm" onClick={onCancel}>
+						{t("agents.localLoginRetry")}
 					</button>
+				) : terminal || expiredByClock ? (
+					<>
+						{(shown === "failed" || shown === "expired" || shown === "cancelled") && (
+							<button type="button" className="gui-btn gui-btn--sm" onClick={() => onRetry(state.engineId)}>
+								{t("agents.localLoginRetry")}
+							</button>
+						)}
+						<button type="button" className="gui-btn gui-btn--sm" onClick={onDismiss}>
+							{t("agents.localLoginDismiss")}
+						</button>
+					</>
 				) : (
 					<button type="button" className="gui-btn gui-btn--sm" onClick={onCancel}>
 						{t("agents.localLoginCancel")}

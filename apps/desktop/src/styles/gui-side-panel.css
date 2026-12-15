@@ -3306,6 +3306,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 	word-break: break-word;
 }
 
+.gui-guided-login-hint {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	word-break: break-word;
+}
+
 .gui-guided-login-form {
 	display: flex;
 	gap: 6px;

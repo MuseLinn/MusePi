@@ -75,6 +75,9 @@ export interface LocalAgentDetection {
 	loginFlow?: string;
 	/** Guided logout is available for this engine (flow declares argv). */
 	logoutGuided?: boolean;
+	/** Account subtitle ("email · Plan") from the CLI's own status output
+	 *  or credential file, when signed in; absent otherwise. */
+	accountLabel?: string;
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
@@ -337,22 +340,162 @@ async function runProbeWithTimeout(
  * unknown — for an entry with a status command, a missing file alone no
  * longer asserts signed-out. Entries without `loginArgs` keep the
  * file-only result. Never throws. */
+async function probeLoginCommand(
+	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs">,
+	executable: string,
+	deps: DetectDeps = {},
+): Promise<{ state: SignInState; output: string }> {
+	const home = deps.homeDir ?? os.homedir();
+	const fileExists = deps.fileExists ?? defaultFileExists;
+	const fileState = detectSignIn(engine, home, fileExists);
+	if (fileState === true) return { state: true, output: "" };
+	const loginArgs = engine.loginArgs;
+	if (!loginArgs?.length) return { state: fileState, output: "" };
+	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
+	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
+	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs]), timeoutMs);
+	if (result === null) return { state: null, output: "" };
+	const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+	return { state: classifyLoginProbe(result.stdout, result.stderr) ?? null, output };
+}
+
 export async function detectLoginState(
 	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs">,
 	executable: string,
 	deps: DetectDeps = {},
 ): Promise<SignInState> {
-	const home = deps.homeDir ?? os.homedir();
-	const fileExists = deps.fileExists ?? defaultFileExists;
-	const fileState = detectSignIn(engine, home, fileExists);
-	if (fileState === true) return true;
-	const loginArgs = engine.loginArgs;
-	if (!loginArgs?.length) return fileState;
-	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
-	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
-	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs]), timeoutMs);
-	if (result === null) return null;
-	return classifyLoginProbe(result.stdout, result.stderr) ?? null;
+	return (await probeLoginCommand(engine, executable, deps)).state;
+}
+
+// ── Account identity subtitle (dsbot readFileAccountIdentity caliber) ────
+// Strictly non-secret identity (email/handle + plan) from the CLI's own
+// status output or credential file. Anything unparseable stays absent —
+// the row simply shows no subtitle rather than a guessed one.
+
+const SECRET_LIKE_IDENTITY_RE = /^(?:sk-|gho_|ghp_|github_pat_|xai-|eyJ|Bearer\s|AIza)/i;
+
+function sanitizeIdentityValue(raw: unknown, maxLen = 120): string | null {
+	if (typeof raw !== "string") return null;
+	const value = raw.trim();
+	// eslint-disable-next-line no-control-regex
+	if (value === "" || value.length > maxLen || /[\u0000-\u001f\u007f]/.test(value)) return null;
+	if (SECRET_LIKE_IDENTITY_RE.test(value)) return null;
+	return value;
+}
+
+function formatPlan(raw: unknown): string | null {
+	const clean = sanitizeIdentityValue(raw, 32);
+	if (clean === null) return null;
+	return /^[a-z]+$/.test(clean) ? `${clean[0].toUpperCase()}${clean.slice(1)}` : clean;
+}
+
+function decodeJwtPayload(token: unknown): Record<string, unknown> | null {
+	if (typeof token !== "string") return null;
+	const parts = token.split(".");
+	if (parts.length < 2 || parts[1] === "") return null;
+	try {
+		const parsed: unknown = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+		return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function readJsonSilent(file: string): Record<string, unknown> | null {
+	try {
+		const raw = fs.readFileSync(file, "utf8");
+		const parsed: unknown = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
+		return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/** Identity from a status command's output (dsbot `extractAccountIdentity`). */
+export function extractAccountIdentity(
+	engineId: string,
+	text: string,
+): { accountLabel: string | null; plan: string | null } {
+	const clean = text.replace(/\x1b\[[0-9;]*m/g, "");
+	if (engineId === "devin") {
+		const email = /^\s*Email:\s+([^\s]+@[^\s]+)\s*$/im.exec(clean)?.[1];
+		const plan = /^\s*Plan:\s+([A-Za-z0-9][A-Za-z0-9 ._-]{0,30})\s*$/im.exec(clean)?.[1];
+		return { accountLabel: sanitizeIdentityValue(email), plan: formatPlan(plan) };
+	}
+	if (engineId === "claude") {
+		const trimmed = clean.trim();
+		if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+			try {
+				const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+				const account = parsed.account as Record<string, unknown> | undefined;
+				const label = sanitizeIdentityValue(parsed.email ?? account?.email ?? parsed.accountEmail);
+				const plan = formatPlan(parsed.subscriptionType ?? parsed.plan ?? account?.plan);
+				if (label !== null || plan !== null) return { accountLabel: label, plan };
+			} catch {
+				// fall through to the generic scan
+			}
+		}
+	}
+	const asMatch = /\b(?:logged in|signed in) as\s+([^\s·,]+)/i.exec(clean);
+	const email = asMatch ?? /\b([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\b/.exec(clean);
+	return { accountLabel: sanitizeIdentityValue(email?.[1]), plan: null };
+}
+
+/** Identity from the CLI's local credential file (global account only —
+ *  MusePi has no profile isolation surface). */
+export function readFileAccountIdentity(
+	engine: Pick<LocalAgentEngine, "id">,
+	homeDir: string,
+): { accountLabel: string | null; plan: string | null } {
+	const none = { accountLabel: null, plan: null };
+	if (engine.id === "codex") {
+		const data = readJsonSilent(path.join(homeDir, ".codex", "auth.json"));
+		const tokens = data?.tokens as Record<string, unknown> | undefined;
+		const payload = decodeJwtPayload(tokens?.id_token);
+		if (payload === null) return none;
+		const authClaim = payload["https://api.openai.com/auth"] as Record<string, unknown> | undefined;
+		return {
+			accountLabel: sanitizeIdentityValue(payload.email ?? payload.preferred_username),
+			plan: formatPlan(authClaim?.chatgpt_plan_type),
+		};
+	}
+	if (engine.id === "antigravity") {
+		const candidates = [
+			path.join(homeDir, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
+			path.join(homeDir, ".gemini", "antigravity-acp", "acp_token.json"),
+		];
+		for (const file of candidates) {
+			const data = readJsonSilent(file);
+			if (data === null) continue;
+			const token = data.token as Record<string, unknown> | undefined;
+			const direct = sanitizeIdentityValue(data.id_token_email ?? data.email ?? token?.email);
+			if (direct !== null) return { accountLabel: direct, plan: null };
+			const jwtEmail = sanitizeIdentityValue(decodeJwtPayload(data.id_token ?? token?.id_token)?.email);
+			if (jwtEmail !== null) return { accountLabel: jwtEmail, plan: null };
+		}
+		return none;
+	}
+	if (engine.id === "grok") {
+		const data = readJsonSilent(path.join(homeDir, ".grok", "auth.json"));
+		if (data !== null) {
+			for (const session of Object.values(data)) {
+				const record = session as Record<string, unknown> | null;
+				const label = sanitizeIdentityValue(record?.email ?? record?.username);
+				if (label !== null) return { accountLabel: label, plan: null };
+			}
+		}
+	}
+	return none;
+}
+
+/** The row subtitle ("email · Plan") when the CLI itself vouches for an
+ *  identity; empty string when it does not. */
+export function formatAccountLabel(identity: { accountLabel: string | null; plan: string | null }): string {
+	return [identity.accountLabel, identity.plan].filter((part): part is string => !!part).join(" · ");
 }
 
 /** Concrete model ids a CLI serves, for the picker's expanded sub-rows.
@@ -449,11 +592,25 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 	} catch {
 		versionUnknown = true;
 	}
-	const [enumerated, mergedSignIn] = await Promise.all([
+	const [enumerated, loginProbe] = await Promise.all([
 		detectEngineModels(engine, executable, deps).catch(() => undefined),
-		detectLoginState(engine, executable, deps),
+		probeLoginCommand(engine, executable, deps),
 	]);
+	let mergedSignIn = loginProbe.state;
+	// The VS Code copilot shim resolves as an executable but only prints
+	// its install hint: a version-less copilot is the shim, not a signed-out
+	// CLI — unknown until a file/command verdict actually proves one.
+	if (engine.id === "copilot" && versionUnknown && mergedSignIn === false) mergedSignIn = null;
 	const signIn = signInCommandFor(engine, executable, deps.platform ?? process.platform);
+	const identityFromStatus = extractAccountIdentity(engine.id, loginProbe.output);
+	const accountLabel =
+		mergedSignIn === true
+			? formatAccountLabel(
+					identityFromStatus.accountLabel !== null || identityFromStatus.plan !== null
+						? identityFromStatus
+						: readFileAccountIdentity(engine, home),
+				)
+			: "";
 	return {
 		id: engine.id,
 		name: engine.name,
@@ -466,6 +623,7 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		signedIn: mergedSignIn,
 		loginState: mergedSignIn,
 		...(signIn !== undefined ? { signIn } : {}),
+		...(accountLabel !== "" ? { accountLabel } : {}),
 		...(versionUnknown ? { versionUnknown: true } : {}),
 		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
 	};

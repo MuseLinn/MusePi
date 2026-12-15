@@ -33,6 +33,8 @@ interface DetectedRow {
 	loginFlow?: string;
 	/** Guided logout available for this engine. */
 	logoutGuided?: boolean;
+	/** Account subtitle ("email · Plan") when the CLI vouches for one. */
+	accountLabel?: string;
 }
 
 const INK_VARS: Record<string, string> = {
@@ -145,10 +147,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		if (!rpc || !form) return;
 		setBusy(true);
 		try {
-			const args = form.argsText
-				.split("\n")
-				.map(line => line.trim())
-				.filter(line => line.length > 0);
+			const args = form.argsText.split(/\s+/).filter(Boolean);
 			const result = await rpc.request<{ entry: CustomEntry; list: CustomEntry[] }>("localAgents.customUpsert", {
 				entry: {
 					...(form.id ? { id: form.id } : {}),
@@ -233,7 +232,12 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							}}
 						/>
 						<BadgeChip badge={row.badge} />
-						<span className="font-medium">{row.name}</span>
+						<span className="flex min-w-0 flex-col">
+							<span className="font-medium">{row.name}</span>
+							{row.accountLabel ? (
+								<span className="text-[var(--color-text-faint)]">{row.accountLabel}</span>
+							) : null}
+						</span>
 						<span className="text-[var(--color-text-faint)]">{kindLabel(row.kind)}</span>
 						<span className="text-[var(--color-text-faint)]">
 							{row.command
@@ -244,7 +248,18 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 						</span>
 						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
-						{row.signedIn === false && row.loginFlow ? (
+						{row.signedIn === true && row.loginFlow ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-local-agent-guided-relogin={row.id}
+								disabled={busy}
+								onClick={() => guidedLogin.begin(row.id)}
+							>
+								{t("agents.localLoginAgain")}
+							</button>
+						) : null}
+						{row.signedIn !== true && row.loginFlow ? (
 							<button
 								type="button"
 								className="gui-btn gui-btn--small"
@@ -270,7 +285,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								{t("agents.localLoginLogout")}
 							</button>
 						) : null}
-						{row.signedIn === false && row.signIn ? (
+						{row.signedIn !== true && row.signIn ? (
 							<button
 								type="button"
 								className="gui-btn gui-btn--small"
@@ -291,8 +306,9 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					state={guidedLogin.state}
 					onSubmit={value => guidedLogin.submit(value)}
 					onCancel={() => guidedLogin.cancel()}
+					onRetry={id => guidedLogin.begin(id)}
 					onDismiss={() => {
-						const completed = guidedLogin.state?.phase === "completed";
+						const completed = guidedLogin.state?.phase === "complete";
 						guidedLogin.dismiss();
 						if (completed) void load(true);
 					}}
@@ -341,11 +357,11 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					</label>
 					<label className="flex flex-col gap-1 text-[13px]">
 						<span>{t("agents.localAgentsArgs")}</span>
-						<textarea
+						<input
 							className="gui-input"
-							rows={3}
 							value={form.argsText}
 							onChange={event => setForm({ ...form, argsText: event.target.value })}
+							placeholder="acp"
 							data-local-agent-form-args=""
 						/>
 					</label>
@@ -413,7 +429,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 												id: entry.id,
 												name: entry.name,
 												command: entry.command,
-												argsText: entry.args.join("\n"),
+												argsText: entry.args.join(" "),
 												kind: entry.kind,
 											})
 										}
