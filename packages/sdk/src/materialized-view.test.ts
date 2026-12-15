@@ -514,3 +514,91 @@ describe("MaterializedView structureRev / snapshot reference suppression (P1-12)
 		expect(typeof restoredSnap?.structureRev).toBe("number");
 	});
 });
+
+describe("MaterializedView interrupted tail (daemon died mid-stream, #W311)", () => {
+	function assistantPartial(ts: number, text: string): AgentEvent {
+		return {
+			type: "message_update",
+			message: {
+				role: "assistant",
+				content: [{ type: "text", text }],
+				timestamp: ts,
+				stopReason: "stop",
+				api: "openai-completions",
+				provider: "fake",
+				model: "fake-model",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+			},
+		} as unknown as AgentEvent;
+	}
+
+	function lastAssistant(view: MaterializedView): { stopReason?: string; errorMessage?: string } | null {
+		const entries = view.snapshot().entries;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const entry = entries[i];
+			if (entry?.type === "message" && entry.message.role === "assistant") {
+				return entry.message as { stopReason?: string; errorMessage?: string };
+			}
+		}
+		return null;
+	}
+
+	test("replay ending mid-stream finalizes the trailing assistant as aborted, content kept", () => {
+		const view = MaterializedView.replay("s1", "/tmp", [
+			{ type: "turn_start" } as AgentEvent,
+			userMsg(1000, "go"),
+			assistantPartial(2000, "part01 part02 "),
+		]);
+		const snap = view.snapshot();
+		expect(snap.state.isStreaming).toBe(false);
+		expect(lastAssistant(view)?.stopReason).toBe("aborted");
+		expect(lastAssistant(view)?.errorMessage).toBeTruthy();
+		const texts = snap.entries.flatMap(e =>
+			e.type === "message" && e.message.role === "assistant"
+				? (e.message.content as { text?: string }[]).map(b => b.text ?? "")
+				: [],
+		);
+		expect(texts.join("")).toContain("part01 part02");
+	});
+
+	test("replay ending with message_end keeps the completed stop", () => {
+		const end = assistantPartial(2000, "done");
+		(end as { type: string }).type = "message_end";
+		const view = MaterializedView.replay("s1", "/tmp", [
+			{ type: "turn_start" } as AgentEvent,
+			userMsg(1000, "go"),
+			end,
+			{ type: "turn_end" } as AgentEvent,
+		]);
+		expect(lastAssistant(view)?.stopReason).toBe("stop");
+		expect(view.snapshot().state.isStreaming).toBe(false);
+	});
+
+	test("fromSnapshot of a snapshot persisted mid-stream finalizes the tail as aborted", () => {
+		const live = MaterializedView.replay("s1", "/tmp", []);
+		live.apply({ type: "turn_start" } as AgentEvent);
+		live.apply(userMsg(1000, "go"));
+		live.apply(assistantPartial(2000, "part01 "));
+		const persisted = JSON.parse(JSON.stringify(live.snapshot())) as unknown;
+		const restored = MaterializedView.fromSnapshot("s1", "/tmp", persisted);
+		expect(restored).not.toBeNull();
+		expect(restored?.snapshot().state.isStreaming).toBe(false);
+		expect(lastAssistant(restored as MaterializedView)?.stopReason).toBe("aborted");
+	});
+
+	test("live streaming is not finalized: an in-flight partial stays streaming", () => {
+		const view = MaterializedView.replay("s1", "/tmp", []);
+		view.apply({ type: "turn_start" } as AgentEvent);
+		view.apply(userMsg(1000, "go"));
+		view.apply(assistantPartial(2000, "part01 "));
+		expect(view.snapshot().state.isStreaming).toBe(true);
+		expect(lastAssistant(view)?.stopReason).toBe("stop");
+	});
+});
