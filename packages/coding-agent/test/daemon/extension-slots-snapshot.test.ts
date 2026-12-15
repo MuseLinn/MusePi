@@ -73,7 +73,13 @@ describe("extensions.slots (remote peer snapshot)", () => {
 			// leaving it out would make the service read as optional when it is not.
 			onChanged: () => {},
 		});
-	}, 30_000);
+		// Warm the registry/compile cache here: the first slotSnapshots() call
+		// compiles the whole extension graph (measured ~14s locally, over the
+		// old 30s test budget inside a loaded CI chunk). Without the warm-up
+		// the first test times out with the cache still cold and every later
+		// call re-pays the compile against the 5s suite default.
+		await service.slotSnapshots();
+	}, 120_000);
 
 	afterAll(async () => {
 		await fs.rm(cwd, { recursive: true, force: true });
@@ -96,8 +102,8 @@ describe("extensions.slots (remote peer snapshot)", () => {
 		const wire = JSON.stringify(snapshot);
 		expect(wire).not.toContain("react");
 		expect(wire).not.toContain("moduleUrl");
-		// The first call compiles the extension graph (measured ~7s here, and the
-		// suite default is 5s). Later calls read the same registry cache.
+		// Reads the registry cache warmed in beforeAll; the cold compile is
+		// paid there, not against this test's budget.
 	}, 30_000);
 
 	it("advertises an always-available seat with its declarative fields", async () => {
@@ -108,14 +114,14 @@ describe("extensions.slots (remote peer snapshot)", () => {
 		// The declaring extension travels so a client can group by plugin.
 		expect(typeof row?.extensionId).toBe("string");
 		expect(row?.extensionId.length).toBeGreaterThan(0);
-	});
+	}, 30_000);
 
 	it("filters out on-demand seats", async () => {
 		const { slots } = await service.slotSnapshots();
 		// A peer has no session content and no host action to open one from, so
 		// advertising it would be an entry that cannot be used.
 		expect(slots.some(entry => entry.slot === "panel.tab.probe-demand")).toBe(false);
-	});
+	}, 30_000);
 
 	it("is sorted and stamped with the contribution version", async () => {
 		const snapshot = await service.slotSnapshots();
@@ -123,5 +129,5 @@ describe("extensions.slots (remote peer snapshot)", () => {
 		expect([...slotIds].sort((a, b) => a.localeCompare(b))).toEqual(slotIds);
 		// The version lets a client re-read only when the set actually changed.
 		expect(typeof snapshot.version).toBe("string");
-	});
+	}, 30_000);
 });
