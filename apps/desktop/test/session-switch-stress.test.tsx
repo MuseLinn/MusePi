@@ -75,7 +75,7 @@ function makeRpc(): RpcClient {
 	} as unknown as RpcClient;
 }
 
-function view(store: GuiSessionStore, rpc: RpcClient) {
+function view(store: GuiSessionStore, rpc: RpcClient, mini = false) {
 	return (
 		<ChatView
 			store={store}
@@ -91,6 +91,7 @@ function view(store: GuiSessionStore, rpc: RpcClient) {
 			terminalOpen={false}
 			focusMode={false}
 			onToggleFocus={() => {}}
+			mini={mini}
 		/>
 	);
 }
@@ -325,5 +326,51 @@ describe("session switch stress (#W382 step 3)", () => {
 		host.remove();
 		botStore.dispose();
 		wbStore.dispose();
+	}, 60_000);
+
+	it("mini-surface switches wb->bot->dm->wb land on committed lanes (#W406 narrow)", async () => {
+		// happy-dom matchMedia does not evaluate viewport width, so the mini
+		// surface is driven through the ChatView `mini` prop — the same lane
+		// state machine the narrow drawer hosts. Media-query layout itself
+		// is covered by the probe frames, not this harness.
+		seedAgentRole("wb-1", ROWS["wb-1"]!);
+		seedAgentRole("bot-1", ROWS["bot-1"]!);
+		seedAgentRole("dm-1", ROWS["dm-1"]!);
+		const rpc = makeRpc();
+		const wbStore = new GuiSessionStore("wb-1", { entries: entriesWith("wb text"), cursor: 0 }, "C:/workspace");
+		const botStore = new GuiSessionStore("bot-1", { entries: entriesWith("bot text"), cursor: 0 }, "C:/workspace");
+		const dmStore = new GuiSessionStore("dm-1", { entries: entriesWith("dm text"), cursor: 0 }, "C:/workspace");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const frames: string[] = [];
+		const sample = () => {
+			const v = `${laneOf(host)}${hasDmCapsule(host) ? "+dm" : ""}`;
+			if (frames[frames.length - 1] !== v) frames.push(v);
+		};
+		await act(async () => root.render(view(wbStore, rpc, true)));
+		await act(async () => {
+			await Bun.sleep(20);
+		});
+		sample();
+		for (const store of [botStore, dmStore, wbStore]) {
+			await act(async () => {
+				root.render(view(store, rpc, true));
+				sample();
+			});
+			await act(async () => {
+				await Bun.sleep(25);
+			});
+			sample();
+		}
+		expect(frames[0]).toBe("coder");
+		expect(frames[frames.length - 1]).toBe("coder");
+		expect(frames).toContain("bot");
+		expect(frames).toContain("group+dm");
+		await act(async () => root.unmount());
+		host.remove();
+		wbStore.dispose();
+		botStore.dispose();
+		dmStore.dispose();
 	}, 60_000);
 });
