@@ -161,20 +161,6 @@ export interface BotIdentity {
 	 */
 	private?: boolean;
 	/**
-	 * Soft archive: epoch milliseconds when the bot was put away, absent while it
-	 * is live.
-	 *
-	 * Three states, not two. `hidden` keeps a bot out of the lane but leaves it a
-	 * normal citizen; deleting removes the identity **and its conversations**.
-	 * Neither one means "this role is finished, keep the history" — archiving
-	 * does, and it is what lets a person retire a bot without destroying the
-	 * record of what it did.
-	 *
-	 * A timestamp rather than a boolean so the panel can order by "archived most
-	 * recently", and so a stale `true` cannot mean "archived since forever".
-	 */
-	archivedAt?: number;
-	/**
 	 * The bot's CURRENT conversation part (a session id). Machine-managed like
 	 * the boolean flags — written only by {@link setBotCurrentPart}, carried
 	 * over by `bot.upsert` — never by identity edits. Absent on bots written
@@ -539,9 +525,6 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.main === true) picked.main = true;
 	if (identity.hidden === true) picked.hidden = true;
 	if (identity.private === true) picked.private = true;
-	if (typeof identity.archivedAt === "number" && Number.isFinite(identity.archivedAt)) {
-		picked.archivedAt = identity.archivedAt;
-	}
 	if (typeof identity.currentSessionId === "string" && identity.currentSessionId.trim().length > 0) {
 		picked.currentSessionId = identity.currentSessionId;
 	}
@@ -606,11 +589,6 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (value.main === true) identity.main = true;
 	if (value.hidden === true) identity.hidden = true;
 	if (value.private === true) identity.private = true;
-	// A non-finite or malformed stamp reads as "not archived" rather than making
-	// the whole identity unreadable: the bot is still usable either way.
-	if (typeof value.archivedAt === "number" && Number.isFinite(value.archivedAt)) {
-		identity.archivedAt = value.archivedAt;
-	}
 	// Part pointers are machine-managed facts: a malformed entry reads as
 	// "no parts recorded" rather than failing the whole identity, matching
 	// how a bad permission档位 degrades above.
@@ -826,13 +804,10 @@ export function setBotFlags(id: string, flags: BotFlags, agentDir: string = getA
 	if (flags.hidden !== undefined) next.hidden = flags.hidden;
 	if (flags.private !== undefined) next.private = flags.private;
 	// Promoting unhides in the same write: the two facts contradict each other.
-	// It also un-archives, for the same reason — an archived bot is not in the
-	// lane, and the main bot is what the lane opens to. Privacy goes too: the
-	// main bot is the teammate everyone else is told to ask.
+	// Privacy goes too: the main bot is the teammate everyone else is told to ask.
 	if (flags.main === true) {
 		next.hidden = false;
 		next.private = false;
-		delete next.archivedAt;
 	}
 	writeBot(next, agentDir);
 	if (flags.main === true) {
@@ -887,48 +862,6 @@ export function setBotPinOrder(orderedIds: readonly string[], agentDir: string =
 		if (bot.pinOrder !== index) writeBot({ ...bot, pinOrder: index }, agentDir);
 	});
 	return listBots(agentDir);
-}
-
-/**
- * Archive or restore a bot in place.
- *
- * Its own route, like {@link setBotFlags}, for the same reason: `bot.upsert`
- * replaces the whole identity, so a rename that re-sends the fields it knows
- * about would silently un-archive the bot. Archiving must survive edits that
- * were never about archiving.
- *
- * Restoring returns the bot to the lane with no other change — the archive is a
- * marker, not a state machine, so nothing about its sessions, workspace or
- * memory is touched in either direction.
- *
- * Archiving the main bot is refused: it is the lane's default entry, and an
- * archived default would open the panel with nowhere to land. Promoting a bot to
- * main clears its archive, the same way promotion clears `hidden`.
- */
-export function setBotArchived(
-	id: string,
-	archived: boolean,
-	agentDir: string = getAgentDir(),
-	now: number = Date.now(),
-): BotIdentity {
-	const target = readBot(id, agentDir);
-	if (!target) throw new Error(`unknown bot "${id}"`);
-	if (archived && target.main === true) {
-		throw new Error(`bot ${id} is the main bot and cannot be archived`);
-	}
-	const next: BotIdentity = { ...target };
-	if (archived) {
-		// Archive implies "not in the lane": an archived bot that is still pinned
-		// would show up as a pinned tile, which contradicts what archiving says.
-		next.archivedAt = now;
-		next.pinned = false;
-	} else {
-		delete next.archivedAt;
-	}
-	writeBot(next, agentDir);
-	const stored = readBot(id, agentDir);
-	if (!stored) throw new Error(`bot ${id} vanished while archiving`);
-	return stored;
 }
 
 /**

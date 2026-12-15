@@ -46,7 +46,7 @@ import { withViewTransition } from "@musepi/client-core/src/lib/view-transition"
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
-import { archiveBot, hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
+import { hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
 import { pinRoom } from "./room-flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
@@ -978,16 +978,11 @@ export default function BotLanePanel({
 	 *
 	 *  A hidden bot is out of the plain list and still in the search results —
 	 *  hiding is a way to shorten the lane, not a way to make a bot unreachable,
-	 *  and the reference says exactly that in its switch's hint.
-	 *
-	 *  An ARCHIVED bot follows the same rule, one step firmer: it is a role the
-	 *  person has finished with, so it leaves the plain list, but it stays
-	 *  findable. Archiving keeps the identity, its conversations and its
-	 *  workspace — making it unfindable would leave the record with no door. */
+	 *  and the reference says exactly that in its switch's hint. */
 	const visible = useMemo<BotRow[]>(() => {
 		const rows = bots ?? [];
 		const needle = query.trim().toLowerCase();
-		if (needle === "") return rows.filter(bot => bot.hidden !== true && bot.archivedAt === undefined);
+		if (needle === "") return rows.filter(bot => bot.hidden !== true);
 		return rows.filter(bot => {
 			// The subtitle is searched, not the raw activity: "which bot keeps
 			// the release notes" should find one that has never spoken but says
@@ -1246,36 +1241,6 @@ export default function BotLanePanel({
 			try {
 				await hideBot(rpc, target.id, hidden);
 				setBots(previous => previous?.map(bot => (bot.id === target.id ? { ...bot, hidden } : bot)) ?? null);
-			} catch (error) {
-				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
-			} finally {
-				setBusy(false);
-			}
-		},
-		[rpc, busy],
-	);
-
-	/**
-	 * Retire a bot, or bring it back.
-	 *
-	 * Archived is not hidden: hidden says "not now", archived says "this role is
-	 * done". Both leave the plain list and both stay findable, and neither
-	 * destroys anything — that is what makes this usable where delete is not.
-	 * The daemon refuses to archive the main bot, so the menu never offers it.
-	 */
-	const setArchived = useCallback(
-		async (target: BotRow, archived: boolean): Promise<void> => {
-			if (!rpc || busy) return;
-			if ((target.archivedAt !== undefined) === archived) return;
-			setBusy(true);
-			try {
-				await archiveBot(rpc, target.id, archived);
-				setBots(
-					previous =>
-						previous?.map(bot =>
-							bot.id === target.id ? { ...bot, archivedAt: archived ? Date.now() : undefined } : bot,
-						) ?? null,
-				);
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -2395,7 +2360,6 @@ export default function BotLanePanel({
 										aria-selected={bot.id === selectedId}
 										className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${dragId === bot.id ? " gui-bot-row--dragging" : ""}`}
 										title={bot.activity?.text}
-										data-archived={bot.archivedAt !== undefined ? "true" : undefined}
 										{...dragProps(bot)}
 										onClick={() => {
 											setSelectedId(bot.id);
@@ -2450,15 +2414,11 @@ export default function BotLanePanel({
 											{/* Name, then the role label when the identity carries one. The
 											 *  title is data now (bot.title), not the first line of the
 											 *  identity note, so the row can show it without editorial
-											 *  guessing. An archived bot says so in the same line: the row
-											 *  would otherwise look live while being out of the lane. */}
+											 *  guessing. */}
 											<span className="gui-bot-row-name">
 												<span className="gui-bot-row-name-text">{bot.name}</span>
 												<BotEngineBadge engine={bot.engine} />
 												{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
-												{bot.archivedAt !== undefined ? (
-													<span className="gui-bot-row-archived">{t("agents.botsArchived")}</span>
-												) : null}
 												{bot.private === true ? (
 													<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>
 												) : null}
@@ -3103,27 +3063,6 @@ export default function BotLanePanel({
 										}}
 									>
 										{menuBot.hidden === true ? t("agents.botsUnhide") : t("agents.botsHide")}
-									</button>
-								)}
-								{/* Archive sits beside hide, not beside delete, because it is the
-								 *  non-destructive way out: the identity, conversations, workspace
-								 *  and memory all survive. A retired role is exactly the thing a
-								 *  person wants on the record. The main bot offers none — the lane
-								 *  opens to it. */}
-								{menuBot.main === true ? null : (
-									<button
-										type="button"
-										className="gui-menu-item"
-										data-bot-action="menu-archive"
-										title={t("agents.botsArchiveHint")}
-										onClick={() => {
-											const target = menuBot;
-											const archived = target.archivedAt === undefined;
-											setMenu(null);
-											void setArchived(target, archived);
-										}}
-									>
-										{menuBot.archivedAt === undefined ? t("agents.botsArchive") : t("agents.botsUnarchive")}
 									</button>
 								)}
 								{/* Section placement stays with the other placement verbs:

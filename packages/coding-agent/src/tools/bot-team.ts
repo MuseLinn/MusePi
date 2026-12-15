@@ -29,7 +29,6 @@ import { BOT_PROFILE_NAME_MAX } from "../bots/look";
 import type { AgentToolResult, CustomTool, RenderResultOptions } from "../extensibility/custom-tools/types";
 import abandonWorkDescription from "../prompts/tools/abandon-work.md" with { type: "text" };
 import answerWorkDescription from "../prompts/tools/answer-work.md" with { type: "text" };
-import archiveBotDescription from "../prompts/tools/archive-bot.md" with { type: "text" };
 import askDelegatorDescription from "../prompts/tools/ask-delegator.md" with { type: "text" };
 import cancelWorkDescription from "../prompts/tools/cancel-work.md" with { type: "text" };
 import checkWorkDescription from "../prompts/tools/check-work.md" with { type: "text" };
@@ -162,12 +161,6 @@ export interface BotTeamHandle {
 	/** Permanently delete another bot and its conversation (main bot only,
 	 *  enforced here and at the tool layer). A streaming receiver refuses. */
 	deleteBot(input: { botId: string }): Promise<{ botId: string; name: string } | { error: string }>;
-	/** Archive or restore another bot (main bot only). Archiving keeps the
-	 *  identity, conversations, workspace and memory; it only retires the role. */
-	archiveBot(input: {
-		botId: string;
-		archived: boolean;
-	}): { botId: string; name: string; archived: boolean } | { error: string };
 	/** Permanently delete a room and its shared timeline (main bot or a room
 	 *  admin). A streaming member turn refuses. */
 	deleteGroup(input: { groupId: string }): Promise<{ groupId: string; name: string } | { error: string }>;
@@ -890,41 +883,6 @@ export function createDeleteBotTool(handle: BotTeamHandle): CustomTool<typeof de
 	};
 }
 
-const archiveBotSchema = type({
-	bot: type("string").describe("The bot to archive or restore, by id or unambiguous display name (from list_bots)."),
-	"archived?": type("boolean").describe("true archives (default), false restores."),
-});
-
-export type ArchiveBotParams = typeof archiveBotSchema.infer;
-
-export function createArchiveBotTool(handle: BotTeamHandle): CustomTool<typeof archiveBotSchema> {
-	return {
-		name: "archive_bot",
-		label: "Archive a bot",
-		loadMode: "essential",
-		description: archiveBotDescription.trim(),
-		parameters: archiveBotSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
-		async execute(_toolCallId: string, params: ArchiveBotParams): Promise<AgentToolResult<unknown, unknown>> {
-			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
-			if (!handle.isMain()) return textResult(refusal(handle, "archive bots"));
-			const resolved = handle.resolveBot(params.bot.trim());
-			if ("error" in resolved) return textResult({ ok: false, error: resolved.error });
-			const archived = params.archived ?? true;
-			const updated = handle.archiveBot({ botId: resolved.botId, archived });
-			if ("error" in updated) return textResult({ ok: false, error: updated.error });
-			handle.onChanged?.();
-			return textResult({
-				ok: true,
-				bot: updated,
-				hint: archived
-					? "the bot is retired from the lane list; its identity, conversations and memory stay"
-					: "the bot is back in the lane list, exactly as it was",
-			});
-		},
-	};
-}
-
 const deleteGroupSchema = type({
 	group: type("string").describe("Group id, or its display name when unambiguous (from list_bots)."),
 });
@@ -1459,7 +1417,6 @@ export type BotTeamRenderKind =
 	| "group_task"
 	| "read_group_chat"
 	| "delete_bot"
-	| "archive_bot"
 	| "delete_group"
 	| "leave_group"
 	| "list_bot_templates"
@@ -1499,8 +1456,6 @@ function describeBotCall(kind: BotTeamRenderKind, args: BotRenderArgs | undefine
 			return `read ${botFrameText(args?.group, 40) || "group"}`;
 		case "delete_bot":
 			return `delete ${botFrameText(args?.bot, 40) || "bot"}`;
-		case "archive_bot":
-			return `${args?.archived === false ? "restore" : "archive"} ${botFrameText(args?.bot, 40) || "bot"}`;
 		case "delete_group":
 			return `delete group ${botFrameText(args?.group, 40) || "?"}`;
 		case "leave_group":
@@ -1632,11 +1587,6 @@ function botResultLines(kind: BotTeamRenderKind, parsed: Record<string, unknown>
 		case "delete_bot": {
 			const bot = parsed.bot as Record<string, unknown> | undefined;
 			push(`deleted ${String(bot?.name ?? "")}`.trim());
-			break;
-		}
-		case "archive_bot": {
-			const bot = parsed.bot as Record<string, unknown> | undefined;
-			push(`${bot?.archived === true ? "archived" : "restored"} ${String(bot?.name ?? "")}`.trim());
 			break;
 		}
 		case "delete_group": {

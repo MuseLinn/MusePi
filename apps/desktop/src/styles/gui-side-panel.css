@@ -1783,10 +1783,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: var(--color-text-faint);
 }
 
-/* Archived is a state, not an error: muted ink, no alarm colour. It sits last so
- * the name still reads first, and it never truncates — a clipped "已归档" would
- * be worse than none. */
-.gui-bot-row-archived,
+/* A trailing state badge is a state, not an error: muted ink, no alarm colour. */
 .gui-bot-row-main,
 .gui-bot-row-private {
 	flex-shrink: 0;
@@ -1798,13 +1795,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 	font-weight: 400;
 	line-height: 15px;
 	white-space: nowrap;
-}
-
-/* An archived row is still a real row: it keeps its face and its name at full
- * strength and only its trailing detail recedes, because fading the whole row
- * would say "disabled" about something that is merely retired. */
-.gui-bot-row[data-archived="true"] .gui-bot-row-activity {
-	color: var(--color-text-faint);
 }
 
 /* The preview is supporting text, so it takes the muted ink rather than a

@@ -47,7 +47,6 @@ export interface TrayBotIdentityFact {
 	color?: string;
 	main?: boolean;
 	hidden?: boolean;
-	archivedAt?: number;
 	currentSessionId?: string;
 	activity?: { working: boolean; phase?: string; updatedAt: number } | null;
 }
@@ -92,10 +91,9 @@ export function projectTrayBots(facts: TrayBotFacts): TrayBotRow[] {
 	for (let index = 0; index < facts.identities.length; index++) {
 		const bot = facts.identities[index]!;
 		if (!bot.id) continue;
-		// Archived bots are retired from the lane; hidden ones are out of
-		// sight by choice — the main bot stays reachable either way (the
-		// reference keeps its main bot in the tray regardless of hidden).
-		if (bot.archivedAt !== undefined) continue;
+		// Hidden bots are out of sight by choice — the main bot stays
+		// reachable either way (the reference keeps its main bot in the
+		// tray regardless of hidden).
 		if (bot.hidden === true && bot.main !== true) continue;
 
 		const owned = ownedByBot.get(bot.id) ?? [];

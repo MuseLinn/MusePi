@@ -532,7 +532,6 @@ describe("bot lane policy", () => {
 			"create_group",
 			"update_group",
 			"delete_bot",
-			"archive_bot",
 			"delete_group",
 			"leave_group",
 			"list_bot_templates",

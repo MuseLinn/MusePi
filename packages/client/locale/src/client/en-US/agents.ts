@@ -93,11 +93,6 @@ export const agents = {
 	"agents.botsHide": "Hide from the list",
 	"agents.botsHideHint": "Search still finds it.",
 	"agents.botsUnhide": "Show in the list",
-	"agents.botsArchive": "Archive this bot",
-	"agents.botsArchiveHint":
-		"Leaves the list but keeps its identity, conversations and workspace; search still finds it.",
-	"agents.botsUnarchive": "Unarchive",
-	"agents.botsArchived": "Archived",
 	"agents.botsFieldTitle": "Role label",
 	"agents.botsTitlePlaceholder": "e.g. Lead, Designer",
 	"agents.botsFieldDescription": "One-line description",

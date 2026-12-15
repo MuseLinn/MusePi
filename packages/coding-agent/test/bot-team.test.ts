@@ -7,7 +7,6 @@ import {
 	type BotTeamWork,
 	createAbandonWorkTool,
 	createAnswerWorkTool,
-	createArchiveBotTool,
 	createAskDelegatorTool,
 	createCancelWorkTool,
 	createCheckWorkTool,
@@ -57,7 +56,6 @@ function team(senderId: string) {
 	const updatedBots: Array<Record<string, unknown>> = [];
 	const updatedGroups: Array<Record<string, unknown>> = [];
 	const deletedBots: string[] = [];
-	const archivedBots: Array<Record<string, unknown>> = [];
 	const deletedGroups: string[] = [];
 	const works: BotTeamWork[] = [];
 	const todoLists = new Map<string, Array<{ id: string; text: string; done?: boolean; createdAt: number }>>();
@@ -127,13 +125,6 @@ function team(senderId: string) {
 			const [bot] = bots.splice(index, 1);
 			deletedBots.push(input.botId);
 			return { botId: bot!.id, name: bot!.name };
-		},
-		archiveBot: input => {
-			archivedBots.push({ ...input });
-			const bot = bots.find(row => row.id === input.botId);
-			if (!bot) return { error: `no bot "${input.botId}" exists` };
-			bot.archived = input.archived;
-			return { botId: bot.id, name: bot.name, archived: input.archived };
 		},
 		deleteGroup: async input => {
 			const index = groups.findIndex(group => group.id === input.groupId);
@@ -317,7 +308,6 @@ function team(senderId: string) {
 		updatedBots,
 		updatedGroups,
 		deletedBots,
-		archivedBots,
 		deletedGroups,
 		works,
 	};
@@ -480,8 +470,8 @@ describe("update_group", () => {
 	});
 });
 
-describe("delete_bot / archive_bot", () => {
-	test("only the main bot deletes or archives, and never the main bot itself", async () => {
+describe("delete_bot", () => {
+	test("only the main bot deletes, and never the main bot itself", async () => {
 		const writer = team("writer");
 		const refused = await run(createDeleteBotTool(writer.handle), { bot: "Chief" });
 		expect(refused.ok).toBe(false);
@@ -495,19 +485,11 @@ describe("delete_bot / archive_bot", () => {
 		expect(chief.deletedBots).toHaveLength(0);
 	});
 
-	test("the main bot deletes by name and archives/restores", async () => {
-		const { handle, deletedBots, archivedBots } = team("chief");
+	test("the main bot deletes by name", async () => {
+		const { handle, deletedBots } = team("chief");
 		const deleted = await run(createDeleteBotTool(handle), { bot: "Writer" });
 		expect(deleted.ok).toBe(true);
 		expect(deletedBots).toEqual(["writer"]);
-
-		const other = team("chief");
-		const archived = await run(createArchiveBotTool(other.handle), { bot: "writer" });
-		expect(archived.ok).toBe(true);
-		expect(other.archivedBots[0]).toMatchObject({ botId: "writer", archived: true });
-		const restored = await run(createArchiveBotTool(other.handle), { bot: "Writer", archived: false });
-		expect(restored.ok).toBe(true);
-		expect(other.archivedBots[1]).toMatchObject({ botId: "writer", archived: false });
 	});
 });
 
