@@ -4657,6 +4657,14 @@
  * for the card's absolute controls (count pill, close). */
 .gui-action-toast-pane {
 	position: relative;
+	/* Clip the frost to the pane's rounded outline (#W307): Chromium does
+	 * not clip a backdrop-filter's output by the warp's overflow/radius or
+	 * by clip-path — measured square corners spilling past the arc on a
+	 * busy backdrop. The pane's own overflow DOES clip the frost layer's
+	 * paint (measured), and every in-pane control sits inside the bounds;
+	 * the deck count pill therefore lives on the wrapper, outside the
+	 * pane, so the clip cannot crop it. */
+	overflow: hidden;
 	/* The wrapper is the flex row the card used to be; as its single item the
 	 * pane must CLAIM the wrapper's width (flex-basis auto would shrink-wrap
 	 * it to the text — measured: live cards all came up ~100px narrow after
@@ -4989,6 +4997,8 @@
 	gap: 8px;
 	padding: 14px 16px;
 	border-radius: var(--radius-xl);
+	/* Same frost clip as the deck pane (#W307). */
+	overflow: hidden;
 }
 
 /* The update pane's one bespoke paint — an accent wash at the top — rides

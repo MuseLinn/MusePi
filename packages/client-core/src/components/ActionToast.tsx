@@ -193,22 +193,6 @@ function ActionToastItem({
 						</span>
 					)}
 				</button>
-				{/* The deck's count, on the head card's corner — the reference banner's
-				 * "+N" pill, and the only trace of cards deeper than the deck's two
-				 * peeking edges. Pointer-only (`tabIndex` −1): the keyboard path into
-				 * the deck is focusing the card itself, which expands it without the
-				 * pill unmounting under the focus it just took. */}
-				{stackIndex === 0 && deckCount > 1 && (
-					<button
-						type="button"
-						tabIndex={-1}
-						className="gui-action-toast-deck-count"
-						aria-label={t("shell.notificationDeckExpand", { count: deckCount })}
-						onClick={onExpandDeck}
-					>
-						{deckCount}
-					</button>
-				)}
 				<button
 					type="button"
 					className="gui-action-toast-close"
@@ -242,6 +226,25 @@ function ActionToastItem({
 					<span aria-hidden="true">×</span>
 				</button>
 			</div>
+			{/* The deck's count, on the head card's corner — the reference banner's
+			 * "+N" pill, and the only trace of cards deeper than the deck's two
+			 * peeking edges. Pointer-only (`tabIndex` −1): the keyboard path into
+			 * the deck is focusing the card itself, which expands it without the
+			 * pill unmounting under the focus it just took. Rendered on the
+			 * WRAPPER, outside the pane: the pane clips its frost to the rounded
+			 * outline (overflow hidden, #W307) and would crop this pill, which
+			 * deliberately overhangs the corner. */}
+			{stackIndex === 0 && deckCount > 1 && (
+				<button
+					type="button"
+					tabIndex={-1}
+					className="gui-action-toast-deck-count"
+					aria-label={t("shell.notificationDeckExpand", { count: deckCount })}
+					onClick={onExpandDeck}
+				>
+					{deckCount}
+				</button>
+			)}
 		</div>
 	);
 }
