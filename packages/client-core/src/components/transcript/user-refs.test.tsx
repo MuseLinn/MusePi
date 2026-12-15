@@ -231,3 +231,46 @@ describe("user body attachment references", () => {
 		expect(div.querySelector(".tr-display-context") === null).toBe(true);
 	});
 });
+
+describe("user body path/url chips (#W375)", () => {
+	it("chipifies an explicit prose path and dispatches open-file with its line", async () => {
+		const div = render("报告在 src/main.ts:120-130 看一下");
+		const chip = div.querySelector<HTMLButtonElement>(".tr-inline-ref--path");
+		expect(chip?.textContent).toContain("main.ts:120");
+		const seen: unknown[] = [];
+		const onEvent = (ev: Event): void => {
+			seen.push((ev as CustomEvent).detail);
+		};
+		window.addEventListener("musepi-open-file", onEvent);
+		try {
+			await act(async () => chip?.click());
+		} finally {
+			window.removeEventListener("musepi-open-file", onEvent);
+		}
+		expect(seen).toEqual([{ path: "src/main.ts", line: 120 }]);
+	});
+
+	it("chipifies @path user refs but leaves bare filenames as text", () => {
+		const div = render("看看 @src/app.ts 和 fill_zones.py");
+		const labels = [...div.querySelectorAll(".tr-inline-ref--path")].map(n => n.textContent ?? "");
+		expect(labels).toEqual(["app.ts"]);
+		expect(div.textContent).toContain("fill_zones.py");
+	});
+
+	it("links bare urls in user text through the managed-browser event", async () => {
+		const div = render("docs: https://example.com/a/b?x=1 end");
+		const anchor = div.querySelector<HTMLAnchorElement>("a[href]");
+		expect(anchor?.getAttribute("href")).toBe("https://example.com/a/b?x=1");
+		const seen: unknown[] = [];
+		const onEvent = (ev: Event): void => {
+			seen.push((ev as CustomEvent).detail);
+		};
+		window.addEventListener("musepi-open-url", onEvent);
+		try {
+			await act(async () => anchor?.click());
+		} finally {
+			window.removeEventListener("musepi-open-url", onEvent);
+		}
+		expect(seen).toEqual([{ url: "https://example.com/a/b?x=1" }]);
+	});
+});

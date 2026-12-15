@@ -2090,6 +2090,7 @@ const EntryRow = memo(function EntryRow({
 									thinkingLevel={thinkingLevel}
 									onPreviewImage={onPreviewImage}
 									errorAttempt={errorAttempt}
+									onOpenBot={onOpenBot}
 								/>
 							</Row>
 						);
@@ -2259,6 +2260,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		window.addEventListener(TRANSCRIPT_PREFS_CHANGED_EVENT, onChanged);
 		return () => window.removeEventListener(TRANSCRIPT_PREFS_CHANGED_EVENT, onChanged);
 	}, []);
+
+	// Assistant-prose `@mention` chips dispatch here (Markdown DOM pass);
+	// route them through the same opener user-message chips use (#W375).
+	const onOpenBotProp = props.onOpenBot;
+	useEffect(() => {
+		if (!onOpenBotProp) return;
+		const onMention = (event: Event): void => {
+			const name = (event as CustomEvent<{ name?: unknown }>).detail?.name;
+			if (typeof name === "string" && name) onOpenBotProp(name);
+		};
+		window.addEventListener("musepi-open-bot-mention", onMention);
+		return () => window.removeEventListener("musepi-open-bot-mention", onMention);
+	}, [onOpenBotProp]);
 
 	const results = useMemo(() => {
 		const map = new Map<string, ToolResultMessage>();
