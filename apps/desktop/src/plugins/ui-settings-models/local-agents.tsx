@@ -517,7 +517,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							className="gui-input"
 							value={form.argsText}
 							onChange={event => setForm({ ...form, argsText: event.target.value })}
-							placeholder="acp"
+							placeholder={t("agents.localAgentsArgsPlaceholder")}
 							data-local-agent-form-args=""
 						/>
 					</label>

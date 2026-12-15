@@ -4454,8 +4454,8 @@ export const settings = {
 	"Block System Input": "禁止系统输入",
 	"Computer-use plugin preference: refuse actions that request foreground (system) input delivery instead of running them in the background":
 		"电脑操作插件偏好：拒绝要求前台（系统）输入投递的动作，而不是在后台执行它们",
-	"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.":
-		"未单独设置代码模式的 bot 的默认档位：off = 适用 bot lane 禁令名单；hybrid = 完整编码工具面 + run_code 脚本通道；script = 程序工具只在 run_code 脚本内调用（其余直调）；code-only = 唯一直接工具是 run_code。旧布尔值迁移：true→hybrid，false→off。",
+	"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.":
+		"未单独钉选代码模式的 bot 的默认调用档位：off = 仅直调；hybrid = 直调与 run_code 并存；script = 程序工具只在 run_code 脚本内运行（其余仍直调）；code-only = run_code 是唯一直调工具。此档位从不改变 bot 能用哪些工具——lane 禁区名单在每一档都生效。旧布尔值迁移：true→hybrid、false→off。",
 	"Call tools directly, one by one": "逐个直接调用工具",
 	Hybrid: "混合",
 	"Direct calls alongside run_code; MCP tools run inside scripts": "直调与 run_code 并存；MCP 工具在脚本中运行",

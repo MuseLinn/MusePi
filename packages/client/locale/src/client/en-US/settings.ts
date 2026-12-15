@@ -3,8 +3,8 @@ import type { SettingsKey } from "../zh-CN/settings.js";
 export const settings = {
 	// ── Schema-label entries (mirrors of the zh-CN additions) ──
 	"Bot code mode (default)": "Bot code mode (default)",
-	"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.":
-		"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.",
+	"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.":
+		"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.",
 	Hybrid: "Hybrid",
 	Script: "Script",
 	"Code only": "Code only",
@@ -2419,6 +2419,8 @@ export const settings = {
 	"settings.lessActivity": "Less",
 	"settings.moreActivity": "More",
 	"settings.usageShare": "Share",
+	"settings.tokensUnit": "tok",
+	"settings.usageDayTitle": "{date}: {tokens} Tokens · {requests} requests",
 	"settings.usageQuotaTitle": "Provider quotas",
 	"settings.usageCacheHitRate": "Cache hit rate",
 	"settings.usageOutput": "Output",

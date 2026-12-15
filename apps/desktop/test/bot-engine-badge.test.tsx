@@ -56,7 +56,7 @@ describe("engineMonogram", () => {
 describe("BotEngineBadge", () => {
 	it("renders nothing for a built-in bot", async () => {
 		const plain = await mount(<BotEngineBadge engine={undefined} />);
-		expect(plain.querySelector("[data-bot-engine-badge]")).toBeNull();
+		expect(plain.querySelector("[data-bot-engine-badge]") === null).toBe(true);
 	});
 
 	it("renders a vendor glyph for engines in the vendored collection", async () => {
@@ -64,7 +64,7 @@ describe("BotEngineBadge", () => {
 		const badge = claude.querySelector<HTMLElement>("[data-bot-engine-badge='claude']");
 		expect(badge === null).toBe(false);
 		expect(badge?.querySelector("svg path") === null).toBe(false);
-		expect(badge?.querySelector(".gui-bot-engine-badge-mono")).toBeNull();
+		expect(badge?.querySelector(".gui-bot-engine-badge-mono") === null).toBe(true);
 		// Glyph at the enlarged 11px (19px disc) — the component's one size
 		// across tile name lines, list rows and the chat-head pill.
 		expect(badge?.querySelector("svg")?.getAttribute("width")).toBe("11");

@@ -11,6 +11,7 @@
  * at React 18 while the shell runs React 19.
  */
 import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
 import { useEffect, useRef, useState } from "react";
 
 interface EmojiMartEmoji {
@@ -113,7 +114,7 @@ export function ReactionEmojiPanel({
 
 	return (
 		<div className="tr-bot-emoji-panel" data-bot-emoji-panel="">
-			{failed ? <p className="tr-bot-emoji-panel-failed">表情面板加载失败</p> : null}
+			{failed ? <p className="tr-bot-emoji-panel-failed">{t("transcript.reactionPanelFailed")}</p> : null}
 			<div ref={hostRef} className="tr-bot-emoji-panel-host" aria-hidden={failed || undefined} />
 		</div>
 	);

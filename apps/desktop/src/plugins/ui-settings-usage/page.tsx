@@ -1111,7 +1111,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 															{fmtCompact(owner.calls)} {t("settings.usageCalls")}
 														</span>
 														<span className="text-[var(--color-text-muted)]">
-															{fmtCompact(owner.total)} tok
+															{fmtCompact(owner.total)} {t("settings.tokensUnit")}
 														</span>
 														<span className="font-mono font-semibold tabular-nums">
 															{owner.sharePct}%
@@ -1415,7 +1415,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													</div>
 													<div className="flex items-center gap-3 whitespace-nowrap">
 														<span className="text-[var(--color-text-muted)]">
-															{fmtCompact(seg.value)} tok
+															{fmtCompact(seg.value)} {t("settings.tokensUnit")}
 														</span>
 														<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
 															{Math.round((seg.value / tokensTotal) * 100)}%
@@ -1505,7 +1505,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																		key={ri}
 																		title={
 																			d
-																				? `${fmtDay(d.timestamp)}: ${fmtCompact(d.tokens)} Tokens · ${d.requests} 轮`
+																				? t("settings.usageDayTitle", {
+																					date: fmtDay(d.timestamp),
+																					tokens: fmtCompact(d.tokens),
+																					requests: String(d.requests),
+																				})
 																				: undefined
 																		}
 																		className="aspect-square w-full rounded-[2px] hover:scale-110"
@@ -1571,7 +1575,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 														</div>
 														<div className="flex items-center gap-3 whitespace-nowrap">
 															<span className="text-[var(--color-text-muted)]">
-																{fmtCompact(tokens)} tok
+																{fmtCompact(tokens)} {t("settings.tokensUnit")}
 															</span>
 															<span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
 																{Math.round(share * 100)}%
@@ -1746,7 +1750,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 															<div className="truncate text-[13px] font-medium">{m.model}</div>
 															<div className="truncate text-[12px] text-[var(--color-text-muted)]">
 																{m.provider} · {fmtCompact(m.totalRequests)} {t("settings.requests")} ·{" "}
-																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} tok ·{" "}
+																{fmtCompact(m.totalInputTokens + m.totalOutputTokens)} {t("settings.tokensUnit")} ·{" "}
 																{fmtCost(m.totalCost)}
 															</div>
 															<div className="gui-usage-share" aria-hidden="true">
@@ -1804,7 +1808,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													    mapped totalCost is a fabricated $0.0000. Requests, tokens
 													    and the share bar are the row's honest facts. */}
 																{fmtCompact(row.totalRequests)} {t("settings.requests")} ·{" "}
-																{fmtCompact(rowTokens)} tok
+																{fmtCompact(rowTokens)} {t("settings.tokensUnit")}
 															</div>
 															<div className="gui-usage-share" aria-hidden="true">
 																<span
@@ -1831,7 +1835,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													</div>
 													<div className="truncate text-[12px] text-[var(--color-text-muted)]">
 														{fmtCompact(f.totalRequests)} {t("settings.requests")} ·{" "}
-														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)} tok ·{" "}
+														{fmtCompact(f.totalInputTokens + f.totalOutputTokens)} {t("settings.tokensUnit")} ·{" "}
 														{fmtCost(f.totalCost)}
 													</div>
 												</div>

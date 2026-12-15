@@ -70,7 +70,7 @@ describe("AgentAvatar crown badge", () => {
 		const crowned = await mount(<AgentAvatar state="listening" badge="crown" preset="hex" size={32} seed="s" />);
 		expect(crowned.querySelector(".gui-agent-avatar-badge") === null).toBe(false);
 		const plain = await mount(<AgentAvatar state="listening" preset="hex" size={32} seed="s" />);
-		expect(plain.querySelector(".gui-agent-avatar-badge")).toBeNull();
+		expect(plain.querySelector(".gui-agent-avatar-badge") === null).toBe(true);
 	});
 });
 
@@ -94,12 +94,12 @@ describe("AgentAvatar model badge", () => {
 		const unbranded = await mount(
 			<AgentAvatar state="listening" preset="hex" size={64} seed="s" modelBadge="acme/whatever-1" />,
 		);
-		expect(unbranded.querySelector(".gui-agent-avatar-model-badge")).toBeNull();
+		expect(unbranded.querySelector(".gui-agent-avatar-model-badge") === null).toBe(true);
 		// Unparseable selector (no provider/id split): no disc.
 		const bare = await mount(
 			<AgentAvatar state="listening" preset="hex" size={64} seed="s" modelBadge="deepseek-chat" />,
 		);
-		expect(bare.querySelector(".gui-agent-avatar-model-badge")).toBeNull();
+		expect(bare.querySelector(".gui-agent-avatar-model-badge") === null).toBe(true);
 	});
 
 	it("coexists with the crown in opposite corners", async () => {

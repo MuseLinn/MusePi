@@ -60,6 +60,7 @@ export const transcript = {
 	"transcript.replyGuideSections": "Sections in this reply: {section}",
 	"transcript.replyGuideMenu": "Sections in this reply",
 	"transcript.replyGuideContents": "Contents",
+	"transcript.reactionPanelFailed": "Emoji panel failed to load",
 	"transcript.thinkingInProgress": "Thinking…",
 	"transcript.thinkingProcess": "Thinking",
 	"transcript.thinkingDone": "Thinking done",

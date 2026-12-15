@@ -50,6 +50,8 @@ scope:
 | 抬升 | `--glass-pane-shadow` | 18px，30% | 18px，6% |
 | 光溢长度 | `--glass-pane-spill` | 半径 × 1.5（默认 18px） | 同左 |
 
+- **范围（哪些表面可用）。** 玻璃只属于悬浮交互层（`design.md` 层级 L2 悬浮层 / L3 覆盖层）：表面须与内容重叠、瞬态出现/移动、或需要按压反馈，三者居其一才合格——否则是静态内容卡（L1），走实底 raised 面（raised 填充 + 发丝线 + 浅阴影，#W299）。悬浮 pane 内的控件保留 on-pane tint；L1 卡内控件保留实底填充，只在 hover/active 态可用凹陷玻璃 tint。一处原语不变：合格表面共用这一原语，不另造手写副本。
+
 - **结构。** `packages/client-core/src/lib/liquid-glass.ts` 插入真实的 `.gui-liquid-glass-warp` 子元素，其 frost 层承载背景模糊与 SVG 位移；`::after` 绘制光溢（2px 亮带平台 + 渐隐）、上下亮带、左右暗线与外侧发丝。四角不画任何边，所有边在圆角弧上自然收口。
 - **状态。** 焦点不改变材质。可交互或带色相的 pane 只在宿主上把色/态混进 `--glass-pane-tint`（色相变体再混 `--glass-pane-band`）；`-plain` 值是为了让属性能读一个兄弟而不是自己。不另画填充；更厚的表面只覆盖 tint——会话 recap 行设为 84%，保证在滚动文字上仍可读。已落地的色相变体是 `.gui-pane-accent` / `.gui-pane-warn` / `.gui-pane-danger`：色相以同样份额混进 tint 与亮带（14%/12%）——染色的玻璃里光也带着色，纯白亮带套在危险色 pane 上读起来是白色边框，而不是光。已上线表面：warn 用在隐身记忆 chip 与选项行（`--glass-on-pane-tint-warn`，on-pane 对应物）以及排队消息 chip；danger 用在断开状态的实例胶囊；待批准卡带暖色呼吸辉光（`.sh-approval`，减弱动效时静态 0.6 强度）。
 - **一个栈只挂一层 pane。** pane 的 frost 采样的是它背后的东西，所以不透明盒子里的子元素只能弯到那层平铺的填充。材质挂在真正浮在页面之上的那层——输入框的**外层托盘**（`.gui-composer-shell`），不是内层卡片；托盘里的控件穿 on-pane 材质（`--glass-on-pane-tint`：共享中性色再叠一档，不带磨砂）加材质自己的 1px 边（上下亮带 + 左右暗线）——厚度在这个族里是颜色中性的，控件的区隔全靠边。
