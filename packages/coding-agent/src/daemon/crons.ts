@@ -51,12 +51,20 @@ export type CronStatus = "idle" | "running" | "success" | "error";
 /**
  * What a watch trigger watches. `files` fingerprints name+size+mtime per
  * path; `command` fingerprints stdout of a shell_command run in the task
- * cwd; `http` fingerprints status+body hash of a credential-free HTTPS GET.
+ * cwd; `tool` fingerprints the whole result of one read-only MCP tool
+ * called with fixed literal arguments on a connected server; `http`
+ * fingerprints status+body hash of a credential-free HTTPS GET.
+ *
+ * `track` (command/tool/http only, rakazo parity) narrows a JSON result to
+ * its items: objects carrying the first field are items, compared by the
+ * listed fields only — so a fetch time or a snippet does not count as a
+ * change, and the note names new/updated/gone items.
  */
 export type WatchSpec =
 	| { kind: "files"; paths: string[] }
-	| { kind: "command"; command: string; cwd?: string }
-	| { kind: "http"; url: string };
+	| { kind: "command"; command: string; cwd?: string; track?: string[] }
+	| { kind: "tool"; toolName: string; args: Record<string, unknown>; track?: string[] }
+	| { kind: "http"; url: string; track?: string[] };
 
 /**
  * Event-filter caps, rakazo `ROUTINE_EVENT_*` parity: at most ten contains
@@ -340,9 +348,14 @@ export interface CronTask {
 
 /** Persisted check state for one watch trigger. */
 export interface WatchCheckState {
-	/** Opaque fingerprint of the last observed value (command stdout hash
-	 *  or http status+body hash); absent for files fingerprints. */
+	/** Opaque fingerprint of the last observed value (command stdout hash,
+	 *  tool-result hash, or http status+body hash); absent for files
+	 *  fingerprints. */
 	fingerprint?: string;
+	/** Tracked watch (command/tool/http with `track`): item identity →
+	 *  signature (`item:` + JSON of its tracked-field values and title),
+	 *  kept so a change can be described, not just detected. */
+	entries?: Record<string, string>;
 	/** files watch: per-path size+mtime as last observed. */
 	files?: Record<string, { size: number; mtimeMs: number }>;
 	lastCheckedAt?: number;
@@ -410,10 +423,70 @@ function sanitizeScheduleFields(schedule: Record<string, unknown>): CronSchedule
 	};
 }
 
+/** Track-field caps (rakazo `ROUTINE_WATCH` schema parity): 1..5 fields. */
+export const WATCH_TRACK_MAX_FIELDS = 5;
+export const WATCH_TRACK_FIELD_MAX_LENGTH = 100;
+/** Tool-watch literal args caps (rakazo MCP-argument budget parity). */
+export const WATCH_TOOL_ARGS_MAX_BYTES = 16 * 1024;
+const WATCH_TOOL_ARGS_MAX_DEPTH = 32;
+
+/** Parse a `track` field list: 1..5 non-empty trimmed field names. */
+function parseWatchTrack(raw: unknown): { track?: string[] } | { error: string } {
+	if (raw === undefined) return {};
+	if (!Array.isArray(raw) || raw.length === 0 || raw.length > WATCH_TRACK_MAX_FIELDS) {
+		return { error: `track must list 1 to ${WATCH_TRACK_MAX_FIELDS} field names` };
+	}
+	const fields: string[] = [];
+	for (const item of raw) {
+		if (typeof item !== "string" || !item.trim() || item.trim().length > WATCH_TRACK_FIELD_MAX_LENGTH) {
+			return {
+				error: `track fields must be non-empty strings of at most ${WATCH_TRACK_FIELD_MAX_LENGTH} characters`,
+			};
+		}
+		fields.push(item.trim());
+	}
+	return { track: fields };
+}
+
+function isJsonLiteral(value: unknown, depth: number): boolean {
+	if (depth > WATCH_TOOL_ARGS_MAX_DEPTH) return false;
+	if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+	if (typeof value === "number") return Number.isFinite(value);
+	if (Array.isArray(value)) return value.every(item => isJsonLiteral(item, depth + 1));
+	if (typeof value === "object") {
+		const proto = Object.getPrototypeOf(value);
+		if (proto !== Object.prototype && proto !== null) return false;
+		return Object.values(value as Record<string, unknown>).every(item => isJsonLiteral(item, depth + 1));
+	}
+	return false;
+}
+
+/** Literal tool arguments: a JSON record within the size budget, rebuilt
+ *  in canonical (sorted-key) order so `watchKey` is stable for equal
+ *  argument sets written with different key orders. Template variables
+ *  (rakazo's time templates) are deliberately out of scope: literals only. */
+function parseWatchToolArgs(raw: unknown): { args: Record<string, unknown> } | { error: string } {
+	if (raw === undefined) return { args: {} };
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return { error: "tool watch args must be a JSON object" };
+	}
+	if (!isJsonLiteral(raw, 0)) {
+		return { error: "tool watch args must be plain JSON literals" };
+	}
+	const canonical = stableWatchStringify(raw);
+	if (new TextEncoder().encode(canonical).byteLength > WATCH_TOOL_ARGS_MAX_BYTES) {
+		return { error: "tool watch args are too large" };
+	}
+	return { args: JSON.parse(canonical) as Record<string, unknown> };
+}
+
 function parseWatchSpec(raw: unknown): { spec: WatchSpec } | { error: string } {
 	if (!raw || typeof raw !== "object") return { error: "watch trigger needs a watch object" };
 	const w = raw as Record<string, unknown>;
 	if (w.kind === "files") {
+		if (w.track !== undefined) {
+			return { error: "tracked fields apply to a command, tool, or http watch (not files)" };
+		}
 		const paths = Array.isArray(w.paths)
 			? w.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "").slice(0, WATCH_MAX_PATHS)
 			: [];
@@ -423,13 +496,28 @@ function parseWatchSpec(raw: unknown): { spec: WatchSpec } | { error: string } {
 	if (w.kind === "command") {
 		if (typeof w.command !== "string" || !w.command.trim())
 			return { error: "command watch needs a non-empty command" };
+		const track = parseWatchTrack(w.track);
+		if ("error" in track) return track;
 		return {
 			spec: {
 				kind: "command",
 				command: w.command,
 				...(typeof w.cwd === "string" && w.cwd.trim() ? { cwd: w.cwd } : {}),
+				...track,
 			},
 		};
+	}
+	if (w.kind === "tool") {
+		if (typeof w.toolName !== "string" || !w.toolName.trim()) {
+			return { error: "tool watch needs a non-empty tool name" };
+		}
+		const toolName = w.toolName.trim();
+		if (toolName.length > 256) return { error: "tool watch tool name is too long" };
+		const args = parseWatchToolArgs(w.args);
+		if ("error" in args) return args;
+		const track = parseWatchTrack(w.track);
+		if ("error" in track) return track;
+		return { spec: { kind: "tool", toolName, args: args.args, ...track } };
 	}
 	if (w.kind === "http") {
 		if (typeof w.url !== "string") return { error: "http watch needs a url" };
@@ -441,9 +529,11 @@ function parseWatchSpec(raw: unknown): { spec: WatchSpec } | { error: string } {
 		}
 		if (url.protocol !== "https:") return { error: "http watch requires an https URL" };
 		if (url.username || url.password) return { error: "http watch URL must not carry credentials" };
-		return { spec: { kind: "http", url: url.toString() } };
+		const track = parseWatchTrack(w.track);
+		if ("error" in track) return track;
+		return { spec: { kind: "http", url: url.toString(), ...track } };
 	}
-	return { error: `unknown watch kind "${String(w.kind)}" (expected files | command | http)` };
+	return { error: `unknown watch kind "${String(w.kind)}" (expected files | command | tool | http)` };
 }
 
 /** Parse a `contains` phrase list (rakazo caps). Absent → no phrases. */
@@ -773,6 +863,11 @@ function sanitizeCreateSpec(raw: unknown): ScheduleCreateSpec | undefined {
 	return Object.keys(spec).length ? spec : undefined;
 }
 
+/** Tracked-item caps for persisted watch state (rakazo parity): past this
+ *  many items a reading keeps only its fingerprint. */
+export const WATCH_MAX_TRACKED_ENTRIES = 2_000;
+const WATCH_ENTRY_SIGNATURE_MAX_LENGTH = 4_096;
+
 function sanitizeWatchState(raw: unknown): Record<string, WatchCheckState> | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const out: Record<string, WatchCheckState> = {};
@@ -781,6 +876,15 @@ function sanitizeWatchState(raw: unknown): Record<string, WatchCheckState> | und
 		const w = value as Record<string, unknown>;
 		const entry: WatchCheckState = {};
 		if (typeof w.fingerprint === "string") entry.fingerprint = w.fingerprint;
+		if (w.entries && typeof w.entries === "object" && !Array.isArray(w.entries)) {
+			const entries: Record<string, string> = {};
+			for (const [id, sig] of Object.entries(w.entries as Record<string, unknown>)) {
+				if (typeof sig !== "string" || sig.length > WATCH_ENTRY_SIGNATURE_MAX_LENGTH) continue;
+				entries[id] = sig;
+				if (Object.keys(entries).length >= WATCH_MAX_TRACKED_ENTRIES) break;
+			}
+			if (Object.keys(entries).length > 0) entry.entries = entries;
+		}
 		if (typeof w.lastCheckedAt === "number") entry.lastCheckedAt = w.lastCheckedAt;
 		if (typeof w.lastError === "string") entry.lastError = w.lastError;
 		if (w.files && typeof w.files === "object" && !Array.isArray(w.files)) {
@@ -1236,10 +1340,229 @@ export function hashWatchText(text: string): string {
 	return createHash("sha256").update(text.slice(0, WATCH_HASH_INPUT_CAP)).digest("hex").slice(0, 16);
 }
 
+/** JSON with sorted keys, so the same data always fingerprints the same
+ *  (rakazo `stableStringify` parity). */
+export function stableWatchStringify(value: unknown): string {
+	if (Array.isArray(value)) return `[${value.map(stableWatchStringify).join(",")}]`;
+	if (value && typeof value === "object") {
+		const record = value as Record<string, unknown>;
+		return `{${Object.keys(record)
+			.sort()
+			.map(key => `${JSON.stringify(key)}:${stableWatchStringify(record[key])}`)
+			.join(",")}}`;
+	}
+	return JSON.stringify(value) ?? "null";
+}
+
+/** Marks a tracked-item signature, so a note can name items by title. */
+const WATCH_ITEM_SIGNATURE = "item:";
+const WATCH_TITLE_FIELDS = ["name", "title", "subject", "summary", "filename", "snippet"];
+const WATCH_ITEM_LISTED_MAX = 20;
+
+interface TrackedReading {
+	fingerprint: string;
+	/** identity → signature; absent past {@link WATCH_MAX_TRACKED_ENTRIES}. */
+	entries?: Record<string, string>;
+	/** Every object that carried the identity field. */
+	count: number;
+}
+
+/**
+ * The items in a JSON result, compared by the tracked fields only
+ * (rakazo `readJsonItems` parity, minus its secret redaction/filter —
+ * neither exists on this watch surface): every object anywhere in the
+ * result carrying the first track field is an item; that field is its
+ * identity, the rest decide whether it was updated. Repeated identities
+ * keep every occurrence's values, independent of order.
+ */
+function readTrackedItems(data: unknown, track: readonly string[]): TrackedReading {
+	const [identity, ...fields] = track;
+	const items = new Map<string, { fields: string[]; titles: string[] }>();
+	let count = 0;
+	const visit = (value: unknown): void => {
+		if (Array.isArray(value)) {
+			for (const item of value) visit(item);
+			return;
+		}
+		if (!value || typeof value !== "object") return;
+		const record = value as Record<string, unknown>;
+		const id = identity ? record[identity] : undefined;
+		if (typeof id === "string" || typeof id === "number") {
+			const key = String(id);
+			const item = items.get(key) ?? { fields: [], titles: [] };
+			item.fields.push(stableWatchStringify(fields.map(field => record[field] ?? null)));
+			const titleField = WATCH_TITLE_FIELDS.find(field => typeof record[field] === "string");
+			if (titleField) item.titles.push(String(record[titleField]).slice(0, 120));
+			items.set(key, item);
+			count += 1;
+		}
+		for (const child of Object.values(record)) visit(child);
+	};
+	visit(data);
+	const entries = Object.fromEntries(
+		[...items].map(([id, item]) => [
+			id,
+			`${WATCH_ITEM_SIGNATURE}${stableWatchStringify({ fields: [...item.fields].sort(), title: [...item.titles].sort()[0] ?? null })}`,
+		]),
+	);
+	const fingerprint = hashWatchText(
+		stableWatchStringify(Object.fromEntries([...items].map(([id, item]) => [id, [...item.fields].sort()]))),
+	);
+	if (count > WATCH_MAX_TRACKED_ENTRIES) return { fingerprint, count };
+	return { fingerprint, entries, count };
+}
+
+function watchItemFields(signature: string | undefined): string | undefined {
+	if (!signature?.startsWith(WATCH_ITEM_SIGNATURE)) return signature;
+	try {
+		const parsed = JSON.parse(signature.slice(WATCH_ITEM_SIGNATURE.length)) as { fields?: unknown };
+		return Array.isArray(parsed?.fields) ? stableWatchStringify(parsed.fields) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function watchItemTitle(signature: string | undefined): string | null {
+	if (!signature?.startsWith(WATCH_ITEM_SIGNATURE)) return null;
+	try {
+		const parsed = JSON.parse(signature.slice(WATCH_ITEM_SIGNATURE.length)) as { title?: unknown };
+		return typeof parsed.title === "string" && parsed.title ? parsed.title : null;
+	} catch {
+		return null;
+	}
+}
+
+/** New/updated/gone lines for one tracked change (rakazo
+ *  `describeEntryChanges` parity). */
+function describeTrackedChanges(before: Record<string, string>, after: Record<string, string>): string {
+	const name = (key: string, signature: string | undefined) => watchItemTitle(signature) ?? key;
+	const added: string[] = [];
+	const updated: string[] = [];
+	const gone: string[] = [];
+	for (const [key, signature] of Object.entries(after)) {
+		if (!Object.hasOwn(before, key)) added.push(name(key, signature));
+		else if (watchItemFields(before[key]) !== watchItemFields(signature)) updated.push(name(key, signature));
+	}
+	for (const key of Object.keys(before)) {
+		if (!Object.hasOwn(after, key)) gone.push(name(key, before[key]));
+	}
+	const lines: string[] = [];
+	const list = (label: string, names: string[]) => {
+		if (!names.length) return;
+		const shown = names.sort().slice(0, WATCH_ITEM_LISTED_MAX);
+		const more = names.length - shown.length;
+		lines.push(`${label}: ${shown.join(", ")}${more > 0 ? ` (and ${more} more)` : ""}`);
+	};
+	list("New", added);
+	list("Updated", updated);
+	list("Gone", gone);
+	return lines.join("\n") || "The watched items changed.";
+}
+
+/** A watched value as JSON: structured content wins over text parts in an
+ *  MCP envelope; a bare string must parse. Tracked readings require JSON —
+ *  anything else is a check failure, never a silent whole-text compare. */
+function watchResultJson(data: unknown): unknown {
+	if (typeof data === "string") {
+		try {
+			return JSON.parse(data);
+		} catch {
+			throw new Error("the result is not JSON, so its tracked fields cannot be read");
+		}
+	}
+	if (data && typeof data === "object" && Array.isArray((data as { content?: unknown }).content)) {
+		const envelope = data as { content: unknown[]; structuredContent?: unknown };
+		const structured = envelope.structuredContent;
+		if (structured && typeof structured === "object" && !Array.isArray(structured)) return structured;
+		const texts = envelope.content
+			.filter(
+				(part): part is { type: "text"; text: string } =>
+					!!part &&
+					typeof part === "object" &&
+					(part as { type?: unknown }).type === "text" &&
+					typeof (part as { text?: unknown }).text === "string",
+			)
+			.map(part => part.text);
+		if (texts.length === 1) return watchResultJson(texts[0]);
+		if (texts.length > 1) {
+			try {
+				return texts.map(text => JSON.parse(text));
+			} catch {
+				return watchResultJson(texts.join("\n"));
+			}
+		}
+		return structured ?? data;
+	}
+	return data;
+}
+
+/** Failure text of an MCP tool result envelope (`isError: true`), or null
+ *  when the result carries no error marker. */
+function watchToolErrorText(result: unknown): string | null {
+	if (!result || typeof result !== "object") return null;
+	const envelope = result as { isError?: unknown; content?: unknown };
+	if (envelope.isError !== true) return null;
+	if (Array.isArray(envelope.content)) {
+		const texts = envelope.content
+			.filter(
+				(part): part is { type: "text"; text: string } =>
+					!!part &&
+					typeof part === "object" &&
+					(part as { type?: unknown }).type === "text" &&
+					typeof (part as { text?: unknown }).text === "string",
+			)
+			.map(part => part.text);
+		const joined = texts.join("\n").trim();
+		if (joined) return joined;
+	}
+	return stableWatchStringify(result);
+}
+
+/** Baseline/unchanged/changed for a value reading (whole-result hash or
+ *  tracked items), the shared tail of the command/tool/http checks. The
+ *  first good look only seeds; a fingerprint match never fires. */
+function compareWatchReading(
+	prev: WatchCheckState | undefined,
+	fingerprint: string,
+	entries: Record<string, string> | undefined,
+	changedFallbackNote: string,
+	trackedCount?: number,
+): WatchCheckOutcome {
+	const state: WatchCheckState = { ...prev, fingerprint, lastError: undefined };
+	if (entries) state.entries = entries;
+	else delete state.entries;
+	if (!prev?.fingerprint) {
+		return { state, changed: false, seeded: true };
+	}
+	if (prev.fingerprint === fingerprint) {
+		return { state, changed: false, seeded: false };
+	}
+	const note =
+		prev.entries && entries
+			? describeTrackedChanges(prev.entries, entries)
+			: trackedCount !== undefined && trackedCount > WATCH_MAX_TRACKED_ENTRIES
+				? `${trackedCount} watched items; something among them changed.`
+				: changedFallbackNote;
+	return { state, changed: true, seeded: false, note };
+}
+
+/** The connected-MCP surface a tool watch checks through: list what is
+ *  callable, then call one tool by server + name. Production wiring
+ *  resolves this per tick from the host's shared MCP manager for the
+ *  task cwd (`daemon/watch-tool-port.ts`); tests stub it directly. */
+export interface WatchToolPort {
+	listTools(): Promise<{ server: string; name: string; readOnly: boolean }[]>;
+	callTool(server: string, toolName: string, args: Record<string, unknown>): Promise<unknown>;
+}
+
 export interface WatchCheckDeps {
 	statFile: (absolutePath: string) => { size: number; mtimeMs: number } | null;
 	runCommand: (command: string, cwd: string) => Promise<{ exitCode: number | null; stdout: string; stderr: string }>;
 	fetchHttp: (url: string) => Promise<{ status: number; body: string }>;
+	/** Resolve the MCP tool port for a task cwd (tool watches only).
+	 *  Absent/unresolvable makes a tool check fail as an error outcome —
+	 *  never a silent fire or a guessed baseline. */
+	watchToolPort?: (cwd: string) => Promise<WatchToolPort | undefined> | WatchToolPort | undefined;
 }
 
 export interface WatchCheckOutcome {
@@ -1308,6 +1631,16 @@ export async function checkWatchTrigger(
 					error: detail,
 				};
 			}
+			if (spec.track?.length) {
+				const reading = readTrackedItems(watchResultJson(res.stdout), spec.track);
+				return compareWatchReading(
+					prev,
+					reading.fingerprint,
+					reading.entries,
+					"command output changed",
+					reading.count,
+				);
+			}
 			const fingerprint = hashWatchText(res.stdout);
 			if (!prev?.fingerprint) {
 				return { state: { ...prev, fingerprint, lastError: undefined }, changed: false, seeded: true };
@@ -1325,9 +1658,64 @@ export async function checkWatchTrigger(
 		}
 	}
 
+	if (spec.kind === "tool") {
+		const fail = (detail: string): WatchCheckOutcome => ({
+			state: { ...prev, lastError: detail },
+			changed: false,
+			seeded: false,
+			error: detail,
+		});
+		try {
+			const port = (await deps.watchToolPort?.(taskCwd)) ?? undefined;
+			if (!port) {
+				return fail(`no connected MCP integration is available in ${taskCwd} for tool watch ${spec.toolName}`);
+			}
+			const tools = await port.listTools();
+			const found = tools.find(tool => tool.name === spec.toolName);
+			if (!found) {
+				return fail(`no connected integration has a tool named ${spec.toolName}`);
+			}
+			if (!found.readOnly) {
+				return fail(
+					`tool ${spec.toolName} is not marked read-only (annotations.readOnlyHint), so a watch cannot call it`,
+				);
+			}
+			const result = await port.callTool(found.server, spec.toolName, spec.args);
+			const failure = watchToolErrorText(result);
+			if (failure !== null) {
+				return fail(`${spec.toolName} failed: ${failure.slice(0, 300)}`);
+			}
+			if (spec.track?.length) {
+				const reading = readTrackedItems(watchResultJson(result), spec.track);
+				return compareWatchReading(
+					prev,
+					reading.fingerprint,
+					reading.entries,
+					"tool output changed",
+					reading.count,
+				);
+			}
+			const fingerprint = hashWatchText(stableWatchStringify(result ?? null));
+			return compareWatchReading(prev, fingerprint, undefined, "tool output changed");
+		} catch (err) {
+			const detail = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+			return fail(detail);
+		}
+	}
+
 	// http
 	try {
 		const res = await deps.fetchHttp(spec.url);
+		if (spec.track?.length) {
+			const reading = readTrackedItems(watchResultJson(res.body), spec.track);
+			return compareWatchReading(
+				prev,
+				reading.fingerprint,
+				reading.entries,
+				`http changed (status ${res.status})`,
+				reading.count,
+			);
+		}
 		const fingerprint = `${res.status}:${hashWatchText(res.body)}`;
 		if (!prev?.fingerprint) {
 			return { state: { ...prev, fingerprint, lastError: undefined }, changed: false, seeded: true };

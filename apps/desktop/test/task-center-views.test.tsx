@@ -167,6 +167,38 @@ describe("the task editor", () => {
 		expect(labels).toContain("Enabled");
 	});
 
+	test("editor shows tool watch fields (name, JSON args, track) for a tool trigger", async () => {
+		const toolTask = {
+			...task("t3", "Issue watch"),
+			triggers: [
+				{
+					kind: "watch",
+					watch: { kind: "tool", toolName: "list_issues", args: { repo: "musepi" }, track: ["id", "status"] },
+					everyMinutes: 15,
+				},
+			],
+		};
+		mount(
+			createElement(CronEditor, {
+				open: true,
+				task: toolTask,
+				busy: false,
+				onCancel: () => {},
+				onSave: () => {},
+			}),
+		);
+		await act(async () => {
+			for (let index = 0; index < 4; index++) await Bun.sleep(10);
+		});
+		const nameInput = document.querySelector<HTMLInputElement>("[data-cron-watch-tool-name-edit]");
+		expect(nameInput?.value).toBe("list_issues");
+		const argsInput = document.querySelector<HTMLTextAreaElement>("[data-cron-watch-tool-args-edit]");
+		expect(argsInput?.value).toContain('"repo": "musepi"');
+		const trackInput = document.querySelector<HTMLInputElement>("[data-cron-watch-track-edit]");
+		expect(trackInput?.value).toBe("id, status");
+		expect(document.body.textContent).toContain("Tool result changes");
+	});
+
 	test("round-trips endsAt and the destination bot through save", async () => {
 		// happy-dom does not surface native input events to React's delegated
 		// listener; drive onChange through React props (bot-lane test pattern).

@@ -453,6 +453,7 @@ import { createTerminalCorePlugin } from "./terminal-core-plugin";
 import { projectTrayBots } from "./tray-bots";
 import { UpdateAdmissionLock } from "./update-admission";
 import { summarizeUpdateTasks } from "./update-tasks";
+import { mcpWatchToolPort } from "./watch-tool-port";
 import type { WebRouteRegistry } from "./web-routes";
 import { startBotWebhookServer } from "./webhook-server";
 import { type DaemonWsHandle, startDaemonWs } from "./ws-transport";
@@ -1041,6 +1042,9 @@ export class DaemonServer {
 			get: sessionId => this.#host.get(sessionId),
 			deleteSession: sessionId => this.#host.deleteSession(sessionId),
 			onCronsChanged: () => this.#services.get<EventService>("events").broadcastCronsChanged(),
+			// Tool watches (#W297): resolve the cwd's shared MCP manager
+			// (built lazily, connections land in the background) per check.
+			watchToolPort: async cwd => mcpWatchToolPort(await this.#host.ensureMcpManagerForCwd(cwd)),
 		});
 		this.#services.register(schedule);
 		// Bot deletion disables the bot's routines through the schedule

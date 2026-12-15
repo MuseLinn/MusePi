@@ -5948,6 +5948,18 @@ export class DaemonSessionHost {
 	}
 
 	/**
+	 * Resolve (lazily building) the shared MCP manager for a cwd — the
+	 * tool-watch seam's entry: a watch check in a cwd no session has
+	 * visited yet still reaches that cwd's connected integrations (the
+	 * manager is built once per cwd, its discovery connects in the
+	 * background exactly as connectorsSnapshotForCwd relies on).
+	 */
+	async ensureMcpManagerForCwd(cwd: string): Promise<MCPManager> {
+		const discovery = await this.#discoveryFor(cwd, getAgentDir());
+		return this.#ensureMcpManager(cwd, discovery);
+	}
+
+	/**
 	 * M4 P1 `connectors.list` 的空态半:某 cwd 的 MCP 服务器清单 + 真实健康态,
 	 * 不依赖 live 会话(空态输入框/欢迎页也要能看能选)。按需拉起该 cwd 的共享
 	 * manager(与 createSession 同一 #ensureMcpManager 路径,manager 每 cwd 只建
@@ -5955,8 +5967,7 @@ export class DaemonSessionHost {
 	 * 头,选择由客户端暂存、会话创建后写回(见 GUI useConnectors)。
 	 */
 	async connectorsSnapshotForCwd(cwd: string): Promise<{ servers: ConnectorServerInfo[] }> {
-		const discovery = await this.#discoveryFor(cwd, getAgentDir());
-		const manager = await this.#ensureMcpManager(cwd, discovery);
+		const manager = await this.ensureMcpManagerForCwd(cwd);
 		return { servers: this.#connectorServersFromManager(manager) };
 	}
 

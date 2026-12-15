@@ -27,14 +27,16 @@ import {
 	targetOf,
 	validateCronSchedule,
 	validateCronTask,
-	webhookTriggerMatches,
+	type WatchToolPort,
 	watchKey,
+	webhookTriggerMatches,
 } from "../crons";
 
 /** How many routines one inbound delivery may start (rakazo
  *  INBOUND_ROUTINE_MAX caliber): matched first, then capped, so routines
  *  this delivery does not start never crowd out one it does. */
 export const INBOUND_ROUTINE_MAX = 5;
+
 import type { DaemonService } from "./types";
 
 /** How much of a run's own answer the task record keeps. A routine's report can
@@ -114,6 +116,9 @@ export interface ScheduleServiceDeps {
 	get(sessionId: string): ScheduleLiveSession | undefined;
 	deleteSession(sessionId: string): Promise<void>;
 	onCronsChanged(): void;
+	/** Resolve the MCP tool port for a task cwd (tool watches, #W297).
+	 *  Absent means tool checks fail as recorded watch errors. */
+	watchToolPort?: (cwd: string) => Promise<WatchToolPort | undefined> | WatchToolPort | undefined;
 }
 
 export class ScheduleService implements DaemonService {
@@ -225,7 +230,14 @@ export class ScheduleService implements DaemonService {
 					if (prev?.lastCheckedAt !== undefined && now - prev.lastCheckedAt < trigger.everyMinutes * 60_000) {
 						continue;
 					}
-					const outcome = await checkWatchTrigger(trigger.watch, prev, defaultWatchDeps, task.cwd);
+					const outcome = await checkWatchTrigger(
+						trigger.watch,
+						prev,
+						this.#deps.watchToolPort
+							? { ...defaultWatchDeps, watchToolPort: this.#deps.watchToolPort }
+							: defaultWatchDeps,
+						task.cwd,
+					);
 					const next = { ...outcome.state, lastCheckedAt: now };
 					if (!outcome.error) delete next.lastError;
 					task.state.watch[key] = next;
@@ -376,10 +388,7 @@ export class ScheduleService implements DaemonService {
 
 	/** Execute one scheduled task in a fresh session bound to its cwd.
 	 *  `origin` stamps the firing trigger onto the run record. */
-	async #cronRun(
-		task: CronTask,
-		origin?: { label: string; note?: string; promptExtra?: string },
-	): Promise<void> {
+	async #cronRun(task: CronTask, origin?: { label: string; note?: string; promptExtra?: string }): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();

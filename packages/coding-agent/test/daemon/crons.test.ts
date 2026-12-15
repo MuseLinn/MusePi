@@ -441,6 +441,65 @@ describe("parseCronTriggers", () => {
 		).toBe(1440);
 	});
 
+	test("watch tool validation: name/args/track rules, args canonicalized", () => {
+		const ok = parseCronTriggers([
+			{ kind: "watch", watch: { kind: "tool", toolName: "list_issues", args: { b: 1, a: [true, null] } } },
+		]);
+		const watch = "triggers" in ok && ok.triggers[0]?.kind === "watch" ? ok.triggers[0].watch : null;
+		expect(watch).toMatchObject({ kind: "tool", toolName: "list_issues" });
+		// Args are rebuilt in sorted-key order so watchKey is order-stable.
+		expect(watch?.kind === "tool" ? Object.keys(watch.args) : null).toEqual(["a", "b"]);
+
+		const noArgs = parseCronTriggers([{ kind: "watch", watch: { kind: "tool", toolName: "ping" } }]);
+		expect(
+			"triggers" in noArgs && noArgs.triggers[0]?.kind === "watch" && noArgs.triggers[0].watch.kind === "tool"
+				? noArgs.triggers[0].watch.args
+				: null,
+		).toEqual({});
+
+		expect(parseCronTriggers([{ kind: "watch", watch: { kind: "tool", toolName: "  " } }])).toHaveProperty("error");
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "tool", toolName: "x", args: [1, 2] } }]),
+		).toHaveProperty("error");
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "tool", toolName: "x", args: { fn: () => 1 } } }]),
+		).toHaveProperty("error");
+		expect(
+			parseCronTriggers([
+				{ kind: "watch", watch: { kind: "tool", toolName: "x", args: { big: "y".repeat(20_000) } } },
+			]),
+		).toHaveProperty("error");
+	});
+
+	test("watch track validation: command/tool/http only, 1..5 fields", () => {
+		const tracked = parseCronTriggers([
+			{ kind: "watch", watch: { kind: "tool", toolName: "list", track: [" id ", "status"] } },
+		]);
+		expect(
+			"triggers" in tracked && tracked.triggers[0]?.kind === "watch" && tracked.triggers[0].watch.kind === "tool"
+				? tracked.triggers[0].watch.track
+				: null,
+		).toEqual(["id", "status"]);
+		const cmd = parseCronTriggers([{ kind: "watch", watch: { kind: "command", command: "ls", track: ["id"] } }]);
+		expect("triggers" in cmd && cmd.triggers[0]?.kind === "watch" ? cmd.triggers[0].watch : null).toMatchObject({
+			track: ["id"],
+		});
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "files", paths: ["/a"], track: ["id"] } }]),
+		).toHaveProperty("error");
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "http", url: "https://x.test/a", track: [] } }]),
+		).toHaveProperty("error");
+		expect(
+			parseCronTriggers([
+				{ kind: "watch", watch: { kind: "http", url: "https://x.test/a", track: ["a", "b", "c", "d", "e", "f"] } },
+			]),
+		).toHaveProperty("error");
+		expect(
+			parseCronTriggers([{ kind: "watch", watch: { kind: "tool", toolName: "x", track: ["ok", " "] } }]),
+		).toHaveProperty("error");
+	});
+
 	test("validateCronTask accepts legacy schedule and triggers, rejects empty", () => {
 		expect(validateCronTask({ name: "x", prompt: "p", schedule: { kind: "daily", time: "09:00" } }).ok).toBe(true);
 		expect(
@@ -603,6 +662,221 @@ describe("checkWatchTrigger", () => {
 		);
 		expect(failed.changed).toBe(false);
 		expect(failed.error).toContain("ECONNREFUSED");
+	});
+
+	test("tool: seed, steady, change fires; literal args passed verbatim", async () => {
+		const spec: WatchSpec = { kind: "tool", toolName: "get_status", args: { repo: "musepi", deep: { n: 1 } } };
+		let result: unknown = { content: [{ type: "text", text: "v1" }] };
+		const calls: Array<{ server: string; name: string; args: Record<string, unknown> }> = [];
+		const d = deps({
+			watchToolPort: () => ({
+				listTools: async () => [{ server: "github", name: "get_status", readOnly: true }],
+				callTool: async (server: string, name: string, args: Record<string, unknown>) => {
+					calls.push({ server, name, args });
+					return result;
+				},
+			}),
+		});
+		const seeded = await checkWatchTrigger(spec, undefined, d, "/repo");
+		expect(seeded).toMatchObject({ changed: false, seeded: true });
+		const steady = await checkWatchTrigger(spec, seeded.state, d, "/repo");
+		expect(steady.changed).toBe(false);
+		result = { content: [{ type: "text", text: "v2" }] };
+		const fired = await checkWatchTrigger(spec, steady.state, d, "/repo");
+		expect(fired.changed).toBe(true);
+		expect(fired.note).toContain("tool output changed");
+		expect(calls).toHaveLength(3);
+		expect(calls[0]).toEqual({
+			server: "github",
+			name: "get_status",
+			args: { repo: "musepi", deep: { n: 1 } },
+		});
+	});
+
+	test("tool: not found / not read-only / no port fail the check and never call", async () => {
+		const spec: WatchSpec = { kind: "tool", toolName: "danger", args: {} };
+		let calls = 0;
+		const okPort = {
+			listTools: async () => [{ server: "s", name: "danger", readOnly: true }],
+			callTool: async () => {
+				calls += 1;
+				return { content: [] };
+			},
+		};
+		const seeded = await checkWatchTrigger(spec, undefined, deps({ watchToolPort: () => okPort }), "/repo");
+		expect(seeded.state.fingerprint).toBeTruthy();
+
+		const missing = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({ watchToolPort: () => ({ listTools: async () => [], callTool: async () => ({}) }) }),
+			"/repo",
+		);
+		expect(missing.changed).toBe(false);
+		expect(missing.error).toContain("danger");
+		expect(missing.state.fingerprint).toBe(seeded.state.fingerprint);
+
+		const writable = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({
+				watchToolPort: () => ({
+					listTools: async () => [{ server: "s", name: "danger", readOnly: false }],
+					callTool: async () => {
+						calls += 1;
+						return {};
+					},
+				}),
+			}),
+			"/repo",
+		);
+		expect(writable.changed).toBe(false);
+		expect(writable.error).toContain("read-only");
+		expect(calls).toBe(1); // only the seed call ran
+
+		const noPort = await checkWatchTrigger(spec, seeded.state, deps(), "/repo");
+		expect(noPort.changed).toBe(false);
+		expect(noPort.error).toContain("no connected MCP");
+	});
+
+	test("tool: call throw and isError envelope keep the fingerprint", async () => {
+		const spec: WatchSpec = { kind: "tool", toolName: "flaky", args: {} };
+		const seeded = await checkWatchTrigger(
+			spec,
+			undefined,
+			deps({
+				watchToolPort: () => ({
+					listTools: async () => [{ server: "s", name: "flaky", readOnly: true }],
+					callTool: async () => ({ content: [{ type: "text", text: "ok" }] }),
+				}),
+			}),
+			"/repo",
+		);
+		const threw = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({
+				watchToolPort: () => ({
+					listTools: async () => [{ server: "s", name: "flaky", readOnly: true }],
+					callTool: async () => {
+						throw new Error("socket hang up");
+					},
+				}),
+			}),
+			"/repo",
+		);
+		expect(threw.changed).toBe(false);
+		expect(threw.error).toContain("socket hang up");
+		expect(threw.state.fingerprint).toBe(seeded.state.fingerprint);
+
+		const isErr = await checkWatchTrigger(
+			spec,
+			seeded.state,
+			deps({
+				watchToolPort: () => ({
+					listTools: async () => [{ server: "s", name: "flaky", readOnly: true }],
+					callTool: async () => ({ content: [{ type: "text", text: "upstream boom" }], isError: true }),
+				}),
+			}),
+			"/repo",
+		);
+		expect(isErr.changed).toBe(false);
+		expect(isErr.error).toContain("upstream boom");
+	});
+
+	test("tool track: untracked-field noise ignored, item changes fire with names", async () => {
+		const spec: WatchSpec = { kind: "tool", toolName: "list_issues", args: {}, track: ["id", "status"] };
+		let items: unknown = [
+			{ id: "a", name: "Alpha", status: "open", snippet: "one" },
+			{ id: "b", name: "Beta", status: "open", snippet: "two" },
+		];
+		const d = deps({
+			watchToolPort: () => ({
+				listTools: async () => [{ server: "s", name: "list_issues", readOnly: true }],
+				callTool: async () => ({ content: [{ type: "text", text: JSON.stringify({ items }) }] }),
+			}),
+		});
+		const seeded = await checkWatchTrigger(spec, undefined, d, "/repo");
+		expect(seeded).toMatchObject({ changed: false, seeded: true });
+		expect(seeded.state.entries).toMatchObject({ a: expect.stringContaining("item:"), b: expect.any(String) });
+
+		// Snippet-only change: tracked fields identical → no fire.
+		items = [
+			{ id: "a", name: "Alpha", status: "open", snippet: "CHANGED" },
+			{ id: "b", name: "Beta", status: "open", snippet: "two" },
+		];
+		const noise = await checkWatchTrigger(spec, seeded.state, d, "/repo");
+		expect(noise.changed).toBe(false);
+
+		// Status change on a, b removed, c added → fires and names all three.
+		items = [
+			{ id: "a", name: "Alpha", status: "closed", snippet: "CHANGED" },
+			{ id: "c", name: "Gamma", status: "open", snippet: "three" },
+		];
+		const fired = await checkWatchTrigger(spec, noise.state, d, "/repo");
+		expect(fired.changed).toBe(true);
+		expect(fired.note).toContain("Updated: Alpha");
+		expect(fired.note).toContain("New: Gamma");
+		expect(fired.note).toContain("Gone: Beta");
+	});
+
+	test("tool track: non-JSON text result is a check failure, fingerprint kept", async () => {
+		const spec: WatchSpec = { kind: "tool", toolName: "list_issues", args: {}, track: ["id", "status"] };
+		const d = deps({
+			watchToolPort: () => ({
+				listTools: async () => [{ server: "s", name: "list_issues", readOnly: true }],
+				callTool: async () => ({ content: [{ type: "text", text: "plain prose, not json" }] }),
+			}),
+		});
+		const outcome = await checkWatchTrigger(spec, { fingerprint: "prev123" }, d, "/repo");
+		expect(outcome.changed).toBe(false);
+		expect(outcome.error).toContain("not JSON");
+		expect(outcome.state.fingerprint).toBe("prev123");
+	});
+
+	test("command/http track: JSON items compared by tracked fields only", async () => {
+		const cmdSpec: WatchSpec = { kind: "command", command: "list", track: ["id", "status"] };
+		let stdout = JSON.stringify([{ id: 1, status: "open", at: "t1" }]);
+		const cmdSeeded = await checkWatchTrigger(
+			cmdSpec,
+			undefined,
+			deps({ runCommand: async () => ({ exitCode: 0, stdout, stderr: "" }) }),
+			"/repo",
+		);
+		stdout = JSON.stringify([{ id: 1, status: "open", at: "t2" }]);
+		const cmdNoise = await checkWatchTrigger(
+			cmdSpec,
+			cmdSeeded.state,
+			deps({ runCommand: async () => ({ exitCode: 0, stdout, stderr: "" }) }),
+			"/repo",
+		);
+		expect(cmdNoise.changed).toBe(false);
+		stdout = JSON.stringify([{ id: 1, status: "done", at: "t2" }]);
+		const cmdFired = await checkWatchTrigger(
+			cmdSpec,
+			cmdNoise.state,
+			deps({ runCommand: async () => ({ exitCode: 0, stdout, stderr: "" }) }),
+			"/repo",
+		);
+		expect(cmdFired.changed).toBe(true);
+		expect(cmdFired.note).toContain("Updated: 1");
+
+		const httpSpec: WatchSpec = { kind: "http", url: "https://example.com/feed", track: ["id", "status"] };
+		const httpSeeded = await checkWatchTrigger(
+			httpSpec,
+			undefined,
+			deps({ fetchHttp: async () => ({ status: 200, body: '{"items":[{"id":"x","status":"open","ts":1}]}' }) }),
+			"/repo",
+		);
+		const httpBad = await checkWatchTrigger(
+			httpSpec,
+			httpSeeded.state,
+			deps({ fetchHttp: async () => ({ status: 200, body: "not json" }) }),
+			"/repo",
+		);
+		expect(httpBad.changed).toBe(false);
+		expect(httpBad.error).toContain("not JSON");
+		expect(httpBad.state.fingerprint).toBe(httpSeeded.state.fingerprint);
 	});
 });
 
