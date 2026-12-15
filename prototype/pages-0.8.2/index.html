@@ -84,14 +84,21 @@ html[data-theme="dark"] .btn-primary { color: #1d1608; }
 .window { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }
 .win-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
 .win-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); display: block; }
-.win-body { display: grid; grid-template-columns: 150px 1fr; min-height: 320px; }
-.roster { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--surface-2); }
-.roster .r-title { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; padding: 2px 8px 8px; }
-.member { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 12px; font-size: 13.5px; font-weight: 600; }
-.member.sel { background: var(--accent-soft); }
+.win-body { display: grid; grid-template-columns: 64px 1fr; min-height: 320px; }
+.win-body { display: grid; grid-template-columns: 64px 1fr; min-height: 320px; }
+.rail { border-right: 1px solid var(--line); padding: 14px 8px; display: flex; flex-direction: column; gap: 4px; background: var(--surface-2); align-items: stretch; }
+.rail-item { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-align: center; padding: 8px 2px; border-radius: 10px; }
+.rail-item.is-active { background: var(--accent-soft); color: var(--ink); }
 .face { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; }
 .f-amber { background: #d99a2b; } .f-rose { background: #d95f7c; } .f-blue { background: #4f7dd9; } .f-green { background: #4f9d63; } .f-violet { background: #8a63d2; }
-.member .tag { font-size: 10px; font-weight: 600; color: var(--ink-3); }
+.toolcard { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; max-width: 92%; }
+.tc-head { display: flex; gap: 10px; align-items: baseline; font-size: 11px; font-weight: 700; color: var(--ink-3); margin-bottom: 6px; }
+.tc-cmd { font-family: ui-monospace, Consolas, monospace; font-weight: 400; color: var(--ink-2); word-break: break-all; }
+.tc-out { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--ink-2); line-height: 1.6; word-break: break-all; }
+.bot-strip { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 9px 12px; margin-bottom: 10px; border: 1px dashed var(--line); border-radius: 12px; font-size: 12px; color: var(--ink-2); }
+.bot-strip .bs-name { font-weight: 600; color: var(--ink); }
+.bot-strip .bs-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
+.bot-strip .bs-g { font-weight: 600; }
 .chat { padding: 18px 20px 14px; position: relative; }
 .capsule { position: absolute; top: 12px; left: 20px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 .bubble { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.55; margin-bottom: 10px; }
@@ -157,6 +164,14 @@ h2 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.25; font-weight: 800; l
 footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--ink-3); font-size: 13px; }
 .foot-in { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 
+@media (max-width: 560px) {
+  .roles { grid-template-columns: 1fr; }
+  .dl-row { flex-wrap: wrap; }
+  .dl-row .note { flex-basis: 100%; order: 3; }
+  .cap-panel { padding: 24px 20px; }
+  .badge { flex-wrap: wrap; row-gap: 2px; font-size: 11.5px; }
+  .term code { font-size: 11px; }
+}
 @media (max-width: 980px) {
   .hero-grid { grid-template-columns: 1fr; }
   .roles { grid-template-columns: repeat(2, 1fr); }
@@ -167,6 +182,10 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) { color-scheme: dark; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 </style>
 <script>
@@ -183,7 +202,7 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
   <div class="wrap topbar-in">
     <a class="brand" href="#home"><span class="face f-amber" style="width:26px;height:26px;font-size:11px;border-radius:8px">π</span>MusePi<span class="ver">v0.8.2</span></a>
     <nav class="nav">
-      <a href="#preview">界面预览</a><a href="#bots">Bot 团队</a><a href="#caps">工作台能力</a><a href="#download">下载</a><a href="#faq">常见问题</a>
+      <a href="#preview">界面预览</a><a href="#caps">工作台能力</a><a href="#bots">Bot 团队</a><a href="#download">下载</a><a href="#faq">常见问题</a>
     </nav>
     <a class="top-cta" href="#download">下载</a>
   </div>
@@ -196,10 +215,10 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
       <div>
         <p class="badge"><span class="dot"></span>免费测试版<span class="sep"></span>v0.8.2<span class="sep"></span>macOS · Windows · Linux · Android 测试版 · 终端</p>
         <h1>你的 <span class="amber">AI 搭档</span>，<br />不止会写代码，<br />还能按你的流程改造。</h1>
-        <p class="hero-sub">写代码、跑命令、开浏览器、管记忆——还能组一支 Bot 团队，让每个搭档各领一个岗位，在同一条会话里协作，私聊随时点开。桌面、终端、手机共用同一个后台：换界面，不换上下文。</p>
+        <p class="hero-sub">工作台把写代码、跑命令、查资料、审文件装进同一块屏幕：会话即树，文件、终端、浏览器各归其位。需要分工时，还能组一支 Bot 团队——每个搭档各领一个岗位，在群聊里协作，私聊随时点开。桌面、终端、手机共用同一个后台：换界面，不换上下文。</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#download">下载桌面版</a>
-          <a class="btn btn-soft" href="#bots">认识 Bot 团队</a>
+          <a class="btn btn-soft" href="#caps">先看工作台</a>
           <a class="btn btn-ghost" href="#preview">先看看界面</a>
         </div>
         <div class="term">
@@ -212,18 +231,22 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
       </div>
 
       <div class="window" id="preview" aria-label="产品界面示意">
-        <div class="win-bar"><i></i><i></i><i></i> MusePi — Bot 车道</div>
+        <div class="win-bar"><i></i><i></i><i></i> MusePi — 工作台</div>
         <div class="win-body">
-          <div class="roster">
-            <div class="r-title">团队成员</div>
-            <div class="member sel"><span class="face f-amber">鲸</span><span>鲸娘<br /><span class="tag">主 bot</span></span></div>
-            <div class="member"><span class="face f-rose">砥</span><span>砥柱</span></div>
-            <div class="member"><span class="face f-blue">狐</span><span>阿狐</span></div>
-            <div class="member"><span class="face f-green">组</span><span>发布群聊</span></div>
+          <div class="rail" aria-hidden="true">
+            <span class="rail-item is-active">会话</span>
+            <span class="rail-item">文件</span>
+            <span class="rail-item">终端</span>
+            <span class="rail-item">看板</span>
+            <span class="rail-item">能力</span>
           </div>
           <div class="chat">
             <span class="capsule">↑ 回到开头 · 第二章 方案 ▾</span>
-            <div class="bubble user" style="margin-top:34px">这周的发布说明整理好了吗？</div>
+            <div class="bubble user" style="margin-top:34px">把这周的发布说明按模块整理好</div>
+            <div class="toolcard">
+              <div class="tc-head"><span>终端</span><span class="tc-cmd">git log --since="7 days ago" --oneline</span></div>
+              <div class="tc-out">a1b2c3d feat: 章节大纲导航<br />9f8e7d6 fix: 设置页卡面回归<br />3c4b5a6 feat: 全量表情面板</div>
+            </div>
             <div class="bubble bot">
               <h4>发布说明已按模块分组</h4>
               核心改动两条、修复三条，缺的两条我补上了，链接都已核对。
@@ -233,28 +256,23 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
               <button class="rbtn" type="button">😂</button><button class="rbtn" type="button">😮</button><button class="rbtn" type="button">😢</button><button class="rbtn" type="button">🙏</button>
               <button class="rbtn plus" type="button" aria-label="更多表情">+</button>
             </div>
-            <div class="composer"><span>对鲸娘说点什么…</span><span class="send">↑</span></div>
+            <div class="bot-strip">
+              <span class="face f-amber" style="width:20px;height:20px;font-size:10px">A</span>
+              <span class="bs-name">Alice 主 bot</span>
+              <span class="face f-rose" style="width:20px;height:20px;font-size:10px">H</span>
+              <span class="bs-name">Hagen</span>
+              <span class="face f-blue" style="width:20px;height:20px;font-size:10px">N</span>
+              <span class="bs-name">Nova</span>
+              <span class="bs-sep"></span>
+              <span class="bs-g">发布群聊</span>
+            </div>
+            <div class="composer"><span>给工作台下指令…</span><span class="send">↑</span></div>
           </div>
         </div>
       </div>
-    </div>
-  </div>
-
-  <!-- Bot 团队: 每个搭档一个岗位(吸收 rakazo 角色卡叙事) -->
-  <section class="block tint" id="bots">
-    <div class="wrap">
-      <p class="kicker">Bot 团队</p>
-      <h2>给每个搭档一个岗位</h2>
-      <p class="desc">每个 Bot 有自己的形象、模型、记忆和工作目录。让统筹的负责拆解、调研的负责查证、工程师负责实现、画师负责视觉——群聊里点名 `@名字` 就单独叫它，私聊点开头像胶囊直达。</p>
-      <div class="roles">
-        <article class="role"><span class="face f-amber">鲸</span><p class="job">统筹</p><h3>鲸娘</h3><p>拆解任务、分工跟进、汇总交付。</p></article>
-        <article class="role"><span class="face f-rose">砥</span><p class="job">调研</p><h3>砥柱</h3><p>查实现、读代码、把结论带回来。</p></article>
-        <article class="role"><span class="face f-blue">工</span><p class="job">工程</p><h3>阿工</h3><p>按验收标准实现，跑测试交证据。</p></article>
-        <article class="role"><span class="face f-green">画</span><p class="job">视觉</p><h3>阿画</h3><p>界面与素材，照设计契约出帧。</p></article>
-        <article class="role"><span class="face f-violet">记</span><p class="job">助理</p><h3>阿记</h3><p>盯例行任务与收件箱，不打扰主线。</p></article>
       </div>
     </div>
-  </section>
+  </div>
 
   <!-- 工作台能力 -->
   <section class="block" id="caps">
@@ -281,6 +299,22 @@ footer { border-top: 1px solid var(--line); padding: 44px 0 36px; color: var(--i
           </ul>
           <div class="proof"><span>run_code</span><span>Watch</span><span>Triggers</span><span>DM</span></div>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bot 团队: 每个搭档一个岗位(吸收 rakazo 角色卡叙事) -->
+  <section class="block tint" id="bots">
+    <div class="wrap">
+      <p class="kicker">Bot 团队</p>
+      <h2>给每个搭档一个岗位</h2>
+      <p class="desc">每个 Bot 有自己的形象、模型、记忆和工作目录。让统筹的负责拆解、调研的负责查证、工程师负责实现、画师负责视觉——群聊里点名 `@名字` 就单独叫它，私聊点开头像胶囊直达。</p>
+      <div class="roles">
+        <article class="role"><span class="face f-amber">A</span><p class="job">统筹</p><h3>Alice</h3><p>拆解任务、分工跟进、汇总交付。</p></article>
+        <article class="role"><span class="face f-rose">H</span><p class="job">调研</p><h3>Hagen</h3><p>查实现、读代码、把结论带回来。</p></article>
+        <article class="role"><span class="face f-blue">N</span><p class="job">工程</p><h3>Nova</h3><p>按验收标准实现，跑测试交证据。</p></article>
+        <article class="role"><span class="face f-green">M</span><p class="job">视觉</p><h3>Mia</h3><p>界面与素材，照设计规范出帧。</p></article>
+        <article class="role"><span class="face f-violet">S</span><p class="job">助理</p><h3>Sam</h3><p>盯例行任务与收件箱，不打扰主线。</p></article>
       </div>
     </div>
   </section>
