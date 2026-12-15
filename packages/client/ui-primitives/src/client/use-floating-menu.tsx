@@ -245,7 +245,10 @@ export function useFloatingMenu(
 	// the imperative callback ref — read at positioning time so the layout
 	// effect below sees it on the SAME commit the menu opens. A point
 	// anchor (ContextMenu parity) positions at the pointer instead.
-	const anchorEl = anchorOption instanceof HTMLElement ? anchorOption : anchorRef.current;
+	// Render-time read: no DOM global exists under SSR / static-markup tests,
+	// where an element anchor cannot exist either — fall back to the ref.
+	const anchorEl =
+		typeof HTMLElement !== "undefined" && anchorOption instanceof HTMLElement ? anchorOption : anchorRef.current;
 	const [pos, setPos] = useState<{
 		left?: number;
 		right?: number;
