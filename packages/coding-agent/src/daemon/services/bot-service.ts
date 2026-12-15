@@ -118,6 +118,7 @@ import { type BotTemplate, listBotTemplates } from "../../bots/templates";
 import { type BotWork, isValidWorkId, listBotWorks } from "../../bots/work";
 import { bindableEngines, validateEngineBinding } from "../../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
+import type { LocalDiscoverySource } from "../../local-agents/local-discovery";
 import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
 import { readApprovalGrants, removeApprovalGrant } from "../approval-grants-store";
 import { type CronTask, createSpecOf, targetOf } from "../crons";
@@ -1249,7 +1250,7 @@ export class BotService implements DaemonService {
 
 	/** Names+counts scan of the local discovery sources.
 	 *  Never returns content; an unavailable source says so explicitly. */
-	async localDiscovery(): Promise<{ sources: Awaited<ReturnType<typeof scanLocalDiscovery>> }> {
+	async localDiscovery(): Promise<{ sources: LocalDiscoverySource[] }> {
 		const { scanLocalDiscovery } = await import("../../local-agents/local-discovery");
 		return { sources: await scanLocalDiscovery() };
 	}
