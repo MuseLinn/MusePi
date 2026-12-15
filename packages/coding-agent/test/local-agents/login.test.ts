@@ -190,28 +190,36 @@ describe("LocalLoginRunner", () => {
 		await claudeSide.runner.beginLogin("claude");
 		claudeSide.spawns[0].emit("Enter the code:");
 		expect(claudeSide.runner.status("claude").waitingInput).toBe(true);
-		await claudeSide.runner.submitLogin("claude", "ABCD-1234");
+		await claudeSide.runner.submitLogin("claude", undefined, "ABCD-1234");
 		expect(claudeSide.spawns[0].stdin).toEqual(["ABCD-1234\n"]);
 		const submitting = claudeSide.runner.status("claude");
 		expect(submitting.state).toBe("submitting");
 		expect(submitting.waitingInput).toBe(false);
 		// A second submit while submitting is refused, dsbot-verbatim.
-		await expect(claudeSide.runner.submitLogin("claude", "WXYZ-9999")).rejects.toThrow("already being submitted");
+		await expect(claudeSide.runner.submitLogin("claude", undefined, "WXYZ-9999")).rejects.toThrow(
+			"already being submitted",
+		);
 		await claudeSide.runner.cancelLogin("claude");
 
 		const codexSide = runnerWith([bin("codex")]);
 		await codexSide.runner.beginLogin("codex");
-		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("bot/unsupported");
-		await expect(codexSide.runner.submitLogin("codex", "ABCD-1234")).rejects.toThrow("does not accept a pasted code");
+		await expect(codexSide.runner.submitLogin("codex", undefined, "ABCD-1234")).rejects.toThrow("bot/unsupported");
+		await expect(codexSide.runner.submitLogin("codex", undefined, "ABCD-1234")).rejects.toThrow(
+			"does not accept a pasted code",
+		);
 		await codexSide.runner.cancelLogin("codex");
 	});
 
 	it("submit validates the code shape before touching the run", async () => {
 		const { runner, spawns } = runnerWith([bin("claude")]);
 		await runner.beginLogin("claude");
-		await expect(runner.submitLogin("claude", "  ")).rejects.toThrow("valid authorization code");
-		await expect(runner.submitLogin("claude", "x".repeat(2049))).rejects.toThrow("valid authorization code");
-		await expect(runner.submitLogin("claude", "bad\u0001code")).rejects.toThrow("valid authorization code");
+		await expect(runner.submitLogin("claude", undefined, "  ")).rejects.toThrow("valid authorization code");
+		await expect(runner.submitLogin("claude", undefined, "x".repeat(2049))).rejects.toThrow(
+			"valid authorization code",
+		);
+		await expect(runner.submitLogin("claude", undefined, "bad\u0001code")).rejects.toThrow(
+			"valid authorization code",
+		);
 		expect(spawns[0].stdin).toEqual([]);
 		await runner.cancelLogin("claude");
 	});
@@ -337,5 +345,27 @@ describe("LocalLoginRunner", () => {
 			if (previous === undefined) delete process.env.MUSEPI_TEST_TOKEN;
 			else process.env.MUSEPI_TEST_TOKEN = previous;
 		}
+	});
+
+	it("a profiled login spawns with the profile env and keys the run by profile (W338)", async () => {
+		const { runner, spawns } = runnerWith([bin("claude"), bin("agy")]);
+		const profile = { id: "work", engineId: "claude", name: "Work", configDir: "/p/work" };
+		const snapshot = await runner.beginLogin("claude", profile);
+		expect(snapshot.engineId).toBe("claude");
+		expect(snapshot.profileId).toBe("work");
+		expect(spawns[0].argv).toEqual([bin("claude"), "auth", "login"]);
+		expect(spawns[0].env.CLAUDE_CONFIG_DIR).toBe("/p/work");
+		// Status polls the profiled run only when addressed with the profile.
+		expect(runner.status("claude").state).toBe("idle");
+		expect(runner.status("claude", profile).state).not.toBe("idle");
+		await runner.cancelLogin("claude", profile);
+
+		// Antigravity profile isolation rides spawn args (--gemini-dir).
+		const agyProfile = { id: "side", engineId: "antigravity", name: "Side", configDir: "/p/side" };
+		await runner.beginLogin("antigravity", agyProfile);
+		expect(spawns[1].argv).toContain("--gemini-dir");
+		expect(spawns[1].argv).toContain("/p/side");
+		expect(spawns[1].env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+		await runner.cancelLogin("antigravity", agyProfile);
 	});
 });

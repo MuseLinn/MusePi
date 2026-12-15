@@ -119,6 +119,12 @@ import {
 } from "../groups/store";
 import { sanitizeCustomLocalAgents } from "../local-agents/custom";
 import { findExecutable } from "../local-agents/detect";
+import {
+	parseProfileEngineRef,
+	profileEnvFor,
+	profileSpawnArgs,
+	sanitizeLocalAgentProfiles,
+} from "../local-agents/profiles";
 import { localAgentModel, localEngineIdOf, registerLocalAcpDriver } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
@@ -3412,8 +3418,19 @@ export class DaemonSessionHost {
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
 		if (bot && boundEngineId) {
 			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
-			const builtin = builtinLocalAgent(boundEngineId);
+			const boundRef = parseProfileEngineRef(boundEngineId);
+			const builtin = builtinLocalAgent(boundRef.engineId);
 			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const profile = boundRef.profileId
+				? sanitizeLocalAgentProfiles(this.settings()?.get("localAgents.profiles")).find(
+						candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId,
+					)
+				: undefined;
+			if (boundRef.profileId && !profile) {
+				throw new Error(
+					`bot "${bot.id}" is bound to unknown profile "${boundRef.profileId}" of local agent "${boundRef.engineId}"; register it in Settings → Local agents or unbind the bot`,
+				);
+			}
 			const specCommand = entry?.command ?? builtin?.command;
 			if (!specCommand) {
 				throw new Error(
@@ -3425,7 +3442,10 @@ export class DaemonSessionHost {
 					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
 				);
 			}
-			boundLocalModel = localAgentModel(boundEngineId, entry?.name ?? builtin?.name);
+			boundLocalModel = localAgentModel(
+				boundEngineId,
+				entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name),
+			);
 		}
 		/**
 		 * What this session's memory belongs to.
@@ -3574,13 +3594,18 @@ export class DaemonSessionHost {
 		// session's deps win — live drivers are keyed by session id inside.
 		if (bot && boundEngineId && boundLocalModel) {
 			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
-			const builtin = builtinLocalAgent(boundEngineId);
-			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const profiles = sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles"));
+			const profileFor = (id: string) => {
+				const ref = parseProfileEngineRef(id);
+				return ref.profileId
+					? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
+					: undefined;
+			};
 			registerLocalAcpDriver({
 				resolveKind: id => {
 					const customEntry = custom.find(candidate => candidate.id === id);
 					if (customEntry) return customEntry.kind;
-					return builtinLocalAgent(id)?.kind;
+					return builtinLocalAgent(parseProfileEngineRef(id).engineId)?.kind;
 				},
 				resolveSpec: id => {
 					const customEntry = custom.find(candidate => candidate.id === id);
@@ -3593,8 +3618,17 @@ export class DaemonSessionHost {
 							cwd,
 						};
 					}
-					const engine = builtinLocalAgent(id);
-					return engine ? { id: engine.id, command: engine.command, args: engine.args, cwd } : undefined;
+					const ref = parseProfileEngineRef(id);
+					const engine = builtinLocalAgent(ref.engineId);
+					if (!engine) return undefined;
+					const profile = profileFor(id);
+					return {
+						id: engine.id,
+						command: engine.command,
+						args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
+						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
+						cwd,
+					};
 				},
 				session: live.agentSession as never,
 				permissionBridge: live.agentSession.clientBridge,

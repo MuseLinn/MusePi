@@ -20,6 +20,8 @@
  * challenges, terminal states lingering for the polling UI. Engines
  * without a guided flow keep the copy-manual-command path.
  */
+
+import { getConfigRootDir } from "@musepi/pi-utils";
 import type { DaemonService } from "../daemon/services/types";
 import { DRIVABLE_KINDS } from "./binding";
 import {
@@ -28,8 +30,26 @@ import {
 	sanitizeCustomLocalAgents,
 	upsertCustomLocalAgent,
 } from "./custom";
-import { type DetectDeps, detectLocalAgent, detectSignIn, findExecutable, type LocalAgentDetection } from "./detect";
+import {
+	type DetectDeps,
+	detectLocalAgent,
+	detectSignIn,
+	findExecutable,
+	type LocalAgentDetection,
+	signInCommandFor,
+} from "./detect";
 import { guidedRowFields, LocalLoginRunner, LoginFlowError, type LoginRunSnapshot } from "./login";
+import {
+	type LocalAgentProfile,
+	parseProfileEngineRef,
+	profileCredentialFiles,
+	profileEnvFor,
+	profileSpawnArgs,
+	sanitizeLocalAgentProfiles,
+	slugifyProfileId,
+	validateProfileInput,
+} from "./profiles";
+import { localEngineIdOf } from "./provider";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const DETECT_CACHE_MS = 30_000;
@@ -42,8 +62,15 @@ export interface LocalAgentRow extends LocalAgentDetection {
 }
 
 export interface LocalAgentsSettingsPort {
-	get(key: "localAgents.custom"): Promise<unknown>;
-	set(key: "localAgents.custom", value: unknown): Promise<void>;
+	get(key: "localAgents.custom" | "localAgents.profiles"): Promise<unknown>;
+	set(key: "localAgents.custom" | "localAgents.profiles", value: unknown): Promise<void>;
+}
+
+/** A bot binding snapshot for the profile-delete guard (id/name/engine). */
+export interface BoundBotRef {
+	id: string;
+	name: string;
+	engine?: string;
 }
 
 export interface LocalAgentsServiceOptions {
@@ -51,6 +78,10 @@ export interface LocalAgentsServiceOptions {
 	detectDeps?: DetectDeps;
 	/** Guided-login runner override (tests inject a fake spawn). */
 	loginRunner?: LocalLoginRunner;
+	/** Bots currently bound anywhere (profile delete guard). */
+	boundBots?: () => readonly BoundBotRef[];
+	/** Config root for default profile dirs (tests inject a temp root). */
+	configRoot?: string;
 	now?: () => number;
 }
 
@@ -67,12 +98,17 @@ export class LocalAgentsService implements DaemonService {
 		"localAgents.loginSubmit": "loginSubmit",
 		"localAgents.loginCancel": "loginCancel",
 		"localAgents.loginLogout": "loginLogout",
+		"localAgents.profileList": "profileList",
+		"localAgents.profileUpsert": "profileUpsert",
+		"localAgents.profileRemove": "profileRemove",
 	} as const;
 
 	readonly #settings: LocalAgentsSettingsPort;
 	readonly #detectDeps: DetectDeps;
 	readonly #loginRunnerOption?: LocalLoginRunner;
 	#loginRunner: LocalLoginRunner | null = null;
+	readonly #boundBots?: () => readonly BoundBotRef[];
+	readonly #configRoot?: string;
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
@@ -81,7 +117,13 @@ export class LocalAgentsService implements DaemonService {
 		this.#settings = options.settings;
 		this.#detectDeps = options.detectDeps ?? {};
 		this.#loginRunnerOption = options.loginRunner;
+		this.#boundBots = options.boundBots;
+		this.#configRoot = options.configRoot;
 		this.#now = options.now ?? Date.now;
+	}
+
+	#root(): string {
+		return this.#configRoot ?? getConfigRootDir();
 	}
 
 	#login(): LocalLoginRunner {
@@ -89,41 +131,122 @@ export class LocalAgentsService implements DaemonService {
 		return this.#loginRunner;
 	}
 
-	/** Engine id from login params, with the custom-entry refusal spelled
-	 *  out (customs have no guided flow — manual command only). */
-	async #loginEngineId(params: Record<string, unknown>): Promise<string> {
-		const id = typeof params.id === "string" ? params.id : typeof params.engineId === "string" ? params.engineId : "";
-		if (!id) throw new LoginFlowError("bot/invalid", "local agent id is required");
-		if (builtinLocalAgent(id)) return id;
+	/** Engine (+ optional named profile) from login params, with the
+	 *  custom-entry refusal spelled out (customs have no guided flow —
+	 *  manual command only). Accepts a bare engine id, a full
+	 *  `engine@profile` ref, or id + explicit profileId. */
+	async #loginTarget(params: Record<string, unknown>): Promise<{ engineId: string; profile?: LocalAgentProfile }> {
+		const rawId =
+			typeof params.id === "string" ? params.id : typeof params.engineId === "string" ? params.engineId : "";
+		if (!rawId) throw new LoginFlowError("bot/invalid", "local agent id is required");
+		const parsed = parseProfileEngineRef(rawId);
+		const profileId =
+			parsed.profileId ?? (typeof params.profileId === "string" && params.profileId ? params.profileId : undefined);
+		if (builtinLocalAgent(parsed.engineId)) {
+			if (!profileId) return { engineId: parsed.engineId };
+			const profile = (await this.#profiles()).find(
+				candidate => candidate.engineId === parsed.engineId && candidate.id === profileId,
+			);
+			if (!profile) {
+				throw new LoginFlowError("bot/not-found", `unknown profile "${profileId}" for ${parsed.engineId}`);
+			}
+			return { engineId: parsed.engineId, profile };
+		}
 		const customs = await this.customList();
-		if (customs.some(entry => entry.id === id)) {
+		if (customs.some(entry => entry.id === rawId)) {
 			throw new LoginFlowError(
 				"bot/unsupported",
 				"custom local agents have no guided login flow; use their manual sign-in command",
 			);
 		}
-		throw new LoginFlowError("bot/not-found", `unknown local agent ${id}`);
+		throw new LoginFlowError("bot/not-found", `unknown local agent ${rawId}`);
 	}
 
 	async loginBegin(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
-		return this.#login().beginLogin(await this.#loginEngineId(params));
+		const target = await this.#loginTarget(params);
+		return this.#login().beginLogin(target.engineId, target.profile);
 	}
 
 	async loginStatus(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
-		return this.#login().status(await this.#loginEngineId(params));
+		const target = await this.#loginTarget(params);
+		return this.#login().status(target.engineId, target.profile);
 	}
 
 	async loginSubmit(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
+		const target = await this.#loginTarget(params);
 		const value = typeof params.value === "string" ? params.value : "";
-		return this.#login().submitLogin(await this.#loginEngineId(params), value);
+		return this.#login().submitLogin(target.engineId, target.profile, value);
 	}
 
 	async loginCancel(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
-		return this.#login().cancelLogin(await this.#loginEngineId(params));
+		const target = await this.#loginTarget(params);
+		return this.#login().cancelLogin(target.engineId, target.profile);
 	}
 
 	async loginLogout(params: Record<string, unknown> = {}): Promise<{ ok: true; engineId: string }> {
-		return this.#login().logout(await this.#loginEngineId(params));
+		const target = await this.#loginTarget(params);
+		return this.#login().logout(target.engineId, target.profile);
+	}
+
+	// ── named-account profiles (settings-backed) ───────────────────────────
+
+	async #profiles(): Promise<LocalAgentProfile[]> {
+		return sanitizeLocalAgentProfiles(await this.#settings.get("localAgents.profiles"));
+	}
+
+	async profileList(): Promise<LocalAgentProfile[]> {
+		return this.#profiles();
+	}
+
+	async profileUpsert(
+		params: Record<string, unknown> = {},
+	): Promise<{ entry: LocalAgentProfile; list: LocalAgentProfile[] }> {
+		const input = (params.entry ?? params) as Record<string, unknown>;
+		const current = await this.#profiles();
+		const wantedId =
+			typeof input.id === "string" && input.id.trim()
+				? input.id.trim().toLowerCase()
+				: slugifyProfileId(typeof input.name === "string" ? input.name : "");
+		const wantedEngine = typeof input.engineId === "string" ? input.engineId.trim() : "";
+		const existing = current.filter(profile => !(profile.engineId === wantedEngine && profile.id === wantedId));
+		const entry = validateProfileInput(input, existing, {
+			configRoot: this.#root(),
+			homeDir: this.#detectDeps.homeDir,
+			platform: this.#detectDeps.platform ?? process.platform,
+		});
+		const at = current.findIndex(profile => profile.engineId === entry.engineId && profile.id === entry.id);
+		const list = at >= 0 ? current.map((profile, index) => (index === at ? entry : profile)) : [...current, entry];
+		await this.#settings.set("localAgents.profiles", list);
+		this.#cache = null;
+		return { entry, list };
+	}
+
+	async profileRemove(params: Record<string, unknown> = {}): Promise<{ list: LocalAgentProfile[] }> {
+		const rawId = typeof params.id === "string" ? params.id : "";
+		const engineId = typeof params.engineId === "string" ? params.engineId : parseProfileEngineRef(rawId).engineId;
+		const profileId =
+			typeof params.profileId === "string" && params.profileId
+				? params.profileId
+				: (parseProfileEngineRef(rawId).profileId ?? rawId);
+		if (!engineId || !profileId) throw new Error("localAgents.profileRemove: engineId and profile id are required");
+		const profiles = await this.#profiles();
+		const target = profiles.find(profile => profile.engineId === engineId && profile.id === profileId);
+		if (!target) throw new Error(`localAgents.profileRemove: unknown profile "${profileId}" for ${engineId}`);
+		// Bound-bot guard (main-bot guard shape): refuse while any bot is
+		// bound, naming it. Deleting never touches the user's configDir —
+		// this only unregisters the profile.
+		for (const bot of this.#boundBots?.() ?? []) {
+			const bound = bot.engine ? parseProfileEngineRef(localEngineIdOf(bot.engine) ?? "") : null;
+			if (bound && bound.engineId === engineId && bound.profileId === profileId) {
+				throw new Error(
+					`profile "${target.name}" is bound to bot "${bot.name}" (${bot.id}) — unbind the bot before deleting the profile`,
+				);
+			}
+		}
+		const list = profiles.filter(profile => profile !== target);
+		await this.#settings.set("localAgents.profiles", list);
+		this.#cache = null;
+		return { list };
 	}
 
 	// ── custom storage (settings-backed) ────────────────────────────────────
@@ -189,7 +312,77 @@ export class LocalAgentsService implements DaemonService {
 		for (const custom of await this.customList()) {
 			rows.push(await this.#detectCustom(custom));
 		}
+		for (const profile of await this.#profiles()) {
+			rows.push(await this.#detectProfile(profile));
+		}
 		return rows;
+	}
+
+	/** One named-account row: same binary, profile-isolated probes. */
+	async #detectProfile(profile: LocalAgentProfile): Promise<LocalAgentRow> {
+		const platform = this.#detectDeps.platform ?? process.platform;
+		const base = builtinLocalAgent(profile.engineId);
+		if (!base) {
+			// Registry rows for a vanished builtin stay visible as undetected
+			// placeholders (the picker greys them; binding refuses).
+			return {
+				id: `${profile.engineId}@${profile.id}`,
+				name: profile.name,
+				kind: "acp",
+				detected: false,
+				signedIn: null,
+				loginState: null,
+				drivable: false,
+				profileId: profile.id,
+				profileName: profile.name,
+			};
+		}
+		const engine: LocalAgentEngine = {
+			...base,
+			args: profileSpawnArgs(base.id, profile.configDir, base.args),
+			credentialPaths:
+				profileCredentialFiles(base.id, profile.configDir, platform).length > 0
+					? profileCredentialFiles(base.id, profile.configDir, platform)
+					: base.credentialPaths,
+		};
+		const detected = await detectLocalAgent(engine, {
+			...this.#detectDeps,
+			env: { ...(this.#detectDeps.env ?? {}), ...profileEnvFor(base.id, profile.configDir, platform) },
+		});
+		// The copyable sign-in string must target THIS account: env prefix
+		// (posix assignment / PowerShell $env:) plus antigravity's
+		// --gemini-dir flag form (W338; dsbot signInFor caliber).
+		const envMap = profileEnvFor(base.id, profile.configDir, platform);
+		let signIn = detected.signIn;
+		if (base.id === "antigravity" && detected.command) {
+			signIn = signInCommandFor(
+				{
+					command: base.command,
+					signIn: `agy acp --gemini-dir ${profile.configDir} --app-data-dir antigravity-acp --login`,
+				},
+				detected.command,
+				platform,
+			);
+		}
+		if (signIn && Object.keys(envMap).length > 0) {
+			signIn =
+				platform === "win32"
+					? `${Object.entries(envMap)
+							.map(([key, value]) => `$env:${key}="${value.replace(/"/g, "")}"`)
+							.join("; ")}; ${signIn}`
+					: `${Object.entries(envMap)
+							.map(([key, value]) => `${key}="${value.replace(/"/g, "")}"`)
+							.join(" ")} ${signIn}`;
+		}
+		return {
+			...detected,
+			...(signIn !== undefined ? { signIn } : {}),
+			id: `${base.id}@${profile.id}`,
+			profileId: profile.id,
+			profileName: profile.name,
+			drivable: DRIVABLE_KINDS.includes(base.kind) && base.driver !== "none",
+			...guidedRowFields(base.id, platform),
+		};
 	}
 
 	async #detectCustom(custom: CustomLocalAgent): Promise<LocalAgentRow> {
