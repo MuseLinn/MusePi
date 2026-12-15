@@ -1,4 +1,5 @@
 import { webview } from '@kit.ArkWeb';
+import { picker } from '@kit.CoreFileKit';
 import { curves, display, uiMaterial, window } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
@@ -1315,29 +1316,17 @@ struct Index {
 	}
 
 	/**
-	 * The floating bar is the navigation on EVERY form factor (the shell no
-	 * longer owns a rail), so this is pinned to `bottom`: the page always
-	 * reserves the bar's strip, and the bar itself always rides above the
-	 * settings page. `metrics.layout` still says `rail` on wide windows — it
-	 * is a leftover from the hand-drawn side rail and must not leak into the
-	 * page-facing answer or the bar's stacking.
+	 * The navigation chrome the page must reserve for, named by what the
+	 * shell actually paints: from `lg` up the painted side rail owns
+	 * navigation (the page reserves no bottom strip), below that the
+	 * floating pill rides at the bottom. One predicate (`sideRailOn()`)
+	 * drives the builders, this answer and the pushed layout, so the
+	 * three can never disagree for a frame. `metrics.layout` is an older
+	 * window-model answer (rail from `md` up) and must not leak into the
+	 * page-facing answer now that the painted rail starts at `lg`.
 	 */
 	private chromeLayout(): ChromeLayout {
-		return 'bottom';
-	}
-
-	/**
-	 * Rail width the page must clear: the rail itself plus any left cutout, so
-	 * one number describes the whole left gutter (see shell.css).
-	 */
-	/** Window-space left gutter owned by native chrome. */
-	private chromeInset(): number {
-		return this.chromeLayout() === 'rail' ? this.railTotalWidth() : 0;
-	}
-
-	/** The gutter the content sits beside: the draggable session column. */
-	private railTotalWidth(): number {
-		return this.listPaneWidth();
+		return this.sideRailOn() ? 'rail' : 'bottom';
 	}
 
 	/**
@@ -1466,12 +1455,14 @@ struct Index {
 	}
 
 	private pushChromeLayout(): void {
-		const layout = 'bottom';
+		const layout = this.chromeLayout();
 		// The shell owns all insets (the Row beside the session column), so the
 		// page never self-pads for a rail — it only reads windowForm.rail for
-		// its reading column.
+		// its reading column. Rail mode therefore reports a 0 page-side
+		// gutter and a 0 bottom reserve: the painted rail is the shell's
+		// strip, and the WebView already starts past it.
 		const rail = 0;
-		const reserve = this.bottomChromeHeight();
+		const reserve = layout === 'rail' ? 0 : this.bottomChromeHeight();
 		this.controller
 			.runJavaScript(`window.__harmonyChrome && window.__harmonyChrome("${layout}", ${rail}, ${reserve})`)
 			.catch((e: BusinessError) => {
@@ -1504,7 +1495,9 @@ struct Index {
 			width: this.metrics.width,
 			height: this.metrics.height,
 			fold: this.window.foldForm,
-			rail: this.railTotalWidth(),
+			// The session column's width (the reading column sits beside
+			// it); a window fact, not a page-side gutter — see pushChromeLayout.
+			rail: this.listPaneWidth(),
 			crease: parseCrease(this.window.foldCrease),
 			desktopMode: desktop.desktopMode,
 			pointer: desktop.pointer,
@@ -2368,6 +2361,25 @@ struct Index {
 					});
 				})
 			} else {
+				// Attach: opens the page's file input, which the shell answers
+				// with the system picker (onShowFileSelector). The pick lands
+				// back through the page's own addFiles chain — preview chips
+				// above the native bar, count badge here.
+				Button() {
+					Image($r('app.media.composer_attach'))
+						.width(20)
+						.height(20)
+						.fillColor(this.tabIdleColor())
+				}
+				.width(40)
+				.height(40)
+				.borderRadius(20)
+				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
+				.accessibilityText($r('app.string.composer_attach_a11y'))
+				.onClick(() => {
+					this.tapHaptic();
+					this.composerIntent('attach', '');
+				})
 				if (this.cAttach > 0) {
 					Text(`+${this.cAttach}`)
 						.fontSize(this.nativeFontSize(12))
@@ -4184,6 +4196,40 @@ struct Index {
 						this.pushWindowForm();
 						this.pushChromeLayout();
 						this.logViewport();
+					})
+					.onShowFileSelector((event) => {
+						// The page's <input type="file"> surfaces here: open the
+						// system document picker and hand the chosen URIs
+						// straight back, so the pick flows through the page's
+						// own addFiles chain (images preview, files upload).
+						// Folder/save modes (2/3) have no meaning for an
+						// attachment pick, and a missing host context cannot
+						// present a picker — both decline visibly in the log
+						// instead of dropping the selector on the floor.
+						// The callback must return true to keep the selector
+						// open (the picker answers asynchronously).
+						const mode = event.fileSelector.getMode();
+						const ctx = this.getUIContext().getHostContext();
+						if (!ctx || mode === 2 || mode === 3) {
+							console.warn(`[musepi] file selector declined (mode ${mode})`);
+							event.result.handleFileList([]);
+							return false;
+						}
+						const accept = event.fileSelector.getAcceptType();
+						const docPicker = new picker.DocumentViewPicker(ctx);
+						const options = new picker.DocumentSelectOptions();
+						options.maxSelectNumber = mode === 1 ? 500 : 1;
+						if (accept.length === 1 && accept[0] === 'image/*') {
+							options.fileSuffixFilters =
+								['Images (.jpg, .jpeg, .png, .gif, .webp, .bmp)|.jpg,.jpeg,.png,.gif,.webp,.bmp'];
+						}
+						docPicker.select(options).then((uris: Array<string>) => {
+							event.result.handleFileList(uris);
+						}).catch((e: BusinessError) => {
+							console.warn(`[musepi] document pick failed: ${JSON.stringify(e)}`);
+							event.result.handleFileList([]);
+						});
+						return true;
 					})
 					.onInterceptRequest((event) => {
 						if (!event) {

@@ -1196,7 +1196,10 @@ function Session({
 		const applyChrome = (layout: string, rail: number, reserve?: number): void => {
 			if (layout === "rail") {
 				root.dataset.harmonyChrome = "rail";
-				root.style.setProperty("--harmony-rail", `${rail > 0 ? rail : 84}px`);
+				// The shell reports the PAGE-side gutter (0: its own Row has
+				// already placed the WebView past the painted rail), never a
+				// window-space width — a positive value here would pad twice.
+				root.style.setProperty("--harmony-rail", `${rail}px`);
 			} else {
 				delete root.dataset.harmonyChrome;
 			}
@@ -1232,11 +1235,10 @@ function Session({
 				// Android/web never send the field and stay unaffected.
 				if (form.crease) root.dataset.harmonyCrease = form.crease.vertical === true ? "vertical" : "horizontal";
 				else delete root.dataset.harmonyCrease;
-				// The rail gutter travels with the form because it depends on the
-				// breakpoint (72/84/96vp) plus any landscape cutout on the left.
-				if (root.dataset.harmonyChrome === "rail" && form.rail && form.rail > 0) {
-					root.style.setProperty("--harmony-rail", `${form.rail}px`);
-				}
+				// `form.rail` is the session column's window width (reading
+				// column geometry), NOT a page-side gutter — the gutter is
+				// applyChrome's number (0: the shell placed the WebView), so
+				// the form must not overwrite `--harmony-rail` with it.
 				// Desktop capability. The shell is the only party that can tell a
 				// desktop window from a large phone: an unfolded foldable is ~940
 				// CSS px with a finger for input. Width alone cannot answer it, so

@@ -577,6 +577,10 @@
       "value": "Voice input"
     },
     {
+      "name": "composer_attach_a11y",
+      "value": "Add attachment"
+    },
+    {
       "name": "composer_voice_setup_needed",
       "value": "The voice model is not ready yet — finish voice setup on the desktop app first"
     }

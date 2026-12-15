@@ -74,6 +74,17 @@ const ICONS = [
 		lines: [{ x1: 12, x2: 12, y1: 19, y2: 22 }],
 	},
 	{
+		name: "composer_attach",
+		lucide: "paperclip",
+		// Lucide ships this one leading-relative (`m16 6-8.414 ...`), which
+		// makerjs misreads (the outline leaves the 24-box); absolutised here
+		// to the same geometry (relative arcs kept, m/l made absolute).
+		paths: [
+			"M16 6L7.586 14.586a2 2 0 0 0 2.829 2.829L18.829 8.829a4 4 0 1 0-5.657-5.657L4.793 11.723a6 6 0 1 0 8.485 8.485L21.657 11.657",
+		],
+		lines: [],
+	},
+	{
 		name: "shortcut_scan",
 		lucide: "scan-line",
 		paths: [

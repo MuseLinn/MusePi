@@ -1216,6 +1216,14 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 				client.sendAbort();
 				return;
 			}
+			if (intent.type === "attach") {
+				// The native bar's attach button. Opening the (always-mounted)
+				// file input routes through the shell's system picker where
+				// one exists (ArkWeb fires its file-selector callback), and
+				// the pick lands back through addFiles like any other.
+				fileRef.current?.click();
+				return;
+			}
 			if (intent.type === "voice") {
 				// The native bar's mic toggle. Recording stops; idle (or a
 				// dismissed error) starts. Transcribing/setup have their own

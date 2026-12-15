@@ -149,6 +149,7 @@
 		{ "name": "a11y_switch_on", "value": "已开启" },
 		{ "name": "a11y_switch_off", "value": "已关闭" },
 		{ "name": "composer_voice_a11y", "value": "语音输入" },
+		{ "name": "composer_attach_a11y", "value": "添加附件" },
 		{ "name": "composer_voice_setup_needed", "value": "语音模型尚未就绪，请先在桌面端完成语音设置" }
 	]
 }
