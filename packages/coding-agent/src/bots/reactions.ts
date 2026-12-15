@@ -19,7 +19,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-export const REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+export const REACTION_EMOJI = ["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"] as const;
 export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
 
 const VARIANTS = /[\u{1F3FB}-\u{1F3FF}]|️/gu;

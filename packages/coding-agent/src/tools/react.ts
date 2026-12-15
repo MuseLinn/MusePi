@@ -43,7 +43,7 @@ export function createReactTool(handle: ReactHandle): CustomTool<typeof reactSch
 		label: "React",
 		loadMode: "essential",
 		description:
-			"React quietly to a message in this conversation with one emoji. Use it for a light acknowledgement or a feeling that does not deserve a turn (a 👍 welcomes, ❤️/😂 respond, 👀 says seen) — not as a substitute for answering, and never on approval or question cards (those need a real answer). A reaction starts no turn and is not an approval. Prefer the newest user message unless you name a messageId.",
+			"React quietly to a message in this conversation with one emoji. Use it for a light acknowledgement or a feeling that does not deserve a turn (a 👍 welcomes, ❤️/😂/😮/😢/🙏 respond) — not as a substitute for answering, and never on approval or question cards (those need a real answer). A reaction starts no turn and is not an approval. Prefer the newest user message unless you name a messageId. Note the reverse direction: the person's 👍/👎 on your newest message while your question is still pending settles it (👍 = the yes-like option or “Yes”, 👎 = no-like or “No”); a 👍 likewise settles a parked computer handoff as done.",
 		parameters: reactSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
 		async execute(_toolCallId: string, params: ReactParams): Promise<AgentToolResult<unknown, unknown>> {

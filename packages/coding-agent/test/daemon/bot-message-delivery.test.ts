@@ -28,7 +28,11 @@ interface SentCall {
 	options?: Record<string, unknown>;
 }
 
-function fakeLive(streaming: boolean, entries: Array<Record<string, unknown>> = []) {
+function fakeLive(
+	streaming: boolean,
+	entries: Array<Record<string, unknown>> = [],
+	approvals?: Record<string, unknown>,
+) {
 	const userMessages: SentCall[] = [];
 	const customMessages: Array<{ msg: Record<string, unknown>; opts?: unknown }> = [];
 	return {
@@ -45,6 +49,28 @@ function fakeLive(streaming: boolean, entries: Array<Record<string, unknown>> = 
 					customMessages.push({ msg, opts });
 				},
 			},
+			...(approvals ? { approvals } : {}),
+		},
+	};
+}
+
+function fakeApprovals(pendingAsks: Array<Record<string, unknown>>, handoffs: Array<Record<string, unknown>> = []) {
+	const askCalls: Array<[string, unknown]> = [];
+	const handoffCalls: Array<[string, string]> = [];
+	return {
+		askCalls,
+		handoffCalls,
+		approvals: {
+			pendingAsks: new Map(pendingAsks.map(ask => [ask.requestId as string, ask])),
+			pendingComputerHandoffs: new Map(handoffs.map(h => [h.requestId as string, h])),
+			resolveAsk: (requestId: string, answer: unknown) => {
+				askCalls.push([requestId, answer]);
+				return true;
+			},
+			resolveComputerHandoff: (requestId: string, decision: string) => {
+				handoffCalls.push([requestId, decision]);
+				return true;
+			},
 		},
 	};
 }
@@ -54,7 +80,11 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function hostWithFakes(streaming: boolean, bobEntries: Array<Record<string, unknown>> = []) {
+async function hostWithFakes(
+	streaming: boolean,
+	reactionEntries: Array<Record<string, unknown>> = [],
+	bobApprovals?: Record<string, unknown>,
+) {
 	const configRoot = await isolateConfigRootForTest("bot-delivery-config-");
 	const agentDir = await isolateAgentDirForTest("bot-delivery-");
 	const host = new DaemonSessionHost({ botQueuedReplyTimeoutMs: 300 });
@@ -64,7 +94,7 @@ async function hostWithFakes(streaming: boolean, bobEntries: Array<Record<string
 	});
 	const sessions: Record<string, string> = { alice: "sess-a", bob: "sess-b" };
 	const fakeA = fakeLive(streaming);
-	const fakeB = fakeLive(streaming, bobEntries);
+	const fakeB = fakeLive(streaming, reactionEntries, bobApprovals);
 	const lives: Record<string, unknown> = { "sess-a": fakeA.live, "sess-b": fakeB.live };
 	const stub = host as unknown as Record<string, unknown>;
 	stub.createSession = async ({ botId }: { botId: string }) => ({ sessionId: sessions[botId] });
@@ -184,15 +214,15 @@ describe("sendBotMessage idempotency + hops (W340 D2/D3)", () => {
 	});
 });
 
-describe("message reactions wiring (W372)", () => {
-	const bobEntries = [
-		{ type: "message", id: "u1", message: { role: "user", content: "first thing" } },
-		{ type: "message", id: "a1", message: { role: "assistant", content: "working on it" } },
-		{ type: "message", id: "u2", message: { role: "user", content: "newest ask here" } },
-	];
+const reactionEntries = [
+	{ type: "message", id: "u1", message: { role: "user", content: "first thing" } },
+	{ type: "message", id: "a1", message: { role: "assistant", content: "working on it" } },
+	{ type: "message", id: "u2", message: { role: "user", content: "newest ask here" } },
+];
 
+describe("message reactions wiring (W372)", () => {
 	it("bot react defaults to the newest user message and is idempotent", async () => {
-		const { host } = await hostWithFakes(false, bobEntries);
+		const { host } = await hostWithFakes(false, reactionEntries);
 		const first = await host.reactAsBot("bob", { emoji: "👍🏽", on: true });
 		expect(first).toMatchObject({ ok: true, entryId: "u2", changed: true, ownEmoji: "👍" });
 		const again = await host.reactAsBot("bob", { emoji: "👍", on: true });
@@ -203,7 +233,7 @@ describe("message reactions wiring (W372)", () => {
 	});
 
 	it("bot react by explicit id, unknown id and bad emoji refuse explicitly", async () => {
-		const { host } = await hostWithFakes(false, bobEntries);
+		const { host } = await hostWithFakes(false, reactionEntries);
 		expect(await host.reactAsBot("bob", { messageId: "a1", emoji: "❤️", on: true })).toMatchObject({
 			ok: true,
 			entryId: "a1",
@@ -215,7 +245,7 @@ describe("message reactions wiring (W372)", () => {
 	});
 
 	it("user toggle stores the pick and appends one quiet context entry (no turn)", async () => {
-		const { host, fakeB } = await hostWithFakes(false, bobEntries);
+		const { host, fakeB } = await hostWithFakes(false, reactionEntries);
 		const res = await host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "❤️" });
 		expect(res.reactions).toEqual([{ emoji: "❤️", by: "user", at: expect.any(Number) }]);
 		expect(fakeB.customMessages).toHaveLength(1);
@@ -228,5 +258,112 @@ describe("message reactions wiring (W372)", () => {
 		expect(cleared.reactions).toEqual([]);
 		expect(fakeB.customMessages).toHaveLength(2);
 		expect(host.reactionsForSession("sess-b")).toEqual({});
+	});
+});
+
+describe("reaction answer settlement (W374)", () => {
+	it("👍/👎 on the newest assistant message settles a pending select ask by label match, with no note", async () => {
+		const yes = fakeApprovals([
+			{ requestId: "ask-1", mode: "select", options: ["Yes, proceed", "No, stop"], multi: false },
+		]);
+		const { host, fakeB } = await hostWithFakes(false, reactionEntries, yes.approvals);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(yes.askCalls).toEqual([["ask-1", "Yes, proceed"]]);
+		expect(fakeB.customMessages).toHaveLength(0);
+
+		const no = fakeApprovals([{ requestId: "ask-2", mode: "select", options: ["Go ahead", "Cancel"], multi: false }]);
+		const second = await hostWithFakes(false, reactionEntries, no.approvals);
+		await second.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👎" });
+		expect(no.askCalls).toEqual([["ask-2", "Cancel"]]);
+		expect(second.fakeB.customMessages).toHaveLength(0);
+	});
+
+	it("input-mode ask settles with Yes/No text; unmatched select never settles", async () => {
+		const input = fakeApprovals([{ requestId: "ask-3", mode: "input", options: null, multi: false }]);
+		const a = await hostWithFakes(false, reactionEntries, input.approvals);
+		await a.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👎" });
+		expect(input.askCalls).toEqual([["ask-3", "No"]]);
+
+		const unmatched = fakeApprovals([
+			{ requestId: "ask-4", mode: "select", options: ["Option A", "Option B"], multi: false },
+		]);
+		const b = await hostWithFakes(false, reactionEntries, unmatched.approvals);
+		await b.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(unmatched.askCalls).toEqual([]);
+		expect(b.fakeB.customMessages).toHaveLength(1);
+	});
+
+	it("dialog single question settles with custom input fallback; multi-question never settles", async () => {
+		const single = fakeApprovals([
+			{
+				requestId: "ask-5",
+				mode: "dialog",
+				multi: false,
+				questions: [{ id: "q1", question: "Proceed?", options: [{ label: "Alpha" }, { label: "Beta" }] }],
+			},
+		]);
+		const a = await hostWithFakes(false, reactionEntries, single.approvals);
+		await a.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(single.askCalls).toEqual([
+			[
+				"ask-5",
+				{
+					kind: "submit",
+					results: [
+						{
+							id: "q1",
+							question: "Proceed?",
+							options: ["Alpha", "Beta"],
+							multi: false,
+							selectedOptions: [],
+							customInput: "Yes",
+						},
+					],
+				},
+			],
+		]);
+
+		const multi = fakeApprovals([
+			{
+				requestId: "ask-6",
+				mode: "dialog",
+				multi: false,
+				questions: [
+					{ id: "q1", question: "One?", options: [{ label: "Yes" }] },
+					{ id: "q2", question: "Two?", options: [{ label: "Yes" }] },
+				],
+			},
+		]);
+		const b = await hostWithFakes(false, reactionEntries, multi.approvals);
+		await b.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(multi.askCalls).toEqual([]);
+		expect(b.fakeB.customMessages).toHaveLength(1);
+	});
+
+	it("non-latest target and already-resolved ask never settle twice", async () => {
+		const pending = fakeApprovals([{ requestId: "ask-7", mode: "select", options: ["Yes", "No"], multi: false }]);
+		const { host, fakeB } = await hostWithFakes(false, reactionEntries, pending.approvals);
+		// Reacting to the older user entry (not the newest assistant) only notes.
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: "u1", emoji: "👍" });
+		expect(pending.askCalls).toEqual([]);
+		expect(fakeB.customMessages).toHaveLength(1);
+		// Settle once, then resolveAsk reports false (gone): later toggles only note.
+		pending.approvals.resolveAsk = () => false;
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(fakeB.customMessages).toHaveLength(2);
+	});
+
+	it("👍 settles a parked computer handoff as done; 👎 does not", async () => {
+		const done = fakeApprovals([], [{ requestId: "hand-1" }]);
+		const a = await hostWithFakes(false, reactionEntries, done.approvals);
+		await a.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👍" });
+		expect(done.handoffCalls).toEqual([["hand-1", "done"]]);
+		expect(a.fakeB.customMessages).toHaveLength(0);
+
+		const declined = fakeApprovals([], [{ requestId: "hand-2" }]);
+		const b = await hostWithFakes(false, reactionEntries, declined.approvals);
+		await b.host.toggleUserReaction({ sessionId: "sess-b", entryId: "a1", emoji: "👎" });
+		expect(declined.handoffCalls).toEqual([]);
+		expect(b.fakeB.customMessages).toHaveLength(1);
 	});
 });
