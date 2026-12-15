@@ -33,6 +33,17 @@ export function validateExplicitVersion(version: string): string | null {
 	return match ? match[1] : null;
 }
 
+/**
+ * Rewrite the landing page's static release-version fallbacks to `v<version>`.
+ * The optional suffix group matters both ways: a beta release writes the full
+ * numbered-beta string (never a truncated `vX.Y.Z`), and a later stable
+ * release consumes a beta placeholder whole instead of leaving `-beta.N`
+ * dangling behind the new number.
+ */
+export function syncWebFallback(html: string, version: string): string {
+	return html.replace(/(data-release-version[^>]*>)v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/g, `$1v${version}`);
+}
+
 function git(args: readonly string[]) {
 	return $`git -c core.fsmonitor=false -c core.untrackedCache=false -c fetch.pruneTags=false ${args}`;
 }
@@ -462,7 +473,7 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 		// the desktop release, so only the product line writes it.
 		const webIndexPath = "web/index.html";
 		const webIndex = await Bun.file(webIndexPath).text();
-		const webNext = webIndex.replace(/(data-release-version[^>]*>)v\d+\.\d+\.\d+/g, `$1v${version}`);
+		const webNext = syncWebFallback(webIndex, version);
 		if (webNext !== webIndex) {
 			await Bun.write(webIndexPath, webNext);
 			console.log(`  web/index.html release placeholder -> v${version}\n`);

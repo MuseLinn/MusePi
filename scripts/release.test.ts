@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { insertFreshUnreleased, validateExplicitVersion } from "./release";
+import { insertFreshUnreleased, syncWebFallback, validateExplicitVersion } from "./release";
 
 describe("validateExplicitVersion", () => {
 	test("rejects malformed versions", () => {
@@ -46,6 +46,32 @@ describe("validateExplicitVersion", () => {
 	test("accepts leading v prefix and normalizes to the bare version", () => {
 		expect(validateExplicitVersion("v17.2.8")).toBe("17.2.8");
 		expect(validateExplicitVersion("V17.2.8")).toBe(null);
+	});
+});
+
+describe("syncWebFallback", () => {
+	const page = (placeholder: string) =>
+		`<span data-release-version>${placeholder}</span><span class="x" data-release-version data-x="1">v0.7.0</span>`;
+
+	test("rewrites stable placeholders to the new stable version", () => {
+		expect(syncWebFallback(page("v0.8.1"), "0.8.2")).toContain("data-release-version>v0.8.2<");
+		expect(syncWebFallback(page("v0.8.1"), "0.8.2")).not.toContain("0.8.1");
+	});
+
+	test("writes the full numbered-beta version, never a truncated core", () => {
+		const next = syncWebFallback(page("v0.8.1"), "0.8.2-beta.1");
+		expect(next).toContain("data-release-version>v0.8.2-beta.1<");
+		expect(next).not.toContain("data-release-version>v0.8.2<");
+	});
+
+	test("a stable release consumes a beta placeholder whole", () => {
+		const next = syncWebFallback(page("v0.8.2-beta.1"), "0.8.2");
+		expect(next).toContain("data-release-version>v0.8.2<");
+		expect(next).not.toContain("-beta");
+	});
+
+	test("leaves markup without placeholders untouched", () => {
+		expect(syncWebFallback("<p>v0.8.1</p>", "0.8.2")).toBe("<p>v0.8.1</p>");
 	});
 });
 
