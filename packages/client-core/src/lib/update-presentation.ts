@@ -19,6 +19,7 @@ export function restartHint(restart: UpdateRestartProgress | undefined | null): 
 	const blockers = Array.isArray(restart.blockers) ? restart.blockers : [];
 	if (restart.status === "blocked") {
 		const reason = blockers[0];
+		if (reason === "attempts-exhausted") return { key: "update.restartAttemptsExhausted" };
 		if (reason === "tasks-unavailable" || reason === "unknown") return { key: "update.restartBlockedUnavailable" };
 		if (reason === "stop-failed" || reason === "handoff-failed") return { key: "update.restartBlockedFailed" };
 		return { key: "update.restartBlockedBusy" };

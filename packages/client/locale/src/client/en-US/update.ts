@@ -32,9 +32,16 @@ export const update = {
 	"update.restartBlockedBusy": "A session started running again — automatic restart paused",
 	"update.restartBlockedUnavailable": "Could not confirm the app is idle — automatic restart paused",
 	"update.restartBlockedFailed": "The last restart did not complete — try again",
+	"update.restartAttemptsExhausted":
+		"Automatic update did not complete after several tries — use Restart now to update manually",
 	// 下载末段相位文案（§3.3-1 阶梯语义）。
 	"update.preparingUpdate": "Preparing update…",
 	"update.verifyingUpdate": "Verifying package…",
+	// 手动强制确认卡（在途工作时立即重启）：文案写明代价。
+	"update.forceTitle": "Stop current work and update?",
+	"update.forceBody":
+		"{count} request(s) are still running. Updating now stops them — work that has not been saved yet will be lost.",
+	"update.forceConfirm": "Stop tasks and update",
 	// Rail account-menu update row + manually opened update card.
 	"update.updateAvailableTo": "Update to {version}",
 	"update.restartToVersion": "Restart and update to {version}",
