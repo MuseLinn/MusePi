@@ -435,19 +435,69 @@ const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 /** localStorage key for the 7d/30d range preference (survives restarts). */
 const RANGE_PREF_KEY = "musepi-gui-usage-range";
 
-/** Seed the range from the persisted preference; anything unrecognised
- * (unset, garbage, private-mode, or custom — its span is session state,
- * re-seeded to the trailing 30 days each visit) falls back to 7 days. */
-const USAGE_RANGES: readonly UsageRange[] = ["24h", "7d", "30d", "12w", "12m", "custom"];
-function loadPersistedRange(): UsageRange {
+/** localStorage key for the custom span ({from,to} day keys, #W314): the
+ *  range preference alone said "custom" but forgot WHICH span, so every
+ *  revisit re-seeded the trailing 30 days. */
+const CUSTOM_SPAN_PREF_KEY = "musepi-gui-usage-range-custom";
+
+/** A restored custom window older than this is stale: its `to` sits beyond
+ *  the widest preset's trailing window (12m ≈ 365d), so restoring it would
+ *  open on a year-dead span the user almost certainly no longer means. */
+const CUSTOM_SPAN_MAX_STALE_DAYS = 370;
+
+/**
+ * Validate a stored custom span for restore (pure; `now` injectable for
+ * tests). Rules, in order:
+ *  - must parse as {from,to} day keys passing isValidCustomSpan;
+ *  - future dates clamp to today (the calendar's own cap: future cells are
+ *    disabled there) — a span entirely in the future falls through to null;
+ *  - a window whose `to` is more than CUSTOM_SPAN_MAX_STALE_DAYS in the
+ *    past is stale and restores as null (caller falls back).
+ * Span LENGTH is otherwise uncapped, matching the backend's auto-unit span.
+ */
+export function restoreCustomSpan(raw: string | null, now: Date = new Date()): { from: string; to: string } | null {
+	if (!raw) return null;
+	let parsed: unknown;
 	try {
-		const stored = localStorage.getItem(RANGE_PREF_KEY);
-		return stored && (USAGE_RANGES as readonly string[]).includes(stored) && stored !== "custom"
-			? (stored as UsageRange)
-			: "7d";
+		parsed = JSON.parse(raw);
 	} catch {
-		return "7d";
+		return null;
 	}
+	if (!parsed || typeof parsed !== "object") return null;
+	const { from, to } = parsed as { from?: unknown; to?: unknown };
+	if (typeof from !== "string" || typeof to !== "string" || !isValidCustomSpan({ from, to })) return null;
+	const today = dayKeyOfLocal(now);
+	const clampedTo = to > today ? today : to;
+	if (from > clampedTo) return null;
+	const staleBefore = dayKeyOfLocal(new Date(now.getTime() - CUSTOM_SPAN_MAX_STALE_DAYS * 86400000));
+	if (clampedTo < staleBefore) return null;
+	return { from, to: clampedTo };
+}
+
+const USAGE_RANGES: readonly UsageRange[] = ["24h", "7d", "30d", "12w", "12m", "custom"];
+
+/** Seed range + span from the persisted preferences in one consistent
+ *  read: a stored "custom" only restores when its span validates (#W314
+ *  rules above); anything unrecognised falls back to the 7d preset with
+ *  the trailing-30-days seed span. */
+function loadPersistedRangeState(): { range: UsageRange; customSpan: { from: string; to: string } } {
+	let storedRange: string | null = null;
+	let storedSpan: string | null = null;
+	try {
+		storedRange = localStorage.getItem(RANGE_PREF_KEY);
+		storedSpan = localStorage.getItem(CUSTOM_SPAN_PREF_KEY);
+	} catch {
+		// private mode — session defaults below
+	}
+	const span = restoreCustomSpan(storedSpan) ?? defaultCustomSpan();
+	if (storedRange === "custom") {
+		return restoreCustomSpan(storedSpan) ? { range: "custom", customSpan: span } : { range: "7d", customSpan: span };
+	}
+	return {
+		range:
+			storedRange && (USAGE_RANGES as readonly string[]).includes(storedRange) ? (storedRange as UsageRange) : "7d",
+		customSpan: span,
+	};
 }
 
 /** Persist the range preference. Failure is silent — the pref only saves a
@@ -455,6 +505,17 @@ function loadPersistedRange(): UsageRange {
 function persistRange(range: UsageRange): void {
 	try {
 		localStorage.setItem(RANGE_PREF_KEY, range);
+	} catch {
+		// localStorage unavailable — keep the session-local value
+	}
+}
+
+/** Persist the custom span (only valid spans; the picker already emits
+ *  ordered pairs, this gate keeps a half-edited pair out of storage). */
+function persistCustomSpan(span: { from: string; to: string }): void {
+	if (!isValidCustomSpan(span)) return;
+	try {
+		localStorage.setItem(CUSTOM_SPAN_PREF_KEY, JSON.stringify(span));
 	} catch {
 		// localStorage unavailable — keep the session-local value
 	}
@@ -510,11 +571,15 @@ function quotaUsedFraction(limit: UsageLimitView): number | null {
 export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [stats, setStats] = useState<UsageDashboard | null>(null);
 	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
-	const [range, setRange] = useState<UsageRange>(loadPersistedRange);
+	// Range + custom span seed from ONE persisted read (#W314) so a stored
+	// "custom" and its span can never disagree.
+	const [persisted] = useState(loadPersistedRangeState);
+	const [range, setRange] = useState<UsageRange>(persisted.range);
 	// Custom day span for the ledger endpoints, seeded to the trailing 30
-	// days. The date inputs edit it directly; every change re-runs the
-	// load effect (ledgerParamsFor validates before anything is sent).
-	const [customSpan, setCustomSpan] = useState<{ from: string; to: string }>(defaultCustomSpan);
+	// days (or the restored span). The date inputs edit it directly; every
+	// change re-runs the load effect (ledgerParamsFor validates before
+	// anything is sent) and persists the new span.
+	const [customSpan, setCustomSpan] = useState<{ from: string; to: string }>(persisted.customSpan);
 	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
 	// Legend-hover cross-highlight for the two trend charts (host-owned:
 	// hovering a legend entry keeps that series at full strength).
@@ -878,6 +943,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					onChange={r => {
 						setRange(r);
 						persistRange(r);
+						if (r === "custom") persistCustomSpan(customSpan);
 					}}
 				/>
 				<button
@@ -906,7 +972,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					from={customSpan.from}
 					to={customSpan.to}
 					disabled={range !== "custom"}
-					onChange={(from, to) => setCustomSpan({ from, to })}
+					onChange={(from, to) => {
+						const span = { from, to };
+						setCustomSpan(span);
+						persistCustomSpan(span);
+					}}
 				/>
 				<span
 					className="gui-usage-custom-note"

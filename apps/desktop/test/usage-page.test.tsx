@@ -11,6 +11,7 @@ import UsageSettingsPage, {
 	isValidCustomSpan,
 	ledgerParamsFor,
 	mapLedgerToBotExtension,
+	restoreCustomSpan,
 } from "../src/plugins/ui-settings-usage/page";
 
 /**
@@ -360,6 +361,79 @@ describe("UsageSettingsPage", () => {
 		expect(isValidCustomSpan(undefined)).toBe(false);
 		expect(dayKeyOfLocal(new Date(2026, 11, 5))).toBe("2026-12-05");
 		expect(defaultCustomSpan(new Date(2026, 0, 31))).toEqual({ from: "2026-01-02", to: "2026-01-31" });
+	});
+
+	it("restores a persisted custom span with clamp/stale rules (#W314)", () => {
+		const now = new Date(2026, 0, 31);
+		const key = (daysAgo: number) => dayKeyOfLocal(new Date(now.getTime() - daysAgo * 86400000));
+		// Valid recent span restores verbatim.
+		expect(restoreCustomSpan(JSON.stringify({ from: key(10), to: key(3) }), now)).toEqual({
+			from: key(10),
+			to: key(3),
+		});
+		// Future `to` clamps to today (the calendar's own cap).
+		expect(restoreCustomSpan(JSON.stringify({ from: key(5), to: key(-30) }), now)).toEqual({
+			from: key(5),
+			to: key(0),
+		});
+		// Entirely future / stale (>370d old `to`) / malformed: no restore.
+		expect(restoreCustomSpan(JSON.stringify({ from: key(-10), to: key(-1) }), now)).toBeNull();
+		expect(restoreCustomSpan(JSON.stringify({ from: key(400), to: key(371) }), now)).toBeNull();
+		expect(restoreCustomSpan(JSON.stringify({ from: key(3), to: key(10) }), now)).toBeNull();
+		expect(restoreCustomSpan("not json", now)).toBeNull();
+		expect(restoreCustomSpan(null, now)).toBeNull();
+		expect(restoreCustomSpan(JSON.stringify({ from: 1, to: key(0) }), now)).toBeNull();
+	});
+
+	it("restores the persisted custom range on revisit and writes picked spans (#W314)", async () => {
+		const RANGE_KEY = "musepi-gui-usage-range";
+		const SPAN_KEY = "musepi-gui-usage-range-custom";
+		const from = dayKeyOfLocal(new Date(Date.now() - 10 * 86400000));
+		const to = dayKeyOfLocal(new Date(Date.now() - 3 * 86400000));
+		try {
+			localStorage.setItem(RANGE_KEY, "custom");
+			localStorage.setItem(SPAN_KEY, JSON.stringify({ from, to }));
+			const calls: RpcCall[] = [];
+			const container = await mount(<UsageSettingsPage rpc={rpcFor(false, "ok", calls)} />);
+			await flush(12);
+			const ledgerOverviews = () => calls.filter(call => call.method === "usage.overview");
+			expect(ledgerOverviews().at(-1)?.params).toEqual({ from, to });
+			// Picking a new span overwrites the persisted value.
+			const triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
+			await act(async () => triggers[0]!.click());
+			await flush(6);
+			const firstKey = dayKeyOfLocal(new Date(Date.now() - 5 * 86400000));
+			const secondKey = dayKeyOfLocal(new Date(Date.now() - 1 * 86400000));
+			await pickCalendarDays(firstKey, secondKey);
+			expect(JSON.parse(localStorage.getItem(SPAN_KEY) ?? "{}")).toEqual({ from: firstKey, to: secondKey });
+			expect(ledgerOverviews().at(-1)?.params).toEqual({ from: firstKey, to: secondKey });
+		} finally {
+			localStorage.removeItem(RANGE_KEY);
+			localStorage.removeItem(SPAN_KEY);
+		}
+	});
+
+	it("falls back to the 7d preset when the stored custom span is stale (#W314)", async () => {
+		const RANGE_KEY = "musepi-gui-usage-range";
+		const SPAN_KEY = "musepi-gui-usage-range-custom";
+		try {
+			localStorage.setItem(RANGE_KEY, "custom");
+			localStorage.setItem(
+				SPAN_KEY,
+				JSON.stringify({
+					from: dayKeyOfLocal(new Date(Date.now() - 400 * 86400000)),
+					to: dayKeyOfLocal(new Date(Date.now() - 371 * 86400000)),
+				}),
+			);
+			const calls: RpcCall[] = [];
+			await mount(<UsageSettingsPage rpc={rpcFor(false, "ok", calls)} />);
+			await flush(12);
+			const ledgerOverviews = calls.filter(call => call.method === "usage.overview");
+			expect(ledgerOverviews.at(-1)?.params).toEqual({ range: "7d" });
+		} finally {
+			localStorage.removeItem(RANGE_KEY);
+			localStorage.removeItem(SPAN_KEY);
+		}
 	});
 
 	it("wires ledger endpoints into the bot leaderboard, trend and delta (#W206)", async () => {

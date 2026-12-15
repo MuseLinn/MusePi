@@ -328,6 +328,43 @@ export default {
 			botRows: 1,
 		},
 	},
+	// #W314: a persisted custom range restores on revisit — preset key
+	// "custom" plus the stored span, triggers enabled and showing the
+	// stored day keys before any interaction. `--height 1500`.
+	"settings-usage-custom-restored": {
+		capture: ".gui-usage-page",
+		async render(root) {
+			const key = (daysAgo: number): string => {
+				const d = new Date(Date.now() - daysAgo * DAY);
+				const pad = (n: number): string => String(n).padStart(2, "0");
+				return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+			};
+			localStorage.setItem("musepi-gui-usage-range", "custom");
+			localStorage.setItem("musepi-gui-usage-range-custom", JSON.stringify({ from: key(10), to: key(3) }));
+			(root as HTMLElement).dataset.probeFrom = key(10);
+			(root as HTMLElement).dataset.probeTo = key(3);
+			await mount(
+				<div style={{ width: 840 }}>
+					<UsageSettingsPage rpc={ledgerRpc} />
+				</div>,
+				root,
+			);
+			await sleep(500);
+		},
+		async measure(body) {
+			const triggers = [...body.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
+			return {
+				triggersEnabled: triggers.filter(t => !t.disabled).length,
+				fromText: triggers[0]?.textContent?.trim() ?? "",
+				toText: triggers[1]?.textContent?.trim() ?? "",
+				expectFrom: document.querySelector<HTMLElement>("#root")?.dataset.probeFrom ?? "",
+				expectTo: document.querySelector<HTMLElement>("#root")?.dataset.probeTo ?? "",
+			};
+		},
+		expect: {
+			triggersEnabled: 2,
+		},
+	},
 	// #W296 model drill-down: click a model leaderboard row → detail replaces
 	// the home body (spliced metrics, trend, per-bot share, daily table);
 	// back returns. Range state rides along untouched. `--height 1700`.
