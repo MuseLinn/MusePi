@@ -8,6 +8,7 @@ import Bedrock from "@lobehub/icons/es/Bedrock";
 import Cerebras from "@lobehub/icons/es/Cerebras";
 import Claude from "@lobehub/icons/es/Claude";
 import Cloudflare from "@lobehub/icons/es/Cloudflare";
+import Codex from "@lobehub/icons/es/Codex";
 import Cohere from "@lobehub/icons/es/Cohere";
 import Cursor from "@lobehub/icons/es/Cursor";
 import DeepSeek from "@lobehub/icons/es/DeepSeek";
@@ -225,7 +226,10 @@ const PROVIDER_MAP = new Map<string, BrandPair>([
 	["bedrock-mantle", pair(Bedrock)],
 	["cerebras", pair(Cerebras)],
 	["claude", pair(Claude)],
-	["codex", pair(OpenAI)],
+	// Codex has its own Lobe asset (verified ≠ OpenAI's path data, #W351):
+	// the source key takes the dedicated component, as SOURCE_BRANDS does.
+	// `openai-codex` below stays on OpenAI — that key names the provider.
+	["codex", pair(Codex)],
 	["cloudflare-ai-gateway", pair(Cloudflare)],
 	["cursor", pair(Cursor)],
 	["deepseek", pair(DeepSeek)],
