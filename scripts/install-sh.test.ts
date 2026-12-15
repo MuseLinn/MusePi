@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -92,6 +93,19 @@ const latestHasBinary = `{
 }
 `;
 
+const betaRelease = `{
+  "tag_name": "channel-beta",
+  "prerelease": true,
+  "assets": [
+    { "name": "musepi-linux-x64" },
+    { "name": "SHA256SUMS.txt" }
+  ]
+}
+`;
+
+const BETA_BINARY = "#!/bin/sh\necho 0.8.2-beta.1\n";
+const BETA_BINARY_SHA256 = createHash("sha256").update(BETA_BINARY).digest("hex");
+
 async function fakeBin(mode: {
 	asset?: "fail" | "ok";
 	sums?: "fail" | "ok" | "empty";
@@ -137,13 +151,20 @@ case "$url" in
     [ -n "$outfile" ] || exit 0
     if [ "$MUSEPI_SUMS" = "empty" ]; then
       printf 'abcdef  musepi-linux-arm64\\n' > "$outfile"
+    elif [ "$MUSEPI_BETA_BINARY" = "1" ]; then
+      printf '%s  musepi-linux-x64\\n' "$MUSEPI_BETA_SHA256" > "$outfile"
     else
       printf 'abc  musepi-linux-x64\\n' > "$outfile"
     fi
     ;;
   *musepi-linux-x64*)
     [ "$MUSEPI_ASSET" = "fail" ] && fail
-    [ -n "$outfile" ] && printf '#!/bin/sh\\necho 1.0.0\\n' > "$outfile"
+    [ -n "$MUSEPI_CAPTURE_URLS" ] && printf '%s\\n' "$url" >> "$MUSEPI_CAPTURE_URLS"
+    if [ "$MUSEPI_BETA_BINARY" = "1" ]; then
+      [ -n "$outfile" ] && printf '#!/bin/sh\\necho 0.8.2-beta.1\\n' > "$outfile"
+    else
+      [ -n "$outfile" ] && printf '#!/bin/sh\\necho 1.0.0\\n' > "$outfile"
+    fi
     ;;
   *)
     echo "unexpected curl url: $url" >&2
@@ -275,5 +296,45 @@ describe("install.sh missing TUI assets", () => {
 		expect(result.stderr).toContain("SHA256SUMS.txt has no entry for musepi-linux-x64");
 		expect(result.stderr).toContain("no usable SHA256SUMS.txt entry for musepi-linux-x64");
 		expect(result.stderr).toContain("--ref v0.7.5");
+	});
+});
+
+describe("install.sh --beta", () => {
+	test("installs from the channel-beta bucket, never the stable latest feed", async () => {
+		const bin = await fakeBin({});
+		const capture = path.join(bin.home, "urls.txt");
+		const result = await run(
+			["sh", "scripts/install.sh", "--beta"],
+			envFor(bin, {
+				MUSEPI_API: "ok",
+				MUSEPI_LATEST_JSON: betaRelease,
+				MUSEPI_BETA_BINARY: "1",
+				MUSEPI_BETA_SHA256: BETA_BINARY_SHA256,
+				MUSEPI_CAPTURE_URLS: capture,
+			}),
+		);
+
+		expect(result.exitCode, result.stderr).toBe(0);
+		expect(result.stdout).toContain("Installed musepi 0.8.2-beta.1");
+		const urls = await fs.readFile(capture, "utf8");
+		expect(urls).toContain("https://github.com/MuseLinn/MusePi/releases/download/channel-beta/musepi-linux-x64");
+		expect(urls).not.toContain("releases/latest/download");
+	});
+
+	test("rejects --beta combined with --ref or --source", async () => {
+		const bin = await fakeBin({});
+		const withRef = await run(
+			["sh", "scripts/install.sh", "--beta", "--ref", "v0.7.7"],
+			envFor(bin, { MUSEPI_API: "ok", MUSEPI_LATEST_JSON: betaRelease }),
+		);
+		expect(withRef.exitCode).toBe(1);
+		expect(withRef.stderr).toContain("--beta cannot be combined with --ref");
+
+		const withSource = await run(
+			["sh", "scripts/install.sh", "--beta", "--source"],
+			envFor(bin, { MUSEPI_API: "ok", MUSEPI_LATEST_JSON: betaRelease }),
+		);
+		expect(withSource.exitCode).toBe(1);
+		expect(withSource.stderr).toContain("--beta cannot be combined with --source");
 	});
 });

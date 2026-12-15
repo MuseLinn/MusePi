@@ -11,6 +11,7 @@ set -e
 #
 # Options:
 #   --binary       Install the prebuilt release binary (default)
+#   --beta         Install the newest beta build (channel-beta release)
 #   --source       Install from source (clone + build)
 #   --ref <ref>    Install specific tag/commit/branch
 #   -r <ref>       Shorthand for --ref
@@ -21,8 +22,13 @@ MIN_BUN_VERSION="1.3.14"
 # Parse arguments
 MODE=""
 REF=""
+BETA=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --beta)
+            BETA="1"
+            shift
+            ;;
         --source)
             MODE="source"
             shift
@@ -63,6 +69,20 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+# --beta installs from the mutable channel-beta release (the beta channel's
+# fixed tag). It cannot combine with --source or an explicit --ref.
+if [ -n "$BETA" ]; then
+    if [ "$MODE" = "source" ]; then
+        echo "--beta cannot be combined with --source" >&2
+        exit 1
+    fi
+    if [ -n "$REF" ]; then
+        echo "--beta cannot be combined with --ref" >&2
+        exit 1
+    fi
+    REF="channel-beta"
+fi
 
 # Default to binary install; a --ref without a mode still means binary.
 if [ -z "$MODE" ]; then
@@ -154,6 +174,7 @@ json_has_asset_name() {
 # on that page has both files.
 find_tui_release() {
     tui_release_page="$(github_api_text "https://api.github.com/repos/${REPO}/releases?per_page=100")"
+    [ -n "$BETA" ] && return 0
     [ -n "$tui_release_page" ] || return 0
     printf '%s\n' "$tui_release_page" | awk -v asset="$1" '
         function consider(stop) {
@@ -193,6 +214,7 @@ find_tui_release() {
 }
 
 show_curl_error() {
+    [ -n "$BETA" ] && printf 'curl: (beta channel) no beta release published yet or missing asset\n' >&2
     [ -s "$1" ] || return 0
     grep -E 'curl: \(|error:|404|403|timed out' "$1" >&2 || tail -n 3 "$1" >&2
 }
@@ -224,7 +246,7 @@ explain_tui_install_gap() {
         printf 'The terminal installer needs %s and SHA256SUMS.txt. Desktop packages on that release are not the terminal binary.\n' "$asset" >&2
     fi
     alt="$(find_tui_release "$asset")"
-    if [ -n "$alt" ] && [ "$alt" != "$label" ]; then
+    if [ -n "$alt" ] && [ "$alt" != "$label" ] && [ -z "$BETA" ]; then
         printf 'Release %s includes %s and SHA256SUMS.txt. Install it with:\n' "$alt" "$asset" >&2
         printf '  sh install.sh --ref %s\n' "$alt" >&2
         printf '  curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh -s -- --ref %s\n' "$alt" >&2
