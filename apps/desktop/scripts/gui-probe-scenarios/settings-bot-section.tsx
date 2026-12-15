@@ -6,7 +6,9 @@
  * does in the shell.
  *
  * What this proves:
- *  1. the page title/desc render in the settings voice (no blank pane);
+ *  1. the page desc renders in the settings voice (no blank pane) — the
+ *     in-page title was removed by the #W283 titles收口, the desc is the
+ *     page's own voice line now;
  *  2. the roster lists every bot (main bot first, tags intact) with a search
  *     field and the global-defaults jump rows below it;
  *  3. the detail column shows the selected bot's manage pane (hero + tabs),
@@ -56,7 +58,6 @@ function stubRpc() {
 }
 
 const SELECTORS = {
-	title: ".gui-settings-page-title",
 	desc: ".gui-settings-page-desc",
 	rosterRow: "[data-bot-settings-row='bot2']",
 	detailName: ".gui-bot-settings-detail-name",
@@ -94,7 +95,7 @@ export default {
 			};
 		},
 		expect: {
-			title: { "box.h": { min: 16 } },
+			desc: { "box.h": { min: 16 } },
 			rosterRow: { "box.h": { min: 40 } },
 			openChat: { "box.h": { min: 28 } },
 			rosterCount: 3,
