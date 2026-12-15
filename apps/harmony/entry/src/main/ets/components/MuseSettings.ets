@@ -666,10 +666,26 @@ export struct MuseSettings {
 			});
 	}
 
+	/** Immersive material for system dialogs — see Index.dialogMaterial:
+	 *  the app-level switch defaults dialogs to ULTRA_THICK, and stating it
+	 *  per call keeps them immersive independent of that switch. */
+	private dialogMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+		if (this.apiLevel() < 26) {
+			return undefined;
+		}
+		return new uiMaterial.ImmersiveMaterial({
+			style: uiMaterial.ImmersiveStyle.ULTRA_THICK,
+			materialColor: this.themeDark ? '#26FFFFFF' : '#0DFFFFFF',
+			interactive: false,
+			applyShadow: true,
+		});
+	}
+
 	private confirmClear(): void {
 		this.getUIContext().showAlertDialog({
 			title: $r('app.string.storage_clear_title'),
 			message: $r('app.string.storage_clear_message'),
+			systemMaterial: this.dialogMaterial(),
 			primaryButton: {
 				value: $r('app.string.action_cancel'),
 				action: () => {
