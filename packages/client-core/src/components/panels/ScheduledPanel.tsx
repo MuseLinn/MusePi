@@ -323,7 +323,9 @@ function describeTriggers(triggers: CronTask["triggers"]): string {
 					? trigger.watch.paths.join(", ")
 					: trigger.watch.kind === "command"
 						? trigger.watch.command
-						: trigger.watch.url;
+						: trigger.watch.kind === "tool"
+							? trigger.watch.toolName
+							: trigger.watch.url;
 			return `${spec} · ${trigger.everyMinutes}m`;
 		})
 		.join(" · ");

@@ -201,6 +201,8 @@ export const general = {
 	"general.attachmentUploadFailed": "Upload failed",
 	"general.attachmentUploadFailedNamed": "{name} failed to upload",
 	"general.attachmentUploadPending": "Wait for attachments to finish uploading",
+	"general.updateRestartPending":
+		"MusePi is restarting to install an update — your draft is kept, please send again in a moment",
 	"general.planModeHint": "Let the agent lay out a plan first, then modify files",
 	"general.planMode": "Plan mode",
 	"general.insertUltrathink": "Insert ultrathink",

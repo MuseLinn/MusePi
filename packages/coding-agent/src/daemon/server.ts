@@ -2737,11 +2737,17 @@ export class DaemonServer {
 				// shell stops this daemon and hands the process to the installer.
 				// The answer is the post-lock summary, so the caller can detect
 				// work that appeared between its idle check and the lock.
-				const p = (params ?? {}) as { mode?: unknown };
+				const p = (params ?? {}) as { mode?: unknown; generation?: unknown };
 				const mode = p.mode === "lock" || p.mode === "unlock" ? p.mode : "inspect";
 				if (mode === "lock") this.#updateAdmission.engage();
-				else if (mode === "unlock") this.#updateAdmission.release();
-				return { locked: this.#updateAdmission.engaged, ...this.#updateTaskSummary() };
+				else if (mode === "unlock") {
+					this.#updateAdmission.release(typeof p.generation === "number" ? p.generation : undefined);
+				}
+				return {
+					locked: this.#updateAdmission.engaged,
+					admissionGeneration: this.#updateAdmission.generation,
+					...this.#updateTaskSummary(),
+				};
 			}
 			case "system.shutdown": {
 				// Cooperative shutdown, requested by the desktop shell before it
@@ -2992,6 +2998,10 @@ export class DaemonServer {
 				return result;
 			}
 			case "session.create": {
+				// Update handoff: a session created inside the lock window would
+				// be stopped before its first prompt could land — refuse it the
+				// same retryable way session.send does.
+				this.#updateAdmission.assertAdmitted();
 				// modeId(modelPattern/thinkingLevel/projectMetadata)透传
 				// host.createSession —— GUI welcome 预设 chip 的选择与创作面
 				// metadata(M3.2)在创建时一次应用;metadata 校验(形状/version/

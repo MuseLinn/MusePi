@@ -194,6 +194,7 @@ export const general = {
 	"general.attachmentUploadFailed": "上传失败",
 	"general.attachmentUploadFailedNamed": "{name} 上传失败",
 	"general.attachmentUploadPending": "附件仍在上传，请稍候",
+	"general.updateRestartPending": "MusePi 正在重启安装更新，草稿已保留，稍后重新发送",
 	"general.planModeHint": "先让智能体梳理计划，再修改文件",
 	"general.planMode": "计划模式",
 	"general.insertUltrathink": "插入 ultrathink",

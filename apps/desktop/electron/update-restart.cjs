@@ -25,18 +25,25 @@ const RESTART_FAILURE_REASONS = ["busy", "tasks-unavailable", "tasks-changed", "
  *   Daemon summary, `"unknown"` when a daemon exists but did not answer, or
  *   null when no daemon is running.
  * @param {(mode: "lock") => Promise<object|null>} deps.lockTasks
- *   Post-lock summary; null when the daemon did not answer.
- * @param {() => Promise<unknown>} deps.unlockTasks
+ *   Post-lock summary (carrying `admissionGeneration` when the daemon
+ *   mints lock tokens); null when the daemon did not answer.
+ * @param {(generation?: number) => Promise<unknown>} deps.unlockTasks
+ *   Release the lock of the given generation; a stale generation is a
+ *   no-op daemon-side, undefined releases unconditionally (legacy).
  * @param {() => Promise<boolean|void>} deps.stopDaemon
  * @param {() => Promise<unknown>} deps.handoff Installer handoff (quit + install).
  */
 function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockTasks, stopDaemon, handoff }) {
 	/** Single-flight: a manual click must never race the idle watchdog. */
 	let pending = null;
+	/** Generation of the lock this process engaged, from the lock summary.
+	 *  Carried into every unlock so a late release cannot open a newer
+	 *  attempt's lock (dsh lock-generation semantics). */
+	let lockGeneration;
 
 	const unlock = async () => {
 		try {
-			await unlockTasks();
+			await unlockTasks(lockGeneration);
 		} catch (error) {
 			log("restart: admission unlock failed:", error?.message ?? error);
 		}
@@ -83,6 +90,8 @@ function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockT
 				// daemon is mute; the pre-lock inspection already ran.
 				log("restart: admission lock unavailable; continuing on explicit install");
 			} else {
+				lockGeneration =
+					typeof locked.admissionGeneration === "number" ? locked.admissionGeneration : undefined;
 				const afterBlockers = updateRestartBlockers(locked);
 				if (auto && afterBlockers.length > 0) {
 					await unlock();
@@ -109,6 +118,10 @@ function createRestartHandoff({ log = () => {}, inspectTasks, lockTasks, unlockT
 			await handoff();
 		} catch (error) {
 			log("restart: install handoff failed:", error?.message ?? error);
+			// Every failure path reopens admission: if the stop/handoff
+			// sequence broke before the daemon actually went away, new work
+			// must be admitted again instead of refused forever.
+			await unlock();
 			return fail("handoff-failed");
 		}
 		return { ok: true };
