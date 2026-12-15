@@ -81,11 +81,13 @@ export interface LocalAgentDetection {
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;
-	/** Concrete model ids this CLI serves, enumerated at detect time:
-	 *  codex reads its local config's model catalog; acp kinds run their
-	 *  `models` listing command when the registry declares one. Absent =
+	/** Concrete models this CLI serves, enumerated at detect time: codex
+	 *  reads its local `config.toml` + `model_catalog_json` routing catalog;
+	 *  acp kinds run their `models` listing command when the registry
+	 *  declares one. `id` is the wire value passed to the driver; `label`
+	 *  is the picker display (catalog display names, else the id). Absent =
 	 *  nothing enumerable — the picker falls back to a CLI-default row. */
-	models?: string[];
+	models?: Array<{ id: string; label: string }>;
 	/** Where `models` came from ("config" | "command"), for the fallback
 	 *  row's source label. Absent with `models`. */
 	modelsSource?: "config" | "command";
@@ -498,10 +500,14 @@ export function formatAccountLabel(identity: { accountLabel: string | null; plan
 	return [identity.accountLabel, identity.plan].filter((part): part is string => !!part).join(" · ");
 }
 
-/** Concrete model ids a CLI serves, for the picker's expanded sub-rows.
+/** Concrete models a CLI serves, for the picker's expanded sub-rows.
  *
  *  - codex: its local `~/.codex/config.toml` may pin routing groups under
- *    `[model_providers.*]` / a top-level `model` — read those names.
+ *    `[model_providers.*]`, a top-level `model`, and — the user-handmade
+ *    routing surface — a `model_catalog_json` file (magpie-style gateway
+ *    catalogs: `{models:[{slug, display_name}]}`), whose slugs are the
+ *    wire model ids and display names the picker labels. All sources
+ *    merge, deduped by id.
  *  - acp kinds: the registry's `modelsArgs` listing command, when declared
  *    (e.g. antigravity's `agy models`); one id per line, deduped.
  *  Anything unreadable yields undefined (the picker falls back to its
@@ -510,19 +516,46 @@ export async function detectEngineModels(
 	engine: LocalAgentEngine,
 	executable: string,
 	deps: DetectDeps & { homeDir?: string } = {},
-): Promise<{ models: string[]; source: "config" | "command" } | undefined> {
+): Promise<{ models: Array<{ id: string; label: string }>; source: "config" | "command" } | undefined> {
 	try {
 		if (engine.kind === "codex") {
 			const home = deps.homeDir ?? os.homedir();
-			const text = fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
+			const codexHome = path.join(home, ".codex");
+			const text = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
 			const parsed = Bun.TOML.parse(text) as Record<string, unknown>;
-			const names = new Set<string>();
+			const byId = new Map<string, string>();
 			const providers = parsed.model_providers;
 			if (providers !== null && typeof providers === "object" && !Array.isArray(providers)) {
-				for (const name of Object.keys(providers)) names.add(name);
+				for (const name of Object.keys(providers)) byId.set(name, name);
 			}
-			if (typeof parsed.model === "string" && parsed.model.trim()) names.add(parsed.model.trim());
-			if (names.size > 0) return { models: [...names], source: "config" };
+			if (typeof parsed.model === "string" && parsed.model.trim()) {
+				const id = parsed.model.trim();
+				byId.set(id, id);
+			}
+			const catalogRel = typeof parsed.model_catalog_json === "string" ? parsed.model_catalog_json.trim() : "";
+			if (catalogRel) {
+				const catalogPath = path.isAbsolute(catalogRel) ? catalogRel : path.join(codexHome, catalogRel);
+				try {
+					const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8")) as Record<string, unknown>;
+					const entries = Array.isArray(catalog.models) ? catalog.models : [];
+					for (const entry of entries) {
+						if (!entry || typeof entry !== "object") continue;
+						const record = entry as Record<string, unknown>;
+						const slug = typeof record.slug === "string" ? record.slug.trim() : "";
+						if (!slug) continue;
+						const label =
+							typeof record.display_name === "string" && record.display_name.trim()
+								? record.display_name.trim()
+								: slug;
+						byId.set(slug, label);
+					}
+				} catch {
+					// Catalog unreadable: the config.toml sources above stand.
+				}
+			}
+			if (byId.size > 0) {
+				return { models: [...byId].map(([id, label]) => ({ id, label })), source: "config" };
+			}
 			return undefined;
 		}
 		if (engine.kind === "acp" && engine.modelsArgs?.length) {
@@ -534,7 +567,9 @@ export async function detectEngineModels(
 				const id = line.trim().replace(/^-+\s*/, "");
 				if (/^[A-Za-z0-9][A-Za-z0-9._/-]{1,80}$/.test(id)) ids.add(id);
 			}
-			if (ids.size > 0) return { models: [...ids], source: "command" };
+			if (ids.size > 0) {
+				return { models: [...ids].map(id => ({ id, label: id })), source: "command" };
+			}
 		}
 	} catch {
 		return undefined;

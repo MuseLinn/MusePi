@@ -21,6 +21,7 @@ const scenario = process.env.FAKE_ACP_SCENARIO ?? "ok";
 class FakeAgent implements Agent {
 	#conn: AgentSideConnection | undefined;
 	#sessionId = "fake-session-1";
+	#selectedModel: string | undefined;
 
 	setConnection(connection: AgentSideConnection): void {
 		this.#conn = connection;
@@ -38,7 +39,44 @@ class FakeAgent implements Agent {
 	}
 
 	async newSession(_params: { cwd?: string; mcpServers?: unknown }) {
+		if (scenario === "model-select") {
+			return {
+				sessionId: this.#sessionId,
+				configOptions: [
+					{
+						id: "model",
+						name: "Model",
+						type: "select" as const,
+						currentValue: "m-default",
+						options: [
+							{ value: "m-default", name: "Default" },
+							{ value: "m-fast", name: "Fast" },
+						],
+					},
+				],
+			};
+		}
 		return { sessionId: this.#sessionId };
+	}
+
+	async setSessionConfigOption(params: { configId: string; value: string | boolean }) {
+		if (params.configId === "model" && typeof params.value === "string") {
+			this.#selectedModel = params.value;
+		}
+		return {
+			configOptions: [
+				{
+					id: "model",
+					name: "Model",
+					type: "select" as const,
+					currentValue: this.#selectedModel ?? "m-default",
+					options: [
+						{ value: "m-default", name: "Default" },
+						{ value: "m-fast", name: "Fast" },
+					],
+				},
+			],
+		};
 	}
 
 	async prompt(params: { sessionId: string; prompt: Array<{ type: string; text?: string }> }) {
@@ -80,6 +118,12 @@ class FakeAgent implements Agent {
 			sessionUpdate: "agent_message_chunk",
 			content: { type: "text", text: `perm:${outcomeId}` },
 		} as never);
+		if (this.#selectedModel) {
+			await notify({
+				sessionUpdate: "agent_message_chunk",
+				content: { type: "text", text: `model:${this.#selectedModel}` },
+			} as never);
+		}
 		return { stopReason: "end_turn" as const };
 	}
 

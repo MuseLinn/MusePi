@@ -119,7 +119,7 @@ import {
 } from "../groups/store";
 import { sanitizeCustomLocalAgents } from "../local-agents/custom";
 import { findExecutable } from "../local-agents/detect";
-import { localAgentModel, localEngineIdOf, registerLocalAcpDriver } from "../local-agents/provider";
+import { localAgentModel, localEngineIdOf, localEngineModelOf, registerLocalAcpDriver } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
@@ -3409,6 +3409,10 @@ export class DaemonSessionHost {
 		// a built-in model. Unknown/undetected engines refuse HERE, visibly —
 		// never a silent fall-back to the built-in model (dsbot 口径）.
 		const boundEngineId = bot ? localEngineIdOf(bot.engine) : undefined;
+		// Enumerated selection in the route (`local:<engine>/<model>`):
+		// carried into the driver spec so thread/start / --model / the ACP
+		// config option actually receive it (W339).
+		const boundSelectedModel = bot ? localEngineModelOf(bot.engine) : undefined;
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
 		if (bot && boundEngineId) {
 			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
@@ -3425,7 +3429,11 @@ export class DaemonSessionHost {
 					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
 				);
 			}
-			boundLocalModel = localAgentModel(boundEngineId, entry?.name ?? builtin?.name);
+			const baseName = entry?.name ?? builtin?.name;
+			boundLocalModel = localAgentModel(
+				boundEngineId,
+				boundSelectedModel && baseName ? `${baseName} (${boundSelectedModel})` : baseName,
+			);
 		}
 		/**
 		 * What this session's memory belongs to.
@@ -3591,10 +3599,19 @@ export class DaemonSessionHost {
 							args: customEntry.args,
 							env: customEntry.env,
 							cwd,
+							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
 						};
 					}
 					const engine = builtinLocalAgent(id);
-					return engine ? { id: engine.id, command: engine.command, args: engine.args, cwd } : undefined;
+					return engine
+						? {
+								id: engine.id,
+								command: engine.command,
+								args: engine.args,
+								cwd,
+								...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+							}
+						: undefined;
 				},
 				session: live.agentSession as never,
 				permissionBridge: live.agentSession.clientBridge,

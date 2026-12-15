@@ -178,7 +178,14 @@ export class ClaudeDriver {
 						"stdio",
 						...args,
 					];
-		const plan = planSpawn(argv, searchPath);
+		// Enumerated selection (spec.model): `--model` after the flags, never
+		// duplicating a caller-supplied one, never in verbatim interpreter
+		// argv (test mocks run their script first). Absent = CLI default.
+		const modelArgs =
+			this.#spec.model && !verbatim && !argv.includes("--model") && !argv.some(arg => arg.startsWith("--model="))
+				? ["--model", this.#spec.model]
+				: [];
+		const plan = planSpawn([...argv, ...modelArgs], searchPath);
 		const spawnArgv = verbatim ? argv : plan.argv;
 		let proc: ChildProcess;
 		try {

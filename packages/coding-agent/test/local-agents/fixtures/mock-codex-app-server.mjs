@@ -9,6 +9,7 @@ import { createInterface } from "node:readline";
 const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 const mode = process.env.MOCK_CODEX_MODE || "normal";
 let turnSeq = 0;
+let threadModel;
 
 createInterface({ input: process.stdin }).on("line", line => {
 	let request;
@@ -25,6 +26,7 @@ createInterface({ input: process.stdin }).on("line", line => {
 	}
 	if (method === "initialized") return;
 	if (method === "thread/start") {
+		threadModel = params?.model;
 		emit({ jsonrpc: "2.0", id, result: { thread: { id: "thread-mock-1", ephemeral: true } } });
 		return;
 	}
@@ -69,7 +71,15 @@ createInterface({ input: process.stdin }).on("line", line => {
 				params: {
 					threadId,
 					turnId,
-					item: { id: "msg-2", type: "agentMessage", phase: "final_answer", text: "mock answer" },
+					item: {
+						id: "msg-2",
+						type: "agentMessage",
+						phase: "final_answer",
+						text:
+							process.env.MOCK_CODEX_ECHO_MODEL === "1"
+								? `model:${threadModel ?? "<none>"}`
+								: "mock answer",
+					},
 				},
 			});
 			emit({

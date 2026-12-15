@@ -232,6 +232,8 @@ export class CodexDriver {
 				await this.#withTimeout(
 					this.#request("thread/start", {
 						cwd: this.#spec.cwd ?? process.cwd(),
+						// Enumerated selection only; absent keeps the CLI default.
+						...(this.#spec.model ? { model: this.#spec.model } : {}),
 						approvalPolicy: "on-request",
 						sandbox: "workspace-write",
 					}),
