@@ -95,7 +95,7 @@ describe("collectTurnReviews", () => {
 		expect(second?.files[0]?.diffs).toBeUndefined();
 	});
 
-	test("errored edits contribute nothing and empty turns are omitted", () => {
+	test("a failed-only write surfaces as a failed row, not silently nothing (#W380)", () => {
 		const entries: SessionEntry[] = [
 			userMsg(),
 			editCall("c1", "src/a.ts"),
@@ -106,8 +106,26 @@ describe("collectTurnReviews", () => {
 		];
 
 		const reviews = collectTurnReviews(entries);
+		expect(reviews).toHaveLength(2);
+		expect(reviews[0]?.files).toEqual([{ path: "src/a.ts", added: 0, removed: 0, hasDiff: false, failed: true }]);
+		expect(reviews[1]?.files[0]?.path).toBe("src/b.ts");
+		expect(reviews[1]?.files[0]?.failed).toBeUndefined();
+	});
+
+	test("fail-then-succeed on the same path keeps only the success (#W380)", () => {
+		const entries: SessionEntry[] = [
+			userMsg(),
+			editCall("c1", "src/a.ts"),
+			editResult("c1", "src/a.ts", "diff", true),
+			editCall("c2", "src/a.ts"),
+			editResult("c2", "src/a.ts", "@@ -1 +1 @@\n-x\n+y\n"),
+		];
+
+		const reviews = collectTurnReviews(entries);
 		expect(reviews).toHaveLength(1);
-		expect(reviews[0]?.files[0]?.path).toBe("src/b.ts");
+		expect(reviews[0]?.files).toHaveLength(1);
+		expect(reviews[0]?.files[0]?.failed).toBeUndefined();
+		expect(reviews[0]?.files[0]?.added).toBe(1);
 	});
 
 	test("no mutation calls means no reviews", () => {

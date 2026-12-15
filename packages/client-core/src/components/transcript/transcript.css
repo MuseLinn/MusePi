@@ -5336,40 +5336,35 @@ a.tr-tool-search-title:hover {
 }
 
 .tr-turn-file-nodiff {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	max-width: 45%;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	flex: none;
+	margin-left: auto;
 	color: var(--fg-faint);
 	font-size: 10.5px;
+	white-space: nowrap;
 }
 
-/* A real outlined button: a transparent 1px-border text button that only shows
- * its hit area on hover does not read as clickable. */
-.tr-turn-file-open {
-	flex: none;
-	padding: 1px 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-sm);
-	background: var(--color-surface-raised);
-	color: var(--fg-muted, var(--color-text-muted));
-	font-size: 11px;
+.tr-turn-files-failed {
+	color: var(--err, #f85149);
+	font-size: 10.5px;
 	font-weight: 500;
-	cursor: pointer;
-	transition: background 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
 }
 
-.tr-turn-file-open:hover:not(:disabled) {
-	background: var(--color-hover);
-	border-color: var(--fg-faint, var(--border));
-	color: var(--fg);
+.tr-turn-file--failed {
+	color: var(--fg-muted, var(--color-text-muted));
 }
 
-.tr-turn-file-open:disabled {
-	opacity: 0.45;
-	cursor: default;
+.tr-turn-file-failed-icon {
+	flex: none;
+	color: var(--err, #f85149);
+}
+
+.tr-turn-file-failed-label {
+	flex: none;
+	margin-left: auto;
+	color: var(--err, #f85149);
+	font-size: 10.5px;
+	font-weight: 500;
+	white-space: nowrap;
 }
 
 .tr-turn-files-more {
