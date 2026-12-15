@@ -8958,9 +8958,9 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	width: 100%;
 	min-width: 0;
 	padding: 9px 10px;
-	border: 1px solid var(--glass-hairline);
+	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: var(--glass-hover);
+	background: var(--color-surface-raised);
 	color: var(--color-text);
 	font: inherit;
 	text-align: left;
