@@ -360,6 +360,7 @@ export const agents = {
 	"agents.localAgentsName": "Name",
 	"agents.localAgentsCommand": "Command",
 	"agents.localAgentsArgs": "Arguments (one per line)",
+	"agents.localAgentsArgsPlaceholder": "acp",
 	"agents.localAgentsKind": "Kind",
 	"agents.localAgentsKindAcp": "Agent Client Protocol",
 	"agents.localAgentsKindCodex": "Codex driver",

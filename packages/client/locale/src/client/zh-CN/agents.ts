@@ -361,6 +361,7 @@ export const agents = {
 	"agents.localAgentsName": "名称",
 	"agents.localAgentsCommand": "命令",
 	"agents.localAgentsArgs": "参数（每行一个）",
+	"agents.localAgentsArgsPlaceholder": "acp",
 	"agents.localAgentsKind": "类型",
 	"agents.localAgentsKindAcp": "Agent Client Protocol",
 	"agents.localAgentsKindCodex": "Codex 驱动",

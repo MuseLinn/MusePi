@@ -1,8 +1,8 @@
 export const settings = {
 	// ── 补齐条目（schema 标签，PR #58 CI fix）──
 	"Bot code mode (default)": "机器人代码模式（默认）",
-	"Default code-mode tier for bots that do not pin their own: off = bot-lane denylist applies; hybrid = full coding toolset plus the run_code script channel; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. Legacy boolean values migrate true→hybrid, false→off.":
-		"未单独指定代码模式的 bot 的默认档位：关 = lane 名单限制照旧；混合 = 完整编码工具面 + run_code 脚本通道；脚本 = 程序工具只进 run_code 脚本（其余直调）；仅代码 = run_code 是唯一可直调的工具。旧布尔值迁移：true→混合、false→关。",
+	"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.":
+		"未单独钉选代码模式的 bot 的默认调用档位：关 = 仅直调；混合 = 直调与 run_code 并存；脚本 = 程序工具只在 run_code 脚本内运行（其余仍直调）；仅代码 = run_code 是唯一直调工具。此档位从不改变 bot 能用哪些工具——lane 禁区名单在每一档都生效。旧布尔值迁移：true→hybrid、false→off。",
 	Hybrid: "混合",
 	Script: "脚本",
 	"Code only": "仅代码",
@@ -2308,6 +2308,8 @@ export const settings = {
 	"settings.lessActivity": "较少",
 	"settings.moreActivity": "较多",
 	"settings.usageShare": "占比",
+	"settings.tokensUnit": "tok",
+	"settings.usageDayTitle": "{date}：{tokens} tokens · {requests} 轮",
 	"settings.usageQuotaTitle": "供应商额度",
 	"settings.usageCacheHitRate": "缓存命中率",
 	"settings.usageOutput": "输出量",

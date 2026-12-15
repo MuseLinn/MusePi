@@ -297,7 +297,7 @@ describe("BotManagePane", () => {
 		expect(row?.querySelector(".gui-slider") === null).toBe(false);
 		// The ladder's own head is hidden in this pane: the outer row is the
 		// single label+value line, the slider below carries no second head.
-		expect(row?.querySelector(".gui-slider-head")).toBeNull();
+		expect(row?.querySelector(".gui-slider-head") === null).toBe(true);
 		// Current rung reads back as the stored suffix.
 		expect(row?.querySelector("[data-bot-manage-thinking-value]")?.textContent).toContain("High");
 		const thumb = row?.querySelector<HTMLElement>('[role="slider"]');
@@ -391,7 +391,7 @@ describe("BotManagePane", () => {
 			await flush(10);
 			const upsert = calls.find(call => call.method === "bot.upsert");
 			expect(upsert?.params).toMatchObject({ id: "hagen", name: "Hagen II", model: "mock/fresh" });
-			expect(container.querySelector("[data-bot-manage-name-input]")).toBeNull();
+			expect(container.querySelector("[data-bot-manage-name-input]") === null).toBe(true);
 		});
 
 		it("cancels the name edit with Escape and writes nothing", async () => {
@@ -406,7 +406,7 @@ describe("BotManagePane", () => {
 			});
 			await flush(6);
 			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
-			expect(container.querySelector("[data-bot-manage-name-input]")).toBeNull();
+			expect(container.querySelector("[data-bot-manage-name-input]") === null).toBe(true);
 			expect(container.textContent).toContain("Hagen");
 		});
 
@@ -423,7 +423,7 @@ describe("BotManagePane", () => {
 			await flush(10);
 			const upsert = calls.find(call => call.method === "bot.upsert");
 			expect(upsert?.params).toMatchObject({ id: "hagen", name: "Blurred Name" });
-			expect(container.querySelector("[data-bot-manage-name-input]")).toBeNull();
+			expect(container.querySelector("[data-bot-manage-name-input]") === null).toBe(true);
 		});
 
 		it("keeps the draft and shows an inline error when the name is emptied", async () => {

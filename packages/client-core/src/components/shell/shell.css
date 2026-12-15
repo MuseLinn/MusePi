@@ -10122,12 +10122,15 @@ html[data-harmony-window="xl"] .sh-composer-inner {
    bot-manage-thinking probe: left inset 12px, bottom inset 7px against
    the card's 12px corner radius), so the pill reads nested, not clipped. */
 .bm-card .gui-bot-picker-trigger {
-	border-radius: calc(var(--radius-xl) - var(--space-1));
+	border-radius: var(--radius-lg);
 }
 
 .bm-card .bm-thinking-row .gui-slider-groove,
 .bm-card .bm-thinking-row .gui-slider-fill {
-	border-radius: calc(var(--gui-slider-track) / 2);
+	/* Pill cap: radius-full saturates at half the track height, which is
+	 * exactly the cap geometry (the calc() it replaces was flagged by
+	 * check-radius-tokens, #W391). */
+	border-radius: var(--radius-full);
 }
 
 /* Inline thinking ladder under the model picker (DS pane parity): first

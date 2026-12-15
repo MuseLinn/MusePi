@@ -471,7 +471,7 @@ describe("UsageSettingsPage", () => {
 		const triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
 		expect(triggers).toHaveLength(2);
 		expect(triggers[0]!.disabled).toBe(true);
-		expect(container.querySelector('input[type="date"]')).toBeNull();
+		expect(container.querySelector('input[type="date"]') === null).toBe(true);
 
 		await act(async () => buttonByText(container, "Custom")?.click());
 		await flush(12);
@@ -551,7 +551,7 @@ describe("UsageSettingsPage", () => {
 	it("hides bot-dimension surfaces while the backend extension is absent, without breaking the page", async () => {
 		const container = await mount(<UsageSettingsPage rpc={rpcFor(false)} />);
 		await flush(12);
-		expect(container.querySelector("[data-usage-bot-row]")).toBeNull();
+		expect(container.querySelector("[data-usage-bot-row]") === null).toBe(true);
 		// Model trend + leaderboard still render from the live shape.
 		expect(container.querySelector("[data-usage-model-row]")).toBeTruthy();
 		expect(container.textContent).toContain("25%");

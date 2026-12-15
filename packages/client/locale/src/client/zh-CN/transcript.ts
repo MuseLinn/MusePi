@@ -58,6 +58,7 @@ export const transcript = {
 	"transcript.replyGuideSections": "本回复章节：{section}",
 	"transcript.replyGuideMenu": "回复章节",
 	"transcript.replyGuideContents": "目录",
+	"transcript.reactionPanelFailed": "表情面板加载失败",
 	// ── 后台任务结算卡 ────────────────────────────────────────────────────────
 	"transcript.thinkingInProgress": "思考中",
 	"transcript.thinkingProcess": "思考过程",

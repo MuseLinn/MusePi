@@ -1966,7 +1966,7 @@
 }
 
 .gui-migration-status--warn {
-	color: var(--color-warn, var(--color-text-muted));
+	color: var(--color-warning, var(--color-text-muted));
 }
 
 .gui-migration-local-list {
