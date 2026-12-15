@@ -955,12 +955,22 @@ describe("BotService avatar library", () => {
 		await expect(dry.avatarGenerate({ id: "marvin", prompt: "a fox" })).rejects.toThrow(
 			/generation failed: no credentials/,
 		);
-		// No existence gate: a create-dialog draft id may generate previews
-		// before the identity exists (nothing is written). Library routes
-		// keep the owner check; generation reaches the host seam instead.
-		await expect(dry.avatarGenerate({ id: "nobody", prompt: "a fox" })).rejects.toThrow(
-			/generation failed: no credentials/,
+		// Existence gate (#W364-3): an unknown/draft id is refused BEFORE the
+		// host seam runs — the seam would otherwise mint a ghost session for
+		// a bot that does not exist. Same owner check as the library routes.
+		let seamCalls = 0;
+		const gated = new BotService(tempAgentDir(), {
+			botSession: () => null,
+			deleteSession: async () => {},
+			generateAvatarImage: async () => {
+				seamCalls++;
+				return { dataUrls: [pngUrl], failures: [] };
+			},
+		});
+		await expect(gated.avatarGenerate({ id: "nobody", prompt: "a fox" })).rejects.toThrow(
+			/bot\.avatarGenerate: unknown bot "nobody"/,
 		);
+		expect(seamCalls).toBe(0);
 	});
 });
 

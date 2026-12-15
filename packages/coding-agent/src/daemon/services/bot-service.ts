@@ -911,11 +911,12 @@ export class BotService implements DaemonService {
 		params: { id?: unknown; prompt?: unknown; count?: unknown } = {},
 	): Promise<{ candidates: string[]; failures: string[] }> {
 		const botId = assertBotId("bot.avatarGenerate", params.id);
-		// No existence gate here (unlike the library routes below): generation
-		// writes nothing — candidates return for preview — so the create
-		// dialog may generate under a draft id before the identity exists.
-		// The chosen candidate lands via the draft-tolerant avatarWrite at
-		// save; library read/write keeps the owner check (#libraryDir).
+		// Existence gate (#W364-3), aligned with the library routes'
+		// #libraryDir owner check: generation runs on the bot's own session,
+		// and the host seam mints one when none is live — for an unknown or
+		// draft id that created a ghost session for a bot that does not
+		// exist. Refuse before the seam runs; nothing is created.
+		this.#libraryDir(botId, "bot.avatarGenerate");
 		if (typeof params.prompt !== "string" || !params.prompt.trim()) {
 			throw new Error("bot.avatarGenerate: prompt must be a non-empty string");
 		}
