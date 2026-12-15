@@ -31,6 +31,7 @@ import {
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
 import { inkOn, readableOn } from '../common/contrast';
+import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
@@ -120,10 +121,11 @@ interface SettingRow {
  */
 class SectionTitleModifier extends TextModifier {
 	ink: ResourceColor = '#9C9AA1';
+	titleSize: number = 13;
 
 	applyNormalAttribute(instance: TextAttribute): void {
 		instance
-			.fontSize(13)
+			.fontSize(this.titleSize)
 			.fontWeight(FontWeight.Medium)
 			.fontColor(this.ink);
 	}
@@ -901,7 +903,16 @@ export struct MuseSettings {
 	private sectionTitleModifier(): SectionTitleModifier {
 		const modifier = new SectionTitleModifier();
 		modifier.ink = this.textSecondary();
+		modifier.titleSize = this.fs(13);
 		return modifier;
+	}
+
+	/** Row text follows the interface font step — the same source the shell's
+	 *  native surfaces read (`font-scale.ets`), so the settings rows and the
+	 *  preview agree. The page titles stay at their design size: they are
+	 *  hierarchy, not row text. */
+	private fs(base: number): number {
+		return scaledFontSize(base, fontScaleStepOf(this.fontScale));
 	}
 
 	/** A row that opens a page: icon tile left, label + subtitle, current value
@@ -978,7 +989,7 @@ export struct MuseSettings {
 		Row() {
 			Row() {
 				Text(tile)
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
 			}
@@ -991,12 +1002,12 @@ export struct MuseSettings {
 
 			Column({ space: 2 }) {
 				Text(label)
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.maxLines(1)
 				Text(subtitle)
-					.fontSize(13)
+					.fontSize(this.fs(13))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1006,14 +1017,14 @@ export struct MuseSettings {
 
 			if (value !== '') {
 				Text(value)
-					.fontSize(14)
+					.fontSize(this.fs(14))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
 					.margin({ right: 8 })
 			}
 			Text('›')
-				.fontSize(20)
+				.fontSize(this.fs(20))
 				.fontColor(this.textSecondary())
 		}
 		.width('100%')
@@ -1031,7 +1042,7 @@ export struct MuseSettings {
 			// reaches this band unconstrained and stretches across the row.
 			Row() {
 				Text(tile)
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
 			}
@@ -1044,12 +1055,12 @@ export struct MuseSettings {
 
 			Column({ space: 2 }) {
 				Text(label)
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.maxLines(1)
 				Text(subtitle)
-					.fontSize(13)
+					.fontSize(this.fs(13))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1059,7 +1070,7 @@ export struct MuseSettings {
 
 			if (value !== '') {
 				Text(value)
-					.fontSize(14)
+					.fontSize(this.fs(14))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1107,7 +1118,7 @@ export struct MuseSettings {
 		Row() {
 			Row() {
 				Text('材')
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
 			}
@@ -1120,12 +1131,12 @@ export struct MuseSettings {
 
 			Column({ space: 2 }) {
 				Text($r('app.string.settings_material'))
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.maxLines(1)
 				Text($r('app.string.settings_material_sub'))
-					.fontSize(13)
+					.fontSize(this.fs(13))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1134,12 +1145,12 @@ export struct MuseSettings {
 			.layoutWeight(1)
 
 			Text(this.materialLabel())
-				.fontSize(14)
+				.fontSize(this.fs(14))
 				.fontColor(this.textSecondary())
 				.maxLines(1)
 				.margin({ right: 8 })
 			Text('›')
-				.fontSize(20)
+				.fontSize(this.fs(20))
 				.fontColor(this.textSecondary())
 		}
 		.width('100%')
@@ -1154,7 +1165,7 @@ export struct MuseSettings {
 		Row() {
 			Row() {
 				Text('材')
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(Color.White)
 			}
@@ -1167,12 +1178,12 @@ export struct MuseSettings {
 
 			Column({ space: 2 }) {
 				Text($r('app.string.settings_material'))
-					.fontSize(17)
+					.fontSize(this.fs(17))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.maxLines(1)
 				Text($r('app.string.settings_material_sub'))
-					.fontSize(13)
+					.fontSize(this.fs(13))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1181,7 +1192,7 @@ export struct MuseSettings {
 			.layoutWeight(1)
 
 			Text(this.materialLabel())
-				.fontSize(14)
+				.fontSize(this.fs(14))
 				.fontColor(this.textSecondary())
 				.maxLines(1)
 				.margin({ right: 8 })
@@ -1316,8 +1327,8 @@ export struct MuseSettings {
 			itemFontColor: ColorMetrics.resourceColor(this.textSecondary()),
 			itemSelectedFontColor: ColorMetrics.resourceColor(this.inkOn(this.accentColor())),
 			itemSelectedBackgroundColor: ColorMetrics.resourceColor(this.accentColor()),
-			itemFontSize: LengthMetrics.vp(13),
-			itemSelectedFontSize: LengthMetrics.vp(13),
+			itemFontSize: LengthMetrics.vp(this.fs(13)),
+			itemSelectedFontSize: LengthMetrics.vp(this.fs(13)),
 			itemFontWeight: FontWeight.Medium,
 			itemSelectedFontWeight: FontWeight.Medium,
 			itemBorderRadius: LengthMetrics.vp(16),
@@ -1334,14 +1345,14 @@ export struct MuseSettings {
 		Column({ space: 4 }) {
 			if (showTitle) {
 				Text(title)
-					.fontSize(16)
+					.fontSize(this.fs(16))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.width('100%')
 			}
 			if (hint !== '') {
 				Text(hint)
-					.fontSize(12)
+					.fontSize(this.fs(12))
 					.fontColor(this.textSecondary())
 					.width('100%')
 			}
@@ -1361,7 +1372,7 @@ export struct MuseSettings {
 						.backgroundColor(item.hex)
 					if (this.accent === item.id) {
 						Text('✓')
-							.fontSize(14)
+							.fontSize(this.fs(14))
 							.fontWeight(FontWeight.Bold)
 							.fontColor(this.inkOn(item.hex))
 					}
@@ -1800,7 +1811,7 @@ export struct MuseSettings {
 						this.section($r('app.string.settings_connection'))
 						Button() {
 							Text($r('app.string.settings_disconnect'))
-								.fontSize(16)
+								.fontSize(this.fs(16))
 								.fontWeight(FontWeight.Medium)
 								.fontColor(this.dangerColor())
 						}
@@ -1881,7 +1892,7 @@ export struct MuseSettings {
 						// the same ladder the store keeps, so the ends are named for
 						// the ends they sit on.
 						Text($r('app.string.material_regular'))
-							.fontSize(12)
+							.fontSize(this.fs(12))
 							.fontColor(this.textSecondary())
 						Slider({
 							value: this.materialStep(),
@@ -1914,12 +1925,12 @@ export struct MuseSettings {
 								this.commit('tabBarMaterial', next);
 							})
 						Text($r('app.string.material_ultra'))
-							.fontSize(12)
+							.fontSize(this.fs(12))
 							.fontColor(this.textSecondary())
 					}
 					.width('100%')
 					Text(this.materialValue())
-						.fontSize(13)
+						.fontSize(this.fs(13))
 						.fontColor(this.textSecondary())
 						.width('100%')
 				}
@@ -2108,7 +2119,7 @@ export struct MuseSettings {
 						// instead of the dash that means "nothing measured yet".
 						Row() {
 							Text($r('app.string.storage_footprint'))
-								.fontSize(16)
+								.fontSize(this.fs(16))
 								.fontWeight(FontWeight.Medium)
 								.fontColor(this.textPrimary())
 								.layoutWeight(1)

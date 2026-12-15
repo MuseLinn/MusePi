@@ -21,6 +21,7 @@ import { join } from "node:path";
 const HARMONY = join(import.meta.dir, "../../../apps/harmony");
 const FONT_SCALE_SRC = readFileSync(join(HARMONY, "entry/src/main/ets/common/font-scale.ets"), "utf8");
 const INDEX = readFileSync(join(HARMONY, "entry/src/main/ets/pages/Index.ets"), "utf8");
+const SETTINGS = readFileSync(join(HARMONY, "entry/src/main/ets/components/MuseSettings.ets"), "utf8");
 const PREFS = readFileSync(join(import.meta.dir, "../src/lib/native-prefs.ts"), "utf8");
 const MOBILE_SETTINGS = readFileSync(join(import.meta.dir, "../src/components/shell/MobileSettings.tsx"), "utf8");
 
@@ -99,6 +100,20 @@ describe("native text follows the stop", () => {
 		expect(INDEX).not.toMatch(/\.fontSize\(\d/);
 		expect(INDEX).not.toMatch(/\.placeholderFont\(\{ size: \d/);
 		expect(INDEX).not.toMatch(/\.textFont\(\{ size: \d/);
+	});
+});
+
+describe("the settings page's own rows follow the stop", () => {
+	test("row text scales through the same font-scale module", () => {
+		expect(SETTINGS).toContain("import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';");
+		expect(SETTINGS).toContain("return scaledFontSize(base, fontScaleStepOf(this.fontScale));");
+		expect(SETTINGS).toContain("modifier.titleSize = this.fs(13);");
+	});
+
+	test("no settings row text size is left unscaled", () => {
+		// The one remaining literal is the sub-page title (22, hierarchy).
+		const literals = SETTINGS.match(/\.fontSize\(\d+\)/g) ?? [];
+		expect(literals).toEqual([".fontSize(22)"]);
 	});
 });
 
