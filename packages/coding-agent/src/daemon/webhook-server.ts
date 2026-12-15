@@ -181,7 +181,10 @@ export function githubEventFields(payload: Record<string, unknown>): Map<string,
 	const pullRequest = asRecord(payload.pull_request);
 	const issue = asRecord(payload.issue);
 	const run =
-		asRecord(payload.workflow_run) ?? asRecord(payload.workflow_job) ?? asRecord(payload.check_suite) ?? asRecord(payload.check_run);
+		asRecord(payload.workflow_run) ??
+		asRecord(payload.workflow_job) ??
+		asRecord(payload.check_suite) ??
+		asRecord(payload.check_run);
 	const runSuite = asRecord(asRecord(payload.check_run)?.check_suite);
 	const ref = textOf(payload.ref);
 	const runPulls = [run?.pull_requests, runSuite?.pull_requests].flatMap(list => (Array.isArray(list) ? list : []));

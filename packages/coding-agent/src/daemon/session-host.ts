@@ -3158,7 +3158,7 @@ export class DaemonSessionHost {
 		const entry = live?.agentSession.sessionManager
 			.getEntries()
 			.find(candidate => candidate.type === "message" && candidate.id === entryId);
-		if (!entry || entry.type !== "message") return "";
+		if (entry?.type !== "message") return "";
 		return flattenStoreContent((entry.message as { content?: unknown })?.content);
 	}
 

@@ -1483,7 +1483,7 @@ export default function BotLanePanel({
 	 *  fixed positioning escape the tiles grid's clipping scroll box, and the
 	 *  helper's flip/clamp keeps an edge tile's card inside the viewport. */
 	const previewBot =
-		hoverPreview !== null && hoverPreview.anchor.isConnected
+		hoverPreview?.anchor.isConnected === true
 			? ((bots ?? []).find(bot => bot.id === hoverPreview.botId) ?? null)
 			: null;
 	const previewApi = useFloatingMenu(
@@ -2089,7 +2089,7 @@ export default function BotLanePanel({
 									if (id === null || id === bot.id) return;
 									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
 									const dragged = (bots ?? []).find(candidate => candidate.id === id);
-									if (!dragged || dragged.pinned !== true) return;
+									if (dragged?.pinned !== true) return;
 									event.preventDefault();
 									event.dataTransfer.dropEffect = "move";
 								}}
@@ -2098,7 +2098,7 @@ export default function BotLanePanel({
 									if (id === null || id === bot.id) return;
 									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
 									const dragged = (bots ?? []).find(candidate => candidate.id === id);
-									if (!dragged || dragged.pinned !== true || !rpc) return;
+									if (dragged?.pinned !== true || !rpc) return;
 									event.preventDefault();
 									event.stopPropagation();
 									draggingRef.current = null;

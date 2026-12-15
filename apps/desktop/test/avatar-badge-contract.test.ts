@@ -65,7 +65,7 @@ describe("the crown badge is passed, not drawn per host", () => {
 		// and the badge component itself draws no face corner mark.
 		expect(occurrences(MANAGE, "BotEngineBadge")).toBe(0);
 		expect(occurrences(ENGINE_BADGE, "gui-agent-avatar-badge")).toBe(0);
-		expect(occurrences(ENGINE_BADGE, 'engineBadgeId(engine)')).toBeGreaterThanOrEqual(1);
+		expect(occurrences(ENGINE_BADGE, "engineBadgeId(engine)")).toBeGreaterThanOrEqual(1);
 	});
 
 	test("the provider model disc mounts on compact lane faces only", () => {

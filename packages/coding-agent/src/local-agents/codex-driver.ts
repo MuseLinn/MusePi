@@ -1,9 +1,9 @@
 /**
  * Codex driver: a stdio subprocess spoken to in the Codex app-server
- * protocol (phase three — codex kind; the wire shape follows dsh's
- * `subagent-codex` reference adapter for app-server 0.153.4, but the
- * lifecycle here is MusePi's own session driver, not dsh's one-shot
- * subagent delegation seam).
+ * protocol (phase three �� codex kind; the wire shape follows the
+ * app-server 0.153.4 protocol, but the
+ * lifecycle here is MusePi's own long-lived session driver, not a
+ * one-shot subagent delegation seam).
  *
  * The driver implements the same structural surface as {@link AcpDriver}
  * (`start`/`prompt`/`cancel`/`dispose`, `sessionId`/`exited`) so the

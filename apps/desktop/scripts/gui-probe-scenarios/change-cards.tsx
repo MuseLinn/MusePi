@@ -10,7 +10,7 @@ import { TurnFilesCard } from "../../../../packages/client-core/src/components/t
 const MULTI = [
 	{ path: "src/main.ts", added: 120, removed: 40, hasDiff: true },
 	{ path: "src/util/helpers.ts", added: 18, removed: 3, hasDiff: true },
-	{ path: "docs/REPORT-DRC.md", added: 0, removed: 0, hasDiff: false },
+	{ path: "reports/DRC.md", added: 0, removed: 0, hasDiff: false },
 	{ path: "variant-padfix/front-end-board.kicad_pcb", added: 745, removed: 0, hasDiff: true },
 	{ path: "scripts/fill_zones.py", added: 0, removed: 0, hasDiff: false },
 	{ path: "src/deep/nested/component.tsx", added: 12, removed: 9, hasDiff: true },
