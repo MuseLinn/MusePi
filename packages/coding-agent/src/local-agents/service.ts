@@ -12,9 +12,13 @@
  *
  * Detection is cached per engine for {@link DETECT_CACHE_MS} so a page open
  * and its refresh button do not re-spawn seven version probes within the
- * same breath; refresh bypasses the cache. Sign-in re-login/logout actions
- * are phase two (they mutate the vendor CLI's own account state) — this
- * phase only reports detection state.
+ * same breath; refresh bypasses the cache.
+ *
+ * Guided login (`localAgents.loginBegin`/`loginStatus`/`loginSubmit`/
+ * `loginCancel`/`loginLogout`, W318) spawns the CLI's own login command
+ * through `login.ts` — per-engine mutex, sanitized URL/user-code
+ * challenges, terminal states lingering for the polling UI. Engines
+ * without a guided flow keep the copy-manual-command path.
  */
 import type { DaemonService } from "../daemon/services/types";
 import { DRIVABLE_KINDS } from "./binding";
@@ -25,7 +29,8 @@ import {
 	upsertCustomLocalAgent,
 } from "./custom";
 import { type DetectDeps, detectLocalAgent, detectSignIn, findExecutable, type LocalAgentDetection } from "./detect";
-import { BUILTIN_LOCAL_AGENTS, type LocalAgentEngine } from "./registry";
+import { guidedRowFields, LocalLoginRunner, LoginFlowError, type LoginRunSnapshot } from "./login";
+import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const DETECT_CACHE_MS = 30_000;
 
@@ -44,6 +49,8 @@ export interface LocalAgentsSettingsPort {
 export interface LocalAgentsServiceOptions {
 	settings: LocalAgentsSettingsPort;
 	detectDeps?: DetectDeps;
+	/** Guided-login runner override (tests inject a fake spawn). */
+	loginRunner?: LocalLoginRunner;
 	now?: () => number;
 }
 
@@ -55,10 +62,17 @@ export class LocalAgentsService implements DaemonService {
 		"localAgents.customList": "customList",
 		"localAgents.customUpsert": "customUpsert",
 		"localAgents.customRemove": "customRemove",
+		"localAgents.loginBegin": "loginBegin",
+		"localAgents.loginStatus": "loginStatus",
+		"localAgents.loginSubmit": "loginSubmit",
+		"localAgents.loginCancel": "loginCancel",
+		"localAgents.loginLogout": "loginLogout",
 	} as const;
 
 	readonly #settings: LocalAgentsSettingsPort;
 	readonly #detectDeps: DetectDeps;
+	readonly #loginRunnerOption?: LocalLoginRunner;
+	#loginRunner: LocalLoginRunner | null = null;
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
@@ -66,7 +80,50 @@ export class LocalAgentsService implements DaemonService {
 	constructor(options: LocalAgentsServiceOptions) {
 		this.#settings = options.settings;
 		this.#detectDeps = options.detectDeps ?? {};
+		this.#loginRunnerOption = options.loginRunner;
 		this.#now = options.now ?? Date.now;
+	}
+
+	#login(): LocalLoginRunner {
+		this.#loginRunner ??= this.#loginRunnerOption ?? new LocalLoginRunner({ detectDeps: this.#detectDeps });
+		return this.#loginRunner;
+	}
+
+	/** Engine id from login params, with the custom-entry refusal spelled
+	 *  out (customs have no guided flow — manual command only). */
+	async #loginEngineId(params: Record<string, unknown>): Promise<string> {
+		const id = typeof params.id === "string" ? params.id : typeof params.engineId === "string" ? params.engineId : "";
+		if (!id) throw new LoginFlowError("bot/invalid", "local agent id is required");
+		if (builtinLocalAgent(id)) return id;
+		const customs = await this.customList();
+		if (customs.some(entry => entry.id === id)) {
+			throw new LoginFlowError(
+				"bot/unsupported",
+				"custom local agents have no guided login flow; use their manual sign-in command",
+			);
+		}
+		throw new LoginFlowError("bot/not-found", `unknown local agent ${id}`);
+	}
+
+	async loginBegin(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
+		return this.#login().beginLogin(await this.#loginEngineId(params));
+	}
+
+	async loginStatus(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
+		return this.#login().status(await this.#loginEngineId(params));
+	}
+
+	async loginSubmit(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
+		const value = typeof params.value === "string" ? params.value : "";
+		return this.#login().submitLogin(await this.#loginEngineId(params), value);
+	}
+
+	async loginCancel(params: Record<string, unknown> = {}): Promise<LoginRunSnapshot> {
+		return this.#login().cancelLogin(await this.#loginEngineId(params));
+	}
+
+	async loginLogout(params: Record<string, unknown> = {}): Promise<{ ok: true; engineId: string }> {
+		return this.#login().logout(await this.#loginEngineId(params));
 	}
 
 	// ── custom storage (settings-backed) ────────────────────────────────────
@@ -126,6 +183,7 @@ export class LocalAgentsService implements DaemonService {
 			rows.push({
 				...detected,
 				drivable: DRIVABLE_KINDS.includes(engine.kind) && engine.driver !== "none",
+				...guidedRowFields(engine.id, this.#detectDeps.platform ?? process.platform),
 			});
 		}
 		for (const custom of await this.customList()) {

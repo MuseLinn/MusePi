@@ -70,6 +70,11 @@ export interface LocalAgentDetection {
 	 *  the path needs it). Absent when the entry declares no safe one-line
 	 *  form — the copy affordance is then not rendered (fail-closed). */
 	signIn?: string;
+	/** Guided login flow kind (`login.ts` LOGIN_FLOWS) when this platform
+	 *  can run one; absent = manual copy-command path only. */
+	loginFlow?: string;
+	/** Guided logout is available for this engine (flow declares argv). */
+	logoutGuided?: boolean;
 	version?: string;
 	/** Version probe failed or timed out (executable found, `--version` unusable). */
 	versionUnknown?: boolean;

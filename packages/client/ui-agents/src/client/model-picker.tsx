@@ -19,6 +19,7 @@
  * whole dialog before the list it sits over.
  */
 
+import { t } from "@musepi/client-core";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -462,6 +463,11 @@ export interface LocalEngineRowView {
 	/** Copyable sign-in command (daemon-generated from the registry entry);
 	 *  absent rows render no Sign-in button (fail-closed). */
 	signIn?: string;
+	/** Guided login flow kind when the daemon offers one on this platform;
+	 *  absent rows keep the manual copy path only. */
+	loginFlow?: string;
+	/** Guided logout available for this engine. */
+	logoutGuided?: boolean;
 }
 
 /** The minimal RPC surface the engine surface needs. */
@@ -495,6 +501,8 @@ export function useLocalEngineRows(
 						driver: row.driver,
 						badge: row.badge,
 						signIn: row.signIn,
+						loginFlow: row.loginFlow,
+						logoutGuided: row.logoutGuided,
 					})),
 				);
 			})
@@ -682,4 +690,201 @@ export function resolvedDefaultLabel(
 	options: readonly BotChoiceOption[],
 ): string | null {
 	return resolvedDefaultOption(roleValue, options)?.label ?? null;
+}
+
+// ── Guided local-agent sign-in (W318) ─────────────────────────────────────
+// The daemon owns the login process (`localAgents.login*`); this hook polls
+// its sanitized snapshots and merges them append-only (URL/code never
+// erased by a later sparse snapshot — the useProviderLogin discipline),
+// and the panel renders the challenge. Engines without a guided flow keep
+// the manual copy-command path from W317.
+
+export interface GuidedLoginState {
+	engineId: string;
+	flow: string;
+	phase: string;
+	url?: string;
+	userCode?: string;
+	message?: string;
+	waitingInput: boolean;
+}
+
+interface GuidedLoginSnapshot {
+	engineId: string;
+	flow: string;
+	state: string;
+	url?: string;
+	userCode?: string;
+	message?: string;
+	waitingInput?: boolean;
+}
+
+const GUIDED_TERMINAL_PHASES = new Set(["completed", "failed", "cancelled", "expired"]);
+
+function guidedFromSnapshot(snapshot: GuidedLoginSnapshot): GuidedLoginState {
+	return {
+		engineId: snapshot.engineId,
+		flow: snapshot.flow,
+		phase: snapshot.state,
+		...(snapshot.url ? { url: snapshot.url } : {}),
+		...(snapshot.userCode ? { userCode: snapshot.userCode } : {}),
+		...(snapshot.message ? { message: snapshot.message } : {}),
+		waitingInput: snapshot.waitingInput === true,
+	};
+}
+
+function mergeGuidedSnapshot(current: GuidedLoginState, snapshot: GuidedLoginSnapshot): GuidedLoginState {
+	return {
+		engineId: snapshot.engineId,
+		flow: snapshot.flow || current.flow,
+		phase: snapshot.state,
+		url: snapshot.url ?? current.url,
+		userCode: snapshot.userCode ?? current.userCode,
+		message: snapshot.message ?? current.message,
+		waitingInput: snapshot.waitingInput ?? current.waitingInput,
+	};
+}
+
+export function useLocalAgentLogin(rpc: EngineRowsRpc | null): {
+	state: GuidedLoginState | null;
+	begin(engineId: string): void;
+	submit(value: string): void;
+	cancel(): void;
+	logout(engineId: string): Promise<boolean>;
+	dismiss(): void;
+} {
+	const [state, setState] = useState<GuidedLoginState | null>(null);
+	const engineId = state?.engineId ?? null;
+	const phase = state?.phase ?? null;
+
+	useEffect(() => {
+		if (!rpc || !engineId || (phase !== null && GUIDED_TERMINAL_PHASES.has(phase))) return;
+		const timer = setInterval(() => {
+			void rpc
+				.request<GuidedLoginSnapshot>("localAgents.loginStatus", { id: engineId })
+				.then(snapshot => {
+					setState(current => (current?.engineId === engineId ? mergeGuidedSnapshot(current, snapshot) : current));
+				})
+				.catch(() => {});
+		}, 2_000);
+		return () => clearInterval(timer);
+	}, [rpc, engineId, phase]);
+
+	return {
+		state,
+		begin: (id: string): void => {
+			if (!rpc) return;
+			setState({ engineId: id, flow: "browser", phase: "starting", waitingInput: false });
+			void rpc
+				.request<GuidedLoginSnapshot>("localAgents.loginBegin", { id })
+				.then(snapshot => setState(guidedFromSnapshot(snapshot)))
+				.catch(error => {
+					setState({
+						engineId: id,
+						flow: "browser",
+						phase: "failed",
+						message: error instanceof Error ? error.message : String(error),
+						waitingInput: false,
+					});
+				});
+		},
+		submit: (value: string): void => {
+			if (!rpc || !state) return;
+			const id = state.engineId;
+			void rpc
+				.request<GuidedLoginSnapshot>("localAgents.loginSubmit", { id, value })
+				.then(snapshot =>
+					setState(current => (current?.engineId === id ? mergeGuidedSnapshot(current, snapshot) : current)),
+				)
+				.catch(error => {
+					setState(current =>
+						current?.engineId === id
+							? { ...current, message: error instanceof Error ? error.message : String(error) }
+							: current,
+					);
+				});
+		},
+		cancel: (): void => {
+			if (!rpc || !state) return;
+			const id = state.engineId;
+			void rpc
+				.request<GuidedLoginSnapshot>("localAgents.loginCancel", { id })
+				.then(snapshot => setState(current => (current?.engineId === id ? guidedFromSnapshot(snapshot) : current)))
+				.catch(() => setState(null));
+		},
+		logout: async (id: string): Promise<boolean> => {
+			if (!rpc) return false;
+			try {
+				await rpc.request("localAgents.loginLogout", { id });
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		dismiss: (): void => setState(null),
+	};
+}
+
+export function GuidedLoginPanel({
+	state,
+	onSubmit,
+	onCancel,
+	onDismiss,
+}: {
+	state: GuidedLoginState;
+	onSubmit(value: string): void;
+	onCancel(): void;
+	onDismiss(): void;
+}): ReactNode {
+	const [value, setValue] = useState("");
+	const terminal = GUIDED_TERMINAL_PHASES.has(state.phase);
+	return (
+		<div className="gui-guided-login" data-guided-login={state.engineId}>
+			<div className="gui-guided-login-title">{t("agents.localLoginTitle")}</div>
+			{state.url ? (
+				<a className="gui-guided-login-link" href={state.url} target="_blank" rel="noreferrer">
+					{t("agents.localLoginOpenLink")}
+				</a>
+			) : null}
+			{state.userCode ? (
+				<div className="gui-guided-login-code" data-guided-login-code="">
+					{state.userCode}
+				</div>
+			) : null}
+			{state.phase === "completed" ? <p className="gui-guided-login-message">{t("agents.localLoginDone")}</p> : null}
+			{state.message ? <p className="gui-guided-login-message">{state.message}</p> : null}
+			{!terminal && state.waitingInput ? (
+				<form
+					className="gui-guided-login-form"
+					onSubmit={event => {
+						event.preventDefault();
+						onSubmit(value);
+						setValue("");
+					}}
+				>
+					<input
+						className="gui-task-input"
+						value={value}
+						onChange={event => setValue(event.target.value)}
+						placeholder={t("agents.localLoginCodeLabel")}
+						aria-label={t("agents.localLoginCodeLabel")}
+					/>
+					<button type="submit" className="gui-btn gui-btn--sm" disabled={!value.trim()}>
+						{t("agents.localLoginSubmitCode")}
+					</button>
+				</form>
+			) : null}
+			<div className="gui-guided-login-actions">
+				{terminal ? (
+					<button type="button" className="gui-btn gui-btn--sm" onClick={onDismiss}>
+						{t("agents.localLoginDismiss")}
+					</button>
+				) : (
+					<button type="button" className="gui-btn gui-btn--sm" onClick={onCancel}>
+						{t("agents.localLoginCancel")}
+					</button>
+				)}
+			</div>
+		</div>
+	);
 }

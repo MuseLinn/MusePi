@@ -3269,6 +3269,53 @@ html.gui-vt-bot-pin .gui-bot-list {
 	text-align: center;
 }
 
+/* Guided local-agent sign-in challenge (W318): URL/code from the daemon
+ * login runner, rendered inside the picker footer and the models pane. */
+.gui-guided-login {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+	border-top: 1px solid var(--glass-border, transparent);
+}
+
+.gui-guided-login-title {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+
+.gui-guided-login-link {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-accent, inherit);
+	word-break: break-all;
+}
+
+.gui-guided-login-code {
+	font-family: var(--font-mono, monospace);
+	font-size: 20px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-align: center;
+	padding: 6px 0;
+}
+
+.gui-guided-login-message {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	word-break: break-word;
+}
+
+.gui-guided-login-form {
+	display: flex;
+	gap: 6px;
+}
+
+.gui-guided-login-actions {
+	display: flex;
+	gap: 6px;
+}
+
 .gui-bot-settings-body {
 	display: flex;
 	flex: 1 1 auto;
