@@ -21,7 +21,7 @@
  * without a guided flow keep the copy-manual-command path.
  */
 
-import { getConfigRootDir } from "@musepi/pi-utils";
+import { getConfigRootDir, mapWithConcurrency } from "@musepi/pi-utils";
 import type { DaemonService } from "../daemon/services/types";
 import { DRIVABLE_KINDS } from "./binding";
 import {
@@ -53,6 +53,10 @@ import { localEngineIdOf } from "./provider";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const DETECT_CACHE_MS = 30_000;
+
+/** Detection probes spawn CLI processes per engine; bound how many run at
+ *  once. Login-status probes get a tighter cap inside detect.ts. */
+const DETECT_CONCURRENCY = 5;
 
 export interface LocalAgentRow extends LocalAgentDetection {
 	custom?: boolean;
@@ -299,23 +303,25 @@ export class LocalAgentsService implements DaemonService {
 	}
 
 	async #detectAll(): Promise<LocalAgentRow[]> {
+		// One bounded pool over every row kind. Task order is preserved in
+		// the result (engines, then customs, then profiles — the serial
+		// scan's segment order), so rows come back identical, just sooner.
 		const engines: LocalAgentEngine[] = [...BUILTIN_LOCAL_AGENTS];
-		const rows: LocalAgentRow[] = [];
-		for (const engine of engines) {
-			const detected = await detectLocalAgent(engine, this.#detectDeps);
-			rows.push({
-				...detected,
-				drivable: DRIVABLE_KINDS.includes(engine.kind) && engine.driver !== "none",
-				...guidedRowFields(engine.id, this.#detectDeps.platform ?? process.platform),
-			});
-		}
-		for (const custom of await this.customList()) {
-			rows.push(await this.#detectCustom(custom));
-		}
-		for (const profile of await this.#profiles()) {
-			rows.push(await this.#detectProfile(profile));
-		}
-		return rows;
+		const customs = await this.customList();
+		const profiles = await this.#profiles();
+		const tasks: Array<() => Promise<LocalAgentRow>> = [
+			...engines.map(engine => async (): Promise<LocalAgentRow> => {
+				const detected = await detectLocalAgent(engine, this.#detectDeps);
+				return {
+					...detected,
+					drivable: DRIVABLE_KINDS.includes(engine.kind) && engine.driver !== "none",
+					...guidedRowFields(engine.id, this.#detectDeps.platform ?? process.platform),
+				};
+			}),
+			...customs.map(custom => () => this.#detectCustom(custom)),
+			...profiles.map(profile => () => this.#detectProfile(profile)),
+		];
+		return mapWithConcurrency(tasks, DETECT_CONCURRENCY, task => task());
 	}
 
 	/** One named-account row: same binary, profile-isolated probes. */

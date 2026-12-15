@@ -343,6 +343,28 @@ async function runProbeWithTimeout(
 	}
 }
 
+/** Login-status spawns are capped tighter than detection concurrency:
+ *  each one launches the vendor CLI, and a cold picker open must not
+ *  fire every engine's status command at once. */
+const LOGIN_PROBE_CONCURRENCY = 2;
+let loginProbeActive = 0;
+const loginProbeWaiters: Array<() => void> = [];
+
+async function runLoginProbeLimited<T>(fn: () => Promise<T>): Promise<T> {
+	if (loginProbeActive >= LOGIN_PROBE_CONCURRENCY) {
+		await new Promise<void>(resolve => loginProbeWaiters.push(resolve));
+	} else {
+		loginProbeActive++;
+	}
+	try {
+		return await fn();
+	} finally {
+		const next = loginProbeWaiters.shift();
+		if (next) next();
+		else loginProbeActive--;
+	}
+}
+
 /**
  * Merged sign-in verdict for a detected executable. The credential-file
  * probe decides when it hits (short-circuit: no command is spawned). When
@@ -365,7 +387,9 @@ async function probeLoginCommand(
 	if (!loginArgs?.length) return { state: fileState, output: "" };
 	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
 	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
-	const result = await runProbeWithTimeout(() => run([executable, ...loginArgs], { env: deps.env }), timeoutMs);
+	const result = await runLoginProbeLimited(() =>
+		runProbeWithTimeout(() => run([executable, ...loginArgs], { env: deps.env }), timeoutMs),
+	);
 	if (result === null) return { state: null, output: "" };
 	const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 	return { state: classifyLoginProbe(result.stdout, result.stderr) ?? null, output };
