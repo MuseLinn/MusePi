@@ -43,6 +43,17 @@ interface PendingRpc {
 /** How long to wait for a JSON-RPC response before timing out. */
 const RPC_TIMEOUT_MS = 15_000;
 
+/** Daemon update-admission refusal prefix (`daemon/update-admission.ts`):
+ *  the daemon is inside an OTA restart handoff and refused the prompt means
+ *  "not sent, retry after relaunch" — the composer keeps the draft and
+ *  says so once, instead of showing the raw English error. */
+export const UPDATE_RESTART_PENDING_PREFIX = "UPDATE_RESTART_PENDING";
+
+export function isUpdateRestartPendingError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error ?? "");
+	return message.startsWith(UPDATE_RESTART_PENDING_PREFIX);
+}
+
 /** Narrow an unknown wire value to a plain record (single property reads). */
 function asRecord(value: unknown): Record<string, unknown> | null {
 	return typeof value === "object" && value !== null && !Array.isArray(value)

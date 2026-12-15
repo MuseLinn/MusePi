@@ -19,6 +19,7 @@ import {
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
+import { pushActionToast } from "../../lib/action-toast";
 import type { JobsRpc } from "../../lib/async-jobs";
 import { attachmentReferenceLine, composePromptWithAttachments, uploadAttachment } from "../../lib/attachment-upload";
 import { useBackLayer } from "../../lib/back-stack";
@@ -26,6 +27,7 @@ import type { SessionClient } from "../../lib/client";
 import { composerPlaceholder } from "../../lib/composer-placeholder";
 import { draftKey, readDraft, writeDraft } from "../../lib/drafts";
 import { haptic } from "../../lib/haptics";
+import { isUpdateRestartPendingError } from "../../lib/host-client";
 import type { PendingAttachment } from "../../lib/image";
 import { processImageFile, restoreImageAttachment, revokePreviews, toImageContent } from "../../lib/image";
 import { type NativeRecognition, nativeVoiceSupport, startNativeRecognition } from "../../lib/native-voice";
@@ -1118,7 +1120,19 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			clearPromptSuggestion(focusedSessionId ?? "");
 			haptic(8);
 		} catch (error) {
-			setSendError(error instanceof Error ? error.message : String(error));
+			if (isUpdateRestartPendingError(error)) {
+				// Update restart admission refused the prompt: it was NOT
+				// sent and never queued. The draft stays in the composer
+				// (the clear above only ran on success); say so once via
+				// the toast deck instead of the raw daemon error.
+				pushActionToast({
+					kind: "error",
+					message: t("general.updateRestartPending"),
+					dedupeKey: "update-restart-pending",
+				});
+			} else {
+				setSendError(error instanceof Error ? error.message : String(error));
+			}
 		} finally {
 			sendingRef.current = false;
 			setSending(false);
