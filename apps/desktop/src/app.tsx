@@ -6908,7 +6908,7 @@ function AppInner(): ReactNode {
 		if (!isLaneRoleId(meta?.agentRole?.id)) return undefined;
 		const botId = meta?.agentRole?.ownerId ?? "";
 		const ident = botId ? botIdentities.get(botId) : undefined;
-		const name = ident?.name || meta?.agentRole?.name || sessionLabel?.trim() || "";
+		const name = ident?.name || meta?.agentRole?.name || meta?.title?.trim() || "";
 		if (!name) return undefined;
 		const tint = ident?.color?.trim() || tintFromText(name);
 		const face = faceOf({ id: botId || name, avatar: ident?.avatar });
@@ -6937,7 +6937,7 @@ function AppInner(): ReactNode {
 			if (next) {
 				if (next.id !== selectedId) void openSession(next.id);
 			} else if (id === selectedId) {
-				goHomeDestination();
+				setContributedDestinationId(null);
 			}
 			return;
 		}
