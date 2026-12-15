@@ -29,13 +29,29 @@ export interface SessionReopenResult {
 	attempts: number;
 	/** Last transient error when the retries ran out. */
 	error: unknown;
+	/** Only on `exhausted`: the intent still owned the screen when the
+	 *  attempts ran out, so the caller must abandon visibly. */
+	mustAbandon?: boolean;
+}
+
+/** The scheduler's two intent facts, split so the retry decision can stay
+ *  a pure function (`reopenStep`): only their conjunction decides, but
+ *  the spec pins which half failed. */
+export interface ReopenIntent {
+	/** This run's generation is still the newest one. */
+	generationCurrent: boolean;
+	/** The screen still shows this run's session. */
+	wanted: boolean;
 }
 
 export interface SessionReopenOptions {
 	sessionId: string;
 	open: (sessionId: string) => Promise<SessionOpenOutcome>;
-	/** False once the user left this session or a newer restore took over. */
-	stillWanted: () => boolean;
+	/** False once the user left this session or a newer restore took over.
+	 *  Superseded by `intent` when both are given. */
+	stillWanted?: () => boolean;
+	/** The split intent facts the pure step decides on. */
+	intent?: () => ReopenIntent;
 	/** Injectable for tests; a real timer by default. */
 	wait?: (ms: number) => Promise<void>;
 	maxAttempts?: number;
@@ -72,6 +88,56 @@ const defaultWait = (ms: number): Promise<void> =>
 		setTimeout(resolve, ms);
 	});
 
+/** One scheduler decision, made pure (`spec/ReopenDrive.tla` mirrors it
+ *  branch for branch). Driven at two points: before an attempt
+ *  (`outcome: null` — cancelled when the intent moved on, exhausted when
+ *  no attempts remain, else attempt) and after an attempt settles
+ *  (opened/superseded/failed are terminal; transient waits out the
+ *  backoff or exhausts). Exhaustion precedence at the pre-attempt point
+ *  matches the loop that used to live here: a zero-cap run exhausts
+ *  without ever consulting intent. `mustAbandon` is only meaningful on
+ *  `exhausted` — the intent still owned the screen when attempts ran
+ *  out, so the give-up must be shown, not silent. */
+export interface ReopenStepInput {
+	intent: ReopenIntent;
+	/** Open attempts already issued. */
+	attemptsMade: number;
+	maxAttempts: number;
+	/** The attempt just settled, or null before the first attempt and
+	 *  again after a backoff wait. */
+	outcome: SessionOpenOutcome["status"] | null;
+}
+
+export interface ReopenStep {
+	next: "attempt" | "wait" | "opened" | "cancelled" | "superseded" | "failed" | "exhausted";
+	/** Attempts still available after this step's accounting. */
+	attemptsLeft: number;
+	mustAbandon: boolean;
+	/** Backoff before the next decision; 0 unless `next` is "wait". */
+	delayMs: number;
+}
+
+export function reopenStep(input: ReopenStepInput): ReopenStep {
+	const { intent, attemptsMade, maxAttempts, outcome } = input;
+	const wanted = intent.generationCurrent && intent.wanted;
+	const attemptsLeft = Math.max(maxAttempts - attemptsMade, 0);
+	if (outcome !== null) {
+		if (outcome === "opened" || outcome === "superseded" || outcome === "failed") {
+			return { next: outcome, attemptsLeft, mustAbandon: false, delayMs: 0 };
+		}
+		// transient: the only retryable outcome.
+		if (attemptsMade >= maxAttempts) {
+			return { next: "exhausted", attemptsLeft: 0, mustAbandon: wanted, delayMs: 0 };
+		}
+		return { next: "wait", attemptsLeft, mustAbandon: false, delayMs: reopenRetryDelay(attemptsMade) };
+	}
+	if (attemptsMade >= maxAttempts) {
+		return { next: "exhausted", attemptsLeft: 0, mustAbandon: wanted, delayMs: 0 };
+	}
+	if (!wanted) return { next: "cancelled", attemptsLeft, mustAbandon: false, delayMs: 0 };
+	return { next: "attempt", attemptsLeft, mustAbandon: false, delayMs: 0 };
+}
+
 /** One attempt, with a thrown request folded into the same outcome the caller
  *  would have returned — an exception must not escape the retry chain and turn
  *  a refused open into a silent one. */
@@ -84,24 +150,40 @@ async function settleOpen(open: SessionReopenOptions["open"], sessionId: string)
 }
 
 /** Re-open one session with bounded backoff; resolves once it is open, the
- *  user left, another open took over, or a non-transient failure settled it. */
+ *  user left, another open took over, or a non-transient failure settled it.
+ *  All decisions go through `reopenStep`; this loop only drives effects
+ *  (attempt, wait) and folds errors into the result. */
 export async function runSessionReopen(options: SessionReopenOptions): Promise<SessionReopenResult> {
 	const maxAttempts = options.maxAttempts ?? SESSION_REOPEN_MAX_ATTEMPTS;
 	const wait = options.wait ?? defaultWait;
+	const readIntent = (): ReopenIntent =>
+		options.intent ? options.intent() : { generationCurrent: options.stillWanted?.() ?? true, wanted: true };
 	let attempts = 0;
 	let error: unknown = null;
-	while (attempts < maxAttempts) {
-		if (!options.stillWanted()) return { status: "cancelled", attempts, error };
-		attempts++;
-		const outcome = await settleOpen(options.open, options.sessionId);
-		if (outcome.status === "opened") return { status: "opened", attempts, error: null };
-		if (outcome.status === "superseded") return { status: "superseded", attempts, error: null };
-		if (outcome.status === "failed") return { status: "failed", attempts, error: outcome.error };
-		error = outcome.error;
-		if (attempts >= maxAttempts) break;
-		await wait(reopenRetryDelay(attempts));
+	let outcome: SessionOpenOutcome["status"] | null = null;
+	for (;;) {
+		const step = reopenStep({ intent: readIntent(), attemptsMade: attempts, maxAttempts, outcome });
+		if (step.next === "attempt") {
+			attempts++;
+			const settled = await settleOpen(options.open, options.sessionId);
+			outcome = settled.status;
+			if (settled.status === "transient" || settled.status === "failed") error = settled.error;
+			continue;
+		}
+		if (step.next === "wait") {
+			await wait(step.delayMs);
+			outcome = null;
+			continue;
+		}
+		if (step.next === "exhausted") {
+			return { status: "exhausted", attempts, error, mustAbandon: step.mustAbandon };
+		}
+		return {
+			status: step.next,
+			attempts,
+			error: step.next === "failed" || step.next === "cancelled" ? error : null,
+		};
 	}
-	return { status: "exhausted", attempts, error };
 }
 
 export interface SessionOpenHooks {
@@ -174,15 +256,21 @@ export class SessionOpenScheduler {
 
 	#start(sessionId: string): Promise<SessionReopenResult> {
 		const generation = ++this.#generation;
-		const stillWanted = (): boolean => this.#generation === generation && this.#hooks.wanted() === sessionId;
 		return runSessionReopen({
 			sessionId,
 			open: this.#hooks.open,
-			stillWanted,
+			intent: (): ReopenIntent => ({
+				generationCurrent: this.#generation === generation,
+				wanted: this.#hooks.wanted() === sessionId,
+			}),
 			wait: this.#hooks.wait,
 			maxAttempts: this.#hooks.maxAttempts,
 		}).then(result => {
-			if (result.status === "exhausted" && stillWanted()) this.#hooks.abandon(sessionId, result.error);
+			// The pure step decided abandonment at exhaustion time; the
+			// scheduler only performs it.
+			if (result.status === "exhausted" && result.mustAbandon === true) {
+				this.#hooks.abandon(sessionId, result.error);
+			}
 			return result;
 		});
 	}

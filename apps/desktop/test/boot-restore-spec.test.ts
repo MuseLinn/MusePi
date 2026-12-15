@@ -2,6 +2,12 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type BootRestoreAction, bootRestoreAction } from "../src/lib/bot-lane-open";
+import {
+	reopenRetryDelay,
+	reopenStep,
+	SESSION_REOPEN_MAX_ATTEMPTS,
+	type SessionOpenOutcome,
+} from "../src/lib/session-reopen";
 
 /**
  * Pins `spec/BootRestore.tla` to the code it models. Changing the spec's
@@ -110,5 +116,125 @@ describe("BootRestore.tla consistency with bootRestoreAction", () => {
 				groupListLoaded: false,
 			}),
 		).toBe("restore-bot");
+	});
+});
+
+/**
+ * ReopenDrive.tla (W310) mirrors `reopenStep` branch for branch and pins
+ * the turn/tail/proc tokens the P2/P5/P6 properties quantify over. The
+ * spec's MaxAttempts (2, for state-space size) deliberately abstracts the
+ * production cap (6): the grid below runs the real function at the real
+ * cap, and the cfg value is pinned so widening it is a conscious edit.
+ */
+const reopenSpecText = fs.readFileSync(path.join(import.meta.dir, "..", "..", "..", "spec", "ReopenDrive.tla"), "utf8");
+const reopenSafeCfg = fs.readFileSync(
+	path.join(import.meta.dir, "..", "..", "..", "spec", "ReopenDrive_Safe.cfg"),
+	"utf8",
+);
+
+function reopenTokenSet(name: string): string[] {
+	const match = new RegExp(`${name} == \\{([^}]*)\\}`).exec(reopenSpecText);
+	if (!match) throw new Error(`ReopenDrive spec is missing the ${name} set`);
+	return match[1]
+		.split(",")
+		.map(token => token.trim().replace(/^"|"$/g, ""))
+		.filter(Boolean)
+		.sort();
+}
+
+/** DecideStep transcribed: terminal outcomes pass through; transient
+ *  waits below the cap and exhausts at it; pre-attempt exhausts at the
+ *  cap before consulting intent, cancels when intent moved on, else
+ *  attempts. */
+function specStepNext(
+	intent: { generationCurrent: boolean; wanted: boolean },
+	attemptsMade: number,
+	maxAttempts: number,
+	outcome: SessionOpenOutcome["status"] | null,
+): string {
+	if (outcome === "opened" || outcome === "superseded" || outcome === "failed") return outcome;
+	if (outcome === "transient") return attemptsMade >= maxAttempts ? "exhausted" : "wait";
+	if (attemptsMade >= maxAttempts) return "exhausted";
+	if (!intent.generationCurrent || !intent.wanted) return "cancelled";
+	return "attempt";
+}
+
+describe("ReopenDrive.tla consistency with reopenStep", () => {
+	it("spec constant tables match the pinned token sets", () => {
+		expect(reopenTokenSet("TurnStates")).toEqual(["Done", "Idle", "Streaming"]);
+		expect(reopenTokenSet("TailStates")).toEqual(["AsstFinal", "ToolStarted", "User"]);
+		expect(reopenTokenSet("ProcStates")).toEqual(["Alive", "Dead"]);
+		expect(reopenTokenSet("StepValues")).toEqual([
+			"attempt",
+			"cancelled",
+			"exhausted",
+			"failed",
+			"opened",
+			"superseded",
+			"wait",
+		]);
+		expect(reopenTokenSet("OutcomeValues")).toEqual(["failed", "none", "opened", "superseded", "transient"]);
+	});
+
+	it("spec pins the modeled attempt cap separately from the production cap", () => {
+		expect(reopenSafeCfg).toContain("MaxAttempts = 2");
+		expect(SESSION_REOPEN_MAX_ATTEMPTS).toBe(6);
+	});
+
+	it("agrees with reopenStep on the full intent/outcome/attempts grid", () => {
+		const outcomes: Array<SessionOpenOutcome["status"] | null> = [
+			null,
+			"opened",
+			"transient",
+			"superseded",
+			"failed",
+		];
+		const seenNext = new Set<string>();
+		for (const generationCurrent of [true, false]) {
+			for (const wanted of [true, false]) {
+				for (const outcome of outcomes) {
+					for (const attemptsMade of [0, 1, 2, SESSION_REOPEN_MAX_ATTEMPTS - 1, SESSION_REOPEN_MAX_ATTEMPTS]) {
+						for (const maxAttempts of [1, 2, SESSION_REOPEN_MAX_ATTEMPTS]) {
+							const step = reopenStep({
+								intent: { generationCurrent, wanted },
+								attemptsMade,
+								maxAttempts,
+								outcome,
+							});
+							seenNext.add(step.next);
+							const label = `gen=${generationCurrent} wanted=${wanted} outcome=${outcome} made=${attemptsMade} max=${maxAttempts}`;
+							expect(step.next, label).toBe(
+								specStepNext({ generationCurrent, wanted }, attemptsMade, maxAttempts, outcome),
+							);
+							expect(step.attemptsLeft, label).toBe(Math.max(maxAttempts - attemptsMade, 0));
+							// mustAbandon is exactly "exhausted while intent still owns".
+							expect(step.mustAbandon, label).toBe(step.next === "exhausted" && generationCurrent && wanted);
+							if (step.next === "wait") {
+								expect(step.delayMs, label).toBe(reopenRetryDelay(attemptsMade));
+							} else {
+								expect(step.delayMs, label).toBe(0);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect([...seenNext].sort()).toEqual(reopenTokenSet("StepValues"));
+	});
+
+	it("spec properties quantify over the pinned turn/tail/proc tokens", () => {
+		for (const fragment of [
+			'turn = "Streaming" => proc = "Alive"',
+			'tail = "AsstFinal" => turn = "Done"',
+			'turn = "Done" => tail = "AsstFinal"',
+			'~(interrupted /\\ turn = "Streaming")',
+			"KillProc",
+			"NextPrompt",
+			"MsgEndComplete",
+			"MsgEndToolStart",
+			"SynthAbort",
+		]) {
+			expect(reopenSpecText, fragment).toContain(fragment);
+		}
 	});
 });

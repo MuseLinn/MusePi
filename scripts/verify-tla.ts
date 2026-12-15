@@ -59,6 +59,14 @@ const cases: TlaCase[] = [
 		expect: "counterexample",
 		invariant: "ClearSafe",
 	},
+	{ name: "Reopen drive safe", module: "ReopenDrive.tla", config: "ReopenDrive_Safe.cfg", expect: "pass" },
+	{
+		name: "Reopen drive skip synth",
+		module: "ReopenDrive.tla",
+		config: "ReopenDrive_Unsafe.cfg",
+		expect: "counterexample",
+		invariant: "SynthBeforeStream",
+	},
 ];
 
 export function tlaCaseFailure(testCase: TlaCase, output: string, code: number): string | null {
