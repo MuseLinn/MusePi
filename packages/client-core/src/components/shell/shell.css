@@ -11201,3 +11201,37 @@ button.bm-row:focus-visible {
 		animation: none;
 	}
 }
+
+/* DM room close capsule (#W392): same component as desktop's
+ * DmCloseCapsule, pinned above the tab bar inside .sh-app. */
+.gui-dm-close-row {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px) + 12px);
+	display: flex;
+	justify-content: center;
+	padding: 0 16px;
+	pointer-events: none;
+	z-index: 6;
+}
+.gui-dm-close-capsule {
+	pointer-events: auto;
+	max-width: min(90%, 320px);
+	padding: 7px 18px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 1.2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	min-height: 44px;
+}

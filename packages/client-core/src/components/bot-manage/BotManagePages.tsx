@@ -155,6 +155,7 @@ export function BotManagePages({
 	mcpSection,
 	webhookSection,
 	settingsIdentity,
+	dmSection,
 }: {
 	bot: BotManageIdentity;
 	rpc: BotManageRpc;
@@ -184,6 +185,8 @@ export function BotManagePages({
 	webhookSection?: ReactNode;
 	/** Settings-page identity card (host face); absent = tinted disc fallback. */
 	settingsIdentity?: ReactNode;
+	/** This bot's DM rooms (peer sheet only); absent = no entry rendered. */
+	dmSection?: ReactNode;
 }): ReactNode {
 	const [memory, setMemory] = useState<MemoryView | null>(null);
 	const [notes, setNotes] = useState<KnowledgeNote[] | null>(null);
@@ -1196,6 +1199,7 @@ export function BotManagePages({
 			{computerSection}
 			{mcpSection}
 			{webhookSection}
+			{dmSection}
 			{/* No floating settings button: the persona and workspace rows above
 			 * already push the settings page — a second door to the same page
 			 * is the redundant chrome the references don't carry. */}

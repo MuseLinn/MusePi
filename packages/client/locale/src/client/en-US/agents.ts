@@ -484,6 +484,7 @@ export const agents = {
 	"agents.groupsDeleteBody":
 		"The conversation shared in this room is deleted; the member bots and their own conversations are kept.",
 	"agents.directMessage": "Private chat with another bot",
+	"agents.directMessageOpen": "View private chat",
 	"agents.directMessageClose": "Back to previous chat",
 	"agents.directMessageSelf": "Me",
 	"agents.dmDeletedPeerTitle": "Private chat with a deleted bot",

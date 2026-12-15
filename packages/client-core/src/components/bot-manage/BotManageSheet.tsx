@@ -45,6 +45,7 @@ export function BotManageSheet({
 	onClose,
 	readOnly,
 	onSaved,
+	onOpenDm,
 }: {
 	client: SessionClient;
 	bot: BotManageIdentity;
@@ -52,8 +53,42 @@ export function BotManageSheet({
 	onClose(): void;
 	readOnly?: boolean;
 	onSaved?(next: BotManageIdentity): void;
+	/** Open one direct room's timeline (host owns the session switch). */
+	onOpenDm?(roomId: string): void;
 }): ReactNode {
 	const [page, setPage] = useState<BotManagePage>({ id: "home" });
+	// Direct rooms this bot belongs to (#W392): the entry only renders when
+	// such a room actually exists — no fake door to an empty timeline.
+	const [dmRooms, setDmRooms] = useState<Array<{ id: string; name: string }>>([]);
+	useEffect(() => {
+		if (!open || !onOpenDm) {
+			setDmRooms([]);
+			return;
+		}
+		let alive = true;
+		void client
+			.rpc<Array<{ id?: unknown; name?: unknown; dm?: unknown; memberIds?: unknown }>>("group.list")
+			.then(rooms => {
+				if (!alive || !Array.isArray(rooms)) return;
+				setDmRooms(
+					rooms
+						.filter(
+							room =>
+								room.dm === true &&
+								Array.isArray(room.memberIds) &&
+								(room.memberIds as unknown[]).includes(bot.id),
+						)
+						.map(room => ({ id: String(room.id ?? ""), name: String(room.name ?? room.id ?? "") }))
+						.filter(room => room.id !== ""),
+				);
+			})
+			.catch(() => {
+				if (alive) setDmRooms([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [client, bot.id, open, onOpenDm]);
 	const [stage, setStage] = useState<"hidden" | "open" | "closing">(open ? "open" : "hidden");
 	const [dragY, setDragY] = useState(0);
 	const [draggingState, setDraggingState] = useState(false);
@@ -218,6 +253,29 @@ export function BotManageSheet({
 						}}
 						readOnly={readOnly}
 						onSaved={onSaved}
+						dmSection={
+							onOpenDm && dmRooms.length > 0 ? (
+								<section className="bm-section" data-bot-manage-dm-section="">
+									<div className="bm-card">
+										{dmRooms.map(room => (
+											<button
+												key={room.id}
+												type="button"
+												className="bm-row"
+												data-bot-manage-dm=""
+												onClick={() => {
+													onClose();
+													onOpenDm(room.id);
+												}}
+											>
+												<span className="bm-row-label">{t("agents.directMessageOpen")}</span>
+												<span className="bm-row-value">{room.name}</span>
+											</button>
+										))}
+									</div>
+								</section>
+							) : undefined
+						}
 					/>
 				</div>
 			</div>
