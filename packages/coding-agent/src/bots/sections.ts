@@ -25,6 +25,135 @@ export interface BotSection {
 	botIds: string[];
 }
 
+export const BOT_SECTION_NAME_MAX = 40;
+
+/** Same normalization the reference uses for a section name: one line, trimmed. */
+export function normalizeBotSectionName(raw: string): string {
+	return raw.trim().replace(/\s+/g, " ").slice(0, BOT_SECTION_NAME_MAX).trim();
+}
+
+/** Mint a section id from its name, avoiding ids already in use (shared by the
+ *  UI's `bot.sectionsSave` and the model-side `section` tool parameter). */
+export function nextBotSectionId(name: string, taken: ReadonlySet<string>): string {
+	const base =
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[.-]+|-+$/g, "")
+			.slice(0, 40) || "section";
+	let id = base;
+	for (let suffix = 2; taken.has(id); suffix += 1) id = `${base}-${suffix}`;
+	return id;
+}
+
+export type BotSectionPlacement =
+	| {
+			ok: true;
+			sections: BotSection[];
+			sectionId: string | null;
+			sectionName: string | null;
+			/** True when a new section had to be created for the name. */
+			created: boolean;
+			/** False when the bot already was in exactly this state (no write needed). */
+			changed: boolean;
+	  }
+	| { ok: false; error: string };
+
+/**
+ * Compute the arrangement after moving one bot into a section (or out of all
+ * sections).
+ *
+ * `rawSection` is a section id, an existing section name (one unambiguous
+ * match), or a new name — created at the end of the list, exactly like the
+ * reference's `update_bot(section: ...)` and `create_bot(section: ...)`. An
+ * empty string removes the bot from every section, keeping the now-empty
+ * section in place (sections are the caller's to keep). A bot belongs to at most
+ * one section; moving it out of its previous one is part of the same atomic
+ * computation, so a failed/refused call changes nothing on disk.
+ */
+export function placeBotInSection(
+	sections: readonly BotSection[],
+	botId: string,
+	rawSection: string,
+): BotSectionPlacement {
+	const raw = rawSection.trim();
+	const normalized = normalizeBotSectionName(raw);
+	if (!raw) {
+		const changed = sections.some(section => section.botIds.includes(botId));
+		return {
+			ok: true,
+			sections: sections.map(section => ({ ...section, botIds: section.botIds.filter(id => id !== botId) })),
+			sectionId: null,
+			sectionName: null,
+			created: false,
+			changed,
+		};
+	}
+	let target = sections.find(section => section.id === raw);
+	if (!target) {
+		if (!normalized) return { ok: false, error: "section name must contain a visible character" };
+		const matches = sections.filter(
+			section => normalizeBotSectionName(section.name).toLowerCase() === normalized.toLowerCase(),
+		);
+		if (matches.length > 1) {
+			return {
+				ok: false,
+				error: `several sections are named "${normalized}"; pass the section id instead`,
+			};
+		}
+		target = matches[0];
+	}
+	if (target) {
+		if (target.botIds.includes(botId)) {
+			// Already in the target: never reorder it to the end or bump mtime.
+			return {
+				ok: true,
+				sections: sections.map(section => ({ ...section, botIds: [...section.botIds] })),
+				sectionId: target.id,
+				sectionName: target.name,
+				created: false,
+				changed: false,
+			};
+		}
+		const targetId = target.id;
+		let changed = false;
+		const next = sections.map(section => {
+			const filtered = section.botIds.filter(id => id !== botId);
+			if (filtered.length !== section.botIds.length) changed = true;
+			const botIds = section.id === targetId ? [...filtered, botId] : filtered;
+			if (section.id === targetId) changed = true;
+			return { ...section, botIds };
+		});
+		return {
+			ok: true,
+			sections: next,
+			sectionId: targetId,
+			sectionName: target.name,
+			created: false,
+			changed,
+		};
+	}
+	const created: BotSection = {
+		id: nextBotSectionId(normalized, new Set(sections.map(section => section.id))),
+		name: normalized,
+		botIds: [botId],
+	};
+	return {
+		ok: true,
+		sections: [
+			...sections.map(section => ({
+				...section,
+				botIds: section.botIds.filter(id => id !== botId),
+			})),
+			created,
+		],
+		sectionId: created.id,
+		sectionName: created.name,
+		created: true,
+		changed: true,
+	};
+}
+
 const SECTIONS_FILE = "bot-sections.json";
 
 function sectionsPath(agentDir: string): string {

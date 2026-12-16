@@ -70,6 +70,13 @@ export interface BotTeamBot {
 	archived?: boolean;
 }
 
+/** One custom sidebar section as `list_bots` reports it (id, name, member ids). */
+export interface BotTeamSection {
+	id: string;
+	name: string;
+	botIds: string[];
+}
+
 /** One group as `list_bots` reports it. */
 export interface BotTeamGroup {
 	id: string;
@@ -90,8 +97,9 @@ export interface BotTeamHandle {
 	isMain(): boolean;
 	/** The main bot, for refusals that redirect to it; null when there is none. */
 	mainBot(): { id: string; name: string } | null;
-	/** Every bot and group on this machine, read fresh on each call. */
-	roster(): { bots: BotTeamBot[]; groups: BotTeamGroup[] };
+	/** Every bot and group on this machine, read fresh on each call, plus the
+	 *  custom sidebar sections (visible bots only). */
+	roster(): { bots: BotTeamBot[]; groups: BotTeamGroup[]; sections: BotTeamSection[] };
 	/** Resolve a bot by id or unambiguous display name. */
 	resolveBot(target: string): { botId: string; name: string } | { error: string };
 	/** Resolve a group by id or unambiguous display name. */
@@ -110,6 +118,9 @@ export interface BotTeamHandle {
 		identity?: string;
 		soul?: string;
 		user?: string;
+		/** Optional sidebar section name/id; a new name creates the section.
+		 *  Empty string leaves the new bot ungrouped. */
+		section?: string;
 	}): { botId: string; name: string; warning?: string } | { error: string };
 	/** Write one new room over already-resolved member ids. */
 	createGroup(input: {
@@ -203,6 +214,9 @@ export interface BotTeamHandle {
 		identity?: string;
 		soul?: string;
 		user?: string;
+		/** Move the bot into a sidebar section by name or id (creates the
+		 *  section for a new name); empty string removes it from its section. */
+		section?: string;
 	}): { botId: string; name: string; warning?: string } | { error: string };
 	/** Hand out one tracked delegation and wake the receiver (non-blocking). */
 	delegateBot(input: {
@@ -328,7 +342,7 @@ export function createListBotsTool(handle: BotTeamHandle): CustomTool<typeof lis
 					ok: false,
 					error: "this session is not a bot conversation, so it has no team to list",
 				});
-			const { bots, groups } = handle.roster();
+			const { bots, groups, sections } = handle.roster();
 			return textResult({
 				ok: true,
 				self: sender,
@@ -338,6 +352,7 @@ export function createListBotsTool(handle: BotTeamHandle): CustomTool<typeof lis
 					...(bot.id === sender ? { self: true } : {}),
 				})),
 				groups,
+				sections,
 			});
 		},
 	};
@@ -361,6 +376,9 @@ const createBotSchema = type({
 	"preset?": type("string").describe("Optional agent preset id."),
 	"workspace?": type("string").describe(
 		"Optional absolute path of an existing folder. Leave unset for the bot's own folder.",
+	),
+	"section?": type("string").describe(
+		"Optional sidebar section name or id to group this bot under; a new name creates the section. Empty/omitted leaves it ungrouped.",
 	),
 });
 
@@ -400,6 +418,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 				...(params.identity ? { identity: params.identity } : {}),
 				...(params.soul ? { soul: params.soul } : {}),
 				...(params.user ? { user: params.user } : {}),
+				...(params.section !== undefined ? { section: params.section } : {}),
 			});
 			if ("error" in created) return textResult({ ok: false, error: created.error });
 			handle.onChanged?.();
@@ -1062,6 +1081,9 @@ const updateBotSchema = type({
 	"identity?": type("string").describe("Replace IDENTITY.md, this bot's note about who it is."),
 	"soul?": type("string").describe("Replace SOUL.md, this bot's note about how it behaves."),
 	"user?": type("string").describe("Replace USER.md, this bot's note about who it serves."),
+	"section?": type("string").describe(
+		"Sidebar section name or id to move this bot into; a new name creates the section. Empty string removes the bot from its section (Main Bot only).",
+	),
 });
 
 export type UpdateBotParams = typeof updateBotSchema.infer;
@@ -1100,7 +1122,8 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 					| "workspace"
 					| "identity"
 					| "soul"
-					| "user",
+					| "user"
+					| "section",
 				value: string | undefined,
 			) => {
 				if (value === undefined) return;
@@ -1117,6 +1140,7 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 			set("identity", params.identity);
 			set("soul", params.soul);
 			set("user", params.user);
+			set("section", params.section);
 			if (fields === 0) {
 				return textResult({ ok: false, error: "update needs at least one field to change" });
 			}

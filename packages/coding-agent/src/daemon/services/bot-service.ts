@@ -67,7 +67,7 @@ import {
 	parseBotAvatar,
 } from "../../bots/look";
 import { botOpeningKickoff } from "../../bots/opening";
-import { type BotSection, readBotSections, writeBotSections } from "../../bots/sections";
+import { type BotSection, nextBotSectionId, readBotSections, writeBotSections } from "../../bots/sections";
 import {
 	addBotAvatarLibraryPhoto,
 	BOT_AVATAR_LIBRARY_NAME_RE,
@@ -1083,14 +1083,7 @@ export class BotService implements DaemonService {
 			const name = row.name.trim();
 			let id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : "";
 			if (!id) {
-				const base =
-					name
-						.toLowerCase()
-						.replace(/[^a-z0-9._-]+/g, "-")
-						.replace(/^[.-]+|-+$/g, "")
-						.slice(0, 40) || "section";
-				id = base;
-				for (let suffix = 2; taken.has(id); suffix += 1) id = `${base}-${suffix}`;
+				id = nextBotSectionId(name, taken);
 			}
 			if (taken.has(id)) throw new Error(`bot.sectionsSave: duplicate section id "${id}"`);
 			taken.add(id);

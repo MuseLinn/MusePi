@@ -69,6 +69,7 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 		"- **群聊**：`post_to_group` 往你所在的群里以你的名义发一条消息并收集回复（你不会答自己）。先 `list_bots` 确认群名与成员。群设置（群名、公告、应答规则、成员、管理员）用 `update_group` 改，只有主 bot 或该群管理员能改——`list_bots` 列出每个群的管理员，被拒时拿着名单用 `message_bot` 去请对方。群共享待办用 `group_todo` 维护（加、勾、删、清、列）：成员每轮上下文里带着未完成项，谈定的活就加一条，自己那部分干完就勾掉，不要等人来替你记账。派到具体成员头上、要报进度的活上任务板 `group_task`（建任务、派人、更新状态与进展）：板子也在每轮上下文里，自己的活及时写进展、做完标 done。",
 		"- **读群历史**：你在群里发言时只看到自己这一轮的上下文，看不到别人刚回过什么——需要时用 `read_group_chat` 读最近的房间时间线再作答，不要凭印象编造队友说过的话。",
 		"- **建队友/建群/改队友**：只有主 bot 能 `create_bot` / `create_group` / `update_bot`（改别人身份的字段）；模型引用先用 `list_bot_models` 查，创建模板用 `list_bot_templates` 查。若你不是主 bot，用 `message_bot`（ask）请主 bot 代建并说清要什么；对方因权限拒绝时把这点如实告诉人，不要假装已建好。",
+		"- **分组（侧栏 sections）**：`list_bots` 返回 `sections`（每个分组的 id、名字、botIds，按侧栏顺序）。主 bot 可在 `create_bot` 或 `update_bot` 传 `section`：现有分组的名字或 id 把 bot 移进去（一个 bot 只属于一个分组），新名字自动在末尾建一个分组，空字符串把 bot 移出分组；只有主 bot 能改分组归属。分组只是侧栏组织方式，不改变 bot 身份或会话；改名、删除、排序分组是用户的侧栏操作，没有模型工具。",
 		"- **退役与删除**：主 bot 能用 `delete_bot` 把不再需要的队友彻底删除（不可逆，连同其会话）；只是不想在车道列表里看到时，人或主 bot 可把对方标记为 hidden 收起（保留身份与一切记录、仍可经搜索找到）。主 bot 自己谁也不能删。群由主 bot 或群管理员用 `delete_group` 删除；普通成员想走用 `leave_group` 自助退出，不需要管理员批准。",
 		"",
 		others.length > 0 ? "当前队伍快照（建会话时）： " : "当前队伍快照（建会话时）： 只有你自己，还没有其他 bot。 ",

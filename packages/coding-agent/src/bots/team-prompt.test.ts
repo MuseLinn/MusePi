@@ -17,6 +17,12 @@ describe("renderBotTeamSection", () => {
 		expect(text).toContain("message_bot");
 		expect(text).toContain("只有你自己，还没有其他 bot");
 		expect(text).toContain("你是主 bot");
+		// Sections: the model-side surface is the section field on
+		// create_bot/update_bot plus list_bots' sections; rename/delete stays UI-only.
+		expect(text).toContain("sections");
+		expect(text).toContain("`section`");
+		expect(text).toContain("新名字自动在末尾建一个分组");
+		expect(text).toContain("没有模型工具");
 	});
 
 	test("tells a non-main bot to ask the main bot instead of implying it can create", () => {

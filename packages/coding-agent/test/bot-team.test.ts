@@ -4,6 +4,7 @@ import {
 	type BotTeamBot,
 	type BotTeamGroup,
 	type BotTeamHandle,
+	type BotTeamSection,
 	type BotTeamWork,
 	createAbandonWorkTool,
 	createAnswerWorkTool,
@@ -50,6 +51,7 @@ function team(senderId: string) {
 			responderKind: "member",
 		},
 	];
+	const sections: BotTeamSection[] = [{ id: "studio", name: "Studio", botIds: ["writer"] }];
 	const createdBots: Array<Record<string, unknown>> = [];
 	const createdGroups: Array<Record<string, unknown>> = [];
 	const posted: Array<Record<string, unknown>> = [];
@@ -82,7 +84,11 @@ function team(senderId: string) {
 			const main = bots.find(bot => bot.main === true);
 			return main ? { id: main.id, name: main.name } : null;
 		},
-		roster: () => ({ bots: [...bots], groups: [...groups] }),
+		roster: () => ({
+			bots: [...bots],
+			groups: [...groups],
+			sections: sections.map(section => ({ ...section, botIds: [...section.botIds] })),
+		}),
 		resolveBot: target => {
 			const byId = bots.find(bot => bot.id === target);
 			if (byId) return { botId: byId.id, name: byId.name };
@@ -302,6 +308,7 @@ function team(senderId: string) {
 		handle,
 		bots,
 		groups,
+		sections,
 		createdBots,
 		createdGroups,
 		posted,
@@ -333,6 +340,7 @@ describe("list_bots", () => {
 		expect(bots.find(bot => bot.id === "chief")?.main).toBe(true);
 		const groups = result.groups as Array<Record<string, unknown>>;
 		expect(groups[0]).toMatchObject({ id: "design", memberNames: ["Chief", "Writer"] });
+		expect(result.sections).toEqual([{ id: "studio", name: "Studio", botIds: ["writer"] }]);
 	});
 });
 
@@ -368,6 +376,18 @@ describe("create_bot", () => {
 		const result = await run(createCreateBotTool(handle), { name: "Sci", template: "researcher" });
 		expect(result.ok).toBe(true);
 		expect(createdBots[0]).toMatchObject({ template: "researcher" });
+		expect(createdBots[0]).not.toHaveProperty("section");
+	});
+
+	test("a section name/id passes through to the host (creating the section is the host's job)", async () => {
+		const { handle, createdBots } = team("chief");
+		const result = await run(createCreateBotTool(handle), { name: "Designer", section: "Design" });
+		expect(result.ok).toBe(true);
+		expect(createdBots[0]).toMatchObject({ name: "Designer", section: "Design" });
+		const tool = createCreateBotTool(handle);
+		const toJsonSchema = (tool.parameters as { toJsonSchema?: () => unknown }).toJsonSchema;
+		const schema = toJsonSchema!.call(tool.parameters) as { properties?: Record<string, unknown> };
+		expect(schema.properties).toHaveProperty("section");
 	});
 
 	test("refuses a name another bot already has instead of minting an ambiguous twin", async () => {
@@ -600,6 +620,25 @@ describe("update_bot", () => {
 		expect(schema.properties).not.toHaveProperty("engine");
 		expect(schema.properties).toHaveProperty("title");
 		expect(schema.properties).toHaveProperty("description");
+		expect(schema.properties).toHaveProperty("section");
+	});
+
+	test("a section move passes through even when it is the only field, including the empty string that ungroups", async () => {
+		const { handle, updatedBots } = team("chief");
+		const moved = await run(createUpdateBotTool(handle), { bot: "Writer", section: "Studio" });
+		expect(moved.ok).toBe(true);
+		expect(updatedBots[0]).toMatchObject({ botId: "writer", section: "Studio" });
+		const ungrouped = await run(createUpdateBotTool(handle), { bot: "Writer", section: "" });
+		expect(ungrouped.ok).toBe(true);
+		expect(updatedBots[1]).toMatchObject({ botId: "writer", section: "" });
+	});
+
+	test("a non-main bot cannot move a bot between sections", async () => {
+		const { handle, updatedBots } = team("writer");
+		const result = await run(createUpdateBotTool(handle), { bot: "Writer", section: "Studio" });
+		expect(result.ok).toBe(false);
+		expect(String(result.error)).toContain("Chief");
+		expect(updatedBots).toHaveLength(0);
 	});
 
 	test("a preset-only patch writes nothing", async () => {

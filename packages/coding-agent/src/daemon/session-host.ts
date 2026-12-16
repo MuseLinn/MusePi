@@ -55,6 +55,7 @@ import {
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
 import { normalizeReaction, type ReactionEntry, ReactionsStore, reactionKey } from "../bots/reactions";
+import { placeBotInSection, readBotSections, writeBotSections } from "../bots/sections";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
 import {
@@ -2226,6 +2227,15 @@ export class DaemonSessionHost {
 							...(group.dm === true ? { dm: true } : {}),
 						};
 					}),
+					// Sections are a view over the same roster: a private bot the
+					// viewer cannot see is omitted from its section too, while an
+					// empty section still names a real group (the person may be
+					// about to move someone into it).
+					sections: readBotSections(dir).map(section => ({
+						id: section.id,
+						name: section.name,
+						botIds: section.botIds.filter(visible),
+					})),
 				};
 			},
 			resolveBot: target => this.#resolveBotTargetFor(target, self),
@@ -2278,7 +2288,20 @@ export class DaemonSessionHost {
 				// its session is never minted.
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
+				// The section is a sidebar fact, stored beside bot.json (never in the
+				// identity): resolve it before writing anything so a bad/ambiguous
+				// target refuses the whole call, then write it atomically after the
+				// bot exists. Same permission as DS Bot: Main Bot only.
+				let sectionPlan: ReturnType<typeof placeBotInSection> | null = null;
+				if (input.section !== undefined) {
+					if (readBot(self, dir)?.main !== true) {
+						return { error: "only the main bot can put a bot in a sidebar section" };
+					}
+					sectionPlan = placeBotInSection(readBotSections(dir), id, input.section);
+					if (!sectionPlan.ok) return { error: sectionPlan.error };
+				}
 				writeBot(identity, dir);
+				if (sectionPlan?.ok && sectionPlan.changed) writeBotSections(sectionPlan.sections, dir);
 				// Same first-main rule as bot.upsert: a tool-created first bot
 				// becomes the lane's default entry instead of leaving it main-less.
 				ensureMainBot(dir);
@@ -2632,7 +2655,19 @@ export class DaemonSessionHost {
 				};
 				const workspace = resolveBotWorkspace(next, dir);
 				if ("error" in workspace) return { error: workspace.error };
+				let sectionPlan: ReturnType<typeof placeBotInSection> | null = null;
+				if (input.section !== undefined) {
+					// Re-check at the write boundary: update_bot's tool layer is
+					// main-only, and a section move must not become a side door for
+					// another caller. Only Main Bot moves bots between sections.
+					if (readBot(self, dir)?.main !== true) {
+						return { error: "only the main bot can move a bot between sidebar sections" };
+					}
+					sectionPlan = placeBotInSection(readBotSections(dir), input.botId, input.section);
+					if (!sectionPlan.ok) return { error: sectionPlan.error };
+				}
 				writeBot(next, dir);
+				if (sectionPlan?.ok && sectionPlan.changed) writeBotSections(sectionPlan.sections, dir);
 				const failedParts: string[] = [];
 				for (const part of ["identity", "soul", "user"] as const) {
 					const text = input[part];
