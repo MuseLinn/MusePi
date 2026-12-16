@@ -55,7 +55,11 @@ export function useAsyncJobs(
 		void client
 			.request<AsyncJobsSnapshot>("session.jobs", { sessionId, recentLimit: 12 })
 			.then(value => {
-				if (!disposed.current) setSnapshot(value);
+				if (disposed.current) return;
+				// Idle sessions poll the same empty snapshot every second.
+				// Bail out on an identical payload so the poll does not
+				// re-render the whole ChatView subtree each tick (#W417).
+				setSnapshot(prev => (prev === value || JSON.stringify(prev) === JSON.stringify(value) ? prev : value));
 			})
 			.catch(() => {
 				// Keep the last authoritative snapshot across a reconnect.
