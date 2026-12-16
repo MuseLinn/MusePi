@@ -316,7 +316,7 @@ describe("session switch stress (#W382 step 3)", () => {
 		await act(async () => {
 			await Bun.sleep(30);
 		});
-		expect(host.querySelector(".gui-approval-card")).toBeNull();
+		expect(host.querySelector(".gui-approval-card") === null).toBe(true);
 		await act(async () => root.render(view(botStore, rpc)));
 		await act(async () => {
 			await Bun.sleep(30);
