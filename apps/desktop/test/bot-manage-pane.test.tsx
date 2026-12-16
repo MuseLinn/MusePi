@@ -534,9 +534,9 @@ describe("BotManagePane", () => {
 		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		expect(trigger).toBeTruthy();
 		await act(async () => trigger.click());
-		await until(() => document.querySelector(".gui-bot-picker-tab--active") !== null, "engine tabs");
+		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
 		// Bound bot opens on the local tab.
-		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tab--active")?.dataset.engineTab).toBe("local");
+		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab).toBe("local");
 		// Switch back to builtin (inherit row) → confirmation card → save + roll.
 		const inherit = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="inherit"]')][0];
 		expect(inherit).toBeTruthy();

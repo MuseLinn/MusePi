@@ -110,7 +110,7 @@ export default {
 			const children = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")].map(
 				row => row.dataset.botPickerValue ?? "",
 			);
-			const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
+			const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tabs");
 			return {
 				elements: { panel: readElement(panel) },
 				activeTabId: activeTab?.dataset.engineTab ?? "",

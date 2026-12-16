@@ -19,7 +19,7 @@
  * whole dialog before the list it sits over.
  */
 
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -207,8 +207,16 @@ export function BotChoicePicker({
 		}
 		// A stored value with no row (a deleted preset, a role alias) is pinned
 		// above the catalog: dropping it from the list would show the field as
-		// unset and let the next save erase it.
-		if (value !== "" && !options.some(option => option.value === value) && matchesFuzzyQuery(query, value)) {
+		// unset and let the next save erase it. A nested row (a local agent or
+		// one of its models, kept as `local:…`) already lives in the group
+		// below, so it selects that child instead of pinning its raw id above.
+		const selectsChild = (option: BotChoiceOption): boolean =>
+			option.children?.some(child => child.value === value) === true;
+		if (
+			value !== "" &&
+			!options.some(option => option.value === value || selectsChild(option)) &&
+			matchesFuzzyQuery(query, value)
+		) {
 			visible.push({ key: "\u0000current", kind: "current", value, label: value, selected: true, depth: 0 });
 		}
 		for (const option of matched) {
@@ -220,7 +228,7 @@ export function BotChoicePicker({
 				label: option.label,
 				description: option.description,
 				group: option.group,
-				selected: option.value === value,
+				selected: option.value === value || selectsChild(option),
 				disabled: option.disabled === true,
 				dot: option.dot,
 				depth: 0,
@@ -604,7 +612,10 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 	return options;
 }
 
-/** The dual-tab header both surfaces render above the picker list. */
+/** The dual-tab header above the picker list. It is the shared
+ *  sliding segmented control (one thumb that springs between the two seats)
+ *  rather than a hand-rolled pair of buttons. The wrapper carries the current
+ *  tab for callers and probes (`data-engine-tab`). */
 export function EngineTabs({
 	tab,
 	onTab,
@@ -619,27 +630,16 @@ export function EngineTabs({
 	ariaLabel: string;
 }): ReactNode {
 	return (
-		<div className="gui-bot-picker-tabs" role="tablist" aria-label={ariaLabel}>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={tab === "model"}
-				className={`gui-bot-picker-tab${tab === "model" ? " gui-bot-picker-tab--active" : ""}`}
-				data-engine-tab="model"
-				onClick={() => onTab("model")}
-			>
-				{modelLabel}
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={tab === "local"}
-				className={`gui-bot-picker-tab${tab === "local" ? " gui-bot-picker-tab--active" : ""}`}
-				data-engine-tab="local"
-				onClick={() => onTab("local")}
-			>
-				{localLabel}
-			</button>
+		<div className="gui-bot-picker-tabs" data-engine-tab={tab}>
+			<Segmented<"model" | "local">
+				value={tab}
+				options={[
+					{ value: "model", label: modelLabel },
+					{ value: "local", label: localLabel },
+				]}
+				onChange={onTab}
+				ariaLabel={ariaLabel}
+			/>
 		</div>
 	);
 }

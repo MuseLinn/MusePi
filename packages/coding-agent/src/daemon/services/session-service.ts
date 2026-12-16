@@ -171,7 +171,8 @@ export class SessionService implements DaemonService {
 		// observed live). Filtered at the source, not in the client — the
 		// owner rule has one home.
 		const rows = visible.filter(r => {
-			const kind = (r as { owner?: { kind?: string } | null }).owner?.kind;
+			const row = r as { owner?: { kind?: string } | null; kind?: string | null };
+			const kind = row.owner?.kind ?? row.kind;
 			return kind !== "bot" && kind !== "group";
 		});
 		const cronIds = this.#deps.cronSessionIds();

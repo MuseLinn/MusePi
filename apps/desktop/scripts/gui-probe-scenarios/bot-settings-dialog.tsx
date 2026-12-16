@@ -500,7 +500,7 @@ const scenarios = {
 				root,
 			);
 			const host = document.body;
-			host.querySelector<HTMLElement>("[data-bot-picker='engine']")?.click();
+			host.querySelector<HTMLElement>("[data-bot-picker='model']")?.click();
 			await new Promise(resolve => setTimeout(resolve, 200));
 			host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='codex']")?.click();
 			await new Promise(resolve => setTimeout(resolve, 200));
@@ -514,7 +514,7 @@ const scenarios = {
 			await new Promise(resolve => setTimeout(resolve, 200));
 		},
 		async measure(body: ParentNode) {
-			const activeTab = body.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
+			const activeTab = body.querySelector<HTMLElement>(".gui-bot-picker-tabs");
 			const children = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")];
 			const kimi = body.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='kimi']");
 			return {

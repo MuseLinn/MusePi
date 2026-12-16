@@ -28,6 +28,7 @@ import * as path from "node:path";
 import { getAgentDir, pathIsWithin } from "@musepi/pi-utils";
 import { botWorkspaceDir, writeBot } from "../../src/bots/store";
 import { viewStorePath } from "../../src/daemon/view-store";
+import { groupWorkspaceDir } from "../../src/groups/store";
 import { isolateDaemonDirForTest } from "../helpers/daemon-dir";
 import { MODELS_YML } from "../helpers/daemon-models";
 import {
@@ -260,4 +261,19 @@ describe("session lane over RPC", () => {
 		}
 		expect(rejected).toBe("Bot eddie owns its workspace; do not pass additionalDirectories");
 	}, 30000);
+
+	it("does not backfill a group workspace as an implicit project", async () => {
+		const { call, agentDir, tmp } = await daemonRpc();
+		writeBot({ id: "roomer", name: "Roomer" }, agentDir);
+		await call("group.upsert", { id: "studio", name: "Studio", memberIds: ["roomer"], adminIds: [] });
+		await call("session.create", { groupId: "studio", modelPattern: "mock/mock-model" });
+		// Control: a plain session's cwd still becomes an implicit project, so
+		// the missing group root is the owner filter and not a dead backfill.
+		await call("session.create", { modelPattern: "mock/mock-model" });
+
+		const groupDir = groupWorkspaceDir("studio", agentDir);
+		const roots = await sessionRoots(call);
+		expect(roots).toContain(path.resolve(tmp));
+		expect(roots).not.toContain(path.resolve(groupDir));
+	}, 60000);
 });

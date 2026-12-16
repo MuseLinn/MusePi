@@ -1854,7 +1854,6 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsFieldDescription"),
 			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
-			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 			t("agents.botsWorkspace"),
 			// Code mode is the lane-policy exception, shown to existing bots
@@ -1887,14 +1886,8 @@ describe("BotSettingsDialog", () => {
 		// the identity's stored value, which is the whole point — a bot's model is
 		// a catalog identity, so the field must not accept a typed spelling.
 		const pickers = [...container.ownerDocument.querySelectorAll<HTMLElement>("[data-bot-picker]")];
-		expect(pickers.map(node => node.dataset.botPicker)).toEqual([
-			"model",
-			"engine",
-			"preset",
-			"codeMode",
-			"computerLevel",
-		]);
-		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "", "value-preset", "", ""]);
+		expect(pickers.map(node => node.dataset.botPicker)).toEqual(["model", "preset", "codeMode", "computerLevel"]);
+		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
 	});
 
 	it("engine picker: dual tabs land on the current engine, local rows expand, undetected rows stay greyed", async () => {
@@ -1946,17 +1939,21 @@ describe("BotSettingsDialog", () => {
 				/>
 			</PromptProvider>,
 		);
-		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="engine"]')!;
+		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		expect(trigger).toBeTruthy();
 		await click(trigger);
 		await flush(4);
 		// Opens on the local tab because the stored engine is local.
-		const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tab--active");
+		const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tabs");
 		expect(activeTab?.dataset.engineTab).toBe("local");
 		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "opencode",
 		)!;
 		expect(groupRow).toBeTruthy();
+		// The stored route selects the nested CLI-default row (and marks its
+		// group) instead of pinning a raw `local:opencode` row above the list.
+		expect(document.querySelector('[data-bot-picker-kind="current"]')).toBeNull();
+		expect(groupRow.className).toContain("gui-bot-picker-option--selected");
 		await click(groupRow);
 		await flush(4);
 		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
@@ -1993,7 +1990,7 @@ describe("BotSettingsDialog", () => {
 			r => r.dataset.botPickerValue,
 		);
 		expect(visibleChildren).toEqual(["local:codex/gpt-5-mini"]);
-		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tab--active")?.dataset.engineTab).toBe("local");
+		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab).toBe("local");
 		// The Sign in footer button copies the daemon-generated sign-in
 		// command for the first signed-out row that has one — never a
 		// guessed `${command} login` suffix.
@@ -2055,10 +2052,10 @@ describe("BotSettingsDialog", () => {
 			</PromptProvider>,
 		);
 		// Switch to the local engine through the picker.
-		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="engine"]')!;
+		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		await click(trigger);
 		await flush(4);
-		const localTab = document.querySelector<HTMLElement>('[data-engine-tab="local"]')!;
+		const localTab = document.querySelector<HTMLElement>('.gui-bot-picker-tabs .gui-seg-item[aria-checked="false"]')!;
 		await click(localTab);
 		await flush(4);
 		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
@@ -2329,7 +2326,6 @@ describe("BotSettingsDialog", () => {
 			t("agents.botsLookEdit"),
 			t("agents.botsChatBackground"),
 			t("agents.botsFieldModel"),
-			t("agents.botEngineSection"),
 			t("agents.botsFieldPreset"),
 		]);
 		expect(document.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);

@@ -1264,69 +1264,18 @@ export function BotSettingsDialog({
 						) : null}
 					</div>
 
+					{/* One field, one picker: the shared sliding tabs inside the
+					 *  list choose the built-in model catalog or the local agent
+					 *  engines (the same surface as the Bot manage pane). There is
+					 *  no second "engine" dropdown beside a "model" field. */}
 					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsFieldModel")}</span>
-						{/* The catalog is the list; the trigger shows the stored value
-						 *  even when no row names it, so a bot whose model was retired
-						 *  reads as configured rather than blank. */}
 						<BotChoicePicker
 							field="model"
-							value={modelLevel.model}
-							options={models}
-							onChange={pickModel}
-							inheritLabel={inheritLabel(t("agents.botsModelInherit"), resolvedDefault?.label ?? null)}
-							placeholder={
-								resolvedDefault
-									? inheritLabel(t("agents.botsModelPlaceholder"), resolvedDefault.value)
-									: models.length === 0
-										? t("agents.botsModelNone")
-										: t("agents.botsModelPlaceholder")
-							}
-							searchPlaceholder={t("agents.botsModelSearch")}
-							emptyLabel={t("agents.botsModelEmpty")}
-							ariaLabel={t("agents.botsFieldModel")}
-							trailing={
-								modelLevel.level ? (
-									<span className="gui-bot-picker-level" data-bot-picker-level={modelLevel.level}>
-										{thinkingLabel(modelLevel.level)}
-									</span>
-								) : null
-							}
-							thinking={{
-								level: modelLevel.level,
-								ladder,
-								onCommit: level => commitLevel(level),
-							}}
-						/>
-						{/* The hint shows at creation too: "runs on this model, or
-						 * follows the default" is the one decision to get right
-						 * before the first turn. */}
-						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsModelHint")}</span>
-					</div>
-
-					{/* Engine binding: dual-tab picker (model / local). Opening
-					    lands on the tab matching the stored engine. Rebinding
-					    applies to new conversations only. */}
-					<div className="gui-field gui-bot-settings-field">
-						<span className="gui-field-label gui-bot-settings-label">{t("agents.botEngineSection")}</span>
-						<BotChoicePicker
-							field="engine"
-							value={
-								engineRoute === ""
-									? ""
-									: engineTab === "local"
-										? engineRoute.replace(/^local:/, "")
-										: engineRoute
-							}
+							value={engineTab === "local" ? engineRoute : modelLevel.model}
 							options={
 								engineTab === "model"
-									? [
-											{
-												value: "",
-												label: t("agents.botEngineBuiltin"),
-												description: t("agents.botEngineBuiltinDesc"),
-											},
-										]
+									? models
 									: localEngineOptions(localEngineRows, {
 											notDetected: t("agents.botEngineNotDetected"),
 											signedIn: t("agents.botEngineSignedIn"),
@@ -1337,19 +1286,54 @@ export function BotSettingsDialog({
 										})
 							}
 							onChange={value => {
-								if (engineTab === "model") setEngineRoute("");
+								if (engineTab === "model") pickModel(value);
 								else setEngineRoute(value ? `local:${value.replace(/^local:/, "")}` : "");
 							}}
-							inheritLabel={t("agents.botEngineBuiltin")}
-							placeholder={engineTab === "local" ? t("agents.botEnginePick") : t("agents.botEngineBuiltin")}
-							searchPlaceholder={t("agents.botEngineSection")}
-							emptyLabel={t("agents.botEngineSection")}
-							ariaLabel={t("agents.botEngineSection")}
+							inheritLabel={
+								engineTab === "local"
+									? t("agents.botEngineBuiltin")
+									: inheritLabel(t("agents.botsModelInherit"), resolvedDefault?.label ?? null)
+							}
+							placeholder={
+								engineTab === "local"
+									? t("agents.botEnginePick")
+									: resolvedDefault
+										? inheritLabel(t("agents.botsModelPlaceholder"), resolvedDefault.value)
+										: models.length === 0
+											? t("agents.botsModelNone")
+											: t("agents.botsModelPlaceholder")
+							}
+							searchPlaceholder={t("agents.botsModelSearch")}
+							emptyLabel={t("agents.botsModelEmpty")}
+							ariaLabel={t("agents.botsFieldModel")}
 							disabled={busy}
+							trailing={
+								engineTab === "model" && modelLevel.level ? (
+									<span className="gui-bot-picker-level" data-bot-picker-level={modelLevel.level}>
+										{thinkingLabel(modelLevel.level)}
+									</span>
+								) : null
+							}
+							thinking={
+								engineTab === "model"
+									? {
+											level: modelLevel.level,
+											ladder,
+											onCommit: level => commitLevel(level),
+										}
+									: undefined
+							}
 							tabs={
 								<EngineTabs
 									tab={engineTab}
-									onTab={setEngineTab}
+									onTab={next => {
+										setEngineTab(next);
+										// The built-in tab means the built-in model path: unbind a
+										// local route so Confirm writes the engine change through
+										// the same confirm/roll flow. The local tab only swaps
+										// the visible list until an option is picked.
+										if (next === "model") setEngineRoute("");
+									}}
 									modelLabel={t("agents.botEngineTabModel")}
 									localLabel={t("agents.botEngineTabLocal")}
 									ariaLabel={t("agents.botEngineSection")}
@@ -1449,10 +1433,12 @@ export function BotSettingsDialog({
 								) : null
 							}
 						/>
-						{engineRoute !== "" && localEngineRows.length === 0 ? (
+						{engineTab === "local" && localEngineRows.length === 0 ? (
 							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
 						) : null}
-						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineHint")}</span>
+						<span className="gui-field-hint gui-bot-settings-hint">
+							{engineTab === "local" ? t("agents.botEngineHint") : t("agents.botsModelHint")}
+						</span>
 					</div>
 
 					<div className="gui-field gui-bot-settings-field">
