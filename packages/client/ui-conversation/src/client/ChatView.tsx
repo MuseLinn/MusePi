@@ -4441,7 +4441,11 @@ export function ChatView({
 		const el = chatRowRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
 		const update = (): void => {
-			setChatRowWidth(Math.floor(el.getBoundingClientRect().width));
+			const width = Math.floor(el.getBoundingClientRect().width);
+			// Bail out on the unchanged width: ResizeObserver fires on mount
+			// and again for the same settled size, and each identical write
+			// re-rendered the whole ChatView subtree during a session switch.
+			setChatRowWidth(prev => (prev === width ? prev : width));
 		};
 		update();
 		const observer = new ResizeObserver(update);
