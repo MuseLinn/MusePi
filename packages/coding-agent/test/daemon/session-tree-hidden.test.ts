@@ -49,4 +49,22 @@ describe("session.tree hidden-workspace projection", () => {
 		const tree = await service([row("a", root, 10)], { roots: new Set(), deletedAt: {} }).tree();
 		expect(ids(tree)).toEqual(["a"]);
 	});
+
+	it("excludes bot-owned and group-owned rows: they belong to their lanes alone (#W421)", async () => {
+		// The tree buckets by cwd/time in the workbench sidebar; bot rows are
+		// already filtered at the source. Group rows must follow the same
+		// rule — a group session in the workbench list is lane bleed
+		// (observed live: group row under the workbench 最近7天 bucket).
+		const owned = (id: string, owner: unknown): SessionTreeRow => ({ ...row(id, root, 10), owner }) as SessionTreeRow;
+		const tree = await service(
+			[
+				owned("kept", { kind: "project", id: root }),
+				owned("botrow", { kind: "bot", id: "marvin" }),
+				owned("grouprow", { kind: "group", id: "room-1" }),
+				owned("ownerless", null),
+			],
+			{ roots: new Set(), deletedAt: {} },
+		).tree();
+		expect(ids(tree)).toEqual(["kept", "ownerless"]);
+	});
 });
