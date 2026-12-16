@@ -2136,6 +2136,12 @@ html.gui-vt-surface-only::view-transition-new(root),
 	transition: width 220ms ease;
 }
 
+/* A page destination has no panel, so the column widens in one jump. The
+ * collapse transition belongs to a sidebar folding beside a still-open
+ * column; here it made the title cross underneath the fixed controls. */
+.gui-header-spacer[data-instant="true"] {
+	transition: none;
+}
 /* macOS: the cluster anchors at left:84 (traffic-light clearance), so the
  * spacer additionally covers 84 − 16 baseline padding. */
 :root[data-platform="darwin"] .gui-header-spacer {

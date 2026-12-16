@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "./FloatingPicker.css";
 
 const CLOSE_MS = 130;
 
@@ -210,6 +211,12 @@ export function useFloatingMenu(
 		 *  getting-started popover) — two material layers would
 		 *  double-paint and starve the inner warp of backdrop. */
 		material?: boolean;
+		/** Scroll ownership (pickers, W441): "inner" makes the clamped
+		 *  `.gui-menu-scroll` wrapper a non-scrolling flex column, so the
+		 *  picker's fixed chrome (tabs / search / footer) stays put and its
+		 *  `.gui-picker-list` is the only scroller. Default "wrapper" keeps
+		 *  the legacy single-scroller menus unchanged. */
+		scroll?: "wrapper" | "inner";
 	},
 ): {
 	anchorRef: (el: HTMLElement | null) => void;
@@ -226,6 +233,7 @@ export function useFloatingMenu(
 		flip = true,
 		flipMode = "roomy",
 		material = true,
+		scroll = "wrapper",
 	} = options ?? {};
 	const anchorRef = useRef<HTMLElement | null>(null);
 	const setAnchor = (el: HTMLElement | null): void => {
@@ -663,7 +671,20 @@ export function useFloatingMenu(
 										: "top left",
 				}}
 			>
-				<div className="gui-menu-scroll" style={{ overflowY: "auto", minHeight: 0, overscrollBehavior: "contain" }}>
+				<div
+					className={`gui-menu-scroll${scroll === "inner" ? " gui-menu-scroll--inner" : ""}`}
+					style={
+						scroll === "inner"
+							? {
+									// Keep the wrapper out of the scroll chain: the picker list is
+									// the only scroller (shared picker scroll contract, W441).
+									overflow: "hidden",
+									minHeight: 0,
+									overscrollBehavior: "contain",
+								}
+							: { overflowY: "auto", minHeight: 0, overscrollBehavior: "contain" }
+					}
+				>
 					{open ? children : frozenChildrenRef.current}
 				</div>
 			</div>,

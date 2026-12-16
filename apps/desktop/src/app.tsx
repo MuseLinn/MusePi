@@ -289,6 +289,7 @@ import {
 import { registerPendingAsk, unregisterPendingAsk } from "./lib/notification-asks";
 import { type RailItemDecoration, railDestinationsFrom } from "./lib/rail-destinations";
 import {
+	contributedPanelActive,
 	contributedSidebarPanels,
 	PEEK_CLOSED,
 	peekReducer,
@@ -300,6 +301,7 @@ import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
+import { committedContributedDestination } from "./lib/shell-swap";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
 import {
@@ -1918,7 +1920,10 @@ function AppInner(): ReactNode {
 	const [capabilityPluginsMode, setCapabilityPluginsMode] = useState<"manage" | "inventory">("manage");
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewSwapRef = useRef(
-		(_to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat"): void => {},
+		(
+			_to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat",
+			_destinationId?: string,
+		): void => {},
 	);
 	useEffect(() => {
 		const onOpenBoard = (e: Event) => {
@@ -2021,8 +2026,11 @@ function AppInner(): ReactNode {
 			const target = typeof section === "string" && section.length > 0 ? section : undefined;
 			setSettingsRow(null);
 			// Settings takes the surface from every destination, including a
-			// plugin one (its own page never renders behind the shell).
-			setContributedDestinationId(null);
+			// plugin one (its own page never renders behind the shell). The
+			// latched destination is released when the shell commits, not at
+			// request time: clearing it here made a lane → settings switch show
+			// the workbench for the 150 ms blur-out window.
+			const startedWith = contributedDestinationId;
 			// Already inside the shell (overview quick links, in-shell deep
 			// links): switch section in place through the row-nonce channel
 			// the ⌘K jump uses — SettingsView only reads initialSection at
@@ -2059,6 +2067,7 @@ function AppInner(): ReactNode {
 				setSettingsSection(target);
 				if (rowKey) setSettingsRow({ section: target ?? "bots", key: rowKey, nonce: Date.now() });
 				setSettingsOpen(true);
+				setContributedDestinationId(current => committedContributedDestination({ startedWith, current }));
 			}, 150);
 		},
 		[
@@ -2070,6 +2079,7 @@ function AppInner(): ReactNode {
 			notificationsOpen,
 			settingsOpen,
 			leavingSettings,
+			contributedDestinationId,
 		],
 	);
 	const closeSettings = useCallback((): void => {
@@ -2084,7 +2094,12 @@ function AppInner(): ReactNode {
 	}, [settingsOpen, leavingSettings]);
 	viewSwapRef.current = (
 		to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat",
+		destinationId?: string,
 	): void => {
+		// The destination latch stays on the outgoing surface until the swap
+		// commits. Clearing it here made every lane → page switch fall through to
+		// the workbench for the 150 ms leave window (the visible 会话 flash).
+		const startedWith = contributedDestinationId;
 		const from = boardOpen
 			? "board"
 			: scheduledOpen
@@ -2119,10 +2134,6 @@ function AppInner(): ReactNode {
 		// (a note's "go to chat" from the settings bell landed on a chat the
 		// shell kept hidden). Every target closes it, chat included.
 		closeSettings();
-		// Any swap out of the plugin lane clears its latched destination, or the
-		// helper surface would keep owning the chat column after a jump to a
-		// built-in page.
-		setContributedDestinationId(null);
 		setLeavingView(from);
 		if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
 		swapTimerRef.current = setTimeout(() => {
@@ -2133,6 +2144,14 @@ function AppInner(): ReactNode {
 			setPrBoardOpen(to === "prboard");
 			setArtifactsOpen(to === "artifacts");
 			setNotificationsOpen(to === "notifications");
+			// Reconcile the latch together with the target page flags. Leaving it
+			// alone through the leave keeps the lane visible while it blurs out;
+			// clearing only the destination this swap started from lets a lane
+			// picked during the leave win, and a page-only plugin destination
+			// (no panelId) latches here so its rail row reads active.
+			setContributedDestinationId(current =>
+				committedContributedDestination({ startedWith, current, targetId: destinationId }),
+			);
 		}, 150);
 	};
 	useEffect(() => {
@@ -2185,8 +2204,14 @@ function AppInner(): ReactNode {
 	const capabilityPanelVisible = capabilityActive && !settingsActive;
 	/** A destination with a real second-tier panel keeps the fold control and
 	 *  the resize handle; board / PR still own a single-column surface. A plugin
-	 *  destination's panel fills that slot too, so it counts as one. */
-	const secondTierPanelVisible = scheduledPanelVisible || capabilityPanelVisible || contributedDestinationId !== null;
+	 *  destination only counts when the active descriptor actually declares a
+	 *  `panelId`: a whole-column plugin page (PR board) latches the same
+	 *  contributed id for its rail row but owns no panel, and reporting one
+	 *  hid the header's collapsed spacer so the title ran under the controls. */
+	const secondTierPanelVisible =
+		scheduledPanelVisible ||
+		capabilityPanelVisible ||
+		contributedPanelActive(contributedDestinations, contributedDestinationId);
 	// A floating panel is only meaningful while the docked one is closed.
 	// Clearing the state here (not in a render branch) keeps hook order stable.
 	const peekEligible = railPeekEligible({
@@ -7165,14 +7190,15 @@ function AppInner(): ReactNode {
 		dismissPeek();
 		// The pr-board destination is plugin-registered but owns the whole
 		// column (its keyed main page), not a second-tier panel: selecting it
-		// swaps through the same viewSwap the deleted built-in decoration
-		// used, then latches the contributed id so the rail item (which now
-		// resolves active/onSelect from the contributed fallback decoration)
-		// reads current. viewSwap clears the latch for built-in pages, hence
-		// the set AFTER the swap call.
+		// swaps through the same viewSwap the deleted built-in decoration used,
+		// and the swap commits the contributed latch together with the page flag
+		// so the rail item (which resolves active/onSelect from the contributed
+		// fallback decoration) reads current the moment the page lands.
 		if (id === MAIN_PRBOARD_KEY) {
-			viewSwapRef.current("prboard");
-			setContributedDestinationId(id);
+			// The latch is committed WITH the page flag after the leave frame
+			// (targetId), so the outgoing lane stays on screen while it blurs out
+			// and the rail row reads active the moment the page lands.
+			viewSwapRef.current("prboard", MAIN_PRBOARD_KEY);
 			revealSidePanel();
 			return;
 		}
@@ -7420,13 +7446,18 @@ function AppInner(): ReactNode {
 					 * desktop shell uses. Keeping it outside the side-keeper means
 					 * it also survives the settings round-trip, when the sidebar
 					 * itself is display:none. */}
-					{/* Window drag band above the rail (W436). The rail is a card
-					 * that starts below the shared header line, so the strip
-					 * above it carried no element declaring a drag region and
-					 * the top-left corner was dead to dragging. This explicit
-					 * band covers the rail column up to the side keeper's own
-					 * band; the header-menu controls sit above it (z 50) and
-					 * keep their clicks through the global no-drag rule. */}
+					{/* Software top title band (W441): one window-wide drag
+					 * region across the top chrome row for every destination.
+					 * It paints behind the header (z 6) and header-menu controls
+					 * (z 50), so buttons/tabs/title/command/instance controls
+					 * keep their own no-drag boxes and stay clickable; the blank
+					 * chrome left of the chat header and above the rail/panels
+					 * moves the window. Panel headers (`.gui-pane-drag`) are
+					 * deliberately NOT drag regions. */}
+					<div className="gui-window-titleband" aria-hidden data-gui-window-drag="band" />
+					{/* The gutter strip between the top band and the rail card
+					 * (W436): the header row is covered by the full-width band
+					 * above; this covers only the gutter the rail starts below. */}
 					<div className="gui-rail-titleband" aria-hidden data-gui-window-drag="band" />
 					<AppRail
 						destinations={railDestinations}

@@ -467,8 +467,9 @@
 
 /* ── Rounded card surface: same tokens as .gui-chat-column / .gui-page-card
  * The card opts out of the keeper's band (gui-window-drag.css), so every click
- * inside it lands while the empty strip above moves the window; the card's own
- * `.gui-pane-drag` row stays a band. */
+ * inside it lands while only the software top strip moves the window. The
+ * `.gui-pane-drag` row inside a panel is spacing only (W441): secondary-panel
+ * headers are NOT drag regions. */
 .gui-side-keeper > .gui-pane-side,
 [data-contributed-panel] > .gui-pane-side {
 	border-radius: var(--radius-2xl);
@@ -477,8 +478,8 @@
 	overflow: hidden;
 }
 
-/* The drag band used to clear the frameless titlebar; the card now starts
- * BELOW it, so only one gutter of clearance is needed. */
+/* Top clearance row: spacing for the card, not a window-drag band (the
+ * software top strip owns dragging). */
 .gui-side-keeper > .gui-pane-side .gui-pane-drag {
 	height: var(--gui-card-gutter);
 	min-height: var(--gui-card-gutter);
@@ -3102,29 +3103,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-bot-picker-body {
-	display: flex;
-	flex: 1 1 auto;
-	min-height: 0;
-	flex-direction: column;
 	width: 280px;
 	max-width: calc(100vw - 32px);
 }
 
-/* The floating hook wraps the body in .gui-menu-scroll (inline
- * overflowY:auto) and clamps the panel to the remaining viewport room. Left
- * at that default the WHOLE picker scrolls — tabs, search and the footer
- * slide out of view, and a tab switch that grows the list sprouts an outer
- * scrollbar. Inside the picker the option list is the only scroller: the
- * body flexes down to the clamped height, so tabs and footer stay put. */
-.gui-bot-picker-panel > .gui-menu-scroll {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	overflow: hidden !important;
-}
-
+/* The picker scroll contract (outer wrapper never scrolls; only the list
+ * does; tabs clip) lives in the shared ui-primitives FloatingPicker.css and
+ * the hook's `scroll: "inner"` mode — no Bot-local override (W441). */
 .gui-bot-picker-search {
-	flex-shrink: 0;
 	padding: 6px 8px;
 }
 
@@ -3157,29 +3143,17 @@ html.gui-vt-bot-pin .gui-bot-list {
 		var(--control-focus-ring);
 }
 
-/* A long catalog scrolls inside the panel; `contain` keeps the wheel from
- * chaining to the dialog behind the portal. */
+/* Bot-picker sizing only: the shared `.gui-picker-list` contract
+ * (FloatingPicker.css) owns flexing, vertical-only scrolling, overscroll
+ * containment and the stable scrollbar gutter. */
 .gui-bot-picker-list {
-	display: flex;
-	/* The only scroller in the picker: it shrinks to the room the clamped
-	 * popup leaves after tabs, search and footer instead of pushing the
-	 * whole body (and its outer .gui-menu-scroll) into overflow. */
-	flex: 0 1 auto;
-	min-height: 88px;
-	flex-direction: column;
 	/* Sized for the tallest fixed set: five two-line description rows
 	 * (~335px) must fit whole — the previous 260px (single-line catalogs)
 	 * clipped the last description row mid-line. Longer catalogs scroll;
 	 * the half-visible boundary row is the scroll hint. */
+	min-height: 88px;
 	max-height: 340px;
 	padding: 0 4px 4px;
-	overflow-y: auto;
-	/* Rows truncate their own label, so nothing in this list may widen it. */
-	overflow-x: clip;
-	overscroll-behavior: contain;
-	/* A list that starts or stops overflowing must not shift every row
-	 * sideways: reserve the thin scrollbar gutter for both tabs alike. */
-	scrollbar-gutter: stable;
 }
 
 .gui-bot-picker-group {
@@ -3255,24 +3229,20 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 /* The engine tabs are the shared sliding Segmented control: this wrapper only
- * seats it in the picker body (full width, no 260px cap). `overflow: clip`
- * keeps the thumb's spring overshoot inside the track so it never widens the
- * popup's scrollable overflow (which would surface a scrollbar in the
- * .gui-menu-scroll wrapper). */
+ * seats it in the picker body (full width, no 260px cap). The clip that keeps
+ * the thumb's spring overshoot inside the track lives on the shared
+ * `.gui-picker-tabs` contract (FloatingPicker.css). */
 .gui-bot-picker-tabs {
-	flex-shrink: 0;
 	padding: 4px 8px 0;
 }
 
 .gui-bot-picker-tabs .gui-seg {
 	width: 100%;
 	max-width: none;
-	overflow: clip;
 }
 
 .gui-bot-picker-footer {
 	display: flex;
-	flex-shrink: 0;
 	gap: 6px;
 	padding: 6px 8px;
 	border-top: 1px solid var(--glass-border, transparent);

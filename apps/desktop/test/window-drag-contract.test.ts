@@ -564,7 +564,6 @@ describe("window drag — one owner for the property", () => {
 		expect(bands).toEqual([
 			"gui-rail-top",
 			"gui-header",
-			"gui-pane-drag",
 			"gui-drag-strip",
 			"gui-side-keeper",
 			"gui-mini-drag",
@@ -574,44 +573,146 @@ describe("window drag — one owner for the property", () => {
 		]);
 	});
 
-	it("covers the top strip above the rail with an explicit drag band (W436)", async () => {
-		// The rail card starts one header line below the window edge, so the
-		// strip above it used to compute `none` and a drag pressed there fell
-		// through to nothing. The shell must mount a band for that strip and the
-		// chrome sheet must give it the rail's box geometry.
+	it("covers the software top strip with a window-wide drag band and leaves panel headers out (W441)", async () => {
 		const appSource = fs.readFileSync(path.join(SRC, "app.tsx"), "utf8");
-		const bandTag = jsxTags(appSource, "app.tsx").find(
+		const tags = jsxTags(appSource, "app.tsx");
+		const topBand = tags.find(
+			tag =>
+				tag.text.includes('className="gui-window-titleband"') && tag.text.includes('data-gui-window-drag="band"'),
+		);
+		const railGutterBand = tags.find(
 			tag => tag.text.includes('className="gui-rail-titleband"') && tag.text.includes('data-gui-window-drag="band"'),
 		);
-		expect(bandTag === undefined).toBe(false);
+		expect(topBand === undefined).toBe(false);
+		expect(railGutterBand === undefined).toBe(false);
+		// One element for the whole window, not one per destination/panel.
+		expect(tags.filter(tag => tag.text.includes('className="gui-window-titleband"')).length).toBe(1);
 		const chrome = stripCssComments(fs.readFileSync(path.join(STYLES, "gui-chrome.css"), "utf8"));
-		expect(chrome).toMatch(/\.gui-rail-titleband\s*\{[^}]*position:\s*absolute/s);
 		expect(chrome).toMatch(
-			/\.gui-rail-titleband\s*\{[^}]*width:\s*calc\(var\(--gui-rail-w-wide\)[^}]*height:\s*calc\(var\(--gui-header-h\)\s*\+\s*var\(--gui-card-gutter\)\)/s,
+			/\.gui-window-titleband\s*\{[^}]*position:\s*absolute[^}]*left:\s*0[^}]*right:\s*0[^}]*height:\s*var\(--gui-header-h\);?\s*\}/s,
 		);
+		// No positive z-index: the strip stays behind the sibling keeper/header
+		// bands in DOM order, so the keeper owns the blank chrome above a panel.
+		expect(/\.gui-window-titleband\s*\{[^}]*\}/s.exec(chrome)?.[0] ?? "").not.toContain("z-index");
+		expect(chrome).toMatch(
+			/\.gui-rail-titleband\s*\{[^}]*top:\s*var\(--gui-header-h\)[^}]*width:\s*calc\(var\(--gui-rail-w-wide\)[^}]*height:\s*var\(--gui-card-gutter\)/s,
+		);
+		// Secondary-panel headers are not window-drag regions any more.
+		const owner = stripCssComments(fs.readFileSync(path.join(STYLES, OWNER_STYLE), "utf8"));
+		expect(dragSelectors().some(selector => selector.includes("gui-pane-drag"))).toBe(false);
+		expect(owner).not.toMatch(/\.gui-pane-drag[^{]*\{[^}]*-webkit-app-region:\s*drag/);
+
+		// The real cascade: top band above the rail, above the side panel, and
+		// the chat header's blank chrome all hit a drag region; a control and
+		// the panel's own top clearance row stay out of it.
 		await load(`
 			<div class="gui-shell" style="width: 1200px; height: 800px; --gui-side-w: 256px">
 				<div class="gui-main relative flex min-h-0 flex-1">
+					<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
 					<div class="gui-rail-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
 					<div class="gui-rail">
 						<div class="gui-rail-top" aria-hidden="true"></div>
 						<button class="gui-rail-btn" type="button">A</button>
 					</div>
-					<div class="gui-side-keeper" data-panel="home"></div>
+					<div class="gui-side-keeper" data-panel="home">
+						<div class="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden">
+							<div class="gui-pane-drag flex h-9 flex-shrink-0" id="panel-clearance"></div>
+							<button class="gui-menu-item" id="main-new" type="button">new</button>
+						</div>
+					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+							<button class="gui-sidebar-toggle" id="main-header-btn" type="button">T</button>
+						</header>
 					</div>
 				</div>
 			</div>`);
-		// Above the rail card: x=30 is inside the rail column; y=20 is the
-		// titlebar strip. Before W436 the topmost element here was `.gui-main`
-		// with region `none`.
 		const probes = await probe([
-			[30, 20],
-			[60, 44],
+			[8, 20], // rail column, top strip
+			[200, 20], // above the side keeper
+			[620, 20], // header blank chrome
+			[8, 50], // rail gutter below the top band
 		]);
 		for (const entry of probes)
-			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
+			expect({ hit: entry.hit, region: entry.region, point: entry }).toEqual({
+				hit: entry.hit,
+				region: "drag",
+				point: entry,
+			});
+		expect(await regionOf("#main-header-btn")).toBe("no-drag");
+		expect(await regionOf("#panel-clearance")).not.toBe("drag");
+		expect(await regionOf("#main-new")).not.toBe("drag");
+	});
+
+	it("enumerates every sidebar panel destination and keeps the top band panel-independent (W441)", async () => {
+		// Inventory: built-in home + every plugin-registered `sidebar.panel.*`
+		// surface mounted in the keeper (the getting-started slot is the
+		// floating popover, not a second-tier panel). A new panel must update
+		// this list and still get the one window-wide band.
+		const pluginsDir = path.join(SRC, "plugins");
+		const pluginPanels: string[] = [];
+		for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+			if (!entry.isDirectory()) continue;
+			const indexFile = path.join(pluginsDir, entry.name, "index.ts");
+			if (!fs.existsSync(indexFile)) continue;
+			for (const match of fs.readFileSync(indexFile, "utf8").matchAll(/slot:\s*"sidebar\.panel\.([\w-]+)"/g)) {
+				if (match[1] !== "gettingStarted") pluginPanels.push(match[1]);
+			}
+		}
+		expect(pluginPanels.sort()).toEqual(["bot", "capability", "scheduled"]);
+		const panelIds = ["home", ...pluginPanels];
+		const chrome = stripCssComments(fs.readFileSync(path.join(STYLES, "gui-chrome.css"), "utf8"));
+		const bandCss = /\.gui-window-titleband\s*\{[^}]*\}/s.exec(chrome)?.[0] ?? "";
+		// The band's geometry is panel-independent: full window width, top 0.
+		expect(bandCss).toContain("position: absolute");
+		expect(bandCss).toContain("left: 0");
+		expect(bandCss).toContain("right: 0");
+		for (const id of panelIds) {
+			const clearance = `<div class="gui-pane-drag flex h-9 flex-shrink-0" id="panel-clearance"></div>`;
+			const paneClass =
+				id === "home"
+					? "gui-pane-side gui-pane-side--immersive"
+					: id === "scheduled"
+						? "gui-pane-side gui-pane-side--immersive gui-scheduled-slot"
+						: id === "capability"
+							? "gui-pane-side gui-pane-side--immersive gui-capability-slot"
+							: "gui-pane-side gui-pane-side--immersive gui-contributed-slot";
+			const pane =
+				id === "bot"
+					? `<div data-contributed-panel="bot" data-promoted="true">${`<div class="${paneClass} flex h-full flex-shrink-0 flex-col overflow-hidden">${clearance}</div>`}</div>`
+					: `<div class="${paneClass} flex h-full flex-shrink-0 flex-col overflow-hidden">${clearance}</div>`;
+			await load(`
+				<div class="gui-shell" style="width: 1200px; height: 800px; --gui-side-w: 256px">
+					<div class="gui-main relative flex min-h-0 flex-1">
+						<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
+						<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
+						<div class="gui-side-keeper" data-panel="${id}">${pane}</div>
+						<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+							<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+						</div>
+					</div>
+				</div>`);
+			const [aboveRail, abovePanel, header] = await probe([
+				[8, 20],
+				[200, 20],
+				[620, 20],
+			]);
+			expect({ id, rail: aboveRail.region, panel: abovePanel.region, header: header.region }).toEqual({
+				id,
+				rail: "drag",
+				panel: "drag",
+				header: "drag",
+			});
+			// Blank chrome moves the window: the top band owns the rail column, the
+			// keeper's own band is the hero above the panel, and the header is drag.
+			expect({ id, railHit: aboveRail.hit, panelHit: abovePanel.hit, headerHit: header.hit }).toEqual({
+				id,
+				railHit: "div.gui-window-titleband",
+				panelHit: "div.gui-side-keeper",
+				headerHit: "header.gui-header.flex",
+			});
+			expect({ id, clearance: await regionOf("#panel-clearance") }).toEqual({ id, clearance: "no-drag" });
+		}
 	});
 
 	it("mounts every listed band from a module reachable from a renderer entry", () => {

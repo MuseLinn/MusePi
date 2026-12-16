@@ -96,7 +96,12 @@ const SURFACES: readonly Surface[] = [
 		kind: "popover",
 		portal: true,
 	},
-	{ file: "apps/desktop/src/styles/gui-taskcenter.css", selector: ".gui-select-menu", kind: "menu", portal: true },
+	{
+		file: "packages/client/ui-primitives/src/client/FloatingPicker.css",
+		selector: ".gui-picker-list",
+		kind: "picker",
+		portal: true,
+	},
 	{
 		file: "apps/desktop/src/styles/gui-taskcenter.css",
 		selector: ".gui-tray-menu__scroll",

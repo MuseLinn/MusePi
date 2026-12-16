@@ -1,0 +1,65 @@
+/*
+ * Shared floating-picker scroll contract (W441, from the W435 fix).
+ *
+ * A picker rendered through useFloatingMenu(..., { scroll: "inner" }) keeps
+ * its chrome fixed and makes ONE list the only scroller:
+ *
+ *   .gui-menu-scroll--inner  the hook's clamped wrapper never scrolls; it is
+ *                            a flex column so the body shrinks to the room
+ *                            left by the viewport clamp instead of growing an
+ *                            outer scrollbar when a tab's list gets taller.
+ *   .gui-picker-body         the body fills the wrapper and stacks chrome +
+ *                            list as flex children.
+ *   .gui-picker-tabs         wraps the shared Segmented control; overflow
+ *   .gui-picker-tabs .gui-seg  clip keeps the thumb's spring overshoot from
+ *                            widening the popup's scrollable overflow.
+ *   .gui-picker-search       fixed chrome: never shrinks, never scrolls.
+ *   .gui-picker-footer       fixed chrome: never shrinks, never scrolls.
+ *   .gui-picker-list         the ONLY scroller: shrinks to the remaining
+ *                            height, scrolls vertically, contains overscroll
+ *                            and reserves a stable scrollbar gutter.
+ *
+ * Components (BotChoicePicker, GuiSelect, future pickers) only add their own
+ * sizing/spacing on top; the scroll ownership lives here so a new picker
+ * cannot regress to scrolling its whole popup.
+ */
+
+.gui-menu-scroll--inner {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.gui-picker-body {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	flex-direction: column;
+}
+
+.gui-picker-tabs,
+.gui-picker-search,
+.gui-picker-footer {
+	flex-shrink: 0;
+}
+
+.gui-picker-tabs {
+	overflow: clip;
+}
+
+.gui-picker-tabs .gui-seg {
+	overflow: clip;
+}
+
+.gui-picker-list {
+	display: flex;
+	flex: 0 1 auto;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+	overflow-x: clip;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}

@@ -947,6 +947,10 @@ export function GuiHeader({
 			<div
 				className="gui-header-spacer"
 				data-collapsed={sideCollapsed || !panelAvailable ? "true" : undefined}
+				// A page destination (no panel) must clear the fixed cluster in the
+				// same frame the column widens: animating the spacer from 0 would
+				// slide the title through the controls before it reaches its seat.
+				data-instant={!panelAvailable ? "true" : undefined}
 				aria-hidden="true"
 			/>
 			<div className="flex min-w-0 flex-1 items-center gap-0.5">

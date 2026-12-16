@@ -82,4 +82,17 @@ describe("header layout contract", () => {
 		// The button lights while its menu is open, like the rail's active row.
 		expect(read(CHAT_CSS)).toContain('.gui-header-menu-btn[aria-expanded="true"]');
 	});
+
+	test("a panel-less page destination reserves the fixed cluster in the same frame", () => {
+		// PR board / board own the whole column with no sidebar panel, so the
+		// header must reserve the window-anchored cluster exactly like a
+		// collapsed sidebar. It must do so instantly: animating the spacer from
+		// zero slid the title underneath the controls on the way in.
+		const src = read(HEADER);
+		expect(src).toContain('data-collapsed={sideCollapsed || !panelAvailable ? "true" : undefined}');
+		expect(src).toContain('data-instant={!panelAvailable ? "true" : undefined}');
+		const css = read(CHAT_CSS);
+		const instant = css.match(/\.gui-header-spacer\[data-instant="true"\] \{([^}]*)\}/)?.[1] ?? "";
+		expect(instant).toContain("transition: none;");
+	});
 });

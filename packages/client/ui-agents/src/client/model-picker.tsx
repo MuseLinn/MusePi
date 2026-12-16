@@ -184,6 +184,9 @@ export function BotChoicePicker({
 		// form text read straight through the shared glass).
 		flipMode: "overflow",
 		material: false,
+		// Shared picker scroll contract: the clamped menu wrapper never scrolls;
+		// tabs/search/footer stay fixed and `.gui-picker-list` is the only scroller.
+		scroll: "inner",
 	});
 
 	const attachTrigger = (node: HTMLButtonElement | null): void => {
@@ -421,9 +424,9 @@ export function BotChoicePicker({
 				<Chevron />
 			</button>
 			{renderMenu(
-				<div className="gui-bot-picker-body">
+				<div className="gui-picker-body gui-bot-picker-body">
 					{tabs}
-					<div className="gui-bot-picker-search">
+					<div className="gui-picker-search gui-bot-picker-search">
 						{/* Focus stays in this field while ↑/↓ move the highlight, so it
 						 *  is the combobox and the highlighted option is announced
 						 *  through aria-activedescendant — a listbox whose options are
@@ -443,7 +446,7 @@ export function BotChoicePicker({
 							aria-label={searchPlaceholder}
 						/>
 					</div>
-					<div className="gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
+					<div className="gui-picker-list gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
 						{rows.length === 0 ? <div className="gui-bot-picker-empty">{emptyLabel}</div> : listRows}
 					</div>
 					{/* The model list only chooses WHAT runs. The bot's thinking
@@ -652,7 +655,7 @@ export function EngineTabs({
 	ariaLabel: string;
 }): ReactNode {
 	return (
-		<div className="gui-bot-picker-tabs" data-engine-tab={tab}>
+		<div className="gui-picker-tabs gui-bot-picker-tabs" data-engine-tab={tab}>
 			<Segmented<"model" | "local">
 				value={tab}
 				options={[
@@ -744,7 +747,7 @@ export function LocalAgentSettingsFooter({
 	onNavigate?(): void;
 }): ReactNode {
 	return (
-		<div className="gui-bot-picker-footer gui-bot-picker-footer--manage">
+		<div className="gui-picker-footer gui-bot-picker-footer gui-bot-picker-footer--manage">
 			<button
 				type="button"
 				className="gui-bot-picker-manage"

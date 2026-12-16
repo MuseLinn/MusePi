@@ -114,6 +114,26 @@ export function contributedSidebarPanels<T extends ContributedPanelCandidate>(
 }
 
 /**
+ * Whether the active contributed destination owns a second-tier sidebar
+ * panel.
+ *
+ * A plugin destination can own either a panel lane (`panelId` declared, e.g.
+ * bot) or a whole-column page with no panel (PR board). Both ride the
+ * `contributedDestinationId` latch so their rail row reads active; only the
+ * former makes the sidebar panel visible. Counting the latch alone told the
+ * header a panel was available on a page destination, which suppressed its
+ * collapsed spacer and put the title underneath the window-anchored controls.
+ */
+export function contributedPanelActive(
+	destinations: readonly { id: string; panelId?: string | null }[],
+	activeId: string | null,
+): boolean {
+	if (activeId === null) return false;
+	const active = destinations.find(destination => destination.id === activeId);
+	return typeof active?.panelId === "string" && active.panelId.length > 0;
+}
+
+/**
  * Resolve the pane visible in the docked (or floating) sidebar slot.
  * `null` means every mounted pane stays hidden — a folded panel with no
  * hover, a destination without a panel, or the settings nav slot in charge.
