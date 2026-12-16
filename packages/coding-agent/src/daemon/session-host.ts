@@ -341,9 +341,6 @@ async function botSessionPromptInputs(
 	};
 }
 
-/** Monotonic id source for room lines; see `appendRoomMessage`. */
-let roomEntrySeq = 0;
-
 /** Lazy native desktop session singleton: `computer.capabilities` RPC reads
  *  macOS Screen Recording / Accessibility / Input permissions without
  *  spinning a new worker thread per call. The first call initializes the
@@ -2977,6 +2974,54 @@ export class DaemonSessionHost {
 		return promise;
 	}
 
+	/**
+	 * Record one side of a bot-to-bot private message in the pair's direct
+	 * room timeline (the DM room the message capsule opens).
+	 *
+	 * `message_bot` is delivered into the receiver's own session so its model
+	 * can read and answer it, but the visible shared conversation belongs to
+	 * the two bots' direct room (`dm-<sorted pair>`, `dm: true`), exactly like
+	 * a person's or member's line in any other room. Creating the room here
+	 * keeps a message sent before any UI opened the pair consistent with one
+	 * opened later from the capsule/picker (same deterministic id).
+	 */
+	async #recordBotDmLine(fromBotId: string, toBotId: string, text: string): Promise<void> {
+		if (!text.trim()) return;
+		const dir = this.agentDir();
+		const [first, second] = [fromBotId, toBotId].sort();
+		const roomId = `dm-${first}-${second}`;
+		const existing = readGroup(roomId, dir);
+		// A real group that happens to use the dm- id is not ours to hijack.
+		if (existing && !isDirectRoom(existing)) return;
+		if (!existing) {
+			const nameOf = (botId: string): string => botNameForListing(botId, dir) ?? readBot(botId, dir)?.name ?? botId;
+			writeGroup(
+				{
+					id: roomId,
+					name: `${nameOf(first)} ↔ ${nameOf(second)}`,
+					memberIds: [first, second],
+					dm: true,
+				},
+				dir,
+			);
+		}
+		const roomSessionId = this.findGroupSession(roomId) ?? (await this.createSession({ groupId: roomId })).sessionId;
+		await this.appendRoomMessage(roomSessionId, { speaker: { kind: "bot", botId: fromBotId }, text });
+	}
+
+	/** Best-effort room write: delivery to the receiver already succeeded. */
+	async #tryRecordBotDmLine(fromBotId: string, toBotId: string, text: string): Promise<void> {
+		try {
+			await this.#recordBotDmLine(fromBotId, toBotId, text);
+		} catch (error) {
+			logger.warn("bot DM room line failed", {
+				fromBotId,
+				toBotId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
+
 	async #sendBotMessageOnce(input: {
 		fromBotId: string;
 		botId: string;
@@ -3029,6 +3074,7 @@ export class DaemonSessionHost {
 				},
 				{ triggerTurn: false },
 			);
+			await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 			return { delivered: true, woke: false };
 		}
 
@@ -3054,8 +3100,10 @@ export class DaemonSessionHost {
 				displayContext,
 				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
 			});
+			await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 			if (input.mode === "tell") return { delivered: true, woke: true };
 			const reply = await this.#waitForQueuedReply(sessionId, baseline, input);
+			if (reply) await this.#tryRecordBotDmLine(input.botId, input.fromBotId, reply);
 			return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
 		}
 
@@ -3066,6 +3114,7 @@ export class DaemonSessionHost {
 				displayContext,
 				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
 			});
+			await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 			return { delivered: true, woke: true };
 		}
 
@@ -3073,6 +3122,7 @@ export class DaemonSessionHost {
 			displayContext,
 			...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
 		});
+		await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 		// `tell` has handed on finished work and does not need an answer; only
 		// `ask` waits for it.
 		if (input.mode === "tell") return { delivered: true, woke: true };
@@ -3082,9 +3132,11 @@ export class DaemonSessionHost {
 			// injection — never the pre-steer current-turn text.
 			const injectedSeq = this.#firstUserSeqAfter(sessionId, baseline, input);
 			const reply = injectedSeq !== undefined ? this.#assistantReplyAfterUserSeq(sessionId, injectedSeq) : "";
+			if (reply) await this.#tryRecordBotDmLine(input.botId, input.fromBotId, reply);
 			return { delivered: true, woke: true, steered: true, ...(reply ? { reply } : {}) };
 		}
 		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+		if (reply) await this.#tryRecordBotDmLine(input.botId, input.fromBotId, reply);
 		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
 	}
 
@@ -4781,6 +4833,11 @@ export class DaemonSessionHost {
 			message.speaker.kind === "bot"
 				? (botNameForListing(message.speaker.botId, this.agentDir()) ?? message.speaker.botId)
 				: "";
+		// `sendCustomMessage` persists the entry and emits message_start/_end as
+		// external events; the host's session event handler applies those to the
+		// live view and the journal exactly once. Projecting a second custom
+		// message_start here duplicated every room line in the live transcript
+		// (the persisted snapshot kept one copy, the live view two).
 		await live.agentSession.sendCustomMessage(
 			{
 				customType: "room-message",
@@ -4795,34 +4852,6 @@ export class DaemonSessionHost {
 			// No turn: this is a record, not a prompt.
 			{ triggerTurn: false },
 		);
-		// The view store is written from the EVENT stream, and a custom message
-		// emits none — so the room's timeline would exist only in the SDK's own
-		// file and never in the projection a client reads.
-		//
-		// Fed as `message_start` with a custom-role body: `MaterializedView.apply`
-		// has no `custom_message` branch (it falls through `default: break`), and
-		// `message_start` is the arm that routes a custom-role message into the
-		// custom-message table. An id of its own keeps two lines written in the
-		// same millisecond from sharing a key.
-		roomEntrySeq += 1;
-		live.view.apply({
-			type: "message_start",
-			message: {
-				role: "custom",
-				customType: "room-message",
-				id: `room-${roomSessionId}-${roomEntrySeq}`,
-				parentId: null,
-				timestamp: Date.now(),
-				content: message.text,
-				display: true,
-				details: {
-					speakerKind: message.speaker.kind,
-					...(message.speaker.kind === "bot" ? { botId: message.speaker.botId } : {}),
-					name,
-				},
-			},
-		} as never);
-		this.#store.upsert(roomSessionId, live.view.snapshot(), null, { force: true });
 		// Chat triggers (#W249): a bot line that just landed in the room is
 		// offered to the schedule service (its chat triggers decide). The
 		// hook is fire-and-forget — a broken sink must never break appends.
@@ -6003,6 +6032,21 @@ export class DaemonSessionHost {
 			live.durableToolIntentSeqs.delete(event);
 			const seq = durableSeq ?? (live.journal ? live.journal.append(wireEvent) : 0);
 			live.view.apply(wireEvent);
+			// Custom-role messages (room lines, advisor cards) are not part of the
+			// messages projection, so the incremental persist in schedulePersist
+			// would leave the snapshot JSON up to a second behind. Persist the
+			// view snapshot now so a line is readable the moment it lands (and a
+			// restart or a store reader never misses it).
+			if (wireEvent.type === "message_start" && "customType" in wireEvent.message) {
+				try {
+					this.#store.upsert(sessionId, live.view.snapshot(), null, { force: true });
+				} catch (error) {
+					logger.warn("custom-message snapshot persist failed", {
+						sessionId,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				}
+			}
 			schedulePersist();
 			// Compact when the journal crosses a bound: fold the materialized
 			// snapshot into a checkpoint and trim. Checked amortized (every

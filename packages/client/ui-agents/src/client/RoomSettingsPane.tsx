@@ -142,6 +142,7 @@ export function RoomSettingsPane({
 	onClose,
 	onSaved,
 	onOpenBot,
+	embedded = false,
 }: {
 	rpc: Rpc | null;
 	room: RoomSettingsValue | null;
@@ -153,6 +154,9 @@ export function RoomSettingsPane({
 	onSaved?(next: RoomSettingsValue): void;
 	/** Open a member's own conversation, the reference's member-row action. */
 	onOpenBot?(botId: string): void;
+	/** Hosted inside ContextPanel's right-pane card: use the pane's own card
+	 *  instead of nesting a second `.gui-pane-right--inner` in it. */
+	embedded?: boolean;
 }): ReactNode {
 	const [name, setName] = useState(room?.name ?? "");
 	const [bulletin, setBulletin] = useState(room?.bulletin ?? "");
@@ -451,7 +455,14 @@ export function RoomSettingsPane({
 	];
 
 	return (
-		<aside className="gui-pane-right gui-pane-right--inner gui-room-settings" aria-label={t("agents.groupsSettings")}>
+		<aside
+			className={
+				embedded
+					? "gui-room-settings gui-room-settings--embedded"
+					: "gui-pane-right gui-pane-right--inner gui-room-settings"
+			}
+			aria-label={t("agents.groupsSettings")}
+		>
 			{/* The pane's own header: there is no modal to dismiss, so the close
 			 *  control lives here, beside the title the pane is about. */}
 			<div className="gui-room-settings-head">

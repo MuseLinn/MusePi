@@ -1817,6 +1817,7 @@ export function ContextPanel({
 						<RoomSettingsPane
 							rpc={rpc}
 							room={room}
+							embedded
 							onClose={() => setRoomView("detail")}
 							onOpenBot={onOpenBotChat}
 							onSaved={next => {

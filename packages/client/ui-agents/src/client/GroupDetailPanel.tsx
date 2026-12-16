@@ -48,10 +48,7 @@ export function GroupDetailPanel({
 }): ReactNode {
 	if (!room) {
 		return (
-			<aside
-				className="gui-pane-right gui-pane-right--inner gui-room-settings gui-group-detail"
-				aria-label={t("agents.groupDetailTitle")}
-			>
+			<aside className="gui-room-settings gui-group-detail" aria-label={t("agents.groupDetailTitle")}>
 				<div className="gui-pane-tab-empty">
 					<span className="gui-pane-tab-empty-icon">
 						<Icon name="notification-3" />
@@ -79,10 +76,11 @@ export function GroupDetailPanel({
 	const tasks = room.tasks ?? [];
 
 	return (
-		<aside
-			className="gui-pane-right gui-pane-right--inner gui-room-settings gui-group-detail"
-			aria-label={t("agents.groupDetailTitle")}
-		>
+		// Lives inside ContextPanel's right-pane card (the panel itself is the
+		// `gui-pane-right--inner`). Repeating that class here nested a second
+		// rounded card, shadow and 288px width inside the first — the detail
+		// pane looked duplicated/nested instead of filling the Agent pane.
+		<aside className="gui-room-settings gui-group-detail" aria-label={t("agents.groupDetailTitle")}>
 			<div className="gui-room-settings-head">
 				<span className="gui-room-settings-title">{t("agents.groupDetailTitle")}</span>
 				<span className="gui-group-detail-head-actions">

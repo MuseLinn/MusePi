@@ -14,7 +14,7 @@ import { writeBot } from "../bots/store";
 import { GroupService } from "../daemon/services/group-service";
 import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
-import { writeGroup } from "./store";
+import { readGroup, writeGroup } from "./store";
 
 /**
  * The room turn, end to end on a real daemon host.
@@ -104,16 +104,70 @@ describe("a room turn on a real host", () => {
 			// The snapshot's ENTRIES, not the `messages` projection: a room line is a
 			// custom-message entry, and the projection only carries chat turns.
 			const snap = store.load(sessionId!);
-			const roomText = JSON.stringify(snap?.entries ?? []);
-			// Both lines are in the room's projection: the person's message and the
-			// member's answer, in the entry list a client reads.
-			expect(snap?.entries?.length ?? 0).toBeGreaterThanOrEqual(2);
-			expect(roomText).toContain("@Leo 看一下配色");
-			expect(roomText).toContain("已回答");
+			// Both room lines are in the room's projection exactly once: the
+			// person's message and the member's answer. A duplicate would render
+			// the same room line twice in the group transcript (live custom events
+			// AND a separately projected message_start used to each add an entry).
+			const roomLines = (snap?.entries ?? []).filter(
+				entry => (entry as { customType?: string }).customType === "room-message",
+			);
+			expect(roomLines.length).toBe(2);
+			expect(roomLines.map(entry => (entry as { content?: unknown }).content)).toEqual([
+				"@Leo 看一下配色",
+				"已回答：@Leo 看一下配色",
+			]);
 		} finally {
 			host.runRoomMemberTurn = original;
 		}
-	});
+	}, 30_000);
+
+	it("records a message_bot DM in the pair's direct room once, not in the receiver's own room-less chat", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "alice", name: "Alice" }, agentDir);
+		writeBot({ id: "bob", name: "Bob" }, agentDir);
+		// A real receiver session + live view; stub only the model turn so the
+		// delivery can run without a provider.
+		const { sessionId: bobSession } = await host.createSession({ botId: "bob" });
+		const bobLive = host.get(bobSession);
+		expect(bobLive).toBeDefined();
+		const delivered: unknown[] = [];
+		bobLive!.agentSession.sendUserMessage = (async (...args: unknown[]) => {
+			delivered.push(args);
+		}) as never;
+		const input = {
+			fromBotId: "alice",
+			botId: "bob",
+			mode: "tell" as const,
+			message: "只给你看",
+			requestIdentity: "call-w443",
+		};
+		await host.sendBotMessage(input);
+		// Same request identity again: the idempotency cache must not duplicate
+		// the room line alongside the delivery.
+		await host.sendBotMessage(input);
+		expect(delivered).toHaveLength(1);
+
+		// The pair's direct room exists under the deterministic id, with the
+		// sorted member pair and dm:true so the UI opens the same timeline.
+		const room = readGroup("dm-alice-bob", agentDir);
+		expect(room?.dm).toBe(true);
+		expect(room?.memberIds).toEqual(["alice", "bob"]);
+		const dmSession = host.findGroupSession("dm-alice-bob");
+		expect(dmSession).not.toBeNull();
+		const all = host.get(dmSession!)?.view.snapshot().entries ?? [];
+		// Exactly one live room line (the old duplicate came from both the
+		// sendCustomMessage event and a manually projected message_start).
+		const lines = all.filter(entry => (entry as { customType?: string }).customType === "room-message");
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatchObject({
+			content: "只给你看",
+			details: { speakerKind: "bot", botId: "alice", name: "Alice" },
+		});
+		// The receiver's own 1v1 view gets no room line; its delivery goes
+		// through the user-message seam (capsule in the UI).
+		const bobEntries = host.get(bobSession)?.view.snapshot().entries ?? [];
+		expect(bobEntries.some(entry => (entry as { customType?: string }).customType === "room-message")).toBe(false);
+	}, 30_000);
 
 	it("gives each member its own session, never the room's", async () => {
 		const { host, agentDir } = await hostForTest();

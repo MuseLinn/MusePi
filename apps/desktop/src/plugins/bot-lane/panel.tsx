@@ -33,6 +33,9 @@ import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/ele
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
+	/** The host's open session id (sidebar.panel contributions receive it).
+	 *  The tile/row current mark follows this, not a local landing guess. */
+	sessionId?: string | null;
 	onOpenSession?: (arg: string) => void;
 	onCloseSession?: (arg: string) => void;
 	/** Host fold state: true renders the capsule (faces column) form. */
@@ -755,6 +758,7 @@ function useTileFlip(rootRef: RefObject<HTMLElement | null>): void {
 
 export default function BotLanePanel({
 	rpc,
+	sessionId,
 	onOpenSession,
 	onCloseSession,
 	collapsed,
@@ -877,9 +881,6 @@ export default function BotLanePanel({
 	/** Bumped when a bot is marked read, so the dot recomputes without waiting
 	 *  for the poll. */
 	const [seenTick, setSeenTick] = useState(0);
-	/** Set once the panel has chosen a default, so a later poll that briefly
-	 *  lacks the main bot does not re-run the choice and yank the user away. */
-	const landed = useRef(false);
 	const { prompt } = usePrompt();
 	const { confirm } = useConfirm();
 	// Uploaded photo faces, fetched once per photo-wearing bot (tiles, rows
@@ -960,17 +961,20 @@ export default function BotLanePanel({
 		if (!bots.some(bot => bot.id === selectedId)) setSelectedId(null);
 	}, [bots, selectedId]);
 
-	// Land on the main bot once, when the panel first has rows. Selecting it is
-	// not opening it: the person asked for the lane, not for a conversation, so
-	// the row is marked current and the face is shown — the click is still
-	// theirs to make. `landed` keeps a later poll from re-choosing after the
-	// user has deliberately selected someone else (or cleared the selection).
-	useEffect(() => {
-		if (landed.current || bots === null || bots.length === 0) return;
-		landed.current = true;
-		const main = bots.find(bot => bot.main === true);
-		if (main && selectedId === null) setSelectedId(main.id);
-	}, [bots, selectedId]);
+	// The highlighted bot is the one whose conversation is open, not a default
+	// picked on the landing page. A landing has no chat to back a current mark,
+	// so marking the main bot there made the tile look selected while the chat
+	// column still asked the person to pick a bot. `openedHint` bridges the
+	// frame between the click and the bot list's currentSessionId catching up.
+	const [openedHint, setOpenedHint] = useState<{ botId: string; sessionId: string } | null>(null);
+	const activeBotId = useMemo(() => {
+		if (sessionId === undefined) return selectedId; // standalone preview/probe without a host
+		if (!sessionId) return null;
+		const rows = bots ?? [];
+		const match = rows.find(bot => bot.currentSessionId === sessionId || bot.parts?.includes(sessionId));
+		if (match) return match.id;
+		return openedHint?.sessionId === sessionId ? openedHint.botId : null;
+	}, [bots, sessionId, openedHint, selectedId]);
 
 	/** The rows the search keeps. Matching the activity too, not only the name:
 	 *  "which bot was working on the parser" is a question the list should
@@ -1056,6 +1060,9 @@ export default function BotLanePanel({
 				// fact the dot carried: there is a reply you have not seen.
 				markSeen(target.id);
 				setSeenTick(tick => tick + 1);
+				// Bridge the highlight until the bot roster publishes the new
+				// currentSessionId (the host sessionId prop is already this id).
+				setOpenedHint({ botId: target.id, sessionId });
 				if (onOpenSession) onOpenSession(sessionId);
 				else setStartedId({ kind: "bot", id: target.id });
 			} catch (error) {
@@ -2059,7 +2066,7 @@ export default function BotLanePanel({
 								data-bot-tile={bot.main === true ? "main" : "pinned"}
 								title={bot.name}
 								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
-								aria-current={bot.id === selectedId ? "true" : undefined}
+								aria-current={bot.id === activeBotId ? "true" : undefined}
 								{...dragProps(bot)}
 								onMouseEnter={event => {
 									// Settled-hover preview: 350ms of stillness earns the
@@ -2357,8 +2364,8 @@ export default function BotLanePanel({
 										role="tab"
 										tabIndex={0}
 										data-bot-id={bot.id}
-										aria-selected={bot.id === selectedId}
-										className={`gui-side-panel-row gui-bot-row${bot.id === selectedId ? " gui-side-panel-row--active" : ""}${dragId === bot.id ? " gui-bot-row--dragging" : ""}`}
+										aria-selected={bot.id === activeBotId}
+										className={`gui-side-panel-row gui-bot-row${bot.id === activeBotId ? " gui-side-panel-row--active" : ""}${dragId === bot.id ? " gui-bot-row--dragging" : ""}`}
 										title={bot.activity?.text}
 										{...dragProps(bot)}
 										onClick={() => {

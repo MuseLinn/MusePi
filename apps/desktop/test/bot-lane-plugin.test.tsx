@@ -1017,30 +1017,70 @@ describe("drag drops", () => {
 	});
 });
 
-describe("BotLanePanel main bot landing", () => {
-	it("marks the main bot current on first load without opening it", async () => {
-		const calls: Array<{ method: string; params: unknown }> = [];
+describe("BotLanePanel current-bot mark", () => {
+	it("does not mark the main bot current on a landing with no open chat", async () => {
 		const rpc = {
-			request: async (method: string, params: unknown) => {
-				calls.push({ method, params });
+			request: async (method: string) => {
 				if (method === "bot.list")
 					return [
 						fullIdentity({ id: "solo" }),
 						fullIdentity({ id: "chief", name: "Chief", main: true, pinned: true }),
 					];
-				if (method === "session.create") return { sessionId: "session-1" };
+				if (method === "bot.session") return { sessionId: "session-1" };
 				return { ok: true };
 			},
 		};
-		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const container = await mount(<BotLanePanel rpc={rpc as never} sessionId={null} />);
 		const chief = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
-		// Landing is a selection, not a navigation: the person asked for the
-		// lane, and the click that opens a conversation is still theirs.
-		// A tile is a button in a group, so it marks itself with `aria-current`
-		// while a row (role=tab) uses `aria-selected`.
-		expect(chief.getAttribute("aria-current")).toBe("true");
+		// The host has no open session: a tile with a current mark over the
+		// "pick a bot" landing read as selected-but-no-chat. Landing marks nothing.
+		expect(chief.getAttribute("aria-current")).toBeNull();
 		expect(chief.getAttribute("data-bot-tile")).toBe("main");
-		expect(calls.filter(call => call.method === "session.create")).toEqual([]);
+		expect(container.querySelector("[data-bot-id='solo']")?.getAttribute("aria-current")).toBeNull();
+	});
+
+	it("marks the bot whose own session is open and nothing else", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list")
+					return [
+						fullIdentity({ id: "solo", currentSessionId: "session-solo" }),
+						fullIdentity({ id: "chief", name: "Chief", main: true, currentSessionId: "session-chief" }),
+					];
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} sessionId="session-chief" />);
+		const chief = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
+		const solo = container.querySelector<HTMLElement>("[data-bot-id='solo']")!;
+		const marked = (el: HTMLElement): boolean =>
+			el.getAttribute("aria-current") === "true" || el.getAttribute("aria-selected") === "true";
+		expect(marked(chief)).toBe(true);
+		expect(marked(solo)).toBe(false);
+	});
+
+	it("opens the row's own session and marks it current when the host session id matches", async () => {
+		let created = 0;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return [fullIdentity({ id: "solo", currentSessionId: "s-old" })];
+				if (method === "session.create") {
+					created += 1;
+					return { sessionId: "s-new" };
+				}
+				return { ok: true };
+			},
+		};
+		const opened: string[] = [];
+		const container = await mount(
+			<BotLanePanel rpc={rpc as never} sessionId="s-old" onOpenSession={id => opened.push(id)} />,
+		);
+		const row = container.querySelector<HTMLElement>("[data-bot-id='solo']")!;
+		expect(row.getAttribute("aria-current") === "true" || row.getAttribute("aria-selected") === "true").toBe(true);
+		await click(row);
+		await flush(4);
+		expect(created).toBe(1);
+		expect(opened).toEqual(["s-new"]);
 	});
 
 	it("shows an unpinned main bot as a row, not a tile", async () => {

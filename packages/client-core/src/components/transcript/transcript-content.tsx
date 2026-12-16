@@ -1755,6 +1755,13 @@ export function AssistantBody({
 					/>
 				);
 			case "toolCall": {
+				// `message_bot` is a conversation event, not process: its centered
+				// capsule (sender-side marker / receiver-side arrival) stays visible
+				// in a bot lane even when tool cards are hidden by default, and even
+				// inside a closed fold's text-only reply row. Without this the sender
+				// never saw the DM capsule while the receiver still got the received
+				// one. A failed/refused call still falls back to the reason card.
+				const botMessageEvent = block.name === "message_bot";
 				// Caller-decided: Transcript passes `toolPolicy` per row, so
 				// an EXPANDED 活动 row always shows its process while the setting
 				// still hides it everywhere else (including the live round).
@@ -1768,7 +1775,8 @@ export function AssistantBody({
 					const produced = results.get(block.id);
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
-					if (toolRowHidden(toolPolicy, produced) && resultPicturesOf(produced).length === 0) return null;
+					if (!botMessageEvent && toolRowHidden(toolPolicy, produced) && resultPicturesOf(produced).length === 0)
+						return null;
 					return (
 						<ToolCard
 							key={block.id}
@@ -1776,6 +1784,7 @@ export function AssistantBody({
 							name={block.name}
 							args={block.arguments}
 							result={produced}
+							host={botMessageEvent ? host : undefined}
 							mediaOnly={resultPicturesOf(produced).length > 0}
 							onPreviewImage={onPreviewImage}
 						/>
@@ -1785,7 +1794,7 @@ export function AssistantBody({
 				const result = results.get(block.id);
 				// Failures survive the setting: hiding the one call that broke
 				// turns a diagnosis into silence.
-				if (toolRowHidden(toolPolicy, result)) return null;
+				if (!botMessageEvent && toolRowHidden(toolPolicy, result)) return null;
 				const args = act?.args ?? block.arguments;
 				return (
 					<ToolCard

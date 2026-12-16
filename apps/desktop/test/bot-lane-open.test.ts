@@ -468,6 +468,20 @@ describe("interface follows the conversation", () => {
 		expect(resolveLandingScene({ kind: "session", id: "gone" }, exists)).toEqual({ kind: "empty" });
 		expect(resolveLandingScene({ kind: "empty" }, exists)).toEqual({ kind: "empty" });
 	});
+	it("clears the bot lane latch when an open is abandoned", () => {
+		// A stale persisted bot/group session that fails to restore cleared
+		// selectedId but left the lane latched: the app launched into the bot
+		// lane with only the landing ("pick a bot") and no conversation. The
+		// abandon path must release the lane, not leave a selected-looking shell.
+		const app = fs.readFileSync(path.join(import.meta.dir, "../src/app.tsx"), "utf8");
+		const start = app.indexOf("const abandonSession = useCallback");
+		const end = app.indexOf("const commitSelection", start);
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		expect(app.slice(start, end)).toContain(
+			'setContributedDestinationId(current => (current === "bot" ? null : current))',
+		);
+	});
 });
 
 describe("laneNameOf", () => {

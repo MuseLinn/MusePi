@@ -79,6 +79,7 @@ import {
 	recordComposerSlotHeight,
 } from "@musepi/client-core/src/lib/composer-tail-inset";
 import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
+import { dmReturnTargetFromMemory, rememberLastNonDm } from "@musepi/client-core/src/lib/dm-return";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
@@ -3686,7 +3687,6 @@ export function ChatView({
 	const otherBotsRef = useRef<Array<{ id: string; name: string; avatar?: string; color?: string }>>([]);
 	const dmBotsRef = useRef<Record<string, { name: string; avatar?: string; color?: string }>>({});
 	/** Last non-DM session opened here — the DM capsule's close returns to it. */
-	const lastNonDmSessionRef = useRef<string | null>(null);
 	const stitchedPartsRef = useRef<
 		Array<{ partId: string; seamEntryId: string | null; beforeId: string | null; hasMore: boolean }>
 	>([]);
@@ -4255,6 +4255,13 @@ export function ChatView({
 				// Optimistic DM room state: the capsule must exist in the same
 				// commit the session switch lands, or the marker morph has no
 				// destination to grow into. The room poll reconciles after.
+				const dmRoomId = directRoomId(fromBotId, toBotId);
+				// Seed the room role synchronously so the first frame knows this is
+				// a group-owned room (roomId non-null) instead of falling back to
+				// the coder role while session.list is still in flight — the DM
+				// return-target tracker must not mistake the DM session for a
+				// non-DM one on that frame.
+				seedAgentRole(sessionId, { id: "group", ownerId: dmRoomId });
 				setRoomIsDirect(true);
 				setRoomMembers([
 					{ id: fromBotId, name: fromName },
@@ -4262,7 +4269,7 @@ export function ChatView({
 				]);
 				// The marker's sender side is the viewer: the flipped DM title
 				// reads from this bot even before the room poll lands.
-				setExplicitDmViewer({ roomId: directRoomId(fromBotId, toBotId), botId: fromBotId });
+				setExplicitDmViewer({ roomId: dmRoomId, botId: fromBotId });
 				onOpenSession?.(sessionId);
 				return sessionId;
 			} catch {
@@ -4763,12 +4770,6 @@ export function ChatView({
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
-	/** Track the last non-DM session so the DM capsule's close can return
-	 *  to it (session switches are not nav-history places). */
-	useEffect(() => {
-		const current = store?.sessionId ?? null;
-		if (current && !roomIsDirect) lastNonDmSessionRef.current = current;
-	}, [store?.sessionId, roomIsDirect]);
 	/** The room itself, so its settings pane opens from this conversation rather
 	 *  than only from the lane: the panel needs the notice, the answering rule
 	 *  and the shared list, not just the faces the island draws. */
@@ -4777,6 +4778,19 @@ export function ChatView({
 	useEffect(() => {
 		roomRef.current = room;
 	}, [room]);
+	/** Track the last non-DM session so the DM capsule's close can return to it
+	 *  (session switches are not nav-history places). The memory is module-scoped
+	 *  in dm-return: this ChatView remounts per opened session, so a component
+	 *  ref would be null every time a DM opens. A room session is recorded only
+	 *  once its own record resolved as non-DM; both DM-open paths seed the group
+	 *  role synchronously so `roomId` is never the stale coder/null fallback. */
+	useEffect(() => {
+		rememberLastNonDm({
+			sessionId: store?.sessionId ?? null,
+			roomId,
+			room: room ? { id: room.id, dm: room.dm === true } : null,
+		});
+	}, [store?.sessionId, roomId, room]);
 	useEffect(() => {
 		if (!roomId || !rpc) {
 			setRoomMembers([]);
@@ -4898,8 +4912,8 @@ export function ChatView({
 	// capsule (#W229; the head capsule itself carries no ×). No previous
 	// non-DM session: stay.
 	const closeDmRoom = (): void => {
-		const prev = lastNonDmSessionRef.current;
-		if (prev && prev !== store?.sessionId) onOpenSession?.(prev);
+		const prev = dmReturnTargetFromMemory(store?.sessionId ?? null);
+		if (prev) onOpenSession?.(prev);
 	};
 	// A quote taken inside the DM room does not answer there (the room has
 	// no composer): it carries the quoted line into the viewing bot's own
@@ -5911,6 +5925,10 @@ export function ChatView({
 														// This bot is the viewer: the DM title flips to its side.
 														if (agentRole.ownerId) {
 															setExplicitDmViewer({ roomId, botId: agentRole.ownerId });
+															// Same synchronous role seed as the marker path:
+															// roomId must not be null while session.list catches up,
+															// or the DM-return tracker records the DM itself.
+															seedAgentRole(sessionId, { id: "group", ownerId: roomId });
 														}
 														onOpenSession?.(sessionId);
 													}}

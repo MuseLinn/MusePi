@@ -4014,6 +4014,12 @@ function AppInner(): ReactNode {
 		setStore(null);
 		setSelectedId(null);
 		selectedIdRef.current = null;
+		// A failed lane open (e.g. a stale persisted bot/group session on boot)
+		// must not leave the bot lane latched with no conversation: that painted
+		// the lane landing (with a main-bot tile mark) on launch, as if the app
+		// had opened the bot interface but no chat. Clear the lane latch so the
+		// shell falls back to the workbench; the error toast still explains why.
+		setContributedDestinationId(current => (current === "bot" ? null : current));
 		// Still leave the board on failure — the error shows in chat.
 		viewSwapRef.current("chat");
 		setError(fmtError("session.open", err));
@@ -7666,6 +7672,10 @@ function AppInner(): ReactNode {
 								<SlotComponentMount
 									item={panel}
 									rpc={rpc}
+									// The host's open session: the bot lane uses it to mark
+									// the bot whose conversation is actually open, instead of
+									// lighting a tile on a landing page with no chat behind it.
+									sessionId={selectedId}
 									collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
 									width={sideWidth}
 									onExpandPanel={() => toggleSidebar()}

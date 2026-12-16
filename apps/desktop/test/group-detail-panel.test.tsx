@@ -67,6 +67,13 @@ describe("GroupDetailPanel (group room)", () => {
 				onOpenBot={id => opened.push(id)}
 			/>,
 		);
+		// ContextPanel already owns the right-pane card (`gui-pane-right--inner`).
+		// Repeating it on this view nested a second rounded 288px card, shadow
+		// and card padding inside the Agent pane; the detail must be a plain fill.
+		const detail = container.querySelector<HTMLElement>(".gui-group-detail");
+		expect(detail).not.toBeNull();
+		expect(detail!.className).not.toContain("gui-pane-right");
+		expect(container.querySelectorAll(".gui-pane-right--inner").length).toBe(0);
 		const text = container.textContent ?? "";
 		expect(text).toContain("只在工作日回复，周末不打扰。");
 		expect(text).toContain("Q3 发布检查清单");
