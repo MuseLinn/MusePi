@@ -8499,6 +8499,12 @@ body.gui-resizing .gui-pane-right {
 	.gui-agent-island-time {
 		display: none;
 	}
+	/* The phone's own capsule IS the title (no tabs to fall back on), so
+	 * the name must survive the narrow band there — the desktop rule above
+	 * hides it on the transcript island, this seat keeps it. */
+	.sh-mobile-island .gui-agent-island-name {
+		display: block;
+	}
 }
 
 /* ── Island pod deck ────────────────────────────────────────────────────

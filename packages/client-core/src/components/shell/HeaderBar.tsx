@@ -898,15 +898,22 @@ export function HeaderBar({
 							<HostManager currentLink={currentLink} phase={phase} onSwitchTo={onSwitchTo} onLeave={onLeave} />
 						</>
 					)}
-					<button
-						type="button"
-						className={iconClass(railOpen)}
-						onClick={onToggleRail}
-						title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
-					>
-						<PanelRight size={14} />
-						{subCount > 0 && <span className="sh-badge">{subCount}</span>}
-					</button>
+					{/* The agents-rail toggle is wide-surface chrome: on a phone it
+					    was a third capsule button squeezing the island title to
+					    "Ses..." (W415 frame). The rail itself still opens from
+					    the desktop/wide layouts; phones reach agents via the
+					    sessions sheet. */}
+					{!mobile && (
+						<button
+							type="button"
+							className={iconClass(railOpen)}
+							onClick={onToggleRail}
+							title={railOpen ? t("shell.hideAgents") : t("shell.showAgents")}
+						>
+							<PanelRight size={14} />
+							{subCount > 0 && <span className="sh-badge">{subCount}</span>}
+						</button>
+					)}
 				</span>
 				{!mobile && !narrow && (
 					<button type="button" className={iconClass(false)} onClick={onLeave} title={t("shell.leaveSession")}>
