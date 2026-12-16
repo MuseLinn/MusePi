@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { thinkingValueLabel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
+import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ReactNode } from "react";
 import { ModelSelector } from "./ModelSelector";
 
@@ -35,7 +36,7 @@ export function ModelThinkingCapsule({
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
-	onModelSelect?(modelId: string | null, provider?: string): void;
+	onModelSelect?(pick: ModelRef | null): void;
 	onSetThinking?(level: ThinkingLevel | null): void;
 	presetModelId?: string | null;
 	currentModelId?: string | null;

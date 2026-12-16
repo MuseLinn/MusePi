@@ -357,6 +357,7 @@
         "@musepi/client-ui-sidebar": "workspace:*",
         "@musepi/client-ui-slots": "workspace:*",
         "@musepi/collab-proto": "workspace:*",
+        "@musepi/pi-catalog": "catalog:",
         "@musepi/pi-wire": "workspace:*",
         "konva": "^10.5.0",
         "lucide": "^1.29.0",
