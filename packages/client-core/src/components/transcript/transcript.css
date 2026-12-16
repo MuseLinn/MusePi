@@ -5655,7 +5655,23 @@ a.tr-tool-search-title:hover {
 	height: 100%;
 	--border-radius: 0px;
 	--shadow: none;
+	/* Category underline slide: align the picker's internal motion vars to
+	 * the shared segmented thumb (340ms on --spring-liquid; tokens.css
+	 * `.gui-seg--armed`). The picker still owns its underline geometry —
+	 * Segmented cannot drive a shadow-DOM icon bar — but the curve, duration
+	 * and reduced-motion behaviour now match the house tab motion instead of
+	 * the library default (225ms on a plain cubic). The picker's own
+	 * `@media (prefers-reduced-motion)` already zeroes its durations; the
+	 * `.gui-motion-off` rule below covers the app motion toggle. */
+	--duration: 340ms;
+	--easing: var(--spring-liquid);
 	background: transparent;
+}
+
+.gui-motion-off .tr-bot-emoji-panel-host em-emoji-picker {
+	--duration: 0ms;
+	--duration-fast: 0ms;
+	--duration-instant: 0ms;
 }
 
 .tr-bot-emoji-panel-failed {
