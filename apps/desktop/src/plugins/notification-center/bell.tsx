@@ -84,6 +84,10 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.color : undefined),
 		[member],
 	);
+	const memberLabel = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.label : undefined),
+		[member],
+	);
 	const locale = useLocale();
 	const sheet = useNotificationSheet();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
@@ -316,6 +320,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 							onDecideApproval={onDecideApproval}
 							memberAvatar={memberAvatar}
 							memberColor={memberColor}
+							memberLabel={memberLabel}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}

@@ -7188,7 +7188,6 @@ function AppInner(): ReactNode {
 							onDecideApproval: decideApproval,
 							onAllowApprovalForSession: allowApprovalForSession,
 							onAlwaysAllowApproval: alwaysAllowApproval,
-							onReloadSession: () => (selectedId ? openSession(selectedId) : undefined),
 							onForkSession: async forkId => {
 								await refreshSessions(rpc);
 								await openSession(forkId);
@@ -7947,7 +7946,6 @@ function AppInner(): ReactNode {
 												onDecideApproval: decideApproval,
 												onAllowApprovalForSession: allowApprovalForSession,
 												onAlwaysAllowApproval: alwaysAllowApproval,
-												onReloadSession: () => (selectedId ? openSession(selectedId) : undefined),
 												onForkSession: async forkId => {
 													await refreshSessions(rpc);
 													await openSession(forkId);

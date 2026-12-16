@@ -323,6 +323,10 @@ export interface NotificationFeedProps {
 	/** The sender's own colour (a bot's tint): the sender eyebrow wears it so
 	 *  the name matches the avatar. Absent → the muted sender label. */
 	memberColor?(entry: NotificationHistoryEntry): string | undefined;
+	/** The sender's current display name, resolved from the live roster, so a
+	 *  note stamped before a bot was renamed shows the bot's latest name.
+	 *  Absent or unresolved → the note's stamped `meta.memberLabel`. */
+	memberLabel?(entry: NotificationHistoryEntry): string | undefined;
 	/** Locale for the relative timestamp; the host reads it so the feed stays hook-free here. */
 	locale: string;
 	now: number;
@@ -352,6 +356,7 @@ export function NotificationFeed({
 	onDecideApproval,
 	memberAvatar,
 	memberColor,
+	memberLabel,
 	locale,
 	now,
 	variant = "popover",
@@ -1092,7 +1097,7 @@ export function NotificationFeed({
 															</span>
 														) : undefined
 													}
-													senderLabel={entry.meta?.memberLabel}
+													senderLabel={memberLabel?.(entry) ?? entry.meta?.memberLabel}
 													senderColor={memberColor?.(entry)}
 													avatar={memberAvatar?.(entry)}
 												/>

@@ -27,8 +27,11 @@ async function settle(): Promise<void> {
 	});
 }
 
-async function render(): Promise<void> {
-	await act(async () => root.render(<NotificationInbox onBack={() => {}} />));
+async function render(rpc?: {
+	request(method: string, params: unknown): Promise<unknown>;
+	addEventListener?: unknown;
+}): Promise<void> {
+	await act(async () => root.render(<NotificationInbox onBack={() => {}} rpc={rpc as never} />));
 	await settle();
 }
 
@@ -185,6 +188,51 @@ describe("NotificationInbox", () => {
 		const rows = [...document.querySelectorAll(".gui-notification-row-open")];
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.textContent).toContain("From the bot");
+	});
+
+	test("a renamed sender updates old notes' row label and filter chip from the live roster", async () => {
+		let name = "旧名字";
+		const listeners: Array<(event: { payload?: { type?: string } }) => void> = [];
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list" ? [{ id: "bot-1", name, avatar: "orbs", color: "#4f7cff" }] : {},
+			addEventListener: (listener: (event: { payload?: { type?: string } }) => void) => {
+				listeners.push(listener);
+				return () => {
+					const index = listeners.indexOf(listener);
+					if (index >= 0) listeners.splice(index, 1);
+				};
+			},
+		};
+		await act(async () => {
+			record(1, { message: "From the bot", meta: { member: "bot-1", memberLabel: "旧名字" } });
+		});
+		await render(rpc);
+		const chip = (): HTMLButtonElement | undefined =>
+			[...document.querySelectorAll<HTMLButtonElement>(".gui-notification-filter-chip[data-member]")].find(
+				node => node.dataset.member === "bot-1",
+			);
+		expect(chip()?.textContent).toContain("旧名字");
+		expect(document.querySelector(".gui-notification-sender-label")?.textContent).toBe("旧名字");
+
+		// Rename in the roster, then let the surface hear the same bots.changed
+		// broadcast the bot lane sends: old notes regroup under the current name.
+		name = "新名字";
+		await act(async () => {
+			for (const listener of [...listeners]) listener({ payload: { type: "bots.changed" } });
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+		await settle();
+		expect(chip()?.textContent).toContain("新名字");
+		expect(chip()?.textContent).not.toContain("旧名字");
+		const row = document.querySelector(".gui-notification-row-open")!;
+		expect(row.querySelector(".gui-notification-sender-label")?.textContent).toBe("新名字");
+		expect(row.textContent).not.toContain("旧名字");
+
+		// The chip still filters by the stable member id, not by its old label.
+		await act(async () => chip()!.click());
+		await settle();
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(1);
 	});
 
 	test("the waiting tab isolates live approvals from settled history", async () => {

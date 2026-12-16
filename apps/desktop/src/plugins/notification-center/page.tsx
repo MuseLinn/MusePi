@@ -117,6 +117,10 @@ function NotificationInbox({
 		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.color : undefined),
 		[member],
 	);
+	const memberLabel = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.label : undefined),
+		[member],
+	);
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
@@ -171,11 +175,16 @@ function NotificationInbox({
 	const memberChips = useMemo(() => {
 		const byMember = new Map<string, string>();
 		for (const entry of entries) {
-			const member = entry.meta?.member;
-			if (member && !byMember.has(member)) byMember.set(member, entry.meta?.memberLabel ?? member);
+			const id = entry.meta?.member;
+			if (id && !byMember.has(id)) {
+				// Resolve through the same live roster as the face / sender label:
+				// a renamed bot's older notes regroup under its current name, and
+				// an unresolved member keeps the label stamped on the note.
+				byMember.set(id, member?.(entry)?.label ?? entry.meta?.memberLabel ?? id);
+			}
 		}
 		return [...byMember.entries()];
-	}, [entries]);
+	}, [entries, member]);
 	/** Waiting tab: a derived view over every actionable stamp (approvals,
 	 *  asks, learnings, works, groups, mail sends, parked cards, hand-offs).
 	 *  Liveness lives in the payload registries, so the tab re-derives on
@@ -387,6 +396,7 @@ function NotificationInbox({
 							onDecideApproval={onDecideApproval}
 							memberAvatar={memberAvatar}
 							memberColor={memberColor}
+							memberLabel={memberLabel}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}

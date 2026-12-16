@@ -189,6 +189,24 @@ describe("NotificationCenter", () => {
 		expect(senderLabel?.style.color === "#4f7cff" || senderLabel?.style.color === "rgb(79, 124, 255)").toBe(true);
 	});
 
+	test("a renamed bot's older note shows its current name while keeping its face and tint", async () => {
+		// The note stamped `memberLabel` at raise time; the resolver's live roster
+		// row is the truth once the bot has been renamed. Face + colour already
+		// came from the resolver; the sender label and the filter chips must too.
+		await renderWithRpc({
+			request: async (method: string) =>
+				method === "bot.list" ? [{ id: "bot-1", name: "新名字", avatar: "orbs", color: "#4f7cff" }] : {},
+		});
+		await act(async () => record(1, { message: "from a bot", meta: { member: "bot-1", memberLabel: "旧名字" } }));
+		await openPopover();
+		const row = document.querySelector(".gui-notification-row-open")!;
+		const senderLabel = row.querySelector<HTMLElement>(".gui-notification-sender-label");
+		expect(senderLabel?.textContent).toBe("新名字");
+		expect(row.textContent).not.toContain("旧名字");
+		expect(row.querySelector(".gui-notification-avatar") === null).toBe(false);
+		expect(senderLabel?.style.color === "#4f7cff" || senderLabel?.style.color === "rgb(79, 124, 255)").toBe(true);
+	});
+
 	test("an unknown sender keeps the origin glyph (no roster, no face)", async () => {
 		await renderWithRpc({
 			request: async () => [],

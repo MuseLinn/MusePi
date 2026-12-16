@@ -1038,11 +1038,6 @@ export default function BotLanePanel({
 		return ids;
 	}, [groups, seenTick]);
 
-	const selected = useMemo<BotRow | null>(
-		() => (bots ?? []).find(bot => bot.id === selectedId) ?? null,
-		[bots, selectedId],
-	);
-
 	/**
 	 * Open a bot: selecting it IS the gesture.
 	 *

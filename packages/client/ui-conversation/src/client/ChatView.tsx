@@ -437,7 +437,6 @@ export function ChatView({
 	onDecideApproval,
 	onAllowApprovalForSession,
 	onAlwaysAllowApproval,
-	onReloadSession,
 	onForkSession,
 	modes,
 	agentPreset,
@@ -523,8 +522,6 @@ export function ChatView({
 	 *  the grant for future sessions. Only invoked when the request carries
 	 *  an alwaysAllow offer. */
 	onAlwaysAllowApproval?(requestId: string): void;
-	/** Reload the active session snapshot (revert/edit truncation). */
-	onReloadSession?(): Promise<void> | void;
 	/** Open a forked session (session.forkAt result) — switches the UI to
 	 *  the new branch and refreshes the tree. */
 	onForkSession?(sessionId: string): Promise<void> | void;

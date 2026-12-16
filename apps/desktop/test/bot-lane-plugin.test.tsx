@@ -2060,8 +2060,14 @@ describe("BotSettingsDialog", () => {
 		expect(footer?.querySelectorAll("button").length).toBe(1);
 		expect(document.querySelector("[data-bot-engine-add]")).toBeNull();
 		const retired = new Set([
-			t("agents.botEngineRefresh"),
-			t("agents.botEngineAddLocal"),
+			// W453 retired the old footer keys from the locale; keep their old
+			// visible labels (both languages) literal so a hardcoded comeback is
+			// still caught. The three kept keys below are used elsewhere (Settings
+			// local agents) but must never return as picker footer buttons.
+			"Refresh",
+			"刷新",
+			"Local Agent…",
+			"本地 Agent…",
 			t("agents.localLoginGuided"),
 			t("agents.localLoginLogout"),
 			t("agents.botEngineSignIn"),
