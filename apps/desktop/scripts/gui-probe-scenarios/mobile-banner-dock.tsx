@@ -53,7 +53,9 @@ const scenarios = {
 				</div>,
 				root,
 			);
-			await new Promise(resolve => setTimeout(resolve, 250));
+			// Banners holds the reconnecting strip for its 1500ms recovery grace
+			// before mounting it; wait past the grace or this measures an empty box.
+			await new Promise(resolve => setTimeout(resolve, 1800));
 		},
 		async measure(body: ParentNode) {
 			const banner = body.querySelector<HTMLElement>(".sh-banner");

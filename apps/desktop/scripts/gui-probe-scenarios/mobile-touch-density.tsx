@@ -30,17 +30,18 @@ const TOUCH_FLOOR = 44;
  * The sweep used to assert only that the border box clears 44, which conflated
  * two different things: how big the thing looks and how big the thing a thumb
  * lands on is. Material separates them — a 40dp icon button inside a 48dp touch
- * target is the canonical example — and so does this sheet: the phone header's
- * discs are painted at 34 and carry a 44px hit area on `::after`.
+ * target is the canonical example. This sheet keeps the distinction for any
+ * control that still uses an `::after` hit pad, while the W425 header controls
+ * paint their 44px target directly (no halo).
  *
  * Both are asserted now, because either one alone is wrong:
  *   - hit area only → a 20px dot with a 44px invisible halo passes, and it
  *     looks like a mistake even though it is tappable;
- *   - paint only     → the discs are flagged although the finger target is the
- *     platform size (that is exactly the false red this constant removes).
+ *   - paint only     → a control with a painted halo shape can be flagged
+ *     although the finger target is the platform size.
  *
- * 34 is the value the header settled on after two rounds of "still too big" at
- * 40; it is a floor, not a target, so a control may be larger.
+ * 34 is the global painted floor here, not a target: the phone header's
+ * controls must clear the stricter 44px touch baseline in their own scenario.
  */
 const PAINT_FLOOR = 34;
 
@@ -63,12 +64,12 @@ function isLandscapeWindow(): boolean {
 
 /**
  * The box a finger can actually land on: the border box, enlarged by an
- * `::after` that the stylesheet uses as a hit pad (`inset: -2px` on the phone
- * header's discs).
+ * `::after` when a control declares one as a hit pad. The W425 header controls
+ * declare no pad and measure as their painted 44px box, which still has to
+ * clear the floor on its own.
  *
  * Read from the pseudo-element's computed insets rather than assumed, so a
- * control that declares no pad measures as its painted box and still has to
- * clear the floor on its own.
+ * control that declares no pad measures as its painted box.
  */
 function hitBox(node: HTMLElement): { w: number; h: number } {
 	const rect = node.getBoundingClientRect();
@@ -238,11 +239,10 @@ const scenarios = {
 				// count is part of the assertion.
 				headerButtons: buttons.length,
 				sizes,
-				// The two halves of the contract, each measured on its own: the discs
-				// are painted at 40 (a thumb-sized plate beside the tab bar read as
-				// the loudest row on the screen) and the FINGER TARGET stays at the
-				// platform 44 through `::after`. Asserting only the border box is what
-				// made a correct design look like a regression here.
+				// The two halves of the contract, each measured on its own: the header
+				// controls paint at the 44px baseline and their finger target is the
+				// same box (W425 removed the invisible `::after` halo). Asserting both
+				// catches a control that only looks big or only has an invisible pad.
 				paintedOk: sizes.every(size => size.w >= PAINT_FLOOR && size.h >= PAINT_FLOOR),
 				hitOk: sizes.every(size => size.hitW >= TOUCH_FLOOR && size.hitH >= TOUCH_FLOOR),
 				tooSmall: small.length,

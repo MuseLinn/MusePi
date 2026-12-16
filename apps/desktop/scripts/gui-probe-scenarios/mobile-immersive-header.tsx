@@ -4,8 +4,10 @@
  * Both shells were asked for the same thing: the title area should be
  * immersive like the HarmonyOS one (MuseSettings.titleBar uses the platform's
  * IMMERSIVE_GRADIENT_BLUR — at rest the bar IS the page, no plate and no
- * line), and the icon buttons should be smaller liquid-glass discs rather than
- * heavy grey plates.
+ * line), and the floating controls share one glass language: the island and
+ * the right cluster are two capsules on the same 44px baseline, and the icon
+ * buttons are flat hit targets inside the right capsule rather than separate
+ * discs.
  *
  * What is asserted here is the contract that makes it immersive, because all
  * three failure modes look fine in a screenshot of the header alone:
@@ -13,7 +15,8 @@
  *  - a tinted background + bottom hairline = a slab pasted on the page;
  *  - a full-width `backdrop-filter` = the 33ms/frame the 0.8.0 device run
  *    measured, spent on a band instead of on a floating object;
- *  - a disc that paints a flat tint = painted plastic, not glass.
+ *  - an icon that paints its own glass or tint = a second style system in the
+ *    same row (W425), instead of one shared capsule owning the material.
  */
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
@@ -111,6 +114,11 @@ const scenarios = {
 			const firstIcon = icons[0] ?? null;
 			const iconStyle = firstIcon === null ? null : getComputedStyle(firstIcon);
 			const iconBox = firstIcon?.getBoundingClientRect();
+			const capsule = body.querySelector<HTMLElement>(".sh-header-capsule");
+			const capsuleStyle = capsule === null ? null : getComputedStyle(capsule);
+			const island = body.querySelector<HTMLElement>(".gui-agent-island");
+			const islandStyle = island === null ? null : getComputedStyle(island);
+			const capsuleRadius = capsuleStyle?.borderTopLeftRadius ?? null;
 			// The scrim the header paints to keep its title legible over content.
 			const scrim = header === null ? null : getComputedStyle(header, "::before");
 			const iconHeights = icons.map(icon => Math.round(icon.getBoundingClientRect().height));
@@ -150,14 +158,27 @@ const scenarios = {
 					if (a.length < 3 || b.length < 3) return true;
 					return a.every((v, i) => Math.abs(v - b[i]!) < 3);
 				})(),
-				// Glass discs, not grey plates.
+				// W425: one glass capsule owns the material; icons are flat 44px
+				// controls inside it, sharing the capsule's full-pill radius.
 				iconCount: icons.length,
-				iconIsGlass: icons.every(icon => icon.classList.contains("gui-liquid-glass")),
+				iconsUseSharedCapsule:
+					capsule !== null && icons.every(icon => icon.closest(".sh-header-capsule") === capsule),
+				iconsCarryNoMaterialClass: icons.every(icon => !icon.classList.contains("gui-liquid-glass")),
 				iconSize: iconBox === null ? null : Math.round(iconBox.width),
 				iconBackground: iconStyle?.backgroundColor ?? null,
 				iconBorderRadius: iconStyle?.borderTopLeftRadius ?? null,
-				// Every disc the same size, and none of them a finger-hostile target
-				// (the hit area is a ::after, so the painted size may be 40).
+				iconsShareCapsuleRadius:
+					capsuleRadius !== null && icons.every(icon => getComputedStyle(icon).borderTopLeftRadius === capsuleRadius),
+				capsuleGlassBackground: capsuleStyle?.backgroundColor ?? null,
+				capsuleHasBackdrop: (capsuleStyle?.backdropFilter ?? "none") !== "none",
+				capsuleHeight: capsule === null ? 0 : Math.round(capsule.getBoundingClientRect().height),
+				islandHeight: island === null ? 0 : Math.round(island.getBoundingClientRect().height),
+				sameGlassSurface:
+					islandStyle !== null &&
+					capsuleStyle !== null &&
+					islandStyle.backgroundColor === capsuleStyle.backgroundColor &&
+					islandStyle.backgroundColor !== "rgba(0, 0, 0, 0)",
+				// Every control the same size, and none of them a finger-hostile target.
 				iconsUniform: iconHeights.length > 0 && new Set(iconHeights).size === 1,
 				// The bottom: the app must reach the screen's bottom edge. A
 				// `--sh-tabbar-space` reserve here leaves a strip of bare background
@@ -182,9 +203,15 @@ const scenarios = {
 			headerBackdrop: "none",
 			hasScrim: true,
 			scrimMatchesGround: true,
-			iconIsGlass: true,
-			iconSize: { max: 44 },
-			iconBorderRadius: "50%",
+			iconsUseSharedCapsule: true,
+			iconsCarryNoMaterialClass: true,
+			iconSize: { min: 44, max: 44 },
+			iconBackground: "rgba(0, 0, 0, 0)",
+			iconsShareCapsuleRadius: true,
+			capsuleHasBackdrop: true,
+			capsuleHeight: 44,
+			islandHeight: 44,
+			sameGlassSurface: true,
 			iconsUniform: true,
 			appPaddingBottom: "0px",
 			composerClearsBar: true,
