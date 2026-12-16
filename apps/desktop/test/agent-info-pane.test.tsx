@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { resetResolvedRoles } from "@musepi/client-core/src/lib/agent-role";
 import type { GuiSessionState } from "@musepi/client-core/src/lib/session-store";
 import { AgentInfoPane } from "@musepi/client-ui-agents/src/client/agent-info-pane";
 import { act } from "react";
@@ -233,6 +234,9 @@ const level = (calls: Call[]): unknown =>
 
 beforeEach(() => {
 	setLocale("zh-CN");
+	// Resolved roles are process-lifetime now (#W407): each test's stub row
+	// must land on a clean slate or an earlier subagent row leaks in.
+	resetResolvedRoles();
 	localStorage.setItem("musepi-gui-avatars", "0");
 });
 
