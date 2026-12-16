@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-status",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "StatusText: in-place cross-fade for state copy.",

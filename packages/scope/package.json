@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/scope",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"description": "Scoped-context primitive: mint a Cordis context that tags registrations with an opaque identity, and route events within that identity.",
 	"type": "module",
 	"license": "MIT",

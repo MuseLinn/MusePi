@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/sandbox",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"description": "The process-sandbox contract: modes, policy types and the provider seam shared by every enforcing backend.",
 	"type": "module",
 	"main": "./src/index.ts",

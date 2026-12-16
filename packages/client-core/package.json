@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-core",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"private": true,
 	"description": "Browser peer client and local relay tools for omp collab live sessions",
 	"homepage": "https://github.com/MuseLinn/MusePi",

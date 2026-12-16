@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/client-session-info",
-	"version": "0.8.1",
+	"version": "0.8.2",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Cordis-owned session info card sections: plugin roster, live subagent progress, and resource readouts.",
