@@ -45,7 +45,12 @@ Remaining open items from the baseline, disposition in this ticket:
    load() 25.2ms. The #W378 figure (34.8ms) matches the @42k
    whole-blob cost; the tail path's win is downstream (200 entries
    folded/shipped), not store-layer parse time, and no cliff was
-   found between scan and native parse at these sizes.
+   found between scan and native parse at these sizes. End-to-end
+   (`scripts/bench-session-resume.ts`, real daemon over WS,
+   pre-seeded ViewStore): `session.resume` median 11.9–13.3ms @8001
+   entries, 41.1–47.0ms @42000 across two runs — i.e. the store cost
+   above plus ~4–12ms of fold/serialize/socket. The given 34.8ms
+   sits inside today's @42k end-to-end band.
 5. Narrow-viewport media-query drawer layout: mini-surface state
    machine covered by stress tests; true 390px CSS drawer layout
    remains probe-frame evidence only.
