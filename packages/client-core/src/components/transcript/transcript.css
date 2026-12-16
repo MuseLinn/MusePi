@@ -5599,8 +5599,27 @@ a.tr-tool-search-title:hover {
 	border-radius: 999px;
 }
 
-/* Full emoji panel (#W373): the floating-menu shell keeps its pill radius
- * only for the old six-popover; the panel host takes a card radius. */
+/* Full emoji panel: the floating-menu shell keeps its pill radius only for
+ * the quick strip; the panel host takes a card radius. The shell already
+ * wears the shared liquid-glass material (regular rung); the picker inside
+ * renders its own opaque `--em-rgb-background` surface, so without host
+ * custom properties it would paint a flat card INSIDE the glass pane and
+ * hide the material entirely. The host variables below feed the picker's
+ * published `--rgb-*` hooks (emoji-mart 5.6) from this pane's own tokens:
+ *
+ * - background: the pane tint token at the regular rung (`--glass-pane-tint`,
+ *   swapped per scheme in tokens.css) as literal RGB + alpha — dark neutral
+ *   `oklch(0.245 0 0)` at 52%, light neutral `oklch(0.95 0 0)` at 58% (#W308
+ *   band/hairline values stay on the shell's rim, untouched here). The rgb()
+ *   form is required because the picker composes `rgb(var(--em-rgb-background))`.
+ * - input: the on-pane tint step, so search stays a control ON the glass
+ *   instead of a second opaque field.
+ * - text/border: the app ink and pane side/hairline tokens, so the shadow
+ *   DOM follows the scheme without a second palette.
+ * The picker host itself becomes transparent and square: the shell owns the
+ * radius, the rim and the shadow; a second radius/shadow inside only
+ * double-draws the edge. Light stays grey (never white): the neutral above
+ * is the pane's own light tint, not a white fill. */
 .gui-menu-popup:has(.tr-bot-emoji-panel) {
 	padding: 0;
 	border-radius: var(--radius-2xl);
@@ -5608,7 +5627,23 @@ a.tr-tool-search-title:hover {
 }
 
 .tr-bot-emoji-panel {
+	--rgb-background: 52 52 52;
+	--rgb-background-alpha: 0.52;
+	--rgb-input: 52 52 52;
+	--rgb-input-alpha: 0.4;
+	--rgb-color: 235 235 235;
+	--color-border: color-mix(in oklab, var(--fg) 14%, transparent);
 	width: min(344px, calc(100vw - 24px));
+}
+
+[data-color-scheme="light"] .tr-bot-emoji-panel,
+[data-theme="light"] .tr-bot-emoji-panel {
+	--rgb-background: 242 242 242;
+	--rgb-background-alpha: 0.58;
+	--rgb-input: 242 242 242;
+	--rgb-input-alpha: 0.45;
+	--rgb-color: 38 32 24;
+	--color-border: oklch(0 0 0 / 24%);
 }
 
 .tr-bot-emoji-panel-host {
@@ -5618,6 +5653,9 @@ a.tr-tool-search-title:hover {
 .tr-bot-emoji-panel-host em-emoji-picker {
 	width: 100%;
 	height: 100%;
+	--border-radius: 0px;
+	--shadow: none;
+	background: transparent;
 }
 
 .tr-bot-emoji-panel-failed {
