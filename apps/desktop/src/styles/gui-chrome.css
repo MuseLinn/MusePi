@@ -143,6 +143,22 @@
  * `--gui-rail-w-wide` is the labelled rail, deliberately separate so widening
  * it cannot shift the header while the rail is folded. */
 
+/* Window drag band above the rail column (W436). The rail card starts one
+ * header line below the top edge; the strip above it is chrome no card owns,
+ * so it gets its own empty band. It spans the rail's gutter-to-gutter width
+ * including the wide-rail state, and sits below the window-anchored header
+ * controls (`.gui-header-menu`, z 50 in gui-chat.css) which keep their no-drag
+ * button regions. */
+.gui-rail-titleband {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: calc(var(--gui-rail-w-wide) + var(--gui-card-gutter) * 2);
+	/* Header line + the gutter the rail card starts below: the whole strip
+	 * above the card is chrome, with no dead band between them. */
+	height: calc(var(--gui-header-h) + var(--gui-card-gutter));
+}
+
 .gui-rail {
 	width: var(--gui-rail-w);
 	flex-shrink: 0;

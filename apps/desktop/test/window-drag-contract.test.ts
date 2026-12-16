@@ -574,6 +574,46 @@ describe("window drag — one owner for the property", () => {
 		]);
 	});
 
+	it("covers the top strip above the rail with an explicit drag band (W436)", async () => {
+		// The rail card starts one header line below the window edge, so the
+		// strip above it used to compute `none` and a drag pressed there fell
+		// through to nothing. The shell must mount a band for that strip and the
+		// chrome sheet must give it the rail's box geometry.
+		const appSource = fs.readFileSync(path.join(SRC, "app.tsx"), "utf8");
+		const bandTag = jsxTags(appSource, "app.tsx").find(
+			tag => tag.text.includes('className="gui-rail-titleband"') && tag.text.includes('data-gui-window-drag="band"'),
+		);
+		expect(bandTag === undefined).toBe(false);
+		const chrome = stripCssComments(fs.readFileSync(path.join(STYLES, "gui-chrome.css"), "utf8"));
+		expect(chrome).toMatch(/\.gui-rail-titleband\s*\{[^}]*position:\s*absolute/s);
+		expect(chrome).toMatch(
+			/\.gui-rail-titleband\s*\{[^}]*width:\s*calc\(var\(--gui-rail-w-wide\)[^}]*height:\s*calc\(var\(--gui-header-h\)\s*\+\s*var\(--gui-card-gutter\)\)/s,
+		);
+		await load(`
+			<div class="gui-shell" style="width: 1200px; height: 800px; --gui-side-w: 256px">
+				<div class="gui-main relative flex min-h-0 flex-1">
+					<div class="gui-rail-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
+					<div class="gui-rail">
+						<div class="gui-rail-top" aria-hidden="true"></div>
+						<button class="gui-rail-btn" type="button">A</button>
+					</div>
+					<div class="gui-side-keeper" data-panel="home"></div>
+					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+					</div>
+				</div>
+			</div>`);
+		// Above the rail card: x=30 is inside the rail column; y=20 is the
+		// titlebar strip. Before W436 the topmost element here was `.gui-main`
+		// with region `none`.
+		const probes = await probe([
+			[30, 20],
+			[60, 44],
+		]);
+		for (const entry of probes)
+			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
+	});
+
 	it("mounts every listed band from a module reachable from a renderer entry", () => {
 		// A class mentioned only in prose is not a mount; neither is a component
 		// that nothing loads. Mounting means: some module's `className` carries

@@ -7420,6 +7420,14 @@ function AppInner(): ReactNode {
 					 * desktop shell uses. Keeping it outside the side-keeper means
 					 * it also survives the settings round-trip, when the sidebar
 					 * itself is display:none. */}
+					{/* Window drag band above the rail (W436). The rail is a card
+					 * that starts below the shared header line, so the strip
+					 * above it carried no element declaring a drag region and
+					 * the top-left corner was dead to dragging. This explicit
+					 * band covers the rail column up to the side keeper's own
+					 * band; the header-menu controls sit above it (z 50) and
+					 * keep their clicks through the global no-drag rule. */}
+					<div className="gui-rail-titleband" aria-hidden data-gui-window-drag="band" />
 					<AppRail
 						destinations={railDestinations}
 						account={railAccount}
