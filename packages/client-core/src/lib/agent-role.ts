@@ -158,6 +158,34 @@ export function peekAgentRoleSeed(sessionId: string | null | undefined): AgentRo
 }
 
 /**
+ * Roles the daemon row itself resolved, remembered for the process
+ * lifetime (#W407). A session's role is derived from its transcript
+ * identity at creation and never changes for that session id, so a
+ * row-landed role stays true on every revisit — unlike the 30s click
+ * seed above, which expires and sent revisits back to the coder
+ * fallback frame until the row re-landed. Bounded FIFO: a long-lived
+ * shell opening hundreds of sessions evicts the oldest resolutions
+ * (an evicted session simply re-reads its row, the pre-cache behavior).
+ */
+const RESOLVED_ROLE_CACHE_MAX = 128;
+const resolvedRoles = new Map<string, AgentRole>();
+
+function rememberResolvedRole(sessionId: string, role: AgentRole): void {
+	resolvedRoles.delete(sessionId);
+	resolvedRoles.set(sessionId, role);
+	while (resolvedRoles.size > RESOLVED_ROLE_CACHE_MAX) {
+		const oldest = resolvedRoles.keys().next().value as string | undefined;
+		if (oldest === undefined) break;
+		resolvedRoles.delete(oldest);
+	}
+}
+
+function peekResolvedRole(sessionId: string | null | undefined): AgentRole | undefined {
+	if (!sessionId) return undefined;
+	return resolvedRoles.get(sessionId);
+}
+
+/**
  * The session's role, read once per session from its `session.list` row.
  *
  * Scoping the list to one id keeps this to a single small row instead of the
@@ -177,12 +205,13 @@ export function useAgentRole(
 ): AgentRole {
 	const fallbackId = fallback.id;
 	const fallbackName = fallback.name;
-	// The synchronous answer for a session: its seed when one was minted for
-	// the bot-open path, else the caller's fallback. Seeds are keyed by exact
-	// session id and expire, so this can never lend one session's lane to
-	// another.
+	// The synchronous answer for a session: its fresh seed, else the role
+	// its row already resolved earlier this process (#W407 — seeds expire,
+	// resolved roles do not), else the caller's fallback. All are keyed by
+	// exact session id, so this can never lend one session's lane to another.
 	const syncRole = (id: string | null | undefined): AgentRole =>
-		peekAgentRoleSeed(id) ?? { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
+		peekAgentRoleSeed(id) ??
+		peekResolvedRole(id) ?? { id: fallbackId, ...(fallbackName ? { name: fallbackName } : {}) };
 	const [read, setRead] = useState<{ key: string | null; role: AgentRole }>(() => ({
 		key: sessionId ?? null,
 		role: syncRole(sessionId),
@@ -198,7 +227,10 @@ export function useAgentRole(
 			.then(rows => {
 				if (cancelled) return;
 				const next = readAgentRole(rows?.[0]?.agentRole);
-				if (next) setRead({ key: sessionId, role: next });
+				if (next) {
+					rememberResolvedRole(sessionId, next);
+					setRead({ key: sessionId, role: next });
+				}
 			})
 			.catch(() => {
 				// The fallback already stands; a failed read must not blank the
