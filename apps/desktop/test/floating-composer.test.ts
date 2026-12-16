@@ -80,12 +80,14 @@ describe("floating composer layout", () => {
 		const band = document.createElement("div");
 		band.className = "gui-chat-fade gui-chat-fade--end";
 		body.appendChild(band);
-		// At rest the band ramps over the composer height plus a margin, so
-		// rows dissolve into the surface as they slide under the glass. While
-		// a live reply streams the ramp collapses to a short edge and the band
-		// turns solid over the composer zone — no ghost row bleeds through
-		// the glass while the newest line streams in.
+		// At rest the band spans the composer height plus a margin; while a live
+		// reply streams the ramp collapses to a short edge. W435: the band is a
+		// transparent blur ramp, never a surface-coloured slab over the glass
+		// chat column, and the content itself fades through the scroller mask.
 		const heightOf = (): string => getComputedStyle(band).height;
+		expect(getComputedStyle(band).backgroundImage === "none" || getComputedStyle(band).backgroundImage === "").toBe(
+			true,
+		);
 		const atRest = heightOf();
 		body.setAttribute("data-live-tail", "true");
 		const streaming = heightOf();

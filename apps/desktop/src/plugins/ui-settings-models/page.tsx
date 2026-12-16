@@ -5,6 +5,10 @@ import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
+import {
+	MODEL_SETTINGS_TAB_EVENT,
+	PENDING_MODEL_SETTINGS_TAB_KEY,
+} from "@musepi/client-ui-agents/src/client/model-picker";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import { DialogFrame, GuiSelect, HeightMorph, type SelectOption } from "@musepi/client-ui-primitives";
@@ -365,6 +369,38 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 	// /model-style split pane: active tab id (default | session | roles |
 	// providers | custom | add).
 	const [activeTab, setActiveTab] = useState<string>(openAddProvider ? "custom" : "roles");
+	// The bot pickers' local engine tab is one door to this page's Local agents
+	// tab: take the one-shot target on mount (settings was just opened) and on
+	// the paired window event (page already visited and kept alive).
+	useEffect(() => {
+		const apply = (tab: unknown): void => {
+			if (tab === "roles" || tab === "behavior" || tab === "providers" || tab === "custom" || tab === "local") {
+				setActiveTab(tab);
+			}
+		};
+		const dropPending = (): void => {
+			try {
+				sessionStorage.removeItem(PENDING_MODEL_SETTINGS_TAB_KEY);
+			} catch {
+				// Storage unavailable; the event still carries the tab.
+			}
+		};
+		try {
+			const pending = sessionStorage.getItem(PENDING_MODEL_SETTINGS_TAB_KEY);
+			if (pending) {
+				dropPending();
+				apply(pending);
+			}
+		} catch {
+			// No storage: the event below is the only carrier.
+		}
+		const onTab = (event: Event): void => {
+			dropPending();
+			apply((event as CustomEvent).detail);
+		};
+		window.addEventListener(MODEL_SETTINGS_TAB_EVENT, onTab);
+		return () => window.removeEventListener(MODEL_SETTINGS_TAB_EVENT, onTab);
+	}, []);
 	// Canonical role list (built-ins + configured extras) — TUI /model
 	// knownRoleIds parity.
 	const [knownRoleIds, setKnownRoleIds] = useState<string[] | null>(null);

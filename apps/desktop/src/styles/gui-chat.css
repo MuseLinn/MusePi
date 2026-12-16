@@ -1214,25 +1214,27 @@ html.gui-vt-surface-only::view-transition-new(root),
 	pointer-events: auto;
 }
 
-/* ── Progressive-blur edge bands (2026-11-08) ──────────────────────────
- * The old bands painted an OPAQUE slab of `--gui-card-surface-fade`. That
- * read as a hard color step against the chat head (which shows the card's
- * glass composite + rim) and hid 24–32px of transcript outright.
+/* ── Immersive stream feather (W435; replaces the 2026-11-08 tint bands) ──
+ * The chat column is frameless since #W344: it floats directly on the shared
+ * workspace glass (.gui-main), like the sidebar and panel cards around it.
+ * The old bands painted a 52–70% wash of `--gui-card-surface-fade` (the old
+ * card surface) over that glass. On top of a transparent column that wash
+ * was a second, slightly whiter surface patch — a visible rectangle from the
+ * top of the column to the composer, which is the "central panel vs
+ * surroundings" colour difference reported. A fade must not repaint the
+ * background: these bands are now TRANSPARENT, pure progressive blur, graded
+ * by their own mask. The content itself feathers to transparent through a
+ * mask on the scroller (below), so both edges dissolve into the same glass
+ * as the rest of the stream.
  *
- * Now each band stacks THREE sibling backdrop layers: 2px across the whole
- * band, 6px over the inner 62%, 14px over the inner 34%. Sibling
- * backdrop-filters compose in paint order, so blur STRENGTH grows toward the
- * edge — rows dissolve progressively instead of stopping at a color stop.
- * The band itself carries a low-alpha tint of the SAME derived surface, which
- * keeps blurred text legible and makes head + fade one continuous glass
- * surface. These are bounded 28–40px regions, not a mask on the scroller, so
- * scrolling never recomposites the whole transcript. The in-window rows are
- * sampleable on every platform (unlike the OS window material, which is why
- * pane-level backdrop-filter is disabled on win32/linux).
- * The end band still tracks `--chat-composer-inset` from the reader channel
- * and collapses its ramp while a live reply streams; the top band follows
- * the scroller's scroll-shadow attribute, whose threshold includes the
- * reserved head band (TRANSCRIPT_HEAD_INSET) so it only covers real rows. */
+ * Each band still stacks THREE sibling backdrop layers (2/6/14px) whose
+ * filters compose in paint order: blur strength grows toward the edge. These
+ * are bounded regions, never a mask on the backdrop, so scrolling does not
+ * recomposite the whole transcript, and rows stay sampleable inside the
+ * window on every platform. The end band tracks `--chat-composer-inset` from
+ * the reader channel; the top band follows the scroller's scroll-shadow
+ * attribute, whose threshold includes the reserved head band
+ * (TRANSCRIPT_HEAD_INSET), so it only covers real rows. */
 .gui-chat-fade {
 	position: absolute;
 	inset-inline: 0;
@@ -1248,15 +1250,9 @@ html.gui-vt-surface-only::view-transition-new(root),
 	display: none;
 	top: 0;
 	height: 56px;
-	/* The band fades as one composited surface: the ramp mask lives HERE, not
-	 * on the blur layers (masking a backdrop-filter element makes Chromium
-	 * skip the sampling, leaving a tint-only slab). A lighter tint lets the
-	 * first row stay readable through the blur. */
-	background-image: linear-gradient(
-		to bottom,
-		color-mix(in oklab, var(--gui-card-surface-fade) 52%, transparent) 0,
-		transparent 100%
-	);
+	/* The band's own mask grades the blur layers (masking a backdrop-filter
+	 * element makes Chromium skip its sampling). No background fill: the
+	 * workspace glass behind stays one continuous surface. */
 	-webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
 	mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
 }
@@ -1267,23 +1263,12 @@ html.gui-vt-surface-only::view-transition-new(root),
 	--chat-end-ramp: 24px;
 	bottom: 0;
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + var(--chat-end-ramp));
-	background-image: linear-gradient(
-		to top,
-		color-mix(in oklab, var(--gui-card-surface-fade) 70%, transparent) 0,
-		transparent 100%
-	);
 	-webkit-mask-image: linear-gradient(to top, #000 0%, transparent 100%);
 	mask-image: linear-gradient(to top, #000 0%, transparent 100%);
 }
 .gui-chat-body[data-live-tail="true"] .gui-chat-fade--end {
 	--chat-end-ramp: 8px;
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + 8px);
-	/* Streaming: no ghost row may bleed through the floating composer. */
-	background-image: linear-gradient(
-		to bottom,
-		transparent 0,
-		color-mix(in oklab, var(--gui-card-surface-fade) 92%, transparent) 8px
-	);
 }
 
 /* Blur layers are unmasked; the band's own mask grades them (see above).
@@ -1314,18 +1299,35 @@ html.gui-vt-surface-only::view-transition-new(root),
 	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3));
 }
 
-/* No backdrop-filter (older Chromium / disabled GPU): keep the coherent
- * opaque ramp rather than showing unblurred rows under the composer. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	.gui-chat-fade-layer {
-		display: none;
-	}
-	.gui-chat-fade--top {
-		background-image: linear-gradient(to bottom, var(--gui-card-surface-fade) 0, transparent 100%);
-	}
-	.gui-chat-fade--end {
-		background-image: linear-gradient(to bottom, transparent 0, var(--gui-card-surface-fade) 100%);
-	}
+/* Immersive content feather (W435): the rows themselves fade to transparent at
+ * the scroll edges — a mask, not an overlay — so the stream dissolves into the
+ * workspace glass with no surface patch. The top fade only engages once the
+ * content has slid under the floating head (its inset is part of the
+ * scroll-shadow threshold); the bottom one only while rows continue below. The
+ * bounded blur bands above add the frosted dissolve at the same edges. */
+.gui-chat-column .gui-transcript[data-top-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
+}
+.gui-chat-column .gui-transcript[data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(to top, transparent 0, #000 20px);
+	mask-image: linear-gradient(to top, transparent 0, #000 20px);
+}
+.gui-chat-column .gui-transcript[data-top-scroll="true"][data-bottom-scroll="true"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 36px,
+		#000 calc(100% - 20px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 36px,
+		#000 calc(100% - 20px),
+		transparent 100%
+	);
 }
 
 /* ── Focus mode: composer fills the surface (openchamber ⌘⇧E) ───────── */

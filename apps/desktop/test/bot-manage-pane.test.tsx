@@ -291,15 +291,23 @@ describe("BotManagePane", () => {
 			},
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high" }} />);
-		await until(() => container.querySelector("[data-bot-manage-thinking]") !== null, "thinking slider");
-		const row = container.querySelector("[data-bot-manage-thinking]");
+		await until(() => container.querySelector("[data-bot-thinking]") !== null, "thinking slider");
+		const row = container.querySelector("[data-bot-thinking]");
 		expect(row === null).toBe(false);
 		expect(row?.querySelector(".gui-slider") === null).toBe(false);
 		// The ladder's own head is hidden in this pane: the outer row is the
 		// single label+value line, the slider below carries no second head.
 		expect(row?.querySelector(".gui-slider-head") === null).toBe(true);
 		// Current rung reads back as the stored suffix.
-		expect(row?.querySelector("[data-bot-manage-thinking-value]")?.textContent).toContain("High");
+		expect(row?.querySelector("[data-bot-thinking-value]")?.textContent).toContain("High");
+		// W435: the list only picks the model — its popup carries no ladder;
+		// the one slider is the panel row below the field.
+		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
+		await flush(6);
+		const pickerPanel = document.querySelector<HTMLElement>(".gui-bot-picker-panel");
+		expect(pickerPanel).toBeTruthy();
+		expect(pickerPanel?.querySelector(".gui-model-think")).toBeNull();
+		expect(document.querySelectorAll("[data-bot-thinking]").length).toBe(1);
 		const thumb = row?.querySelector<HTMLElement>('[role="slider"]');
 		expect(thumb === null || thumb === undefined).toBe(false);
 		await act(async () => {
@@ -325,7 +333,7 @@ describe("BotManagePane", () => {
 		};
 		const container = await mount(<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha" }} />);
 		await flush(10);
-		expect(container.querySelector("[data-bot-manage-thinking]") === null).toBe(true);
+		expect(container.querySelector("[data-bot-thinking]") === null).toBe(true);
 	});
 
 	it("opens the workspace editor as a pane page from the home row", async () => {

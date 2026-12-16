@@ -686,25 +686,9 @@
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
-/* The bot picker's ladder is the same pane in its own panel: one material for
- * one control, wherever the picker is hosted. */
-.gui-bot-picker-think {
-	margin-top: 4px;
-	padding: 7px 10px 8px;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-[data-theme="light"] .gui-bot-picker-think,
-[data-color-scheme="light"] .gui-bot-picker-think {
-	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
 /* The level on a closed trigger: a quiet suffix after the model name. It is a
  * readout, not a target — the trigger is one button, and the level is chosen
- * inside it. */
+ * on the panel under it (BotThinkingRow), never inside the model list. */
 .gui-model-capsule-level,
 .gui-bot-picker-level {
 	flex: none;

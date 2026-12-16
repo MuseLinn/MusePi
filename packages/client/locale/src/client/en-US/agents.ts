@@ -305,6 +305,7 @@ export const agents = {
 	"agents.botEngineLoginUnknown": "Sign-in unknown",
 	"agents.botEngineNoDriver": "No driver yet",
 	"agents.botEngineDefaultSource": "No model list found — CLI default",
+	"agents.botEngineManageLocal": "Local Agent settings",
 	"agents.botEngineAddLocal": "Local Agent…",
 	"agents.botEngineAddName": "Custom local agent name",
 	"agents.botEngineAddCommand": "Command (program name or path)",

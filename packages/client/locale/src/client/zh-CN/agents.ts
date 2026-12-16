@@ -307,6 +307,7 @@ export const agents = {
 	"agents.botEngineLoginUnknown": "登录态未知",
 	"agents.botEngineNoDriver": "暂无驱动",
 	"agents.botEngineDefaultSource": "未枚举到模型列表 — CLI 默认",
+	"agents.botEngineManageLocal": "本地 Agent 设置",
 	"agents.botEngineAddLocal": "本地 Agent…",
 	"agents.botEngineAddName": "自定义本地 Agent 名称",
 	"agents.botEngineAddCommand": "命令（程序名或路径）",

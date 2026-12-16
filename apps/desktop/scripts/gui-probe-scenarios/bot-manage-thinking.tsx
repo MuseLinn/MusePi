@@ -65,16 +65,16 @@ async function renderAndSettle(root: HTMLElement, dark: boolean): Promise<void> 
 	await mount(scene(dark), root);
 	for (let i = 0; i < 40; i++) {
 		await sleep(100);
-		if (root.querySelector("[data-bot-manage-thinking]")) break;
+		if (root.querySelector("[data-bot-thinking]")) break;
 	}
 	document.documentElement.dataset.theme = dark ? "dark" : "light";
 	await sleep(300);
 }
 
 function measureThinking() {
-	const row = document.querySelector("[data-bot-manage-thinking]");
+	const row = document.querySelector("[data-bot-thinking]");
 	const label = row?.querySelector(".bm-thinking-label");
-	const value = document.querySelector("[data-bot-manage-thinking-value]");
+	const value = document.querySelector("[data-bot-thinking-value]");
 	const sliderBlock = row?.querySelector(".gui-model-think");
 	const trigger = document.querySelector(".bm-card .gui-bot-picker-trigger");
 	const groove = document.querySelector(".bm-card .bm-thinking-row .gui-slider-groove");
@@ -92,7 +92,7 @@ function measureThinking() {
 		elements: {
 			thinkingRow: readElement(row instanceof HTMLElement ? row : null),
 			thinkingValue: readElement(value instanceof HTMLElement ? value : null),
-			slider: readElement(document.querySelector("[data-bot-manage-thinking] [role='slider']")),
+			slider: readElement(document.querySelector("[data-bot-thinking] [role='slider']")),
 			pickerTrigger: readElement(trigger instanceof HTMLElement ? trigger : null),
 		},
 		// Two-line geometry (the layout this scenario exists to pin): the
@@ -140,8 +140,10 @@ const thinkingExpect = {
 	sliderWidthShare: { min: 98 },
 	sliderRightGap: { min: 0, max: 2 },
 	triggerRadius: { min: 7, max: 9 },
-	// Pill cap: radius reaches (at least) half the drawn track height.
-	grooveRadius: { min: 10, max: 12 },
+	// Pill cap: radius reaches (at least) half the drawn track height. The
+	// groove wears var(--radius-full), whose computed value is the saturated
+	// 9999px pill value (W391), so only the lower bound is meaningful.
+	grooveRadius: { min: 10 },
 	grooveH: { min: 20, max: 24 },
 	grooveLeftGap: { min: 11, max: 14 },
 	grooveBottomGap: { min: 5, max: 10 },

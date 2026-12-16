@@ -28,12 +28,11 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@mu
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
-import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
 import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import {
 	closeMemorySummaryDialog,
 	MemoryDialog,
@@ -60,17 +59,16 @@ import { BotPermissionPane } from "./BotPermissionPane";
 import { BotLookTabs } from "./bot-look-tabs";
 import { joinBotModel, splitBotModel } from "./bot-model-level";
 import {
-	addCustomLocalAgentViaPrompts,
 	type BotChoiceOption,
 	BotChoicePicker,
+	BotThinkingRow,
 	EngineTabs,
 	engineSwitchNotes,
-	GuidedLoginPanel,
 	inheritLabel,
+	LocalAgentSettingsFooter,
 	localEngineOptions,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
-	useLocalAgentLogin,
 	useLocalEngineRows,
 } from "./model-picker";
 import { useModelLadder } from "./use-model-ladder";
@@ -285,11 +283,9 @@ export function BotManagePane({
 	const [defaultRole, setDefaultRole] = useState<string | null>(null);
 	const resolvedDefault = resolvedDefaultOption(defaultRole, models);
 	const defaultModelLabel = resolvedDefault?.label ?? null;
-	const { rows: localEngineRows, reload: reloadLocalEngines } = useLocalEngineRows(rpc, true);
-	const guidedLogin = useLocalAgentLogin(rpc);
+	const { rows: localEngineRows } = useLocalEngineRows(rpc, true);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
-	const { prompt } = usePrompt();
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const photoSrc = useBotPhoto(rpc, bot.id, face.preset === "photo");
@@ -1184,24 +1180,6 @@ export function BotManagePane({
 		}
 	};
 
-	const addPanelCustomAgent = useCallback(async (): Promise<void> => {
-		await addCustomLocalAgentViaPrompts({
-			rpc,
-			prompt: title => prompt({ title }),
-			labels: {
-				name: t("agents.botEngineAddName"),
-				command: t("agents.botEngineAddCommand"),
-				kind: t("agents.botEngineAddKind"),
-			},
-			onAdded: entryId => {
-				reloadLocalEngines(true);
-				pushActionToast({ kind: "success", message: t("agents.botEngineAdded"), details: entryId });
-			},
-			onBadKind: () => pushActionToast({ kind: "error", message: t("agents.botEngineAddBadKind") }),
-			onFailed: message => pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: message }),
-		});
-	}, [rpc, prompt, reloadLocalEngines]);
-
 	const modelField = (
 		<div className="bm-field-block" data-bot-manage-model="">
 			<BotChoicePicker
@@ -1260,124 +1238,22 @@ export function BotManagePane({
 					/>
 				}
 				footer={
-					engineTab === "local" ? (
-						<>
-							<div className="gui-bot-picker-footer">
-								<button
-									type="button"
-									className="gui-btn gui-btn--sm"
-									disabled={busy}
-									onClick={() => reloadLocalEngines(true)}
-								>
-									{t("agents.botEngineRefresh")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--sm"
-									data-bot-engine-add=""
-									disabled={busy}
-									onClick={() => void addPanelCustomAgent()}
-								>
-									{t("agents.botEngineAddLocal")}
-								</button>
-								{localEngineRows.some(row => row.detected && row.loginState !== true && row.loginFlow) ? (
-									<button
-										type="button"
-										className="gui-btn gui-btn--sm"
-										data-bot-engine-guided-signin=""
-										disabled={busy}
-										onClick={() => {
-											const target = localEngineRows.find(
-												row => row.detected && row.loginState !== true && row.loginFlow,
-											);
-											if (target) guidedLogin.begin(target.id);
-										}}
-									>
-										{t("agents.localLoginGuided")}
-									</button>
-								) : null}
-								{localEngineRows.some(row => row.detected && row.loginState === true && row.logoutGuided) ? (
-									<button
-										type="button"
-										className="gui-btn gui-btn--sm"
-										data-bot-engine-guided-logout=""
-										disabled={busy}
-										onClick={() => {
-											const target = localEngineRows.find(
-												row => row.detected && row.loginState === true && row.logoutGuided,
-											);
-											if (target)
-												void guidedLogin.logout(target.id).then(ok => {
-													if (ok) reloadLocalEngines(true);
-												});
-										}}
-									>
-										{t("agents.localLoginLogout")}
-									</button>
-								) : null}
-								{localEngineRows.some(row => row.detected && row.loginState !== true && row.signIn) ? (
-									<button
-										type="button"
-										className="gui-btn gui-btn--sm"
-										disabled={busy}
-										onClick={() => {
-											const target = localEngineRows.find(
-												row => row.detected && row.loginState !== true && row.signIn,
-											);
-											if (target?.signIn) void navigator.clipboard?.writeText(target.signIn).catch(() => {});
-										}}
-									>
-										{t("agents.botEngineSignIn")}
-									</button>
-								) : null}
-							</div>
-							{guidedLogin.state ? (
-								<GuidedLoginPanel
-									state={guidedLogin.state}
-									onSubmit={value => guidedLogin.submit(value)}
-									onCancel={() => guidedLogin.cancel()}
-									onRetry={id => guidedLogin.begin(id)}
-									onDismiss={() => {
-										const completed = guidedLogin.state?.phase === "complete";
-										guidedLogin.dismiss();
-										if (completed) reloadLocalEngines(true);
-									}}
-								/>
-							) : null}
-						</>
-					) : null
+					engineTab === "local" ? <LocalAgentSettingsFooter label={t("agents.botEngineManageLocal")} /> : null
 				}
 				trailing={
-					modelState.level ? (
+					engineTab === "model" && modelState.level ? (
 						<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
 							{thinkingLabel(modelState.level)}
 						</span>
 					) : null
 				}
-				thinking={{
-					level: modelState.level,
-					ladder: modelLadder,
-					onCommit: level => void writeField({ model: joinBotModel(modelState.model, level) || undefined }),
-				}}
 			/>
-			{/* The thinking ladder also sits INLINE under the picker: the
-			    picker popup closes on commit, and the level was otherwise
-			    invisible in the panel (only a `:level` suffix chip inside
-			    the trigger). Same shared slider, same write surface. */}
-			{modelLadder ? (
-				<div className="bm-thinking-row" data-bot-manage-thinking="">
-					<span className="bm-thinking-label">{t("general.agentInfoThinking")}</span>
-					<span className="bm-thinking-value" data-bot-manage-thinking-value="">
-						{thinkingLabel(modelState.level ?? null)}
-					</span>
-					<ThinkingSection
-						value={modelState.level}
-						efforts={modelLadder.efforts}
-						ceiling={modelLadder.ceiling}
-						hideHead
-						onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
-					/>
-				</div>
+			{engineTab === "model" && modelLadder ? (
+				<BotThinkingRow
+					level={modelState.level}
+					ladder={modelLadder}
+					onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
+				/>
 			) : null}
 		</div>
 	);

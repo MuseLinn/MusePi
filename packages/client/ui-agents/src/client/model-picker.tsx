@@ -23,6 +23,7 @@ import { Segmented, t } from "@musepi/client-core";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { BotThinkingSuffix } from "./bot-model-level";
 import type { ModelLadder } from "./use-model-ladder";
@@ -67,22 +68,11 @@ export interface BotChoicePickerProps {
 	/** Marks rendered after the trigger's text — the model field's level
 	 *  readout, so the closed trigger says what the bot will run at. */
 	trailing?: ReactNode;
-	/** Thinking ladder of the highlighted MODEL, seated under the list — the
-	 *  same place the composer's model menu puts it. Only meaningful on the
-	 *  model field: the level is part of a bot's model selector
-	 *  (`provider/id:level`), so choosing it here is choosing how the bot
-	 *  thinks on the model it runs. */
-	thinking?: {
-		level: BotThinkingSuffix | null;
-		/** `null` = the highlighted model has no controllable ladder. */
-		ladder: ModelLadder | null;
-		/** Rungs above this one are capped (the model's own top). */
-		onCommit(level: BotThinkingSuffix | null): void;
-	};
-	/** Optional dual-tab header rendererd at the top of the popup (model/local
+	/** Optional dual-tab header rendered at the top of the popup (model/local
 	 *  engine picker). The caller owns tab state; the picker just renders. */
 	tabs?: ReactNode;
-	/** Optional footer rendered under the list (Refresh / Sign-in actions). */
+	/** Optional footer rendered under the list (the local engine tab's door
+	 *  to Settings → Models → Local agents). */
 	footer?: ReactNode;
 }
 
@@ -130,6 +120,38 @@ function Check(): ReactNode {
 	);
 }
 
+/** CLI prompt glyph (`>_`): the local-agent tab's one footer door names the
+ *  CLI world without borrowing an action button's icon. */
+function TerminalGlyph(): ReactNode {
+	return (
+		<svg viewBox="0 0 16 16" className="gui-bot-picker-manage-icon" aria-hidden="true">
+			<path
+				d="M3 4.5 6.4 8 3 11.5M8.2 11.5h4.6"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function ArrowRight(): ReactNode {
+	return (
+		<svg viewBox="0 0 16 16" className="gui-bot-picker-manage-go" aria-hidden="true">
+			<path
+				d="m6 3.5 4.5 4.5L6 12.5"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.5"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 export function BotChoicePicker({
 	value,
 	options,
@@ -142,7 +164,6 @@ export function BotChoicePicker({
 	ariaLabel,
 	field,
 	disabled = false,
-	thinking,
 	trailing,
 	tabs,
 	footer,
@@ -425,21 +446,22 @@ export function BotChoicePicker({
 					<div className="gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
 						{rows.length === 0 ? <div className="gui-bot-picker-empty">{emptyLabel}</div> : listRows}
 					</div>
-					{/* The ladder closes the panel, the same seat it takes in the
-					 *  composer's model menu. It belongs to the HIGHLIGHTED model
-					 *  rather than the committed one: a model change re-reads the
-					 *  ladder, and offering rungs of the previous model while a new
-					 *  row is highlighted would commit a level that model may not
-					 *  have. */}
-					{footer}
-					{thinking?.ladder ? (
-						<div className="gui-bot-picker-think">
-							<ThinkingSection
-								value={thinking.level}
-								efforts={thinking.ladder.efforts}
-								ceiling={thinking.ladder.ceiling}
-								onCommit={level => thinking.onCommit(level as BotThinkingSuffix | null)}
-							/>
+					{/* The model list only chooses WHAT runs. The bot's thinking
+					 *  level is the other half of that decision and sits on the
+					 *  panel under the picker (BotThinkingRow), the same seat
+					 *  DS Bot's inline model menu gives it — never inside this
+					 *  list, whose only job is picking a model. */}
+					{footer ? (
+						<div
+							className="gui-bot-picker-footer-slot"
+							onClick={event => {
+								// The footer's door leaves the picker for Settings: close this
+								// list on the same click so its portal cannot float above the
+								// page it just opened.
+								if ((event.target as HTMLElement | null)?.closest("[data-bot-engine-manage]")) setOpen(false);
+							}}
+						>
+							{footer}
 						</div>
 					) : null}
 				</div>,
@@ -644,6 +666,102 @@ export function EngineTabs({
 	);
 }
 
+/**
+ * The bot's thinking ladder on the panel, under its model field — the seat
+ * DS Bot's inline model menu gives the effort slider. The model list only
+ * picks WHAT runs; the level (`provider/id:level`) is the other half of the
+ * same decision, so it stays visible without reopening the list and never
+ * rides inside the list itself.
+ *
+ * Shared by the settings dialog and the right-panel manage pane so both
+ * surfaces keep one label/value row and one slider (ThinkingSection).
+ */
+export function BotThinkingRow({
+	level,
+	ladder,
+	onCommit,
+}: {
+	level: BotThinkingSuffix | null;
+	/** `null` / an empty ladder drops the row: the model has no levels. */
+	ladder: ModelLadder | null;
+	onCommit(level: BotThinkingSuffix | null): void;
+}): ReactNode {
+	if (!ladder || ladder.efforts.length === 0) return null;
+	return (
+		<div className="bm-thinking-row" data-bot-thinking="">
+			<span className="bm-thinking-label">{t("general.agentInfoThinking")}</span>
+			<span className="bm-thinking-value" data-bot-thinking-value="">
+				{thinkingLabel(level ?? null)}
+			</span>
+			<ThinkingSection
+				value={level}
+				efforts={ladder.efforts}
+				ceiling={ladder.ceiling}
+				hideHead
+				onCommit={next => onCommit(next as BotThinkingSuffix | null)}
+			/>
+		</div>
+	);
+}
+
+/** Settings → Models → Local agents tab: the one surface that owns local
+ *  agent install/sign-in/refresh/custom entries. The picker footer links to
+ *  it instead of repeating those actions (DS Bot parity). */
+export const MODEL_SETTINGS_TAB_EVENT = "musepi-gui-open-model-settings-tab";
+export const PENDING_MODEL_SETTINGS_TAB_KEY = "musepi-gui-pending-model-settings-tab";
+export const LOCAL_AGENT_SETTINGS_TAB = "local";
+
+/**
+ * Land on the Local agents settings tab. The settings page may already be
+ * mounted (it takes the event) or still be opening from the section event
+ * (it consumes the pending tab key on mount, then drops it). Both channels
+ * carry the same one-shot target, so a click works from the dialog and the
+ * right panel, with Settings open or closed.
+ */
+export function openLocalAgentSettings(): void {
+	try {
+		sessionStorage.setItem(PENDING_MODEL_SETTINGS_TAB_KEY, LOCAL_AGENT_SETTINGS_TAB);
+	} catch {
+		// Storage denied: the tab event below still reaches a mounted page.
+	}
+	window.dispatchEvent(new CustomEvent("musepi-gui-open-settings-section", { detail: "model" }));
+	window.dispatchEvent(new CustomEvent(MODEL_SETTINGS_TAB_EVENT, { detail: LOCAL_AGENT_SETTINGS_TAB }));
+}
+
+/**
+ * The local engine tab's single footer door. The old row of five buttons
+ * (refresh / add / guided sign-in / sign-out / copy sign-in) is gone: those
+ * actions all live on Settings → Models → Local agents, and the picker only
+ * routes there.
+ */
+export function LocalAgentSettingsFooter({
+	label,
+	onNavigate,
+}: {
+	label: string;
+	/** Runs before the hop — the settings dialog passes its close so the modal
+	 *  does not stay over the page it just opened. */
+	onNavigate?(): void;
+}): ReactNode {
+	return (
+		<div className="gui-bot-picker-footer gui-bot-picker-footer--manage">
+			<button
+				type="button"
+				className="gui-bot-picker-manage"
+				data-bot-engine-manage=""
+				onClick={() => {
+					onNavigate?.();
+					openLocalAgentSettings();
+				}}
+			>
+				<TerminalGlyph />
+				<span className="gui-bot-picker-manage-label">{label}</span>
+				<ArrowRight />
+			</button>
+		</div>
+	);
+}
+
 export interface EngineSwitchNotes {
 	history: string;
 	memory: string;
@@ -708,37 +826,6 @@ export function resolvedDefaultOption(
 		return { value: bare, label: bare };
 	}
 	return options.find(option => option.isDefault) ?? options[0];
-}
-
-/** The add-custom-local-agent prompt chain shared by the settings dialog and
- *  the right panel: name → command → kind, then the existing
- *  `localAgents.customUpsert` write (same storage, no second store). */
-export async function addCustomLocalAgentViaPrompts(deps: {
-	rpc: EngineRowsRpc;
-	prompt(title: string): Promise<string | null>;
-	labels: { name: string; command: string; kind: string };
-	onAdded(entryId: string): void;
-	onBadKind(): void;
-	onFailed(message: string): void;
-}): Promise<void> {
-	const name = await deps.prompt(deps.labels.name);
-	if (!name?.trim()) return;
-	const command = await deps.prompt(deps.labels.command);
-	if (!command?.trim()) return;
-	const kindAnswer = await deps.prompt(deps.labels.kind);
-	const kind = kindAnswer?.trim().toLowerCase();
-	if (kind !== "acp" && kind !== "codex" && kind !== "claude") {
-		deps.onBadKind();
-		return;
-	}
-	try {
-		const res = await deps.rpc.request<{ entry: { id: string } }>("localAgents.customUpsert", {
-			entry: { name: name.trim(), command: command.trim(), args: [], kind },
-		});
-		deps.onAdded(res.entry.id);
-	} catch (error) {
-		deps.onFailed(error instanceof Error ? error.message : String(error));
-	}
 }
 
 export function resolvedDefaultLabel(

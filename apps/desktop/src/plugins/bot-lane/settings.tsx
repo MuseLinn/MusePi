@@ -35,17 +35,16 @@ import {
 	splitBotModel,
 } from "@musepi/client-ui-agents/src/client/bot-model-level";
 import {
-	addCustomLocalAgentViaPrompts,
 	type BotChoiceOption,
 	BotChoicePicker,
+	BotThinkingRow,
 	EngineTabs,
 	engineSwitchNotes,
-	GuidedLoginPanel,
 	inheritLabel,
+	LocalAgentSettingsFooter,
 	localEngineOptions,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
-	useLocalAgentLogin,
 	useLocalEngineRows,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useModelLadder } from "@musepi/client-ui-agents/src/client/use-model-ladder";
@@ -271,29 +270,10 @@ export function BotSettingsDialog({
 	 *  Confirm via `bot.upsert` (the daemon refuses unknown/undetected
 	 *  engines — no silent fall-back to the built-in model). */
 	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
-	const { rows: localEngineRows, reload: loadLocalEngines } = useLocalEngineRows(rpc, open);
-	const guidedLogin = useLocalAgentLogin(rpc);
+	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
 	const { prompt } = usePrompt();
-	const addCustomLocalAgent = useCallback(async (): Promise<void> => {
-		if (!rpc) return;
-		await addCustomLocalAgentViaPrompts({
-			rpc,
-			prompt: title => prompt({ title }),
-			labels: {
-				name: t("agents.botEngineAddName"),
-				command: t("agents.botEngineAddCommand"),
-				kind: t("agents.botEngineAddKind"),
-			},
-			onAdded: entryId => {
-				loadLocalEngines(true);
-				pushActionToast({ kind: "success", message: t("agents.botEngineAdded"), details: entryId });
-			},
-			onBadKind: () => pushActionToast({ kind: "error", message: t("agents.botEngineAddBadKind") }),
-			onFailed: message => pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: message }),
-		});
-	}, [rpc, prompt, loadLocalEngines]);
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -1314,15 +1294,6 @@ export function BotSettingsDialog({
 									</span>
 								) : null
 							}
-							thinking={
-								engineTab === "model"
-									? {
-											level: modelLevel.level,
-											ladder,
-											onCommit: level => commitLevel(level),
-										}
-									: undefined
-							}
 							tabs={
 								<EngineTabs
 									tab={engineTab}
@@ -1341,98 +1312,13 @@ export function BotSettingsDialog({
 							}
 							footer={
 								engineTab === "local" ? (
-									<>
-										<div className="gui-bot-picker-footer">
-											<button
-												type="button"
-												className="gui-btn gui-btn--sm"
-												disabled={busy}
-												onClick={() => loadLocalEngines(true)}
-											>
-												{t("agents.botEngineRefresh")}
-											</button>
-											<button
-												type="button"
-												className="gui-btn gui-btn--sm"
-												data-bot-engine-add=""
-												disabled={!rpc || busy}
-												onClick={() => void addCustomLocalAgent()}
-											>
-												{t("agents.botEngineAddLocal")}
-											</button>
-											{localEngineRows.some(
-												row => row.detected && row.loginState !== true && row.loginFlow,
-											) ? (
-												<button
-													type="button"
-													className="gui-btn gui-btn--sm"
-													data-bot-engine-guided-signin=""
-													disabled={busy}
-													onClick={() => {
-														const target = localEngineRows.find(
-															row => row.detected && row.loginState !== true && row.loginFlow,
-														);
-														if (target) guidedLogin.begin(target.id);
-													}}
-												>
-													{t("agents.localLoginGuided")}
-												</button>
-											) : null}
-											{localEngineRows.some(
-												row => row.detected && row.loginState === true && row.logoutGuided,
-											) ? (
-												<button
-													type="button"
-													className="gui-btn gui-btn--sm"
-													data-bot-engine-guided-logout=""
-													disabled={busy}
-													onClick={() => {
-														const target = localEngineRows.find(
-															row => row.detected && row.loginState === true && row.logoutGuided,
-														);
-														if (target)
-															void guidedLogin.logout(target.id).then(ok => {
-																if (ok) loadLocalEngines(true);
-															});
-													}}
-												>
-													{t("agents.localLoginLogout")}
-												</button>
-											) : null}
-											{localEngineRows.some(row => row.detected && row.loginState !== true && row.signIn) ? (
-												<button
-													type="button"
-													className="gui-btn gui-btn--sm"
-													disabled={busy}
-													onClick={() => {
-														const target = localEngineRows.find(
-															row => row.detected && row.loginState !== true && row.signIn,
-														);
-														if (target?.signIn)
-															void navigator.clipboard?.writeText(target.signIn).catch(() => {});
-													}}
-												>
-													{t("agents.botEngineSignIn")}
-												</button>
-											) : null}
-										</div>
-										{guidedLogin.state ? (
-											<GuidedLoginPanel
-												state={guidedLogin.state}
-												onSubmit={value => guidedLogin.submit(value)}
-												onCancel={() => guidedLogin.cancel()}
-												onRetry={id => guidedLogin.begin(id)}
-												onDismiss={() => {
-													const completed = guidedLogin.state?.phase === "complete";
-													guidedLogin.dismiss();
-													if (completed) loadLocalEngines(true);
-												}}
-											/>
-										) : null}
-									</>
+									<LocalAgentSettingsFooter label={t("agents.botEngineManageLocal")} onNavigate={onClose} />
 								) : null
 							}
 						/>
+						{engineTab === "model" && ladder ? (
+							<BotThinkingRow level={modelLevel.level} ladder={ladder} onCommit={level => commitLevel(level)} />
+						) : null}
 						{engineTab === "local" && localEngineRows.length === 0 ? (
 							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
 						) : null}

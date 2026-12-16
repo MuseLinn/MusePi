@@ -72,7 +72,7 @@ lang: zh-CN
 - **字体**：UI 默认衬线 + 内置 Maple Mono NF CN 等宽；可变 Inter/JetBrains Mono 来自 `@fontsource-variable/*`。代码块字号跟随 `--gui-code-size`。
 - **玻璃**：`gui-vibrancy` + `--gui-glass-overlay` 透明度；关闭透明时 overlay 100% 覆盖所有半透明规则。浮层 pane 使用唯一 `gui-liquid-glass` 材质（tint、亮带、暗线、外发丝、18px 抬升），契约在 `docs/gui/components.md` §玻璃 pane。L1/L2/L3 卡片阶梯与弹窗材质也在 `docs/gui/components.md`；换强调色不改玻璃阶梯。
 - **主题自带强调色**：每个 `UiThemeId` 提供 `--theme-hue`；`data-accent="theme"` 据此与当前明暗的亮度/前景色解析整族 `--accent`。品牌、单色、海洋、翡翠、自定义 hex 仍是显式覆盖。卡片填充、hairline、rim、hover 与会话羽化带都由当前主题的 `--bg-*` / `--fg` 派生，不写死 hue。契约：`test/theme-palette.test.ts`。
-- **渐进模糊**：transcript 上下带叠三层 backdrop（整带 2px、内侧 62% 6px、内侧 34% 14px，mask 逐层更短），模糊强度向边缘递增，而不是画一块不透明色。头部与带共用 `--gui-card-surface-veil`，表面连续。`@supports not (backdrop-filter)` 回退不透明渐变。契约：`test/progressive-blur-dock.test.ts`。
+- **渐进模糊＋内容羽化**：transcript 上下带是透明的——三层 backdrop（2/6/14px）只由带子自身的 mask 逐级淡出，不画任何底色；行本身由滚动容器两端的有界 mask 渐隐到透明。内容溶进共享工作区玻璃，而不是一块卡片色的色板。契约：`test/progressive-blur-dock.test.ts`。
 
 ## 动效
 
@@ -625,9 +625,9 @@ PR/问题中心是**主视图整页**，不是右侧面板页签（右栏 Git �
 
 - **根因**：`gui-chat-tail-spacer` 一直是 `.gui-transcript`（滚动容器）**下面**的兄弟节点，而不是它的子节点。滚动容器的 scrollHeight 从不包含这段预留，钉底时最后一行贴死在滚动容器底缘——正落在悬浮输入框底下——而流外的垫片只是白白溢出 wrap。任何重新钉底（拖窗口、新开会话、切布局）都会重新暴露；切走再切回恰好落在一个可用位置，让这 bug 看起来飘忽不定。
 - **修复**：垫片移进 `.gui-transcript`，紧跟 `</CodeHighlightProvider>` 之后。reader-channel 契约不变（`registerComposerInsetReader`；`--chat-composer-tail-inset` + `--chat-floating-panel-clearance`；高度仍由 §5ae 的 working/rest 公式驱动）。
-- **边缘渐变革新，取代 scroller mask**：会话列表两端的渐隐以前是直接画在 `.gui-transcript` 上的 `mask-image`，它有两个毛病：(a) 滚动容器每滚一帧、每长一帧，GPU 都要把整个会话列表重新合成一遍；(b) 永远跟不上输入框——实测的 `--chat-composer-inset` 只写到注册的 reader 叶子上，mask 读到的 `--chat-tail-fade` 永远是 32px 兜底值，流式输出时把最新一行的下缘切掉（96px 的 mask 带对上 80px 的预留间距）。现在渐隐由滚动容器的两个绝对定位后置兄弟（`.gui-chat-fade--top` / `.gui-chat-fade--end`）用 `--color-surface`（滚动容器背后唯一的颜色）绘制。end 带是第二个注册 reader：输入框观测器把实测 inset 直接写到它身上。静止时该带在 `inset + clearance + 24px` 上渐变——消息滑入玻璃下方时溶进底色；`data-live-tail` 时渐变收短到 8px、带子在输入框区域变为纯色，流式输出的最新一行不会有鬼影从玻璃里透出来。top 带照旧由 `[data-top-scroll="true"]` 驱动，与被替换的 mask 同一套属性契约。
+- **边缘渐隐＝透明模糊＋内容遮罩（W435）**：会话列表两端的渐隐一度是直接画在 `.gui-transcript` 上的 `mask-image`；它每滚一帧都要重合成整个列表，也追不上只写到 reader 叶子上的实测输入框 inset。后来由两个绝对定位后置兄弟（`.gui-chat-fade--top` / `.gui-chat-fade--end`）接管，画的是 `--color-surface` 的色洗。那个填充是旧卡片底色：自 #W344 起聊天列已经无框，直接浮在共享工作区玻璃上，于是 52–70% 的卡片 tint 读成聊天流里一块更亮的面板（W435 报的「中央面板与四周色差」）。现在带子**完全不填充**——只叠三层 backdrop 模糊（2/6/14px），由带子自身的 mask 逐级淡出——行滑到边缘时溶进同一片玻璃。内容本身则通过滚动容器两端的有界 `mask-image` 羽化到透明（`[data-top-scroll="true"]` 顶部 36px、`[data-bottom-scroll="true"]` 底部 20px）：这是对内容做遮罩，不是给表面盖色。end 带仍是注册 reader（输入框观测器把 `--chat-composer-inset` 写到它身上），跨 `inset + clearance + 24px`（`data-live-tail` 时 8px），因此模糊覆盖输入框区域但不重画它的底色。top 带仍由 `[data-top-scroll="true"]` 驱动，沿用同一套属性契约。
 - **层级**：两条带子 `z-index: 1`，位于所有悬浮控件之下——回合导轨（20）、Chat/Canvas 切换（30）、会话树触发钮/面板（20/40）、sticky 的回到底部钮（5），recap 行补了显式 `z-index: 3`（不补的话，常亮的 end 带会盖过绝对定位的 recap）。
-- **测试**：`floating-composer.test.ts` 的 "fades the transcript's end with a band fed by the composer inset" 经计算样式断言：`data-live-tail` 下带子变浅（纯色短边）、静止时变深（完整渐变），并断言 top 带默认 `display: none`。
+- **测试**：`floating-composer.test.ts` 的 "fades the transcript's end with a band fed by the composer inset" 经计算样式断言：`data-live-tail` 下带子短、静止时带子长，且不画任何底色（W435），并断言 top 带默认 `display: none`；`progressive-blur-dock.test.ts` 锁住三层模糊、透明带子与滚动容器的内容遮罩羽化。
 
 ## 设置壳层边角
 

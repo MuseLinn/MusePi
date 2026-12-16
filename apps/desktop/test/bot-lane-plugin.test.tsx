@@ -1991,31 +1991,98 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(visibleChildren).toEqual(["local:codex/gpt-5-mini"]);
 		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab).toBe("local");
-		// The Sign in footer button copies the daemon-generated sign-in
-		// command for the first signed-out row that has one — never a
-		// guessed `${command} login` suffix.
-		const copied: string[] = [];
-		const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-		Object.defineProperty(navigator, "clipboard", {
-			configurable: true,
-			value: {
-				writeText: async (text: string) => {
-					copied.push(text);
-				},
-			},
-		});
+		// W435: the local tab has ONE footer door to Settings → Models → Local
+		// agents (refresh / add / guided sign-in / sign-out / copy sign-in all
+		// live there) — none of the old five action buttons survive.
+		const footer = document.querySelector<HTMLElement>(".gui-bot-picker-footer--manage");
+		const manage = footer?.querySelector<HTMLButtonElement>("[data-bot-engine-manage]");
+		expect(manage).toBeTruthy();
+		expect(manage?.textContent).toContain(t("agents.botEngineManageLocal"));
+		expect(footer?.querySelectorAll("button").length).toBe(1);
+		expect(document.querySelector("[data-bot-engine-add]")).toBeNull();
+		const retired = new Set([
+			t("agents.botEngineRefresh"),
+			t("agents.botEngineAddLocal"),
+			t("agents.localLoginGuided"),
+			t("agents.localLoginLogout"),
+			t("agents.botEngineSignIn"),
+		]);
+		expect(
+			[...document.querySelectorAll<HTMLButtonElement>(".gui-bot-picker-panel button")].some(button =>
+				retired.has(button.textContent?.trim() ?? ""),
+			),
+		).toBe(false);
+		// The door carries both navigation channels: open Settings → Models, and
+		// (for an already mounted page) switch it to the Local agents tab.
+		const events: Array<{ type: string; detail: unknown }> = [];
+		const onOpen = (event: Event): void => {
+			if (event.type === "musepi-gui-open-settings-section" || event.type === "musepi-gui-open-model-settings-tab") {
+				events.push({ type: event.type, detail: (event as CustomEvent).detail });
+			}
+		};
+		window.addEventListener("musepi-gui-open-settings-section", onOpen);
+		window.addEventListener("musepi-gui-open-model-settings-tab", onOpen);
 		try {
-			const signInButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-				button => button.textContent?.trim() === t("agents.botEngineSignIn"),
-			);
-			expect(signInButton).toBeTruthy();
-			await click(signInButton!);
+			await click(manage!);
 			await flush(4);
-			expect(copied).toEqual(["/usr/bin/codex login"]);
 		} finally {
-			if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
-			else Reflect.deleteProperty(navigator, "clipboard");
+			window.removeEventListener("musepi-gui-open-settings-section", onOpen);
+			window.removeEventListener("musepi-gui-open-model-settings-tab", onOpen);
 		}
+		expect(events).toEqual([
+			{ type: "musepi-gui-open-settings-section", detail: "model" },
+			{ type: "musepi-gui-open-model-settings-tab", detail: "local" },
+		]);
+		expect(window.sessionStorage.getItem("musepi-gui-pending-model-settings-tab")).toBe("local");
+		window.sessionStorage.removeItem("musepi-gui-pending-model-settings-tab");
+		// The picker closes on the same click so its portal cannot sit over the
+		// page it just opened.
+		await flush(20);
+		expect(document.querySelector(".gui-bot-picker-panel") === null).toBe(true);
+	});
+
+	it("keeps the thinking ladder on the panel under the model field, never inside the model list", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return fullIdentity({ id: "marvin", model: "mock/alpha:high", engine: "" });
+				if (method === "models.listAvailable")
+					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
+				if (method === "models.detail") return { efforts: ["off", "low", "high", "max"] };
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog
+					rpc={rpc as never}
+					bot={fullIdentity({ id: "marvin", model: "mock/alpha:high", engine: "" })}
+					open
+					onClose={() => {}}
+				/>
+			</PromptProvider>,
+		);
+		await flush(10);
+		const row = document.querySelector<HTMLElement>("[data-bot-thinking]");
+		expect(row).toBeTruthy();
+		expect(row?.querySelector("[data-bot-thinking-value]")?.textContent).toContain("High");
+		// Panel section under the model field, in the same field grid.
+		expect(row?.closest(".gui-bot-settings-field")).toBeTruthy();
+		expect(row?.querySelector(".gui-slider") === null).toBe(false);
+		// Opening the model list shows models only: the ladder is not in the popup.
+		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
+		await click(trigger);
+		await flush(6);
+		const panel = document.querySelector<HTMLElement>(".gui-bot-picker-panel");
+		expect(panel).toBeTruthy();
+		expect(panel?.querySelector(".gui-model-think")).toBeNull();
+		expect(document.querySelectorAll("[data-bot-thinking]").length).toBe(1);
+		// The local engine tab has no thinking level: the row leaves with it.
+		const localTab = document.querySelector<HTMLElement>('.gui-bot-picker-tabs .gui-seg-item[aria-checked="false"]')!;
+		await click(localTab);
+		await flush(4);
+		expect(document.querySelector("[data-bot-thinking]") === null).toBe(true);
 	});
 
 	it("engine switch asks confirmation and clears the effort suffix on save", async () => {

@@ -3103,12 +3103,28 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 .gui-bot-picker-body {
 	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
 	flex-direction: column;
 	width: 280px;
 	max-width: calc(100vw - 32px);
 }
 
+/* The floating hook wraps the body in .gui-menu-scroll (inline
+ * overflowY:auto) and clamps the panel to the remaining viewport room. Left
+ * at that default the WHOLE picker scrolls — tabs, search and the footer
+ * slide out of view, and a tab switch that grows the list sprouts an outer
+ * scrollbar. Inside the picker the option list is the only scroller: the
+ * body flexes down to the clamped height, so tabs and footer stay put. */
+.gui-bot-picker-panel > .gui-menu-scroll {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden !important;
+}
+
 .gui-bot-picker-search {
+	flex-shrink: 0;
 	padding: 6px 8px;
 }
 
@@ -3145,6 +3161,11 @@ html.gui-vt-bot-pin .gui-bot-list {
  * chaining to the dialog behind the portal. */
 .gui-bot-picker-list {
 	display: flex;
+	/* The only scroller in the picker: it shrinks to the room the clamped
+	 * popup leaves after tabs, search and footer instead of pushing the
+	 * whole body (and its outer .gui-menu-scroll) into overflow. */
+	flex: 0 1 auto;
+	min-height: 88px;
 	flex-direction: column;
 	/* Sized for the tallest fixed set: five two-line description rows
 	 * (~335px) must fit whole — the previous 260px (single-line catalogs)
@@ -3156,6 +3177,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 	/* Rows truncate their own label, so nothing in this list may widen it. */
 	overflow-x: clip;
 	overscroll-behavior: contain;
+	/* A list that starts or stops overflowing must not shift every row
+	 * sideways: reserve the thin scrollbar gutter for both tabs alike. */
+	scrollbar-gutter: stable;
 }
 
 .gui-bot-picker-group {
@@ -3231,21 +3255,99 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 /* The engine tabs are the shared sliding Segmented control: this wrapper only
- * seats it in the picker body (full width, no 260px cap). */
+ * seats it in the picker body (full width, no 260px cap). `overflow: clip`
+ * keeps the thumb's spring overshoot inside the track so it never widens the
+ * popup's scrollable overflow (which would surface a scrollbar in the
+ * .gui-menu-scroll wrapper). */
 .gui-bot-picker-tabs {
+	flex-shrink: 0;
 	padding: 4px 8px 0;
 }
 
 .gui-bot-picker-tabs .gui-seg {
 	width: 100%;
 	max-width: none;
+	overflow: clip;
 }
 
 .gui-bot-picker-footer {
 	display: flex;
+	flex-shrink: 0;
 	gap: 6px;
 	padding: 6px 8px;
 	border-top: 1px solid var(--glass-border, transparent);
+}
+
+.gui-bot-picker-footer-slot {
+	display: contents;
+}
+
+/* The local tab's single door to Settings → Models → Local agents: one quiet
+ * full-width row in the panel's own list-row language (no action-button
+ * parade). */
+.gui-bot-picker-footer--manage {
+	padding: 4px;
+}
+
+.gui-bot-picker-manage {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 32px;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease;
+}
+
+.gui-bot-picker-manage:hover {
+	background: var(--glass-hover-strong);
+	color: var(--color-text);
+}
+
+.gui-bot-picker-manage:focus-visible {
+	outline: 2px solid var(--color-accent-bd);
+	outline-offset: -2px;
+	color: var(--color-text);
+}
+
+.gui-bot-picker-manage-icon,
+.gui-bot-picker-manage-go {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+}
+
+.gui-bot-picker-manage-icon {
+	opacity: 0.75;
+}
+
+.gui-bot-picker-manage-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-picker-manage-go {
+	opacity: 0.5;
+}
+
+/* The settings dialog's model field already spaces its children (gap 8px),
+ * so the shared inline thinking row drops the margin it carries inside the
+ * manage-pane card. */
+.gui-bot-settings-field > .bm-thinking-row {
+	margin-top: 0;
 }
 
 .gui-bot-picker-copy {

@@ -8,12 +8,13 @@
  * a slider with one dot per rung of the model's OWN ladder, and dragging the
  * knob commits a level instead of just repainting.
  *
- * The bot picker is the same control in a dialog, and it gets the same ladder,
- * because a bot stores its level inside its model selector.
+ * The bot picker keeps the same shared slider, but on the panel under its
+ * model field (BotThinkingRow, W435) — the list itself only picks the model,
+ * because a bot stores its level inside the model selector string.
  */
 import type { CSSProperties } from "react";
 import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
-import { BotChoicePicker } from "@musepi/client-ui-agents/src/client/model-picker";
+import { BotChoicePicker, BotThinkingRow } from "@musepi/client-ui-agents/src/client/model-picker";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement, sleep } from "../gui-probe-helpers";
 
@@ -107,31 +108,36 @@ const scenarios = {
 			rows: { min: 2 },
 		},
 	},
-	"bot-picker-ladder": {
-		capture: ".gui-bot-picker-panel",
+	// W435: the bot picker list only picks the model. The thinking ladder is
+	// the panel's own section under the field (BotThinkingRow), the same seat
+	// DS Bot's inline model menu gives it — never inside the popup list.
+	"bot-picker-inline-thinking": {
+		capture: "viewport",
 		async render(root) {
 			await mount(
 				seat(
-					<BotChoicePicker
-						field="model"
-						value="mock/alpha:high"
-						options={MODELS.map(model => ({
-							value: `mock/${model.id}`,
-							label: model.name,
-							group: "Mock",
-						}))}
-						onChange={() => {}}
-						inheritLabel="跟随默认"
-						placeholder="默认模型"
-						searchPlaceholder="搜索模型…"
-						emptyLabel="没有匹配的模型"
-						ariaLabel="模型"
-						thinking={{
-							level: "high",
-							ladder: { efforts: ["low", "high", "max"], ceiling: "max" },
-							onCommit: () => {},
-						}}
-					/>,
+					<div data-bot-picker-seat="">
+						<BotChoicePicker
+							field="model"
+							value="mock/alpha:high"
+							options={MODELS.map(model => ({
+								value: `mock/${model.id}`,
+								label: model.name,
+								group: "Mock",
+							}))}
+							onChange={() => {}}
+							inheritLabel="跟随默认"
+							placeholder="默认模型"
+							searchPlaceholder="搜索模型…"
+							emptyLabel="没有匹配的模型"
+							ariaLabel="模型"
+						/>
+						<BotThinkingRow
+							level="high"
+							ladder={{ efforts: ["low", "high", "max"], ceiling: "max" }}
+							onCommit={() => {}}
+						/>
+					</div>,
 				),
 				root,
 			);
@@ -141,7 +147,8 @@ const scenarios = {
 		},
 		measure(body: ParentNode) {
 			const panel = body.querySelector<HTMLElement>(".gui-bot-picker-panel");
-			const track = body.querySelector<HTMLElement>(".gui-bot-picker-think .gui-slider-track");
+			const row = body.querySelector<HTMLElement>("[data-bot-thinking]");
+			const track = row?.querySelector<HTMLElement>(".gui-slider-track") ?? null;
 			return {
 				elements: {
 					panel: readElement(panel),
@@ -150,12 +157,18 @@ const scenarios = {
 				// The level rides the closed trigger as a readout.
 				level: body.querySelector(".gui-bot-picker-level")?.textContent ?? "",
 				rows: body.querySelectorAll("[data-bot-picker-kind='option']").length,
+				// The list carries NO ladder: the slider lives on the panel row only.
+				ladderInsideList: panel?.querySelector(".gui-model-think") !== null,
+				ladderOutsideList: row !== null,
+				ladderLabel: row?.querySelector(".bm-thinking-label")?.textContent ?? "",
 			};
 		},
 		expect: {
 			track: { "box.w": { min: 180 }, "box.h": { min: 20 } },
-			// Both catalog rows survive the ladder taking the bottom seat.
+			// Both catalog rows survive the ladder taking its own row below.
 			rows: 2,
+			ladderInsideList: false,
+			ladderOutsideList: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
