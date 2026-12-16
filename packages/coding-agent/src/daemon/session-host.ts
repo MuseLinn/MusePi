@@ -4256,16 +4256,31 @@ export class DaemonSessionHost {
 	}
 
 	/** Adopt an identity's first (or legacy pre-parts) session as its current
-	 *  part pointer, when none is recorded yet. Best-effort bookkeeping: the
-	 *  owner scan remains the fallback either way. */
+	 *  part pointer, when none is recorded yet OR when the recorded pointer
+	 *  dangles (names a session the owner scan no longer finds — pruned,
+	 *  deleted, or never landed). A dangling pointer that is never repaired
+	 *  makes every cold entry mint a fresh conversation (#W419). A healthy
+	 *  pointer to another owned part is left alone. Best-effort
+	 *  bookkeeping: the owner scan remains the fallback either way. */
 	#adoptCurrentPart(kind: "bot" | "group", id: string, sessionId: string): void {
 		try {
 			if (kind === "bot") {
 				const ident = readBot(id, this.agentDir());
-				if (ident && !ident.currentSessionId) setBotCurrentPart(id, null, sessionId, this.agentDir());
+				if (!ident || ident.currentSessionId === sessionId) return;
+				if (ident.currentSessionId && pickBotSessions(this.#sessionOwners(), id).includes(ident.currentSessionId)) {
+					return;
+				}
+				setBotCurrentPart(id, null, sessionId, this.agentDir());
 			} else {
 				const ident = readGroup(id, this.agentDir());
-				if (ident && !ident.currentSessionId) setGroupCurrentPart(id, null, sessionId, this.agentDir());
+				if (!ident || ident.currentSessionId === sessionId) return;
+				if (
+					ident.currentSessionId &&
+					pickGroupSessions(this.#sessionOwners(), id).includes(ident.currentSessionId)
+				) {
+					return;
+				}
+				setGroupCurrentPart(id, null, sessionId, this.agentDir());
 			}
 		} catch {
 			// pointer write failed — the owner scan remains the fallback
