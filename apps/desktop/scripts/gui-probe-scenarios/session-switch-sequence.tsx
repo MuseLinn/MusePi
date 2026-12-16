@@ -413,4 +413,49 @@ export default {
 		},
 		expect: { lane: "coder", expects: true, layoutUsable: true, coldEntries: 8001 },
 	},
+	// Long-list scroll position (#W417 tail): land on the latest, wait out
+	// the 1.25s open grace, then page the window upward by repeatedly
+	// scrolling to the top — the windowed transcript must mount earlier
+	// rows there (no blank spacer) and hold the reading position instead
+	// of snapping back to the tail.
+	"session-switch-scroll-longlist": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			await mount(frame("wb-1", "", bigEntries(2667)), root);
+			await new Promise(resolve => setTimeout(resolve, 1600));
+			const scroller = root.querySelector<HTMLElement>(".gui-transcript");
+			if (scroller) {
+				for (let i = 0; i < 16; i++) {
+					scroller.scrollTop = 0;
+					scroller.dispatchEvent(new Event("scroll"));
+					await new Promise(resolve => setTimeout(resolve, 250));
+				}
+			}
+			await new Promise(resolve => setTimeout(resolve, 500));
+		},
+		async measure(body: ParentNode) {
+			const base = laneMeasure(body, "coder", "answer");
+			const scroller = body.querySelector<HTMLElement>(".gui-transcript");
+			let topVisibleText = "";
+			if (scroller) {
+				const sRect = scroller.getBoundingClientRect();
+				for (const el of Array.from(body.querySelectorAll<HTMLElement>(".tr-md"))) {
+					const r = el.getBoundingClientRect();
+					if (r.bottom > sRect.top + 8 && r.top < sRect.bottom) {
+						topVisibleText = el.textContent ?? "";
+						break;
+					}
+				}
+			}
+			return {
+				...base,
+				scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+				scrollHeight: scroller ? Math.round(scroller.scrollHeight) : null,
+				clientHeight: scroller ? Math.round(scroller.clientHeight) : null,
+				topVisibleText: topVisibleText.slice(0, 40),
+				mdNodes: body.querySelectorAll(".tr-md").length,
+			};
+		},
+		expect: { lane: "coder", expects: true, layoutUsable: true, notBlank: true },
+	},
 } satisfies Record<string, GuiScenario>;
