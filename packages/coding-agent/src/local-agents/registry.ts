@@ -69,6 +69,14 @@ export interface LocalAgentEngine {
 	 *  probe only. Only an explicit signed-in/signed-out verdict from the
 	 *  command overrides the file result; anything else reads unknown. */
 	loginArgs?: readonly string[];
+	/** OpenCode 2.x login probe (dsbot `openCodeAuth`): the `opencode.db`
+	 *  `credential` table speaks for 2.x installs; the v1 `auth.json` is read
+	 *  only when the database is 1.x (no `credential` table) or absent. */
+	openCodeAuth?: boolean;
+	/** Antigravity login probe (dsbot keyring chain): OS credential store
+	 *  (macOS Keychain / Windows Credential Manager `gemini:antigravity`)
+	 *  first, then the file-backed token stores under `~/.gemini`. */
+	antigravityAuth?: boolean;
 	/** Copyable one-line sign-in command (dsbot `engines.js` `signIn`
 	 *  verbatim, qualified per engine): the picker/pane copy button puts
 	 *  exactly this on the clipboard for the user to run in a terminal.
@@ -189,12 +197,15 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		args: ["acp"],
 		// `agy --version` → "1.5.25" (verified). The vendor renamed the binary
 		// (agy); `antigravity` as a command name was not verified anywhere reliable.
-		credentialPaths: [],
+		// dsbot's signedIn chain: macOS Keychain `gemini`/`antigravity`, Windows
+		// Credential Manager `gemini:antigravity`, then the token files under
+		// `~/.gemini/antigravity-cli` / `~/.gemini/antigravity-acp`.
+		antigravityAuth: true,
 		installHints: ["AppData/Local/agy/bin"],
 		// `agy models` lists the same concrete ids the ACP session advertises;
-		// the probe merges this with the session-advertised list when present.
+		// one model per line: `<id>\t<display name>`.
 		modelsArgs: ["models"],
-		notes: "Credential location unverified — sign-in state stays unknown.",
+		notes: "Sign-in from the OS credential store, then the antigravity token files.",
 	},
 	{
 		id: "opencode",
@@ -206,7 +217,11 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		signIn: "opencode auth login",
 		args: ["acp"],
 		// `opencode --version` → "opencode v2.4.6" (verified).
-		credentialPaths: [".local/share/opencode/auth.json"],
+		// 2.x keeps its login in `<data dir>/opencode.db` table `credential`
+		// (dsbot probeOpenCodeAuth); only 1.x databases/absent DBs fall back to
+		// the v1 `auth.json` leftover.
+		openCodeAuth: true,
+		modelsArgs: ["models"],
 		installHints: [],
 	},
 	{

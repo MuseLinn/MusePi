@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import {
 	classifyLoginProbe,
+	cmdkeyHasTarget,
 	commonInstallDirs,
 	detectLocalAgent,
 	detectLoginState,
@@ -10,6 +11,7 @@ import {
 	findExecutable,
 	formatAccountLabel,
 	parseCliVersion,
+	parseModelListing,
 	readFileAccountIdentity,
 	signInCommandFor,
 	splitPathDirs,
@@ -193,7 +195,11 @@ describe("detectEngineModels", () => {
 		const found = await detectEngineModels(acp, "/usr/bin/agy", {
 			platform: "linux",
 			runVersion: async () => ({
-				stdout: "flash-2.5\npro-3\nflash-2.5\nnoise line here\n- gemini-2\n",
+				// Real `agy models` shape (W436): `<id>\t<display name>`. Header
+				// lines carry no id-shaped token; a leading dash list marker is
+				// not an id (DS parseModelListing caliber).
+				stdout:
+					"Fetching available models...\nflash-2.5\npro-3\nflash-2.5\nnoise line here\n- gemini-2\nagent/glm-5.3-flash\tGLM-5.3-Flash · routing group\n\x1b[36mgroup/deepseek-v4.1-flash-1214\x1b[0m\t1214 DeepSeek V4.1 Flash · routing group\n",
 				stderr: "",
 				ok: true,
 			}),
@@ -202,7 +208,8 @@ describe("detectEngineModels", () => {
 		expect(found?.models).toEqual([
 			{ id: "flash-2.5", label: "flash-2.5" },
 			{ id: "pro-3", label: "pro-3" },
-			{ id: "gemini-2", label: "gemini-2" },
+			{ id: "agent/glm-5.3-flash", label: "GLM-5.3-Flash · routing group" },
+			{ id: "group/deepseek-v4.1-flash-1214", label: "1214 DeepSeek V4.1 Flash · routing group" },
 		]);
 	});
 
@@ -286,8 +293,11 @@ describe("detectSignIn (three-state)", () => {
 		expect(detectSignIn(claudeEngine, HOME, fakeFs([join(HOME, ".claude", ".credentials.json")]))).toBe(true);
 	});
 
-	it("false when the known locations are all missing", () => {
-		expect(detectSignIn(claudeEngine, HOME, fakeFs([]))).toBe(false);
+	it("null (unknown) when the known locations are all missing — only a status command says signed-out", () => {
+		// DS probeSignIn caliber (W436): a missing credential file proves
+		// nothing (the token may live in the OS keyring or a CLI database);
+		// `probeFile` returns null on a miss and only classifySignIn can say false.
+		expect(detectSignIn(claudeEngine, HOME, fakeFs([]))).toBeNull();
 	});
 
 	it("null (unknown) with no known credential paths or no home", () => {
@@ -325,7 +335,8 @@ describe("detectLocalAgent", () => {
 		});
 		expect(result.version).toBeUndefined();
 		expect(result.versionUnknown).toBe(true);
-		expect(result.signedIn).toBe(false);
+		// File-only entry with the file missing: unknown, not a guessed signed-out.
+		expect(result.signedIn).toBeNull();
 	});
 
 	it("degrades gracefully when the version runner throws", async () => {
@@ -460,7 +471,7 @@ describe("detectLoginState (file probe + login command merge)", () => {
 		expect(state).toBeNull();
 	});
 
-	it("no loginArgs keeps the file-only caliber (known locations missing → signed-out)", async () => {
+	it("no loginArgs keeps the file-only caliber (known locations missing → unknown)", async () => {
 		const state = await detectLoginState(claudeEngine, binClaude, {
 			homeDir: HOME,
 			platform: "linux",
@@ -469,7 +480,7 @@ describe("detectLoginState (file probe + login command merge)", () => {
 				throw new Error("must not be called");
 			},
 		});
-		expect(state).toBe(false);
+		expect(state).toBeNull();
 	});
 
 	it("runs through runVersion when no dedicated login runner is injected", async () => {
@@ -692,6 +703,195 @@ describe("copilot shim sign-in unknown", () => {
 			runVersion: async () => ({ stdout: "GitHub Copilot CLI was not found.", stderr: "", ok: false }),
 		});
 		expect(result.signedIn).toBe(true);
+	});
+});
+
+describe("OpenCode 2.x / Antigravity sign-in probes (DS discover.js parity, W436)", () => {
+	const opencodeEngine: LocalAgentEngine = {
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "OC", ink: "accent" },
+		command: "opencode",
+		openCodeAuth: true,
+	};
+	const antigravityEngine: LocalAgentEngine = {
+		id: "antigravity",
+		name: "Antigravity",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "AG", ink: "accent" },
+		command: "agy",
+		antigravityAuth: true,
+	};
+
+	it("cmdkeyHasTarget reads typed and localized credential entries, not arbitrary mentions", () => {
+		const english = [
+			"Currently stored credentials:",
+			"",
+			"    Target: LegacyGeneric:target=gemini:antigravity",
+			"    Type: Generic",
+			"    User: antigravity",
+			"    Target: LegacyGeneric:target=gemini:something-else",
+		].join("\r\n");
+		expect(cmdkeyHasTarget(english, "gemini:antigravity")).toBe(true);
+		expect(cmdkeyHasTarget(english, "gemini:missing")).toBe(false);
+		const localized = "    目标: LegacyGeneric:target=gemini:antigravity\r\n    Type: Generic\r\n";
+		expect(cmdkeyHasTarget(localized, "gemini:antigravity")).toBe(true);
+	});
+
+	it("opencode: the 2.x credential table answers even when auth.json is absent", async () => {
+		const reads: string[] = [];
+		const state = await detectLoginState(opencodeEngine, "opencode", {
+			homeDir: "/home/tester",
+			platform: "linux",
+			env: { OPENCODE_DB: "/data/opencode.db" },
+			fileExists: fakeFs([]),
+			readOpenCodeCredentials: file => {
+				reads.push(file);
+				return 2;
+			},
+		});
+		expect(state).toBe(true);
+		expect(reads).toEqual(["/data/opencode.db"]);
+	});
+
+	it("opencode: a 2.x credential table with zero rows stays unknown — the v1 auth.json leftover must not undo a 2.x logout", async () => {
+		const state = await detectLoginState(opencodeEngine, "opencode", {
+			homeDir: "/home/tester",
+			platform: "linux",
+			env: { OPENCODE_DB: "/data/opencode.db" },
+			fileExists: fakeFs(["/home/tester/.local/share/opencode/auth.json"]),
+			readOpenCodeCredentials: () => 0,
+			readFileText: () => JSON.stringify({ openai: { type: "api", key: "sk-stale" } }),
+		});
+		expect(state).toBeNull();
+	});
+
+	it("opencode: 1.x databases and absent databases fall back to auth.json, where only a real credential entry counts", async () => {
+		const authFile = "/home/tester/.local/share/opencode/auth.json";
+		const deps = (readOpenCodeCredentials: () => 0 | "no-table" | undefined, text: string | undefined) => ({
+			homeDir: "/home/tester",
+			platform: "linux" as const,
+			env: { OPENCODE_DB: "/data/opencode.db" },
+			readOpenCodeCredentials,
+			readFileText: (file: string) => (file.split("\\").join("/") === authFile ? text : undefined),
+		});
+		expect(
+			await detectLoginState(
+				opencodeEngine,
+				"opencode",
+				deps(() => "no-table", JSON.stringify({ x: { access: "tok" } })),
+			),
+		).toBe(true);
+		expect(
+			await detectLoginState(
+				opencodeEngine,
+				"opencode",
+				deps(() => "no-table", JSON.stringify({ x: { type: "oauth" } })),
+			),
+		).toBeNull();
+		expect(
+			await detectLoginState(
+				opencodeEngine,
+				"opencode",
+				deps(() => "no-table", undefined),
+			),
+		).toBeNull();
+		// An unreadable database might be the 2.x one: the v1 file cannot answer for it.
+		expect(
+			await detectLoginState(
+				opencodeEngine,
+				"opencode",
+				deps(() => undefined, JSON.stringify({ x: { access: "tok" } })),
+			),
+		).toBeNull();
+	});
+
+	it("antigravity: Windows Credential Manager target wins; token files are the fallback; bare files prove nothing", async () => {
+		const calls: string[][] = [];
+		const winDeps = {
+			homeDir: "C:\\Users\\tester",
+			platform: "win32" as const,
+			env: { SystemRoot: "C:\\Windows" },
+			fileExists: fakeFs([]),
+		};
+		const state = await detectLoginState(antigravityEngine, "agy", {
+			...winDeps,
+			runSystemProbe: async argv => {
+				calls.push([...argv]);
+				return {
+					stdout:
+						"Currently stored credentials:\r\n\r\n    Target: LegacyGeneric:target=gemini:antigravity\r\n    Type: Generic\r\n",
+					stderr: "",
+					ok: true,
+				};
+			},
+		});
+		expect(state).toBe(true);
+		expect(calls[0]?.[1]).toBe("/list");
+		expect(calls[0]?.[0]?.toLowerCase().endsWith("cmdkey.exe")).toBe(true);
+
+		const fromFile = await detectLoginState(antigravityEngine, "agy", {
+			...winDeps,
+			runSystemProbe: async () => ({ stdout: "Currently stored credentials:\r\n", stderr: "", ok: true }),
+			readFileText: file =>
+				file.endsWith("antigravity-oauth-token") ? JSON.stringify({ refresh_token: "rt" }) : undefined,
+		});
+		expect(fromFile).toBe(true);
+
+		const tokenShapedOnly = await detectLoginState(antigravityEngine, "agy", {
+			...winDeps,
+			runSystemProbe: async () => ({ stdout: "Currently stored credentials:\r\n", stderr: "", ok: true }),
+			readFileText: file =>
+				file.endsWith("antigravity-acp\\acp_token.json") || file.endsWith("antigravity-acp/acp_token.json")
+					? JSON.stringify({ type: "oauth", token: "", refresh_token: "" })
+					: undefined,
+		});
+		expect(tokenShapedOnly).toBeNull();
+	});
+
+	it("antigravity: macOS Keychain lookup and the no-store unknown path", async () => {
+		const seen: string[][] = [];
+		const mac = await detectLoginState(antigravityEngine, "agy", {
+			homeDir: "/Users/tester",
+			platform: "darwin",
+			runSystemProbe: async argv => {
+				seen.push([...argv]);
+				return { stdout: "", stderr: "", ok: true };
+			},
+			readFileText: () => undefined,
+		});
+		expect(mac).toBe(true);
+		expect(seen[0]?.slice(0, 3)).toEqual(["/usr/bin/security", "find-generic-password", "-s"]);
+		const none = await detectLoginState(antigravityEngine, "agy", {
+			homeDir: "C:\\Users\\tester",
+			platform: "win32",
+			env: { SystemRoot: "C:\\Windows" },
+			runSystemProbe: async () => ({ stdout: "Currently stored credentials:\r\n", stderr: "", ok: true }),
+			readFileText: () => undefined,
+		});
+		expect(none).toBeNull();
+	});
+});
+
+describe("parseModelListing (DS acp.js parity)", () => {
+	it("reads id + display name from tabs, strips ANSI and drops header/noise", () => {
+		const listing = [
+			"Fetching available models...",
+			"agent/glm-5.3-flash\tGLM-5.3-Flash · routing group",
+			"group/deepseek-v4.1-flash-1214\t1214 DeepSeek V4.1 Flash",
+			"plain-model-1",
+			"\x1b[36mcyan/model-2\x1b[0m\tCyan Model 2",
+			"word only",
+		].join("\n");
+		expect(parseModelListing(listing)).toEqual([
+			{ id: "agent/glm-5.3-flash", label: "GLM-5.3-Flash · routing group" },
+			{ id: "group/deepseek-v4.1-flash-1214", label: "1214 DeepSeek V4.1 Flash" },
+			{ id: "plain-model-1", label: "plain-model-1" },
+			{ id: "cyan/model-2", label: "Cyan Model 2" },
+		]);
 	});
 });
 

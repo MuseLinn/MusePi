@@ -28,6 +28,7 @@
  * without `loginArgs` keep the file-only caliber above.
  */
 
+import { Database } from "bun:sqlite";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -45,7 +46,10 @@ export const LOGIN_PROBE_TIMEOUT_MS = 5_000;
 /** One captured probe run: argv in, stdout/stderr (already truncated) and
  *  the exit-code verdict out. `ok` is exit code 0. */
 export type ProbeRunResult = { stdout: string; stderr: string; ok: boolean };
-export type ProbeRunner = (argv: readonly string[], opts?: { env?: Record<string, string> }) => Promise<ProbeRunResult>;
+export type ProbeRunner = (
+	argv: readonly string[],
+	opts?: { env?: Record<string, string>; timeoutMs?: number },
+) => Promise<ProbeRunResult>;
 
 export type SignInState = boolean | null;
 
@@ -114,12 +118,20 @@ export interface DetectDeps {
 	/** Run the login-state probe; falls back to `runVersion`, then the
 	 *  default connector runner. */
 	runLoginProbe?: ProbeRunner;
+	/** Run an OS credential-store probe (`cmdkey`, `security`); falls back to
+	 *  `runVersion` then the default runner. */
+	runSystemProbe?: ProbeRunner;
 	/** Login-probe timeout in ms (defaults to {@link LOGIN_PROBE_TIMEOUT_MS}). */
 	loginProbeTimeoutMs?: number;
 	/** Extra environment merged over the inherited env for spaws in this
 	 *  detection (profile isolation, W338). Absent = inherited env only. */
 	env?: Record<string, string>;
 	platform?: NodeJS.Platform;
+	/** OpenCode credential-table reader override (tests). Returns the row
+	 *  count, `"no-table"` for 1.x databases, or undefined when unreadable. */
+	readOpenCodeCredentials?: (file: string) => number | "no-table" | undefined;
+	/** File text reader override for credential JSON probes (tests). */
+	readFileText?: (file: string) => string | undefined;
 }
 
 /** Split a PATH value into directories, dropping empties and duplicates. */
@@ -228,7 +240,7 @@ export function truncateProbeOutput(text: string): string {
 /** Default version runner: the connector spawn discipline via planSpawn. */
 export async function defaultRunVersion(
 	argv: readonly string[],
-	opts?: { env?: Record<string, string> },
+	opts?: { env?: Record<string, string>; timeoutMs?: number },
 ): Promise<{ stdout: string; stderr: string; ok: boolean }> {
 	const env = { ...process.env, ...(opts?.env ?? {}) } as Record<string, string | undefined>;
 	const searchPath = env.PATH ?? "";
@@ -238,7 +250,7 @@ export async function defaultRunVersion(
 	const timer = setTimeout(() => {
 		timedOut = true;
 		proc?.kill();
-	}, VERSION_PROBE_TIMEOUT_MS);
+	}, opts?.timeoutMs ?? VERSION_PROBE_TIMEOUT_MS);
 	try {
 		proc = Bun.spawn({
 			cmd: plan.argv,
@@ -270,8 +282,11 @@ export async function defaultRunVersion(
 }
 
 /**
- * Sign-in tripwire: any known credential file existing → true; known paths
- * all missing → false; no known paths (or no home) → null (unknown).
+ * Sign-in tripwire from credential files (DS `probeFile` caliber): an existing
+ * credential file proves signed-in (`true`); a known location being missing
+ * proves nothing (`null`, unknown). Only a CLI's own status command may say
+ * signed-out (`false`) — a token kept in the OS keyring or a database leaves
+ * every file absent while the CLI is logged in.
  */
 export function detectSignIn(
 	engine: Pick<LocalAgentEngine, "credentialPaths">,
@@ -281,7 +296,9 @@ export function detectSignIn(
 	if (!homeDir || !engine.credentialPaths || engine.credentialPaths.length === 0) return null;
 	// Absolute entries (profile credential files, W338) are used verbatim;
 	// home-relative paths resolve under the home dir as before.
-	return !!engine.credentialPaths.some(rel => fileExists(path.isAbsolute(rel) ? rel : path.join(homeDir, rel)));
+	return engine.credentialPaths.some(rel => fileExists(path.isAbsolute(rel) ? rel : path.join(homeDir, rel)))
+		? true
+		: null;
 }
 
 /** Signed-in verdict from a login-probe run, or null when the output does
@@ -365,26 +382,325 @@ async function runLoginProbeLimited<T>(fn: () => Promise<T>): Promise<T> {
 	}
 }
 
+// ── Sign-in probe helpers (DS discover.js parity) ───────────────────────
+function envValue(env: Record<string, string | undefined>, name: string, platform: NodeJS.Platform): string {
+	if (platform === "win32") {
+		const upper = name.toUpperCase();
+		for (const key of Object.keys(env)) if (key.toUpperCase() === upper) return String(env[key] ?? "");
+		return "";
+	}
+	return String(env[name] ?? "");
+}
+
+const isAbsoluteFor = (value: string, platform: NodeJS.Platform): boolean =>
+	platform === "win32" ? path.win32.isAbsolute(value) : path.posix.isAbsolute(value);
+
+const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+function readJsonText(text: string | undefined): unknown | undefined {
+	if (text === undefined) return undefined;
+	try {
+		return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+	} catch {
+		return undefined;
+	}
+}
+
+function defaultReadFileText(file: string): string | undefined {
+	try {
+		return fs.readFileSync(file, "utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+/** `{ provider: { type, access, refresh } }`: only an entry holding a real
+ *  string credential counts (DS `isCredentialMap` caliber — logout can leave
+ *  provider keys behind, and `type` is metadata, not a secret). */
+function isCredentialMap(data: unknown): boolean {
+	if (data === null || typeof data !== "object" || Array.isArray(data)) return false;
+	return Object.values(data).some(
+		entry =>
+			entry !== null &&
+			typeof entry === "object" &&
+			!Array.isArray(entry) &&
+			Object.entries(entry).some(([key, value]) => key !== "type" && isNonEmptyString(value)),
+	);
+}
+
+// ── OpenCode auth (DS probeOpenCodeAuth) ────────────────────────────────
+//
+// OpenCode 2.x keeps its login in `<data dir>/opencode.db`, table
+// `credential`; `auth.json` is a v1 leftover 2.x neither writes nor deletes.
+// A 2.x install answers from its database, and the leftover file is not
+// consulted at all — a migrated user who signed out in 2.x would otherwise
+// look signed in forever. Only 1.x databases (or none) fall back to the file.
+
+const OPENCODE_DB_FILE_RE = /^opencode(?:-.+)?\.db$/u;
+
+function openCodeDataDir(
+	home: string,
+	platform: NodeJS.Platform,
+	env: Record<string, string | undefined>,
+	isolated: boolean,
+): string | null | undefined {
+	const override = envValue(env, "XDG_DATA_HOME", platform).trim();
+	if (override !== "" && !isAbsoluteFor(override, platform)) return null;
+	if (override !== "") return path.join(override, "opencode");
+	return isolated ? undefined : path.join(home, ".local", "share", "opencode");
+}
+
+function openCodeDatabaseFiles(
+	home: string,
+	platform: NodeJS.Platform,
+	env: Record<string, string | undefined>,
+	isolated: boolean,
+): string[] | null {
+	const override = envValue(env, "OPENCODE_DB", platform).trim();
+	if (override !== "") {
+		if (override === ":memory:") return null;
+		if (isAbsoluteFor(override, platform)) return [override];
+		// A drive-relative Windows name (C:x.db) depends on the CLI's working
+		// directory, which the inventory cannot know.
+		if (/^[A-Za-z]:(?![\\/])/u.test(override)) return null;
+		const dir = openCodeDataDir(home, platform, env, isolated);
+		return dir === undefined || dir === null ? null : [path.join(dir, override)];
+	}
+	const dir = openCodeDataDir(home, platform, env, isolated);
+	if (dir === null) return null;
+	if (dir === undefined) return [];
+	try {
+		return fs
+			.readdirSync(dir)
+			.filter(name => OPENCODE_DB_FILE_RE.test(name))
+			.sort()
+			.map(name => path.join(dir, name));
+	} catch {
+		return [];
+	}
+}
+
+/** Read the OpenCode `credential` table read-only without waiting for the
+ *  CLI's lock: a row count (0 = signed out in 2.x), `"no-table"` for a 1.x
+ *  database, or undefined when unreadable. */
+function readOpenCodeCredentialsFromDisk(file: string): number | "no-table" | undefined {
+	let db: Database | undefined;
+	try {
+		db = new Database(file, { readonly: true });
+		db.exec("PRAGMA busy_timeout = 0");
+		const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credential'").get() as {
+			name?: string;
+		} | null;
+		if (table === null || table === undefined) return "no-table";
+		const row = db.prepare("SELECT COUNT(*) AS n FROM credential").get() as { n?: number | bigint } | null;
+		return Number(row?.n ?? 0);
+	} catch {
+		return undefined;
+	} finally {
+		try {
+			db?.close();
+		} catch {
+			// close failure must not mask the answer
+		}
+	}
+}
+
+function openCodeCredentialState(
+	home: string,
+	platform: NodeJS.Platform,
+	env: Record<string, string | undefined>,
+	isolated: boolean,
+	deps: DetectDeps,
+): SignInState {
+	const databases = openCodeDatabaseFiles(home, platform, env, isolated);
+	if (databases === null) return null;
+	const readCredentials = deps.readOpenCodeCredentials ?? readOpenCodeCredentialsFromDisk;
+	let sawCredentialTable = false;
+	let sawLoginDatabase = false;
+	let sawUnreadableDatabase = false;
+	for (const file of databases) {
+		const stored = readCredentials(file);
+		if (stored === "no-table") {
+			// A 1.x database holds sessions; its login stayed in auth.json.
+			sawLoginDatabase = true;
+			continue;
+		}
+		if (stored === undefined) {
+			sawUnreadableDatabase = true;
+			continue;
+		}
+		sawCredentialTable = true;
+		if (stored > 0) return true;
+	}
+	// A database that knows about credentials speaks for the install, even
+	// when it holds none (that is what a 2.x logout leaves behind).
+	if (sawCredentialTable) return null;
+	// An unreadable database might be the 2.x one; the v1 file must not answer.
+	if (sawUnreadableDatabase) return null;
+	// Only 1.x databases (or none at all): the login is the v1 file.
+	if (databases.length > 0 && !sawLoginDatabase) return null;
+	const xdg = envValue(env, "XDG_DATA_HOME", platform).trim();
+	let authFile: string | undefined;
+	if (xdg !== "") authFile = isAbsoluteFor(xdg, platform) ? path.join(xdg, "opencode", "auth.json") : undefined;
+	else if (!isolated) authFile = path.join(home, ".local", "share", "opencode", "auth.json");
+	if (authFile === undefined) return null;
+	const readText = deps.readFileText ?? defaultReadFileText;
+	const data = readJsonText(readText(authFile));
+	return isCredentialMap(data) ? true : null;
+}
+
+// ── Antigravity auth (DS antigravity signedIn chain) ────────────────────
+//
+// OAuth credentials live in the OS keyring (macOS Keychain `gemini` /
+// `antigravity`, Windows Credential Manager `gemini:antigravity`); when the
+// keyring is unavailable or locked the CLI falls back to file-backed token
+// stores under `~/.gemini/antigravity-cli` and `~/.gemini/antigravity-acp`.
+
+const ANTIGRAVITY_KEYCHAIN = { service: "gemini", account: "antigravity" };
+const ANTIGRAVITY_WIN_CRED = "gemini:antigravity";
+const ANTIGRAVITY_TOKEN_FILES = [
+	path.join(".gemini", "antigravity-cli", "antigravity-oauth-token"),
+	path.join(".gemini", "antigravity-acp", "acp_token.json"),
+];
+
+/** Modeled on DS `cmdkeyHasTarget`: each credential is an indented block whose
+ *  first line carries the target after a localized label (`Target: ...`,
+ *  `目标: ...`), optionally typed (`LegacyGeneric:target=...`). */
+export function cmdkeyHasTarget(stdout: string, target: string): boolean {
+	const wanted = String(target ?? "")
+		.trim()
+		.toLowerCase();
+	if (wanted === "") return false;
+	let prevIndented = false;
+	for (const rawLine of String(stdout ?? "").split(/\r?\n/u)) {
+		const trimmed = rawLine.trim();
+		if (trimmed === "") {
+			prevIndented = false;
+			continue;
+		}
+		const indented = /^[ \t]/u.test(rawLine);
+		const isEntryFirstLine = indented && !prevIndented;
+		prevIndented = indented;
+		if (!isEntryFirstLine) continue;
+		const typed = /(?:^|[\s:：\ufffd])(?:[A-Za-z]+:)?target=(.+)$/u.exec(trimmed);
+		let entryTarget: string;
+		if (typed !== null) {
+			entryTarget = typed[1].trim().toLowerCase();
+		} else {
+			const sep = trimmed.search(/[:：]/u);
+			if (sep === -1) continue;
+			entryTarget = trimmed
+				.slice(sep + 1)
+				.trim()
+				.toLowerCase();
+		}
+		if (entryTarget === wanted) return true;
+	}
+	return false;
+}
+
+function antigravityTokenFile(file: string, readText: (candidate: string) => string | undefined): boolean {
+	const parsed = readJsonText(readText(file));
+	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+	const record = parsed as Record<string, unknown>;
+	const nonEmpty = (key: string): boolean => isNonEmptyString(record[key]);
+	// DS stringGroups: [[['refresh_token']], [['token', 'refresh_token']]]
+	return nonEmpty("refresh_token") || (nonEmpty("token") && nonEmpty("refresh_token"));
+}
+
+async function probeWinCred(targets: readonly string[], deps: DetectDeps): Promise<SignInState> {
+	if (targets.length === 0) return null;
+	const env = (deps.env ?? process.env) as Record<string, string | undefined>;
+	const root = envValue(env, "SystemRoot", "win32").trim();
+	const primary =
+		root !== "" && isAbsoluteFor(root, "win32") ? path.win32.join(root, "System32", "cmdkey.exe") : "cmdkey.exe";
+	const candidates = primary === "cmdkey.exe" ? [primary] : [primary, "cmdkey.exe"];
+	const run = deps.runSystemProbe ?? deps.runVersion ?? defaultRunVersion;
+	for (const file of candidates) {
+		let result: ProbeRunResult | null;
+		try {
+			result = await runProbeWithTimeout(() => run([file, "/list"], { env: deps.env, timeoutMs: 2_000 }), 2_000);
+		} catch {
+			result = null;
+		}
+		if (result === null || !result.ok) continue;
+		return targets.every(target => cmdkeyHasTarget(result.stdout, target)) ? true : null;
+	}
+	return null;
+}
+
+async function probeMacKeychain(deps: DetectDeps): Promise<SignInState> {
+	const run = deps.runSystemProbe ?? deps.runVersion ?? defaultRunVersion;
+	try {
+		const result = await runProbeWithTimeout(
+			() =>
+				run(
+					[
+						"/usr/bin/security",
+						"find-generic-password",
+						"-s",
+						ANTIGRAVITY_KEYCHAIN.service,
+						"-a",
+						ANTIGRAVITY_KEYCHAIN.account,
+					],
+					{ env: deps.env, timeoutMs: 2_000 },
+				),
+			2_000,
+		);
+		return result?.ok === true ? true : null;
+	} catch {
+		return null;
+	}
+}
+
+async function antigravityAuthState(
+	home: string,
+	platform: NodeJS.Platform,
+	_depsEnv: Record<string, string | undefined>,
+	deps: DetectDeps,
+): Promise<SignInState> {
+	if (platform === "darwin") {
+		if ((await probeMacKeychain(deps)) === true) return true;
+	} else if (platform === "win32") {
+		if ((await probeWinCred([ANTIGRAVITY_WIN_CRED], deps)) === true) return true;
+	}
+	const readText = deps.readFileText ?? defaultReadFileText;
+	for (const rel of ANTIGRAVITY_TOKEN_FILES) {
+		if (antigravityTokenFile(path.join(home, rel), readText)) return true;
+	}
+	return null;
+}
+
 /**
- * Merged sign-in verdict for a detected executable. The credential-file
- * probe decides when it hits (short-circuit: no command is spawned). When
- * it misses and the entry declares `loginArgs`, the CLI's own status
- * command is asked: an explicit signed-in/signed-out verdict wins, and
- * anything inconclusive (noise output, spawn failure, timeout) reads
- * unknown — for an entry with a status command, a missing file alone no
- * longer asserts signed-out. Entries without `loginArgs` keep the
- * file-only result. Never throws. */
+ * Merged sign-in verdict for a detected executable. Entries with a dedicated
+ * credential-store probe (`openCodeAuth`, `antigravityAuth`) answer from that
+ * store first — the OS keyring or database may hold the login while every
+ * known file is absent. Otherwise the credential-file probe decides when it
+ * hits (short-circuit: no command is spawned). When it misses and the entry
+ * declares `loginArgs`, the CLI's own status command is asked: an explicit
+ * signed-in/signed-out verdict wins, and anything inconclusive (noise output,
+ * spawn failure, timeout) reads unknown. Entries without `loginArgs` read
+ * unknown on a file miss (a missing file proves nothing). Never throws.
+ */
 async function probeLoginCommand(
-	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs">,
+	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs" | "openCodeAuth" | "antigravityAuth">,
 	executable: string,
 	deps: DetectDeps = {},
 ): Promise<{ state: SignInState; output: string }> {
 	const home = deps.homeDir ?? os.homedir();
+	const platform = deps.platform ?? process.platform;
+	const env = (deps.env ?? process.env) as Record<string, string | undefined>;
+	if (engine.openCodeAuth === true) {
+		return { state: openCodeCredentialState(home, platform, env, false, deps), output: "" };
+	}
+	if (engine.antigravityAuth === true) {
+		return { state: await antigravityAuthState(home, platform, env, deps), output: "" };
+	}
 	const fileExists = deps.fileExists ?? defaultFileExists;
 	const fileState = detectSignIn(engine, home, fileExists);
 	if (fileState === true) return { state: true, output: "" };
 	const loginArgs = engine.loginArgs;
-	if (!loginArgs?.length) return { state: fileState, output: "" };
+	if (!loginArgs?.length) return { state: null, output: "" };
 	const run = deps.runLoginProbe ?? deps.runVersion ?? defaultRunVersion;
 	const timeoutMs = deps.loginProbeTimeoutMs ?? LOGIN_PROBE_TIMEOUT_MS;
 	const result = await runLoginProbeLimited(() =>
@@ -396,7 +712,7 @@ async function probeLoginCommand(
 }
 
 export async function detectLoginState(
-	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs">,
+	engine: Pick<LocalAgentEngine, "credentialPaths" | "loginArgs" | "openCodeAuth" | "antigravityAuth">,
 	executable: string,
 	deps: DetectDeps = {},
 ): Promise<SignInState> {
@@ -534,6 +850,31 @@ export function formatAccountLabel(identity: { accountLabel: string | null; plan
 	return [identity.accountLabel, identity.plan].filter((part): part is string => !!part).join(" · ");
 }
 
+/**
+ * Parse a CLI's plain model-listing output (`agy models`, `opencode models`):
+ * one model per line, the wire id first, its display name after a tab or two
+ * spaces (DS `parseModelListing` caliber). Header and progress lines have no
+ * id-shaped first token and drop out; ids carry a digit or a separator, which
+ * keeps words like "Fetching" from turning into fake models. ANSI color is
+ * stripped so a terminal-formatted listing still reads.
+ */
+export function parseModelListing(stdout: string): Array<{ id: string; label: string }> {
+	const entries: Array<{ id: string; label: string }> = [];
+	const seen = new Set<string>();
+	for (const raw of String(stdout ?? "").split(/\r?\n/u)) {
+		// eslint-disable-next-line no-control-regex
+		const trimmed = raw.replace(/\x1b\[[0-9;]*m/gu, "").trim();
+		if (trimmed === "") continue;
+		const match = /^(\S+)(?:[\t ]{2,}|\t)(.+)$/u.exec(trimmed) ?? /^(\S+)$/u.exec(trimmed);
+		if (match === null) continue;
+		const id = match[1];
+		if (!/^[\w][\w./-]*$/u.test(id) || !/[\d._-]/u.test(id) || seen.has(id)) continue;
+		seen.add(id);
+		entries.push({ id, label: (match[2] ?? "").trim() || id });
+	}
+	return entries;
+}
+
 /** Concrete models a CLI serves, for the picker's expanded sub-rows.
  *
  *  - codex: its local `~/.codex/config.toml` may pin routing groups under
@@ -596,16 +937,11 @@ export async function detectEngineModels(
 		}
 		if (engine.kind === "acp" && engine.modelsArgs?.length) {
 			const run = deps.runVersion ?? defaultRunVersion;
-			const result = await run([executable, ...engine.modelsArgs], { env: deps.env });
-			const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-			const ids = new Set<string>();
-			for (const line of text.split(/\r?\n/)) {
-				const id = line.trim().replace(/^-+\s*/, "");
-				if (/^[A-Za-z0-9][A-Za-z0-9._/-]{1,80}$/.test(id)) ids.add(id);
-			}
-			if (ids.size > 0) {
-				return { models: [...ids].map(id => ({ id, label: id })), source: "command" };
-			}
+			// DS allows the listing 10s (agy can spend a few seconds fetching);
+			// the generic version probe's 5s budget clipped slow listings.
+			const result = await run([executable, ...engine.modelsArgs], { env: deps.env, timeoutMs: 10_000 });
+			const models = parseModelListing(result.stdout ?? "");
+			if (models.length > 0) return { models, source: "command" };
 		}
 	} catch {
 		return undefined;

@@ -119,8 +119,9 @@ describe("codex detection degradation (no binary on this machine)", () => {
 			runVersion: async () => ({ stdout: "", stderr: "", ok: false }),
 		});
 		expect(result.command).toBeUndefined();
-		// No credential file in the fake FS → signed out, not invented.
-		expect(result.signedIn).toBe(false);
+		// No credential file in the fake FS proves nothing (DS caliber: only a
+		// status command may say signed-out) → unknown, not a guessed false.
+		expect(result.signedIn).toBeNull();
 	});
 });
 
