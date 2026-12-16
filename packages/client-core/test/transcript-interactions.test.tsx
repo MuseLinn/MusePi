@@ -65,6 +65,24 @@ function assistantToolCall(id: string): SessionEntry {
 	};
 }
 
+/** A thinking-only assistant message: the model's scratch work, not a reply. */
+function assistantThinking(timestamp: number, id = `assistant-think-${timestamp}`): SessionEntry {
+	return {
+		type: "message",
+		id,
+		parentId: null,
+		timestamp: "2026-07-09T00:00:00Z",
+		message: {
+			role: "assistant",
+			content: [{ type: "thinking", thinking: "weighing the options" }],
+			model: "test/model",
+			usage: assistantUsage(),
+			stopReason: "stop",
+			timestamp,
+		},
+	};
+}
+
 function toolResult(toolCallId: string): SessionEntry {
 	return {
 		type: "message",
@@ -572,6 +590,109 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		// the hover action row.
 		expect(row.querySelectorAll(".tr-actions [data-bot-reaction-emoji]").length).toBe(7);
 		expect(row.querySelector(".tr-actions [data-bot-reaction-button]")).not.toBeNull();
+		await act(async () => root.unmount());
+	});
+});
+
+describe("bot-chat message toolbar belongs only to real message rows (W444)", () => {
+	const V2_KEY = "musepi.botReactions.v2";
+
+	it("omits the action row, quick picks and reaction dock on thinking-only and tool-only rows", async () => {
+		localStorage.removeItem(V2_KEY);
+		localStorage.setItem(
+			V2_KEY,
+			JSON.stringify({
+				"session-1:assistant-think-2": ["👍"],
+				"session-1:assistant-5": ["❤️"],
+			}),
+		);
+		const { container, root } = await mount(
+			transcriptEl(
+				[userEntry(1), assistantThinking(2), assistantToolCall("c1"), toolResult("c1"), assistantText(5)],
+				{
+					botChat: true,
+					sessionKey: "session-1",
+					onQuote: () => {},
+					// Open the round and skip run-summarising so the thinking
+					// and tool-call rows render directly, as they do behind an
+					// expanded fold in the bot lane.
+					defaultRoundFoldExpanded: true,
+					toolCallSummary: false,
+				},
+			),
+		);
+		const rows = [...container.querySelectorAll<HTMLElement>(".tr-row--assistant")];
+		const findRow = (selector: string): HTMLElement | undefined =>
+			rows.find(row => row.querySelector(selector) !== null);
+		const thinkingRow = findRow(".tr-think");
+		const toolRow = findRow(".tv-card");
+		const replyRow = rows.at(-1);
+		expect(thinkingRow).toBeDefined();
+		expect(toolRow).toBeDefined();
+		expect(replyRow).toBeDefined();
+		expect(thinkingRow).not.toBe(toolRow);
+		expect(replyRow!.querySelector(".tr-md")).not.toBeNull();
+
+		// Thinking-only: the 思考过程 fold is visible, but it is working
+		// material — no hover toolbar, no reaction quick picks, no dock.
+		expect(thinkingRow!.querySelector(".tr-actions")).toBeNull();
+		expect(thinkingRow!.querySelector("[data-bot-reaction-emoji]")).toBeNull();
+		expect(thinkingRow!.querySelector("[data-bot-reaction-dock]")).toBeNull();
+		expect(thinkingRow!.classList.contains("tr-row--has-reactions")).toBe(false);
+
+		// Tool-call-only: the card is there, the toolbar is not.
+		expect(toolRow!.querySelector(".tr-actions")).toBeNull();
+		expect(toolRow!.querySelector("[data-bot-reaction-emoji]")).toBeNull();
+		expect(toolRow!.querySelector("[data-bot-reaction-dock]")).toBeNull();
+		expect(toolRow!.classList.contains("tr-row--has-reactions")).toBe(false);
+
+		// The real reply keeps the toolbar, 7 quick picks, the + panel button
+		// and its bottom-right reaction dock.
+		expect(replyRow!.querySelector(".tr-actions")).not.toBeNull();
+		expect(replyRow!.querySelectorAll(".tr-actions [data-bot-reaction-emoji]")).toHaveLength(7);
+		expect(replyRow!.querySelector(".tr-actions [data-bot-reaction-button]")).not.toBeNull();
+		expect(replyRow!.querySelector("[data-bot-reaction-dock] [data-bot-reaction-chip='❤️']")).not.toBeNull();
+		expect(replyRow!.classList.contains("tr-row--has-reactions")).toBe(true);
+
+		// The user's own prompt is a message row too: its toolbar stays.
+		const userRow = container.querySelector<HTMLElement>(".tr-row--user");
+		expect(userRow?.querySelector(".tr-actions")).not.toBeNull();
+		expect(userRow?.querySelectorAll(".tr-actions [data-bot-reaction-emoji]")).toHaveLength(7);
+
+		await act(async () => root.unmount());
+		localStorage.removeItem(V2_KEY);
+	});
+
+	it("never draws the toolbar on the synthetic activity-fold or tool-run summary rows", async () => {
+		localStorage.removeItem(V2_KEY);
+		const { container, root } = await mount(
+			transcriptEl(
+				[
+					userEntry(1),
+					assistantToolCall("c1"),
+					toolResult("c1"),
+					assistantToolCall("c2"),
+					toolResult("c2"),
+					assistantText(6),
+				],
+				{
+					botChat: true,
+					sessionKey: "session-1",
+					defaultRoundFoldExpanded: true,
+					onQuote: () => {},
+				},
+			),
+		);
+		const assistantRows = [...container.querySelectorAll<HTMLElement>(".tr-row--assistant")];
+		const foldRow = assistantRows.find(row => row.querySelector(".tr-round-fold") !== null);
+		const runRow = assistantRows.find(row => row.querySelector(".tr-run-summary") !== null);
+		expect(foldRow).toBeDefined();
+		expect(runRow).toBeDefined();
+		for (const row of [foldRow, runRow]) {
+			expect(row!.querySelector(".tr-actions")).toBeNull();
+			expect(row!.querySelector("[data-bot-reaction-emoji]")).toBeNull();
+			expect(row!.querySelector("[data-bot-reaction-dock]")).toBeNull();
+		}
 		await act(async () => root.unmount());
 	});
 });

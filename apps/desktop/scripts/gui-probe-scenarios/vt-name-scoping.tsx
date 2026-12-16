@@ -18,11 +18,12 @@ import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
 /**
- * The elements the reported frames showed escaping their morphs. The island
- * avatar and the panel head avatar are never mounted together in the shell
- * (gui-chat.css: one name, one claimant at a time — two mounted faces with
- * one name make the browser drop both), so the island entries mount each end
- * alone via `variant`.
+ * W444: the island segment below mounts BOTH ends at once — the state the
+ * opening morph's NEW snapshot really has (the island stays mounted behind
+ * the open panel). CSS must name only the panel head; the island avatar is
+ * named inline by `morphSurfaceFrom` for the OLD snapshot only. A CSS name on
+ * the island avatar would put two `agent-island-surface` claimants in one
+ * snapshot and Chromium skips the whole transition.
  */
 function scene(variant: "both" | "island-only" | "head-only" = "both"): React.ReactNode {
 	return (
@@ -98,19 +99,20 @@ export default {
 		headAvatar: "none",
 		botFace: "none",
 	}),
-	// Island morph, origin end mounted (the head end mounts as the panel
-	// opens — never both at once, see scene()).
+	// Island morph, both ends mounted (the opening morph's new snapshot):
+	// the island avatar is NOT named in CSS (the origin's name is inline for
+	// the old snapshot only), so only the panel head claims the name.
 	"vt-names-agent-island": entry(
 		"gui-vt-agent-island",
 		{
 			composer: "none",
-			islandAvatar: "agent-island-surface",
-			headAvatar: "missing",
+			islandAvatar: "none",
+			headAvatar: "agent-island-surface",
 			botFace: "none",
 		},
-		"island-only",
+		"both",
 	),
-	// Island morph, destination end mounted.
+	// Island morph, destination end alone (the closed panel has no head).
 	"vt-names-agent-island-head": entry(
 		"gui-vt-agent-island",
 		{

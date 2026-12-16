@@ -716,6 +716,7 @@ function Row({
 	retryTarget,
 	botChat = false,
 	directRoom = false,
+	messageActions = true,
 	reactionKey,
 	serverReactions,
 	onToggleReaction,
@@ -767,6 +768,13 @@ function Row({
 	/** DM room row (see TranscriptProps.directRoom): suppresses the
 	 *  reaction bar only; quote/more stay. */
 	directRoom?: boolean;
+	/** True only for a real conversational message (a user prompt or an
+	 *  assistant reply carrying answer text). Working rows — thinking-only or
+	 *  tool-call-only assistant messages — pass false: the hover action row,
+	 *  its reaction quick-picks and the reaction dock belong to what was SAID,
+	 *  not to scratch work (W444). Synthetic fold/run rows pass no handlers,
+	 *  so they draw no actions either. */
+	messageActions?: boolean;
 	/** Canonical reaction key (owning session + entry id); absent falls back
 	 *  to the bare entry id. See {@link botReactionKey}. */
 	reactionKey?: string;
@@ -825,7 +833,7 @@ function Row({
 	// action row. Server projections aggregate both people and bots; the
 	// legacy local store keeps one mine-count per chosen emoji (W440).
 	const reactionChips = serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }));
-	const showReactionControls = botChat && !directRoom && Boolean(storageKey);
+	const showReactionControls = messageActions && botChat && !directRoom && Boolean(storageKey);
 	const showReactionDock = showReactionControls && reactionChips.length > 0;
 	const handleReactionToggle = (rawEmoji: string): void => {
 		const emoji = canonicalReaction(rawEmoji);
@@ -979,6 +987,13 @@ function Row({
 		quoteText || (onSpeak && speaksLikeAssistant) || (onSaveImage && speaksLikeAssistant),
 	);
 	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+	// W444: the hover action row belongs only to a real message row. Working
+	// rows (thinking-only / tool-call-only assistant messages) pass
+	// messageActions=false; synthetic fold/run rows carry no handlers at all.
+	const showMessageActions =
+		messageActions &&
+		kind !== "marker" &&
+		Boolean(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText);
 	return (
 		<div
 			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${showReactionDock ? " tr-row--has-reactions" : ""}${className ? ` ${className}` : ""}`}
@@ -1023,8 +1038,8 @@ function Row({
 					</div>
 				) : null}
 			</div>
-			{replyGuide && kind === "assistant" ? <ReplyGuide boxRef={bodyRef} /> : null}
-			{(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText) && kind !== "marker" && (
+			{replyGuide && kind === "assistant" && messageActions ? <ReplyGuide boxRef={bodyRef} /> : null}
+			{showMessageActions && (
 				<div className="tr-actions">
 					{!botChat && timeText && <span className="tr-action-time">{timeText}</span>}
 					{!botChat && onRevert && kind === "user" && id && (
@@ -2090,6 +2105,7 @@ const EntryRow = memo(function EntryRow({
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
 								directRoom={directRoom}
+								messageActions={hasTextBlock(msg.content)}
 								reactionKey={reactionKey}
 								serverReactions={serverReactions}
 								onToggleReaction={onToggleReaction}

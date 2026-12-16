@@ -8900,14 +8900,21 @@ body.gui-resizing .gui-pane-right {
  * the head of the panel", so the face is what travels: same size at both ends,
  * a short hop right and up.
  *
- * Both sides carry the same name and only one of them is ever mounted at a
- * time (the island is in the chat, the head is in the panel), which is what
- * makes this a shared element rather than two animations. */
-/* Scoped to the island gesture's own class, like composer-surface above:
+ * The origin (the island's avatar) is named INLINE by `morphSurfaceFrom` for
+ * the OLD snapshot only and cleared inside the update; the destination (the
+ * panel head's avatar) carries the name in CSS for the NEW snapshot.
+ * `morphSurfaceBack` names the island inline for the new snapshot the same
+ * way. This rule must NOT also name `.gui-agent-island-avatar`: the island
+ * stays mounted behind the open panel, so a CSS name there would put two
+ * claimants (island avatar + panel head avatar) into the NEW snapshot, and
+ * Chromium skips the transition for a duplicated name ("Unexpected duplicate
+ * view-transition-name") — the face then swaps with no morph. An earlier copy
+ * of this rule named both ends in CSS, which is exactly that regression.
+ *
+ * Scoped to the island gesture's own class, like composer-surface above:
  * under the generic transition window the avatar was captured into a
  * top-layer group by unrelated morphs (palette, pin) and stayed crisp over
  * the washed-out page while everything around it faded. */
-html.gui-vt-agent-island .gui-agent-island-avatar,
 html.gui-vt-agent-island
 	.gui-pane-right--inner:not(.gui-pane-right--inner--closed)
 	.gui-agent-info-head
