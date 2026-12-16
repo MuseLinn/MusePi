@@ -40,3 +40,18 @@ Remaining open items from the baseline, disposition in this ticket:
 5. Narrow-viewport media-query drawer layout: mini-surface state
    machine covered by stress tests; true 390px CSS drawer layout
    remains probe-frame evidence only.
+
+## Re-verified on `fd5296ace` (#W417 tail)
+
+- `bun scripts/bench-session-derive.ts`: 8001-entry derive median
+  6.18ms, collectTurnReviews 5.29ms (same order as the quoted 10.6ms
+  snapshot; no regression).
+- `bun scripts/verify-tla.ts` (jar from main workspace
+  `.kimi-tmp/tla/tla2tools.jar`): 16/16 cases matched, including
+  LaneSwitch Safe pass and Unsafe `StableMatches` counterexample.
+- Scroll on switch is land-on-latest by design, not restore:
+  `initialFollowing()` (scroll-anchor.ts) + the sessionKey effect in
+  Transcript.tsx pin the tail on every session switch, with a 1.25s
+  open-grace re-pin. Per-session scroll memory does not exist and is
+  not a gap against the baseline; the seq probe frames show the
+  latest answer landed in all three lanes.
