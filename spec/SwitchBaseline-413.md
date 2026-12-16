@@ -35,8 +35,17 @@ Remaining open items from the baseline, disposition in this ticket:
    chat-row ResizeObserver now bails out when the width is unchanged
    (`d62fcb8`); its isolated latency effect was within run-to-run
    variance, so no larger gain is claimed.
-4. session.open 34.8ms (#W378 given): daemon face, not re-measured at
-   component level; unchanged, still cited as given.
+4. session.open daemon face: re-measured (#W417 tail,
+   `scripts/bench-session-open.ts`). The GUI open is
+   `session.resume` → `host.snapshot({ tailEntries: 200 })` →
+   `ViewStore.loadTail`, which string-scans the persisted blob and
+   parses only the retained tail. Store-layer medians: loadTail(200)
+   7.8ms @8k entries / 34.6ms @42k; whole-blob load() 9.7ms / 32.3ms;
+   heavy tool-output entries (9.1MB blob @8k): loadTail 31.2ms vs
+   load() 25.2ms. The #W378 figure (34.8ms) matches the @42k
+   whole-blob cost; the tail path's win is downstream (200 entries
+   folded/shipped), not store-layer parse time, and no cliff was
+   found between scan and native parse at these sizes.
 5. Narrow-viewport media-query drawer layout: mini-surface state
    machine covered by stress tests; true 390px CSS drawer layout
    remains probe-frame evidence only.
