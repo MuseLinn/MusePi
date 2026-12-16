@@ -11,6 +11,7 @@ import {
 	groupOwnerOfSession,
 	hasPublishedSessionMeta,
 	type InterfaceScenes,
+	isDirectRoomSessionRole,
 	isLaneRoleId,
 	laneNameOf,
 	laneOpenLeavesLane,
@@ -427,6 +428,23 @@ describe("interface follows the conversation", () => {
 		expect(tabEligibleForRole("group")).toBe(false);
 		expect(tabEligibleForRole("coder")).toBe(true);
 		expect(tabEligibleForRole(undefined)).toBe(true);
+		// W447: a two-bot DM room (group lane + dm flag) is filtered from the
+		// bot-lane tab strip; plain group rooms and bots stay.
+		expect(isDirectRoomSessionRole({ id: "group", dm: true })).toBe(true);
+		expect(isDirectRoomSessionRole({ id: "group" })).toBe(false);
+		expect(isDirectRoomSessionRole({ id: "bot", dm: true })).toBe(false);
+		expect(isDirectRoomSessionRole(undefined)).toBe(false);
+	});
+
+	it("the bot-lane tab derivation filters DM roles through isDirectRoomSessionRole (W447)", () => {
+		const app = fs.readFileSync(path.join(import.meta.dir, "../src/app.tsx"), "utf8");
+		const start = app.indexOf('if (contributedDestinationId === "bot")');
+		const end = app.indexOf("const rows: SessionTabRow[] = []", start);
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		const block = app.slice(start, end);
+		expect(block).toContain("isLaneRoleId(role?.id)");
+		expect(block).toContain("isDirectRoomSessionRole(role)");
 	});
 
 	it("records each interface's scene without touching the other's", () => {

@@ -315,6 +315,16 @@ export function tabEligibleForRole(roleId: string | undefined): boolean {
 }
 
 /**
+ * A session row whose lane is a group lane but whose room is a two-bot direct
+ * message (`agentRole.dm`). The bot-lane header tab strip lists bots and group
+ * rooms only — a DM room is a private side chat with no composer, so it never
+ * earns a tab (W447).
+ */
+export function isDirectRoomSessionRole(role: { id?: string; dm?: boolean } | null | undefined): boolean {
+	return role?.id === "group" && role.dm === true;
+}
+
+/**
  * One interface's remembered scene: the welcome/landing page (`empty`) or the
  * exact conversation it last showed. Switching to an interface restores its
  * scene — it never opens whatever happens to be first or newest in the other

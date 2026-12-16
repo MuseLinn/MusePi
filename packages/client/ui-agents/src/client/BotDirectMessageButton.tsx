@@ -17,6 +17,7 @@ import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RoomFace, RoomFaceStack } from "./RoomFaceStack";
 
 /** 一个可选作私聊对象的 bot。 */
 interface PeerBot {
@@ -269,6 +270,71 @@ export function BotDmCapsule({
 				);
 			})}
 		</span>
+	);
+}
+
+/**
+ * A group room's centered identity capsule (W447): the room's members as the
+ * shared face stack (1 / 2 / 3 fan / 3+N — see RoomFaceStack) beside the room
+ * name, in the same single-row capsule geometry as the DM head. Both
+ * references show a room as its member faces + room name in one centered
+ * header pill (DS Bot's RoomAvatar + room name, Rakazo's GroupAvatar + name);
+ * MusePi's old island pill added a status line and a role tag on top, which
+ * made the DM and group rooms read as two different headers.
+ *
+ * The whole capsule is the control into the room's details (the island's old
+ * click target: `toggleAgentInfo`); a live goal objective swaps into the name
+ * line with the room name kept in the tooltip, as the island did. The pending
+ * count badge rides the same corner seat while the pod deck rests folded.
+ */
+export function BotRoomCapsule({
+	members,
+	roomName,
+	label,
+	pendingCount = 0,
+	expanded,
+	onOpen,
+}: {
+	members: readonly RoomFace[];
+	roomName: string;
+	/** Visible name line: a live goal objective swaps in; title stays the room. */
+	label?: string;
+	pendingCount?: number;
+	expanded?: boolean;
+	onOpen?(): void;
+}): ReactNode {
+	const shown = label?.trim() || roomName;
+	return (
+		<button
+			type="button"
+			className="gui-bot-dm-capsule gui-room-capsule"
+			data-bot-room-capsule=""
+			aria-expanded={expanded}
+			title={roomName}
+			onClick={onOpen}
+		>
+			<span className="gui-room-capsule-faces" aria-hidden="true">
+				<RoomFaceStack members={members} direct={false} />
+			</span>
+			<span className="gui-bot-dm-capsule-name gui-room-capsule-name">{shown}</span>
+			<span className="gui-room-capsule-go" aria-hidden="true">
+				<svg viewBox="0 0 24 24" className="h-3 w-3">
+					<path
+						d="M9 6l6 6-6 6"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.8"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					/>
+				</svg>
+			</span>
+			{pendingCount > 0 ? (
+				<span className="gui-agent-island-badge" aria-hidden="true">
+					{pendingCount}
+				</span>
+			) : null}
+		</button>
 	);
 }
 

@@ -35,6 +35,9 @@ export interface AgentRole {
 	/** The bot's id, when this row is a bot. The address a surface needs to act
 	 *  on the bot — a name identifies it on screen, an id addresses it. */
 	ownerId?: string;
+	/** True on a group-lane role whose room is a two-bot direct message: the
+	 *  bot-lane header tab strip hides those sessions (W447). */
+	dm?: boolean;
 }
 
 /** The workbench lane's agent; also the fallback for a session with no role. */
@@ -110,12 +113,13 @@ export function toolLaneOf(role: AgentRole): ToolLane {
  *  generic workbench inspector — the identity was published and discarded. */
 function readAgentRole(value: unknown): AgentRole | null {
 	if (!value || typeof value !== "object") return null;
-	const { id, name, ownerId } = value as { id?: unknown; name?: unknown; ownerId?: unknown };
+	const { id, name, ownerId, dm } = value as { id?: unknown; name?: unknown; ownerId?: unknown; dm?: unknown };
 	if (typeof id !== "string" || !id) return null;
 	return {
 		id,
 		...(typeof name === "string" && name ? { name } : {}),
 		...(typeof ownerId === "string" && ownerId ? { ownerId } : {}),
+		...(dm === true ? { dm: true } : {}),
 	};
 }
 

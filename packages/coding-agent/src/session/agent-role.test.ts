@@ -61,6 +61,21 @@ describe("agentRoleOf: rooms", () => {
 		expect(agentRoleOf({ bot: true, botName: "Hagen" })).toEqual({ id: "bot", name: "Hagen" });
 		expect(agentRoleOf({ group: true })).toEqual({ id: "group" });
 	});
+
+	it("marks a two-bot direct-message room with dm (W447)", () => {
+		expect(agentRoleOf({ group: true, groupName: "我 ↔ Leo", ownerId: "dm-hagen-leo", groupDm: true })).toEqual({
+			id: "group",
+			name: "我 ↔ Leo",
+			ownerId: "dm-hagen-leo",
+			dm: true,
+		});
+		// A plain group room never carries the dm flag, so the tab strip keeps it.
+		expect(agentRoleOf({ group: true, groupName: "设计组", ownerId: "design" })).toEqual({
+			id: "group",
+			name: "设计组",
+			ownerId: "design",
+		});
+	});
 });
 
 describe("sessionRowTitle", () => {

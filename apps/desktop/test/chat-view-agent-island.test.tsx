@@ -413,17 +413,28 @@ describe("agent island", () => {
 		const store = new GuiSessionStore("session-1", { entries, cursor: 0 }, "C:/workspace");
 		const { host, unmount } = await mount(store, rpc);
 		await act(async () => {});
-		const island = host.querySelector<HTMLElement>(".gui-agent-island");
+		// W447: a plain group room carries the centered room capsule — the same
+		// single-row form as the DM head (member faces + the room name, or the
+		// live goal objective) — instead of the old two-line island pill with a
+		// group role tag and status line. The island body's pods stay: the goal
+		// and works pods still open on hover/focus.
+		const capsule = host.querySelector<HTMLElement>("[data-bot-room-capsule]");
+		expect(capsule !== null).toBe(true);
+		expect(capsule?.closest(".gui-agent-island-body") !== null).toBe(true);
+		expect(capsule?.querySelector(".gui-room-capsule-name")?.textContent).toBe("ship the thing");
+		expect(capsule?.getAttribute("title")).toBe("Design room");
+		expect(capsule?.querySelectorAll(".gui-room-face").length).toBe(2);
+		expect(host.querySelector(".gui-agent-island") === null).toBe(true);
+		expect(host.querySelector(".gui-agent-role-tag") === null).toBe(true);
+		expect(host.querySelector(".gui-agent-island-status") === null).toBe(true);
 		await act(async () => {
 			host
 				.querySelector<HTMLElement>(".gui-agent-island-body")
 				?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-			island?.focus();
+			capsule?.focus();
 		});
-		expect(island?.querySelector(".gui-agent-role-tag") !== null).toBe(true);
 		expect(host.querySelector('[data-pod="group-goal"]') !== null).toBe(true);
 		expect(host.querySelector('[data-pod="works"]') !== null).toBe(true);
-		expect(island?.querySelector(".gui-agent-island-name")?.textContent).toBe("ship the thing");
 		// No DM furniture in a plain group room (control case): no bottom
 		// capsule, no island close button — and the composer is present.
 		expect(host.querySelector("[data-bot-dm-close-bottom]") === null).toBe(true);

@@ -50,6 +50,7 @@ import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
+import { ReplaceMainDialog } from "./replace-main";
 import { pinRoom } from "./room-flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
@@ -876,6 +877,8 @@ export default function BotLanePanel({
 	const [groups, setGroups] = useState<GroupRow[]>([]);
 	/** The new-room picker; open while the person is choosing members. */
 	const [creatingGroup, setCreatingGroup] = useState(false);
+	/** The replace-main-bot picker dialog (one entry in the main bot's menu). */
+	const [replacingMain, setReplacingMain] = useState(false);
 	/** The room whose settings dialog is open; null when closed. */
 	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
 	/** Bumped when a bot is marked read, so the dot recomputes without waiting
@@ -2817,6 +2820,26 @@ export default function BotLanePanel({
 				onClose={() => setCreatingGroup(false)}
 				onCreate={input => void createGroup(input)}
 			/>
+			<ReplaceMainDialog
+				open={replacingMain}
+				candidates={(bots ?? [])
+					.filter(bot => bot.main !== true)
+					.map(bot => ({
+						id: bot.id,
+						name: bot.name,
+						title: bot.title,
+						avatar: bot.avatar,
+						color: bot.color,
+						photoSrc: botPhotos[bot.id],
+					}))}
+				busy={busy}
+				onClose={() => setReplacingMain(false)}
+				onPick={candidate => {
+					const target = (bots ?? []).find(bot => bot.id === candidate.id);
+					setReplacingMain(false);
+					if (target) void setMain(target, true);
+				}}
+			/>
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
@@ -2946,29 +2969,24 @@ export default function BotLanePanel({
 								</button>
 								{menuBot.main === true ? (
 									/* Replace, not unset: the floor keeps one main bot, so the
-									 *  current main hands the mark to a chosen other bot in one
-									 *  promotion (the store sweeps this one off; pin states on
-									 *  both sides are untouched — main and pin are independent). */
-									(bots ?? []).filter(bot => bot.id !== menuBot.id).length > 0 ? (
+									 *  current main hands the mark to another bot in one dialog
+									 *  pick (the same single promotion the store used to run
+									 *  from flat per-candidate menu items; pins on both sides
+									 *  are untouched — main and pin are independent). */
+									(bots ?? []).filter(bot => bot.main !== true).length > 0 ? (
 										<>
 											<div className="gui-bot-menu-sep" />
-											{(bots ?? [])
-												.filter(bot => bot.id !== menuBot.id)
-												.map(candidate => (
-													<button
-														key={candidate.id}
-														type="button"
-														className="gui-menu-item"
-														data-bot-action="menu-replace-main"
-														data-bot-replace-target={candidate.id}
-														onClick={() => {
-															setMenu(null);
-															void setMain(candidate, true);
-														}}
-													>
-														{t("agents.botsReplaceMainWith", { name: candidate.name })}
-													</button>
-												))}
+											<button
+												type="button"
+												className="gui-menu-item"
+												data-bot-action="menu-replace-main"
+												onClick={() => {
+													setMenu(null);
+													setReplacingMain(true);
+												}}
+											>
+												{t("agents.botsReplaceMain")}
+											</button>
 										</>
 									) : null
 								) : (

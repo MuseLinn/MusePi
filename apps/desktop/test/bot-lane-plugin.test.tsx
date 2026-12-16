@@ -268,6 +268,7 @@ describe("bot-lane plugin", () => {
 				"room-settings.tsx",
 				"routines.tsx",
 				"create-room.tsx",
+				"replace-main.tsx",
 				"flags.ts",
 				"room-flags.ts",
 				"package.json",
@@ -1213,10 +1214,28 @@ describe("BotLanePanel row menu actions", () => {
 		await flush(4);
 		const replace = document.querySelector<HTMLElement>("[data-bot-action='menu-replace-main']");
 		expect(replace !== null).toBe(true);
-		expect(replace?.getAttribute("data-bot-replace-target")).toBe("heir");
+		// W447: ONE menu entry — the candidates live in a dialog (DS Bot parity),
+		// not as a flat fan of "Replace main with X" rows.
+		expect(document.querySelectorAll("[data-bot-action='menu-replace-main']").length).toBe(1);
+		expect(replace?.getAttribute("data-bot-replace-target")).toBeNull();
 		expect(document.querySelector("[data-bot-action='menu-main']") === null).toBe(true);
 		await click(replace!);
-		// Exactly one promotion write, no pin writes on either side.
+		const dialog = document.querySelector<HTMLElement>(
+			`[role="dialog"][aria-label="${t("agents.botsReplaceMain")}"]`,
+		);
+		expect(dialog !== null).toBe(true);
+		const candidates = [...dialog!.querySelectorAll<HTMLElement>("[data-replace-candidate]")];
+		// Only the OTHER bot is offered: the current main steps down, it cannot
+		// be picked to replace itself.
+		expect(candidates.map(node => node.getAttribute("data-replace-candidate"))).toEqual(["heir"]);
+		expect(candidates[0]!.querySelector(".gui-replace-main-name")?.textContent).toBe("Heir");
+		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
+		await click(candidates[0]!);
+		// DialogFrame keeps a closing dialog mounted for its 180ms exit.
+		await flush(24);
+		// The pick closes the dialog and sends exactly one promotion write, with
+		// no pin writes on either side.
+		expect(document.querySelector(`[role="dialog"][aria-label="${t("agents.botsReplaceMain")}"]`)).toBeNull();
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
 			{ method: "bot.flags", params: { id: "heir", main: true } },
 		]);

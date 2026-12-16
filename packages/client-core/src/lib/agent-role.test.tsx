@@ -33,7 +33,14 @@ function mockNow(start: number): void {
 
 function Probe({ sessionId, rpc }: { sessionId: string; rpc: RpcClient }) {
 	const role = useAgentRole(rpc, sessionId);
-	return <div data-role={role.id} data-owner={role.ownerId ?? ""} data-session={sessionId} />;
+	return (
+		<div
+			data-role={role.id}
+			data-owner={role.ownerId ?? ""}
+			data-dm={role.dm === true ? "1" : "0"}
+			data-session={sessionId}
+		/>
+	);
 }
 
 function renderProbe(sessionId: string, rpc: RpcClient): HTMLDivElement {
@@ -94,5 +101,37 @@ describe("resolved role cache across seed expiry (#W407)", () => {
 			await Promise.resolve();
 		});
 		expect(div.querySelector("[data-role]")?.getAttribute("data-role")).toBe("bot");
+	});
+});
+
+describe("dm flag on resolved group roles (W447)", () => {
+	it("keeps the daemon's dm flag from the session row", async () => {
+		const rpc = {
+			request: (method: string) =>
+				method === "session.list"
+					? Promise.resolve([{ agentRole: { id: "group", name: "我 ↔ Leo", ownerId: "dm-hagen-leo", dm: true } }])
+					: Promise.resolve({}),
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		const div = renderProbe("sess-dm", rpc);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(div.querySelector("[data-role]")?.getAttribute("data-role")).toBe("group");
+		expect(div.querySelector("[data-owner]")?.getAttribute("data-owner")).toBe("dm-hagen-leo");
+		expect(div.querySelector("[data-role]")?.getAttribute("data-dm")).toBe("1");
+
+		const plain = {
+			request: (method: string) =>
+				method === "session.list"
+					? Promise.resolve([{ agentRole: { id: "group", name: "设计组", ownerId: "design" } }])
+					: Promise.resolve({}),
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+		await act(async () => root?.render(<Probe sessionId="sess-group" rpc={plain} />));
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(div.querySelector("[data-role]")?.getAttribute("data-dm")).toBe("0");
 	});
 });

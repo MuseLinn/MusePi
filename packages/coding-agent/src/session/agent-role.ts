@@ -26,6 +26,9 @@ export interface AgentRole {
 	/** The bot's id, when this role is a bot. A name identifies it on screen;
 	 *  an id is what a surface needs to address it (message it, open settings). */
 	ownerId?: string;
+	/** True on a group-lane role whose room is a two-bot direct message (`dm`):
+	 *  the client filters those out of the bot-lane header tab strip (W447). */
+	dm?: boolean;
 }
 
 /** The workbench lane's agent; also the fallback for a session with no role. */
@@ -50,6 +53,8 @@ export interface AgentRoleFacts {
 	botName?: string;
 	/** Room name, when the row is a room's shared timeline. */
 	groupName?: string;
+	/** The room is a two-bot direct message (`dm` on the group identity). */
+	groupDm?: boolean;
 	/** The bot's id, when the row knows it: the address a surface needs to act
 	 *  on this bot (message it, open its settings), as opposed to its name. */
 	ownerId?: string;
@@ -66,6 +71,7 @@ export function agentRoleOf(facts?: AgentRoleFacts | null): AgentRole {
 			id: "group",
 			...(facts.groupName ? { name: facts.groupName } : {}),
 			...(facts.ownerId ? { ownerId: facts.ownerId } : {}),
+			...(facts.groupDm === true ? { dm: true } : {}),
 		};
 	}
 	if (facts?.bot === true) {

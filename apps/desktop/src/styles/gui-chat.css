@@ -8204,11 +8204,18 @@ body.gui-resizing .gui-pane-right {
 		background-color 140ms ease,
 		border-color 140ms ease;
 }
-.gui-agent-island-body:has(> .gui-agent-island:active) {
+.gui-agent-island-body:has(> .gui-agent-island:active),
+.gui-agent-island-body:has(> .gui-bot-dm-capsule:active),
+.gui-agent-island-body:has(> .gui-bot-dm-capsule .gui-bot-dm-capsule-seg:active),
+.gui-agent-island-body:has(> .gui-room-capsule:active) {
 	--gui-island-press: scale(0.97);
 }
 .gui-agent-island-body:has(> .gui-agent-island:hover),
-.gui-agent-island-body:has(> .gui-agent-island:focus-visible) {
+.gui-agent-island-body:has(> .gui-agent-island:focus-visible),
+.gui-agent-island-body:has(> .gui-bot-dm-capsule:hover),
+.gui-agent-island-body:has(> .gui-bot-dm-capsule .gui-bot-dm-capsule-seg:focus-visible),
+.gui-agent-island-body:has(> .gui-room-capsule:hover),
+.gui-agent-island-body:has(> .gui-room-capsule:focus-visible) {
 	border-color: var(--glass-rim-hi);
 	background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
 	color: var(--color-text);

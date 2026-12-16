@@ -262,6 +262,7 @@ import {
 	groupOwnerOfSession,
 	hasPublishedSessionMeta,
 	type InterfaceScenes,
+	isDirectRoomSessionRole,
 	isLaneRoleId,
 	laneNameOf,
 	laneOpenLeavesLane,
@@ -511,8 +512,10 @@ interface SessionMetaRow {
 	/** The lane row the daemon publishes (`session.list.agentRole`): `bot`
 	 *  rows carry the bot's own name here. It is the one place the GUI can read
 	 *  a bot chat's name without a `bot.list` round trip, so the header tab and
-	 *  the title never fall back to 未命名会话 for a named bot. */
-	agentRole?: { id: string; name?: string; ownerId?: string };
+	 *  the title never fall back to 未命名会话 for a named bot. `dm` marks a
+	 *  group-lane row whose room is a two-bot direct message (hidden from the
+	 *  bot-lane tab strip, W447). */
+	agentRole?: { id: string; name?: string; ownerId?: string; dm?: boolean };
 	/** Structured presence from `session.list` / `session.presence`. */
 	presence?: SessionPresence;
 	/** Host-owned read state: the daemon compares completed turns, so the
@@ -538,7 +541,7 @@ function samePresence(a?: SessionPresence, b?: SessionPresence): boolean {
  *  poll must treat that as news so tabs and titles follow it. */
 function sameAgentRole(a?: SessionMetaRow["agentRole"], b?: SessionMetaRow["agentRole"]): boolean {
 	if (!a || !b) return a === b;
-	return a.id === b.id && a.name === b.name && a.ownerId === b.ownerId;
+	return a.id === b.id && a.name === b.name && a.ownerId === b.ownerId && a.dm === b.dm;
 }
 
 /** Poll-row equality at field granularity: every field the poll lane writes
@@ -6972,7 +6975,14 @@ function AppInner(): ReactNode {
 		// open bot chat always has a tab so the strip never renders empty
 		// over a live conversation.
 		if (contributedDestinationId === "bot") {
-			const botSessions = [...sessionMeta.entries()].filter(([, meta]) => isLaneRoleId(meta.agentRole?.id));
+			// W447: the strip lists bots and group rooms only — a two-bot DM
+			// room (`agentRole.dm`) is a private side chat without the composer,
+			// never a tab. Everything else lane-shaped stays as before.
+			const botSessions = [...sessionMeta.entries()].filter(([, meta]) => {
+				const role = meta.agentRole;
+				if (!isLaneRoleId(role?.id)) return false;
+				return !isDirectRoomSessionRole(role);
+			});
 			const byId = new Map(botSessions);
 			const orderedIds: string[] = [];
 			for (const id of tabIds) if (byId.has(id) && !orderedIds.includes(id)) orderedIds.push(id);

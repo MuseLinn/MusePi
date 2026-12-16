@@ -43,11 +43,16 @@ export function sessionOwnerOf(header: { owner?: SessionOwner | null } | null | 
 export function groupAgentFacts(
 	header: { kind?: SessionHeader["kind"]; owner?: SessionOwner | null } | null | undefined,
 	agentDir?: string,
-): { group: true; groupName?: string; ownerId?: string } | null {
+): { group: true; groupName?: string; ownerId?: string; groupDm?: boolean } | null {
 	const owner = header?.owner;
 	if (header?.kind !== "group" || owner?.kind !== "group") return null;
-	const name = readGroup(owner.id, agentDir)?.name;
-	return name ? { group: true, groupName: name, ownerId: owner.id } : { group: true, ownerId: owner.id };
+	const group = readGroup(owner.id, agentDir);
+	return {
+		group: true,
+		...(group?.name ? { groupName: group.name } : {}),
+		ownerId: owner.id,
+		...(group?.dm === true ? { groupDm: true } : {}),
+	};
 }
 
 /**

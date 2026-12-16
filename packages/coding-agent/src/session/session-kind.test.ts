@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBot } from "../bots/store";
-import { botAgentFacts, sessionKindOf, sessionOwnerOf } from "./session-kind";
+import { writeGroup } from "../groups/store";
+import { botAgentFacts, groupAgentFacts, sessionKindOf, sessionOwnerOf } from "./session-kind";
 
 describe("sessionKindOf", () => {
 	it("falls back to coding when the header predates the field", () => {
@@ -82,6 +83,26 @@ describe("botAgentFacts", () => {
 		expect(botAgentFacts({ kind: "bot", owner: { kind: "bot", id: "../escape" } }, agentDir)).toEqual({
 			bot: true,
 			ownerId: "../escape",
+		});
+	});
+});
+
+describe("groupAgentFacts", () => {
+	const agentDir = mkdtempSync(join(tmpdir(), "session-kind-group-"));
+
+	it("reads the room's name, owner and dm flag from the group store (W447)", () => {
+		writeGroup({ id: "dm-a-b", name: "A ↔ B", memberIds: ["a", "b"], dm: true }, agentDir);
+		writeGroup({ id: "design", name: "设计组", memberIds: ["a", "b", "c"] }, agentDir);
+		expect(groupAgentFacts({ kind: "group", owner: { kind: "group", id: "dm-a-b" } }, agentDir)).toEqual({
+			group: true,
+			groupName: "A ↔ B",
+			ownerId: "dm-a-b",
+			groupDm: true,
+		});
+		expect(groupAgentFacts({ kind: "group", owner: { kind: "group", id: "design" } }, agentDir)).toEqual({
+			group: true,
+			groupName: "设计组",
+			ownerId: "design",
 		});
 	});
 });

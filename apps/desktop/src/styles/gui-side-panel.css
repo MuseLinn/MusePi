@@ -3681,7 +3681,8 @@ html.gui-vt-bot-pin .gui-bot-list {
 /* The DM head capsule: both bots' faces and tinted names — the morph
  * destination of the message marker (named only under the gesture class,
  * see gui-chat.css). Reads as one pill at the head's height. */
-.gui-bot-dm-capsule {
+.gui-bot-dm-capsule,
+.gui-room-capsule {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
@@ -3691,16 +3692,69 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
 	font-size: var(--ui-font-size-sm);
+	/* The capsule is the whole hover surface: the head row is hit-transparent,
+	 * so without this only its inner segment buttons took pointer events and
+	 * hovering the gaps/swap glyph left the body (hover tint + close ×) dead. */
+	pointer-events: auto;
 }
 /* In the island position (#W236) the capsule IS the island row: the island
  * body's glass surface carries it, so its own border/background stand down
  * and the row matches the pill's 40px height inside the reserved band. */
-.gui-agent-island-body > .gui-bot-dm-capsule {
+.gui-agent-island-body > .gui-bot-dm-capsule,
+.gui-agent-island-body > .gui-room-capsule {
 	border: 0;
 	background: transparent;
 	padding: 6px 10px;
 	min-height: 40px;
 	box-sizing: border-box;
+}
+/* The group room's capsule (W447) is a single button: same row geometry as
+ * the DM capsule, member faces + room name + a trailing chevron that lights
+ * up on hover and flips once the details tab is open. */
+.gui-room-capsule {
+	gap: 6px;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	appearance: none;
+}
+.gui-room-capsule-faces {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	line-height: 0;
+}
+.gui-room-capsule-name {
+	max-width: 14em;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+}
+.gui-room-capsule-go {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	margin-left: -1px;
+	color: var(--color-text-muted);
+	opacity: 0.42;
+	transform: translateX(-2px);
+	transition:
+		opacity 160ms ease,
+		transform 160ms ease;
+}
+.gui-room-capsule:hover .gui-room-capsule-go,
+.gui-room-capsule:focus-visible .gui-room-capsule-go {
+	opacity: 1;
+	transform: translateX(0);
+}
+.gui-room-capsule[aria-expanded="true"] .gui-room-capsule-go {
+	opacity: 1;
+	transform: rotate(180deg);
+}
+.gui-room-capsule:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
 }
 .gui-bot-dm-capsule-bot {
 	display: inline-flex;
@@ -3783,6 +3837,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 		transform 170ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 .gui-agent-island-body:hover .gui-dm-island-close,
+.gui-agent-island-body:has(> .gui-bot-dm-capsule:hover) .gui-dm-island-close,
 .gui-chat-head:has(.gui-bot-dm-capsule:hover) .gui-dm-island-close,
 .gui-dm-island-close:focus-visible {
 	opacity: 1;
@@ -3829,13 +3884,44 @@ html.gui-vt-bot-pin .gui-bot-list {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		box-shadow 160ms ease,
+		transform 140ms cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 .gui-dm-close-capsule:hover {
 	background: color-mix(in oklab, var(--color-text) 8%, var(--color-surface-raised));
+	border-color: color-mix(in oklab, var(--color-text) 18%, var(--border));
+	box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+	transform: translateY(-1px);
+}
+.gui-dm-close-capsule:active {
+	background: color-mix(in oklab, var(--color-text) 12%, var(--color-surface-raised));
+	box-shadow: var(--shadow-md, 0 4px 16px rgb(0 0 0 / 18%));
+	transform: translateY(0) scale(0.97);
 }
 .gui-dm-close-capsule:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-room-capsule-go,
+	.gui-dm-close-capsule {
+		transition: none;
+	}
+	.gui-dm-close-capsule:hover,
+	.gui-dm-close-capsule:active {
+		transform: none;
+	}
+}
+.gui-motion-off .gui-room-capsule-go,
+.gui-motion-off .gui-dm-close-capsule {
+	transition: none;
+}
+.gui-motion-off .gui-dm-close-capsule:hover,
+.gui-motion-off .gui-dm-close-capsule:active {
+	transform: none;
 }
 
 /* ── A room's island faces ───────────────────────────────────────────────
@@ -4939,6 +5025,155 @@ button.gui-group-detail-member:hover {
 	justify-content: flex-end;
 	gap: 8px;
 	padding-top: 4px;
+}
+
+/* ── Replace-main-bot picker (W447) ─────────────────────────────────────
+ * The main bot's menu carries one "Replace main bot" entry; the candidates
+ * live here instead of fanning out as same-named menu rows. One column, the
+ * bot's chosen face + name + title, and a single cancel foot. */
+.gui-dialog--replace-main {
+	width: min(420px, calc(100vw - 32px));
+	height: auto;
+	max-height: min(560px, calc(100vh - 64px));
+}
+
+.gui-replace-main {
+	display: flex;
+	min-height: 0;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 20px 16px;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-replace-main-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-replace-main-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.gui-replace-main-hint {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+}
+
+.gui-replace-main-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: min(320px, 46vh);
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-replace-main-option {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-replace-main-option:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text-muted) 9%, transparent);
+}
+
+.gui-replace-main-option:focus-visible {
+	/* Inset ring: the scrollable list clips an outside outline on the first /
+	 * last option (DialogFrame focuses the first option on open). */
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.gui-replace-main-option:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.gui-replace-main-face {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	border-radius: var(--radius-sm);
+	overflow: hidden;
+	line-height: 0;
+}
+
+.gui-replace-main-face > .gui-agent-avatar {
+	display: block;
+	line-height: 0;
+}
+
+.gui-replace-main-copy {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.gui-replace-main-name {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 18px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-replace-main-sub {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-replace-main-go {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	color: var(--color-text-muted);
+	opacity: 0.5;
+	transition: opacity 140ms ease;
+}
+
+.gui-replace-main-option:hover:not(:disabled) .gui-replace-main-go {
+	opacity: 0.95;
+}
+
+.gui-replace-main-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-replace-main-go {
+		transition: none;
+	}
 }
 
 /* ── Bot look picker (create, settings, right-hand panel) ───────────────

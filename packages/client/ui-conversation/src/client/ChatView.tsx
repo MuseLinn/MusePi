@@ -155,6 +155,7 @@ import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowl
 import {
 	BotDirectMessageButton,
 	BotDmCapsule,
+	BotRoomCapsule,
 	DmCloseCapsule,
 	DmIslandCloseButton,
 	directRoomId,
@@ -5718,7 +5719,13 @@ export function ChatView({
 													{/* DM room (#W236): the island position carries the two-bot
 													 * capsule alone — both faces + tinted names ⇄, viewer first,
 													 * no 「我」, no status line; the DM room shows no one's
-													 * presence. Segments stay clickable into each bot's 1v1. */}
+													 * presence. Segments stay clickable into each bot's 1v1.
+													 * A group room (W447) gets the sister capsule: member faces
+													 * (RoomFaceStack's 1/2/3 fan/3+N stack) + room name in one
+													 * centered pill — the same single-row form the DM head and
+													 * both references use for rooms — clicking opens the room's
+													 * details as the old island pill did. A DM whose peer was
+													 * deleted (one member left) falls through to the island pill. */}
 													{roomIsDirect && roomMembers.length === 2 ? (
 														<BotDmCapsule
 															bots={viewerFirstMembers(roomMembers, dmViewerBotId).map(member => ({
@@ -5728,6 +5735,22 @@ export function ChatView({
 																color: dmBots[member.id]?.color,
 															}))}
 															onOpenBot={botId => void openBotChat(botId)}
+														/>
+													) : roomId && !roomIsDirect ? (
+														<BotRoomCapsule
+															members={roomMembers.map(member => ({
+																id: member.id,
+																name: dmBots[member.id]?.name ?? member.name,
+																avatar: dmBots[member.id]?.avatar,
+																color: dmBots[member.id]?.color,
+															}))}
+															roomName={room?.name?.trim() || agentIdentity.displayName}
+															label={
+																roomGoal && roomGoal.status !== "done" ? roomGoal.objective : undefined
+															}
+															pendingCount={islandDeckHidden ? islandPendingCount : 0}
+															expanded={agentInfoExpanded}
+															onOpen={toggleAgentInfo}
 														/>
 													) : (
 														<button
