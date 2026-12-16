@@ -5,9 +5,10 @@
  * `bun scripts/bench-session-derive.ts`.
  * Warmup run discarded; medians of 7 reported per size.
  */
-import { collectTurnReviews } from "../packages/client-core/src/components/transcript/turn-files";
-import { deriveTurnsUncached } from "../packages/client-core/src/components/transcript/turn-derive";
+
 import type { SessionEntry } from "@musepi/pi-wire";
+import { deriveTurnsUncached } from "../packages/client-core/src/components/transcript/turn-derive";
+import { collectTurnReviews } from "../packages/client-core/src/components/transcript/turn-files";
 
 function buildEntries(turns: number): SessionEntry[] {
 	const out: SessionEntry[] = [];
