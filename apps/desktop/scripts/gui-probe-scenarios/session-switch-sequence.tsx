@@ -316,9 +316,20 @@ export default {
 			lastUserMessageTs(entries);
 			todoPhasesFromEntries(entries);
 			const scanRestMs = performance.now() - s2;
+			const longTasks: number[] = [];
+			let longTaskObserver: PerformanceObserver | null = null;
+			try {
+				longTaskObserver = new PerformanceObserver(list => {
+					for (const e of list.getEntries()) longTasks.push(e.duration);
+				});
+				longTaskObserver.observe({ entryTypes: ["longtask"] });
+			} catch {
+				longTaskObserver = null;
+			}
 			const t0 = performance.now();
 			await mount(frame("wb-1", "", entries), root);
 			const mounted = performance.now();
+			longTaskObserver?.disconnect();
 			const firstCommits = profilerWindow.__chatViewCommits ?? -1;
 			const firstActualMs = profilerWindow.__chatViewActualMs ?? -1;
 			await new Promise(resolve => setTimeout(resolve, 300));
@@ -369,6 +380,9 @@ export default {
 			ds.coldChatViewPhases = JSON.stringify(profilerWindow.__chatViewPhases ?? {});
 			ds.coldChatViewStamps = JSON.stringify(profilerWindow.__chatViewStamps ?? []);
 			ds.coldChatViewActualMs = String(Math.round(profilerWindow.__chatViewActualMs ?? -1));
+			ds.coldLongTaskCount = String(longTasks.length);
+			ds.coldLongTaskMs = String(Math.round(longTasks.reduce((a, b) => a + b, 0)));
+			ds.coldLongTaskMaxMs = String(Math.round(longTasks.reduce((a, b) => Math.max(a, b), 0)));
 			ds.coldMs = String(Math.round(mounted - t0));
 			ds.coldSecondMs = String(Math.round(second - t1));
 			ds.coldDeriveMs = String(Math.round(deriveMs));
@@ -393,6 +407,9 @@ export default {
 				coldChatViewStamps: root?.dataset.coldChatViewStamps ?? null,
 				coldChatViewActualMs: root?.dataset.coldChatViewActualMs ? Number(root.dataset.coldChatViewActualMs) : null,
 				coldMs: root?.dataset.coldMs ? Number(root.dataset.coldMs) : null,
+				coldLongTaskCount: root?.dataset.coldLongTaskCount ? Number(root.dataset.coldLongTaskCount) : null,
+				coldLongTaskMs: root?.dataset.coldLongTaskMs ? Number(root.dataset.coldLongTaskMs) : null,
+				coldLongTaskMaxMs: root?.dataset.coldLongTaskMaxMs ? Number(root.dataset.coldLongTaskMaxMs) : null,
 				coldSecondMs: root?.dataset.coldSecondMs ? Number(root.dataset.coldSecondMs) : null,
 				coldDeriveMs: root?.dataset.coldDeriveMs ? Number(root.dataset.coldDeriveMs) : null,
 				coldScanIndexMs: root?.dataset.coldScanIndexMs ? Number(root.dataset.coldScanIndexMs) : null,

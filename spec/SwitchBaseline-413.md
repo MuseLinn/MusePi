@@ -40,6 +40,12 @@ Remaining open items from the baseline, disposition in this ticket:
    ChatView total actual 614ms / 17 commits — the host faces are not
    the hotspot; the remainder is ChatView's own render body plus
    engine layout/paint (wall 1824ms vs actual 614ms in that run).
+   Long-task split (PerformanceObserver in the cold probe): first
+   mount wall 3398ms = 8 long tasks totalling 1941ms (max single
+   task 921ms, render actual 741ms) + ~1.4s of yields/waits between
+   tasks. The user-visible freeze is the big synchronous
+   render+layout task, not derivation or scanning; no single
+   forced-layout call was isolated as safe to remove.
 4. session.open daemon face: re-measured (#W417 tail,
    `scripts/bench-session-open.ts`). The GUI open is
    `session.resume` → `host.snapshot({ tailEntries: 200 })` →
