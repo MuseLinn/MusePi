@@ -118,7 +118,7 @@ function makeRpc() {
 	} as never;
 }
 
-function frame(sessionId: string, text: string, entries?: readonly SessionEntry[]) {
+function frame(sessionId: string, text: string, entries?: SessionEntry[]) {
 	seedAgentRole(sessionId, ROWS[sessionId]!);
 	const rpc = makeRpc();
 	const store = new GuiSessionStore(sessionId, { entries: entries ?? entriesWith(text), cursor: 0 }, "C:/workspace");
@@ -264,8 +264,8 @@ export default {
 			buildTurnIndex(entries);
 			const scanIndexMs = performance.now() - s0;
 			const s1 = performance.now();
-			const walk = walkLeafPath(entries);
-			filterVisibleEntries(entries, walk, null, {});
+			const walk = walkLeafPath(entries, entries.at(-1)?.id ?? null);
+			filterVisibleEntries(entries, walk, new Set(walk.path.map(p => p.id)), { pinnedToRoot: false });
 			const scanWalkMs = performance.now() - s1;
 			void EMPTY_TRUSTED_WALK;
 			const s2 = performance.now();

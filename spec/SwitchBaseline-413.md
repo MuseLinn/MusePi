@@ -27,12 +27,14 @@ Already fixed since the snapshot (merged):
 Remaining open items from the baseline, disposition in this ticket:
 3. Cold-mount render cost: re-measured in real Chromium (#W417,
    `session-switch-cold-8001` probe) on the 8001-entry journal —
-   derive 23ms, turn-index/walk/filter/other scans 22ms combined,
-   Transcript-only mount 739ms (80 Markdown nodes), full ChatView
-   mount 3759ms first / 3764ms second. The residual ~3s is rendered
-   host-surface work in ChatView, not derivation, scanning, or
-   windowing; no single proven hot line was isolated, so no
-   speculative product change was made.
+   derive 23–27ms, turn-index/walk/filter/other scans 22ms combined,
+   Transcript-only mount 565–739ms (80 Markdown nodes), full ChatView
+   mount 2473–3844ms across runs (first/second mounts similar). The
+   residual is rendered host-surface work in ChatView, not derivation,
+   scanning, or windowing. One proven no-op write was removed: the
+   chat-row ResizeObserver now bails out when the width is unchanged
+   (`d62fcb8`); its isolated latency effect was within run-to-run
+   variance, so no larger gain is claimed.
 4. session.open 34.8ms (#W378 given): daemon face, not re-measured at
    component level; unchanged, still cited as given.
 5. Narrow-viewport media-query drawer layout: mini-surface state
