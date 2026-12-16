@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 改进
+
+- **客户端体积瘦身约 200 MB**：编译后的插件产物不再各自打包 transcript/markdown 渲染栈（katex、mermaid、emoji 数据）、品牌图标与 @lobehub/ui、Aora 头像引擎、locale 字典与 locale hook，而是统一引用宿主的同一实例——桌面 dist 从 319 MiB 降到 112 MiB（插件产物 246→39 MiB）；client-core 的 web 与 mobile 产物改用分块构建，从 40 MiB 降到 29 MiB，首屏 JS 从 11 MiB 降到 4.7 MiB。
+  - EN: Client bundles shed roughly 200 MB: compiled plugin artifacts now reference the shell's single transcript/markdown renderer (katex, mermaid, emoji data), brand icons and @lobehub/ui, Aora avatar engine, locale dictionaries and locale hook instead of bundling a copy each — desktop dist 319→112 MiB (plugins 246→39 MiB); the client-core web and mobile builds use code splitting (40→29 MiB, eager JS 11→4.7 MiB).
+
 ## [0.8.2] - 2026-12-16
 
 ### 新功能

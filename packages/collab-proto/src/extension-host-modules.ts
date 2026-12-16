@@ -9,9 +9,13 @@
  * store, or owns a second floating-menu mutex.
  *
  * The compiler resolves a matching import to `window.MusePiHostModules[key]`
- * instead of bundling it. Add an entry here only when identity must be shared;
- * pure helpers stay bundled. `path` matches a relative app import by normalized
- * suffix (`../lib/action-toast`), `specifier` matches an exact bare import.
+ * instead of bundling it. Add an entry here when identity must be shared (one
+ * React context / module-level store) OR when one shared renderer dominates
+ * every plugin artifact's bundle: the host's instance keeps its dependency
+ * stack (markdown → math/diagram, brand-icon → icon/UI barrels) out of all
+ * compiled plugins. Pure leaf helpers stay bundled. `path` matches a relative
+ * app import by normalized suffix (`../lib/action-toast`), `specifier` matches
+ * an exact bare import.
  */
 export interface ExtensionHostModuleDeclaration {
 	/** Key in `window.MusePiHostModules`. */
@@ -114,7 +118,44 @@ export const EXTENSION_HOST_MODULES = [
 	 *  panel reads them; both must bind the ONE host instance. */
 	{ key: "capability-nav", path: "lib/capability-nav" },
 	{ key: "client-core", specifier: "@musepi/client-core" },
+	/** The transcript renderer: several plugin surfaces (panel, settings,
+	 *  side sessions) render it; bundled per plugin it carried its own copy of
+	 *  the markdown/math/diagram stack (katex, mermaid, emoji data), the
+	 *  largest repeated chunk in every plugin artifact. The shell binds its
+	 *  one instance so the compiled surfaces render the host's transcript.
+	 *  A `path` rule (not a bare specifier) also covers the deep import from
+	 *  sibling UI packages, which is the spelling every consumer uses. */
+	{ key: "transcript", path: "components/transcript/Transcript" },
+	/** The markdown renderer keeps the math/diagram stack (katex, mermaid,
+	 *  emoji data) behind it; tool views and cards import it through the
+	 *  tool-render registry. Sharing the shell's instance keeps that stack
+	 *  out of every plugin artifact. */
+	{ key: "transcript-markdown", path: "components/transcript/Markdown" },
+	/** The brand-icon lookup imports ~40 @lobehub/icons entries; each entry's
+	 *  Avatar pulls the @lobehub/ui barrel (Markdown/Mermaid/syntax stack) into
+	 *  every plugin that renders a model/provider badge. One host instance
+	 *  keeps that chain out of the compiled artifacts. */
+	{ key: "model-brand-icon", path: "components/model-brand-icon" },
+	/** Brand glyph for foreign session sources: imports the @lobehub/icons
+	 *  barrel (whose entries pull the @lobehub/ui barrel), the other half of
+	 *  that chain. One host instance keeps the whole stack out of plugins. */
+	{ key: "source-glyph", path: "components/source-glyph" },
+	/** The composer's state-aware avatar component: the same instance the
+	 *  `agent-avatar` key exposes, reached by sibling packages through the
+	 *  package specifier (the app-relative path rule does not match it).
+	 *  Bundled, it carried the Aora avatar engine into every plugin that
+	 *  renders a room, bot lane or message face. */
+	{ key: "composer-agent-avatar", specifier: "@musepi/client-ui-composer/src/composer/AgentAvatar" },
+	/** The avatar preset list sibling packages import by package specifier
+	 *  (the same instance the `avatars` key exposes to app-relative imports);
+	 *  its own imports reach the Aora avatar engine, which otherwise rides
+	 *  into every plugin that shows a bot or room face. */
+	{ key: "composer-avatars", specifier: "@musepi/client-ui-composer/src/composer/avatar-presets" },
 	{ key: "i18n", specifier: "@musepi/client-core/src/i18n" },
+	/** The sibling locale packages import useLocale from here, not from the
+	 *  client-core i18n re-export; **as the host's instance** it also reads the
+	 *  host's shared locale store instead of a bundled copy's private state. */
+	{ key: "i18n-use-locale", specifier: "@musepi/client-locale/use-locale" },
 	/** The notification history store: the bell, the inbox page and the shell
 	 *  must read/write ONE list. Their deep import bundled a private copy
 	 *  initialized from the localStorage snapshot, so the centre and the

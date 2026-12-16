@@ -86,4 +86,25 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("../lib/leaf-walk")).toBeUndefined();
 		expect(matchExtensionHostModule("react")).toBeUndefined();
 	});
+
+	it("matches the shared renderer modules the shell keeps out of plugin bundles", () => {
+		// Each of these drags a heavy shared stack (markdown→math/diagram,
+		// brand icons→icon/UI barrels, avatars→Aora engine, locale dictionaries)
+		// into a compiled plugin when bundled. They resolve to the host's one
+		// instance instead, by path suffix for client-core modules and by package
+		// specifier for the sibling packages.
+		expect(matchExtensionHostModule("@musepi/client-core/src/components/transcript/Transcript")).toBe("transcript");
+		expect(matchExtensionHostModule("@musepi/client-core/src/components/transcript/Markdown")).toBe(
+			"transcript-markdown",
+		);
+		expect(matchExtensionHostModule("@musepi/client-core/src/components/model-brand-icon")).toBe("model-brand-icon");
+		expect(matchExtensionHostModule("@musepi/client-core/src/components/source-glyph")).toBe("source-glyph");
+		expect(matchExtensionHostModule("@musepi/client-locale/use-locale")).toBe("i18n-use-locale");
+		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/AgentAvatar")).toBe(
+			"composer-agent-avatar",
+		);
+		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/avatar-presets")).toBe(
+			"composer-avatars",
+		);
+	});
 });

@@ -1,4 +1,8 @@
 import * as clientCore from "@musepi/client-core";
+import * as modelBrandIcon from "@musepi/client-core/src/components/model-brand-icon";
+import * as sourceGlyph from "@musepi/client-core/src/components/source-glyph";
+import * as transcriptMarkdown from "@musepi/client-core/src/components/transcript/Markdown";
+import * as transcript from "@musepi/client-core/src/components/transcript/Transcript";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n/index.js";
 import * as actionToast from "@musepi/client-core/src/lib/action-toast";
 import * as agentRole from "@musepi/client-core/src/lib/agent-role";
@@ -18,6 +22,7 @@ import * as tooltips from "@musepi/client-core/src/lib/tooltips";
 import * as updateUx from "@musepi/client-core/src/lib/update-ux";
 import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
+import * as i18nUseLocale from "@musepi/client-locale/use-locale";
 import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import * as avatars from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import * as dialogFrame from "@musepi/client-ui-primitives";
@@ -73,6 +78,13 @@ const hostModules = {
 	"task-nav": scheduledTaskNav,
 	"capability-nav": capabilityNav,
 	"client-core": clientCore,
+	transcript,
+	"transcript-markdown": transcriptMarkdown,
+	"model-brand-icon": modelBrandIcon,
+	"source-glyph": sourceGlyph,
+	"composer-agent-avatar": agentAvatar,
+	"composer-avatars": avatars,
+	"i18n-use-locale": i18nUseLocale,
 	i18n: clientCoreI18n,
 	"notification-history": notificationHistory,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;

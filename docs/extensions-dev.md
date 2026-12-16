@@ -960,6 +960,8 @@ This is the seam for moving the memory management surface (settings page, `/memo
 
 A compiled component is a standalone ESM bundle. Every app import it does not externalize is copied into that bundle — including modules that hold **React context or module-level state**. The copies then diverge: a bundled `prompt-dialog` reads its own default context, so `confirm` resolves `false` without showing a dialog; a bundled toast store never reaches the host's toaster; a bundled floating-menu module owns a second mutex, so two menus can be open at once. Copying a pure helper is harmless; copying an identity-bearing module is a silent behavioral bug.
 
+Identity is the stricter reason to share one instance, but not the only one: a shared renderer that drags a heavy dependency stack (the transcript/markdown math + diagram stack, brand icons → `@lobehub/ui`, avatars → Aora engine, locale dictionaries) is otherwise re-bundled into every compiled plugin. The shell exposes those instances too — the last rows of the table below.
+
 ### Single authority
 
 `packages/collab-proto/src/extension-host-modules.ts` owns the table:
@@ -1026,6 +1028,13 @@ Because that entry is a namespace, the rewrite reads a property: any export miss
 | `scrollbar-skins` | `plugins/ui-theme/skins.ts` | Contributed/imported/built-in skin catalog: the `ui-theme` settings card writes it and a compiled `shell.overlay` rail reads the same list |
 | `client-core` | `@musepi/client-core` (bare) | The whole client-core namespace: its React contexts and module-level state |
 | `i18n` | `@musepi/client-core/src/i18n` (bare) | Locale registry behind `t` / `setLocale` |
+| `transcript` | `components/transcript/Transcript` | Transcript renderer; without it its markdown/math/diagram stack (katex, mermaid) landed in every plugin artifact |
+| `transcript-markdown` | `components/transcript/Markdown` | The markdown renderer and the same stack, also reached through the tool-render registry |
+| `model-brand-icon` | `components/model-brand-icon` | Brand-icon lookup; its `@lobehub/icons` entries pull the `@lobehub/ui` barrel |
+| `source-glyph` | `components/source-glyph` | Foreign-source brand glyph; imports the `@lobehub/icons` barrel |
+| `i18n-use-locale` | `@musepi/client-locale/use-locale` (bare) | Locale hook and dictionary store (a bundled copy also kept a private locale state) |
+| `composer-agent-avatar` | `@musepi/client-ui-composer/src/composer/AgentAvatar` (bare) | Agent avatar component; its preset import reaches the Aora engine |
+| `composer-avatars` | `@musepi/client-ui-composer/src/composer/avatar-presets` (bare) | Avatar presets that sibling UI packages import by package specifier |
 
 A copied `monaco-runtime` assigns its own `MonacoEnvironment` and worker factory, so editors from different bundles load separate Monaco instances. A copied `monaco-lsp` keeps its own document map, provider registrations, and peek models, so diagnostics, navigation, and peek windows target different document state. Both must resolve through the table for a plugin editor to share the host's runtime.
 
@@ -1033,13 +1042,13 @@ A copied `monaco-runtime` assigns its own `MonacoEnvironment` and worker factory
 
 `client-core` and `i18n` are bare-specifier entries, not paths. Module identity — React context, module-level state, and the `client-core` namespace itself — is shared through `MusePiHostModules`; translations ride the host's locale service because `@musepi/client-core/src/i18n` and `@musepi/client-core` resolve to the same module instance, so a plugin's `setLocale("zh-CN")` changes what the host's `t` returns.
 
-Do not add entries for deep helpers: a subpath such as `@musepi/client-core/src/lib/<helper>` carries no identity and stays bundled. Bare matching is exact, so import the specifier exactly as listed — `@musepi/client-core/src/i18n/index.js` is a different request, matches nothing, and bundles a second locale registry.
+Do not add entries for leaf helpers: a subpath such as `@musepi/client-core/src/lib/<helper>` carries neither identity nor a heavy dependency stack, and stays bundled. Bare matching is exact, so import the specifier exactly as listed — `@musepi/client-core/src/i18n/index.js` is a different request, matches nothing, and bundles a second locale registry.
 
 Relative references to i18n from inside the client-core package (`../i18n/index.js` and the like) also resolve to the same host `i18n` service, because identity there is decided by the importer's location; a `../i18n` import from any non-client-core importer is unaffected and keeps its own copy.
 
 ### Adding a shared module
 
-Add an entry only when **identity must be shared**. A helper without cross-module state stays bundled.
+Add an entry only when **identity must be shared**, or when the module is a shared renderer whose dependency stack would otherwise be re-bundled into every plugin artifact. A leaf helper without cross-module state stays bundled.
 
 1. Add `{ key, path }` or `{ key, specifier }` to `EXTENSION_HOST_MODULES`.
 2. Import the module in `apps/desktop/src/lib/host-modules.ts` and map it under the same key; the `satisfies` constraint fails until both sides agree.

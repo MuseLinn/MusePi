@@ -904,6 +904,8 @@ document 里直到窗口关闭。症状是「改一次 UI 就多一份样式」�
 
 编译后的组件是独立 ESM bundle：没有被 external 的应用 import 都会复制进 bundle，其中也包括承载 **React context 或模块级状态** 的模块。副本一旦分叉，行为就静默走偏：打包的 `prompt-dialog` 读自己那份默认 context，`confirm` 不弹窗直接返回 `false`；打包的 toast store 到不了宿主的提示层；打包的 floating-menu 自带第二个 mutex，两个菜单可以同时打开。纯 helper 被复制无害，承载身份的模块被复制就是行为缺陷。
 
+身份是共享同一实例的最严格理由，但不是唯一理由：共享渲染器若拖着一整套重依赖（transcript/markdown 的 math + diagram 栈、brand icons → `@lobehub/ui`、头像 → Aora engine、locale 字典），不共享就会在每个编译插件里重新打包一份。宿主也把这类实例放进表里——见下面表格末尾几行。
+
 ### 单一权威
 
 `packages/collab-proto/src/extension-host-modules.ts` 拥有这张表：
@@ -970,6 +972,13 @@ const hostModules = {
 | `scrollbar-skins` | `plugins/ui-theme/skins.ts` | 贡献/导入/内置皮肤目录：`ui-theme` 设置卡写入，编译后的 `shell.overlay` 轨读取同一份 |
 | `client-core` | `@musepi/client-core`（裸包） | 整个 client-core 命名空间：其中的 React context 与模块级状态 |
 | `i18n` | `@musepi/client-core/src/i18n`（裸包） | `t` / `setLocale` 共用的 locale 注册表 |
+| `transcript` | `components/transcript/Transcript` | transcript 渲染器；不共享时它背后的 markdown/math/diagram 栈（katex、mermaid）会进入每个插件产物 |
+| `transcript-markdown` | `components/transcript/Markdown` | markdown 渲染器与同一套栈，亦经 tool-render 注册表到达 |
+| `model-brand-icon` | `components/model-brand-icon` | 品牌图标查找；其 `@lobehub/icons` 条目会拉入 `@lobehub/ui` 桶 |
+| `source-glyph` | `components/source-glyph` | 外部来源品牌图标；import `@lobehub/icons` 桶 |
+| `i18n-use-locale` | `@musepi/client-locale/use-locale`（裸包） | locale hook 与字典 store（插件内副本原本还各有独立的 locale 状态） |
+| `composer-agent-avatar` | `@musepi/client-ui-composer/src/composer/AgentAvatar`（裸包） | agent 头像组件；它的 preset import 会触及 Aora engine |
+| `composer-avatars` | `@musepi/client-ui-composer/src/composer/avatar-presets`（裸包） | 兄弟 UI 包按包 specifier 引用的头像预置 |
 
 复制一份 `monaco-runtime` 会各自设置 `MonacoEnvironment` 与 worker 工厂，不同 bundle 的编辑器因此加载出多份 Monaco。复制一份 `monaco-lsp` 会各自持有 document 表、provider 注册与 peek model，诊断、跳转和 peek 窗口会落在不同的文档状态上。两者都必须经表解析，插件编辑器才能与宿主共用同一套运行时。
 
@@ -977,13 +986,13 @@ const hostModules = {
 
 `client-core` 与 `i18n` 是裸包条目而非路径条目。模块身份——React context、模块级状态、`client-core` 命名空间本身——经 `MusePiHostModules` 共享；翻译则走宿主 locale 服务：`@musepi/client-core/src/i18n` 与 `@musepi/client-core` 指向同一个模块实例，因此插件里 `setLocale("zh-CN")` 会改变宿主 `t` 的返回值。
 
-不要给深层 helper 加条目：`@musepi/client-core/src/lib/<helper>` 这类子路径不承载身份，继续打包。裸包按精确匹配，import 必须与表中写的一致——`@musepi/client-core/src/i18n/index.js` 是另一条请求，不会命中，并会打包出第二份 locale 注册表。
+不要给叶子 helper 加条目：`@musepi/client-core/src/lib/<helper>` 这类子路径既不承载身份也没有重依赖栈，继续打包。裸包按精确匹配，import 必须与表中写的一致——`@musepi/client-core/src/i18n/index.js` 是另一条请求，不会命中，并会打包出第二份 locale 注册表。
 
 client-core 包内以 `../i18n/index.js` 等相对形式引用 i18n 时，同样归到同一个宿主 `i18n` 服务，因为这里的身份由 importer 的位置决定；非 client-core 的 importer 不受影响，其 `../i18n` 仍是自己的副本。
 
 ### 新增共享模块
 
-只有 **身份必须共享** 时才加条目；没有跨模块状态的 helper 继续打包。
+只有 **身份必须共享**，或该模块是会在每个插件产物里整份重复依赖栈的共享渲染器时才加条目；没有跨模块状态的叶子 helper 继续打包。
 
 1. 在 `EXTENSION_HOST_MODULES` 加 `{ key, path }` 或 `{ key, specifier }`。
 2. 在 `apps/desktop/src/lib/host-modules.ts` 引入该模块，并按同一 key 映射；两边不一致时 `satisfies` 约束会报类型错误。
