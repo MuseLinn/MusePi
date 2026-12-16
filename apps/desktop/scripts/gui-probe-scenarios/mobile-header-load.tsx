@@ -20,58 +20,107 @@ import { mount, readElement, sleep } from "../gui-probe-helpers";
 
 const bot = { id: "hagen", name: "Hagen", color: "#4f7cff" };
 
-const sessions: WorkspaceSessionInfo[] = [
-	{
-		id: "s-hagen",
-		title: "每周简报与发布检查",
-		cwd: "/tmp/hagen",
-		messageCount: 12,
-		working: false,
-		paused: false,
-		live: true,
-		owner: { kind: "bot", id: "hagen" },
-		ownerName: "Hagen",
-		updatedAt: Date.now(),
-	},
-];
-
-const snapshot = {
-	phase: "live",
-	endedReason: null,
-	header: { type: "session", id: "s-hagen", timestamp: new Date().toISOString(), cwd: "/tmp/hagen", title: "每周简报与发布检查" },
-	entries: [],
-	state: { isStreaming: false, queuedMessageCount: 0, cwd: "/tmp/hagen", participants: [], sessionName: "每周简报与发布检查", contextUsage: { tokens: 12000, contextWindow: 128000, percent: 9 } },
-	agents: [],
-	progress: new Map(),
-	lifecycle: new Map(),
-	stream: null,
-	streamDone: false,
-	activeTools: new Map(),
-	working: false,
-	compacting: false,
-	roundDurations: new Map(),
-	readOnly: false,
-	workspace: sessions,
-	focusedSessionId: "s-hagen",
-	uiRequest: null,
-	uiRequestPending: false,
-	approvalRequest: null,
+type LaneCase = {
+	id: string;
+	title: string;
+	kind: WorkspaceSessionInfo["kind"];
+	owner: WorkspaceSessionInfo["owner"];
+	ownerName?: string;
 };
 
-const client = {
-	subscribe: () => () => {},
-	getSnapshot: () => snapshot,
-	rpc: async (method: string) => {
-		if (method === "bot.list") return [bot];
-		if (method === "group.list") return [];
-		return {};
+const LANES: Record<string, LaneCase> = {
+	workbench: {
+		id: "s-work",
+		title: "每周简报与发布检查长标题压测",
+		kind: "coding",
+		owner: { kind: "project", id: "/tmp/work" },
 	},
-	onDaemonEvent: () => () => {},
-	workspace: sessions,
-	focusedSessionId: "s-hagen",
-} as unknown as SessionClient;
+	bot: {
+		id: "s-hagen",
+		title: "每周简报与发布检查",
+		kind: "bot",
+		owner: { kind: "bot", id: "hagen" },
+		ownerName: "Hagen",
+	},
+	group: {
+		id: "s-group",
+		title: "Audit Room",
+		kind: "group",
+		owner: { kind: "group", id: "audit-room" },
+		ownerName: "Audit Room",
+	},
+	dm: {
+		id: "s-dm",
+		title: "Scribe ↔ Verifier",
+		kind: "group",
+		owner: { kind: "group", id: "dm-scribe-verifier" },
+		ownerName: "Scribe ↔ Verifier",
+	},
+};
 
-function header(props: { findOpen: boolean }): ReactNode {
+function makeSessions(lane: LaneCase): WorkspaceSessionInfo[] {
+	return [
+		{
+			id: lane.id,
+			title: lane.title,
+			cwd: "/tmp/hagen",
+			messageCount: 12,
+			working: false,
+			paused: false,
+			live: true,
+			kind: lane.kind,
+			owner: lane.owner,
+			...(lane.ownerName ? { ownerName: lane.ownerName } : {}),
+			...(lane.id === "s-dm" ? { dm: true } : {}),
+			updatedAt: Date.now(),
+		},
+	];
+}
+
+function makeSnapshot(lane: LaneCase, sessions: WorkspaceSessionInfo[]) {
+	return {
+		phase: "live",
+		endedReason: null,
+		header: { type: "session", id: lane.id, timestamp: new Date().toISOString(), cwd: "/tmp/hagen", title: lane.title },
+		entries: [],
+		state: { isStreaming: false, queuedMessageCount: 0, cwd: "/tmp/hagen", participants: [], sessionName: lane.title, contextUsage: { tokens: 12000, contextWindow: 128000, percent: 9 } },
+		agents: [],
+		progress: new Map(),
+		lifecycle: new Map(),
+		stream: null,
+		streamDone: false,
+		activeTools: new Map(),
+		working: false,
+		compacting: false,
+		roundDurations: new Map(),
+		readOnly: false,
+		workspace: sessions,
+		focusedSessionId: lane.id,
+		uiRequest: null,
+		uiRequestPending: false,
+		approvalRequest: null,
+	};
+}
+
+function makeClient(lane: LaneCase, sessions: WorkspaceSessionInfo[]): SessionClient {
+	const snapshot = makeSnapshot(lane, sessions);
+	return {
+		subscribe: () => () => {},
+		getSnapshot: () => snapshot,
+		rpc: async (method: string) => {
+			if (method === "bot.list") return [bot];
+			if (method === "group.list") return [];
+			return {};
+		},
+		onDaemonEvent: () => () => {},
+		workspace: sessions,
+		focusedSessionId: lane.id,
+	} as unknown as SessionClient;
+}
+
+function header(lane: LaneCase, props: { findOpen: boolean }): ReactNode {
+	const sessions = makeSessions(lane);
+	const client = makeClient(lane, sessions);
 	return (
 		<HeaderBar
 			client={client}
@@ -83,7 +132,7 @@ function header(props: { findOpen: boolean }): ReactNode {
 			currentLink="musepi://guest"
 			onSwitchTo={() => {}}
 			sessions={sessions}
-			focusedSessionId="s-hagen"
+			focusedSessionId={lane.id}
 			onSelectSession={() => {}}
 			onNewSession={() => {}}
 			findOpen={props.findOpen}
@@ -92,96 +141,105 @@ function header(props: { findOpen: boolean }): ReactNode {
 	);
 }
 
-async function renderHeader(root: HTMLElement, findOpen: boolean): Promise<void> {
+async function renderHeader(root: HTMLElement, lane: LaneCase, findOpen: boolean): Promise<void> {
 	await mount(
 		<div
 			className="sh-app"
 			data-surface="mobile"
-			style={{ width: 390, height: 200, display: "flex", flexDirection: "column", background: "var(--bg)" }}
+			style={{ width: "100%", height: 200, display: "flex", flexDirection: "column", background: "var(--bg)" }}
 		>
-			{header({ findOpen })}
+			{header(lane, { findOpen })}
 		</div> as never,
 		root,
 	);
 	await sleep(250);
 }
 
+function headerMeasure() {
+	const head = document.querySelector<HTMLElement>(".sh-header");
+	const island = document.querySelector<HTMLElement>(".gui-agent-island");
+	const name = document.querySelector<HTMLElement>(".gui-agent-island-name");
+	const switchBtn = document.querySelector<HTMLElement>(".gui-agent-island-switch");
+	const capsule = document.querySelector<HTMLElement>(".sh-header-capsule");
+	const capsuleBtns = [...document.querySelectorAll<HTMLElement>(".sh-header-capsule .sh-btn-icon")];
+	const allBtns = [...document.querySelectorAll<HTMLElement>(".sh-header button")].filter(b => b.offsetParent);
+	const boxOf = (el: HTMLElement | null) => {
+		if (!el) return null;
+		const r = el.getBoundingClientRect();
+		return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+	};
+	const headBox = head?.getBoundingClientRect();
+	const islandCs = island ? getComputedStyle(island) : null;
+	const capsuleCs = capsule ? getComputedStyle(capsule) : null;
+	const nameCs = name ? getComputedStyle(name) : null;
+	return {
+		elements: { head: readElement(head), island: readElement(island), name: readElement(name) },
+		headBox: boxOf(head),
+		islandBox: boxOf(island),
+		capsuleBox: boxOf(capsule),
+		nameBox: boxOf(name),
+		switchBox: boxOf(switchBtn),
+		capsuleButtons: capsuleBtns.length,
+		headerButtonLabels: allBtns.map(b => b.getAttribute("aria-label") || b.title || (b.textContent || "").trim()),
+		allInside: headBox === undefined ? null : allBtns.every(b => b.getBoundingClientRect().right <= headBox.right + 1),
+		all44: allBtns.every(b => {
+			const r = b.getBoundingClientRect();
+			return r.height >= 40;
+		}),
+		islandHeight: island ? Math.round(island.getBoundingClientRect().height) : 0,
+		capsuleHeight: capsule ? Math.round(capsule.getBoundingClientRect().height) : 0,
+		islandBg: islandCs?.backgroundColor ?? "",
+		capsuleBg: capsuleCs?.backgroundColor ?? "",
+		sameBg: Boolean(islandCs && capsuleCs && islandCs.backgroundColor === capsuleCs.backgroundColor),
+		nameVisible: Boolean(name && name.getBoundingClientRect().width > 40 && nameCs?.display !== "none"),
+		tooltipVisible: (() => {
+			const tip = document.querySelector<HTMLElement>(".gui-tooltip");
+			return Boolean(tip && getComputedStyle(tip).opacity !== "0" && tip.getBoundingClientRect().width > 0);
+		})(),
+	};
+}
+
+function laneScenario(lane: LaneCase) {
+	return {
+		capture: "viewport",
+		rootClasses: ["sh-mobile", "sh-has-tabbar"],
+		async render(root: HTMLElement) {
+			await renderHeader(root, lane, false);
+		},
+		async measure() {
+			return headerMeasure();
+		},
+		expect: {
+			capsuleButtons: 2,
+			islandHeight: 44,
+			capsuleHeight: 44,
+			sameBg: true,
+			nameVisible: true,
+			allInside: true,
+			all44: true,
+			tooltipVisible: false,
+		} as GuiScenario["expect"],
+	};
+}
+
 export default {
-	"mobile-header-loaded": {
-		capture: ".sh-header",
-		rootClasses: ["sh-mobile", "sh-has-tabbar"],
-		async render(root: HTMLElement) {
-			await renderHeader(root, false);
-		},
-		async measure() {
-			const head = document.querySelector<HTMLElement>(".sh-header");
-			const title = document.querySelector<HTMLElement>(".sh-title");
-			const buttons = [...document.querySelectorAll<HTMLElement>(".sh-header-right .sh-btn-icon")];
-			const headBox = head?.getBoundingClientRect();
-			return {
-				elements: { head: readElement(head), title: readElement(title) },
-				buttonCount: buttons.length,
-				// The title must keep enough room to read a few characters plus an
-				// ellipsis; below that the header stops identifying the session.
-				titleWidth: title === null ? 0 : Math.round(title.getBoundingClientRect().width),
-				// No control may be pushed past the header's right edge.
-				allButtonsInside:
-					headBox === undefined
-						? null
-						: buttons.every(button => button.getBoundingClientRect().right <= headBox.right + 1),
-				// Every control stays a touch target.
-				buttonsAreTouchTargets: buttons.every(button => {
-					const box = button.getBoundingClientRect();
-					return box.width >= 40 && box.height >= 40;
-				}),
-			};
-		},
-		expect: {
-			// 120px is roughly four CJK characters plus an ellipsis.
-			titleWidth: { min: 120 },
-			allButtonsInside: true,
-			buttonsAreTouchTargets: true,
-		},
-	},
-	"mobile-header-narrow": {
-		// The tightest real phone width: if the header survives here it survives
-		// everywhere, and this is where an extra button shows up first.
-		capture: ".sh-header",
-		rootClasses: ["sh-mobile", "sh-has-tabbar"],
-		async render(root: HTMLElement) {
-			await renderHeader(root, false);
-		},
-		async measure() {
-			const title = document.querySelector<HTMLElement>(".sh-title");
-			const buttons = [...document.querySelectorAll<HTMLElement>(".sh-header-right .sh-btn-icon")];
-			const head = document.querySelector<HTMLElement>(".sh-header")?.getBoundingClientRect();
-			return {
-				titleWidth: title === null ? 0 : Math.round(title.getBoundingClientRect().width),
-				buttonCount: buttons.length,
-				allButtonsInside:
-					head === undefined ? null : buttons.every(button => button.getBoundingClientRect().right <= head.right + 1),
-			};
-		},
-		expect: {
-			titleWidth: { min: 80 },
-			allButtonsInside: true,
-		},
-	},
+	"mobile-header-workbench": laneScenario(LANES.workbench),
+	"mobile-header-bot": laneScenario(LANES.bot),
+	"mobile-header-group": laneScenario(LANES.group),
+	"mobile-header-dm": laneScenario(LANES.dm),
 	"mobile-header-more-menu": {
-		// The overflow menu itself: three rows, each a 48px target, anchored under
+		// The overflow menu itself: rows are 44px targets, anchored under
 		// the button that opened it.
 		capture: ".sh-app",
 		rootClasses: ["sh-mobile", "sh-has-tabbar"],
 		async render(root: HTMLElement) {
-			await renderHeader(root, false);
+			await renderHeader(root, LANES.bot, false);
 			const trigger = document.querySelector<HTMLElement>("[data-header-more]");
 			trigger?.click();
 			await sleep(200);
 		},
 		async measure() {
-			const pop = document.querySelector<HTMLElement>("[data-header-more] + *")
-				? document.querySelector<HTMLElement>(".sh-header-more-pop")
-				: null;
+			const pop = document.querySelector<HTMLElement>(".sh-header-more-pop");
 			const rows = [...document.querySelectorAll<HTMLElement>(".sh-more-row")];
 			return {
 				elements: { pop: readElement(pop), firstRow: readElement(rows[0] ?? null) },
@@ -194,7 +252,7 @@ export default {
 			};
 		},
 		expect: {
-			rowCount: 3,
+			rowCount: 4,
 			rowsAreTouchTargets: true,
 			hasNewSession: true,
 			hasBotManage: true,

@@ -81,7 +81,7 @@ async function renderIsland(snap: PeerSnapshot) {
 	await act(async () => {
 		root.render(<Island client={fakeClient(snap)} sessionId="s1" sessionTitle="Chat" />);
 	});
-	const capsule = container.querySelector<HTMLButtonElement>("button.gui-agent-island");
+	const capsule = container.querySelector<HTMLButtonElement>("button.gui-agent-island-main");
 	if (!capsule) throw new Error("island capsule did not render");
 	return {
 		container,

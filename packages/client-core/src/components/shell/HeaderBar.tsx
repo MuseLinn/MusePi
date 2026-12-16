@@ -10,7 +10,6 @@ import {
 	LayoutDashboard,
 	LogOut,
 	MessageSquare,
-	MessagesSquare,
 	MoreHorizontal,
 	Package,
 	Palette,
@@ -184,18 +183,13 @@ export function HeaderBar({
 	// menu; only the remote browser keeps the flat wide toolbar.
 	const compactNav = narrow || mobile;
 	/**
-	 * Header icon buttons: plain on the desktop toolbar, liquid glass on a
-	 * phone.
-	 *
-	 * The desktop header is a dense run of twelve controls in a bar that
-	 * already carries a full-width blur; giving each of them its own warp layer
-	 * and displacement filter would cost twelve backdrop samples for no visible
-	 * gain at 14px. The phone header has two or three, they float over a page
-	 * with a gradient, and they are the only objects in that row — which is
-	 * exactly where the material earns its cost.
+	 * Header icon buttons carry no material of their own: the island capsule
+	 * and the right capsule own the one glass surface (.sh-header-capsule /
+	 * .gui-agent-island), and standalone buttons take the same 44px glass
+	 * face from the compact header rules. Stamping a warp layer per icon is
+	 * what made one row read as three systems.
 	 */
-	const iconClass = (on: boolean, extra = ""): string =>
-		`sh-btn sh-btn-icon${on ? " sh-btn-on" : ""}${mobile ? " gui-liquid-glass" : ""}${extra}`;
+	const iconClass = (on: boolean, extra = ""): string => `sh-btn sh-btn-icon${on ? " sh-btn-on" : ""}${extra}`;
 	/** Inner foldable screen. The chat survives beside a panel there, so the
 	 *  left control folds the sidebar open/closed instead of leaving the
 	 *  workspace the way a one-pane phone's back control does. */
@@ -571,7 +565,7 @@ export function HeaderBar({
 	};
 
 	return (
-		<header className="sh-header">
+		<header className={compactNav ? "sh-header sh-header--compact" : "sh-header"}>
 			<div className="sh-header-left">
 				{activePanel !== null && (
 					<button
@@ -611,31 +605,20 @@ export function HeaderBar({
 				{/* Mobile seat of the agent island (same identity/notice/deck as
 				 * the desktop ChatView island — see MobileAgentIsland): the
 				 * capsule carries avatar + session title + live state, so the
-				 * plain title and cwd chip give way to it on a phone. The
-				 * capsule click only toggles its deck, so the session list
-				 * keeps its own button beside it (the desktop title button's
-				 * mobile seat, same canSwitch gate); the title morph targets
-				 * simply have no element on this surface. */}
+				 * plain title and cwd chip give way to it on a phone. The main
+				 * segment toggles its deck; the trailing segment is the one
+				 * session-switch landing (same canSwitch gate as the desktop
+				 * title button). The title morph targets simply have no
+				 * element on this surface. */}
 				{mobile ? (
-					<>
-						<MobileAgentIsland
-							client={client}
-							sessionId={focusedSessionId}
-							sessionTitle={title}
-							readOnly={readOnly}
-						/>
-						{canSwitch && (
-							<button
-								type="button"
-								className={iconClass(sheetOpen || nativeSheetOpen)}
-								onClick={openSessionList}
-								title={t("general.sessions")}
-								aria-label={t("general.sessions")}
-							>
-								<MessagesSquare size={14} />
-							</button>
-						)}
-					</>
+					<MobileAgentIsland
+						client={client}
+						sessionId={focusedSessionId}
+						sessionTitle={title}
+						readOnly={readOnly}
+						onOpenSessions={canSwitch ? openSessionList : undefined}
+						sessionsOpen={sheetOpen || nativeSheetOpen}
+					/>
 				) : canSwitch ? (
 					<button
 						type="button"

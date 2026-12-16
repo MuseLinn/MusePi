@@ -765,8 +765,8 @@
 
 .sh-header-left {
 	display: flex;
-	align-items: baseline;
-	gap: 10px;
+	align-items: center;
+	gap: 8px;
 	flex: 1 1 0;
 	min-width: 0;
 	overflow: hidden;
@@ -808,21 +808,61 @@
 .sh-mobile-island .gui-agent-island {
 	display: flex;
 	align-items: center;
-	gap: 9px;
+	gap: 0;
 	flex: 1 1 auto;
 	min-width: 0;
 	max-width: 100%;
-	min-height: 44px;
-	padding: 5px 12px 5px 6px;
-	border-radius: 999px;
-	border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
-	background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
-	backdrop-filter: blur(var(--blur-xl)) saturate(160%);
-	-webkit-backdrop-filter: blur(var(--blur-xl)) saturate(160%);
+	height: var(--control-height-touch);
+	min-height: var(--control-height-touch);
+	padding: 0 4px 0 6px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--glass-border);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	color: var(--fg);
 	font: inherit;
 	text-align: left;
+}
+
+.sh-mobile-island .gui-agent-island-main {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	padding: 4px 8px 4px 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
 	cursor: pointer;
+}
+
+.sh-mobile-island .gui-agent-island-switch {
+	flex: none;
+	width: var(--control-height-touch);
+	height: var(--control-height-touch);
+	min-width: var(--control-height-touch);
+	min-height: var(--control-height-touch);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-left: 1px solid var(--glass-border);
+	border-radius: 0 var(--radius-full) var(--radius-full) 0;
+	background: transparent;
+	color: var(--fg-muted);
+	cursor: pointer;
+	align-self: stretch;
+}
+
+.sh-mobile-island .gui-agent-island-switch--on {
+	color: var(--color-accent);
 }
 
 .sh-mobile-island .gui-agent-island-avatar {
@@ -848,20 +888,14 @@
  * the second line's height is gone, so at 360px the capsule reads full
  * instead of ellipsis-eaten. Notices still render (transient), just inline. */
 .sh-mobile-island .gui-agent-island--compact {
-	min-height: 44px;
-	padding: 4px 12px 4px 6px;
+	height: var(--control-height-touch);
+	min-height: var(--control-height-touch);
+	padding: 0 4px 0 6px;
 }
 .sh-mobile-island .gui-agent-island--compact .gui-agent-island-copy {
 	flex-direction: row;
 	align-items: center;
 	gap: 6px;
-}
-/* The island wrapper takes the left cluster's flexible share; the button
- * inside must grow to fill it or the name squeezes against the avatar
- * while the row's spare width sits empty (measured at 360px: button stuck
- * at its 92px content width with the name fully ellipsized away). */
-.sh-mobile-island .gui-agent-island {
-	flex: 1 1 auto;
 }
 .sh-mobile-island .gui-agent-island--compact .gui-agent-island-meta {
 	display: none;
@@ -900,6 +934,12 @@
 	font-weight: 600;
 	line-height: 1.4;
 	white-space: nowrap;
+}
+
+@media (max-width: 430px) {
+	.sh-mobile-island .gui-agent-role-tag {
+		display: none;
+	}
 }
 
 .sh-mobile-island .gui-agent-island-meta {
@@ -1104,35 +1144,33 @@
 .sh-header-capsule {
 	display: contents;
 }
-html.sh-has-tabbar .sh-header-capsule {
+html.sh-has-tabbar .sh-header-capsule,
+.sh-header--compact .sh-header-capsule {
 	display: inline-flex;
 	align-items: center;
 	height: 44px;
 	padding: 0 4px;
 	border: 1px solid var(--glass-border);
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	background: var(--glass-bg-strong);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
-html.sh-has-tabbar .sh-header-capsule .sh-btn-icon.gui-liquid-glass {
-	min-width: 44px;
-	min-height: 44px;
+html.sh-has-tabbar .sh-header-capsule .sh-btn-icon,
+.sh-header--compact .sh-header-capsule .sh-btn-icon {
+	width: var(--control-height-touch);
+	height: var(--control-height-touch);
+	min-width: var(--control-height-touch);
+	min-height: var(--control-height-touch);
 	background: transparent;
 	border-color: transparent;
 	box-shadow: none;
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
-/* The liquid-glass material paints through a runtime-inserted warp child
- * and an ::after rim — inside the capsule the container alone owns the
- * glass, so both layers go away on its buttons. */
-html.sh-has-tabbar .sh-header-capsule .gui-liquid-glass::after,
-html.sh-has-tabbar .sh-header-capsule .gui-liquid-glass-warp {
-	display: none;
-}
-html.sh-has-tabbar .sh-header-capsule > * + * {
+html.sh-has-tabbar .sh-header-capsule > * + *,
+.sh-header--compact .sh-header-capsule > * + * {
 	border-left: 1px solid var(--glass-border);
 }
 
@@ -8331,63 +8369,57 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
  * header and read heavier than the title they sit beside. The ring is lighter
  * too — at 40px the rim was doing the work of a border, which is what made them
  * read as plates rather than as glass. */
-.sh-has-tabbar .sh-header .sh-btn-icon {
+.sh-has-tabbar .sh-header .sh-btn-icon,
+.sh-header--compact .sh-btn-icon {
 	position: relative;
-	width: 34px;
-	height: 34px;
-	min-width: 34px;
-	min-height: 34px;
-	max-width: 34px;
+	width: var(--control-height-touch);
+	height: var(--control-height-touch);
+	min-width: var(--control-height-touch);
+	min-height: var(--control-height-touch);
+	max-width: none;
 	justify-content: center;
 	padding: 0;
-	border: 0;
-	border-radius: 50%;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
 	color: var(--fg);
-	/* NO body fill. The pane is glass: the frost layer refracts what is behind
-	 * it and the rim gives it an edge, which is the whole material. A tinted
-	 * body is what makes it read as a painted grey disc instead — over the flat
-	 * page behind the header there is nothing for the frost to pick up, so the
-	 * tint was the only thing visible and it looked like a solid plate.
-	 *
-	 * `transparent` is declared explicitly because two other rules would
-	 * otherwise fill it: `.sh-btn` sets `background: var(--bg-raised)` (opaque)
-	 * and `.gui-liquid-glass` sets `var(--glass-pane-tint)` (a 45% wash). The
-	 * disc wants neither. */
-	background: transparent;
-	/* The rim, and only the rim: at this size a shadow would read as a plate
-	 * too. The top highlight is what makes it look like an edge catching light
-	 * rather than a 0.5px stroke. */
-	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		0 0 0 0.5px color-mix(in oklab, var(--fg) 14%, transparent);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
 
-/* The hit area, kept at the platform floor while the paint shrinks. */
-.sh-has-tabbar .sh-header .sh-btn-icon::after {
-	content: "";
-	position: absolute;
-	inset: -5px;
-	border-radius: 50%;
+/* The painted control IS the 44px touch target; no invisible halo. */
+.sh-has-tabbar .sh-header .sh-btn-icon::after,
+.sh-header--compact .sh-btn-icon::after {
+	content: none;
 }
 
-.sh-has-tabbar .sh-header .sh-btn-icon:active {
+.sh-has-tabbar .sh-header .sh-btn-icon:active,
+.sh-header--compact .sh-btn-icon:active {
 	transform: scale(0.94);
 }
 
-/* A 16px glyph in a 34px disc: the 14px icons the desktop toolbar uses left
- * almost no margin inside the small circle, so they read as a dot in a ring. */
-.sh-has-tabbar .sh-header .sh-btn-icon > svg {
-	width: 16px;
-	height: 16px;
+.sh-has-tabbar .sh-header .sh-btn-icon > svg,
+.sh-header--compact .sh-btn-icon > svg {
+	width: 18px;
+	height: 18px;
 }
 
-/* Space between the discs. `.sh-header-right` sets `gap: 0` on phones (the old
- * 48px plates touched on purpose — a run of equal plates reads as one strip),
- * but separate glass objects need air between them or they read as a single
- * segmented pill. */
-.sh-has-tabbar .sh-header .sh-btn-icon + .sh-btn-icon {
-	margin-left: 6px;
+.sh-header--compact .sh-title-btn {
+	height: var(--control-height-touch);
+	min-height: var(--control-height-touch);
+	padding: 0 14px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 }
+
+/* Header buttons inside the right capsule are segmented by the capsule's
+ * hairline; standalone left buttons keep their own glass face. No extra
+ * margin here: the header flex gap owns spacing. */
 
 /* ── Immersive header ─────────────────────────────────────────────────────
  * The phone header is not a bar with a page below it; it is the top edge of
