@@ -87,6 +87,21 @@ export function isLaneRoleId(roleId: string | undefined): boolean {
 export type SelectedLaneKind = "lane" | "coder" | "unknown";
 
 /**
+ * Whether a `sessionMeta` entry is the shell's published `session.list` row
+ * for the lane decision.
+ *
+ * Other writers touch `sessionMeta` for live decorations (paused, unread…)
+ * and used to synthesize a row for a session the list had not published yet.
+ * Such a row has no `agentRole`; treating it as a published row reads the
+ * lane as `coder` and bounces a just-created bot chat out of its interface
+ * until the next list poll. A row without a role is not the published row:
+ * the caller falls back to the opener's seed (or `unknown`) instead.
+ */
+export function hasPublishedSessionMeta(row: { agentRole?: unknown } | null | undefined): boolean {
+	return row?.agentRole !== undefined && row?.agentRole !== null;
+}
+
+/**
  * The lane of the open conversation, from its `session.list` row.
  *
  * `unknown` until the row is known (no selection, or the list has not

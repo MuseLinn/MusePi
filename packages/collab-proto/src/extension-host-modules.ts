@@ -68,6 +68,13 @@ export const EXTENSION_HOST_MODULES = [
 	 *  this module rather than carry a second copy of the same projection —
 	 *  two copies would be two answers to "what does `tool` mean". */
 	{ key: "agent-signals", path: "lib/agent-signals" },
+	/** The lane-role contract and its synchronous open seeds. The compiled
+	 *  bot-lane panel calls `seedAgentRole` for the session it just created
+	 *  before the shell switches to it; the shell's `peekAgentRoleSeed` reads
+	 *  the SAME module-level seed map. A bundled copy of `agent-role` in the
+	 *  panel left the seed invisible to the shell, so the new bot chat's first
+	 *  frame fell back to `coder` and the lane sync had no seed to follow. */
+	{ key: "agent-role", path: "lib/agent-role" },
 	/** How an identity's `avatar` string resolves to a face. The lane, the room
 	 *  capsule and the settings preview all draw the same bot, so they must all
 	 *  read the one grammar; a bundled copy per surface would let a bot look

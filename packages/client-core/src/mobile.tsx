@@ -14,6 +14,7 @@ import "./styles/mobile.css";
 import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
 import * as i18n from "./i18n";
+import * as agentRole from "./lib/agent-role";
 import {
 	getSystemBarInsets,
 	isHarmonyShell,
@@ -290,6 +291,7 @@ const hostModules = (window as unknown as { MusePiHostModules?: Record<string, u
 (window as unknown as { MusePiHostModules: Record<string, unknown> }).MusePiHostModules = {
 	...hostModules,
 	i18n,
+	"agent-role": agentRole,
 };
 
 // The compat slot-host registry: peer-artifacts registers each compiled

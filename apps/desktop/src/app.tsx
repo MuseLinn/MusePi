@@ -258,6 +258,7 @@ import {
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	groupOwnerOfSession,
+	hasPublishedSessionMeta,
 	type InterfaceScenes,
 	isLaneRoleId,
 	laneNameOf,
@@ -2250,7 +2251,7 @@ function AppInner(): ReactNode {
 	const selectedLaneKind = selectedSessionLaneKind({
 		selectedId,
 		roleId: selectedSessionMeta?.agentRole?.id,
-		metaKnown: selectedSessionMeta !== undefined,
+		metaKnown: hasPublishedSessionMeta(selectedSessionMeta),
 		seedRoleId: peekAgentRoleSeed(selectedId)?.id,
 	});
 	// The selection-time mirror of the destination sync below: commitSelection
@@ -3119,8 +3120,11 @@ function AppInner(): ReactNode {
 					setSessionMeta(prev => {
 						const id = selectedIdRef.current;
 						if (!id) return prev;
+						const row = prev.get(id);
+						// Same rule as the open tail: never synthesize a role-less
+						// row for a session the list has not published.
+						if (!row) return prev;
 						const next = new Map(prev);
-						const row = next.get(id) ?? {};
 						next.set(id, { ...row, paused: payload.paused === true });
 						return next;
 					});
@@ -4021,7 +4025,7 @@ function AppInner(): ReactNode {
 		// on every bot open from outside the lane.
 		const pickedMeta = sessionMetaRef.current.get(sessionId);
 		const laneSync = selectionLaneSync({
-			metaKnown: pickedMeta !== undefined,
+			metaKnown: hasPublishedSessionMeta(pickedMeta),
 			metaRole: pickedMeta?.agentRole,
 			seedRoleId: peekAgentRoleSeed(sessionId)?.id,
 			destinationId: selectionSyncRef.current.destinationId,
@@ -4116,7 +4120,12 @@ function AppInner(): ReactNode {
 							pausedAt: st.pausedAt ?? null,
 						});
 						setSessionMeta(prev => {
-							const row = prev.get(sessionId) ?? {};
+							const row = prev.get(sessionId);
+							// Decorate only a row the list already published: a
+							// synthesized partial row has no agentRole, so the lane
+							// sync would read a bot session as coder and leave the
+							// lane (the create-bot jump to the workbench).
+							if (!row) return prev;
 							const next = new Map(prev);
 							next.set(sessionId, { ...row, paused: st.paused === true });
 							return next;

@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { beforeEach, describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { t as clientCoreT, listNotificationHistory } from "@musepi/client-core";
+import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { EXTENSION_HOST_MODULES } from "@musepi/collab-proto/extension-host-modules";
 import { compileComponentModule } from "../../../packages/coding-agent/src/daemon/extension-artifact-compiler";
 import "../src/components/Composer";
@@ -61,6 +62,23 @@ describe("host module table", () => {
 		const missing = Object.keys(slotHost).filter(name => !viaWindowReact.has(name) && !(name in registered));
 		expect(missing).toEqual([]);
 	});
+
+	it("shares the agent-role seed store with compiled plugins", async () => {
+		// Regression (W431): the compiled bot-lane panel seeds the session it
+		// just created via `seedAgentRole`, and the shell decides the lane with
+		// `peekAgentRoleSeed`. While `lib/agent-role` was bundled into the
+		// plugin, both got private seed maps: the panel's seed was invisible to
+		// the shell (`peek` → undefined), so the freshly created bot chat's
+		// first frames fell back to `coder` and the lane sync had no seed.
+		expect(hostModule("agent-role")?.seedAgentRole).toBe(seedAgentRole);
+		expect(hostModule("agent-role")?.peekAgentRoleSeed).toBe(peekAgentRoleSeed);
+		seedAgentRole("w431-seeded-session", { id: "bot", ownerId: "w431-bot" });
+		expect(peekAgentRoleSeed("w431-seeded-session")).toEqual({ id: "bot", ownerId: "w431-bot" });
+		// The compiled panel must bind that one instance instead of bundling a
+		// copy: its import resolves to window.MusePiHostModules["agent-role"].
+		const { code } = await compileComponentModule(path.resolve("src/plugins/bot-lane/panel.tsx"));
+		expect(code).toContain('missing "agent-role"');
+	}, 60_000);
 
 	it("shares the notification history store instance with compiled plugins", () => {
 		// The bell and inbox are compiled plugins: their deep import of

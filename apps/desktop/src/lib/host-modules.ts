@@ -1,6 +1,7 @@
 import * as clientCore from "@musepi/client-core";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n/index.js";
 import * as actionToast from "@musepi/client-core/src/lib/action-toast";
+import * as agentRole from "@musepi/client-core/src/lib/agent-role";
 import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botFace from "@musepi/client-core/src/lib/bot-face";
 import * as botIdentity from "@musepi/client-core/src/lib/bot-identity";
@@ -54,6 +55,7 @@ const hostModules = {
 	avatars,
 	"agent-avatar": agentAvatar,
 	"agent-signals": agentSignals,
+	"agent-role": agentRole,
 	"bot-face": botFace,
 	"bot-photo": botPhoto,
 	"bot-identity": botIdentity,

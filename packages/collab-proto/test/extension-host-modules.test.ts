@@ -44,6 +44,18 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("@musepi/client-core/src/i18n/index.js")).toBe("i18n");
 	});
 
+	it("matches the shared agent-role module and only its exact identity", () => {
+		// W431: the bot-lane panel's deep import and the shell's import must
+		// resolve to one shared host module, or each carries a private seed map.
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/agent-role")).toBe("agent-role");
+		expect(matchExtensionHostModule("../lib/agent-role", "D:/app/packages/other/src/panel.tsx")).toBe("agent-role");
+		expect(matchExtensionHostModule("./agent-role", "D:/app/packages/client-core/src/lib/agent-identity.ts")).toBe(
+			"agent-role",
+		);
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/agent-role-extra")).toBeUndefined();
+		expect(matchExtensionHostModule("../lib/agent-role-extra")).toBeUndefined();
+	});
+
 	it("matches client-core's own relative i18n imports", () => {
 		const importer = "D:/app/packages/client-core/src/components/demo.tsx";
 		expect(matchExtensionHostModule("../i18n/index.js", importer)).toBe("i18n");

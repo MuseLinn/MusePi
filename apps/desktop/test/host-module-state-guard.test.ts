@@ -12,6 +12,9 @@ const LIB_DIR = resolve(import.meta.dir, "../src/lib");
 
 /** State-bearing modules whose identity compiled plugins must share. */
 const HOST_STATE_MODULES = [
+	// The seed map + resolved role cache the plugin-side opener writes and the
+	// shell-side lane sync reads must be ONE module instance (W431).
+	"agent-role",
 	"update-ux",
 	"tooltips",
 	"action-toast",

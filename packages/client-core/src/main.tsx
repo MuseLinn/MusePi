@@ -11,6 +11,7 @@ import "./styles/composer-editor.css";
 import "./styles/base.css";
 import "./styles/overlay-fallback.css";
 import * as i18n from "./i18n";
+import * as agentRole from "./lib/agent-role";
 
 // Desktop web entry (index.html). The Capacitor shell redirects to mobile.html
 // (see the inline script in index.html), so this bundle never touches
@@ -33,6 +34,7 @@ const hostModules = (window as unknown as { MusePiHostModules?: Record<string, u
 (window as unknown as { MusePiHostModules: Record<string, unknown> }).MusePiHostModules = {
 	...hostModules,
 	i18n,
+	"agent-role": agentRole,
 };
 
 // The compat slot-host registry (dsh-desktop plugin parity): the injected

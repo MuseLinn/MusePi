@@ -9,6 +9,7 @@ import {
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	groupOwnerOfSession,
+	hasPublishedSessionMeta,
 	type InterfaceScenes,
 	isLaneRoleId,
 	laneNameOf,
@@ -242,6 +243,47 @@ describe("interface follows the conversation", () => {
 		expect(selectedSessionLaneKind({ selectedId: "s1", roleId: "coder", metaKnown: true, seedRoleId: "bot" })).toBe(
 			"coder",
 		);
+	});
+
+	it("reads a marker-only sessionMeta row as unpublished, never as a coder row", () => {
+		// Regression (W431): the pause writers used to synthesize a `sessionMeta`
+		// row for a session the list had not published. That row has no
+		// `agentRole`, so `metaKnown` came out true, the lane read as `coder`,
+		// and a freshly created bot chat jumped to the workbench welcome page
+		// until the next `session.list` poll restored its role.
+		const partialRow = { paused: true };
+		expect(hasPublishedSessionMeta(partialRow)).toBe(false);
+		expect(hasPublishedSessionMeta(undefined)).toBe(false);
+		expect(hasPublishedSessionMeta(null)).toBe(false);
+		const kind = selectedSessionLaneKind({
+			selectedId: "new-bot-session",
+			roleId: (partialRow as { agentRole?: { id: string } }).agentRole?.id,
+			metaKnown: hasPublishedSessionMeta(partialRow),
+			seedRoleId: "bot",
+		});
+		expect(kind).toBe("lane");
+		// Staying in the bot lane is the point: a "coder" reading would have
+		// cleared the destination to null (workbench welcome).
+		expect(destinationForSelectedSession({ kind, destinationId: "bot", laneRegistered: true, blocked: false })).toBe(
+			undefined,
+		);
+		expect(destinationForSelectedSession({ kind, destinationId: null, laneRegistered: true, blocked: false })).toBe(
+			"bot",
+		);
+		// A real session.list row carries the role and stays authoritative.
+		expect(hasPublishedSessionMeta({ agentRole: { id: "coder" } })).toBe(true);
+		expect(hasPublishedSessionMeta({ agentRole: { id: "bot", name: "Bot" } })).toBe(true);
+	});
+
+	it("decides the lane only from published rows and never fabricates a pause row", () => {
+		// Wiring check (same shape as the commitSelection pin above): both lane
+		// decisions gate on a published row, and the two pause writers decorate
+		// an existing row instead of inserting a role-less one.
+		const app = fs.readFileSync(path.join(import.meta.dir, "../src/app.tsx"), "utf8");
+		expect(app).toContain("metaKnown: hasPublishedSessionMeta(selectedSessionMeta)");
+		expect(app).toContain("metaKnown: hasPublishedSessionMeta(pickedMeta)");
+		expect(app).not.toContain("const row = prev.get(sessionId) ?? {};");
+		expect(app).not.toContain("const row = next.get(id) ?? {};");
 	});
 
 	it("syncs a lane chat opened from anywhere into the bot interface", () => {
