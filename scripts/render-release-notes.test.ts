@@ -244,10 +244,11 @@ describe("resolveReleaseVersion", () => {
 });
 
 describe("building blocks", () => {
-	test("download table follows the asset tag", () => {
+	test("download table follows the asset tag, with the APK under the mobile tag", () => {
 		const table = buildDownloadTable("1.2.0", "channel-beta");
 		expect(table).toContain("| Android |");
-		expect(table).toContain("/releases/download/channel-beta/MusePi-1.2.0-app-debug.apk");
+		expect(table).toContain("/releases/download/mobile-v1.2.0/MusePi-1.2.0-app-debug.apk");
+		expect(table).toContain("/releases/download/channel-beta/MusePi-1.2.0-arm64.dmg");
 	});
 
 	test("release links honour a custom repository", () => {

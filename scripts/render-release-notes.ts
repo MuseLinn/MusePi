@@ -457,6 +457,11 @@ function assetsBaseUrl(repo: string, assetsTag: string): string {
 export function buildDownloadTable(version: string, assetsTag: string, repo = DEFAULT_REPO): string {
 	const base = assetsBaseUrl(repo, assetsTag);
 	const link = (name: string): string => `[${name}](${base}/${name})`;
+	// The APK is published by the mobile release under its own tag
+	// (`mobile-v<version>`, see mobile-release.yml). Linking it under the
+	// desktop tag 404s.
+	const mobileBase = assetsBaseUrl(repo, `mobile-v${version}`);
+	const androidLink = (name: string): string => `[${name}](${mobileBase}/${name})`;
 	return [
 		"| Platform | 下载 |",
 		"| --- | --- |",
@@ -464,7 +469,7 @@ export function buildDownloadTable(version: string, assetsTag: string, repo = DE
 		`| Windows | ${link(`MusePi-${version}-setup.exe`)} · ${link(`MusePi-${version}-arm64-setup.exe`)} |`,
 		`| Linux x64 | ${link(`MusePi-${version}-x86_64.AppImage`)} · ${link(`MusePi-${version}-amd64.deb`)} |`,
 		`| Linux arm64 | ${link(`MusePi-${version}-arm64.AppImage`)} · ${link(`MusePi-${version}-arm64.deb`)} |`,
-		`| Android | ${link(`MusePi-${version}-app-debug.apk`)} (debug build, adb 安装) |`,
+		`| Android | ${androidLink(`MusePi-${version}-app-debug.apk`)} (debug build, adb 安装) |`,
 	].join("\n");
 }
 
