@@ -4688,7 +4688,9 @@ export class DaemonSessionHost {
 		const room = readGroup(input.groupId, this.agentDir());
 		const context = room
 			? [
-					`[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
+					isDirectRoom(room)
+						? `[房间「${room.name}」] 你正在一个两人私聊房间里，对方成员也会看到这条消息。`
+						: `[房间「${room.name}」] 你正在一个群聊里，其他成员也会看到这条消息。`,
 					...(room.bulletin ? [`房间说明：${room.bulletin}`] : []),
 					...(room.goal && room.goal.status !== "done"
 						? [`房间目标（${room.goal.status === "paused" ? "已暂停" : "进行中"}）：${room.goal.objective}`]

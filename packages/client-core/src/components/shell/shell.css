@@ -876,6 +876,7 @@
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
+	flex: 1 1 auto;
 }
 
 .sh-mobile-island .gui-agent-island-name {
@@ -885,6 +886,8 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	min-width: 0;
+	flex: 1 1 auto;
 }
 
 .sh-mobile-island .gui-agent-role-tag {
