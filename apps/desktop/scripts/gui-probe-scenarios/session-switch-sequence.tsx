@@ -34,7 +34,12 @@ function entriesWith(text: string): SessionEntry[] {
 
 import { deriveTurnsUncached } from "../../../../packages/client-core/src/components/transcript/turn-derive";
 import { buildTurnIndex } from "../../../../packages/client-core/src/components/transcript/turn-index";
+import { planErrorSurfaces } from "../../../../packages/client-core/src/components/transcript/error-surfaces";
+import { collectQuoteMarks } from "../../../../packages/client-core/src/components/transcript/quote-anchor";
+import { roundTimerKeyByRow } from "../../../../packages/client-core/src/components/transcript/render-units";
+import { lastUserMessageTs } from "../../../../packages/client-core/src/components/transcript/transcript-content";
 import { filterVisibleEntries, walkLeafPath, EMPTY_TRUSTED_WALK } from "../../../../packages/client-core/src/lib/leaf-walk";
+import { todoPhasesFromEntries } from "../../../../packages/client/ui-composer/src/composer/todo-from-transcript";
 
 /** ~8001-entry journal for the real-browser cold-mount timing (#W417). */
 function bigEntries(turns: number): SessionEntry[] {
@@ -263,6 +268,13 @@ export default {
 			filterVisibleEntries(entries, walk, null, {});
 			const scanWalkMs = performance.now() - s1;
 			void EMPTY_TRUSTED_WALK;
+			const s2 = performance.now();
+			planErrorSurfaces(entries);
+			collectQuoteMarks(entries);
+			roundTimerKeyByRow(entries, deriveTurnsUncached(entries, false).units);
+			lastUserMessageTs(entries);
+			todoPhasesFromEntries(entries);
+			const scanRestMs = performance.now() - s2;
 			const t0 = performance.now();
 			await mount(frame("wb-1", "", entries), root);
 			const mounted = performance.now();
@@ -270,12 +282,33 @@ export default {
 			const t1 = performance.now();
 			await mount(frame("wb-1", "", bigEntries(2667)), root);
 			const second = performance.now();
+			// Transcript-only control in its own root: same journal, same
+			// windowing, none of ChatView's island/composer/dock faces.
+			const transcriptHost = document.createElement("div");
+			transcriptHost.style.cssText = "width:900px;height:1200px";
+			root.appendChild(transcriptHost);
+			const t2 = performance.now();
+			await mount(
+				<Transcript
+					entries={bigEntries(2667)}
+					stream={null}
+					streamDone
+					activeTools={new Map()}
+					working={false}
+					lane="workbench"
+					sessionKey="cold-transcript-control"
+				/>,
+				transcriptHost,
+			);
+			const transcriptOnlyMs = performance.now() - t2;
 			const ds = (root as HTMLElement & { dataset: DOMStringMap }).dataset;
 			ds.coldMs = String(Math.round(mounted - t0));
 			ds.coldSecondMs = String(Math.round(second - t1));
 			ds.coldDeriveMs = String(Math.round(deriveMs));
 			ds.coldScanIndexMs = String(Math.round(scanIndexMs));
 			ds.coldScanWalkMs = String(Math.round(scanWalkMs));
+			ds.coldScanRestMs = String(Math.round(scanRestMs));
+			ds.coldTranscriptOnlyMs = String(Math.round(transcriptOnlyMs));
 			ds.coldEntries = "8001";
 		},
 		async measure(body: ParentNode) {
@@ -288,6 +321,7 @@ export default {
 				coldDeriveMs: root?.dataset.coldDeriveMs ? Number(root.dataset.coldDeriveMs) : null,
 				coldScanIndexMs: root?.dataset.coldScanIndexMs ? Number(root.dataset.coldScanIndexMs) : null,
 				coldScanWalkMs: root?.dataset.coldScanWalkMs ? Number(root.dataset.coldScanWalkMs) : null,
+				coldScanRestMs: root?.dataset.coldScanRestMs ? Number(root.dataset.coldScanRestMs) : null,
 				coldTranscriptOnlyMs: root?.dataset.coldTranscriptOnlyMs ? Number(root.dataset.coldTranscriptOnlyMs) : null,
 				chatColumnCount: body.querySelectorAll(".gui-chat-column").length,
 				trMdAllCount: body.querySelectorAll(".tr-md").length,
