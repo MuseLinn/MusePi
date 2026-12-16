@@ -127,6 +127,7 @@ function header(lane: LaneCase, props: { findOpen: boolean }): ReactNode {
 			railOpen={false}
 			onToggleRail={() => {}}
 			onLeave={() => {}}
+			onBack={() => {}}
 			activePanel={null}
 			onSelectPanel={() => {}}
 			currentLink="musepi://guest"

@@ -8339,36 +8339,11 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	display: none;
 }
 
-/* Mobile header tools: 40px liquid-glass circles, no border.
- * The shared `.sh-btn` is a bordered rounded rectangle sized for a desktop
- * toolbar; beside a floating pill tab bar that read as a second, squarer
- * system of controls in the same screen.
- *
- * 40 is the PAINTED size, not the hit area: the coarse-pointer rule keeps a
- * 44px invisible target around it (`::after`), because a 40px circle is under
- * Android's 48dp Material floor and the header holds the buttons a thumb
- * reaches for first. The earlier 48px circles were correct as targets but read
- * as heavy discs floating on the page — beside the tab bar's own 6px-inset pill
- * they made the header the loudest row on the screen.
- *
- * The fill is the liquid-glass material (`.gui-liquid-glass`), not a flat
- * 8% tint: on a page with a gradient behind it, a flat disc reads as painted
- * plastic, while the material bends the backdrop at its rim. lib/liquid-glass.ts
- * attaches the warp automatically through its MutationObserver. */
-/* The painted disc is 34px; the hit area stays at the platform 44 through the
- * `::after` below.
- *
- * `min-width`/`max-width` are re-declared because four other rules in this
- * sheet give the header's icon buttons a 44px or 48px floor (the
- * coarse-pointer touch floor, the compact-landscape block and two toolbar
- * variants). Those floors are right for a full-size button and wrong for a disc
- * whose TARGET is enlarged by the `::after` — leaving one of them in place made
- * the disc 44 wide by 40 tall, an ellipse under `border-radius: 50%`.
- *
- * 34, down from 40: three 40px plates plus their gaps took a third of a 412px
- * header and read heavier than the title they sit beside. The ring is lighter
- * too — at 40px the rim was doing the work of a border, which is what made them
- * read as plates rather than as glass. */
+/* Compact-header controls share one 44px glass baseline with the island and
+ * the right capsule: same --glass-* face, same pill radius, and the painted
+ * box is the touch target (no invisible ::after halo). Standalone left
+ * controls take this face; buttons inside the right capsule go flat so the
+ * capsule alone owns the material. */
 .sh-has-tabbar .sh-header .sh-btn-icon,
 .sh-header--compact .sh-btn-icon {
 	position: relative;
