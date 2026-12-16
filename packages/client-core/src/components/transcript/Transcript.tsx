@@ -7,7 +7,7 @@ import {
 	ArrowDown,
 	GitFork,
 	ImageDown,
-	MessageSquare,
+	MessageSquareQuote,
 	MoreHorizontal,
 	Pencil,
 	Plus,
@@ -1184,7 +1184,7 @@ function Row({
 								if (text) onQuote(text, id);
 							}}
 						>
-							<MessageSquare size={13} />
+							<MessageSquareQuote size={13} />
 						</button>
 					)}
 				</div>

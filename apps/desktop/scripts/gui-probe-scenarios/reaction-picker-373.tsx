@@ -91,6 +91,9 @@ export default {
 			const picker = body.querySelector("em-emoji-picker");
 			const search = picker?.shadowRoot?.querySelector<HTMLInputElement>("input");
 			const picked = (window as unknown as { __picked373?: string[] }).__picked373 ?? [];
+			const panel = body.querySelector(".tr-bot-emoji-panel");
+			const panelStyle = panel ? getComputedStyle(panel) : null;
+			const pickerStyle = picker ? getComputedStyle(picker) : null;
 			return {
 				picker: picker ? 1 : 0,
 				pickerThemeAttr: picker?.shadowRoot?.querySelector("[data-theme]")?.getAttribute("data-theme") ?? "",
@@ -98,6 +101,16 @@ export default {
 				searchValue: search?.value ?? "",
 				pickedCount: picked.length,
 				pickedFirst: picked[0] ?? "",
+				rgbBackground: panelStyle?.getPropertyValue("--rgb-background").trim() ?? "",
+				rgbBackgroundAlpha: panelStyle?.getPropertyValue("--rgb-background-alpha").trim() ?? "",
+				rgbBackgroundTranslucent:
+					Number(panelStyle?.getPropertyValue("--rgb-background-alpha")) > 0 &&
+					Number(panelStyle?.getPropertyValue("--rgb-background-alpha")) < 1,
+				rgbInputAlpha: panelStyle?.getPropertyValue("--rgb-input-alpha").trim() ?? "",
+				rgbColor: panelStyle?.getPropertyValue("--rgb-color").trim() ?? "",
+				pickerRadius: pickerStyle?.getPropertyValue("--border-radius").trim() ?? "",
+				pickerShadow: pickerStyle?.getPropertyValue("--shadow").trim() ?? "",
+				pickerBackground: pickerStyle?.backgroundColor ?? "",
 			};
 		},
 		expect: {
@@ -105,6 +118,12 @@ export default {
 			searchInShadow: 1,
 			searchValue: "cat",
 			pickedCount: 1,
+			// The picker must not paint its own opaque card inside the glass
+			// shell: host variables carry the pane tint (regular rung), and
+			// the element's own radius/shadow are off.
+			rgbBackgroundTranslucent: true,
+			pickerRadius: "0px",
+			pickerShadow: "none",
 		},
 	},
 	"reaction-quick-row": {
@@ -140,10 +159,24 @@ export default {
 			return undefined;
 		},
 		async measure(body) {
+			const popup = body.querySelector(".gui-menu-popup");
+			const popupStyle = popup ? getComputedStyle(popup) : null;
+			const quoteButtons = [...body.querySelectorAll<HTMLButtonElement>("button")].filter(
+				button => (button.getAttribute("title") ?? "").includes("引用") || (button.getAttribute("title") ?? "").toLowerCase().includes("quote"),
+			);
+			const quotePaths = quoteButtons
+				.map(button => button.querySelector("svg path")?.getAttribute("d") ?? "")
+				.filter(Boolean);
 			return {
 				quickSix: countAll(body, "[data-bot-reaction-emoji]"),
 				moreBtn: countAll(body, "[data-bot-reaction-more]"),
 				panel: countAll(body, "[data-bot-emoji-panel]"),
+				popupClasses: popup?.className ?? "",
+				popupHasGlass: popup?.classList.contains("gui-liquid-glass") ?? false,
+				popupBackground: popupStyle?.backgroundColor ?? "",
+				quoteBtnCount: quoteButtons.length,
+			quotePathHasSquareQuote: quotePaths.some(d => d.startsWith("M14 14a2 2 0 0 0 2-2V8h-2")),
+				quotePathSample: quotePaths[0]?.slice(0, 60) ?? "",
 			};
 		},
 		expect: {
@@ -151,6 +184,12 @@ export default {
 			quickSix: { min: 6 },
 			moreBtn: { min: 1 },
 			panel: 1,
+			// The full panel rides the shared liquid-glass shell (regular rung).
+			popupHasGlass: true,
+			// Quote action carries the speech-bubble-with-quote glyph, not the
+			// plain square-bubble outline.
+			quoteBtnCount: { min: 1 },
+			quotePathHasSquareQuote: true,
 		},
 	},
 } satisfies Record<string, GuiScenario>;
