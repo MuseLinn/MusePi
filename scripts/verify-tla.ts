@@ -67,6 +67,14 @@ const cases: TlaCase[] = [
 		expect: "counterexample",
 		invariant: "SynthBeforeStream",
 	},
+	{ name: "Lane switch safe", module: "LaneSwitch.tla", config: "LaneSwitch_Safe.cfg", expect: "pass" },
+	{
+		name: "Lane switch wrong correction",
+		module: "LaneSwitch.tla",
+		config: "LaneSwitch_Unsafe.cfg",
+		expect: "counterexample",
+		invariant: "StableMatches",
+	},
 ];
 
 export function tlaCaseFailure(testCase: TlaCase, output: string, code: number): string | null {
