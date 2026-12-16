@@ -4477,7 +4477,10 @@ export function ChatView({
 		if (!body || !wrap || typeof ResizeObserver === "undefined") return;
 		const publish = (): void => {
 			const height = Math.round(wrap.getBoundingClientRect().height);
-			setComposerInset(height);
+			// Same bailout as the chat-row width (#W417): ResizeObserver can
+			// re-fire at the settled size, and an identical inset write used
+			// to re-render the whole ChatView subtree during a switch.
+			setComposerInset(prev => (prev === height ? prev : height));
 			const { tailInset } = recordComposerSlotHeight(body, height);
 			publishComposerInsets(body, { inset: height, tailInset });
 		};
