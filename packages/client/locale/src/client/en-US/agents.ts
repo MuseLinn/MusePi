@@ -523,6 +523,7 @@ export const agents = {
 	"agents.groupsMemberCount": "{count} bots",
 	"agents.groupsHide": "Hide from the list",
 	"agents.groupsHideHint": "Search still finds it.",
+	"agents.groupsDropToHide": "Drop here to hide this room",
 	"agents.groupsAdmin": "Admin",
 	"agents.groupsAdminHint": "Admins can change this room's name, members, responder and admins.",
 	"agents.groupsAdminLast": "A room always keeps at least one admin.",

@@ -1280,6 +1280,27 @@ html.gui-vt-bot-pin .gui-bot-list {
 	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
 }
 
+/* A dragged 群聊 row previews its pin with its member faces in the tile's
+ * 64px face slot, overlapped like the row stack: the ghost reads as a room,
+ * never as a bot. It is drag-time only — once pinned the room lives at the head
+ * of 群聊, so the ghost leaves with the drag. */
+.gui-bot-tile--room-ghost .gui-bot-room-ghost-faces {
+	overflow: visible;
+}
+
+.gui-bot-room-ghost-face {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+}
+
+.gui-bot-room-ghost-face + .gui-bot-room-ghost-face {
+	margin-left: -14px;
+}
+
 /* The source card stays visible but recedes, so the person can see where it
  * came from while it is in flight. */
 .gui-bot-tile--dragging,

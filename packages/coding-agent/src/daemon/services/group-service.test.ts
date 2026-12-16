@@ -92,6 +92,48 @@ describe("GroupService", () => {
 		).toThrow(/not a known bot/);
 	});
 
+	it("round-trips pinned and hidden flags, keeping the sibling flag through a read-modify-write", () => {
+		const agentDir = seeded();
+		const service = new GroupService(agentDir);
+		service.upsert({
+			id: "x",
+			name: "X",
+			memberIds: ["hagen", "leo"],
+			pinned: true,
+			hidden: true,
+			bulletin: "约定",
+		});
+		// Both flags survive the whole-identity write on disk and in the list read.
+		expect(service.get({ id: "x" })).toMatchObject({ pinned: true, hidden: true, bulletin: "约定" });
+		expect(service.list()[0]).toMatchObject({ pinned: true, hidden: true });
+
+		// Un-hiding a pinned room (the lane's hideRoom read-modify-write): the
+		// whole record is sent back with hidden: false, so the explicit false must
+		// clear hidden while pinned and the rest of the identity stay.
+		const current = service.get({ id: "x" })!;
+		service.upsert({ ...current, hidden: false });
+		const shown = service.get({ id: "x" })!;
+		expect(shown.pinned).toBe(true);
+		expect(shown.hidden).toBeUndefined();
+		expect(shown.bulletin).toBe("约定");
+		expect(shown.memberIds).toEqual(["hagen", "leo"]);
+
+		// Hiding again and un-pinning in one read-modify-write: the room stays
+		// hidden while its pin clears, and the written JSON carries no pin key.
+		service.upsert({ ...shown, hidden: true, pinned: false });
+		const hiddenUnpinned = service.get({ id: "x" })!;
+		expect(hiddenUnpinned.hidden).toBe(true);
+		expect(hiddenUnpinned.pinned).toBeUndefined();
+		expect(service.list()[0]?.hidden).toBe(true);
+
+		// Whole-identity replace: omitting a flag clears it (a stale client never
+		// keeps a flag it did not send).
+		service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo"], pinned: true, hidden: true });
+		service.upsert({ id: "x", name: "X", memberIds: ["hagen", "leo"] });
+		expect(service.get({ id: "x" })?.pinned).toBeUndefined();
+		expect(service.get({ id: "x" })?.hidden).toBeUndefined();
+	});
+
 	it("dedupes members so one bot cannot appear twice", () => {
 		const agentDir = seeded();
 		const service = new GroupService(agentDir);

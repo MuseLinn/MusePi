@@ -51,7 +51,7 @@ import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-
 import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
 import { ReplaceMainDialog } from "./replace-main";
-import { pinRoom } from "./room-flags";
+import { hideRoom, pinRoom } from "./room-flags";
 import { RoomSettingsPane } from "./room-settings";
 import { BotSettingsDialog } from "./settings";
 
@@ -559,9 +559,17 @@ export function openBotSettingsSection(botId: string): void {
 /** The drag payload's own MIME type: a text drag from another app must not be
  *  mistaken for a bot, and `text/plain` carries no bot id anyway. */
 const BOT_DRAG_TYPE = "application/x-musepi-bot";
+/** Rooms carry their own MIME type for the same reason: a bot id and a room id
+ *  share a namespace shape, and one drag must never be routed by a string that
+ *  happens to match the other kind's id. */
+const GROUP_DRAG_TYPE = "application/x-musepi-group";
 
-/** The three zones a bot can be dropped into. `tiles` pins; `list` unpins;
- *  `hidden` puts the bot away from the plain list. */
+/** What a lane drag is carrying. Both kinds use the same tile / list / hidden
+ *  zones; the kind decides which identity the zone flips and which row dims. */
+type LaneDrag = { kind: "bot" | "group"; id: string };
+
+/** The three zones a bot or a room can be dropped into. `tiles` pins; `list`
+ *  unpins; `hidden` puts the entry away from the plain list. */
 export type BotDropZone = "tiles" | "list" | "hidden";
 
 /**
@@ -591,6 +599,35 @@ export function dropPinChange(
  */
 export function dropHiddenChange(bot: Pick<BotRow, "hidden" | "main">): boolean | null {
 	if (bot.main === true || bot.hidden === true) return null;
+	return true;
+}
+
+/**
+ * What dropping a room into `zone` changes, or `null` when it changes nothing.
+ *
+ * Same toggle contract as a bot: the pinned zone owns `pinned = true`, the
+ * list owns `pinned = false`, and a drop that would leave the flag unchanged is
+ * refused (no highlight, no write). Pinned rooms lead the 群聊 section while
+ * unpinned rooms keep the daemon's order — the pin has to be visible.
+ */
+export function dropRoomPinChange(
+	zone: Exclude<BotDropZone, "hidden">,
+	room: Pick<GroupRow, "pinned">,
+): boolean | null {
+	const pinned = room.pinned === true;
+	if (zone === "tiles") return pinned ? null : true;
+	return pinned ? false : null;
+}
+
+/**
+ * Whether dropping a room on the hidden zone changes anything. A room has no
+ * "main" exception (the lane always has its main bot to open); an already
+ * hidden room — findable through search — refuses a second hide so the zone
+ * never promises a no-op. Hiding is the same list preference as the menu verb:
+ * the conversation, members and the search hit remain.
+ */
+export function dropRoomHiddenChange(room: { hidden?: boolean }): boolean | null {
+	if (room.hidden === true) return null;
 	return true;
 }
 
@@ -844,18 +881,19 @@ export default function BotLanePanel({
 	 *  nothing about what they made. */
 	const [startedId, setStartedId] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
 	const [query, setQuery] = useState("");
-	/** The bot currently being dragged, so the source row can dim and the two
-	 *  drop zones can highlight only while a drag is real. */
-	const [draggingId, setDraggingId] = useState<string | null>(null);
+	/** The bot or room currently being dragged, so the source row can dim and
+	 *  the drop zones can highlight only while a drag is real. */
+	const [dragging, setDragging] = useState<LaneDrag | null>(null);
 	/**
-	 * The drop the daemon has not answered yet, kept after `dragend` clears
-	 * `draggingId`. The ghost tile (or the armed unpin hint) reads from this, so
+	 * The bot pin the daemon has not answered yet, kept after `dragend` clears
+	 * `dragging`. The ghost tile (or the armed unpin hint) reads from this, so
 	 * the tile row keeps the column the drop will take until the pin actually
 	 * commits: clearing it at drop collapsed `--tile-cols` and re-centred the
 	 * existing tiles for the length of the RPC, then the committed tile jumped
 	 * them back — the row visibly re-centred twice for one gesture. Cleared by
-	 * `setPinned` when the write settles, success or failure.
-	 */
+	 * `setPinned` when the write settles, success or failure. Rooms need no
+	 * pending preview: their pin shows as the row moving to lead 群聊, and the
+	 * ghost tile in the pinned zone is a drag-time preview, not a resident tile. */
 	const [pendingPin, setPendingPin] = useState<{ id: string; pinned: boolean } | null>(null);
 	/** Which zone the pointer is over, or null. A zone only lights up for a drop
 	 *  that would change something — see {@link dropPinChange}. */
@@ -866,13 +904,13 @@ export default function BotLanePanel({
 	 * A drop target is the element under the pointer, so the browser only asks
 	 * THIS zone whether it accepts the payload if the drag reached it: a zone
 	 * that answers "no" never calls `preventDefault()`, gets no `drop`, and the
-	 * gesture ends where it started. Reading `draggingId` from state made that
+	 * gesture ends where it started. Reading `dragging` from state made that
 	 * answer depend on whether React had committed `dragstart` yet — and a
 	 * `dragstart` and the next `dragover` can land in one task, where the state
 	 * is still `null`. The ref is written at the source, so the answer is the
 	 * same on the first move and on the tenth.
 	 */
-	const draggingRef = useRef<string | null>(null);
+	const draggingRef = useRef<LaneDrag | null>(null);
 	/** Lane root for the tile/row FLIP lane (see {@link useTileFlip}). */
 	const flipRootRef = useRef<HTMLElement | null>(null);
 	useTileFlip(flipRootRef);
@@ -1222,6 +1260,34 @@ export default function BotLanePanel({
 					},
 					{ surfaceOnly: true },
 				);
+			} catch (error) {
+				pushActionToast({ kind: "error", message: t("agents.groupsSaveFailed"), details: errorText(error) });
+			} finally {
+				setBusy(false);
+			}
+		},
+		[rpc, busy],
+	);
+
+	/**
+	 * Keep this room out of the lane's plain list, or bring it back.
+	 *
+	 * The room twin of the bot lane's `hide`: a list preference, not a delete —
+	 * members, timeline and the room's place in search stay. Like a hidden bot,
+	 * a hidden room is not drawn in the plain list, and searching by its name,
+	 * activity or member names finds it again. The write is the shared
+	 * `hideRoom` read-modify-write, so pinning, responder, bulletin, todos and
+	 * the goal all survive the toggle. Returns the settled promise so a drop
+	 * handler and the menu can share one write.
+	 */
+	const setRoomHidden = useCallback(
+		async (target: GroupRow, hidden: boolean): Promise<void> => {
+			if (!rpc || busy) return;
+			if ((target.hidden === true) === hidden) return;
+			setBusy(true);
+			try {
+				await hideRoom(rpc, target.id, hidden);
+				setGroups(previous => previous.map(group => (group.id === target.id ? { ...group, hidden } : group)));
 			} catch (error) {
 				pushActionToast({ kind: "error", message: t("agents.groupsSaveFailed"), details: errorText(error) });
 			} finally {
@@ -1641,13 +1707,49 @@ export default function BotLanePanel({
 					// Both representations, because the two readers differ: the ref
 					// answers `dragover` in the same task, the state paints the
 					// source row and the zones.
-					draggingRef.current = bot.id;
-					setDraggingId(bot.id);
+					draggingRef.current = { kind: "bot", id: bot.id };
+					setDragging({ kind: "bot", id: bot.id });
 				},
 				onDragEnd: () => {
 					draggingRef.current = null;
 					zoneDepthRef.current = 0;
-					setDraggingId(null);
+					setDragging(null);
+					setDropZone(null);
+				},
+			};
+		},
+		[rpc, busy, clearHoverPreview],
+	);
+
+	/**
+	 * The room twin of {@link dragProps}: a room row is draggable when a write
+	 * can land, carries its own MIME type so a zone can tell the two kinds
+	 * apart, and dims itself while in flight. The drag image is the room's
+	 * faces slot rather than the whole row — the same reasoning as a bot's
+	 * face: a full-width row snapshot would smear over the tile ghost preview.
+	 */
+	const groupDragProps = useCallback(
+		(group: GroupRow): Record<string, unknown> => {
+			const movable = rpc !== null && rpc !== undefined && !busy;
+			if (!movable) return {};
+			return {
+				draggable: true,
+				onDragStart: (event: DragEvent<HTMLElement>) => {
+					clearHoverPreview();
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData(GROUP_DRAG_TYPE, group.id);
+					const face = event.currentTarget.querySelector<HTMLElement>("[data-group-face]");
+					if (face && typeof event.dataTransfer.setDragImage === "function") {
+						const box = face.getBoundingClientRect();
+						event.dataTransfer.setDragImage(face, box.width / 2, box.height / 2);
+					}
+					draggingRef.current = { kind: "group", id: group.id };
+					setDragging({ kind: "group", id: group.id });
+				},
+				onDragEnd: () => {
+					draggingRef.current = null;
+					zoneDepthRef.current = 0;
+					setDragging(null);
 					setDropZone(null);
 				},
 			};
@@ -1657,18 +1759,30 @@ export default function BotLanePanel({
 
 	const zoneProps = useCallback(
 		(zone: BotDropZone): Record<string, unknown> => {
-			/** The bot this zone would act on, or null when a drop changes nothing. */
-			const accepts = (event: DragEvent<HTMLElement>): BotRow | null => {
+			/** What this zone would act on, or null when a drop changes nothing. */
+			const accepts = (
+				event: DragEvent<HTMLElement>,
+			): { kind: "bot"; bot: BotRow } | { kind: "group"; group: GroupRow } | null => {
 				// A drag that began in this document carries the payload type; the
-				// ref carries the id. Reading the ref rather than the committed
+				// ref carries the identity. Reading the ref rather than the committed
 				// state is what makes the FIRST `dragover` answerable.
-				const id = draggingRef.current;
-				if (id === null) return null;
-				if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return null;
-				const bot = (bots ?? []).find(candidate => candidate.id === id);
-				if (!bot) return null;
-				if (zone === "hidden" ? dropHiddenChange(bot) === null : dropPinChange(zone, bot) === null) return null;
-				return bot;
+				const drag = draggingRef.current;
+				if (drag === null) return null;
+				const types = [...event.dataTransfer.types];
+				if (drag.kind === "bot") {
+					if (!types.includes(BOT_DRAG_TYPE)) return null;
+					const bot = (bots ?? []).find(candidate => candidate.id === drag.id);
+					if (!bot) return null;
+					if (zone === "hidden" ? dropHiddenChange(bot) === null : dropPinChange(zone, bot) === null) return null;
+					return { kind: "bot", bot };
+				}
+				if (!types.includes(GROUP_DRAG_TYPE)) return null;
+				const group = (groups ?? []).find(candidate => candidate.id === drag.id && candidate.dm !== true);
+				if (!group) return null;
+				if (zone === "hidden" ? dropRoomHiddenChange(group) === null : dropRoomPinChange(zone, group) === null) {
+					return null;
+				}
+				return { kind: "group", group };
 			};
 			return {
 				onDragEnter: () => {
@@ -1708,13 +1822,25 @@ export default function BotLanePanel({
 					setDropZone(current => (current === zone ? null : current));
 				},
 				onDrop: (event: DragEvent<HTMLElement>) => {
-					const bot = accepts(event);
+					const accepted = accepts(event);
 					draggingRef.current = null;
 					zoneDepthRef.current = 0;
 					setDropZone(null);
-					setDraggingId(null);
-					if (!bot) return;
+					setDragging(null);
+					if (!accepted) return;
 					event.preventDefault();
+					if (accepted.kind === "group") {
+						// A room has no pending ghost: its pin shows as the row moving to
+						// lead 群聊, and hiding removes the row at once (search still finds it).
+						if (zone === "hidden") {
+							void setRoomHidden(accepted.group, true);
+							return;
+						}
+						const pinned = dropRoomPinChange(zone, accepted.group);
+						if (pinned !== null) void setRoomPinned(accepted.group, pinned);
+						return;
+					}
+					const bot = accepted.bot;
 					if (zone === "hidden") {
 						// The menu's Hide verb, same write: the bot leaves the plain
 						// list at once and stays findable through search.
@@ -1731,7 +1857,7 @@ export default function BotLanePanel({
 				},
 			};
 		},
-		[bots, dropZone, setPinned, hide],
+		[bots, groups, dropZone, setPinned, hide, setRoomPinned, setRoomHidden],
 	);
 
 	/**
@@ -2145,16 +2271,26 @@ export default function BotLanePanel({
 				</button>
 			</div>
 		);
-		// Only offer a zone while a draggable bot is in flight: an empty dashed
-		// box on a still panel is chrome for a gesture nobody started. Read from
-		// the ref, so the row that would move is known on the FIRST `dragover`.
-		// A dropped-but-unanswered pin still counts as the drag (`pendingPin`):
-		// its ghost/hint holds the layout until the commit replaces it in place.
-		const dragId = pendingPin?.id ?? draggingId ?? draggingRef.current;
-		const drag = dragId === null ? null : ((bots ?? []).find(bot => bot.id === dragId) ?? null);
-		const canPin = drag !== null && dropPinChange("tiles", drag) !== null;
-		const canUnpin = drag !== null && dropPinChange("list", drag) !== null;
-		const canHide = drag !== null && dropHiddenChange(drag) !== null;
+		// Only offer a zone while a bot or a room drag is in flight: an empty
+		// dashed box on a still panel is chrome for a gesture nobody started. Read
+		// from the ref, so the row that would move is known on the FIRST
+		// `dragover`. A dropped-but-unanswered bot pin still counts as the drag
+		// (`pendingPin`): its ghost/hint holds the layout until the commit
+		// replaces it in place. Rooms carry their own payload; the pressed row is
+		// the pending state, with no ghost left behind after dragend.
+		const activeDrag = dragging ?? draggingRef.current;
+		const dragBotId = pendingPin?.id ?? (activeDrag?.kind === "bot" ? activeDrag.id : null);
+		const drag = dragBotId === null ? null : ((bots ?? []).find(bot => bot.id === dragBotId) ?? null);
+		const dragGroup = activeDrag?.kind === "group" ? (rooms.find(group => group.id === activeDrag.id) ?? null) : null;
+		const canPinBot = drag !== null && dropPinChange("tiles", drag) !== null;
+		const canPinGroup = dragGroup !== null && dropRoomPinChange("tiles", dragGroup) !== null;
+		const canPin = canPinBot || canPinGroup;
+		const canUnpin =
+			(drag !== null && dropPinChange("list", drag) !== null) ||
+			(dragGroup !== null && dropRoomPinChange("list", dragGroup) !== null);
+		const canHide =
+			(drag !== null && dropHiddenChange(drag) !== null) ||
+			(dragGroup !== null && dropRoomHiddenChange(dragGroup) !== null);
 		// Rows the tile grid occupies, the ghost included. This is the
 		// HeightMorph key below: counted WITH the ghost, a drop does not change
 		// it (the ghost becomes the tile in the same cell), so the morph runs
@@ -2201,7 +2337,7 @@ export default function BotLanePanel({
 							<button
 								key={bot.id}
 								type="button"
-								className={`gui-bot-tile${dragId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
+								className={`gui-bot-tile${dragBotId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
 								data-bot-id={bot.id}
 								data-bot-tile={bot.main === true ? "main" : "pinned"}
 								title={bot.name}
@@ -2231,25 +2367,26 @@ export default function BotLanePanel({
 									// Manual order inside the pinned zone (#W360 item 4):
 									// a pinned tile dropped on another pinned tile rewrites
 									// pinOrder for the whole zone; unpinned drags keep the
-									// container's zone-pin gesture.
-									const id = draggingRef.current;
-									if (id === null || id === bot.id) return;
+									// container's zone-pin gesture. Rooms never reorder tiles.
+									const drag = draggingRef.current;
+									if (drag === null || drag.kind !== "bot" || drag.id === bot.id) return;
 									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
-									const dragged = (bots ?? []).find(candidate => candidate.id === id);
+									const dragged = (bots ?? []).find(candidate => candidate.id === drag.id);
 									if (dragged?.pinned !== true) return;
 									event.preventDefault();
 									event.dataTransfer.dropEffect = "move";
 								}}
 								onDrop={event => {
-									const id = draggingRef.current;
-									if (id === null || id === bot.id) return;
+									const drag = draggingRef.current;
+									if (drag === null || drag.kind !== "bot" || drag.id === bot.id) return;
 									if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
+									const id = drag.id;
 									const dragged = (bots ?? []).find(candidate => candidate.id === id);
 									if (dragged?.pinned !== true || !rpc) return;
 									event.preventDefault();
 									event.stopPropagation();
 									draggingRef.current = null;
-									setDraggingId(null);
+									setDragging(null);
 									setDropZone(null);
 									const ordered = tiles.map(tile => tile.id).filter(tileId => tileId !== id);
 									ordered.splice(ordered.indexOf(bot.id), 0, id);
@@ -2331,7 +2468,7 @@ export default function BotLanePanel({
 						 *  show what it will add rather than a box describing it. The
 						 *  preview carries the real face and name, dimmed, and takes no
 						 *  pointer events so the drop still reaches the zone behind it. */}
-						{canPin && drag !== null && (
+						{canPinBot && drag !== null && (
 							<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
 								<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
 									<AgentAvatar
@@ -2348,6 +2485,34 @@ export default function BotLanePanel({
 									/>
 								</span>
 								<span className="gui-bot-tile-name">{drag.name}</span>
+							</div>
+						)}
+						{/* A room drag previews the pin too: its member faces + room name in
+						 *  the same tile box, dashed like the bot ghost. The room's pinned
+						 *  home is the head of 群聊, so the ghost is the gesture's preview
+						 *  and leaves when the drop settles. */}
+						{canPinGroup && dragGroup !== null && (
+							<div
+								className="gui-bot-tile gui-bot-tile--ghost gui-bot-tile--room-ghost"
+								data-group-ghost={dragGroup.id}
+								aria-hidden="true"
+							>
+								<span className="gui-bot-tile-face gui-bot-room-ghost-faces">
+									{dragGroup.members.slice(0, 3).map(member => (
+										<span key={member.id} className="gui-bot-room-ghost-face">
+											<AgentAvatar
+												state="listening"
+												size={32}
+												preset={faceOf(member).preset}
+												seed={faceOf(member).seed}
+												style={faceOf(member).style}
+												tint={member.color}
+												photoSrc={botPhotos[member.id]}
+											/>
+										</span>
+									))}
+								</span>
+								<span className="gui-bot-tile-name">{dragGroup.name}</span>
 							</div>
 						)}
 					</div>
@@ -2375,8 +2540,9 @@ export default function BotLanePanel({
 									tabIndex={0}
 									data-group-id={group.id}
 									aria-current={active ? "true" : undefined}
-									className={`gui-side-panel-row gui-bot-row${active ? " gui-side-panel-row--active" : ""}`}
+									className={`gui-side-panel-row gui-bot-row${active ? " gui-side-panel-row--active" : ""}${dragGroup?.id === group.id ? " gui-bot-row--dragging" : ""}`}
 									title={group.activity?.text ?? group.name}
+									{...groupDragProps(group)}
 									onClick={() => void openGroup(group)}
 									onKeyDown={event => {
 										if (event.key !== "Enter" && event.key !== " ") return;
@@ -2390,7 +2556,7 @@ export default function BotLanePanel({
 								>
 									{/* Face stack: the room is its members, and the stack says
 									 *  so at a glance without listing every name. */}
-									<span className="gui-group-faces" aria-hidden="true">
+									<span className="gui-group-faces" data-group-face={group.id} aria-hidden="true">
 										{group.members.slice(0, 3).map(member => (
 											<span key={member.id} className="gui-group-face">
 												<AgentAvatar
@@ -2515,7 +2681,7 @@ export default function BotLanePanel({
 								tabIndex={0}
 								data-bot-id={bot.id}
 								aria-selected={bot.id === activeBotId}
-								className={`gui-side-panel-row gui-bot-row${bot.id === activeBotId ? " gui-side-panel-row--active" : ""}${dragId === bot.id ? " gui-bot-row--dragging" : ""}`}
+								className={`gui-side-panel-row gui-bot-row${bot.id === activeBotId ? " gui-side-panel-row--active" : ""}${dragBotId === bot.id ? " gui-bot-row--dragging" : ""}`}
 								title={bot.activity?.text}
 								{...dragProps(bot)}
 								onClick={() => {
@@ -2645,7 +2811,7 @@ export default function BotLanePanel({
 					data-bot-zone="hidden"
 					{...zoneProps("hidden")}
 				>
-					{canHide ? t("agents.botsDropToHide") : null}
+					{canHide ? (dragGroup !== null ? t("agents.groupsDropToHide") : t("agents.botsDropToHide")) : null}
 				</div>
 			</>
 		);
@@ -3436,6 +3602,24 @@ export default function BotLanePanel({
 									}}
 								>
 									{menuGroup.pinned === true ? t("agents.botsUnpin") : t("agents.botsPin")}
+								</button>
+								{/* Hide is a lane preference, not a delete: the room leaves the
+								 *  plain list at once and the search still finds it — the same
+								 *  verb and rule as a bot row. A hidden room found through
+								 *  search offers the way back ("在列表中显示"). */}
+								<button
+									type="button"
+									className="gui-menu-item"
+									data-group-action="menu-hide"
+									title={t("agents.groupsHideHint")}
+									onClick={() => {
+										const target = menuGroup;
+										const hidden = target.hidden !== true;
+										setMenu(null);
+										void setRoomHidden(target, hidden);
+									}}
+								>
+									{menuGroup.hidden === true ? t("agents.botsUnhide") : t("agents.groupsHide")}
 								</button>
 								<div className="gui-bot-menu-sep" />
 								<button
