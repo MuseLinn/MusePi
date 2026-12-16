@@ -4,6 +4,7 @@ import {
 	createTurnDeriveCache,
 	deriveTurns,
 	deriveTurnsUncached,
+	MAX_SESSION_DERIVE_CACHES,
 	resetSessionDeriveCaches,
 	sessionDeriveCache,
 } from "./turn-derive";
@@ -231,15 +232,29 @@ describe("session derive cache registry", () => {
 		resetSessionDeriveCaches();
 		const a = sessionDeriveCache("ses-a");
 		expect(sessionDeriveCache("ses-b")).not.toBe(a);
-		// Touch a so b becomes the least recently used, then overflow the cap
-		// (4): b is evicted first, a survives.
+		// Touch a so b becomes the least recently used, then overflow the cap:
+		// b is evicted first, a survives. The cap is read from the module so
+		// this pins eviction ORDER, not a magic number.
 		expect(sessionDeriveCache("ses-a")).toBe(a);
-		sessionDeriveCache("ses-c");
-		sessionDeriveCache("ses-d");
-		sessionDeriveCache("ses-e");
+		for (let i = 0; i < MAX_SESSION_DERIVE_CACHES - 1; i++) sessionDeriveCache(`ses-fill-${i}`);
 		expect(sessionDeriveCache("ses-a")).toBe(a);
 		resetSessionDeriveCaches();
 		expect(sessionDeriveCache("ses-a")).not.toBe(a);
+		resetSessionDeriveCaches();
+	});
+
+	test("a six-session round-robin keeps warm caches across revisits (#W408)", () => {
+		// The lane holds many bots; rotating through six sessions must not
+		// evict the first session's derive cache (a cold re-derive costs
+		// ~10ms at 8k entries and re-renders every span).
+		resetSessionDeriveCaches();
+		const entries = [userMsg(), assistantText("hello")];
+		const first = deriveTurns(entries, false, sessionDeriveCache("ses-r0"));
+		for (let i = 1; i <= 5; i++) {
+			deriveTurns([userMsg(), assistantText(`other ${i}`)], false, sessionDeriveCache(`ses-r${i}`));
+		}
+		const revisit = deriveTurns(entries, false, sessionDeriveCache("ses-r0"));
+		expect(revisit).toBe(first);
 		resetSessionDeriveCaches();
 	});
 

@@ -74,9 +74,11 @@ export function createTurnDeriveCache(): TurnDeriveCache {
  * re-derive. Safety does not depend on the retention: spans verify their
  * endpoint objects and the signature short-circuit verifies first/last
  * identity, so rebuilt entries simply miss and prune. LRU-capped so the
- * registry cannot pin every session the GUI ever opened.
+ * registry cannot pin every session the GUI ever opened — the cap is
+ * sized for a multi-bot lane's round-robin (#W408): four slots evicted
+ * the first session of any six-session rotation back to a cold derive.
  */
-export const MAX_SESSION_DERIVE_CACHES = 4;
+export const MAX_SESSION_DERIVE_CACHES = 32;
 const sessionDeriveCaches = new Map<string, TurnDeriveCache>();
 
 export function sessionDeriveCache(sessionKey: string): TurnDeriveCache {
