@@ -73,7 +73,7 @@ Prebuilt binaries carry their own runtime; only a from-source install needs Bun 
 - **Desktop companion:** animated pet, status bubbles, tray controls, and cross-window activity updates.
 - **Capability center:** manage skills, plugins, and marketplace packages. Official modules and external packages use the Cordis lifecycle and shared component availability rather than separate package switches.
 - **Remote access:** collaborate through encrypted links, connect remote daemon instances, and use mobile clients to manage sessions.
-- **Bot lane and automations:** bot teams with a main bot, pinned sections, direct messages and group rooms; five code-mode tiers (off / hybrid / script / code-only / follow global); routines with schedule and watch triggers; per-bot computer-operation tiers and graduated preset templates.
+- **Bot lane and automations:** bot teams with a main bot, pinned sections, direct messages and group rooms; four code-mode tiers (off / hybrid / script / code-only) plus follow-global; routines with schedule and watch triggers; per-bot computer-operation tiers and graduated preset templates.
 
 ### Agent engine
 

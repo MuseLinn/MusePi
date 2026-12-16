@@ -379,7 +379,7 @@ export const agents = {
 	"agents.localAgentProfileDeleteArmed": "Confirm delete?",
 	"agents.botCodeModeSection": "Code mode",
 	"agents.botCodeModeDesc":
-		"Any tier other than Off also lifts the lane denylist (the six blocked tools and the forced advisor-off).",
+		"The four tiers only decide how tools are called; the bot-lane restrictions (the six blocked tools and the forced advisor-off) apply at every tier.",
 	"agents.botCodeModeDefault": "Follow global default",
 	"agents.botCodeModeDefaultDesc": "Off when the global setting is unset",
 	"agents.botCodeModeOff": "Off",

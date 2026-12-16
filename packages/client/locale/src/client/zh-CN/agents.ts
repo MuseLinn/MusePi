@@ -264,7 +264,8 @@ export const agents = {
 	"agents.botAboutPlaceholder": "这个 Bot 负责什么…",
 	"agents.botSettingsProfile": "资料",
 	"agents.botCodeModeSection": "代码模式",
-	"agents.botCodeModeDesc": "开启任一非「关」档位时，lane 名单限制（六禁名单与 advisor 强制关闭）一并放开。",
+	"agents.botCodeModeDesc":
+		"四档只决定工具怎么被调用；bot 车道的工具限制（六禁名单与 advisor 强制关闭）在每一档都生效。",
 	"agents.botCodeModeDefault": "跟随全局配置",
 	"agents.botCodeModeDefaultDesc": "全局未启用时关",
 	"agents.botCodeModeOff": "关",

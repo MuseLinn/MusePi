@@ -1,8 +1,6 @@
 export const settings = {
 	// ── 补齐条目（schema 标签，PR #58 CI fix）──
 	"Bot code mode (default)": "机器人代码模式（默认）",
-	"Default for bots that do not pin their own code mode: bots run with the full coding toolset (subagents, workflows, advisor) instead of the bot-lane denylist.":
-		"未固定自身代码模式的机器人的默认值：机器人运行完整的编码工具集（子代理、工作流、顾问），不受机器人车道禁止名单限制。",
 	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
 		"关闭、MuseMem 摘要、Mnemopi SQLite、Hindsight 远程记忆或 Sharpshooter。机器人与房间会话始终使用 MuseMem——其身份记忆是文件存储，与此设置无关。",
 	"Sandbox Mode": "沙箱模式",

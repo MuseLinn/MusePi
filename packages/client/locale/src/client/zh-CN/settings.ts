@@ -2458,7 +2458,7 @@ export const settings = {
 	"settings.onboardingFeatC3": "Bot 协作：私聊、群聊与委派，消息胶囊点开即达私聊",
 	"settings.onboardingFeatC4": "输入 / 打开命令，输入 @ 添加上下文",
 	"settings.onboardingFeatC5": "点击麦克风开始，再点一次结束；识别文本默认进入草稿，可编辑后发送",
-	"settings.onboardingFeatC6": "代码模式：直调、混合、脚本与仅代码五档按需切换",
+	"settings.onboardingFeatC6": "代码模式：直调、混合、脚本与仅代码四档按需切换",
 	"settings.onboardingStep5": "设置面板（左下角齿轮）可配置一切：",
 	"settings.onboardingFeatT1": "模型与供应商：内置授权或 OpenAI 兼容接口",
 	"settings.onboardingFeatT2": "外观主题、字体、密度与玻璃效果",

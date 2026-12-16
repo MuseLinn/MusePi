@@ -31,7 +31,7 @@ One text content block: the script's printed/returned output, capped at 8000 Uni
 
 ## Code-mode tiers
 
-The tool exists only when the session's code mode (`bots.codeMode`, resolved per bot with a global fallback) is non-off. The same resolution also lifts the bot-lane tool denylist; the tier additionally decides what stays direct:
+The tool exists only when the session's code mode (`bots.codeMode`, resolved per bot with a global fallback) is non-off. The tier is call-shape only — it never changes which tools a bot may use (the bot-lane denylist applies at every tier); it decides what stays direct:
 
 | Tier | Direct tools | Callable from scripts |
 | --- | --- | --- |

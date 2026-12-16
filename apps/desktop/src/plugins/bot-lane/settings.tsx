@@ -1497,8 +1497,8 @@ export function BotSettingsDialog({
 							 *  carrying its one-line consequence in the menu itself —
 							 *  the label alone ("code mode") says nothing about what
 							 *  opens. The inherit row is the follow-global stop; the
-							 *  hint underneath carries the lane-policy half (every
-							 *  non-off tier also lifts the denylist). */}
+							 *  hint underneath says the tier is call-shape only and the
+							 *  lane restrictions apply at every tier. */}
 							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
 								<BotChoicePicker
