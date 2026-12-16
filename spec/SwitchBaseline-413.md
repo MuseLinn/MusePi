@@ -34,7 +34,12 @@ Remaining open items from the baseline, disposition in this ticket:
    scanning, or windowing. One proven no-op write was removed: the
    chat-row ResizeObserver now bails out when the width is unchanged
    (`d62fcb8`); its isolated latency effect was within run-to-run
-   variance, so no larger gain is claimed.
+   variance, so no larger gain is claimed. Per-face Profiler split
+   (temporary nested Profilers, reverted after measuring): island
+   deck 1ms / 11 commits, SessionComposer 56ms / 20 commits, against
+   ChatView total actual 614ms / 17 commits — the host faces are not
+   the hotspot; the remainder is ChatView's own render body plus
+   engine layout/paint (wall 1824ms vs actual 614ms in that run).
 4. session.open daemon face: re-measured (#W417 tail,
    `scripts/bench-session-open.ts`). The GUI open is
    `session.resume` → `host.snapshot({ tailEntries: 200 })` →
