@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setLocale, t } from "@musepi/client-core";
+import { resetResolvedRoles } from "@musepi/client-core/src/lib/agent-role";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
@@ -138,6 +139,9 @@ async function mount(
 
 beforeEach(() => {
 	setLocale("zh-CN");
+	// Resolved roles are process-lifetime now (#W407): reset per test so a
+	// stubbed row from an earlier case cannot leak its lane into this one.
+	resetResolvedRoles();
 	// The orb itself is a canvas animation; keep it out of this structural test
 	// so the assertion is about the island, not the renderer.
 	localStorage.setItem("musepi-gui-avatars", "0");

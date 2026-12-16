@@ -185,6 +185,11 @@ function peekResolvedRole(sessionId: string | null | undefined): AgentRole | und
 	return resolvedRoles.get(sessionId);
 }
 
+/** Drop every remembered resolved role (tests; a fresh GUI lifetime). */
+export function resetResolvedRoles(): void {
+	resolvedRoles.clear();
+}
+
 /**
  * The session's role, read once per session from its `session.list` row.
  *
