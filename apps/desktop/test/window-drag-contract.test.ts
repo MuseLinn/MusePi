@@ -518,8 +518,14 @@ describe("window drag — one owner for the property", () => {
 		return selectors;
 	};
 
+	// The primary band list is direct class selectors. A descendant selector is
+	// a narrower exception carved out of an existing surface (the W446 glass
+	// overspill inside the header command capsule, asserted separately), not a
+	// new band to mount anywhere in the chrome.
 	const classBands = (selectors: string[]): string[] =>
-		selectors.flatMap(selector => Array.from(selector.matchAll(/\.(gui-[\w-]+)/g), match => match[1]));
+		selectors
+			.filter(selector => !/[\s>+~]/.test(selector))
+			.flatMap(selector => Array.from(selector.matchAll(/\.(gui-[\w-]+)/g), match => match[1]));
 
 	const BAND_ATTRIBUTE = '[data-gui-window-drag="band"]';
 
@@ -712,6 +718,117 @@ describe("window drag — one owner for the property", () => {
 				headerHit: "header.gui-header.flex",
 			});
 			expect({ id, clearance: await regionOf("#panel-clearance") }).toEqual({ id, clearance: "no-drag" });
+		}
+	});
+
+	it("keeps the command capsule's glass overspill from carving a dead top-band hole (W446)", async () => {
+		// The capsule's liquid-glass decoration is wider than its button and
+		// inherits the button's no-drag. Once W438 moved the capsule into the
+		// leading cluster, that decorative box (193px against the 137px button)
+		// subtracted the only blank chrome beside it on Bot/task center. The
+		// glass layers are chrome: drag, while the button keeps its click carve.
+		const owner = stripCssComments(fs.readFileSync(path.join(STYLES, OWNER_STYLE), "utf8"));
+		expect(owner).toMatch(
+			/\.gui-header-menu \.gui-header-command \.gui-liquid-glass-warp,\s*\.gui-header-menu \.gui-header-command \.gui-liquid-glass-frost\s*\{[^}]*-webkit-app-region:\s*drag/s,
+		);
+		await load(`
+			<div class="gui-shell" style="width: 1280px; height: 800px; --gui-side-w: 0px">
+				<div class="gui-main relative flex min-h-0 flex-1">
+					<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
+					<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
+					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+							<div class="gui-header-menu" style="left: 16px">
+								<button class="gui-header-menu-btn" id="menu-btn" type="button">M</button>
+								<button class="gui-header-menu-btn" type="button">‹</button>
+								<button class="gui-header-menu-btn" type="button">›</button>
+								<div class="gui-instance" style="width: 72px; height: 28px"></div>
+								<button class="gui-header-command gui-liquid-glass" id="cmd-btn" type="button" style="position: relative; width: 137px; --gui-liquid-glass-inset: 28px">
+									<span class="gui-liquid-glass-warp" style="position: absolute; inset: 0; overflow: visible"><span class="gui-liquid-glass-frost" style="position: absolute; inset: -28px"></span></span>
+									<span class="gui-header-command-label">Run</span>
+								</button>
+							</div>
+						</header>
+					</div>
+				</div>
+			</div>`);
+		const boxes = await page.evaluate(() => {
+			const r = (selector: string) => {
+				const box = document.querySelector(selector)?.getBoundingClientRect();
+				return box ? { left: box.left, right: box.right, top: box.top, bottom: box.bottom } : null;
+			};
+			return { cmd: r(".gui-header-command"), frost: r(".gui-liquid-glass-frost") };
+		});
+		expect(boxes.cmd).not.toBeNull();
+		expect(boxes.frost).not.toBeNull();
+		// The overspill exists (the condition the fix is about): frost reaches
+		// past the button's own right edge, over the blank header chrome.
+		expect(boxes.frost!.right).toBeGreaterThan(boxes.cmd!.right);
+		expect(await regionOf(".gui-header-command")).toBe("no-drag");
+		expect(await regionOf(".gui-liquid-glass-warp")).toBe("drag");
+		expect(await regionOf(".gui-liquid-glass-frost")).toBe("drag");
+		const [railBlank, nextToCapsule, headerBlank] = await probe([
+			[8, 20],
+			[326, 20],
+			[500, 20],
+		]);
+		for (const entry of [railBlank, nextToCapsule, headerBlank])
+			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
+	});
+
+	it("keeps the top blank band draggable for every destination incl. the PR page (W446)", async () => {
+		// The five rail destinations the report names. Four own a second-tier
+		// sidebar panel; PR board is a plugin whole-page destination (no
+		// panelId), so its column starts right after the rail.
+		const destinations = [
+			{ id: "home", panel: "home" },
+			{ id: "bot", panel: "bot" },
+			{ id: "scheduled", panel: "scheduled" },
+			{ id: "capability", panel: "capability" },
+			{ id: "prboard", panel: null },
+		] as const;
+		expect(fs.readFileSync(path.join(SRC, "plugins/bot-lane/index.ts"), "utf8")).toContain('panelId: "bot"');
+		expect(fs.readFileSync(path.join(SRC, "plugins/pr-board/index.ts"), "utf8")).toContain('id: "prboard"');
+		for (const { id, panel } of destinations) {
+			const side = panel
+				? `<div class="gui-side-keeper" data-panel="${panel}"><div class="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"><div class="gui-pane-drag flex h-9 flex-shrink-0" id="panel-clearance"></div></div></div>`
+				: "";
+			await load(`
+				<div class="gui-shell" style="width: 1280px; height: 800px; --gui-side-w: 256px">
+					<div class="gui-main relative flex min-h-0 flex-1">
+						<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
+						<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
+						${side}
+						<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+							<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+								<div class="gui-header-menu" style="left: 16px">
+									<button class="gui-header-menu-btn" type="button">M</button>
+									<button class="gui-header-menu-btn" type="button">‹</button>
+									<button class="gui-header-menu-btn" type="button">›</button>
+									<div class="gui-instance" style="width: 72px; height: 28px"></div>
+									<button class="gui-header-command gui-liquid-glass" type="button" style="position: relative; width: 137px; --gui-liquid-glass-inset: 28px">
+										<span class="gui-liquid-glass-warp" style="position: absolute; inset: 0; overflow: visible"><span class="gui-liquid-glass-frost" style="position: absolute; inset: -28px"></span></span>
+										<span class="gui-header-command-label">Run</span>
+									</button>
+								</div>
+							</header>
+						</div>
+					</div>
+				</div>`);
+			const [railBlank, besideCapsule, headerBlank] = await probe([
+				[8, 20],
+				[340, 20],
+				[640, 20],
+			]);
+			for (const entry of [railBlank, besideCapsule, headerBlank])
+				expect({ id, hit: entry.hit, region: entry.region }).toEqual({
+					id,
+					hit: entry.hit,
+					region: "drag",
+				});
+			expect({ id, command: await regionOf(".gui-header-command") }).toEqual({ id, command: "no-drag" });
+			expect({ id, menuButton: await regionOf(".gui-header-menu-btn") }).toEqual({ id, menuButton: "no-drag" });
+			if (panel) expect({ id, clearance: await regionOf("#panel-clearance") }).toEqual({ id, clearance: "no-drag" });
 		}
 	});
 

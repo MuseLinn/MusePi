@@ -188,6 +188,19 @@ describe("ownerOf", () => {
 		expect(ownerOf({ target: { kind: "session", sessionId: "bot:leo" } })).toBe("leo");
 	});
 
+	it("reads create.botId — the shape the bot-panel new-routine jump writes", () => {
+		// A routine opened from a bot's right panel lands with target new_once
+		// and create.botId. The daemon runs it in that bot's conversation; the
+		// bot's own routines list must read the same owner or the routine
+		// disappears from the surface that just created it.
+		const task = { id: "r1", name: "Bot sweep", target: { kind: "new_once" }, create: { botId: "hagen" } };
+		expect(ownerOf(task)).toBe("hagen");
+		expect(routinesFor([task], ["hagen"]).map(r => r.id)).toEqual(["r1"]);
+		expect(routinesFor([task], ["leo"])).toEqual([]);
+		// A legacy top-level botId remains readable when create has none.
+		expect(ownerOf({ botId: "leo", create: {} })).toBe("leo");
+	});
+
 	it("returns nothing for a task that belongs to no bot", () => {
 		// A plain scheduled session, a hand-typed id and junk all mean "not a
 		// bot's routine" rather than "the bot named ''".

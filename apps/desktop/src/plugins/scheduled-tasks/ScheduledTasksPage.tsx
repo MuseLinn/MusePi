@@ -320,8 +320,19 @@ function taskEnded(task: Pick<CronTask, "endsAt">): boolean {
 
 /** The bot a task's created conversations belong to (create.botId wins over
  *  the legacy owner field, matching the daemon's resolution order). */
-function taskDestBotId(task: Pick<CronTask, "botId" | "create">): string | undefined {
-	return task.create?.botId ?? task.botId;
+function taskDestBotId(task: Pick<CronTask, "botId" | "create" | "target">): string | undefined {
+	// Mirrors the daemon's targetBotIdOf precedence: a legacy `bot:<id>` target
+	// first, then `create.botId` over the top-level `botId` field.
+	if (
+		task.target?.kind === "session" &&
+		typeof task.target.sessionId === "string" &&
+		task.target.sessionId.startsWith("bot:")
+	) {
+		const id = task.target.sessionId.slice("bot:".length).trim();
+		if (id) return id;
+	}
+	const id = task.create?.botId?.trim() || task.botId?.trim();
+	return id || undefined;
 }
 
 /** Human label for a run's recorded trigger source (`schedule:<kind>` /
@@ -614,7 +625,7 @@ export function ScheduledTasksPage({
 				enabled: task.enabled,
 				cwd: task.cwd,
 				lastStatus: task.state?.lastStatus,
-				...((task.create?.botId ?? task.botId) ? { botId: task.create?.botId ?? task.botId } : {}),
+				...(taskDestBotId(task) ? { botId: taskDestBotId(task) } : {}),
 				...(task.endsAt !== undefined ? { endsAt: task.endsAt } : {}),
 			})),
 			botNames,
@@ -657,16 +668,21 @@ export function ScheduledTasksPage({
 	const remove = (id: string, cleanup: "none" | "archive" | "delete"): void => {
 		if (!rpc) return;
 		const task = deleteTarget ?? tasks.find(t => t.id === id);
+		// A bot's routine runs in that bot's ONE conversation, not in sessions
+		// that belong to the routine: deleting/archiving those would erase the
+		// bot's own chat. The daemon enforces this too; the GUI normalizes first
+		// so no stale radio selection can ask for it.
+		const safeCleanup = task && taskDestBotId(task) ? "none" : cleanup;
 		// Archive is GUI-side: archived sessions live in the shared
 		// session-archive store (peer-client), so the sidebar and the
 		// peer/mobile shell see the same archive as this cleanup does.
-		if (cleanup === "archive" && task) {
+		if (safeCleanup === "archive" && task) {
 			const ids = taskSessionIds(task);
 			for (const sid of ids) {
 				archiveSession(sid, task.cwd || undefined);
 			}
 		}
-		void rpc.request("cron.delete", cleanup === "delete" ? { id, cleanup } : { id }).then(res => {
+		void rpc.request("cron.delete", safeCleanup === "delete" ? { id, cleanup: "delete" } : { id }).then(res => {
 			const r = res as { tasks?: CronTask[] } | null;
 			if (r?.tasks) setTasks(r.tasks);
 			setDeleteTarget(null);
@@ -1040,6 +1056,7 @@ export function ScheduledTasksPage({
 			<DeleteConfirmDialog
 				open={deleteTarget !== null}
 				task={deleteTask ?? EMPTY_TASK}
+				botOwned={taskDestBotId(deleteTask ?? EMPTY_TASK) !== undefined}
 				sessionCount={taskSessionIds(deleteTask ?? EMPTY_TASK).length}
 				busy={busy}
 				onCancel={() => setDeleteTarget(null)}
@@ -2657,6 +2674,7 @@ function formatRunAt(epoch: number, tz: string | undefined): string {
 function DeleteConfirmDialog({
 	open,
 	task,
+	botOwned,
 	sessionCount,
 	busy,
 	onCancel,
@@ -2664,12 +2682,16 @@ function DeleteConfirmDialog({
 }: {
 	open: boolean;
 	task: CronTask;
+	/** A bot-owned routine runs in the bot's one conversation. Its sessions
+	 *  belong to the bot, so there is no session disposition to choose. */
+	botOwned: boolean;
 	sessionCount: number;
 	busy: boolean;
 	onCancel(): void;
 	onConfirm(cleanup: "none" | "archive" | "delete"): void;
 }): ReactNode {
 	const [cleanup, setCleanup] = useState<"none" | "archive" | "delete">("none");
+	const effectiveCleanup = botOwned ? "none" : cleanup;
 	return (
 		<DialogFrame
 			open={open}
@@ -2681,49 +2703,51 @@ function DeleteConfirmDialog({
 				<p className="gui-cron-delete-desc">
 					{t("settings.scheduledDeleteDesc", { name: task.name || t("settings.scheduledUntitled") })}
 				</p>
-				{sessionCount > 0 && (
+				{!botOwned && sessionCount > 0 && (
 					<p className="gui-cron-delete-sessions">
 						{t("settings.scheduledDeleteSessions", { count: sessionCount })}
 					</p>
 				)}
-				<div className="gui-cron-delete-opts">
-					<label className="gui-cron-delete-opt">
-						<input
-							type="radio"
-							name="cron-delete-cleanup"
-							checked={cleanup === "none"}
-							onChange={() => setCleanup("none")}
-						/>
-						<span>
-							<strong>{t("settings.scheduledDeleteKeep")}</strong>
-							<small>{t("settings.scheduledDeleteKeepDesc")}</small>
-						</span>
-					</label>
-					<label className="gui-cron-delete-opt">
-						<input
-							type="radio"
-							name="cron-delete-cleanup"
-							checked={cleanup === "archive"}
-							onChange={() => setCleanup("archive")}
-						/>
-						<span>
-							<strong>{t("settings.scheduledDeleteArchive")}</strong>
-							<small>{t("settings.scheduledDeleteArchiveDesc")}</small>
-						</span>
-					</label>
-					<label className="gui-cron-delete-opt">
-						<input
-							type="radio"
-							name="cron-delete-cleanup"
-							checked={cleanup === "delete"}
-							onChange={() => setCleanup("delete")}
-						/>
-						<span>
-							<strong>{t("settings.scheduledDeleteDelete")}</strong>
-							<small>{t("settings.scheduledDeleteDeleteDesc")}</small>
-						</span>
-					</label>
-				</div>
+				{!botOwned && (
+					<div className="gui-cron-delete-opts">
+						<label className="gui-cron-delete-opt">
+							<input
+								type="radio"
+								name="cron-delete-cleanup"
+								checked={cleanup === "none"}
+								onChange={() => setCleanup("none")}
+							/>
+							<span>
+								<strong>{t("settings.scheduledDeleteKeep")}</strong>
+								<small>{t("settings.scheduledDeleteKeepDesc")}</small>
+							</span>
+						</label>
+						<label className="gui-cron-delete-opt">
+							<input
+								type="radio"
+								name="cron-delete-cleanup"
+								checked={cleanup === "archive"}
+								onChange={() => setCleanup("archive")}
+							/>
+							<span>
+								<strong>{t("settings.scheduledDeleteArchive")}</strong>
+								<small>{t("settings.scheduledDeleteArchiveDesc")}</small>
+							</span>
+						</label>
+						<label className="gui-cron-delete-opt">
+							<input
+								type="radio"
+								name="cron-delete-cleanup"
+								checked={cleanup === "delete"}
+								onChange={() => setCleanup("delete")}
+							/>
+							<span>
+								<strong>{t("settings.scheduledDeleteDelete")}</strong>
+								<small>{t("settings.scheduledDeleteDeleteDesc")}</small>
+							</span>
+						</label>
+					</div>
+				)}
 				<div className="gui-cron-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel}>
 						{t("settings.cancel")}
@@ -2732,7 +2756,7 @@ function DeleteConfirmDialog({
 						type="button"
 						className="gui-btn gui-scheduled-del"
 						disabled={busy}
-						onClick={() => onConfirm(cleanup)}
+						onClick={() => onConfirm(effectiveCleanup)}
 					>
 						{t("settings.boardRemove")}
 					</button>

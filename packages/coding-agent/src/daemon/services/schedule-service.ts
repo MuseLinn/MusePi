@@ -619,6 +619,12 @@ export class ScheduleService implements DaemonService {
 		const { id, cleanup } = (params ?? {}) as { id?: string; cleanup?: "none" | "archive" | "delete" };
 		if (!id) throw new Error("cron.delete: id required");
 		const task = this.#cronTasks.find(t => t.id === id);
+		// A bot-owned routine delivers into that bot's ONE conversation — its
+		// sessions are the bot's chat, not the routine's own run sessions. Never
+		// delete/archive them on routine removal, even if an old client still
+		// sends cleanup:"delete". The GUI hides the option; this is the guard.
+		const botOwned = task !== undefined && targetBotIdOf(task) !== undefined;
+		const effectiveCleanup = botOwned ? "none" : cleanup;
 		this.#cronTasks = this.#cronTasks.filter(t => t.id !== id);
 		this.#cronStarting.delete(id);
 		saveCronTasks(this.#cronTasks);
@@ -627,7 +633,7 @@ export class ScheduleService implements DaemonService {
 		// ran — journal, materialized row AND the SDK transcript file
 		// (deleteSession now removes the transcript too), so the
 		// file-scan history cannot resurrect it.
-		if (cleanup === "delete" && task) {
+		if (effectiveCleanup === "delete" && task) {
 			const sessionIds = new Set<string>();
 			if (task.state.lastSessionId) sessionIds.add(task.state.lastSessionId);
 			for (const run of this.#cronRuns) {

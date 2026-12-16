@@ -43,7 +43,13 @@ export function ownerOf(task: Record<string, unknown>): string {
 		// "whose work is this", and a plain conversation answers "nobody's bot".
 		return target.sessionId.startsWith("bot:") ? target.sessionId.slice("bot:".length) : "";
 	}
-	return typeof task.botId === "string" ? task.botId : "";
+	// A bot-surface "new routine" lands in the task center with the bot chosen
+	// as the destination conversation: `create.botId` (the shape the daemon's
+	// own targetBotIdOf reads first). Without this read the routine ran on the
+	// bot but vanished from the bot's own routines list and settings pane.
+	const create = task.create as { botId?: unknown } | undefined;
+	if (typeof create?.botId === "string" && create.botId.trim()) return create.botId.trim();
+	return typeof task.botId === "string" ? task.botId.trim() : "";
 }
 
 /**

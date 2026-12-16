@@ -1485,6 +1485,10 @@ export class DaemonSessionHost {
 	readonly #botCreates = new Map<string, Promise<{ sessionId: string }>>();
 	/** 并发创建去重：同一次双击只该建一条房间时间线。 */
 	readonly #groupCreates = new Map<string, Promise<{ sessionId: string }>>();
+	/** Legacy DM rooms (created before W443 wrote their own timeline) read
+	 *  their history once from the members' stored message_bot deliveries. */
+	readonly #dmHistoryChecked = new Set<string>();
+	readonly #dmHistoryInFlight = new Map<string, Promise<void>>();
 	/** Serializes top-level session bootstraps. Two concurrent createAgentSession
 	 *  calls share the process-global AgentRegistry and its single-writer model
 	 *  registry / MCP caches, and the second one's pre-registration would race
@@ -3020,6 +3024,199 @@ export class DaemonSessionHost {
 				error: error instanceof Error ? error.message : String(error),
 			});
 		}
+	}
+
+	/** The direct room (group identity) a session belongs to, if any. */
+	#directRoomForSession(sessionId: string): GroupIdentity | null {
+		const dir = this.agentDir();
+		for (const group of listGroups(dir)) {
+			if (!isDirectRoom(group)) continue;
+			if (group.currentSessionId === sessionId || (group.parts ?? []).includes(sessionId)) return group;
+			if (this.findGroupSession(group.id) === sessionId) return group;
+		}
+		return null;
+	}
+
+	/** Entries of one session: live view when active, persisted snapshot else. */
+	#entriesOfSession(sessionId: string): Array<Record<string, unknown>> {
+		const live = this.get(sessionId);
+		if (live) return (live.view.snapshot().entries ?? []) as unknown as Array<Record<string, unknown>>;
+		return (this.#store.load(sessionId)?.entries ?? []) as unknown as Array<Record<string, unknown>>;
+	}
+
+	/**
+	 * Derive the historical bot-to-bot messages for a direct room from the
+	 * members' stored 1v1 conversations.
+	 *
+	 * Before W443 a `message_bot` delivery only ever landed in the receiver's
+	 * own session as a user message flagged `displayContext.kind="bot-message"`
+	 * (sender id/name + optional context); the pair's DM room timeline was
+	 * never written, so opening that room showed an empty transcript. Read both
+	 * members' current and archived parts (each delivery appears exactly once,
+	 * in the receiver's session), strip the `[Sender]` header from the stored
+	 * body, and return them oldest-first. `create.botId` messages in a bot's
+	 * own session are not `bot-message` deliveries, so they stay out.
+	 */
+	#derivedDmHistory(group: GroupIdentity): Array<{ at: number; fromBotId: string; text: string }> {
+		const dir = this.agentDir();
+		const derived: Array<{ at: number; fromBotId: string; text: string }> = [];
+		for (const memberId of group.memberIds) {
+			const bot = readBot(memberId, dir);
+			if (!bot) continue;
+			const sessionIds = new Set<string>();
+			const current = this.findBotSession(memberId);
+			if (current) sessionIds.add(current);
+			for (const part of bot.parts ?? []) sessionIds.add(part);
+			for (const sessionId of sessionIds) {
+				for (const entry of this.#entriesOfSession(sessionId)) {
+					if (entry.type !== "message") continue;
+					const message = entry.message as
+						| {
+								role?: unknown;
+								content?: unknown;
+								timestamp?: unknown;
+								displayContext?: unknown;
+						  }
+						| undefined;
+					if (message?.role !== "user") continue;
+					const contexts = Array.isArray(message.displayContext)
+						? message.displayContext
+						: message.displayContext
+							? [message.displayContext]
+							: [];
+					const context = contexts.find(
+						value =>
+							value !== null &&
+							typeof value === "object" &&
+							(value as { kind?: unknown }).kind === "bot-message" &&
+							typeof (value as { fromBotId?: unknown }).fromBotId === "string",
+					) as { fromBotId?: string; fromName?: string; context?: string } | undefined;
+					if (!context?.fromBotId || context.fromBotId === memberId) continue;
+					if (!group.memberIds.includes(context.fromBotId)) continue;
+					const content =
+						typeof message.content === "string"
+							? message.content
+							: Array.isArray(message.content)
+								? message.content
+										.filter(
+											(block): block is { type?: unknown; text?: unknown } =>
+												block !== null &&
+												typeof block === "object" &&
+												(block as { type?: unknown }).type === "text",
+										)
+										.map(block => String(block.text ?? ""))
+										.join("")
+								: "";
+					if (!content) continue;
+					// The stored body is "[Sender]" or "[Sender · context]" on its
+					// own line followed by the message. The room line already carries
+					// the speaker from `details`, so keep only the body.
+					let text = content;
+					const newline = content.indexOf("\n");
+					if (newline >= 0 && content.startsWith("[") && content.lastIndexOf("]", newline) >= 0) {
+						text = content.slice(newline + 1);
+					}
+					if (!text.trim()) continue;
+					const at =
+						Date.parse(typeof entry.timestamp === "string" ? entry.timestamp : "") ||
+						(typeof message.timestamp === "number" ? message.timestamp : 0);
+					derived.push({ at, fromBotId: context.fromBotId, text });
+				}
+			}
+		}
+		derived.sort((a, b) => a.at - b.at);
+		return derived;
+	}
+
+	async #backfillDirectRoomHistory(group: GroupIdentity, roomSessionId: string): Promise<void> {
+		const derived = this.#derivedDmHistory(group);
+		if (derived.length === 0) return;
+		const existing = this.#entriesOfSession(roomSessionId);
+		const counts = new Map<string, number>();
+		const keyOf = (botId: string, text: string): string => `${botId}\u0000${text}`;
+		const roomLineCount = (entries: Array<Record<string, unknown>>): number => {
+			let count = 0;
+			for (const entry of entries) {
+				if (entry.type !== "custom_message" || entry.customType !== "room-message") continue;
+				const details = (entry.details ?? {}) as { speakerKind?: unknown; botId?: unknown };
+				if (details.speakerKind !== "bot" || typeof details.botId !== "string") continue;
+				const content = typeof entry.content === "string" ? entry.content : "";
+				count += 1;
+				const key = keyOf(details.botId, content);
+				counts.set(key, (counts.get(key) ?? 0) + 1);
+			}
+			return count;
+		};
+		const beforeCount = roomLineCount(existing);
+		let appended = 0;
+		for (const line of derived) {
+			const key = keyOf(line.fromBotId, line.text);
+			const remaining = counts.get(key) ?? 0;
+			if (remaining > 0) {
+				counts.set(key, remaining - 1);
+				continue;
+			}
+			await this.appendRoomMessage(
+				roomSessionId,
+				{ speaker: { kind: "bot", botId: line.fromBotId }, text: line.text },
+				{ history: true },
+			);
+			appended += 1;
+		}
+		if (appended > 0) {
+			// appendRoomMessage relies on the async external custom-message event
+			// to reach the live view; give that microtask/task a bounded moment so
+			// the snapshot that triggered this backfill already carries the lines.
+			for (let attempt = 0; attempt < 50; attempt += 1) {
+				const now = this.#entriesOfSession(roomSessionId);
+				let count = 0;
+				for (const entry of now) {
+					if (entry.type === "custom_message" && entry.customType === "room-message") count += 1;
+				}
+				if (count >= beforeCount + appended) break;
+				await new Promise<void>(resolve => setTimeout(resolve, 4));
+			}
+			const live = this.get(roomSessionId);
+			if (live) {
+				try {
+					this.#store.upsert(roomSessionId, live.view.snapshot(), null, { force: true });
+				} catch (error) {
+					logger.warn("DM history backfill persist failed", {
+						roomId: group.id,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				}
+			}
+		}
+	}
+
+	/**
+	 * Legacy DM-room history hook, idempotent per room session.
+	 *
+	 * Called before serving a snapshot: the desktop opens a room without
+	 * activating it (`session.resume` is a pure read), so this is the one point
+	 * every open path (create, restore, mobile) passes through.
+	 */
+	async #ensureDirectRoomHistory(sessionId: string): Promise<void> {
+		if (this.#dmHistoryChecked.has(sessionId)) return;
+		const inFlight = this.#dmHistoryInFlight.get(sessionId);
+		if (inFlight) return inFlight;
+		const task = (async () => {
+			const group = this.#directRoomForSession(sessionId);
+			if (group) await this.#backfillDirectRoomHistory(group, sessionId);
+		})()
+			.catch(error => {
+				logger.warn("DM history backfill failed", {
+					sessionId,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			})
+			.finally(() => {
+				this.#dmHistoryChecked.add(sessionId);
+				this.#dmHistoryInFlight.delete(sessionId);
+			});
+		this.#dmHistoryInFlight.set(sessionId, task);
+		return task;
 	}
 
 	async #sendBotMessageOnce(input: {
@@ -4826,6 +5023,7 @@ export class DaemonSessionHost {
 	async appendRoomMessage(
 		roomSessionId: string,
 		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+		options?: { history?: boolean },
 	): Promise<void> {
 		const live = this.get(roomSessionId) ?? (await this.activate(roomSessionId));
 		if (!live) throw new Error("the room has no session to write to");
@@ -4855,7 +5053,9 @@ export class DaemonSessionHost {
 		// Chat triggers (#W249): a bot line that just landed in the room is
 		// offered to the schedule service (its chat triggers decide). The
 		// hook is fire-and-forget — a broken sink must never break appends.
-		if (message.speaker.kind === "bot" && this.#chatEventSink) {
+		// A line recovered from history was already lived; replaying it must not
+		// re-fire schedule chat triggers as if it just happened.
+		if (!options?.history && message.speaker.kind === "bot" && this.#chatEventSink) {
 			try {
 				const group = listGroups(this.agentDir()).find(entry => this.findGroupSession(entry.id) === roomSessionId);
 				this.#chatEventSink({
@@ -6836,6 +7036,10 @@ export class DaemonSessionHost {
 		sessionId: string,
 		options?: { tailEntries?: number },
 	): Promise<Static<typeof sessionSnapshot> & { tail?: TailInfo }> {
+		// Legacy direct rooms had no visible timeline until W443; fold their
+		// members' stored message_bot deliveries in once, before the snapshot
+		// is served (session.resume is a pure read and never activates).
+		await this.#ensureDirectRoomHistory(sessionId);
 		const tailLimit =
 			typeof options?.tailEntries === "number" && options.tailEntries > 0 ? options.tailEntries : undefined;
 		const live = this.#sessions.get(sessionId);

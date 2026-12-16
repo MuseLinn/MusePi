@@ -75,6 +75,21 @@
 	-webkit-app-region: drag;
 }
 
+/* W446: the command capsule's liquid-glass decoration is larger than the
+ * button it sits in (the frost/overspill layer is ~193px wide against a
+ * ~137px control, extending ~28px past its right edge and above/below it).
+ * Those decorative spans inherit the button's no-drag, so their boxes
+ * subtracted a dead rectangle from the top band around the capsule — right
+ * where the moved leading cluster leaves the only blank chrome on Bot and
+ * the task center. A decorative glass layer is chrome, not a control: give
+ * it the band's drag region; the button's own box still subtracts itself so
+ * the capsule remains clickable. Scoped to the header menu so glass layers
+ * inside panels never turn a pane into a window-drag surface. */
+.gui-header-menu .gui-header-command .gui-liquid-glass-warp,
+.gui-header-menu .gui-header-command .gui-liquid-glass-frost {
+	-webkit-app-region: drag;
+}
+
 /* A control never drags the window — app-wide, not per band, so this needs no
  * copy of the band list and cannot fall behind it. Outside a drag region the
  * declaration is inert; inside one it is what keeps the click. */

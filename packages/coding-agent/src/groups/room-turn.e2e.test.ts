@@ -169,6 +169,67 @@ describe("a room turn on a real host", () => {
 		expect(bobEntries.some(entry => (entry as { customType?: string }).customType === "room-message")).toBe(false);
 	}, 30_000);
 
+	it("backfills a pre-W443 DM room from stored bot-message deliveries, once, and keeps new lines after them", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "alice-h", name: "Alice" }, agentDir);
+		writeBot({ id: "bob-h", name: "Bob" }, agentDir);
+		// The old room exists with an empty timeline (the user's blank
+		// 「Alice ↔ Bob」 room); its history only lives in Bob's 1v1 session as
+		// bot-message deliveries. Unique bot ids keep this test independent of
+		// earlier tests sharing the process-wide journal dir.
+		writeGroup({ id: "dm-alice-h-bob-h", name: "Alice ↔ Bob", memberIds: ["alice-h", "bob-h"], dm: true }, agentDir);
+		const { sessionId: bobSession } = await host.createSession({ botId: "bob-h" });
+		const bobLive = host.get(bobSession) ?? (await host.activate(bobSession));
+		expect(bobLive).toBeDefined();
+		bobLive.view.apply({
+			type: "message_start",
+			message: {
+				role: "user",
+				content: "[Alice]\n旧消息",
+				displayContext: { kind: "bot-message", fromBotId: "alice-h", fromName: "Alice" },
+				timestamp: 1000,
+			},
+		} as never);
+		bobLive.view.apply({
+			type: "message_start",
+			message: {
+				role: "user",
+				content: "[Alice · 设计稿]\n第二条旧消息",
+				displayContext: { kind: "bot-message", fromBotId: "alice-h", fromName: "Alice", context: "设计稿" },
+				timestamp: 2000,
+			},
+		} as never);
+		const { sessionId: roomSessionId } = await host.createSession({ groupId: "dm-alice-h-bob-h" });
+		const roomContent = (snap: { entries?: readonly unknown[] }): string[] =>
+			(snap.entries ?? [])
+				.filter(entry => (entry as { customType?: string }).customType === "room-message")
+				.map(entry => String((entry as { content?: unknown }).content ?? ""));
+		// Opening/resuming the room serves its snapshot → backfill runs first.
+		const first = await host.snapshot(roomSessionId);
+		expect(roomContent(first)).toEqual(["旧消息", "第二条旧消息"]);
+		// The speaker survives as the sender bot, not Bob (the receiver).
+		const oldSpeaker = (first.entries ?? []).find(
+			entry => (entry as { customType?: string }).customType === "room-message",
+		) as { details?: { speakerKind?: string; botId?: string; name?: string } } | undefined;
+		expect(oldSpeaker?.details).toMatchObject({ speakerKind: "bot", botId: "alice-h", name: "Alice" });
+		// Re-opening does not duplicate the folded history.
+		expect(roomContent(await host.snapshot(roomSessionId))).toEqual(["旧消息", "第二条旧消息"]);
+
+		// A new message via the normal message_bot path lands after the history.
+		bobLive.agentSession.sendUserMessage = (async () => {}) as never;
+		await host.sendBotMessage({
+			fromBotId: "alice-h",
+			botId: "bob-h",
+			mode: "tell",
+			message: "新消息",
+			requestIdentity: "w446-new-1",
+		});
+		const withNew = await host.snapshot(roomSessionId);
+		expect(roomContent(withNew)).toEqual(["旧消息", "第二条旧消息", "新消息"]);
+		// New bot → bot messages no longer carry the `[Sender]` header into the room.
+		expect(roomContent(withNew).at(-1)).toBe("新消息");
+	}, 30_000);
+
 	it("gives each member its own session, never the room's", async () => {
 		const { host, agentDir } = await hostForTest();
 		writeBot({ id: "hagen", name: "Hagen" }, agentDir);

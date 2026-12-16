@@ -88,6 +88,41 @@ describe("a scheduled task's bot owner", () => {
 		}
 	});
 
+	it("never deletes a bot routine's sessions on cron.delete, even when cleanup=delete is sent; plain tasks still do", async () => {
+		await freshConfigRoot();
+		saveCronTasks([
+			task({
+				id: "cron-bot",
+				create: { botId: "hagen" },
+				target: { kind: "new_once" },
+				state: { createdAt: 1, lastSessionId: "bot-chat-session" },
+			}),
+			task({ id: "cron-plain", state: { createdAt: 2, lastSessionId: "plain-session" } }),
+		]);
+		const deleted: string[] = [];
+		const service = new ScheduleService({
+			createSession: async () => ({ sessionId: "s" }),
+			get: () => undefined,
+			deleteSession: async sessionId => {
+				deleted.push(sessionId);
+			},
+			onCronsChanged: () => {},
+		});
+		service.start();
+		try {
+			await service.deleteTask({ id: "cron-bot", cleanup: "delete" });
+			// The bot routine is removed; its bot conversation is untouched.
+			expect(deleted).toEqual([]);
+			expect(loadCronTasks().map(loaded => loaded.id)).toEqual(["cron-plain"]);
+			// The normal task cleanup is unchanged.
+			await service.deleteTask({ id: "cron-plain", cleanup: "delete" });
+			expect(deleted).toEqual(["plain-session"]);
+			expect(loadCronTasks()).toEqual([]);
+		} finally {
+			service.stop();
+		}
+	});
+
 	it("disableForSessions stops routines delivering into a deleted group's sessions (#W270)", async () => {
 		await freshConfigRoot();
 		saveCronTasks([
