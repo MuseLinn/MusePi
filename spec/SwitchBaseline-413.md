@@ -84,3 +84,11 @@ Remaining open items from the baseline, disposition in this ticket:
   open-grace re-pin. Per-session scroll memory does not exist and is
   not a gap against the baseline; the seq probe frames show the
   latest answer landed in all three lanes.
+- Real Electron window (#W417 tail, isolated profile/daemon on
+  :9351/:9361, sessions seeded via real `session.create` + file/store
+  backing): click-to-stable-text 1054ms for the first small-session
+  open (includes first ChatView mount), 782ms for the 8001-entry
+  session (6 long tasks totalling 1049ms around the switch, max
+  335ms). Single samples; stable detected by tail text in the chat
+  column DOM at 25ms poll. Frames:
+  `.tmp-verify/session-switch/session-switch-electron-*.png`.
