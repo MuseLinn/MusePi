@@ -54,7 +54,8 @@ impl CursorGuard {
 impl Drop for CursorGuard {
 	fn drop(&mut self) {
 		if let Some((x, y)) = self.previous {
-			// SAFETY: restoring plain screen coordinates retains no borrowed memory.
+			// SAFETY: restoring plain screen coordinates retains no borrowed
+			// memory.
 			unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y) };
 		}
 	}
@@ -507,11 +508,13 @@ mod background {
 			VK_INSERT
 				| VK_DELETE
 				| VK_HOME
-				| VK_END | VK_PRIOR
+				| VK_END
+				| VK_PRIOR
 				| VK_NEXT
 				| VK_LEFT
 				| VK_RIGHT
-				| VK_UP | VK_DOWN
+				| VK_UP
+				| VK_DOWN
 		)
 	}
 
@@ -714,10 +717,11 @@ mod foreground {
 	impl ForegroundGuard {
 		fn activate(id: &str) -> CoreResult<Self> {
 			let target = background::hwnd(id)?;
-			// SAFETY: both calls access process-global foreground state; target was
-			// validated.
+			// SAFETY: both calls access process-global foreground state; target
+			// was validated.
 			let previous = unsafe { GetForegroundWindow() };
-			// SAFETY: target is a verified HWND; SetForegroundWindow is a plain Win32 call.
+			// SAFETY: target is a verified HWND; SetForegroundWindow is a plain
+			// Win32 call.
 			if previous != target && unsafe { SetForegroundWindow(target) } == 0 {
 				return Err(DesktopError::input_failed(format!(
 					"SetForegroundWindow failed for window {id}"
@@ -730,16 +734,16 @@ mod foreground {
 	impl Drop for ForegroundGuard {
 		fn drop(&mut self) {
 			if !self.previous.is_null() && self.previous != self.target {
-				// SAFETY: restoring the previously observed HWND is best-effort; Win32
-				// validates it.
+				// SAFETY: restoring the previously observed HWND is best-effort;
+				// Win32 validates it.
 				unsafe { SetForegroundWindow(self.previous) };
 			}
 		}
 	}
 
 	fn send(event: INPUT) -> CoreResult<()> {
-		// SAFETY: event points to one fully initialized INPUT copied synchronously by
-		// Win32.
+		// SAFETY: event points to one fully initialized INPUT copied
+		// synchronously by Win32.
 		let sent = unsafe { SendInput(1, &event, size_of::<INPUT>() as i32) };
 		if sent == 1 {
 			Ok(())
@@ -768,14 +772,14 @@ mod foreground {
 		let (x, y) = capture::logical_to_physical(x, y)?;
 		// SAFETY: GetSystemMetrics has no preconditions.
 		let origin_x = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
-		// SAFETY: GetSystemMetrics(SM_YVIRTUALSCREEN) is a plain Win32 query with no
-		// preconditions.
+		// SAFETY: GetSystemMetrics(SM_YVIRTUALSCREEN) is a plain Win32 query with
+		// no preconditions.
 		let origin_y = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
-		// SAFETY: GetSystemMetrics(SM_CXVIRTUALSCREEN) is a plain Win32 query with no
-		// preconditions.
+		// SAFETY: GetSystemMetrics(SM_CXVIRTUALSCREEN) is a plain Win32 query
+		// with no preconditions.
 		let width = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) };
-		// SAFETY: GetSystemMetrics(SM_CYVIRTUALSCREEN) is a plain Win32 query with no
-		// preconditions.
+		// SAFETY: GetSystemMetrics(SM_CYVIRTUALSCREEN) is a plain Win32 query
+		// with no preconditions.
 		let height = unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) };
 		if width <= 1 || height <= 1 {
 			return Err(DesktopError::input_failed("Win32 virtual desktop geometry is unavailable"));

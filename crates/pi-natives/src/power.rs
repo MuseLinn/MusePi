@@ -119,9 +119,9 @@ mod platform {
 			let c_string = CString::new(value).map_err(|_| {
 				Error::from_reason("Power assertion strings must not contain NUL bytes")
 			})?;
-			// SAFETY: `c_string` is a valid, NUL-terminated UTF-8 byte sequence for the
-			// duration of the call, and CoreFoundation copies the contents into a new
-			// `CFString` when creation succeeds.
+			// SAFETY: `c_string` is a valid, NUL-terminated UTF-8 byte sequence
+			// for the duration of the call, and CoreFoundation copies the contents
+			// into a new `CFString` when creation succeeds.
 			let string_ref =
 				unsafe { CFStringCreateWithCString(ptr::null(), c_string.as_ptr(), UTF8_ENCODING) };
 			if string_ref.is_null() {
@@ -143,33 +143,33 @@ mod platform {
 				return;
 			}
 			// SAFETY: `self.0` was returned by `CFStringCreateWithCString` in
-			// `CfString::new` and this wrapper owns the single outstanding reference, so
-			// releasing it here balances creation exactly once.
+			// `CfString::new` and this wrapper owns the single outstanding
+			// reference, so releasing it here balances creation exactly once.
 			unsafe { CFRelease(self.0) };
 		}
 	}
 
-	/// Records how long the assertion may live on its own. IOKit reads
+	/// Records how long the assertion may live on its own. `IOKit` reads
 	/// `TimeoutSeconds` at acquisition, so the property is written right after
 	/// the assertion exists and before it is published to the caller.
 	fn set_timeout(assertion_id: IOPMAssertionID, seconds: u32) -> Result<()> {
 		let key = CfString::new("TimeoutSeconds")?;
 		let value = i32::try_from(seconds).unwrap_or(i32::MAX);
 		// SAFETY: `CFNumberCreate` copies the pointed-to value, so the address of
-		// the stack `value` is valid for the call; the returned number is released
-		// below, and the key wrapper owns its own reference.
+		// the stack `value` is valid for the call; the returned number is
+		// released below, and the key wrapper owns its own reference.
 		let number = unsafe {
 			CFNumberCreate(ptr::null(), CF_NUMBER_SINT32_TYPE, (&raw const value).cast::<c_void>())
 		};
 		if number.is_null() {
 			return Err(Error::from_reason("Failed to allocate the power assertion timeout value"));
 		}
-		// SAFETY: `number` is a live CoreFoundation object created immediately above
-		// and `key` outlives the call; the assertion id is the one this call just
-		// created.
+		// SAFETY: `number` is a live CoreFoundation object created immediately
+		// above and `key` outlives the call; the assertion id is the one this
+		// call just created.
 		let status = unsafe { IOPMAssertionSetProperty(assertion_id, key.as_ptr(), number) };
-		// SAFETY: `number` carries the single reference returned by `CFNumberCreate`,
-		// and it is not used again after the property write.
+		// SAFETY: `number` carries the single reference returned by
+		// `CFNumberCreate`, and it is not used again after the property write.
 		unsafe { CFRelease(number) };
 		if status != 0 {
 			return Err(Error::from_reason(format!(
@@ -192,9 +192,10 @@ mod platform {
 			let assertion_type = CfString::new(kind.iokit_name())?;
 			let assertion_reason = CfString::new(reason)?;
 			let mut assertion_id = ASSERTION_ID_NONE;
-			// SAFETY: both `CFStringRef` values are valid live CoreFoundation strings owned
-			// by this stack frame, `ASSERTION_LEVEL_ON` is the documented enabled value,
-			// and `assertion_id` points to writable storage for the returned identifier.
+			// SAFETY: both `CFStringRef` values are valid live CoreFoundation
+			// strings owned by this stack frame, `ASSERTION_LEVEL_ON` is the
+			// documented enabled value, and `assertion_id` points to writable
+			// storage for the returned identifier.
 			let status = unsafe {
 				IOPMAssertionCreateWithName(
 					assertion_type.as_ptr(),
@@ -208,13 +209,14 @@ mod platform {
 					"Failed to acquire macOS power assertion {kind:?} (IOReturn={status})"
 				)));
 			}
-			if let Some(seconds) = timeout_seconds {
-				if let Err(error) = set_timeout(assertion_id, seconds) {
-					// SAFETY: `assertion_id` was created just above and is still owned here,
-					// so releasing it drops the assertion this call failed to configure.
-					unsafe { IOPMAssertionRelease(assertion_id) };
-					return Err(error);
-				}
+			if let Some(seconds) = timeout_seconds
+				&& let Err(error) = set_timeout(assertion_id, seconds)
+			{
+				// SAFETY: `assertion_id` was created just above and is still
+				// owned here, so releasing it drops the assertion this call
+				// failed to configure.
+				unsafe { IOPMAssertionRelease(assertion_id) };
+				return Err(error);
 			}
 			Ok(Self { assertion_id })
 		}
@@ -225,9 +227,10 @@ mod platform {
 			}
 			let assertion_id = self.assertion_id;
 			self.assertion_id = ASSERTION_ID_NONE;
-			// SAFETY: `assertion_id` came from a successful `IOPMAssertionCreateWithName`
-			// call owned by this handle, and we clear local ownership before releasing so
-			// the same assertion cannot be released twice.
+			// SAFETY: `assertion_id` came from a successful
+			// `IOPMAssertionCreateWithName` call owned by this handle, and we
+			// clear local ownership before releasing so the same assertion cannot
+			// be released twice.
 			let status = unsafe { IOPMAssertionRelease(assertion_id) };
 			if status != 0 {
 				return Err(Error::from_reason(format!(

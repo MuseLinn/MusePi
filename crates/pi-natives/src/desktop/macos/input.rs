@@ -941,7 +941,7 @@ fn global_pointer(source: &CGEventSource, event: PointerEvent) -> CoreResult<()>
 	reason = "the parameters are the native CGEvent fields stamped together"
 )]
 /// Mouse button events this process posted, so the front-app hold can tell
-/// the user's clicks from the ones MusePi made. Hardware counters count both.
+/// the user's clicks from the ones `MusePi` made. Hardware counters count both.
 pub(crate) static OWN_BUTTON_EVENTS: AtomicU32 = AtomicU32::new(0);
 
 fn post_global_mouse(

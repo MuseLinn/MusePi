@@ -94,7 +94,8 @@ const fn physical_escape(kind: u32, key: i64, pid: i64, tag: i64) -> bool {
 }
 
 unsafe extern "C" fn observe(_proxy: Ref, kind: u32, event: Ref, user: Ref) -> Ref {
-	// SAFETY: the monitor thread retains this stack context through invalidation.
+	// SAFETY: the monitor thread retains this stack context through
+	// invalidation.
 	let context = unsafe { &*(user.cast::<TapContext<EmergencyStop>>()) };
 	// The tap was disabled by the system (a timeout, or the user's input being
 	// too slow to handle): re-enable it and treat it as a stop, because the
@@ -192,7 +193,8 @@ impl TapThread {
 					)
 				};
 				if source.is_null() || stop_source.is_null() {
-					// SAFETY: release exactly the objects successfully created above.
+					// SAFETY: release exactly the objects successfully created
+					// above.
 					unsafe {
 						if !source.is_null() {
 							CFRelease(source);

@@ -18,7 +18,8 @@ pub fn supports(program: &str) -> bool {
 			| "diff"
 			| "format"
 			| "pipe"
-			| "ps" | "ping"
+			| "ps"
+			| "ping"
 			| "ssh"
 			| "sops"
 	)
@@ -323,8 +324,9 @@ pub(super) fn compact_log_lines(
 
 	for (idx, line) in input.lines().enumerate() {
 		let key = if line.trim().is_empty() {
-			// Blank lines are section separators; do not globally deduplicate them.
-			// drop_repeated_blank_lines already collapsed consecutive blanks.
+			// Blank lines are section separators; do not globally deduplicate
+			// them. drop_repeated_blank_lines already collapsed consecutive
+			// blanks.
 			format!("<blank-{idx}>")
 		} else {
 			let key = key_fn(line);
@@ -662,11 +664,16 @@ fn is_count_summary(trimmed: &str) -> bool {
 				matches!(
 					kind,
 					"failed"
-						| "passed" | "skipped"
-						| "flaky" | "pass"
-						| "fail" | "error"
-						| "errors" | "warning"
-						| "warnings" | "information"
+						| "passed"
+						| "skipped"
+						| "flaky"
+						| "pass"
+						| "fail"
+						| "error"
+						| "errors"
+						| "warning"
+						| "warnings"
+						| "information"
 						| "informations"
 				)
 			});

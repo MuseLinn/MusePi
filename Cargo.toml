@@ -183,7 +183,7 @@ too_many_lines = "allow"     # Arbitrary limits don't account for necessary comp
 
 [workspace.dependencies]
 heapless = "0.9"
-xutf = "1.4"
+xutf = "2.4.1"
 zstd = "0.13"
 fancy-regex = "0.16"
 

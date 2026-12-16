@@ -261,11 +261,13 @@ impl FrameGeometry {
 						&& base
 							.pixel_width
 							.mul_add(ratio_x, -current.pixel_width)
-							.abs() < 0.5
+							.abs()
+							< 0.5
 						&& base
 							.pixel_height
 							.mul_add(ratio_y, -current.pixel_height)
-							.abs() < 0.5
+							.abs()
+							< 0.5
 				});
 		if !compatible
 			|| image.dimensions() != fresh.dimensions()

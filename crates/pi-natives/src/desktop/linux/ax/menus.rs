@@ -268,9 +268,9 @@ impl AtSpiAx {
 		let root = Self::object(&root).clone();
 		let (item, object) = self.rt.block_on(self.resolve_menu(&root, path))?;
 		require_command(&item)?;
-		// Recheck the frame after discovery, before dispatch: a command that moved
-		// to another window, or a frame that was replaced, is not the one the
-		// caller asked for.
+		// Recheck the frame after discovery, before dispatch: a command that
+		// moved to another window, or a frame that was replaced, is not the one
+		// the caller asked for.
 		if Self::object(&self.window_root(window)?) != &root {
 			return Err(failure("target frame changed during menu discovery"));
 		}

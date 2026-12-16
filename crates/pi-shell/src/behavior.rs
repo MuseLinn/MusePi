@@ -70,8 +70,8 @@ impl ShellBehavior {
 
 impl ErrorFormatter for ShellBehavior {
 	fn launch_override(&self, _program: &str, _args: &[String]) -> LaunchOverride {
-		// Read on every spawn: a level change takes effect on the very next command
-		// without touching the shell's state.
+		// Read on every spawn: a level change takes effect on the very next
+		// command without touching the shell's state.
 		let current = (self.prefix)();
 		let mut parts = current.into_iter();
 		let Some(program) = parts.next() else {

@@ -2528,7 +2528,8 @@ impl<H> WalkContext<'_, H> {
 			return Ok(WalkStatus::Complete);
 		};
 
-		// Seed the ancestor stack only when descendant symlink traversal can loop.
+		// Seed the ancestor stack only when descendant symlink traversal can
+		// loop.
 		if self.options.follow_links == FollowLinks::Always
 			&& let Ok(id) = directory_identity(root)
 		{
@@ -2576,13 +2577,10 @@ impl<H> WalkContext<'_, H> {
 			}
 		}
 
-		let stopped =
-			if root_entry.file_type == FileType::Dir && self.options.max_depth > 0 && decision.descend
-			{
-				self.walk_dir(0, root_ignore, false, visitor)?
-			} else {
-				false
-			};
+		let stopped = root_entry.file_type == FileType::Dir
+			&& self.options.max_depth > 0
+			&& decision.descend
+			&& self.walk_dir(0, root_ignore, false, visitor)?;
 
 		if stopped {
 			return Ok(WalkStatus::Stopped);
@@ -2938,11 +2936,10 @@ impl<H> WalkContext<'_, H> {
 			}
 		}
 
-		let child_stopped = if descend && next_depth < self.options.max_depth && decision.descend {
-			self.walk_dir(next_depth, dir_ignore, true, visitor)?
-		} else {
-			false
-		};
+		let child_stopped = descend
+			&& next_depth < self.options.max_depth
+			&& decision.descend
+			&& self.walk_dir(next_depth, dir_ignore, true, visitor)?;
 
 		if child_stopped {
 			return Ok(true);
@@ -3435,7 +3432,8 @@ mod platform {
 
 	impl Drop for FdGuard {
 		fn drop(&mut self) {
-			// SAFETY: `FdGuard` owns this file descriptor and closes it exactly once.
+			// SAFETY: `FdGuard` owns this file descriptor and closes it exactly
+			// once.
 			unsafe { libc::close(self.0) };
 		}
 	}
@@ -3468,8 +3466,9 @@ mod platform {
 			buffer.resize(BUFFER_SIZE, 0);
 		}
 		loop {
-			// SAFETY: `fd` is an open directory descriptor, `attrs` points to a valid
-			// attrlist for the duration of the call, and `buffer` is writable.
+			// SAFETY: `fd` is an open directory descriptor, `attrs` points to a
+			// valid attrlist for the duration of the call, and `buffer` is
+			// writable.
 			let count = unsafe {
 				libc::getattrlistbulk(
 					fd.0,
@@ -3579,8 +3578,9 @@ mod platform {
 	fn open_dir(path: &Path) -> io::Result<FdGuard> {
 		let path = CString::new(path.as_os_str().as_bytes())
 			.map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"))?;
-		// SAFETY: `path` is a NUL-terminated C string; flags open the directory for
-		// metadata traversal only and do not transfer ownership of the string.
+		// SAFETY: `path` is a NUL-terminated C string; flags open the directory
+		// for metadata traversal only and do not transfer ownership of the
+		// string.
 		let fd =
 			unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
 		if fd < 0 {
@@ -3736,7 +3736,8 @@ mod platform {
 
 	impl Drop for FdGuard {
 		fn drop(&mut self) {
-			// SAFETY: `FdGuard` owns this file descriptor and closes it exactly once.
+			// SAFETY: `FdGuard` owns this file descriptor and closes it exactly
+			// once.
 			unsafe { libc::close(self.0) };
 		}
 	}
@@ -3761,7 +3762,8 @@ mod platform {
 			buffer.resize(BUFFER_SIZE, 0);
 		}
 		loop {
-			// SAFETY: `fd` is an open directory descriptor and `buffer` is writable.
+			// SAFETY: `fd` is an open directory descriptor and `buffer` is
+			// writable.
 			let read = unsafe {
 				libc::syscall(
 					libc::SYS_getdents64,
@@ -3873,8 +3875,8 @@ mod platform {
 		} else {
 			STATX_TYPE
 		};
-		// SAFETY: `name` is NUL-terminated, `statx` is writable, and `dirfd` is an
-		// open directory descriptor for an AT_* relative metadata query.
+		// SAFETY: `name` is NUL-terminated, `statx` is writable, and `dirfd` is
+		// an open directory descriptor for an AT_* relative metadata query.
 		let rc = unsafe {
 			libc::syscall(
 				libc::SYS_statx,
@@ -4049,8 +4051,8 @@ mod platform {
 
 		loop {
 			let mut iosb = IO_STATUS_BLOCK::default();
-			// SAFETY: `handle` is an open directory handle, `buffer` is writable, and
-			// the query class matches the record parser below.
+			// SAFETY: `handle` is an open directory handle, `buffer` is writable,
+			// and the query class matches the record parser below.
 			let status = unsafe {
 				NtQueryDirectoryFile(
 					handle.0,
@@ -4080,8 +4082,8 @@ mod platform {
 					return Err(invalid_data("truncated NtQueryDirectoryFile record").into());
 				}
 				let info = unsafe {
-					// SAFETY: Bounds were checked above; records are byte-packed in the
-					// buffer and may not be aligned for Rust references.
+					// SAFETY: Bounds were checked above; records are byte-packed in
+					// the buffer and may not be aligned for Rust references.
 					std::ptr::read_unaligned(
 						buffer[offset..]
 							.as_ptr()

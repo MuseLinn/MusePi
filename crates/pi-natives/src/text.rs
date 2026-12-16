@@ -376,9 +376,10 @@ fn ansi_seq_len_u16(data: &[u16], pos: usize) -> Option<usize> {
 			None
 		},
 		0x50 | 0x58 | 0x5e | 0x5f => {
-			// 'P' DCS, 'X' SOS, '^' PM, '_' APC — string sequences terminated by ST
-			// (`ESC \`) or, as most terminals also accept (like OSC), BEL. The TUI's
-			// cursor marker is a BEL-terminated APC, so BEL must close these too.
+			// 'P' DCS, 'X' SOS, '^' PM, '_' APC — string sequences terminated by
+			// ST (`ESC \`) or, as most terminals also accept (like OSC), BEL. The
+			// TUI's cursor marker is a BEL-terminated APC, so BEL must close these
+			// too.
 			for (i, &b) in data[pos + 2..].iter().enumerate() {
 				if b == 0x07 {
 					return Some(i + 3);
@@ -638,15 +639,22 @@ fn apply_hangul_compat_jamo_delta(width: usize, c: char) -> usize {
 	if !is_hangul_compat_jamo(c) {
 		return width;
 	}
+	let unicode_width = xutf::width_char(c);
+	// The filler (U+3164 HANGUL FILLER) is an invisible placeholder. xutf 2.x
+	// classifies it as wide, but only the narrow correction (target 1)
+	// applies; otherwise it contributes 0, never the wide target.
+	if c == '\u{3164}' {
+		let want =
+			usize::from(hangul_compat_jamo_target_width() == Some(HANGUL_COMPAT_JAMO_NARROW_WIDTH));
+		return if unicode_width > want {
+			width.saturating_sub(unicode_width - want)
+		} else {
+			width.saturating_add(want - unicode_width)
+		};
+	}
 	let Some(target) = hangul_compat_jamo_target_width() else {
 		return width;
 	};
-	let unicode_width = xutf::width_char(c);
-	// The zero-width filler (U+3164 HANGUL FILLER) is an invisible placeholder.
-	// The target is set for *visible* jamo, so only the narrow correction
-	// (target 1) applies to the filler; a wide terminal renders it at its
-	// Unicode width (0), not the wide target. Never widen a
-	// zero-width jamo past the narrow correction.
 	if unicode_width == 0 && target > 1 {
 		return width;
 	}
@@ -664,12 +672,16 @@ fn char_width_corrected(c: char) -> usize {
 	// (Ghostty, most Linux terminals). The width is resolved at runtime from the
 	// terminal identity and applied through the override; absent an override we
 	// fall back to the compile-time platform default.
+	// Filler (U+3164): invisible placeholder — only the narrow correction
+	// applies. See apply_hangul_compat_jamo_delta.
+	if c == '\u{3164}' {
+		return usize::from(
+			hangul_compat_jamo_target_width() == Some(HANGUL_COMPAT_JAMO_NARROW_WIDTH),
+		);
+	}
 	if is_hangul_compat_jamo(c)
 		&& let Some(target) = hangul_compat_jamo_target_width()
 	{
-		// Zero-width filler (U+3164): only the narrow correction applies — a
-		// wide terminal renders it at its Unicode width (0), not the effective
-		// wide target set for visible jamo. See apply_hangul_compat_jamo_delta.
 		let unicode_width = xutf::width_char(c);
 		if unicode_width == 0 && target > 1 {
 			return unicode_width;
@@ -1019,8 +1031,7 @@ fn split_into_tokens_with_ansi(line: &[u16]) -> SmallVec<[Vec<u16>; 4]> {
 		let ch = line[i];
 		let char_is_space = ch == b' ' as u16;
 		if char_is_space != in_whitespace && !current.is_empty() {
-			tokens.push(current);
-			current = Vec::new();
+			tokens.push(std::mem::take(&mut current));
 		}
 
 		if !pending_ansi.is_empty() {
@@ -1064,8 +1075,7 @@ fn break_long_word(
 			if let Some(seq_width) = osc66_visible_width_u16(seq, tab_width) {
 				if current_width.saturating_add(seq_width) > width {
 					write_line_end_reset(state, &mut current_line);
-					lines.push(current_line);
-					current_line = Vec::new();
+					lines.push(std::mem::take(&mut current_line));
 					write_active_codes(state, &mut current_line);
 					current_width = 0;
 				}
@@ -1081,9 +1091,10 @@ fn break_long_word(
 		}
 
 		if word[i] == ESC {
-			// An ESC that ansi_seq_len_u16 could not classify (truncated or unknown
-			// sequence). Emit it as a zero-width byte and advance — otherwise the
-			// non-ESC scan below cannot move past it and the loop spins forever.
+			// An ESC that ansi_seq_len_u16 could not classify (truncated or
+			// unknown sequence). Emit it as a zero-width byte and advance —
+			// otherwise the non-ESC scan below cannot move past it and the loop
+			// spins forever.
 			current_line.push(word[i]);
 			i += 1;
 			continue;
@@ -1103,8 +1114,7 @@ fn break_long_word(
 				let gw = ascii_cell_width_u16(u, tab_width);
 				if current_width + gw > width {
 					write_line_end_reset(state, &mut current_line);
-					lines.push(current_line);
-					current_line = Vec::new();
+					lines.push(std::mem::take(&mut current_line));
 					write_active_codes(state, &mut current_line);
 					current_width = 0;
 				}
@@ -1159,8 +1169,7 @@ fn wrap_single_line(line: &[u16], width: usize, tab_width: usize) -> SmallVec<[V
 		if token_width > width && !is_whitespace {
 			if !current_line.is_empty() {
 				write_line_end_reset(&state, &mut current_line);
-				wrapped.push(current_line);
-				current_line = Vec::new();
+				wrapped.push(std::mem::take(&mut current_line));
 				current_width = 0;
 			}
 
@@ -1175,12 +1184,11 @@ fn wrap_single_line(line: &[u16], width: usize, tab_width: usize) -> SmallVec<[V
 
 		let total_needed = current_width + token_width;
 		if total_needed > width && current_width > 0 {
-			let mut line_to_wrap = current_line;
+			let mut line_to_wrap = std::mem::take(&mut current_line);
 			trim_end_spaces_in_place(&mut line_to_wrap);
 			write_line_end_reset(&state, &mut line_to_wrap);
 			wrapped.push(line_to_wrap);
 
-			current_line = Vec::new();
 			write_active_codes(&state, &mut current_line);
 			if is_whitespace {
 				current_width = 0;
@@ -1567,7 +1575,8 @@ fn slice_with_width_impl(
 		}
 	}
 
-	// Include trailing ANSI sequences (e.g., reset codes) that immediately follow
+	// Include trailing ANSI sequences (e.g., reset codes) that immediately
+	// follow
 	while i < line.len() {
 		if line[i] == ESC
 			&& let Some(len) = ansi_seq_len_u16(line, i)
@@ -2083,9 +2092,9 @@ mod tests {
 
 	#[test]
 	fn test_wrap_text_with_ansi_apc_in_overflowing_word_terminates() {
-		// Same BEL-APC embedded in content that overflows, forcing break_long_word:
-		// it must terminate (keeping the zero-width marker) and every wrapped row
-		// must stay within the target width.
+		// Same BEL-APC embedded in content that overflows, forcing
+		// break_long_word: it must terminate (keeping the zero-width marker) and
+		// every wrapped row must stay within the target width.
 		let data = to_u16("\x1b_pi:c\x07abcdefghijklmnopqrstuvwxyz0123456789");
 		let lines = wrap_text_with_ansi_impl(&data, 10, DEFAULT_TAB_WIDTH);
 		assert!(lines.len() > 1);

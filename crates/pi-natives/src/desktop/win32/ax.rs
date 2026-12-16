@@ -37,8 +37,8 @@ impl Win32Ax {
 		}
 	}
 
-	// Result is required by the test-only non-UIA branch; production always unwraps
-	// Uia.
+	// Result is required by the test-only non-UIA branch; production always
+	// unwraps Uia.
 	#[allow(
 		clippy::missing_const_for_fn,
 		clippy::unnecessary_wraps,

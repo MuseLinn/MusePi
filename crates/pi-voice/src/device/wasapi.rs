@@ -255,14 +255,16 @@ impl ComApartment {
 
 impl Drop for ComApartment {
 	fn drop(&mut self) {
-		// SAFETY: paired with the successful `CoInitializeEx` on this same thread.
+		// SAFETY: paired with the successful `CoInitializeEx` on this same
+		// thread.
 		unsafe { CoUninitialize() };
 	}
 }
 
 struct BaseStream {
 	client:      ComPtr<AudioClientVtable>,
-	// Kept alive: dropping the device/enumerator COM refs ends the stream's device session.
+	// Kept alive: dropping the device/enumerator COM refs ends the stream's
+	// device session.
 	#[allow(dead_code, reason = "COM reference keeps the audio device session alive")]
 	device:      ComPtr<MmDeviceVtable>,
 	#[allow(dead_code, reason = "COM reference keeps the device enumerator alive")]
@@ -311,8 +313,8 @@ impl BaseStream {
 			ComPtr::new(device_raw, "IMMDeviceEnumerator::GetDefaultAudioEndpoint")?;
 
 		let mut client_raw = null_mut();
-		// SAFETY: the device is live, activation parameters are optional and null,
-		// and `client_raw` receives the requested interface.
+		// SAFETY: the device is live, activation parameters are optional and
+		// null, and `client_raw` receives the requested interface.
 		let hr = unsafe {
 			(device.vtable().activate)(
 				device.as_void(),
@@ -813,8 +815,8 @@ fn run_capture(
 							"IAudioCaptureClient::GetBuffer returned null".to_owned(),
 						));
 					}
-					// SAFETY: WASAPI returned `frames` readable mono IEEE-float samples
-					// for the format used to initialize this client.
+					// SAFETY: WASAPI returned `frames` readable mono IEEE-float
+					// samples for the format used to initialize this client.
 					let samples = unsafe { slice::from_raw_parts(data.cast::<f32>(), frames as usize) };
 					sink(samples);
 				}
