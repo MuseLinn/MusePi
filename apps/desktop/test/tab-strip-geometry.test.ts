@@ -68,6 +68,30 @@ const HEADER_FIXTURE = `
 		</div>
 	</div>`;
 
+/** Bot-lane strip (W438): the same equal-width contract at the narrower bot
+ *  width (140px), with a 16px face seat + an art child that inherits the old
+ *  22.5px line box unless the face rules neutralize it. */
+const BOT_FIXTURE = `
+	<div class="gui-shell" style="width: 360px">
+		<div class="gui-session-tabs gui-session-tabs--bot" role="tablist">
+			<div class="gui-session-tabs-scroll" id="bot-scroll">
+				${["whale", "poet", "fox"]
+					.map(
+						(id, index) => `
+					<div class="gui-session-tab-slot">
+						<div role="tab" id="bot-tab-${id}" class="gui-session-tab${index === 0 ? " gui-session-tab--active" : ""}" data-bot-tab style="--tab-tint:#4c8dff"${index === 0 ? " data-active-session-tab" : ""}>
+							<span class="gui-session-tab-main">
+								<span class="gui-session-tab-face"><span class="gui-agent-avatar"><span class="gui-avatar-pet" style="width:16px;height:16px;background:#4c8dff"></span></span></span>
+								<span class="gui-session-tab-label" data-long="${index === 1 ? "yes" : "no"}">${`Bot ${id.toUpperCase()}`}</span>
+							</span>
+						</div>
+					</div>`,
+					)
+					.join("")}
+			</div>
+		</div>
+	</div>`;
+
 /** The panel strip: the same three tabs through `.gui-surface-tab`. */
 const PANEL_FIXTURE = `
 	<div class="gui-shell" style="width: 300px">
@@ -245,6 +269,53 @@ describe("header session tab strip", () => {
 		});
 		expect(revealed.moved).toBe(true);
 		expect(revealed.fullyVisible).toBe(true);
+	});
+});
+
+describe("bot-lane header tab strip", () => {
+	test("bot tabs share the narrower 140px width", async () => {
+		await load(BOT_FIXTURE);
+		const strip = await readStrip("bot-scroll", "gui-session-tab");
+		expect(strip.widths).toHaveLength(3);
+		expect(new Set(strip.widths).size).toBe(1);
+		expect(strip.widths[0]).toBe(140);
+		// Same strip contract: still scrolls, indicator hidden by CSS not by
+		// removing overflow.
+		expect(strip.overflowX).toBe("auto");
+		expect(strip.overflows).toBe(true);
+	});
+
+	test("the bot face art centers on the name line (no inherited line-box lift)", async () => {
+		await load(BOT_FIXTURE);
+		const geometry = await page.evaluate(() => {
+			const tab = document.getElementById("bot-tab-whale")!;
+			const face = tab.querySelector<HTMLElement>(".gui-session-tab-face")!;
+			const avatar = tab.querySelector<HTMLElement>(".gui-agent-avatar")!;
+			const art = tab.querySelector<HTMLElement>(".gui-avatar-pet")!;
+			const label = tab.querySelector<HTMLElement>(".gui-session-tab-label")!;
+			const centerY = (el: Element) => {
+				const box = el.getBoundingClientRect();
+				return box.top + box.height / 2;
+			};
+			return {
+				faceH: Math.round(face.getBoundingClientRect().height),
+				avatarH: avatar.getBoundingClientRect().height,
+				artVsLabel: Number((centerY(art) - centerY(label)).toFixed(2)),
+				avatarVsLabel: Number((centerY(avatar) - centerY(label)).toFixed(2)),
+				avatarLineHeight: getComputedStyle(avatar).lineHeight,
+				labelInsideTab:
+					label.getBoundingClientRect().left >= tab.getBoundingClientRect().left - 1 &&
+					label.getBoundingClientRect().right <= tab.getBoundingClientRect().right + 1,
+			};
+		});
+		// The art's midpoint sits on the name's midpoint; the wrapper itself is
+		// exactly the 16px face box (line-height 0, not the inherited 22.5px).
+		expect(Math.abs(geometry.artVsLabel)).toBeLessThanOrEqual(1);
+		expect(Math.abs(geometry.avatarVsLabel)).toBeLessThanOrEqual(1);
+		expect(geometry.faceH).toBe(16);
+		expect(geometry.avatarH).toBeLessThanOrEqual(16.5);
+		expect(geometry.avatarLineHeight).toBe("0px");
+		expect(geometry.labelInsideTab).toBe(true);
 	});
 });
 

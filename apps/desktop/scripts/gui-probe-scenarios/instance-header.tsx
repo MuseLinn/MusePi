@@ -133,6 +133,10 @@ function pillGeometry(body: ParentNode) {
 		pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill) ?? false,
 		capsule: readElement(capsule),
 		capsuleAfterTitle: Boolean(c && t && c.left >= t.left),
+		capsuleBeforeTitle: Boolean(c && t && c.right <= t.left),
+		// W438: the command capsule lives in the fixed leading cluster beside
+		// the instance pill, not in the centre row.
+		capsuleInCluster: body.querySelector(".gui-header-menu")?.contains(capsule) ?? false,
 	};
 }
 
@@ -159,7 +163,9 @@ const scenarios = {
 			forwardDisabled: false,
 			arrowsInCluster: true,
 			pillInCluster: true,
-			capsuleAfterTitle: true,
+			capsuleInCluster: true,
+			capsuleBeforeTitle: true,
+			capsuleAfterTitle: false,
 			headerH: { min: 47, max: 49 },
 			headerTitleSize: { min: 13, max: 15 },
 			headerTitleWeight: { min: 499, max: 501 },

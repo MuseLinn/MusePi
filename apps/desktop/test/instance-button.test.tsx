@@ -28,8 +28,8 @@ import { SettingsView } from "../src/plugins/settings-shell/SettingsView";
  *  * 添加远程实例 leaves the popover (shell-level dialog stays interactive),
  *    设置 opens app settings;
  *  * in the header the pill seats in the fixed leading cluster, the
- *    history arrows disable at the stack ends, and the centred command
- *    capsule opens the palette.
+ *    history arrows disable at the stack ends, and the command capsule
+ *    sits beside them in the leading cluster (W438), opening the palette.
  */
 
 setLocale("zh-CN");
@@ -430,7 +430,7 @@ describe("the pill in the header", () => {
 		expect(pill?.getAttribute("aria-expanded")).toBe("false");
 	});
 
-	test("history arrows and the command capsule live in the leading cluster / centre", async () => {
+	test("history arrows and the command capsule live in the leading cluster", async () => {
 		const calls = { back: 0, forward: 0, search: 0 };
 		const rpc = makeRpc(makeCalls());
 		const host = document.createElement("div");
@@ -485,6 +485,12 @@ describe("the pill in the header", () => {
 		// The centred command capsule opens the palette.
 		const capsule = host.querySelector<HTMLButtonElement>('[data-header-trigger="command"]');
 		expect(capsule?.textContent).toContain(t("general.commandCapsule"));
+		// W438: the capsule seats in the leading window cluster after the
+		// arrows, not between the tab strip and the trailing controls.
+		expect(host.querySelector(".gui-header-menu")?.contains(capsule)).toBe(true);
+		expect(
+			forward && capsule && (forward.compareDocumentPosition(capsule) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+		).toBe(true);
 		await act(async () => capsule?.click());
 		expect(calls.search).toBe(1);
 	});

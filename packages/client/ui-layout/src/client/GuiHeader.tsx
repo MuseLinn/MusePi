@@ -46,7 +46,7 @@ import {
 	Square as SquareIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the
@@ -109,11 +109,12 @@ function formatPauseElapsed(pausedAt: number): string {
  * Window header — the container layer between the session sidebar and the
  * chat surface.
  * Full-width drag region; the leading cluster (hamburger, history arrows,
- * current-instance pill) floats window-anchored over the shared 48px band,
- * the session title/tabs follow as the switcher trigger, a centred command
- * capsule opens the palette, and the
- * top-right cluster (mini chat, open-in, more) closes the row; the terminal
- * toggle lives in the right rail.
+ * current-instance pill, command capsule that opens the palette) floats
+ * window-anchored over the shared 48px band, the session title/tabs follow in
+ * the centre row on the Sessions destination only (bot tabs in the bot lane;
+ * bare on page destinations, whose workspace header lives in the page card),
+ * and the top-right cluster (mini chat, open-in, more) closes the row; the
+ * terminal toggle lives in the right rail.
  * No divider line in the welcome state.
  */
 
@@ -121,9 +122,11 @@ export function GuiHeader({
 	store,
 	rpc,
 	sideCollapsed,
+	sidebarDocked,
 	panelAvailable = true,
 	settingsActive = false,
 	botLane = false,
+	pageDestination = false,
 	botIdentity,
 	paused,
 	pausedAt,
@@ -182,11 +185,25 @@ export function GuiHeader({
 	 *  controls (hamburger, history, instance pill, command capsule, bell)
 	 *  stay live exactly as in the chat column. */
 	settingsActive?: boolean;
+	/** Whether the sidebar slot is DOCKED in the flow next to the chat column
+	 *  (its width = `--gui-side-w`). False when it is folded to the rail, the
+	 *  window is in drawer mode (the sidebar overlays), or the destination has
+	 *  no panel. Defaults to `!sideCollapsed && panelAvailable`; the host
+	 *  passes the narrow-drawer fact explicitly so the leading-cluster spacer
+	 *  never under-reserves there (W438). */
+	sidebarDocked?: boolean;
 	/** Bot lane (#W341): the header carries no workbench session chrome. With
 	 *  tabs off the title seat is the minimal bot identity (face + name, no
 	 *  switcher, no subrow, no title menu); with tabs on the strip lists bot
-	 *  sessions only and the title menu keeps only read-only exports. */
+	 *  sessions only (still no recent-sessions switcher — that belongs to the
+	 *  Sessions destination) and the title menu keeps only read-only exports. */
 	botLane?: boolean;
+	/** A page destination (board / task center / capability center / PR board /
+	 *  artifacts / notifications / a plugin page) owns the column with its own
+	 *  workspace header: this topbar must not paint the session title, the
+	 *  recent-sessions switcher, the session tabs or the session title menu.
+	 *  The leading window cluster and trailing window controls stay. */
+	pageDestination?: boolean;
 	/** The current bot's face+name node for the minimal title seat. */
 	botIdentity?: ReactNode;
 	/** Per-session agent freeze (TUI `/pause` parity): engaged state + epoch
@@ -568,6 +585,17 @@ export function GuiHeader({
 	})();
 	// A renamed title comes from the session tree, not the message stream.
 	const title = sessionLabel?.trim() ? sessionLabel : sessionTitle;
+	// Workbench session chrome (title / recent-sessions switcher / tabs / title
+	// menu) belongs to the Sessions destination alone. The bot lane carries
+	// only its bot strip/identity; a page destination renders its workspace
+	// header inside the page card and the topbar stays bare between the window
+	// clusters (W438).
+	const sessionHome = !settingsActive && !pageDestination && !botLane;
+	useEffect(() => {
+		if (sessionHome) return;
+		setSwitcherOpen(false);
+		if (pageDestination || settingsActive) setTitleMenuOpen(false);
+	}, [sessionHome, pageDestination, settingsActive]);
 
 	const { prompt } = usePrompt();
 	const renameSessionById = (sessionId: string, current: string): void => {
@@ -761,25 +789,61 @@ export function GuiHeader({
 			: d.toLocaleDateString([], { month: "short", day: "numeric" });
 	};
 
+	/** The working-set tab strip, shared by the Sessions destination and the
+	 *  bot lane (which feeds it bot-only rows). */
+	const tabsStrip =
+		tabs && tabs.length > 0 ? (
+			<SessionTabsStrip
+				botLane={botLane}
+				tabs={tabs}
+				activeId={store?.sessionId ?? null}
+				previewTabId={previewTabId ?? null}
+				onSelect={onSelectTab ?? (() => {})}
+				onKeepOpen={onKeepOpenTab ?? (() => {})}
+				onRename={id => renameSessionById(id, tabs.find(tab => tab.id === id)?.label ?? "")}
+				onCopyId={id => void copyToClipboard(id)}
+				onExport={id => {
+					const label = tabs.find(tab => tab.id === id)?.label ?? t("transcript.untitledSession");
+					void onExportSession?.(id, label).then(ok => {
+						if (!ok) toast(t("general.exportFailed"), "error");
+					});
+				}}
+				onOpenMiniChat={id => onOpenMiniChat?.(id)}
+				onMoveToWorktree={id => void moveToNewWorktree(id, tabs.find(tab => tab.id === id)?.cwd)}
+				onArchive={onArchiveTab ?? (() => {})}
+				onDelete={id => void onDeleteSession(id)}
+				onClose={onCloseTab ?? (() => {})}
+				onCloseOthers={onCloseOtherTabs ?? (() => {})}
+				onReorder={onReorderTabs ?? (() => {})}
+			/>
+		) : null;
+
 	return (
 		<header
 			className={`gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4${
 				store ? " gui-header--session" : " gui-header--welcome"
 			}`}
-			style={{
-				// Right carve only: native titleBarOverlay hit area (win/linux).
-				// Left clearance is the .gui-header-spacer's job (§5t) — never
-				// an inline paddingLeft guess.
-				...(hasOverlay ? { paddingRight: 150 } : {}),
-			}}
+			style={
+				{
+					// Right carve only: native titleBarOverlay hit area (win/linux).
+					// Left clearance is the .gui-header-spacer's job (§5t) — never
+					// an inline paddingLeft guess. The spacer also reads how much of
+					// the leading window cluster a DOCKED sidebar slot already covers,
+					// so the cluster's overhang into the chat column is carved out at
+					// every sidebar state (W438).
+					...(hasOverlay ? { paddingRight: 150 } : {}),
+					"--gui-side-w-visible":
+						(sidebarDocked ?? (!sideCollapsed && panelAvailable)) ? "var(--gui-side-w)" : "0px",
+				} as CSSProperties
+			}
 		>
 			{/* Left titlebar cluster (window-anchored, over the 48px band above
 			 * the rail/sidebar cards — the band every column shares): hamburger
-			 * menu, back/forward history arrows, then the current-instance
-			 * pill. Project/dev controls stay at the trailing edge; the dev
-			 * capsule used to sit here as a FIXED overlay, which collided with
-			 * the traffic lights on narrow windows and read as a second,
-			 * floating toolbar. */}
+			 * menu, back/forward history arrows, the current-instance pill, then
+			 * the command capsule (W438). Project/dev controls stay at the
+			 * trailing edge; the dev capsule used to sit here as a FIXED
+			 * overlay, which collided with the traffic lights on narrow windows
+			 * and read as a second, floating toolbar. */}
 			<div className="gui-header-menu" ref={floatRef}>
 				<button
 					type="button"
@@ -854,12 +918,32 @@ export function GuiHeader({
 				 * carves its overlap out of the chat column when the sidebar
 				 * folds. */}
 				{instanceControl}
+				{/* Command capsule (KiroCrew's 「运行命令」): opens the same ⌘K
+				 * palette the hamburger's Search action reaches. It sits in the
+				 * leading window cluster beside the instance pill (W438), not
+				 * between the tab strip and the trailing controls — the tab
+				 * strip keeps the whole centre row. Hosts without a palette
+				 * (tests/previews) pass no onOpenSearch and get no capsule. */}
+				{onOpenSearch && (
+					<button
+						type="button"
+						data-header-trigger="command"
+						className="gui-header-command gui-liquid-glass"
+						title={t("general.commandCapsule")}
+						aria-label={t("general.commandCapsule")}
+						onClick={event => onOpenSearch?.(event.currentTarget)}
+					>
+						<Icon name="search" className="h-3.5 w-3.5" />
+						<span className="gui-header-command-label">{t("general.commandCapsule")}</span>
+						<kbd className="gui-header-command-key">{shellPlatform() === "darwin" ? "⌘K" : "Ctrl+K"}</kbd>
+					</button>
+				)}
 			</div>
-			{/* §5t collapsed-sidebar carve spacer: reserves the part of the
-			 * fixed float cluster that overlaps the chat column. A page
-			 * destination has no panel, so its geometry is the SAME as a
-			 * collapsed sidebar — the spacer must still apply, or the session
-			 * title lands underneath the cluster. Only the fold button goes. */}
+			{/* §5t leading-cluster carve spacer: reserves the part of the fixed
+			 * float cluster (menu, history arrows, instance pill, command
+			 * capsule) that overlaps the chat column, at every sidebar state
+			 * (see gui-chat.css: it subtracts the open sidebar slot's width and
+			 * clamps at 0). */}
 			<div
 				className="gui-header-spacer"
 				data-collapsed={sideCollapsed || !panelAvailable ? "true" : undefined}
@@ -876,7 +960,9 @@ export function GuiHeader({
 					<div className="gui-header-title">
 						<span id="gui-settings-header-title-slot" className="gui-settings-header-title-slot" />
 					</div>
-				) : botLane && !(tabs && tabs.length > 0) ? (
+				) : botLane && tabs && tabs.length > 0 ? (
+					tabsStrip
+				) : botLane ? (
 					/* Bot lane, tabs off (#W341): identity only — face + name, no
 					 * switcher trigger, no branch/project subrow, no title menu.
 					 * The island already carries status; the header must not
@@ -890,7 +976,7 @@ export function GuiHeader({
 							)}
 						</span>
 					</div>
-				) : tabs && tabs.length > 0 ? (
+				) : pageDestination ? null : tabs && tabs.length > 0 ? (
 					<>
 						<button
 							type="button"
@@ -903,29 +989,7 @@ export function GuiHeader({
 						>
 							<Icon name="chat-thread" className="h-3.5 w-3.5" />
 						</button>
-						<SessionTabsStrip
-							botLane={botLane}
-							tabs={tabs}
-							activeId={store?.sessionId ?? null}
-							previewTabId={previewTabId ?? null}
-							onSelect={onSelectTab ?? (() => {})}
-							onKeepOpen={onKeepOpenTab ?? (() => {})}
-							onRename={id => renameSessionById(id, tabs.find(tab => tab.id === id)?.label ?? "")}
-							onCopyId={id => void copyToClipboard(id)}
-							onExport={id => {
-								const label = tabs.find(tab => tab.id === id)?.label ?? t("transcript.untitledSession");
-								void onExportSession?.(id, label).then(ok => {
-									if (!ok) toast(t("general.exportFailed"), "error");
-								});
-							}}
-							onOpenMiniChat={id => onOpenMiniChat?.(id)}
-							onMoveToWorktree={id => void moveToNewWorktree(id, tabs.find(tab => tab.id === id)?.cwd)}
-							onArchive={onArchiveTab ?? (() => {})}
-							onDelete={id => void onDeleteSession(id)}
-							onClose={onCloseTab ?? (() => {})}
-							onCloseOthers={onCloseOtherTabs ?? (() => {})}
-							onReorder={onReorderTabs ?? (() => {})}
-						/>
+						{tabsStrip}
 					</>
 				) : (
 					<div className="gui-header-title">
@@ -977,67 +1041,69 @@ export function GuiHeader({
 						</button>
 					</div>
 				)}
-				<MenuPopup
-					open={switcherOpen}
-					className="gui-header-title-menu"
-					portal
-					anchor={switcherBtnRef.current}
-					onOpenChange={setSwitcherOpen}
-				>
-					<button
-						type="button"
-						className="gui-header-session-row"
-						onClick={() => {
-							setSwitcherOpen(false);
-							onNewSession();
-						}}
+				{sessionHome && (
+					<MenuPopup
+						open={switcherOpen}
+						className="gui-header-title-menu"
+						portal
+						anchor={switcherBtnRef.current}
+						onOpenChange={setSwitcherOpen}
 					>
-						<Icon name="chat-new" className="h-4 w-4 text-[var(--color-text-faint)]" />
-						<span className="truncate text-[13px] text-[var(--color-text)]">{t("settings.newSession")}</span>
-					</button>
-					<div className="my-1 border-t border-[var(--border)]" />
-					{sessions.length === 0 ? (
-						<div className="px-3 py-4 text-center text-[12px] text-[var(--color-text-faint)]">
-							{t("settings.selectSession")}
-						</div>
-					) : (
-						sessions.map(s => {
-							const active = store?.sessionId === s.id;
-							return (
-								<button
-									key={s.id}
-									type="button"
-									className={`gui-header-session-row${active ? " gui-header-session-row--active" : ""}`}
-									title={s.id}
-									onClick={() => {
-										setSwitcherOpen(false);
-										onSelectSession(s.id);
-									}}
-								>
-									<MorphIcon
-										icon={active ? MessageSquareTextIconData : MessageSquareIconData}
-										size={14}
-										spring="snappy"
-										reducedMotion="user"
-										className="h-3.5 w-3.5 flex-shrink-0"
-									/>
-									<span className="min-w-0 flex-1 truncate">
-										{s.label.trim() || t("transcript.untitledSession")}
-									</span>
-									{active && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
-									<span className="flex-shrink-0 text-[11px] text-[var(--color-text-faint)]">
-										{fmtSessionTime(s.timestamp)}
-									</span>
-								</button>
-							);
-						})
-					)}
-				</MenuPopup>
+						<button
+							type="button"
+							className="gui-header-session-row"
+							onClick={() => {
+								setSwitcherOpen(false);
+								onNewSession();
+							}}
+						>
+							<Icon name="chat-new" className="h-4 w-4 text-[var(--color-text-faint)]" />
+							<span className="truncate text-[13px] text-[var(--color-text)]">{t("settings.newSession")}</span>
+						</button>
+						<div className="my-1 border-t border-[var(--border)]" />
+						{sessions.length === 0 ? (
+							<div className="px-3 py-4 text-center text-[12px] text-[var(--color-text-faint)]">
+								{t("settings.selectSession")}
+							</div>
+						) : (
+							sessions.map(s => {
+								const active = store?.sessionId === s.id;
+								return (
+									<button
+										key={s.id}
+										type="button"
+										className={`gui-header-session-row${active ? " gui-header-session-row--active" : ""}`}
+										title={s.id}
+										onClick={() => {
+											setSwitcherOpen(false);
+											onSelectSession(s.id);
+										}}
+									>
+										<MorphIcon
+											icon={active ? MessageSquareTextIconData : MessageSquareIconData}
+											size={14}
+											spring="snappy"
+											reducedMotion="user"
+											className="h-3.5 w-3.5 flex-shrink-0"
+										/>
+										<span className="min-w-0 flex-1 truncate">
+											{s.label.trim() || t("transcript.untitledSession")}
+										</span>
+										{active && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+										<span className="flex-shrink-0 text-[11px] text-[var(--color-text-faint)]">
+											{fmtSessionTime(s.timestamp)}
+										</span>
+									</button>
+								);
+							})
+						)}
+					</MenuPopup>
+				)}
 				{/* Session-title menu: horizontal
 				 * ellipsis; rename / copy id / share / export / worktree /
 				 * archive / delete. In the bot lane with tabs off the minimal
 				 * title carries no menu at all (#W341). */}
-				{store && !settingsActive && !(botLane && !(tabs && tabs.length > 0)) && (
+				{store && !settingsActive && !pageDestination && !(botLane && !(tabs && tabs.length > 0)) && (
 					<div className="relative">
 						<button
 							type="button"
@@ -1179,26 +1245,6 @@ export function GuiHeader({
 					</div>
 				)}
 			</div>
-			{/* Command capsule (KiroCrew's centred 「运行命令」): opens the same
-			 * ⌘K palette the hamburger's Search action reaches. In-flow between
-			 * the tabs and the right cluster so the tab strip truncates first
-			 * on narrow widths instead of the capsule sliding under anything;
-			 * hosts without a palette (tests/previews) pass no onOpenSearch
-			 * and get no capsule. */}
-			{onOpenSearch && (
-				<button
-					type="button"
-					data-header-trigger="command"
-					className="gui-header-command gui-liquid-glass"
-					title={t("general.commandCapsule")}
-					aria-label={t("general.commandCapsule")}
-					onClick={event => onOpenSearch?.(event.currentTarget)}
-				>
-					<Icon name="search" className="h-3.5 w-3.5" />
-					<span className="gui-header-command-label">{t("general.commandCapsule")}</span>
-					<kbd className="gui-header-command-key">{shellPlatform() === "darwin" ? "⌘K" : "Ctrl+K"}</kbd>
-				</button>
-			)}
 			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{/* Project + dev-server capsule: trailing edge, beside the session
 				 * controls. It used to float at the window's top-left. */}

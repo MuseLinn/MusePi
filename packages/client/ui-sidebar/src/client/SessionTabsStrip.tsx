@@ -352,7 +352,11 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 					: undefined;
 
 	return (
-		<div className="gui-session-tabs" role="tablist" aria-label={t("session tabs")}>
+		<div
+			className={`gui-session-tabs${props.botLane ? " gui-session-tabs--bot" : ""}`}
+			role="tablist"
+			aria-label={t("session tabs")}
+		>
 			<div
 				ref={scrollRef}
 				onScroll={updateEdges}

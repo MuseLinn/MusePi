@@ -11,6 +11,11 @@ import * as path from "node:path";
  * project controls with the session actions, so this pins the split — and the
  * two ways it breaks: the capsule drifting back into the leading cluster, or the
  * menu losing its window anchor and landing inside the chat column.
+ *
+ * W438: the command capsule (运行命令 Ctrl+K / ⌘K) joins the leading window
+ * cluster beside the instance pill, so the centre row belongs to the tab strip
+ * alone; the destination gating (bot lane / page destinations get no session
+ * switcher) is pinned at runtime in gui-header-destinations.test.tsx.
  */
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
@@ -45,6 +50,29 @@ describe("header layout contract", () => {
 		// Windows/Linux have no traffic lights: the menu sits at the window edge.
 		expect(css).toContain(':root[data-platform="win32"] .gui-header-menu');
 		expect(css).toContain(':root[data-platform="linux"] .gui-header-menu');
+	});
+
+	test("the command capsule rides the leading window cluster, not the centre row", () => {
+		const src = read(HEADER);
+		const commandAt = src.indexOf('data-header-trigger="command"');
+		expect(commandAt, "command capsule missing").toBeGreaterThan(-1);
+		// A single source: one capsule per header.
+		expect(src.match(/data-header-trigger="command"/g)?.length).toBe(1);
+		const menuAt = src.indexOf('className="gui-header-menu"');
+		const instanceAt = src.indexOf("{instanceControl}");
+		const centreAt = src.indexOf('className="flex min-w-0 flex-1 items-center gap-0.5"');
+		const spacerAt = src.indexOf('className="gui-header-spacer"');
+		const trailingAt = src.indexOf('className="ml-auto flex shrink-0 items-center gap-1"');
+		// W438: menu cluster → history arrows → instance pill → command capsule,
+		// all before the flow spacer / centre title-tab row.
+		expect(menuAt).toBeGreaterThan(-1);
+		expect(instanceAt).toBeGreaterThan(menuAt);
+		expect(commandAt).toBeGreaterThan(instanceAt);
+		expect(spacerAt).toBeGreaterThan(commandAt);
+		expect(centreAt).toBeGreaterThan(spacerAt);
+		expect(trailingAt).toBeGreaterThan(centreAt);
+		// And the capsule must not also sit in a second flow position.
+		expect(src.indexOf("</div>\n\t\t\t{onOpenSearch")).toBe(-1);
 	});
 
 	test("the menu opens a real menu with a state-tied trigger", () => {

@@ -7718,8 +7718,20 @@ function AppInner(): ReactNode {
 										: sideCollapsed
 							}
 							panelAvailable={!pageDestinationActive || secondTierPanelVisible}
+							// Narrow windows run the sidebar as an overlay drawer: it
+							// leaves the flow, so the leading-cluster spacer must not
+							// subtract its width there (W438).
+							sidebarDocked={
+								!sidebarDrawer && !sideCollapsed && (!pageDestinationActive || secondTierPanelVisible)
+							}
 							settingsActive={settingsActive}
 							botLane={botLaneActive}
+							// Board / task center / capability / PR / artifacts /
+							// notifications / plugin pages own the column with their own
+							// workspace header: no session title, switcher or tabs in the
+							// topbar there (W438). The bot lane is the other non-session
+							// topbar and has its own bot strip branch.
+							pageDestination={pageSurfaceActive && !botLaneActive}
 							botIdentity={headerBotIdentity}
 							paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
 							pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}

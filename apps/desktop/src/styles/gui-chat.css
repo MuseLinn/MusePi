@@ -2077,9 +2077,10 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text-muted);
 }
 
-/* Command capsule (KiroCrew's centred 「运行命令」): the palette trigger in
- * capsule form, on the shared liquid-glass material. The label ellipsises
- * before the capsule itself ever shrinks — the tab strip truncates first. */
+/* Command capsule (KiroCrew's 「运行命令」): the palette trigger in capsule
+ * form, on the shared liquid-glass material. It rides the leading window
+ * cluster beside the instance pill (W438) and leaves the centre row to the
+ * session tabs. The label ellipsises before the capsule itself ever shrinks. */
 .gui-header-command {
 	display: inline-flex;
 	height: 28px;
@@ -2116,28 +2117,35 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text-faint);
 }
 
-/* §5t collapsed-sidebar carve spacer: the float cluster is position:fixed,
- * so the header flow reserves its measured width or the session-title pill
- * slides underneath it (openchamber no-drag carve parity). Width comes from
- * --gui-float-controls-width, published by GuiHeader's ResizeObserver. */
+/* §5t leading-cluster carve spacer: the float cluster is position:fixed, so
+ * the header flow reserves the part of the cluster that overlaps the chat
+ * column. Since W438 the cluster carries the command capsule too and its
+ * overhang is carved at every sidebar state, not only when folded:
+ * `--gui-side-w-visible` (published on the header) is `var(--gui-side-w)`
+ * while the sidebar slot is open and 0 when it is collapsed or the destination
+ * has no panel. The +8px is the breathing gap; the result is clamped at 0 so
+ * a wide sidebar (which already clears the cluster) needs no spacer. */
 .gui-header-spacer {
 	flex-shrink: 0;
-	width: 0;
+	width: max(
+		0px,
+		calc(
+			var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) - var(--gui-side-w-visible, 0px) + 8px
+		)
+	);
 	transition: width 220ms ease;
 }
 
-.gui-header-spacer[data-collapsed="true"] {
-	/* The cluster is fixed at left:16, but the chat column now starts at the
-	 * rail's right edge (--gui-rail-w). Reserve only the part of the cluster
-	 * that actually overlaps the chat column; keeping the full width here
-	 * pushed the session tabs / title ~52px too far right. */
-	width: calc(var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) + 8px);
-}
-
 /* macOS: the cluster anchors at left:84 (traffic-light clearance), so the
- * spacer additionally covers 84 − 16 baseline padding — still minus the rail. */
-:root[data-platform="darwin"] .gui-header-spacer[data-collapsed="true"] {
-	width: calc(68px + var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) + 8px);
+ * spacer additionally covers 84 − 16 baseline padding. */
+:root[data-platform="darwin"] .gui-header-spacer {
+	width: max(
+		0px,
+		calc(
+			68px + var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) -
+				var(--gui-side-w-visible, 0px) + 8px
+		)
+	);
 }
 
 /* ── Account control (rail + sidebar footer) ───────────────────────────
@@ -2753,9 +2761,11 @@ html.gui-vt-surface-only::view-transition-new(root),
 /* Tab strips: equal width, horizontal scroll, no indicator.
  *
  * Both strips in the app obey one contract, stated here and nowhere else:
- *   1. every tab holds the SAME width — the header's --gui-session-tab-w and
- *      the right panel's --gui-surface-tab-w — so no title is squeezed by its
- *      neighbours and a long one ellipsizes inside its own tab;
+ *   1. every tab holds the SAME width — the header's --gui-session-tab-w
+ *      (176px; bot-lane strips use --gui-session-tab-w-bot 140px for their
+ *      face+name tabs) and the right panel's --gui-surface-tab-w — so no
+ *      title is squeezed by its neighbours and a long one ellipsizes inside
+ *      its own tab;
  *   2. a crowded strip still SCROLLS (`overflow-x: auto`) — hiding the
  *      indicator is `scrollbar-width: none` + `::-webkit-scrollbar`, never
  *      `overflow: hidden`, because removing the scrolling is the regression
@@ -2773,6 +2783,9 @@ html.gui-vt-surface-only::view-transition-new(root),
  * carries the shared contract rather than a second copy of it. */
 :root {
 	--gui-session-tab-w: 176px;
+	/* Bot-lane tabs hold a face + short name, so the bot strip uses a narrower
+	 * equal width: more bots fit before it scrolls (W438). */
+	--gui-session-tab-w-bot: 140px;
 	--gui-surface-tab-w: 132px;
 }
 
@@ -2818,6 +2831,11 @@ html.gui-vt-surface-only::view-transition-new(root),
 	 * row stop scrolling. */
 	flex: 0 0 var(--gui-session-tab-w);
 	min-width: 0;
+}
+
+/* Bot-lane strips keep every tab equal at the narrower face+name width. */
+.gui-session-tabs--bot .gui-session-tab-slot {
+	flex-basis: var(--gui-session-tab-w-bot);
 }
 
 .gui-session-tab-slot--dragging {
@@ -2871,6 +2889,26 @@ html.gui-vt-surface-only::view-transition-new(root),
 	height: 16px;
 	align-items: center;
 	justify-content: center;
+	line-height: 0;
+}
+
+/* W438: the face seat owns exactly the avatar box with zero line-height.
+ * Previously flex blockification left the AgentAvatar as a 16px art inside an
+ * inherited 22.5px line box, so the pet/aora art climbed ~3px above the name
+ * it sits beside. The header's bot identity seat shares the same fix. */
+.gui-session-tab-face > .gui-agent-avatar,
+.gui-header-bot-id > .gui-agent-avatar {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	line-height: 0;
+}
+
+.gui-session-tab-face > .gui-agent-avatar > *:not(.gui-agent-avatar-badge),
+.gui-header-bot-id > .gui-agent-avatar > *:not(.gui-agent-avatar-badge) {
+	display: block;
+	flex: none;
 }
 
 .gui-header-bot-title {
