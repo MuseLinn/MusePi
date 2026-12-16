@@ -111,6 +111,8 @@ export default {
 				pickerRadius: pickerStyle?.getPropertyValue("--border-radius").trim() ?? "",
 				pickerShadow: pickerStyle?.getPropertyValue("--shadow").trim() ?? "",
 				pickerBackground: pickerStyle?.backgroundColor ?? "",
+				tabDuration: pickerStyle?.getPropertyValue("--duration").trim() ?? "",
+				tabEasingIsSpringLiquid: (pickerStyle?.getPropertyValue("--easing") ?? "").includes("1.56"),
 			};
 		},
 		expect: {
@@ -124,6 +126,8 @@ export default {
 			rgbBackgroundTranslucent: true,
 			pickerRadius: "0px",
 			pickerShadow: "none",
+			tabDuration: "340ms",
+			tabEasingIsSpringLiquid: true,
 		},
 	},
 	"reaction-quick-row": {
