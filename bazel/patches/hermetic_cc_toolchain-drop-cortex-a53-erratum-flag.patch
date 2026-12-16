@@ -1,0 +1,30 @@
+diff --git a/toolchain/zig-wrapper.zig b/toolchain/zig-wrapper.zig
+index 20c91ef..03ef32c 100644
+--- a/toolchain/zig-wrapper.zig
++++ b/toolchain/zig-wrapper.zig
+@@ -261,6 +261,25 @@ fn parseArgs(
+     while (argv_it.next()) |arg|
+         try args.append(arena, arg);
+ 
++    // rustc's aarch64-unknown-linux-gnu link driver passes the GCC-only
++    // Cortex-A53 erratum 843419 mitigation flag `-mfix-cortex-a53-843419`
++    // to CC-based linkers (nightly-2026-11-08 and later). Zig 0.14.0's
++    // bundled Clang does not recognise the option and aborts with "Unknown
++    // Clang option", a message rustc's retry-without-the-flag fallback does
++    // not match. Drop the flag for cc invocations, matching the behaviour of
++    // earlier nightlies (zig's own linker-arg parser also rejects
++    // `-Wl,--fix-cortex-a53-843419`, so it cannot be forwarded).
++    if (run_mode == RunMode.cc) {
++        var i: usize = 0;
++        while (i < args.items.len) {
++            if (mem.eql(u8, args.items[i], "-mfix-cortex-a53-843419")) {
++                _ = args.orderedRemove(i);
++            } else {
++                i += 1;
++            }
++        }
++    }
++
+     // Workaround for https://github.com/ziglang/zig/issues/23287: zig 0.14.0
+     // lld does not handle the colon-link syntax (-l :filename or -l:filename).
+     // Resolve such flags to full paths by searching the -L directories.

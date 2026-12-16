@@ -26,10 +26,17 @@ bazel_dep(name = "hermetic_cc_toolchain", version = "4.2.0")
 # zig 0.14's cache corrupts under concurrent `zig cc` (ziglang/zig#18763);
 # the patch gives compile-only steps private throwaway caches while links
 # keep the shared cache. See the patch header for measurements.
+#
+# The second patch drops the GCC-only `-mfix-cortex-a53-843419` flag that
+# rustc nightly-2026-11-08 emits for aarch64-unknown-linux-gnu CC linkers;
+# zig 0.14.0's bundled Clang does not recognise it (#W428).
 single_version_override(
     module_name = "hermetic_cc_toolchain",
     patch_strip = 1,
-    patches = ["//bazel/patches:hermetic_cc_toolchain-isolated-compile-cache.patch"],
+    patches = [
+        "//bazel/patches:hermetic_cc_toolchain-isolated-compile-cache.patch",
+        "//bazel/patches:hermetic_cc_toolchain-drop-cortex-a53-erratum-flag.patch",
+    ],
 )
 
 # --- Rust toolchains ----------------------------------------------------------
