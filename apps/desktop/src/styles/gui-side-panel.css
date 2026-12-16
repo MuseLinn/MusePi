@@ -1290,11 +1290,16 @@ html.gui-vt-bot-pin .gui-bot-list {
 /* The list is the drop target that UNPINS. It carries its highlight on the
  * section rather than on a row, because the drop is about the list as a whole
  * — this panel keeps no order of its own to drop between. */
+/* #W450: the list sits directly in the scroll column, whose padding already
+ * owns the pane inset. The old extra `padding-inline` here put every bot row
+ * and its title 10px inside the 群聊 rows/titles above them — two groups of
+ * one list must share one left edge. The 2px gap matches the shared
+ * `.gui-side-panel-section` rhythm, so a room row and a bot row stack the
+ * same way; group headers add their own top margin for the air between groups. */
 .gui-bot-list {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding-inline: var(--gui-side-panel-inset);
+	gap: 2px;
 	transition:
 		background 140ms ease-out,
 		border-radius 140ms ease-out;
@@ -1601,16 +1606,73 @@ html.gui-vt-bot-pin .gui-bot-list {
 	overflow: visible;
 }
 
-/* A custom section header inside the bot list: same title shape, a beat of
- * air above each group after the first, and its own "…" at the row's end. */
+/* A custom section header inside the bot list — and the default bot group
+ * after one — is the same title shape as 群聊 at the top of the panel, with
+ * a beat of air above each group after the first (2px list gap + 10px
+ * margin = 12px between groups, the same beat the scroll column puts
+ * between tiles / rooms / list). The whole label is the fold button; the
+ * trailing count and "…" action sit at the row's end like every group. */
 .gui-bot-section-title {
-	margin-top: 8px;
+	margin-top: 10px;
 }
 .gui-bot-section-title:first-child {
 	margin-top: 0;
 }
+.gui-bot-section-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.gui-bot-section-toggle:hover {
+	color: var(--color-text);
+}
+.gui-bot-section-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+.gui-bot-section-chevron {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 12px;
+	height: 12px;
+	color: var(--color-text-muted);
+	transition: transform 140ms ease-out;
+}
+.gui-bot-section-toggle[aria-expanded="true"] .gui-bot-section-chevron {
+	transform: rotate(90deg);
+}
+.gui-bot-section-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-bot-section-title > .gui-bot-section-toggle > .gui-bot-section-count {
+	flex: 0 0 auto;
+	overflow: visible;
+}
 .gui-bot-section-more {
 	flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-section-chevron {
+		transition: none;
+	}
 }
 
 .gui-side-panel-row {
@@ -1688,24 +1750,46 @@ html.gui-vt-bot-pin .gui-bot-list {
  * it last did. That is two lines where every other panel's row is one, so the
  * height comes from this block rather than the shared 32px token — raising the
  * token would change the task center and the capability list too. */
-/* Row cards (#W341): solid raised face with the group-card recipe — the
- * list reads as stacked rounded cards again, not flat rows. The active
- * row keeps its accent ground below. */
-.gui-bot-row {
+/* Flat rows (#W450): resting rows are chrome-free — no card face, ring or
+ * shadow, so the 群聊 and Bot lists read as one flat list and nothing looks
+ * selected before it is. Selection alone carries the rounded accent surface
+ * and hairline ring (aria-current / aria-selected are honoured as well as the
+ * class, so the visual state can never drift from the semantic one); hover is
+ * only a quiet wash. The selectors out-rank `gui-glass.css`'s generic
+ * `.gui-side-panel-row:hover` / `--active` rules, which load later. */
+.gui-side-panel-row.gui-bot-row {
 	height: auto;
 	min-height: 44px;
 	padding: 6px 8px;
 	gap: 10px;
 	align-items: center;
 	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		0 1px 3px oklch(0 0 0 / 8%);
+	background: transparent;
+	box-shadow: none;
+	transition:
+		background 140ms ease-out,
+		box-shadow 140ms ease-out;
 }
 
-.gui-bot-row.gui-side-panel-row--active {
+.gui-side-panel-row.gui-bot-row:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	box-shadow: none;
+}
+
+.gui-side-panel-row.gui-bot-row.gui-side-panel-row--active,
+.gui-side-panel-row.gui-bot-row[aria-current="true"],
+.gui-side-panel-row.gui-bot-row[aria-selected="true"],
+.gui-side-panel-row.gui-bot-row.gui-side-panel-row--active:hover,
+.gui-side-panel-row.gui-bot-row[aria-current="true"]:hover,
+.gui-side-panel-row.gui-bot-row[aria-selected="true"]:hover {
 	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 48%, var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-side-panel-row.gui-bot-row {
+		transition: none;
+	}
 }
 
 .gui-bot-row-face {
@@ -2730,10 +2814,56 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 /* ── The bot row's action menu ──────────────────────────────────────────
  * One row per action, the host's own menu recipe: the same padding, radius and
- * hover fill as every other floating menu in the shell. The row is what carries
- * the action's state ("Pin" vs "Unpin"), so no item needs a check mark. */
+ * hover fill as every other floating menu in the shell. Most items carry their
+ * state in the label ("Pin" vs "Unpin"); the move-to-section list is the
+ * checkbox group (#W450), so its sections show a check beside the current one
+ * and the group gets a quiet label above it. */
 .gui-bot-menu {
 	min-width: 168px;
+}
+
+.gui-bot-menu-label {
+	padding: 2px 10px 3px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	line-height: 16px;
+	letter-spacing: 0.02em;
+}
+
+.gui-menu-check {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--color-accent);
+}
+
+.gui-menu-plus {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--color-text-muted);
+	font-size: 13px;
+	line-height: 1;
+}
+
+.gui-menu-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-menu .gui-bot-menu-section[aria-checked="true"] {
+	color: var(--color-text);
+	font-weight: 500;
 }
 
 .gui-bot-menu .gui-menu-item--danger {
