@@ -23,12 +23,12 @@
 
     /* 首屏 */
     "hero.phase": "Free beta",
-    "hero.mobile.dev": " (in development)",
+    "hero.mobile.dev": " (beta)",
     "hero.term": "Terminal",
     "hero.title":
       'Your <span class="mp-accent">AI partner</span> —<br />it does more than write code:<br class="mp-only-desktop" />rebuild it around your workflow.',
     "hero.sub":
-      "MusePi is a hands-on AI partner: it writes code, runs commands, reads up and drives the browser. Switch between the desktop app and the command line anytime; the mobile companion is still in development, with sessions and settings already following you. Models, tools and surfaces are swappable parts, so you can rebuild it around the way you work instead of accepting one more browser tab.",
+      "MusePi is a hands-on workspace: it writes code, runs commands, reads up and drives the browser; switch between the desktop app and the command line anytime, with the Android companion already shipping (beta). Beyond the workspace sits a bot team — many bots with their own jobs and faces, relaying in groups or talking one-to-one. Models, tools and surfaces are swappable parts, so you can rebuild it around the way you work instead of accepting one more browser tab.",
     "hero.cta.community": "Ask / Report",
     "hero.cta.dl": "Download desktop",
     "hero.cta.look": "See the interface",
@@ -36,11 +36,11 @@
     "hero.term.tabs": "Choose the install command",
     "hero.term.copy": "Copy command",
     "hero.term.note":
-      "This command installs the terminal TUI (the background service starts with it). For the graphical interface, pick an installer from the platform menu above. Once installed, the desktop app and the terminal TUI share the same sessions; the mobile companion is still in development.",
+      "This command installs the terminal TUI (the background service starts with it). For the graphical interface, pick an installer from the platform menu above. Once installed, the desktop app and the terminal TUI share the same sessions; the Android companion already ships with each release (beta).",
     "dl.aria": "Choose another platform",
     "dl.group.desktop": "Desktop",
     "dl.group.mobile": "Mobile and terminal",
-    "dl.mobile.dev": "in development",
+    "dl.mobile.dev": "beta",
     "dl.mac.arch": "Apple silicon · .dmg",
     "dl.tui.os": "Terminal TUI",
     "dl.tui.arch": "all platforms · script",
@@ -70,6 +70,7 @@
 
     /* 工作台能力浏览 */
     "nav.release": "Capabilities",
+    "nav.botTeam": "Bot team",
     "release.kicker": "Workspace · Shipped capabilities",
     "release.h2": "From doing the work to reviewing and reshaping it together",
     "release.desc":
@@ -121,12 +122,27 @@
     "release.agents.p3": "Install and configure each CLI yourself; permissions are not bypassed by default",
     "release.tab.codemode": "Code mode & routines",
     "release.codemode.eyebrow": "How tools are called — and when tasks fire — is yours to decide",
-    "release.codemode.title": "Five code-mode tiers, multi-trigger routines",
+    "release.codemode.title": "Four code-mode tiers, multi-trigger routines",
     "release.codemode.body":
-      "Code mode decides how tools are called: Off keeps direct calls under the lane denylist; Hybrid keeps everyday tools direct while MCP tools run inside scripts; Script routes program tools through run_code; Code only leaves run_code as the only direct surface — and every non-Off tier lifts the denylist. Routines pack schedule triggers and watch triggers (file, command-output and web changes) into one task, with the source and change note recorded on each run. Bot-to-bot messages land as avatar pills you can open into the pair's private chat.",
-    "release.codemode.p1": "Five tiers, set per bot or following the global default",
+      "The four code-mode tiers only decide how tools are called: Off keeps every call direct; Hybrid keeps everyday tools direct while MCP tools run inside scripts; Script routes program tools through run_code; Code only leaves run_code as the only direct surface. Bot-lane tool restrictions are standing lane policy and apply at every tier — no tier lifts them. Routines pack schedule triggers and watch triggers (file, command-output and web changes) into one task, with the source and change note recorded on each run. Bot-to-bot messages land as avatar pills you can open into the pair's private chat.",
+    "release.codemode.p1": "Four tiers, set per bot or following the global default",
     "release.codemode.p2": "Watch triggers run only when something actually changes — no polling",
     "release.codemode.p3": "Bot message pills open the pair's private chat directly",
+
+    /* Bot 团队 */
+    "botTeam.kicker": "Bot team · one shared backend",
+    "botTeam.h2": "Give each bot a job",
+    "botTeam.desc":
+      "The bot lane shares the same sessions and settings as the workspace — it is just a different way to relate: every bot has its own name, face and colour, can relay in a group, or talk one-to-one.",
+    "botTeam.f1.title": "Many bots, each with its own face",
+    "botTeam.f1.body":
+      "Each bot can swap model, persona and face (82 built-in faces to choose from); top-bar tabs are recognisable by face and colour, and the instance panel edits persona, model and computer permissions in place.",
+    "botTeam.f2.title": "Group relay, direct DMs",
+    "botTeam.f2.body":
+      "In group chats bots take turns and quote by name; bot-to-bot messages land as avatar pills that open the pair's private chat, without cluttering the workspace session list.",
+    "botTeam.f3.title": "Bounded lane, calling-style tiers",
+    "botTeam.f3.body":
+      "Bot-lane tool limits are standing policy at every tier; the four code-mode tiers only decide how tools are called. Reactions stay quiet feedback — they start no turn and never replace a real answer.",
 
     /* 三个核心功能 */
     "feat.kicker": "Why MusePi",
@@ -156,6 +172,7 @@
     "mom.stat2": "Shipped platforms",
     "mom.stat3": "Code-mode tiers",
     "mom.stat4": "Shared background service",
+    "mom.stat5": "Built-in bot faces",
     "mom.log1.tag": "Voice",
     "mom.log1.body":
       "Dictation now writes as you speak: finalized sentences enter the draft while the current fragment stays previewed at the caret. The global shortcut writes into the focused MusePi composer and uses a non-focusable HUD in other apps; Windows also offers hold to talk.",
@@ -165,6 +182,15 @@
     "mom.log3.tag": "Workspace",
     "mom.log3.body":
       "Folded session, task and capability panels now show their own compact hover menus instead of sharing the session list, and still grow from the button rectangle. The header notification center keeps this application session's toasts and marks them read when opened.",
+    "mom.log4.tag": "Bot team",
+    "mom.log4.body":
+      "The bot lane took shape: multi-bot jobs with an instance panel, group relay with named quotes, and bot-to-bot DM pills that open the pair's private chat — group rows no longer leak into the workspace session list. Files, web pages and bot messages inside the transcript collapse into tappable cards.",
+    "mom.log5.tag": "Reactions & outline",
+    "mom.log5.body":
+      "Message reactions grew from six quick picks to a full panel with search, categories and recents; validation is structural, so any single emoji toggles. Long replies get a back-to-top plus chapter-outline capsule instead of scrolling back to find a heading.",
+    "mom.log6.tag": "Usage",
+    "mom.log6.body":
+      "Usage stats now drill down by model over a time range that remembers your choice; the settings top bar and headings were unified so fewer hops reach an option.",
     "mom.changelog": "Read the full changelog",
 
     /* 价格 */
@@ -180,7 +206,7 @@
     "price.p1name": "Community",
     "price.forever": "/ forever",
     "price.p1desc": "The full MusePi — no locks, no limits.",
-    "price.p1f1": "Desktop GUI · terminal TUI · mobile companion (in development)",
+    "price.p1f1": "Desktop GUI · terminal TUI · Android companion (beta)",
     "price.p1f2": "60+ providers, bring your own API keys",
     "price.p1f3": "Runs locally; sessions and settings never upload",
     "price.p1f4": "Extension hot-reload, two extension hubs",
@@ -210,16 +236,16 @@
       "It's a free test during the feature-polishing phase — all core capabilities are open, with no limit on sessions or messages. The community edition stays free forever; Pro and Team are a farther-off consideration that only comes up once the existing capabilities mature — MusePi won't quietly turn what's already free behind a paywall.",
     "faq.q2": "Which platforms are supported?",
     "faq.a2":
-      "Desktop covers macOS (Apple silicon), Windows 10/11 (x64 and ARM64) and Linux (.AppImage and .deb, x64 and ARM64). An AppImage needs libfuse.so.2 (FUSE 2) to mount; with only FUSE 3, start it with APPIMAGE_EXTRACT_AND_RUN=1, or install the published .deb. The terminal TUI runs on all three plus WSL; both are ready to download. The mobile companion and the HarmonyOS NEXT shell are still in development: the Android arm64 .apk and the HarmonyOS project ship as test builds in the repository, with no availability promise yet. They all connect to the same background service, with identical sessions and settings.",
+      "Desktop covers macOS (Apple silicon), Windows 10/11 (x64 and ARM64) and Linux (.AppImage and .deb, x64 and ARM64). An AppImage needs libfuse.so.2 (FUSE 2) to mount; with only FUSE 3, start it with APPIMAGE_EXTRACT_AND_RUN=1, or install the published .deb. The terminal TUI runs on all three plus WSL; all three are ready to download. The Android arm64 .apk ships with each release (beta) and shares the same background service as desktop and terminal — identical sessions and settings. The HarmonyOS NEXT shell is still in development; its project ships in the repository as a test build, with no availability promise yet.",
     "faq.q3": "Do I need my own model API keys?",
     "faq.a3":
       "Yes. MusePi supports 60+ model providers; just enter your own keys in settings and model costs are billed directly with the provider you choose. MusePi doesn't proxy or take a cut. You can also connect local models.",
     "faq.q4": "Are my code and data safe?",
     "faq.a4":
-      "MusePi runs on your own machine; sessions, settings and history are stored locally and aren't uploaded by default. The mobile companion (in development) is designed to pair over the LAN by QR code, with end-to-end encrypted remote control — no third-party server in between. Everything else that leaves the machine follows what you turn on: model requests go to the provider you configure; the desktop app reads the GitHub release manifest at launch to surface new versions (set MUSEPI_NO_AUTO_UPDATE=1 to skip the automatic check); and only when you start a public tunnel does collaboration traffic pass through cloudflared.",
+      "MusePi runs on your own machine; sessions, settings and history are stored locally and aren't uploaded by default. The Android companion (beta) pairs over the LAN by QR code, with end-to-end encrypted remote control — no third-party server in between. Everything else that leaves the machine follows what you turn on: model requests go to the provider you configure; the desktop app reads the GitHub release manifest at launch to surface new versions (set MUSEPI_NO_AUTO_UPDATE=1 to skip the automatic check); and only when you start a public tunnel does collaboration traffic pass through cloudflared.",
     "faq.q5": "Where does MusePi come from?",
     "faq.a5":
-      "MusePi is an AI workspace: the desktop GUI, the terminal and the resident desktop pet share one background service, with the mobile companion still in development; models, tools and surfaces are all swappable. The desktop and mobile apps, the extension system and the collaboration surfaces are our own work. The project is open source under Apache-2.0 and retains the upstream MIT notice; the MusePi name and logo are not licensed under Apache-2.0.",
+      "MusePi is an AI workspace: the desktop GUI, the terminal and the resident desktop pet share one background service, with the Android companion already shipping with each release (beta); models, tools and surfaces are all swappable. The desktop and mobile apps, the extension system and the collaboration surfaces are our own work. The project is open source under Apache-2.0 and retains the upstream MIT notice; the MusePi name and logo are not licensed under Apache-2.0.",
     "faq.q6": "How do I get started?",
     "faq.a6":
       "One command installs the terminal TUI (the background service starts with it): <code>curl -fsSL https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.sh | sh</code> (macOS / Linux / WSL); on Windows use <code>irm https://raw.githubusercontent.com/MuseLinn/MusePi/main/scripts/install.ps1 | iex</code>. Prebuilt binaries need no extra runtime; a from-source install needs Bun 1.4.5 or newer. Want the GUI straight away? Pick your system in the platform menu up top, or browse every installer in Releases.",
@@ -234,7 +260,7 @@
     /* 页脚 */
     "footer.tag":
       "An AI engine that lives inside your workflow: models, tools and surfaces all swappable, desktop, terminal and phone sharing one brain.",
-    "footer.android": "Android (in development)",
+    "footer.android": "Android (beta)",
     "footer.terminal": "Terminal",
     "footer.aria": "Footer navigation",
     "footer.colProduct": "Product",
@@ -256,10 +282,10 @@
   var HEAD_EN = {
     title: "MusePi — Your AI partner: more than writing code, reshaped to your workflow",
     description:
-      "MusePi is an AI workspace: the desktop app and the terminal share the same sessions and settings, so work picks up wherever you are, while the mobile companion is still in development. It gets hands on — writing code, running commands, driving the browser — and it comes apart so you can rebuild it around your workflow: models, tools and surfaces are swappable. 60+ model providers, runs locally, end-to-end encrypted collaboration. Free to test; the community edition is free forever.",
+      "MusePi is an AI workspace: the desktop app and the terminal share the same sessions and settings, so work picks up wherever you are, while the Android companion already ships with each release (beta). It gets hands on — writing code, running commands, driving the browser — and it comes apart so you can rebuild it around your workflow: models, tools and surfaces are swappable. 60+ model providers, runs locally, end-to-end encrypted collaboration. Free to test; the community edition is free forever.",
     ogTitle: "MusePi — Your AI partner: more than writing code, reshaped to your workflow",
     ogDescription:
-      "A hands-on AI partner: it writes code, runs commands and drives the browser, and you can rebuild it around your workflow. Desktop and command line share the same sessions, mobile is in development, 60+ providers, runs locally. Free to test, community edition free forever.",
+      "A hands-on AI partner: it writes code, runs commands and drives the browser, and you can rebuild it around your workflow. Desktop and command line share the same sessions, Android ships as a beta, 60+ providers, runs locally. Free to test, community edition free forever.",
   };
 
   /* MPI18N.t() 供 main.js 调用；这里放需要运行时切换的文案。 */
