@@ -15,7 +15,7 @@ import type { DaemonSessionHost as DaemonHost } from "../daemon/session-host";
 import { ViewStore, viewStorePath } from "../daemon/view-store";
 import { readGroup, writeGroup } from "../groups/store";
 import { isBotHeader } from "../session/session-kind";
-import { botsDir, botWorkspaceDir, readBot, writeBot } from "./store";
+import { botsDir, botWorkspaceDir, readBot, setBotCurrentPart, writeBot } from "./store";
 
 // session-host freezes JOURNAL_DIR/SOCKET_DIR at import, so the daemon dir has
 // to be isolated before it loads. The package bunfig preload, dev-smoke
@@ -298,6 +298,24 @@ describe("bot session delete", () => {
 		// The workspace outlives the session: deleting a bot's conversation must
 		// not delete the folder its files were kept in.
 		expect(fs.existsSync(workspace)).toBe(true);
+	});
+
+	it("repairs a dangling current-session pointer on create (#W419)", async () => {
+		const { host, agentDir } = await hostForTest();
+		writeBot({ id: "dangler-419", name: "Dangler" }, agentDir);
+		// The pointer names a session that no longer exists (its store row
+		// was ghost-pruned or the session was deleted): entry must mint
+		// once and REPAIR the pointer, not leave it dangling forever.
+		setBotCurrentPart("dangler-419", null, "ghost-session-419", agentDir);
+		expect(readBot("dangler-419", agentDir)?.currentSessionId).toBe("ghost-session-419");
+
+		const { sessionId } = await host.createSession({ botId: "dangler-419", modelPattern: "mock/mock-model" });
+		expect(sessionId).not.toBe("ghost-session-419");
+		expect(readBot("dangler-419", agentDir)?.currentSessionId).toBe(sessionId);
+
+		// Second entry reuses the repaired conversation instead of minting again.
+		const again = await host.createSession({ botId: "dangler-419" });
+		expect(again.sessionId).toBe(sessionId);
 	});
 });
 
