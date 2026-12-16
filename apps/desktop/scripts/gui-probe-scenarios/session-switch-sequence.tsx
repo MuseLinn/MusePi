@@ -6,6 +6,7 @@
  */
 import { seedAgentRole } from "../../../../packages/client-core/src/lib/agent-role";
 import { GuiSessionStore } from "../../../../packages/client-core/src/lib/session-store";
+import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 import { ChatView } from "../../../../packages/client/ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
 import type { CSSProperties } from "react";
@@ -29,6 +30,55 @@ function entriesWith(text: string): SessionEntry[] {
 			message: { role: "assistant", timestamp: 2, content: [{ type: "text", text }] },
 		},
 	] as unknown as SessionEntry[];
+}
+
+import { deriveTurnsUncached } from "../../../../packages/client-core/src/components/transcript/turn-derive";
+import { buildTurnIndex } from "../../../../packages/client-core/src/components/transcript/turn-index";
+import { filterVisibleEntries, walkLeafPath, EMPTY_TRUSTED_WALK } from "../../../../packages/client-core/src/lib/leaf-walk";
+
+/** ~8001-entry journal for the real-browser cold-mount timing (#W417). */
+function bigEntries(turns: number): SessionEntry[] {
+	const out: SessionEntry[] = [];
+	let seq = 0;
+	const id = () => `e${++seq}`;
+	for (let t = 0; t < turns; t++) {
+		out.push({
+			type: "message",
+			id: id(),
+			parentId: null,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			message: { role: "user", timestamp: t * 3 + 1, content: `question ${t} ` + "prose ".repeat(10) },
+		} as unknown as SessionEntry);
+		out.push({
+			type: "message",
+			id: id(),
+			parentId: null,
+			timestamp: "2026-01-01T00:00:01.000Z",
+			message: {
+				role: "assistant",
+				timestamp: t * 3 + 2,
+				content: [
+					{ type: "text", text: `answer ${t} ` + "prose ".repeat(30) },
+					{ type: "toolCall", id: `c${t}`, name: "edit", arguments: { content: `[src/f${t}.ts]` } },
+				],
+			},
+		} as unknown as SessionEntry);
+		out.push({
+			type: "message",
+			id: id(),
+			parentId: null,
+			timestamp: "2026-01-01T00:00:02.000Z",
+			message: {
+				role: "toolResult",
+				toolCallId: `c${t}`,
+				toolName: "edit",
+				content: [{ type: "text", text: "ok" }],
+				details: { path: `src/f${t}.ts`, diff: "@@ -1 +1 @@\n-a\n+b\n" },
+				timestamp: t * 3 + 3,
+			},
+		} as unknown as SessionEntry);
+	}
+	return out;
 }
 
 const ROWS: Record<string, { id: string; name?: string; ownerId?: string }> = {
@@ -63,10 +113,10 @@ function makeRpc() {
 	} as never;
 }
 
-function frame(sessionId: string, text: string) {
+function frame(sessionId: string, text: string, entries?: readonly SessionEntry[]) {
 	seedAgentRole(sessionId, ROWS[sessionId]!);
 	const rpc = makeRpc();
-	const store = new GuiSessionStore(sessionId, { entries: entriesWith(text), cursor: 0 }, "C:/workspace");
+	const store = new GuiSessionStore(sessionId, { entries: entries ?? entriesWith(text), cursor: 0 }, "C:/workspace");
 	// The probe viewport is the surface width: below 600px this is the mini
 	// window's pure-chat surface, not a squeezed desktop workspace. Passing
 	// mini at desktop widths would hide the rail legitimately shown there.
@@ -193,5 +243,58 @@ export default {
 			};
 		},
 		expect: { lane: "group", hasText: true, notBlank: true, expects: true, layoutUsable: true, hasDmCapsule: true },
+	},
+	// Real-Chromium cold mount at ~8001 entries (#W417): the probe runner
+	// stays inside the page's own render, so this times first mount
+	// (mount() to settled) in the same engine that paints the frames
+	// above — closing the "happy-dom only" gap for the cold-mount cost.
+	"session-switch-cold-8001": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const entries = bigEntries(2667);
+			const d0 = performance.now();
+			deriveTurnsUncached(entries, false);
+			const deriveMs = performance.now() - d0;
+			const s0 = performance.now();
+			buildTurnIndex(entries);
+			const scanIndexMs = performance.now() - s0;
+			const s1 = performance.now();
+			const walk = walkLeafPath(entries);
+			filterVisibleEntries(entries, walk, null, {});
+			const scanWalkMs = performance.now() - s1;
+			void EMPTY_TRUSTED_WALK;
+			const t0 = performance.now();
+			await mount(frame("wb-1", "", entries), root);
+			const mounted = performance.now();
+			await new Promise(resolve => setTimeout(resolve, 300));
+			const t1 = performance.now();
+			await mount(frame("wb-1", "", bigEntries(2667)), root);
+			const second = performance.now();
+			const ds = (root as HTMLElement & { dataset: DOMStringMap }).dataset;
+			ds.coldMs = String(Math.round(mounted - t0));
+			ds.coldSecondMs = String(Math.round(second - t1));
+			ds.coldDeriveMs = String(Math.round(deriveMs));
+			ds.coldScanIndexMs = String(Math.round(scanIndexMs));
+			ds.coldScanWalkMs = String(Math.round(scanWalkMs));
+			ds.coldEntries = "8001";
+		},
+		async measure(body: ParentNode) {
+			const root = body.querySelector<HTMLElement>("#root");
+			const base = laneMeasure(body, "coder", "answer 2666");
+			return {
+				...base,
+				coldMs: root?.dataset.coldMs ? Number(root.dataset.coldMs) : null,
+				coldSecondMs: root?.dataset.coldSecondMs ? Number(root.dataset.coldSecondMs) : null,
+				coldDeriveMs: root?.dataset.coldDeriveMs ? Number(root.dataset.coldDeriveMs) : null,
+				coldScanIndexMs: root?.dataset.coldScanIndexMs ? Number(root.dataset.coldScanIndexMs) : null,
+				coldScanWalkMs: root?.dataset.coldScanWalkMs ? Number(root.dataset.coldScanWalkMs) : null,
+				coldTranscriptOnlyMs: root?.dataset.coldTranscriptOnlyMs ? Number(root.dataset.coldTranscriptOnlyMs) : null,
+				chatColumnCount: body.querySelectorAll(".gui-chat-column").length,
+				trMdAllCount: body.querySelectorAll(".tr-md").length,
+				coldEntries: root?.dataset.coldEntries ? Number(root.dataset.coldEntries) : null,
+				mdNodes: body.querySelectorAll(".tr-md").length,
+			};
+		},
+		expect: { lane: "coder", expects: true, layoutUsable: true, coldEntries: 8001 },
 	},
 } satisfies Record<string, GuiScenario>;
