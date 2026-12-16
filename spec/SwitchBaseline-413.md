@@ -90,8 +90,10 @@ Remaining open items from the baseline, disposition in this ticket:
   (incl. first ChatView mount) 1054ms / 1236ms across two boots,
   8001-entry cold open 782ms / 850ms (6 long tasks totalling 1049ms
   around the first boot's switch, max 335ms), warm re-opens 326ms
-  (small) / 713ms (8001). Bot lane entry (empty transcript — bot
-  content seeds via the daemon journal, which this harness does not
-  forge): 439ms to lane=bot. Stable detected by tail text in the
-  chat column DOM at 25ms poll. Frames:
-  `.tmp-verify/session-switch/session-switch-electron-*.png`.
+  (small) / 713ms (8001). Bot lane entry: 439ms to lane=bot with an
+  empty transcript; with a correctly seeded 8001-entry bot session
+  (#W419 follow-up, file prefix preserved + store rows): 303ms to
+  lane=bot, 1011ms to tail content in the column DOM. Stable
+  detected by tail text in the chat column DOM at 25ms poll.
+  Frames: `.tmp-verify/session-switch/session-switch-electron-*.png`,
+  `.tmp-verify/botlane419/bot-entry-content-light.png`.
