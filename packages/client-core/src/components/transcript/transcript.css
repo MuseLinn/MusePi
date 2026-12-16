@@ -5653,7 +5653,7 @@ a.tr-tool-search-title:hover {
 .tr-bot-emoji-panel-host em-emoji-picker {
 	width: 100%;
 	height: 100%;
-	--border-radius: 0px;
+	--border-radius: 0;
 	--shadow: none;
 	/* Category underline slide: align the picker's internal motion vars to
 	 * the shared segmented thumb (340ms on --spring-liquid; tokens.css
