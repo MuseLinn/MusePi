@@ -50,13 +50,24 @@ export function BotMemberFace({
 }
 
 /**
- * The `memberAvatar` resolver the feed/detail props take: roster + photo
- * faces for the bots actually on the roster. Undefined without a bridge —
- * the glyph fallback is the honest render then.
+ * A notification member's presentation (W445): the bot's own face avatar,
+ * its display label and its configured tint. The tint lets the caller paint
+ * the sender label in the bot's colour so two bots' notes read apart by name.
  */
-export function useMemberAvatarResolver(
+export interface NotificationMember {
+	avatar?: ReactNode;
+	label?: string;
+	color?: string;
+}
+
+/**
+ * The member resolver the feed/detail props take: roster + photo faces for
+ * the bots actually on the roster. Undefined without a bridge — the glyph
+ * fallback is the honest render then.
+ */
+export function useMemberResolver(
 	rpc: RpcClient | null | undefined,
-): ((entry: NotificationHistoryEntry) => ReactNode) | undefined {
+): ((entry: NotificationHistoryEntry) => NotificationMember | undefined) | undefined {
 	const roster = useBotRoster(rpc);
 	const photoIds = useMemo(
 		() => [...roster.values()].filter(row => isPhotoAvatar(row.avatar)).map(row => row.id),
@@ -65,12 +76,16 @@ export function useMemberAvatarResolver(
 	const photos = useBotPhotos(rpc ?? null, photoIds);
 	return useMemo(() => {
 		if (!rpc) return undefined;
-		return (entry: NotificationHistoryEntry): ReactNode => {
+		return (entry: NotificationHistoryEntry): NotificationMember | undefined => {
 			const member = entry.meta?.member;
 			if (!member) return undefined;
 			const row = roster.get(member);
 			if (!row) return undefined;
-			return <BotMemberFace row={row} photoSrc={photos[member]} />;
+			return {
+				avatar: <BotMemberFace row={row} photoSrc={photos[member]} />,
+				label: row.name ?? entry.meta?.memberLabel,
+				color: row.color,
+			};
 		};
 	}, [rpc, roster, photos]);
 }

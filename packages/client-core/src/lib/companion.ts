@@ -19,6 +19,7 @@ import type { SessionPresence } from "@musepi/pi-wire";
 import { dispatchPetChanged } from "../lib/companion-events";
 import type { OrbState } from "../vendor/thinking-orbs";
 import { type AgentSignals, activityVerbForTool, DROWSY_AFTER_MS, orbStateFromSignals } from "./agent-signals";
+import { tintFromText } from "./bot-tints";
 
 export { type AgentSignals, DROWSY_AFTER_MS } from "./agent-signals";
 
@@ -160,6 +161,60 @@ export type CompanionPlacement = "input" | "desktop";
 export type CompanionArtFormat = "vector" | "sprite";
 
 /**
+ * The bot a pet card or bubble belongs to (W445): its identity, so the
+ * bubbles window can show the same face + display name the main window shows
+ * for the bot lane. Pushed inside the activity payload because the pet and
+ * bubbles windows are separate file:// documents and cannot read the bot
+ * roster or photo store themselves.
+ */
+export interface CompanionBotIdentity {
+	/** Bot id (session.list agentRole.ownerId). */
+	id: string;
+	/** Display name. */
+	name: string;
+	/** Avatar token (`preset[:seed[:style]]` or `photo`), as bot.list sends it. */
+	avatar?: string;
+	/** The bot's configured tint (name colour + avatar ring). */
+	color?: string;
+	/** Fetched data URL when the avatar token is a photo face. */
+	photoSrc?: string;
+}
+
+/** One bot row as the roster read gives it (bot.list projection). */
+export interface CompanionBotRosterEntry {
+	name: string;
+	avatar?: string;
+	color?: string;
+}
+
+/**
+ * Resolve a session's bot identity for the pet cards / bubbles (W445). Only
+ * bot-lane sessions carry one (`agentRole.id === "bot"` with an owner id);
+ * the roster map supplies the chosen face + tint, the role name is the
+ * fallback, and a fetched photo data URL rides along for photo faces.
+ * Returns undefined for workbench / room sessions (their cards stay unchanged).
+ */
+export function companionBotFor(
+	role: { id?: string; name?: string; ownerId?: string } | null | undefined,
+	identities: ReadonlyMap<string, CompanionBotRosterEntry>,
+	photos: Readonly<Record<string, string>> = {},
+): CompanionBotIdentity | undefined {
+	if (role?.id !== "bot" || !role.ownerId) return undefined;
+	const ident = identities.get(role.ownerId);
+	const name = ident?.name?.trim() || role.name?.trim();
+	if (!name) return undefined;
+	const color = ident?.color?.trim() || tintFromText(name);
+	const photoSrc = photos[role.ownerId];
+	return {
+		id: role.ownerId,
+		name,
+		...(ident?.avatar ? { avatar: ident.avatar } : {}),
+		...(color ? { color } : {}),
+		...(photoSrc ? { photoSrc } : {}),
+	};
+}
+
+/**
  * Authoritative session card pushed from the main window — one entry per
  * session that deserves a bubble: working sessions (live status line) and
  * unread finished ones (completion/error, the ✓/❗ acknowledge target).
@@ -170,6 +225,8 @@ export type CompanionArtFormat = "vector" | "sprite";
  */
 export interface CompanionSessionCard {
 	sessionId: string;
+	/** The bot this session belongs to, when the session is a bot chat. */
+	bot?: CompanionBotIdentity;
 	/** Stable revision of the activity represented by this card. Dismissal
 	 *  and notification memory reset when a new turn changes this value. */
 	activityKey?: string;
@@ -276,6 +333,8 @@ export interface CompanionActivity {
 		/** Session the notification belongs to — lets the bubble
 		 *  click open that session directly (and mark it read). */
 		sessionId?: string;
+		/** The bot that produced this bubble, when the session is a bot chat. */
+		bot?: CompanionBotIdentity;
 	} | null;
 	/** Sessions that became read in the main window (opened) — the bubble
 	 *  window dismisses their completion/error bubbles (read-闭环). */
@@ -288,7 +347,7 @@ export interface CompanionActivity {
 		/** Tree label of the active session (null when none). */
 		sessionTitle: string | null;
 	};
-	approval?: { requestId: string; tool: string } | null;
+	approval?: { requestId: string; tool: string; bot?: CompanionBotIdentity } | null;
 	/** Recent sessions (label + timestamp) for the pet panel list. */
 	recentSessions?: { id: string; label: string; timestamp: number }[];
 	/** Unread completion count (pet badge). */

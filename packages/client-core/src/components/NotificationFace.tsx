@@ -17,7 +17,7 @@
 import type { NotificationOrigin } from "@musepi/client-core/src/lib/notification-history";
 import { originIcon } from "@musepi/client-core/src/lib/notification-text";
 import { Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 /** Severity tint applied to the glyph; the glyph SHAPE names the origin. */
 type NotificationFaceKind = "info" | "success" | "warning" | "error";
@@ -39,6 +39,10 @@ export interface NotificationFaceProps {
 	 *  a quiet eyebrow above the title, the way the reference centre labels
 	 *  a crewmate's notes. Absent for notes no producer attributed. */
 	senderLabel?: string;
+	/** The sender's own colour (a bot's configured tint), when the host has
+	 *  it: the eyebrow wears the same colour as the sender's avatar, so two
+	 *  bots' notes are told apart by the name itself. Absent → muted label. */
+	senderColor?: string;
 	/** The sender's own face (a bot's avatar), when the host resolved one.
 	 *  Takes the glyph's seat: WHO sent it outranks WHAT kind it is, the way
 	 *  the reference centres face a crewmate's notes. Absent → origin glyph. */
@@ -55,6 +59,7 @@ export function NotificationFace({
 	unread = false,
 	trailing,
 	senderLabel,
+	senderColor,
 	avatar,
 }: NotificationFaceProps): ReactNode {
 	return (
@@ -63,7 +68,14 @@ export function NotificationFace({
 				<Icon name={originIcon(origin)} className="gui-notification-kind" data-kind={kind} data-origin={origin} />
 			)}
 			<span className="gui-notification-copy">
-				{senderLabel && <span className="gui-notification-sender-label">{senderLabel}</span>}
+				{senderLabel && (
+					<span
+						className="gui-notification-sender-label"
+						style={senderColor ? ({ color: senderColor } as CSSProperties) : undefined}
+					>
+						{senderLabel}
+					</span>
+				)}
 				<span className="gui-notification-title">{title}</span>
 				<span className="gui-notification-message">{message}</span>
 				{details && <span className="gui-notification-details-line">{details}</span>}

@@ -1400,7 +1400,7 @@ export class GuiSessionStore {
 				typeof p.tool === "string" ? p.tool : "unknown",
 				typeof p.prompt === "string" ? p.prompt : undefined,
 			);
-			dispatchCompanionActivity("question", typeof p.tool === "string" ? p.tool : "", p.requestId);
+			dispatchCompanionActivity("question", typeof p.tool === "string" ? p.tool : "", p.requestId, this.#sessionId);
 			return true;
 		}
 		// Settlement broadcast: another device (or this one) answered. Clear
@@ -1446,7 +1446,7 @@ export class GuiSessionStore {
 						meta: this.#senderMeta(),
 					},
 				);
-				dispatchCompanionActivity("subtask", p.description ?? p.agent);
+				dispatchCompanionActivity("subtask", p.description ?? p.agent, undefined, this.#sessionId);
 			}
 			this.#lifecycle.set(p.id, p);
 			// The lifecycle envelope carries the authoritative session file —

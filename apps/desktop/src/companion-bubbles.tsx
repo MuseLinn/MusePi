@@ -36,8 +36,10 @@
  */
 
 import { motionDisabled, setLocale, t } from "@musepi/client-core";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import {
 	type CompanionActivity,
+	type CompanionBotIdentity,
 	type CompanionSessionCard,
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
@@ -45,6 +47,8 @@ import {
 import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
 import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Reveal } from "@musepi/client-ui-primitives";
 import { ArrowUp, ArrowUpRight, Check, MessageSquare, Square, X } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -113,7 +117,44 @@ interface Bubble {
 	sessionId?: string;
 	/** Tool-approval request — ✓/✗ on the hover actions decide it. */
 	requestId?: string;
+	/** The bot that produced this notification, when the session is a bot
+	 *  chat (stamped by the main window from the session's agentRole). */
+	bot?: CompanionBotIdentity;
 	visible: string;
+}
+
+/** The face ids this build draws — the same table the main window's bot
+ *  surfaces read, so a bot's chosen face means the same thing in the bubble
+ *  window. */
+const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
+
+/** The bot's own face + tinted display name, above a card's message content.
+ *  Reads `CompanionBotIdentity` exactly as the main window pushes it; the
+ *  name wears the bot's configured colour (absent → default text colour) so
+ *  cards from different bots are told apart at a glance. */
+function BotSender({ bot }: { bot: CompanionBotIdentity }): ReactNode {
+	const face = botFace(bot, FACE_IDS);
+	return (
+		<div className="pet-bubble__sender" data-bot-id={bot.id}>
+			<span className="pet-bubble__sender-face" aria-hidden="true">
+				<AgentAvatar
+					state="listening"
+					size={18}
+					preset={face.preset}
+					seed={face.seed}
+					style={face.style}
+					tint={bot.color}
+					photoSrc={bot.photoSrc}
+				/>
+			</span>
+			<span
+				className="pet-bubble__sender-name"
+				style={bot.color ? ({ color: bot.color } as CSSProperties) : undefined}
+			>
+				{bot.name}
+			</span>
+		</div>
+	);
 }
 
 /** Remember dismissal per activity revision, not only per phase. A later turn
@@ -369,6 +410,7 @@ export function CompanionBubbles(): ReactNode {
 										kind: "question",
 										text: t("settings.petApprovalWithTool", { tool: approval.tool }),
 										requestId,
+										bot: approval.bot,
 										visible: "",
 									},
 								].slice(-MAX_VISIBLE_BUBBLES),
@@ -402,6 +444,7 @@ export function CompanionBubbles(): ReactNode {
 													text: bubble.text,
 													sessionId: bubble.sessionId,
 													requestId: bubble.requestId,
+													bot: bubble.bot,
 													visible: "",
 												}
 											: b,
@@ -414,6 +457,7 @@ export function CompanionBubbles(): ReactNode {
 											text: bubble.text,
 											sessionId: bubble.sessionId,
 											requestId: bubble.requestId,
+											bot: bubble.bot,
 											visible: "",
 										},
 									]
@@ -425,6 +469,7 @@ export function CompanionBubbles(): ReactNode {
 										text: bubble.text,
 										sessionId: bubble.sessionId,
 										requestId: bubble.requestId,
+										bot: bubble.bot,
 										visible: "",
 									},
 								];
@@ -971,6 +1016,7 @@ export function CompanionBubbles(): ReactNode {
 					 *  metadata line. A card with no preview keeps its status as the
 					 *  body, because then there is nothing better to show. */}
 					<div className="pet-bubble__body">
+						{c.bot && <BotSender bot={c.bot} />}
 						<div className="pet-bubble__title">{c.title}</div>
 						<div className="pet-bubble__preview">
 							{c.phase === "error" && <span className="pet-bubble__flag">❗</span>}
@@ -1073,6 +1119,7 @@ export function CompanionBubbles(): ReactNode {
 					>
 						<MorphIcon icon={X} size={12} />
 					</button>
+					{b.bot && <BotSender bot={b.bot} />}
 					{bubbleKindLabel(b.kind) && <span className="pet-bubble__kind">{bubbleKindLabel(b.kind)}</span>}
 					<div className="pet-bubble__text">{b.visible}</div>
 					<div className="pet-bubble__actions">

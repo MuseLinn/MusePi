@@ -40,7 +40,7 @@ import { subscribeWorkViews } from "../../lib/notification-works";
 import { flyToComposer } from "../../lib/quote-flight";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
-import { useMemberAvatarResolver } from "./parts/BotMemberFace";
+import { useMemberResolver } from "./parts/BotMemberFace";
 import { actOnNotificationComputerHandoff } from "./parts/computer-handoff-decision";
 import { actOnNotificationGroup } from "./parts/group-action";
 import { decideNotificationLearning } from "./parts/learning-decision";
@@ -108,7 +108,15 @@ function NotificationInbox({
 		? (entry: NotificationHistoryEntry, decision: Parameters<typeof actOnNotificationComputerHandoff>[2]) =>
 				actOnNotificationComputerHandoff(rpc, entry, decision)
 		: undefined;
-	const memberAvatar = useMemberAvatarResolver(rpc);
+	const member = useMemberResolver(rpc);
+	const memberAvatar = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.avatar : undefined),
+		[member],
+	);
+	const memberColor = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.color : undefined),
+		[member],
+	);
 	const locale = useLocale();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
 	const unread = unreadNotificationHistoryCount();
@@ -378,6 +386,7 @@ function NotificationInbox({
 							}}
 							onDecideApproval={onDecideApproval}
 							memberAvatar={memberAvatar}
+							memberColor={memberColor}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}

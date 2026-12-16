@@ -176,13 +176,17 @@ describe("NotificationCenter", () => {
 		// from bot.list over the same bridge the shell hands the bell.
 		await renderWithRpc({
 			request: async (method: string) =>
-				method === "bot.list" ? [{ id: "bot-1", name: "砥柱", avatar: "orbs" }] : {},
+				method === "bot.list" ? [{ id: "bot-1", name: "砥柱", avatar: "orbs", color: "#4f7cff" }] : {},
 		});
 		await act(async () => record(1, { message: "from a bot", meta: { member: "bot-1", memberLabel: "砥柱" } }));
 		await openPopover();
 		const row = document.querySelector(".gui-notification-row-open")!;
 		expect(row.querySelector(".gui-notification-avatar") === null).toBe(false);
-		expect(row.querySelector(".gui-notification-sender-label")?.textContent).toBe("砥柱");
+		const senderLabel = row.querySelector<HTMLElement>(".gui-notification-sender-label");
+		expect(senderLabel?.textContent).toBe("砥柱");
+		// The bot's configured tint colours its name, so the label and the face
+		// agree on who sent the note.
+		expect(senderLabel?.style.color === "#4f7cff" || senderLabel?.style.color === "rgb(79, 124, 255)").toBe(true);
 	});
 
 	test("an unknown sender keeps the origin glyph (no roster, no face)", async () => {

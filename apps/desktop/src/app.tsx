@@ -24,6 +24,7 @@ import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/ag
 import { type AgentSignalSource, agentSignalsFromSnapshot } from "@musepi/client-core/src/lib/agent-signals";
 import { applyAgentEvent } from "@musepi/client-core/src/lib/agent-transcripts";
 import { applyAppearancePrefs } from "@musepi/client-core/src/lib/appearance";
+import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { writeBrowserSettingsTab } from "@musepi/client-core/src/lib/browser-preferences";
 import type { CompanionSessionCard, CompanionState } from "@musepi/client-core/src/lib/companion";
@@ -31,6 +32,7 @@ import {
 	activeCompanionArt,
 	aggregateCompanionMood,
 	aggregateCompanionState,
+	companionBotFor,
 	companionEnabled,
 	companionMoodOfState,
 	companionPlacement,
@@ -1714,6 +1716,52 @@ function AppInner(): ReactNode {
 	const [botIdentities, setBotIdentities] = useState<
 		ReadonlyMap<string, { name: string; avatar?: string; color?: string }>
 	>(new Map());
+	const botIdentitiesRef = useRef(botIdentities);
+	botIdentitiesRef.current = botIdentities;
+	// Photo faces are fetched on demand (`bot.avatarRead`): the live toast deck
+	// and the desktop pet's conversation cards both carry these faces, and the
+	// pet effect reads them through a ref (its closure is register-once).
+	const botPhotoIds = useMemo(
+		() => [...botIdentities.entries()].filter(([, ident]) => isPhotoAvatar(ident.avatar)).map(([id]) => id),
+		[botIdentities],
+	);
+	const botPhotos = useBotPhotos(rpc, botPhotoIds);
+	const botPhotosRef = useRef(botPhotos);
+	botPhotosRef.current = botPhotos;
+	const botPhotoKey = botPhotoIds.map(id => `${id}:${botPhotos[id] ? "1" : "0"}`).join(",");
+	useEffect(() => {
+		// Roster / photos land after the pet's first push on a cold boot: refresh
+		// the cards once they do instead of waiting for the 15s poll.
+		petPushRef.current?.();
+	}, [botIdentities, botPhotoKey]);
+	/** Live notification cards: stamp a bot sender (`meta.member`) with its
+	 *  own face and tinted name, exactly like the bell row it becomes. */
+	const resolveToastBotSender = useCallback(
+		(botId: string) => {
+			const ident = botIdentities.get(botId);
+			if (!ident) return undefined;
+			const face = faceOf({ id: botId, avatar: ident.avatar });
+			const tint = ident.color?.trim() || tintFromText(ident.name || botId);
+			return {
+				label: ident.name,
+				color: tint,
+				avatar: (
+					<span className="gui-notification-avatar" aria-hidden="true">
+						<AgentAvatar
+							state="listening"
+							size={20}
+							preset={face.preset}
+							seed={face.seed}
+							style={face.style}
+							tint={tint}
+							photoSrc={botPhotos[botId]}
+						/>
+					</span>
+				),
+			};
+		},
+		[botIdentities, botPhotos],
+	);
 	const readBotCount = useCallback(async (client: RpcClient | null): Promise<number | null> => {
 		if (!client) return null;
 		try {
@@ -5785,6 +5833,7 @@ function AppInner(): ReactNode {
 			for (const [id, meta] of sessionMetaRef.current) {
 				if (meta.subagent || meta.advisor) continue;
 				const title = meta.title ?? findLabel(treeRef.current, id) ?? t("settings.petSessionUntitled");
+				const bot = companionBotFor(meta.agentRole, botIdentitiesRef.current, botPhotosRef.current);
 				// The selected session's store snapshot is fresher than the 5s
 				// session.list poll: trust it so the card flips at turn end.
 				const working = id === selected && liveWorking !== null ? liveWorking : meta.working;
@@ -5820,6 +5869,7 @@ function AppInner(): ReactNode {
 						sessionId: id,
 						activityKey,
 						title,
+						...(bot ? { bot } : {}),
 						phase: "working",
 						statusText: attention
 							? attention === "approval"
@@ -5843,6 +5893,7 @@ function AppInner(): ReactNode {
 						sessionId: id,
 						activityKey: `${meta.updatedAt ?? ""}:${meta.messageCount ?? 0}`,
 						title,
+						...(bot ? { bot } : {}),
 						phase: failedCard ? "error" : "done",
 						statusText: failedCard ? t("settings.petSessionError") : t("settings.petSessionDone"),
 						replyPreview: id === selected ? activeLastMessage : null,
@@ -5996,6 +6047,14 @@ function AppInner(): ReactNode {
 					sessionId?: string;
 				}>
 			).detail;
+			// The bubble names the bot whose session it belongs to (when the
+			// event carries a sessionId and that session is a bot chat): the
+			// bubbles window draws its face + tinted name alongside the text.
+			const bubbleBot = companionBotFor(
+				detail.sessionId ? sessionMetaRef.current.get(detail.sessionId)?.agentRole : undefined,
+				botIdentitiesRef.current,
+				botPhotosRef.current,
+			);
 			// The bubble is a delivery surface only: the daemon already recorded the
 			// completed turn in the host read state, so the unread badge and the
 			// sidebar marker come from `session.list` — a window that missed the
@@ -6008,6 +6067,7 @@ function AppInner(): ReactNode {
 					// Carry the session so the bubble click can open it
 					// directly (and the bubble window can dismiss it as read).
 					sessionId: detail.sessionId,
+					...(bubbleBot ? { bot: bubbleBot } : {}),
 				},
 				unreadCount: unreadSessionsRef.current.size,
 			});
@@ -6015,7 +6075,11 @@ function AppInner(): ReactNode {
 			// approval card in the pet panel too.
 			if (detail.kind === "question" && detail.requestId) {
 				void electronAPI.petActivity?.({
-					approval: { requestId: detail.requestId, tool: detail.text },
+					approval: {
+						requestId: detail.requestId,
+						tool: detail.text,
+						...(bubbleBot ? { bot: bubbleBot } : {}),
+					},
 				});
 			}
 		};
@@ -8415,7 +8479,7 @@ function AppInner(): ReactNode {
 			{/* Notice deck: right-aligned under the bell, so a card and the
 			 * history row it becomes are one place. */}
 			<div className="gui-toast-deck">
-				<ActionToastStack />
+				<ActionToastStack botSender={resolveToastBotSender} />
 			</div>
 			{/* OTA corner: the auto-checked update notice (main.cjs pushes
 			 * update-available ~12s after boot) keeps the bottom-right so it

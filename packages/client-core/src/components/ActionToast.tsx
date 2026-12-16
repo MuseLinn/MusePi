@@ -37,6 +37,16 @@ function kindHeadline(kind: ActionToast["kind"]): string {
 /** Matches the exit keyframe; the row stays mounted for this long. */
 /** The exit keyframe's duration, matched to `gui-action-toast-out`. */
 const EXIT_MS = 240;
+
+/** How a live card's bot sender is presented: display name, the bot's own
+ *  tint, and its avatar node. Resolved by the host from the bot roster —
+ *  `NotificationFace` takes a ReactNode so the toast deck stays free of
+ *  RPC/roster reads. */
+export interface ActionToastBotSender {
+	label?: string;
+	color?: string;
+	avatar?: ReactNode;
+}
 /**
  * How long the deck stays unfolded after the pointer leaves. The FLIP moves
  * cards under a stationary pointer, so an instant fold on mouseleave sends
@@ -71,6 +81,7 @@ function ActionToastItem({
 	onClose,
 	onExpandDeck,
 	locale,
+	sender,
 }: {
 	toast: ActionToast;
 	closing: boolean;
@@ -90,6 +101,10 @@ function ActionToastItem({
 	onExpandDeck(): void;
 	/** Locale for the arrival stamp; the stack reads it once for every row. */
 	locale: string;
+	/** The note's bot sender (meta.member) resolved to its face, name and
+	 *  tint by the host. The sender's name is the eyebrow's copy; absent →
+	 *  the toast's own memberLabel only. */
+	sender?: ActionToastBotSender;
 }): ReactNode {
 	const isError = toast.kind === "error";
 	const className = ["gui-action-toast", `gui-action-toast--${toast.kind}`, closing ? "gui-action-toast--closing" : ""]
@@ -162,7 +177,9 @@ function ActionToastItem({
 						details={toast.details}
 						time={stamp}
 						unread
-						senderLabel={toast.meta?.memberLabel}
+						senderLabel={sender?.label ?? toast.meta?.memberLabel}
+						senderColor={sender?.color}
+						avatar={sender?.avatar}
 					/>
 					{(toast.cancelLabel || toast.actionLabel) && (
 						<span className="gui-action-toast-actions">
@@ -259,7 +276,15 @@ function ActionToastItem({
  * expands it; the timers freeze while it is held, so a toast cannot expire
  * under the pointer.
  */
-export function ActionToastStack(): ReactNode {
+export function ActionToastStack({
+	botSender,
+}: {
+	/** Resolve a note's stamped bot (`meta.member`) to its face, display name
+	 *  and tint. Host-injected: the bot roster and photo reads belong to the
+	 *  shell, while the toast deck lives in the shared client and takes a
+	 *  presentational node. Absent → the note's own memberLabel, no avatar. */
+	botSender?: (botId: string) => ActionToastBotSender | null | undefined;
+} = {}): ReactNode {
 	const locale = useLocale();
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts);
 	const [sheetOpen, setSheetOpen] = useState(false);
@@ -490,25 +515,31 @@ export function ActionToastStack(): ReactNode {
 				setFocused(false);
 			}}
 		>
-			{rows.map(toast => (
-				<ActionToastItem
-					key={toast.id}
-					toast={toast}
-					closing={!activeIds.has(toast.id)}
-					paused={paused}
-					stackIndex={stackIndex(toast)}
-					deckCount={deckCount}
-					exitVector={exitVectors.current.get(toast.id)}
-					cardRef={element => registerCard(toast.id, element)}
-					onDismiss={dismiss}
-					onClose={close}
-					onExpandDeck={() => {
-						setHovered(true);
-						setHoverSettled(true);
-					}}
-					locale={locale}
-				/>
-			))}
+			{rows.map(toast => {
+				const member = toast.meta?.member;
+				const resolved = member ? botSender?.(member) : undefined;
+				const sender = resolved ?? (toast.meta?.memberLabel ? { label: toast.meta.memberLabel } : undefined);
+				return (
+					<ActionToastItem
+						key={toast.id}
+						toast={toast}
+						closing={!activeIds.has(toast.id)}
+						paused={paused}
+						stackIndex={stackIndex(toast)}
+						deckCount={deckCount}
+						exitVector={exitVectors.current.get(toast.id)}
+						cardRef={element => registerCard(toast.id, element)}
+						onDismiss={dismiss}
+						onClose={close}
+						onExpandDeck={() => {
+							setHovered(true);
+							setHoverSettled(true);
+						}}
+						locale={locale}
+						sender={sender}
+					/>
+				);
+			})}
 		</div>
 	);
 }

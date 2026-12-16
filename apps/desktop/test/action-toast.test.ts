@@ -11,7 +11,7 @@ import {
 	WARNING_TOAST_TTL_MS,
 } from "@musepi/client-core/src/lib/action-toast";
 import { listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { defineGlobal } from "./define-global";
 
@@ -49,8 +49,12 @@ function mount(node: Parameters<Root["render"]>[0]): HTMLDivElement {
 	return host;
 }
 
-function mountStack(): void {
-	mount(createElement(ActionToastStack));
+function mountStack(
+	props: {
+		botSender?: (botId: string) => { label?: string; color?: string; avatar?: ReactNode } | null | undefined;
+	} = {},
+): void {
+	mount(createElement(ActionToastStack, props));
 }
 
 function toastElement(): HTMLElement {
@@ -148,6 +152,51 @@ afterEach(() => {
 });
 
 describe("ActionToastStack", () => {
+	test("a bot-stamped note wears the bot face and tinted sender label", () => {
+		mountStack({
+			botSender: botId =>
+				botId === "kimi"
+					? {
+							label: "Kimi",
+							color: "#4f7cff",
+							avatar: createElement(
+								"span",
+								{ className: "gui-notification-avatar", "aria-hidden": true },
+								createElement("span", { className: "gui-agent-avatar" }),
+							),
+						}
+					: undefined,
+		});
+		act(
+			() =>
+				void pushActionToast({
+					kind: "success",
+					message: "已经按模块分组",
+					meta: { member: "kimi", memberLabel: "旧名字" },
+				}),
+		);
+		const card = toastElement();
+		expect(card.querySelector(".gui-notification-avatar .gui-agent-avatar") !== null).toBe(true);
+		// The avatar takes the kind glyph's seat, exactly like the bell row.
+		expect(card.querySelector(".gui-notification-kind")).toBeNull();
+		const label = card.querySelector<HTMLElement>(".gui-notification-sender-label")!;
+		expect(label.textContent).toBe("Kimi");
+		expect(label.style.color === "#4f7cff" || label.style.color === "rgb(79, 124, 255)").toBe(true);
+	});
+
+	test("an unresolved bot keeps its memberLabel without avatar or tint", () => {
+		mountStack({ botSender: () => undefined });
+		act(
+			() => void pushActionToast({ kind: "info", message: "note", meta: { member: "ghost", memberLabel: "Ghost" } }),
+		);
+		const card = toastElement();
+		expect(card.querySelector(".gui-notification-avatar")).toBeNull();
+		expect(card.querySelector(".gui-notification-kind") !== null).toBe(true);
+		const label = card.querySelector<HTMLElement>(".gui-notification-sender-label")!;
+		expect(label.textContent).toBe("Ghost");
+		expect(label.style.color).toBe("");
+	});
+
 	test("a toast disappears at its lifetime", () => {
 		vi.useFakeTimers();
 		setSystemTime(10_000);

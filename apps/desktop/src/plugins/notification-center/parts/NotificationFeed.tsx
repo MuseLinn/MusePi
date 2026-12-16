@@ -320,6 +320,9 @@ export interface NotificationFeedProps {
 	/** The sender's face for a note that names one (a bot's avatar). Absent or
 	 *  unresolved → the origin glyph, as before. */
 	memberAvatar?(entry: NotificationHistoryEntry): ReactNode;
+	/** The sender's own colour (a bot's tint): the sender eyebrow wears it so
+	 *  the name matches the avatar. Absent → the muted sender label. */
+	memberColor?(entry: NotificationHistoryEntry): string | undefined;
 	/** Locale for the relative timestamp; the host reads it so the feed stays hook-free here. */
 	locale: string;
 	now: number;
@@ -348,6 +351,7 @@ export function NotificationFeed({
 	onOpenSession,
 	onDecideApproval,
 	memberAvatar,
+	memberColor,
 	locale,
 	now,
 	variant = "popover",
@@ -1089,6 +1093,7 @@ export function NotificationFeed({
 														) : undefined
 													}
 													senderLabel={entry.meta?.memberLabel}
+													senderColor={memberColor?.(entry)}
 													avatar={memberAvatar?.(entry)}
 												/>
 											</button>

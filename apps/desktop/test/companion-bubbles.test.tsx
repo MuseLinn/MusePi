@@ -172,6 +172,53 @@ describe("desktop pet bubble state transitions", () => {
 		expect(document.querySelector(".pet-bubbles--expanded") === null).toBe(false);
 	});
 
+	test("a bot session card wears the bot's face, name and tint; bot-less cards do not", () => {
+		const bridge = mountBubbles();
+		const botCard: CompanionSessionCard = {
+			sessionId: "bot-session",
+			activityKey: "turn-1",
+			title: "整理这周的发布说明",
+			phase: "working",
+			statusText: "Working",
+			bot: { id: "kimi", name: "Kimi", avatar: "punk:notes", color: "#4f7cff" },
+		};
+		bridge.push({ sessions: [botCard, secondCard] });
+		const top = document.querySelector<HTMLElement>(".pet-bubbles--stacked > .pet-bubble--session")!;
+		expect(top.querySelector(".pet-bubble__sender")?.getAttribute("data-bot-id")).toBe("kimi");
+		expect(top.querySelector(".pet-bubble__sender-face .gui-agent-avatar") !== null).toBe(true);
+		const name = top.querySelector<HTMLElement>(".pet-bubble__sender-name")!;
+		expect(name.textContent).toBe("Kimi");
+		expect(name.style.color === "#4f7cff" || name.style.color === "rgb(79, 124, 255)").toBe(true);
+
+		// Expand: the workbench card (no bot) keeps its old shape, without a
+		// sender row.
+		act(() => top.querySelector<HTMLElement>(".pet-bubble__body")!.click());
+		const cards = [...document.querySelectorAll<HTMLElement>(".pet-bubbles--expanded .pet-bubble--session")];
+		const plain = cards.find(card => card.querySelector(".pet-bubble__title")?.textContent === "Background session");
+		expect(plain).toBeDefined();
+		expect(plain!.querySelector(".pet-bubble__sender")).toBeNull();
+	});
+
+	test("an event bubble and an approval bubble stamp the bot identity when carried", () => {
+		const bridge = mountBubbles();
+		const bot = { id: "kimi", name: "Kimi", color: "#4f7cff" };
+		bridge.push({
+			bubble: { kind: "question", text: "批准 bash？", requestId: "r-1", sessionId: "bot-session", bot },
+		});
+		const question = document.querySelector<HTMLElement>(".pet-bubbles--stacked > .pet-bubble--question")!;
+		expect(question.querySelector(".pet-bubble__sender-name")?.textContent).toBe("Kimi");
+		expect(question.querySelector(".pet-bubble__sender-face .gui-agent-avatar") !== null).toBe(true);
+	});
+
+	test("an approval request bubble stamps the bot identity when carried", () => {
+		const bridge = mountBubbles();
+		const bot = { id: "kimi", name: "Kimi", color: "#4f7cff" };
+		bridge.push({ approval: { requestId: "a-1", tool: "bash", bot } });
+		const approval = document.querySelector<HTMLElement>(".pet-bubbles--stacked > .pet-bubble--question")!;
+		expect(approval.querySelector(".pet-bubble__sender")?.getAttribute("data-bot-id")).toBe("kimi");
+		expect(approval.querySelector(".pet-bubble__sender-name")?.textContent).toBe("Kimi");
+	});
+
 	test("the pet-side toggle advances expanded, stacked and count in one place", () => {
 		const bridge = mountBubbles();
 		bridge.push({ sessions: [firstCard, secondCard] });

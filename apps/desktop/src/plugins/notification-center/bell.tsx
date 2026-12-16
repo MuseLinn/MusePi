@@ -31,7 +31,7 @@ import { notificationPrompt } from "../../lib/notification-prompt";
 import { flyToComposer } from "../../lib/quote-flight";
 import { decideNotificationApproval } from "./parts/approval-decision";
 import { answerNotificationAsk } from "./parts/ask-answer";
-import { useMemberAvatarResolver } from "./parts/BotMemberFace";
+import { useMemberResolver } from "./parts/BotMemberFace";
 import { NotificationDetailPanel } from "./parts/NotificationDetailPanel";
 import { NotificationFeed } from "./parts/NotificationFeed";
 import {
@@ -75,7 +75,15 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 		? (entry: NotificationHistoryEntry, answer: import("@musepi/client-core/src/components/AskCard").AskAnswer) =>
 				answerNotificationAsk(rpc, entry, answer)
 		: undefined;
-	const memberAvatar = useMemberAvatarResolver(rpc);
+	const member = useMemberResolver(rpc);
+	const memberAvatar = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.avatar : undefined),
+		[member],
+	);
+	const memberColor = useMemo(
+		() => (member ? (entry: NotificationHistoryEntry) => member(entry)?.color : undefined),
+		[member],
+	);
 	const locale = useLocale();
 	const sheet = useNotificationSheet();
 	const entries = useSyncExternalStore(subscribeNotificationHistory, listNotificationHistory);
@@ -307,6 +315,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 							}}
 							onDecideApproval={onDecideApproval}
 							memberAvatar={memberAvatar}
+							memberColor={memberColor}
 							onClearStack={doomed => {
 								for (const entry of doomed) removeNotificationHistoryEntry(entry.id);
 							}}

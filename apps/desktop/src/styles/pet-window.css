@@ -1486,6 +1486,45 @@ html.bubbles-root .pet-bubbles {
 	min-width: 0;
 }
 
+/* The bot a card belongs to (W445): its face + display name, the name in the
+ * bot's own tint, so a pet card names which bot spoke the way the main window
+ * does. The face box is line-height:0 so the 18px avatar is centred without
+ * the inherited line box pushing it up. */
+.pet-bubble__sender {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	margin-bottom: 3px;
+}
+
+.pet-bubble__sender-face {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	line-height: 0;
+}
+
+.pet-bubble__sender-face > .gui-agent-avatar {
+	display: block;
+	line-height: 0;
+}
+
+.pet-bubble__sender-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.25;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
 .pet-bubble__title {
 	/* The note ladder, not the bubble's own numbers: the same sentence must not
 	 * read bigger over the wallpaper than it does in the bell. Weight is one
