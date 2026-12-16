@@ -45,7 +45,11 @@ Remaining open items from the baseline, disposition in this ticket:
    task 921ms, render actual 741ms) + ~1.4s of yields/waits between
    tasks. The user-visible freeze is the big synchronous
    render+layout task, not derivation or scanning; no single
-   forced-layout call was isolated as safe to remove.
+   forced-layout call was isolated as safe to remove. Rect-read
+   attribution (patched getBoundingClientRect during first mount):
+   574 calls, only 4 over 2ms (~102ms total) — forced synchronous
+   layouts are not the long-task driver; the big task is first-render
+   DOM/style/layout of the subtree itself.
 4. session.open daemon face: re-measured (#W417 tail,
    `scripts/bench-session-open.ts`). The GUI open is
    `session.resume` → `host.snapshot({ tailEntries: 200 })` →

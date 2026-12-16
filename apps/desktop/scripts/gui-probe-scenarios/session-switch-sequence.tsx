@@ -326,9 +326,31 @@ export default {
 			} catch {
 				longTaskObserver = null;
 			}
+			// Forced-layout attribution: time getBoundingClientRect calls over
+			// 2ms grouped by caller stack (#W417). Patched in only for the
+			// first mount, restored immediately after.
+			const rectOrig = Element.prototype.getBoundingClientRect;
+			const slowRects = new Map<string, { count: number; ms: number; max: number }>();
+			let rectCalls = 0;
+			Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
+				const start = performance.now();
+				const rect = rectOrig.call(this);
+				const took = performance.now() - start;
+				rectCalls += 1;
+				if (took > 2) {
+					const frame = (new Error().stack ?? "").split("\n")[3]?.trim().slice(0, 90) ?? "?";
+					const slot = slowRects.get(frame) ?? { count: 0, ms: 0, max: 0 };
+					slot.count += 1;
+					slot.ms += took;
+					slot.max = Math.max(slot.max, took);
+					slowRects.set(frame, slot);
+				}
+				return rect;
+			};
 			const t0 = performance.now();
 			await mount(frame("wb-1", "", entries), root);
 			const mounted = performance.now();
+			Element.prototype.getBoundingClientRect = rectOrig;
 			longTaskObserver?.disconnect();
 			const firstCommits = profilerWindow.__chatViewCommits ?? -1;
 			const firstActualMs = profilerWindow.__chatViewActualMs ?? -1;
@@ -380,6 +402,13 @@ export default {
 			ds.coldChatViewPhases = JSON.stringify(profilerWindow.__chatViewPhases ?? {});
 			ds.coldChatViewStamps = JSON.stringify(profilerWindow.__chatViewStamps ?? []);
 			ds.coldChatViewActualMs = String(Math.round(profilerWindow.__chatViewActualMs ?? -1));
+			ds.coldRectCalls = String(rectCalls);
+			ds.coldSlowRects = JSON.stringify(
+				[...slowRects.entries()]
+					.map(([frame, s]) => ({ frame, count: s.count, ms: Math.round(s.ms), max: Math.round(s.max) }))
+					.sort((a, b) => b.ms - a.ms)
+					.slice(0, 6),
+			);
 			ds.coldLongTaskCount = String(longTasks.length);
 			ds.coldLongTaskMs = String(Math.round(longTasks.reduce((a, b) => a + b, 0)));
 			ds.coldLongTaskMaxMs = String(Math.round(longTasks.reduce((a, b) => Math.max(a, b), 0)));
@@ -408,6 +437,8 @@ export default {
 				coldChatViewActualMs: root?.dataset.coldChatViewActualMs ? Number(root.dataset.coldChatViewActualMs) : null,
 				coldMs: root?.dataset.coldMs ? Number(root.dataset.coldMs) : null,
 				coldLongTaskCount: root?.dataset.coldLongTaskCount ? Number(root.dataset.coldLongTaskCount) : null,
+				coldRectCalls: root?.dataset.coldRectCalls ? Number(root.dataset.coldRectCalls) : null,
+				coldSlowRects: root?.dataset.coldSlowRects ?? null,
 				coldLongTaskMs: root?.dataset.coldLongTaskMs ? Number(root.dataset.coldLongTaskMs) : null,
 				coldLongTaskMaxMs: root?.dataset.coldLongTaskMaxMs ? Number(root.dataset.coldLongTaskMaxMs) : null,
 				coldSecondMs: root?.dataset.coldSecondMs ? Number(root.dataset.coldSecondMs) : null,
