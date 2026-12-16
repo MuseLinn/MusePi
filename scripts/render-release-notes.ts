@@ -693,6 +693,18 @@ function parseOptions(argv: string[]): CliOptions {
 	};
 }
 
+/**
+ * Create the directory that will hold an output file, when there is one.
+ *
+ * A bare filename (`--out RELEASE_NOTES.md`) has `path.dirname === "."`, and
+ * on Windows `fs.mkdirSync(".")` throws EEXIST instead of succeeding — so the
+ * CLI must only call mkdir for a real parent directory.
+ */
+function ensureParentDir(file: string): void {
+	const dir = path.dirname(file);
+	if (dir !== "." && dir !== "") fs.mkdirSync(dir, { recursive: true });
+}
+
 async function readAppVersion(packagePath: string): Promise<string> {
 	const pkg = (await Bun.file(packagePath).json()) as { version?: unknown };
 	if (typeof pkg.version !== "string" || pkg.version.trim() === "") {
@@ -721,7 +733,7 @@ async function main(): Promise<number> {
 			maxChars: options.maxChars,
 		});
 
-		fs.mkdirSync(path.dirname(options.out), { recursive: true });
+		ensureParentDir(options.out);
 		fs.writeFileSync(options.out, body);
 		console.log(
 			`release-notes: ${version} → ${options.out} ` +
@@ -729,7 +741,7 @@ async function main(): Promise<number> {
 		);
 
 		if (options.otaOut) {
-			fs.mkdirSync(path.dirname(options.otaOut), { recursive: true });
+			ensureParentDir(options.otaOut);
 			fs.writeFileSync(options.otaOut, buildUpdateNotes(section));
 			console.log(`release-notes: OTA notes → ${options.otaOut}`);
 		}
