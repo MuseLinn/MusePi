@@ -5512,14 +5512,17 @@ a.tr-tool-search-title:hover {
 	}
 }
 
-/* Bot-chat rows (ChatView sets botChat on the bot/room lane): emoji
- * reactions beside the bubble and a "more" menu for the secondary actions.
- * The reaction buttons ride .tr-action, so the coarse-pointer 44px targets
- * above govern them; the menu opens upward from the action row, over the
- * message just read. The timestamp sits OUTSIDE the hover-only action row
- * so bot/room chronology is always readable — in flat layout. The bubble
- * form carries no per-row clock at all (#W230, dsbot parity): each bubble
- * already reads as its own turn, and the gutter title still names the time. */
+/* Bot-chat rows (ChatView sets botChat on the bot/room lane): selected
+ * reactions ride a floating pill dock at the message bubble's bottom-right
+ * corner (constant, overhanging the corner by a few px, W440), while the hover
+ * action row keeps only the reaction controls (quick picks + full-panel
+ * button), the "more" menu and quote. The reaction buttons ride .tr-action, so
+ * the coarse-pointer 44px targets above govern them; the menu opens upward
+ * from the action row, over the message just read. The timestamp sits OUTSIDE
+ * the hover-only action row so bot/room chronology is always readable — in
+ * flat layout. The bubble form carries no per-row clock at all (#W230, dsbot
+ * parity): each bubble already reads as its own turn, and the gutter title
+ * still names the time. */
 .tr-root[data-message-layout="bubble"] .tr-bot-time {
 	display: none;
 }
@@ -5582,11 +5585,135 @@ a.tr-tool-search-title:hover {
 	background: color-mix(in oklab, var(--color-accent, var(--fg)) 20%, transparent);
 }
 
+/* Selected-reaction dock (W440): anchored inside the row body (the grid
+ * column / flex item where the bubble lives), so it tracks the bubble's own
+ * right/bottom edge in every layout — bot lane, rooms, mobile stack — without
+ * rail-width arithmetic. It always paints (no hover opacity), overhangs the
+ * corner by 9px below / 5px right, and stays clickable to toggle. */
+.tr-row--botchat > .tr-body {
+	position: relative;
+}
+
+.tr-row--has-reactions {
+	--tr-reaction-dock-overhang: 9px;
+}
+
+.tr-bot-reaction-dock {
+	position: absolute;
+	right: -5px;
+	bottom: calc(var(--tr-reaction-dock-overhang, 9px) * -1);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	max-width: calc(100% + 10px);
+	pointer-events: none;
+}
+
+.tr-bot-reaction-dock > * {
+	pointer-events: auto;
+}
+
+.tr-bot-reaction-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	color: var(--fg-muted);
+	font-family: var(--font-ui);
+	font-size: var(--ui-font-size-xs, 12px);
+	font-weight: 500;
+	line-height: 1;
+	cursor: pointer;
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.12),
+		0 4px 10px rgba(0, 0, 0, 0.08);
+	transition:
+		background 120ms ease-out,
+		border-color 120ms ease-out,
+		color 120ms ease-out,
+		transform 120ms ease-out;
+}
+
+.tr-bot-reaction-chip:hover {
+	border-color: var(--accent-bd, var(--border));
+	color: var(--fg);
+}
+
+.tr-bot-reaction-chip:active {
+	transform: scale(0.95);
+}
+
+.tr-bot-reaction-chip:focus-visible {
+	outline: 2px solid var(--color-accent, var(--accent));
+	outline-offset: 1px;
+}
+
+.tr-bot-reaction-chip.tr-bot-react--on {
+	border-color: color-mix(in oklab, var(--color-accent, var(--accent)) 45%, transparent);
+	background: color-mix(in oklab, var(--color-accent, var(--accent)) 18%, var(--bg-raised));
+	color: var(--color-accent, var(--accent));
+}
+
+.tr-bot-reaction-chip-emoji {
+	font-size: 13px;
+	line-height: 1;
+}
+
+.tr-bot-reaction-chip-count {
+	font-variant-numeric: tabular-nums;
+	font-size: 11px;
+	line-height: 1;
+	font-weight: 600;
+}
+
+/* Clearance: the hover action row and the corner dock must not collide. The
+ * dock hangs 9px below the bubble; with reactions present the action row
+ * starts below that overhang (+ a 3px gap). No reactions → no row class → the
+ * old 2px rhythm and zero placeholder (W440). */
+.tr-row--botchat.tr-row--has-reactions > .tr-actions {
+	margin-top: calc(var(--tr-reaction-dock-overhang, 9px) + 3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tr-bot-reaction-chip {
+		transition: none;
+	}
+
+	.tr-bot-reaction-chip:active {
+		transform: none;
+	}
+}
+
+.gui-motion-off .tr-bot-reaction-chip {
+	transition: none;
+}
+
 /* Reaction picker bar (dsbot form): one smile button in the hover actions
  * opens a floating six-emoji strip above the row; picks multi-toggle and
  * chosen reactions stay behind as chips beside the button. */
 .tr-bot-react-picker-wrap {
 	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+}
+
+/* Bot-chat hover rows wrap their controls instead of clipping the quick
+ * picks on a phone (coarse targets are 44px wide: seven picks + the "more" and
+ * quote buttons do not fit one 360px line). The dock stays clear of the row
+ * via the reaction clearance above (W440). */
+.tr-row--botchat > .tr-actions {
+	flex-wrap: wrap;
+	row-gap: 4px;
 }
 
 /* The reaction strip rides the shared floating-menu layer

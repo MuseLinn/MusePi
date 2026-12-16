@@ -820,6 +820,13 @@ function Row({
 				})()
 			: undefined;
 	const serverOwn = new Set(serverChips?.filter(chip => chip.mine).map(chip => chip.emoji) ?? []);
+	// Selected reactions live in a floating pill dock at the message's
+	// bottom-right corner (constant, not hover-only), never inside the hover
+	// action row. Server projections aggregate both people and bots; the
+	// legacy local store keeps one mine-count per chosen emoji (W440).
+	const reactionChips = serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }));
+	const showReactionControls = botChat && !directRoom && Boolean(storageKey);
+	const showReactionDock = showReactionControls && reactionChips.length > 0;
 	const handleReactionToggle = (rawEmoji: string): void => {
 		const emoji = canonicalReaction(rawEmoji);
 		if (!emoji) return;
@@ -871,7 +878,7 @@ function Row({
 				// pasting into rich editors keeps headings/bold/code. Tool
 				// and thinking cards are stripped — copy is the answer text.
 				const clone = bodyRef.current.cloneNode(true) as HTMLElement;
-				clone.querySelectorAll<HTMLElement>(".tv-card, .tr-think, .tr-usage").forEach(el => {
+				clone.querySelectorAll<HTMLElement>(".tv-card, .tr-think, .tr-usage, .tr-bot-reaction-dock").forEach(el => {
 					el.remove();
 				});
 				const payload: Record<string, Blob> = {
@@ -974,7 +981,7 @@ function Row({
 	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return (
 		<div
-			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${className ? ` ${className}` : ""}`}
+			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${showReactionDock ? " tr-row--has-reactions" : ""}${className ? ` ${className}` : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
 		>
@@ -983,6 +990,38 @@ function Row({
 			</div>
 			<div className="tr-body" ref={bodyRef}>
 				{children}
+				{/* Bottom-right reaction pill dock (W440): anchored to the body /
+				 * bubble box, slightly overhanging its corner, always visible.
+				 * The hover action row keeps only the reaction controls, more
+				 * and quote — the selected chips must not repeat there. */}
+				{showReactionDock ? (
+					<div
+						className="tr-bot-reaction-dock"
+						data-bot-reaction-dock=""
+						role="group"
+						aria-label={t("settings.botReact")}
+					>
+						{reactionChips.map(chip => (
+							<button
+								key={chip.emoji}
+								type="button"
+								className={`tr-bot-reaction-chip${chip.mine ? " tr-bot-react--on" : ""}`}
+								data-bot-reaction-chip={chip.emoji}
+								title={`${t("settings.botReact")} ${chip.emoji}${chip.count > 1 ? ` ×${chip.count}` : ""}`}
+								aria-label={`${t("settings.botReact")} ${chip.emoji}`}
+								aria-pressed={chip.mine}
+								onClick={() => {
+									play("press");
+									hapticTap();
+									handleReactionToggle(chip.emoji);
+								}}
+							>
+								<span className="tr-bot-reaction-chip-emoji">{chip.emoji}</span>
+								{chip.count > 1 ? <span className="tr-bot-reaction-chip-count">{chip.count}</span> : null}
+							</button>
+						))}
+					</div>
+				) : null}
 			</div>
 			{replyGuide && kind === "assistant" ? <ReplyGuide boxRef={bodyRef} /> : null}
 			{(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText) && kind !== "marker" && (
@@ -1071,33 +1110,13 @@ function Row({
 					)}
 					{!botChat && speakButton(false)}
 					{!botChat && saveImageButton(false)}
-					{/* Bot chat: chosen reactions stay visible as chips, the six
-					 * quick picks sit inline (multi-toggle, dsbot form), and the
-					 * + button opens the full emoji panel (#W373). Then quote
-					 * (primary) and a "more" menu for the secondary actions
-					 * above. Fork / edit / retry / revert never render here —
-					 * see botChat. */}
-					{botChat && !directRoom && storageKey && (
+					{/* Bot chat hover row keeps only the reaction CONTROLS (the quick
+					 * picks + the full emoji panel button), the "more" menu and
+					 * quote. Selected reactions are already shown in the message's
+					 * bottom-right dock above, so they are not repeated here
+					 * (W440). Fork / edit / retry / revert never render here. */}
+					{showReactionControls && (
 						<span className="tr-bot-reactors" role="group" aria-label={t("settings.botReact")}>
-							{(serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }))).map(chip => (
-								<button
-									key={chip.emoji}
-									type="button"
-									className={`tr-action tr-bot-react${chip.mine ? " tr-bot-react--on" : ""}`}
-									data-bot-reaction-chip={chip.emoji}
-									title={`${t("settings.botReact")} ${chip.emoji}${chip.count > 1 ? ` ×${chip.count}` : ""}`}
-									aria-label={`${t("settings.botReact")} ${chip.emoji}`}
-									aria-pressed={chip.mine}
-									onClick={() => {
-										play("press");
-										hapticTap();
-										handleReactionToggle(chip.emoji);
-									}}
-								>
-									{chip.emoji}
-									{chip.count > 1 ? chip.count : null}
-								</button>
-							))}
 							<span className="tr-bot-react-picker-wrap">
 								{BOT_REACTION_EMOJI.map(emoji => (
 									<button

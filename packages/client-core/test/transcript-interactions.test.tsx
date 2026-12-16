@@ -505,7 +505,19 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		const row = container.querySelector<HTMLElement>(".tr-row--assistant");
 		expect(row).not.toBeNull();
 		// The seeded reaction shows as a chip; the full panel starts closed.
-		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+		const seededChip = row!.querySelector<HTMLElement>("[data-bot-reaction-chip='👍']");
+		expect(seededChip).not.toBeNull();
+		expect(seededChip?.classList.contains("tr-bot-reaction-chip")).toBe(true);
+		expect(seededChip?.getAttribute("aria-pressed")).toBe("true");
+		// W440: selected reactions hang in a dock inside the message body
+		// (the bubble box), never in the hover action row.
+		const dock = row!.querySelector<HTMLElement>("[data-bot-reaction-dock]");
+		expect(dock).not.toBeNull();
+		expect(row!.querySelector(".tr-body")?.contains(dock)).toBe(true);
+		expect(dock?.contains(seededChip)).toBe(true);
+		expect(seededChip?.closest(".tr-actions")).toBeNull();
+		expect(row!.classList.contains("tr-row--has-reactions")).toBe(true);
+		expect(row!.querySelector(".tr-actions [data-bot-reaction-chip]")).toBeNull();
 		// The panel rides the shared floating-menu portal (document level),
 		// so it is queried on the document, not inside the row.
 		expect(document.querySelector("[data-bot-emoji-panel]")).toBeNull();
@@ -522,14 +534,18 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		expect(document.querySelector("[data-bot-emoji-panel]")).not.toBeNull();
 		expect(reactButton!.getAttribute("aria-expanded")).toBe("true");
 
-		// Multi-toggle: ❤️ stacks beside 👍; a second click on ❤️ removes only it.
+		// Multi-toggle: ❤️ stacks beside 👍 in the dock; a second click removes it.
 		const heart = options.find(o => o.dataset.botReactionEmoji === "❤️")!;
 		await act(async () => heart.click());
 		expect(row!.querySelector("[data-bot-reaction-chip='❤️']")).not.toBeNull();
 		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+		expect(row!.querySelector(".tr-actions [data-bot-reaction-chip]")).toBeNull();
 		await act(async () => heart.click());
 		expect(row!.querySelector("[data-bot-reaction-chip='❤️']")).toBeNull();
 		expect(row!.querySelector("[data-bot-reaction-chip='👍']")).not.toBeNull();
+		// The hover row only carries the reaction controls, not a repeated
+		// list of selected chips.
+		expect(row!.querySelectorAll("[data-bot-reaction-emoji]").length).toBe(7);
 
 		// Another window's write arrives via the storage event.
 		localStorage.setItem(V2_KEY, JSON.stringify({ "session-1:assistant-2": ["😂"] }));
@@ -541,6 +557,22 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 
 		await act(async () => root.unmount());
 		localStorage.removeItem(V2_KEY);
+	});
+
+	it("renders no dock and no row clearance class while no reaction is selected", async () => {
+		localStorage.removeItem(V2_KEY);
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], { botChat: true, sessionKey: "session-1" }),
+		);
+		const row = container.querySelector<HTMLElement>(".tr-row--assistant")!;
+		expect(row.querySelector("[data-bot-reaction-dock]")).toBeNull();
+		expect(row.querySelector("[data-bot-reaction-chip]")).toBeNull();
+		expect(row.classList.contains("tr-row--has-reactions")).toBe(false);
+		// The reaction controls (quick picks + full panel button) still live in
+		// the hover action row.
+		expect(row.querySelectorAll(".tr-actions [data-bot-reaction-emoji]").length).toBe(7);
+		expect(row.querySelector(".tr-actions [data-bot-reaction-button]")).not.toBeNull();
+		await act(async () => root.unmount());
 	});
 });
 

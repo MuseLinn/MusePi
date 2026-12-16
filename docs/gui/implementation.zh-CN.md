@@ -578,6 +578,8 @@ daemon RPC:
 
 **行高由虚拟列表独占**:transcript 行不得使用 `content-visibility` 或内在尺寸兜底。行高会异步变化——widget iframe 在挂载后才上报高度、图片解码、折叠 morph 运行——Chromium 会把被跳过的行按 `contain-intrinsic-size` 计高,于是虚拟列表按折叠后的 60px 行布局(实测 686px 的 widget 行只量到 72px):相邻行重叠、尾部出现空白。虚拟列表自己的窗口化是唯一的离屏优化,`tr-row` 保持正常布局。widget 页面通过 `widgets/html.tsx` 的探针上报内容高度:root 只在内容溢出视口时采用;否则取 body 内容范围(仅统计在流子元素,因此 `body{height:100%}` 的拉伸页也能缩回);贴在 frame 底边的滚动容器会撑高 frame 而不是内部滚动(只保留一个滚动条,其撑高值在该容器自身高度不变期间被记住);只有当宿主封顶 frame 时,页面才拥有自己的滚动条与滚轮所有权。
 
+**bot 聊天 reaction 停靠药丸（W440）**：已选 reaction（用户与 bot 的条目聚合为 emoji + ×N 计数，mine 高亮）不再作为 chip 坐在 hover 动作行里。它们渲染在 `.tr-body` 内的 `.tr-bot-reaction-dock`，绝对定位锚到消息气泡盒的右下角（`right: -5px`、`bottom: -9px`，常驻可见、不受 hover 控制），因此用户/助手气泡、房间行与手机 flex 列布局共用同一个锚点。`.tr-row--has-reactions` 只在有 chip 时出现，给 `.tr-actions` 加上 9px 药丸外悬净空，保证 hover 行（快捷表情 + 全量面板按钮、更多、回复）永不被药丸压住，没有 reaction 时不留占位。服务端投影（`serverReactions` / `onToggleReaction`）继续拥有聚合与切换；复制 HTML 的克隆会剥掉该停靠层。契约：`packages/client-core/test/transcript-interactions.test.tsx`、`apps/desktop/scripts/gui-probe-scenarios/bot-reactions.tsx`（桌面、双方气泡、无 reaction）与 `bot-reactions-mobile.tsx`（≤640px 布局）。
+
 **流式 markdown 时机**(答「是不是结束后才渲染」——**不是**):
 - `Markdown.tsx` `renderStreamingMarkdown`:流式时 head **随流增长**——每帧把「刚刚成立」的平衡 `\n\n` 块提升为 markdown(段落、列表、以及围栏一闭合即成的代码块),内容是边到边成形;**最后一个**平衡边界之后仍是 RAW TEXT(逐字单次入场动画——切点只能停在平衡边界上正因如此,未闭合围栏保持字面量同理)。`streaming:false` 时只把尾块重解析为真 markdown(复用 head 块,避免整条 `md.parse` 的「卡一下才都渲染」)。切点前移由尾段 DOM pass 处理(清空并重挂,已显示字符不会重播)。
 - 思考块按句过 `Markdown`(`tr-think-sentence--live` 入场)。
