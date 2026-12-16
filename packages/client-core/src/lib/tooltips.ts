@@ -222,6 +222,14 @@ function show(el: Element, text: string): void {
 }
 
 function schedule(el: Element, delay = TOOLTIP_SHOW_DELAY_MS): void {
+	if (
+		document.documentElement.classList.contains("sh-has-tabbar") &&
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(pointer: coarse)").matches
+	) {
+		hide();
+		return;
+	}
 	if (shownEl === el || pendingEl === el || dismissedEl === el) return;
 	hide();
 	saveTitle(el);
@@ -282,6 +290,14 @@ function onPointerOut(event: PointerEvent): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
+	if (event.pointerType === "touch" && document.documentElement.classList.contains("sh-has-tabbar")) {
+		// The phone header is icon-only by design; a long-press tooltip there
+		// only repeats the accessible name as a floating label. Suppress the
+		// tooltip system entirely on tab-bar shells and leave their titles in
+		// place for assistive technology.
+		hide();
+		return;
+	}
 	if (event.pointerType !== "touch") {
 		touchFocusEl = null;
 		const el = findTitled(event.target);

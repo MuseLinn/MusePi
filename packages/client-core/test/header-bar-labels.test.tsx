@@ -114,30 +114,31 @@ describe("HeaderBar mobile session list entry", () => {
 
 	const SESSIONS = [{ id: "s1" }, { id: "s2" }] as unknown as WorkspaceSessionInfo[];
 
-	it("renders the session list button beside the island when sessions exist", () => {
+	it("renders the session switch inside the island when sessions exist", () => {
 		setLocale("en-US");
 		mockMobileSurface();
 		const html = renderToStaticMarkup(
 			<HeaderBar {...props(clientWith())} sessions={SESSIONS} focusedSessionId="s1" />,
 		);
-		expect(html).toContain("gui-agent-island");
-		expect(html).toContain('title="Sessions"');
+		expect(html).toContain("gui-agent-island-switch");
+		expect(html).toContain('aria-label="Sessions"');
 	});
 
-	it("renders no session list button without a session list", () => {
+	it("renders no session switch without a session list", () => {
 		setLocale("en-US");
 		mockMobileSurface();
 		const html = renderToStaticMarkup(<HeaderBar {...props(clientWith())} sessions={null} focusedSessionId="s1" />);
 		expect(html).toContain("gui-agent-island");
-		expect(html).not.toContain('title="Sessions"');
+		expect(html).not.toContain("gui-agent-island-switch");
+		expect(html).not.toContain('aria-label="Sessions"');
 	});
 
-	it("hides the button on the settings panel (the desktop title button's gate)", () => {
+	it("hides the switch on the settings panel (the desktop title button's gate)", () => {
 		setLocale("en-US");
 		mockMobileSurface();
 		const html = renderToStaticMarkup(
 			<HeaderBar {...props(clientWith())} sessions={SESSIONS} focusedSessionId="s1" activePanel="settings" />,
 		);
-		expect(html).not.toContain('title="Sessions"');
+		expect(html).not.toContain("gui-agent-island-switch");
 	});
 });

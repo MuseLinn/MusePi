@@ -37,6 +37,16 @@ function lastRule(selector: string): string {
 	return rules.length === 0 ? "" : (rules[rules.length - 1]![2] ?? "");
 }
 
+/** Declarations of the first rule whose selector list contains `anchor`
+ *  (the shared header rules list the tab-bar and compact selectors). */
+function ruleContaining(anchor: string): string {
+	const at = css.indexOf(anchor);
+	if (at < 0) return "";
+	const open = css.indexOf("{", at);
+	const close = css.indexOf("}", open);
+	return open >= 0 && close > open ? css.slice(open + 1, close) : "";
+}
+
 describe("the header is the top edge of the page, not a bar on it", () => {
 	test("it paints no plate and draws no hairline", () => {
 		const header = lastRule(".sh-has-tabbar .sh-header");
@@ -68,46 +78,37 @@ describe("the header is the top edge of the page, not a bar on it", () => {
 		expect(MOBILE_CSS).toContain("color-mix(in oklab, var(--bg) 94%, oklch(0 0 0) 6%)");
 	});
 
-	test("the icon discs are glass, and only on a phone", () => {
-		// A phone header has two or three objects over a gradient page; the
-		// desktop toolbar has twelve in a bar that already blurs, where twelve
-		// warp layers would cost twelve backdrop samples for nothing.
-		expect(HEADER_TSX).toMatch(/mobile \? " gui-liquid-glass" : ""/);
+	test("header icon buttons are not given individual liquid-glass panes", () => {
+		// One container owns the glass (island / right capsule); stamping the
+		// warp material on every icon made three visual systems in one row.
+		expect(HEADER_TSX).not.toMatch(/mobile \? " gui-liquid-glass" : ""/);
+		expect(HEADER_TSX).toContain("const iconClass =");
 	});
 
-	test("the discs are square and their hit area clears the platform floor", () => {
-		const disc = lastRule(".sh-has-tabbar .sh-header .sh-btn-icon");
-		// Width, height AND min/max: four other rules in this sheet set a 44/48px
-		// floor, and leaving one of them in place made the disc 44 wide by 40
-		// tall — an ellipse under `border-radius: 50%`.
-		const width = /width:\s*(\d+)px/.exec(disc)?.[1];
-		expect(width).toBeDefined();
-		expect(disc).toContain(`height: ${width}px`);
-		expect(disc).toContain(`min-width: ${width}px`);
-		expect(disc).toContain(`max-width: ${width}px`);
+	test("the header controls share the island's 44px glass baseline", () => {
+		const disc = ruleContaining(".sh-has-tabbar .sh-header .sh-btn-icon,");
+		expect(disc).toContain("width: var(--control-height-touch)");
+		expect(disc).toContain("height: var(--control-height-touch)");
+		expect(disc).toContain("min-width: var(--control-height-touch)");
+		expect(disc).toContain("min-height: var(--control-height-touch)");
+		expect(disc).toContain("background: var(--glass-bg-strong)");
+		expect(disc).toContain("box-shadow: var(--glass-shadow)");
 
-		// The floor is about the TARGET, not the paint: a small disc with a
-		// padding `::after` is still a 44px finger target. Asserted as
-		// arithmetic so the painted size can change without this test becoming
-		// a rubber stamp — the number it pins is the one that matters.
-		const inset = /inset:\s*(-\d+)px/.exec(lastRule(".sh-has-tabbar .sh-header .sh-btn-icon::after"))?.[1];
-		expect(inset).toBeDefined();
-		const hit = Number(width) + Math.abs(Number(inset)) * 2;
-		expect(hit).toBeGreaterThanOrEqual(44);
+		const island = lastRule(".sh-mobile-island .gui-agent-island");
+		expect(island).toContain("height: var(--control-height-touch)");
+		expect(island).toContain("background: var(--glass-bg-strong)");
+		expect(island).toContain("box-shadow: var(--glass-shadow)");
+
+		const capsule = ruleContaining("html.sh-has-tabbar .sh-header-capsule,");
+		expect(capsule).toContain("height: 44px");
+		expect(capsule).toContain("background: var(--glass-bg-strong)");
+		expect(capsule).toContain("box-shadow: var(--glass-shadow)");
+
+		const hit = ruleContaining(".sh-has-tabbar .sh-header .sh-btn-icon::after,");
+		expect(hit).toContain("content: none");
 	});
 
-	test("the disc paints no body fill", () => {
-		// Glass is the frost and the rim; a tinted body reads as a painted grey
-		// plate, and over the flat page behind the header the tint is the only
-		// thing visible. Both `.sh-btn` (`--bg-raised`) and `.gui-liquid-glass`
-		// (`--glass-pane-tint`) would otherwise fill it.
-		const disc = lastRule(".sh-has-tabbar .sh-header .sh-btn-icon");
-		expect(disc).toContain("background: transparent");
-		expect(disc).not.toContain("--glass-pane-tint");
-	});
-
-	test("no later phone rule re-sizes the discs", () => {
-		// The 599px block used to re-declare 44x44, which outranks the disc rule.
+	test("no later phone rule re-sizes the header controls", () => {
 		expect(css).not.toMatch(/\.sh-header-right \.sh-btn-icon \{\s*width:\s*44px/);
 	});
 });

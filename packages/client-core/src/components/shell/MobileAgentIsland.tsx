@@ -1,6 +1,6 @@
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { Check, Database, Info } from "lucide-react";
+import { Check, Database, Info, MessagesSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -51,12 +51,17 @@ export function MobileAgentIsland({
 	sessionId,
 	sessionTitle,
 	readOnly = false,
+	onOpenSessions,
+	sessionsOpen = false,
 }: {
 	client: SessionClient;
 	sessionId: string | null;
 	/** The header's current title text (session title, or the draft label). */
 	sessionTitle: string;
 	readOnly?: boolean;
+	/** Session switcher, rendered as the island capsule's trailing segment. */
+	onOpenSessions?(): void;
+	sessionsOpen?: boolean;
 }): ReactNode {
 	const headerId = usePeerSelector(client, s => s.header?.id ?? null);
 	const working = usePeerSelector(client, s => s.working);
@@ -179,62 +184,81 @@ export function MobileAgentIsland({
 
 	return (
 		<span className="sh-mobile-island">
-			<button
-				type="button"
+			<span
 				className={`gui-agent-island gui-agent-island--compact${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
 				data-agent-status={identity.status.key}
 				data-agent-role={identity.role.id}
 				data-notice={notice ? notice.kind : undefined}
-				aria-expanded={showDeck}
-				aria-label={`${displayName} — ${identity.status.label}`}
-				title={`${displayName} — ${identity.status.label}`}
-				onClick={() => setExpanded(open => !open)}
 			>
-				<span className="gui-agent-island-avatar">
-					<AgentAvatar state={identity.orb} size={28} signals={signals} seed={sessionId ?? headerId ?? "mobile"} />
-				</span>
-				<span className="gui-agent-island-copy">
-					<span className="gui-agent-island-line">
-						<span className="gui-agent-island-name">{displayName}</span>
-						{identity.roleLabel !== displayName && (
-							<span className="gui-agent-role-tag">{identity.roleLabel}</span>
-						)}
+				<button
+					type="button"
+					className="gui-agent-island-main"
+					aria-expanded={showDeck}
+					aria-label={`${displayName} — ${identity.status.label}`}
+					onClick={() => setExpanded(open => !open)}
+				>
+					<span className="gui-agent-island-avatar">
+						<AgentAvatar
+							state={identity.orb}
+							size={28}
+							signals={signals}
+							seed={sessionId ?? headerId ?? "mobile"}
+						/>
 					</span>
-					<span className="gui-agent-island-meta">
-						{/* A notice REPLACES the state line (same rule as desktop):
-						 * the second line never grows, so the capsule's height
-						 * never jumps when a notice expands it sideways. */}
-						{notice ? (
-							<span
-								className="gui-agent-island-notice"
-								data-kind={notice.kind}
-								title={notice.title ?? notice.text}
-							>
-								<span className="gui-agent-island-notice-icon" aria-hidden="true">
-									{notice.kind === "memory" ? (
-										<Database size={12} />
-									) : notice.kind === "error" ? (
-										<Info size={12} />
-									) : (
-										<Check size={12} />
-									)}
+					<span className="gui-agent-island-copy">
+						<span className="gui-agent-island-line">
+							<span className="gui-agent-island-name">{displayName}</span>
+							{identity.roleLabel !== displayName && (
+								<span className="gui-agent-role-tag">{identity.roleLabel}</span>
+							)}
+						</span>
+						<span className="gui-agent-island-meta">
+							{/* A notice REPLACES the state line (same rule as desktop):
+							 * the second line never grows, so the capsule's height
+							 * never jumps when a notice expands it sideways. */}
+							{notice ? (
+								<span
+									className="gui-agent-island-notice"
+									data-kind={notice.kind}
+									title={notice.title ?? notice.text}
+								>
+									<span className="gui-agent-island-notice-icon" aria-hidden="true">
+										{notice.kind === "memory" ? (
+											<Database size={12} />
+										) : notice.kind === "error" ? (
+											<Info size={12} />
+										) : (
+											<Check size={12} />
+										)}
+									</span>
+									<span className="gui-agent-island-notice-text">{notice.text}</span>
 								</span>
-								<span className="gui-agent-island-notice-text">{notice.text}</span>
-							</span>
-						) : (
-							<>
-								<span className="gui-agent-island-dot" aria-hidden="true" />
-								<span className="gui-agent-island-status">{identity.status.label}</span>
-							</>
-						)}
+							) : (
+								<>
+									<span className="gui-agent-island-dot" aria-hidden="true" />
+									<span className="gui-agent-island-status">{identity.status.label}</span>
+								</>
+							)}
+						</span>
 					</span>
-				</span>
-				{!expanded && waitingApproval && (
-					<span className="gui-agent-island-badge" aria-hidden="true">
-						1
-					</span>
+					{!expanded && waitingApproval && (
+						<span className="gui-agent-island-badge" aria-hidden="true">
+							1
+						</span>
+					)}
+				</button>
+				{onOpenSessions && (
+					<button
+						type="button"
+						className={`gui-agent-island-switch${sessionsOpen ? " gui-agent-island-switch--on" : ""}`}
+						aria-label={t("general.sessions")}
+						aria-expanded={sessionsOpen}
+						onClick={onOpenSessions}
+					>
+						<MessagesSquare size={16} aria-hidden />
+					</button>
 				)}
-			</button>
+			</span>
 			{showDeck && (
 				<>
 					<button
