@@ -765,11 +765,19 @@
 
 .sh-header-left {
 	display: flex;
-	align-items: center;
-	gap: 8px;
+	align-items: baseline;
+	gap: 10px;
 	flex: 1 1 0;
 	min-width: 0;
 	overflow: hidden;
+}
+
+/* Phone / compact header: back control, island and capsule share one
+ * vertical centre. Wide desktop keeps the baseline alignment above. */
+.sh-has-tabbar .sh-header-left,
+.sh-header--compact .sh-header-left {
+	align-items: center;
+	gap: 8px;
 }
 
 .sh-header .sh-title {

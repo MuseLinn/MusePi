@@ -37,6 +37,11 @@ function lastRule(selector: string): string {
 	return rules.length === 0 ? "" : (rules[rules.length - 1]![2] ?? "");
 }
 
+function firstRule(selector: string): string {
+	const match = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(rule => rule[1]!.trim() === selector);
+	return match?.[2] ?? "";
+}
+
 /** Declarations of the first rule whose selector list contains `anchor`
  *  (the shared header rules list the tab-bar and compact selectors). */
 function ruleContaining(anchor: string): string {
@@ -110,6 +115,15 @@ describe("the header is the top edge of the page, not a bar on it", () => {
 
 	test("no later phone rule re-sizes the header controls", () => {
 		expect(css).not.toMatch(/\.sh-header-right \.sh-btn-icon \{\s*width:\s*44px/);
+	});
+
+	test("the phone centring stays out of the wide desktop header", () => {
+		const base = firstRule(".sh-header-left");
+		expect(base).toContain("align-items: baseline");
+		expect(base).toContain("gap: 10px");
+		const compact = ruleContaining(".sh-has-tabbar .sh-header-left,");
+		expect(compact).toContain("align-items: center");
+		expect(compact).toContain("gap: 8px");
 	});
 });
 
