@@ -86,9 +86,12 @@ Remaining open items from the baseline, disposition in this ticket:
   latest answer landed in all three lanes.
 - Real Electron window (#W417 tail, isolated profile/daemon on
   :9351/:9361, sessions seeded via real `session.create` + file/store
-  backing): click-to-stable-text 1054ms for the first small-session
-  open (includes first ChatView mount), 782ms for the 8001-entry
-  session (6 long tasks totalling 1049ms around the switch, max
-  335ms). Single samples; stable detected by tail text in the chat
-  column DOM at 25ms poll. Frames:
+  backing): click-to-stable-text — first small-session open
+  (incl. first ChatView mount) 1054ms / 1236ms across two boots,
+  8001-entry cold open 782ms / 850ms (6 long tasks totalling 1049ms
+  around the first boot's switch, max 335ms), warm re-opens 326ms
+  (small) / 713ms (8001). Bot lane entry (empty transcript — bot
+  content seeds via the daemon journal, which this harness does not
+  forge): 439ms to lane=bot. Stable detected by tail text in the
+  chat column DOM at 25ms poll. Frames:
   `.tmp-verify/session-switch/session-switch-electron-*.png`.
