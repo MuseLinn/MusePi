@@ -135,6 +135,10 @@ describe("Browser settings views", () => {
 			if (method === "browser.tabs") return { tabs: [] };
 			if (method === "browser.relayStatus") return relayStatus({ installed: true, serving: true, connected: true });
 			if (method === "browser.extensions") return { extensions: [], profileDir: "C:\\MusePi\\profile" };
+			// The computer-control preview banner reads holders and the bot
+			// roster on refresh; empty results are its empty states.
+			if (method === "cua.holders") return { holders: [] };
+			if (method === "bot.list") return [];
 			throw new Error(`Unexpected RPC ${method}`);
 		});
 		await act(async () => {

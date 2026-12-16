@@ -160,7 +160,7 @@ describe("TurnFilesCard", () => {
 	it("opens the file through the supplied handler, or through the panel event by default", async () => {
 		const onOpenFile = vi.fn();
 		const host = await mount(<TurnFilesCard files={[file("src/a.ts")]} onOpenFile={onOpenFile} />);
-		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-file-open")?.click());
+		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-file-main")?.click());
 		expect(onOpenFile).toHaveBeenCalledWith("src/a.ts");
 
 		const bare = await mount(<TurnFilesCard files={[file("src/a.ts")]} />);
@@ -169,7 +169,7 @@ describe("TurnFilesCard", () => {
 			opened.push((event as CustomEvent<{ path: string }>).detail.path);
 		};
 		window.addEventListener("musepi-open-file", listener);
-		await act(async () => bare.querySelector<HTMLButtonElement>(".tr-turn-file-open")?.click());
+		await act(async () => bare.querySelector<HTMLButtonElement>(".tr-turn-file-main")?.click());
 		window.removeEventListener("musepi-open-file", listener);
 		expect(opened).toEqual(["src/a.ts"]);
 	});

@@ -56,13 +56,13 @@ describe("the lg side rail is one posture of the one tab bar", () => {
 
 	test("the app column yields the rail's width, not squeezed content", () => {
 		const app = ruleBody(CSS, ".sh-side-rail .sh-app");
-		expect(app).toMatch(/padding-left:\s*calc\(107px/);
+		expect(app).toMatch(/padding-left:\s*calc\(88px/);
 		expect(app).toContain("var(--safe-left");
 		// The disconnected branch never mounts .sh-app, so the connect page
 		// and the tab pages carry the same reserve on their own: measured on
 		// device, the connect card slid under the capsule without it.
 		expect(CSS).toMatch(
-			/\.sh-side-rail \.sh-connect,\s*\.sh-side-rail \.sh-tab-page\s*\{[^}]*padding-left:\s*calc\(107px/,
+			/\.sh-side-rail \.sh-connect,\s*\.sh-side-rail \.sh-tab-page\s*\{[^}]*padding-left:\s*calc\(88px/,
 		);
 	});
 

@@ -246,11 +246,12 @@ describe("thinking ladder geometry", () => {
 		// capped ends, so a band stopping short of them reads as dead ears.
 		expect(narrow.groove!.left).toBeCloseTo(narrow.track!.left, 0);
 		expect(narrow.groove!.right).toBeCloseTo(narrow.track!.right, 0);
-		// The MEASURED rail is inset by half a handle, so an end stop never
-		// overhangs the pill — and it is invisible, existing only for the pointer.
-		expect(narrow.rail!.left - narrow.track!.left).toBeCloseTo(9, 1);
-		expect(narrow.track!.right - narrow.rail!.right).toBeCloseTo(9, 1);
-		expect(narrow.rail!.width).toBeCloseTo(NARROW_CONTENT - 18, 0);
+		// The MEASURED rail is inset by the groove-cap radius (track/2 = 11,
+		// #W299 concentric end stops), so an end stop lands on its cap center
+		// — and it is invisible, existing only for the pointer.
+		expect(narrow.rail!.left - narrow.track!.left).toBeCloseTo(11, 1);
+		expect(narrow.track!.right - narrow.rail!.right).toBeCloseTo(11, 1);
+		expect(narrow.rail!.width).toBeCloseTo(NARROW_CONTENT - 22, 0);
 		// An inset hairline on the band, not a border (a border would change the
 		// band's box and the pill's cap).
 		expect(narrow.grooveShadow).toContain("inset");
@@ -274,10 +275,12 @@ describe("thinking ladder geometry", () => {
 				}),
 			);
 			const narrow = await measure(html);
-			// The fill runs THROUGH the handle: its right edge is the handle's right
-			// edge, so the filled end is a filled cap and the handle never straddles
-			// the boundary between accent and groove.
-			expect(Math.abs(narrow.fill!.right - narrow.knob!.right)).toBeLessThanOrEqual(1);
+			// The fill runs THROUGH the handle to the cap circle: its right edge
+			// is the cap diameter's end (inset*2 from the left edge), which sits
+			// (track-knob)/2 = 2px past the knob's right edge at every rung
+			// (#W299), so the filled end is a filled cap concentric with the
+			// end stop instead of ending at the knob's own edge.
+			expect(Math.abs(narrow.fill!.right - narrow.knob!.right)).toBeLessThanOrEqual(2);
 			// The fill always starts at the pill's left edge, so even rung 0 sits on
 			// accent rather than bare groove, and it never leaves the pill.
 			expect(narrow.fill!.left).toBeCloseTo(narrow.track!.left, 0);
@@ -363,8 +366,8 @@ describe("thinking ladder geometry", () => {
 		for (const width of [260, 320, 420, 620]) {
 			const measured = await measure(renderToStaticMarkup(LADDER()), width);
 			const content = width - 24;
-			// The rail spans the content width minus half a knob a side.
-			expect(measured.rail!.width).toBeCloseTo(content - 18, 0);
+			// The rail spans the content width minus a cap radius a side.
+			expect(measured.rail!.width).toBeCloseTo(content - 22, 0);
 			// The head stays a single row at every width.
 			expect(measured.label!.right).toBeLessThanOrEqual(measured.value!.left + 1);
 			expect(measured.head!.height).toBeLessThanOrEqual(19);

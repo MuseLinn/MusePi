@@ -2962,7 +2962,8 @@ describe("ExtensionRunner", () => {
 			expect(select).toHaveBeenCalledWith(
 				expect.stringContaining("Allow tool: dangerous_tool"),
 				["Approve", "Deny"],
-				{ purpose: "approval" },
+				// The grant bridge reads `toolArgs` to scope folder grants.
+				{ purpose: "approval", toolArgs: {} },
 			);
 			delete globalState.__approvalEvents;
 		});

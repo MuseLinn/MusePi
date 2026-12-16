@@ -136,7 +136,7 @@ const SURFACES: readonly Surface[] = [
 	},
 	{
 		file: "packages/client-core/src/components/shell/shell.css",
-		selector: ".sh-switcher-pop.sh-panel-menu-pop",
+		selector: ".sh-panel-menu-pop",
 		kind: "popover",
 		portal: true,
 	},

@@ -50,7 +50,7 @@ function mount(locale: "zh-CN" | "en-US"): HTMLDivElement {
 }
 
 function rowTexts(scope: HTMLElement): { group: string; labels: string[]; hints: string[]; trigger: string } {
-	const group = scope.querySelector(".gui-settings-group-h")?.textContent ?? "";
+	const group = scope.querySelector(".gui-settings-group-label")?.textContent ?? "";
 	const labels = [...scope.querySelectorAll(".gui-settings-row-label-text")].map(n => n.textContent ?? "");
 	const hints = [...scope.querySelectorAll(".gui-settings-row .text-\\[12\\.5px\\]")].map(n => n.textContent ?? "");
 	const trigger = scope.querySelector(".gui-select-trigger")?.textContent ?? "";
