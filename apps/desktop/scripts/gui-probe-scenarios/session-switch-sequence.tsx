@@ -9,7 +9,7 @@ import { GuiSessionStore } from "../../../../packages/client-core/src/lib/sessio
 import { Transcript } from "../../../../packages/client-core/src/components/transcript/Transcript";
 import { ChatView } from "../../../../packages/client/ui-conversation/src/client/ChatView";
 import type { SessionEntry } from "@musepi/pi-wire";
-import type { CSSProperties } from "react";
+import { Profiler, type CSSProperties } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, readElement } from "../gui-probe-helpers";
 
@@ -92,9 +92,12 @@ const ROWS: Record<string, { id: string; name?: string; ownerId?: string }> = {
 	"dm-1": { id: "group", name: "Hagen", ownerId: "room-dm" },
 };
 
-function makeRpc() {
+function makeRpc(settingsDelayMs = 0) {
 	return {
 		request: async (method: string, params?: Record<string, unknown>) => {
+			if (method === "settings.get" && settingsDelayMs > 0) {
+				await new Promise(resolve => setTimeout(resolve, settingsDelayMs));
+			}
 			if (method.startsWith("models.list")) return [];
 			if (method === "session.list") {
 				const wanted = params?.sessionId as string | undefined;
@@ -118,9 +121,13 @@ function makeRpc() {
 	} as never;
 }
 
-function frame(sessionId: string, text: string, entries?: SessionEntry[]) {
+let dsColdRendersFirst = -1;
+let dsColdTranscriptCommits = -1;
+let dsColdTranscriptActualMs = -1;
+
+function frame(sessionId: string, text: string, entries?: SessionEntry[], settingsDelayMs = 0) {
 	seedAgentRole(sessionId, ROWS[sessionId]!);
-	const rpc = makeRpc();
+	const rpc = makeRpc(settingsDelayMs);
 	const store = new GuiSessionStore(sessionId, { entries: entries ?? entriesWith(text), cursor: 0 }, "C:/workspace");
 	// The probe viewport is the surface width: below 600px this is the mini
 	// window's pure-chat surface, not a squeezed desktop workspace. Passing
@@ -147,22 +154,44 @@ function frame(sessionId: string, text: string, entries?: SessionEntry[]) {
 			}
 		>
 			<div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } as CSSProperties}>
-				<ChatView
-				store={store}
-				rpc={rpc}
-				onSend={() => {}}
-				onStop={() => {}}
-				onDecideApproval={() => {}}
-				busy={false}
-				project="C:/workspace"
-				onProject={() => {}}
-				onSubmitNewSession={() => {}}
-				rightPanelOpen={false}
-				terminalOpen={false}
-				focusMode={false}
-				onToggleFocus={() => {}}
-				mini={mini}
-				/>
+				<Profiler
+					id="chatview-cold"
+					onRender={(_id, phase, actualDuration) => {
+						const w = window as unknown as {
+							__chatViewCommits?: number;
+							__chatViewActualMs?: number;
+							__chatViewPhases?: Record<string, number>;
+							__chatViewStamps?: string[];
+							__chatViewStart?: number;
+						};
+						w.__chatViewCommits = (w.__chatViewCommits ?? 0) + 1;
+						w.__chatViewActualMs = (w.__chatViewActualMs ?? 0) + actualDuration;
+						w.__chatViewPhases = w.__chatViewPhases ?? {};
+						w.__chatViewPhases[phase] = (w.__chatViewPhases[phase] ?? 0) + actualDuration;
+						w.__chatViewStamps = w.__chatViewStamps ?? [];
+						if (w.__chatViewStamps.length < 160) {
+							const rel = Math.round(performance.now() - (w.__chatViewStart ?? performance.now()));
+							w.__chatViewStamps.push(`${rel}:${phase}:${Math.round(actualDuration)}`);
+						}
+					}}
+				>
+					<ChatView
+						store={store}
+						rpc={rpc}
+						onSend={() => {}}
+						onStop={() => {}}
+						onDecideApproval={() => {}}
+						busy={false}
+						project="C:/workspace"
+						onProject={() => {}}
+						onSubmitNewSession={() => {}}
+						rightPanelOpen={false}
+						terminalOpen={false}
+						focusMode={false}
+						onToggleFocus={() => {}}
+						mini={mini}
+					/>
+				</Profiler>
 			</div>
 		</div>
 	);
@@ -256,6 +285,18 @@ export default {
 	"session-switch-cold-8001": {
 		capture: "body",
 		async render(root: HTMLElement) {
+			const profilerWindow = window as unknown as {
+				__chatViewCommits?: number;
+				__chatViewActualMs?: number;
+				__chatViewPhases?: Record<string, number>;
+				__chatViewStamps?: string[];
+				__chatViewStart?: number;
+			};
+			profilerWindow.__chatViewCommits = 0;
+			profilerWindow.__chatViewActualMs = 0;
+			profilerWindow.__chatViewPhases = {};
+			profilerWindow.__chatViewStamps = [];
+			profilerWindow.__chatViewStart = performance.now();
 			const entries = bigEntries(2667);
 			const d0 = performance.now();
 			deriveTurnsUncached(entries, false);
@@ -278,9 +319,18 @@ export default {
 			const t0 = performance.now();
 			await mount(frame("wb-1", "", entries), root);
 			const mounted = performance.now();
+			const firstCommits = profilerWindow.__chatViewCommits ?? -1;
+			const firstActualMs = profilerWindow.__chatViewActualMs ?? -1;
 			await new Promise(resolve => setTimeout(resolve, 300));
+			const settled = performance.now();
+			void settled;
+			// Second mount goes in a FRESH host: reusing `root` would call
+			// createRoot on a live container and count React's duplicate-root
+			// recovery commits as product work (#W417 measurement hygiene).
+			const secondHost = document.createElement("div");
+			root.appendChild(secondHost);
 			const t1 = performance.now();
-			await mount(frame("wb-1", "", bigEntries(2667)), root);
+			await mount(frame("wb-1", "", bigEntries(2667)), secondHost);
 			const second = performance.now();
 			// Transcript-only control in its own root: same journal, same
 			// windowing, none of ChatView's island/composer/dock faces.
@@ -288,20 +338,37 @@ export default {
 			transcriptHost.style.cssText = "width:900px;height:1200px";
 			root.appendChild(transcriptHost);
 			const t2 = performance.now();
+			let transcriptCommits = 0;
+			let transcriptActualMs = 0;
 			await mount(
-				<Transcript
-					entries={bigEntries(2667)}
-					stream={null}
-					streamDone
-					activeTools={new Map()}
-					working={false}
-					lane="workbench"
-					sessionKey="cold-transcript-control"
-				/>,
+				<Profiler
+					id="transcript-cold"
+					onRender={(_id, _phase, actualDuration) => {
+						transcriptCommits += 1;
+						transcriptActualMs += actualDuration;
+					}}
+				>
+					<Transcript
+						entries={bigEntries(2667)}
+						stream={null}
+						streamDone
+						activeTools={new Map()}
+						working={false}
+						lane="workbench"
+						sessionKey="cold-transcript-control"
+					/>
+				</Profiler>,
 				transcriptHost,
 			);
 			const transcriptOnlyMs = performance.now() - t2;
+			dsColdTranscriptCommits = transcriptCommits;
+			dsColdTranscriptActualMs = Math.round(transcriptActualMs);
 			const ds = (root as HTMLElement & { dataset: DOMStringMap }).dataset;
+			ds.coldChatViewCommits = String(firstCommits);
+			ds.coldChatViewFirstActualMs = String(Math.round(firstActualMs));
+			ds.coldChatViewPhases = JSON.stringify(profilerWindow.__chatViewPhases ?? {});
+			ds.coldChatViewStamps = JSON.stringify(profilerWindow.__chatViewStamps ?? []);
+			ds.coldChatViewActualMs = String(Math.round(profilerWindow.__chatViewActualMs ?? -1));
 			ds.coldMs = String(Math.round(mounted - t0));
 			ds.coldSecondMs = String(Math.round(second - t1));
 			ds.coldDeriveMs = String(Math.round(deriveMs));
@@ -309,6 +376,8 @@ export default {
 			ds.coldScanWalkMs = String(Math.round(scanWalkMs));
 			ds.coldScanRestMs = String(Math.round(scanRestMs));
 			ds.coldTranscriptOnlyMs = String(Math.round(transcriptOnlyMs));
+			ds.coldTranscriptCommits = String(dsColdTranscriptCommits);
+			ds.coldTranscriptActualMs = String(dsColdTranscriptActualMs);
 			ds.coldEntries = "8001";
 		},
 		async measure(body: ParentNode) {
@@ -316,6 +385,13 @@ export default {
 			const base = laneMeasure(body, "coder", "answer 2666");
 			return {
 				...base,
+				coldChatViewCommits: root?.dataset.coldChatViewCommits ? Number(root.dataset.coldChatViewCommits) : null,
+				coldChatViewFirstActualMs: root?.dataset.coldChatViewFirstActualMs
+					? Number(root.dataset.coldChatViewFirstActualMs)
+					: null,
+				coldChatViewPhases: root?.dataset.coldChatViewPhases ?? null,
+				coldChatViewStamps: root?.dataset.coldChatViewStamps ?? null,
+				coldChatViewActualMs: root?.dataset.coldChatViewActualMs ? Number(root.dataset.coldChatViewActualMs) : null,
 				coldMs: root?.dataset.coldMs ? Number(root.dataset.coldMs) : null,
 				coldSecondMs: root?.dataset.coldSecondMs ? Number(root.dataset.coldSecondMs) : null,
 				coldDeriveMs: root?.dataset.coldDeriveMs ? Number(root.dataset.coldDeriveMs) : null,
@@ -323,6 +399,12 @@ export default {
 				coldScanWalkMs: root?.dataset.coldScanWalkMs ? Number(root.dataset.coldScanWalkMs) : null,
 				coldScanRestMs: root?.dataset.coldScanRestMs ? Number(root.dataset.coldScanRestMs) : null,
 				coldTranscriptOnlyMs: root?.dataset.coldTranscriptOnlyMs ? Number(root.dataset.coldTranscriptOnlyMs) : null,
+				coldTranscriptCommits: root?.dataset.coldTranscriptCommits
+					? Number(root.dataset.coldTranscriptCommits)
+					: null,
+				coldTranscriptActualMs: root?.dataset.coldTranscriptActualMs
+					? Number(root.dataset.coldTranscriptActualMs)
+					: null,
 				chatColumnCount: body.querySelectorAll(".gui-chat-column").length,
 				trMdAllCount: body.querySelectorAll(".tr-md").length,
 				coldEntries: root?.dataset.coldEntries ? Number(root.dataset.coldEntries) : null,
