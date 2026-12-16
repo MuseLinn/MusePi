@@ -97,3 +97,17 @@ Remaining open items from the baseline, disposition in this ticket:
   detected by tail text in the chat column DOM at 25ms poll.
   Frames: `.tmp-verify/session-switch/session-switch-electron-*.png`,
   `.tmp-verify/botlane419/bot-entry-content-light.png`.
+- Group lane + sidebar grouping (#W421, isolated Electron :9353/:9363,
+  group seeded via real `group.upsert` + `session.create{groupId}` +
+  file/store content): entry to the 8001-entry group session —
+  1176ms to lane=group / 1177ms content via the Bots panel (pre-fix),
+  1005ms / 1006ms post-fix; via the workbench list row 1157ms to
+  content, landing correctly in the group lane. Sidebar grouping
+  finding: `session.tree` filters bot-owned rows at the source
+  (session-service.ts, "belongs to the bot lane alone") but did NOT
+  filter group-owned rows, so the group session appeared in the
+  workbench sidebar's recent bucket while a bot session with
+  workspace == project dir was correctly absent. Fixed by excluding
+  group-owned rows at the same source filter; post-fix the wb list
+  shows only coding sessions and Bots-panel entry still lands group
+  at ~1.0s. Frames: `.tmp-verify/group421/`.

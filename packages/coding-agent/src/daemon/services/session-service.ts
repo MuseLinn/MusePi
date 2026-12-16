@@ -164,11 +164,16 @@ export class SessionService implements DaemonService {
 						),
 				)
 			: listed;
-		// A bot row belongs to the bot lane alone: the sidebar buckets this tree
-		// by cwd, so a bot whose workspace IS a project folder would otherwise
-		// appear inside that project's block. Filtered at the source, not in the
-		// client — the owner rule has one home.
-		const rows = visible.filter(r => (r as { owner?: { kind?: string } | null }).owner?.kind !== "bot");
+		// A bot or group row belongs to its own lane alone: the sidebar buckets
+		// this tree by cwd/time, so a bot whose workspace IS a project folder
+		// would otherwise appear inside that project's block, and a group
+		// session would sit in the workbench list's recent bucket (#W421 —
+		// observed live). Filtered at the source, not in the client — the
+		// owner rule has one home.
+		const rows = visible.filter(r => {
+			const kind = (r as { owner?: { kind?: string } | null }).owner?.kind;
+			return kind !== "bot" && kind !== "group";
+		});
 		const cronIds = this.#deps.cronSessionIds();
 		const nodes = new Map<
 			string,
