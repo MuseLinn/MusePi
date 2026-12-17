@@ -46,17 +46,25 @@ function stubLayout(): void {
 	// the content's natural height under the clip.
 	const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
 	const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
-	const bodyHeight = function (this: HTMLElement): number {
+	const contentHeight = function (this: HTMLElement): number {
 		const body = this.querySelector<HTMLElement>("[data-morph-body]");
 		return body ? Number.parseFloat(body.style.height || "0") : 0;
 	};
+	// Browsers clamp scrollHeight to at least clientHeight: a pinned element
+	// with smaller (or empty) content reads back the pin, not zero. Reproduce
+	// that here so collapse-to-zero cannot silently pass against a stub that
+	// returns the raw content height.
+	const clampedScrollHeight = function (this: HTMLElement): number {
+		const pinned = Number.parseFloat(this.style.height || "0");
+		return Math.max(contentHeight.call(this), Number.isFinite(pinned) ? pinned : 0);
+	};
 	Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
 		configurable: true,
-		get: bodyHeight,
+		get: contentHeight,
 	});
 	Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
 		configurable: true,
-		get: bodyHeight,
+		get: clampedScrollHeight,
 	});
 	restoreLayout = (): void => {
 		if (descriptor) Object.defineProperty(HTMLElement.prototype, "offsetHeight", descriptor);
@@ -259,6 +267,18 @@ describe("height morph motion", () => {
 		const lastPinned = [...afterSwap].reverse().find(height => height > 0) ?? 0;
 		expect(lastPinned).toBeGreaterThan(80);
 		expect(lastPinned).toBeLessThanOrEqual(115);
+	});
+
+	it("collapses to zero through intermediate frames instead of snapping on the first frame", async () => {
+		// The browser clamps scrollHeight to clientHeight: while the box is
+		// pinned, a shrinking/empty body reads back the pin. The old retarget
+		// read that as "content is still the old height" and settled on frame
+		// one. The morph must travel 120 → 0 through real intermediate heights
+		// and release cleanly.
+		const { heights, node } = await sampleMorph(120, 0, { frames: 140 });
+		expect(heights.some(height => height > 5 && height < 110)).toBe(true);
+		expect(node.style.height).toBe("");
+		expect(node.style.overflow).toBe("");
 	});
 
 	it("does not morph when the height is unchanged", async () => {

@@ -3483,7 +3483,7 @@ export function ChatView({
 	// the deck unfolds on hover, or a pod panel opens) the body must spring
 	// to deck width WITH its height morph, not snap wide first and then
 	// animate tall — the reported "宽度突变，然后展开到一半" sequence.
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}`;
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentRole.id}|${store?.sessionId ?? ""}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}`;
 	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -3513,7 +3513,10 @@ export function ChatView({
 	}, [openIslandPod]);
 	// Publish the deck's resting height onto the transcript scroller (the same
 	// leaf-writer pattern the composer insets use: writing the custom property on
-	// the column would restyle every virtualized row).
+	// the column would restyle every virtualized row). Observing the deck keeps
+	// the reserved transcript inset in step with the height spring frame by
+	// frame — the morph writes inline heights on the inner body, so the deck's
+	// own box changes and ResizeObserver ticks with it.
 	useEffect(() => {
 		const deck = islandDeckRef.current;
 		const scroller = transcriptRef.current;

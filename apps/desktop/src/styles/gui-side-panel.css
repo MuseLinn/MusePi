@@ -3859,6 +3859,10 @@ html.gui-vt-bot-pin .gui-bot-list {
 	 * so without this only its inner segment buttons took pointer events and
 	 * hovering the gaps/swap glyph left the body (hover tint + close ×) dead. */
 	pointer-events: auto;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
 }
 /* In the island position (#W236) the capsule IS the island row: the island
  * body's glass surface carries it, so its own border/background stand down
@@ -3950,6 +3954,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	color: inherit;
 	font: inherit;
 	cursor: pointer;
+	transition: background-color 120ms ease;
 }
 .gui-bot-dm-capsule-seg:hover {
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
@@ -4030,6 +4035,17 @@ html.gui-vt-bot-pin .gui-bot-list {
 	padding: 0 16px;
 	pointer-events: none;
 	z-index: 6;
+	animation: gui-dm-close-row-in 260ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes gui-dm-close-row-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 .gui-dm-close-capsule {
 	pointer-events: auto;
@@ -4070,8 +4086,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 @media (prefers-reduced-motion: reduce) {
 	.gui-room-capsule-go,
+	.gui-bot-dm-capsule,
+	.gui-room-capsule,
+	.gui-bot-dm-capsule-seg,
+	.gui-dm-island-close,
+	.gui-dm-close-row,
 	.gui-dm-close-capsule {
 		transition: none;
+		animation: none;
 	}
 	.gui-dm-close-capsule:hover,
 	.gui-dm-close-capsule:active {

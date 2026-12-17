@@ -832,6 +832,10 @@
 	color: var(--fg);
 	font: inherit;
 	text-align: left;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		transform 160ms var(--spring-snappy, cubic-bezier(0.2, 0.9, 0.2, 1));
 }
 
 .sh-mobile-island .gui-agent-island-main {
@@ -995,6 +999,17 @@
 	gap: 5px;
 	min-width: 0;
 	color: var(--fg);
+	animation: sh-island-notice-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes sh-island-notice-in {
+	from {
+		opacity: 0;
+		transform: translateY(2px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 .sh-mobile-island .gui-agent-island-notice-icon {
@@ -1034,6 +1049,15 @@
 	z-index: 69;
 	background: transparent;
 	border: 0;
+	animation: sh-mobile-island-backdrop-in 160ms ease both;
+}
+@keyframes sh-mobile-island-backdrop-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .sh-mobile-island-deckwrap {
@@ -1052,6 +1076,27 @@
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	box-shadow: var(--glass-shadow);
+	transform-origin: top center;
+	animation: sh-mobile-island-deck-in 240ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes sh-mobile-island-deck-in {
+	from {
+		opacity: 0;
+		transform: translateY(-6px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sh-mobile-island .gui-agent-island,
+	.sh-mobile-island .gui-agent-island-notice,
+	.sh-mobile-island-backdrop,
+	.sh-mobile-island-deckwrap {
+		transition: none;
+		animation: none;
+	}
 }
 
 /* Pod rows (IslandDeck subset for the mobile sheet). */

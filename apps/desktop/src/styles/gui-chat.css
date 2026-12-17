@@ -8873,7 +8873,8 @@ body.gui-resizing .gui-pane-right {
 	transition:
 		transform 120ms cubic-bezier(0.2, 0.9, 0.2, 1),
 		background-color 140ms ease,
-		border-color 140ms ease;
+		border-color 140ms ease,
+		box-shadow 180ms ease;
 }
 .gui-agent-island-body:has(> .gui-agent-island:active),
 .gui-agent-island-body:has(> .gui-bot-dm-capsule:active),
@@ -9015,7 +9016,9 @@ body.gui-resizing .gui-pane-right {
 }
 @media (prefers-reduced-motion: reduce) {
 	.gui-agent-island,
-	.gui-agent-island-go {
+	.gui-agent-island-body,
+	.gui-agent-island-go,
+	.gui-island-deck {
 		transition: none;
 	}
 	.gui-agent-island:active {
@@ -9170,7 +9173,7 @@ body.gui-resizing .gui-pane-right {
 	gap: 5px;
 	min-width: 0;
 	color: var(--color-text-muted);
-	animation: gui-island-notice-in 200ms var(--gui-island-stretch-ease) both;
+	animation: gui-island-notice-in 220ms var(--ease-appear-snappy, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
 .gui-agent-island-notice-icon {
 	flex: none;
@@ -9190,7 +9193,7 @@ body.gui-resizing .gui-pane-right {
 @keyframes gui-island-notice-in {
 	from {
 		opacity: 0;
-		transform: translateY(2px);
+		transform: translateY(3px) scale(0.96);
 	}
 	to {
 		opacity: 1;
@@ -9205,10 +9208,11 @@ body.gui-resizing .gui-pane-right {
 	animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-	.gui-agent-island {
+	.gui-agent-island,
+	.gui-agent-island-body,
+	.gui-agent-island-notice,
+	.gui-island-deck {
 		transition: none;
-	}
-	.gui-agent-island-notice {
 		animation: none;
 	}
 }
@@ -9244,6 +9248,7 @@ body.gui-resizing .gui-pane-right {
  * deck's 0 → first-pod height is the same tween, so a pod appearing morphs
  * instead of popping — the body simply grows. */
 .gui-island-deck {
+	position: relative;
 	box-sizing: border-box;
 	width: 100%;
 	border-top: 1px solid var(--glass-hairline);
@@ -9255,6 +9260,7 @@ body.gui-resizing .gui-pane-right {
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	line-height: 1.2;
+	transition: border-top-color 180ms ease;
 }
 /* No pods: the deck is absent, not an empty strip. */
 .gui-island-deck[data-empty] {
@@ -9268,8 +9274,22 @@ body.gui-resizing .gui-pane-right {
 	pointer-events: none;
 }
 .gui-island-deck-body {
+	position: relative;
 	display: flex;
 	flex-direction: column;
+}
+/* Out-of-flow snapshot of the rows that just folded away (IslandDeck): the
+ * spring collapses the box while this fades and slides up inside the clip, so
+ * a folding deck reads as content retracting rather than an empty box. */
+.gui-island-deck-exit {
+	position: absolute;
+	inset: 0 0 auto 0;
+	display: flex;
+	flex-direction: column;
+	pointer-events: none;
+}
+.gui-island-pod-item {
+	position: relative;
 }
 .gui-island-pod-item + .gui-island-pod-item {
 	border-top: 0.5px solid var(--border);
@@ -9354,13 +9374,23 @@ body.gui-resizing .gui-pane-right {
 .gui-island-pod[data-tone="warn"] .gui-island-pod-label {
 	color: var(--color-warning);
 }
-.gui-island-pod-panel {
+.gui-island-pod-panel,
+.gui-island-pod-panel-exit {
 	border-top: 0.5px solid var(--border);
 	padding: 8px 11px 10px;
 	/* The overflow contract: one axis scrolls, the counterpart is explicit. */
 	max-height: min(46vh, 340px);
 	overflow-y: auto;
 	overflow-x: clip;
+}
+/* Out-of-flow clone of the closing pod panel: keeps the content visible while
+ * HeightMorph collapses the row, fading out over the next pod row. */
+.gui-island-pod-panel-exit {
+	position: absolute;
+	z-index: 2;
+	pointer-events: none;
+	background: color-mix(in srgb, var(--color-surface-raised) 94%, transparent);
+	box-shadow: 0 8px 18px rgb(0 0 0 / 12%);
 }
 .gui-island-goal {
 	display: flex;
@@ -9607,6 +9637,16 @@ html.gui-vt-bot-marker .gui-bot-dm-capsule {
 }
 ::view-transition-group(bot-marker-capsule) {
 	z-index: 2;
+}
+::view-transition-image-pair(bot-marker-capsule) {
+	isolation: isolate;
+}
+::view-transition-old(bot-marker-capsule) {
+	animation: 160ms cubic-bezier(0.22, 1, 0.36, 1) both agent-avatar-out;
+}
+::view-transition-new(bot-marker-capsule) {
+	animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both agent-avatar-in;
+	mix-blend-mode: normal;
 }
 html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
 	transition: none;

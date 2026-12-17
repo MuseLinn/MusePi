@@ -80,6 +80,7 @@ export function HeightMorph({
 	children,
 	innerRef,
 	fade = true,
+	onSettled,
 }: {
 	/** Value whose change triggers the morph (tab id, toggle state, …). */
 	morphKey: unknown;
@@ -92,10 +93,14 @@ export function HeightMorph({
 	 *  carry their own enter/exit animation — a second container fade would
 	 *  blink the still-visible items (e.g. the chip row's blur-in stagger). */
 	fade?: boolean;
+	/** Called once the height spring settles back to natural layout. */
+	onSettled?: () => void;
 }): ReactNode {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const prevKey = useRef(morphKey);
 	const prevHeight = useRef(0);
+	const onSettledRef = useRef(onSettled);
+	onSettledRef.current = onSettled;
 	/** True while a morph is in flight. */
 	const morphing = useRef(false);
 	const el = ref.current;
@@ -138,6 +143,7 @@ export function HeightMorph({
 			return;
 		}
 		morphing.current = true;
+		node.dataset.morphing = "true";
 		node.style.transition = "none";
 		node.style.height = `${from}px`;
 		// CRITICAL: clip the new content during the morph — without
@@ -169,16 +175,18 @@ export function HeightMorph({
 			maxDuration: MORPH_SETTLE_S * 3,
 		};
 		let settled = false;
-		const settle = (): void => {
+		const settle = (notify = true): void => {
 			if (settled) return;
 			settled = true;
 			// Stop the spring: a frame that lands after the release would
 			// write the height back and re-pin the container.
 			stop?.();
 			morphing.current = false;
+			delete node.dataset.morphing;
 			node.style.height = "";
 			node.style.transition = "";
 			node.style.overflow = "";
+			if (notify) onSettledRef.current?.();
 		};
 		let stop: (() => void) | undefined;
 		stop = animateSpring(
@@ -187,12 +195,22 @@ export function HeightMorph({
 				// Content changed size mid-flight (async panel data landing,
 				// either way): retarget and re-anchor `from` so the CURRENT
 				// height is preserved — h = from' + (T' - from') * p  =>
-				// from' = (h - T'*p) / (1-p). scrollHeight reads the full
-				// content height under the clip. The progress<1 guard keeps
-				// the overshoot tail (p>1) on the original target: by then
-				// the remaining travel is sub-pixel and a late retarget
-				// would only re-anchor the bounce.
-				const natural = node.scrollHeight;
+				// from' = (h - T'*p) / (1-p).
+				//
+				// Measure the natural content height with the pin lifted for
+				// this synchronous read: `scrollHeight` is clamped to at least
+				// the pinned clientHeight, so collapsing (or a shrinking body)
+				// read back the OLD pinned height, retargeted the spring onto
+				// itself and settled on the first frame — the "collapse snaps"
+				// bug. Lifting height to auto for the read and restoring the
+				// pin in the same task never paints an intermediate layout.
+				// The progress<1 guard keeps the overshoot tail (p>1) on the
+				// original target: by then the remaining travel is sub-pixel
+				// and a late retarget would only re-anchor the bounce.
+				const pinnedHeight = node.style.height;
+				node.style.height = "auto";
+				const natural = node.offsetHeight;
+				node.style.height = pinnedHeight;
 				// natural > 0: a zero read is no-layout environments (tests)
 				// or a genuinely empty body — the empty case already arrived
 				// as target 0 at measure time, so never retarget onto it.
@@ -206,7 +224,7 @@ export function HeightMorph({
 				// container is clipped, so a height past the target simply
 				// means the box is taller than its content for a moment;
 				// the content does not move.
-				node.style.height = `${fromHeight + (targetHeight - fromHeight) * progress}px`;
+				node.style.height = `${Math.max(0, fromHeight + (targetHeight - fromHeight) * progress)}px`;
 				// Release as soon as the spring has CONVERGED, rather than
 				// waiting for the hard cap: past this point the remaining
 				// motion is under a pixel and only the clip is visible.
@@ -232,7 +250,7 @@ export function HeightMorph({
 			// mid-flight height as its from (the visual state), and its
 			// own measurement then sees an unpinned target. Without this
 			// a stale pin outlives the run and the content stays clipped.
-			settle();
+			settle(false);
 		};
 	}, [morphKey, fade]);
 	return (

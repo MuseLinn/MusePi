@@ -85,6 +85,11 @@ lang: zh-CN
 - **HeightMorph 铁律**：子节点直接渲染进带 ref 的外层，不包中间 div——调用方传自己的布局 class，包一层会让 grid 只剩一个子节点。morph 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，不用 CSS transition：贝塞尔只是时间的函数，无法同时表达过冲与落定。过冲随高度差缩小，以像素封顶（2–12px）。弹簧收敛即释放 pin，不等硬上限。飞行途中内容到达或变高/变矮时，弹簧双向重定目标（重新锚定保持当前高度），框永远不会停在过期高度上再于释放瞬间跳变。
 - **禁止**用 `grid-template-rows: 0fr↔1fr` 折叠（单向动画，见 `useCollapse`）；分区切换是定高容器且页面保活——访问过的分区保持挂载（隐藏 + inert），切换只是瞬间显隐，不淡入、不重挂。**凭据表单这类关闭须销毁的内容改用 `HeightMorph`（key 收敛 `null`）。**- **时长**：高度/morph 240ms `cubic-bezier(0.22,1,0.36,1)`；淡入 160ms ease；KITT 1.7s 同曲线；控件状态 120–140ms `ease`。应用点：条件项、模型 tab、网格、分区切换。
 
+### 头像岛实时活动与 DM 胶囊动效
+
+- **同一常驻表面，弹簧驱动宽度**：头像岛宽度随状态文案、通知以及药丸 ↔ DM/群聊胶囊切换，经 `useMorphWidth` 由共享 JS 弹簧（`client-core/lib/spring-motion`）驱动，并在飞行途中保留实时宽度与速度以平滑重定目标；它不再覆盖岛体自身的 CSS transition。在 View Transition 手势（`gui-vt-bot-marker`）期间，目标胶囊保持自然几何，避免快照被钉在旧药丸宽度上。
+- **状态舱与 pod 折叠**：`IslandDeck` 经 `HeightMorph` 折叠并传 `fade={false}`（容器不再闪淡）；折叠中的行或收起的 pod 面板保留脱离文档流的退出快照（`.gui-island-deck-exit`、`.gui-island-pod-panel-exit`），随盒子裁剪一起淡出；`HeightMorph` 通过 `onSettled` 回报落定，`ChatView` 据此把实时舱高连续写入 `--gui-island-deck-h`。通知以 `gui-island-notice-in`（`--ease-appear-snappy`）入场；DM 胶囊分段与底部返回胶囊行各自过渡，不改变静置几何。减少动效与 `.gui-motion-off` 会关闭以上全部动效。
+
 ### 气泡入场（已发消息，2026-11-24）
 
 发出的消息就地落下：执行过渡的是转录里出现的那个气泡本身，屏幕上没有任何东西在飞。

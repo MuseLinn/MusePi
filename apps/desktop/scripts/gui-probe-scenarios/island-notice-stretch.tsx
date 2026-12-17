@@ -935,6 +935,325 @@ const scenarios = {
 			resumeOffered: true,
 		},
 	},
+
+	// Deck fold/unfold motion: the HeightMorph spring must produce
+	// intermediate heights (no pop), the folding deck must show its exit
+	// snapshot while collapsing (content retracts instead of vanishing into
+	// an empty box), and the box must settle at zero rows height.
+	"island-deck-collapse-motion": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { useEffect, useRef, useState } = await import("react");
+			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
+			function DeckFoldProbe(): React.ReactNode {
+				const [hidden, setHidden] = useState(false);
+				const wrapRef = useRef<HTMLDivElement | null>(null);
+				useEffect(() => {
+					const wrap = wrapRef.current;
+					if (!wrap) return;
+					const heights: number[] = [];
+					let exitSeen = false;
+					const t0 = performance.now();
+					let raf = 0;
+					const sample = (): void => {
+						const deck = wrap.querySelector<HTMLElement>(".gui-island-deck");
+						if (deck) heights.push(Math.round(deck.getBoundingClientRect().height));
+						if (wrap.querySelector(".gui-island-deck-exit")) exitSeen = true;
+						if (performance.now() - t0 < 950) {
+							raf = requestAnimationFrame(sample);
+						} else {
+							wrap.dataset.collapseTrace = heights.join(",");
+							wrap.dataset.collapseExit = exitSeen ? "1" : "0";
+						}
+					};
+					raf = requestAnimationFrame(sample);
+					const timer = window.setTimeout(() => setHidden(true), 160);
+					return () => {
+						cancelAnimationFrame(raf);
+						clearTimeout(timer);
+					};
+				}, []);
+				return (
+					<div ref={wrapRef} style={{ position: "relative", height: 220, background: "var(--bg)", width: 720 }}>
+						<IslandDeck
+							pods={[
+								{ id: "todo", label: "任务", panelLabel: "任务" },
+								{ id: "jobs", label: "后台任务", panelLabel: "后台任务" },
+							]}
+							hidden={hidden}
+							openId={null}
+							onToggle={() => {}}
+						/>
+					</div>
+				);
+			}
+			await mount(<DeckFoldProbe />, root);
+			await new Promise(resolve => setTimeout(resolve, 1100));
+		},
+		async measure(body: ParentNode) {
+			const host = (body.querySelector<HTMLElement>("[data-collapse-trace]") ??
+				body.querySelector<HTMLElement>(".gui-island-deck")?.parentElement) as HTMLElement | null;
+			const trace = (host?.dataset?.collapseTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n));
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate:
+					lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
+				exitSeen: host?.dataset?.collapseExit === "1",
+				endHeight: end,
+			};
+		},
+		expect: {
+			hasIntermediate: true,
+			exitSeen: true,
+			endHeight: { max: 2 },
+		},
+	},
+
+	// Deck fold/unfold recording scenario: steps click a probe toggle to fold
+	// and unfold so --gif captures both directions in motion.
+	"island-deck-fold-animate": {
+		capture: "body",
+		steps: [
+			{ waitMs: 350 },
+			{ click: "[data-probe-fold]" },
+			{ waitMs: 900 },
+			{ click: "[data-probe-fold]" },
+			{ waitMs: 900 },
+		],
+		async render(root: HTMLElement) {
+			const { useState } = await import("react");
+			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
+			function DeckFoldInteractive(): React.ReactNode {
+				const [hidden, setHidden] = useState(false);
+				return (
+					<div style={{ position: "relative", height: 220, background: "var(--bg)", width: 720 }}>
+						<IslandDeck
+							pods={[
+								{ id: "todo", label: "任务", panelLabel: "任务" },
+								{ id: "jobs", label: "后台任务", panelLabel: "后台任务" },
+							]}
+							hidden={hidden}
+							openId={null}
+							onToggle={() => {}}
+						/>
+						<button
+							type="button"
+							data-probe-fold=""
+							onClick={() => setHidden(v => !v)}
+							style={{ position: "absolute", left: 8, top: 8, fontSize: 10 }}
+						>
+							fold
+						</button>
+					</div>
+				);
+			}
+			await mount(<DeckFoldInteractive />, root);
+			await new Promise(resolve => setTimeout(resolve, 300));
+		},
+		async measure(body: ParentNode) {
+			const deck = body.querySelector<HTMLElement>(".gui-island-deck");
+			const box = readBox(deck);
+			return {
+				collapsed: deck?.hasAttribute("data-collapsed") ?? false,
+				deckHeight: box?.h ?? null,
+			};
+		},
+		expect: {
+			collapsed: false,
+			deckHeight: { min: 32 },
+		},
+	},
+
+	// Pod panel collapse motion: opening a pod then closing it must spring
+	// its height smoothly while the closing panel keeps painting through the
+	// exit snapshot instead of disappearing on frame 0.
+	"island-pod-collapse-motion": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { useEffect, useRef, useState } = await import("react");
+			const { IslandDeck } = await import("@musepi/client-ui-agents/src/client/island-deck");
+			function PodCollapseProbe(): React.ReactNode {
+				const [openId, setOpenId] = useState<string | null>("todo");
+				const wrapRef = useRef<HTMLDivElement | null>(null);
+				useEffect(() => {
+					const wrap = wrapRef.current;
+					if (!wrap) return;
+					const heights: number[] = [];
+					let exitSeen = false;
+					let raf = 0;
+					const t0 = performance.now();
+					let closedAt = 0;
+					const sample = (): void => {
+						const now = performance.now();
+						if (closedAt === 0 && now - t0 > 520) {
+							closedAt = now;
+							setOpenId(null);
+						}
+						if (closedAt > 0) {
+							const deck = wrap.querySelector<HTMLElement>(".gui-island-deck");
+							if (deck) heights.push(Math.round(deck.getBoundingClientRect().height));
+							if (wrap.querySelector(".gui-island-pod-panel-exit")) exitSeen = true;
+						}
+						if (closedAt === 0 || now - closedAt < 650) {
+							raf = requestAnimationFrame(sample);
+						} else {
+							wrap.dataset.collapseTrace = heights.join(",");
+							wrap.dataset.collapseExit = exitSeen ? "1" : "0";
+						}
+					};
+					raf = requestAnimationFrame(sample);
+					return () => cancelAnimationFrame(raf);
+				}, []);
+				return (
+					<div ref={wrapRef} style={{ position: "relative", height: 260, background: "var(--bg)", width: 720 }}>
+						<IslandDeck
+							pods={[
+								{
+									id: "todo",
+									label: "任务",
+									panelLabel: "任务",
+									panel: <div style={{ padding: 8 }}>面板内容</div>,
+								},
+							]}
+							hidden={false}
+							openId={openId}
+							onToggle={id => setOpenId(open => (open === id ? null : id))}
+						/>
+					</div>
+				);
+			}
+			await mount(<PodCollapseProbe />, root);
+			await new Promise(resolve => setTimeout(resolve, 1300));
+		},
+		async measure(body: ParentNode) {
+			const host = (body.querySelector<HTMLElement>("[data-collapse-trace]") ??
+				body.querySelector<HTMLElement>(".gui-island-deck")?.parentElement) as HTMLElement | null;
+			const trace = (host?.dataset?.collapseTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n));
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate:
+					lo !== null && hi !== null && trace.some(h => h > lo + 2 && h < hi - 2),
+				exitSeen: host?.dataset?.collapseExit === "1",
+			};
+		},
+		expect: {
+			hasIntermediate: true,
+			exitSeen: true,
+		},
+	},
+
+	// DM capsule switch: switching the island head from the single-bot pill to
+	// the DM two-face capsule must spring the body width through intermediate
+	// frames instead of snapping to the capsule width.
+	"island-dm-switch-motion": {
+		capture: "body",
+		async render(root: HTMLElement) {
+			const { useEffect, useRef, useState } = await import("react");
+			const { useMorphWidth } = await import("@musepi/client-core/src/lib/scene-morph");
+			const { BotDmCapsule } = await import("@musepi/client-ui-agents/src/client/BotDirectMessageButton");
+			function DmSwitchProbe(): React.ReactNode {
+				const [mode, setMode] = useState<"pill" | "dm">("pill");
+				const bodyRef = useRef<HTMLDivElement | null>(null);
+				useMorphWidth(bodyRef, mode, { maxWidth: 520 });
+				useEffect(() => {
+					const bodyEl = bodyRef.current;
+					if (!bodyEl) return;
+					const widths: number[] = [];
+					const t0 = performance.now();
+					let raf = 0;
+					const sample = (): void => {
+						widths.push(Math.round(bodyEl.getBoundingClientRect().width));
+						if (performance.now() - t0 < 950) {
+							raf = requestAnimationFrame(sample);
+						} else {
+							root.dataset.widthTrace = widths.join(",");
+						}
+					};
+					raf = requestAnimationFrame(sample);
+					const timer = window.setTimeout(() => setMode("dm"), 160);
+					return () => {
+						cancelAnimationFrame(raf);
+						clearTimeout(timer);
+					};
+				}, []);
+				return (
+					<div style={{ position: "relative", height: 96, background: "var(--bg)", width: 720 }}>
+						<div ref={bodyRef} className="gui-agent-island-body">
+							{mode === "dm" ? (
+								<BotDmCapsule
+									bots={[
+										{ id: "leo", name: "Leo", avatar: "hex", color: "#22c55e" },
+										{ id: "hagen", name: "Hagen", avatar: "punk:notes", color: "#4f7cff" },
+									]}
+								/>
+							) : (
+								<button type="button" className="gui-agent-island" data-agent-status="idle">
+									<span className="gui-agent-island-avatar">
+										<span className="gui-agent-avatar" style={{ width: 28, height: 28, display: "block" }} />
+									</span>
+									<span className="gui-agent-island-copy">
+										<span className="gui-agent-island-line">
+											<span className="gui-agent-island-name">Leo</span>
+										</span>
+										<span className="gui-agent-island-meta">
+											<span className="gui-agent-island-dot" aria-hidden="true" />
+											<span className="gui-agent-island-status">空闲</span>
+										</span>
+									</span>
+								</button>
+							)}
+						</div>
+					</div>
+				);
+			}
+			await mount(<DmSwitchProbe />, root);
+			await new Promise(resolve => setTimeout(resolve, 1100));
+		},
+		async measure(body: ParentNode) {
+			const host = body.querySelector<HTMLElement>("[data-width-trace]") ?? (body as HTMLElement);
+			const trace = (host.dataset?.widthTrace ?? "")
+				.split(",")
+				.map(Number)
+				.filter(n => Number.isFinite(n) && n > 0);
+			const start = trace[0] ?? null;
+			const end = trace[trace.length - 1] ?? null;
+			const lo = start !== null && end !== null ? Math.min(start, end) : null;
+			const hi = start !== null && end !== null ? Math.max(start, end) : null;
+			return {
+				samples: trace.length,
+				start,
+				end,
+				distinct: new Set(trace).size,
+				hasIntermediate:
+					lo !== null && hi !== null && trace.some(w => w > lo + 2 && w < hi - 2),
+				isDmCapsule: body.querySelector("[data-bot-dm-capsule]") !== null,
+			};
+		},
+		expect: {
+			hasIntermediate: true,
+			isDmCapsule: true,
+		},
+	},
 } satisfies Record<string, GuiScenario>;
 
 export default scenarios;

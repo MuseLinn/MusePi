@@ -24,6 +24,7 @@ import type { RefObject } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { computeMorph, type MorphRect, motionDisabled } from "../components/image-morph";
 import { dismissEasing, oneTakeMotion } from "./motion-tokens";
+import { animateSpring } from "./spring-motion";
 
 /** 非共享元素滑出幅度 (§3.3 #2: 高度形变到 0 + 8px 下滑). */
 export const SCENE_COLLAPSE_SLIDE_PX = 8;
@@ -156,13 +157,21 @@ export function useMorphTarget<T extends HTMLElement>(id: string | null): RefObj
 
 // ── Content-driven width morph ──
 
+const MORPH_WIDTH_SETTLE_S = 0.32;
+
+function morphWidthBounce(delta: number): number {
+	const fraction = Math.max(0.05, Math.min(0.14, 8 / Math.max(24, delta)));
+	return Math.min(fraction, 10 / Math.max(24, delta));
+}
+
 /**
  * Spring an element's width between measured content widths when `morphKey`
- * changes — the island pill (status text, notices, compact↔full) is the
- * first caller. An auto width cannot transition, so the new width is
- * measured with any ceiling lifted, the previous width pinned, then the
- * one-take spring runs to the new one; inline styles release afterwards so
- * CSS owns the resting geometry again.
+ * changes — the island pill (status text, notices, DM/room switch, compact↔full)
+ * is the primary caller. An auto width cannot transition, so the new width is
+ * measured with any ceiling lifted, the live width + velocity captured (for
+ * smooth mid-flight retargeting), and the shared damped spring runs to the
+ * new width without clobbering the element's CSS transitions; inline styles
+ * release once converged so CSS owns the resting geometry again.
  *
  * Siblings, not substitutes — the morph family by job:
  * - `morphSurfaceClip` (view-transition.ts): a surface clips out of / back
@@ -177,33 +186,89 @@ export function useMorphWidth<T extends HTMLElement>(
 	morphKey: string,
 	opts?: { maxWidth?: number },
 ): void {
-	const prev = useRef<number | null>(null);
+	const prevTarget = useRef<number | null>(null);
+	const active = useRef(false);
+	const liveWidth = useRef<number | null>(null);
+	const liveVelocity = useRef(0);
+	const stopSpring = useRef<(() => void) | undefined>(undefined);
 	const cap = opts?.maxWidth;
 	useLayoutEffect(() => {
 		const el = ref.current;
 		if (!el) return;
-		el.style.transition = "none";
+		stopSpring.current?.();
+		stopSpring.current = undefined;
+
+		const inFlight = active.current && liveWidth.current !== null;
+		const from = inFlight ? liveWidth.current! : prevTarget.current;
+		const initialVelocity = inFlight ? liveVelocity.current : 0;
+
 		el.style.width = "auto";
 		el.style.maxWidth = "none";
 		const measured = Math.min(el.offsetWidth, cap ?? Number.POSITIVE_INFINITY);
-		const before = prev.current;
-		prev.current = measured;
+		prevTarget.current = measured;
+
 		const release = (): void => {
+			active.current = false;
+			liveWidth.current = null;
+			liveVelocity.current = 0;
 			el.style.width = "";
 			el.style.maxWidth = "";
-			el.style.transition = "";
 		};
-		if (before === null || before === measured || motionDisabled()) {
+
+		// A View Transition (such as BotMessageMarker -> BotDmCapsule) captures
+		// the destination capsule in its natural resting box; pinning the old
+		// width here would snapshot the incoming capsule squeezed.
+		const vtOwnsGeometry = document.documentElement.classList.contains("gui-vt-bot-marker");
+		if (
+			from === null ||
+			vtOwnsGeometry ||
+			motionDisabled() ||
+			(Math.abs(measured - from) < 1 && Math.abs(initialVelocity) < 4)
+		) {
 			release();
 			return;
 		}
-		const motion = oneTakeMotion();
-		el.style.width = `${before}px`;
+
+		active.current = true;
+		liveWidth.current = from;
+		el.style.width = `${from}px`;
+		if (cap !== undefined) el.style.maxWidth = `${cap}px`;
 		void el.offsetWidth;
-		el.style.transition = `width ${motion.durationMs}ms ${motion.easing}`;
-		el.style.width = `${measured}px`;
-		const done = window.setTimeout(release, motion.durationMs + 40);
-		return () => window.clearTimeout(done);
+
+		let settled = false;
+		const settle = (): void => {
+			if (settled) return;
+			settled = true;
+			stopSpring.current?.();
+			stopSpring.current = undefined;
+			release();
+		};
+
+		const delta = Math.abs(measured - from);
+		stopSpring.current = animateSpring(
+			{
+				from,
+				to: measured,
+				velocity: initialVelocity,
+				visualDuration: MORPH_WIDTH_SETTLE_S,
+				bounce: morphWidthBounce(delta),
+				maxDuration: MORPH_WIDTH_SETTLE_S * 3,
+			},
+			(value, _elapsed, velocity) => {
+				liveWidth.current = value;
+				liveVelocity.current = velocity;
+				el.style.width = `${Math.max(0, value)}px`;
+				if (Math.abs(value - measured) < 0.5 && Math.abs(velocity) < 4) settle();
+			},
+			settle,
+		);
+
+		return () => {
+			// Stop only the rAF loop here: if a new morphKey commits mid-flight,
+			// the next effect run preserves `liveWidth` and `liveVelocity`.
+			stopSpring.current?.();
+			stopSpring.current = undefined;
+		};
 	}, [morphKey, cap, ref]);
 }
 
