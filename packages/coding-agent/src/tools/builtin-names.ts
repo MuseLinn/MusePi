@@ -37,6 +37,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"user_terminal_read",
 	"todo",
 	"knowledge",
+	"library",
 	"notify_user",
 	"present",
 	"office_render",

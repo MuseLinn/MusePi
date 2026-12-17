@@ -56,6 +56,7 @@ import {
 	listBotSkillNames,
 	type PendingLearning,
 	parkPendingLearning,
+	readBotSkills,
 	readPendingLearnings,
 	removePendingLearning,
 } from "../../bots/learnings";
@@ -1135,16 +1136,7 @@ export class BotService implements DaemonService {
 		pending: Array<Pick<PendingLearning, "id" | "action" | "name" | "description">>;
 	} {
 		const botId = assertBotId("bot.skills", params.id);
-		const agentDir = this.#dir();
-		return {
-			approved: listBotSkillNames(botId, agentDir),
-			pending: readPendingLearnings(botId, agentDir).map(learning => ({
-				id: learning.id,
-				action: learning.action,
-				name: learning.name,
-				description: learning.description,
-			})),
-		};
+		return readBotSkills(botId, this.#dir());
 	}
 
 	/**

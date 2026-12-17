@@ -57,6 +57,7 @@
     "@deepseek-ai/schemastery": "^3.19.0",
     "@musepi/collab-proto": "workspace:*",
     "@musepi/hashline": "catalog:",
+    "@musepi/library": "workspace:*",
     "@musepi/musepi-stats": "catalog:",
     "@musepi/musepi-type": "catalog:",
     "@musepi/pi-agent-core": "catalog:",

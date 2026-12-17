@@ -35,6 +35,7 @@ import { GoalService } from "./goal-service";
 import { GroupService } from "./group-service";
 import { KnowledgeService } from "./knowledge-service";
 import { LEGACY_ROUTES } from "./legacy-routes";
+import { LibraryService } from "./library-service";
 import { LivenessService } from "./liveness-service";
 import { MailDaemonService } from "./mail-service";
 import { MarketplaceService } from "./marketplace-service";
@@ -124,6 +125,15 @@ function buildRegistry(): HostServices {
 	const store = new ViewStore(join(mkdtempSync(join(tmpdir(), "musepi-views-")), "views.db"));
 	services.register(new ViewStoreService(store, async () => ({ ok: false })));
 	services.register(new BoardService());
+	// LibraryService：只认领路由（本测试不扫描/不触盘），agent dir 用隔离 temp。
+	services.register(
+		new LibraryService({
+			agentDir: () => mkdtempSync(join(tmpdir(), "musepi-library-")),
+			botSkills: () => ({ approved: [], pending: [] }),
+			memoryWorkspace: async () => null,
+			memoryRead: async () => null,
+		}),
+	);
 	// BotService：身份目录用隔离 temp（本测试不读写 bot.json）；会话面桩化——
 	// 本测试只校验路由归属，不删任何会话或工作目录。
 	services.register(

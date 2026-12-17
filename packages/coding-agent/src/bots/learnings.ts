@@ -145,6 +145,29 @@ export function listBotSkillNames(botId: string, agentDir: string = getAgentDir(
 	return rootDir ? listSkillNamesInDir(rootDir) : [];
 }
 
+export interface BotSkillsSnapshot {
+	approved: string[];
+	pending: Array<Pick<PendingLearning, "id" | "action" | "name" | "description">>;
+}
+
+/**
+ * The shared `bot.skills` data source: approved skill names on disk plus the
+ * pending queue (ids, actions, names, descriptions — the decide surface stays
+ * the island / centre). The RPC and the library catalogue both call this, so
+ * the two surfaces cannot drift into different reads.
+ */
+export function readBotSkills(botId: string, agentDir: string = getAgentDir()): BotSkillsSnapshot {
+	return {
+		approved: listBotSkillNames(botId, agentDir),
+		pending: readPendingLearnings(botId, agentDir).map(learning => ({
+			id: learning.id,
+			action: learning.action,
+			name: learning.name,
+			description: learning.description,
+		})),
+	};
+}
+
 export function botSkillsDir(botId: string, agentDir: string = getAgentDir()): string | null {
 	const identity = readBot(botId, agentDir);
 	if (!identity) return null;

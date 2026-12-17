@@ -19,6 +19,14 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import type {
+	LibraryAppPinParams,
+	LibraryAppRenameParams,
+	LibraryAppSaveParams,
+	LibraryAppUpdateParams,
+	LibraryListParams,
+	LibraryReadParams,
+} from "@musepi/library";
 import { getDashboardStats } from "@musepi/musepi-stats";
 import type { AgentEvent } from "@musepi/pi-agent-core";
 import { agentPauseGate } from "@musepi/pi-agent-core";
@@ -397,6 +405,7 @@ import { GitHubService } from "./services/github-service";
 import { GoalService } from "./services/goal-service";
 import { GroupService } from "./services/group-service";
 import { KnowledgeService } from "./services/knowledge-service";
+import { type LibraryMemoryFileRead, type LibraryMemoryWorkspace, LibraryService } from "./services/library-service";
 import { LivenessService } from "./services/liveness-service";
 import { MailDaemonService } from "./services/mail-service";
 import { MarketplaceService } from "./services/marketplace-service";
@@ -1374,6 +1383,24 @@ export class DaemonServer {
 		);
 		// Memory backend status/stats plus the workspace browser.
 		this.#services.register(new MemoryService(this.#host));
+		// Unified resource library: apps, artifacts, boards, bot files, skills.
+		// Reuses bot.skills and the memory workspace browser instead of reading
+		// those stores a second way.
+		this.#services.register(
+			new LibraryService({
+				agentDir: () => this.#host.agentDir(),
+				cwd: () => this.#host.cwd(),
+				botSkills: botId => this.#services.get<BotService>("bots").skills({ id: botId }),
+				memoryWorkspace: async params =>
+					(await this.#services
+						.get<MemoryService>("memory")
+						.workspace({ botId: params.botId })) as LibraryMemoryWorkspace | null,
+				memoryRead: async params =>
+					(await this.#services
+						.get<MemoryService>("memory")
+						.workspaceRead({ botId: params.botId, name: params.name })) as LibraryMemoryFileRead | null,
+			}),
+		);
 		// Project notes/plans/todos (right-panel knowledge), stored under the agent dir.
 		this.#services.register(new KnowledgeService(this.#host));
 		// Every knowledge write (panel RPC and the `knowledge` tool share the
@@ -4190,6 +4217,27 @@ export class DaemonServer {
 				// Retired spelling of presets.validate: kept so a client built before the rename
 				// keeps working; nothing in-tree calls it.
 				return this.#services.get<PresetsService>("presets").validate(params ?? {});
+			}
+			case "library.list": {
+				return this.#services.get<LibraryService>("library").list((params ?? {}) as LibraryListParams);
+			}
+			case "library.read": {
+				return this.#services.get<LibraryService>("library").read((params ?? {}) as LibraryReadParams);
+			}
+			case "library.app.save": {
+				return this.#services.get<LibraryService>("library").appSave((params ?? {}) as LibraryAppSaveParams);
+			}
+			case "library.app.update": {
+				return this.#services.get<LibraryService>("library").appUpdate((params ?? {}) as LibraryAppUpdateParams);
+			}
+			case "library.app.setPinnedRev": {
+				return this.#services.get<LibraryService>("library").appSetPinnedRev((params ?? {}) as LibraryAppPinParams);
+			}
+			case "library.app.rename": {
+				return this.#services.get<LibraryService>("library").appRename((params ?? {}) as LibraryAppRenameParams);
+			}
+			case "library.app.remove": {
+				return this.#services.get<LibraryService>("library").appRemove((params ?? {}) as { id?: unknown });
 			}
 			case "board.list": {
 				// 实现归 BoardService（boards 存储语义不变）。

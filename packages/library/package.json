@@ -26,6 +26,9 @@
 			"import": "./src/*.ts"
 		}
 	},
+	"dependencies": {
+		"@musepi/pi-utils": "catalog:"
+	},
 	"scripts": {
 		"check": "biome check . && bun run check:types",
 		"check:types": "tsgo -p tsconfig.json --noEmit",

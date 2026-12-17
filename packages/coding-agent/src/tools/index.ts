@@ -37,6 +37,7 @@ import { GrepTool } from "./grep";
 import { InspectImageTool } from "./inspect-image";
 import { KnowledgeTool } from "./knowledge";
 import { LearnTool } from "./learn";
+import { LibraryTool } from "./library";
 import { ListSecretsTool } from "./list-secrets";
 import { MailConnectTool, MailDraftTool, MailListTool, MailReadTool, MailSearchTool, MailSendTool } from "./mail";
 import { ManageSkillTool } from "./manage-skill";
@@ -99,6 +100,7 @@ export * from "./grep";
 export * from "./image-gen";
 export * from "./inspect-image";
 export * from "./learn";
+export * from "./library";
 export * from "./list-secrets";
 export * from "./manage-skill";
 export * from "./memory-edit";
@@ -168,6 +170,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	user_terminal_read: s => new UserTerminalReadTool(s),
 	todo: s => new TodoTool(s),
 	knowledge: s => new KnowledgeTool(s),
+	library: s => new LibraryTool(s),
 	present: s => new PresentTool(s),
 	office_render: s => new OfficeRenderTool(s),
 	office_convert: s => new OfficeConvertTool(s),
