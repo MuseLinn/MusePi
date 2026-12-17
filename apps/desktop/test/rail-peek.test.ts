@@ -150,7 +150,13 @@ describe("resident contributed pane promotion (CSS contract)", () => {
 	});
 
 	test("capsule and peek promotions follow the same wrapper", () => {
-		expect(sheet).toContain('[data-capsule="true"] [data-panel] > [data-contributed-panel][data-promoted="true"] {');
+		// The keeper carries BOTH `data-panel` and `data-capsule`; the capsule
+		// rule must compound them on the keeper instead of requiring a nested
+		// `[data-panel]` element that resident contributed wrappers never have.
+		expect(sheet).toContain(
+			'.gui-side-keeper[data-capsule="true"][data-panel] > [data-contributed-panel][data-promoted="true"] {',
+		);
+		expect(sheet).not.toContain('[data-capsule="true"] [data-panel] > [data-contributed-panel]');
 		expect(sheet).toContain('[data-peek="true"] > [data-contributed-panel][data-promoted="true"] {');
 		expect(sheet).not.toContain('\n.gui-side-keeper[data-peek="true"] > [data-contributed-panel] {');
 	});

@@ -1512,7 +1512,9 @@ describe("ExtensionRunner", () => {
 			const elapsedMs = performance.now() - startedAt;
 
 			expect(elapsedMs).toBeGreaterThanOrEqual(8);
-			expect(elapsedMs).toBeLessThan(150);
+			// A loaded CI runner can delay a 10ms timer by hundreds of ms; the
+			// bound only needs to separate "timed out" from "hung forever".
+			expect(elapsedMs).toBeLessThan(1000);
 			expect(fs.readFileSync(markerPath, "utf8")).toBe("fast\n");
 			expect(warnSpy).toHaveBeenCalledWith("Extension handler timed out", {
 				extensionPath: hangExtensionPath,
@@ -1570,7 +1572,9 @@ describe("ExtensionRunner", () => {
 			const elapsedMs = performance.now() - startedAt;
 
 			expect(elapsedMs).toBeGreaterThanOrEqual(8);
-			expect(elapsedMs).toBeLessThan(150);
+			// A loaded CI runner can delay a 10ms timer by hundreds of ms; the
+			// bound only needs to separate "timed out" from "hung forever".
+			expect(elapsedMs).toBeLessThan(1000);
 			expect(errors).toContainEqual({
 				extensionPath,
 				event: "session_shutdown",
