@@ -140,7 +140,9 @@ describe("host module table", () => {
 
 	it("compiles the chat page against the host's shared modules instead of bundling them", async () => {
 		const { code } = await compileComponentModule(path.resolve("src/plugins/chat-view/page.tsx"));
-		expect(code).toContain('missing "slot-host"');
+		expect(code).toContain('missing "slot-host-engine"');
+		expect(code).toContain('missing "slot-registry"');
+		expect(code).toContain('missing "slot-core"');
 		// The desktop Composer wrapper is no longer imported by the page: the
 		// host injects it via ChatViewProps.renderComposer, so the artifact
 		// carries only the package fallback composers. Shared store sheaths

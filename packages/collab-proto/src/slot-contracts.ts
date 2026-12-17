@@ -161,6 +161,16 @@ export const SLOT_CONTRACTS = {
 		lifetime: "core",
 		replaceRisk: "shadows-shipped-ui",
 	},
+	"error.fallback": {
+		scope: "root",
+		summary:
+			"区域/条目级崩溃脸（single）：占住者自绘错误面并原地重试，经 `matched` 收到 { error, scope, slotKey, extensionId, label, reset }；无贡献时宿主渲染内建 InlineError，脸自身再崩也回退内建脸；根级整页崩溃不经此槽。",
+		registerOptions: [MODULE, LABEL],
+		ownerProps: ["rpc", "matched"],
+		declaredBy: "packages/client-core/src/lib/slot-host-engine.tsx",
+		lifetime: "core",
+		replaceRisk: "shadows-shipped-ui",
+	},
 	"panel.right": {
 		scope: "root",
 		summary: "右栏内的分区条目（list）。",
@@ -205,6 +215,26 @@ export const SLOT_CONTRACTS = {
 		declaredBy: "apps/desktop/src/plugins/ui-settings-general/page.tsx",
 		lifetime: "component",
 		replaceRisk: "additive",
+	},
+	"import.deepseek": {
+		scope: "root",
+		summary:
+			"导入对话框里的 DeepSeek 官网会话导入区块（single）：占住者拥有 ZIP 上传/账号导入区块，宿主不保留内建副本；无贡献时该位置留空，导入对话框只剩来源选择器与其余来源。",
+		registerOptions: [MODULE, LABEL],
+		ownerProps: ["rpc"],
+		declaredBy: "packages/client/ui-composer/src/composer/ImportSessionsSetup.tsx",
+		lifetime: "component",
+		replaceRisk: "shadows-shipped-ui",
+	},
+	"remoteAccess.devices": {
+		scope: "root",
+		summary:
+			"远程访问对话框里的已连接设备列表（single）：占住者拥有设备行与吊销动作（轮询 `remote-access.devices`、调用 `remote-access.revokeDevice`），宿主不保留内建设备列表副本；无贡献时该位置留空，共享面板只剩参与者一行。",
+		registerOptions: [MODULE, LABEL],
+		ownerProps: ["rpc"],
+		declaredBy: "packages/client/ui-connection/src/client/RemoteAccessDialog.tsx",
+		lifetime: "component",
+		replaceRisk: "shadows-shipped-ui",
 	},
 	"conversation.composer.bar": {
 		scope: "session-maybe",

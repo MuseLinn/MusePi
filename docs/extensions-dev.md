@@ -1008,6 +1008,8 @@ const hostModules = {
 
 Because that entry is a namespace, the rewrite reads a property: any export missing from `slotHostBindings` is `undefined` at the plugin's call site, and the component throws on first render instead of at import. Every export a plugin may import must be registered; React is the one exception, since it arrives through `window.MusePiReact*`. `test/host-modules.test.ts` keeps the module's export list and the table in agreement.
 
+Compiled surfaces that import the client-core slot modules directly (`@musepi/client-core/src/lib/slot-host-engine`, `slot-registry`, `slot-core`) get each module's own namespace through its own key (`slot-host-engine`, `slot-registry`, `slot-core`, bound in `host-modules.ts` to the same module instances the shim re-exports); the flat `slot-host` namespace is only the `lib/slot-host` spelling. A key names one published namespace: four import spellings sharing one key made four distinct module identities read one object.
+
 ### Current entries
 
 | Key | App module | Identity that must be shared |
@@ -1019,7 +1021,10 @@ Because that entry is a namespace, the rewrite reads a property: any export miss
 | `floating-menu` | `lib/use-floating-menu.tsx` | Module-level menu mutex |
 | `update-ux` | `lib/update-ux.ts` | Update-toast/dialog shared flags and subscriber set |
 | `tooltips` | `lib/tooltips.ts` | Tooltip element, timers, and hover/focus state |
-| `slot-host` | `packages/client-core/src/lib/slot-host-engine.tsx` (assembled and published by desktop `lib/slot-host.tsx`) | Mount engine, the synchronous component cache, and slot contract constants (registry store in `slot-registry.ts`, pure selection in `slot-core.ts`) |
+| `slot-host` | `lib/slot-host.tsx` (desktop shim: re-exports the client-core slot modules plus the desktop-only bindings) | The shim's flat bindings namespace for app-relative imports; one instance across the shell and every plugin |
+| `slot-host-engine` | `@musepi/client-core/src/lib/slot-host-engine` | The mount engine, synchronous component cache and slot contract constants |
+| `slot-registry` | `@musepi/client-core/src/lib/slot-registry` | The extension registry subscription and slot hooks |
+| `slot-core` | `@musepi/client-core/src/lib/slot-core` | Pure slot selection (list merge, chain election, per-kind picks) |
 | `monaco-runtime` | `lib/monaco-runtime.ts` | `monacoPromise`, the global `MonacoEnvironment`, and the worker factory: one Monaco instance and one worker set for every editor surface |
 | `monaco-lsp` | `lib/monaco-lsp.ts` | LSP `documents`, provider registrations, peek models, and the editor opener: one LSP runtime and one provider set across the shell and every plugin |
 | `voice` | `lib/voice.ts` | Active TTS/dictation sessions, playback context, and stop/resume handles: audio state and cancellation must not diverge across bundles |

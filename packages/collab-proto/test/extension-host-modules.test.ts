@@ -87,6 +87,17 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("react")).toBeUndefined();
 	});
 
+	it("matches the shared slot modules each under its own key", () => {
+		// The desktop shim path and the three client-core subpaths are four
+		// distinct host module namespaces (the shim re-exports the same
+		// instances), so each owns its key instead of four match rules
+		// sharing the shim's "slot-host" key.
+		expect(matchExtensionHostModule("../../lib/slot-host", "D:/app/src/plugins/panel/page.tsx")).toBe("slot-host");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/slot-host-engine")).toBe("slot-host-engine");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/slot-registry")).toBe("slot-registry");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/slot-core")).toBe("slot-core");
+	});
+
 	it("matches the shared renderer modules the shell keeps out of plugin bundles", () => {
 		// Each of these drags a heavy shared stack (markdown→math/diagram,
 		// brand icons→icon/UI barrels, avatars→Aora engine, locale dictionaries)

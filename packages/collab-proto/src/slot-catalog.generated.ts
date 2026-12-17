@@ -273,6 +273,34 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		]
 	},
 	{
+		"name": "error.fallback",
+		"kind": "single",
+		"scope": "root",
+		"summary": "区域/条目级崩溃脸（single）：占住者自绘错误面并原地重试，经 `matched` 收到 { error, scope, slotKey, extensionId, label, reset }；无贡献时宿主渲染内建 InlineError，脸自身再崩也回退内建脸；根级整页崩溃不经此槽。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"rpc",
+			"matched"
+		],
+		"declaredBy": "packages/client-core/src/lib/slot-host-engine.tsx",
+		"lifetime": "core",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": []
+	},
+	{
 		"name": "panel.right",
 		"kind": "list",
 		"scope": "root",
@@ -676,6 +704,72 @@ export const SLOT_CATALOG: readonly SlotCatalogEntry[] = [
 		"lifetime": "component",
 		"replaceRisk": "additive",
 		"occupants": []
+	},
+	{
+		"name": "import.deepseek",
+		"kind": "single",
+		"scope": "root",
+		"summary": "导入对话框里的 DeepSeek 官网会话导入区块（single）：占住者拥有 ZIP 上传/账号导入区块，宿主不保留内建副本；无贡献时该位置留空，导入对话框只剩来源选择器与其余来源。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"rpc"
+		],
+		"declaredBy": "packages/client/ui-composer/src/composer/ImportSessionsSetup.tsx",
+		"lifetime": "component",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": [
+			{
+				"slot": "import.deepseek",
+				"source": "apps/desktop/src/plugins/ui-deepseek-import/index.ts",
+				"plugin": "musepi-ui-deepseek-import"
+			}
+		]
+	},
+	{
+		"name": "remoteAccess.devices",
+		"kind": "single",
+		"scope": "root",
+		"summary": "远程访问对话框里的已连接设备列表（single）：占住者拥有设备行与吊销动作（轮询 `remote-access.devices`、调用 `remote-access.revokeDevice`），宿主不保留内建设备列表副本；无贡献时该位置留空，共享面板只剩参与者一行。",
+		"registerOptions": [
+			{
+				"name": "moduleUrl",
+				"requirement": "required",
+				"type": "string (e.g. \"./page.tsx\")",
+				"doc": "扩展内相对模块路径；构建期编译成组件产物。"
+			},
+			{
+				"name": "label",
+				"requirement": "optional",
+				"type": "string",
+				"doc": "显示名（导航行、标签、错误信息）。"
+			}
+		],
+		"ownerProps": [
+			"rpc"
+		],
+		"declaredBy": "packages/client/ui-connection/src/client/RemoteAccessDialog.tsx",
+		"lifetime": "component",
+		"replaceRisk": "shadows-shipped-ui",
+		"occupants": [
+			{
+				"slot": "remoteAccess.devices",
+				"source": "apps/desktop/src/plugins/ui-collab-devices/index.ts",
+				"plugin": "musepi-ui-collab-devices"
+			}
+		]
 	},
 	{
 		"name": "conversation.composer.bar",

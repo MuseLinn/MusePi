@@ -17,6 +17,9 @@ import * as notificationHistory from "@musepi/client-core/src/lib/notification-h
 import * as panelMaximize from "@musepi/client-core/src/lib/panel-maximize";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
+import * as slotCore from "@musepi/client-core/src/lib/slot-core";
+import * as slotHostEngine from "@musepi/client-core/src/lib/slot-host-engine";
+import * as slotRegistry from "@musepi/client-core/src/lib/slot-registry";
 import * as suggestions from "@musepi/client-core/src/lib/suggestions";
 import * as tooltips from "@musepi/client-core/src/lib/tooltips";
 import * as updateUx from "@musepi/client-core/src/lib/update-ux";
@@ -47,7 +50,11 @@ import * as motionPref from "./motion-pref";
  *
  * `slot-host` is absent here on purpose: it publishes this table, so importing
  * it would close a module cycle back through itself. It binds itself through
- * {@link registerHostModule} while its module evaluates.
+ * {@link registerHostModule} while its module evaluates. The three client-core
+ * slot modules a compiled surface imports directly (`slot-host-engine`,
+ * `slot-registry`, `slot-core`) are bound here to their own namespaces — the
+ * same module instances the desktop shim re-exports, so engine, registry store
+ * and selectors remain the one shared copy.
  */
 const hostModules = {
 	"prompt-dialog": promptDialog,
@@ -77,6 +84,9 @@ const hostModules = {
 	"seasonal-touches": seasonalTouches,
 	"task-nav": scheduledTaskNav,
 	"capability-nav": capabilityNav,
+	"slot-core": slotCore,
+	"slot-host-engine": slotHostEngine,
+	"slot-registry": slotRegistry,
 	"client-core": clientCore,
 	transcript,
 	"transcript-markdown": transcriptMarkdown,

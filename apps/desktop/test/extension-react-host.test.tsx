@@ -67,7 +67,9 @@ describe("extension React host bindings", () => {
 	it("binds the compiled chat surface to the host slot registry", async () => {
 		const { code } = await compileComponentModule(path.resolve("src/plugins/chat-view/page.tsx"));
 		expect(code).toContain("window.MusePiHostModules");
-		expect(code).toContain('missing "slot-host"');
+		expect(code).toContain('missing "slot-host-engine"');
+		expect(code).toContain('missing "slot-registry"');
+		expect(code).toContain('missing "slot-core"');
 		expect(code).not.toContain("musepi-gui-managed-browser-tabs");
 		expect(code).not.toContain("Invalid guestInstanceId");
 	}, 60_000);

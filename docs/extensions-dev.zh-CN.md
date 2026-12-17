@@ -952,6 +952,8 @@ const hostModules = {
 
 这个条目发布的是命名空间，改写后按属性读取：`slotHostBindings` 里缺一项，插件调用处就是 `undefined`，组件在首次渲染时抛错而不是在导入阶段失败。因此插件可能 import 的每个导出都必须登记；React 是唯一例外，它经 `window.MusePiReact*` 下发。`test/host-modules.test.ts` 保证模块导出与这张表一致。
 
+直接从 client-core 导入 slot 模块的编译表面（`@musepi/client-core/src/lib/slot-host-engine`、`slot-registry`、`slot-core`）经各自的 key（`slot-host-engine`、`slot-registry`、`slot-core`，在 `host-modules.ts` 中绑定到与 shim re-export 相同的模块实例）拿到各自模块的命名空间；扁平的 `slot-host` 命名空间只对应 `lib/slot-host` 写法。一个 key 对应一个发布命名空间：四条 import 写法共用一个 key，会让四个不同模块身份读同一个对象。
+
 ### 当前条目
 
 | Key | 应用模块 | 必须共享的身份 |
@@ -963,7 +965,10 @@ const hostModules = {
 | `floating-menu` | `lib/use-floating-menu.tsx` | 模块级菜单 mutex |
 | `update-ux` | `lib/update-ux.ts` | 更新提示/对话框共享的标志位与订阅者集合 |
 | `tooltips` | `lib/tooltips.ts` | 提示气泡元素、计时器与 hover/focus 状态 |
-| `slot-host` | `packages/client-core/src/lib/slot-host-engine.tsx`（由桌面 `lib/slot-host.tsx` 组装并发布） | 挂载引擎、同步组件缓存与 slot 契约常量（注册表 store 在 `slot-registry.ts`，纯选择在 `slot-core.ts`） |
+| `slot-host` | `lib/slot-host.tsx`（桌面 shim：re-export client-core 的 slot 模块并组装桌面专用 bindings） | shim 的扁平 bindings 命名空间，供应用相对 import 使用；宿主与每个插件共用同一实例 |
+| `slot-host-engine` | `@musepi/client-core/src/lib/slot-host-engine` | 挂载引擎、同步组件缓存与 slot 契约常量 |
+| `slot-registry` | `@musepi/client-core/src/lib/slot-registry` | 扩展注册表订阅与 slot hooks |
+| `slot-core` | `@musepi/client-core/src/lib/slot-core` | 纯槽位选择（列表合并、chain 选举、按 kind 挑选） |
 | `monaco-runtime` | `lib/monaco-runtime.ts` | `monacoPromise`、全局 `MonacoEnvironment` 与 worker 工厂：所有编辑面共用一份 Monaco 实例与一套 worker |
 | `monaco-lsp` | `lib/monaco-lsp.ts` | LSP `documents`、provider 注册、peek model 与编辑器 opener：宿主与所有插件共用一套 LSP 运行时与 provider 集合 |
 | `voice` | `lib/voice.ts` | 活跃 TTS/听写会话、播放上下文与停止/恢复句柄：音频状态与取消操作不能跨 bundle 分叉 |

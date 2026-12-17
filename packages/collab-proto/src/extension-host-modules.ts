@@ -49,13 +49,17 @@ export const EXTENSION_HOST_MODULES = [
 	{ key: "slot-host", path: "lib/slot-host" },
 	/** The mount engine, registry subscription and pure selection moved to
 	 *  client-core; surfaces compiled from packages import those subpaths
-	 *  directly. They must still bind the ONE host slot-host instance (the
-	 *  desktop shim publishes engine + registry + selectors under this key),
-	 *  or the artifact bundles a second registry that never sees the shell's
-	 *  subscription. */
-	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-host-engine" },
-	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-registry" },
-	{ key: "slot-host", specifier: "@musepi/client-core/src/lib/slot-core" },
+	 *  directly. Each subpath has its own key naming its own module namespace
+	 *  (published from the same module graph the desktop shim re-exports, so
+	 *  there is still ONE engine, ONE registry store and ONE selector table),
+	 *  rather than folding four import spellings onto the desktop shim's key:
+	 *  the shim's flat bindings object is a different module from the three
+	 *  client-core modules. A key is one published namespace; four spellings
+	 *  under one key made every consumer share the same window slot while the
+	 *  table read as four declarations of one key. */
+	{ key: "slot-host-engine", specifier: "@musepi/client-core/src/lib/slot-host-engine" },
+	{ key: "slot-registry", specifier: "@musepi/client-core/src/lib/slot-registry" },
+	{ key: "slot-core", specifier: "@musepi/client-core/src/lib/slot-core" },
 	/** The unified input card: the chat-view plugin's composer seat and the
 	 *  host must render the SAME component module (one copy of its hooks and
 	 *  state wiring), and the artifact must not re-bundle it. */
