@@ -49,6 +49,13 @@ export function openBoardFromChat(canvasId: string, title?: string): void {
 	);
 }
 
+/** Open-library jump (W475): the desktop shell listens on
+ *  `musepi-open-library` and opens the resource library at this entry
+ *  (`app:<appId>` for an app, or a LibraryItem id from a list row). */
+export function openLibraryFromChat(id: string): void {
+	window.dispatchEvent(new CustomEvent("musepi-open-library", { detail: { id } }));
+}
+
 export function CanvasJumpCard({ block }: { block: CanvasJumpBlock }): ReactNode {
 	return (
 		<button type="button" className="tr-canvas-jump" onClick={() => openBoardFromChat(block.canvasId, block.title)}>

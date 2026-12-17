@@ -29,6 +29,7 @@ import { inspectImageRenderer } from "./tools/inspect-image";
 import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
 import { knowledgeRenderer } from "./tools/knowledge";
+import { libraryRenderer } from "./tools/library";
 import { lspRenderer } from "./tools/lsp";
 import { learnRenderer } from "./tools/memory-learn";
 import { recallRenderer } from "./tools/memory-recall";
@@ -178,6 +179,7 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		select_tools: selectToolsRenderer,
 		task: taskRenderer,
 		knowledge: knowledgeRenderer,
+		library: libraryRenderer,
 		notify_user: notifyUserRenderer,
 		plugin_manager: pluginManagerRenderer,
 		plugin_market: pluginManagerRenderer,

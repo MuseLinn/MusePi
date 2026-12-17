@@ -1739,6 +1739,294 @@
 	opacity: 0.7;
 }
 
+/* library tool card (W475) — app snapshot card + compact catalogue rows */
+.tv-library {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.tv-library-app {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 9px 10px;
+	border: 1px solid var(--tv-border);
+	border-radius: var(--radius-lg);
+	background: var(--tv-raised);
+}
+
+.tv-library-app-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	min-width: 0;
+}
+
+.tv-library-app-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border: 1px solid color-mix(in oklab, var(--tv-accent) 24%, var(--tv-border));
+	border-radius: var(--radius-md);
+	background: linear-gradient(
+		160deg,
+		color-mix(in oklab, var(--tv-accent) 22%, var(--tv-raised)),
+		color-mix(in oklab, var(--tv-accent) 10%, var(--tv-raised))
+	);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, white 16%, transparent);
+	color: var(--tv-accent);
+}
+
+.tv-library-app-copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.tv-library-app-name-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px 6px;
+	min-width: 0;
+}
+
+.tv-library-app-name {
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--tv-fg);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 1.35;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-library-app-version {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	padding: 0 6px;
+	border: 1px solid var(--tv-border);
+	border-radius: var(--radius-full);
+	background: var(--tv-inset);
+	color: var(--tv-muted);
+	font-size: 10px;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.tv-library-app-version--pinned {
+	border-color: color-mix(in oklab, var(--tv-accent) 30%, transparent);
+	background: color-mix(in oklab, var(--tv-accent) 14%, transparent);
+	color: color-mix(in oklab, var(--tv-accent) 82%, var(--tv-fg));
+}
+
+.tv-library-app-status {
+	color: var(--tv-muted);
+	font-size: 11px;
+	line-height: 1.4;
+}
+
+.tv-library-app-desc {
+	overflow: hidden;
+	color: var(--tv-faint);
+	font-size: 11px;
+	line-height: 1.45;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-library-app-foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+}
+
+.tv-library-open {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--tv-accent) 36%, var(--tv-border));
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--tv-accent) 12%, transparent);
+	color: color-mix(in oklab, var(--tv-accent) 84%, var(--tv-fg));
+	font: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 16px;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.tv-library-open:hover {
+	border-color: color-mix(in oklab, var(--tv-accent) 58%, var(--tv-border));
+	background: color-mix(in oklab, var(--tv-accent) 20%, transparent);
+}
+
+.tv-library-open:focus-visible {
+	outline: 2px solid var(--tv-ring);
+	outline-offset: 1px;
+}
+
+.tv-library-open-arrow {
+	opacity: 0.72;
+}
+
+.tv-library-total {
+	color: var(--tv-faint);
+	font-size: 10.5px;
+	line-height: 1.4;
+	text-align: right;
+}
+
+.tv-library-items {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.tv-library-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	padding: 5px 8px;
+	border: 1px solid var(--tv-border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--tv-fg);
+	font: inherit;
+	font-size: 11.5px;
+	line-height: 1.45;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.tv-library-item:hover {
+	border-color: color-mix(in oklab, var(--tv-accent) 36%, var(--tv-border));
+	background: color-mix(in oklab, var(--tv-fg) 5%, transparent);
+}
+
+.tv-library-item:focus-visible {
+	outline: 2px solid var(--tv-ring);
+	outline-offset: -1px;
+}
+
+.tv-library-item--static,
+.tv-library-item--static:hover {
+	border-color: var(--tv-border);
+	background: transparent;
+	cursor: default;
+}
+
+.tv-library-item-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-library-item-badges {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 0;
+	max-width: 55%;
+	overflow: hidden;
+}
+
+.tv-library-item-badges .tv-badge {
+	max-width: 96px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-library-empty {
+	padding: 8px 9px;
+	border: 1px dashed var(--tv-border);
+	border-radius: var(--radius-md);
+	color: var(--tv-muted);
+	font-size: 11.5px;
+	line-height: 1.45;
+}
+
+.tv-library-error {
+	padding: 6px 8px;
+	border: 1px solid color-mix(in oklab, var(--tv-err) 32%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--tv-err) 10%, transparent);
+	color: var(--tv-err);
+	font-size: 11.5px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.tv-library-removed {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 9px;
+	border: 1px solid var(--tv-border);
+	border-radius: var(--radius-lg);
+	background: var(--tv-inset);
+	color: var(--tv-muted);
+	font-size: 11.5px;
+	line-height: 1.45;
+}
+
+.tv-library-removed-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-md);
+	background: var(--tv-raised);
+	color: var(--tv-faint);
+}
+
+.tv-library-fallback {
+	color: var(--tv-muted);
+	font-size: 11.5px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tv-library-open,
+	.tv-library-item {
+		transition: none;
+	}
+}
+
+.gui-motion-off .tv-library-open,
+.gui-motion-off .tv-library-item {
+	transition: none;
+}
+
 /* ---- task / swarm card (Kimi SwarmTool parity: overview bar + phase dots
  *      + per-member accordion) ---- */
 
