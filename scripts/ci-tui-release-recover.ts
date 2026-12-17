@@ -10,18 +10,19 @@
  * `release_gate` before uploading.
  *
  * A completed ordinary main CI run is NOT the publisher, even when it
- * succeeded: its release jobs were skipped and it uploaded nothing. The
- * dispatch is skipped only on proof a release already happened or is
- * happening, in this order:
+ * succeeded: its release jobs were skipped and it uploaded nothing. While a
+ * CI run for the commit is in flight — metadata unresolved, a release binary
+ * building, the gate running, the publish job uploading — the recovery waits
+ * for it to settle instead of dispatching a second publisher, then looks at
+ * the release again. Only these outcomes skip without dispatching:
  *
  * 1. the GitHub release for the tag already carries TUI binary assets
  *    (beta tags share the unversioned `channel-beta` release, so assets
  *    there cannot be attributed to one tag and never count as proof);
- * 2. a run's publish job is in progress or failed (re-run that run);
- * 3. when the asset lookup itself failed, a run whose release jobs
- *    actually started (a release binary building, the release gate
- *    running, or the publish job succeeding) — those jobs only run when
- *    `release_metadata` resolved a release tag.
+ * 2. a finished run's publish job failed (re-run that run, not a new one);
+ * 3. when the asset lookup itself failed, a finished run's publish job
+ *    succeeded — a started release job alone proves nothing once the run
+ *    is over and the assets still cannot be confirmed.
  *
  * Job-log text is never proof: a job log prints the step script, so the
  * metadata step's own `echo "HEAD carries release tag ..."` line appears
@@ -154,7 +155,6 @@ export function decideTuiReleaseRecovery(
 ): RecoveryDecision {
 	const relevant = runs.filter(run => run.name === "CI" && run.event !== "pull_request");
 	const classified = relevant.map(run => ({ run, kind: classifyRun(run) }));
-	const described = (kind: RunClass) => classified.find(item => item.kind === kind);
 
 	if (evidence.status === "published") {
 		return {
@@ -164,14 +164,7 @@ export function decideTuiReleaseRecovery(
 				"so dispatching CI again would publish the same binaries twice.",
 		};
 	}
-	const publishing = described("publishing");
-	if (publishing) {
-		return {
-			action: "skip",
-			reason: `CI run ${publishing.run.id} is publishing the TUI assets: ${publishing.run.html_url}`,
-		};
-	}
-	const failed = described("publish-failed");
+	const failed = classified.find(item => item.kind === "publish-failed");
 	if (failed) {
 		return {
 			action: "skip",
@@ -180,65 +173,50 @@ export function decideTuiReleaseRecovery(
 				`Re-run that workflow instead of starting another: ${failed.run.html_url}`,
 		};
 	}
+	// An in-flight run may still publish these assets: a release binary is
+	// building, the gate is running, the upload is underway, or the metadata
+	// has not resolved yet. Wait for it to settle and look again — a run that
+	// ends without the assets (failed test, skipped release jobs, a tag moved
+	// under it) must not leave the tag unpublished. That wait is bounded only
+	// by the workflow job's own timeout, not by a fixed deadline that a normal
+	// CI run outlives.
+	const inflight = classified.find(
+		item =>
+			item.run.status !== "completed" &&
+			(item.kind === "publishing" || item.kind === "release-attempt" || item.kind === "unknown"),
+	);
+	if (inflight) {
+		return {
+			action: "wait",
+			reason:
+				`CI run ${inflight.run.id} is still in progress and may publish the TUI assets; ` +
+				`waiting for it to finish before deciding: ${inflight.run.html_url}`,
+		};
+	}
 	if (evidence.status === "absent") {
 		// The assets themselves are missing, so a finished run claiming to
-		// have published proves nothing — dispatch recovers it. Only a
-		// release still in flight owns publishing right now.
-		const inflight = classified.find(
-			item => item.run.status !== "completed" && (item.kind === "release-attempt" || item.kind === "published-job"),
-		);
-		if (inflight) {
-			return {
-				action: "skip",
-				reason:
-					`CI run ${inflight.run.id} is the in-progress release run for this commit and publishes ` +
-					`the TUI assets itself: ${inflight.run.html_url}`,
-			};
-		}
-		const pending = described("unknown");
-		if (pending) {
-			return {
-				action: "wait",
-				reason: `Waiting until CI run ${pending.run.id} resolves whether this commit is a release: ${pending.run.html_url}`,
-			};
-		}
+		// have published proves nothing — dispatch recovers it.
 		return {
 			action: "dispatch",
 			reason:
 				"No TUI binary assets are on the GitHub release for this tag and no CI run for this commit " +
-				"is publishing them. Dispatching CI on the tag.",
+				"is still in progress. Dispatching CI on the tag.",
 		};
 	}
-	// Asset lookup failed: fall back to what the runs' release jobs prove,
-	// and dispatch conservatively when nothing proves publishing.
-	const published = described("published-job");
+	// Asset lookup failed: fall back to what the finished runs' release jobs
+	// prove, and dispatch conservatively when nothing proves publishing.
+	const published = classified.find(item => item.kind === "published-job");
 	if (published) {
 		return {
 			action: "skip",
 			reason: `CI run ${published.run.id} already published the TUI assets: ${published.run.html_url}`,
 		};
 	}
-	const attempt = described("release-attempt");
-	if (attempt) {
-		return {
-			action: "skip",
-			reason:
-				`CI run ${attempt.run.id} is the release run for this commit and publishes the TUI assets itself: ` +
-				attempt.run.html_url,
-		};
-	}
-	const pending = described("unknown");
-	if (pending) {
-		return {
-			action: "wait",
-			reason: `Waiting until CI run ${pending.run.id} resolves whether this commit is a release: ${pending.run.html_url}`,
-		};
-	}
 	return {
 		action: "dispatch",
 		reason:
-			`Could not verify published TUI assets (${evidence.detail}) and no CI run for this commit proved it ` +
-			"published them. Dispatching CI on the tag.",
+			`Could not verify published TUI assets (${evidence.detail}) and no finished CI run for this commit ` +
+			"proved it published them. Dispatching CI on the tag.",
 	};
 }
 
@@ -260,7 +238,16 @@ interface RecoverOptions {
 	/** Branch the tagged commit must already be on. Defaults to `main`. */
 	baseRef?: string;
 	fetchImpl?: typeof fetch;
+	/**
+	 * Safety cap on the whole wait, NOT a decision deadline. While a CI run for
+	 * the commit is in flight the recovery keeps polling, because that run may
+	 * still publish (or fail before publishing). The default outlasts the
+	 * longest CI run; the workflow job's `timeout-minutes` sits just above it
+	 * so the job ends first. A fixed 20-minute cap once stopped the wait in the
+	 * middle of a normal CI run that then skipped publishing entirely (v0.8.2).
+	 */
 	timeoutMs?: number;
+	/** Pause between polls. One minute stays far inside the API rate limit for a multi-hour wait. */
 	pollIntervalMs?: number;
 	/** How long to wait when the API lists no CI run, so an atomic release push is not dispatched twice. */
 	emptyRunGraceMs?: number;
@@ -361,8 +348,8 @@ export async function recoverTuiRelease({
 	token,
 	baseRef = "main",
 	fetchImpl = fetch,
-	timeoutMs = 20 * 60_000,
-	pollIntervalMs = 15_000,
+	timeoutMs = 330 * 60_000,
+	pollIntervalMs = 60_000,
 	emptyRunGraceMs = 2 * 60_000,
 	sleepImpl = Bun.sleep,
 	nowImpl = Date.now,
@@ -455,11 +442,13 @@ export async function recoverTuiRelease({
 			}
 			return decision;
 		}
-		if (decision.action === "skip" || nowImpl() >= deadline) {
-			if (decision.action === "wait") {
-				console.log("Stopped waiting without dispatching CI, so an in-flight release run is not published twice.");
-			}
-			return decision.action === "wait" ? { action: "skip", reason: decision.reason } : decision;
+		if (decision.action === "skip") return decision;
+		// `wait`: a CI run for this commit is still in flight. Keep polling
+		// until it settles; only the safety cap below ends the wait, and then
+		// without dispatching, so an in-flight release is not published twice.
+		if (nowImpl() >= deadline) {
+			console.log("Timed out waiting for the in-flight CI run; not dispatching, so it is not published twice.");
+			return { action: "skip", reason: decision.reason };
 		}
 		await sleepImpl(pollIntervalMs);
 	}

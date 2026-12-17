@@ -149,6 +149,8 @@ const ciScriptTests = [
 	"./scripts/build-site-changelog.test.ts",
 	"./scripts/check-overflow-axis.test.ts",
 	"./scripts/rpc-commands.test.ts",
+	"./scripts/release-tag.test.ts",
+	"./scripts/release-verify.test.ts",
 ];
 
 // A local full run additionally exercises the release-notes suite, which CI's

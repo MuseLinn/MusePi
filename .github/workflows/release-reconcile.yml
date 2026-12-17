@@ -1,0 +1,59 @@
+name: Release reconcile
+
+# Post-publish reconciliation. `ci.yml` and `gui-release.yml` publish different
+# halves of a release from different triggers, and a surface-skipped or
+# interrupted run can leave one half missing with nothing later looking at the
+# result. This workflow checks the latest published release (or a tag given on
+# dispatch) against every surface that must agree: the asset set, the OTA
+# update manifest, the release body, the CHANGELOG section on main and the
+# website's `data-release-version` fallback that Pages serves verbatim. When
+# the only gap is the TUI bundle (standalone binaries, browser-relay zip,
+# SHA256SUMS.txt), it hands the tag to `ci-tui-release-recover.ts`, which
+# dispatches `ci.yml` on the tag only if no run is publishing it. Anything
+# else is reported and fails. It never edits main and never creates a release.
+#
+# Weekly is enough for a safety net; a release is normally verified by
+# `release.ts` right after its CI passes.
+on:
+   schedule:
+      - cron: "23 5 * * 1"
+   workflow_dispatch:
+      inputs:
+         tag:
+            description: "Release tag to verify (empty: the latest published release)"
+            required: false
+            default: ""
+
+permissions:
+   contents: read
+   actions: write
+
+jobs:
+   reconcile:
+      name: Verify the published release
+      runs-on: ubuntu-22.04
+      # The recovery wait can follow an in-flight CI run to completion; the
+      # job ceiling sits above the recovery script's own 330-minute cap.
+      timeout-minutes: 360
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+           with:
+              ref: ${{ github.event.repository.default_branch }}
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+           with:
+              bun-version-file: "package.json"
+         - name: Verify release surfaces and recover a missing TUI bundle
+           env:
+              GH_TOKEN: ${{ github.token }}
+              GITHUB_REPOSITORY: ${{ github.repository }}
+              # Dispatch input is untrusted text: pass it as an environment
+              # variable and quote it, never substitute it into the shell.
+              RECONCILE_TAG: ${{ inputs.tag }}
+           run: |
+              set -euo pipefail
+              if [ -n "$RECONCILE_TAG" ]; then
+                bun scripts/release-verify.ts "$RECONCILE_TAG" --recover-tui
+              else
+                bun scripts/release-verify.ts --latest --recover-tui
+              fi

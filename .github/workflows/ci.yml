@@ -139,8 +139,18 @@ jobs:
    # required check; the build/test jobs below are skipped when a PR touches no
    # build input. `check` and `docs_spec` always run because they own the
    # documentation gates that a PR or a docs-only push needs.
+   #
+   # A release run never narrows: the tag decides what must ship, not the diff
+   # since the previous push. A tag can point at a commit whose last push only
+   # touched docs, tests or generated files (retagging a tested commit does
+   # exactly that), and the release jobs are all switched on the change
+   # surfaces, so narrowing once skipped the native addons, which skipped
+   # `release_gate` and `release_github` and left v0.8.2 without its TUI
+   # binaries. `release_metadata` is resolved first and a release run sets
+   # every surface, so `release_gate` can keep requiring every job.
    changes:
       name: Detect code changes
+      needs: [release_metadata]
       runs-on: ubuntu-22.04
       outputs:
          code: ${{ steps.diff.outputs.code }}
@@ -169,6 +179,10 @@ jobs:
            # too and used to answer `code=true` for every non-PR event.
            env:
               BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+              # `release_metadata` is the only place that decides whether this
+              # run publishes a release (tag on a main push, or a dispatch on
+              # the tag ref). Reuse that answer instead of re-detecting tags.
+              IS_RELEASE: ${{ needs.release_metadata.outputs.is-release }}
            run: |
               set -euo pipefail
               # One writer for the whole surface set, so a path that cannot be
@@ -177,6 +191,15 @@ jobs:
                  printf '%s\n' "code=true" "engine=true" "gui=true" "mobile=true" \
                    "tui=true" "native=true" "rust=true" >> "$GITHUB_OUTPUT"
               }
+              # A run that publishes is never narrowed by the changed paths:
+              # the release ships every product surface of the tagged commit
+              # (five desktop platforms, the TUI binaries, the addons and the
+              # whole test matrix), whatever the last push contained.
+              if [[ "$IS_RELEASE" == "true" ]]; then
+                 echo "release run: running every surface"
+                 run_everything
+                 exit 0
+              fi
               if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
                 # A new branch, a force-push to an unfetched commit or a missing
                 # payload leaves no comparable range; run the matrix rather than

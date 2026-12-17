@@ -151,7 +151,7 @@ bun run --cwd=apps/desktop desktop
 
 ## 打包与发布
 
-`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。`mobile-release.yml` 在 `mobile-v*` 标签上构建 Android APK 并发布到其独立发行中。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会补齐这些产物而不替换发布说明。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
+`ci.yml` 在发布门禁通过后发布独立终端二进制与 `SHA256SUMS.txt`。`gui-release.yml` 在版本标签上构建桌面工件和 Android 软件包，桌面发布包含 OTA 清单。`mobile-release.yml` 在 `mobile-v*` 标签上构建 Android APK 并发布到其独立发行中。版本标签指向已经在 `main` 上的提交、但原 main-push 运行没有发布终端产物时，`tui-release-recover.yml` 会等在跑的 CI 运行结束后补齐这些产物而不替换发布说明。发布运行一律跑全量变更面，不按本次推送的 diff 缩减。把发布标签移到已推送的提交上要走 `bun scripts/release.ts tag <tag> [<sha>]`，目标提交的 main-push CI 未通过时会拒绝。`release-reconcile.yml` 每周对照资产、更新清单、发布说明、更新日志分区与网站版本校验最新已发布版本，仅缺 TUI 产物时重新派发上传。macOS 分发需要遵循 [`docs/macos-signing-notarization.md`](docs/macos-signing-notarization.md) 中的签名与公证流程。
 
 Windows 安装器先在 WebView2 向导中收集语言与安装选项，检查 MusePi 客户端是否正在运行，再显示真实的 NSIS 文件释放进度和完成页，不会用模拟进度掩盖后台安装。
 

@@ -30,6 +30,13 @@ jobs:
    recover:
       name: Publish TUI assets when the main push did not
       runs-on: ubuntu-22.04
+      # The recovery job waits for an in-flight CI run for this commit to
+      # settle (the script polls until the run finishes, then looks at the
+      # release again) instead of giving up after a fixed number of minutes.
+      # The script's own safety cap is 330 minutes; this job timeout sits just
+      # above it so a stuck run ends the job rather than the wait deciding
+      # early. A normal CI run finishes well inside an hour.
+      timeout-minutes: 350
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
            with:

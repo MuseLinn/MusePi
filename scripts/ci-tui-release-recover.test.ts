@@ -104,13 +104,13 @@ describe("decideTuiReleaseRecovery", () => {
 		expect(decideTuiReleaseRecovery([], publishedEvidence).action).toBe("skip");
 	});
 
-	it("skips when a release upload is in progress", () => {
+	it("waits while a release upload is in progress", () => {
 		const decision = decideTuiReleaseRecovery(
 			[run({ status: "in_progress", jobs: [metadata(1), binary("success"), publish("in_progress", null)] })],
 			unknownEvidence,
 		);
-		expect(decision.action).toBe("skip");
-		expect(decision.reason).toContain("is publishing");
+		expect(decision.action).toBe("wait");
+		expect(decision.reason).toContain("still in progress");
 	});
 
 	it("skips a failed upload instead of starting a second publish", () => {
@@ -122,10 +122,11 @@ describe("decideTuiReleaseRecovery", () => {
 		expect(decision.reason).toContain("failed while publishing");
 	});
 
-	it("skips while a release binary is already building in an in-progress run", () => {
+	it("waits while a release binary is already building in an in-progress run", () => {
 		// Assets are absent because publishing has not happened yet; the
-		// started binary job proves this run is the release run, so a second
-		// dispatch now would duplicate it.
+		// started binary job proves this run is the release run, so wait for
+		// it to settle instead of dispatching a duplicate publisher (and
+		// instead of giving up before it finishes).
 		const decision = decideTuiReleaseRecovery(
 			[
 				run({
@@ -135,11 +136,11 @@ describe("decideTuiReleaseRecovery", () => {
 			],
 			absentEvidence,
 		);
-		expect(decision.action).toBe("skip");
-		expect(decision.reason).toContain("in-progress release run");
+		expect(decision.action).toBe("wait");
+		expect(decision.reason).toContain("still in progress");
 	});
 
-	it("treats a started release gate as release proof when no binary started", () => {
+	it("dispatches conservatively after a finished release attempt whose assets cannot be verified", () => {
 		const decision = decideTuiReleaseRecovery(
 			[
 				run({
@@ -148,8 +149,36 @@ describe("decideTuiReleaseRecovery", () => {
 			],
 			unknownEvidence,
 		);
-		expect(decision.action).toBe("skip");
-		expect(decision.reason).toContain("release run");
+		expect(decision.action).toBe("dispatch");
+		expect(decision.reason).toContain("Could not verify");
+	});
+
+	it("dispatches once an in-flight release run finishes without the assets", () => {
+		const finishedWithoutAssets = run({
+			status: "completed",
+			jobs: [metadata(8), binary("success"), publish("completed", "skipped")],
+		});
+		expect(decideTuiReleaseRecovery([finishedWithoutAssets], absentEvidence).action).toBe("dispatch");
+	});
+
+	it("waits for in-flight runs in order of arrival", () => {
+		const inFlight = decideTuiReleaseRecovery(
+			[
+				run({
+					id: 1,
+					status: "in_progress",
+					jobs: [metadata(11), binary("success"), publish("queued", null)],
+				}),
+				run({
+					id: 2,
+					status: "in_progress",
+					jobs: [metadata(12, "in_progress", null)],
+				}),
+			],
+			absentEvidence,
+		);
+		expect(inFlight.action).toBe("wait");
+		expect(inFlight.reason).toContain("run/1");
 	});
 
 	it("dispatches when the publish job claims success but the assets are absent", () => {
@@ -189,26 +218,6 @@ describe("decideTuiReleaseRecovery", () => {
 			absentEvidence,
 		);
 		expect(decision.action).toBe("dispatch");
-	});
-
-	it("prefers a known release run over another run that is still resolving", () => {
-		const decision = decideTuiReleaseRecovery(
-			[
-				run({
-					id: 1,
-					status: "in_progress",
-					jobs: [metadata(11), binary("success"), publish("completed", "skipped")],
-				}),
-				run({
-					id: 2,
-					status: "in_progress",
-					jobs: [metadata(12, "in_progress", null)],
-				}),
-			],
-			absentEvidence,
-		);
-		expect(decision.action).toBe("skip");
-		expect(decision.reason).toContain("run/1");
 	});
 });
 
@@ -413,6 +422,72 @@ describe("recoverTuiRelease", () => {
 		});
 		expect(decision.action).toBe("dispatch");
 		expect(dispatched).toBe(true);
+	});
+
+	it("keeps waiting past the old 20 minute cap while a CI run is still building", async () => {
+		// The v0.8.2 regression: a normal CI run outlived the fixed 20-minute
+		// wait, the recovery gave up before the run settled, and the tag kept
+		// no TUI assets. The wait must last until the in-flight run finishes,
+		// then look at the release again and dispatch because it published
+		// nothing.
+		let now = 0;
+		let polls = 0;
+		let dispatched = false;
+		const decision = await recoverTuiRelease({
+			sha: "abc123",
+			tag: "v0.7.8",
+			repository: "MuseLinn/MusePi",
+			token: "test-token",
+			pollIntervalMs: 1,
+			sleepImpl: async () => {
+				now += 21 * 60_000;
+			},
+			nowImpl: () => now,
+			fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url.includes("/compare/")) return Response.json({ status: "behind", ahead_by: 0 });
+				if (url.includes("/dispatches")) {
+					dispatched = true;
+					return new Response(null, { status: 204 });
+				}
+				if (url.includes("/releases/tags/")) return Response.json({ message: "Not Found" }, { status: 404 });
+				if (url.includes("/actions/runs?")) {
+					return Response.json({
+						workflow_runs: [
+							{
+								id: 21,
+								name: "CI",
+								event: "push",
+								status: polls === 0 ? "in_progress" : "completed",
+								html_url: "https://example.test/run/21",
+							},
+						],
+					});
+				}
+				if (url.includes("/jobs?")) {
+					polls++;
+					return Response.json({
+						jobs:
+							polls === 1
+								? [
+										job("Resolve release metadata", "completed", "success", 1),
+										job("Release binary: darwin-arm64", "in_progress", null, 2),
+										job("Publish GitHub release", "queued", null, 3),
+									]
+								: [
+										job("Resolve release metadata", "completed", "success", 1),
+										job("Release binary: darwin-arm64", "completed", "success", 2),
+										job("Publish GitHub release", "completed", "skipped", 3),
+									],
+					});
+				}
+				return new Response("unexpected", { status: 500 });
+			}) as typeof fetch,
+		});
+		expect(decision.action).toBe("dispatch");
+		expect(dispatched).toBe(true);
+		expect(polls).toBe(2);
+		expect(now).toBeGreaterThanOrEqual(21 * 60_000);
 	});
 
 	it("does not publish a tag whose commit is not on the default branch", async () => {

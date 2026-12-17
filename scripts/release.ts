@@ -12,6 +12,7 @@ import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
+import { cmdTag, TAG_USAGE } from "./release-tag";
 import {
 	familyVersion,
 	RELEASED_FAMILY,
@@ -579,6 +580,17 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 
 	if (success) {
 		console.log(`=== Released ${tagRef} ===`);
+		if (family.id === "product" && !tagRef.includes("-beta.")) {
+			// CI success is not the finish line: the TUI upload, the desktop
+			// publish and the OTA manifest come from different jobs and tags.
+			// A missing final surface is better caught here than by a user.
+			console.log("Verifying the published release surfaces...");
+			const verified = await $`bun scripts/release-verify.ts ${tagRef}`.nothrow();
+			if (verified.exitCode !== 0) {
+				console.error("Release verification failed for the surfaces listed above.");
+				process.exit(1);
+			}
+		}
 	} else {
 		// CI's `concurrency` block (.github/workflows/ci.yml) recognizes a
 		// release run by its `chore: bump version to vX.Y.Z` subject (#2564),
@@ -618,6 +630,7 @@ if (import.meta.main) {
 		console.error("Usage:");
 		console.error("  bun scripts/release.ts <version|major|minor|patch> [--family <id>]");
 		console.error("  bun scripts/release.ts watch");
+		console.error(`  ${TAG_USAGE}`);
 		console.error("");
 		console.error(`  --family advances one version line instead of the default (${RELEASED_FAMILY}):`);
 		for (const candidate of VERSION_FAMILIES) {
@@ -630,6 +643,16 @@ if (import.meta.main) {
 
 	if (arg === "watch") {
 		await cmdWatch();
+	} else if (arg === "tag") {
+		// Retagging is the path that skips the atomic bump+tag push, so it is
+		// the one that needs a pre-tag gate: only a commit whose own main CI
+		// run already passed may receive the tag.
+		const tag = argv[1];
+		if (!tag) {
+			console.error(`Usage: ${TAG_USAGE}`);
+			process.exit(1);
+		}
+		await cmdTag(tag, argv[2]);
 	} else if (arg === "major" || arg === "minor" || arg === "patch" || validateExplicitVersion(arg) !== null) {
 		await cmdRelease(arg, family);
 	} else {
@@ -637,6 +660,7 @@ if (import.meta.main) {
 		console.error("Usage:");
 		console.error("  bun scripts/release.ts <version|major|minor|patch> [--family <id>]");
 		console.error("  bun scripts/release.ts watch");
+		console.error(`  ${TAG_USAGE}`);
 		process.exit(1);
 	}
 }

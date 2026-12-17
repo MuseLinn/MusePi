@@ -206,6 +206,23 @@ describe("CI runtime and delivery contracts", () => {
 		expect(metadata.some(step => step.run?.includes("HEAD carries release tag"))).toBe(true);
 	});
 
+	it("reconciles the latest published release and recovers only a missing TUI bundle", () => {
+		const raw = fs.readFileSync(path.join(repoRoot, ".github/workflows/release-reconcile.yml"), "utf8");
+		expect(raw).toContain("schedule:");
+		expect(raw).toContain("workflow_dispatch:");
+		const workflow = readYaml(".github/workflows/release-reconcile.yml");
+		const steps = allSteps(workflow.jobs?.reconcile);
+		const verify = steps.find(step => step.run?.includes("scripts/release-verify.ts"));
+		expect(verify?.run).toContain("--recover-tui");
+		expect(verify?.run).not.toContain("${{");
+		expect(verify?.env?.RECONCILE_TAG).toBe("${{ inputs.tag }}");
+		expect(verify?.env?.GH_TOKEN).toBe("${{ github.token }}");
+		const checkout = steps.find(step => step.uses?.startsWith("actions/checkout@"));
+		expect(checkout?.with?.ref).toBe("${{ github.event.repository.default_branch }}");
+		expect(checkout?.with?.["persist-credentials"]).toBe(false);
+		expect(steps.some(step => step.uses?.startsWith("softprops/action-gh-release@"))).toBe(false);
+	});
+
 	it("adds TUI assets to an existing GitHub release without replacing its notes", () => {
 		const steps = allSteps(readYaml(".github/workflows/ci.yml").jobs?.release_github);
 		const create = steps.find(step => step.with?.body_path === "release-notes.md");
@@ -464,24 +481,32 @@ describe("changes classifier", () => {
 		return work;
 	}
 
-	/** Run the step as the runner does, returning `code` and the raw output. */
-	function runStep(work: string, baseSha: string, shell: string = bash!): { code: string; log: string } {
+	/** Run the step as the runner does, returning `code`, the raw output and the written GITHUB_OUTPUT. */
+	function runStep(
+		work: string,
+		baseSha: string,
+		shell: string = bash!,
+		extraEnv: Record<string, string> = {},
+	): { code: string; log: string; written: string } {
 		const output = path.join(path.dirname(work), "github-output");
 		fs.writeFileSync(output, "");
-		const result = Bun.spawnSync([shell, "-c", script], {
+		// A Windows checkout can leave CRLF line endings in the YAML block
+		// scalar; bash would read backslash-CRLF continuations as escaped
+		// carriage returns. The runner script itself is LF, so normalize.
+		const result = Bun.spawnSync([shell, "-c", script.replaceAll("\r\n", "\n")], {
 			cwd: work,
-			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: baseSha },
+			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: baseSha, IS_RELEASE: "false", ...extraEnv },
 			stdout: "pipe",
 			stderr: "pipe",
 		});
 		// git writes fetch progress and tolerated ref errors (the unreachable base
 		// case) to stderr; only the step's own `::error::` annotations matter.
 		expect(result.stderr.toString()).not.toContain("::error::");
-		expect(result.exitCode).toBe(0);
+		expect(result.exitCode, result.stderr.toString()).toBe(0);
 		const written = fs.readFileSync(output, "utf8");
 		const match = /^code=(true|false)$/m.exec(written);
 		expect(match, written).toBeDefined();
-		return { code: match![1]!, log: `${result.stdout.toString()}${result.stderr.toString()}` };
+		return { code: match![1]!, log: `${result.stdout.toString()}${result.stderr.toString()}`, written };
 	}
 
 	function commit(work: string, mutate: () => void): string {
@@ -530,6 +555,37 @@ describe("changes classifier", () => {
 		if (!bash || !git) return;
 		const work = fixture(BASE_FILES);
 		expect(classify(work, { "docs/guide.md": "# guide\n\nmore\n" })).toBe("false");
+	});
+
+	it("runs every surface on a release run even when the pushed range is docs-only", () => {
+		if (!bash || !git) return;
+		// The v0.8.2 regression: a tag pointed at a commit whose last push only
+		// touched docs/generated files; narrowing skipped the native addons, the
+		// release gate and the TUI asset upload. A run that publishes must never
+		// be narrowed.
+		const work = fixture(BASE_FILES);
+		const before = commit(work, () => {
+			fs.writeFileSync(path.join(work, "docs/guide.md"), "# guide\n\nrelease only\n");
+		});
+		const output = path.join(path.dirname(work), "github-output");
+		const result = Bun.spawnSync([bash!, "-c", script.replaceAll("\r\n", "\n")], {
+			cwd: work,
+			env: { ...process.env, GITHUB_OUTPUT: output, BASE_SHA: before, IS_RELEASE: "true" },
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(result.exitCode).toBe(0);
+		const written = fs.readFileSync(output, "utf8");
+		for (const surface of ["code", "engine", "gui", "mobile", "tui", "native", "rust"]) {
+			expect(written, surface).toContain(`${surface}=true`);
+		}
+		expect(result.stdout.toString()).toContain("release run: running every surface");
+	});
+
+	it("takes the release decision from release_metadata instead of re-detecting tags", () => {
+		const workflow = readYaml(".github/workflows/ci.yml");
+		expect(workflow.jobs?.changes?.needs).toEqual(["release_metadata"]);
+		expect(diffStep?.env?.IS_RELEASE).toBe("${{ needs.release_metadata.outputs.is-release }}");
 	});
 
 	it("classifies every non-docs family as a code change", () => {

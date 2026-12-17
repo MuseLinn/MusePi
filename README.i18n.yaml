@@ -1,5 +1,5 @@
 # Consistency record for README.md / README.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write README
-README.md: a07652025f7d0be70debf56c0927eeec56242378
-README.zh-CN.md: 027de5c79edc1f76a8073bddf77ed87a564893d4
+README.md: 814edd1ee00db9d2b846b53bf136feb87416ca54
+README.zh-CN.md: 817bc04e7fbcaab008126d9f1833a0bab08eb87d

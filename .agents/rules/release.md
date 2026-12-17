@@ -36,6 +36,8 @@ Internal issue attribution uses `([#123](https://github.com/MuseLinn/MusePi/issu
 - `bun scripts/check-changelog-voice.ts` checks unreleased titles and runs through `check:tools`.
 - `bun run check:changelog-i18n` checks bilingual entry shape.
 - `bun scripts/render-release-notes.ts --tag vX.Y.Z` renders the release body and, with `--ota-out`, the OTA notes; the GUI release workflow calls it.
-- `bun run release` performs version bump, changelog finalization, commit, tag, publish, and creation of new unreleased sections.
+- `bun run release` performs version bump, changelog finalization, commit, tag, publish, and creation of new unreleased sections. A run that carries a release tag always runs every change surface — never narrow a release run by its diff.
+- `bun scripts/release.ts tag <tag> [<sha>]` is the way to move a release tag onto a commit already on main (after a fix landed). It refuses unless that commit's own main-push `CI` run completed successfully; do not hand-run `git tag -f` / `git push --force` onto a commit whose CI is red or still running.
+- `bun scripts/release-verify.ts <tag>` (or `--latest`) checks a published release against its expected assets, `update-manifest.json`, release body, the CHANGELOG heading and the website fallback on main; `release.ts` runs it after CI passes for a stable product release, and `release-reconcile.yml` runs it weekly and re-dispatches the TUI upload when missing TUI bundle assets are the only gap.
 
 Run release only when the user requests it. Before release, ensure all user-facing changes since the last release are represented and every changelog check passes. Publication jobs must require their validation gate in both `needs` and `if`; a gate that does not block publication is not a release guarantee. A release request is explicit authorization for the script's normal commit/tag/publish flow; it does not authorize unrelated Git operations.
