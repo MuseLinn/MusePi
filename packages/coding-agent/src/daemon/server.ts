@@ -4047,6 +4047,11 @@ export class DaemonServer {
 				// 否则每 10s 一次的轮询会推几十 MB。
 				return this.#services.get<ExtensionService>("extensions").list(params);
 			}
+			case "extensions.nav": {
+				// 轻量导航元数据（左栏目的地 + keyed 槽位座位键）：只读模块清单与
+				// 构建清单，不等全量扫描/编译；全量 extensions.list 仍负责对账。
+				return this.#services.get<ExtensionService>("extensions").nav();
+			}
 			case "extensions.slots": {
 				// A read-only snapshot of which slot seats exist, safe to hand a
 				// remote peer: labels and placement only, never the compiled

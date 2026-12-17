@@ -15,6 +15,7 @@ import {
 	declaresSurface,
 	type ManifestDeclaration,
 	mergeDeclarations,
+	parseDeclaredDestinations,
 	parseDeclaredSlots,
 	SURFACE_CALL_PATHS,
 } from "../scripts/plugin-manifest";
@@ -145,6 +146,53 @@ describe("plugin surface detection", () => {
 	});
 });
 
+describe("declared destinations", () => {
+	it("lifts the real bot-lane destination, including fields after the nested morphIcon", async () => {
+		const source = await Bun.file(path.join(appRoot, "src", "plugins", "bot-lane", "index.ts")).text();
+		expect(parseDeclaredDestinations(source)).toEqual([
+			{
+				id: "bot",
+				label: "rail bots",
+				icon: "robot",
+				morphIcon: { idle: "bot", current: "bot" },
+				panelId: "bot",
+				keepsLane: true,
+				order: 5,
+			},
+		]);
+	});
+
+	it("lifts the real pr-board destination and the flat registerDestination form", async () => {
+		const source = await Bun.file(path.join(appRoot, "src", "plugins", "pr-board", "index.ts")).text();
+		expect(parseDeclaredDestinations(source)).toEqual([
+			{
+				id: "prboard",
+				label: "settings.prBoard",
+				icon: "git-pull-request",
+				morphIcon: { idle: "prboard", current: "prboard" },
+				order: 30,
+			},
+		]);
+		expect(
+			parseDeclaredDestinations(
+				`pi.registerDestination({ id: "x", label: "X", icon: "star", order: -2, keepsLane: true });`,
+			),
+		).toEqual([{ id: "x", label: "X", icon: "star", keepsLane: true, order: -2 }]);
+	});
+
+	it("ignores commented-out examples and runtime-computed registrations", () => {
+		expect(
+			parseDeclaredDestinations(`
+				// ctx.destinations.register({ id: "commented", label: "no", icon: "star" });
+				/* ctx.destinations.register({ id: "block", label: "no", icon: "star" }); */
+				export function apply(ctx: any, id: string) {
+					ctx.destinations.register({ id, label: "runtime", icon: "star" });
+				}
+			`),
+		).toEqual([]);
+	});
+});
+
 /**
  * The manifest is the only thing the daemon reads, so the real pass has to be
  * the thing under test: a destination missing from it never mounts and never
@@ -177,6 +225,11 @@ describe("build manifest surfaces", () => {
 				"utf8",
 			);
 
+			// A plugin with no UI declaration is still recorded as scanned, so the
+			// daemon's collectors do not mount its module graph for nothing.
+			const plainRoot = path.join(root, "plugins", "plain-tool");
+			await fs.mkdir(plainRoot, { recursive: true });
+			await fs.writeFile(path.join(plainRoot, "index.ts"), "export function apply() {}\n", "utf8");
 			const outDir = path.join(root, "out");
 			const { manifestPath } = await buildPlugins({
 				pluginsDir: path.join(root, "plugins"),
@@ -189,12 +242,30 @@ describe("build manifest surfaces", () => {
 			const manifest = (await Bun.file(manifestPath).json()) as {
 				surfaces: Record<string, { destinations?: boolean; skins?: boolean }>;
 				declarations: Record<string, Array<{ slot: string }>>;
+				destinations?: Record<
+					string,
+					Array<{ id: string; label: string; icon: string; panelId?: string; order?: number }>
+				>;
 			};
 			const entryKey = path.join(pluginRoot, "index.ts").split(path.sep).join("/");
 			expect(manifest.surfaces[entryKey]?.destinations).toBe(true);
+			// The destination descriptor is lifted into the manifest so the light
+			// nav response never has to load the plugin to read it.
+			expect(manifest.destinations?.[entryKey]).toEqual([
+				{ id: "bot", label: "Bot", icon: "robot-2", panelId: "bot" },
+			]);
 			// The component itself is still compiled and declared: the destination
 			// did not come at the price of the panel it owns.
 			expect(manifest.declarations[entryKey]?.map(row => row.slot)).toEqual(["sidebar.panel.bot"]);
+			const plainKey = path.join(plainRoot, "index.ts").split(path.sep).join("/");
+			expect(manifest.surfaces[plainKey]).toEqual({
+				toolViews: false,
+				widgets: false,
+				markdownBlocks: false,
+				statusBar: false,
+				skins: false,
+				destinations: false,
+			});
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 		}

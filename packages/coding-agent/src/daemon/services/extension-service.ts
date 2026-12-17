@@ -253,6 +253,7 @@ export class ExtensionService implements DaemonService {
 	readonly key = "extensions";
 	readonly routes = {
 		"extensions.list": "list",
+		"extensions.nav": "nav",
 		"extensions.slots": "slotSnapshots",
 		"extensions.raw": "raw",
 		"extensions.setEnabled": "setEnabled",
@@ -557,6 +558,7 @@ export class ExtensionService implements DaemonService {
 			if (facts.removeBlockedReason) ext.removeBlockedReason = facts.removeBlockedReason;
 			else delete ext.removeBlockedReason;
 		}
+		mark("removal");
 		let s = this.#deps.settings();
 		if (!s) {
 			// Shell mode/enabled live in settings; bootstrap the shared
@@ -584,6 +586,7 @@ export class ExtensionService implements DaemonService {
 				ext.configValues = coerceConfigValues([...ext.config], stored);
 			}
 		}
+		mark("settings");
 		// user 插件清单组件面（清单声明的组件）：manifest
 		// `musepi.components` 声明的组件下发——entry 组件带宿主 fiber 运行时
 		// 的真实数据（fiber 状态机/效果账本）,启用态读隐藏键
@@ -634,29 +637,26 @@ export class ExtensionService implements DaemonService {
 		} catch {
 			inspectedByName = undefined;
 		}
-		const { readExtensionPluginMeta } = await import("../../extensibility/extensions/plugin-manifest");
+		mark("inspect");
+		// Manifest component rows already ride on each extension (`getExtensions()`
+		// reads each plugin manifest once). Re-reading every manifest here cost
+		// seconds on the first list and hundreds of ms on every poll; overlay the
+		// live denylist/fiber state on the rows instead.
 		for (const ext of extensions) {
-			if (ext.kind !== LEGACY_EXTENSION_MODULE_KIND && ext.kind !== PLUGIN_MODULE_KIND) continue;
-			let meta: Awaited<ReturnType<typeof readExtensionPluginMeta>>;
-			try {
-				meta = await readExtensionPluginMeta(ext.path);
-			} catch {
-				continue;
-			}
-			if (!meta?.components || meta.components.length === 0) continue;
+			if (!ext.components || ext.components.length === 0) continue;
 			const runtimeComponents = inspectedByName?.get(ext.name)?.components;
-			ext.components = meta.components.map(decl => {
-				const denied = Boolean(decl.entry) && componentDenylist.has(`${ext.name}/${decl.id}`);
+			ext.components = ext.components.map(decl => {
+				const denied = decl.canToggle === true && componentDenylist.has(`${ext.name}/${decl.id}`);
 				const rt = runtimeComponents?.get(decl.id);
 				return {
 					id: decl.id,
-					name: decl.label ?? decl.id,
+					name: decl.name,
 					...(decl.label ? { label: decl.label } : {}),
 					description: decl.description,
 					...(decl.icon ? { icon: decl.icon } : {}),
 					...(decl.packageName ? { packageName: decl.packageName } : {}),
 					enabled: !denied,
-					canToggle: Boolean(decl.entry),
+					canToggle: decl.canToggle,
 					...(denied ? { disabledReason: "component-disabled" as const } : {}),
 					...(rt?.fiberState ? { runtime: { fiberState: rt.fiberState, effects: rt.effectLabels.length } } : {}),
 				} satisfies PluginComponentDesc;
@@ -815,10 +815,11 @@ export class ExtensionService implements DaemonService {
 			enabled: p.enabled,
 		}));
 		mark("components");
-		// `components: false` is the renderer's 10 s poll: the light shape
-		// below carries none of the compiled payloads, so the collects must
-		// not run at all — on a cold cache they compile every component
-		// graph just to throw the output away.
+		// `components: false` is the renderer's light shape (10 s poll + the
+		// rail's metadata-first pass): it carries none of the compiled payloads
+		// and its rail metadata comes from the build manifest only, so the
+		// collects must not run at all — on a cold cache they compile every
+		// component graph just to throw the output away.
 		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
 		// Renderer-side slot components (ui-slots analogue): compiled
 		// from active extension-module entries, cached 10s with the
@@ -831,49 +832,66 @@ export class ExtensionService implements DaemonService {
 			collectMarkdownBlockViews,
 			collectScrollbarSkins,
 			collectDestinations,
+			collectDeclaredSlotKeys,
+			slotKeysOfComponents,
 		} = await import("../extension-artifact-compiler");
 		const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
-		const components = lightOnly ? [] : await collectSlotComponents(collectRows, this.#deps.cwd());
-		mark("slots");
-		// Renderer-side per-tool views (registerToolView): the
-		// transcript dispatches by tool name, replacing the built-in renderer.
-		const toolViews = lightOnly ? [] : await collectToolViews(collectRows, this.#deps.cwd());
-		mark("toolViews");
-		// Widget types (registerWidget): daemon metadata + compiled renderer
-		// module. The GUI registers them into the widget registry; the board
-		// picker and inline renderer read the same entries.
-		const widgets = lightOnly ? [] : await collectWidgetViews(collectRows, this.#deps.cwd());
-		mark("widgets");
-		// Markdown block renderers (registerMarkdownBlock): compiled modules the
-		// GUI registers into its block registry by kind.
-		const markdownBlocks = lightOnly ? [] : await collectMarkdownBlockViews(collectRows, this.#deps.cwd());
-		mark("markdownBlocks");
-		// Status-bar segments (registerStatusBarSegment): the GUI status bar
-		// merges these after its built-ins, ordered by `order`.
-		const statusBarSegments = lightOnly ? [] : await collectStatusBarSegments(collectRows, this.#deps.cwd());
-		mark("statusBar");
-		// Scrollbar skins (registerScrollbarSkin): the floating rail merges these
-		// over its built-in catalog by id, so a theme bundle owns the look.
-		const scrollbarSkins = lightOnly ? [] : await collectScrollbarSkins(collectRows, this.#deps.cwd());
-		mark("skins");
-		// Rail destinations (registerDestination): the left column merges these
-		// over its built-in destinations by id, so a plugin can add a lane.
-		const destinations = lightOnly ? [] : await collectDestinations(collectRows, this.#deps.cwd());
-		mark("destinations");
+		const cwd = this.#deps.cwd();
 		const version = componentVersionOf(extensions);
+		const logPhases = (): void => {
+			if (!profile) return;
+			const total = marks.reduce((sum, [, ms]) => sum + ms, 0);
+			logger.info("extensions.list phases", { marks: [...marks, ["total", total]] });
+		};
 		if (lightOnly) {
+			// Rail metadata from the build manifest: no plugin load, no compile.
+			// The full list reconciles any contribution the manifest cannot see.
+			const destinations = await collectDestinations(collectRows, cwd, { manifestOnly: true });
+			mark("destinations");
+			const slotKeys = collectDeclaredSlotKeys(collectRows);
+			mark("slotKeys");
+			logPhases();
 			return {
 				extensions: extensions.map(({ raw: _raw, ...rest }) => rest),
 				tabs,
 				providers,
 				version,
+				destinations,
+				slotKeys,
 			};
 		}
+		const components = await collectSlotComponents(collectRows, cwd);
+		mark("slots");
+		// Renderer-side per-tool views (registerToolView): the
+		// transcript dispatches by tool name, replacing the built-in renderer.
+		const toolViews = await collectToolViews(collectRows, cwd);
+		mark("toolViews");
+		// Widget types (registerWidget): daemon metadata + compiled renderer
+		// module. The GUI registers them into the widget registry; the board
+		// picker and inline renderer read the same entries.
+		const widgets = await collectWidgetViews(collectRows, cwd);
+		mark("widgets");
+		// Markdown block renderers (registerMarkdownBlock): compiled modules the
+		// GUI registers into its block registry by kind.
+		const markdownBlocks = await collectMarkdownBlockViews(collectRows, cwd);
+		mark("markdownBlocks");
+		// Status-bar segments (registerStatusBarSegment): the GUI status bar
+		// merges these after its built-ins, ordered by `order`.
+		const statusBarSegments = await collectStatusBarSegments(collectRows, cwd);
+		mark("statusBar");
+		// Scrollbar skins (registerScrollbarSkin): the floating rail merges these
+		// over its built-in catalog by id, so a theme bundle owns the look.
+		const scrollbarSkins = await collectScrollbarSkins(collectRows, cwd);
+		mark("skins");
+		// Rail destinations (registerDestination): the left column merges these
+		// over its built-in destinations by id, so a plugin can add a lane.
+		const destinations = await collectDestinations(collectRows, cwd);
+		mark("destinations");
+		// Seat keys of the compiled set: authoritative for the rail's built-in
+		// gates once the full payload lands (third-party plugins included).
+		const slotKeys = slotKeysOfComponents(components);
 		mark("registry");
-		if (profile) {
-			const total = marks.reduce((sum, [, ms]) => sum + ms, 0);
-			logger.info("extensions.list phases", { marks: [...marks, ["total", total]] });
-		}
+		logPhases();
 		const artifacts =
 			(params as { delivery?: unknown } | undefined)?.delivery === "url" ? this.#deps.artifacts?.() : undefined;
 		const delivered = artifacts
@@ -903,6 +921,7 @@ export class ExtensionService implements DaemonService {
 			statusBarSegments,
 			scrollbarSkins,
 			destinations,
+			slotKeys,
 			// Desktop-shell config: enabled/mode/
 			// webUrl read by the compat page + GUI shell.
 			shell: shellCfg,
@@ -916,6 +935,63 @@ export class ExtensionService implements DaemonService {
 				prefixCatalog: SLOT_PREFIX_CATALOG,
 			},
 		};
+	}
+
+	/**
+	 * RPC extensions.nav — rail navigation metadata without the inventory scan
+	 * or the compiled payloads.
+	 *
+	 * The renderer asks for this the moment the socket opens: it reads only the
+	 * module capability rows (same discovery/enablement rules as the full
+	 * inventory) and resolves destinations + seat keys from the build manifest,
+	 * so a cold boot answers in milliseconds instead of waiting for
+	 * `extensions.list` to scan every capability and compile every slot. A
+	 * plugin the manifest cannot answer for is left to the full list, which
+	 * reconciles the same fields (`destinations`, `slotKeys`). Disabled,
+	 * shadowed, provider-disabled and manifest-condition-skipped entries never
+	 * appear, so removing a contribution still removes its rail row.
+	 */
+	async nav() {
+		const profile = process.env.MUSEPI_EXTENSIONS_PROFILE === "1";
+		const marks: Array<[string, number]> = [];
+		let lastAt = performance.now();
+		const mark = (label: string): void => {
+			if (!profile) return;
+			const now = performance.now();
+			marks.push([label, Math.round(now - lastAt)]);
+			lastAt = now;
+		};
+		const cwd = this.#deps.cwd();
+		let settings = this.#deps.settings();
+		if (!settings) {
+			// Only the two enablement lists are needed here. `Settings.init` is
+			// the same singleton the host's registry bootstrap calls first, so
+			// this shares its in-flight load without waiting for model/agent
+			// discovery (which held the old `ensureRegistry` path for seconds).
+			try {
+				const { Settings } = await import("../../config/settings");
+				settings = await Settings.init({ cwd, agentDir: getAgentDir() });
+			} catch {
+				settings = null;
+			}
+		}
+		mark("settings");
+		const disabledIds = (settings?.get("disabledExtensions") ?? []) as string[];
+		const forceIds = (settings?.getRaw("forceEnabledExtensions") ?? []) as string[];
+		const { loadActiveModuleEntries } = await import("../../extensibility/extensions-center/state-manager");
+		const entries = await loadActiveModuleEntries(cwd, disabledIds, forceIds);
+		mark("modules");
+		const rows = entries.map(entry => ({ kind: entry.kind, state: "active", path: entry.path }));
+		const { collectDestinations, collectDeclaredSlotKeys } = await import("../extension-artifact-compiler");
+		const destinations = await collectDestinations(rows, cwd, { manifestOnly: true });
+		mark("destinations");
+		const slotKeys = collectDeclaredSlotKeys(rows);
+		mark("slotKeys");
+		if (profile) {
+			const total = marks.reduce((sum, [, ms]) => sum + ms, 0);
+			logger.info("extensions.nav phases", { marks: [...marks, ["total", total]] });
+		}
+		return { destinations, slotKeys };
 	}
 
 	/** RPC extensions.raw：inspector 面板的条目原文（JSON，超 16KB 截断）。 */

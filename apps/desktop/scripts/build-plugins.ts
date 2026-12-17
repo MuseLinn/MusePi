@@ -31,7 +31,9 @@ import {
 	type DeclaredSlot,
 	declaresSurface,
 	type ManifestDeclaration,
+	type ManifestDestination,
 	mergeDeclarations,
+	parseDeclaredDestinations,
 	parseDeclaredSlots,
 } from "./plugin-manifest";
 
@@ -53,8 +55,13 @@ export interface BuildPluginsOptions {
  *  `host.tsx`), so the declaration is what this scan follows instead of a file
  *  naming convention — a convention silently misses surfaces, and a missed
  *  surface is compiled again on the daemon's first boot. */
-async function entrypoints(pluginsDir: string, bundledDir: string, packagePluginsDir: string): Promise<string[]> {
+async function entrypoints(
+	pluginsDir: string,
+	bundledDir: string,
+	packagePluginsDir: string,
+): Promise<{ entries: string[]; known: string[] }> {
 	const found = new Set<string>();
+	const known = new Set<string>();
 	const addDeclared = async (dir: string): Promise<void> => {
 		let text: string;
 		try {
@@ -62,6 +69,7 @@ async function entrypoints(pluginsDir: string, bundledDir: string, packagePlugin
 		} catch {
 			return;
 		}
+		known.add(path.resolve(dir, "index.ts"));
 		for (const match of text.matchAll(/moduleUrl:\s*"\.\/([^"]+)"/g)) {
 			const file = path.resolve(dir, match[1] ?? "");
 			if (await Bun.file(file).exists()) found.add(file);
@@ -102,7 +110,7 @@ async function entrypoints(pluginsDir: string, bundledDir: string, packagePlugin
 			if (nested.isDirectory()) await addDeclared(path.join(candidate, nested.name));
 		}
 	}
-	return [...found].sort();
+	return { entries: [...found].sort(), known: [...known].sort() };
 }
 
 /** Slot declarations a plugin's entry module makes, read from disk.
@@ -127,7 +135,7 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 	await rm(outDir, { recursive: true, force: true });
 	await mkdir(outDir, { recursive: true });
 
-	const entries = await entrypoints(pluginsDir, bundledDir, packagePluginsDir);
+	const { entries, known } = await entrypoints(pluginsDir, bundledDir, packagePluginsDir);
 	const entriesOut: Record<string, { file: string; css?: string; mtimeMs: number; size: number }> = {};
 	// Slot declarations per plugin entry module, keyed the same way as `entries`.
 	const declarations: Record<string, ManifestDeclaration[]> = {};
@@ -136,8 +144,19 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 	// enumerating an empty set was costing a full module-graph load per plugin.
 	const surfaces: Record<
 		string,
-		{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
+		{
+			toolViews?: boolean;
+			widgets?: boolean;
+			markdownBlocks?: boolean;
+			statusBar?: boolean;
+			skins?: boolean;
+			destinations?: boolean;
+		}
 	> = {};
+	// Rail destinations per plugin entry module, lifted from the literal
+	// `destinations.register({...})` call so the daemon's light nav response
+	// never mounts a plugin just to read its destination descriptor.
+	const destinations: Record<string, ManifestDestination[]> = {};
 	let stamp = 0;
 
 	for (const entry of entries) {
@@ -194,9 +213,12 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 			const source = await Bun.file(path.join(pluginRoot, "index.ts"))
 				.text()
 				.catch(() => "");
+			const declaredDestinations = parseDeclaredDestinations(source);
+			if (declaredDestinations.length > 0) destinations[entryKey] = declaredDestinations;
 			surfaces[entryKey] = {
 				toolViews: declaresSurface(source, "registerToolView"),
 				widgets: declaresSurface(source, "registerWidget"),
+				markdownBlocks: declaresSurface(source, "registerMarkdownBlock"),
 				statusBar: declaresSurface(source, "registerStatusBarSegment"),
 				skins: declaresSurface(source, "registerScrollbarSkin"),
 				destinations: declaresSurface(source, "registerDestination"),
@@ -209,10 +231,30 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 		}
 	}
 
+	// First-party plugin entries the build scanned that declare no UI component
+	// module: record their (empty) surface flags too, so the daemon's collectors
+	// skip loading their module graphs. A plugin the manifest never saw (a
+	// third-party install) still keeps the daemon's load path.
+	for (const entry of known) {
+		const entryKey = path.resolve(entry).replaceAll("\\", "/");
+		if (surfaces[entryKey]) continue;
+		const source = await Bun.file(entry)
+			.text()
+			.catch(() => "");
+		surfaces[entryKey] = {
+			toolViews: declaresSurface(source, "registerToolView"),
+			widgets: declaresSurface(source, "registerWidget"),
+			markdownBlocks: declaresSurface(source, "registerMarkdownBlock"),
+			statusBar: declaresSurface(source, "registerStatusBarSegment"),
+			skins: declaresSurface(source, "registerScrollbarSkin"),
+			destinations: declaresSurface(source, "registerDestination"),
+		};
+	}
+
 	const manifestPath = path.join(outDir, "manifest.json");
 	await writeFile(
 		manifestPath,
-		`${JSON.stringify({ stamp, entries: entriesOut, declarations, surfaces }, null, "\t")}\n`,
+		`${JSON.stringify({ stamp, entries: entriesOut, declarations, destinations, surfaces }, null, "\t")}\n`,
 	);
 	return { artifacts: entries.length, manifestPath };
 }

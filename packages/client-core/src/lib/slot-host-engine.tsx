@@ -89,7 +89,7 @@ import type { PanelShellProps } from "./panel-shell";
 import type { RpcClient, StreamEvent } from "./rpc";
 import { type ChainSelect, electChainWinner } from "./slot-core";
 import type { ExtensionDestinationItem, SlotComponent } from "./slot-registry";
-import { useExtensionRegistry, useSlotComponents } from "./slot-registry";
+import { useExtensionNav, useExtensionRegistry, useSlotComponents } from "./slot-registry";
 
 export const hostReactBindings = {
 	...React,
@@ -1353,7 +1353,9 @@ export function useExtensionWidgets(rpc: RpcClient | null): void {
  */
 export function useExtensionDestinations(rpc: RpcClient | null): ExtensionDestinationItem[] {
 	const data = useExtensionRegistry(rpc);
-	return useMemo(() => data?.destinations ?? EMPTY_DESTINATIONS, [data]);
+	const nav = useExtensionNav(rpc);
+	const destinations = nav?.destinations ?? data?.destinations;
+	return useMemo(() => destinations ?? EMPTY_DESTINATIONS, [destinations]);
 }
 
 const EMPTY_DESTINATIONS: ExtensionDestinationItem[] = [];

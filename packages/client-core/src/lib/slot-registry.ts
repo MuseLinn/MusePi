@@ -8,6 +8,7 @@
  */
 
 import { MAIN_CONVERSATION_KEY, MAIN_SLOT } from "@musepi/client-ui-layout/client";
+import { slotSeatClaimed } from "@musepi/collab-proto/extension-slots";
 import type { SlotCatalogEntry, SlotPrefixCatalogEntry } from "@musepi/collab-proto/slot-catalog.generated";
 import type {
 	ConfigFieldDesc,
@@ -267,6 +268,11 @@ export interface ExtensionRegistryData {
 	 *  (`mergeDestinations`). Optional for the same reason as `scrollbarSkins`:
 	 *  an older daemon omits the field entirely. */
 	destinations?: ExtensionDestinationItem[];
+	/** Seat keys (`slot` or `slot#entryKey`) of the active slot contributions
+	 *  (light + full). Lets the rail gate its built-in rows before the compiled
+	 *  payloads land; older daemons omit it and the gates fall back to
+	 *  `components`. */
+	slotKeys?: string[];
 	/** Slot contract from the daemon (collab-proto single authority). `catalog`
 	 *  carries each slot's contract and occupants; older daemons omit it. */
 	slots: {
@@ -287,35 +293,151 @@ export interface ExtensionRegistryData {
 	}[];
 }
 
+/** Rail navigation metadata: what the shell needs to paint the left column
+ *  without the compiled slot payloads. Served by `extensions.nav` and mirrored
+ *  in the light/full `extensions.list` responses. */
+export interface ExtensionNavData {
+	destinations?: ExtensionDestinationItem[];
+	slotKeys?: string[];
+}
+
 /** ── 全局单例 registry 数据源 ─────────────────────────────────────
  * 所有消费者(右面板/设置页/composer/rail/扩展中心/状态卡/motion 注入)
  * 共享**一个** extensions.list 轮询 + extensions.changed 即时刷新,而不是
  * 每个宿主独立轮询(此前 N 个宿主 = N 个轮询,同一 daemon 同一数据)。
- * 首个宿主挂载时启动,最后一个卸载时停止;失败保留旧数据不闪空。 */
+ * 首个宿主挂载时启动,最后一个卸载时停止;失败保留旧数据不闪空。
+ *
+ * Navigation metadata is decoupled from the compiled payloads: `extensions.nav`
+ * (or the light list) fills `meta` first, so the rail paints its destinations
+ * and gates its built-in rows while the full `extensions.list` is still
+ * compiling. The full response reconciles both `data` and `meta`; a change
+ * pushed through `extensions.changed` refreshes nav and full together so a
+ * disabled/removed contribution leaves the rail without waiting for a compile. */
 
 interface RegistryStoreState {
 	data: ExtensionRegistryData | null;
+	meta: ExtensionNavData | null;
 	version: string | null;
 	timer: Timer | null;
 	refs: number;
+	/** Held by a prefetch that no React consumer has adopted yet. */
+	prefetchHold: boolean;
+	started: boolean;
+	/** Invalidates in-flight responses across start/stop cycles. */
+	epoch: number;
 	unlisten?: () => void;
+	listeners: Set<() => void>;
 }
 
 const registryStores = new WeakMap<RpcClient, RegistryStoreState>();
 
 const POLL_MS = 10_000;
 
-function startRegistryStore(rpc: RpcClient, notify: () => void): void {
-	const st = registryStores.get(rpc)!;
+function ensureRegistryStore(rpc: RpcClient): RegistryStoreState {
+	let st = registryStores.get(rpc);
+	if (!st) {
+		st = {
+			data: null,
+			meta: null,
+			version: null,
+			timer: null,
+			refs: 0,
+			prefetchHold: false,
+			started: false,
+			epoch: 0,
+			listeners: new Set(),
+		};
+		registryStores.set(rpc, st);
+	}
+	return st;
+}
+
+function notifyRegistry(st: RegistryStoreState): void {
+	for (const listener of [...st.listeners]) listener();
+}
+
+function sameDestinations(
+	a: readonly ExtensionDestinationItem[] | undefined,
+	b: readonly ExtensionDestinationItem[] | undefined,
+): boolean {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		const x = a[i] as ExtensionDestinationItem;
+		const y = b[i] as ExtensionDestinationItem;
+		if (
+			x.id !== y.id ||
+			x.label !== y.label ||
+			x.icon !== y.icon ||
+			x.panelId !== y.panelId ||
+			x.order !== y.order ||
+			x.keepsLane !== y.keepsLane ||
+			x.morphIcon?.idle !== y.morphIcon?.idle ||
+			x.morphIcon?.current !== y.morphIcon?.current
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function sameSlotKeys(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+}
+
+/** Merge the nav fields present in one response into `meta`; returns whether
+ *  anything actually changed (identical metadata never re-renders the rail). */
+function applyNav(
+	st: RegistryStoreState,
+	payload: { destinations?: ExtensionDestinationItem[]; slotKeys?: string[] },
+): boolean {
+	const hasDestinations = payload.destinations !== undefined;
+	const hasSlotKeys = payload.slotKeys !== undefined;
+	if (!hasDestinations && !hasSlotKeys) return false;
+	const next: ExtensionNavData = {
+		...(st.meta ?? {}),
+		...(hasDestinations ? { destinations: payload.destinations } : {}),
+		...(hasSlotKeys ? { slotKeys: payload.slotKeys } : {}),
+	};
+	const prev = st.meta;
+	if (
+		prev &&
+		(hasDestinations ? sameDestinations(prev.destinations, next.destinations) : true) &&
+		(hasSlotKeys ? sameSlotKeys(prev.slotKeys, next.slotKeys) : true)
+	) {
+		return false;
+	}
+	st.meta = next;
+	return true;
+}
+
+function startRegistryStore(rpc: RpcClient): void {
+	const st = ensureRegistryStore(rpc);
+	if (st.started) return;
+	st.started = true;
+	st.epoch += 1;
+	const epoch = st.epoch;
+	const alive = (): boolean => st.started && st.epoch === epoch;
+	let fullInFlight: Promise<void> | null = null;
+	let fullQueued = false;
 	/** Full fetch: carries the compiled slot/view payloads. `delivery: "url"`
 	 *  makes the daemon publish each module on its loopback origin and answer
 	 *  with URLs, so this response stays metadata and a slot fetches the one
-	 *  module it mounts. */
+	 *  module it mounts. Single-flight: a burst of `extensions.changed` or a
+	 *  poll mismatch coalesces into one re-fetch instead of stacking duplicate
+	 *  compiles on the daemon. */
 	const loadFull = (): void => {
-		void rpc
-			.request<ExtensionRegistryData | null>("extensions.list", { delivery: "url" })
-			.then(res => {
-				if (!res) return;
+		if (fullInFlight) {
+			fullQueued = true;
+			return;
+		}
+		fullInFlight = (async () => {
+			try {
+				const res = await rpc.request<ExtensionRegistryData | null>("extensions.list", { delivery: "url" });
+				if (!alive() || !res) return;
 				// Warm the boot-critical module: the chat surface is imported the
 				// moment a session opens, and its parse is the longest single step
 				// on that path. Fetching it together with the registry overlaps it
@@ -333,72 +455,154 @@ function startRegistryStore(rpc: RpcClient, notify: () => void): void {
 					void importCompiledModule(chat).catch(() => undefined);
 				}
 				st.version = res.version ?? null;
-				if (res !== st.data) {
-					st.data = res;
-					notify();
-				}
+				const metaChanged = applyNav(st, res);
+				const dataChanged = res !== st.data;
+				if (dataChanged) st.data = res;
+				if (dataChanged || metaChanged) notifyRegistry(st);
+			} catch {
+				// 轮询失败保留上次数据(瞬时断连不闪空)
+			}
+		})().finally(() => {
+			fullInFlight = null;
+			if (fullQueued && alive()) {
+				fullQueued = false;
+				loadFull();
+			}
+		});
+	};
+	/** Navigation metadata first: a light response (manifest-only on the daemon)
+	 *  paints the rail long before the compiled payload finishes. Older daemons
+	 *  answer with an unknown-method error; the full fetch still covers it.
+	 *  Returns when the nav answer (or its failure) has settled. */
+	const loadNav = (): Promise<void> =>
+		rpc
+			.request<ExtensionNavData | null>("extensions.nav")
+			.then(res => {
+				if (!alive() || !res) return;
+				if (applyNav(st, res)) notifyRegistry(st);
 			})
 			.catch(() => {
-				// 轮询失败保留上次数据(瞬时断连不闪空)
+				// Older daemon without extensions.nav — full payload is authoritative.
 			});
+	/** Nav, then full. Sequential on purpose: a cold full fetch scans every
+	 *  capability and loads the plugin module graphs, which starves the light
+	 *  nav answer if both race the daemon at socket-open (measured: 300 ms nav
+	 *  became 2.5 s when started beside the full scan). */
+	const refreshAll = (): void => {
+		void loadNav().then(() => {
+			if (alive()) loadFull();
+		});
 	};
 	/** Poll: light rows only. The compiled payload is the expensive half and
 	 *  only changes with the contribution set, so a matching `version` keeps
 	 *  the last full payload in place. */
-	const load = (): void => {
-		if (document.visibilityState === "hidden") return;
+	const loadLight = (): void => {
 		void rpc
 			.request<ExtensionRegistryData | null>("extensions.list", { components: false })
 			.then(res => {
-				if (!res) return;
+				if (!alive() || !res) return;
+				const metaChanged = applyNav(st, res);
 				if (!st.data || st.version === null || res.version !== st.version) {
+					if (metaChanged) notifyRegistry(st);
 					loadFull();
 					return;
 				}
 				// Merge the fresh light rows over the full payload: slot consumers
 				// keep their compiled components, the list keeps its state.
 				st.data = { ...st.data, ...res, components: st.data.components };
-				notify();
+				notifyRegistry(st);
 			})
 			.catch(() => {
 				// 轮询失败保留上次数据(瞬时断连不闪空)
 			});
 	};
-	loadFull();
-	st.timer = setInterval(load, POLL_MS);
+	refreshAll();
+	st.timer = setInterval(() => {
+		if (document.visibilityState === "hidden") return;
+		loadLight();
+	}, POLL_MS);
 	st.unlisten = rpc.addEventListener(event => {
 		const payload = event.payload as { type?: string } | undefined;
 		// HMR + mutation RPCs:daemon 清缓存后广播 extensions.changed,
-		// 立即重拉 —— 不等下一个轮询周期。
-		if (payload?.type === "extensions.changed") loadFull();
+		// 立即重拉 —— 不等下一个轮询周期。导航元数据先到,全量载荷随后对账:
+		// 停用/移除贡献后左栏立刻消失,不等编译完成。
+		if (payload?.type === "extensions.changed") refreshAll();
 	});
+}
+
+function stopRegistryStore(rpc: RpcClient): void {
+	const st = registryStores.get(rpc);
+	if (!st) return;
+	clearInterval(st.timer ?? undefined);
+	st.timer = null;
+	st.unlisten?.();
+	st.unlisten = undefined;
+	st.started = false;
+	st.epoch += 1;
+	st.data = null;
+	st.meta = null;
+	st.version = null;
+	st.prefetchHold = false;
+}
+
+/**
+ * Start the shared registry store before any React consumer mounts (the
+ * desktop calls this the moment the socket opens, so the light nav metadata
+ * and the full fetch overlap boot restore and the shell render). Idempotent:
+ * an already-started store is adopted as-is. Returns a disposer that releases
+ * this prefetch hold; a mounted consumer takes over the lifetime.
+ */
+export function prefetchExtensionRegistry(rpc: RpcClient | null): () => void {
+	if (!rpc) return () => {};
+	const st = ensureRegistryStore(rpc);
+	if (!st.started) {
+		st.prefetchHold = true;
+		startRegistryStore(rpc);
+	}
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		if (registryStores.get(rpc) !== st) return;
+		st.prefetchHold = false;
+		if (st.refs === 0) stopRegistryStore(rpc);
+	};
+}
+
+function useRegistrySnapshot(rpc: RpcClient | null): {
+	data: ExtensionRegistryData | null;
+	meta: ExtensionNavData | null;
+} {
+	const [, setVersion] = useState(0);
+	useEffect(() => {
+		if (!rpc) return;
+		const st = ensureRegistryStore(rpc);
+		st.refs += 1;
+		// A mounted consumer adopts the store; `refs` now owns its lifetime.
+		st.prefetchHold = false;
+		const listener = (): void => setVersion(v => v + 1);
+		st.listeners.add(listener);
+		if (!st.started) startRegistryStore(rpc);
+		else listener(); // 已启动:立即同步当前数据
+		return () => {
+			st.listeners.delete(listener);
+			st.refs -= 1;
+			if (st.refs === 0) stopRegistryStore(rpc);
+		};
+	}, [rpc]);
+	const st = rpc ? registryStores.get(rpc) : undefined;
+	return { data: st?.data ?? null, meta: st?.meta ?? null };
 }
 
 /** 订阅全局 registry 数据(单例)。返回完整响应,消费者自行过滤子集。 */
 export function useExtensionRegistry(rpc: RpcClient | null): ExtensionRegistryData | null {
-	const [, setVersion] = useState(0);
-	useEffect(() => {
-		if (!rpc) return;
-		let st = registryStores.get(rpc);
-		if (!st) {
-			st = { data: null, version: null, timer: null, refs: 0 };
-			registryStores.set(rpc, st);
-		}
-		st.refs += 1;
-		const first = st.refs === 1;
-		if (first) startRegistryStore(rpc, () => setVersion(v => v + 1));
-		else setVersion(v => v + 1); // 已启动:立即同步当前数据
-		return () => {
-			st!.refs -= 1;
-			if (st!.refs === 0) {
-				clearInterval(st!.timer ?? undefined);
-				st!.unlisten?.();
-				st!.data = null;
-				st!.version = null;
-			}
-		};
-	}, [rpc]);
-	return rpc ? (registryStores.get(rpc)?.data ?? null) : null;
+	return useRegistrySnapshot(rpc).data;
+}
+
+/** Rail navigation metadata (destinations + slot seat keys), available before
+ *  the compiled registry payload lands. */
+export function useExtensionNav(rpc: RpcClient | null): ExtensionNavData | null {
+	return useRegistrySnapshot(rpc).meta;
 }
 
 /** Warm compiled slot modules without rendering their component.
@@ -426,6 +630,23 @@ export function preloadSlotModules(components: readonly SlotComponent[]): void {
 export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?: string): SlotComponent[] {
 	const data = useExtensionRegistry(rpc);
 	return useMemo(() => slotComponentsFor(data?.components ?? [], slot, entryKey), [data, slot, entryKey]);
+}
+
+/**
+ * Whether an active contribution claims one slot seat. Reads the light
+ * `slotKeys` projection when the daemon provides it (so built-in rail rows can
+ * appear before compiled payloads land) and falls back to the full compiled
+ * components for older daemons. A disabled/removed plugin drops out of both
+ * projections, so a gated row disappears with its contribution.
+ */
+export function useSlotClaimed(rpc: RpcClient | null, slot: string, entryKey?: string): boolean {
+	const { data, meta } = useRegistrySnapshot(rpc);
+	const slotKeys = meta?.slotKeys;
+	const components = data?.components;
+	return useMemo(() => {
+		if (slotKeys !== undefined) return slotSeatClaimed(slotKeys, slot, entryKey);
+		return slotComponentsFor(components ?? [], slot, entryKey).length > 0;
+	}, [slotKeys, components, slot, entryKey]);
 }
 
 /** Pick compiled components whose slot starts with a namespace prefix

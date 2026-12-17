@@ -318,7 +318,7 @@ import { splitSettingsTarget } from "./lib/settings-nav";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
 import { committedContributedDestination, settingsReturnDestination } from "./lib/shell-swap";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
-import { dockedPane } from "./lib/sidebar-surface";
+import { dockedPane, sidebarPanelPresent } from "./lib/sidebar-surface";
 import {
 	BROWSER_HOST_SLOT,
 	hostReactBindings,
@@ -332,6 +332,7 @@ import {
 	MAIN_PRBOARD_KEY,
 	MAIN_SCHEDULED_KEY,
 	MAIN_SLOT,
+	prefetchExtensionRegistry,
 	preloadSlotModules,
 	SETTINGS_SHELL_SLOT,
 	SHELL_OVERLAY_SLOT,
@@ -341,6 +342,7 @@ import {
 	selectSidebarPanelComponent,
 	useExtensionDestinations,
 	useExtensionScrollbarSkins,
+	useSlotClaimed,
 	useSlotComponents,
 	useSlotComponentsByPrefix,
 } from "./lib/slot-host";
@@ -1696,24 +1698,23 @@ function AppInner(): ReactNode {
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
 	const [capabilityOpen, setCapabilityOpen] = useState(false);
-	const capabilityComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
-	const capabilityAvailable = capabilityComponents.length > 0;
+	// Built-in destinations whose page is plugin-owned (keyed main seats). The
+	// gates read the light nav metadata (`slotKeys`) as soon as the socket
+	// opens, so the rail shows the row on its first frame; the compiled
+	// component still arrives with the full registry payload.
+	const capabilityAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
 	// Artifacts library page is plugin-owned (panel-artifacts, keyed main):
 	// the destination exists only while its contribution resolves.
-	const artifactsPageComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
-	const artifactsPageAvailable = artifactsPageComponents.length > 0;
+	const artifactsPageAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
 	// Board page is plugin-owned (board-page, keyed main): the destination
 	// exists only while its contribution resolves.
-	const boardComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_BOARD_KEY);
-	const boardAvailable = boardComponents.length > 0;
+	const boardAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_BOARD_KEY);
 	// Scheduled-tasks page is plugin-owned (scheduled-tasks, keyed main):
 	// the destination exists only while its contribution resolves.
-	const scheduledComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
-	const scheduledAvailable = scheduledComponents.length > 0;
+	const scheduledAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
 	// PR-board page is plugin-owned (pr-board, keyed main): the destination
 	// exists only while its contribution resolves.
-	const prBoardComponents = useSlotComponents(rpc, MAIN_SLOT, MAIN_PRBOARD_KEY);
-	const prBoardAvailable = prBoardComponents.length > 0;
+	const prBoardAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_PRBOARD_KEY);
 	// Settings shell is plugin-owned (settings-shell package, settings.shell
 	// slot): preload its module at boot so the first open renders sync from
 	// the component cache instead of flashing blank through the import.
@@ -2380,6 +2381,16 @@ function AppInner(): ReactNode {
 	// Promotion follows the RESOLVED panel (peek may name a pane the docked
 	// destination does not), so the resident list is keyed off `activePanelId`.
 	const residentContributedPanels = contributedSidebarPanels(sidebarPanels, activePanelId);
+	// Nav metadata names a plugin destination's panelId before its compiled
+	// sidebar bundle arrives; only a panel with a mounted pane counts as
+	// docked for the header spacer (otherwise the bot title overlaps the
+	// command capsule while the sidebar slot is still 0 px wide).
+	const activePanelPresent = sidebarPanelPresent({
+		panelId: activePanelId,
+		hasScheduledPanel: scheduledPanelContribution !== undefined,
+		hasCapabilityPanel: capabilityPanelContribution !== undefined,
+		hasContributedPanel: panelId => selectSidebarPanelComponent(sidebarPanels, panelId) !== undefined,
+	});
 	const togglePanelId = resolveSidebarPanel({
 		settingsActive,
 		sideCollapsed: false,
@@ -3323,6 +3334,12 @@ function AppInner(): ReactNode {
 			}
 			client.run();
 			setRpc(client);
+			// Warm the extension registry the moment the socket opens (not when
+			// the first registry consumer's effect runs): the light nav metadata
+			// paints the rail destinations while the compiled payload is still
+			// being produced, overlapping boot restore and the shell's first
+			// render.
+			prefetchExtensionRegistry(client);
 			// Subscribe to daemon global events (extensions.changed /
 			// modes.changed …). Without this the daemon never broadcasts
 			// HMR invalidation — slot hosts fall back to 10s polling and
@@ -7975,7 +7992,7 @@ function AppInner(): ReactNode {
 							sidebarDocked={
 								!sidebarDrawer &&
 								!sideCollapsed &&
-								activePanelId !== null &&
+								activePanelPresent &&
 								(!pageDestinationActive || secondTierPanelVisible)
 							}
 							settingsActive={settingsActive}

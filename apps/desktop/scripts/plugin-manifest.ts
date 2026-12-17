@@ -86,6 +86,133 @@ export function parseDeclaredSlots(source: string): DeclaredSlot[] {
 	return rows;
 }
 
+/** One rail destination a plugin entry registers as a literal object. */
+export interface DeclaredDestination {
+	id: string;
+	label: string;
+	icon: string;
+	morphIcon?: { idle: string; current: string };
+	panelId?: string;
+	keepsLane?: boolean;
+	order?: number;
+}
+
+/** The manifest row one destination declaration compiles down to. */
+export type ManifestDestination = DeclaredDestination;
+
+/** Blank out JS comments while keeping strings intact, so a commented-out
+ *  example registration is not lifted into the manifest. */
+function stripJsComments(source: string): string {
+	let out = "";
+	let quote: string | null = null;
+	for (let i = 0; i < source.length; i++) {
+		const ch = source[i] as string;
+		const next = source[i + 1];
+		if (quote !== null) {
+			out += ch;
+			if (ch === "\\") {
+				if (next !== undefined) out += next;
+				i += 1;
+				continue;
+			}
+			if (ch === quote) quote = null;
+			continue;
+		}
+		if (ch === '"' || ch === "'" || ch === "`") {
+			quote = ch;
+			out += ch;
+			continue;
+		}
+		if (ch === "/" && next === "/") {
+			while (i < source.length && source[i] !== "\n") {
+				out += " ";
+				i += 1;
+			}
+			if (i < source.length) out += "\n";
+			continue;
+		}
+		if (ch === "/" && next === "*") {
+			out += "  ";
+			i += 2;
+			while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+				out += source[i] === "\n" ? "\n" : " ";
+				i += 1;
+			}
+			if (i < source.length) out += "  ";
+			i += 1;
+			continue;
+		}
+		out += ch;
+	}
+	return out;
+}
+
+/** Balanced `{...}` bodies of literal object arguments to one call form. */
+function literalObjectBodies(source: string, call: RegExp): string[] {
+	const bodies: string[] = [];
+	const clean = stripJsComments(source);
+	for (const match of clean.matchAll(call)) {
+		const callEnd = (match.index ?? 0) + match[0].length;
+		const open = clean.indexOf("{", callEnd);
+		if (open < 0 || clean.slice(callEnd, open).trim().length > 0) continue;
+		let depth = 0;
+		let quote: string | null = null;
+		let end = -1;
+		for (let i = open; i < clean.length; i++) {
+			const ch = clean[i] as string;
+			if (quote !== null) {
+				if (ch === "\\") i += 1;
+				else if (ch === quote) quote = null;
+				continue;
+			}
+			if (ch === '"' || ch === "'" || ch === "`") {
+				quote = ch;
+				continue;
+			}
+			if (ch === "{") depth += 1;
+			else if (ch === "}") {
+				depth -= 1;
+				if (depth === 0) {
+					end = i;
+					break;
+				}
+			}
+		}
+		if (end > open) bodies.push(clean.slice(open + 1, end));
+	}
+	return bodies;
+}
+
+/** Every literal `destinations.register({...})` / `registerDestination({...})`
+ *  in a plugin entry module, read without evaluating the module. A destination
+ *  computed at runtime simply yields no row and keeps the daemon's load path. */
+export function parseDeclaredDestinations(source: string): DeclaredDestination[] {
+	const out: DeclaredDestination[] = [];
+	for (const body of literalObjectBodies(source, /(?:^|[^\w$])(?:destinations\.register|registerDestination)\s*\(/g)) {
+		const id = /(?:^|[\s,{])id:\s*"([^"]+)"/.exec(body)?.[1];
+		const label = /(?:^|[\s,{])label:\s*"([^"]+)"/.exec(body)?.[1];
+		const icon = /(?:^|[\s,{])icon:\s*"([^"]+)"/.exec(body)?.[1];
+		if (id === undefined || label === undefined || icon === undefined) continue;
+		const morphIdle = /morphIcon:\s*\{\s*idle:\s*"([^"]+)"/.exec(body)?.[1];
+		const morphCurrent = /morphIcon:\s*\{[^}]*current:\s*"([^"]+)"/.exec(body)?.[1];
+		const panelId = /panelId:\s*"([^"]+)"/.exec(body)?.[1];
+		const keepsLane = /keepsLane:\s*true\b/.test(body);
+		const orderRaw = /(?:^|[\s,{])order:\s*(-?\d+)/.exec(body)?.[1];
+		out.push({
+			id,
+			label,
+			icon,
+			...(morphIdle !== undefined && morphCurrent !== undefined
+				? { morphIcon: { idle: morphIdle, current: morphCurrent } }
+				: {}),
+			...(panelId !== undefined ? { panelId } : {}),
+			...(keepsLane ? { keepsLane: true } : {}),
+			...(orderRaw !== undefined ? { order: Number(orderRaw) } : {}),
+		});
+	}
+	return out;
+}
+
 /** Append the declarations one compiled surface contributes to its entry module.
  *
  *  Accumulating is the whole point: the caller visits a plugin once per surface,
@@ -130,6 +257,7 @@ export function mergeDeclarations(
 export const SURFACE_CALL_PATHS = {
 	registerToolView: ["registerToolView", "tools.registerView"],
 	registerWidget: ["registerWidget", "slots.registerWidget"],
+	registerMarkdownBlock: ["registerMarkdownBlock", "slots.registerMarkdownBlock"],
 	registerStatusBarSegment: ["registerStatusBarSegment"],
 	registerScrollbarSkin: ["registerScrollbarSkin", "skins.register"],
 	registerDestination: ["registerDestination", "destinations.register"],

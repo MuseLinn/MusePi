@@ -6,6 +6,7 @@ import {
 	type ExtensionHostModuleDeclaration,
 	matchExtensionHostModule,
 } from "@musepi/collab-proto/extension-host-modules";
+import { slotSeatKey } from "@musepi/collab-proto/extension-slots";
 import { getExtensionArtifactCacheDir, logger } from "@musepi/pi-utils";
 import type { BunPlugin } from "bun";
 import { LEGACY_EXTENSION_MODULE_KIND, PLUGIN_MODULE_KIND } from "../capability/extension-module";
@@ -170,9 +171,24 @@ export interface ExtensionDestinationItem {
 	icon: string;
 	morphIcon?: { idle: string; current: string };
 	panelId?: string;
+	/** Conversations opened from this destination stay on it. */
+	keepsLane?: boolean;
 	order?: number;
 	/** Which entry module contributed this row, for diagnostics. */
 	extensionPath: string;
+}
+
+/** One rail destination lifted from a plugin entry module at build time
+ *  (`destinations.register({...})` literal). The daemon serves it in the light
+ *  nav response without loading the plugin's module graph. */
+export interface ManifestDestination {
+	id: string;
+	label: string;
+	icon: string;
+	morphIcon?: { idle: string; current: string };
+	panelId?: string;
+	keepsLane?: boolean;
+	order?: number;
 }
 
 /** Raw-extension load cache: entry path → loaded extension (factory runs once
@@ -557,7 +573,7 @@ function declaredComponents(entryPath: string):
  */
 function declaredSurface(
 	entryPath: string,
-	kind: "toolViews" | "widgets" | "statusBar" | "skins" | "destinations",
+	kind: "toolViews" | "widgets" | "markdownBlocks" | "statusBar" | "skins" | "destinations",
 ): boolean | undefined {
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
@@ -565,6 +581,37 @@ function declaredSurface(
 	if (surfaces === undefined) return undefined;
 	const row = surfaces[path.resolve(entryPath).replaceAll("\\", "/")];
 	return row?.[kind];
+}
+
+/**
+ * Whether the build manifest scanned this plugin entry at all (it then has a
+ * `surfaces` row, possibly all false). A scanned entry with no slot
+ * declarations contributes no slot component, so the slot collector skips
+ * loading its module graph; an entry the build never saw keeps the load path.
+ */
+function manifestScannedEntry(entryPath: string): boolean {
+	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
+	if (!dir) return false;
+	const surfaces = readPrebuiltManifest(dir).surfaces;
+	if (!surfaces) return false;
+	return Object.hasOwn(surfaces, path.resolve(entryPath).replaceAll("\\", "/"));
+}
+
+/**
+ * Build-time rail destinations for one entry module. `undefined` means the
+ * manifest cannot answer (no build pass, or the entry is a third-party plugin
+ * the build never saw) — the full list keeps the load path for those.
+ * `[]` means the build recorded the entry with no destination surface.
+ */
+function declaredDestinations(entryPath: string): ManifestDestination[] | undefined {
+	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
+	if (!dir) return undefined;
+	const manifest = readPrebuiltManifest(dir);
+	const key = path.resolve(entryPath).replaceAll("\\", "/");
+	const rows = manifest.destinations?.[key];
+	if (rows !== undefined) return rows;
+	if (manifest.surfaces?.[key]?.destinations === false) return [];
+	return undefined;
 }
 
 export function prebuiltArtifactFiles(componentPath: string): { codeFile: string; cssFile?: string } | undefined {
@@ -639,10 +686,20 @@ interface PrebuiltManifest {
 			keywords?: string[];
 		}>
 	>;
+	/** Rail destinations per plugin entry module, lifted from the literal
+	 *  `destinations.register({...})` call at build time. */
+	destinations?: Record<string, ManifestDestination[]>;
 	/** What each plugin declares, so a collector can skip a plugin with none. */
 	surfaces?: Record<
 		string,
-		{ toolViews?: boolean; widgets?: boolean; statusBar?: boolean; skins?: boolean; destinations?: boolean }
+		{
+			toolViews?: boolean;
+			widgets?: boolean;
+			markdownBlocks?: boolean;
+			statusBar?: boolean;
+			skins?: boolean;
+			destinations?: boolean;
+		}
 	>;
 }
 
@@ -809,6 +866,10 @@ export async function collectSlotComponents(
 			}
 			continue;
 		}
+		// The build scanned this plugin and lifted no slot declaration: loading
+		// its module graph could only find nothing (64 bundled tool plugins used
+		// to be mounted here for nothing, dominating the first full list).
+		if (manifestScannedEntry(entry.path)) continue;
 		const extension = await loadExtensionOnce(entry.path, cwd);
 		if (!extension) continue;
 		for (const component of extension.components ?? []) {
@@ -1149,15 +1210,33 @@ export async function collectScrollbarSkins(
 	return out;
 }
 
+function destinationItem(destination: ManifestDestination, extensionPath: string): ExtensionDestinationItem {
+	const morph = destination.morphIcon;
+	return {
+		id: destination.id,
+		label: destination.label,
+		icon: destination.icon,
+		...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
+		...(destination.panelId ? { panelId: destination.panelId } : {}),
+		...(destination.keepsLane === true ? { keepsLane: true } : {}),
+		...(destination.order !== undefined ? { order: destination.order } : {}),
+		extensionPath,
+	};
+}
+
 /**
  * Collect rail destinations declared by active extension-module entries
- * (registerDestination), for extensions.list `destinations`. Shares the
- * load-once cache; a malformed destination is skipped so one bad plugin cannot
- * empty the left column.
+ * (registerDestination), for extensions.list `destinations`. The build-time
+ * manifest answers first (no plugin load); entries the manifest cannot answer
+ * for keep the load-once path. `manifestOnly` skips those entries instead —
+ * the light nav response stays cheap and the full list reconciles whatever a
+ * third-party plugin registers at runtime. A malformed destination is skipped
+ * so one bad plugin cannot empty the left column.
  */
 export async function collectDestinations(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
+	options?: { manifestOnly?: boolean },
 ): Promise<ExtensionDestinationItem[]> {
 	const out: ExtensionDestinationItem[] = [];
 	for (const entry of extensions) {
@@ -1166,6 +1245,21 @@ export async function collectDestinations(
 			entry.state !== "active"
 		)
 			continue;
+		const declared = declaredDestinations(entry.path);
+		if (declared !== undefined) {
+			for (const destination of declared) {
+				try {
+					if (!destination || typeof destination.id !== "string" || destination.id.length === 0) continue;
+					if (typeof destination.label !== "string" || destination.label.length === 0) continue;
+					if (typeof destination.icon !== "string" || destination.icon.length === 0) continue;
+					out.push(destinationItem(destination, entry.path));
+				} catch (err) {
+					console.warn(`extension destination skipped (${destination?.id ?? "<unknown>"}):`, err);
+				}
+			}
+			continue;
+		}
+		if (options?.manifestOnly) continue;
 		if (declaredSurface(entry.path, "destinations") === false) continue;
 		const extension = await loadExtensionOnce(entry.path, cwd);
 		if (!extension) continue;
@@ -1191,6 +1285,55 @@ export async function collectDestinations(
 		}
 	}
 	return out;
+}
+
+/** Seat keys (`slot` or `slot#entryKey`) contributed by one slot component. */
+function seatKeysOf(component: { slot: string; key?: string; entryKinds?: readonly string[] }): string[] {
+	const keys: string[] = [];
+	if (component.key !== undefined && component.key.length > 0) keys.push(slotSeatKey(component.slot, component.key));
+	for (const kind of component.entryKinds ?? []) {
+		if (kind.length > 0) keys.push(slotSeatKey(component.slot, kind));
+	}
+	if (keys.length === 0) keys.push(slotSeatKey(component.slot));
+	return keys;
+}
+
+/** Sorted, de-duplicated seat keys of a compiled component set (full list). */
+export function slotKeysOfComponents(
+	components: ReadonlyArray<{ slot: string; key?: string; entryKinds?: readonly string[] }>,
+): string[] {
+	const keys = new Set<string>();
+	for (const component of components) {
+		for (const key of seatKeysOf(component)) keys.add(key);
+	}
+	return [...keys].sort();
+}
+
+/**
+ * Seat keys the build manifest already declares for active extension-module
+ * entries. No plugin is loaded and no component is compiled; entries the
+ * manifest cannot answer for are left to the full list (which ships
+ * `slotKeysOfComponents` and reconciles the client). The rail's built-in
+ * gates (scheduled / board / capability) are all first-party manifest
+ * declarations, so they resolve on the first light response.
+ */
+export function collectDeclaredSlotKeys(
+	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
+): string[] {
+	const keys = new Set<string>();
+	for (const entry of extensions) {
+		if (
+			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
+			entry.state !== "active"
+		)
+			continue;
+		const declared = declaredComponents(entry.path);
+		if (!declared) continue;
+		for (const row of declared) {
+			for (const key of seatKeysOf(row)) keys.add(key);
+		}
+	}
+	return [...keys].sort();
 }
 
 export async function collectToolViews(
@@ -1258,6 +1401,7 @@ export async function collectMarkdownBlockViews(
 			entry.state !== "active"
 		)
 			continue;
+		if (declaredSurface(entry.path, "markdownBlocks") === false) continue;
 		const extension = await loadExtensionOnce(entry.path, cwd);
 		if (!extension) continue;
 		for (const block of extension.markdownBlocks ?? []) {

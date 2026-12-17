@@ -18,7 +18,7 @@ import type { Rule } from "../../capability/rule";
 import type { Skill } from "../../capability/skill";
 import type { SlashCommand } from "../../capability/slash-command";
 import type { CustomTool } from "../../capability/tool";
-import type { SourceMeta } from "../../capability/types";
+import type { LoadOptions, SourceMeta } from "../../capability/types";
 import {
 	disableProvider,
 	enableProvider,
@@ -128,6 +128,81 @@ function spreadPluginMeta(
  * exists to be seen and handed to the agent as source, never enabled.
  */
 const DISCOVERY_ONLY_PROVIDERS: ReadonlySet<string> = new Set(["dsh-plugins"]);
+
+/**
+ * Module entries the host may mount: native/musepi-extensions providers whose
+ * manifest condition holds. Shared by the full inventory and the light nav
+ * read so both see the same discovered set.
+ */
+async function loadLoadableModuleItems(
+	capabilityId: string,
+	loadOpts: LoadOptions<ExtensionModule>,
+): Promise<ExtensionModule[]> {
+	const modules = await loadCapability<ExtensionModule>(capabilityId, loadOpts);
+	// MusePi 自有扩展 provider 是 "musepi-extensions"(discovery/builtin),
+	// gemini 等外部工具用 "native" —— 两者都必须进扩展中心与
+	// modes.list 的 extension-module 收集;其余 provider(gemini/
+	// opencode/claude/codex 的外部扩展)仍按各自 tab 呈现。
+	const nativeModules = modules.all.filter(
+		module => module._source.provider === "native" || module._source.provider === "musepi-extensions",
+	);
+	// A module whose manifest condition does not hold is not loaded, so it is
+	// not listed either. Listing it would be worse than omitting it: the row
+	// would offer a switch that changes nothing, because the loader skips the
+	// module on every start regardless of what the switch says.
+	return (
+		await Promise.all(
+			nativeModules.map(async module => ({ module, allowed: await enablementAllowsPath(module.path) })),
+		)
+	)
+		.filter(entry => {
+			if (entry.allowed) return true;
+			logger.debug("plugin module not listed: manifest condition does not hold", {
+				name: entry.module.name,
+				path: entry.module.path,
+			});
+			return false;
+		})
+		.map(entry => entry.module);
+}
+
+export interface ActiveModuleEntry {
+	/** Display kind (`plugin-module` / `extension-module`). */
+	kind: string;
+	name: string;
+	path: string;
+}
+
+/**
+ * Active extension-module entries for the light nav projection: discovery and
+ * enablement rules match {@link loadAllExtensions} (native providers,
+ * manifest condition, disabled/shadowed/provider switches), without reading
+ * plugin manifests or mounting every plugin to validate it. Used by
+ * `extensions.nav` so the rail metadata does not wait on the full scan.
+ */
+export async function loadActiveModuleEntries(
+	cwd: string | undefined,
+	disabledIds: readonly string[],
+	forceEnabledIds?: readonly string[],
+): Promise<ActiveModuleEntry[]> {
+	const disabledExtensions = new Set(disabledIds);
+	const loadOpts: LoadOptions<ExtensionModule> = {
+		...(cwd ? { cwd } : {}),
+		includeDisabled: true,
+		...(forceEnabledIds ? { forceEnabledIds: [...forceEnabledIds] } : {}),
+	};
+	const out: ActiveModuleEntry[] = [];
+	for (const capabilityId of ["extension-modules", "host-plugins"]) {
+		const modules = await loadLoadableModuleItems(capabilityId, loadOpts);
+		for (const module of modules) {
+			if (isPluginDisabled(disabledExtensions, module.name)) continue;
+			if ((module as { _shadowed?: boolean })._shadowed) continue;
+			if (!isProviderEnabled(module._source.provider)) continue;
+			out.push({ kind: module.track, name: module.name, path: module.path });
+		}
+	}
+	return out;
+}
 
 export async function loadAllExtensions(
 	cwd?: string,
@@ -272,32 +347,7 @@ export async function loadAllExtensions(
 	 */
 	const addPluginModuleRows = async (capabilityId: string): Promise<void> => {
 		try {
-			const modules = await loadCapability<ExtensionModule>(capabilityId, loadOpts);
-			// MusePi 自有扩展 provider 是 "musepi-extensions"(discovery/builtin),
-			// gemini 等外部工具用 "native" —— 两者都必须进扩展中心与
-			// modes.list 的 extension-module 收集;其余 provider(gemini/
-			// opencode/claude/codex 的外部扩展)仍按各自 tab 呈现。
-			const nativeModules = modules.all.filter(
-				module => module._source.provider === "native" || module._source.provider === "musepi-extensions",
-			);
-			// A module whose manifest condition does not hold is not loaded, so it is
-			// not listed either. Listing it would be worse than omitting it: the row
-			// would offer a switch that changes nothing, because the loader skips the
-			// module on every start regardless of what the switch says.
-			const loadableModules = (
-				await Promise.all(
-					nativeModules.map(async module => ({ module, allowed: await enablementAllowsPath(module.path) })),
-				)
-			)
-				.filter(entry => {
-					if (entry.allowed) return true;
-					logger.debug("plugin module not listed: manifest condition does not hold", {
-						name: entry.module.name,
-						path: entry.module.path,
-					});
-					return false;
-				})
-				.map(entry => entry.module);
+			const loadableModules = await loadLoadableModuleItems(capabilityId, loadOpts);
 			// 插件清单 config/resources(管理页):逐模块向上解析最近的
 			// package.json 的 omp/pi 字段,fail-soft 校验后挂到条目上;已落盘的
 			// 配置值同帧读出,经字段声明钳制后以 configValues 下发(表单初始值)。

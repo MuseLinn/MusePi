@@ -245,6 +245,23 @@ export const EXTENSION_SLOT_PREFIX_SCOPES = {
 	"sidebar.panel.": "root",
 } as const satisfies Record<string, SlotScope>;
 
+/**
+ * Wire seat key of one slot contribution: the bare `slot` for an unkeyed
+ * seat, `slot#entryKey` for a keyed seat (`key`, or each `entryKinds` entry).
+ * Shared by the daemon's light `slotKeys` projection and the client's
+ * availability check so the two encodings cannot drift.
+ */
+export function slotSeatKey(slot: string, entryKey?: string): string {
+	return entryKey === undefined || entryKey.length === 0 ? slot : `${slot}#${entryKey}`;
+}
+
+/** Whether a `slotKeys` projection claims the requested seat. Without an
+ *  `entryKey` any contribution to the slot counts (including keyed ones). */
+export function slotSeatClaimed(keys: readonly string[], slot: string, entryKey?: string): boolean {
+	if (entryKey !== undefined && entryKey.length > 0) return keys.includes(slotSeatKey(slot, entryKey));
+	return keys.some(key => key === slot || key.startsWith(`${slot}#`));
+}
+
 /** The scope of one slot: its exact declaration, else the longest matching
  *  prefix family's; `undefined` outside the declaration (daemon rejects). */
 export function slotScopeOf(slot: string): SlotScope | undefined {

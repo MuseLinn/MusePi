@@ -27,6 +27,7 @@ function makeHarness() {
 		setOnExtensionNotification: () => {},
 		setPluginManagementProvider: () => {},
 		setOnBotsChanged: () => {},
+		setOnBotsActivity: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
 		setBotRoutineDisabler: () => {},
@@ -44,6 +45,7 @@ describe("desktop slot registration", () => {
 		const res = (await rpc("extensions.list")) as {
 			extensions: Array<{ id: string; builtin?: boolean; kind?: string }>;
 			components: Array<{ slot: string; key?: string; code?: string; extensionId: string }>;
+			slotKeys?: string[];
 		};
 		const byId = new Map(res.extensions.map(entry => [entry.id, entry]));
 		for (const id of ["chat-view", "capability-center", "panel"]) {
@@ -59,6 +61,9 @@ describe("desktop slot registration", () => {
 		// surface is the `main` seat's `conversation` key.
 		const chat = res.components.find(component => component.slot === "main" && component.key === "conversation");
 		expect((chat?.code?.length ?? 0) > 0).toBe(true);
+		// The full payload carries the seat-key projection the client reconciles
+		// its light metadata against.
+		expect(res.slotKeys).toContain("main#conversation");
 	}, 120_000);
 
 	it("answers the light poll without the compiled payloads", async () => {
@@ -67,9 +72,15 @@ describe("desktop slot registration", () => {
 			components?: unknown[];
 			version?: string;
 			extensions: unknown[];
+			destinations?: unknown[];
+			slotKeys?: string[];
 		};
 		expect(light.components).toBeUndefined();
 		expect(typeof light.version).toBe("string");
 		expect(Array.isArray(light.extensions)).toBe(true);
+		// Rail metadata rides on the light shape (manifest-derived; empty when
+		// no build manifest is staged, but always an array).
+		expect(Array.isArray(light.destinations)).toBe(true);
+		expect(Array.isArray(light.slotKeys)).toBe(true);
 	}, 120_000);
 });

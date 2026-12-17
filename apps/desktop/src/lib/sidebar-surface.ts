@@ -21,6 +21,30 @@
  * Returns null when the docked pane is not mounted, so the caller falls back to
  * a plain state change instead of animating to a guess.
  */
+/**
+ * Whether the resolved sidebar panel has a mounted pane behind it.
+ *
+ * `home` is host-rendered and always present; `scheduled` / `capability` and
+ * plugin panels exist only once their slot contribution is in the registry.
+ * The light nav metadata names a plugin destination's panel before its
+ * compiled bundle lands, so treating the panel id alone as "docked" made the
+ * header spacer assume a sidebar that was still 0 px wide — the bot lane title
+ * overlapped the command capsule during that window.
+ */
+export function sidebarPanelPresent(options: {
+	panelId: string | null;
+	hasScheduledPanel: boolean;
+	hasCapabilityPanel: boolean;
+	hasContributedPanel: (panelId: string) => boolean;
+}): boolean {
+	const { panelId } = options;
+	if (panelId === null) return false;
+	if (panelId === "home") return true;
+	if (panelId === "scheduled") return options.hasScheduledPanel;
+	if (panelId === "capability") return options.hasCapabilityPanel;
+	return options.hasContributedPanel(panelId);
+}
+
 export function dockedPane(
 	root: ParentNode | null | undefined,
 	panelId: string | null | undefined,

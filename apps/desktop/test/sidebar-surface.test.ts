@@ -1,6 +1,6 @@
 import "./happy-dom-shim";
 import { describe, expect, test } from "bun:test";
-import { dockedPane } from "../src/lib/sidebar-surface";
+import { dockedPane, sidebarPanelPresent } from "../src/lib/sidebar-surface";
 
 /** A keeper with one mounted child per slot class, in the order app.tsx mounts
  *  them: the home pane first, then scheduled, capability, and the plugin pane. */
@@ -19,6 +19,28 @@ const HOME = "gui-pane-side gui-pane-side--immersive";
 const SCHEDULED = "gui-pane-side gui-pane-side--immersive gui-scheduled-slot";
 const CAPABILITY = "gui-pane-side gui-pane-side--immersive gui-capability-slot";
 const CONTRIBUTED = "gui-pane-side gui-pane-side--immersive gui-contributed-slot";
+
+describe("sidebarPanelPresent", () => {
+	const base = {
+		panelId: "bot",
+		hasScheduledPanel: false,
+		hasCapabilityPanel: false,
+		hasContributedPanel: (id: string) => id === "bot",
+	};
+
+	test("home is always present, plugin and plugin-owned panels only once contributed", () => {
+		expect(sidebarPanelPresent({ ...base, panelId: "home" })).toBe(true);
+		expect(sidebarPanelPresent({ ...base, panelId: null })).toBe(false);
+		expect(sidebarPanelPresent({ ...base, panelId: "bot" })).toBe(true);
+		// Nav metadata names the bot panel before its compiled bundle lands:
+		// no contribution yet means the sidebar is not actually docked.
+		expect(sidebarPanelPresent({ ...base, panelId: "bot", hasContributedPanel: () => false })).toBe(false);
+		expect(sidebarPanelPresent({ ...base, panelId: "scheduled" })).toBe(false);
+		expect(sidebarPanelPresent({ ...base, panelId: "scheduled", hasScheduledPanel: true })).toBe(true);
+		expect(sidebarPanelPresent({ ...base, panelId: "capability" })).toBe(false);
+		expect(sidebarPanelPresent({ ...base, panelId: "capability", hasCapabilityPanel: true })).toBe(true);
+	});
+});
 
 describe("dockedPane", () => {
 	test("picks the home pane for the home destination", () => {
