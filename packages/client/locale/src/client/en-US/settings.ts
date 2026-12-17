@@ -2555,9 +2555,9 @@ export const settings = {
 	"settings.onboardingMemoryBackend": "Let MusePi remember across sessions",
 	"settings.onboardingMemoryBackendDescription":
 		"Keeps notes from past work on this machine and brings back what is relevant. Nothing leaves your computer unless you pick a remote backend later.",
-	"settings.onboardingMemoryIdle": "An extra tidy after long idle",
+	"settings.onboardingMemoryIdle": "Tidy memory automatically",
 	"settings.onboardingMemoryIdleDescription":
-		"The desktop app tidies memory after each reply. Turn this on to tidy a session once more after it has been quiet for the configured time (an hour by default); the delay is adjustable in Settings.",
+		"When on, MusePi tidies memory in the background — once after each reply (about 2 s of quiet) and again after a long idle spell. Off by default.",
 	"settings.onboardingBranchDesign": "Design mode (new)",
 	"settings.onboardingBranchDesignBody":
 		"Design mode turns the agent into a UI designer: it aligns on a brief first (goal, platform, style baseline, references, deliverable), judges structure before colours, and produces a previewable design artifact with a manifest instead of writing implementation code. Switch back to Work mode when you want it built.",
@@ -8022,11 +8022,11 @@ export const settings = {
 	"settings.memoryWorkspaceEmptyHint": "The local summary pipeline has not written memory files yet.",
 	"settings.memory.group.backend": "Backend",
 	"settings.memory.group.maintenance": "Memory Maintenance",
-	"settings.memory.idleEnqueue.title": "Re-tidy Memory After Long Idle",
+	"settings.memory.idleEnqueue.title": "Tidy Memory Automatically",
 	"settings.memory.idleEnqueue.desc":
-		"After the session has been quiet for the configured time, tidy memory once more in the background: drop duplicates, archive expired entries, and let a small model merge near-duplicates, resolve contradictory notes, and move overly long resident notes out of the resident layer (which passes run depends on the backend). The desktop app already tidies after each reply; this switch adds one more pass for long-idle sessions and is off by default.",
-	"settings.memory.idleEnqueueMinutes.title": "Idle Re-tidy Delay",
-	"settings.memory.idleEnqueueMinutes.desc": "How long the session stays quiet before the extra tidy pass runs.",
+		"When on, MusePi tidies memory in the background: the desktop app after each reply (once the conversation has been quiet for about 2 seconds), and every host again after the session has been quiet for the configured time. A tidy drops duplicates, archives expired entries, and asks a small model to check for near-duplicates, contradictions, and overly long resident notes (what runs depends on the backend); the model check is skipped when the notes have not changed since the last tidy. Off by default; bot and group-chat sessions always keep it on.",
+	"settings.memory.idleEnqueueMinutes.title": "Idle Tidy Delay",
+	"settings.memory.idleEnqueueMinutes.desc": "How long the session stays quiet before the next tidy pass runs.",
 	"settings.memory.idleEnqueueMinutes.option.15m": "15 minutes",
 	"settings.memory.idleEnqueueMinutes.option.30m": "30 minutes",
 	"settings.memory.idleEnqueueMinutes.option.1h": "1 hour",

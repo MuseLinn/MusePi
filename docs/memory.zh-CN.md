@@ -150,19 +150,19 @@ MuseMem 后端下，`learn` 把明确的持久经验写入项目的 `learned.md`
 | `memories.phase1InputTokenLimit`      | `4000`  | 逐会话抽取输入上限                                                                                                |
 | `memories.fallbackTokenLimit`         | `16000` | 模型未声明有限上下文窗口时使用的 token 预算                                                                       |
 | `memories.summaryInjectionTokenLimit` | `5000`  | 摘要与已捕获经验注入系统提示的共享近似 token 上限                                                                 |
-| `memory.idleEnqueueEnabled`           | `false` | 会话安静一段时间后再整理一次（daemon 宿主在每轮回复后已自动整理；TUI/ACP 依赖此定时器）                       |
-| `memory.idleEnqueueMinutes`           | `60`    | 会话安静多久后执行，夹在 1 分钟到 24 小时之间                                                                      |
+| `memory.idleEnqueueEnabled`           | `false` | 是否在后台自动整理记忆（桌面端：每轮回复后约 2 秒；所有宿主：静置达到 `memory.idleEnqueueMinutes` 后）。bot 与群聊车道强制开启 |
+| `memory.idleEnqueueMinutes`           | `60`    | 会话安静多久后执行长时间空闲的那次整理，夹在 1 分钟到 24 小时之间                                                  |
 
 ### 空闲整合
 
-有两条自动触发路径到达同一个后端入口 `enqueue(agentDir, cwd, session)`（与 `/memory enqueue` 相同）：
+`memory.idleEnqueueEnabled`（默认关闭）打开后台自动整理。两条触发共用这个开关，并到达同一个后端入口 `enqueue(agentDir, cwd, session)`（与 `/memory enqueue` 相同）：
 
-- **回复结束后（桌面端/daemon 宿主）**：只要会话的 `memory.backend` 不是 `off`，`DaemonSessionHost` 会在每次 `agent_end` 调度一次评审。`MemoryReviewScheduler` 等待 2 秒安静时间，并按记忆根（记忆目录，而不是会话）合并：新回合会重新计时，正在进行的评审会吸收下一次变更。没有任何设置门控这条触发。
-- **长时间空闲后（所有宿主）**：`memory.idleEnqueueEnabled`（默认关闭）额外在 bundled idle-maintenance 插件的安静会话定时器上挂一次整理——空闲压缩和回顾也用它：`agent_end` 时在会话空闲、已结算且没有草稿输入的情况下布种，`turn_start`、`input`、压缩、会话切换/分支和关闭都会取消，每个会话各自计时。延迟由 `memory.idleEnqueueMinutes` 决定（默认 60 分钟，夹在 1 分钟到 24 小时之间）。bot 与群聊会话的车道策略强制打开这个开关；没有 daemon 评审的宿主（TUI、ACP）只有这条定时器。
+- **回复结束后（桌面端/daemon 宿主）**：开关打开且 `memory.backend` 不是 `off` 时，`DaemonSessionHost` 在每次 `agent_end` 布置一次评审。`MemoryReviewScheduler` 等待 2 秒安静时间，并按记忆根（记忆目录，而不是会话）合并；新回合会取消尚未触发的评审，正在进行的评审会吸收下一次变更。
+- **长时间空闲后（所有宿主）**：bundled idle-maintenance 插件的安静会话定时器——空闲压缩和回顾也用它——在 `memory.idleEnqueueMinutes`（默认 60 分钟，夹在 1 分钟到 24 小时之间）之后调用 `AgentSession.runMemoryEnqueue()`。`agent_end` 时在会话空闲、已结算且没有草稿输入的情况下布种，`turn_start`、`input`、压缩、会话切换/分支和关闭都会取消，每个会话各自计时。
 
-具体整理什么由后端决定。`musemem`（默认）先对 `learned.md` 跑机械卫生整理（语义去重、`_(until: …)_` 过期条目移入归档、超出上限的行），再跑三个有界的管家步骤，每步最多一次小模型调用：矛盾（指出互相矛盾的两条里哪条过时并归档）、合并（把近似重复折叠成一条规范表述）、提升（把过长的常驻经验移入专题文件，仍可被回忆检索，但不再注入每次提示）。每步写入都作为可撤销的整批日志记录，失败则文件原样不动。Mnemopi 跑完整的 `consolidate`，Sharpshooter 跑强制整合，Hindsight 先冲掉保留队列再把当前会话强制保留一次，off 后端什么都不做。
+两条触发默认关闭：开关关着时后台什么都不整理（手动 `/memory enqueue` /「立即整合」仍然可用）。bot 与群聊会话的车道策略强制打开这个开关，因为它们的身份记忆等不起手动整理；它们的 owner 记忆评审（把用户的话变成待审批建议、从不直接写入）搭同一次回合后评审。
 
-这条长时间空闲的额外整理默认关闭：daemon 托管的会话在每轮回复后已经会整理，额外一次主要服务于一静就是几小时的会话（守护进程、网关聊天、连续开着数天的 bot——bot 默认已打开它）。如果 TUI 或 ACP 会话也会长期开着，再按配置文件打开。
+具体整理什么由后端决定。`musemem`（默认）先对 `learned.md` 跑机械卫生整理（语义去重、`_(until: …)_` 过期条目移入归档、超出上限的行），然后**只在 `learned.md` 自上次整理后有变化时**才跑至多三个有界的小模型步骤：矛盾（指出互相矛盾的两条里哪条过时并归档）、合并（把近似重复折叠成一条规范表述）、提升（把过长的常驻经验移入专题文件，仍可被回忆检索，但不再注入每次提示）。同一条记忆根的评审整条单飞（并发的触发会等待并复用正在跑的那一次），每次模型调用 60 秒超时，模型思考期间 `learned.md` 若被改动就丢弃本次结论，每步写入都作为可撤销的整批日志记录，失败或超时的整理至少 15 分钟后才重试。每个根的状态存在记忆根内的 `.memory-review.json`（指纹、上次结果、上次尝试、重试时间），并由 `memory.status` 作为 `lastReview` 报告；文件未变时以 `skipped-unchanged` 跳过模型步骤。Mnemopi 跑完整的 `consolidate`，Sharpshooter 跑强制整合，Hindsight 先冲掉保留队列再把当前会话强制保留一次，off 后端什么都不做。
 
 ## Hindsight 远端后端
 
