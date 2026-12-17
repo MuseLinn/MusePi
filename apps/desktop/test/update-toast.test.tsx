@@ -1,5 +1,7 @@
 import "./happy-dom-shim";
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import type { UpdateCheckResult } from "@musepi/client-core/src/lib/electron";
 import * as electron from "@musepi/client-core/src/lib/electron";
@@ -66,5 +68,24 @@ describe("UpdateToast glass split", () => {
 		expect(pane === null || pane === undefined).toBe(false);
 		// The pane carries the content the wrapper used to paint directly.
 		expect(pane?.textContent).toContain("9.9.9");
+	});
+
+	test("overlay fallback fills target the rounded pane, never the square wrapper", () => {
+		// overlay-fallback.css is entry-imported after component styles. The
+		// desktop wrapper `.gui-update-toast` has no radius; painting its
+		// background-color showed as a rectangular slab behind the rounded
+		// glass pane on win32 / no-filter shells. The win32 block lists no
+		// toast, so the update card keeps its real liquid glass on Windows.
+		const css = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
+			"utf8",
+		).replace(/\/\*[\s\S]*?\*\//g, "");
+		const tokens = css.match(/\.gui-update-toast[-a-z]*/g) ?? [];
+		expect(tokens.length).toBeGreaterThanOrEqual(4);
+		expect(tokens.every(token => token === ".gui-update-toast-pane")).toBe(true);
+		expect(/\.gui-update-toast(?![-a-z])/.test(css)).toBe(false);
+		const win32Rules = css.split("}").filter(block => block.includes('[data-platform="win32"]'));
+		expect(win32Rules.length).toBeGreaterThan(0);
+		expect(win32Rules.some(rule => /gui-update-toast|gui-liquid-glass-warp/.test(rule))).toBe(false);
 	});
 });

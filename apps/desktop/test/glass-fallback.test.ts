@@ -20,6 +20,7 @@ const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel),
 
 const TOKENS = "packages/client-core/src/styles/tokens.css";
 const MATERIAL = "packages/client-core/src/styles/liquid-glass.css";
+const OVERLAY_FALLBACK = "packages/client-core/src/styles/overlay-fallback.css";
 const BASE = "apps/desktop/src/styles/gui-base.css";
 const SHELL = "packages/client-core/src/components/shell/shell.css";
 
@@ -106,6 +107,26 @@ describe("no-backdrop-filter fallback", () => {
 		expect(block).toContain(".gui-pane-danger");
 		// Focus ring follows the pane edge through the offset token.
 		expect(block).toContain("--gui-lg-focus-offset");
+	});
+
+	test("reduced-transparency fallback hides the warp and disables the frost layer", () => {
+		// The runtime sets [data-lg-filter] on the pane once the displacement
+		// map decodes, so `liquid-glass.css`'s
+		// `.gui-liquid-glass[data-lg-filter] .gui-liquid-glass-frost` rule
+		// outranks a bare `.gui-liquid-glass-frost { backdrop-filter: none }`.
+		// Hiding the warp (matching @supports-not) is what actually stops the
+		// oversampled backdrop sample in reduced-transparency mode.
+		const css = read(OVERLAY_FALLBACK);
+		const marker = "@media (prefers-reduced-transparency: reduce)";
+		const at = css.lastIndexOf(marker);
+		expect(at).toBeGreaterThanOrEqual(0);
+		const after = css.slice(at);
+		const next = after.indexOf("@supports not", 1);
+		const block = next >= 0 ? after.slice(0, next) : after;
+		expect(block).toContain(".gui-liquid-glass-warp");
+		expect(block).toContain("display: none !important");
+		expect(block).toContain(".gui-liquid-glass-frost");
+		expect(block).toContain("backdrop-filter: none !important");
 	});
 
 	test("the ask-card entrance animates transform only (opacity would void the pane frost)", () => {

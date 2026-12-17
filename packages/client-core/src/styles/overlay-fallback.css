@@ -1,24 +1,25 @@
 /* Imported after component styles so these fallbacks win the real cascade.
  * The fallback fill is flat (one opaque surface colour): the retired
  * diagonal sheen layer is gone from every face, fallback included.
- * A live ActionToast paints its glass on `.gui-action-toast-pane` and the
- * mobile strip paints on `.sh-toast-pane`; their outer `.gui-action-toast` /
- * `.sh-toast` motion boxes have no radius, so the reduced-transparency and
- * no-backdrop-filter fallbacks must target the panes or the fill shows as a
- * square slab behind the rounded card.
- * The win32 block lists neither toast: like the KiroCrew material it was
- * ported from, a toast keeps its real liquid glass on Windows. Pointing the
- * win32 opaque fill at the square motion wrapper first printed a rectangular
- * backing behind the corners, and pointing it at the pane then replaced the
- * glass with a solid card (#W479). */
+ * A live ActionToast paints its glass on `.gui-action-toast-pane`, the mobile
+ * strip paints on `.sh-toast-pane`, and the OTA update toast paints on
+ * `.gui-update-toast-pane`; their outer `.gui-action-toast` / `.sh-toast` /
+ * `.gui-update-toast` motion boxes have no radius, so the reduced-transparency
+ * and no-backdrop-filter fallbacks must target the panes or the fill shows as
+ * a square slab behind the rounded card.
+ * The win32 block lists none of the toasts: like the KiroCrew material they
+ * were ported from, toasts keep their real liquid glass on Windows. Pointing
+ * the win32 opaque fill at the square motion wrapper first printed a
+ * rectangular backing behind the corners, and pointing it at the pane then
+ * replaced the glass with a solid card (#W479). */
 @media (prefers-reduced-transparency: reduce) {
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
 	:is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog) {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
 
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
 		background-color: var(--color-surface-raised);
 	}
 
@@ -34,14 +35,14 @@
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
 	:is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog),
 	:is(.gui-dialog-backdrop, .gui-task-modal, .gui-palette-backdrop, .gui-cap-drawer-backdrop, .gui-skill-market-dialog-backdrop, .ag-drawer-backdrop, .ss-backdrop, .gui-sketch-veil, .gui-board-focus, .tr-img-lb-backdrop, .gui-onboarding-backdrop, .gui-global-pause--active) {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
 
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
 		background-color: var(--color-surface-raised);
 	}
 
@@ -54,13 +55,13 @@
 	}
 }
 
-[data-platform="win32"] :is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-update-toast, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
+[data-platform="win32"] :is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
 [data-platform="win32"] :is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog) {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
 
-[data-platform="win32"] :is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-update-toast, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
+[data-platform="win32"] :is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
 	background-color: var(--color-surface-raised);
 }
 
@@ -85,9 +86,17 @@
 	.gui-liquid-glass::after {
 		display: none;
 	}
+	/* Hide the warp itself, like the no-backdrop-filter block below: the
+	 * runtime injects `.gui-liquid-glass-frost` inside it and sets
+	 * `[data-lg-filter]` on the pane, whose `backdrop-filter` rule outranks a
+	 * bare `.gui-liquid-glass-frost` override. Hiding the warp stops the
+	 * oversampled backdrop sample completely instead of leaving it live. */
+	.gui-liquid-glass-warp {
+		display: none !important;
+	}
 	.gui-liquid-glass-frost {
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
+		backdrop-filter: none !important;
+		-webkit-backdrop-filter: none !important;
 	}
 }
 
@@ -102,8 +111,11 @@
 	.gui-liquid-glass::after {
 		display: none;
 	}
+	.gui-liquid-glass-warp {
+		display: none !important;
+	}
 	.gui-liquid-glass-frost {
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
+		backdrop-filter: none !important;
+		-webkit-backdrop-filter: none !important;
 	}
 }
