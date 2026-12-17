@@ -808,10 +808,18 @@ export function BotSettingsDialog({
 					// ladder must not ride along (the local CLI has no such
 					// ladder; cleared here so the stored selector stays a plain
 					// provider/id the new engine can parse).
+					// A local binding carries its route in `engine`; it must not
+					// inherit a stale built-in `provider/id` from before the switch
+					// (or from the bot's previous engine). Local → built-in keeps
+					// the chosen model (or unset = follow default).
 					model:
 						engineRoute !== (bot.engine ?? "")
-							? splitBotModel(model).model || undefined
-							: model.trim() || undefined,
+							? engineRoute
+								? undefined
+								: splitBotModel(model).model || undefined
+							: engineRoute
+								? undefined
+								: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
 					extraWorkspaces: extraWorkspaces.length > 0 ? extraWorkspaces : undefined,
@@ -1260,6 +1268,7 @@ export function BotSettingsDialog({
 											loginUnknown: t("agents.botEngineLoginUnknown"),
 											noDriver: t("agents.botEngineNoDriver"),
 											defaultSource: t("agents.botEngineDefaultSource"),
+											defaultModel: t("agents.botEngineCliDefault"),
 										})
 							}
 							onChange={value => {

@@ -1,11 +1,11 @@
 /**
  * Local agents pane (Settings → Models → Local agents tab).
  *
- * Detection half only (phase one): the daemon probes each registered CLI
- * (executable, `--version`, credential files) and reports it; custom
- * entries are CRUD over `localAgents.custom` settings. Sign-in actions
- * (re-login / sign-out) belong to the driving phase and are deliberately
- * absent here — the row shows detection state, nothing more.
+ * Detection, sign-in, named-account profiles and custom ACP/Codex/Claude
+ * entries. Rows are compact: status dot, monogram, name/account and a short
+ * meta line (version, driver, model count); actions stay on the row's right
+ * side. The daemon owns probing and login flows; this pane only renders the
+ * rows and sends `localAgents.*` RPCs.
  */
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
@@ -38,40 +38,17 @@ interface DetectedRow {
 	/** Named-account profile this row belongs to; rows show name (profile). */
 	profileId?: string;
 	profileName?: string;
+	/** Enumerated concrete model ids (detect time). */
+	models?: Array<string | { id: string; label?: string }>;
+	modelsSource?: string;
 }
 
 const PROFILE_ENGINE_IDS = ["claude", "codex", "devin", "cursor", "grok", "antigravity"] as const;
 
-const INK_VARS: Record<string, string> = {
-	accent: "var(--color-accent)",
-	success: "var(--color-success)",
-	warning: "var(--color-warning)",
-	danger: "var(--color-danger)",
-	muted: "var(--color-text-faint)",
-};
-
 function BadgeChip({ badge }: { badge?: { glyph: string; ink: string } }): ReactNode {
 	if (!badge) return null;
 	return (
-		<span
-			aria-hidden="true"
-			data-local-agent-badge={badge.glyph}
-			style={{
-				display: "inline-flex",
-				alignItems: "center",
-				justifyContent: "center",
-				minWidth: 24,
-				height: 24,
-				padding: "0 4px",
-				borderRadius: 6,
-				fontSize: 10,
-				fontWeight: 700,
-				letterSpacing: 0.5,
-				color: INK_VARS[badge.ink] ?? INK_VARS.accent,
-				background: "var(--color-surface-sunken)",
-				flexShrink: 0,
-			}}
-		>
+		<span className="local-agent-badge" data-ink={badge.ink} data-local-agent-badge={badge.glyph} aria-hidden="true">
 			{badge.glyph}
 		</span>
 	);
@@ -104,8 +81,16 @@ function signInLabel(row: DetectedRow): string {
 	return t("agents.localAgentsSignInUnknown");
 }
 
-function signInToneClass(row: DetectedRow): string {
-	return row.signedIn === true ? "text-[var(--color-success)]" : "text-[var(--color-text-faint)]";
+function rowState(row: DetectedRow): "ok" | "warn" | "off" {
+	if (!row.command) return "off";
+	if (row.drivable === false) return "warn";
+	if (row.signedIn === true) return "ok";
+	if (row.signedIn === false) return "warn";
+	return "off";
+}
+
+function modelCount(row: DetectedRow | undefined): number {
+	return row?.models?.length ?? 0;
 }
 
 interface FormState {
@@ -247,79 +232,62 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	if (rows === null) {
 		return (
-			<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
-				<p className="text-[13px] text-[var(--color-text-faint)]">{loadError ?? t("pr checks loading")}</p>
+			<div className="gui-settings-group-card gui-schema-card local-agents-pane" data-local-agents="">
+				<div className="local-agents-loading" role="status">
+					<span className="local-agent-dot" data-state="off" aria-hidden="true" />
+					<span>{loadError ?? t("agents.localAgentsLoading")}</span>
+				</div>
 			</div>
 		);
 	}
 
 	const builtinRows = rows.filter(row => row.custom !== true);
 	const customRows = rows.filter(row => row.custom === true);
+	const profileEngines = PROFILE_ENGINE_IDS.filter(id => builtinRows.some(row => row.id === id));
 
-	return (
-		<div className="gui-settings-group-card gui-schema-card" data-local-agents="">
-			<div className="flex items-start justify-between gap-3">
-				<p className="text-[13px] text-[var(--color-text-muted)]">{t("agents.localAgentsDesc")}</p>
-				<div className="flex shrink-0 gap-2">
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						disabled={busy}
-						onClick={() =>
-							setProfileForm({
-								engineId: PROFILE_ENGINE_IDS.find(id => builtinRows.some(row => row.id === id)) ?? "claude",
-								name: "",
-								configDir: "",
-							})
-						}
-						data-local-agent-add-profile=""
-					>
-						{t("agents.localAgentAddProfile")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						disabled={busy}
-						onClick={() => void load(true)}
-						data-local-agent-refresh=""
-					>
-						{t("agents.localAgentsRefresh")}
-					</button>
-				</div>
-			</div>
+	const openProfileForm = (): void => {
+		setProfileForm({
+			engineId: profileEngines[0] ?? "claude",
+			name: "",
+			configDir: "",
+		});
+	};
 
-			<ul className="mt-3 flex flex-col gap-1" data-local-agent-rows="">
-				{builtinRows.map(row => (
-					<li key={row.id} className="flex items-center gap-3 text-[13px]" data-local-agent-row={row.id}>
-						<span
-							aria-hidden="true"
-							style={{
-								width: 8,
-								height: 8,
-								borderRadius: "50%",
-								background: row.command ? "var(--color-success, #3da35d)" : "var(--color-text-faint)",
-								flexShrink: 0,
-							}}
-						/>
-						<BadgeChip badge={row.badge} />
-						<span className="flex min-w-0 flex-col">
-							<span className="font-medium">
-								{row.profileId ? `${row.name} (${row.profileName ?? row.profileId})` : row.name}
-							</span>
-							{row.accountLabel ? (
-								<span className="text-[var(--color-text-faint)]">{row.accountLabel}</span>
-							) : null}
-						</span>
-						<span className="text-[var(--color-text-faint)]">{kindLabel(row.kind)}</span>
-						<span className="text-[var(--color-text-faint)]">
-							{row.command
-								? (row.version ?? t("agents.localAgentsVersionUnknown"))
-								: t("agents.localAgentsNotFound")}
-						</span>
-						<span className={row.drivable === false ? "text-[var(--color-text-faint)]" : ""}>
+	const renderRow = (row: DetectedRow, customEntry?: CustomEntry): ReactNode => {
+		const isCustom = customEntry !== undefined || row.custom === true;
+		const name = row.profileId ? `${row.name} (${row.profileName ?? row.profileId})` : row.name;
+		const version = row.command
+			? (row.version ?? t("agents.localAgentsVersionUnknown"))
+			: t("agents.localAgentsNotFound");
+		const models = modelCount(row);
+		return (
+			<li
+				key={row.id}
+				className="local-agent-row"
+				data-local-agent-row={row.id}
+				data-state={rowState(row)}
+				data-custom={isCustom ? "true" : undefined}
+			>
+				<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
+				<BadgeChip badge={row.badge} />
+				<div className="local-agent-main">
+					<span className="local-agent-name">{name}</span>
+					<span className="local-agent-meta">
+						<span>{kindLabel(row.kind)}</span>
+						<span>{version}</span>
+						<span className={row.drivable === false ? "is-muted" : undefined}>
 							{row.drivable === false ? t("agents.botEngineNoDriver") : t("agents.localAgentsDrivable")}
 						</span>
-						<span className={`ml-auto ${signInToneClass(row)}`}>{signInLabel(row)}</span>
+						{models > 0 ? <span>{t("agents.localAgentsModels", { count: models })}</span> : null}
+						{row.accountLabel ? <span className="local-agent-account">{row.accountLabel}</span> : null}
+					</span>
+				</div>
+				<div className="local-agent-side">
+					<span className="local-agent-state" data-state={rowState(row)}>
+						<span className="local-agent-dot" data-state={rowState(row)} aria-hidden="true" />
+						{signInLabel(row)}
+					</span>
+					<div className="local-agent-actions">
 						{row.signedIn === true && row.loginFlow ? (
 							<button
 								type="button"
@@ -388,54 +356,126 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									: t("agents.localAgentProfileDelete")}
 							</button>
 						) : null}
-					</li>
-				))}
+						{customEntry ? (
+							<>
+								<button
+									type="button"
+									className="gui-btn gui-btn--small"
+									disabled={busy}
+									onClick={() =>
+										setForm({
+											id: customEntry.id,
+											name: customEntry.name,
+											command: customEntry.command,
+											argsText: customEntry.args.join(" "),
+											kind: customEntry.kind,
+										})
+									}
+									data-local-agent-edit={customEntry.id}
+								>
+									{t("agents.localAgentsEdit")}
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn--small"
+									disabled={busy}
+									onClick={() => void removeCustom(customEntry.id)}
+									data-local-agent-delete={customEntry.id}
+								>
+									{t("agents.localAgentsDelete")}
+								</button>
+							</>
+						) : null}
+					</div>
+				</div>
+			</li>
+		);
+	};
+
+	return (
+		<div className="gui-settings-group-card gui-schema-card local-agents-pane" data-local-agents="">
+			<div className="local-agents-toolbar">
+				<div className="local-agents-toolbar-actions">
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						disabled={busy || profileEngines.length === 0}
+						onClick={openProfileForm}
+						data-local-agent-add-profile=""
+					>
+						{t("agents.localAgentAddProfile")}
+					</button>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small"
+						disabled={busy}
+						onClick={() => setForm({ name: "", command: "", argsText: "", kind: "acp" })}
+						data-local-agent-add=""
+					>
+						{t("agents.localAgentsAddCustom")}
+					</button>
+					<button
+						type="button"
+						className="gui-btn gui-btn--small gui-btn--ghost"
+						disabled={busy}
+						onClick={() => void load(true)}
+						data-local-agent-refresh=""
+					>
+						{t("agents.localAgentsRefresh")}
+					</button>
+				</div>
+			</div>
+
+			<ul className="local-agent-list" data-local-agent-rows="">
+				{builtinRows.map(row => renderRow(row))}
 			</ul>
 
 			{profileForm ? (
 				<form
-					className="mt-2 flex flex-col gap-2"
+					className="local-agent-form"
 					data-local-agent-profile-form=""
 					onSubmit={event => {
 						event.preventDefault();
 						void saveProfile();
 					}}
 				>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentsKind")}</span>
-						<select
-							className="gui-input"
-							value={profileForm.engineId}
-							onChange={event => setProfileForm({ ...profileForm, engineId: event.target.value })}
-							data-local-agent-profile-form-engine=""
-						>
-							{PROFILE_ENGINE_IDS.filter(id => builtinRows.some(row => row.id === id)).map(id => (
-								<option key={id} value={id}>
-									{builtinRows.find(row => row.id === id)?.name ?? id}
-								</option>
-							))}
-						</select>
-					</label>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentProfileName")}</span>
-						<input
-							className="gui-input"
-							value={profileForm.name}
-							onChange={event => setProfileForm({ ...profileForm, name: event.target.value })}
-							data-local-agent-profile-form-name=""
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentProfileDir")}</span>
-						<input
-							className="gui-input"
-							value={profileForm.configDir}
-							onChange={event => setProfileForm({ ...profileForm, configDir: event.target.value })}
-							placeholder={t("agents.localAgentProfileDirAuto")}
-							data-local-agent-profile-form-dir=""
-						/>
-					</label>
-					<div className="flex gap-2">
+					<div className="local-agent-form-grid">
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentsKind")}</span>
+							<select
+								className="gui-input"
+								value={profileForm.engineId}
+								onChange={event => setProfileForm({ ...profileForm, engineId: event.target.value })}
+								data-local-agent-profile-form-engine=""
+							>
+								{profileEngines.map(id => (
+									<option key={id} value={id}>
+										{builtinRows.find(row => row.id === id)?.name ?? id}
+									</option>
+								))}
+							</select>
+						</label>
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentProfileName")}</span>
+							<input
+								className="gui-input"
+								value={profileForm.name}
+								onChange={event => setProfileForm({ ...profileForm, name: event.target.value })}
+								data-local-agent-profile-form-name=""
+							/>
+						</label>
+						<label className="local-agent-field local-agent-field--wide">
+							<span>{t("agents.localAgentProfileDir")}</span>
+							<input
+								className="gui-input"
+								value={profileForm.configDir}
+								onChange={event => setProfileForm({ ...profileForm, configDir: event.target.value })}
+								placeholder={t("agents.localAgentProfileDirAuto")}
+								data-local-agent-profile-form-dir=""
+							/>
+						</label>
+					</div>
+					<div className="local-agent-form-actions">
 						<button
 							type="submit"
 							className="gui-btn gui-btn--small"
@@ -471,72 +511,65 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				/>
 			) : null}
 
-			<div className="mt-5 flex items-center justify-between">
-				<h3 className="text-[13px] font-semibold">{t("agents.localAgentsCustomSection")}</h3>
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					disabled={busy}
-					onClick={() => setForm({ name: "", command: "", argsText: "", kind: "acp" })}
-					data-local-agent-add=""
-				>
-					{t("agents.localAgentsAddCustom")}
-				</button>
+			<div className="local-agents-section-head">
+				<h3 className="local-agents-section-title">{t("agents.localAgentsCustomSection")}</h3>
 			</div>
 
 			{form ? (
 				<form
-					className="mt-2 flex flex-col gap-2"
+					className="local-agent-form"
 					data-local-agent-form=""
 					onSubmit={event => {
 						event.preventDefault();
 						void saveCustom();
 					}}
 				>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentsName")}</span>
-						<input
-							className="gui-input"
-							value={form.name}
-							onChange={event => setForm({ ...form, name: event.target.value })}
-							data-local-agent-form-name=""
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentsCommand")}</span>
-						<input
-							className="gui-input"
-							value={form.command}
-							onChange={event => setForm({ ...form, command: event.target.value })}
-							data-local-agent-form-command=""
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentsArgs")}</span>
-						<input
-							className="gui-input"
-							value={form.argsText}
-							onChange={event => setForm({ ...form, argsText: event.target.value })}
-							placeholder={t("agents.localAgentsArgsPlaceholder")}
-							data-local-agent-form-args=""
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-[13px]">
-						<span>{t("agents.localAgentsKind")}</span>
-						<select
-							className="gui-input"
-							value={form.kind}
-							onChange={event => setForm({ ...form, kind: event.target.value })}
-							data-local-agent-form-kind=""
-						>
-							{KIND_OPTIONS.map(option => (
-								<option key={option.value} value={option.value}>
-									{t(option.labelKey as never)}
-								</option>
-							))}
-						</select>
-					</label>
-					<div className="flex gap-2">
+					<div className="local-agent-form-grid">
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentsName")}</span>
+							<input
+								className="gui-input"
+								value={form.name}
+								onChange={event => setForm({ ...form, name: event.target.value })}
+								data-local-agent-form-name=""
+							/>
+						</label>
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentsCommand")}</span>
+							<input
+								className="gui-input"
+								value={form.command}
+								onChange={event => setForm({ ...form, command: event.target.value })}
+								data-local-agent-form-command=""
+							/>
+						</label>
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentsArgs")}</span>
+							<input
+								className="gui-input"
+								value={form.argsText}
+								onChange={event => setForm({ ...form, argsText: event.target.value })}
+								placeholder={t("agents.localAgentsArgsPlaceholder")}
+								data-local-agent-form-args=""
+							/>
+						</label>
+						<label className="local-agent-field">
+							<span>{t("agents.localAgentsKind")}</span>
+							<select
+								className="gui-input"
+								value={form.kind}
+								onChange={event => setForm({ ...form, kind: event.target.value })}
+								data-local-agent-form-kind=""
+							>
+								{KIND_OPTIONS.map(option => (
+									<option key={option.value} value={option.value}>
+										{t(option.labelKey as never)}
+									</option>
+								))}
+							</select>
+						</label>
+					</div>
+					<div className="local-agent-form-actions">
 						<button
 							type="submit"
 							className="gui-btn gui-btn--small"
@@ -556,58 +589,74 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</button>
 					</div>
 				</form>
-			) : customRows.length === 0 && custom.length === 0 ? null : (
-				<ul className="mt-2 flex flex-col gap-1" data-local-agent-custom-rows="">
-					{custom.map(entry => {
-						const detected = customRows.find(row => row.id === entry.id);
-						return (
-							<li key={entry.id} className="flex items-center gap-3 text-[13px]" data-local-agent-row={entry.id}>
-								<BadgeChip badge={detected?.badge} />
-								<span className="font-medium">{entry.name}</span>
-								<span className="text-[var(--color-text-faint)]">{kindLabel(entry.kind)}</span>
-								<span className={detected?.drivable === false ? "text-[var(--color-text-faint)]" : ""}>
-									{detected?.drivable === false
-										? t("agents.botEngineNoDriver")
-										: t("agents.localAgentsDrivable")}
-								</span>
-								<span className="text-[var(--color-text-faint)]">
-									{detected?.command
-										? (detected.version ?? t("agents.localAgentsVersionUnknown"))
-										: t("agents.localAgentsNotFound")}
-								</span>
-								<span className="ml-auto flex gap-2">
-									<button
-										type="button"
-										className="gui-btn gui-btn--small"
-										disabled={busy}
-										onClick={() =>
-											setForm({
-												id: entry.id,
-												name: entry.name,
-												command: entry.command,
-												argsText: entry.args.join(" "),
-												kind: entry.kind,
-											})
-										}
-										data-local-agent-edit={entry.id}
-									>
-										{t("agents.localAgentsEdit")}
-									</button>
-									<button
-										type="button"
-										className="gui-btn gui-btn--small"
-										disabled={busy}
-										onClick={() => void removeCustom(entry.id)}
-										data-local-agent-delete={entry.id}
-									>
-										{t("agents.localAgentsDelete")}
-									</button>
-								</span>
-							</li>
-						);
-					})}
+			) : null}
+
+			{custom.length > 0 ? (
+				<ul className="local-agent-list" data-local-agent-custom-rows="">
+					{customRows.length > 0
+						? custom.map(entry =>
+								renderRow(
+									customRows.find(row => row.id === entry.id) ?? {
+										id: entry.id,
+										name: entry.name,
+										kind: entry.kind,
+										signedIn: null,
+										custom: true,
+									},
+									entry,
+								),
+							)
+						: custom.map(entry => (
+								<li
+									key={entry.id}
+									className="local-agent-row"
+									data-local-agent-row={entry.id}
+									data-state="off"
+									data-custom="true"
+								>
+									<span className="local-agent-dot" data-state="off" aria-hidden="true" />
+									<BadgeChip />
+									<div className="local-agent-main">
+										<span className="local-agent-name">{entry.name}</span>
+										<span className="local-agent-meta">
+											<span>{kindLabel(entry.kind)}</span>
+											<span>{t("agents.localAgentsNotFound")}</span>
+										</span>
+									</div>
+									<div className="local-agent-side">
+										<div className="local-agent-actions">
+											<button
+												type="button"
+												className="gui-btn gui-btn--small"
+												disabled={busy}
+												onClick={() =>
+													setForm({
+														id: entry.id,
+														name: entry.name,
+														command: entry.command,
+														argsText: entry.args.join(" "),
+														kind: entry.kind,
+													})
+												}
+												data-local-agent-edit={entry.id}
+											>
+												{t("agents.localAgentsEdit")}
+											</button>
+											<button
+												type="button"
+												className="gui-btn gui-btn--small"
+												disabled={busy}
+												onClick={() => void removeCustom(entry.id)}
+												data-local-agent-delete={entry.id}
+											>
+												{t("agents.localAgentsDelete")}
+											</button>
+										</div>
+									</div>
+								</li>
+							))}
 				</ul>
-			)}
+			) : null}
 		</div>
 	);
 }

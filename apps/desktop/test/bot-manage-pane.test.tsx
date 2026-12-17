@@ -83,11 +83,60 @@ describe("localEngineOptions route isolation (modelsFor caliber)", () => {
 			labels,
 		);
 		const byId = new Map(options.map(option => [option.value, option]));
-		expect(byId.get("codex")?.children?.map(c => c.value)).toEqual(["local:codex/gpt-5-codex"]);
-		expect(byId.get("opencode")?.children?.map(c => c.value)).toEqual(["local:opencode/glm-5"]);
+		expect(byId.get("codex")?.children?.map(c => c.value)).toEqual(["local:codex", "local:codex/gpt-5-codex"]);
+		expect(byId.get("opencode")?.children?.map(c => c.value)).toEqual(["local:opencode", "local:opencode/glm-5"]);
 		// Daemon-computed drivable=false greys the row even for a drivable kind.
 		expect(byId.get("kimi")?.disabled).toBe(true);
 		expect(byId.get("kimi")?.description).toContain("NoDriver");
+	});
+});
+
+describe("BotManagePane local engine presentation", () => {
+	it("shows the engine badge in the hero and resolves the CLI-default route to the engine label", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list")
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							command: "/usr/bin/opencode",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							models: ["m-1"],
+						},
+					];
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "bot.get") return { ...bot, engine: "local:opencode", model: undefined };
+				return {};
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, engine: "local:opencode", model: undefined }} />
+			</PromptProvider>,
+		);
+		expect(container.querySelector(".gui-agent-info-head [data-bot-engine-badge='opencode']") !== null).toBe(true);
+		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
+		// Bound to the CLI-default route (`local:opencode`): the trigger must
+		// name the engine, never fall back to the raw route string.
+		await until(() => trigger.textContent?.includes("OpenCode") === true, "local engine label");
+		expect(trigger.textContent).not.toContain("local:opencode");
+		await act(async () => trigger.click());
+		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
+		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			row => row.dataset.botPickerValue === "opencode",
+		)!;
+		expect(groupRow.className).toContain("gui-bot-picker-option--selected");
+		await act(async () => groupRow.click());
+		await flush();
+		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+			row => row.dataset.botPickerValue === "local:opencode",
+		);
+		expect(child?.textContent).toContain("CLI default");
 	});
 });
 

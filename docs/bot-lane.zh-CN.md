@@ -52,6 +52,10 @@ lang: zh-CN
 
 `bot.json` 里有 `id`、`name`，以及可选的 `avatar`、`color`、`preset`、`model`、`workspace`。`model` 与会话自己的模型字段同一套 `provider/id:effort` 拼写。三份 markdown 逐份读，缺哪份哪份是空串，所以改一份不会牵动另外两份。
 
+### 本地 Agent 引擎
+
+bot 可通过 `engine: "local:<engineId>"` 绑定本机编码 CLI（ACP、Claude stream-json 或 Codex app-server；命名账号写成 `local:<engineId>@<profileId>[/<model>]`）。`bot.upsert` 会拒绝未知、未检测或没有驱动的引擎；绑定后的会话会合成免密钥的 `local/<engineId>` 模型，经按会话隔离的 `local-acp` 流驱动 CLI，不使用内置模型，绑定时会清掉身份里过时的 `model`。设置里的本地 Agent 页列出检测、登录、账号、自定义条目与已枚举模型；Windows 优先使用 npm/bun 的 `.cmd` 包装器，再考虑同目录的 `.exe`。
+
 `preset` 是身份的 agent 预设，在创建会话时应用；`workspace` 是身份的工作目录（见下）。其余可选字段随身份保存，并由 `bot.list`/`bot.get` 列出；三个人格 markdown **确实会被装配**：bot 会话把三份文件合成一个 section 追加到 system prompt，顺序是 `SOUL`、`USER`、`IDENTITY`，排在桌面界面说明之后。空文件不产生标题，读不出来的人格整段省略而不是让会话失败。
 
 bot 也可以戴一张上传的照片而不是程序化脸：身份的 `avatar` 写 `photo`，图片本体（`avatar.png|jpg|webp|gif`，解码后至多 256 KiB）存放在 `bot.json` 旁边，按需经 `bot.avatarRead` 取回——绝不走 `bot.list`。上传（`bot.avatarWrite`，收 data URL；选择器先把图缩到最长边 512px）与删除（`bot.avatarRemove`）都在创建对话框和管理面板的外观选择器里；没有图片时写 `photo` 令牌会在每个写入边界被拒（upsert、`update_bot`、`manage_bot_profile`）。bot 也可以自己供图：`manage_bot_profile`（自己的脸）与 `update_bot`（主 bot 改别人的脸）的 `avatar` 字段接受 data URL、或目标 bot 工作区内的图片文件路径，落盘走同一套 mime/大小规则并以 `photo` 令牌佩戴——与参考实现同形。同样，bot 可以用 `manage_bot_profile` 改自己的 `model`（`provider/id`，可带 `:level` 思考档位），`preset` 仍归主 bot 与用户所有，与参考实现的自己/主 bot 分工一致。照片脸在 bot 工作时保持静止，动效留给程序化脸；复制 bot 时照片一并带走。

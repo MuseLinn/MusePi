@@ -84,9 +84,12 @@ class FakeAgent implements Agent {
 		const notify = (update: SessionNotification["update"]): Promise<void> =>
 			conn.sessionUpdate({ sessionId: this.#sessionId, update } as SessionNotification);
 		const userText = params.prompt.map(part => part.text ?? "").join("");
+		// Optional test labels (default empty → existing `echo:<text>` contract).
+		const label = process.env.FAKE_ACP_LABEL ? `${process.env.FAKE_ACP_LABEL}:` : "";
+		const pidNote = process.env.FAKE_ACP_REPORT_PID === "1" ? ` pid:${process.pid}` : "";
 		await notify({
 			sessionUpdate: "agent_message_chunk",
-			content: { type: "text", text: `echo:${userText} ` },
+			content: { type: "text", text: `echo:${label}${userText}${pidNote} ` },
 		} as never);
 		if (scenario === "crash") {
 			process.exit(7);

@@ -123,6 +123,35 @@ describe("LocalAgentsPane", () => {
 		expect(host.querySelector("[data-local-agent-refresh]") !== null).toBe(true);
 	});
 
+	it("renders model enumeration as a compact count and drops the retired detection-only copy", async () => {
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list")
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							command: "/bin/opencode",
+							version: "2.4.6",
+							signedIn: true,
+							drivable: true,
+							models: ["m-1", "m-2", "m-3"],
+						},
+					];
+				if (method === "localAgents.customList") return [];
+				return {};
+			},
+		} as unknown as RpcClient;
+		const host = await mount(rpc);
+		const row = host.querySelector('[data-local-agent-row="opencode"]');
+		expect(row?.getAttribute("data-state")).toBe("ok");
+		expect(row?.textContent ?? "").toContain("3 models");
+		const text = host.textContent ?? "";
+		expect(text).not.toContain("Detection only");
+		expect(text).not.toContain("本期只做检测");
+	});
+
 	it("saves a custom agent and shows its detected row", async () => {
 		const { rpc, calls } = fakeRpc();
 		const host = await mount(rpc);

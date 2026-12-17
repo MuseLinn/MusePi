@@ -1,0 +1,163 @@
+/**
+ * End-to-end local-agent wiring: a bot bound to a custom ACP agent must create
+ * a session with the synthetic `local/<engineId>` model, keep its header, and
+ * route prompts to its own driver process (no cross-talk between sessions).
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import * as fsp from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { YAML } from "bun";
+import { isolateDaemonDirForTest } from "../helpers/daemon-dir";
+import {
+	isolateAgentDirForTest,
+	isolateConfigRootForTest,
+	restoreAgentDirForTest,
+	restoreConfigRootForTest,
+} from "../helpers/isolate-agent-dir";
+
+// session-host freezes its journal/socket dirs at import; isolate them first.
+isolateDaemonDirForTest("local-agent-daemon-", import.meta.dir, "local agent session tests");
+const { DaemonSessionHost } = await import("../../src/daemon/session-host");
+const { BotService } = await import("../../src/daemon/services/bot-service");
+
+const FIXTURE = path.join(import.meta.dir, "../fixtures/fake-acp-agent.ts");
+
+interface AssistantText {
+	role: string;
+	content: Array<{ type?: string; text?: string }> | string;
+}
+
+function assistantTexts(live: { agentSession: { sessionManager: { getBranch(): unknown[] } } }): string {
+	const branch = live.agentSession.sessionManager.getBranch() as Array<{ type?: string; message?: AssistantText }>;
+	const texts: string[] = [];
+	for (const entry of branch) {
+		const message = entry.message ?? (entry as unknown as AssistantText);
+		if (message?.role !== "assistant") continue;
+		if (typeof message.content === "string") texts.push(message.content);
+		else if (Array.isArray(message.content)) {
+			for (const part of message.content) {
+				if (part?.type === "text" && typeof part.text === "string") texts.push(part.text);
+			}
+		}
+	}
+	return texts.join("");
+}
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+async function setup(settings: Record<string, unknown>, bots: Array<Record<string, unknown>>) {
+	const configRoot = await isolateConfigRootForTest("local-agent-config-");
+	const agentDir = await isolateAgentDirForTest("local-agent-");
+	cleanups.push(async () => {
+		await restoreAgentDirForTest(agentDir);
+		await restoreConfigRootForTest(configRoot);
+	});
+	await fsp.mkdir(agentDir, { recursive: true });
+	// Current Settings storage (what LocalAgentsService writes): nested keys.
+	const yamlSettings: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(settings)) {
+		const [head, ...rest] = key.split(".");
+		if (rest.length === 0) {
+			yamlSettings[head!] = value;
+		} else {
+			const existing = yamlSettings[head!];
+			const container = (existing ?? {}) as Record<string, unknown>;
+			yamlSettings[head!] = container;
+			container[rest.join(".")] = value;
+		}
+	}
+	await fsp.writeFile(path.join(agentDir, "config.yml"), YAML.stringify(yamlSettings));
+	const botsService = new BotService(agentDir);
+	for (const bot of bots) botsService.upsert(bot);
+	const host = new DaemonSessionHost({ cwd: agentDir });
+	cleanups.push(() => {
+		host.dispose();
+	});
+	return { host, agentDir };
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+	return await Promise.race([
+		promise,
+		new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)),
+	]);
+}
+
+describe("local agent runtime wiring", () => {
+	test("a bot bound to a custom ACP agent gets its local model, header model, and streamed reply", async () => {
+		const { host } = await setup(
+			{
+				"localAgents.custom": [
+					{
+						id: "custom-fake",
+						name: "Fake ACP",
+						command: "bun",
+						args: ["run", FIXTURE],
+						kind: "acp",
+						env: { FAKE_ACP_SCENARIO: "model-select" },
+					},
+				],
+			},
+			// Enumerated model selection rides the route: `local:<engine>/<model>`.
+			[{ id: "fakebot", name: "Fake Bot", engine: "local:custom-fake/m-fast", permission: "yolo" }],
+		);
+		const { sessionId } = await host.createSession({ botId: "fakebot" });
+		const live = host.get(sessionId);
+		if (!live) throw new Error("bound session did not stay live");
+		const localModel = live.agentSession.model;
+		expect(localModel?.provider).toBe("local");
+		expect(localModel?.id).toBe("custom-fake");
+		expect(localModel?.api).toBe("local-acp");
+		const rows = await host.knownSessions();
+		const row = rows.find(candidate => candidate.sessionId === sessionId) as { model?: string | null } | undefined;
+		expect(row?.model).toBe("local/custom-fake");
+		await withTimeout(live.agentSession.prompt("hello"), 30_000, "prompt");
+		const text = assistantTexts(live);
+		expect(text).toContain("echo:hello");
+		// Headless sessions have no approval UI, so the fake agent's
+		// permission request resolves cancelled; the turn still completes.
+		expect(text).toMatch(/perm:(allow-once|cancelled)/);
+		// The selected model in the route reached the driver's config option.
+		expect(text).toContain("model:m-fast");
+	}, 90_000);
+
+	test("two sessions bound to the same local engine run their own driver processes (no cross-talk)", async () => {
+		const workspace = await fsp.mkdtemp(path.join(os.tmpdir(), "local-agent-ws-"));
+		cleanups.push(() => fsp.rm(workspace, { recursive: true, force: true }));
+		const { host } = await setup(
+			{
+				"localAgents.custom": [
+					{
+						id: "custom-fake",
+						name: "Fake ACP",
+						command: "bun",
+						args: ["run", FIXTURE],
+						kind: "acp",
+						env: { FAKE_ACP_REPORT_PID: "1" },
+					},
+				],
+			},
+			[
+				{ id: "fa", name: "Bot A", engine: "local:custom-fake", permission: "yolo" },
+				{ id: "fb", name: "Bot B", engine: "local:custom-fake", permission: "yolo" },
+			],
+		);
+		const a = host.get((await host.createSession({ botId: "fa" })).sessionId)!;
+		const b = host.get((await host.createSession({ botId: "fb" })).sessionId)!;
+		await withTimeout(a.agentSession.prompt("from-a"), 30_000, "prompt a");
+		await withTimeout(b.agentSession.prompt("from-b"), 30_000, "prompt b");
+		const pa = /pid:(\d+)/.exec(assistantTexts(a))?.[1];
+		const pb = /pid:(\d+)/.exec(assistantTexts(b))?.[1];
+		expect(pa).toBeDefined();
+		expect(pb).toBeDefined();
+		// Correct routing spawns one driver per session; sharing the
+		// process-global "latest deps" closure sends both prompts to one pid.
+		expect(pa).not.toBe(pb);
+		expect(assistantTexts(a)).not.toContain("from-b");
+		expect(assistantTexts(b)).not.toContain("from-a");
+	}, 120_000);
+});

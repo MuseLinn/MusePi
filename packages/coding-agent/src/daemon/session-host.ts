@@ -139,7 +139,15 @@ import {
 	profileSpawnArgs,
 	sanitizeLocalAgentProfiles,
 } from "../local-agents/profiles";
-import { localAgentModel, localEngineIdOf, localEngineModelOf, registerLocalAcpDriver } from "../local-agents/provider";
+import {
+	disposeLocalDriversForSession,
+	ensureLocalAcpApiRegistered,
+	LOCAL_PROVIDER_ID,
+	localAgentModel,
+	localEngineIdOf,
+	localEngineModelOf,
+	registerLocalAcpDriver,
+} from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
@@ -4330,38 +4338,10 @@ export class DaemonSessionHost {
 		// config option actually receive it (W339).
 		const boundSelectedModel = bot ? localEngineModelOf(bot.engine) : undefined;
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
-		if (bot && boundEngineId) {
-			const custom = sanitizeCustomLocalAgents(this.settings()?.get("localAgents.custom"));
-			const boundRef = parseProfileEngineRef(boundEngineId);
-			const builtin = builtinLocalAgent(boundRef.engineId);
-			const entry = custom.find(candidate => candidate.id === boundEngineId);
-			const profile = boundRef.profileId
-				? sanitizeLocalAgentProfiles(this.settings()?.get("localAgents.profiles")).find(
-						candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId,
-					)
-				: undefined;
-			if (boundRef.profileId && !profile) {
-				throw new Error(
-					`bot "${bot.id}" is bound to unknown profile "${boundRef.profileId}" of local agent "${boundRef.engineId}"; register it in Settings → Local agents or unbind the bot`,
-				);
-			}
-			const specCommand = entry?.command ?? builtin?.command;
-			if (!specCommand) {
-				throw new Error(
-					`bot "${bot.id}" is bound to unknown local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
-				);
-			}
-			if (!findExecutable(specCommand)) {
-				throw new Error(
-					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
-				);
-			}
-			const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
-			boundLocalModel = localAgentModel(
-				boundEngineId,
-				boundSelectedModel && baseName ? `${baseName} · ${boundSelectedModel}` : baseName,
-			);
-		}
+		// Resolved after discovery below: the custom/profile entries live in
+		// the same settings object discovery loads from the agent dir, which
+		// exists before the first session (and before `this.#settings` is
+		// populated by any earlier session).
 		/**
 		 * What this session's memory belongs to.
 		 *
@@ -4389,6 +4369,38 @@ export class DaemonSessionHost {
 			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
 		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
+		if (bot && boundEngineId) {
+			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
+			const boundRef = parseProfileEngineRef(boundEngineId);
+			const builtin = builtinLocalAgent(boundRef.engineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const profile = boundRef.profileId
+				? sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles")).find(
+						candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId,
+					)
+				: undefined;
+			if (boundRef.profileId && !profile) {
+				throw new Error(
+					`bot "${bot.id}" is bound to unknown profile "${boundRef.profileId}" of local agent "${boundRef.engineId}"; register it in Settings → Local agents or unbind the bot`,
+				);
+			}
+			const specCommand = entry?.command ?? builtin?.command;
+			if (!specCommand) {
+				throw new Error(
+					`bot "${bot.id}" is bound to unknown local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
+				);
+			}
+			if (!findExecutable(specCommand)) {
+				throw new Error(
+					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
+				);
+			}
+			const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
+			boundLocalModel = localAgentModel(
+				boundEngineId,
+				boundSelectedModel && baseName ? `${baseName} · ${boundSelectedModel}` : baseName,
+			);
+		}
 		// Code-mode assembly bridge: identity pin > session preset template's
 		// `bots.codeMode` setting > global default. The template fragment is
 		// the already-resolved ModeDefinition's settings (the same resolve
@@ -4408,6 +4420,10 @@ export class DaemonSessionHost {
 		// The live session does not exist yet when the tool handle is built, so the
 		// handle reads it lazily: a schedule created in this chat reports back here.
 		const liveRef: { current?: { sessionId: string } } = {};
+		// Register the process-global `local-acp` custom API BEFORE session
+		// bootstrap so model resolution/metadata refresh already sees it; the
+		// per-session deps are registered right after adoption.
+		if (boundLocalModel) ensureLocalAcpApiRegistered();
 
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
@@ -4505,8 +4521,9 @@ export class DaemonSessionHost {
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
 		// Bound local agent: arm the pseudo-provider driver for this session.
-		// Registration is process-global by api id, so the latest bound
-		// session's deps win — live drivers are keyed by session id inside.
+		// The custom API dispatcher is process-global; deps are keyed by the
+		// session id carried in the stream options, so concurrent bound
+		// sessions never share a driver or tool/approval bridge.
 		if (bot && boundEngineId && boundLocalModel) {
 			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
 			const profiles = sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles"));
@@ -4548,6 +4565,7 @@ export class DaemonSessionHost {
 					};
 				},
 				session: live.agentSession as never,
+				sessionId: live.agentSession.sessionId,
 				permissionBridge: live.agentSession.clientBridge,
 			});
 		}
@@ -4576,8 +4594,14 @@ export class DaemonSessionHost {
 		this.#store.upsert(live.sessionId, live.view.snapshot(), parentId);
 		if (params.memoryMode) this.persistHeaderPatch(live.sessionId, { memoryMode: params.memoryMode });
 		// A bot's model is part of its identity: keep it on the header so a
-		// re-activated session is the same model, not the app default.
-		if (bot?.model?.trim()) this.persistHeaderPatch(live.sessionId, { model: bot.model.trim() });
+		// re-activated session is the same model, not the app default. A local
+		// binding carries its synthetic `local/<engineId>` model instead of any
+		// stale built-in model string the identity may still hold.
+		if (bot && boundLocalModel) {
+			this.persistHeaderPatch(live.sessionId, { model: `${LOCAL_PROVIDER_ID}/${boundLocalModel.id}` });
+		} else if (bot?.model?.trim()) {
+			this.persistHeaderPatch(live.sessionId, { model: bot.model.trim() });
+		}
 		if (agentPreset) {
 			live.agentPreset = agentPreset;
 			this.persistHeaderPatch(live.sessionId, { agentPreset });
@@ -7384,6 +7408,7 @@ export class DaemonSessionHost {
 			void this.#mcpAuthFlow?.cancel(record.flowId);
 		}
 		live.pendingMcpAuth.clear();
+		void disposeLocalDriversForSession(live.agentSession.sessionId);
 		live.dispose();
 	}
 

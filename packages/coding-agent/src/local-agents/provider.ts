@@ -29,13 +29,10 @@ import { type AcpAgentSpec, AcpDriver, AcpDriverError } from "./acp-driver";
 import { ClaudeDriver } from "./claude-driver";
 import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
+import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
 
-export const LOCAL_PROVIDER_ID = "local";
-export const LOCAL_ACP_API = "local-acp";
-
-/** Binding route prefix: `engine: "local:<engineId>"`. */
-export const LOCAL_ENGINE_PREFIX = "local:";
+export { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID };
 
 export function localEngineIdOf(engine: string | undefined): string | undefined {
 	if (!engine?.startsWith(LOCAL_ENGINE_PREFIX)) return undefined;
@@ -94,6 +91,10 @@ export interface LocalDriverDeps {
 	resolveKind?(engineId: string): string | undefined;
 	/** The session whose tools/approvals bridge through. */
 	session: ToolSession;
+	/** Session id used to route the custom-API stream back to this deps
+	 *  entry. Matches `SimpleStreamOptions.sessionId` (AgentSession sets it
+	 *  to the manager's session id); absent falls back to `session`. */
+	sessionId?: string;
 	/** Session ClientBridge for permission requests (approval pipeline). */
 	permissionBridge?: ClientBridge;
 	/** MCP bridge factory override (tests). */
@@ -120,9 +121,24 @@ interface LiveDriver {
 }
 
 const liveBySession = new Map<string, LiveDriver>();
+/** Per-session driver wiring. The custom API id is process-global, so the
+ *  stream resolves its session from `SimpleStreamOptions.sessionId` here
+ *  instead of a single captured deps closure (which sent every bound bot to
+ *  the most recently created session). */
+const depsBySession = new Map<string, LocalDriverDeps>();
+let fallbackDeps: LocalDriverDeps | undefined;
 
-function sessionKey(session: ToolSession, model: Model<string>): string {
-	return session.getSessionId?.() ?? `${model.provider}/${model.id}`;
+function depsSessionId(deps: LocalDriverDeps): string | undefined {
+	return deps.sessionId ?? deps.session.getSessionId?.() ?? undefined;
+}
+
+function sessionKey(session: ToolSession, model: Model<string>, explicitSessionId?: string): string {
+	const id = explicitSessionId ?? sessionKeyId(session) ?? `${model.provider}/${model.id}`;
+	return `${id}:${model.id}`;
+}
+
+function sessionKeyId(session: ToolSession): string | undefined {
+	return session.getSessionId?.() ?? undefined;
 }
 
 function lastUserText(context: GenerateContext): string {
@@ -158,20 +174,50 @@ function baseAssistant(model: Model<string>): AssistantMessage {
 	};
 }
 
-/**
- * Register the `local-acp` custom API stream bound to one bot session's
- * deps. One registration per process (the registry is keyed by api id);
- * the per-session routing happens inside the stream via the deps captured
- * here, so callers register once per session by re-registering with that
- * session's deps before its first turn. The driver process itself is
- * started lazily on the first prompt and reused for the session's life.
- */
-export function registerLocalAcpDriver(deps: LocalDriverDeps, sourceId = "local-acp"): void {
+/** Ensure the custom API id points at the dispatcher. Safe to call before
+ *  `createAgentSession` (the registry factory then exists before any model
+ *  metadata refresh or session setup touches it) and idempotent. */
+export function ensureLocalAcpApiRegistered(sourceId = "local-acp"): void {
 	registerCustomApi(
 		LOCAL_ACP_API,
-		(model, context, options) => streamLocalAcp(model, context, options, deps),
+		(model, context, options) => {
+			const sessionId = typeof options?.sessionId === "string" ? options.sessionId : undefined;
+			const deps = sessionId ? depsBySession.get(sessionId) : fallbackDeps;
+			if (!deps) {
+				const stream = createAssistantMessageEventStream();
+				const assistant = baseAssistant(model);
+				stream.push({
+					type: "error",
+					reason: "error",
+					error: {
+						...assistant,
+						stopReason: "error",
+						errorMessage: sessionId
+							? `local agent session "${sessionId}" is not registered for the local driver`
+							: "local agent session is not registered for the local driver",
+					},
+				} as AssistantMessageEvent);
+				stream.end();
+				return stream;
+			}
+			return streamLocalAcp(model, context, options, deps, sessionId ?? depsSessionId(deps));
+		},
 		sourceId,
 	);
+}
+
+/**
+ * Register the `local-acp` custom API stream for one bot session. The
+ * registry is process-global, so the entry is keyed by session id and the
+ * dispatcher resolves the calling session from `options.sessionId`; the
+ * driver process itself starts lazily on the first prompt and is reused for
+ * that session's life.
+ */
+export function registerLocalAcpDriver(deps: LocalDriverDeps, sourceId = "local-acp"): void {
+	const sessionId = depsSessionId(deps);
+	if (sessionId) depsBySession.set(sessionId, deps);
+	fallbackDeps = deps;
+	ensureLocalAcpApiRegistered(sourceId);
 }
 
 function streamLocalAcp(
@@ -179,11 +225,12 @@ function streamLocalAcp(
 	context: GenerateContext,
 	options: SimpleStreamOptions | undefined,
 	deps: LocalDriverDeps,
+	sessionId?: string,
 ): ReturnType<typeof createAssistantMessageEventStream> {
 	const stream = createAssistantMessageEventStream();
 	const assistant = baseAssistant(model);
 	const engineId = model.id;
-	const key = sessionKey(deps.session, model);
+	const key = sessionKey(deps.session, model, sessionId);
 	void (async () => {
 		let live = liveBySession.get(key);
 		try {
@@ -338,7 +385,30 @@ function applyUpdate(
 export async function disposeLocalDrivers(): Promise<void> {
 	const lives = [...liveBySession.values()];
 	liveBySession.clear();
+	depsBySession.clear();
+	fallbackDeps = undefined;
 	for (const live of lives) {
+		await live.driver.dispose().catch(() => {});
+		await live.bridge?.close().catch(() => {});
+	}
+}
+
+/** Dispose one session's live drivers and drop its wiring. Called when the
+ *  daemon closes a live session so a resumed session with the same id
+ *  starts a fresh driver instead of reusing a disposed one. */
+export async function disposeLocalDriversForSession(sessionId: string): Promise<void> {
+	const removed = depsBySession.get(sessionId);
+	depsBySession.delete(sessionId);
+	if (fallbackDeps && (removed ? fallbackDeps === removed : depsSessionId(fallbackDeps) === sessionId)) {
+		fallbackDeps = undefined;
+	}
+	const prefix = `${sessionId}:`;
+	const doomed: Array<[string, LiveDriver]> = [];
+	for (const [key, live] of liveBySession) {
+		if (key === sessionId || key.startsWith(prefix)) doomed.push([key, live]);
+	}
+	for (const [key] of doomed) liveBySession.delete(key);
+	for (const [, live] of doomed) {
 		await live.driver.dispose().catch(() => {});
 		await live.bridge?.close().catch(() => {});
 	}

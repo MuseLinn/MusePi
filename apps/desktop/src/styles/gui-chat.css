@@ -9739,6 +9739,15 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
 	line-height: 1.2;
 	white-space: nowrap;
 }
+/* Bot-manage hero: keep the local-engine badge inline beside the name. */
+.bm-hero-name-line {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 100%;
+}
 .gui-agent-info-status {
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-faint);

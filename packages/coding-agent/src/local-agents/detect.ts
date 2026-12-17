@@ -211,12 +211,17 @@ export function findExecutable(command: string, deps: DetectDeps = {}): string |
 		// real Windows PATH entries are win32-shaped) — host path.join would
 		// splice "/" separators into "C:\tools/claude.cmd" and never match.
 		const joiner = platform === "win32" ? path.win32.join : path.join;
+		// Windows shims (.cmd/.bat) win over a sibling .exe: npm/bun global
+		// installs write the shim users actually invoke in PowerShell/cmd, and
+		// a stale native binary left beside it can be an older, incompatible
+		// CLI (observed: opencode.exe 1.19.5 shadowing opencode.cmd 2.4.6,
+		// whose `models` command failed while the shim enumerated 300+ models).
 		const candidates =
 			platform === "win32"
 				? [
-						joiner(dir, `${command}.exe`),
 						joiner(dir, `${command}.cmd`),
 						joiner(dir, `${command}.bat`),
+						joiner(dir, `${command}.exe`),
 						joiner(dir, command),
 					]
 				: [joiner(dir, command)];
@@ -861,14 +866,21 @@ export function formatAccountLabel(identity: { accountLabel: string | null; plan
 export function parseModelListing(stdout: string): Array<{ id: string; label: string }> {
 	const entries: Array<{ id: string; label: string }> = [];
 	const seen = new Set<string>();
-	for (const raw of String(stdout ?? "").split(/\r?\n/u)) {
+	for (const raw of String(stdout ?? "").split(/\r?\n|\r/u)) {
 		// eslint-disable-next-line no-control-regex
-		const trimmed = raw.replace(/\x1b\[[0-9;]*m/gu, "").trim();
+		const trimmed = raw
+			.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/gu, "")
+			.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/gu, "")
+			.trim();
 		if (trimmed === "") continue;
 		const match = /^(\S+)(?:[\t ]{2,}|\t)(.+)$/u.exec(trimmed) ?? /^(\S+)$/u.exec(trimmed);
 		if (match === null) continue;
 		const id = match[1];
-		if (!/^[\w][\w./-]*$/u.test(id) || !/[\d._-]/u.test(id) || seen.has(id)) continue;
+		// Provider-namespaced ids (`opencode/claude-sonnet-4-6`,
+		// `magpie/auto/auto`, `agy`'s `group/model:max` effort variants) are
+		// model-shaped on the slash/punctuation; plain words like "Fetching"
+		// or "Error:" (colon only) still drop out.
+		if (!/^[\w][\w./:-]*$/u.test(id) || !/[\d._/-]/u.test(id) || seen.has(id)) continue;
 		seen.add(id);
 		entries.push({ id, label: (match[2] ?? "").trim() || id });
 	}

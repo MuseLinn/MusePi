@@ -50,6 +50,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import type { SessionPresencePhase } from "@musepi/pi-wire";
+import { YAML } from "bun";
 import { writeManagedSkill } from "../../autolearn/managed-skills";
 import {
 	botSkillsDir,
@@ -312,29 +313,47 @@ function assertBotId(route: string, id: unknown): string {
 	return id;
 }
 
-/** Custom local agents as stored in settings.json (validation input for
- *  engine bindings). The settings file is the same one
- *  {@link LocalAgentsService} writes through the Settings surface, so the
- *  two never disagree. */
-function readCustomAgents(agentDir: string) {
+/**
+ * Read one machine setting the Settings surface owns (`localAgents.custom` /
+ * `localAgents.profiles`). Current storage is `<agentDir>/config.yml` with
+ * path segments nested (`localAgents: { custom: [...] }`); a legacy
+ * `settings.json` carrying the flat dotted key is still accepted for older
+ * installs and fixtures. Reading the legacy file alone missed every entry
+ * written through Settings since the config.yml migration, so binding a
+ * custom agent refused with "unknown local agent".
+ */
+function readLocalAgentSetting(agentDir: string, key: string): unknown {
 	try {
-		const file = join(agentDir, "settings.json");
-		const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-		return sanitizeCustomLocalAgents(parsed["localAgents.custom"]);
+		const parsed = YAML.parse(readFileSync(join(agentDir, "config.yml"), "utf8")) as unknown;
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+			const record = parsed as Record<string, unknown>;
+			let nested: unknown = record;
+			for (const segment of key.split(".")) {
+				nested = nested && typeof nested === "object" ? (nested as Record<string, unknown>)[segment] : undefined;
+			}
+			if (nested !== undefined) return nested;
+			if (record[key] !== undefined) return record[key];
+		}
 	} catch {
-		return [];
+		// absent/unparseable config.yml falls through to the legacy file
+	}
+	try {
+		const parsed = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8")) as Record<string, unknown>;
+		return parsed[key];
+	} catch {
+		return undefined;
 	}
 }
 
-/** Named-account profiles as stored in settings.json (binding validation). */
+/** Custom local agents as stored in Settings (validation input for engine
+ *  bindings). */
+function readCustomAgents(agentDir: string) {
+	return sanitizeCustomLocalAgents(readLocalAgentSetting(agentDir, "localAgents.custom"));
+}
+
+/** Named-account profiles as stored in Settings (binding validation). */
 function readAgentProfiles(agentDir: string) {
-	try {
-		const file = join(agentDir, "settings.json");
-		const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-		return sanitizeLocalAgentProfiles(parsed["localAgents.profiles"]);
-	} catch {
-		return [];
-	}
+	return sanitizeLocalAgentProfiles(readLocalAgentSetting(agentDir, "localAgents.profiles"));
 }
 
 /** Shape an upsert into a `BotIdentity`, refusing anything the store would

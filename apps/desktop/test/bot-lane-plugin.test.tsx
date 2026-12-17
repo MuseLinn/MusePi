@@ -2377,7 +2377,7 @@ describe("BotSettingsDialog", () => {
 		// selectable now, not a no-driver placeholder.
 		expect(claudeRow.getAttribute("disabled") === null).toBe(true);
 		expect(claudeRow.textContent).toContain(t("agents.botEngineSignedIn"));
-		// Enumerated models replace the CLI-default fallback row.
+		// Enumerated models sit beside the CLI-default binding.
 		const codexRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "codex",
 		)!;
@@ -2386,7 +2386,7 @@ describe("BotSettingsDialog", () => {
 		const codexChildren = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')]
 			.map(r => r.dataset.botPickerValue)
 			.filter(v => v?.startsWith("local:codex"));
-		expect(codexChildren).toEqual(["local:codex/gpt-5-codex", "local:codex/gpt-5-mini"]);
+		expect(codexChildren).toEqual(["local:codex", "local:codex/gpt-5-codex", "local:codex/gpt-5-mini"]);
 		// The search box filters agents and expanded model sub-rows alike,
 		// without moving the landing tab.
 		const search = document.querySelector<HTMLInputElement>(".gui-bot-picker-input")!;
@@ -2566,7 +2566,9 @@ describe("BotSettingsDialog", () => {
 		expect(upsert).toBeTruthy();
 		const params = upsert!.params as Record<string, unknown>;
 		expect(params.engine).toBe("local:opencode");
-		expect(params.model).toBe("mock/alpha");
+		// Switching to a local engine clears the stale built-in provider/id
+		// (the engine route is the model binding now).
+		expect(params.model).toBeUndefined();
 		// The switch rolls a fresh part on the new engine after the save.
 		expect(calls.map(c => c.method)).toContain("bot.newPart");
 	});

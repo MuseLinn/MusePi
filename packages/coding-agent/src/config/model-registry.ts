@@ -37,6 +37,7 @@ import { collapseBuiltModelVariants } from "@musepi/pi-catalog/variant-collapse"
 import { getAgentDir, isBunTestRuntime, logger, wrapFetchForExtraCa } from "@musepi/pi-utils";
 import { resolveProviderModelReference } from "../config/model-resolver";
 import { generateCodexAttestation } from "../live/attestation";
+import { LOCAL_ACP_API, LOCAL_PROVIDER_ID } from "../local-agents/identity";
 import { clearExtensionDesignSystems } from "../presets/design-systems";
 import type { AuthStorage } from "../session/auth-storage";
 import { clearExtensionMediaProviders } from "../tools/image-providers";
@@ -1962,6 +1963,9 @@ export class ModelRegistry {
 	 * {@link ModelRegistry.resolver}.
 	 */
 	hasConfiguredAuth(model: Model<Api>): boolean {
+		// The synthetic local-agent model is credential-free: its driver owns
+		// auth (CLI sign-in), so the provider has no API key to configure.
+		if (model.provider === LOCAL_PROVIDER_ID && model.api === LOCAL_ACP_API) return true;
 		const keyConfig = this.#customProviderApiKeys.get(model.provider);
 		return (
 			isCommandConfigValue(keyConfig) ||
@@ -2110,6 +2114,10 @@ export class ModelRegistry {
 		sessionId?: string,
 		options?: { signal?: AbortSignal },
 	): Promise<string | undefined> {
+		// Local agent drivers talk to their CLI over stdio and ignore API keys;
+		// `kNoAuth` is the same marker keyless providers use so the turn
+		// preflight passes instead of failing "No API key found for local".
+		if (model.provider === LOCAL_PROVIDER_ID && model.api === LOCAL_ACP_API) return kNoAuth;
 		const commandKey = this.#resolveCommandBackedApiKey(model.provider);
 		if (commandKey.configured) return commandKey.value;
 		// Extension-owned credentials (POOL-style providers) come first and
@@ -2174,6 +2182,7 @@ export class ModelRegistry {
 			} as Model<Api>;
 			return resolver({ model, sessionId, signal: options?.signal });
 		}
+		if (provider === LOCAL_PROVIDER_ID) return kNoAuth;
 		if (this.#keylessProviders.has(provider) && !this.authStorage.hasAuth(provider)) {
 			return kNoAuth;
 		}

@@ -112,12 +112,25 @@ describe("findExecutable (three search paths)", () => {
 		expect(findExecutable("claude", deps)?.endsWith("claude.cmd")).toBe(true);
 	});
 
-	it("prefers .exe over .cmd on win32 when both exist", () => {
+	it("prefers the npm/bun .cmd shim over a sibling .exe on win32", () => {
 		const deps = {
 			pathEnv: "C:\\tools",
 			homeDir: "C:\\Users\\t",
 			platform: "win32" as const,
-			fileExists: fakeFs(["C:\\tools\\claude.cmd", "C:\\tools\\claude.exe"]),
+			fileExists: fakeFs(["C:\\tools\\opencode.cmd", "C:\\tools\\opencode.exe"]),
+		};
+		// The shim is what PowerShell/cmd users invoke; a stale sibling
+		// opencode.exe must not shadow the newer npm CLI (real machine:
+		// opencode.exe 1.19.5 had a broken `models`, opencode.cmd 2.4.6 works).
+		expect(findExecutable("opencode", deps)?.endsWith("opencode.cmd")).toBe(true);
+	});
+
+	it("falls back to a native .exe when no shim exists", () => {
+		const deps = {
+			pathEnv: "C:\\tools",
+			homeDir: "C:\\Users\\t",
+			platform: "win32" as const,
+			fileExists: fakeFs(["C:\\tools\\claude.exe"]),
 		};
 		expect(findExecutable("claude", deps)?.endsWith("claude.exe")).toBe(true);
 	});
@@ -892,6 +905,27 @@ describe("parseModelListing (DS acp.js parity)", () => {
 			{ id: "plain-model-1", label: "plain-model-1" },
 			{ id: "cyan/model-2", label: "Cyan Model 2" },
 		]);
+	});
+
+	it("reads OpenCode's namespaced single-token listing including slash-only tails", () => {
+		const listing = [
+			"\x1b[2mFetching models…\x1b[0m",
+			"opencode/claude-haiku-4-5",
+			"magpie/auto/auto",
+			"\x1b[36mmagpie/agiplan/gemini-4-hydrogen\x1b[0m",
+			"group/deepseek-v4.1-flash-1214:max\t1214 DeepSeek V4.1 Flash · routing group (Max)",
+			"opencode/claude-haiku-4-5",
+			"Error: something went wrong",
+		].join("\r\n");
+		expect(parseModelListing(listing)).toEqual([
+			{ id: "opencode/claude-haiku-4-5", label: "opencode/claude-haiku-4-5" },
+			{ id: "magpie/auto/auto", label: "magpie/auto/auto" },
+			{ id: "magpie/agiplan/gemini-4-hydrogen", label: "magpie/agiplan/gemini-4-hydrogen" },
+			{ id: "group/deepseek-v4.1-flash-1214:max", label: "1214 DeepSeek V4.1 Flash · routing group (Max)" },
+		]);
+		// Empty / whitespace output is "nothing enumerable" — the picker keeps
+		// its labelled CLI-default row instead of inventing entries.
+		expect(parseModelListing("\r\n  \n\x1b[0m\n")).toEqual([]);
 	});
 });
 

@@ -38,6 +38,7 @@ describe("localEngineOptions catalog labels", () => {
 	it("labels children with catalog display names, values carry slugs", () => {
 		const options = localEngineOptions([codexRow], labels);
 		expect(options[0].children).toEqual([
+			{ value: "local:codex", label: "CLI default" },
 			{ value: "local:codex/group/deepseek-v4.1-flash", label: "干活DeepSeek V4.1 Flash · routing group" },
 			{ value: "local:codex/auto/glm-5.4", label: "GLM-5.4 · routing group" },
 		]);
@@ -45,7 +46,10 @@ describe("localEngineOptions catalog labels", () => {
 
 	it("plain-string models from older daemons read as id==label", () => {
 		const options = localEngineOptions([{ ...codexRow, models: ["sonnet"] }], labels);
-		expect(options[0].children).toEqual([{ value: "local:codex/sonnet", label: "sonnet" }]);
+		expect(options[0].children).toEqual([
+			{ value: "local:codex", label: "CLI default" },
+			{ value: "local:codex/sonnet", label: "sonnet" },
+		]);
 	});
 });
 

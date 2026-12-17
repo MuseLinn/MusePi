@@ -52,6 +52,7 @@ describe("localEngineOptions profile grouping", () => {
 		expect(claude.label).toBe("Claude Code");
 		expect(claude.children?.map(child => child.value)).toEqual([
 			"local:claude@work",
+			"local:claude",
 			"local:claude/sonnet",
 			"local:claude/opus",
 		]);
@@ -73,9 +74,14 @@ describe("localEngineOptions profile grouping", () => {
 		]);
 	});
 
-	it("rows without profiles keep the previous flat grouping", () => {
+	it("keeps the CLI-default binding selectable beside enumerated models", () => {
 		const options = localEngineOptions([row({ models: ["sonnet"] })], labels);
 		expect(options).toHaveLength(1);
-		expect(options[0].children?.map(child => child.value)).toEqual(["local:claude/sonnet"]);
+		// `local:<engine>` is a valid stored binding (CLI default); without a
+		// matching child a bot on it showed its raw route in the trigger.
+		expect(options[0].children?.map(child => child.value)).toEqual(["local:claude", "local:claude/sonnet"]);
+		const fallback = options[0].children?.[0];
+		expect(fallback?.label).toBe("CLI default");
+		expect(fallback?.description).toBeUndefined();
 	});
 });

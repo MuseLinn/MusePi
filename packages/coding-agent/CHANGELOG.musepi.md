@@ -40,6 +40,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 - **任务中心、看板、问题与拉取请求、产物、能力中心和收件箱的标题不再带返回工作区按钮**：这些页面本身已经是完整的一级目的地，从侧栏切换即可，标题行不再多一个返回按钮，标题从统一页内缩开始对齐；看板画布返回看板集合的页内返回，以及收件箱交给 agent / 打开会话后的跳转照旧保留。
   - EN: Task center, boards, issues and pull requests, artifacts, capability center and the notification inbox no longer show a back-to-workspace button in their page titles. They are complete first-class destinations reached from the rail, so their titles start at the shared page inset without an extra back control; nested returns inside a page, such as the board canvas back to the board collection, and post-action hand-offs in the inbox still work.
 
+### 修复
+
+- **本地 Agent 绑定现在能真正对话：按会话路由驱动进程、免密钥预检，模型列表与绑定不再丢失**：`local-acp` 伪提供方按流选项里的会话 id 查找该会话的驱动与工具/审批桥，先注册再建会话，多个绑定 bot 并发或切换不再串台；本地合成模型视为免密钥，首轮不再报“No API key found for local”；新会话的会话列表直接显示绑定的 `local/<engineId>` 模型，绑定本地引擎时不再把旧内置模型写回身份；本地选择器始终保留「CLI 默认」子项，绑定 CLI 默认时显示 Agent 名而非原始路由；Windows 上优先 npm/bun 的 `.cmd` 包装器（避免旧版 `opencode.exe` 遮蔽新版 CLI），OpenCode 与 Antigravity 的模型列表（含斜杠命名空间、`agy` 的 `:max` 变体）可正确枚举；设置页本地 Agent 改为紧凑状态行并移除过时的“只做检测”文案。
+  - EN: Local-agent bindings can now hold a conversation: the `local-acp` pseudo-provider routes each stream to the driver and tool/approval bridge of the session id in its options, registers before session creation, and no longer cross-talks between concurrent bound bots; synthetic local models are credential-free so the first turn no longer fails with “No API key found for local”; new sessions list their bound `local/<engineId>` model immediately, binding a local engine clears the stale built-in model, the local picker always keeps a "CLI default" row and labels a CLI-default binding with the engine name instead of the raw route; on Windows npm/bun `.cmd` shims win over a sibling `.exe` (so an old `opencode.exe` can't shadow the current CLI) and OpenCode/Antigravity listings — namespaced slash ids and `agy`'s `:max` variants included — enumerate correctly; the Local agents settings pane is now a compact status-row list without the retired detection-only copy.
+
 ## [0.8.2] - 2026-12-16
 
 ### 新功能

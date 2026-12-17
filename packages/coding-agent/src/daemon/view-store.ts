@@ -599,6 +599,14 @@ export class ViewStore {
 				}
 			}
 			if (!model && state?.model) model = `${state.model.provider}/${state.model.id}`;
+			// Fresh sessions have no assistant turn yet: their persisted header
+			// model (bot identity pin, local `<provider>/<id>` binding) is what
+			// the session list shows. Without this fallback a bound local bot
+			// showed "no model" until its first reply.
+			if (!model && snapshot.header && typeof snapshot.header === "object") {
+				const headerModel = (snapshot.header as { model?: unknown }).model;
+				if (typeof headerModel === "string" && headerModel.trim()) model = headerModel.trim();
+			}
 			const messageCount = snapshot.entries.filter(e => e.type === "message").length;
 			const createdAt =
 				Date.parse(

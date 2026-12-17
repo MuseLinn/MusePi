@@ -564,6 +564,9 @@ export interface EngineOptionLabels {
 	loginUnknown: string;
 	noDriver: string;
 	defaultSource: string;
+	/** Label for the always-present CLI-default row (localized; callers that
+	 *  omit it keep the historical "CLI default"). */
+	defaultModel?: string;
 }
 
 /** Local-tab options: one expandable group per base engine. Named-account
@@ -593,14 +596,26 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 						: labels.loginUnknown,
 		};
 	};
-	const modelChildren = (row: LocalEngineRowView): BotChoiceOption[] =>
-		row.models && row.models.length > 0
-			? row.models.map(model => {
-					const id = typeof model === "string" ? model : model.id;
-					const label = typeof model === "string" ? model : (model.label ?? model.id);
-					return { value: `local:${row.id}/${id}`, label };
-				})
-			: [{ value: `local:${row.id}`, label: "CLI default", description: labels.defaultSource }];
+	const defaultChild = (row: LocalEngineRowView, hasModels: boolean): BotChoiceOption => ({
+		value: `local:${row.id}`,
+		label: labels.defaultModel ?? "CLI default",
+		...(hasModels ? {} : { description: labels.defaultSource }),
+	});
+	const modelChildren = (row: LocalEngineRowView, includeDefault: boolean): BotChoiceOption[] => {
+		const models = row.models ?? [];
+		const children: BotChoiceOption[] = [];
+		// The base row's own value is the bare engine id (a group toggle, not a
+		// selectable value), so its CLI-default binding (`local:<engine>`) must
+		// be a child row even when models were enumerated — otherwise a bot
+		// bound to the CLI default shows its raw route and cannot reselect it.
+		if (includeDefault || models.length === 0) children.push(defaultChild(row, models.length > 0));
+		for (const model of models) {
+			const id = typeof model === "string" ? model : model.id;
+			const label = typeof model === "string" ? model : (model.label ?? model.id);
+			children.push({ value: `local:${row.id}/${id}`, label });
+		}
+		return children;
+	};
 	const groups = new Map<string, { base?: LocalEngineRowView; profiles: LocalEngineRowView[] }>();
 	for (const row of rows) {
 		const baseId = row.id.split("@")[0] ?? row.id;
@@ -622,7 +637,7 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 				description: `${state.word}${state.drivable ? "" : ` · ${labels.noDriver}`}`,
 				disabled: !profile.detected || !state.drivable,
 				dot: state.dot,
-				children: modelChildren(profile),
+				children: modelChildren(profile, false),
 			};
 		});
 		options.push({
@@ -631,7 +646,7 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 			description: `${word}${drivable ? "" : ` · ${labels.noDriver}`}`,
 			disabled: !base.detected || !drivable,
 			dot,
-			children: [...profileChildren, ...modelChildren(base)],
+			children: [...profileChildren, ...modelChildren(base, true)],
 		});
 	}
 	return options;

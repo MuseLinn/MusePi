@@ -47,6 +47,7 @@ import { BotAppearancePicker } from "./appearance";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
+import { BotEngineBadge } from "./bot-engine-badge";
 import { BotLookTabs } from "./bot-look-tabs";
 import { joinBotModel, splitBotModel } from "./bot-model-level";
 import {
@@ -737,49 +738,52 @@ export function BotManagePane({
 				    Enter or blur commits, Escape cancels. The sizer is invisible
 				    and carries the same ink metrics so the input stays centred at
 				    the view text's position and width while editing (#W457). */}
-				{editingField === "name" ? (
-					<span className="bm-inline-field bm-inline-field--name" onClick={event => event.stopPropagation()}>
-						<span className="bm-inline-sizer" aria-hidden="true">
-							{inlineDraft || bot.name}
+				<span className="bm-hero-name-line">
+					{editingField === "name" ? (
+						<span className="bm-inline-field bm-inline-field--name" onClick={event => event.stopPropagation()}>
+							<span className="bm-inline-sizer" aria-hidden="true">
+								{inlineDraft || bot.name}
+							</span>
+							<input
+								className="bm-inline-input"
+								data-bot-manage-name-input=""
+								value={inlineDraft}
+								maxLength={40}
+								autoFocus
+								disabled={inlineSaving}
+								aria-label={t("agents.botsFieldName")}
+								onChange={event => setInlineDraft(event.target.value)}
+								onBlur={() => void commitInlineEdit()}
+								onKeyDown={event => {
+									if (event.key === "Escape") {
+										event.stopPropagation();
+										cancelInlineEdit();
+									} else if (
+										event.key === "Enter" &&
+										!event.nativeEvent.isComposing &&
+										event.nativeEvent.keyCode !== 229
+									) {
+										event.preventDefault();
+										event.stopPropagation();
+										void commitInlineEdit();
+									}
+								}}
+							/>
 						</span>
-						<input
-							className="bm-inline-input"
-							data-bot-manage-name-input=""
-							value={inlineDraft}
-							maxLength={40}
-							autoFocus
-							disabled={inlineSaving}
-							aria-label={t("agents.botsFieldName")}
-							onChange={event => setInlineDraft(event.target.value)}
-							onBlur={() => void commitInlineEdit()}
-							onKeyDown={event => {
-								if (event.key === "Escape") {
-									event.stopPropagation();
-									cancelInlineEdit();
-								} else if (
-									event.key === "Enter" &&
-									!event.nativeEvent.isComposing &&
-									event.nativeEvent.keyCode !== 229
-								) {
-									event.preventDefault();
-									event.stopPropagation();
-									void commitInlineEdit();
-								}
+					) : (
+						<span
+							className="gui-agent-info-name bm-inline-text"
+							data-bot-manage-name=""
+							onClick={event => {
+								event.stopPropagation();
+								if (!busy) startInlineEdit("name");
 							}}
-						/>
-					</span>
-				) : (
-					<span
-						className="gui-agent-info-name bm-inline-text"
-						data-bot-manage-name=""
-						onClick={event => {
-							event.stopPropagation();
-							if (!busy) startInlineEdit("name");
-						}}
-					>
-						{bot.name}
-					</span>
-				)}
+						>
+							{bot.name}
+						</span>
+					)}
+					<BotEngineBadge engine={bot.engine} />
+				</span>
 				{editingField === "title" ? (
 					<span className="bm-inline-field bm-inline-field--title" onClick={event => event.stopPropagation()}>
 						<span className="bm-inline-sizer" aria-hidden="true">
@@ -1196,14 +1200,14 @@ export function BotManagePane({
 								loginUnknown: t("agents.botEngineLoginUnknown"),
 								noDriver: t("agents.botEngineNoDriver"),
 								defaultSource: t("agents.botEngineDefaultSource"),
+								defaultModel: t("agents.botEngineCliDefault"),
 							})
 						: models
 				}
 				onChange={value => {
 					if (engineTab === "local") {
 						const route = value ? `local:${value.replace(/^local:/, "")}` : "";
-						if (route !== (bot.engine ?? ""))
-							void applyEngineSwitch(route, splitBotModel(bot.model).model || undefined);
+						if (route !== (bot.engine ?? "")) void applyEngineSwitch(route, undefined);
 						return;
 					}
 					if (bot.engine) {

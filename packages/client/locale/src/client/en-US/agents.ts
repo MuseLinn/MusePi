@@ -319,6 +319,7 @@ export const agents = {
 	"agents.botEngineLoginUnknown": "Sign-in unknown",
 	"agents.botEngineNoDriver": "No driver yet",
 	"agents.botEngineDefaultSource": "No model list found — CLI default",
+	"agents.botEngineCliDefault": "CLI default",
 	"agents.botEngineManageLocal": "Local Agent settings",
 	"agents.botEngineSignIn": "Sign in",
 	"agents.botEngineConfirmTitle": "Switch {name}'s engine?",
@@ -334,9 +335,10 @@ export const agents = {
 	"agents.botEngineConfirmRooms":
 		"Each room this bot is in starts its next part on the new engine too (rooms already open keep theirs).",
 	"agents.localAgentsTab": "Local agents",
-	"agents.localAgentsDesc":
-		"Coding CLIs detected on this machine and the agents you register yourself. Detection only for now — driving them lands later.",
+	"agents.localAgentsDesc": "Coding agents on this machine; bind one to a bot to drive its sessions.",
 	"agents.localAgentsRefresh": "Refresh",
+	"agents.localAgentsLoading": "Loading…",
+	"agents.localAgentsModels": "{count} models",
 	"agents.localAgentsSignedIn": "Signed in",
 	"agents.localAgentsDrivable": "Driver available",
 	"agents.localAgentsSignedOut": "Not signed in",

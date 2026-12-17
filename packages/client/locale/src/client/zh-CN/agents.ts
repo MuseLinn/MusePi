@@ -320,6 +320,7 @@ export const agents = {
 	"agents.botEngineLoginUnknown": "登录态未知",
 	"agents.botEngineNoDriver": "暂无驱动",
 	"agents.botEngineDefaultSource": "未枚举到模型列表 — CLI 默认",
+	"agents.botEngineCliDefault": "CLI 默认",
 	"agents.botEngineManageLocal": "本地 Agent 设置",
 
 	"agents.botEngineSignIn": "去登录",
@@ -335,8 +336,10 @@ export const agents = {
 	"agents.botEngineConfirmRooms": "该 bot 所在的每个房间也会在下一段切到新引擎（已开的房间保持当前段）。",
 
 	"agents.localAgentsTab": "本地 Agent",
-	"agents.localAgentsDesc": "在本机检测到的编码 CLI 与你自行登记的 Agent。本期只做检测，驱动能力后续落地。",
+	"agents.localAgentsDesc": "在本机运行的编码 Agent；绑定到 bot 后由它驱动会话。",
 	"agents.localAgentsRefresh": "刷新",
+	"agents.localAgentsLoading": "加载中…",
+	"agents.localAgentsModels": "{count} 个模型",
 	"agents.localAgentsSignedIn": "已登录",
 	"agents.localAgentsDrivable": "驱动可用",
 

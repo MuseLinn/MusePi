@@ -53,6 +53,10 @@ A bot is a directory under the agent data dir:
 
 `preset` is the identity's agent preset and is applied when the session is created; `workspace` is the identity's working directory (below). The remaining optional fields are carried by the identity and listed by `bot.list`/`bot.get`; the create path does not apply `model`, `avatar` or `color` (it does apply `preset` and `workspace`, which the session needs to exist at all). The three persona markdown files ARE assembled: a bot session appends them to its system prompt as one section, `SOUL` then `USER` then `IDENTITY`, after the desktop interface note. A blank file contributes no heading, and a persona that cannot be read contributes nothing rather than failing the session.
 
+### Local agent engines
+
+A bot can bind to a local coding CLI with `engine: "local:<engineId>"` (ACP, Claude stream-json, or Codex app-server; named profiles use `local:<engineId>@<profileId>[/<model>]`). `bot.upsert` refuses unknown, undetected or undrivable engines; a bound session synthesizes the credential-free `local/<engineId>` model and drives the CLI through a per-session `local-acp` stream, so the built-in model is not used and binding clears the identity's stale `model`. The Local agents settings pane lists detection, sign-in, profiles, custom entries and enumerated models; Windows prefers the npm/bun `.cmd` shim over a sibling `.exe`.
+
 ### Writing an identity
 
 `bot.upsert` **replaces the whole identity**. It writes exactly the fields it is handed, so a call that omits `preset`, `model` or `workspace` clears them. There is no field-level patch: a patch cannot express "clear this one", and every omitted field would need a default decided in one more place that knows the identity's shape. A caller changing one field reads the identity with `bot.get` first and sends it back whole.
