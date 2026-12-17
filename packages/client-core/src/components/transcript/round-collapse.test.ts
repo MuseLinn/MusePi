@@ -489,6 +489,16 @@ describe("artifactRowSet (one deliverable predicate for both collapses)", () => 
 		expect([...artifactRowSet(entries)]).toEqual([1]);
 	});
 
+	test("keeps a library app card row visible as a deliverable (W475)", () => {
+		const entries = [
+			userMsg(),
+			assistantToolCall("lib1", "library"),
+			toolResult("lib1", "library"),
+			assistantText("已保存为应用"),
+		];
+		expect([...artifactRowSet(entries)]).toEqual([1]);
+	});
+
 	test("marks a row whose successful result produced a picture", () => {
 		const entries = [
 			userMsg(),

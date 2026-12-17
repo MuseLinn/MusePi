@@ -18,8 +18,17 @@ import { computerShotsOf, detailsRecord, isRecord, resultImagesOf } from "../../
 
 /** Tools whose card IS the deliverable: the card never auto-collapses and the
  *  round fold never hides the row. `notify_user` joins the visualizations
- *  because its card is turn content, not process (see isProgressUpdateRow). */
-const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(["widget", "board", "schedule_task", "notify_user", "message_bot"]);
+ *  because its card is turn content, not process (see isProgressUpdateRow);
+ *  `library` joins them because a saved/updated app (and a catalogue answer)
+ *  is the result the person acts on (its card holds the `打开应用` action). */
+const ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
+	"widget",
+	"board",
+	"schedule_task",
+	"notify_user",
+	"message_bot",
+	"library",
+]);
 
 export function isArtifactTool(name: string): boolean {
 	return ARTIFACT_TOOLS.has(name);

@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { act, type ComponentType, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openLibraryFromChat } from "../src/components/transcript/canvas-jump";
+import { isArtifactTool } from "../src/components/transcript/tool-media";
 import { getLocaleSnapshot, setLocale, t } from "../src/i18n/index.js";
 import { TOOL_RENDER_CARD_LABELS, TOOL_RENDER_CARD_TOOLS } from "../src/tool-render/card-tools";
 import { resolveToolRenderer, toolCallTitle } from "../src/tool-render/registry";
@@ -109,6 +110,8 @@ afterAll(() => {
 describe("library tool renderer registration", () => {
 	it("registers the card, its inventory entry and localized tool title", () => {
 		expect(TOOL_RENDER_CARD_TOOLS).toContain("library");
+		// The card is the deliverable: it stays open and out of the process fold.
+		expect(isArtifactTool("library")).toBe(true);
 		expect(TOOL_RENDER_CARD_LABELS.library).toBe("tools.toolLibrary");
 		expect(resolveToolRenderer("library")).toBe(libraryRenderer);
 		expect(toolCallTitle("library", libraryRenderer)).toBe("资料库");
