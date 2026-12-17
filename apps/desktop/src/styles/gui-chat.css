@@ -3974,154 +3974,682 @@ body.gui-resizing .gui-pane-right {
 	margin: 6px 0 0;
 }
 
-/* Settings → Bot: the team roster beside the shared manage pane. The roster
- * column keeps the settings-row rhythm; the detail column is the SAME
- * BotManagePane the chat right panel renders, so it keeps its own card
- * surface untouched. Narrow windows stack the roster above the detail. */
-.gui-bot-settings-page {
+/* Settings → Bot management: the team overview (main-bot strip, grouped list
+ * and group map) and the member detail that hands off to the shared
+ * BotManagePane. Group labels/cards reuse the shared settings material; this
+ * page adds only the strip, toolbar, rows, map lanes and detail bar. */
+.gui-bot-team {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
 	min-height: 0;
-}
-
-.gui-bot-settings-layout {
-	display: grid;
-	grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-	gap: 24px;
-	align-items: start;
-	min-height: 0;
-}
-
-.gui-bot-settings-roster {
-	display: flex;
-	flex-direction: column;
 	min-width: 0;
 }
 
-.gui-bot-settings-search {
-	margin: 4px 0 10px;
+.gui-bot-team-desc {
+	margin-top: 0;
 }
 
-.gui-bot-settings-row {
-	/* The shared settings row wraps its label block onto its own line; a
-	 * roster row stacks face → name → hint as one centred entry (the dsbot
-	 * roster row's shape), so the wrap is the layout here. */
+.gui-bot-team-state {
+	display: flex;
 	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: 6px;
-	width: 100%;
-	border: 0;
-	background: transparent;
-	font: inherit;
-	color: inherit;
-	cursor: pointer;
-	border-radius: var(--radius-md);
-	padding: 12px 8px;
-}
-
-.gui-bot-settings-row:hover {
-	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
-}
-
-.gui-bot-settings-row:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 1px;
-}
-
-.gui-bot-settings-row--active {
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-}
-
-.gui-bot-settings-row-face {
-	display: inline-flex;
-	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	gap: 10px;
+	padding: 32px 16px;
+	text-align: center;
 }
 
-.gui-bot-settings-row-main {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 2px;
-	min-width: 0;
-}
-
-.gui-bot-settings-row-name {
+.gui-bot-team-state--loading {
+	align-items: flex-start;
+	padding: 20px 0;
+	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
-	font-weight: 600;
-	line-height: 18px;
-	color: var(--color-text);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	text-align: left;
 }
 
-.gui-bot-settings-row-tags {
-	display: inline-flex;
-	gap: 4px;
-	flex-wrap: wrap;
+.gui-bot-team-state--empty {
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		0 1px 3px oklch(0 0 0 / 8%);
 }
 
-.gui-bot-settings-tag {
+.gui-bot-team-state-mark {
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 6px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
-	line-height: 16px;
-	white-space: nowrap;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
 }
 
-.gui-bot-settings-row-hint {
+.gui-bot-team-state-desc {
+	margin: 0;
+	max-width: 42ch;
+}
+
+.gui-bot-team-alert {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	border-radius: var(--radius-lg);
+	background: var(--color-warning-soft);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+}
+
+.gui-bot-team-alert-text {
+	flex: 1;
 	min-width: 0;
-	max-width: 100%;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
 }
 
-.gui-bot-settings-row-chevron {
-	flex-shrink: 0;
-	width: 16px;
-	height: 16px;
-	color: var(--color-text-muted);
-}
-
-.gui-bot-settings-detail {
+.gui-bot-team-main {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
 	min-width: 0;
-	min-height: 0;
 }
 
-.gui-bot-settings-detail-bar {
+.gui-bot-team-main-head {
+	display: flex;
+	align-items: center;
+	gap: 6px 10px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-bot-team-section-title {
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-text);
+	white-space: nowrap;
+}
+
+.gui-bot-team-main-hint {
+	flex: 1 1 160px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 18px;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-team-change-main {
+	flex-shrink: 0;
+	margin-left: auto;
+}
+
+.gui-bot-team-chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-bot-team-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	height: 38px;
+	padding: 0 12px 0 7px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 13px;
+	line-height: 18px;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease-out,
+		border-color 140ms ease-out;
+}
+
+.gui-bot-team-chip:hover:not(:disabled) {
+	border-color: var(--border-strong);
+	background: var(--color-surface-raised);
+}
+
+.gui-bot-team-chip:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.gui-bot-team-chip--main {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+}
+
+.gui-bot-team-chip--main:hover:not(:disabled) {
+	border-color: var(--color-accent);
+	background: var(--color-accent-soft);
+}
+
+.gui-bot-team-chip-face {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+}
+
+.gui-bot-team-chip-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.gui-bot-team-chip-check {
+	flex-shrink: 0;
+	color: var(--color-accent);
+}
+
+.gui-bot-team-chip--add {
+	padding: 0 12px 0 9px;
+	border-style: dashed;
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-team-chip--add:hover:not(:disabled) {
+	color: var(--color-text);
+}
+
+.gui-bot-team-toolbar {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 10px;
+	flex-wrap: wrap;
+	min-width: 0;
 }
 
-.gui-bot-settings-detail-name {
+.gui-bot-team-count {
 	font-size: var(--ui-font-size-sm);
 	font-weight: 600;
+	line-height: 20px;
 	color: var(--color-text);
+	white-space: nowrap;
+}
+
+.gui-bot-team-toolbar-controls {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-bot-team-search {
+	flex: 1 1 160px;
+	min-width: 140px;
+	max-width: 240px;
+}
+
+.gui-bot-team-view-toggle,
+.gui-bot-team-new {
+	flex-shrink: 0;
+}
+
+.gui-bot-team-groups {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-team-group {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-team .gui-bot-team-group-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 14px 0 8px;
+	min-width: 0;
+}
+
+.gui-bot-team-group:first-child .gui-bot-team-group-head {
+	margin-top: 0;
+}
+
+.gui-bot-team-group-name {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-	.gui-bot-settings-layout {
+.gui-bot-team-group-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	min-width: 20px;
+	height: 18px;
+	padding: 0 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-bot-team .gui-bot-team-list,
+.gui-bot-team .gui-bot-team-empty {
+	margin-top: 0;
+}
+
+.gui-bot-team .gui-bot-team-empty {
+	padding: 12px 16px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+}
+
+.gui-bot-team-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	padding: 10px 14px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease-out;
+}
+
+.gui-bot-team-row:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+.gui-bot-team-row:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.gui-bot-team-row + .gui-bot-team-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 14px;
+	right: 14px;
+	height: 1px;
+	background: var(--border);
+	pointer-events: none;
+}
+
+.gui-bot-team-row--dim,
+.gui-bot-team-card--dim {
+	opacity: 0.72;
+}
+
+.gui-bot-team-face {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+}
+
+.gui-bot-team-row-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-bot-team-row-title {
+	display: flex;
+	align-items: center;
+	gap: 5px 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-bot-team-row-name {
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-text);
+}
+
+.gui-bot-team-role {
+	flex-shrink: 0;
+}
+
+.gui-bot-team-row-tags,
+.gui-bot-team-card-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.gui-bot-team-badge {
+	display: inline-flex;
+	align-items: center;
+	height: 17px;
+	padding: 0 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 17px;
+	white-space: nowrap;
+}
+
+.gui-bot-team-badge--main {
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+
+.gui-bot-team-working {
+	display: inline-flex;
+	align-items: center;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 17px;
+	color: var(--color-accent);
+	white-space: nowrap;
+}
+
+.gui-bot-team-row-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-team-row-model {
+	flex-shrink: 0;
+	max-width: 45%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-team-dot {
+	flex-shrink: 0;
+	color: var(--color-text-faint);
+}
+
+.gui-bot-team-row-summary {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-bot-team-row-go {
+	flex-shrink: 0;
+	color: var(--color-text-faint);
+}
+
+.gui-bot-team-nomatch {
+	padding: 20px 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.5;
+}
+
+/* Team map: one lane per group on the shared group-card material; each member
+ * card is the compact identity face + name + role + model + status. */
+.gui-bot-team-map {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 12px;
+	align-items: start;
+	min-width: 0;
+}
+
+.gui-bot-team .gui-bot-team-lane {
+	margin-top: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px;
+	overflow: visible;
+}
+
+.gui-bot-team-lane-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-bot-team-lane-name {
+	margin: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-text);
+}
+
+.gui-bot-team-lane-empty {
+	padding: 10px 4px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	text-align: center;
+}
+
+.gui-bot-team-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-bot-team-card {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	width: 100%;
+	min-width: 0;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	box-shadow: inset 0 0 0 1px var(--border);
+	transition:
+		background-color 140ms ease-out,
+		box-shadow 140ms ease-out;
+}
+
+.gui-bot-team-card:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.gui-bot-team-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.gui-bot-team-card-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.gui-bot-team-card .gui-bot-team-face {
+	width: 40px;
+	height: 40px;
+}
+
+.gui-bot-team-card-copy {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-bot-team-card-name {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--color-text);
+}
+
+.gui-bot-team-card-model,
+.gui-bot-team-card-summary {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--color-text-muted);
+}
+
+.gui-bot-team-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.gui-bot-team-detail-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-bot-team-detail-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-left: auto;
+}
+
+.gui-bot-team-back {
+	flex-shrink: 0;
+}
+
+.gui-bot-team-more {
+	padding-left: 8px;
+	padding-right: 8px;
+}
+
+.gui-bot-team-detail-body {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gui-bot-team-not-found {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 20px 0;
+}
+
+.gui-bot-team-menu-check {
+	text-align: left;
+}
+
+.gui-bot-team-menu-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+
+.gui-bot-team-menu-danger {
+	color: var(--color-danger);
+}
+
+@media (max-width: 640px) {
+	.gui-bot-team-toolbar {
+		align-items: flex-start;
+	}
+
+	.gui-bot-team-toolbar-controls {
+		width: 100%;
+		justify-content: flex-start;
+	}
+
+	.gui-bot-team-search {
+		flex: 1 1 100%;
+		max-width: none;
+	}
+
+	.gui-bot-team-main-hint {
+		flex-basis: 100%;
+		order: 3;
+	}
+
+	.gui-bot-team-map {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-bot-team-row {
+		padding: 10px 12px;
+	}
+
+	.gui-bot-team-row + .gui-bot-team-row::before {
+		left: 12px;
+		right: 12px;
+	}
+
+	.gui-bot-team-row-meta {
+		flex-wrap: wrap;
+		row-gap: 2px;
 	}
 }
 

@@ -3056,8 +3056,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 /* A labelled field stack — the shared `.gui-field` language, not a nested
- * sunken card. Named `-field`, NOT `-row`: the settings-page roster owns
- * `.gui-bot-settings-row` (centred stack, gui-chat.css) and the shared
+ * sunken card. Named `-field`, NOT `-row`: the shared `.gui-settings-row`
  * name silently centred every dialog picker at content width (#W361). */
 .gui-bot-settings-field {
 	display: flex;
