@@ -140,6 +140,7 @@ const ciScriptTests = [
 	"./scripts/install-sh.test.ts",
 	"./scripts/bazel-natives.test.ts",
 	"./scripts/npm-publish.test.ts",
+	"./scripts/install-tests/tarball-packages.test.ts",
 	"./scripts/fix-dts-extensions.test.ts",
 	"./scripts/prune-caches.test.ts",
 	"./scripts/check-peer-compat.test.ts",

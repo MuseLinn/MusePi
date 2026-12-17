@@ -39,21 +39,6 @@ smoke_cli() {
    XDG_DATA_HOME="$runtime_dir/xdg" HOME="$runtime_dir/home" "$musepi_bin" --smoke-test
 }
 
-find_tarball() {
-   local pattern="$1"
-   local matches=()
-   shopt -s nullglob
-   matches=("$pattern")
-   shopt -u nullglob
-
-   if [ "${#matches[@]}" -ne 1 ]; then
-      echo "Expected exactly one tarball matching: $pattern"
-      exit 1
-   fi
-
-   echo "file:../tarballs/$(basename "${matches[0]}")"
-}
-
 align_native_manifest() {
    local addon_version=""
    local addon
@@ -141,27 +126,19 @@ cp "$natives_pkg_backup" "$ROOT_DIR/packages/natives/package.json"
 [ "$core_rc" -eq 0 ] || exit "$core_rc"
 
 # 3. Pack the remaining workspace packages (natives core and coding-agent
-#    handled separately). `client-core` is private but still packed here so its
-#    prepack build and tarball file list stay release-safe. Its own private
-#    sub-packages travel with it: `client-core` declares them as `workspace:*`,
-#    which a tarball install cannot resolve and npm has never published.
-for pkg in utils wire hashline catalog ai mnemopi snapcompact agent tui stats client-core musepi-type collab-proto sdk tool-select sandbox sandbox-local sandbox-policy sandbox-windows-acl win32-process; do
+#    handled separately). The set is discovered from the workspace dependency
+#    closure of coding-agent and client-core (plus every packages/client/*
+#    subpackage), so a newly added workspace package is packed here instead of
+#    falling through to the public registry (404) during `bun add` below.
+TARBALL_PACK_DIRS="$WORK_DIR/tarball-pack-dirs.txt"
+bun "$ROOT_DIR/scripts/install-tests/tarball-packages.ts" > "$TARBALL_PACK_DIRS"
+while IFS= read -r pkg_dir; do
+   [ -n "$pkg_dir" ] || continue
    (
-      cd "$ROOT_DIR/packages/$pkg"
+      cd "$ROOT_DIR/$pkg_dir"
       bun pm pack --destination "$TARBALL_DIR" --quiet >/dev/null
    )
-done
-
-# `client-core` composes its private sub-packages under `packages/client/`;
-# the tarball install must resolve every one it now declares (the island and
-# sidebar homes joined the set with the ui-* split, and unlisted packages
-# resolve against the public registry, where they 404).
-for sub in ui-primitives locale ui-plugin-market markdown ui-agents ui-brand ui-charts ui-commands ui-composer ui-connection ui-conversation ui-layout ui-panel ui-seasonal-touches ui-settings ui-settings-form ui-settings-migration ui-settings-shortcuts ui-shell ui-sidebar ui-slots ui-status ui-theme motion session-info; do
-   (
-      cd "$ROOT_DIR/packages/client/$sub"
-      bun pm pack --destination "$TARBALL_DIR" --quiet >/dev/null
-   )
-done
+done < "$TARBALL_PACK_DIRS"
 
 # 4. Pack the coding agent with its *published* manifest: release swaps
 #    `bin.musepi` from `src/cli.ts` to the prepack bundle `dist/cli.js`. The repo
@@ -179,54 +156,35 @@ agent_rc=0
 cp "$agent_pkg_backup" "$ROOT_DIR/packages/coding-agent/package.json"
 [ "$agent_rc" -eq 0 ] || exit "$agent_rc"
 
-utils_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-utils-*.tgz)"
-wire_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-wire-*.tgz)"
-natives_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-natives-[0-9]*.tgz)"
-natives_leaf_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-natives-"$host_tag"-*.tgz)"
-hashline_tgz="$(find_tarball "$TARBALL_DIR"/musepi-hashline-*.tgz)"
-catalog_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-catalog-*.tgz)"
-ai_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-ai-*.tgz)"
-mnemopi_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-mnemopi-*.tgz)"
-snapcompact_tgz="$(find_tarball "$TARBALL_DIR"/musepi-snapcompact-*.tgz)"
-agent_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-agent-core-*.tgz)"
-tui_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-tui-*.tgz)"
-stats_tgz="$(find_tarball "$TARBALL_DIR"/musepi-musepi-stats-*.tgz)"
-coding_agent_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-coding-agent-*.tgz)"
-desktop_web_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-core-*.tgz)"
-musepi_type_tgz="$(find_tarball "$TARBALL_DIR"/musepi-musepi-type-*.tgz)"
-collab_proto_tgz="$(find_tarball "$TARBALL_DIR"/musepi-collab-proto-*.tgz)"
-sdk_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sdk-*.tgz)"
-tool_select_tgz="$(find_tarball "$TARBALL_DIR"/musepi-pi-tool-select-*.tgz)"
-client_primitives_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-primitives-*.tgz)"
-client_locale_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-locale-*.tgz)"
-client_market_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-plugin-market-*.tgz)"
-client_markdown_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-markdown-*.tgz)"
-client_agents_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-agents-*.tgz)"
-client_brand_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-brand-*.tgz)"
-client_charts_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-charts-*.tgz)"
-client_commands_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-commands-*.tgz)"
-client_composer_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-composer-*.tgz)"
-client_connection_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-connection-*.tgz)"
-client_conversation_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-conversation-*.tgz)"
-client_layout_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-layout-*.tgz)"
-client_panel_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-panel-*.tgz)"
-client_seasonal_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-seasonal-touches-*.tgz)"
-client_settings_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-settings-*.tgz)"
-client_settings_form_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-settings-form-*.tgz)"
-client_settings_migration_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-settings-migration-*.tgz)"
-client_settings_shortcuts_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-settings-shortcuts-*.tgz)"
-client_shell_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-shell-*.tgz)"
-client_sidebar_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-sidebar-*.tgz)"
-client_slots_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-slots-*.tgz)"
-client_status_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-status-*.tgz)"
-client_theme_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-ui-theme-*.tgz)"
-client_motion_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-motion-*.tgz)"
-client_session_info_tgz="$(find_tarball "$TARBALL_DIR"/musepi-client-session-info-*.tgz)"
-sandbox_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-[0-9]*.tgz)"
-sandbox_local_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-local-*.tgz)"
-sandbox_policy_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-policy-*.tgz)"
-sandbox_windows_acl_tgz="$(find_tarball "$TARBALL_DIR"/musepi-sandbox-windows-acl-*.tgz)"
-win32_process_tgz="$(find_tarball "$TARBALL_DIR"/musepi-win32-process-*.tgz)"
+# Build the temporary app's `overrides` and direct-add list from the packed
+# archives themselves: every `workspace:*`/`catalog:` dependency inside a
+# tarball packs as its lockstep version, so a package missing from the map
+# would be requested from the public registry (404 for unpublished versions).
+TARBALL_MAP="$WORK_DIR/tarball-map.tsv"
+: > "$TARBALL_MAP"
+for tgz in "$TARBALL_DIR"/*.tgz; do
+   [ -f "$tgz" ] || continue
+   name="$(tar -xOzf "$tgz" package/package.json | node -e 'let s = ""; process.stdin.on("data", d => { s += d; }).on("end", () => process.stdout.write(JSON.parse(s).name));')"
+   printf '%s\t%s\n' "$name" "$(basename "$tgz")" >> "$TARBALL_MAP"
+done
+TARBALL_OVERRIDES="$WORK_DIR/tarball-overrides.json"
+TARBALL_ADD_LIST="$WORK_DIR/tarball-add.txt"
+node -e '
+   const fs = require("fs");
+   const [mapFile, hostTag, overridesFile, addListFile] = process.argv.slice(1);
+   const overrides = {};
+   const add = [];
+   for (const line of fs.readFileSync(mapFile, "utf8").split(/\r?\n/)) {
+      if (!line) continue;
+      const [name, file] = line.split("\t");
+      overrides[name] = `file:../tarballs/${file}`;
+      // The platform leaf arrives through optionalDependencies of
+      // @musepi/pi-natives plus this override, never as a direct dependency.
+      if (name !== `@musepi/pi-natives-${hostTag}`) add.push(`../tarballs/${file}`);
+   }
+   fs.writeFileSync(overridesFile, JSON.stringify(overrides, null, 2));
+   fs.writeFileSync(addListFile, add.join("\n") + "\n");
+' "$TARBALL_MAP" "$host_tag" "$TARBALL_OVERRIDES" "$TARBALL_ADD_LIST"
 
 TARBALL_APP_DIR="$WORK_DIR/tarball-install"
 mkdir -p "$TARBALL_APP_DIR"
@@ -236,62 +194,18 @@ mkdir -p "$TARBALL_APP_DIR"
 
    # Write overrides so bun resolves inter-package deps from tarballs, not the registry
    # (the version under test has not necessarily been published yet).
-   node -e "
-		const pkg = JSON.parse(require('fs').readFileSync('package.json', 'utf8'));
-		pkg.overrides = {
-			'@musepi/pi-utils': '$utils_tgz',
-			'@musepi/pi-wire': '$wire_tgz',
-			'@musepi/pi-natives': '$natives_tgz',
-			'@musepi/pi-natives-$host_tag': '$natives_leaf_tgz',
-			'@musepi/hashline': '$hashline_tgz',
-			'@musepi/pi-ai': '$ai_tgz',
-			'@musepi/pi-catalog': '$catalog_tgz',
-			'@musepi/pi-mnemopi': '$mnemopi_tgz',
-			'@musepi/snapcompact': '$snapcompact_tgz',
-			'@musepi/pi-agent-core': '$agent_tgz',
-			'@musepi/pi-tui': '$tui_tgz',
-			'@musepi/musepi-stats': '$stats_tgz',
-			'@musepi/pi-coding-agent': '$coding_agent_tgz',
-			'@musepi/client-core': '$desktop_web_tgz',
-			'@musepi/client-ui-primitives': '$client_primitives_tgz',
-			'@musepi/client-locale': '$client_locale_tgz',
-			'@musepi/client-ui-plugin-market': '$client_market_tgz',
-			'@musepi/client-markdown': '$client_markdown_tgz',
-			'@musepi/client-ui-agents': '$client_agents_tgz',
-			'@musepi/client-ui-brand': '$client_brand_tgz',
-			'@musepi/client-ui-charts': '$client_charts_tgz',
-			'@musepi/client-ui-commands': '$client_commands_tgz',
-			'@musepi/client-ui-composer': '$client_composer_tgz',
-			'@musepi/client-ui-connection': '$client_connection_tgz',
-			'@musepi/client-ui-conversation': '$client_conversation_tgz',
-			'@musepi/client-ui-layout': '$client_layout_tgz',
-			'@musepi/client-ui-panel': '$client_panel_tgz',
-			'@musepi/client-ui-seasonal-touches': '$client_seasonal_tgz',
-			'@musepi/client-ui-settings': '$client_settings_tgz',
-			'@musepi/client-ui-settings-form': '$client_settings_form_tgz',
-			'@musepi/client-ui-settings-migration': '$client_settings_migration_tgz',
-			'@musepi/client-ui-settings-shortcuts': '$client_settings_shortcuts_tgz',
-			'@musepi/client-ui-shell': '$client_shell_tgz',
-			'@musepi/client-ui-sidebar': '$client_sidebar_tgz',
-			'@musepi/client-ui-slots': '$client_slots_tgz',
-			'@musepi/client-ui-status': '$client_status_tgz',
-			'@musepi/client-ui-theme': '$client_theme_tgz',
-			'@musepi/client-motion': '$client_motion_tgz',
-			'@musepi/client-session-info': '$client_session_info_tgz',
-			'@musepi/musepi-type': '$musepi_type_tgz',
-			'@musepi/collab-proto': '$collab_proto_tgz',
-			'@musepi/sdk': '$sdk_tgz',
-			'@musepi/pi-tool-select': '$tool_select_tgz',
-			'@musepi/sandbox': '$sandbox_tgz',
-			'@musepi/sandbox-local': '$sandbox_local_tgz',
-			'@musepi/sandbox-policy': '$sandbox_policy_tgz',
-			'@musepi/sandbox-windows-acl': '$sandbox_windows_acl_tgz',
-			'@musepi/win32-process': '$win32_process_tgz'
-		};
-		require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2));
-	"
+   node -e '
+      const fs = require("fs");
+      const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+      pkg.overrides = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
+   ' "$TARBALL_OVERRIDES"
 
-   bun add "$utils_tgz" "$wire_tgz" "$natives_tgz" "$hashline_tgz" "$catalog_tgz" "$ai_tgz" "$mnemopi_tgz" "$snapcompact_tgz" "$agent_tgz" "$tui_tgz" "$stats_tgz" "$coding_agent_tgz" "$desktop_web_tgz" "$client_primitives_tgz" "$client_locale_tgz" "$client_market_tgz" "$client_markdown_tgz" "$client_agents_tgz" "$client_brand_tgz" "$client_charts_tgz" "$client_commands_tgz" "$client_composer_tgz" "$client_connection_tgz" "$client_conversation_tgz" "$client_layout_tgz" "$client_panel_tgz" "$client_seasonal_tgz" "$client_settings_tgz" "$client_settings_form_tgz" "$client_settings_migration_tgz" "$client_settings_shortcuts_tgz" "$client_shell_tgz" "$client_sidebar_tgz" "$client_slots_tgz" "$client_status_tgz" "$client_theme_tgz" "$client_motion_tgz" "$client_session_info_tgz" "$musepi_type_tgz" "$collab_proto_tgz" "$sdk_tgz" "$tool_select_tgz" "$sandbox_tgz" "$sandbox_local_tgz" "$sandbox_policy_tgz" "$sandbox_windows_acl_tgz" "$win32_process_tgz"
+   tarball_add=()
+   while IFS= read -r tarball; do
+      [ -n "$tarball" ] && tarball_add+=("$tarball")
+   done < "$TARBALL_ADD_LIST"
+   bun add "${tarball_add[@]}"
    # The platform leaf must arrive through the core's optionalDependencies +
    # override, not as a direct dependency — assert it landed before smoking so a
    # resolution regression is distinguishable from a runtime loader bug.

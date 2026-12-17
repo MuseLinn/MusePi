@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { $ } from "bun";
+import { $, Glob } from "bun";
 import {
 	familyForManifest,
 	formatPlan,
 	inspectPackedTarball,
 	isVersionAlreadyPublished,
 	npmPublishDistTag,
+	packages,
 	parseReleaseTag,
 	planPublish,
 	prepareNativeCorePackage,
@@ -207,6 +208,49 @@ describe("publish plan", () => {
 			"@musepi/pi-natives-win32-x64",
 		]);
 		expect(names.at(-1)).toBe("@musepi/pi-natives");
+	});
+});
+
+describe("publish package set", () => {
+	it("lists every workspace dependency of a published package before it", async () => {
+		const root = path.join(import.meta.dir, "..");
+		const workspace = new Map<string, string>();
+		for (const pattern of [
+			"packages/*/package.json",
+			"packages/client/*/package.json",
+			"packages/coding-agent/src/plugins/*/*/package.json",
+		]) {
+			for await (const match of new Glob(pattern).scan(root)) {
+				const manifestPath = path.join(root, match);
+				const manifest = (await Bun.file(manifestPath).json()) as { name?: unknown };
+				if (typeof manifest.name === "string") {
+					workspace.set(manifest.name, path.dirname(match).replaceAll("\\", "/"));
+				}
+			}
+		}
+		const publishDirs = packages.map(pkg => pkg.dir);
+		const indexOf = new Map(publishDirs.map((dir, index) => [dir, index]));
+		expect(indexOf.has("packages/library")).toBe(true);
+		for (const pkg of packages) {
+			const manifest = (await Bun.file(path.join(root, pkg.dir, "package.json")).json()) as Record<string, unknown>;
+			for (const field of ["dependencies", "peerDependencies", "optionalDependencies"] as const) {
+				const deps = manifest[field];
+				if (!deps || typeof deps !== "object" || Array.isArray(deps)) continue;
+				for (const name of Object.keys(deps)) {
+					const dependencyDir = workspace.get(name);
+					if (!dependencyDir) continue;
+					expect(
+						indexOf.get(dependencyDir),
+						`${pkg.dir} depends on ${dependencyDir}, which is missing from the npm publish list`,
+					).toBeDefined();
+					// The native core is listed late because its manifest is prepared and its
+					// platform leaves are expanded immediately before it at publish time;
+					// other workspace dependencies follow the listed order.
+					if (dependencyDir === "packages/natives") continue;
+					expect(indexOf.get(dependencyDir)!).toBeLessThan(indexOf.get(pkg.dir)!);
+				}
+			}
+		}
 	});
 });
 
