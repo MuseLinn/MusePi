@@ -533,8 +533,10 @@ export class ExtensionService implements DaemonService {
 		// expensive boot-time request, and which phase owns the seconds is not
 		// visible from the outside. `MUSEPI_EXTENSIONS_PROFILE=1` reports it.
 		const profile = process.env.MUSEPI_EXTENSIONS_PROFILE === "1";
+		const listStartedAt = profile ? performance.now() : 0;
 		const marks: Array<[string, number]> = [];
-		let lastAt = performance.now();
+		const collectMs: Record<string, number> = {};
+		let lastAt = listStartedAt;
 		const mark = (label: string): void => {
 			if (!profile) return;
 			const now = performance.now();
@@ -815,15 +817,38 @@ export class ExtensionService implements DaemonService {
 			enabled: p.enabled,
 		}));
 		mark("components");
-		// `components: false` is the renderer's light shape (10 s poll + the
-		// rail's metadata-first pass): it carries none of the compiled payloads
-		// and its rail metadata comes from the build manifest only, so the
-		// collects must not run at all — on a cold cache they compile every
-		// component graph just to throw the output away.
+		const version = componentVersionOf(extensions);
+		// `components: false` is the renderer's 10 s poll and the rail's
+		// metadata-first pass: the light shape carries none of the compiled
+		// payloads and builds its rail metadata from the build manifest only,
+		// so the collects must not run at all — on a cold cache they compile
+		// every component graph just to throw the output away.
 		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
-		// Renderer-side slot components (ui-slots analogue): compiled
-		// from active extension-module entries, cached 10s with the
-		// extension scan. The GUI mounts them by slot id.
+		if (lightOnly) {
+			// Rail metadata from the build manifest: no plugin load, no compile.
+			// The full list reconciles any contribution the manifest cannot see.
+			const { collectDestinations, collectDeclaredSlotKeys } = await import("../extension-artifact-compiler");
+			const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
+			const destinations = await collectDestinations(collectRows, this.#deps.cwd(), { manifestOnly: true });
+			mark("destinations");
+			const slotKeys = collectDeclaredSlotKeys(collectRows);
+			mark("slotKeys");
+			if (profile) {
+				logger.info("extensions.list phases", {
+					marks: [...marks, ["total", Math.round(performance.now() - listStartedAt)]],
+					collects: collectMs,
+					light: true,
+				});
+			}
+			return {
+				extensions: extensions.map(({ raw: _raw, ...rest }) => rest),
+				tabs,
+				providers,
+				version,
+				destinations,
+				slotKeys,
+			};
+		}
 		const {
 			collectSlotComponents,
 			collectToolViews,
@@ -834,64 +859,44 @@ export class ExtensionService implements DaemonService {
 			collectDestinations,
 			collectDeclaredSlotKeys,
 			slotKeysOfComponents,
+			extensionArtifactStats,
 		} = await import("../extension-artifact-compiler");
 		const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
 		const cwd = this.#deps.cwd();
-		const version = componentVersionOf(extensions);
-		const logPhases = (): void => {
-			if (!profile) return;
-			const total = marks.reduce((sum, [, ms]) => sum + ms, 0);
-			logger.info("extensions.list phases", { marks: [...marks, ["total", total]] });
+		const timed = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
+			if (!profile) return await run();
+			const startedAt = performance.now();
+			try {
+				return await run();
+			} finally {
+				collectMs[label] = Math.round(performance.now() - startedAt);
+			}
 		};
-		if (lightOnly) {
-			// Rail metadata from the build manifest: no plugin load, no compile.
-			// The full list reconciles any contribution the manifest cannot see.
-			const destinations = await collectDestinations(collectRows, cwd, { manifestOnly: true });
-			mark("destinations");
-			const slotKeys = collectDeclaredSlotKeys(collectRows);
-			mark("slotKeys");
-			logPhases();
-			return {
-				extensions: extensions.map(({ raw: _raw, ...rest }) => rest),
-				tabs,
-				providers,
-				version,
-				destinations,
-				slotKeys,
-			};
-		}
-		const components = await collectSlotComponents(collectRows, cwd);
-		mark("slots");
-		// Renderer-side per-tool views (registerToolView): the
-		// transcript dispatches by tool name, replacing the built-in renderer.
-		const toolViews = await collectToolViews(collectRows, cwd);
-		mark("toolViews");
-		// Widget types (registerWidget): daemon metadata + compiled renderer
-		// module. The GUI registers them into the widget registry; the board
-		// picker and inline renderer read the same entries.
-		const widgets = await collectWidgetViews(collectRows, cwd);
-		mark("widgets");
-		// Markdown block renderers (registerMarkdownBlock): compiled modules the
-		// GUI registers into its block registry by kind.
-		const markdownBlocks = await collectMarkdownBlockViews(collectRows, cwd);
-		mark("markdownBlocks");
-		// Status-bar segments (registerStatusBarSegment): the GUI status bar
-		// merges these after its built-ins, ordered by `order`.
-		const statusBarSegments = await collectStatusBarSegments(collectRows, cwd);
-		mark("statusBar");
-		// Scrollbar skins (registerScrollbarSkin): the floating rail merges these
-		// over its built-in catalog by id, so a theme bundle owns the look.
-		const scrollbarSkins = await collectScrollbarSkins(collectRows, cwd);
-		mark("skins");
-		// Rail destinations (registerDestination): the left column merges these
-		// over its built-in destinations by id, so a plugin can add a lane.
-		const destinations = await collectDestinations(collectRows, cwd);
-		mark("destinations");
+		// Renderer-side contribution surfaces are independent reads over the same
+		// active entries, so run them concurrently: the shared load / compile gates
+		// dedupe and bound the heavy work instead of serialising every collector
+		// behind the previous one.
+		const [components, toolViews, widgets, markdownBlocks, statusBarSegments, scrollbarSkins, destinations] =
+			await Promise.all([
+				timed("slots", () => collectSlotComponents(collectRows, cwd)),
+				// Per-tool views (registerToolView): replacing the built-in renderer.
+				timed("toolViews", () => collectToolViews(collectRows, cwd)),
+				// Widget types (registerWidget): metadata + compiled renderer module.
+				timed("widgets", () => collectWidgetViews(collectRows, cwd)),
+				// Markdown block renderers (registerMarkdownBlock) by kind.
+				timed("markdownBlocks", () => collectMarkdownBlockViews(collectRows, cwd)),
+				// Status-bar segments (registerStatusBarSegment), ordered by `order`.
+				timed("statusBar", () => collectStatusBarSegments(collectRows, cwd)),
+				// Scrollbar skins (registerScrollbarSkin): merged by id over built-ins.
+				timed("skins", () => collectScrollbarSkins(collectRows, cwd)),
+				// Rail destinations (registerDestination): merged by id over built-ins.
+				timed("destinations", () => collectDestinations(collectRows, cwd)),
+			]);
+		mark("collects");
 		// Seat keys of the compiled set: authoritative for the rail's built-in
 		// gates once the full payload lands (third-party plugins included).
 		const slotKeys = slotKeysOfComponents(components);
 		mark("registry");
-		logPhases();
 		const artifacts =
 			(params as { delivery?: unknown } | undefined)?.delivery === "url" ? this.#deps.artifacts?.() : undefined;
 		const delivered = artifacts
@@ -909,6 +914,16 @@ export class ExtensionService implements DaemonService {
 					markdownBlocks,
 				}
 			: { components: inlineArtifacts(components), toolViews, widgets };
+		mark("publish");
+		if (profile) {
+			logger.info("extensions.list phases", {
+				marks: [...marks, ["total", Math.round(performance.now() - listStartedAt)]],
+				collects: collectMs,
+				cache: extensionArtifactStats(),
+				delivery: artifacts ? "url" : "inline",
+				light: false,
+			});
+		}
 		return {
 			extensions: extensions.map(({ raw: _raw, ...rest }) => rest),
 			tabs,

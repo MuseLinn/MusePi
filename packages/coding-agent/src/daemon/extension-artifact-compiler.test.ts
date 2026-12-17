@@ -3,10 +3,17 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { PLUGIN_MODULE_KIND } from "../capability/extension-module";
 import {
+	collectDestinations,
+	collectMarkdownBlockViews,
 	collectSlotComponents,
 	compileComponentModule,
+	EXTENSION_BUILD_CONCURRENCY,
+	EXTENSION_LOAD_CONCURRENCY,
+	extensionArtifactStats,
 	invalidateExtensionCaches,
+	resetExtensionArtifactStats,
 	sourceStamp,
 } from "./extension-artifact-compiler";
 
@@ -177,6 +184,7 @@ describe("extension artifact disk cache", () => {
 	afterEach(async () => {
 		delete process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE;
 		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
 		if (fixtureDir) await fs.rm(fixtureDir, { recursive: true, force: true });
 		if (cacheDir) await fs.rm(cacheDir, { recursive: true, force: true });
 		fixtureDir = undefined;
@@ -209,6 +217,306 @@ describe("extension artifact disk cache", () => {
 		await fs.writeFile(entry, 'export const MARK = "recompiled";');
 		const third = await compileComponentModule(entry);
 		expect(third.code).toContain("recompiled");
+	});
+
+	it("a restarted daemon hits the disk cache instead of rebuilding", async () => {
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-src-"));
+		const entry = path.join(fixtureDir, "component.ts");
+		await fs.writeFile(entry, 'export const MARK = "cold-restart";');
+		resetExtensionArtifactStats();
+
+		const first = await compileComponentModule(entry);
+		expect(first.code).toContain("cold-restart");
+		expect(extensionArtifactStats().builds).toBe(1);
+		expect(extensionArtifactStats().cacheWriteSuccesses).toBe(1);
+
+		// A fresh daemon has no in-process caches, only the on-disk artifact.
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		const second = await compileComponentModule(entry);
+		expect(second.code).toContain("cold-restart");
+		const stats = extensionArtifactStats();
+		expect(stats.compileDiskHits).toBe(1);
+		expect(stats.builds).toBe(0);
+		expect(stats.compileMemoryHits).toBe(0);
+	});
+
+	it("invalidates the disk cache when the host-module contract stamp is stale", async () => {
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-src-"));
+		const entry = path.join(fixtureDir, "component.ts");
+		await fs.writeFile(entry, 'export const MARK = "contract-v1";');
+		await compileComponentModule(entry);
+
+		const [recordName] = await fs.readdir(cacheDir);
+		const recordPath = path.join(cacheDir, recordName!);
+		const record = JSON.parse(await fs.readFile(recordPath, "utf8")) as { contract?: string };
+		expect(typeof record.contract).toBe("string");
+		record.contract = "stale-host-contract";
+		await fs.writeFile(recordPath, JSON.stringify(record));
+
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		const rebuilt = await compileComponentModule(entry);
+		expect(rebuilt.code).toContain("contract-v1");
+		expect(extensionArtifactStats().compileDiskMisses).toBe(1);
+		expect(extensionArtifactStats().builds).toBe(1);
+		const rewritten = JSON.parse(await fs.readFile(recordPath, "utf8")) as { contract?: string };
+		expect(rewritten.contract).not.toBe("stale-host-contract");
+	});
+
+	it("shares one in-flight build across concurrent requests", async () => {
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-src-"));
+		const entry = path.join(fixtureDir, "component.ts");
+		await fs.writeFile(entry, 'export const MARK = "dedup-build";');
+		resetExtensionArtifactStats();
+
+		const results = await Promise.all([
+			compileComponentModule(entry),
+			compileComponentModule(entry),
+			compileComponentModule(entry),
+		]);
+		expect(results.every(result => result.code.includes("dedup-build"))).toBe(true);
+		const stats = extensionArtifactStats();
+		expect(stats.builds).toBe(1);
+		expect(stats.compileJoins).toBe(2);
+	});
+
+	it("bounds concurrent Bun.build calls while still overlapping them", async () => {
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-artifact-src-"));
+		const entries: string[] = [];
+		for (let i = 0; i < 12; i++) {
+			const file = path.join(fixtureDir, `component-${i}.tsx`);
+			await fs.writeFile(file, `export default function C${i}() { return null; }`);
+			entries.push(file);
+		}
+		resetExtensionArtifactStats();
+		const results = await Promise.all(entries.map(entry => compileComponentModule(entry)));
+		expect(results).toHaveLength(12);
+		const stats = extensionArtifactStats();
+		expect(stats.builds).toBe(12);
+		expect(stats.buildPeak).toBeLessThanOrEqual(EXTENSION_BUILD_CONCURRENCY);
+		expect(stats.buildPeak).toBeGreaterThan(1);
+	});
+
+	it("includes nested workspace packages in the source stamp", async () => {
+		fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-workspace-src-"));
+		await fs.writeFile(
+			path.join(fixtureDir, "package.json"),
+			JSON.stringify({ name: "workspace-root", private: true, workspaces: ["packages/*", "packages/client/*"] }),
+		);
+		const clientSrc = path.join(fixtureDir, "packages", "client", "demo", "src");
+		await fs.mkdir(clientSrc, { recursive: true });
+		await fs.writeFile(
+			path.join(fixtureDir, "packages", "client", "demo", "package.json"),
+			JSON.stringify({ name: "@fixture/client-demo", version: "0.0.1", private: true }),
+		);
+		const component = path.join(clientSrc, "component.ts");
+		await fs.writeFile(component, "export const A = 1;");
+		const sibling = path.join(clientSrc, "other.ts");
+		await fs.writeFile(sibling, "export const B = 1;");
+		invalidateExtensionCaches();
+		const before = sourceStamp(component);
+		expect(before).toBeGreaterThan(0);
+		const future = new Date(Date.now() + 5_000);
+		await fs.utimes(sibling, future, future);
+		invalidateExtensionCaches();
+		expect(sourceStamp(component)).toBeGreaterThan(before);
+	});
+});
+
+/**
+ * Workspace plugins cache their declarations after a load; a fresh daemon
+ * reads them from disk instead of importing every plugin graph. The cache is
+ * still invalidated by entry moves and host-contract changes, and non-workspace
+ * (installed third-party) entries always go through the real load path.
+ */
+describe("extension declaration disk cache", () => {
+	let workspace: string | undefined;
+	let cacheDir: string | undefined;
+	const originalArtifactsDir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
+
+	afterEach(async () => {
+		delete process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE;
+		if (originalArtifactsDir === undefined) delete process.env.MUSEPI_PLUGIN_ARTIFACTS;
+		else process.env.MUSEPI_PLUGIN_ARTIFACTS = originalArtifactsDir;
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		if (workspace) await fs.rm(workspace, { recursive: true, force: true });
+		if (cacheDir) await fs.rm(cacheDir, { recursive: true, force: true });
+		workspace = undefined;
+		cacheDir = undefined;
+	});
+
+	async function setupWorkspace(destinationId: string, entryBody?: string): Promise<string> {
+		workspace = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-workspace-"));
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-workspace-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		delete process.env.MUSEPI_PLUGIN_ARTIFACTS;
+		await fs.writeFile(
+			path.join(workspace, "package.json"),
+			JSON.stringify({ name: "workspace-root", private: true, workspaces: ["packages/*"] }),
+		);
+		const dir = path.join(workspace, "packages", "demo");
+		await fs.mkdir(dir, { recursive: true });
+		await fs.writeFile(
+			path.join(dir, "package.json"),
+			JSON.stringify({ name: "@fixture/demo", version: "0.0.1", private: true }),
+		);
+		const entry = path.join(dir, "index.ts");
+		await fs.writeFile(
+			entry,
+			entryBody ??
+				`export const name = "demo";
+				export const inject = ["destinations"] as const;
+				export function apply(ctx) {
+					ctx.destinations.register({ id: "${destinationId}", label: "Demo", icon: "circle" });
+				}`,
+		);
+		return entry;
+	}
+
+	it("skips plugin loads on a cold restart and invalidates on entry, contract, or source changes", async () => {
+		const entry = await setupWorkspace("one");
+		const rows = [{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }];
+		const cwd = workspace!;
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		expect((await collectDestinations(rows, cwd)).map(item => item.id)).toEqual(["one"]);
+		let stats = extensionArtifactStats();
+		expect(stats.declarationCacheMisses).toBe(1);
+		expect(stats.declarationCacheWrites).toBe(1);
+		expect(stats.loadMisses).toBe(1);
+
+		// Simulate a fresh daemon: memory caches dropped, disk declaration kept.
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		expect((await collectDestinations(rows, cwd)).map(item => item.id)).toEqual(["one"]);
+		stats = extensionArtifactStats();
+		expect(stats.declarationCacheHits).toBe(1);
+		expect(stats.declarationCacheMisses).toBe(0);
+		expect(stats.loadMisses).toBe(0);
+		expect(stats.loadMemoryHits).toBe(0);
+
+		// Entry changed: its mtime/size and stamp invalidate the declaration.
+		// (The same-process Bun module cache still holds the old module, so the
+		// returned row is not the assertion here — the disk record must miss
+		// and be rewritten with the new entry metadata; a fresh daemon import
+		// evaluates the new source.)
+		await fs.writeFile(
+			entry,
+			`export const name = "demo";
+			export const inject = ["destinations"] as const;
+			export function apply(ctx) {
+				ctx.destinations.register({ id: "two", label: "Demo two", icon: "circle" });
+			}`,
+		);
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		await collectDestinations(rows, cwd);
+		stats = extensionArtifactStats();
+		expect(stats.declarationCacheHits).toBe(0);
+		expect(stats.declarationCacheMisses).toBe(1);
+		expect(stats.loadMisses).toBe(1);
+		expect(stats.declarationCacheWrites).toBe(1);
+		const declarations = (await fs.readdir(cacheDir!)).filter(name => name.startsWith("decl-"));
+		expect(declarations).toHaveLength(1);
+		const declarationPath = path.join(cacheDir!, declarations[0]!);
+		const rewritten = JSON.parse(await fs.readFile(declarationPath, "utf8")) as {
+			contract?: string;
+			entrySize?: number;
+			entryMtimeMs?: number;
+		};
+		const entryInfo = await fs.stat(entry);
+		expect(rewritten.entrySize).toBe(entryInfo.size);
+		expect(rewritten.entryMtimeMs).toBe(entryInfo.mtimeMs);
+
+		// Host-module contract stamp changed inside the record: miss and rewrite.
+		rewritten.contract = "stale-host-contract";
+		await fs.writeFile(declarationPath, JSON.stringify(rewritten));
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		await collectDestinations(rows, cwd);
+		stats = extensionArtifactStats();
+		expect(stats.declarationCacheHits).toBe(0);
+		expect(stats.declarationCacheMisses).toBe(1);
+		expect(stats.loadMisses).toBe(1);
+		expect(stats.declarationCacheWrites).toBe(1);
+		const restored = JSON.parse(await fs.readFile(declarationPath, "utf8")) as { contract?: string };
+		expect(restored.contract).not.toBe("stale-host-contract");
+	});
+
+	it("keeps the real load path for entries outside a workspace and shares in-flight loads", async () => {
+		workspace = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-external-"));
+		cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-external-cache-"));
+		process.env.MUSEPI_EXTENSION_ARTIFACT_CACHE = cacheDir;
+		const pluginDir = path.join(workspace, "installed-plugin");
+		await fs.mkdir(pluginDir, { recursive: true });
+		const entry = path.join(pluginDir, "index.ts");
+		await fs.writeFile(
+			entry,
+			`export const name = "external";
+			export const inject = ["destinations"] as const;
+			export function apply(ctx) {
+				ctx.destinations.register({ id: "ext", label: "Ext", icon: "circle" });
+			}`,
+		);
+		const rows = [{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }];
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		const results = await Promise.all([
+			collectDestinations(rows, workspace),
+			collectDestinations(rows, workspace),
+			collectDestinations(rows, workspace),
+		]);
+		expect(results.map(result => result.map(item => item.id))).toEqual([["ext"], ["ext"], ["ext"]]);
+		let stats = extensionArtifactStats();
+		expect(stats.loadMisses).toBe(1);
+		expect(stats.declarationCacheHits).toBe(0);
+		expect((await fs.readdir(cacheDir)).filter(name => name.startsWith("decl-"))).toEqual([]);
+
+		// Memory cache dropped: an outside-workspace entry loads again (never cached).
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		expect((await collectDestinations(rows, workspace)).map(item => item.id)).toEqual(["ext"]);
+		stats = extensionArtifactStats();
+		expect(stats.loadMisses).toBe(1);
+		expect(stats.declarationCacheHits).toBe(0);
+	});
+
+	it("bounds concurrent plugin loads across entries", async () => {
+		workspace = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-concurrency-"));
+		const rows: Array<{ kind: string; state: string; path: string }> = [];
+		for (let i = 0; i < 10; i++) {
+			const dir = path.join(workspace, `plugins`, `p${i}`);
+			await fs.mkdir(dir, { recursive: true });
+			const entry = path.join(dir, "index.ts");
+			await fs.writeFile(
+				entry,
+				`export const name = "p${i}";
+				export const inject = ["destinations"] as const;
+				export async function apply(ctx) {
+					await new Promise(resolve => setTimeout(resolve, 20));
+					ctx.destinations.register({ id: "p${i}", label: "P${i}", icon: "circle" });
+				}`,
+			);
+			rows.push({ kind: PLUGIN_MODULE_KIND, state: "active", path: entry });
+		}
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		const items = await collectDestinations(rows, workspace);
+		expect(items.map(item => item.id).sort()).toEqual(rows.map((_, i) => `p${i}`).sort());
+		const stats = extensionArtifactStats();
+		expect(stats.loadMisses).toBe(10);
+		expect(stats.loadPeak).toBeLessThanOrEqual(EXTENSION_LOAD_CONCURRENCY);
+		expect(stats.loadPeak).toBeGreaterThan(1);
 	});
 });
 
@@ -310,5 +618,81 @@ describe("build-time slot declarations", () => {
 		expect(components[0]?.label).toBe("会话");
 		expect(components[0]?.code).toBe("");
 		expect(components[0]?.codeFile).toBe(path.join(artifactDir, "demo-page.js"));
+	});
+});
+
+describe("build-time manifest skip decisions", () => {
+	let pluginDir: string | undefined;
+	let artifactDir: string | undefined;
+
+	afterEach(async () => {
+		delete process.env.MUSEPI_PLUGIN_ARTIFACTS;
+		invalidateExtensionCaches();
+		resetExtensionArtifactStats();
+		if (pluginDir) await fs.rm(pluginDir, { recursive: true, force: true });
+		if (artifactDir) await fs.rm(artifactDir, { recursive: true, force: true });
+		pluginDir = undefined;
+		artifactDir = undefined;
+	});
+
+	async function manifestFixture(surfaces: Record<string, boolean>, declarations: Record<string, unknown[]>) {
+		pluginDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-skip-plugin-"));
+		artifactDir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-skip-artifacts-"));
+		const entry = path.join(pluginDir, "index.ts");
+		await fs.writeFile(entry, 'throw new Error("manifest-covered plugin must not be loaded");');
+		const entryKey = entry.replaceAll("\\", "/");
+		await fs.writeFile(
+			path.join(artifactDir, "manifest.json"),
+			JSON.stringify({
+				stamp: 0,
+				entries: {},
+				declarations: { [entryKey]: declarations[entryKey] ?? [] },
+				surfaces: { [entryKey]: surfaces },
+			}),
+		);
+		process.env.MUSEPI_PLUGIN_ARTIFACTS = artifactDir;
+		return entry;
+	}
+
+	it("treats an empty declarations row as known-empty and skips the slot load", async () => {
+		const entry = await manifestFixture(
+			{
+				toolViews: false,
+				widgets: false,
+				statusBar: false,
+				skins: false,
+				destinations: false,
+				markdownBlocks: false,
+			},
+			{},
+		);
+		resetExtensionArtifactStats();
+		const components = await collectSlotComponents(
+			[{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }],
+			pluginDir!,
+		);
+		expect(components).toEqual([]);
+		expect(extensionArtifactStats().loadMisses).toBe(0);
+	});
+
+	it("skips the markdown-block collector when the manifest says the plugin has none", async () => {
+		const entry = await manifestFixture(
+			{
+				toolViews: false,
+				widgets: false,
+				statusBar: false,
+				skins: false,
+				destinations: false,
+				markdownBlocks: false,
+			},
+			{},
+		);
+		resetExtensionArtifactStats();
+		const views = await collectMarkdownBlockViews(
+			[{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }],
+			pluginDir!,
+		);
+		expect(views).toEqual([]);
+		expect(extensionArtifactStats().loadMisses).toBe(0);
 	});
 });

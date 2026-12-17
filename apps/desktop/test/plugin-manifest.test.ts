@@ -143,6 +143,10 @@ describe("plugin surface detection", () => {
 				expect(declaresSurface(`ctx.somewhere.${path}({});`, verb as keyof typeof SURFACE_CALL_PATHS)).toBe(true);
 			}
 		}
+		expect(SURFACE_CALL_PATHS.registerMarkdownBlock).toEqual([
+			"registerMarkdownBlock",
+			"slots.registerMarkdownBlock",
+		]);
 	});
 });
 
@@ -265,6 +269,63 @@ describe("build manifest surfaces", () => {
 				statusBar: false,
 				skins: false,
 				destinations: false,
+			});
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it("records markdown-block surfaces and known-empty rows for plugins with no UI", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "build-plugins-"));
+		try {
+			const mdRoot = path.join(root, "plugins", "md-demo");
+			await fs.mkdir(path.join(mdRoot, "ui"), { recursive: true });
+			await fs.writeFile(
+				path.join(mdRoot, "index.ts"),
+				[
+					"export const name = 'md-demo';",
+					"export const inject = ['slots'] as const;",
+					"export function apply(ctx: any) {",
+					'	ctx.slots.registerMarkdownBlock({ kind: "demo", label: "Demo", moduleUrl: "./ui/block.tsx" });',
+					"}",
+				].join("\n"),
+				"utf8",
+			);
+			await fs.writeFile(
+				path.join(mdRoot, "ui", "block.tsx"),
+				"export default function Block() { return null; }\n",
+				"utf8",
+			);
+			const plainRoot = path.join(root, "plugins", "plain");
+			await fs.mkdir(plainRoot, { recursive: true });
+			await fs.writeFile(
+				path.join(plainRoot, "index.ts"),
+				"export const name = 'plain';\nexport function apply() {}\n",
+				"utf8",
+			);
+
+			const outDir = path.join(root, "out");
+			const { manifestPath } = await buildPlugins({
+				pluginsDir: path.join(root, "plugins"),
+				bundledDir: path.join(root, "no-bundled-plugins"),
+				packagePluginsDir: path.join(root, "no-package-plugins"),
+				outDir,
+			});
+			const manifest = (await Bun.file(manifestPath).json()) as {
+				surfaces: Record<string, { markdownBlocks?: boolean; destinations?: boolean }>;
+				declarations: Record<string, Array<{ slot: string }>>;
+			};
+			const mdKey = path.join(mdRoot, "index.ts").split(path.sep).join("/");
+			expect(manifest.surfaces[mdKey]?.markdownBlocks).toBe(true);
+			const plainKey = path.join(plainRoot, "index.ts").split(path.sep).join("/");
+			expect(manifest.declarations[plainKey]).toEqual([]);
+			expect(manifest.surfaces[plainKey]).toMatchObject({
+				toolViews: false,
+				widgets: false,
+				statusBar: false,
+				skins: false,
+				destinations: false,
+				markdownBlocks: false,
 			});
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import * as path from "node:path";
 import {
 	EXTENSION_HOST_MODULES,
@@ -32,6 +32,115 @@ import type { PresetPluginRow } from "../presets/resolve";
  * daemon process; rendering its component in the GUI is the same trust
  * domain, not a new escalation.
  */
+
+/**
+ * How many plugin entry graphs may be imported at once, and how many
+ * `Bun.build` compilations may run at once. Lists load ~120 plugin entries and
+ * compile dozens of components in one `extensions.list`; running everything in
+ * parallel would spike memory in the daemon, while running one at a time is
+ * what made a cold boot take seconds. These bounds are engineering constants,
+ * not user settings; tests read the peak counters below to prove the gates
+ * hold.
+ */
+export const EXTENSION_LOAD_CONCURRENCY = 6;
+export const EXTENSION_BUILD_CONCURRENCY = 4;
+
+/** Counters for profiling and tests: where a cold `extensions.list` spent its time. */
+export interface ExtensionArtifactStats {
+	compileMemoryHits: number;
+	compilePrebuiltHits: number;
+	compileDiskHits: number;
+	compileDiskMisses: number;
+	compileJoins: number;
+	builds: number;
+	cacheWriteSuccesses: number;
+	cacheWriteFailures: number;
+	diskReadMs: number;
+	buildMs: number;
+	buildActive: number;
+	buildPeak: number;
+	loadMemoryHits: number;
+	loadJoins: number;
+	loadMisses: number;
+	loadMs: number;
+	loadActive: number;
+	loadPeak: number;
+	declarationCacheHits: number;
+	declarationCacheMisses: number;
+	declarationCacheWrites: number;
+	declarationCacheWriteFailures: number;
+	sourceStampWalks: number;
+	sourceStampMs: number;
+}
+
+function emptyStats(): ExtensionArtifactStats {
+	return {
+		compileMemoryHits: 0,
+		compilePrebuiltHits: 0,
+		compileDiskHits: 0,
+		compileDiskMisses: 0,
+		compileJoins: 0,
+		builds: 0,
+		cacheWriteSuccesses: 0,
+		cacheWriteFailures: 0,
+		diskReadMs: 0,
+		buildMs: 0,
+		buildActive: 0,
+		buildPeak: 0,
+		loadMemoryHits: 0,
+		loadJoins: 0,
+		loadMisses: 0,
+		loadMs: 0,
+		loadActive: 0,
+		loadPeak: 0,
+		declarationCacheHits: 0,
+		declarationCacheMisses: 0,
+		declarationCacheWrites: 0,
+		declarationCacheWriteFailures: 0,
+		sourceStampWalks: 0,
+		sourceStampMs: 0,
+	};
+}
+
+let artifactStats = emptyStats();
+
+/** Snapshot of artifact compilation/load counters (test- and profile-readable). */
+export function extensionArtifactStats(): ExtensionArtifactStats {
+	return { ...artifactStats };
+}
+
+/** Reset counters (tests call this between scenarios). */
+export function resetExtensionArtifactStats(): void {
+	artifactStats = emptyStats();
+}
+
+/** Small FIFO gate; release hands the slot straight to the next waiter. */
+function createGate(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+	let active = 0;
+	const waiters: Array<() => void> = [];
+	return async <T>(task: () => Promise<T>): Promise<T> => {
+		if (active < limit) active += 1;
+		else {
+			await new Promise<void>(resolve => waiters.push(resolve));
+		}
+		try {
+			return await task();
+		} finally {
+			const next = waiters.shift();
+			if (next) next();
+			else active -= 1;
+		}
+	};
+}
+
+const withLoadSlot = createGate(EXTENSION_LOAD_CONCURRENCY);
+const withBuildSlot = createGate(EXTENSION_BUILD_CONCURRENCY);
+
+function isActiveModuleEntry(entry: { kind: string; state: string; path: string }): boolean {
+	return (
+		(entry.kind === LEGACY_EXTENSION_MODULE_KIND || entry.kind === PLUGIN_MODULE_KIND) && entry.state === "active"
+	);
+}
 
 /** One compiled slot component served to the renderer. */
 export interface SlotComponent {
@@ -203,6 +312,14 @@ export interface ManifestDestination {
  *  refresh never pays the load again while an install/enable/disable still
  *  takes effect immediately. */
 const extensionLoadCache = new Map<string, { at: number; extension: Extension }>();
+/** Shared in-flight loads: concurrent collectors ask for the same entry. */
+const extensionLoadInflight = new Map<string, Promise<Extension | null>>();
+/** Shared in-flight contribution reads (disk declaration cache or plugin load). */
+const contributionLoadInflight = new Map<string, Promise<Extension | null>>();
+
+/** Bumped on invalidation so an in-flight load/compile from before the edit
+ *  cannot populate a cache (memory or disk) after the invalidation. */
+let artifactCacheGeneration = 0;
 
 /** Safety net for entries whose invalidation was missed; long enough that a
  *  panel's repeated RPCs reuse the instance. */
@@ -210,31 +327,43 @@ const EXTENSION_LOAD_TTL_MS = 30 * 60_000;
 
 /** Drop every cached entry (install / uninstall / enable / disable / HMR). */
 export function invalidateExtensionLoadCache(): void {
+	artifactCacheGeneration += 1;
 	extensionLoadCache.clear();
+	extensionLoadInflight.clear();
+	contributionLoadInflight.clear();
 }
 
 /** Drop one entry (its factory or a module in its graph changed). */
 export function invalidateExtensionLoad(entryPath: string): void {
+	artifactCacheGeneration += 1;
 	extensionLoadCache.delete(entryPath);
+	for (const key of extensionLoadInflight.keys()) {
+		if (key.endsWith(`\0${entryPath}`)) extensionLoadInflight.delete(key);
+	}
+	for (const key of contributionLoadInflight.keys()) {
+		if (key.endsWith(`\0${entryPath}`)) contributionLoadInflight.delete(key);
+	}
 }
 
 /** Compile cache: abs path + mtime → compiled code + extracted css. */
 const compileCache = new Map<string, { mtimeMs: number; code: string; css?: string }>();
+const compileInflight = new Map<string, Promise<{ code: string; css?: string }>>();
 
 /**
  * Compiled artifacts survive the daemon that produced them. A cold daemon
  * recompiles every active component before the first `extensions.list` can
- * answer — the desktop composition is 19 components and tens of megabytes —
- * even when nothing behind them changed. Keep the output on disk and
+ * answer — the desktop composition is tens of components and tens of megabytes
+ * — even when nothing behind them changed. Keep the output on disk and
  * revalidate it against the inputs that decide it.
  *
  * `stamp` is the newest mtime across the workspace sources a component can
  * embed, so any app edit invalidates everything that could carry it;
  * over-invalidating costs one recompile, under-invalidating ships stale code.
- * `version` covers the compiler's own inputs — its options and the host-module
- * contract — which a source walk cannot see.
+ * `version` covers the compiler's record shape; `contract` is the fingerprint
+ * of the host-module table (a host contract change invalidates every artifact
+ * even when no source file moved).
  */
-const ARTIFACT_CACHE_VERSION = "1";
+const ARTIFACT_CACHE_VERSION = "2";
 const WORKSPACE_STAMP_TTL_MS = 10_000;
 const artifactStamps = new Map<string, { at: number; stamp: number }>();
 
@@ -256,9 +385,33 @@ function findWorkspaceRoot(startDir: string): string | undefined {
 	}
 }
 
-/** Every app and package source tree a compiled component can pull in. */
+const NON_SOURCE_DIRS = new Set([
+	"node_modules",
+	".git",
+	"dist",
+	"build",
+	".turbo",
+	"coverage",
+	"test",
+	"tests",
+	"__tests__",
+	"examples",
+	"scripts",
+	"release",
+]);
+
+/**
+ * Every workspace package a compiled component can pull source from. Packages
+ * are walked at their roots rather than only `<pkg>/src`: client plugins keep
+ * their `index.ts` / `*.tsx` / `*.css` at the package root, and nested
+ * workspace groups (`packages/client/*`) were missing entirely before — both
+ * let an edit keep a stale disk artifact (and a stale prebuilt stamp).
+ */
 function workspaceSourceRoots(root: string): string[] {
 	const roots: string[] = [];
+	const addPackage = (dir: string): void => {
+		if (existsSync(path.join(dir, "package.json"))) roots.push(dir);
+	};
 	for (const group of ["apps", "packages"]) {
 		const groupDir = path.join(root, group);
 		let children: string[];
@@ -268,15 +421,29 @@ function workspaceSourceRoots(root: string): string[] {
 			continue;
 		}
 		for (const child of children) {
-			const src = path.join(groupDir, child, "src");
-			if (existsSync(src)) roots.push(src);
+			if (child.startsWith(".") || NON_SOURCE_DIRS.has(child)) continue;
+			const dir = path.join(groupDir, child);
+			if (existsSync(path.join(dir, "package.json"))) {
+				roots.push(dir);
+				continue;
+			}
+			let nested: string[];
+			try {
+				nested = readdirSync(dir);
+			} catch {
+				continue;
+			}
+			for (const sub of nested) {
+				if (sub.startsWith(".") || NON_SOURCE_DIRS.has(sub)) continue;
+				addPackage(path.join(dir, sub));
+			}
 		}
 	}
 	return roots;
 }
 
-/** Newest mtime under `root`; `node_modules` and VCS metadata never count. */
-function newestMtime(root: string): number {
+/** Newest mtime under `root`; VCS, dependencies, tests, docs, and build output never count. */
+function newestMtime(root: string, depth = 0): number {
 	let stat: Stats;
 	try {
 		stat = statSync(root);
@@ -292,8 +459,11 @@ function newestMtime(root: string): number {
 	}
 	let newest = stat.mtimeMs;
 	for (const name of entries) {
-		if (name === "node_modules" || name === ".git") continue;
-		newest = Math.max(newest, newestMtime(path.join(root, name)));
+		if (name.startsWith(".") || NON_SOURCE_DIRS.has(name)) continue;
+		// Package-root README/CHANGELOG edits are not plugin inputs; counting
+		// them would invalidate every compiled artifact on a release-notes edit.
+		if (depth === 0 && (name.endsWith(".md") || name.endsWith(".mdx"))) continue;
+		newest = Math.max(newest, newestMtime(path.join(root, name), depth + 1));
 	}
 	return newest;
 }
@@ -308,8 +478,11 @@ export function sourceStamp(entryPath: string): number {
 	const cached = artifactStamps.get(key);
 	if (cached && Date.now() - cached.at < WORKSPACE_STAMP_TTL_MS) return cached.stamp;
 	const roots = root === undefined ? [dir] : workspaceSourceRoots(root);
+	const startedAt = performance.now();
 	let stamp = 0;
 	for (const source of roots) stamp = Math.max(stamp, newestMtime(source));
+	artifactStats.sourceStampWalks += 1;
+	artifactStats.sourceStampMs += performance.now() - startedAt;
 	artifactStamps.set(key, { at: Date.now(), stamp });
 	return stamp;
 }
@@ -317,6 +490,7 @@ export function sourceStamp(entryPath: string): number {
 /** One component's on-disk artifact plus the inputs that produced it. */
 interface ArtifactCacheRecord {
 	version: string;
+	contract?: string;
 	bun: string;
 	stamp: number;
 	entryMtimeMs: number;
@@ -330,34 +504,47 @@ function artifactCacheFile(componentPath: string): string {
 	return path.join(getExtensionArtifactCacheDir(), `${key}.json`);
 }
 
-function readArtifactCache(
+async function readArtifactCache(
 	componentPath: string,
 	stamp: number,
 	entry: { mtimeMs: number; size: number },
-): { code: string; css?: string } | undefined {
-	let record: ArtifactCacheRecord;
+): Promise<{ code: string; css?: string } | undefined> {
+	const startedAt = performance.now();
 	try {
-		record = JSON.parse(readFileSync(artifactCacheFile(componentPath), "utf8")) as ArtifactCacheRecord;
+		const text = await readFile(artifactCacheFile(componentPath), "utf8");
+		const record = JSON.parse(text) as ArtifactCacheRecord;
+		if (record.version !== ARTIFACT_CACHE_VERSION) return undefined;
+		if (record.contract !== artifactHostContract()) return undefined;
+		if (record.bun !== Bun.version) return undefined;
+		if (record.stamp !== stamp) return undefined;
+		if (record.entryMtimeMs !== entry.mtimeMs || record.entrySize !== entry.size) return undefined;
+		return { code: record.code, css: record.css };
 	} catch {
 		return undefined;
+	} finally {
+		artifactStats.diskReadMs += performance.now() - startedAt;
 	}
-	if (record.version !== ARTIFACT_CACHE_VERSION) return undefined;
-	if (record.bun !== Bun.version) return undefined;
-	if (record.stamp !== stamp) return undefined;
-	if (record.entryMtimeMs !== entry.mtimeMs || record.entrySize !== entry.size) return undefined;
-	return { code: record.code, css: record.css };
 }
 
-async function writeArtifactCache(componentPath: string, record: ArtifactCacheRecord): Promise<void> {
+async function writeArtifactCache(componentPath: string, record: ArtifactCacheRecord): Promise<boolean> {
 	const target = artifactCacheFile(componentPath);
-	const tmp = `${target}.${process.pid}.tmp`;
+	const tmp = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
 	try {
 		await mkdir(path.dirname(target), { recursive: true });
 		await Bun.write(tmp, JSON.stringify(record));
 		await rename(tmp, target);
+		artifactStats.cacheWriteSuccesses += 1;
+		return true;
 	} catch (error) {
 		// A cache the daemon cannot write is a slow boot, never a failed one.
+		artifactStats.cacheWriteFailures += 1;
 		logger.warn("extension artifact cache write failed", { componentPath, error: String(error) });
+		try {
+			await rm(tmp, { force: true });
+		} catch {
+			// best-effort cleanup
+		}
+		return false;
 	}
 }
 
@@ -373,6 +560,19 @@ const HOST_JSX_MODULE = `module.exports = window.MusePiReact;`;
 const HOST_MODULE_NAMESPACE = "musepi-host-module";
 
 const HOST_MODULE_DECLARATIONS: readonly ExtensionHostModuleDeclaration[] = EXTENSION_HOST_MODULES;
+
+/** Fingerprint of the host-module contract baked into every compiled artifact. */
+let hostContractCache: string | undefined;
+function artifactHostContract(): string {
+	hostContractCache ??= Bun.hash(
+		JSON.stringify(
+			[...HOST_MODULE_DECLARATIONS].sort((a, b) =>
+				`${a.path ?? a.specifier ?? ""}`.localeCompare(`${b.path ?? b.specifier ?? ""}`),
+			),
+		),
+	).toString(36);
+	return hostContractCache;
+}
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -462,23 +662,225 @@ function hostModulesPlugin(): BunPlugin {
 
 async function loadExtensionOnce(entryPath: string, cwd: string): Promise<Extension | null> {
 	const cached = extensionLoadCache.get(entryPath);
-	if (cached && Date.now() - cached.at < EXTENSION_LOAD_TTL_MS) return cached.extension;
-	// The SAME pipeline the host and session loaders use. This used to call the
-	// legacy loader, which is a second reading of what a plugin module is: it
-	// treats a function export as a factory and calls it, so a class-shaped plugin
-	// that mounted everywhere else threw here — and this is the path an `ext.call`
-	// falls back to when the cordis runtime does not recognize the entry, so the
-	// symptom was "the plugin's own panel cannot reach it" for a plugin that was
-	// running fine.
-	const { loadSessionPlugins } = await import("../extensibility/plugins/runtime/session-loader");
-	const { EventBus } = await import("../utils/event-bus");
-	const result = await loadSessionPlugins([entryPath], cwd, new EventBus());
-	const extension = result.extensions[0] ?? null;
-	if (extension === null && result.errors.length > 0) {
-		logger.warn("extension load for an RPC call failed", { entryPath, errors: result.errors });
+	if (cached && Date.now() - cached.at < EXTENSION_LOAD_TTL_MS) {
+		artifactStats.loadMemoryHits += 1;
+		return cached.extension;
 	}
-	extensionLoadCache.set(entryPath, { at: Date.now(), extension });
-	return extension;
+	const inflightKey = `${cwd}\0${entryPath}`;
+	const joined = extensionLoadInflight.get(inflightKey);
+	if (joined) {
+		artifactStats.loadJoins += 1;
+		return joined;
+	}
+	const generation = artifactCacheGeneration;
+	artifactStats.loadMisses += 1;
+	const task = (async (): Promise<Extension | null> => {
+		// The SAME pipeline the host and session loaders use. This used to call the
+		// legacy loader, which is a second reading of what a plugin module is: it
+		// treats a function export as a factory and calls it, so a class-shaped plugin
+		// that mounted everywhere else threw here — and this is the path an `ext.call`
+		// falls back to when the cordis runtime does not recognize the entry, so the
+		// symptom was "the plugin's own panel cannot reach it" for a plugin that was
+		// running fine.
+		const { loadSessionPlugins } = await import("../extensibility/plugins/runtime/session-loader");
+		const { EventBus } = await import("../utils/event-bus");
+		const extension = await withLoadSlot(async () => {
+			artifactStats.loadActive += 1;
+			artifactStats.loadPeak = Math.max(artifactStats.loadPeak, artifactStats.loadActive);
+			const startedAt = performance.now();
+			try {
+				const result = await loadSessionPlugins([entryPath], cwd, new EventBus());
+				const loaded = result.extensions[0] ?? null;
+				if (loaded === null && result.errors.length > 0) {
+					logger.warn("extension load for an RPC call failed", { entryPath, errors: result.errors });
+				}
+				return loaded;
+			} finally {
+				artifactStats.loadMs += performance.now() - startedAt;
+				artifactStats.loadActive -= 1;
+			}
+		});
+		if (generation === artifactCacheGeneration) {
+			extensionLoadCache.set(entryPath, { at: Date.now(), extension });
+		}
+		return extension;
+	})();
+	extensionLoadInflight.set(inflightKey, task);
+	const clear = (): void => {
+		if (extensionLoadInflight.get(inflightKey) === task) extensionLoadInflight.delete(inflightKey);
+	};
+	task.then(clear, clear);
+	return task;
+}
+
+type ContributionExtension = Pick<
+	Extension,
+	| "path"
+	| "resolvedPath"
+	| "components"
+	| "toolViews"
+	| "widgets"
+	| "markdownBlocks"
+	| "statusBarSegments"
+	| "scrollbarSkins"
+	| "destinations"
+>;
+
+/**
+ * Declarations a plugin made at load time, cached on disk so a cold daemon
+ * (same workspace sources, same host contract) can assemble `extensions.list`
+ * without re-importing 120 plugin module graphs just to find zero or a few
+ * surfaces. Only workspace plugins are cached and entries declaring widgets
+ * are skipped (widget `defaults()` is evaluated fresh at registration).
+ */
+interface ContributionCacheRecord {
+	version: string;
+	contract: string;
+	bun: string;
+	stamp: number;
+	entryMtimeMs: number;
+	entrySize: number;
+	cwd: string;
+	resolvedPath: string;
+	components: Extension["components"];
+	toolViews: Extension["toolViews"];
+	markdownBlocks: Extension["markdownBlocks"];
+	statusBarSegments: Extension["statusBarSegments"];
+	scrollbarSkins: Extension["scrollbarSkins"];
+	destinations: Extension["destinations"];
+}
+
+function contributionCacheFile(entryPath: string): string {
+	const key = Bun.hash(`decl:${path.resolve(entryPath).replace(/\\/g, "/")}`).toString(36);
+	return path.join(getExtensionArtifactCacheDir(), `decl-${key}.json`);
+}
+
+async function readContributionCache(
+	entryPath: string,
+	cwd: string,
+	stamp: number,
+	entry: { mtimeMs: number; size: number },
+): Promise<ContributionExtension | undefined> {
+	try {
+		const record = JSON.parse(await readFile(contributionCacheFile(entryPath), "utf8")) as ContributionCacheRecord;
+		if (record.version !== ARTIFACT_CACHE_VERSION) return undefined;
+		if (record.contract !== artifactHostContract()) return undefined;
+		if (record.bun !== Bun.version) return undefined;
+		if (record.stamp !== stamp) return undefined;
+		if (record.entryMtimeMs !== entry.mtimeMs || record.entrySize !== entry.size) return undefined;
+		if (record.cwd !== cwd) return undefined;
+		if (typeof record.resolvedPath !== "string" || record.resolvedPath.length === 0) return undefined;
+		const arrays = [
+			record.components,
+			record.toolViews,
+			record.markdownBlocks,
+			record.statusBarSegments,
+			record.scrollbarSkins,
+			record.destinations,
+		];
+		if (!arrays.every(Array.isArray)) return undefined;
+		return {
+			path: entryPath,
+			resolvedPath: record.resolvedPath,
+			components: record.components,
+			toolViews: record.toolViews,
+			widgets: [],
+			markdownBlocks: record.markdownBlocks,
+			statusBarSegments: record.statusBarSegments,
+			scrollbarSkins: record.scrollbarSkins,
+			destinations: record.destinations,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+async function writeContributionCache(
+	entryPath: string,
+	cwd: string,
+	stamp: number,
+	entry: { mtimeMs: number; size: number },
+	extension: Extension,
+): Promise<void> {
+	const record: ContributionCacheRecord = {
+		version: ARTIFACT_CACHE_VERSION,
+		contract: artifactHostContract(),
+		bun: Bun.version,
+		stamp,
+		entryMtimeMs: entry.mtimeMs,
+		entrySize: entry.size,
+		cwd,
+		resolvedPath: extension.resolvedPath ?? entryPath,
+		components: extension.components ?? [],
+		toolViews: extension.toolViews ?? [],
+		markdownBlocks: extension.markdownBlocks ?? [],
+		statusBarSegments: extension.statusBarSegments ?? [],
+		scrollbarSkins: extension.scrollbarSkins ?? [],
+		destinations: extension.destinations ?? [],
+	};
+	const target = contributionCacheFile(entryPath);
+	const tmp = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+	try {
+		await mkdir(path.dirname(target), { recursive: true });
+		await Bun.write(tmp, JSON.stringify(record));
+		await rename(tmp, target);
+		artifactStats.declarationCacheWrites += 1;
+	} catch (error) {
+		artifactStats.declarationCacheWriteFailures += 1;
+		logger.warn("extension declaration cache write failed", { entryPath, error: String(error) });
+		try {
+			await rm(tmp, { force: true });
+		} catch {
+			// best-effort cleanup
+		}
+	}
+}
+
+/** Contribution collectors read declarations; workspace entries can hit the disk declaration cache. */
+async function loadContributionExtension(entryPath: string, cwd: string): Promise<Extension | null> {
+	const key = `${cwd}\0${entryPath}`;
+	const joined = contributionLoadInflight.get(key);
+	if (joined) return joined;
+	const generation = artifactCacheGeneration;
+	const task = (async (): Promise<Extension | null> => {
+		const cacheable = findWorkspaceRoot(path.dirname(entryPath)) !== undefined;
+		let entry: { mtimeMs: number; size: number } | undefined;
+		if (cacheable) {
+			try {
+				const info = await Bun.file(entryPath).stat();
+				entry = { mtimeMs: info.mtimeMs, size: info.size };
+			} catch {
+				entry = undefined;
+			}
+		}
+		let stamp = 0;
+		if (cacheable && entry !== undefined) {
+			stamp = sourceStamp(entryPath);
+			const cached = await readContributionCache(entryPath, cwd, stamp, entry);
+			if (cached) {
+				artifactStats.declarationCacheHits += 1;
+				return cached as unknown as Extension;
+			}
+		}
+		if (cacheable) artifactStats.declarationCacheMisses += 1;
+		const extension = await loadExtensionOnce(entryPath, cwd);
+		if (
+			cacheable &&
+			entry !== undefined &&
+			extension !== null &&
+			(extension.widgets?.length ?? 0) === 0 &&
+			generation === artifactCacheGeneration
+		) {
+			await writeContributionCache(entryPath, cwd, stamp, entry, extension);
+		}
+		return extension;
+	})();
+	contributionLoadInflight.set(key, task);
+	const clear = (): void => {
+		if (contributionLoadInflight.get(key) === task) contributionLoadInflight.delete(key);
+	};
+	task.then(clear, clear);
+	return task;
 }
 
 /**
@@ -525,8 +927,13 @@ function declaredComponents(entryPath: string):
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
 	const manifest = readPrebuiltManifest(dir);
-	const rows = manifest.declarations?.[path.resolve(entryPath).replaceAll("\\", "/")];
-	if (!rows || rows.length === 0) return undefined;
+	if (manifest.declarations === undefined) return undefined;
+	const rows = manifest.declarations[path.resolve(entryPath).replaceAll("\\", "/")];
+	// A row with an empty array is the build saying "this entry declares no
+	// slot components" — known-empty, so the collector skips the module load.
+	// Only an absent row / absent declarations table stays unknown.
+	if (rows === undefined) return undefined;
+	if (rows.length === 0) return [];
 	const out: Array<{
 		slot: string;
 		label?: string;
@@ -755,6 +1162,7 @@ export async function compileComponentModule(
 	componentPath: string,
 	options?: { plugins?: BunPlugin[] },
 ): Promise<{ code: string; css?: string }> {
+	const customPlugins = Boolean(options?.plugins?.length);
 	let entry: { mtimeMs: number; size: number } | undefined;
 	try {
 		const info = await Bun.file(componentPath).stat();
@@ -763,65 +1171,105 @@ export async function compileComponentModule(
 		// Path vanished — fall through to a fresh compile attempt.
 	}
 	const cached = compileCache.get(componentPath);
-	if (!options?.plugins?.length && cached && entry !== undefined && cached.mtimeMs === entry.mtimeMs) {
+	if (!customPlugins && cached && entry !== undefined && cached.mtimeMs === entry.mtimeMs) {
+		artifactStats.compileMemoryHits += 1;
 		return { code: cached.code, css: cached.css };
 	}
-	// Revalidated against the sources that decide the output, so a daemon that
-	// just started serves what the previous one compiled instead of rebuilding
-	// the whole plugin composition. Caller plugins change the output shape,
-	// so every cache read/write is bypassed while they are present.
-	const stamp = sourceStamp(componentPath);
-	if (entry !== undefined && !options?.plugins?.length) {
-		const built = readPrebuiltArtifact(componentPath, stamp, entry);
-		if (built) {
-			compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: built.code, css: built.css });
-			return built;
-		}
-		const stored = readArtifactCache(componentPath, stamp, entry);
-		if (stored) {
-			compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: stored.code, css: stored.css });
-			return { code: stored.code, css: stored.css };
+	const inflightKey = customPlugins ? undefined : componentPath;
+	if (inflightKey !== undefined) {
+		const joined = compileInflight.get(inflightKey);
+		if (joined) {
+			artifactStats.compileJoins += 1;
+			return joined;
 		}
 	}
+	const generation = artifactCacheGeneration;
+	const task = (async (): Promise<{ code: string; css?: string }> => {
+		// Revalidated against the sources that decide the output, so a daemon that
+		// just started serves what the previous one compiled instead of rebuilding
+		// the whole plugin composition. Caller plugins change the output shape,
+		// so every cache read/write is bypassed while they are present.
+		const stamp = sourceStamp(componentPath);
+		if (entry !== undefined && !customPlugins) {
+			const built = readPrebuiltArtifact(componentPath, stamp, entry);
+			if (built) {
+				artifactStats.compilePrebuiltHits += 1;
+				if (generation === artifactCacheGeneration) {
+					compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: built.code, css: built.css });
+				}
+				return built;
+			}
+			const stored = await readArtifactCache(componentPath, stamp, entry);
+			if (stored) {
+				artifactStats.compileDiskHits += 1;
+				if (generation === artifactCacheGeneration) {
+					compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: stored.code, css: stored.css });
+				}
+				return stored;
+			}
+			artifactStats.compileDiskMisses += 1;
+		}
 
-	const config = componentBuildConfig([componentPath]);
-	const result = await Bun.build(
-		options?.plugins?.length ? { ...config, plugins: [...(config.plugins ?? []), ...options.plugins] } : config,
-	);
-	const output = result.outputs[0];
-	if (!output) {
-		throw new Error(result.logs.map(l => l.message).join("; ") || "no output");
-	}
-	const code = await output.text();
-	// Component-scoped CSS: the component's `import "./x.css"` chains are
-	// extracted by bun.build into a separate css output — carry it alongside
-	// the code so the host can inject a <style> (previously dropped, so
-	// component styling was silently lost).
-	let css: string | undefined;
-	const cssOutput = result.outputs.find(o => o.path.endsWith(".css"));
-	if (cssOutput) {
-		const text = await cssOutput.text();
-		if (text.trim().length > 0) css = text;
-	}
-	// Release-staged components are already bundled JavaScript. Their extracted
-	// companion stylesheet must survive the second, no-op compilation pass.
-	if (!css && componentPath.endsWith(".js")) {
-		const companion = componentPath.replace(/\.js$/, ".css");
-		if (await Bun.file(companion).exists()) css = await Bun.file(companion).text();
-	}
-	if (entry !== undefined && !options?.plugins?.length) {
-		compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code, css });
-		await writeArtifactCache(componentPath, {
-			version: ARTIFACT_CACHE_VERSION,
-			bun: Bun.version,
-			stamp,
-			entryMtimeMs: entry.mtimeMs,
-			entrySize: entry.size,
-			code,
-			css,
+		const config = componentBuildConfig([componentPath]);
+		const built = await withBuildSlot(async () => {
+			artifactStats.builds += 1;
+			artifactStats.buildActive += 1;
+			artifactStats.buildPeak = Math.max(artifactStats.buildPeak, artifactStats.buildActive);
+			const startedAt = performance.now();
+			try {
+				const result = await Bun.build(
+					customPlugins ? { ...config, plugins: [...(config.plugins ?? []), ...options!.plugins!] } : config,
+				);
+				const output = result.outputs[0];
+				if (!output) {
+					throw new Error(result.logs.map(l => l.message).join("; ") || "no output");
+				}
+				const code = await output.text();
+				// Component-scoped CSS: the component's `import "./x.css"` chains are
+				// extracted by bun.build into a separate css output — carry it alongside
+				// the code so the host can inject a <style> (previously dropped, so
+				// component styling was silently lost).
+				let css: string | undefined;
+				const cssOutput = result.outputs.find(o => o.path.endsWith(".css"));
+				if (cssOutput) {
+					const text = await cssOutput.text();
+					if (text.trim().length > 0) css = text;
+				}
+				// Release-staged components are already bundled JavaScript. Their extracted
+				// companion stylesheet must survive the second, no-op compilation pass.
+				if (!css && componentPath.endsWith(".js")) {
+					const companion = componentPath.replace(/\.js$/, ".css");
+					if (await Bun.file(companion).exists()) css = await Bun.file(companion).text();
+				}
+				return { code, css };
+			} finally {
+				artifactStats.buildMs += performance.now() - startedAt;
+				artifactStats.buildActive -= 1;
+			}
 		});
+		if (entry !== undefined && !customPlugins && generation === artifactCacheGeneration) {
+			compileCache.set(componentPath, { mtimeMs: entry.mtimeMs, code: built.code, css: built.css });
+			await writeArtifactCache(componentPath, {
+				version: ARTIFACT_CACHE_VERSION,
+				contract: artifactHostContract(),
+				bun: Bun.version,
+				stamp,
+				entryMtimeMs: entry.mtimeMs,
+				entrySize: entry.size,
+				code: built.code,
+				css: built.css,
+			});
+		}
+		return built;
+	})();
+	if (inflightKey !== undefined) {
+		compileInflight.set(inflightKey, task);
+		const clear = (): void => {
+			if (compileInflight.get(inflightKey) === task) compileInflight.delete(inflightKey);
+		};
+		task.then(clear, clear);
 	}
-	return { code, css };
+	return task;
 }
 
 /**
@@ -834,21 +1282,19 @@ export async function collectSlotComponents(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<SlotComponent[]> {
-	const out: SlotComponent[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		// A host that lifted slot declarations at build time answers here without
-		// mounting the plugin: loading every plugin's module graph just to learn
-		// which slots it declares was the single most expensive step of the first
-		// registry call (measured ~2 s for the desktop composition).
-		const declared = declaredComponents(entry.path);
-		if (declared) {
-			for (const row of declared) {
-				out.push({
+	// One promise per entry and per component, flattened in input order. Loads
+	// and builds are gated inside loadExtensionOnce / compileComponentModule,
+	// so starting every branch here only gives the gates work to overlap.
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<SlotComponent[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			// A host that lifted slot declarations at build time answers here without
+			// mounting the plugin: loading every plugin's module graph just to learn
+			// which slots it declares was the single most expensive step of the first
+			// registry call (measured ~2 s for the desktop composition).
+			const declared = declaredComponents(entry.path);
+			if (declared !== undefined) {
+				return declared.map(row => ({
 					slot: row.slot,
 					extensionId: entry.path,
 					...(row.label ? { label: row.label } : {}),
@@ -862,85 +1308,93 @@ export async function collectSlotComponents(
 					...(row.availability ? { availability: row.availability } : {}),
 					...(row.icon ? { icon: row.icon } : {}),
 					...(row.keywords && row.keywords.length > 0 ? { keywords: row.keywords } : {}),
-				});
+				}));
 			}
-			continue;
-		}
-		// The build scanned this plugin and lifted no slot declaration: loading
-		// its module graph could only find nothing (64 bundled tool plugins used
-		// to be mounted here for nothing, dominating the first full list).
-		if (manifestScannedEntry(entry.path)) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const component of extension.components ?? []) {
-			const absPath = path.resolve(extension.resolvedPath, "..", component.moduleUrl);
-			try {
-				// A host-built artifact is delivered as a file: reading it here would
-				// move the whole composition through the daemon for no reason.
-				const built = prebuiltArtifactFiles(absPath);
-				if (built) {
-					out.push({
-						slot: component.slot,
-						extensionId: extension.path,
-						label: component.label,
-						code: "",
-						codeFile: built.codeFile,
-						...(built.cssFile ? { cssFile: built.cssFile } : {}),
-						...(component.order !== undefined ? { order: component.order } : {}),
-						...(component.id ? { id: component.id } : {}),
-						...(component.availability ? { availability: component.availability } : {}),
-						...(component.entryKinds && component.entryKinds.length > 0
-							? { entryKinds: component.entryKinds }
-							: {}),
-						...(component.key ? { key: component.key } : {}),
-						...(component.icon ? { icon: component.icon } : {}),
-						...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
-					});
-					continue;
-				}
-				const compiled = await compileComponentModule(absPath);
-				out.push({
-					slot: component.slot,
-					extensionId: extension.path,
-					label: component.label,
-					code: compiled.code,
-					...(compiled.css ? { css: compiled.css } : {}),
-					...(component.order !== undefined ? { order: component.order } : {}),
-					...(component.id ? { id: component.id } : {}),
-					...(component.availability ? { availability: component.availability } : {}),
-					...(component.entryKinds && component.entryKinds.length > 0 ? { entryKinds: component.entryKinds } : {}),
-					...(component.key ? { key: component.key } : {}),
-					...(component.icon ? { icon: component.icon } : {}),
-					...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
-				});
-			} catch (error) {
-				// A broken component must not fail the whole extensions.list —
-				// the renderer shows the slot as empty until fixed.
-				out.push({
-					slot: component.slot,
-					extensionId: extension.path,
-					label: component.label ?? component.moduleUrl,
-					code: "",
-					error: String(error),
-					...(component.order !== undefined ? { order: component.order } : {}),
-					...(component.id ? { id: component.id } : {}),
-					...(component.availability ? { availability: component.availability } : {}),
-					...(component.key ? { key: component.key } : {}),
-					...(component.icon ? { icon: component.icon } : {}),
-					...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
-				});
-			}
-		}
-	}
-	return out;
+			// The build scanned this plugin and lifted no slot declaration: loading
+			// its module graph could only find nothing (64 bundled tool plugins used
+			// to be mounted here for nothing, dominating the first full list).
+			if (manifestScannedEntry(entry.path)) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			return await Promise.all(
+				(extension.components ?? []).map(async (component): Promise<SlotComponent> => {
+					const absPath = path.resolve(extension.resolvedPath, "..", component.moduleUrl);
+					try {
+						// A host-built artifact is delivered as a file: reading it here would
+						// move the whole composition through the daemon for no reason.
+						const built = prebuiltArtifactFiles(absPath);
+						if (built) {
+							return {
+								slot: component.slot,
+								extensionId: extension.path,
+								label: component.label,
+								code: "",
+								codeFile: built.codeFile,
+								...(built.cssFile ? { cssFile: built.cssFile } : {}),
+								...(component.order !== undefined ? { order: component.order } : {}),
+								...(component.id ? { id: component.id } : {}),
+								...(component.availability ? { availability: component.availability } : {}),
+								...(component.entryKinds && component.entryKinds.length > 0
+									? { entryKinds: component.entryKinds }
+									: {}),
+								...(component.key ? { key: component.key } : {}),
+								...(component.icon ? { icon: component.icon } : {}),
+								...(component.keywords && component.keywords.length > 0
+									? { keywords: component.keywords }
+									: {}),
+							};
+						}
+						const compiled = await compileComponentModule(absPath);
+						return {
+							slot: component.slot,
+							extensionId: extension.path,
+							label: component.label,
+							code: compiled.code,
+							...(compiled.css ? { css: compiled.css } : {}),
+							...(component.order !== undefined ? { order: component.order } : {}),
+							...(component.id ? { id: component.id } : {}),
+							...(component.availability ? { availability: component.availability } : {}),
+							...(component.entryKinds && component.entryKinds.length > 0
+								? { entryKinds: component.entryKinds }
+								: {}),
+							...(component.key ? { key: component.key } : {}),
+							...(component.icon ? { icon: component.icon } : {}),
+							...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
+						};
+					} catch (error) {
+						// A broken component must not fail the whole extensions.list —
+						// the renderer shows the slot as empty until fixed.
+						return {
+							slot: component.slot,
+							extensionId: extension.path,
+							label: component.label ?? component.moduleUrl,
+							code: "",
+							error: String(error),
+							...(component.order !== undefined ? { order: component.order } : {}),
+							...(component.id ? { id: component.id } : {}),
+							...(component.availability ? { availability: component.availability } : {}),
+							...(component.key ? { key: component.key } : {}),
+							...(component.icon ? { icon: component.icon } : {}),
+							...(component.keywords && component.keywords.length > 0 ? { keywords: component.keywords } : {}),
+						};
+					}
+				}),
+			);
+		}),
+	);
+	return perEntry.flat();
 }
 
 /** Drop the load-once + compile caches — called by the daemon's extension
  *  watcher (HMR) when extension source/config files change, so the next
  *  extensions.list serves freshly compiled components. */
 export function invalidateExtensionCaches(): void {
+	artifactCacheGeneration += 1;
 	extensionLoadCache.clear();
+	extensionLoadInflight.clear();
+	contributionLoadInflight.clear();
 	compileCache.clear();
+	compileInflight.clear();
 	// Source edits are what invalidate the on-disk artifacts; dropping the
 	// memo makes the next lookup re-walk the tree instead of trusting a stamp
 	// taken before the change.
@@ -996,39 +1450,38 @@ export async function collectExtensionModes(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<ExtensionModeItem[]> {
-	const out: ExtensionModeItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		// 单模式防御:畸形 mode 项(缺 id/类型错)只跳过该模式,不影响
-		// 同扩展其余模式与整个 modes.list —— 扩展代码层故障不拖垮 UI。
-		for (const mode of extension.modes ?? []) {
-			try {
-				if (!mode || typeof mode.id !== "string" || mode.id.length === 0) continue;
-				out.push({
-					id: mode.id,
-					builtin: false,
-					label: mode.label,
-					description: mode.description,
-					extends: [],
-					extensions: mode.extensions,
-					hasPrompt: (mode.prompt?.length ?? 0) > 0,
-					promptComplete: mode.promptComplete === true,
-					settingsKeys: Object.keys(mode.settings ?? {}),
-					plugins: mode.plugins ?? [],
-					source: "extension",
-				});
-			} catch (err) {
-				console.warn(`extension mode skipped (${mode?.id ?? "<unknown>"}):`, err);
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ExtensionModeItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			const extension = await loadExtensionOnce(entry.path, cwd);
+			if (!extension) return [];
+			const out: ExtensionModeItem[] = [];
+			// 单模式防御:畸形 mode 项(缺 id/类型错)只跳过该模式,不影响
+			// 同扩展其余模式与整个 modes.list —— 扩展代码层故障不拖垮 UI。
+			for (const mode of extension.modes ?? []) {
+				try {
+					if (!mode || typeof mode.id !== "string" || mode.id.length === 0) continue;
+					out.push({
+						id: mode.id,
+						builtin: false,
+						label: mode.label,
+						description: mode.description,
+						extends: [],
+						extensions: mode.extensions,
+						hasPrompt: (mode.prompt?.length ?? 0) > 0,
+						promptComplete: mode.promptComplete === true,
+						settingsKeys: Object.keys(mode.settings ?? {}),
+						plugins: mode.plugins ?? [],
+						source: "extension",
+					});
+				} catch (err) {
+					console.warn(`extension mode skipped (${mode?.id ?? "<unknown>"}):`, err);
+				}
 			}
-		}
-	}
-	return out;
+			return out;
+		}),
+	);
+	return perEntry.flat();
 }
 
 /**
@@ -1094,31 +1547,30 @@ export async function collectExtensionSkills(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<ExtensionSkillItem[]> {
-	const out: ExtensionSkillItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const skill of extension.skills ?? []) {
-			try {
-				if (!skill || typeof skill.name !== "string" || skill.name.length === 0) continue;
-				out.push({
-					name: skill.name,
-					description: skill.description ?? "",
-					content: skill.content ?? "",
-					...(skill.hide !== undefined ? { hide: skill.hide } : {}),
-					extensionPath: entry.path,
-				});
-			} catch (err) {
-				console.warn(`extension skill skipped (${skill?.name ?? "<unknown>"}):`, err);
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ExtensionSkillItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			const extension = await loadExtensionOnce(entry.path, cwd);
+			if (!extension) return [];
+			const out: ExtensionSkillItem[] = [];
+			for (const skill of extension.skills ?? []) {
+				try {
+					if (!skill || typeof skill.name !== "string" || skill.name.length === 0) continue;
+					out.push({
+						name: skill.name,
+						description: skill.description ?? "",
+						content: skill.content ?? "",
+						...(skill.hide !== undefined ? { hide: skill.hide } : {}),
+						extensionPath: entry.path,
+					});
+				} catch (err) {
+					console.warn(`extension skill skipped (${skill?.name ?? "<unknown>"}):`, err);
+				}
 			}
-		}
-	}
-	return out;
+			return out;
+		}),
+	);
+	return perEntry.flat();
 }
 
 /**
@@ -1138,33 +1590,32 @@ export async function collectStatusBarSegments(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<StatusBarSegmentItem[]> {
-	const out: StatusBarSegmentItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		if (declaredSurface(entry.path, "statusBar") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const seg of extension.statusBarSegments ?? []) {
-			try {
-				if (!seg || typeof seg.id !== "string" || seg.id.length === 0) continue;
-				if (typeof seg.label !== "string" || seg.label.length === 0) continue;
-				out.push({
-					id: seg.id,
-					label: seg.label,
-					...(seg.order !== undefined ? { order: seg.order } : {}),
-					...(seg.renderKey !== undefined ? { renderKey: seg.renderKey } : {}),
-					extensionPath: entry.path,
-				});
-			} catch (err) {
-				console.warn(`extension status-bar segment skipped (${seg?.id ?? "<unknown>"}):`, err);
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<StatusBarSegmentItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "statusBar") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			const out: StatusBarSegmentItem[] = [];
+			for (const seg of extension.statusBarSegments ?? []) {
+				try {
+					if (!seg || typeof seg.id !== "string" || seg.id.length === 0) continue;
+					if (typeof seg.label !== "string" || seg.label.length === 0) continue;
+					out.push({
+						id: seg.id,
+						label: seg.label,
+						...(seg.order !== undefined ? { order: seg.order } : {}),
+						...(seg.renderKey !== undefined ? { renderKey: seg.renderKey } : {}),
+						extensionPath: entry.path,
+					});
+				} catch (err) {
+					console.warn(`extension status-bar segment skipped (${seg?.id ?? "<unknown>"}):`, err);
+				}
 			}
-		}
-	}
-	return out;
+			return out;
+		}),
+	);
+	return perEntry.flat();
 }
 
 /**
@@ -1177,37 +1628,36 @@ export async function collectScrollbarSkins(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<ScrollbarSkinItem[]> {
-	const out: ScrollbarSkinItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		if (declaredSurface(entry.path, "skins") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const skin of extension.scrollbarSkins ?? []) {
-			try {
-				if (!skin || typeof skin.id !== "string" || skin.id.length === 0) continue;
-				if (typeof skin.displayName !== "string" || skin.displayName.length === 0) continue;
-				if (skin.base !== "gummy" && skin.base !== "pacman") continue;
-				if (!skin.colors || typeof skin.colors.accent !== "string") continue;
-				out.push({
-					id: skin.id,
-					displayName: skin.displayName,
-					base: skin.base,
-					colors: skin.colors,
-					size: skin.size,
-					...(skin.pacGlyph ? { pacGlyph: skin.pacGlyph } : {}),
-					extensionPath: entry.path,
-				});
-			} catch (err) {
-				console.warn(`extension scrollbar skin skipped (${skin?.id ?? "<unknown>"}):`, err);
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ScrollbarSkinItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "skins") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			const out: ScrollbarSkinItem[] = [];
+			for (const skin of extension.scrollbarSkins ?? []) {
+				try {
+					if (!skin || typeof skin.id !== "string" || skin.id.length === 0) continue;
+					if (typeof skin.displayName !== "string" || skin.displayName.length === 0) continue;
+					if (skin.base !== "gummy" && skin.base !== "pacman") continue;
+					if (!skin.colors || typeof skin.colors.accent !== "string") continue;
+					out.push({
+						id: skin.id,
+						displayName: skin.displayName,
+						base: skin.base,
+						colors: skin.colors,
+						size: skin.size,
+						...(skin.pacGlyph ? { pacGlyph: skin.pacGlyph } : {}),
+						extensionPath: entry.path,
+					});
+				} catch (err) {
+					console.warn(`extension scrollbar skin skipped (${skin?.id ?? "<unknown>"}):`, err);
+				}
 			}
-		}
-	}
-	return out;
+			return out;
+		}),
+	);
+	return perEntry.flat();
 }
 
 function destinationItem(destination: ManifestDestination, extensionPath: string): ExtensionDestinationItem {
@@ -1238,16 +1688,19 @@ export async function collectDestinations(
 	cwd: string,
 	options?: { manifestOnly?: boolean },
 ): Promise<ExtensionDestinationItem[]> {
-	const out: ExtensionDestinationItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		const declared = declaredDestinations(entry.path);
-		if (declared !== undefined) {
-			for (const destination of declared) {
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ExtensionDestinationItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			const declared = declaredDestinations(entry.path);
+			if (declared !== undefined) {
+				return declared.map(destination => destinationItem(destination, entry.path));
+			}
+			if (options?.manifestOnly) return [];
+			if (declaredSurface(entry.path, "destinations") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			const out: ExtensionDestinationItem[] = [];
+			for (const destination of extension.destinations ?? []) {
 				try {
 					if (!destination || typeof destination.id !== "string" || destination.id.length === 0) continue;
 					if (typeof destination.label !== "string" || destination.label.length === 0) continue;
@@ -1257,34 +1710,10 @@ export async function collectDestinations(
 					console.warn(`extension destination skipped (${destination?.id ?? "<unknown>"}):`, err);
 				}
 			}
-			continue;
-		}
-		if (options?.manifestOnly) continue;
-		if (declaredSurface(entry.path, "destinations") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const destination of extension.destinations ?? []) {
-			try {
-				if (!destination || typeof destination.id !== "string" || destination.id.length === 0) continue;
-				if (typeof destination.label !== "string" || destination.label.length === 0) continue;
-				if (typeof destination.icon !== "string" || destination.icon.length === 0) continue;
-				const morph = destination.morphIcon;
-				out.push({
-					id: destination.id,
-					label: destination.label,
-					icon: destination.icon,
-					...(morph ? { morphIcon: { idle: morph.idle, current: morph.current } } : {}),
-					...(destination.panelId ? { panelId: destination.panelId } : {}),
-					...(destination.keepsLane === true ? { keepsLane: true } : {}),
-					...(destination.order !== undefined ? { order: destination.order } : {}),
-					extensionPath: entry.path,
-				});
-			} catch (err) {
-				console.warn(`extension destination skipped (${destination?.id ?? "<unknown>"}):`, err);
-			}
-		}
-	}
-	return out;
+			return out;
+		}),
+	);
+	return perEntry.flat();
 }
 
 /** Seat keys (`slot` or `slot#entryKey`) contributed by one slot component. */
@@ -1340,39 +1769,38 @@ export async function collectToolViews(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<ToolViewItem[]> {
-	const out: ToolViewItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		if (declaredSurface(entry.path, "toolViews") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const view of extension.toolViews ?? []) {
-			const absPath = path.resolve(extension.resolvedPath, "..", view.moduleUrl);
-			try {
-				const compiled = await compileComponentModule(absPath);
-				out.push({
-					tool: view.tool,
-					extensionId: extension.path,
-					label: view.label,
-					code: compiled.code,
-					...(compiled.css ? { css: compiled.css } : {}),
-				});
-			} catch (error) {
-				out.push({
-					tool: view.tool,
-					extensionId: extension.path,
-					label: view.label ?? view.moduleUrl,
-					code: "",
-					error: String(error),
-				});
-			}
-		}
-	}
-	return out;
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ToolViewItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "toolViews") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			return await Promise.all(
+				(extension.toolViews ?? []).map(async (view): Promise<ToolViewItem> => {
+					const absPath = path.resolve(extension.resolvedPath, "..", view.moduleUrl);
+					try {
+						const compiled = await compileComponentModule(absPath);
+						return {
+							tool: view.tool,
+							extensionId: extension.path,
+							label: view.label,
+							code: compiled.code,
+							...(compiled.css ? { css: compiled.css } : {}),
+						};
+					} catch (error) {
+						return {
+							tool: view.tool,
+							extensionId: extension.path,
+							label: view.label ?? view.moduleUrl,
+							code: "",
+							error: String(error),
+						};
+					}
+				}),
+			);
+		}),
+	);
+	return perEntry.flat();
 }
 
 /**
@@ -1394,80 +1822,78 @@ export async function collectMarkdownBlockViews(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<MarkdownBlockViewItem[]> {
-	const out: MarkdownBlockViewItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		if (declaredSurface(entry.path, "markdownBlocks") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const block of extension.markdownBlocks ?? []) {
-			const meta = {
-				kind: block.kind,
-				extensionId: extension.path,
-				label: block.label,
-				...(block.description ? { description: block.description } : {}),
-			};
-			const absPath = path.resolve(extension.resolvedPath, "..", block.moduleUrl);
-			try {
-				const compiled = await compileComponentModule(absPath);
-				out.push({ ...meta, code: compiled.code, ...(compiled.css ? { css: compiled.css } : {}) });
-			} catch (error) {
-				out.push({ ...meta, code: "", error: String(error) });
-			}
-		}
-	}
-	return out;
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<MarkdownBlockViewItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "markdownBlocks") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			return await Promise.all(
+				(extension.markdownBlocks ?? []).map(async (block): Promise<MarkdownBlockViewItem> => {
+					const meta = {
+						kind: block.kind,
+						extensionId: extension.path,
+						label: block.label,
+						...(block.description ? { description: block.description } : {}),
+					};
+					const absPath = path.resolve(extension.resolvedPath, "..", block.moduleUrl);
+					try {
+						const compiled = await compileComponentModule(absPath);
+						return { ...meta, code: compiled.code, ...(compiled.css ? { css: compiled.css } : {}) };
+					} catch (error) {
+						return { ...meta, code: "", error: String(error) };
+					}
+				}),
+			);
+		}),
+	);
+	return perEntry.flat();
 }
 
 export async function collectWidgetViews(
 	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
 	cwd: string,
 ): Promise<WidgetViewItem[]> {
-	const out: WidgetViewItem[] = [];
-	for (const entry of extensions) {
-		if (
-			(entry.kind !== LEGACY_EXTENSION_MODULE_KIND && entry.kind !== PLUGIN_MODULE_KIND) ||
-			entry.state !== "active"
-		)
-			continue;
-		if (declaredSurface(entry.path, "widgets") === false) continue;
-		const extension = await loadExtensionOnce(entry.path, cwd);
-		if (!extension) continue;
-		for (const widget of extension.widgets ?? []) {
-			const absPath = path.resolve(extension.resolvedPath, "..", widget.moduleUrl);
-			let defaults: Record<string, unknown> = {};
-			try {
-				const value = widget.defaults();
-				if (value && typeof value === "object" && !Array.isArray(value)) {
-					defaults = value as Record<string, unknown>;
-				}
-			} catch {
-				defaults = {};
-			}
-			const meta = {
-				type: widget.type,
-				extensionId: extension.path,
-				label: widget.label,
-				...(widget.description ? { description: widget.description } : {}),
-				fields: widget.fields,
-				defaults,
-				...(widget.tone ? { tone: widget.tone } : {}),
-			};
-			try {
-				const compiled = await compileComponentModule(absPath);
-				out.push({
-					...meta,
-					code: compiled.code,
-					...(compiled.css ? { css: compiled.css } : {}),
-				});
-			} catch (error) {
-				out.push({ ...meta, code: "", error: String(error) });
-			}
-		}
-	}
-	return out;
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<WidgetViewItem[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "widgets") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension) return [];
+			return await Promise.all(
+				(extension.widgets ?? []).map(async (widget): Promise<WidgetViewItem> => {
+					const absPath = path.resolve(extension.resolvedPath, "..", widget.moduleUrl);
+					let defaults: Record<string, unknown> = {};
+					try {
+						const value = widget.defaults();
+						if (value && typeof value === "object" && !Array.isArray(value)) {
+							defaults = value as Record<string, unknown>;
+						}
+					} catch {
+						defaults = {};
+					}
+					const meta = {
+						type: widget.type,
+						extensionId: extension.path,
+						label: widget.label,
+						...(widget.description ? { description: widget.description } : {}),
+						fields: widget.fields,
+						defaults,
+						...(widget.tone ? { tone: widget.tone } : {}),
+					};
+					try {
+						const compiled = await compileComponentModule(absPath);
+						return {
+							...meta,
+							code: compiled.code,
+							...(compiled.css ? { css: compiled.css } : {}),
+						};
+					} catch (error) {
+						return { ...meta, code: "", error: String(error) };
+					}
+				}),
+			);
+		}),
+	);
+	return perEntry.flat();
 }

@@ -48,35 +48,19 @@ export interface BuildPluginsOptions {
 	outDir: string;
 }
 
-/** Every compiled component entry this app can serve.
- *
- *  A plugin declares its surfaces as `moduleUrl: "./<file>"` in its own entry
- *  module, and the name is not always `page.tsx` (`rail.tsx`, `settings.tsx`,
- *  `host.tsx`), so the declaration is what this scan follows instead of a file
- *  naming convention — a convention silently misses surfaces, and a missed
- *  surface is compiled again on the daemon's first boot. */
-async function entrypoints(
-	pluginsDir: string,
-	bundledDir: string,
-	packagePluginsDir: string,
-): Promise<{ entries: string[]; known: string[] }> {
-	const found = new Set<string>();
-	const known = new Set<string>();
-	const addDeclared = async (dir: string): Promise<void> => {
-		let text: string;
-		try {
-			text = await Bun.file(path.join(dir, "index.ts")).text();
-		} catch {
-			return;
-		}
-		known.add(path.resolve(dir, "index.ts"));
-		for (const match of text.matchAll(/moduleUrl:\s*"\.\/([^"]+)"/g)) {
-			const file = path.resolve(dir, match[1] ?? "");
-			if (await Bun.file(file).exists()) found.add(file);
-		}
+/**
+ * Every plugin entry directory the build can see. Used both to find component
+ * entrypoints and to record what each plugin entry declares — including the
+ * ones that declare no UI at all, so the daemon's prebuilt path knows they
+ * have nothing to load and never imports their module graph at boot.
+ */
+async function pluginRoots(pluginsDir: string, bundledDir: string, packagePluginsDir: string): Promise<string[]> {
+	const roots = new Set<string>();
+	const addDir = async (dir: string): Promise<void> => {
+		if (await Bun.file(path.join(dir, "index.ts")).exists()) roots.add(dir);
 	};
-	for (const dir of await readdir(pluginsDir, { withFileTypes: true })) {
-		if (dir.isDirectory()) await addDeclared(path.join(pluginsDir, dir.name));
+	for (const dir of await readdir(pluginsDir, { withFileTypes: true }).catch(() => [])) {
+		if (dir.isDirectory()) await addDir(path.join(pluginsDir, dir.name));
 	}
 	// First-party plugins live in two places: the app's own `src/plugins/<name>`
 	// tree, and workspace packages under `packages/client/`. A package is a
@@ -93,7 +77,7 @@ async function entrypoints(
 		} catch {
 			continue;
 		}
-		if (manifest.musepi) await addDeclared(candidate);
+		if (manifest.musepi) await addDir(candidate);
 	}
 	// The host's plugin tree groups packages by domain
 	// (`plugins/<domain>/<package>`), so a package is any directory holding a
@@ -103,11 +87,38 @@ async function entrypoints(
 		if (!dir.isDirectory()) continue;
 		const candidate = path.join(bundledDir, dir.name);
 		if (await Bun.file(path.join(candidate, "package.json")).exists()) {
-			await addDeclared(candidate);
+			await addDir(candidate);
 			continue;
 		}
-		for (const nested of await readdir(candidate, { withFileTypes: true })) {
-			if (nested.isDirectory()) await addDeclared(path.join(candidate, nested.name));
+		for (const nested of await readdir(candidate, { withFileTypes: true }).catch(() => [])) {
+			if (nested.isDirectory()) await addDir(path.join(candidate, nested.name));
+		}
+	}
+	return [...roots].sort();
+}
+
+/** Every compiled component entry this app can serve.
+ *
+ *  A plugin declares its surfaces as `moduleUrl: "./<file>"` in its own entry
+ *  module, and the name is not always `page.tsx` (`rail.tsx`, `settings.tsx`,
+ *  `host.tsx`), so the declaration is what this scan follows instead of a file
+ *  naming convention — a convention silently misses surfaces, and a missed
+ *  surface is compiled again on the daemon's first boot. */
+async function entrypoints(
+	pluginsDir: string,
+	bundledDir: string,
+	packagePluginsDir: string,
+): Promise<{ entries: string[]; known: string[] }> {
+	const found = new Set<string>();
+	const roots = await pluginRoots(pluginsDir, bundledDir, packagePluginsDir);
+	const known = roots.map(root => path.resolve(root, "index.ts"));
+	for (const dir of roots) {
+		const text = await Bun.file(path.join(dir, "index.ts"))
+			.text()
+			.catch(() => "");
+		for (const match of text.matchAll(/moduleUrl:\s*"\.\/([^"]+)"/g)) {
+			const file = path.resolve(dir, match[1] ?? "");
+			if (await Bun.file(file).exists()) found.add(file);
 		}
 	}
 	return { entries: [...found].sort(), known: [...known].sort() };
@@ -232,11 +243,14 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 	}
 
 	// First-party plugin entries the build scanned that declare no UI component
-	// module: record their (empty) surface flags too, so the daemon's collectors
-	// skip loading their module graphs. A plugin the manifest never saw (a
-	// third-party install) still keeps the daemon's load path.
+	// module: record their (empty) declarations/surfaces rows too, so the
+	// daemon's prebuilt path treats an explicit empty row as "known to
+	// contribute nothing here" and skips mounting the plugin's module graph.
+	// A plugin the manifest never saw (a third-party install) still keeps the
+	// daemon's load path.
 	for (const entry of known) {
 		const entryKey = path.resolve(entry).replaceAll("\\", "/");
+		if (!(entryKey in declarations)) declarations[entryKey] = [];
 		if (surfaces[entryKey]) continue;
 		const source = await Bun.file(entry)
 			.text()
@@ -250,7 +264,6 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 			destinations: declaresSurface(source, "registerDestination"),
 		};
 	}
-
 	const manifestPath = path.join(outDir, "manifest.json");
 	await writeFile(
 		manifestPath,

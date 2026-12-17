@@ -249,10 +249,12 @@ export function mergeDeclarations(
  * The namespaced form is the documented one, and its property is frequently
  * not the method name: `ctx.destinations.register` and `ctx.skins.register`
  * carry the verb in the namespace, `ctx.tools.registerView` renames it, and
- * `registerStatusBarSegment` has no namespaced form at all. So the mapping is
- * written down rather than derived — a derivation that guesses the property
- * from the method name records `false` for the namespaced form, and the daemon
- * then skips that plugin at load time and its surface disappears with no error.
+ * `registerStatusBarSegment` / `registerMarkdownBlock` have no namespaced form
+ * at all. So the mapping is written down rather than derived — a derivation
+ * that guesses the property from the method name records `false` for the
+ * namespaced form, and the daemon then skips that plugin at load time and its
+ * surface disappears with no error. Markdown blocks are reached through
+ * `ctx.slots.registerMarkdownBlock` or the flat `registerMarkdownBlock`.
  */
 export const SURFACE_CALL_PATHS = {
 	registerToolView: ["registerToolView", "tools.registerView"],

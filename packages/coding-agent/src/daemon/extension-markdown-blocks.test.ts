@@ -40,7 +40,7 @@ describe("extension markdown block renderers", () => {
 				});
 			}
 			export const name = "one";
-			export const inject = [];`,
+			export const inject = ["slots"] as const;`,
 			`export default function Block() { return null; }`,
 		);
 
@@ -64,7 +64,7 @@ describe("extension markdown block renderers", () => {
 				});
 			}
 			export const name = "two";
-			export const inject = [];`,
+			export const inject = ["slots"] as const;`,
 			``,
 		);
 

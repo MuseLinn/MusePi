@@ -1369,10 +1369,16 @@ provider prep 里待一会。15 秒时两者都变成一个红色的「请求失
 三个开关覆盖整条启动链，默认都不产生输出：
 
 - `MUSEPI_STARTUP_PERF=1` —— Electron 主进程经 `markStartup` 输出 `[startup-performance] <阶段> +<ms>`（`app.ready`、`window.created`、`renderer.dom-ready`、`renderer.loaded`），渲染端通过 `startup-mark` IPC 转发自己的标记（`boot.start`、`daemon.probed`、`daemon.spawned`、`daemon.connected`、`version.gate`、`boot.done`）。daemon 的 `serve` 输出 `[serve] run.start|parsed|daemon.started`，计时从进程启动开始——第一个标记就是调用方平时看不到的模块加载成本。
-- `MUSEPI_EXTENSIONS_PROFILE=1` —— `extensions.list` 打印分段耗时（`extensions`、`removal`、`settings`、`inspect`、`compat`、`presets`、`components`、`slots`、`toolViews`、`widgets`、`markdownBlocks`、`statusBar`、`skins`、`destinations`、`slotKeys`）；`extensions.nav` 打印 `modules`、`destinations`、`slotKeys`。
+- `MUSEPI_EXTENSIONS_PROFILE=1` —— `extensions.list` 打印 `extensions.list phases`：`marks`（各阶段耗时）、`collects`（各收集器并发行墙钟耗时）、编译器/加载器 `cache` 计数（编译、合流、命中、未命中、峰值）、`delivery`（`inline`/`url`）与 `light`（`components:false` 轻量轮询也会记录）；`extensions.nav` 打印 `modules`、`destinations`、`slotKeys`。
 - `[daemon] bound on :<port> in <ms>` —— `daemon.cjs` 每次 spawn 都会打印。
 
 开发树在 Windows 上的参考值（构建期构件落地之后）：daemon **约 4.2s 模块加载 + 约 0.6s 装配**（打包可执行文件不付逐文件源码解析的代价），`window.created` **1.0–1.3s**，首次 `extensions.list` **约 0.5s** 且编译数为 0，热机 `boot.done` **约 4.3s**。单次测量当噪声看：同一份构建在同一台机器上出现过 4s 与 34s，取决于残留 daemon 与文件缓存状态，连续三次一致才算结论。
+
+### 扩展贡献加载与缓存
+
+`extensions.list` 在两道共享闸门下并发运行七个贡献收集器（`EXTENSION_LOAD_CONCURRENCY = 6` 个模块图加载、`EXTENSION_BUILD_CONCURRENCY = 4` 个 `Bun.build` 编译）；在途合流保持 load-once 与编译去重。
+
+编译产物与工作区加载期声明（`getExtensionArtifactCacheDir()`、`decl-*.json`）落盘缓存，按 entry 的 mtime/size、工作区源码戳（现覆盖 `apps/*`、`packages/*` 及嵌套 `packages/client/*` 包根，排除文档与测试）、Bun 版本、宿主模块契约与 `cwd` 校验。声明 widget、工作区外已安装、此前加载失败的 entry 仍走真实加载路径。构建清单同时记录 `markdownBlocks` 与无 UI 插件的显式空声明/表面行，预构建覆盖的条目跳过模块加载；`components:false` 在 import 编译器或任何收集器之前直接返回。
 
 某个阶段看起来慢时，先查下面两种模式——它们都在这里吃到过秒级代价：对**陈旧发现文件**的等待（记录着端口却没人监听，应立即判负而不是重试），以及**上限过长**的能力探测（超时本身变成了启动的等待）。构件原点、兼容渲染端原点、daemon 端口都属于第一种。
 

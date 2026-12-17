@@ -301,9 +301,48 @@ export async function loadAllExtensions(
 		...(forceEnabledIds ? { forceEnabledIds } : {}),
 	};
 
+	// The capability scans are independent directory reads. Start them all
+	// before the first await so a cold inventory pays max(scan) instead of
+	// sum(scan); consumers still await and append rows in the original order,
+	// so the resulting inventory order and warning attribution do not move.
+	type CapabilityRows<T> = { all: T[] };
+	type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+	const settle = <T>(run: () => Promise<T>): Promise<Settled<T>> =>
+		run().then(
+			value => ({ ok: true as const, value }),
+			error => ({ ok: false as const, error }),
+		);
+	const pendingCapabilities = new Map<string, Promise<Settled<CapabilityRows<unknown>>>>();
+	const preloaded = <T>(id: string): Promise<Settled<CapabilityRows<T>>> => {
+		let pending = pendingCapabilities.get(id);
+		if (!pending) {
+			pending = settle(() => loadCapability<unknown>(id, loadOpts) as Promise<CapabilityRows<unknown>>);
+			pendingCapabilities.set(id, pending);
+		}
+		return pending as Promise<Settled<CapabilityRows<T>>>;
+	};
+	for (const id of [
+		"skills",
+		"rules",
+		"tools",
+		"extension-modules",
+		"host-plugins",
+		"mcps",
+		"prompts",
+		"slash-commands",
+		"hooks",
+		"context-files",
+		"gui-motion",
+		"extensions",
+	]) {
+		void preloaded(id);
+	}
+
 	// Load skills
 	try {
-		const skills = await loadCapability<Skill>("skills", loadOpts);
+		const loadedSkills = await preloaded<Skill>("skills");
+		if (!loadedSkills.ok) throw loadedSkills.error;
+		const skills = loadedSkills.value;
 		addItems(skills.all, "skill", {
 			getDescription: s => s.frontmatter?.description,
 			getTrigger: s => s.frontmatter?.globs?.join(", "),
@@ -315,7 +354,9 @@ export async function loadAllExtensions(
 
 	// Load rules
 	try {
-		const rules = await loadCapability<Rule>("rules", loadOpts);
+		const loadedRules = await preloaded<Rule>("rules");
+		if (!loadedRules.ok) throw loadedRules.error;
+		const rules = loadedRules.value;
 		addItems(rules.all, "rule", {
 			getDescription: r => r.description,
 			getTrigger: r => r.globs?.join(", ") || (r.alwaysApply ? "always" : undefined),
@@ -327,7 +368,9 @@ export async function loadAllExtensions(
 
 	// Load custom tools
 	try {
-		const tools = await loadCapability<CustomTool>("tools", loadOpts);
+		const loadedTools = await preloaded<CustomTool>("tools");
+		if (!loadedTools.ok) throw loadedTools.error;
+		const tools = loadedTools.value;
 		addItems(tools.all, "tool", {
 			getDescription: t => t.description,
 			getShadowedBy: item => (item as { _shadowedBy?: string })._shadowedBy,
@@ -463,7 +506,9 @@ export async function loadAllExtensions(
 						.catch(() => new Set<string>())
 				: Promise.resolve(new Set<string>()),
 		]);
-		const mcps = await loadCapability<MCPServer>("mcps", loadOpts);
+		const loadedMcps = await preloaded<MCPServer>("mcps");
+		if (!loadedMcps.ok) throw loadedMcps.error;
+		const mcps = loadedMcps.value;
 		for (const server of mcps.all) {
 			const id = makeExtensionId("mcp", server.name);
 			const forced = mcpForcedEnabled.has(server.name);
@@ -508,7 +553,9 @@ export async function loadAllExtensions(
 
 	// Load prompts
 	try {
-		const prompts = await loadCapability<Prompt>("prompts", loadOpts);
+		const loadedPrompts = await preloaded<Prompt>("prompts");
+		if (!loadedPrompts.ok) throw loadedPrompts.error;
+		const prompts = loadedPrompts.value;
 		addItems(prompts.all, "prompt", {
 			getDescription: () => undefined,
 			getTrigger: p => `/prompts:${p.name}`,
@@ -520,7 +567,9 @@ export async function loadAllExtensions(
 
 	// Load slash commands
 	try {
-		const commands = await loadCapability<SlashCommand>("slash-commands", loadOpts);
+		const loadedCommands = await preloaded<SlashCommand>("slash-commands");
+		if (!loadedCommands.ok) throw loadedCommands.error;
+		const commands = loadedCommands.value;
 		addItems(commands.all, "slash-command", {
 			getDescription: () => undefined,
 			getTrigger: c => `/${c.name}`,
@@ -532,7 +581,9 @@ export async function loadAllExtensions(
 
 	// Load hooks
 	try {
-		const hooks = await loadCapability<Hook>("hooks", loadOpts);
+		const loadedHooks = await preloaded<Hook>("hooks");
+		if (!loadedHooks.ok) throw loadedHooks.error;
+		const hooks = loadedHooks.value;
 		for (const hook of hooks.all) {
 			const id = makeExtensionId("hook", `${hook.type}:${hook.tool}:${hook.name}`);
 			const isDisabled = disabledExtensions.has(id);
@@ -575,7 +626,9 @@ export async function loadAllExtensions(
 
 	// Load context files
 	try {
-		const contextFiles = await loadCapability<ContextFile>("context-files", loadOpts);
+		const loadedContextFiles = await preloaded<ContextFile>("context-files");
+		if (!loadedContextFiles.ok) throw loadedContextFiles.error;
+		const contextFiles = loadedContextFiles.value;
 		for (const file of contextFiles.all) {
 			// Extract filename from path for display
 			const name = path.basename(file.path);
@@ -621,7 +674,9 @@ export async function loadAllExtensions(
 	// Load GUI motion packs (CSS overrides for the standard motion tokens
 	// and keyframes; the renderer reads the file via fs.read on `path`).
 	try {
-		const motions = await loadCapability<GuiMotion>("gui-motion", loadOpts);
+		const loadedMotions = await preloaded<GuiMotion>("gui-motion");
+		if (!loadedMotions.ok) throw loadedMotions.error;
+		const motions = loadedMotions.value;
 		addItems(motions.all, "gui-motion", {
 			getDescription: () => "CSS motion pack (motion tokens + keyframes overrides)",
 			getShadowedBy: item => (item as { _shadowedBy?: string })._shadowedBy,
@@ -634,12 +689,14 @@ export async function loadAllExtensions(
 	// come from a loadable capability: their packages name dependencies this host
 	// does not provide, so the row exists to be handed to the agent as source.
 	try {
-		const discovered = await loadCapability<{
+		const loadedDiscovered = await preloaded<{
 			name: string;
 			path: string;
 			_source: SourceMeta;
 			manifest?: { name?: string; description?: string };
-		}>("extensions", loadOpts);
+		}>("extensions");
+		if (!loadedDiscovered.ok) throw loadedDiscovered.error;
+		const discovered = loadedDiscovered.value;
 		for (const item of discovered.all) {
 			if (!DISCOVERY_ONLY_PROVIDERS.has(item._source.provider)) continue;
 			extensions.push({

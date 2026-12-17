@@ -42,7 +42,7 @@ describe("collectDestinations (extensions.list.destinations)", () => {
 				});
 			}
 			export const name = "bot";
-			export const inject = [];`,
+			export const inject = ["destinations"] as const;`,
 		);
 
 		const items = await collectDestinations([{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }], dir);
@@ -65,7 +65,7 @@ describe("collectDestinations (extensions.list.destinations)", () => {
 				ctx.destinations.register({ id: "bare", label: "rail bare", icon: "circle" });
 			}
 			export const name = "bare";
-			export const inject = [];`,
+			export const inject = ["destinations"] as const;`,
 		);
 
 		const items = await collectDestinations([{ kind: PLUGIN_MODULE_KIND, state: "active", path: entry }], dir);
@@ -80,7 +80,7 @@ describe("collectDestinations (extensions.list.destinations)", () => {
 				ctx.destinations.register({ id: "idle", label: "rail idle", icon: "circle" });
 			}
 			export const name = "idle";
-			export const inject = [];`,
+			export const inject = ["destinations"] as const;`,
 		);
 
 		expect(await collectDestinations([{ kind: PLUGIN_MODULE_KIND, state: "unloaded", path: entry }], dir)).toEqual(

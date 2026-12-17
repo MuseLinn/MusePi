@@ -1486,10 +1486,16 @@ The import picker groups rows by workspace and names each row, so both must come
 Three switches cover the whole boot, and each is off unless asked for:
 
 - `MUSEPI_STARTUP_PERF=1` — the Electron main process prints `[startup-performance] <phase> +<ms>` from `markStartup` (`app.ready`, `window.created`, `renderer.dom-ready`, `renderer.loaded`), and the renderer forwards its own marks over the `startup-mark` IPC (`boot.start`, `daemon.probed`, `daemon.spawned`, `daemon.connected`, `version.gate`, `boot.done`). The daemon's `serve` command prints `[serve] run.start|parsed|daemon.started`, timed from process start, so the first mark is the module-load cost a caller otherwise cannot see.
-- `MUSEPI_EXTENSIONS_PROFILE=1` — `extensions.list` logs its phase split (`extensions`, `removal`, `settings`, `inspect`, `compat`, `presets`, `components`, `slots`, `toolViews`, `widgets`, `markdownBlocks`, `statusBar`, `skins`, `destinations`, `slotKeys`); `extensions.nav` logs `modules`, `destinations`, `slotKeys`.
+- `MUSEPI_EXTENSIONS_PROFILE=1` — `extensions.list` logs `extensions.list phases` with `marks` (phase timings), `collects` (per-collector wall times), compiler/loader `cache` counters (compiles, joins, hits, misses, peaks), `delivery` (`inline`/`url`) and `light` (the `components:false` poll logs too); `extensions.nav` logs `modules`, `destinations`, `slotKeys`.
 - `[daemon] bound on :<port> in <ms>` — already printed by `daemon.cjs` on every spawn.
 
 Reference numbers from a dev checkout on Windows, after the build-time artifact pass landed: dev daemon **~4.2 s of module loading + ~0.6 s of assembly** (a packaged binary does not pay the per-file source parse), `window.created` **1.0–1.3 s**, first `extensions.list` **~0.5 s** with zero compiles, `boot.done` **~4.3 s** on a warm machine. Treat single runs as noise: the same build has measured 4 s and 34 s on the same box depending on leftover daemons and file-cache state, so a change is only real when three consecutive runs agree.
+
+### Extension contribution loading and caches
+
+`extensions.list` runs its seven contribution collectors concurrently under two shared gates (`EXTENSION_LOAD_CONCURRENCY = 6` module-graph loads, `EXTENSION_BUILD_CONCURRENCY = 4` `Bun.build` compilations); in-flight joins keep load-once and compile dedupe.
+
+Compiled artifacts and workspace load declarations (`getExtensionArtifactCacheDir()`, `decl-*.json`) are cached on disk and validated by entry mtime/size, workspace source stamp — now covering `apps/*`, `packages/*`, and nested `packages/client/*` package roots, excluding docs and tests — Bun version, host-module contract, and `cwd`. Widget-declaring, installed outside-workspace, and previously failing entries still take the real load path. The build manifest also records `markdownBlocks` and explicit empty declaration/surface rows for UI-less plugins, so prebuilt-covered entries skip module loading; `components:false` returns before importing the compiler or any collector.
 
 Two patterns are worth checking first when a boot phase looks slow, because both have already cost seconds here: a wait for a **stale discovery file** (a recorded port nobody listens on — resolve it immediately instead of retrying), and a **capability probe** bounded by a timeout long enough to become the boot's own wait. The artifact origin, the compat renderer origin, and the daemon port all follow the first pattern.
 
