@@ -257,6 +257,7 @@ import { flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
+import { createAppOpenBridge } from "./lib/app-install";
 import {
 	bootRestoreAction,
 	botFirstRunVisible,
@@ -3790,6 +3791,33 @@ function AppInner(): ReactNode {
 			if (client) void client.request("mcp.oauth.callback", { url }).catch(() => {});
 		});
 	}, []);
+
+	// Installed saved-app launcher link (musepi://app/<id>?window=1): main
+	// sends `app:open`; resolve the app through library.read once the daemon
+	// RPC is ready, then ask main to open/update its own window. Requests that
+	// arrive before the RPC is connected wait in the bridge queue.
+	const appOpenBridgeRef = useRef<ReturnType<typeof createAppOpenBridge> | null>(null);
+	useEffect(() => {
+		const api = window.electronAPI?.appInstall;
+		if (!api?.onOpenApp) return;
+		const bridge = createAppOpenBridge({
+			getRpc: () => rpcRef.current,
+			api,
+			onError: (error, id) => console.warn(`[app-install] couldn't open saved app ${id}: ${error}`),
+		});
+		appOpenBridgeRef.current = bridge;
+		const off = api.onOpenApp(payload => {
+			const id = typeof payload?.id === "string" ? payload.id : "";
+			if (id) void bridge.handle(id);
+		});
+		return () => {
+			off();
+			if (appOpenBridgeRef.current === bridge) appOpenBridgeRef.current = null;
+		};
+	}, []);
+	useEffect(() => {
+		if (rpc) void appOpenBridgeRef.current?.flush();
+	}, [rpc]);
 
 	const disconnect = useCallback((): void => {
 		storeRef.current?.dispose();

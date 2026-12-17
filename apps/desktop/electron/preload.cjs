@@ -417,6 +417,28 @@ dictationStatus: () => ipcRenderer.invoke("dictation:status"),
 		ipcRenderer.on("oauth:callback", listener);
 		return () => ipcRenderer.removeListener("oauth:callback", listener);
 	},
+	/** Installed saved-app launchers and the independent app window. */
+	appInstall: {
+		list: () => ipcRenderer.invoke("app-install:list"),
+		install: (input) => ipcRenderer.invoke("app-install:install", input),
+		uninstall: (id) => ipcRenderer.invoke("app-install:uninstall", id),
+		addToDesktop: (id) => ipcRenderer.invoke("app-install:add-to-desktop", id),
+		removeFromDesktop: (id) => ipcRenderer.invoke("app-install:remove-from-desktop", id),
+		cleanup: (ids) => ipcRenderer.invoke("app-install:cleanup", ids),
+		openWindow: (input) => ipcRenderer.invoke("app-install:open-window", input),
+		onOpenApp: (cb) => {
+			const listener = (_e, payload) => cb(payload);
+			ipcRenderer.on("app:open", listener);
+			return () => ipcRenderer.removeListener("app:open", listener);
+		},
+	},
+	/** Independent app window: the payload main keeps for this webContents. */
+	appWindowPayload: () => ipcRenderer.invoke("app-install:window-payload"),
+	onAppWindowPayload: (cb) => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on("app-window:payload", listener);
+		return () => ipcRenderer.removeListener("app-window:payload", listener);
+	},
 	/** Pick one ZIP file; returns its path or null when cancelled. */
 	pickZipFile: () => ipcRenderer.invoke("dialog:openZipFile"),
 	/** Import a Petdex zip (dialog + unpack); null when cancelled. */

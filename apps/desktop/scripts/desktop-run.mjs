@@ -73,7 +73,7 @@ const INPUT_DIRS = [
 	join(repoRoot, "packages", "client"),
 ];
 const INPUT_FILES = [
-	...["index.html", "pet.html", "bubbles.html", "pin.html", "tray-menu.html"].map((f) => join(pkgDir, f)),
+	...["index.html", "pet.html", "bubbles.html", "pin.html", "tray-menu.html", "app-window.html"].map((f) => join(pkgDir, f)),
 	join(pkgDir, "package.json"),
 ];
 

@@ -12,7 +12,7 @@
 		"dev:reload": "bun run build && touch .dev-reload-trigger",
 		"tailwind": "bunx @tailwindcss/cli -i ./src/styles/tailwind.css -o ./src/styles/tailwind.out.css",
 		"build:tailwind": "bun run tailwind",
-		"build:bundle": "rm -rf dist && bun build ./index.html ./pet.html ./bubbles.html ./pin.html ./tray-menu.html ./dictation.html --outdir=dist --production --splitting --chunk-naming=[hash].[ext] --asset-naming=[hash].[ext]",
+		"build:bundle": "rm -rf dist && bun build ./index.html ./pet.html ./bubbles.html ./pin.html ./tray-menu.html ./dictation.html ./app-window.html --outdir=dist --production --splitting --chunk-naming=[hash].[ext] --asset-naming=[hash].[ext]",
 		"build:embedpdf": "bun scripts/build-embedpdf.mjs",
 		"build:monaco": "bun scripts/copy-monaco-workers.mjs",
 		"build:fix": "bun scripts/fix-dist-html.mjs",

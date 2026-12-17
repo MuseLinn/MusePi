@@ -194,6 +194,38 @@ interface Window {
 		setLidSleep(enabled: boolean): Promise<{ enabled: boolean; supported: boolean; error?: string }>;
 		/** Desktop custom-protocol OAuth callback URL (musepi://oauth/callback). */
 		onOAuthCallback?(cb: (url: string) => void): () => void;
+		/** Installed saved-app launchers (system/desktop) and app windows. */
+		appInstall?: {
+			list(): Promise<{
+				available: boolean;
+				canDesktop: boolean;
+				apps: Array<{ id: string; name: string; path: string; desktop: boolean }>;
+			}>;
+			install(input: { id: string; name: string; iconPng?: Uint8Array }): Promise<{
+				ok: boolean;
+				error?: string;
+				path?: string;
+				app?: { id: string; name: string; path: string; desktop: boolean };
+			}>;
+			uninstall(id: string): Promise<{ ok: boolean; error?: string; removed?: string[] }>;
+			addToDesktop(id: string): Promise<{ ok: boolean; error?: string; path?: string; already?: boolean }>;
+			removeFromDesktop(id: string): Promise<{ ok: boolean; error?: string; removed?: string[] }>;
+			cleanup(ids: string[]): Promise<{ ok: boolean; error?: string; removed?: string[] }>;
+			openWindow(input: {
+				appId: string;
+				name: string;
+				title?: string;
+				renderer: string;
+				artifactKind?: string;
+				content: string;
+				rev?: number;
+				versionCount?: number;
+			}): Promise<{ ok: boolean; error?: string; windowId?: number; updated?: boolean; appId?: string }>;
+			onOpenApp?(cb: (payload: { id: string; window?: boolean }) => void): () => void;
+		};
+		/** Independent app window: payload main holds for this webContents. */
+		appWindowPayload?(): Promise<unknown>;
+		onAppWindowPayload?(cb: (payload: unknown) => void): () => void;
 		dictationTarget: {
 			setState(state: { focused: boolean; active: boolean }): Promise<void>;
 			onToggle(cb: () => void): () => void;

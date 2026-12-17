@@ -354,11 +354,14 @@ let daemonQuitHandled = false;
 	});
 app.on("open-url", (event, url) => {
 	event.preventDefault();
-	deliverOAuthCallback(url);
+	deliverDeepLink(url);
 });
 app.on("second-instance", (_event, argv) => {
-	const deepLink = findDeepLink(argv);
-	if (deepLink) deliverOAuthCallback(deepLink);
+	// Route every protocol URL in the argument list: app links open their own
+	// window, OAuth links keep reaching the OAuth callback path.
+	for (const arg of Array.isArray(argv) ? argv : []) {
+		if (typeof arg === "string" && arg.startsWith(`${DEEP_LINK_PROTOCOL}://`)) deliverDeepLink(arg);
+	}
 	// `--quit-request` (relaunch-gui.mjs / dev-desktop.mjs): a dev relaunch
 	// asks the running instance to exit gracefully. Windows cannot deliver a
 	// catchable SIGTERM to a GUI process (Node maps it to TerminateProcess,
@@ -397,13 +400,37 @@ app.setAppUserModelId("com.musepi.gui");
 /** Cached window handle (single-window app). */
 let mainWindow = null;
 const { DEEP_LINK_PROTOCOL, createOAuthCallbackForwarder, findDeepLink } = require("./oauth-deep-link.cjs");
+const { createAppOpenQueue } = require("./app-open-queue.cjs");
+const { createAppWindowManager } = require("./app-window.cjs");
+const { createDesktopAppInstaller, registerAppInstallIpc } = require("./app-install/runtime.cjs");
 const oauthCallbacks = createOAuthCallbackForwarder({
 	send: url => mainWindow.webContents.send("oauth:callback", url),
 	isReady: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()),
 	onReceived: () => console.info("[oauth] deep-link callback received"),
 });
+const appLinks = createAppOpenQueue({
+	send: payload => mainWindow.webContents.send("app:open", payload),
+	isReady: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()),
+	onReceived: link => console.info("[app-link] request received", link.id),
+});
+let appInstaller = null;
+let appWindowManager = null;
 function deliverOAuthCallback(url) {
 	oauthCallbacks.deliver(url);
+}
+/** Route one `musepi://` link: installed-app links own `app/`, OAuth keeps the rest. */
+function deliverDeepLink(url) {
+	if (appLinks.deliver(url)) {
+		if (app.isReady() && (!mainWindow || mainWindow.isDestroyed())) void createWindow();
+		else if (mainWindow && !mainWindow.isDestroyed()) {
+			if (mainWindow.isMinimized()) mainWindow.restore();
+			mainWindow.show();
+			mainWindow.focus();
+		}
+		return true;
+	}
+	deliverOAuthCallback(url);
+	return false;
 }
 // Windows/Linux register the executable; macOS uses the bundle identifier. In
 // `electron .` dev mode the protocol must point at the app path explicitly.
@@ -414,7 +441,7 @@ if (process.defaultApp && process.argv[1]) {
 }
 {
 	const startupLink = findDeepLink(process.argv);
-	if (startupLink) oauthCallbacks.deliver(startupLink);
+	if (startupLink) deliverDeepLink(startupLink);
 }
 /** Debounce timer for main-window bounds persistence. */
 let mainBoundsTimer = null;
@@ -3585,6 +3612,7 @@ async function createWindow() {
 	mainWindow.webContents.once("did-finish-load", () => {
 		markStartup("renderer.loaded");
 		oauthCallbacks.flush();
+		appLinks.flush();
 	});
 	if (compatUrl) {
 		// Defense-in-depth: a listener can die between the liveness probe and
@@ -5086,6 +5114,31 @@ app.whenReady().then(async () => {
 		}
 	}
 	markStartup("app.ready");
+	// Installed-app launchers and independent app windows: register the IPC
+	// surface before the main renderer loads so its first calls resolve.
+	appInstaller = createDesktopAppInstaller({
+		app,
+		shell,
+		platform: process.platform,
+		env: process.env,
+		log: msg => console.log(msg),
+	});
+	appWindowManager = createAppWindowManager({
+		BrowserWindow,
+		distDir: DIST_DIR,
+		preloadPath: path.join(__dirname, "preload.cjs"),
+		shell,
+		devServer: DEV && process.env.MUSEPI_GUI_DEV === "1" ? "http://127.0.0.1:5173/" : null,
+		path,
+		icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+		log: msg => console.log(msg),
+	});
+	registerAppInstallIpc({
+		ipcMain,
+		installer: appInstaller,
+		windows: appWindowManager,
+		log: msg => console.log(msg),
+	});
 	// Warm the daemon while the window loads. On a cold start the daemon spawn
 	// is the long pole (Electron + renderer boot finish long before it binds),
 	// so starting it here runs that wait in parallel. `start()` adopts a live
