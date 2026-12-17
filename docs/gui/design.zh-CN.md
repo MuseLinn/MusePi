@@ -120,7 +120,7 @@ lang: zh-CN
 - **三级、一条升级路径**：`normal` → `slow` → `stalled`。`slow` 只说明仍在进行，不判定失败、不猜原因、不显示恢复控件。只有 `stalled` 可以提示 daemon 卡住并提供「导出诊断 / 重启」。正常等待绝不读成错误。
 - **文案描述当前状态，不描述用户的耐心**：状态行说正在跑什么，异常行说停在哪里。累计时钟不能把进行中的操作写成诊断。
 
-**启动页**（`StartupSplash.tsx` / `useBootStatus`）是参考应用：`probe` / `spawn` / `gate` / `connect` 各有预算（`BOOT_TIMINGS.budgets`：8s / 20s / 15s / 8s），两个阈值在每次阶段切换时重置；某阶段超过 `budget + 15s`，或启动超过 60s，升级为 `stalled`。阶段与提示是两个 `StatusText` 槽，放在固定宽度的居中列里，正常的多秒版本门只显示阶段，稍后显示信息性提示。
+**启动页**（`StartupSplash.tsx` / `useBootStatus`）是参考应用，也是 MusePi 自己的启动谱线：chunky 粒子光球在 `ready` 时交接给静态品牌球，BlurText 字标下方是**弦**——一根细线上五个小音符，按真实启动顺序对应各阶段（`probe` → `spawn` → `connect` → `gate` → `compose`），一颗金珠停在当前阶段，轨迹只画到珠子实际到达的位置。进度按阶段定位，不是百分比也不是定时填充：一次启动内重试只会让珠子向前移动。阶段进行中珠子以有限次呼吸脉冲表示仍在工作，`stalled` 时静止。`probe` / `spawn` / `gate` / `connect` / `compose` 各有预算（`BOOT_TIMINGS.budgets`：8s / 20s / 15s / 8s / 12s）；阈值在每次阶段切换时重置；某阶段超过 `budget + 15s`，或启动超过 60s，升级为 `stalled`。阶段与提示仍是固定宽度居中列里的两个 `StatusText` 槽。`prefers-reduced-motion` 与 `gui-motion-off` 下阶段仍可读（珠子停在音符上、轨迹保留），但没有滑动、呼吸、浮动或模糊；隐藏的原生 `<progress>` 保持不确定态供辅助技术读取。首屏真正就绪前启动页不会离开：就绪门（见实现文档「启动页与 UI 就绪门」）等待导航元数据、已确定的目的地，以及已挂载并完成绘制的面板与对话表面。
 
 ## 错误界面
 

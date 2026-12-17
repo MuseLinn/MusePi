@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **启动过场换上了 MusePi 自己的设计，界面真正就绪前不再露出空壳**：字标下方一根细弦上排着五枚音符，对应查找 daemon、启动、连接、校验与展开界面这几个真实阶段；金珠停在当前阶段，轨迹只画到珠子实际到达的位置——没有百分比、没有定时假进度，也不会倒退。首屏的导航目的地、当前面板、island 与输入框全部挂载并完成绘制之前，启动页一直盖在上面；等太久会先给信息提示、再给出导出诊断与重启。浅色/深色与「减少动态效果」下都保持可读的静态构图；粒子光球、品牌球与 MusePi 字标保留。
+  - EN: Startup now opens on MusePi's own splash, and the empty shell never shows before the first screen is actually ready. A single fine string under the wordmark carries five notes for the real stages — looking for the daemon, starting it, connecting, checking, and setting up the interface — with a gold bead resting on the current stage and a trail drawn only as far as the bead has reached: no percentage, no timed fake progress, no rewind. The splash stays up until the navigation destinations, active panel, island and composer are all mounted and painted, escalating to the usual informational hint and then diagnostics export / restart when it waits too long; light and dark themes plus reduced motion keep a readable still composition, and the particle orb, brand sphere and MusePi wordmark remain.
+
 ### 修复
 
 - **对话 / 极简预设不再把资料库工具交给模型**：`library` 加入 `chat` 与 `minimal` 的显式工具拒绝清单（`tools.disabled`），内置预设修订号升到 20；未手改过的旧预设文件会随下一次启动自动升级，手改过的保持原样；`minimal` 的保留集仍只有看图、bash 与持久终端族。

@@ -2,13 +2,14 @@ import { BlurText, t } from "@musepi/client-core";
 import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
 import { StatusText } from "@musepi/client-ui-status/client";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 /** Boot stage the shell is currently in. Owned by app.tsx boot(); the splash
  *  only names it so a slow start shows WHERE it is stuck rather than a
- *  featureless hold. */
-export type BootPhase = "probe" | "spawn" | "gate" | "connect";
+ *  featureless hold. `compose` covers the post-connect UI-ready gate: the
+ *  daemon answered and the shell is mounting its navigation + first screen. */
+export type BootPhase = "probe" | "spawn" | "gate" | "connect" | "compose";
 
 /** Default gate for `useSlowBoot` when no per-phase budget applies. A warm
  *  daemon connects in ~150ms, so this never fires on the common path. */
@@ -32,10 +33,31 @@ export type BootTimings = {
 
 /** Production budgets, overridable in tests via `useBootStatus`'s third arg. */
 export const BOOT_TIMINGS: BootTimings = {
-	budgets: { probe: 8_000, spawn: 20_000, gate: 15_000, connect: 8_000 },
+	budgets: { probe: 8_000, spawn: 20_000, gate: 15_000, connect: 8_000, compose: 12_000 },
 	stallExtraMs: 15_000,
 	totalStallMs: 60_000,
 };
+
+/** The splash's own stage order — the order a normal launch actually walks
+ *  (probe → spawn → connect → gate → compose), independent of the enum order
+ *  above because `gate` runs after the socket answered. Each stage owns one
+ *  note on the string; the bead only ever moves forward inside one launch. */
+export const SPLASH_STAGES: readonly BootPhase[] = ["probe", "spawn", "connect", "gate", "compose"];
+
+/** Note index for a boot phase (0 = first note). Unknown/empty phases sit on
+ *  the first note — the splash never invents progress it was not told about. */
+export function splashStageIndex(phase: BootPhase | undefined): number {
+	if (!phase) return 0;
+	const index = SPLASH_STAGES.indexOf(phase);
+	return index < 0 ? 0 : index;
+}
+
+/** Next bead position for a stage target. Inside one launch the bead only
+ *  moves forward (a gate retry re-entering `connect` never slides backwards);
+ *  a fresh launch (target 0 / probe) resets it. */
+export function advanceSplashStage(previous: number, target: number): number {
+	return target <= 0 ? target : Math.max(previous, target);
+}
 
 /** Orb hand-off after the shell becomes ready: the booting particle orb
  *  cross-fades into the static brand sphere, and the splash stays mounted
@@ -52,6 +74,7 @@ const PHASE_KEYS = {
 	spawn: "general.bootPhaseSpawn",
 	gate: "general.bootPhaseGate",
 	connect: "general.bootPhaseConnect",
+	compose: "general.bootPhaseCompose",
 } as const;
 
 export function bootPhaseLabel(phase: BootPhase): string {
@@ -130,21 +153,25 @@ export function useBootStatus(booting: boolean, phase: BootPhase, timings: BootT
 }
 
 /**
- * Keeps the splash mounted through the orb hand-off: true while booting, then
- * for one SPLASH_HANDOFF_MS cross-fade after the shell became ready. A boot
- * that restarts (reconnect) takes the hold back immediately.
+ * Dismissal scheduler for the splash layer. While `settled` is false the
+ * splash stays mounted (it may be the boot screen, or the opaque gate over a
+ * mounted shell whose first screen is not paint-ready yet). Once `settled`
+ * flips true the layer stays for one SPLASH_HANDOFF_MS cross-fade — the
+ * hand-off from the particle orb to the static brand sphere — and then
+ * unmounts. A boot that restarts (`settled` false again) cancels a pending
+ * dismissal immediately.
  */
-export function useSplashHold(booting: boolean): boolean {
-	const [hold, setHold] = useState(booting);
+export function useSplashDismiss(settled: boolean): { mounted: boolean; fading: boolean } {
+	const [done, setDone] = useState(false);
 	useEffect(() => {
-		if (booting) {
-			setHold(true);
+		if (!settled) {
+			setDone(false);
 			return;
 		}
-		const timer = setTimeout(() => setHold(false), SPLASH_HANDOFF_MS);
+		const timer = setTimeout(() => setDone(true), SPLASH_HANDOFF_MS);
 		return () => clearTimeout(timer);
-	}, [booting]);
-	return hold;
+	}, [settled]);
+	return { mounted: !settled || !done, fading: settled && !done };
 }
 
 /**
@@ -212,16 +239,34 @@ export function BootRecoveryActions(): ReactNode {
 	);
 }
 
-/** Settings → 常规 motion switch. The boot orb holds a static frame for
- *  those users instead of running its particle loop. */
-function motionOff(): boolean {
+/** Motion stays still for either the in-app switch or the OS preference: the
+ *  boot orb holds a static frame instead of running its particle loop, and the
+ *  string's transitions/animations are switched off in CSS. */
+function motionReduced(): boolean {
 	try {
-		return localStorage.getItem("musepi-gui-motion") === "off";
+		if (localStorage.getItem("musepi-gui-motion") === "off") return true;
+	} catch {
+		// storage unavailable — fall through to the media query
+	}
+	try {
+		return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	} catch {
 		return false;
 	}
 }
 
+/**
+ * MusePi's own startup score.
+ *
+ * Under the wordmark runs one fine string carrying a single gold bead and five
+ * small notes — the real boot stages in launch order. The bead comes to rest
+ * on the note for the stage being worked on (never a percentage or a ring);
+ * moving to another stage is a continuous glide that only ever travels
+ * forward, so a daemon retry or a late phase callback can never read as
+ * rewinding progress. While the stage is pending the bead breathes to show
+ * the wait is alive; `stalled` stills it and offers the recovery controls.
+ * `ready` hands the particle orb off to the brand sphere as the layer fades.
+ */
 export function StartupSplash({
 	phase,
 	status,
@@ -235,12 +280,22 @@ export function StartupSplash({
 	slow?: boolean;
 	ready?: boolean;
 } = {}): ReactNode {
-	const [paused] = useState(motionOff);
+	const [paused] = useState(motionReduced);
 	const level: BootStatus = status ?? (slow ? "stalled" : "normal");
+	const targetStage = phase ? splashStageIndex(phase) : 0;
+	// `stage` is the note the bead rests on. It starts at the phase the splash
+	// mounted with and advances monotonically inside one launch; a fresh launch
+	// (phase back to probe/empty) resets it.
+	const [stage, setStage] = useState(targetStage);
+	useEffect(() => {
+		setStage(previous => advanceSplashStage(previous, targetStage));
+	}, [targetStage]);
 	const notice =
 		level === "slow" ? t("general.bootPhaseSlow") : level === "stalled" ? t("general.bootTakingLongerThan") : null;
+	const state = ready ? "ready" : level === "stalled" ? "stalled" : level === "slow" ? "slow" : "booting";
+	const beadPosition = `${(stage / (SPLASH_STAGES.length - 1)) * 100}%`;
 	return (
-		<div className="gui-splash">
+		<div className="gui-splash" data-splash-phase={phase ?? ""} data-splash-stage={stage} data-splash-state={state}>
 			<div className="gui-splash-inner">
 				{/* Boot is the particle orb; `ready` cross-fades it into the static
 				 *  brand sphere — the same sphere the desktop pet settles into.
@@ -259,9 +314,32 @@ export function StartupSplash({
 					</div>
 				</div>
 				<BlurText text="MusePi" className="gui-splash-wordmark" stepMs={55} />
-				<div className="gui-splash-progress-track" aria-hidden="true">
-					<span className="gui-splash-progress-fill" />
+				{/* The string: one hairline track, a gold trail that grows with the
+				 *  reached notes, and the bead that rests on the current stage. All
+				 *  motion is finite or transition-driven (the splash can outlive its
+				 *  intro). Decorative for AT — the status line below names the stage. */}
+				<div
+					className="gui-splash-string"
+					aria-hidden="true"
+					style={{ "--gui-splash-pos": beadPosition } as CSSProperties}
+				>
+					<div className="gui-splash-string-track">
+						<span className="gui-splash-string-trail" />
+						{SPLASH_STAGES.map((key, index) => (
+							<span
+								key={key}
+								className={`gui-splash-string-note${index <= stage ? " gui-splash-string-note--reached" : ""}`}
+								data-note={key}
+								style={
+									{ "--gui-splash-note": `${(index / (SPLASH_STAGES.length - 1)) * 100}%` } as CSSProperties
+								}
+							/>
+						))}
+						<span className="gui-splash-string-bead" />
+					</div>
 				</div>
+				{/* Native indeterminate progress stays for assistive tech: no
+				 *  `value`, so it never claims a percentage. */}
 				<progress className="gui-splash-progress-native" aria-label={t("settings.loading")} />
 				{/* Both lines are fixed status slots: phase → phase and notice →
 				 *  notice cross-fade in place, never a hard text swap or a jump. */}

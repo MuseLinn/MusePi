@@ -253,6 +253,7 @@ export const general = {
 	"general.bootPhaseSpawn": "正在启动本地 daemon…",
 	"general.bootPhaseGate": "正在校验 daemon 版本…",
 	"general.bootPhaseConnect": "正在连接…",
+	"general.bootPhaseCompose": "正在展开界面…",
 	"general.bootExportDiagnostics": "导出诊断",
 	"general.bootRestartApp": "重启应用",
 	"general.bootDiagnosticsSaved": "诊断已导出到 {path}",

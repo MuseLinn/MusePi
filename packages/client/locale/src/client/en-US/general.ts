@@ -265,6 +265,7 @@ export const general = {
 	"general.bootPhaseSpawn": "Starting the local daemon…",
 	"general.bootPhaseGate": "Checking the daemon version…",
 	"general.bootPhaseConnect": "Connecting…",
+	"general.bootPhaseCompose": "Setting up the interface…",
 	"general.bootExportDiagnostics": "Export diagnostics",
 	"general.bootRestartApp": "Restart app",
 	"general.bootDiagnosticsSaved": "Diagnostics saved to {path}",

@@ -206,7 +206,7 @@ import {
 	type BootPhase,
 	StartupSplash,
 	useBootStatus,
-	useSplashHold,
+	useSplashDismiss,
 } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { UpdateDialog } from "@musepi/client-ui-layout/src/client/UpdateDialog";
 import { UpdateToast } from "@musepi/client-ui-layout/src/client/UpdateToast";
@@ -266,6 +266,7 @@ import {
 	readPersistedActiveLane,
 	writePersistedLaneRole,
 } from "./lib/boot-restore";
+import { destinationSettled, splashSettledFor, useBootUiGate } from "./lib/boot-ui-ready";
 import {
 	botFirstRunVisible,
 	confirmedDeletedLaneSessions,
@@ -341,6 +342,7 @@ import {
 	SlotComponentMount,
 	selectSidebarPanelComponent,
 	useExtensionDestinations,
+	useExtensionNav,
 	useExtensionScrollbarSkins,
 	useSlotClaimed,
 	useSlotComponents,
@@ -1215,18 +1217,28 @@ function AppInner(): ReactNode {
 	connectErrorRef.current = connectError;
 	const [booting, setBooting] = useState(true);
 	// Splash diagnostics: the stage boot() is in (probe → spawn → gate →
-	// connect) and a per-phase watchdog. Both are in-memory only — they
+	// connect) plus `compose` while the connected shell mounts its navigation
+	// and first screen under the splash. Both are in-memory only — they
 	// describe THIS attempt, so a retry starts from a clean stage. Each phase
 	// owns its own budget; cumulative time across phases never trips it.
 	const [bootPhase, setBootPhase] = useState<BootPhase>("probe");
-	const bootStatus = useBootStatus(booting, bootPhase);
+	/** True while a persisted active session is still being proven alive.
+	 *  The UI-ready gate waits for driveBootRestore's terminal decision so a
+	 *  restored bot session never reveals the workbench first (and a stale id
+	 *  clears before the reveal). */
+	const [bootRestorePending, setBootRestorePending] = useState(() => {
+		try {
+			return Boolean(localStorage.getItem(ACTIVE_SESSION_KEY));
+		} catch {
+			return false;
+		}
+	});
+	/** The mounted main shell; the UI-ready surface probe reads this subtree. */
+	const shellRootRef = useRef<HTMLDivElement | null>(null);
 	/** Mirror of `booting` for callbacks declared above it: `connect()` needs
 	 *  to know whether boot (which owns its own attempt flag) is driving. */
 	const bootingRef = useRef(booting);
 	bootingRef.current = booting;
-	// The splash outlives `booting` by one orb hand-off (particle orb → brand
-	// sphere), so the shell never cuts in on a half-formed splash.
-	const splashHold = useSplashHold(booting);
 	// Session-open loading overlay (React-Bits-style skeleton): armed by
 	// openSession with a 250ms flicker threshold, cleared when the store
 	// lands (or the open fails). MUST sit above the booting/connect early
@@ -1738,6 +1750,13 @@ function AppInner(): ReactNode {
 	/** Destinations a plugin contributed (`extensions.list.destinations`). An
 	 *  older daemon omits the field, which reads as no contributions. */
 	const contributedDestinations = useExtensionDestinations(rpc);
+	/** Navigation metadata (W488 light `extensions.nav`, mirrored in the
+	 *  light/full `extensions.list` responses) — the UI-ready gate's registry
+	 *  fact. It lands well before the compiled slot payloads; the surface probe
+	 *  still waits for the real chat/panel modules to mount. Older daemons fill
+	 *  the same `meta` from `extensions.list`, so this works both ways. */
+	const navData = useExtensionNav(rpc);
+	const registryLoaded = navData !== null;
 	/** The plugin destination the user selected, if any. Its own panel is the
 	 *  surface — a plugin destination has no page of its own. */
 	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(() =>
@@ -2575,6 +2594,60 @@ function AppInner(): ReactNode {
 	// Mini chat window (Electron mini-chat-open → ?mini=1): a chat-only
 	// surface — no sidebar, header, or settings.
 	const isMini = typeof location !== "undefined" && new URLSearchParams(location.search).get("mini") === "1";
+	// ── UI-ready gate: the splash only hands off to a composed first screen.
+	// The facts live in lib/boot-ui-ready (one pure list): navigation metadata
+	// answered (registryLoaded), the restored destination final
+	// (destinationSettled), and the real surface + its panel mounted and
+	// painted (DOM witness + two animation frames). `useBootUiGate` latches the
+	// reveal once, resets for a new boot, and carries the bounded fallback.
+	const laneRegistered = contributedDestinations.some(destination => destination.id === "bot");
+	const destinationOk = destinationSettled({
+		registryLoaded,
+		restorePending: bootRestorePending,
+		destinationId: contributedDestinationId,
+		registeredIds: contributedDestinations.map(destination => destination.id),
+		selectedLaneKind,
+		laneRegistered,
+	});
+	const bootUi = useBootUiGate({
+		booting,
+		connected: rpc !== null && !isMini,
+		registryLoaded,
+		restorePending: bootRestorePending,
+		destinationSettled: destinationOk,
+		destinationId: contributedDestinationId,
+		panelId: activeContributed?.panelId ?? (contributedDestinationId === "bot" ? "bot" : null),
+		root: () => shellRootRef.current,
+	});
+	const revealShell = isMini || rpc === null ? true : bootUi.revealed;
+	// Splash lifecycle — ONE layer instance spans the boot screen and the gate
+	// over the mounted shell, so its intro never replays at the hand-off:
+	//  - booting: splash fills the window, phase = the real boot phase;
+	//  - connected but not revealed: the splash stays opaque (phase `compose`)
+	//    while the shell composes underneath; the slow/stalled watchdog runs on
+	//    this stage so a stuck gate still shows the notice + recovery controls;
+	//  - revealed / boot failed: cross-fade over the ready surface (or the
+	//    connection gate) for SPLASH_HANDOFF_MS, then unmount.
+	const splashSettled = splashSettledFor({
+		booting,
+		mini: isMini,
+		connected: rpc !== null,
+		revealed: bootUi.revealed,
+	});
+	const splashDismiss = useSplashDismiss(splashSettled);
+	const splashWatchActive = booting || (rpc !== null && !isMini && !bootUi.revealed);
+	const splashWatchPhase: BootPhase = booting ? bootPhase : "compose";
+	const splashStatus = useBootStatus(splashWatchActive, splashWatchPhase);
+	const splashPhaseForUi: BootPhase = booting || rpc === null ? bootPhase : "compose";
+	const splashLayer = splashDismiss.mounted ? (
+		<div
+			className="gui-splash-handoff"
+			data-splash-reveal={splashDismiss.fading ? "fade" : "wait"}
+			aria-hidden={splashDismiss.fading ? "true" : undefined}
+		>
+			<StartupSplash phase={splashPhaseForUi} status={splashStatus} ready={splashSettled} />
+		</div>
+	) : null;
 	// Recent-sessions menu (visible while the sidebar is collapsed).
 	// Run the project dev server in the bottom terminal dock.
 	const [providerEvent, setProviderEvent] = useState<StreamEvent | null>(null);
@@ -2999,16 +3072,30 @@ function AppInner(): ReactNode {
 	// the mini window (it has its own deep-link session) and when a session is
 	// already selected by faster boot paths.
 	useEffect(() => {
-		if (!rpc || status !== "open" || isMini) return;
-		if (selectedIdRef.current) return;
+		// `bootRestorePending` is the UI-ready gate's "restore settled" fact: it
+		// is true only while a persisted session is actually being proven, and
+		// every exit below clears it so the gate is never held by a stale flag.
+		if (!rpc || status !== "open" || isMini) {
+			setBootRestorePending(false);
+			return;
+		}
+		if (selectedIdRef.current) {
+			setBootRestorePending(false);
+			return;
+		}
 		const storage = safeLocalStorage();
 		let persisted: string | null = null;
 		try {
 			persisted = storage?.getItem(ACTIVE_SESSION_KEY) ?? null;
 		} catch {
+			setBootRestorePending(false);
 			return;
 		}
-		if (!persisted) return;
+		if (!persisted) {
+			setBootRestorePending(false);
+			return;
+		}
+		setBootRestorePending(true);
 		// Re-seed a persisted lane role so a long cold boot (daemon spawn)
 		// still resolves the interface as the lane before `session.list` lands.
 		const persistedLane = readPersistedActiveLane(storage);
@@ -3052,9 +3139,14 @@ function AppInner(): ReactNode {
 					);
 				}
 			},
+		}).finally(() => {
+			// Terminal decision (restored, stale, or the driver's own timeout):
+			// the gate may now trust the destination sync + surface probe.
+			if (!stopped) setBootRestorePending(false);
 		});
 		return () => {
 			stopped = true;
+			setBootRestorePending(false);
 		};
 	}, [rpc, status, isMini]);
 
@@ -6907,56 +6999,55 @@ function AppInner(): ReactNode {
 	// in ~150ms on a warm daemon and would unmount the splash mid-hold,
 	// defeating MIN_SPLASH_MS (2026-08-11).
 	if (booting) {
+		// The splash layer is the second fragment child in every branch below
+		// (boot screen → connection gate → main shell → mini): React keeps the
+		// same element instance across those swaps, so the intro never replays
+		// and the stage bead glides continuously into `compose`.
 		return (
-			<div className="gui-shell">
-				<StartupSplash phase={bootPhase} status={bootStatus} ready={false} />
-			</div>
+			<>
+				<div className="gui-shell" aria-hidden="true" />
+				{splashLayer}
+			</>
 		);
 	}
 	if (!rpc) {
 		// One gate, one decision: `ConnectionGate` maps the connection facts to
 		// a surface, so a deliberate disconnect can never render the failure copy.
+		// The splash layer (above) cross-fades over whatever boot settled on.
 		return (
-			<ConnectionGate
-				facts={{
-					connected: false,
-					attempting,
-					disconnectedByUser,
-					lastAttemptFailed,
-					hasTargets: configured,
-				}}
-				targets={connTargets}
-				statuses={targetStatuses}
-				activeTargetId={resolveActiveTargetId(connTargets, url, chosenTargetIdRef.current)}
-				busyId={attempting ? attemptTargetId : null}
-				lastError={connectError}
-				connectError={connectError}
-				error={error}
-				detect={defaultWslRunner}
-				platform={
-					isElectron()
-						? (window as unknown as { electronAPI?: { platform?: string } }).electronAPI?.platform
-						: undefined
-				}
-				managed={managedStatuses}
-				catalog={hostCatalog}
-				onStartManaged={startManagedTarget}
-				onStopManaged={stopManagedTarget}
-				onConnect={target => void connectToTarget(target)}
-				onAdd={addTarget}
-				onRemove={removeConnTarget}
-				onCopy={text => void copyToClipboard(text)}
-				/* Boot hand-off: the splash fades over whatever the boot settled
-				 * on, instead of the shell mounting only after the hold and
-				 * cutting in. */
-				overlay={
-					splashHold ? (
-						<div className="gui-splash-handoff" aria-hidden="true">
-							<StartupSplash ready />
-						</div>
-					) : null
-				}
-			/>
+			<>
+				<ConnectionGate
+					facts={{
+						connected: false,
+						attempting,
+						disconnectedByUser,
+						lastAttemptFailed,
+						hasTargets: configured,
+					}}
+					targets={connTargets}
+					statuses={targetStatuses}
+					activeTargetId={resolveActiveTargetId(connTargets, url, chosenTargetIdRef.current)}
+					busyId={attempting ? attemptTargetId : null}
+					lastError={connectError}
+					connectError={connectError}
+					error={error}
+					detect={defaultWslRunner}
+					platform={
+						isElectron()
+							? (window as unknown as { electronAPI?: { platform?: string } }).electronAPI?.platform
+							: undefined
+					}
+					managed={managedStatuses}
+					catalog={hostCatalog}
+					onStartManaged={startManagedTarget}
+					onStopManaged={stopManagedTarget}
+					onConnect={target => void connectToTarget(target)}
+					onAdd={addTarget}
+					onRemove={removeConnTarget}
+					onCopy={text => void copyToClipboard(text)}
+				/>
+				{splashLayer}
+			</>
 		);
 	}
 
@@ -7278,123 +7369,126 @@ function AppInner(): ReactNode {
 			return snap.state?.cwd?.split("/").pop() ?? t("settings.session2");
 		})();
 		return (
-			<div className="gui-shell gui-shell--mini">
-				{error && (
-					<div className="gui-error gui-error-toast" role="alert">
-						<span className="gui-error-toast-text">{error}</span>
-						<button
-							type="button"
-							className="gui-error-toast-x"
-							title={t("settings.dismiss")}
-							aria-label={t("settings.dismiss")}
-							onClick={() => setError(null)}
-						>
-							<Icon name="close" className="h-3 w-3" />
-						</button>
+			<>
+				<div className="gui-shell gui-shell--mini">
+					{error && (
+						<div className="gui-error gui-error-toast" role="alert">
+							<span className="gui-error-toast-text">{error}</span>
+							<button
+								type="button"
+								className="gui-error-toast-x"
+								title={t("settings.dismiss")}
+								aria-label={t("settings.dismiss")}
+								onClick={() => setError(null)}
+							>
+								<Icon name="close" className="h-3 w-3" />
+							</button>
+						</div>
+					)}
+					{/* Window chrome: slim band (traffic lights ride above it at
+					 * x16,y17) with the session title small. The band's leading inset
+					 * is the macOS traffic-light reservation. */}
+					<div className="gui-mini-drag" aria-hidden data-gui-window-drag="band">
+						<span className="gui-mini-title">{miniTitle}</span>
 					</div>
-				)}
-				{/* Window chrome: slim band (traffic lights ride above it at
-				 * x16,y17) with the session title small. The band's leading inset
-				 * is the macOS traffic-light reservation. */}
-				<div className="gui-mini-drag" aria-hidden data-gui-window-drag="band">
-					<span className="gui-mini-title">{miniTitle}</span>
-				</div>
-				<div className="gui-mini-chat relative flex min-h-0 min-w-0 flex-1 flex-col">
-					<SlotComponentHost
-						slot={MAIN_SLOT}
-						entryKey={MAIN_CONVERSATION_KEY}
+					<div className="gui-mini-chat relative flex min-h-0 min-w-0 flex-1 flex-col">
+						<SlotComponentHost
+							slot={MAIN_SLOT}
+							entryKey={MAIN_CONVERSATION_KEY}
+							rpc={rpc}
+							fallback={<ChatBootPlaceholder />}
+							chatView={{
+								renderBotManagePane: props => <BotManagePane {...props} />,
+								renderComposer: props => <Composer {...props} />,
+								useExtensionScrollbarSkins,
+								store,
+								rpc,
+								connectionState: status,
+								onReconnect: () => void boot(),
+								readOnly: selectedIsAdvisor,
+								mini: true,
+								onAddProvider: () => openSettings("providers"),
+								onOpenSettings: openSettings,
+								onSend: (text, images, deliverAs, displayContext, videos, parentId, correlation) =>
+									void sendPrompt(
+										text,
+										images,
+										undefined,
+										deliverAs,
+										displayContext,
+										videos,
+										parentId,
+										correlation,
+									),
+								onStop: stop,
+								onDecideApproval: decideApproval,
+								onAllowApprovalForSession: allowApprovalForSession,
+								onAlwaysAllowApproval: alwaysAllowApproval,
+								onForkSession: async forkId => {
+									await refreshSessions(rpc);
+									await openSession(forkId);
+								},
+								presetModelId,
+								modes: welcomeModes,
+								agentPreset: welcomeModeId,
+								onModeChange: setWelcomeModeId,
+								memoryMode: welcomeMemoryMode,
+								onMemoryModeChange: changeWelcomeMemoryMode,
+								onDesignSubmit: submitCreationSession,
+								defaultModelId,
+								presetThinkingLevel,
+								busy: status === "connecting",
+								paused: pauseInfo.sessionId === selectedId && pauseInfo.paused,
+								pausedAt: pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null,
+								onResume: () => void togglePause(),
+								project,
+								onProject: action => {
+									if (action === "remote") {
+										setConnectOpen(true);
+									} else if (action === "add") {
+										addProject();
+									} else if (action === "none") {
+										setProject(null);
+										localStorage.removeItem("musepi-gui-project");
+									} else {
+										setProject(action);
+										localStorage.setItem("musepi-gui-project", action);
+									}
+								},
+								onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
+								rightPanelOpen: false,
+								terminalOpen: false,
+								focusMode,
+								onToggleFocus: () =>
+									withViewTransition(() => setFocusMode(v => !v), {
+										surfaceOnly: true,
+										extraClass: "gui-vt-focus",
+									}),
+								reminders,
+								onSelectReminder: id => void openSession(id),
+								onMarkAllRead: markAllRead,
+								sessionLoading,
+								waitSeconds,
+								asks: activeAsks,
+								onAskAnswer: answerAsk,
+								mcpAuth: activeMcpAuth,
+								onMcpAuthAuthorize: authorizeMcp,
+								onMcpAuthCancel: cancelMcpAuth,
+								onMcpAuthDismiss: dismissMcpAuth,
+								onOpenSettingsSection: openSettings,
+							}}
+						/>
+					</div>
+					<ConnectDialog
+						open={connectOpen}
+						onClose={() => setConnectOpen(false)}
 						rpc={rpc}
-						fallback={<ChatBootPlaceholder />}
-						chatView={{
-							renderBotManagePane: props => <BotManagePane {...props} />,
-							renderComposer: props => <Composer {...props} />,
-							useExtensionScrollbarSkins,
-							store,
-							rpc,
-							connectionState: status,
-							onReconnect: () => void boot(),
-							readOnly: selectedIsAdvisor,
-							mini: true,
-							onAddProvider: () => openSettings("providers"),
-							onOpenSettings: openSettings,
-							onSend: (text, images, deliverAs, displayContext, videos, parentId, correlation) =>
-								void sendPrompt(
-									text,
-									images,
-									undefined,
-									deliverAs,
-									displayContext,
-									videos,
-									parentId,
-									correlation,
-								),
-							onStop: stop,
-							onDecideApproval: decideApproval,
-							onAllowApprovalForSession: allowApprovalForSession,
-							onAlwaysAllowApproval: alwaysAllowApproval,
-							onForkSession: async forkId => {
-								await refreshSessions(rpc);
-								await openSession(forkId);
-							},
-							presetModelId,
-							modes: welcomeModes,
-							agentPreset: welcomeModeId,
-							onModeChange: setWelcomeModeId,
-							memoryMode: welcomeMemoryMode,
-							onMemoryModeChange: changeWelcomeMemoryMode,
-							onDesignSubmit: submitCreationSession,
-							defaultModelId,
-							presetThinkingLevel,
-							busy: status === "connecting",
-							paused: pauseInfo.sessionId === selectedId && pauseInfo.paused,
-							pausedAt: pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null,
-							onResume: () => void togglePause(),
-							project,
-							onProject: action => {
-								if (action === "remote") {
-									setConnectOpen(true);
-								} else if (action === "add") {
-									addProject();
-								} else if (action === "none") {
-									setProject(null);
-									localStorage.removeItem("musepi-gui-project");
-								} else {
-									setProject(action);
-									localStorage.setItem("musepi-gui-project", action);
-								}
-							},
-							onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
-							rightPanelOpen: false,
-							terminalOpen: false,
-							focusMode,
-							onToggleFocus: () =>
-								withViewTransition(() => setFocusMode(v => !v), {
-									surfaceOnly: true,
-									extraClass: "gui-vt-focus",
-								}),
-							reminders,
-							onSelectReminder: id => void openSession(id),
-							onMarkAllRead: markAllRead,
-							sessionLoading,
-							waitSeconds,
-							asks: activeAsks,
-							onAskAnswer: answerAsk,
-							mcpAuth: activeMcpAuth,
-							onMcpAuthAuthorize: authorizeMcp,
-							onMcpAuthCancel: cancelMcpAuth,
-							onMcpAuthDismiss: dismissMcpAuth,
-							onOpenSettingsSection: openSettings,
-						}}
+						catalog={hostCatalog}
+						onOpenWorkspace={handleOpenRemoteWorkspace}
 					/>
 				</div>
-				<ConnectDialog
-					open={connectOpen}
-					onClose={() => setConnectOpen(false)}
-					rpc={rpc}
-					catalog={hostCatalog}
-					onOpenWorkspace={handleOpenRemoteWorkspace}
-				/>
-			</div>
+				{splashLayer}
+			</>
 		);
 	}
 
@@ -7634,313 +7728,157 @@ function AppInner(): ReactNode {
 	);
 
 	return (
-		<div
-			className="gui-shell"
-			style={
-				{
-					"--gui-side-w": `${sideWidth}px`,
-				} as CSSProperties
-			}
-		>
-			{error && (
-				<div className="gui-error gui-error-toast" role="alert">
-					<span className="gui-error-toast-text">{error}</span>
-					<button
-						type="button"
-						className="gui-error-toast-x"
-						title={t("settings.dismiss")}
-						aria-label={t("settings.dismiss")}
-						onClick={() => setError(null)}
-					>
-						<Icon name="close" className="h-3 w-3" />
-					</button>
-				</div>
-			)}
-			{/* 工作区常驻挂载:设置壳层以槽位替换方式占用侧栏槽 + 聊天列
-			 * (2026-09-24 起不再整层覆盖工作区),侧栏与聊天列各自的 keeper
-			 * 只隐藏(display:none)不卸载——返回时长会话的 ChatView/转录/
-			 * 虚拟列表状态与侧栏展开态全部保留,不再整树重挂、重新订阅、
-			 * 重新物化上万条 entry。设置壳层自身仍按 blur-out/blur-in 进出。 */}
-			<div className="gui-workspace-keeper gui-workspace-keeper--enter">
-				{/* Immersive shell: a full-width toolbar riding
-				 * the top edge, the three panes below it sharing its surface
-				 * (no divider, same frosted tint). */}
-				<div
-					className="gui-main relative flex min-h-0 flex-1"
-					data-narrow-sidebar={sidebarDrawer ? "true" : undefined}
-				>
-					{/* Two-tier left column: the rail is a real flex child (not an
-					 * overlay), so the panel slot and the chat column are pushed
-					 * right by exactly its width — the same geometry ChatGPT's
-					 * desktop shell uses. Keeping it outside the side-keeper means
-					 * it also survives the settings round-trip, when the sidebar
-					 * itself is display:none. */}
-					{/* Software top title band (W441): one window-wide drag
-					 * region across the top chrome row for every destination.
-					 * It paints behind the header (z 6) and header-menu controls
-					 * (z 50), so buttons/tabs/title/command/instance controls
-					 * keep their own no-drag boxes and stay clickable; the blank
-					 * chrome left of the chat header and above the rail/panels
-					 * moves the window. Panel headers (`.gui-pane-drag`) are
-					 * deliberately NOT drag regions. */}
-					<div className="gui-window-titleband" aria-hidden data-gui-window-drag="band" />
-					{/* The gutter strip between the top band and the rail card
-					 * (W436): the header row is covered by the full-width band
-					 * above; this covers only the gutter the rail starts below. */}
-					<div className="gui-rail-titleband" aria-hidden data-gui-window-drag="band" />
-					<AppRail
-						destinations={railDestinations}
-						account={railAccount}
-						footerActions={
-							<>
-								{gettingStartedCapsule}
-								{railFooter}
-							</>
-						}
-						panelAvailable={(!pageDestinationActive || secondTierPanelVisible) && !settingsActive}
-						onTogglePanel={toggleSidebar}
-						onPeekPanel={peekEligible ? openPeek : undefined}
-						onPeekEnd={peekEligible ? closePeek : undefined}
-						// Closes the rail, below the account: the GitHub mark, then
-						// star and issues on one line.
-						community={<RailCommunityLinks expanded={railExpanded} />}
-						expanded={railExpanded}
-						onToggleExpanded={toggleRailExpanded}
-						customizable={{
-							pinnedIds: railPinnedIds ?? new Set(railDestinations.map(d => d.id)),
-							onTogglePin: id => {
-								setRailPinnedIds(current => {
-									const next = new Set(current ?? railDestinations.map(d => d.id));
-									if (next.has(id)) next.delete(id);
-									else next.add(id);
-									try {
-										localStorage.setItem(RAIL_PINNED_STORAGE_KEY, JSON.stringify([...next]));
-									} catch {
-										// storage unavailable — pin choice is cosmetic
-									}
-									return next;
-								});
-							},
-						}}
-					/>
-					{narrowSidebarOpen && (
+		<>
+			<div
+				className="gui-shell"
+				ref={shellRootRef}
+				data-ui-ready={revealShell ? "true" : "false"}
+				inert={!revealShell ? true : undefined}
+				aria-hidden={!revealShell ? "true" : undefined}
+				style={
+					{
+						"--gui-side-w": `${sideWidth}px`,
+					} as CSSProperties
+				}
+			>
+				{error && (
+					<div className="gui-error gui-error-toast" role="alert">
+						<span className="gui-error-toast-text">{error}</span>
 						<button
 							type="button"
-							className="gui-sidebar-drawer-backdrop"
-							aria-label={t("transcript.closeSidebar")}
-							tabIndex={-1}
-							onClick={() => setNarrowSidebarOpen(false)}
-						/>
-					)}
-					{/* Sidebar keeper: display:none (not unmount) while the settings
-					 * shell occupies the sidebar slot — expanded groups / tab state
-					 * survive the settings round-trip. Narrow windows use the same
-					 * mounted sidebar as a drawer instead of deleting its content. */}
-					<div
-						id="gui-sidebar-list-region"
-						className={[
-							"gui-side-keeper",
-							shell.sideKeeperHidden ? "gui-side-keeper--hidden" : "",
-							narrowSidebarOpen ? "gui-side-keeper--drawer-open" : "",
-							peekEligible ? "gui-side-keeper--peek" : "",
-						]
-							.filter(Boolean)
-							.join(" ")}
-						// One authority for which mounted pane is visible: the
-						// docked destination, or the panel owned by the hovered
-						// rail button. CSS never guesses from destination flags.
-						data-panel={activePanelId ?? undefined}
-						data-capsule={sideCollapsed && !peekOpen && !narrowSidebarOpen ? "true" : undefined}
-						data-docked-panel={togglePanelId ?? undefined}
-						data-peek={peekEligible ? "true" : undefined}
-						data-peek-open={peekOpen ? "true" : undefined}
-						onPointerEnter={peekEligible ? holdPeek : undefined}
-						onPointerLeave={peekEligible ? closePeek : undefined}
-						onClickCapture={event => {
-							if (narrowSidebarOpen && event.target instanceof Element && event.target.closest("button")) {
-								setNarrowSidebarOpen(false);
-							}
-							if (event.target instanceof Element && event.target.closest(".gui-sidebar-toggle")) return;
-							// Using a hover-peeked pane IS the commit gesture: the
-							// floating pane belongs to a destination whose page is not
-							// mounted, so the row's nav action would reach no subscriber
-							// and the click would appear dead. Open that destination
-							// first (capture runs before the row handler; state batches
-							// until the event ends, so the click still lands correctly).
-							if (!peekOpen || activePanelId === null) return;
-							const peeked = railDestinations.find(item => item.panelId === activePanelId);
-							if (!peeked) return;
-							if (peeked.active) revealSidePanel();
-							else peeked.onSelect();
-						}}
-					>
-						{/* The side resizer lives INSIDE the keeper, so it is positioned
-						 * against the panel card's own right edge (`left: 100%` + half
-						 * the gap) instead of re-deriving that edge from rail/side/gutter
-						 * tokens, and it hides together with the keeper (settings) and
-						 * fades together with the active pane (page switch, peek). */}
-						{!sideCollapsed && !shell.sideKeeperHidden && (
-							<div
-								className="gui-resize-x gui-resize-x--side"
-								role="separator"
-								aria-orientation="vertical"
-								aria-label={t("settings.resizeSidebar")}
-								tabIndex={0}
-								onMouseDown={e => {
-									e.preventDefault();
-									startResize(e.clientX, sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX);
-								}}
-								onKeyDown={e => {
-									if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-									e.preventDefault();
-									nudgeSideWidth(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey);
-								}}
-								onDoubleClick={() => writeSideWidth(SIDE_WIDTH_DEFAULT)}
-							>
-								<SplitterGrip />
-							</div>
-						)}
-						{(!pageDestinationActive || secondTierPanelVisible) && (
-							<SidebarToggleButton
-								collapsed={sideCollapsed}
-								panelId={togglePanelId}
-								onToggle={toggleSidebar}
-								sessions={recentSessions}
-								selectedId={selectedId}
-								onSelectSession={id => void openSession(id)}
-								onNewSession={startNewTask}
-							/>
-						)}
-						{/* Built-in panes take their width from `--gui-side-w` on the
-						 * keeper (gui-side-panel.css), so they receive no width prop
-						 * here — the inline width was always overridden by that
-						 * variable's !important, and passing it only re-rendered
-						 * every pane per width commit. Slot mounts below keep the
-						 * width prop: it is part of the contributed-pane contract. */}
-						<SessionSidebar
-							nodes={tree}
-							sessionMeta={sessionMeta}
-							selectedId={selectedId}
-							rpc={rpc ?? undefined}
-							onSelect={selectSession}
-							onPrefetchSession={prefetchSession}
-							onNewSession={startNewTask}
-							onNewSessionInProject={cwd => {
-								void createSession({ cwd });
-							}}
-							onOpenConnect={() => setConnectOpen(true)}
-							onRenameSession={renameSession}
-							onReloadSession={reloadSession}
-							onQuickReply={quickReply}
-							onOpenSearch={openPalette}
-							onOpenMiniChat={openMiniChatFor}
-							unread={unreadSessions}
-							failed={failedSessions}
-							onToggleUnread={toggleUnread}
-							onAddProject={() => {
-								addProject();
-							}}
-							onImportSessions={() => setImportOpen(true)}
-							modeCatalog={welcomeModes}
-							collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-							onDeleteArchived={deleteSession}
-							onDeleteSession={deleteSession}
-							onExportSession={exportSessionById}
-							onRetitleSession={retitleSessionById}
-						/>
-						{/* Task center's left panel occupies the SAME slot as the
-						 * session list. Both stay mounted: `data-panel` swaps which
-						 * one is visible, so expanded session groups, the panel's
-						 * search text and the selected task survive destination
-						 * changes. A column inside ScheduledTasksPage disappears
-						 * on the empty state and sits right of the slot — the old
-						 * bug. The Cordis plugin owns the panel outright; no
-						 * contribution, no panel (the destination gates separately). */}
-						{scheduledPanelContribution ? (
-							<SlotComponentMount
-								item={scheduledPanelContribution}
-								rpc={rpc}
-								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-								width={sideWidth}
-							/>
-						) : null}
-						{/* Capability center's three destinations moved OUT of the page
-						 * header into this slot (2026-11-08): rail → one panel → one
-						 * content column, the same two-tier geometry as 首页 / 任务中心.
-						 * All three panes stay mounted so search text, the selected tab
-						 * and expanded session groups survive destination changes and
-						 * hover-peek. Plugin-owned outright; no contribution, no panel. */}
-						{capabilityPanelContribution ? (
-							<SlotComponentMount
-								item={capabilityPanelContribution}
-								rpc={rpc}
-								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-								width={sideWidth}
-							/>
-						) : null}
-						{/* Plugin destinations' own panes (`sidebar.panel.<id>`), the
-						 * open-ended third case: the id is each destination's
-						 * `panelId`, so no host rule enumerates plugin ids. Every
-						 * contribution stays mounted (W304 resident, like the
-						 * built-ins); `data-panel` + `data-contributed-panel`
-						 * decide which one the stylesheet promotes. No built-in
-						 * fallback exists — the rail row leaves with the plugin,
-						 * and 首页 brings the session list back. */}
-						{residentContributedPanels.map(panel => (
-							<div
-								key={`${panel.extensionId ?? panel.slot}:${panel.panelId}`}
-								data-contributed-panel={panel.panelId}
-								data-promoted={panel.promoted ? "true" : undefined}
-							>
-								<SlotComponentMount
-									item={panel}
-									rpc={rpc}
-									// The host's open session: the bot lane uses it to mark
-									// the bot whose conversation is actually open, instead of
-									// lighting a tile on a landing page with no chat behind it.
-									sessionId={selectedId}
-									collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
-									width={sideWidth}
-									onExpandPanel={() => toggleSidebar()}
-									// A contributed pane that starts a conversation must be able to
-									// OPEN it: without this a lane like the bot column could only
-									// tell the user to go find the session. The host owns session
-									// switching, so it hands the pane the same opener the sidebar uses.
-									onOpenSession={openSessionFromLane}
-									// bot.delete tears the session down on the daemon; the lane then
-									// asks the host to drop the matching header tab.
-									onCloseSession={handleCloseTab}
-								/>
-							</div>
-						))}
+							className="gui-error-toast-x"
+							title={t("settings.dismiss")}
+							aria-label={t("settings.dismiss")}
+							onClick={() => setError(null)}
+						>
+							<Icon name="close" className="h-3 w-3" />
+						</button>
 					</div>
-					{settingsActive && (
-						/* Settings nav slot: the sidebar slot's stand-in while the
-						 * settings shell is active. SettingsView portals its nav
-						 * column in here (id is the lookup key), so the settings
-						 * navigation occupies the sidebar's geometry — same width
-						 * language, same position — instead of a second nav column
-						 * floating inside the chat area. The wrap owns the seam:
-						 * the sidebar resizer lives inside the (hidden) keeper, so
-						 * settings gets the same grip on its own right edge, driven
-						 * by the same sideWidth state. */
-						<div className="gui-settings-nav-wrap">
-							<div
-								id="gui-settings-nav-slot"
-								className={
-									shell.navSlotLeaving ? "gui-settings-nav-slot gui-slot-leave" : "gui-settings-nav-slot"
-								}
-								/* Window band: the portalled nav starts below this slot's
-								 * top padding, so this strip — not the nav column — is the
-								 * part above 返回 / 搜索 that moves the window. The band and
-								 * the nav column's opt-out both live in gui-window-drag.css.
-								 * Expanded width comes from `--gui-side-w` in the sheet
-								 * (gui-board.css) so the slot tracks the seam drag
-								 * transiently like every built-in pane; only the
-								 * collapsed 256px is inline, overriding the variable. */
-								style={sideCollapsed ? { width: 256 } : undefined}
+				)}
+				{/* 工作区常驻挂载:设置壳层以槽位替换方式占用侧栏槽 + 聊天列
+				 * (2026-09-24 起不再整层覆盖工作区),侧栏与聊天列各自的 keeper
+				 * 只隐藏(display:none)不卸载——返回时长会话的 ChatView/转录/
+				 * 虚拟列表状态与侧栏展开态全部保留,不再整树重挂、重新订阅、
+				 * 重新物化上万条 entry。设置壳层自身仍按 blur-out/blur-in 进出。 */}
+				<div className="gui-workspace-keeper gui-workspace-keeper--enter">
+					{/* Immersive shell: a full-width toolbar riding
+					 * the top edge, the three panes below it sharing its surface
+					 * (no divider, same frosted tint). */}
+					<div
+						className="gui-main relative flex min-h-0 flex-1"
+						data-narrow-sidebar={sidebarDrawer ? "true" : undefined}
+					>
+						{/* Two-tier left column: the rail is a real flex child (not an
+						 * overlay), so the panel slot and the chat column are pushed
+						 * right by exactly its width — the same geometry ChatGPT's
+						 * desktop shell uses. Keeping it outside the side-keeper means
+						 * it also survives the settings round-trip, when the sidebar
+						 * itself is display:none. */}
+						{/* Software top title band (W441): one window-wide drag
+						 * region across the top chrome row for every destination.
+						 * It paints behind the header (z 6) and header-menu controls
+						 * (z 50), so buttons/tabs/title/command/instance controls
+						 * keep their own no-drag boxes and stay clickable; the blank
+						 * chrome left of the chat header and above the rail/panels
+						 * moves the window. Panel headers (`.gui-pane-drag`) are
+						 * deliberately NOT drag regions. */}
+						<div className="gui-window-titleband" aria-hidden data-gui-window-drag="band" />
+						{/* The gutter strip between the top band and the rail card
+						 * (W436): the header row is covered by the full-width band
+						 * above; this covers only the gutter the rail starts below. */}
+						<div className="gui-rail-titleband" aria-hidden data-gui-window-drag="band" />
+						<AppRail
+							destinations={railDestinations}
+							account={railAccount}
+							footerActions={
+								<>
+									{gettingStartedCapsule}
+									{railFooter}
+								</>
+							}
+							panelAvailable={(!pageDestinationActive || secondTierPanelVisible) && !settingsActive}
+							onTogglePanel={toggleSidebar}
+							onPeekPanel={peekEligible ? openPeek : undefined}
+							onPeekEnd={peekEligible ? closePeek : undefined}
+							// Closes the rail, below the account: the GitHub mark, then
+							// star and issues on one line.
+							community={<RailCommunityLinks expanded={railExpanded} />}
+							expanded={railExpanded}
+							onToggleExpanded={toggleRailExpanded}
+							customizable={{
+								pinnedIds: railPinnedIds ?? new Set(railDestinations.map(d => d.id)),
+								onTogglePin: id => {
+									setRailPinnedIds(current => {
+										const next = new Set(current ?? railDestinations.map(d => d.id));
+										if (next.has(id)) next.delete(id);
+										else next.add(id);
+										try {
+											localStorage.setItem(RAIL_PINNED_STORAGE_KEY, JSON.stringify([...next]));
+										} catch {
+											// storage unavailable — pin choice is cosmetic
+										}
+										return next;
+									});
+								},
+							}}
+						/>
+						{narrowSidebarOpen && (
+							<button
+								type="button"
+								className="gui-sidebar-drawer-backdrop"
+								aria-label={t("transcript.closeSidebar")}
+								tabIndex={-1}
+								onClick={() => setNarrowSidebarOpen(false)}
 							/>
-							{!sideCollapsed && (
+						)}
+						{/* Sidebar keeper: display:none (not unmount) while the settings
+						 * shell occupies the sidebar slot — expanded groups / tab state
+						 * survive the settings round-trip. Narrow windows use the same
+						 * mounted sidebar as a drawer instead of deleting its content. */}
+						<div
+							id="gui-sidebar-list-region"
+							className={[
+								"gui-side-keeper",
+								shell.sideKeeperHidden ? "gui-side-keeper--hidden" : "",
+								narrowSidebarOpen ? "gui-side-keeper--drawer-open" : "",
+								peekEligible ? "gui-side-keeper--peek" : "",
+							]
+								.filter(Boolean)
+								.join(" ")}
+							// One authority for which mounted pane is visible: the
+							// docked destination, or the panel owned by the hovered
+							// rail button. CSS never guesses from destination flags.
+							data-panel={activePanelId ?? undefined}
+							data-capsule={sideCollapsed && !peekOpen && !narrowSidebarOpen ? "true" : undefined}
+							data-docked-panel={togglePanelId ?? undefined}
+							data-peek={peekEligible ? "true" : undefined}
+							data-peek-open={peekOpen ? "true" : undefined}
+							onPointerEnter={peekEligible ? holdPeek : undefined}
+							onPointerLeave={peekEligible ? closePeek : undefined}
+							onClickCapture={event => {
+								if (narrowSidebarOpen && event.target instanceof Element && event.target.closest("button")) {
+									setNarrowSidebarOpen(false);
+								}
+								if (event.target instanceof Element && event.target.closest(".gui-sidebar-toggle")) return;
+								// Using a hover-peeked pane IS the commit gesture: the
+								// floating pane belongs to a destination whose page is not
+								// mounted, so the row's nav action would reach no subscriber
+								// and the click would appear dead. Open that destination
+								// first (capture runs before the row handler; state batches
+								// until the event ends, so the click still lands correctly).
+								if (!peekOpen || activePanelId === null) return;
+								const peeked = railDestinations.find(item => item.panelId === activePanelId);
+								if (!peeked) return;
+								if (peeked.active) revealSidePanel();
+								else peeked.onSelect();
+							}}
+						>
+							{/* The side resizer lives INSIDE the keeper, so it is positioned
+							 * against the panel card's own right edge (`left: 100%` + half
+							 * the gap) instead of re-deriving that edge from rail/side/gutter
+							 * tokens, and it hides together with the keeper (settings) and
+							 * fades together with the active pane (page switch, peek). */}
+							{!sideCollapsed && !shell.sideKeeperHidden && (
 								<div
 									className="gui-resize-x gui-resize-x--side"
 									role="separator"
@@ -7961,712 +7899,882 @@ function AppInner(): ReactNode {
 									<SplitterGrip />
 								</div>
 							)}
+							{(!pageDestinationActive || secondTierPanelVisible) && (
+								<SidebarToggleButton
+									collapsed={sideCollapsed}
+									panelId={togglePanelId}
+									onToggle={toggleSidebar}
+									sessions={recentSessions}
+									selectedId={selectedId}
+									onSelectSession={id => void openSession(id)}
+									onNewSession={startNewTask}
+								/>
+							)}
+							{/* Built-in panes take their width from `--gui-side-w` on the
+							 * keeper (gui-side-panel.css), so they receive no width prop
+							 * here — the inline width was always overridden by that
+							 * variable's !important, and passing it only re-rendered
+							 * every pane per width commit. Slot mounts below keep the
+							 * width prop: it is part of the contributed-pane contract. */}
+							<SessionSidebar
+								nodes={tree}
+								sessionMeta={sessionMeta}
+								selectedId={selectedId}
+								rpc={rpc ?? undefined}
+								onSelect={selectSession}
+								onPrefetchSession={prefetchSession}
+								onNewSession={startNewTask}
+								onNewSessionInProject={cwd => {
+									void createSession({ cwd });
+								}}
+								onOpenConnect={() => setConnectOpen(true)}
+								onRenameSession={renameSession}
+								onReloadSession={reloadSession}
+								onQuickReply={quickReply}
+								onOpenSearch={openPalette}
+								onOpenMiniChat={openMiniChatFor}
+								unread={unreadSessions}
+								failed={failedSessions}
+								onToggleUnread={toggleUnread}
+								onAddProject={() => {
+									addProject();
+								}}
+								onImportSessions={() => setImportOpen(true)}
+								modeCatalog={welcomeModes}
+								collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+								onDeleteArchived={deleteSession}
+								onDeleteSession={deleteSession}
+								onExportSession={exportSessionById}
+								onRetitleSession={retitleSessionById}
+							/>
+							{/* Task center's left panel occupies the SAME slot as the
+							 * session list. Both stay mounted: `data-panel` swaps which
+							 * one is visible, so expanded session groups, the panel's
+							 * search text and the selected task survive destination
+							 * changes. A column inside ScheduledTasksPage disappears
+							 * on the empty state and sits right of the slot — the old
+							 * bug. The Cordis plugin owns the panel outright; no
+							 * contribution, no panel (the destination gates separately). */}
+							{scheduledPanelContribution ? (
+								<SlotComponentMount
+									item={scheduledPanelContribution}
+									rpc={rpc}
+									collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+									width={sideWidth}
+								/>
+							) : null}
+							{/* Capability center's three destinations moved OUT of the page
+							 * header into this slot (2026-11-08): rail → one panel → one
+							 * content column, the same two-tier geometry as 首页 / 任务中心.
+							 * All three panes stay mounted so search text, the selected tab
+							 * and expanded session groups survive destination changes and
+							 * hover-peek. Plugin-owned outright; no contribution, no panel. */}
+							{capabilityPanelContribution ? (
+								<SlotComponentMount
+									item={capabilityPanelContribution}
+									rpc={rpc}
+									collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+									width={sideWidth}
+								/>
+							) : null}
+							{/* Plugin destinations' own panes (`sidebar.panel.<id>`), the
+							 * open-ended third case: the id is each destination's
+							 * `panelId`, so no host rule enumerates plugin ids. Every
+							 * contribution stays mounted (W304 resident, like the
+							 * built-ins); `data-panel` + `data-contributed-panel`
+							 * decide which one the stylesheet promotes. No built-in
+							 * fallback exists — the rail row leaves with the plugin,
+							 * and 首页 brings the session list back. */}
+							{residentContributedPanels.map(panel => (
+								<div
+									key={`${panel.extensionId ?? panel.slot}:${panel.panelId}`}
+									data-contributed-panel={panel.panelId}
+									data-promoted={panel.promoted ? "true" : undefined}
+								>
+									<SlotComponentMount
+										item={panel}
+										rpc={rpc}
+										// The host's open session: the bot lane uses it to mark
+										// the bot whose conversation is actually open, instead of
+										// lighting a tile on a landing page with no chat behind it.
+										sessionId={selectedId}
+										collapsed={peekOpen || narrowSidebarOpen ? false : sideCollapsed}
+										width={sideWidth}
+										onExpandPanel={() => toggleSidebar()}
+										// A contributed pane that starts a conversation must be able to
+										// OPEN it: without this a lane like the bot column could only
+										// tell the user to go find the session. The host owns session
+										// switching, so it hands the pane the same opener the sidebar uses.
+										onOpenSession={openSessionFromLane}
+										// bot.delete tears the session down on the daemon; the lane then
+										// asks the host to drop the matching header tab.
+										onCloseSession={handleCloseTab}
+									/>
+								</div>
+							))}
 						</div>
-					)}
-					<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-						{/* The shared header is RESIDENT above the keeper/settings
-						 * siblings: one topbar for every surface (48px drag band,
-						 * instance pill, bell, window-button avoidance) in the chat
-						 * column and the settings shell alike. Only the surface
-						 * below swaps — the keeper hides it (display:none, not
-						 * unmount) while settings fills the column, so the
-						 * transcript/virtual-list state survives the round-trip. */}
-						<GuiHeader
-							store={store}
-							rpc={rpc}
-							sideCollapsed={
-								pageDestinationActive && !secondTierPanelVisible
-									? false
-									: narrowSidebarOpen
+						{settingsActive && (
+							/* Settings nav slot: the sidebar slot's stand-in while the
+							 * settings shell is active. SettingsView portals its nav
+							 * column in here (id is the lookup key), so the settings
+							 * navigation occupies the sidebar's geometry — same width
+							 * language, same position — instead of a second nav column
+							 * floating inside the chat area. The wrap owns the seam:
+							 * the sidebar resizer lives inside the (hidden) keeper, so
+							 * settings gets the same grip on its own right edge, driven
+							 * by the same sideWidth state. */
+							<div className="gui-settings-nav-wrap">
+								<div
+									id="gui-settings-nav-slot"
+									className={
+										shell.navSlotLeaving ? "gui-settings-nav-slot gui-slot-leave" : "gui-settings-nav-slot"
+									}
+									/* Window band: the portalled nav starts below this slot's
+									 * top padding, so this strip — not the nav column — is the
+									 * part above 返回 / 搜索 that moves the window. The band and
+									 * the nav column's opt-out both live in gui-window-drag.css.
+									 * Expanded width comes from `--gui-side-w` in the sheet
+									 * (gui-board.css) so the slot tracks the seam drag
+									 * transiently like every built-in pane; only the
+									 * collapsed 256px is inline, overriding the variable. */
+									style={sideCollapsed ? { width: 256 } : undefined}
+								/>
+								{!sideCollapsed && (
+									<div
+										className="gui-resize-x gui-resize-x--side"
+										role="separator"
+										aria-orientation="vertical"
+										aria-label={t("settings.resizeSidebar")}
+										tabIndex={0}
+										onMouseDown={e => {
+											e.preventDefault();
+											startResize(e.clientX, sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX);
+										}}
+										onKeyDown={e => {
+											if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+											e.preventDefault();
+											nudgeSideWidth(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey);
+										}}
+										onDoubleClick={() => writeSideWidth(SIDE_WIDTH_DEFAULT)}
+									>
+										<SplitterGrip />
+									</div>
+								)}
+							</div>
+						)}
+						<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+							{/* The shared header is RESIDENT above the keeper/settings
+							 * siblings: one topbar for every surface (48px drag band,
+							 * instance pill, bell, window-button avoidance) in the chat
+							 * column and the settings shell alike. Only the surface
+							 * below swaps — the keeper hides it (display:none, not
+							 * unmount) while settings fills the column, so the
+							 * transcript/virtual-list state survives the round-trip. */}
+							<GuiHeader
+								store={store}
+								rpc={rpc}
+								sideCollapsed={
+									pageDestinationActive && !secondTierPanelVisible
 										? false
-										: sideCollapsed
-							}
-							panelAvailable={!pageDestinationActive || secondTierPanelVisible}
-							// Narrow windows run the sidebar as an overlay drawer: it
-							// leaves the flow, so the leading-cluster spacer must not
-							// subtract its width there (W438).
-							// A contributed destination that has not registered its panel yet
-							// leaves the sidebar slot 0px wide: reporting it as docked made the
-							// header spacer assume the missing sidebar already covered the
-							// leading cluster, so the bot title overlapped the command capsule.
-							sidebarDocked={
-								!sidebarDrawer &&
-								!sideCollapsed &&
-								activePanelPresent &&
-								(!pageDestinationActive || secondTierPanelVisible)
-							}
-							settingsActive={settingsActive}
-							botLane={botLaneActive}
-							// Board / task center / capability / PR / artifacts /
-							// notifications / plugin pages own the column with their own
-							// workspace header: no session title, switcher or tabs in the
-							// topbar there (W438). The bot lane is the other non-session
-							// topbar and has its own bot strip branch.
-							pageDestination={pageSurfaceActive && !botLaneActive}
-							botIdentity={headerBotIdentity}
-							paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
-							pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
-							onTogglePause={() => void togglePause()}
-							pauseDisabled={selectedId === null}
-							globalPaused={globalPause.paused}
-							onToggleGlobalPause={() => void toggleGlobalPause()}
-							onNewSession={startNewTask}
-							onOpenSettings={openSettings}
-							onToggleSidebar={toggleSidebar}
-							onToggleRightPanel={() => {
-								setRightCollapsed(v => {
-									localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-									return !v;
-								});
-							}}
-							onToggleFocusMode={() =>
-								withViewTransition(() => setFocusMode(v => !v), {
-									surfaceOnly: true,
-									extraClass: "gui-vt-focus",
-								})
-							}
-							onOpenShortcuts={() => setShortcutsOpen(true)}
-							onOpenSearch={openPalette}
-							terminalOpen={bottomTerminal}
-							onToggleTerminal={toggleTerminalDock}
-							project={project}
-							// Reuse addProject: a bare pickDirectory here updated
-							// musepi-gui-project (welcome chip) but never announced the
-							// workspace, so the sidebar 项目 tab stayed empty — the two
-							// surfaces disagreed on what "added" means.
-							onAddProject={addProject}
-							sessions={recentSessions}
-							onSelectSession={id => void openSession(id)}
-							onRenameSession={renameSession}
-							sessionLabel={activeSessionLabel}
-							remote={activeSessionRemote}
-							onOpenCollab={() => openRemoteAccess("session")}
-							onDeleteSession={deleteSession}
-							tabs={sessionTabRows}
-							previewTabId={previewTabId}
-							onSelectTab={handleSelectTab}
-							onKeepOpenTab={handleKeepOpenTab}
-							onCloseTab={handleCloseTab}
-							onCloseOtherTabs={handleCloseOtherTabs}
-							onArchiveTab={handleArchiveTab}
-							onExportSession={exportSessionById}
-							onOpenMiniChat={openMiniChatFor}
-							onReorderTabs={handleReorderTabs}
-							instanceControl={instanceControl}
-							onGoBack={goNavBack}
-							onGoForward={goNavForward}
-							canGoBack={canGoBackInHistory(navHistory)}
-							canGoForward={canGoForwardInHistory(navHistory)}
-						/>
-						<div
-							className={
-								shell.chatColKeeperHidden
-									? "gui-chat-col-keeper gui-chat-col-keeper--hidden"
-									: "gui-chat-col-keeper"
-							}
-						>
-							{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
-							 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
-							 * 高度,且 chat 常驻挂载不再卸载。 */}
-							<div className="gui-surface-area relative flex min-h-0 flex-1 flex-col">
-								{(() => {
-									const chatSurface = (
-										<SlotComponentHost
-											slot={MAIN_SLOT}
-											entryKey={MAIN_CONVERSATION_KEY}
-											rpc={rpc}
-											fallback={<ChatBootPlaceholder />}
-											chatView={{
-												renderBotManagePane: props => <BotManagePane {...props} />,
-												renderComposer: props => <Composer {...props} />,
-												useExtensionScrollbarSkins,
-												store,
-												rpc,
-												connectionState: status,
-												onReconnect: () => void boot(),
-												readOnly: selectedIsAdvisor,
-												parentSession: activeParentSession,
-												onOpenParentSession: id => void openSession(id),
-												onOpenSession: id => void openSession(id),
-												onSend: (text, images, deliverAs, displayContext, videos, parentId, correlation) =>
-													void sendPrompt(
+										: narrowSidebarOpen
+											? false
+											: sideCollapsed
+								}
+								panelAvailable={!pageDestinationActive || secondTierPanelVisible}
+								// Narrow windows run the sidebar as an overlay drawer: it
+								// leaves the flow, so the leading-cluster spacer must not
+								// subtract its width there (W438).
+								// A contributed destination that has not registered its panel yet
+								// leaves the sidebar slot 0px wide: reporting it as docked made the
+								// header spacer assume the missing sidebar already covered the
+								// leading cluster, so the bot title overlapped the command capsule.
+								sidebarDocked={
+									!sidebarDrawer &&
+									!sideCollapsed &&
+									activePanelPresent &&
+									(!pageDestinationActive || secondTierPanelVisible)
+								}
+								settingsActive={settingsActive}
+								botLane={botLaneActive}
+								// Board / task center / capability / PR / artifacts /
+								// notifications / plugin pages own the column with their own
+								// workspace header: no session title, switcher or tabs in the
+								// topbar there (W438). The bot lane is the other non-session
+								// topbar and has its own bot strip branch.
+								pageDestination={pageSurfaceActive && !botLaneActive}
+								botIdentity={headerBotIdentity}
+								paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
+								pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
+								onTogglePause={() => void togglePause()}
+								pauseDisabled={selectedId === null}
+								globalPaused={globalPause.paused}
+								onToggleGlobalPause={() => void toggleGlobalPause()}
+								onNewSession={startNewTask}
+								onOpenSettings={openSettings}
+								onToggleSidebar={toggleSidebar}
+								onToggleRightPanel={() => {
+									setRightCollapsed(v => {
+										localStorage.setItem("musepi-gui-right", v ? "1" : "0");
+										return !v;
+									});
+								}}
+								onToggleFocusMode={() =>
+									withViewTransition(() => setFocusMode(v => !v), {
+										surfaceOnly: true,
+										extraClass: "gui-vt-focus",
+									})
+								}
+								onOpenShortcuts={() => setShortcutsOpen(true)}
+								onOpenSearch={openPalette}
+								terminalOpen={bottomTerminal}
+								onToggleTerminal={toggleTerminalDock}
+								project={project}
+								// Reuse addProject: a bare pickDirectory here updated
+								// musepi-gui-project (welcome chip) but never announced the
+								// workspace, so the sidebar 项目 tab stayed empty — the two
+								// surfaces disagreed on what "added" means.
+								onAddProject={addProject}
+								sessions={recentSessions}
+								onSelectSession={id => void openSession(id)}
+								onRenameSession={renameSession}
+								sessionLabel={activeSessionLabel}
+								remote={activeSessionRemote}
+								onOpenCollab={() => openRemoteAccess("session")}
+								onDeleteSession={deleteSession}
+								tabs={sessionTabRows}
+								previewTabId={previewTabId}
+								onSelectTab={handleSelectTab}
+								onKeepOpenTab={handleKeepOpenTab}
+								onCloseTab={handleCloseTab}
+								onCloseOtherTabs={handleCloseOtherTabs}
+								onArchiveTab={handleArchiveTab}
+								onExportSession={exportSessionById}
+								onOpenMiniChat={openMiniChatFor}
+								onReorderTabs={handleReorderTabs}
+								instanceControl={instanceControl}
+								onGoBack={goNavBack}
+								onGoForward={goNavForward}
+								canGoBack={canGoBackInHistory(navHistory)}
+								canGoForward={canGoForwardInHistory(navHistory)}
+							/>
+							<div
+								className={
+									shell.chatColKeeperHidden
+										? "gui-chat-col-keeper gui-chat-col-keeper--hidden"
+										: "gui-chat-col-keeper"
+								}
+							>
+								{/* 表面区(会话 / 看板 / 任务中心 / 智能体 / 能力中心):chat
+								 * keeper 绝对定位填满本区,alt 页面在流内替换——二者互不争抢
+								 * 高度,且 chat 常驻挂载不再卸载。 */}
+								<div className="gui-surface-area relative flex min-h-0 flex-1 flex-col">
+									{(() => {
+										const chatSurface = (
+											<SlotComponentHost
+												slot={MAIN_SLOT}
+												entryKey={MAIN_CONVERSATION_KEY}
+												rpc={rpc}
+												fallback={<ChatBootPlaceholder />}
+												chatView={{
+													renderBotManagePane: props => <BotManagePane {...props} />,
+													renderComposer: props => <Composer {...props} />,
+													useExtensionScrollbarSkins,
+													store,
+													rpc,
+													connectionState: status,
+													onReconnect: () => void boot(),
+													readOnly: selectedIsAdvisor,
+													parentSession: activeParentSession,
+													onOpenParentSession: id => void openSession(id),
+													onOpenSession: id => void openSession(id),
+													onSend: (
 														text,
 														images,
-														undefined,
 														deliverAs,
 														displayContext,
 														videos,
 														parentId,
 														correlation,
-													),
-												onStop: stop,
-												onDecideApproval: decideApproval,
-												onAllowApprovalForSession: allowApprovalForSession,
-												onAlwaysAllowApproval: alwaysAllowApproval,
-												onForkSession: async forkId => {
-													await refreshSessions(rpc);
-													await openSession(forkId);
-												},
-												presetModelId,
-												modes: welcomeModes,
-												agentPreset: welcomeModeId,
-												onModeChange: id => setWelcomeModeId(id),
-												memoryMode: welcomeMemoryMode,
-												onMemoryModeChange: changeWelcomeMemoryMode,
-												onDesignSubmit: submitCreationSession,
-												defaultModelId,
-												presetThinkingLevel,
-												busy: status === "connecting",
-												paused: pauseInfo.sessionId === selectedId && pauseInfo.paused,
-												pausedAt: pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null,
-												onResume: () => void togglePause(),
-												project,
-												onProject: action => {
-													if (action === "remote") {
-														setConnectOpen(true);
-													} else if (action === "add") {
-														addProject();
-													} else if (action === "none") {
-														setProject(null);
-														localStorage.removeItem("musepi-gui-project");
-													} else {
-														setProject(action);
-														localStorage.setItem("musepi-gui-project", action);
-													}
-												},
-												onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
-												rightPanelOpen: !rightCollapsed,
-												onOpenFileInPanel: () => setRightCollapsed(false),
-												onAddProvider: () => openSettings("providers"),
-												onOpenSettings: openSettings,
-												onToggleRightPanel: () => {
-													setRightCollapsed(v => {
-														localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-														return !v;
-													});
-												},
-												onExpandRightPanel: () => {
-													setRightCollapsed(false);
-													localStorage.setItem("musepi-gui-right", "0");
-												},
-												panelSelectRequest: panelSelect,
-												terminalOpen: bottomTerminal,
-												onCloseTerminal: closeTerminalDock,
-												onToggleTerminal: toggleTerminalDock,
-												focusMode,
-												onToggleFocus: () =>
-													withViewTransition(() => setFocusMode(v => !v), {
-														surfaceOnly: true,
-														extraClass: "gui-vt-focus",
-													}),
-												reminders,
-												onSelectReminder: id => void openSession(id),
-												onMarkAllRead: markAllRead,
-												sessionTitle: activeSessionLabel,
-												sessionInfoOpen: sessionInfo.open,
-												onToggleSessionInfo: sessionInfo.toggle,
-												sessionLoading,
-												waitSeconds,
-												asks: activeAsks,
-												onAskAnswer: answerAsk,
-												mcpAuth: activeMcpAuth,
-												onMcpAuthAuthorize: authorizeMcp,
-												onMcpAuthCancel: cancelMcpAuth,
-												onMcpAuthDismiss: dismissMcpAuth,
-												onOpenSettingsSection: openSettings,
-											}}
-										/>
-									);
-									// Chat 常驻挂载:看板/任务/能力中心打开时 chat 仅
-									// display:none,不卸载——返回时会话/转录/虚拟列表状态全保留
-									// (此前整树卸载,返回全量重挂重订阅,超长会话卡半天)。
-									// 设置外壳是同一 flex 列里的兄弟且同样 flex:1,同时可见会
-									// 各占一半高度,所以 keeper 一直隐藏到外壳卸载那一帧才显形。
-									// 关闭时看到的是「外壳模糊淡出 → 聊天列出现」,不是交叉淡入;
-									// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
-									// 内容布局,得不偿失。
-									// A contributed destination owns the column only while it has
-									// nothing to show there. Once a conversation is open, the
-									// reference keeps the lane highlighted in the rail AND
-									// shows that conversation in the column — hiding it would
-									// make selecting a bot look like it closed the chat. With
-									// no session open, the workbench welcome composer must not
-									// stand in for the lane: that is the screen that reads as
-									// "nothing happened".
-									const chatKeeperHidden =
-										settingsOpen ||
-										boardOpen ||
-										scheduledOpen ||
-										capabilityOpen ||
-										prBoardOpen ||
-										artifactsOpen ||
-										notificationsOpen ||
-										(contributedDestinationId !== null && selectedId === null);
-									return (
-										<>
-											<div
-												className={
-													chatKeeperHidden
-														? "gui-chat-keeper gui-chat-keeper--hidden"
-														: "gui-chat-keeper gui-chat-keeper--enter"
-												}
-											>
+													) =>
+														void sendPrompt(
+															text,
+															images,
+															undefined,
+															deliverAs,
+															displayContext,
+															videos,
+															parentId,
+															correlation,
+														),
+													onStop: stop,
+													onDecideApproval: decideApproval,
+													onAllowApprovalForSession: allowApprovalForSession,
+													onAlwaysAllowApproval: alwaysAllowApproval,
+													onForkSession: async forkId => {
+														await refreshSessions(rpc);
+														await openSession(forkId);
+													},
+													presetModelId,
+													modes: welcomeModes,
+													agentPreset: welcomeModeId,
+													onModeChange: id => setWelcomeModeId(id),
+													memoryMode: welcomeMemoryMode,
+													onMemoryModeChange: changeWelcomeMemoryMode,
+													onDesignSubmit: submitCreationSession,
+													defaultModelId,
+													presetThinkingLevel,
+													busy: status === "connecting",
+													paused: pauseInfo.sessionId === selectedId && pauseInfo.paused,
+													pausedAt: pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null,
+													onResume: () => void togglePause(),
+													project,
+													onProject: action => {
+														if (action === "remote") {
+															setConnectOpen(true);
+														} else if (action === "add") {
+															addProject();
+														} else if (action === "none") {
+															setProject(null);
+															localStorage.removeItem("musepi-gui-project");
+														} else {
+															setProject(action);
+															localStorage.setItem("musepi-gui-project", action);
+														}
+													},
+													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
+													rightPanelOpen: !rightCollapsed,
+													onOpenFileInPanel: () => setRightCollapsed(false),
+													onAddProvider: () => openSettings("providers"),
+													onOpenSettings: openSettings,
+													onToggleRightPanel: () => {
+														setRightCollapsed(v => {
+															localStorage.setItem("musepi-gui-right", v ? "1" : "0");
+															return !v;
+														});
+													},
+													onExpandRightPanel: () => {
+														setRightCollapsed(false);
+														localStorage.setItem("musepi-gui-right", "0");
+													},
+													panelSelectRequest: panelSelect,
+													terminalOpen: bottomTerminal,
+													onCloseTerminal: closeTerminalDock,
+													onToggleTerminal: toggleTerminalDock,
+													focusMode,
+													onToggleFocus: () =>
+														withViewTransition(() => setFocusMode(v => !v), {
+															surfaceOnly: true,
+															extraClass: "gui-vt-focus",
+														}),
+													reminders,
+													onSelectReminder: id => void openSession(id),
+													onMarkAllRead: markAllRead,
+													sessionTitle: activeSessionLabel,
+													sessionInfoOpen: sessionInfo.open,
+													onToggleSessionInfo: sessionInfo.toggle,
+													sessionLoading,
+													waitSeconds,
+													asks: activeAsks,
+													onAskAnswer: answerAsk,
+													mcpAuth: activeMcpAuth,
+													onMcpAuthAuthorize: authorizeMcp,
+													onMcpAuthCancel: cancelMcpAuth,
+													onMcpAuthDismiss: dismissMcpAuth,
+													onOpenSettingsSection: openSettings,
+												}}
+											/>
+										);
+										// Chat 常驻挂载:看板/任务/能力中心打开时 chat 仅
+										// display:none,不卸载——返回时会话/转录/虚拟列表状态全保留
+										// (此前整树卸载,返回全量重挂重订阅,超长会话卡半天)。
+										// 设置外壳是同一 flex 列里的兄弟且同样 flex:1,同时可见会
+										// 各占一半高度,所以 keeper 一直隐藏到外壳卸载那一帧才显形。
+										// 关闭时看到的是「外壳模糊淡出 → 聊天列出现」,不是交叉淡入;
+										// 要叠化就得把外壳改成 absolute 覆盖层,那会在覆盖层下重做一次
+										// 内容布局,得不偿失。
+										// A contributed destination owns the column only while it has
+										// nothing to show there. Once a conversation is open, the
+										// reference keeps the lane highlighted in the rail AND
+										// shows that conversation in the column — hiding it would
+										// make selecting a bot look like it closed the chat. With
+										// no session open, the workbench welcome composer must not
+										// stand in for the lane: that is the screen that reads as
+										// "nothing happened".
+										const chatKeeperHidden =
+											settingsOpen ||
+											boardOpen ||
+											scheduledOpen ||
+											capabilityOpen ||
+											prBoardOpen ||
+											artifactsOpen ||
+											notificationsOpen ||
+											(contributedDestinationId !== null && selectedId === null);
+										return (
+											<>
 												<div
 													className={
-														leavingView === "chat"
-															? "gui-view-leave gui-chat-keeper-fill"
-															: "gui-chat-keeper-fill"
+														chatKeeperHidden
+															? "gui-chat-keeper gui-chat-keeper--hidden"
+															: "gui-chat-keeper gui-chat-keeper--enter"
 													}
 												>
-													<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
-														{chatSurface}
-													</RegionBoundary>
+													<div
+														className={
+															leavingView === "chat"
+																? "gui-view-leave gui-chat-keeper-fill"
+																: "gui-chat-keeper-fill"
+														}
+													>
+														<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
+															{chatSurface}
+														</RegionBoundary>
+													</div>
 												</div>
-											</div>
-											{contributedDestinationId === "bot" && selectedId === null && botCount !== null ? (
-												/* The lane's first run belongs to the COLUMN, the way the
-												 * reference's is a page: a 260px panel can hold a hint but
-												 * not a mark, a sentence about what a bot is, and its
-												 * routes. It is a claim about the LIST — `botCount === 0` —
-												 * not about `selectedId`: the lane can hold bots while no
-												 * chat is open, and "还没有 bot" beside a populated list is
-												 * the lie this page must never tell. The bot count is read
-												 * first (`botCount !== null`) so the page never flashes while
-												 * the list is in flight; a populated lane with no chat open
-												 * shows its landing (pick a bot) — entering the lane no longer
-												 * opens one unasked. */
-												<ChatSurfaceShell>
-													{botFirstRunVisible({
-														destinationId: contributedDestinationId,
-														selectedId,
-														botCount,
-													}) ? (
-														<BotLaneFirstRun
-															rpc={rpc}
-															onCreated={sessionId => void openSession(sessionId)}
-														/>
-													) : (
-														<BotLaneLanding
-															rpc={rpc}
-															onOpenBot={sessionId => void openSession(sessionId)}
-														/>
-													)}
-												</ChatSurfaceShell>
-											) : leavingView === "board" ? (
-												/* Leaving board → chat: the board surface stays
-												 * mounted for its blur-out, then chat enters. */
-												<div className="gui-view-leave">
-													<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-														<div
-															className="gui-chat-surface flex min-h-0 flex-1 flex-col"
-															style={{ margin: "var(--gui-card-gutter)" }}
-														>
-															<div className="gui-page-card flex min-h-0 flex-1 flex-col">
-																<SlotComponentHost
-																	rpc={rpc}
-																	slot={MAIN_SLOT}
-																	entryKey={MAIN_BOARD_KEY}
-																	cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-																	page={{
-																		onBack: () => viewSwapRef.current("chat"),
-																		jumpId: boardJumpId,
-																		onJumpConsumed: () => setBoardJumpId(null),
-																		onChatCreate: text => {
-																			// 对话创建 (kimi parity): leave the board and prompt the
-																			// agent to design boards; with text, create a session
-																			// (Creation flow: Creator persona) and send it
-																			// right away.
-																			const trimmed = text.trim();
-																			if (!trimmed) {
-																				startNewTask();
-																				return;
-																			}
-																			const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
-																			void createAndSend(prompt, "creator");
-																		},
-																	}}
-																/>
+												{contributedDestinationId === "bot" && selectedId === null && botCount !== null ? (
+													/* The lane's first run belongs to the COLUMN, the way the
+													 * reference's is a page: a 260px panel can hold a hint but
+													 * not a mark, a sentence about what a bot is, and its
+													 * routes. It is a claim about the LIST — `botCount === 0` —
+													 * not about `selectedId`: the lane can hold bots while no
+													 * chat is open, and "还没有 bot" beside a populated list is
+													 * the lie this page must never tell. The bot count is read
+													 * first (`botCount !== null`) so the page never flashes while
+													 * the list is in flight; a populated lane with no chat open
+													 * shows its landing (pick a bot) — entering the lane no longer
+													 * opens one unasked. */
+													<ChatSurfaceShell>
+														{botFirstRunVisible({
+															destinationId: contributedDestinationId,
+															selectedId,
+															botCount,
+														}) ? (
+															<BotLaneFirstRun
+																rpc={rpc}
+																onCreated={sessionId => void openSession(sessionId)}
+															/>
+														) : (
+															<BotLaneLanding
+																rpc={rpc}
+																onOpenBot={sessionId => void openSession(sessionId)}
+															/>
+														)}
+													</ChatSurfaceShell>
+												) : leavingView === "board" ? (
+													/* Leaving board → chat: the board surface stays
+													 * mounted for its blur-out, then chat enters. */
+													<div className="gui-view-leave">
+														<div className="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+															<div
+																className="gui-chat-surface flex min-h-0 flex-1 flex-col"
+																style={{ margin: "var(--gui-card-gutter)" }}
+															>
+																<div className="gui-page-card flex min-h-0 flex-1 flex-col">
+																	<SlotComponentHost
+																		rpc={rpc}
+																		slot={MAIN_SLOT}
+																		entryKey={MAIN_BOARD_KEY}
+																		cwd={
+																			project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined
+																		}
+																		page={{
+																			onBack: () => viewSwapRef.current("chat"),
+																			jumpId: boardJumpId,
+																			onJumpConsumed: () => setBoardJumpId(null),
+																			onChatCreate: text => {
+																				// 对话创建 (kimi parity): leave the board and prompt the
+																				// agent to design boards; with text, create a session
+																				// (Creation flow: Creator persona) and send it
+																				// right away.
+																				const trimmed = text.trim();
+																				if (!trimmed) {
+																					startNewTask();
+																					return;
+																				}
+																				const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
+																				void createAndSend(prompt, "creator");
+																			},
+																		}}
+																	/>
+																</div>
 															</div>
 														</div>
 													</div>
-												</div>
-											) : boardOpen ? (
-												/* Board view replaces the chat surface only — the
-												 * sidebar stays (kimi Work tab parity). */
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_BOARD_KEY}
-														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-														page={{
-															onBack: () => viewSwapRef.current("chat"),
-															jumpId: boardJumpId,
-															onJumpConsumed: () => setBoardJumpId(null),
-															onChatCreate: text => {
-																// 对话创建 (kimi parity): leave the board and prompt the
-																// agent to design boards; with text, create a session
-																// (Creation flow: Creator persona) and send it
-																// right away.
-																const trimmed = text.trim();
-																if (!trimmed) {
-																	startNewTask();
-																	return;
-																}
-																const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
-																void createAndSend(prompt, "creator");
-															},
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : leavingView === "scheduled" ? (
-												/* Leaving scheduled → chat/board: scheduled blurs out first. */
-												<ChatSurfaceShell leave>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_SCHEDULED_KEY}
-														page={{
-															onBack: () => viewSwapRef.current("chat"),
-															initialTaskId: scheduledJumpId,
-															newForBot: scheduledNewBot,
-															onOpenSession: id => void openSession(id),
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : scheduledOpen ? (
-												/* Scheduled tasks view (kimi cron page parity). */
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_SCHEDULED_KEY}
-														page={{
-															onBack: () => viewSwapRef.current("chat"),
-															initialTaskId: scheduledJumpId,
-															newForBot: scheduledNewBot,
-															onOpenSession: id => void openSession(id),
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : leavingView === "capability" ? (
-												/* Leaving capability center → chat: blur out first. */
-												<ChatSurfaceShell leave>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_CAPABILITY_KEY}
-														page={{
-															tab: capabilityTab,
-															onTabChange: setCapabilityTab,
-															pluginsMode: capabilityPluginsMode,
-															onPluginsModeChange: setCapabilityPluginsMode,
-															onBack: () => viewSwapRef.current("chat"),
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : capabilityOpen ? (
-												/* Capability center (设计稿 05: sidebar first-class entry —
-												 * skills / plugins / marketplace over one card language). */
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_CAPABILITY_KEY}
-														page={{
-															tab: capabilityTab,
-															onTabChange: setCapabilityTab,
-															pluginsMode: capabilityPluginsMode,
-															onPluginsModeChange: setCapabilityPluginsMode,
-															onBack: () => viewSwapRef.current("chat"),
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : leavingView === "prboard" ? (
-												/* Leaving PR board → chat: the board blurs out first. */
-												<ChatSurfaceShell leave>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_PRBOARD_KEY}
-														page={{ onBack: () => viewSwapRef.current("chat") }}
-													/>
-												</ChatSurfaceShell>
-											) : prBoardOpen ? (
-												/* PR/issue board (sidebar first-class entry): the shared
-												 * PrCenter hosted full-page over the chat column. */
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_PRBOARD_KEY}
-														page={{ onBack: () => viewSwapRef.current("chat") }}
-													/>
-												</ChatSurfaceShell>
-											) : leavingView === "artifacts" ? (
-												/* Leaving the artifacts library → chat: blur out first. */
-												<ChatSurfaceShell leave>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_ARTIFACTS_KEY}
-														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-														page={{ onBack: () => viewSwapRef.current("chat") }}
-													/>
-												</ChatSurfaceShell>
-											) : artifactsOpen ? (
-												/* Artifacts library (left rail 产物, panel-artifacts
-												 * plugin page): the workspace scan at page width
-												 * over the chat column. */
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_ARTIFACTS_KEY}
-														cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
-														page={{
-															onBack: () => viewSwapRef.current("chat"),
-															jumpDir: artifactsJumpDir,
-															onJumpConsumed: () => setArtifactsJumpDir(null),
-														}}
-													/>
-												</ChatSurfaceShell>
-											) : leavingView === "notifications" ? (
-												<ChatSurfaceShell leave>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_NOTIFICATIONS_KEY}
-														page={{ onBack: () => viewSwapRef.current("chat") }}
-													/>
-												</ChatSurfaceShell>
-											) : notificationsOpen ? (
-												<ChatSurfaceShell>
-													<SlotComponentHost
-														rpc={rpc}
-														slot={MAIN_SLOT}
-														entryKey={MAIN_NOTIFICATIONS_KEY}
-														page={{ onBack: () => viewSwapRef.current("chat") }}
-													/>
-												</ChatSurfaceShell>
-											) : null}
-										</>
-									);
-								})()}
+												) : boardOpen ? (
+													/* Board view replaces the chat surface only — the
+													 * sidebar stays (kimi Work tab parity). */
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_BOARD_KEY}
+															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
+															page={{
+																onBack: () => viewSwapRef.current("chat"),
+																jumpId: boardJumpId,
+																onJumpConsumed: () => setBoardJumpId(null),
+																onChatCreate: text => {
+																	// 对话创建 (kimi parity): leave the board and prompt the
+																	// agent to design boards; with text, create a session
+																	// (Creation flow: Creator persona) and send it
+																	// right away.
+																	const trimmed = text.trim();
+																	if (!trimmed) {
+																		startNewTask();
+																		return;
+																	}
+																	const prompt = `${trimmed}。请把这些组件放进一个新看板（用 board 工具 save）。`;
+																	void createAndSend(prompt, "creator");
+																},
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : leavingView === "scheduled" ? (
+													/* Leaving scheduled → chat/board: scheduled blurs out first. */
+													<ChatSurfaceShell leave>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_SCHEDULED_KEY}
+															page={{
+																onBack: () => viewSwapRef.current("chat"),
+																initialTaskId: scheduledJumpId,
+																newForBot: scheduledNewBot,
+																onOpenSession: id => void openSession(id),
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : scheduledOpen ? (
+													/* Scheduled tasks view (kimi cron page parity). */
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_SCHEDULED_KEY}
+															page={{
+																onBack: () => viewSwapRef.current("chat"),
+																initialTaskId: scheduledJumpId,
+																newForBot: scheduledNewBot,
+																onOpenSession: id => void openSession(id),
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : leavingView === "capability" ? (
+													/* Leaving capability center → chat: blur out first. */
+													<ChatSurfaceShell leave>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_CAPABILITY_KEY}
+															page={{
+																tab: capabilityTab,
+																onTabChange: setCapabilityTab,
+																pluginsMode: capabilityPluginsMode,
+																onPluginsModeChange: setCapabilityPluginsMode,
+																onBack: () => viewSwapRef.current("chat"),
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : capabilityOpen ? (
+													/* Capability center (设计稿 05: sidebar first-class entry —
+													 * skills / plugins / marketplace over one card language). */
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_CAPABILITY_KEY}
+															page={{
+																tab: capabilityTab,
+																onTabChange: setCapabilityTab,
+																pluginsMode: capabilityPluginsMode,
+																onPluginsModeChange: setCapabilityPluginsMode,
+																onBack: () => viewSwapRef.current("chat"),
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : leavingView === "prboard" ? (
+													/* Leaving PR board → chat: the board blurs out first. */
+													<ChatSurfaceShell leave>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_PRBOARD_KEY}
+															page={{ onBack: () => viewSwapRef.current("chat") }}
+														/>
+													</ChatSurfaceShell>
+												) : prBoardOpen ? (
+													/* PR/issue board (sidebar first-class entry): the shared
+													 * PrCenter hosted full-page over the chat column. */
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_PRBOARD_KEY}
+															page={{ onBack: () => viewSwapRef.current("chat") }}
+														/>
+													</ChatSurfaceShell>
+												) : leavingView === "artifacts" ? (
+													/* Leaving the artifacts library → chat: blur out first. */
+													<ChatSurfaceShell leave>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_ARTIFACTS_KEY}
+															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
+															page={{ onBack: () => viewSwapRef.current("chat") }}
+														/>
+													</ChatSurfaceShell>
+												) : artifactsOpen ? (
+													/* Artifacts library (left rail 产物, panel-artifacts
+													 * plugin page): the workspace scan at page width
+													 * over the chat column. */
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_ARTIFACTS_KEY}
+															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
+															page={{
+																onBack: () => viewSwapRef.current("chat"),
+																jumpDir: artifactsJumpDir,
+																onJumpConsumed: () => setArtifactsJumpDir(null),
+															}}
+														/>
+													</ChatSurfaceShell>
+												) : leavingView === "notifications" ? (
+													<ChatSurfaceShell leave>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_NOTIFICATIONS_KEY}
+															page={{ onBack: () => viewSwapRef.current("chat") }}
+														/>
+													</ChatSurfaceShell>
+												) : notificationsOpen ? (
+													<ChatSurfaceShell>
+														<SlotComponentHost
+															rpc={rpc}
+															slot={MAIN_SLOT}
+															entryKey={MAIN_NOTIFICATIONS_KEY}
+															page={{ onBack: () => viewSwapRef.current("chat") }}
+														/>
+													</ChatSurfaceShell>
+												) : null}
+											</>
+										);
+									})()}
+								</div>
 							</div>
+							{/* Settings shell (slot replacement): the nav column lives in
+							 * the sidebar slot (see .gui-settings-nav-slot above; the
+							 * portal target is looked up inside SettingsView), this
+							 * fills the chat column below the resident GuiHeader with
+							 * the content surface (the header above IS the shell's
+							 * topbar too — one bar for every surface). Enters with the
+							 * standard blur-in; the close path keeps it mounted
+							 * through leavingSettings for the blur-out. */}
+							{settingsActive ? (
+								<div className={leavingSettings ? "gui-view-leave" : "gui-view-enter"}>
+									<RegionBoundary scope="settings">
+										<SlotComponentHost
+											rpc={rpc}
+											slot={SETTINGS_SHELL_SLOT}
+											sessionId={store?.sessionId ?? null}
+											cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
+											settingsShell={{
+												providerEvent,
+												onBack: () => closeSettings(true),
+												initialSection: settingsSection,
+												initialRow: settingsRow,
+												onOpenSession: sessionId => {
+													closeSettings();
+													void openSession(sessionId);
+												},
+												onCreateChat: onPresetCreate,
+											}}
+										/>
+									</RegionBoundary>
+								</div>
+							) : null}
 						</div>
-						{/* Settings shell (slot replacement): the nav column lives in
-						 * the sidebar slot (see .gui-settings-nav-slot above; the
-						 * portal target is looked up inside SettingsView), this
-						 * fills the chat column below the resident GuiHeader with
-						 * the content surface (the header above IS the shell's
-						 * topbar too — one bar for every surface). Enters with the
-						 * standard blur-in; the close path keeps it mounted
-						 * through leavingSettings for the blur-out. */}
-						{settingsActive ? (
-							<div className={leavingSettings ? "gui-view-leave" : "gui-view-enter"}>
-								<RegionBoundary scope="settings">
-									<SlotComponentHost
-										rpc={rpc}
-										slot={SETTINGS_SHELL_SLOT}
-										sessionId={store?.sessionId ?? null}
-										cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
-										settingsShell={{
-											providerEvent,
-											onBack: () => closeSettings(true),
-											initialSection: settingsSection,
-											initialRow: settingsRow,
-											onOpenSession: sessionId => {
-												closeSettings();
-												void openSession(sessionId);
-											},
-											onCreateChat: onPresetCreate,
-										}}
-									/>
-								</RegionBoundary>
-							</div>
-						) : null}
 					</div>
 				</div>
-			</div>
-			<ConnectDialog
-				open={connectOpen}
-				onClose={() => setConnectOpen(false)}
-				rpc={rpc}
-				catalog={hostCatalog}
-				onOpenWorkspace={handleOpenRemoteWorkspace}
-			/>
-			<CreationSavedToast saved={creationSaved} rpc={rpc} onDone={() => setCreationSaved(null)} />
-			<RemoteAccessDialog
-				rpc={rpc}
-				sessionId={store?.sessionId ?? null}
-				sessionTitle={activeSessionLabel}
-				initialScope={collabScope}
-				open={collabOpen}
-				onClose={() => setCollabOpen(false)}
-				onOpenDisclaimer={viewRemoteDisclaimer}
-			/>
-			<InstanceManagerDialog
-				open={instanceManagerOpen}
-				onClose={() => setInstanceManagerOpen(false)}
-				rpc={rpc}
-				connected={status === "open"}
-				daemonUrl={url}
-				hosts={hosts}
-				onSwitchHost={switchHost}
-				onAddTarget={addTarget}
-				onRemoveHost={removeHost}
-				onDisconnect={disconnect}
-				onOpenDisclaimer={viewRemoteDisclaimer}
-			/>
-			<RemoteAccessDisclaimerDialog
-				open={remoteDisclaimerOpen}
-				consented={remoteAccessConsented}
-				onAgree={agreeRemoteDisclaimer}
-				onDecline={closeRemoteDisclaimer}
-				onClose={closeRemoteDisclaimer}
-			/>
-			{/* Session import (sidebar projects tab entry) — import sessions
-			 * from other agents into MusePi. */}
-			<DialogFrame
-				open={importOpen}
-				onClose={() => setImportOpen(false)}
-				label={t("settings.importSessions")}
-				className="gui-import-dialog"
-			>
-				<ImportSessionsSetup rpc={rpc} />
-			</DialogFrame>
-			{/* 添加项目 → name + primary + source folders. The registry entry
-			 *  is created on save, so cancelling leaves no empty project row. */}
-			<ProjectDialog
-				open={projectDialog !== null}
-				mode={projectDialog?.mode ?? "create"}
-				target={projectDialog?.target ?? null}
-				rpc={rpc}
-				// `workspace.create` resolves the root on the daemon, so a remote
-				// daemon needs the daemon-side picker rather than the OS dialog.
-				remoteHost={activeRemoteHost}
-				location={projectDialog?.location ?? projectLocation}
-				onLocationChange={next => {
-					setProjectLocation(next);
-					setProjectDialog(current => (current ? { ...current, location: next } : current));
-				}}
-				onCreate={createProjectOnChosenInstance}
-				hosts={connTargets.flatMap(row => {
-					const fact =
-						row.kind === "ssh"
-							? row.sshHost
-							: row.kind === "docker"
-								? row.container
-								: row.kind === "wsl"
-									? row.distro
-									: undefined;
-					return fact
-						? [
-								{
-									id: row.id,
-									label: row.label,
-									kind: row.kind,
-									host: fact,
-									sshPort: row.sshPort,
-									remotePort: row.remotePort,
-									keyPath: row.keyPath,
-									proxyJump: row.proxyJump,
-								},
-							]
-						: [];
-				})}
-				onCreateSshTarget={createSshTargetForProject}
-				onListRemoteContainers={listRemoteContainersForProject}
-				onAdoptContainer={adoptContainerForProject}
-				onClose={() => setProjectDialog(null)}
-				onSaved={applyCreatedProject}
-			/>
-			{/* Ask card (TUI ask parity) renders inside ChatView as a floating
-			 * card above the composer —
-			 * see ChatView `ask`/`onAskAnswer` props. */}
-			{/* Always mounted — CommandPalette self-hides and plays its exit
-			 * animation when `open` flips false (Pop/DialogFrame parity). */}
-			{/* Keyboard shortcuts — always mounted so DialogFrame can play its
-			 * exit animation (CommandPalette parity). */}
-			<ShortcutsDialog
-				open={shortcutsOpen}
-				onClose={() => setShortcutsOpen(false)}
-				onOpenSettings={() => openSettings("shortcuts")}
-			/>{" "}
-			<CommandPalette
-				open={paletteOpen}
-				onClose={closePalette}
-				rpc={rpc}
-				sessions={recentSessions}
-				onNewSession={startNewTask}
-				onOpenWorkspace={() => {
-					addProject();
-				}}
-				onSettings={openSettings}
-				onToggleSidebar={toggleSidebar}
-				onToggleTerminal={toggleTerminalDock}
-				onTogglePreview={() => {
-					setRightCollapsed(v => {
-						localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-						return !v;
-					});
-				}}
-				onSelectSession={selectSession}
-				onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
-				onToggleFocusMode={() =>
-					withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" })
-				}
-				onOpenShortcuts={() => setShortcutsOpen(true)}
-				onImportSessions={() => setImportOpen(true)}
-				onShowWhatsNew={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
-				onOpenSetting={(section, key) => {
-					openSettings(section);
-					setSettingsRow({ section, key, nonce: Date.now() });
-				}}
-			/>
-			{/* Process-global freeze overlay: covers the entire window
-			 * (settings dialogs included) with a frosted-glass scrim. */}
-			<GlobalPauseOverlay
-				paused={globalPause.paused}
-				pausedAt={globalPause.pausedAt}
-				onResume={() => void toggleGlobalPause()}
-			/>
-			{/* First-launch primer (settings footer 引导 reopens it via event). */}
-			<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} slotHost={SlotComponentHost} />
-			{/* What's-new release notes (daemon changelog.startup; settings
-			 * footer 新功能 reopens via musepi-open-announcement). */}
-			<AnnouncementOverlay rpc={rpc} />
-			{/* Managed browser peers (right-pane tool): the <webview> elements live
-			 * here so they survive panel close/switch — the pane only positions
-			 * itself over them, and the agent keeps driving the same pages. */}
-			<SlotComponentHost rpc={rpc} slot={BROWSER_HOST_SLOT} />
-			{/* Notice deck: right-aligned under the bell, so a card and the
-			 * history row it becomes are one place. */}
-			<div className="gui-toast-deck">
-				<ActionToastStack botSender={resolveToastBotSender} />
-			</div>
-			{/* OTA corner: the auto-checked update notice (main.cjs pushes
-			 * update-available ~12s after boot) keeps the bottom-right so it
-			 * never fights the notice deck for the same edge. */}
-			<div className="gui-toast-corner">
-				<UpdateToast />
-			</div>
-			{/* Update L-dialog layer: 待重启确认卡 + 失败决策卡 (design
-			 * §3.2 — 分层共存 on top of the toast, not a replacement). */}
-			<UpdateDialog />
-			{/* Root-level overlay seat. The scrollbar is native now (client-core
-			 * base.css + ui-theme/skins.css), so the host contributes no fallback
-			 * here; a Cordis plugin may still own a window-level overlay. */}
-			<SlotComponentHost rpc={rpc} slot={SHELL_OVERLAY_SLOT} />
-			{/* Boot hand-off: the shell is already mounted and animating in
-			 * underneath; the splash fades out over it for one short beat. */}
-			{splashHold && (
-				<div className="gui-splash-handoff" aria-hidden="true">
-					<StartupSplash ready />
+				<ConnectDialog
+					open={connectOpen}
+					onClose={() => setConnectOpen(false)}
+					rpc={rpc}
+					catalog={hostCatalog}
+					onOpenWorkspace={handleOpenRemoteWorkspace}
+				/>
+				<CreationSavedToast saved={creationSaved} rpc={rpc} onDone={() => setCreationSaved(null)} />
+				<RemoteAccessDialog
+					rpc={rpc}
+					sessionId={store?.sessionId ?? null}
+					sessionTitle={activeSessionLabel}
+					initialScope={collabScope}
+					open={collabOpen}
+					onClose={() => setCollabOpen(false)}
+					onOpenDisclaimer={viewRemoteDisclaimer}
+				/>
+				<InstanceManagerDialog
+					open={instanceManagerOpen}
+					onClose={() => setInstanceManagerOpen(false)}
+					rpc={rpc}
+					connected={status === "open"}
+					daemonUrl={url}
+					hosts={hosts}
+					onSwitchHost={switchHost}
+					onAddTarget={addTarget}
+					onRemoveHost={removeHost}
+					onDisconnect={disconnect}
+					onOpenDisclaimer={viewRemoteDisclaimer}
+				/>
+				<RemoteAccessDisclaimerDialog
+					open={remoteDisclaimerOpen}
+					consented={remoteAccessConsented}
+					onAgree={agreeRemoteDisclaimer}
+					onDecline={closeRemoteDisclaimer}
+					onClose={closeRemoteDisclaimer}
+				/>
+				{/* Session import (sidebar projects tab entry) — import sessions
+				 * from other agents into MusePi. */}
+				<DialogFrame
+					open={importOpen}
+					onClose={() => setImportOpen(false)}
+					label={t("settings.importSessions")}
+					className="gui-import-dialog"
+				>
+					<ImportSessionsSetup rpc={rpc} />
+				</DialogFrame>
+				{/* 添加项目 → name + primary + source folders. The registry entry
+				 *  is created on save, so cancelling leaves no empty project row. */}
+				<ProjectDialog
+					open={projectDialog !== null}
+					mode={projectDialog?.mode ?? "create"}
+					target={projectDialog?.target ?? null}
+					rpc={rpc}
+					// `workspace.create` resolves the root on the daemon, so a remote
+					// daemon needs the daemon-side picker rather than the OS dialog.
+					remoteHost={activeRemoteHost}
+					location={projectDialog?.location ?? projectLocation}
+					onLocationChange={next => {
+						setProjectLocation(next);
+						setProjectDialog(current => (current ? { ...current, location: next } : current));
+					}}
+					onCreate={createProjectOnChosenInstance}
+					hosts={connTargets.flatMap(row => {
+						const fact =
+							row.kind === "ssh"
+								? row.sshHost
+								: row.kind === "docker"
+									? row.container
+									: row.kind === "wsl"
+										? row.distro
+										: undefined;
+						return fact
+							? [
+									{
+										id: row.id,
+										label: row.label,
+										kind: row.kind,
+										host: fact,
+										sshPort: row.sshPort,
+										remotePort: row.remotePort,
+										keyPath: row.keyPath,
+										proxyJump: row.proxyJump,
+									},
+								]
+							: [];
+					})}
+					onCreateSshTarget={createSshTargetForProject}
+					onListRemoteContainers={listRemoteContainersForProject}
+					onAdoptContainer={adoptContainerForProject}
+					onClose={() => setProjectDialog(null)}
+					onSaved={applyCreatedProject}
+				/>
+				{/* Ask card (TUI ask parity) renders inside ChatView as a floating
+				 * card above the composer —
+				 * see ChatView `ask`/`onAskAnswer` props. */}
+				{/* Always mounted — CommandPalette self-hides and plays its exit
+				 * animation when `open` flips false (Pop/DialogFrame parity). */}
+				{/* Keyboard shortcuts — always mounted so DialogFrame can play its
+				 * exit animation (CommandPalette parity). */}
+				<ShortcutsDialog
+					open={shortcutsOpen}
+					onClose={() => setShortcutsOpen(false)}
+					onOpenSettings={() => openSettings("shortcuts")}
+				/>{" "}
+				<CommandPalette
+					open={paletteOpen}
+					onClose={closePalette}
+					rpc={rpc}
+					sessions={recentSessions}
+					onNewSession={startNewTask}
+					onOpenWorkspace={() => {
+						addProject();
+					}}
+					onSettings={openSettings}
+					onToggleSidebar={toggleSidebar}
+					onToggleTerminal={toggleTerminalDock}
+					onTogglePreview={() => {
+						setRightCollapsed(v => {
+							localStorage.setItem("musepi-gui-right", v ? "1" : "0");
+							return !v;
+						});
+					}}
+					onSelectSession={selectSession}
+					onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
+					onToggleFocusMode={() =>
+						withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" })
+					}
+					onOpenShortcuts={() => setShortcutsOpen(true)}
+					onImportSessions={() => setImportOpen(true)}
+					onShowWhatsNew={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
+					onOpenSetting={(section, key) => {
+						openSettings(section);
+						setSettingsRow({ section, key, nonce: Date.now() });
+					}}
+				/>
+				{/* Process-global freeze overlay: covers the entire window
+				 * (settings dialogs included) with a frosted-glass scrim. */}
+				<GlobalPauseOverlay
+					paused={globalPause.paused}
+					pausedAt={globalPause.pausedAt}
+					onResume={() => void toggleGlobalPause()}
+				/>
+				{/* First-launch primer (settings footer 引导 reopens it via event). */}
+				<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} slotHost={SlotComponentHost} />
+				{/* What's-new release notes (daemon changelog.startup; settings
+				 * footer 新功能 reopens via musepi-open-announcement). */}
+				<AnnouncementOverlay rpc={rpc} />
+				{/* Managed browser peers (right-pane tool): the <webview> elements live
+				 * here so they survive panel close/switch — the pane only positions
+				 * itself over them, and the agent keeps driving the same pages. */}
+				<SlotComponentHost rpc={rpc} slot={BROWSER_HOST_SLOT} />
+				{/* Notice deck: right-aligned under the bell, so a card and the
+				 * history row it becomes are one place. */}
+				<div className="gui-toast-deck">
+					<ActionToastStack botSender={resolveToastBotSender} />
 				</div>
-			)}
-		</div>
+				{/* OTA corner: the auto-checked update notice (main.cjs pushes
+				 * update-available ~12s after boot) keeps the bottom-right so it
+				 * never fights the notice deck for the same edge. */}
+				<div className="gui-toast-corner">
+					<UpdateToast />
+				</div>
+				{/* Update L-dialog layer: 待重启确认卡 + 失败决策卡 (design
+				 * §3.2 — 分层共存 on top of the toast, not a replacement). */}
+				<UpdateDialog />
+				{/* Root-level overlay seat. The scrollbar is native now (client-core
+				 * base.css + ui-theme/skins.css), so the host contributes no fallback
+				 * here; a Cordis plugin may still own a window-level overlay. */}
+				<SlotComponentHost rpc={rpc} slot={SHELL_OVERLAY_SLOT} />
+			</div>
+			{/* Boot hand-off layer (opaque while the UI-ready gate waits, then
+			 * one short cross-fade). It is a sibling of the shell root so the
+			 * shell can be inert underneath it and the layer survives the
+			 * boot-screen → shell swap as one element instance. */}
+			{splashLayer}
+		</>
 	);
 }
 

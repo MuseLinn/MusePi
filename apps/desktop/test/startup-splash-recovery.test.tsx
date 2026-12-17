@@ -2,6 +2,7 @@ import "./happy-dom-shim"; // MUST be first: the component graph defines DOM-bou
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { getLocaleSnapshot, setLocale, t } from "@musepi/client-core";
 import {
+	advanceSplashStage,
 	BOOT_TIMINGS,
 	type BootPhase,
 	BootRecoveryActions,
@@ -11,9 +12,13 @@ import {
 	exportDiagnostics,
 	readRendererErrorLog,
 	restartApplication,
+	SPLASH_HANDOFF_MS,
+	SPLASH_STAGES,
 	StartupSplash,
+	splashStageIndex,
 	useBootStatus,
 	useSlowBoot,
+	useSplashDismiss,
 } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { StatusText } from "@musepi/client-ui-status/client";
 import { act } from "react";
@@ -21,7 +26,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const ERROR_LOG_KEY = "musepi-gui-error-log";
-const PHASES: BootPhase[] = ["probe", "spawn", "gate", "connect"];
+const PHASES: BootPhase[] = ["probe", "spawn", "gate", "connect", "compose"];
 
 const originalLocale = getLocaleSnapshot();
 setLocale("en-US");
@@ -110,6 +115,62 @@ describe("startup splash stages", () => {
 		expect(html.match(/gui-status-text-stack/g)?.length).toBe(2);
 		expect(html).toContain('role="status"');
 	});
+
+	it("maps the launch-order stages to string notes, including the compose gate", () => {
+		expect([...SPLASH_STAGES]).toEqual(["probe", "spawn", "connect", "gate", "compose"]);
+		expect(SPLASH_STAGES.map(phase => splashStageIndex(phase))).toEqual([0, 1, 2, 3, 4]);
+		// Unknown / absent phases sit on the first note — no invented progress.
+		expect(splashStageIndex(undefined)).toBe(0);
+		expect(splashStageIndex("nope" as BootPhase)).toBe(0);
+	});
+
+	it("advances the bead forward only, and resets for a fresh launch", () => {
+		expect(advanceSplashStage(0, 1)).toBe(1);
+		expect(advanceSplashStage(2, 1)).toBe(2); // gate retry re-entering connect never rewinds
+		expect(advanceSplashStage(3, 4)).toBe(4);
+		expect(advanceSplashStage(4, 0)).toBe(0); // phase back to probe = new launch
+	});
+
+	it("renders one note per real stage and marks the reached ones", () => {
+		const html = renderToStaticMarkup(<StartupSplash phase="gate" />);
+		expect(html.match(/gui-splash-string-note(?!-)/g)?.length).toBe(SPLASH_STAGES.length);
+		expect(html.match(/gui-splash-string-note--reached/g)?.length).toBe(4);
+		expect(html).toContain('data-note="probe"');
+		expect(html).toContain('data-note="compose"');
+		expect(html).toContain('data-splash-phase="gate"');
+		expect(html).toContain('data-splash-stage="3"');
+		expect(html).toContain('data-splash-state="booting"');
+		expect(html).toContain("--gui-splash-pos:75%");
+	});
+
+	it("never paints a fake percentage: the native progress is indeterminate and the string is stage-addressed", () => {
+		const html = renderToStaticMarkup(<StartupSplash phase="compose" status="slow" />);
+		// No value attribute — the hidden native progress stays indeterminate.
+		expect(/<progress[^>]*\svalue=/.test(html)).toBe(false);
+		expect(html).not.toContain("aria-valuenow");
+		expect(html).not.toContain("%</");
+		expect(html).toContain('data-splash-stage="4"');
+		expect(html).toContain('data-splash-state="slow"');
+		expect(html.match(/gui-splash-string-note--reached/g)?.length).toBe(5);
+	});
+
+	it("publishes the state the visuals key on (booting / slow / stalled / ready)", () => {
+		expect(renderToStaticMarkup(<StartupSplash phase="probe" />)).toContain('data-splash-state="booting"');
+		expect(renderToStaticMarkup(<StartupSplash phase="probe" status="slow" />)).toContain('data-splash-state="slow"');
+		expect(renderToStaticMarkup(<StartupSplash phase="probe" status="stalled" />)).toContain(
+			'data-splash-state="stalled"',
+		);
+		expect(renderToStaticMarkup(<StartupSplash phase="compose" ready />)).toContain('data-splash-state="ready"');
+	});
+
+	it("offers recovery for a stalled compose gate with the same two actions", () => {
+		const html = renderToStaticMarkup(<StartupSplash phase="compose" status="stalled" />);
+		expect(html).toContain(t("general.bootPhaseCompose"));
+		expect(html).toContain(t("general.bootTakingLongerThan"));
+		expect(html).toContain(t("general.bootExportDiagnostics"));
+		expect(html).toContain(t("general.bootRestartApp"));
+		expect(html.match(/<button/g)?.length).toBe(2);
+	});
 });
 
 describe("useSlowBoot", () => {
@@ -156,12 +217,46 @@ describe("useSlowBoot", () => {
 	});
 });
 
+describe("useSplashDismiss", () => {
+	function Probe({ settled }: { settled: boolean }) {
+		const dismiss = useSplashDismiss(settled);
+		return <span data-mounted={dismiss.mounted ? "1" : "0"} data-fading={dismiss.fading ? "1" : "0"} />;
+	}
+	const state = () => ({
+		mounted: host.querySelector("[data-mounted]")?.getAttribute("data-mounted") ?? null,
+		fading: host.querySelector("[data-fading]")?.getAttribute("data-fading") ?? null,
+	});
+
+	it("keeps the layer through one hand-off window after settling, then unmounts", async () => {
+		act(() => root.render(<Probe settled={false} />));
+		expect(state()).toEqual({ mounted: "1", fading: "0" });
+
+		act(() => root.render(<Probe settled />));
+		expect(state()).toEqual({ mounted: "1", fading: "1" });
+		await tick(SPLASH_HANDOFF_MS - 1);
+		expect(state()).toEqual({ mounted: "1", fading: "1" });
+		await tick(1);
+		expect(state()).toEqual({ mounted: "0", fading: "0" });
+	});
+
+	it("cancels a pending dismissal as soon as the boot restarts", async () => {
+		act(() => root.render(<Probe settled={false} />));
+		act(() => root.render(<Probe settled />));
+		await tick(120);
+		expect(state()).toEqual({ mounted: "1", fading: "1" });
+		act(() => root.render(<Probe settled={false} />));
+		expect(state()).toEqual({ mounted: "1", fading: "0" });
+		await tick(SPLASH_HANDOFF_MS + 50);
+		expect(state()).toEqual({ mounted: "1", fading: "0" });
+	});
+});
+
 /** Small budgets keep the watchdog tests sub-second; production values are
  *  pinned separately so a test cannot silently redefine the real behaviour.
  *  `stallExtraMs` (40) is more than twice a phase advance (20), so the margins
  *  hold exactly rather than approximately — the fake clock makes them exact. */
 const FAST_TIMINGS: BootTimings = {
-	budgets: { probe: 30, spawn: 30, gate: 30, connect: 30 },
+	budgets: { probe: 30, spawn: 30, gate: 30, connect: 30, compose: 30 },
 	stallExtraMs: 40,
 	totalStallMs: 5_000,
 };
@@ -177,7 +272,20 @@ describe("useBootStatus", () => {
 	it("gives costly phases a longer budget than quick ones", () => {
 		expect(BOOT_TIMINGS.budgets.gate).toBeGreaterThan(BOOT_TIMINGS.budgets.connect);
 		expect(BOOT_TIMINGS.budgets.spawn).toBeGreaterThan(BOOT_TIMINGS.budgets.probe);
+		expect(BOOT_TIMINGS.budgets.compose).toBeGreaterThan(BOOT_TIMINGS.budgets.probe);
 		expect(BOOT_TIMINGS.totalStallMs).toBeGreaterThan(BOOT_TIMINGS.stallExtraMs);
+	});
+
+	it("runs the same slow → stalled escalation on the compose gate", async () => {
+		act(() => root.render(<Probe booting phase="compose" />));
+		expect(status()).toBe("normal");
+		await tick(45);
+		expect(status()).toBe("slow");
+		await tick(50);
+		expect(status()).toBe("stalled");
+		// Handing off / leaving the gate clears the status at once.
+		act(() => root.render(<Probe booting={false} phase="compose" />));
+		expect(status()).toBe("normal");
 	});
 
 	it("starts a fresh window on every phase change", async () => {

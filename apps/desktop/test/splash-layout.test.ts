@@ -50,9 +50,15 @@ describe("splash content", () => {
 		const html = renderToStaticMarkup(React.createElement(StartupSplash));
 		expect(html).toContain("<progress");
 		expect(html).toContain('aria-label="Loading"');
+		expect(/<progress[^>]*\svalue=/.test(html)).toBe(false);
 		expect(html).not.toContain("gui-splash-tagline");
 		expect(html).not.toContain("gui-splash-stall");
 		expect(html).not.toContain("<button");
+		// The old sliding indeterminate bar is gone: the string's notes are the
+		// only progress visual, and it is stage-addressed.
+		expect(html).not.toContain("gui-splash-progress-track");
+		expect(html).not.toContain("gui-splash-progress-fill");
+		expect(html).toContain("gui-splash-string");
 	});
 
 	it("paints the orb from the active pet palette", async () => {
@@ -74,17 +80,116 @@ describe("splash content", () => {
 		});
 	});
 
-	it("keeps indeterminate activity animated after the intro finishes", async () => {
-		const html = renderToStaticMarkup(React.createElement(StartupSplash));
+	it("keeps the bead breathing after the intro finishes, and stills it under reduced motion", async () => {
+		const html = renderToStaticMarkup(React.createElement(StartupSplash, { phase: "probe" }));
 		await page.setContent(`<style>${CSS}</style>${html}`);
-		await page.evaluate(() => document.documentElement.style.setProperty("--color-accent", "rgb(20, 120, 240)"));
-		const progress = await page.$(".gui-splash-progress-track");
-		const clip = await progress?.boundingBox();
-		if (!clip) throw new Error("splash progress has no visible bounds");
+		await page.evaluate(() => {
+			const root = document.documentElement;
+			root.style.setProperty("--color-accent", "rgb(217, 164, 65)");
+			root.style.setProperty("--color-text", "rgb(240, 236, 228)");
+		});
+		// Let the intro (string-in 560ms + 140ms delay) settle, then sample the
+		// bead's finite breathing animation.
+		await Bun.sleep(900);
+		const bead = await page.$(".gui-splash-string-bead");
+		const box = await bead?.boundingBox();
+		if (!box) throw new Error("splash bead has no visible bounds");
+		const clip = { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 };
 		const first = await page.screenshot({ clip });
-		await Bun.sleep(250);
+		await Bun.sleep(500);
 		const second = await page.screenshot({ clip });
 		expect(Buffer.from(first).equals(Buffer.from(second))).toBe(false);
+
+		const motion = await page.evaluate(() => {
+			const styleOf = (selector: string) => {
+				const element = document.querySelector(selector);
+				if (!element) throw new Error(`missing ${selector}`);
+				const style = getComputedStyle(element);
+				return { name: style.animationName, iteration: style.animationIterationCount };
+			};
+			return {
+				bead: styleOf(".gui-splash-string-bead"),
+				track: styleOf(".gui-splash-string-track"),
+				orb: styleOf(".gui-splash-orb"),
+			};
+		});
+		expect(motion.bead.name).toBe("gui-splash-bead-hum");
+		// Finite by contract: the splash can outlive its intro.
+		expect(motion.bead.iteration).toBe("5");
+		expect(motion.track.name).toBe("gui-splash-string-in");
+		expect(motion.orb.name).toContain("gui-splash-orb-in");
+
+		await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+		try {
+			await page.setContent(`<style>${CSS}</style>${html}`);
+			const reduced = await page.evaluate(() => {
+				const styleOf = (selector: string) => {
+					const element = document.querySelector(selector);
+					if (!element) throw new Error(`missing ${selector}`);
+					const style = getComputedStyle(element);
+					return { name: style.animationName, transition: style.transitionDuration };
+				};
+				return {
+					bead: styleOf(".gui-splash-string-bead"),
+					trail: styleOf(".gui-splash-string-trail"),
+					track: styleOf(".gui-splash-string-track"),
+					orb: styleOf(".gui-splash-orb"),
+				};
+			});
+			expect(reduced.bead.name).toBe("none");
+			expect(reduced.track.name).toBe("none");
+			expect(reduced.orb.name).toBe("none");
+			expect(reduced.bead.transition).toBe("0s");
+			expect(reduced.trail.transition).toBe("0s");
+		} finally {
+			await page.emulateMediaFeatures([]);
+		}
+	});
+
+	it("rests the bead on the note of the real stage, never on a timed fill", async () => {
+		const geometry = async (phase: string) => {
+			const html = renderToStaticMarkup(React.createElement(StartupSplash, { phase }));
+			await page.setContent(`<style>${CSS}</style>${html}`);
+			return page.evaluate(() => {
+				const rect = (selector: string) => {
+					const element = document.querySelector(selector);
+					if (!element) throw new Error(`missing ${selector}`);
+					const box = element.getBoundingClientRect();
+					return { x: box.x, y: box.y, width: box.width, height: box.height };
+				};
+				const stage = Number(document.querySelector(".gui-splash")?.getAttribute("data-splash-stage"));
+				const note = document.querySelectorAll(".gui-splash-string-note")[stage];
+				const reached = document.querySelectorAll(".gui-splash-string-note--reached").length;
+				return {
+					stage,
+					reached,
+					bead: rect(".gui-splash-string-bead"),
+					trail: rect(".gui-splash-string-trail"),
+					note: note ? note.getBoundingClientRect().toJSON() : null,
+					track: rect(".gui-splash-string-track"),
+				};
+			});
+		};
+		const probe = await geometry("probe");
+		const gate = await geometry("gate");
+		const compose = await geometry("compose");
+		expect([probe.stage, gate.stage, compose.stage]).toEqual([0, 3, 4]);
+		expect([probe.reached, gate.reached, compose.reached]).toEqual([1, 4, 5]);
+		// Bead centre sits on the active note within half a pixel.
+		for (const entry of [probe, gate, compose]) {
+			expect(entry.note).not.toBeNull();
+			const beadCenter = entry.bead.x + entry.bead.width / 2;
+			const noteCenter =
+				(entry.note as { x: number; width: number }).x + (entry.note as { width: number }).width / 2;
+			expect(Math.abs(beadCenter - noteCenter)).toBeLessThan(0.5);
+		}
+		// The trail ends at the bead and never runs ahead of it.
+		expect(probe.trail.width).toBeLessThan(1);
+		expect(Math.abs(gate.trail.x + gate.trail.width - (gate.bead.x + gate.bead.width / 2))).toBeLessThan(1.5);
+		// The last stage reaches the far note (a full string, earned only by compose).
+		expect(Math.abs(compose.trail.x + compose.trail.width - (compose.bead.x + compose.bead.width / 2))).toBeLessThan(
+			1.5,
+		);
 	});
 
 	it("cross-fades status copy on the token ladder and drops it under motion-off", async () => {

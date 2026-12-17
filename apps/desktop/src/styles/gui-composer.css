@@ -2427,6 +2427,8 @@ textarea.gui-input,
 /* ── Connect page ───────────────────────────────────────────────────── */
 
 .gui-splash {
+	position: relative;
+	isolation: isolate;
 	margin: auto;
 	margin-block: 0;
 	flex: 1 1 auto;
@@ -2435,18 +2437,49 @@ textarea.gui-input,
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	overflow: clip;
 }
 
-/* Boot hand-off layer: the shell mounts as soon as the daemon answers and
- * animates in underneath, while the splash fades out over it for one beat
- * (SPLASH_HANDOFF_MS = 300). Previously the shell waited for the hold and
- * swapped in on a hard cut, which read as "no animation". The layer is inert,
- * so the first click never lands on it. */
+/* A quiet warm pool of light behind the brand orb — the only backdrop the
+ * splash paints. Token-mixed so light and dark (and every accent theme) keep
+ * their own temperature; it carries no information and fades out with the
+ * layer. */
+.gui-splash::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: radial-gradient(
+		52% 44% at 50% 43%,
+		color-mix(in oklab, var(--color-accent) 9%, transparent) 0%,
+		color-mix(in oklab, var(--color-accent) 3%, transparent) 42%,
+		transparent 72%
+	);
+}
+
+/* Boot hand-off layer. Two states, one element, so the splash's intro never
+ * replays when the boot screen gives way to the shell underneath:
+ *   [data-splash-reveal="wait"]  opaque cover (blocks the not-yet-ready shell)
+ *   [data-splash-reveal="fade"]  inert 300ms cross-fade over the ready shell
+ * `SPLASH_HANDOFF_MS` in StartupSplash.tsx is the timer that unmounts it. */
 .gui-splash-handoff {
 	position: fixed;
 	inset: 0;
-	z-index: 260;
+	/* Above every piece of shell chrome (page host 900, drag shield 950,
+	 * widget layers up to 9999): while the gate holds, nothing from the
+	 * composing shell may peek through the splash. */
+	z-index: calc(var(--z-tooltip) + 1);
 	display: flex;
+	background: var(--color-bg);
+	opacity: 1;
+}
+
+.gui-splash-handoff[data-splash-reveal="wait"] {
+	pointer-events: auto;
+}
+
+.gui-splash-handoff[data-splash-reveal="fade"] {
 	pointer-events: none;
 	animation: gui-splash-handoff-out 300ms ease-out forwards;
 }
@@ -2461,20 +2494,21 @@ textarea.gui-input,
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-splash-handoff {
+	.gui-splash-handoff[data-splash-reveal="fade"] {
 		animation-duration: 1ms;
 	}
 }
 
-.gui-motion-off .gui-splash-handoff {
+.gui-motion-off .gui-splash-handoff[data-splash-reveal="fade"] {
 	animation-duration: 1ms;
 }
 
 .gui-splash-inner {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 18px;
+	gap: 16px;
 }
 
 .gui-splash-orb {
@@ -2561,22 +2595,169 @@ textarea.gui-input,
 	color: var(--color-text);
 }
 
-.gui-splash-progress-track {
-	--gui-splash-progress-duration: 1.6s;
-	inline-size: 96px;
-	block-size: 2px;
-	border-radius: 999px;
-	overflow: clip;
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+/* The string: one fine line under the wordmark carrying five notes (the real
+ * boot stages, in launch order) and one gold bead resting on the current
+ * stage. The trail fills only as far as the bead has actually reached —
+ * stage-addressed progress, never a timed fake fill. `--gui-splash-pos` is set
+ * inline from the stage index. Transitions are the only ongoing motion; the
+ * bead's breathing is a finite 5-iteration run (the splash can outlive its
+ * intro, and an infinite paint is a renderer hazard). */
+.gui-splash-string {
+	inline-size: 196px;
+	block-size: 14px;
+	display: flex;
+	align-items: center;
 }
 
-.gui-splash-progress-fill {
-	display: block;
-	inline-size: 32%;
-	block-size: 100%;
-	border-radius: inherit;
+.gui-splash-string-track {
+	position: relative;
+	flex: 1 1 auto;
+	block-size: 14px;
+	animation: gui-splash-string-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.gui-splash-string-track::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	block-size: 1px;
+	margin-top: -0.5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 14%, transparent);
+}
+
+.gui-splash-string-trail {
+	position: absolute;
+	left: 0;
+	top: 50%;
+	block-size: 1px;
+	margin-top: -0.5px;
+	inline-size: var(--gui-splash-pos, 0%);
+	border-radius: var(--radius-full);
+	background: linear-gradient(
+		90deg,
+		color-mix(in oklab, var(--color-accent) 28%, transparent),
+		color-mix(in oklab, var(--color-accent) 72%, transparent)
+	);
+	transition: inline-size 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-splash-string-note {
+	position: absolute;
+	left: var(--gui-splash-note, 0%);
+	top: 50%;
+	inline-size: 3px;
+	block-size: 3px;
+	margin: -1.5px 0 0 -1.5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 24%, transparent);
+	transition: background 420ms ease;
+}
+
+.gui-splash-string-note--reached {
+	background: color-mix(in oklab, var(--color-accent) 78%, transparent);
+}
+
+.gui-splash-string-bead {
+	position: absolute;
+	left: var(--gui-splash-pos, 0%);
+	top: 50%;
+	inline-size: 7px;
+	block-size: 7px;
+	margin: -3.5px 0 0 -3.5px;
+	border-radius: var(--radius-full);
 	background: var(--color-accent);
-	animation: gui-splash-progress-indeterminate var(--gui-splash-progress-duration) linear infinite;
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent),
+		0 0 12px color-mix(in oklab, var(--color-accent) 52%, transparent);
+	transition: left 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Working on a stage: the bead breathes. A slow stage keeps the same calm
+ * pulse (the notice below explains it); only `ready` settles it for hand-off
+ * and `stalled` stills it. */
+.gui-splash[data-splash-state="booting"] .gui-splash-string-bead,
+.gui-splash[data-splash-state="slow"] .gui-splash-string-bead {
+	animation: gui-splash-bead-hum 2.6s ease-in-out 5;
+}
+
+.gui-splash[data-splash-state="stalled"] .gui-splash-string-bead {
+	background: color-mix(in oklab, var(--color-accent) 62%, var(--color-text));
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--color-error) 18%, transparent),
+		0 0 10px color-mix(in oklab, var(--color-error) 38%, transparent);
+}
+
+.gui-splash[data-splash-state="ready"] .gui-splash-string-bead {
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent),
+		0 0 16px color-mix(in oklab, var(--color-accent) 62%, transparent);
+}
+
+@keyframes gui-splash-string-in {
+	from {
+		opacity: 0;
+		transform: scaleX(0.72);
+	}
+	to {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+}
+
+@keyframes gui-splash-bead-hum {
+	0%,
+	100% {
+		box-shadow:
+			0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent),
+			0 0 12px color-mix(in oklab, var(--color-accent) 52%, transparent);
+	}
+	50% {
+		box-shadow:
+			0 0 0 6px color-mix(in oklab, var(--color-accent) 10%, transparent),
+			0 0 18px color-mix(in oklab, var(--color-accent) 72%, transparent);
+	}
+}
+
+/* Reduced motion (OS preference or the in-app switch): the stage is still
+ * readable — the bead rests on its note, the trail stays filled to it — but
+ * nothing glides, breathes, floats or blurs. */
+@media (prefers-reduced-motion: reduce) {
+	.gui-splash .gui-splash-orb {
+		animation: none !important;
+	}
+	.gui-splash .gui-splash-orb-particles,
+	.gui-splash .gui-splash-orb-sphere {
+		transition: none;
+	}
+	.gui-splash .gui-splash-string-track,
+	.gui-splash .gui-splash-string-bead {
+		animation: none !important;
+	}
+	.gui-splash .gui-splash-string-trail,
+	.gui-splash .gui-splash-string-bead,
+	.gui-splash .gui-splash-string-note {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-splash-orb {
+	animation: none !important;
+}
+
+.gui-motion-off .gui-splash-orb-particles,
+.gui-motion-off .gui-splash-orb-sphere,
+.gui-motion-off .gui-splash-string-trail,
+.gui-motion-off .gui-splash-string-bead,
+.gui-motion-off .gui-splash-string-note {
+	transition: none;
+}
+
+.gui-motion-off .gui-splash-string-track,
+.gui-motion-off .gui-splash-string-bead {
+	animation: none !important;
 }
 
 .gui-splash-progress-native {
@@ -2646,29 +2827,6 @@ textarea.gui-input,
 	.gui-splash-recovery {
 		animation: none;
 	}
-}
-
-@keyframes gui-splash-progress-indeterminate {
-	from {
-		transform: translateX(-100%);
-	}
-	to {
-		transform: translateX(312.5%);
-	}
-}
-
-.gui-splash-progress-track:dir(rtl) .gui-splash-progress-fill {
-	animation-direction: reverse;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.gui-splash-progress-track {
-		--gui-splash-progress-duration: 10s;
-	}
-}
-
-.gui-motion-off .gui-splash-progress-track {
-	--gui-splash-progress-duration: 10s;
 }
 
 .gui-connect-wrap {
