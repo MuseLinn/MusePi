@@ -1,0 +1,892 @@
+/* ── Resource library — shared cards + viewer (W476 / W477) ───────────
+ * Imported by the shared library components in `ui-agents`, so the global
+ * Library page, the bot library panel and the all-bots dialog all read the
+ * same card, pill, menu and viewer chrome. Page-level layout (the three
+ * columns, header spacing) lives in apps/desktop/src/styles/gui-library.css.
+ * Tokens only: no literal radii, both overflow axes declared on scrollers. */
+
+/* ── Tiles ─────────────────────────────────────────────────────────── */
+
+.gui-lib-tile {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-lib-tile svg {
+	width: 17px;
+	height: 17px;
+}
+
+.gui-lib-tile--app {
+	border-color: color-mix(in oklab, var(--color-accent) 30%, var(--border));
+	background: linear-gradient(
+		155deg,
+		color-mix(in oklab, var(--color-accent) 20%, transparent),
+		color-mix(in oklab, var(--color-accent) 5%, transparent)
+	);
+	color: var(--color-accent);
+}
+
+.gui-lib-tile--board {
+	color: var(--color-text);
+}
+
+.gui-lib-tile--image,
+.gui-lib-tile--video,
+.gui-lib-tile--audio,
+.gui-lib-tile--doc,
+.gui-lib-tile--skill {
+	color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text));
+}
+
+/* ── Pills and owner badge ─────────────────────────────────────────── */
+
+.gui-lib-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+.gui-lib-pill svg {
+	width: 10px;
+	height: 10px;
+}
+
+.gui-lib-pill--accent {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-lib-pill--ok {
+	background: color-mix(in oklab, var(--color-ok) 15%, transparent);
+	color: var(--color-ok);
+}
+
+.gui-lib-pill--warn {
+	background: color-mix(in oklab, var(--color-warning) 16%, transparent);
+	color: var(--color-warning);
+}
+
+.gui-lib-pill--danger {
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+}
+
+.gui-lib-pill--desktop {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-lib-pill--muted {
+	background: transparent;
+	padding-inline: 2px;
+	color: var(--color-text-faint);
+}
+
+.gui-lib-owner-dot {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 22%, var(--color-surface-raised));
+	color: var(--color-accent);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.gui-lib-meta-dot {
+	flex: none;
+	opacity: 0.5;
+}
+
+/* ── List cards ────────────────────────────────────────────────────── */
+
+.gui-lib-cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.gui-lib-card {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	width: 100%;
+	min-width: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface-raised) 68%, transparent);
+	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+	font: inherit;
+	transition:
+		border-color 140ms ease-out,
+		background-color 140ms ease-out;
+}
+
+.gui-lib-card:hover {
+	border-color: color-mix(in oklab, var(--color-text) 20%, var(--border));
+	background: var(--color-surface-raised);
+}
+
+.gui-lib-card:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-lib-card[aria-current="true"] {
+	border-color: color-mix(in oklab, var(--color-accent) 58%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 7%, var(--color-surface-raised));
+	box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.gui-lib-card--invalid {
+	border-color: color-mix(in oklab, var(--color-danger) 32%, var(--border));
+}
+
+.gui-lib-card-main {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-lib-card-title-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-lib-card-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--color-text);
+}
+
+.gui-lib-card-badges {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-lib-card-desc {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+
+.gui-lib-card-meta {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.35;
+	color: var(--color-text-faint);
+}
+
+.gui-lib-card-meta-text,
+.gui-lib-card-meta-time {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-lib-card-meta-time {
+	flex: none;
+}
+
+/* ── Detail viewer ─────────────────────────────────────────────────── */
+
+.gui-lib-detail {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	height: 100%;
+}
+
+.gui-lib-detail-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: var(--space-4) var(--space-5) var(--space-2);
+	flex-shrink: 0;
+	min-width: 0;
+}
+
+.gui-lib-detail-head > .gui-lib-tile {
+	width: 38px;
+	height: 38px;
+}
+
+.gui-lib-detail-head > .gui-lib-tile svg {
+	width: 19px;
+	height: 19px;
+}
+
+.gui-lib-back {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	margin-left: -6px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-lib-back:hover {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-lib-back:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-lib-detail-titles {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-lib-detail-title-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+.gui-lib-detail-title {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	font-size: var(--ui-font-size-lg);
+	font-weight: 650;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-detail-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 7px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+
+.gui-lib-detail-owner {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-lib-detail-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 0 var(--space-5) var(--space-3);
+	flex-shrink: 0;
+}
+
+.gui-lib-act {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	min-height: 30px;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1.2;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out;
+}
+
+.gui-lib-act:hover:not(:disabled) {
+	border-color: color-mix(in oklab, var(--color-text) 24%, var(--border));
+	background: color-mix(in oklab, var(--color-text) 4%, var(--color-surface-raised));
+}
+
+.gui-lib-act:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-lib-act:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.gui-lib-act[aria-expanded="true"] {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+}
+
+.gui-lib-act--primary {
+	border-color: transparent;
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+}
+
+.gui-lib-act--primary:hover:not(:disabled) {
+	border-color: transparent;
+	background: var(--color-accent-hover);
+}
+
+.gui-lib-act--icon {
+	width: 30px;
+	padding: 0;
+}
+
+.gui-lib-act-glyph {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-lib-act-caret {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	opacity: 0.65;
+}
+
+.gui-lib-more-btn {
+	margin-left: auto;
+}
+
+.gui-lib-version-btn {
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-lib-linked {
+	display: inline-flex;
+	align-items: center;
+	margin-right: 2px;
+}
+
+.gui-lib-detail-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	padding: 0 var(--space-5) var(--space-5);
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+}
+
+/* ── Standard detail states ────────────────────────────────────────── */
+
+.gui-lib-detail-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: 200px;
+	padding: var(--space-5) var(--space-4);
+	text-align: center;
+	color: var(--color-text-muted);
+}
+
+.gui-lib-detail-state-icon {
+	width: 22px;
+	height: 22px;
+	color: var(--color-text-faint);
+}
+
+.gui-lib-detail-state-text {
+	margin: 0;
+	max-width: 46ch;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-detail-state--error .gui-lib-detail-state-icon {
+	color: var(--color-danger);
+}
+
+.gui-lib-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-top: 4px;
+}
+
+.gui-lib-skeleton-line,
+.gui-lib-skeleton-block {
+	display: block;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	animation: gui-lib-pulse 1.4s ease-in-out infinite;
+}
+
+.gui-lib-skeleton-line {
+	height: 12px;
+	width: 58%;
+}
+
+.gui-lib-skeleton-line--wide {
+	width: 82%;
+}
+
+.gui-lib-skeleton-block {
+	height: 220px;
+	border-radius: var(--radius-xl);
+}
+
+@keyframes gui-lib-pulse {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* ── Document + media renderers ────────────────────────────────────── */
+
+.gui-lib-doc {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-lib-note {
+	padding: 5px 9px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+}
+
+/* Wrapper around the shared W474 AppDocumentView: the frame supplies the
+ * library's border/radius; live HTML gets a bounded viewport height, while
+ * markdown/source flow to their natural height inside it. */
+.gui-lib-doc-surface {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-bg);
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi);
+}
+
+.gui-lib-doc-surface--live {
+	height: clamp(280px, calc(100vh - 320px), 640px);
+}
+
+.gui-lib-markdown {
+	min-width: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.65;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-markdown > :first-child {
+	margin-top: 0;
+}
+
+.gui-lib-source {
+	margin: 0;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	font-family: var(--font-mono, var(--gui-font-mono, ui-monospace, monospace));
+	font-size: 12px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--color-text);
+}
+
+.gui-lib-media {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 4%, var(--color-surface));
+}
+
+.gui-lib-media-img {
+	display: block;
+	max-width: 100%;
+	max-height: min(62vh, 560px);
+	object-fit: contain;
+}
+
+.gui-lib-media-video {
+	display: block;
+	width: 100%;
+	max-height: min(62vh, 560px);
+	background: #000;
+}
+
+.gui-lib-audio {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 4%, var(--color-surface));
+}
+
+.gui-lib-audio-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-lib-audio-icon svg {
+	width: 18px;
+	height: 18px;
+}
+
+.gui-lib-audio-player {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 36px;
+}
+
+/* ── Errors, board + skill summaries ───────────────────────────────── */
+
+.gui-lib-errors {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: 12px 14px;
+	border: 1px solid color-mix(in oklab, var(--color-danger) 32%, var(--border));
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-danger) 7%, transparent);
+}
+
+.gui-lib-errors-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-danger);
+}
+
+.gui-lib-errors-head svg {
+	width: 14px;
+	height: 14px;
+}
+
+.gui-lib-errors-list {
+	margin: 0;
+	padding-left: 18px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.55;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+}
+
+.gui-lib-stat {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+}
+
+.gui-lib-stat-value {
+	font-size: 22px;
+	font-weight: 650;
+	line-height: 1.1;
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-lib-stat-label {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.gui-lib-lead {
+	margin: 0;
+	max-width: 68ch;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.55;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-summary--skill {
+	align-items: flex-start;
+}
+
+.gui-lib-skill-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 11px;
+	border-radius: var(--radius-full);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+
+.gui-lib-skill-badge svg {
+	width: 14px;
+	height: 14px;
+}
+
+.gui-lib-skill-badge--approved {
+	background: color-mix(in oklab, var(--color-ok) 15%, transparent);
+	color: var(--color-ok);
+}
+
+.gui-lib-skill-badge--pending {
+	background: color-mix(in oklab, var(--color-warning) 16%, transparent);
+	color: var(--color-warning);
+}
+
+/* ── Menus (MenuPopup shell content; height clamping stays with the hook) ── */
+
+.gui-lib-menu {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 216px;
+	max-width: 300px;
+	padding: 6px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background-color: var(--glass-card-bg);
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi),
+		inset 0 -1px 0 var(--glass-rim-lo),
+		var(--glass-card-shadow);
+}
+
+.gui-lib-menu--more {
+	min-width: 176px;
+}
+
+.gui-lib-menu-title {
+	padding: 4px 8px 5px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+
+.gui-lib-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 30px;
+	padding: 0 8px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-lib-menu-item:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-lib-menu-item:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-lib-menu-item--on {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-lib-menu-item--danger {
+	color: var(--color-danger);
+}
+
+.gui-lib-menu-check {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--color-accent);
+}
+
+.gui-lib-menu-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-lib-menu-time {
+	flex: none;
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-lib-menu-sep {
+	height: 1px;
+	margin: 4px 0;
+	background: var(--border);
+}
+
+/* ── Notices ───────────────────────────────────────────────────────── */
+
+.gui-lib-toast {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0 var(--space-5) var(--space-3);
+	padding: 6px 6px 6px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	flex-shrink: 0;
+}
+
+.gui-lib-toast--ok {
+	border-color: color-mix(in oklab, var(--color-ok) 30%, var(--border));
+	background: color-mix(in oklab, var(--color-ok) 9%, transparent);
+	color: var(--color-text);
+}
+
+.gui-lib-toast--err {
+	border-color: color-mix(in oklab, var(--color-danger) 32%, var(--border));
+	background: color-mix(in oklab, var(--color-danger) 9%, transparent);
+	color: var(--color-text);
+}
+
+.gui-lib-toast-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.gui-lib-toast-close {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-lib-toast-close svg {
+	width: 12px;
+	height: 12px;
+}
+
+.gui-lib-toast-close:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-lib-toast-close:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-lib-card,
+	.gui-lib-act,
+	.gui-lib-skeleton-line,
+	.gui-lib-skeleton-block {
+		transition: none;
+		animation: none;
+	}
+}

@@ -105,7 +105,7 @@ const scenarios = {
 			await sleep(120);
 		},
 		measure(body: ParentNode) {
-			return { ...facts(body), bodyPresent: body.querySelector(".gui-art-page-body") !== null };
+			return { ...facts(body), bodyPresent: body.querySelector(".gui-lib-body") !== null };
 		},
 		expect: { ...topLevelExpect, bodyPresent: true },
 	},

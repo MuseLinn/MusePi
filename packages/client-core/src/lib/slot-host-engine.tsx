@@ -412,6 +412,9 @@ export interface ArtifactsPageNavigation {
 	onBack(): void;
 	jumpDir?: string | null;
 	onJumpConsumed?(): void;
+	/** Exact library item id to open (`app:…`, `artifact:…`, `file:…`, `board:…`). */
+	jumpId?: string | null;
+	onJumpIdConsumed?(): void;
 }
 /** Keyed `main` board destination: back, board-jump consumption, and the
  *  board-to-chat creation hand-off (leave and prompt the agent to build). */

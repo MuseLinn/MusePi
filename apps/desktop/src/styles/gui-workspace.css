@@ -4484,8 +4484,8 @@
 }
 
 /* Panel cards are one column of compact rows: a ~300px right panel cannot
- * host a 230px-minimum gallery grid. The library page widens this via
- * .gui-art-page-cards. */
+ * host a multi-column gallery. The Library page (gui-library.css) uses the
+ * shared card list instead of this panel recipe. */
 .gui-art-cards {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -4874,87 +4874,6 @@
 	gap: 18px;
 	padding-top: 2px;
 	flex: none;
-}
-
-/* ── Artifacts library page (left rail 产物) ───────────────────────────
- * Gallery column over the shared scan, viewer column over the shared
- * entry view. Narrow main columns stack instead of squeezing both. */
-.gui-art-page-body {
-	display: grid;
-	grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
-	flex: 1;
-	min-height: 0;
-}
-
-/* One shared seam around the hairline: the list's right inset (8px), the 1px
- * border, and the detail's left inset (8px) make a 17px split gutter. The
- * former 16px + border + 18px stack read as a 35px empty vertical band between
- * the two columns in both the empty and selected states. */
-.gui-art-page-list {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	min-height: 0;
-	overflow-y: auto;
-	overflow-x: clip;
-	padding: 14px 8px 18px 16px;
-	border-right: 1px solid var(--border);
-}
-
-.gui-art-page-cards {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-	gap: 10px;
-}
-
-.gui-art-card--selected {
-	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 35%, transparent);
-}
-
-.gui-art-page-detail {
-	min-height: 0;
-	min-width: 0;
-	padding: 14px 18px 18px 8px;
-	overflow-y: auto;
-	overflow-x: clip;
-}
-
-.gui-art-page-detail > .gui-art-viewer {
-	height: auto;
-	min-height: 100%;
-}
-
-.gui-art-page-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 7px;
-	height: 100%;
-	min-height: 240px;
-	padding: 30px 14px;
-	text-align: center;
-	color: var(--color-text-faint);
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.6;
-}
-
-@media (max-width: 900px) {
-	.gui-art-page-body {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(220px, auto) minmax(0, 1fr);
-	}
-
-	.gui-art-page-list {
-		padding: 14px 16px 18px;
-		border-right: none;
-		border-bottom: 1px solid var(--border);
-	}
-
-	.gui-art-page-detail {
-		padding: 14px 18px 18px;
-	}
 }
 
 /* ── 扩展控制中心·概览 tab (设计稿 07): stats cards + needs-attention +

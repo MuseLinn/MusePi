@@ -10,16 +10,23 @@
 		"./client": "./src/client/index.ts",
 		"./src/*": "./src/*"
 	},
+	"scripts": {
+		"test": "bun test --isolate --timeout=15000 test"
+	},
 	"dependencies": {
 		"@musepi/client-core": "workspace:*",
 		"@musepi/client-ui-composer": "workspace:*",
 		"@musepi/client-ui-conversation": "workspace:*",
 		"@musepi/client-ui-settings-form": "workspace:*",
+		"@musepi/library": "workspace:*",
 		"@musepi/pi-coding-agent": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/pi-wire": "workspace:*",
 		"lucide-react": "^1.24.0",
 		"react": "catalog:",
 		"simple-icons": "catalog:"
+	},
+	"devDependencies": {
+		"@happy-dom/global-registrator": "^20.12.0"
 	}
 }

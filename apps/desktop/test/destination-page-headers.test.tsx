@@ -87,8 +87,8 @@ const topLevelPages: Array<{
 		mount: () => mount(<PrBoardPage rpc={null} onBack={() => {}} />, 20),
 	},
 	{
-		name: "artifacts library",
-		rootSelector: ".gui-art-page-body",
+		name: "library",
+		rootSelector: ".gui-lib-body",
 		mount: () => mount(<ArtifactsPage rpc={artifactRpc as never} cwd="/tmp/project" onBack={() => {}} />, 20),
 	},
 	{

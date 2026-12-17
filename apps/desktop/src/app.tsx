@@ -1873,6 +1873,9 @@ function AppInner(): ReactNode {
 	// panel's browse-all preselects one artifact on arrival.
 	const [artifactsOpen, setArtifactsOpen] = useState(false);
 	const [artifactsJumpDir, setArtifactsJumpDir] = useState<string | null>(null);
+	// Exact library item to open when landing on the 资料库 page from a chat
+	// library card (`musepi-open-library`) or an app deep link (`musepi-open-app`).
+	const [libraryJumpId, setLibraryJumpId] = useState<string | null>(null);
 	// Notifications page: the bell's "open inbox" and the rail's entry both land
 	// here. A shell destination rather than a modal, so a reader can keep a note
 	// open while switching to the session that produced it.
@@ -2070,9 +2073,29 @@ function AppInner(): ReactNode {
 		const onOpenArtifacts = (e: Event) => {
 			const dir = (e as CustomEvent<{ dir?: string }>).detail?.dir;
 			setArtifactsJumpDir(typeof dir === "string" && dir ? dir : null);
+			setLibraryJumpId(null);
 			viewSwapRef.current("artifacts");
 		};
 		window.addEventListener("musepi-open-artifacts-page", onOpenArtifacts);
+		// Library cards in the transcript (W475) and any other caller: open the
+		// library page on the exact item id (`app:…`, `artifact:…`, `file:…`,
+		// `board:…`). The page selects it (or opens the board destination).
+		const onOpenLibrary = (e: Event) => {
+			const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+			setLibraryJumpId(typeof id === "string" && id ? id : null);
+			setArtifactsJumpDir(null);
+			viewSwapRef.current("artifacts");
+		};
+		window.addEventListener("musepi-open-library", onOpenLibrary);
+		// App deep links / installed-app open (W474): `{ appId }` lands on `app:<id>`.
+		const onOpenApp = (e: Event) => {
+			const appId = (e as CustomEvent<{ appId?: string }>).detail?.appId;
+			if (typeof appId !== "string" || !appId) return;
+			setLibraryJumpId(`app:${appId}`);
+			setArtifactsJumpDir(null);
+			viewSwapRef.current("artifacts");
+		};
+		window.addEventListener("musepi-open-app", onOpenApp);
 		// The bell's "open inbox" lives in the header, the page in this shell:
 		// the same window event seam the destinations above use.
 		const unsubscribeNotices = subscribeNotificationInboxRequest(() => viewSwapRef.current("notifications"));
@@ -2099,6 +2122,8 @@ function AppInner(): ReactNode {
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
 			window.removeEventListener("musepi-open-capability", onOpenCapability);
 			window.removeEventListener("musepi-open-artifacts-page", onOpenArtifacts);
+			window.removeEventListener("musepi-open-library", onOpenLibrary);
+			window.removeEventListener("musepi-open-app", onOpenApp);
 		};
 	}, [capabilityAvailable]);
 	// Section the settings pane lands on (sidebar 技能 entry + welcome
@@ -7545,10 +7570,10 @@ function AppInner(): ReactNode {
 		// prboard is plugin-registered (destinations.register in its own
 		// package, order 30): the rail item arrives with the contributed
 		// merge and disappears with the plugin — no host row to gate here.
-		// Artifacts library page (left rail 产物): the workspace scan at page
-		// width, twin of the right panel's artifacts surface — one scan, one
-		// viewer, two widths. Ordered with the other content pages.
-		{ id: "artifacts", label: "tools.artifacts", icon: "stack", order: 35 },
+		// Library page (left rail 资料库): apps, boards, artifacts, files and
+		// skills in one catalogue. The right panel's artifacts tab keeps its own
+		// "产物" label; this destination is the full library.
+		{ id: "artifacts", label: "tools.library", icon: "stack", order: 35 },
 		// Capability center is gated on plugin availability, so it joins the rail
 		// at runtime instead of rendering a dead destination.
 		...(capabilityAvailable
@@ -8537,6 +8562,8 @@ function AppInner(): ReactNode {
 																onBack: () => viewSwapRef.current("chat"),
 																jumpDir: artifactsJumpDir,
 																onJumpConsumed: () => setArtifactsJumpDir(null),
+																jumpId: libraryJumpId,
+																onJumpIdConsumed: () => setLibraryJumpId(null),
 															}}
 														/>
 													</ChatSurfaceShell>
