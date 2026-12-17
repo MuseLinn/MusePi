@@ -4886,6 +4886,10 @@
 	min-height: 0;
 }
 
+/* One shared seam around the hairline: the list's right inset (8px), the 1px
+ * border, and the detail's left inset (8px) make a 17px split gutter. The
+ * former 16px + border + 18px stack read as a 35px empty vertical band between
+ * the two columns in both the empty and selected states. */
 .gui-art-page-list {
 	display: flex;
 	flex-direction: column;
@@ -4893,7 +4897,7 @@
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: clip;
-	padding: 14px 16px 18px;
+	padding: 14px 8px 18px 16px;
 	border-right: 1px solid var(--border);
 }
 
@@ -4911,7 +4915,7 @@
 .gui-art-page-detail {
 	min-height: 0;
 	min-width: 0;
-	padding: 14px 18px 18px;
+	padding: 14px 18px 18px 8px;
 	overflow-y: auto;
 	overflow-x: clip;
 }
@@ -4943,8 +4947,13 @@
 	}
 
 	.gui-art-page-list {
+		padding: 14px 16px 18px;
 		border-right: none;
 		border-bottom: 1px solid var(--border);
+	}
+
+	.gui-art-page-detail {
+		padding: 14px 18px 18px;
 	}
 }
 
@@ -7716,18 +7725,22 @@ button.traj-error-note:hover {
 	padding: 28px 8px;
 }
 
-/* 轨内仓库切换器：看板自己的项目记忆，切换不影响 app 其余部分
- *  （details/summary 承载，选一项即关）。 */
+/* 轨内仓库切换器：看板自己的项目记忆，切换不影响 app 其余部分。
+ * 触发按钮 + 共享浮层菜单（useFloatingMenu portal）：菜单不再受左侧 rail 的
+ * overflow 裁切；条目左对齐、图标/名称/对勾各占固定列，选中态用 accent 底 +
+ * 对勾，分组之间用分隔线。 */
 .gui-pr-repo-picker {
 	position: relative;
+	min-width: 0;
 	margin-bottom: 10px;
 }
 
-.gui-pr-repo-picker > summary {
+.gui-pr-repo-picker-trigger {
 	display: flex;
 	align-items: center;
 	gap: 7px;
 	width: 100%;
+	min-width: 0;
 	padding: 7px 10px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
@@ -7735,44 +7748,65 @@ button.traj-error-note:hover {
 	font-size: 12.5px;
 	font-weight: 550;
 	color: var(--color-text);
+	text-align: left;
 	list-style: none;
 	cursor: pointer;
 	user-select: none;
 }
 
-.gui-pr-repo-picker > summary::-webkit-details-marker {
-	display: none;
-}
-
-.gui-pr-repo-picker > summary:hover {
+.gui-pr-repo-picker-trigger:hover {
 	border-color: var(--color-accent);
 }
 
-.gui-pr-repo-picker > summary:focus-visible {
-	outline: 2px solid var(--color-accent);
+.gui-pr-repo-picker-trigger:focus-visible {
+	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
 
-.gui-pr-repo-picker[open] > summary {
+.gui-pr-repo-picker-trigger[aria-expanded="true"] {
 	border-color: var(--color-accent);
 }
 
+.gui-pr-repo-picker-face-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
+}
+
+.gui-pr-repo-picker-caret {
+	flex: none;
+	color: var(--color-text-muted);
+	transition: transform 140ms ease-out;
+}
+
+.gui-pr-repo-picker-caret--open {
+	transform: rotate(180deg);
+}
+
+/* The menu itself is a shared floating popup (portaled above the page, so the
+ * rail's scroll/clip never cuts it off). Width fits MuseLinn/... slugs; very
+ * long names truncate inside the label with their full path in `title`. */
 .gui-pr-repo-picker-menu {
-	position: absolute;
-	top: calc(100% + 4px);
-	left: 0;
-	z-index: 40;
-	min-width: 200px;
-	max-width: 320px;
-	max-height: 300px;
+	width: max-content;
+	min-width: 264px;
+	max-width: min(360px, calc(100vw - 16px));
+}
+
+.gui-pr-repo-picker-list {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	min-height: 0;
+	max-height: min(320px, calc(100vh - 96px));
+	overflow-x: clip;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding: 4px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-	overflow-x: clip;
+	padding: 6px;
 }
 
 .gui-pr-repo-picker-item {
@@ -7780,28 +7814,85 @@ button.traj-error-note:hover {
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	padding: 6px 8px;
-	border-radius: var(--radius);
+	min-width: 0;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
 	font-size: 12.5px;
+	line-height: 18px;
 	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease-out,
+		color 120ms ease-out;
 }
 
 .gui-pr-repo-picker-item:hover {
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 }
 
+.gui-pr-repo-picker-item:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
 .gui-pr-repo-picker-item--active {
+	background: var(--color-accent-soft);
+	color: var(--color-text);
+}
+
+.gui-pr-repo-picker-item--active:hover {
+	background: var(--color-accent-soft);
+}
+
+.gui-pr-repo-picker-icon,
+.gui-pr-repo-picker-check {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+
+.gui-pr-repo-picker-icon {
+	color: var(--color-text-muted);
+}
+
+.gui-pr-repo-picker-check {
 	color: var(--color-accent);
+}
+
+.gui-pr-repo-picker-item--active .gui-pr-repo-picker-icon {
+	color: var(--color-accent);
+}
+
+.gui-pr-repo-picker-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
 }
 
 /* Menu group heading (same recipe as the rail scope headings). */
 .gui-pr-repo-picker-group {
-	padding: 6px 8px 3px;
+	padding: 7px 8px 3px;
 	font-size: 10.5px;
 	font-weight: 600;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
+	text-align: left;
 	color: var(--color-text-faint);
+}
+
+.gui-pr-repo-picker-sep {
+	height: 1px;
+	margin: 4px 4px;
+	background: var(--border);
 }
 
 /* All-repositories aggregate: per-repo failure trace + cap note above the

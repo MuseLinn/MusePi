@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "bun
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RpcClient } from "../src/lib/rpc";
-import { PrCenter } from "../src/plugins/pr-board/pr-center";
+import { PrCenter, type RepoPickerModel } from "../src/plugins/pr-board/pr-center";
 
 interface Call {
 	method: string;
@@ -140,6 +140,54 @@ async function render(rpc: RpcClient): Promise<void> {
 	});
 	await flush();
 	await flush();
+}
+
+async function until(probe: () => boolean, label: string, ticks = 120): Promise<void> {
+	for (let index = 0; index < ticks; index++) {
+		if (probe()) return;
+		await act(async () => {
+			await Bun.sleep(5);
+		});
+	}
+	throw new Error(`until(${label}): condition never became true`);
+}
+
+function pickerBoardRpc(): RpcClient {
+	const request = (method: string): Promise<unknown> => {
+		if (method === "github.prStatus") return Promise.resolve({ pr: null });
+		if (method === "github.prs") return Promise.resolve({ prs: [] });
+		return Promise.resolve({});
+	};
+	return { request } as unknown as RpcClient;
+}
+
+async function renderPicker(picker: RepoPickerModel, wrapClass?: string): Promise<void> {
+	const center = createElement(PrCenter, { rpc: pickerBoardRpc(), cwd: "/repo", picker });
+	await act(async () => {
+		root.render(wrapClass ? createElement("div", { className: wrapClass }, center) : center);
+	});
+	await flush();
+	await flush();
+}
+
+async function openPicker(): Promise<HTMLButtonElement> {
+	const trigger = host.querySelector<HTMLButtonElement>(".gui-pr-repo-picker-trigger");
+	expect(trigger === null).toBe(false);
+	await act(async () => trigger!.click());
+	await until(() => document.querySelector(".gui-pr-repo-picker-menu") !== null, "picker menu");
+	// The opening focus hand-off runs on a timer after the portal mounts.
+	await act(async () => {
+		await Bun.sleep(5);
+	});
+	return trigger!;
+}
+
+function pickerItems(): HTMLButtonElement[] {
+	return [...document.querySelectorAll<HTMLButtonElement>(".gui-pr-repo-picker-item")];
+}
+
+function key(target: HTMLElement, name: string): void {
+	target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
 }
 
 /** Unmount + remount: only localStorage-backed state may survive this. */
@@ -810,40 +858,150 @@ describe("PrCenter issue workspace", () => {
 		expect(host.querySelector(".gui-pr-list-row")?.textContent).toContain("#9");
 	});
 
-	test("the rail repo picker switches the board project", async () => {
+	test("the rail repo picker opens a portaled menu and switches the board project", async () => {
 		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
-		const request = (method: string): Promise<unknown> => {
-			if (method === "github.prStatus") return Promise.resolve({ pr: null });
-			if (method === "github.prs") return Promise.resolve({ prs: [] });
-			return Promise.resolve({});
-		};
 		let switched: string | null = null;
-		await act(async () => {
-			root.render(
-				createElement(PrCenter, {
-					rpc: { request } as unknown as RpcClient,
-					cwd: "/repo",
-					picker: {
-						selection: "/repo",
-						repos: [],
-						locals: ["/repo", "/other"],
-						onSwitch: (value: string) => {
-							switched = value;
-						},
-					},
-				}),
-			);
+		await renderPicker({
+			selection: "/repo",
+			repos: [],
+			locals: ["/repo", "/other"],
+			onSwitch: (value: string) => {
+				switched = value;
+			},
 		});
-		await flush();
-		await flush();
 		const picker = host.querySelector(".gui-pr-repo-picker")!;
 		expect(picker.textContent).toContain("repo");
-		const item = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-repo-picker-item")].find(
-			el => el.title === "/other",
-		)!;
+		const trigger = host.querySelector<HTMLButtonElement>(".gui-pr-repo-picker-trigger")!;
+		expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+		// Closed: the items are not in the DOM at all (a real popup, not a
+		// details element whose hidden content stays mounted inside the rail).
+		expect(document.querySelectorAll(".gui-pr-repo-picker-item").length).toBe(0);
+
+		await act(async () => trigger.click());
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") !== null, "picker menu");
+		const menu = document.querySelector<HTMLElement>(".gui-pr-repo-picker-menu")!;
+		expect(menu.closest(".gui-pr-repo-picker") === null).toBe(true);
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		const item = pickerItems().find(el => el.title === "/other")!;
 		expect(item === undefined).toBe(false);
 		await act(async () => item.click());
 		expect(switched).toBe("/other");
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+		// The exit animation keeps the portal mounted briefly; it then unmounts.
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "picker menu closed");
+		expect(document.activeElement === trigger).toBe(true);
+	});
+
+	test("picker menu rows keep aligned icon, label and check columns with clear selected state", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		await renderPicker({
+			selection: "MuseLinn/MusePi",
+			repos: [{ slug: "MuseLinn/MusePi", dir: "/repo" }, { slug: "MuseLinn/long-repository-name-for-team-docs" }],
+			locals: ["/local/notes"],
+			onSwitch: () => undefined,
+		});
+		const trigger = await openPicker();
+		const menu = document.querySelector<HTMLElement>(".gui-pr-repo-picker-menu")!;
+		const list = menu.querySelector<HTMLElement>(".gui-pr-repo-picker-list")!;
+		expect(list.getAttribute("role")).toBe("menu");
+		expect(trigger.getAttribute("aria-controls")).toBe(list.id);
+		const items = pickerItems();
+		expect(items.map(item => item.title)).toEqual(
+			["All repositories", "/repo", "MuseLinn/long-repository-name-for-team-docs", "/local/notes"].map(
+				(title, index) => (index === 0 ? items[0]!.title! : title),
+			),
+		);
+		expect(items.every(item => item.getAttribute("role") === "menuitemradio")).toBe(true);
+		expect(items.every(item => item.querySelectorAll(".gui-pr-repo-picker-icon").length === 1)).toBe(true);
+		expect(items.every(item => item.querySelectorAll(".gui-pr-repo-picker-check").length === 1)).toBe(true);
+		const active = items.filter(item => item.getAttribute("aria-checked") === "true");
+		expect(active).toHaveLength(1);
+		expect(active[0]?.title).toBe("/repo");
+		expect(active[0]?.classList.contains("gui-pr-repo-picker-item--active")).toBe(true);
+		expect(active[0]?.querySelector(".gui-pr-repo-picker-check svg") !== null).toBe(true);
+		expect(
+			items
+				.filter(item => item !== active[0])
+				.every(item => item.querySelector(".gui-pr-repo-picker-check svg") === null),
+		).toBe(true);
+		// Two named groups separated by hairlines (all -> repositories; repositories -> locals).
+		expect(document.querySelectorAll(".gui-pr-repo-picker-group").length).toBe(2);
+		expect(document.querySelectorAll(".gui-pr-repo-picker-sep").length).toBe(2);
+	});
+
+	test("picker menu supports keyboard navigation, Escape and outside-click dismissal", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const switched: string[] = [];
+		await renderPicker({
+			selection: "MuseLinn/MusePi",
+			repos: [{ slug: "MuseLinn/MusePi", dir: "/repo" }, { slug: "MuseLinn/musepi-site" }],
+			locals: ["/local/notes"],
+			onSwitch: value => switched.push(value),
+		});
+		const trigger = host.querySelector<HTMLButtonElement>(".gui-pr-repo-picker-trigger")!;
+		trigger.focus();
+		// ArrowDown on the trigger opens the menu and focuses the checked row.
+		await act(async () => key(trigger, "ArrowDown"));
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") !== null, "picker menu");
+		await until(() => document.activeElement === pickerItems()[1], "checked row focus");
+		expect(pickerItems()[1]?.title).toBe("/repo");
+
+		await act(async () => key(pickerItems()[1]!, "ArrowDown"));
+		expect(document.activeElement).toBe(pickerItems()[2]);
+		await act(async () => key(pickerItems()[2]!, "End"));
+		expect(document.activeElement).toBe(pickerItems()[3]);
+		await act(async () => key(pickerItems()[3]!, "Home"));
+		expect(document.activeElement).toBe(pickerItems()[0]);
+		// ArrowUp wraps to the last row.
+		await act(async () => key(pickerItems()[0]!, "ArrowUp"));
+		expect(document.activeElement).toBe(pickerItems()[3]);
+
+		// Escape closes the menu and hands focus back to the trigger.
+		await act(async () => key(document.activeElement as HTMLElement, "Escape"));
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "escape closed menu");
+		expect(document.activeElement === trigger).toBe(true);
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+		// ArrowUp opens with focus on the last row; choosing from the keyboard closes and selects.
+		trigger.focus();
+		await act(async () => key(trigger, "ArrowUp"));
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") !== null, "picker menu reopened");
+		await until(() => document.activeElement === pickerItems()[3], "last row focus");
+		await act(async () => {
+			(document.activeElement as HTMLButtonElement).click();
+		});
+		expect(switched).toEqual(["/local/notes"]);
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "menu closed after pick");
+
+		// Outside mousedown dismisses without stealing focus back to the trigger.
+		await act(async () => trigger.click());
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") !== null, "picker menu third open");
+		await act(async () => {
+			document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		});
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "outside click closed menu");
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	test("picker opened inside another floating menu stays open (nested narrow-board popup)", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const switched: string[] = [];
+		await renderPicker(
+			{
+				selection: "MuseLinn/MusePi",
+				repos: [{ slug: "MuseLinn/MusePi", dir: "/repo" }],
+				locals: [],
+				onSwitch: value => switched.push(value),
+			},
+			"gui-menu-popup",
+		);
+		const trigger = await openPicker();
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		expect(document.querySelector(".gui-pr-repo-picker-menu") !== null).toBe(true);
+		await act(async () => pickerItems()[0]!.click());
+		expect(switched).toEqual(["__all__"]);
+		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "nested menu closed");
 	});
 
 	test("AI summary is manual-only: no call on open, one call on click, cached after", async () => {

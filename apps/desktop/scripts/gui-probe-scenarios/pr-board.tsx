@@ -11,6 +11,7 @@
  *  - agent HTML markers in the body never reach the reader;
  *  - the metadata rail and the footbar (count + updated time) exist.
  */
+import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount } from "../gui-probe-helpers";
 import { PrCenter } from "../../src/plugins/pr-board/pr-center";
@@ -212,7 +213,7 @@ const scenarios = {
 			}
 			// Picker slug resolves async; wait for the summary face to show it.
 			for (let i = 0; i < 40; i++) {
-				if (root.querySelector(".gui-pr-repo-picker summary")?.textContent.includes("MuseLinn/MusePi")) break;
+				if (root.querySelector(".gui-pr-repo-picker-trigger")?.textContent.includes("MuseLinn/MusePi")) break;
 				await new Promise(r => setTimeout(r, 50));
 			}
 			// Dent: an over-tall rail (many label chips in real use).
@@ -225,7 +226,7 @@ const scenarios = {
 			}
 			// Open the picker menu and scroll the list inside its own frame
 			// (a spacer makes the short stub list overflow like a long one).
-			root.querySelector<HTMLElement>(".gui-pr-repo-picker summary")?.click();
+			root.querySelector<HTMLElement>(".gui-pr-repo-picker-trigger")?.click();
 			const list = root.querySelector<HTMLElement>(".gui-pr-list");
 			if (list) {
 				const spacer = document.createElement("div");
@@ -243,7 +244,7 @@ const scenarios = {
 			const detail = rect(".gui-pr-detail-pane");
 			const railEl = body.querySelector<HTMLElement>(".gui-pr-scope-tree");
 			const listEl = body.querySelector<HTMLElement>(".gui-pr-list");
-			const summary = body.querySelector(".gui-pr-repo-picker summary");
+			const summary = body.querySelector(".gui-pr-repo-picker-trigger");
 			const menu = body.querySelector(".gui-pr-repo-picker-menu");
 			return {
 				elements: measure(body, { list: ".gui-pr-list", rail: ".gui-pr-scope-tree" }),
@@ -285,8 +286,13 @@ const scenarios = {
 	 * instead of blanking the page.
 	 */
 	"pr-board-aggregate": {
-		capture: ".pr-board-probe",
+		// Capture the viewport (not the stage): the repo picker is a portaled
+		// floating menu now, mounted beside the stage inside the React root.
+		capture: "viewport",
 		async render(root: HTMLElement) {
+			// The app arms the shared liquid-glass material at boot; the probe
+			// must do the same or the portaled menu reads as a 58% tint.
+			ensureLiquidGlass();
 			await mount(
 				<div className="pr-board-probe" style={{ width: 1480, height: 760 }}>
 					{/* biome-ignore lint/suspicious/noExplicitAny: probe stub, not the product RPC */}
@@ -314,11 +320,11 @@ const scenarios = {
 			}
 			// Open the picker: the screenshot must show all three groups
 			// （全部仓库 with count, 仓库， 本地） over the merged list.
-			root.querySelector<HTMLElement>(".gui-pr-repo-picker summary")?.click();
+			root.querySelector<HTMLElement>(".gui-pr-repo-picker-trigger")?.click();
 			await new Promise(r => setTimeout(r, 300));
 		},
 		async measure(body: ParentNode) {
-			const summary = body.querySelector(".gui-pr-repo-picker summary");
+			const summary = body.querySelector(".gui-pr-repo-picker-trigger");
 			return {
 				elements: measure(body, { list: ".gui-pr-list" }),
 				rows: countAll(body, ".gui-pr-list-row"),

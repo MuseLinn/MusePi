@@ -30,10 +30,10 @@ import {
 } from "@musepi/client-core/src/lib/pr-status";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Disclosure, Icon } from "@musepi/client-ui-primitives";
+import { Disclosure, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 /**
  * Board memory. Everything a reader sets while scanning — scope, sort,
@@ -96,79 +96,244 @@ export interface RepoPickerModel {
  * (tests, embeds).
  */
 function PrRepoPicker({ picker }: { picker?: RepoPickerModel | null }): ReactNode {
-	if (!picker || (picker.repos.length === 0 && picker.locals.length === 0)) return null;
+	const hasPicker = picker !== null && picker !== undefined && (picker.repos.length > 0 || picker.locals.length > 0);
+	const [open, setOpen] = useState(false);
+	const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
+	const listRef = useRef<HTMLDivElement | null>(null);
+	/** Set when the close should hand focus back to the trigger (selection or
+	 *  Escape); an outside click leaves focus where the person put it. */
+	const refocusOnCloseRef = useRef(false);
+	const openFocusRef = useRef<"active" | "first" | "last">("active");
+	const menuId = useId();
+	const triggerCallbackRef = useCallback((element: HTMLButtonElement | null) => {
+		triggerRef.current = element;
+		setAnchor(element);
+	}, []);
+	const closeMenu = useCallback((refocus: boolean): void => {
+		if (refocus) {
+			refocusOnCloseRef.current = false;
+			triggerRef.current?.focus();
+		}
+		setOpen(false);
+	}, []);
+	const handleOpenChange = useCallback((next: boolean): void => {
+		if (next) {
+			setOpen(true);
+			return;
+		}
+		setOpen(false);
+		if (refocusOnCloseRef.current) {
+			refocusOnCloseRef.current = false;
+			triggerRef.current?.focus();
+		}
+	}, []);
+	// In the narrow board the picker sits inside the list popup's own
+	// floating menu; opening it must not close that parent through the global
+	// menu mutex (which would unmount this picker and its portal).
+	const nested = anchor !== null && anchor.closest(".gui-menu-popup") !== null;
+	const menuApi = useFloatingMenu(open, handleOpenChange, {
+		className: "gui-pr-repo-picker-menu",
+		align: "left",
+		anchor,
+		flipMode: "overflow",
+		nested,
+		// The hook clamps the popup; the list below is the only scroller (same
+		// contract as the shared floating pickers).
+		scroll: "inner",
+	});
+
+	useEffect(() => {
+		if (!hasPicker && open) setOpen(false);
+	}, [hasPicker, open]);
+
+	// Opening moves focus into the menu: the checked item, else the first (or
+	// the last when ArrowUp opened it from the trigger).
+	useEffect(() => {
+		if (!open) return;
+		const timer = setTimeout(() => {
+			const list = listRef.current;
+			if (!list) return;
+			const items = [...list.querySelectorAll<HTMLElement>(".gui-pr-repo-picker-item:not(:disabled)")];
+			if (items.length === 0) return;
+			const active = items.find(item => item.getAttribute("aria-checked") === "true");
+			const target =
+				openFocusRef.current === "last"
+					? items[items.length - 1]
+					: openFocusRef.current === "first"
+						? items[0]
+						: (active ?? items[0]);
+			target?.focus();
+		}, 0);
+		return () => clearTimeout(timer);
+	}, [open]);
+
+	if (!picker || !hasPicker) return null;
 	const basename = (dir: string): string => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
 	const selectedRepo = picker.repos.find(r => r.slug === picker.selection);
 	const isAll = picker.selection === ALL_REPOS_SELECTION;
 	const faceLabel = isAll ? t("pr all repositories") : (selectedRepo?.slug ?? basename(picker.selection));
 	const faceTitle = selectedRepo?.dir ?? picker.selection;
-	const pick =
-		(value: string) =>
-		(event: { currentTarget: HTMLElement }): void => {
-			picker.onSwitch(value);
-			event.currentTarget.closest("details")?.removeAttribute("open");
-		};
+
+	const pick = (value: string): void => {
+		refocusOnCloseRef.current = true;
+		picker.onSwitch(value);
+		handleOpenChange(false);
+	};
+
+	const focusItem = (items: readonly HTMLElement[], index: number): void => {
+		if (items.length === 0) return;
+		items[((index % items.length) + items.length) % items.length]?.focus();
+	};
+
+	const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			openFocusRef.current = event.key === "ArrowUp" ? "last" : "active";
+			setOpen(true);
+		} else if (event.key === "Escape" && open) {
+			event.preventDefault();
+			event.stopPropagation();
+			closeMenu(true);
+		}
+	};
+
+	const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+		const list = listRef.current;
+		if (!list) return;
+		const items = [...list.querySelectorAll<HTMLElement>(".gui-pr-repo-picker-item:not(:disabled)")];
+		const current =
+			event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(".gui-pr-repo-picker-item") : null;
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			const at = current ? items.indexOf(current) : -1;
+			if (at < 0) focusItem(items, event.key === "ArrowDown" ? 0 : items.length - 1);
+			else focusItem(items, at + (event.key === "ArrowDown" ? 1 : -1));
+		} else if (event.key === "Home") {
+			event.preventDefault();
+			focusItem(items, 0);
+		} else if (event.key === "End") {
+			event.preventDefault();
+			focusItem(items, items.length - 1);
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			closeMenu(true);
+		} else if (event.key === "Tab") {
+			closeMenu(false);
+		}
+	};
+
+	const renderItem = (options: {
+		key: string;
+		value: string;
+		icon: "github-fill" | "folder";
+		label: string;
+		title: string;
+		active: boolean;
+	}): ReactNode => (
+		<button
+			key={options.key}
+			type="button"
+			role="menuitemradio"
+			aria-checked={options.active}
+			className={`gui-pr-repo-picker-item${options.active ? " gui-pr-repo-picker-item--active" : ""}`}
+			title={options.title}
+			onClick={() => pick(options.value)}
+		>
+			<span className="gui-pr-repo-picker-icon" aria-hidden="true">
+				<Icon name={options.icon} className="h-3.5 w-3.5" />
+			</span>
+			<span className="gui-pr-repo-picker-label">{options.label}</span>
+			<span className="gui-pr-repo-picker-check" aria-hidden="true">
+				{options.active ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
+			</span>
+		</button>
+	);
+
+	const menu = menuApi.renderMenu(
+		<div
+			ref={listRef}
+			id={menuId}
+			className="gui-pr-repo-picker-list"
+			role="menu"
+			aria-label={t("general.tagWorkspace")}
+			onKeyDown={onMenuKeyDown}
+		>
+			{picker.repos.length > 0 ? (
+				<>
+					{renderItem({
+						key: "__all__",
+						value: ALL_REPOS_SELECTION,
+						icon: "github-fill",
+						label: `${t("pr all repositories")} · ${picker.repos.length}`,
+						title: t("pr all repositories"),
+						active: isAll,
+					})}
+					<div className="gui-pr-repo-picker-sep" role="separator" />
+					<div className="gui-pr-repo-picker-group" role="presentation">
+						{t("pr repositories")}
+					</div>
+					{picker.repos.map(repo =>
+						renderItem({
+							key: repo.slug,
+							value: repo.slug,
+							icon: "github-fill",
+							label: repo.slug,
+							title: repo.dir ?? repo.slug,
+							active: repo.slug === picker.selection,
+						}),
+					)}
+				</>
+			) : null}
+			{picker.locals.length > 0 ? (
+				<>
+					{picker.repos.length > 0 ? <div className="gui-pr-repo-picker-sep" role="separator" /> : null}
+					<div className="gui-pr-repo-picker-group" role="presentation">
+						{t("pr local projects")}
+					</div>
+					{picker.locals.map(dir =>
+						renderItem({
+							key: dir,
+							value: dir,
+							icon: "folder",
+							label: basename(dir),
+							title: dir,
+							active: dir === picker.selection,
+						}),
+					)}
+				</>
+			) : null}
+		</div>,
+	);
+
 	return (
-		<details className="gui-pr-repo-picker">
-			<summary title={faceTitle} aria-label={t("general.tagWorkspace")}>
+		<div className="gui-pr-repo-picker">
+			<button
+				ref={triggerCallbackRef}
+				type="button"
+				className="gui-pr-repo-picker-trigger"
+				title={faceTitle}
+				aria-label={t("general.tagWorkspace")}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				aria-controls={open ? menuId : undefined}
+				onClick={() => {
+					openFocusRef.current = "active";
+					if (open) closeMenu(false);
+					else setOpen(true);
+				}}
+				onKeyDown={onTriggerKeyDown}
+			>
 				<Icon name={isAll || selectedRepo ? "github-fill" : "folder"} className="h-3.5 w-3.5 flex-none" />
-				<span className="min-w-0 flex-1 truncate">{faceLabel}</span>
-				<Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-none" />
-			</summary>
-			<div className="gui-pr-repo-picker-menu" role="menu">
-				{picker.repos.length > 0 && (
-					<>
-						<button
-							type="button"
-							role="menuitem"
-							className={`gui-pr-repo-picker-item${isAll ? " gui-pr-repo-picker-item--active" : ""}`}
-							title={t("pr all repositories")}
-							onClick={pick(ALL_REPOS_SELECTION)}
-						>
-							<Icon name="github-fill" className="h-3.5 w-3.5 flex-none" />
-							<span className="min-w-0 flex-1 truncate">
-								{t("pr all repositories")} · {picker.repos.length}
-							</span>
-							{isAll && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-						</button>
-						<div className="gui-pr-repo-picker-group">{t("pr repositories")}</div>
-						{picker.repos.map(repo => (
-							<button
-								key={repo.slug}
-								type="button"
-								role="menuitem"
-								className={`gui-pr-repo-picker-item${repo.slug === picker.selection ? " gui-pr-repo-picker-item--active" : ""}`}
-								title={repo.dir ?? repo.slug}
-								onClick={pick(repo.slug)}
-							>
-								<Icon name="github-fill" className="h-3.5 w-3.5 flex-none" />
-								<span className="min-w-0 flex-1 truncate">{repo.slug}</span>
-								{repo.slug === picker.selection && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-							</button>
-						))}
-					</>
-				)}
-				{picker.locals.length > 0 && (
-					<>
-						<div className="gui-pr-repo-picker-group">{t("pr local projects")}</div>
-						{picker.locals.map(dir => (
-							<button
-								key={dir}
-								type="button"
-								role="menuitem"
-								className={`gui-pr-repo-picker-item${dir === picker.selection ? " gui-pr-repo-picker-item--active" : ""}`}
-								title={dir}
-								onClick={pick(dir)}
-							>
-								<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
-								<span className="min-w-0 flex-1 truncate">{basename(dir)}</span>
-								{dir === picker.selection && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-							</button>
-						))}
-					</>
-				)}
-			</div>
-		</details>
+				<span className="gui-pr-repo-picker-face-label">{faceLabel}</span>
+				<Icon
+					name="arrow-down-s"
+					className={`gui-pr-repo-picker-caret h-3.5 w-3.5 flex-none${open ? " gui-pr-repo-picker-caret--open" : ""}`}
+				/>
+			</button>
+			{menu}
+		</div>
 	);
 }
 
