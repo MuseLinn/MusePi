@@ -1332,6 +1332,8 @@ html.gui-vt-bot-pin .gui-bot-list {
  * same way; group headers add their own top margin for the air between groups. */
 .gui-bot-list {
 	display: flex;
+	flex: 1 0 auto;
+	min-height: 72px;
 	flex-direction: column;
 	gap: 2px;
 	transition:
@@ -1364,28 +1366,53 @@ html.gui-vt-bot-pin .gui-bot-list {
 	font-size: var(--ui-font-size-xs);
 }
 
-/* The hide drop zone at the panel foot: collapsed unless a hideable bot is
- * in flight (--armed), lit while the pointer is over it (--over). */
+/* Persistent hide drop zone pinned outside the scrolling list at the panel
+ * foot; quiet at rest, accent-armed for hideable bots/rooms in flight. */
 .gui-bot-drop-hidden {
-	display: none;
-}
-
-.gui-bot-drop-hidden--armed {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 44px;
-	margin: 8px 10px 10px;
-	border: 1px dashed var(--color-border);
-	border-radius: var(--radius-xl);
-	color: var(--color-text-muted);
+	flex: none;
+	min-height: 36px;
+	margin: 6px 10px 10px;
+	border: 1px dashed color-mix(in oklab, var(--color-border) 78%, transparent);
+	border-radius: var(--radius-lg);
+	color: var(--color-text-faint);
 	font-size: var(--ui-font-size-xs);
+	transition: border-color 140ms ease-out, background 140ms ease-out, color 140ms ease-out, min-height 140ms ease-out;
+}
+
+.gui-bot-drop-hidden--armed {
+	min-height: 40px;
+	border-color: color-mix(in oklab, var(--color-accent) 42%, var(--color-border));
+	color: var(--color-text-muted);
 }
 
 .gui-bot-drop-hidden--over {
 	border-color: var(--color-accent);
 	color: var(--color-text);
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-bot-section-title--armed {
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text-muted) 6%, transparent);
+}
+
+.gui-bot-section-title--over {
+	outline: 1px dashed color-mix(in oklab, var(--color-accent) 55%, transparent);
+	outline-offset: -1px;
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+	color: var(--color-text);
+}
+
+.gui-bot-row-face .gui-agent-avatar-badge {
+	transform: scale(0.68);
+}
+
+.gui-bot-row .gui-bot-row-unread {
+	width: 5px;
+	height: 5px;
 }
 
 /* A hint that only says where to drop is decoration unless a drop is in
@@ -1793,9 +1820,9 @@ html.gui-vt-bot-pin .gui-bot-list {
  * `.gui-side-panel-row:hover` / `--active` rules, which load later. */
 .gui-side-panel-row.gui-bot-row {
 	height: auto;
-	min-height: 44px;
-	padding: 6px 8px;
-	gap: 10px;
+	min-height: 72px;
+	padding: 10px 10px;
+	gap: 12px;
 	align-items: center;
 	border-radius: var(--radius-lg);
 	background: transparent;
@@ -1831,9 +1858,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
-	/* No clip: the art is drawn at exactly this 32px box, and the crown
+	width: 46px;
+	height: 46px;
+	/* No clip: the art is drawn at exactly this 46px box, and the crown
 	 * disc straddles its top-left corner from outside — an overflow-hidden
 	 * face box would slice the disc and its ring (see the tile face). */
 }

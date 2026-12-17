@@ -901,6 +901,8 @@ export default function BotLanePanel({
 	/** Which zone the pointer is over, or null. A zone only lights up for a drop
 	 *  that would change something — see {@link dropPinChange}. */
 	const [dropZone, setDropZone] = useState<BotDropZone | null>(null);
+	/** Section header currently armed (`null` = ungrouped) during a bot drag. */
+	const [sectionDropKey, setSectionDropKey] = useState<string | null | undefined>(undefined);
 	/**
 	 * The same identity as a ref, because `dragover` reads it.
 	 *
@@ -2222,20 +2224,69 @@ export default function BotLanePanel({
 			for (const bot of members) rowItems.push({ kind: "bot", bot });
 		}
 		const unsectioned = rows.filter(bot => !sectionByBot.has(bot.id));
+		const activeDragForSections = dragging ?? draggingRef.current;
+		const sectionDragBotId =
+			pendingPin?.id ?? (activeDragForSections?.kind === "bot" ? activeDragForSections.id : null);
+		const sectionDragBot =
+			sectionDragBotId === null ? null : ((bots ?? []).find(bot => bot.id === sectionDragBotId) ?? null);
+		const currentSectionOfDrag = sectionDragBot ? (sectionByBot.get(sectionDragBot.id) ?? null) : undefined;
+		const sectionKeyFor = (sectionId: string | null): string => sectionId ?? "__unsectioned__";
+		const sectionDropProps = (sectionId: string | null): Record<string, unknown> => {
+			if (!sectionDragBot || currentSectionOfDrag === sectionId || !rpc || busy) return {};
+			const key = sectionKeyFor(sectionId);
+			return {
+				onDragOver: (event: React.DragEvent<HTMLElement>) => {
+					const drag = draggingRef.current;
+					if (!drag || drag.kind !== "bot" || drag.id !== sectionDragBot.id) return;
+					if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
+					event.preventDefault();
+					event.stopPropagation();
+					event.dataTransfer.dropEffect = "move";
+					if (sectionDropKey !== key) setSectionDropKey(key);
+				},
+				onDragLeave: (event: React.DragEvent<HTMLElement>) => {
+					const next = event.relatedTarget as Node | null;
+					if (next !== null && event.currentTarget.contains(next)) return;
+					setSectionDropKey(current => (current === key ? undefined : current));
+				},
+				onDrop: (event: React.DragEvent<HTMLElement>) => {
+					const drag = draggingRef.current;
+					if (!drag || drag.kind !== "bot" || drag.id !== sectionDragBot.id) return;
+					if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
+					event.preventDefault();
+					event.stopPropagation();
+					draggingRef.current = null;
+					zoneDepthRef.current = 0;
+					setDragging(null);
+					setDropZone(null);
+					setSectionDropKey(undefined);
+					void moveBotToSection(sectionDragBot.id, sectionId);
+				},
+			};
+		};
+		const sectionArmed = (sectionId: string | null): boolean =>
+			sectionDragBot !== null && currentSectionOfDrag !== sectionId && Boolean(rpc) && !busy;
+		const sectionOver = (sectionId: string | null): boolean =>
+			sectionDragBot !== null && sectionDropKey === sectionKeyFor(sectionId);
 		// The unsectioned group is the LAST parenthesised group when sections
 		// exist — its title used to render before the custom sections, so the
 		// default Bot heading sat above them while its rows sat below, and the
 		// unsectioned rows read as members of whichever section happened to be
 		// last. Pushing the heading into the same flow as its rows fixes both
 		// the grouping and the title order.
-		if (unsectioned.length > 0) rowItems.push({ kind: "default", count: unsectioned.length });
+		// Keep the unsectioned header as a drop target while a bot is dragged
+		// out of a custom section even when the group currently has no rows.
+		if (unsectioned.length > 0 || (sections.length > 0 && sectionDragBot !== null)) {
+			rowItems.push({ kind: "default", count: unsectioned.length });
+		}
 		for (const bot of unsectioned) rowItems.push({ kind: "bot", bot });
 		const renderSectionHeader = (section: BotSectionRow, count: number, collapsed: boolean): ReactNode => (
 			<div
-				className="gui-side-panel-section-title gui-bot-section-title"
+				className={`gui-side-panel-section-title gui-bot-section-title${sectionArmed(section.id) ? " gui-bot-section-title--armed" : ""}${sectionOver(section.id) ? " gui-bot-section-title--over" : ""}`}
 				data-bot-section={section.id}
 				data-collapsed={collapsed ? "true" : undefined}
 				role="presentation"
+				{...sectionDropProps(section.id)}
 			>
 				<button
 					type="button"
@@ -2687,8 +2738,9 @@ export default function BotLanePanel({
 							return (
 								<div
 									key="bot-group-default"
-									className="gui-side-panel-section-title gui-bot-section-title"
+									className={`gui-side-panel-section-title gui-bot-section-title${sectionArmed(null) ? " gui-bot-section-title--armed" : ""}${sectionOver(null) ? " gui-bot-section-title--over" : ""}`}
 									data-bot-group="unsectioned"
+									{...sectionDropProps(null)}
 								>
 									<span>{t("agents.botsTitle")}</span>
 									<span className="gui-side-panel-count">{item.count}</span>
@@ -2746,7 +2798,7 @@ export default function BotLanePanel({
 										pinnedMood={bot.defaultMood}
 										badge={bot.main === true ? "crown" : undefined}
 										modelBadge={bot.model}
-										size={32}
+										size={44}
 										preset={faceOf(bot).preset}
 										seed={faceOf(bot).seed}
 										style={faceOf(bot).style}
@@ -2823,16 +2875,6 @@ export default function BotLanePanel({
 							</div>
 						);
 					})}
-				</div>
-				{/* The hide zone: always mounted (a drop target appearing mid-gesture
-				 *  would move under the pointer), visible only while a hideable bot
-				 *  is in flight — the main bot never arms it. */}
-				<div
-					className={`gui-bot-drop-hidden${canHide ? " gui-bot-drop-hidden--armed" : ""}${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
-					data-bot-zone="hidden"
-					{...zoneProps("hidden")}
-				>
-					{canHide ? (dragGroup !== null ? t("agents.groupsDropToHide") : t("agents.botsDropToHide")) : null}
 				</div>
 			</>
 		);
@@ -3014,6 +3056,16 @@ export default function BotLanePanel({
 			</aside>
 		);
 	}
+
+	const hiddenActiveDrag = dragging ?? draggingRef.current;
+	const hiddenPendingBotId = hiddenActiveDrag?.kind === "bot" ? hiddenActiveDrag.id : (pendingPin?.id ?? null);
+	const hiddenDragBot =
+		hiddenPendingBotId === null ? null : ((bots ?? []).find(bot => bot.id === hiddenPendingBotId) ?? null);
+	const hiddenDragGroup =
+		hiddenActiveDrag?.kind === "group" ? (rooms.find(group => group.id === hiddenActiveDrag.id) ?? null) : null;
+	const hiddenCanHide =
+		(hiddenDragBot !== null && dropHiddenChange(hiddenDragBot) !== null) ||
+		(hiddenDragGroup !== null && dropRoomHiddenChange(hiddenDragGroup) !== null);
 
 	return (
 		<aside
@@ -3726,6 +3778,20 @@ export default function BotLanePanel({
 						</div>
 					</div>
 				)}
+			</div>
+			{/* Persistent bottom drop zone, outside the scrolling list: a
+			 *  hideable bot/room lights it during the drag; the main bot never
+			 *  arms it, and a drop uses the same hide write as the menu. */}
+			<div
+				className={`gui-bot-drop-hidden${hiddenCanHide ? " gui-bot-drop-hidden--armed" : ""}${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
+				data-bot-zone="hidden"
+				{...zoneProps("hidden")}
+			>
+				{hiddenCanHide
+					? hiddenDragGroup !== null
+						? t("agents.groupsDropToHide")
+						: t("agents.botsDropToHide")
+					: t("agents.botsHideZone")}
 			</div>
 		</aside>
 	);

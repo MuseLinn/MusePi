@@ -702,7 +702,6 @@ export function BotManagePane({
 				className="gui-bot-settings-face--pop"
 				state="listening"
 				pinnedMood={bot.defaultMood}
-				badge={bot.main === true ? "crown" : undefined}
 				size={72}
 				seed={face.seed}
 				preset={face.preset}
@@ -861,7 +860,6 @@ export function BotManagePane({
 			<AgentAvatar
 				state="listening"
 				pinnedMood={bot.defaultMood}
-				badge={bot.main === true ? "crown" : undefined}
 				size={44}
 				seed={face.seed}
 				preset={face.preset}

@@ -1585,6 +1585,75 @@ describe("BotLanePanel drag", () => {
 			params: { id: "a", pinned: false },
 		});
 	});
+
+	it("keeps the hide zone outside the scroll column and moves a bot between sections and ungrouped", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		let sections = [{ id: "s1", name: "Alpha", botIds: [] as string[] }];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list")
+					return [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B" })];
+				if (method === "group.list") return [];
+				if (method === "bot.sections") return sections;
+				if (method === "bot.sectionsSave") {
+					sections = (params as { sections: typeof sections }).sections;
+					return sections;
+				}
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
+		expect(hiddenZone.closest(".gui-side-panel-scroll") === null).toBe(true);
+		expect(hiddenZone.textContent?.trim()).toBe(t("agents.botsHideZone"));
+		const row = container.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		const dragData = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", dragData)));
+		await flush(2);
+		const header = container.querySelector<HTMLElement>("[data-bot-section='s1']")!;
+		expect(header.classList.contains("gui-bot-section-title--armed")).toBe(true);
+		await act(async () => header.dispatchEvent(drag("dragover", dragData)));
+		await flush(2);
+		expect(header.classList.contains("gui-bot-section-title--over")).toBe(true);
+		await act(async () => header.dispatchEvent(drag("drop", dragData)));
+		await flush(6);
+		expect(calls.filter(call => call.method === "bot.sectionsSave").at(-1)?.params).toEqual({
+			sections: [{ id: "s1", name: "Alpha", botIds: ["a"] }],
+		});
+
+		// Now a is the only member and the ungrouped header exists empty while
+		// dragging; dropping there removes it from every section.
+		const rowIn = container.querySelector<HTMLElement>(
+			"[data-bot-section='s1'] ~ [data-bot-id='a'], [data-bot-id='a']",
+		)!;
+		const out = transfer();
+		await act(async () => rowIn.dispatchEvent(drag("dragstart", out)));
+		await flush(2);
+		const ungrouped = container.querySelector<HTMLElement>("[data-bot-group='unsectioned']")!;
+		expect(ungrouped !== null).toBe(true);
+		await act(async () => ungrouped.dispatchEvent(drag("dragover", out)));
+		await flush(2);
+		expect(ungrouped.classList.contains("gui-bot-section-title--over")).toBe(true);
+		await act(async () => ungrouped.dispatchEvent(drag("drop", out)));
+		await flush(6);
+		expect(calls.filter(call => call.method === "bot.sectionsSave").at(-1)?.params).toEqual({
+			sections: [{ id: "s1", name: "Alpha", botIds: [] }],
+		});
+
+		// Dragging onto the section the bot already belongs to is a no-op.
+		const savesBefore = calls.filter(call => call.method === "bot.sectionsSave").length;
+		const noopDrag = transfer();
+		// b is still ungrouped; a is ungrouped too after the previous move.
+		const aRow = container.querySelector<HTMLElement>("[data-bot-id='a']")!;
+		await act(async () => aRow.dispatchEvent(drag("dragstart", noopDrag)));
+		await flush(2);
+		const ungroupedAgain = container.querySelector<HTMLElement>("[data-bot-group='unsectioned']")!;
+		expect(ungroupedAgain.classList.contains("gui-bot-section-title--armed")).toBe(false);
+		await act(async () => ungroupedAgain.dispatchEvent(drag("drop", noopDrag)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.sectionsSave").length).toBe(savesBefore);
+	});
 });
 
 describe("BotLanePanel delete and first run", () => {
