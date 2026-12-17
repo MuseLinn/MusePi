@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import {
+	aggregateReactionChips,
 	BOT_REACTION_EMOJI,
 	botReactionFor,
 	botReactionKey,
+	reactionChipSummary,
 	toggleBotReaction,
 } from "../src/components/transcript/Transcript";
+import { getLocaleSnapshot, setLocale } from "../src/i18n/index.js";
 
 function fakeStorage(initial?: Record<string, string>): {
 	storage: {
@@ -86,5 +89,62 @@ describe("bot reactions (local multi-toggle store)", () => {
 		expect(botReactionFor(key, storage)).toEqual([]);
 		expect(toggleBotReaction(key, "😮", storage)).toEqual(["😮"]);
 		expect(botReactionFor(key, storage)).toEqual(["😮"]);
+	});
+});
+
+describe("reaction reactor aggregation and hover text (W464)", () => {
+	const initialLocale = getLocaleSnapshot();
+	afterAll(() => setLocale(initialLocale));
+
+	test("same emoji from two people collapses into one chip with both reactors", () => {
+		const chips = aggregateReactionChips([
+			{ emoji: "❤️", by: "xiaoyan", name: "小研" },
+			{ emoji: "👍", by: "user" },
+			{ emoji: "❤️", by: "user" },
+			{ emoji: "😂", by: "leo", name: "Leo" },
+		]);
+		expect(chips).toEqual([
+			{
+				emoji: "👍",
+				count: 1,
+				mine: true,
+				reactors: [{ by: "user" }],
+			},
+			{
+				emoji: "❤️",
+				count: 2,
+				mine: true,
+				reactors: [{ by: "user" }, { by: "xiaoyan", name: "小研" }],
+			},
+			{ emoji: "😂", count: 1, mine: false, reactors: [{ by: "leo", name: "Leo" }] },
+		]);
+	});
+
+	test("hover text names the reactor(s) and localizes the person in both languages", () => {
+		const userOnly = aggregateReactionChips([{ emoji: "😊", by: "user", name: "user" }])[0]!;
+		const userAndBot = aggregateReactionChips([
+			{ emoji: "😊", by: "xiaoyan", name: "小研" },
+			{ emoji: "😊", by: "user" },
+		])[0]!;
+		const botsOnly = aggregateReactionChips([
+			{ emoji: "😊", by: "leo", name: "Leo" },
+			{ emoji: "😊", by: "no-name" },
+		])[0]!;
+
+		setLocale("zh-CN");
+		expect(reactionChipSummary(userOnly)).toBe("你 用 😊 回应了");
+		expect(reactionChipSummary(userAndBot)).toBe("你、小研 用 😊 回应了");
+		expect(reactionChipSummary(botsOnly)).toBe("Leo、no-name 用 😊 回应了");
+
+		setLocale("en-US");
+		expect(reactionChipSummary(userOnly)).toBe("You reacted with 😊");
+		expect(reactionChipSummary(userAndBot)).toBe("You, 小研 reacted with 😊");
+		expect(reactionChipSummary(botsOnly)).toBe("Leo, no-name reacted with 😊");
+	});
+
+	test("a bot reactor without a display name falls back to its id, never an empty label", () => {
+		setLocale("zh-CN");
+		const chip = aggregateReactionChips([{ emoji: "❤️", by: "hagen" }])[0]!;
+		expect(reactionChipSummary(chip)).toBe("hagen 用 ❤️ 回应了");
 	});
 });

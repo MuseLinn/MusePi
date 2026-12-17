@@ -1110,7 +1110,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	height: 7px;
 	border-radius: 999px;
 	background: var(--color-accent);
-	box-shadow: 0 0 0 2px var(--color-bg, var(--color-surface));
+	box-shadow: 0 0 0 2px var(--color-surface, var(--color-bg));
 }
 
 /* Settled-hover preview card: painted by the floating-menu portal anchored

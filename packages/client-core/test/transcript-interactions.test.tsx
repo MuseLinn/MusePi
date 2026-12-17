@@ -4,7 +4,8 @@ import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Transcript } from "../src/components/transcript/Transcript";
-import { t } from "../src/i18n/index.js";
+import { getLocaleSnapshot, setLocale, t } from "../src/i18n/index.js";
+import { initTooltips } from "../src/lib/tooltips";
 
 // The assertions below are INTERACTION-driven (wheel release, card toggle,
 // virtualized remount), which bun:test's default environment cannot do —
@@ -591,6 +592,157 @@ describe("bot-chat reactions (picker bar, multi-toggle, storage sync)", () => {
 		expect(row.querySelectorAll(".tr-actions [data-bot-reaction-emoji]").length).toBe(7);
 		expect(row.querySelector(".tr-actions [data-bot-reaction-button]")).not.toBeNull();
 		await act(async () => root.unmount());
+	});
+});
+
+describe("bot-chat server reactions: reactor names on hover/focus (W464)", () => {
+	const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+	const initialLocale = getLocaleSnapshot();
+
+	function rect40(): DOMRect {
+		return {
+			x: 10,
+			y: 10,
+			left: 10,
+			top: 10,
+			right: 50,
+			bottom: 50,
+			width: 40,
+			height: 40,
+			toJSON: () => ({}),
+		} as DOMRect;
+	}
+
+	function pointerEvent(type: string, target: Element, related?: Element): void {
+		const event = new PointerEvent(type, {
+			bubbles: true,
+			pointerType: "mouse",
+			...(related ? { relatedTarget: related } : {}),
+		});
+		target.dispatchEvent(event);
+	}
+
+	afterAll(() => {
+		setLocale(initialLocale);
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+	});
+
+	it("aggregates two reactors under one chip, names them in the title, and still toggles on click", async () => {
+		setLocale("zh-CN");
+		localStorage.removeItem("musepi.botReactions.v2");
+		const toggles: string[] = [];
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], {
+				botChat: true,
+				sessionKey: "session-1",
+				serverReactions: new Map([
+					[
+						"assistant-2",
+						[
+							{ emoji: "❤️", by: "xiaoyan", name: "小研" },
+							{ emoji: "❤️", by: "user" },
+						],
+					],
+				]),
+				onToggleReaction: (_sessionId: string, _entryId: string, emoji: string) => toggles.push(emoji),
+			}),
+		);
+		const row = container.querySelector<HTMLElement>(".tr-row--assistant")!;
+		const chips = [...row.querySelectorAll<HTMLButtonElement>("[data-bot-reaction-chip]")];
+		// One pill for the shared emoji: count 2, mine highlighted, both names in
+		// the hover/focus explanation (the person reads as 你, never "user").
+		expect(chips).toHaveLength(1);
+		expect(chips[0]!.dataset.botReactionChip).toBe("❤️");
+		expect(chips[0]!.textContent).toBe("❤️2");
+		expect(chips[0]!.classList.contains("tr-bot-react--on")).toBe(true);
+		expect(chips[0]!.getAttribute("title")).toBe("你、小研 用 ❤️ 回应了");
+
+		await act(async () => chips[0]!.click());
+		expect(toggles).toEqual(["❤️"]);
+		await act(async () => root.unmount());
+	});
+
+	it("hover and keyboard focus show the shared tooltip with who reacted; leaving hides it", async () => {
+		setLocale("zh-CN");
+		initTooltips();
+		const toggles: string[] = [];
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], {
+				botChat: true,
+				sessionKey: "session-1",
+				serverReactions: new Map([["assistant-2", [{ emoji: "😊", by: "user" }]]]),
+				onToggleReaction: (_sessionId: string, _entryId: string, emoji: string) => toggles.push(emoji),
+			}),
+		);
+		const chip = container.querySelector<HTMLButtonElement>("[data-bot-reaction-chip='😊']")!;
+		chip.getBoundingClientRect = rect40;
+		await act(async () => {
+			pointerEvent("pointerover", chip);
+		});
+		await sleep(180);
+		const tooltip = document.getElementById("musepi-gui-tooltip");
+		expect(tooltip).not.toBeNull();
+		expect(tooltip!.textContent).toBe("你 用 😊 回应了");
+		expect(tooltip!.classList.contains("gui-tooltip--show")).toBe(true);
+		expect(chip.getAttribute("aria-describedby")).toContain("musepi-gui-tooltip");
+		// The explanation never intercepts the click that toggles the reaction.
+		await act(async () => chip.click());
+		expect(toggles).toEqual(["😊"]);
+
+		await act(async () => {
+			pointerEvent("pointerout", chip, document.body);
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		});
+		expect(tooltip!.classList.contains("gui-tooltip--show")).toBe(false);
+
+		await act(async () => {
+			chip.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+		});
+		await sleep(180);
+		expect(tooltip!.textContent).toBe("你 用 😊 回应了");
+		expect(tooltip!.classList.contains("gui-tooltip--show")).toBe(true);
+		await act(async () => {
+			chip.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await root.unmount();
+		});
+	});
+
+	it("lists every reactor in English and names legacy self-only picks", async () => {
+		setLocale("en-US");
+		localStorage.setItem("musepi.botReactions.v2", JSON.stringify({ "session-1:assistant-2": ["🙏"] }));
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], {
+				botChat: true,
+				sessionKey: "session-1",
+			}),
+		);
+		const legacy = container.querySelector<HTMLButtonElement>("[data-bot-reaction-chip='🙏']")!;
+		expect(legacy.getAttribute("title")).toBe("You reacted with 🙏");
+		await act(async () => root.unmount());
+
+		localStorage.removeItem("musepi.botReactions.v2");
+		const multi = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], {
+				botChat: true,
+				sessionKey: "session-1",
+				serverReactions: new Map([
+					[
+						"assistant-2",
+						[
+							{ emoji: "❤️", by: "user" },
+							{ emoji: "❤️", by: "xiaoyan", name: "小研" },
+							{ emoji: "❤️", by: "leo", name: "Leo" },
+						],
+					],
+				]),
+				onToggleReaction: () => {},
+			}),
+		);
+		const chip = multi.container.querySelector<HTMLButtonElement>("[data-bot-reaction-chip='❤️']")!;
+		expect(chip.getAttribute("title")).toBe("You, 小研, Leo reacted with ❤️");
+		await act(async () => multi.root.unmount());
+		setLocale(initialLocale);
 	});
 });
 

@@ -551,6 +551,73 @@ export interface ReactionEntryView {
 	name?: string;
 }
 
+/** Who left one reaction, kept per emoji so hover/focus can say who reacted. */
+export interface ReactionReactorView {
+	by: string;
+	name?: string;
+}
+
+/** One rendered reaction pill: the emoji, its total count, whether the person
+ *  reacted, and every reactor behind the count (W464). Legacy device-local
+ *  picks carry only the person. */
+export interface ReactionChipView {
+	emoji: string;
+	count: number;
+	mine: boolean;
+	reactors: ReactionReactorView[];
+}
+
+/** Group per-reactor entries into the per-emoji chips the dock draws. User
+ *  entries lead the reactor list, bots keep projection order; quick-pick
+ *  emojis sort first (unknown emojis keep their discovery order). */
+export function aggregateReactionChips(entries: readonly ReactionEntryView[]): ReactionChipView[] {
+	const byEmoji = new Map<string, ReactionChipView>();
+	for (const entry of entries) {
+		const chip = byEmoji.get(entry.emoji) ?? { emoji: entry.emoji, count: 0, mine: false, reactors: [] };
+		chip.count += 1;
+		if (entry.by === "user") chip.mine = true;
+		chip.reactors.push(entry.name ? { by: entry.by, name: entry.name } : { by: entry.by });
+		byEmoji.set(entry.emoji, chip);
+	}
+	const rank = (emoji: string): number => {
+		const index = (BOT_REACTION_EMOJI as readonly string[]).indexOf(emoji);
+		return index < 0 ? BOT_REACTION_EMOJI.length : index;
+	};
+	return [...byEmoji.values()]
+		.sort((a, b) => rank(a.emoji) - rank(b.emoji))
+		.map(chip => ({
+			...chip,
+			reactors: [...chip.reactors].sort((a, b) => Number(b.by === "user") - Number(a.by === "user")),
+		}));
+}
+
+/** Display name of one reactor: the person always reads as the localized
+ *  "you", never their stored `user` id; a bot uses its display name and
+ *  falls back to its id when the projection carries no name. */
+export function reactionReactorName(reactor: ReactionReactorView): string {
+	if (reactor.by === "user") return t("settings.botReactYou");
+	const name = reactor.name?.trim();
+	return name || reactor.by;
+}
+
+/** Hover/focus explanation for one chip: "你、小研 用 ❤️ 回应了" / "You, Xiaoyan
+ *  reacted with ❤️". Repeated labels collapse so a duplicate projection never
+ *  repeats a name. */
+export function reactionChipSummary(chip: ReactionChipView): string {
+	const seen = new Set<string>();
+	const names: string[] = [];
+	for (const reactor of chip.reactors) {
+		const label = reactionReactorName(reactor);
+		if (!label || seen.has(label)) continue;
+		seen.add(label);
+		names.push(label);
+	}
+	return t("settings.botReactedWith", {
+		names: names.join(t("settings.botReactListSeparator")),
+		emoji: chip.emoji,
+	});
+}
+
 const BOT_REACTIONS_V2_KEY = "musepi.botReactions.v2";
 const BOT_REACTIONS_V1_KEY = "musepi.botReactions.v1";
 
@@ -806,33 +873,16 @@ function Row({
 	// Server-mode reactions (W372): grouped chips (emoji + count, mine
 	// highlighted) replace the device-local list when the host supplies
 	// the projection; toggles then go through the RPC, not localStorage.
-	const serverChips: Array<{ emoji: string; count: number; mine: boolean }> | undefined =
-		serverReactions !== undefined
-			? (() => {
-					const byEmoji = new Map<string, { count: number; mine: boolean }>();
-					for (const entry of serverReactions) {
-						const chip = byEmoji.get(entry.emoji) ?? { count: 0, mine: false };
-						chip.count += 1;
-						if (entry.by === "user") chip.mine = true;
-						byEmoji.set(entry.emoji, chip);
-					}
-					return [...byEmoji.entries()]
-						.sort(([a], [b]) => {
-							const rank = (e: string) => {
-								const i = (BOT_REACTION_EMOJI as readonly string[]).indexOf(e);
-								return i < 0 ? BOT_REACTION_EMOJI.length : i;
-							};
-							return rank(a) - rank(b);
-						})
-						.map(([emoji, chip]) => ({ emoji, ...chip }));
-				})()
-			: undefined;
+	// Each chip keeps its reactors (W464) so hover/focus can name who reacted.
+	const serverChips: ReactionChipView[] | undefined =
+		serverReactions !== undefined ? aggregateReactionChips(serverReactions) : undefined;
 	const serverOwn = new Set(serverChips?.filter(chip => chip.mine).map(chip => chip.emoji) ?? []);
 	// Selected reactions live in a floating pill dock at the message's
 	// bottom-right corner (constant, not hover-only), never inside the hover
 	// action row. Server projections aggregate both people and bots; the
 	// legacy local store keeps one mine-count per chosen emoji (W440).
-	const reactionChips = serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true }));
+	const reactionChips: ReactionChipView[] =
+		serverChips ?? reactions.map(emoji => ({ emoji, count: 1, mine: true, reactors: [{ by: "user" }] }));
 	const showReactionControls = messageActions && botChat && !directRoom && Boolean(storageKey);
 	const showReactionDock = showReactionControls && reactionChips.length > 0;
 	const handleReactionToggle = (rawEmoji: string): void => {
@@ -1022,8 +1072,8 @@ function Row({
 								type="button"
 								className={`tr-bot-reaction-chip${chip.mine ? " tr-bot-react--on" : ""}`}
 								data-bot-reaction-chip={chip.emoji}
-								title={`${t("settings.botReact")} ${chip.emoji}${chip.count > 1 ? ` ×${chip.count}` : ""}`}
-								aria-label={`${t("settings.botReact")} ${chip.emoji}`}
+								title={reactionChipSummary(chip)}
+								aria-label={`${t("settings.botReact")} ${chip.emoji}${chip.count > 1 ? ` ×${chip.count}` : ""}`}
 								aria-pressed={chip.mine}
 								onClick={() => {
 									play("press");

@@ -95,19 +95,54 @@ export default {
 				const messageBody = row.querySelector<HTMLElement>(".tr-body");
 				const actions = row.querySelector<HTMLElement>(".tr-actions");
 				const dock = row.querySelector<HTMLElement>("[data-bot-reaction-dock]");
-				const bodyBox = messageBody?.getBoundingClientRect();
+				const bubble = messageBody?.querySelector<HTMLElement>(
+					":scope > :is(.tr-md, .tr-prose, .tr-markdown, .tr-text)",
+				);
+				const bodyBox = bubble?.getBoundingClientRect() ?? messageBody?.getBoundingClientRect();
 				const dockBox = dock?.getBoundingClientRect();
 				const actionsBox = actions?.getBoundingClientRect();
+				const chips = [...row.querySelectorAll<HTMLElement>("[data-bot-reaction-chip]")];
+				const chipFacts = chips.map(chip => {
+					const chipBox = chip.getBoundingClientRect();
+					const style = getComputedStyle(chip);
+					const hit = (dx: number, dy: number): boolean => {
+						const target = document.elementFromPoint(
+							chipBox.left + chipBox.width / 2 + dx,
+							chipBox.top + chipBox.height / 2 + dy,
+						);
+						return target?.closest("[data-bot-reaction-chip]") === chip;
+					};
+					return {
+						topInset: bodyBox ? Math.round(bodyBox.bottom - chipBox.top) : null,
+						straddles: Boolean(
+							bodyBox &&
+								chipBox.top < bodyBox.bottom - 4 &&
+								chipBox.bottom > bodyBox.bottom + 4 &&
+								Math.abs(chipBox.bottom - bodyBox.bottom) <= 16,
+						),
+						ring2px: /0px 0px 0px 2px/.test(style.boxShadow),
+						volume: style.backgroundImage.includes("linear-gradient"),
+						height: Math.round(chipBox.height),
+						hitUp: hit(0, -20),
+						hitDown: hit(0, 20),
+						// 44px tall hit target: the visual pill stays 24px, the
+						// invisible ::before pad above/below takes it to 44px.
+						hitClearance: actionsBox ? Math.round(actionsBox.top - (chipBox.bottom + 10)) : null,
+					};
+				});
 				return {
 					display: getComputedStyle(row).display,
 					dockInBody: Boolean(messageBody && dock && messageBody.contains(dock)),
 					dockInActions: Boolean(actions && dock && actions.contains(dock)),
 					dockRightOverhang: dockBox && bodyBox ? Math.round(dockBox.right - bodyBox.right) : null,
 					dockBottomOverhang: dockBox && bodyBox ? Math.round(dockBox.bottom - bodyBox.bottom) : null,
+					dockGap: dock ? getComputedStyle(dock).gap : "",
 					actionsClear: Boolean(dockBox && actionsBox && actionsBox.top >= dockBox.bottom),
 					rowWithinViewport: box.right <= window.innerWidth + 1 && box.left >= -1,
+					chipFacts,
 				};
 			});
+			const chips = facts.flatMap(fact => fact.chipFacts);
 			return {
 				innerWidth: window.innerWidth,
 				rowCount: rows.length,
@@ -116,8 +151,17 @@ export default {
 				dockInActions: facts.some(fact => fact.dockInActions),
 				dockRightOverhangMax: Math.max(...facts.map(fact => Math.abs(fact.dockRightOverhang ?? 99))),
 				dockBottomOverhangMax: Math.max(...facts.map(fact => Math.abs(fact.dockBottomOverhang ?? 99))),
+				dockGap: facts.every(fact => fact.dockGap === "20px"),
 				actionsClear: facts.every(fact => fact.actionsClear),
 				rowsWithinViewport: facts.every(fact => fact.rowWithinViewport),
+				chipCount: chips.length,
+				chipsStraddle: chips.length > 0 && chips.every(chip => chip.straddles),
+				chipsRinged: chips.length > 0 && chips.every(chip => chip.ring2px),
+				chipsVolume: chips.length > 0 && chips.every(chip => chip.volume),
+				chipVisualHeight: chips.length > 0 && chips.every(chip => chip.height <= 28),
+				chipHitTargets44: chips.length > 0 && chips.every(chip => chip.hitUp && chip.hitDown),
+				chipHitClearanceMin: Math.min(...chips.map(chip => chip.hitClearance ?? -1)),
+				pointerCoarse: window.matchMedia("(pointer: coarse)").matches,
 				noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1,
 			};
 		},
@@ -128,9 +172,18 @@ export default {
 			dockInBody: true,
 			dockInActions: false,
 			dockRightOverhangMax: { max: 8 },
-			dockBottomOverhangMax: { max: 12 },
+			dockBottomOverhangMax: { min: 10, max: 14 },
+			dockGap: true,
 			actionsClear: true,
 			rowsWithinViewport: true,
+			chipCount: 3,
+			chipsStraddle: true,
+			chipsRinged: true,
+			chipsVolume: true,
+			chipVisualHeight: true,
+			chipHitTargets44: true,
+			chipHitClearanceMin: { min: 0 },
+			pointerCoarse: true,
 			noHorizontalOverflow: true,
 		},
 	},

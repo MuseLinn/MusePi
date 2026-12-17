@@ -8,6 +8,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **客户端体积瘦身约 200 MB**：编译后的插件产物不再各自打包 transcript/markdown 渲染栈（katex、mermaid、emoji 数据）、品牌图标与 @lobehub/ui、Aora 头像引擎、locale 字典与 locale hook，而是统一引用宿主的同一实例——桌面 dist 从 319 MiB 降到 112 MiB（插件产物 246→39 MiB）；client-core 的 web 与 mobile 产物改用分块构建，从 40 MiB 降到 29 MiB，首屏 JS 从 11 MiB 降到 4.7 MiB。
   - EN: Client bundles shed roughly 200 MB: compiled plugin artifacts now reference the shell's single transcript/markdown renderer (katex, mermaid, emoji data), brand icons and @lobehub/ui, Aora avatar engine, locale dictionaries and locale hook instead of bundling a copy each — desktop dist 319→112 MiB (plugins 246→39 MiB); the client-core web and mobile builds use code splitting (40→29 MiB, eager JS 11→4.7 MiB).
+- **回应胶囊贴合消息气泡边缘，悬停就能看见是谁回应的**：消息回应改成贴在气泡底边的小胶囊，带一圈画布底色分隔环与浮雕投影；多个回应自动换行并向下让开正文，不再盖住消息；悬停或键盘聚焦胶囊会用共享提示浮层列出所有回应者（「你、小研 用 ❤️ 回应了」），中英双语，手机上的触控命中区扩到 44px 而胶囊仍保持小巧。主 bot 的皇冠与模型品牌徽标也统一成同样的浮起贴纸材质与面板底色分隔环。
+  - EN: Reaction pills now hug the bubble's bottom edge with a canvas-coloured cut-out ring and raised sticker shadow; multiple reactions wrap downward clear of the message text, and hovering or keyboard-focusing a pill shows the shared tooltip naming everyone who reacted ("You, Xiaoyan reacted with ❤️") in Chinese and English, while touch keeps a 44px hit target around the 24px pill. The main bot's crown and provider model discs share the same raised material and panel-surface ring.
 
 ## [0.8.2] - 2026-12-16
 

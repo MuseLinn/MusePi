@@ -7869,19 +7869,29 @@ body.gui-resizing .gui-pane-right {
 /* The main bot's crown disc (AgentAvatar badge="crown"): a FIXED 17px
  * raised circle straddling the face's top-left corner (offsets are inline
  * from AgentAvatar's BADGE_* constants: the disc overhangs the top/left
- * edges by 5px), ringed in the surface colour so it separates from
- * whatever art it covers. It must never be clipped by a host wrapper —
- * tile/row/capsule faces clip the ART children instead (see
- * gui-side-panel.css), so the disc + ring stay whole. */
+ * edges by 5px). Like the Grok marks, it sits ON the picture with a 2px
+ * ring in the panel surface colour cutting it out of the art, plus a lit
+ * top edge / inner shade / drop shadow so the disc reads as a raised
+ * token (the model disc shares the same material). It must never be
+ * clipped by a host wrapper — tile/row/capsule faces clip the ART children
+ * instead (see gui-side-panel.css), so the disc + ring stay whole. */
 .gui-agent-avatar-badge {
 	position: absolute;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	border-radius: 50%;
-	background: var(--color-surface, var(--color-bg));
+	background: radial-gradient(
+		circle at 34% 28%,
+		color-mix(in oklab, var(--color-surface, var(--color-bg)) 78%, white 22%),
+		var(--color-surface, var(--color-bg)) 70%
+	);
 	color: var(--color-accent);
-	box-shadow: 0 0 0 2px var(--color-bg, var(--color-surface));
+	box-shadow:
+		0 0 0 2px var(--color-surface, var(--color-bg)),
+		inset 0 1px 0 color-mix(in oklab, white 42%, transparent),
+		inset 0 -1px 1px color-mix(in oklab, black 12%, transparent),
+		0 1px 2px oklch(0 0 0 / 22%);
 	pointer-events: none;
 }
 
