@@ -31,6 +31,19 @@ export function supportsLearnTool(id: MemoryBackendId | undefined): boolean {
 	return id === "hindsight" || id === "mnemopi" || isMusememBackendId(id);
 }
 
+/** Outcome of the last model-backed lesson review for one memory root. */
+export interface MemoryReviewStatus {
+	/** Last successful review time (ms epoch), or null when none succeeded. */
+	reviewedAt: number | null;
+	/** Last trigger that evaluated the change gate (ms epoch), or null. */
+	lastAttemptAt: number | null;
+	result: "ok" | "skipped-unchanged" | "timeout" | "error" | null;
+	/** Why the last attempt failed or was abandoned, when it was not successful. */
+	error?: string;
+	/** Earliest next retry after a failure (ms epoch). */
+	retryAt?: number;
+}
+
 export interface MemoryBackendStatus {
 	backend: MemoryBackendId;
 	active: boolean;
@@ -51,6 +64,9 @@ export interface MemoryBackendStatus {
 	globalLessons?: number;
 	summaryBytes?: number;
 	globalScope?: boolean;
+	/** MuseMem: the last model-backed lesson review for this root, when one has
+	 *  been attempted or recorded. `result` is null before the first attempt. */
+	lastReview?: MemoryReviewStatus;
 	message?: string;
 	error?: string;
 	/** Which optional maintenance hooks this backend implements, so a host can

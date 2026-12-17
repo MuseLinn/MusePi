@@ -1556,6 +1556,11 @@ export class DaemonServer {
 			// `memories/review-scheduler.ts` for why both of those matter.
 			this.#scheduleMemoryReview(live);
 		};
+		// A new turn makes a pending 2s review premature: cancel it so the
+		// review waits for the conversation to go quiet again.
+		host.onAgentStart = live => {
+			this.#memoryReview.cancel(this.#memoryReviewKey(live));
+		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
 		// and register any discovered channel modules (game-mod style).
@@ -1858,8 +1863,21 @@ export class DaemonServer {
 		this.#memoryReview.dispose();
 	}
 
+	/** The memory root key shared by review scheduling and cancellation. */
+	#memoryReviewKey(live: LiveSession): string {
+		// A bot's memory is its identity's; a workbench session's is its project.
+		// The review must key and enqueue against the SAME directory the
+		// runtime derives the session's store from — the identity directory
+		// for bot/group sessions, never the raw workspace cwd.
+		return memoryDirectoryFor(live.cwd, live.agentSession.getMemoryScope?.());
+	}
+
 	/**
 	 * Arm the after-idle memory review for this session's workspace.
+	 *
+	 * Gated by the session's `memory.idleEnqueueEnabled` switch (off by
+	 * default), the same one the long-idle timer follows; bot/group lanes force
+	 * it true.
 	 *
 	 * Keyed by the workspace rather than the session: two conversations in one
 	 * project share a `learned.md`, so a per-session key would let two reviews
@@ -1874,16 +1892,17 @@ export class DaemonServer {
 	#scheduleMemoryReview(live: LiveSession): void {
 		const settings = this.#host.settings();
 		if (!settings) return;
-		// A bot's memory is its identity's; a workbench session's is its project.
-		// The review must key and enqueue against the SAME directory the
-		// runtime derives the session's store from — the identity directory
-		// for bot/group sessions, never the raw workspace cwd.
+		// The after-turn review is part of background maintenance, so it follows
+		// the same switch as the long-idle timer (off by default). Bot/group
+		// lanes force this true in `lane-policy`, so they keep reviewing; an
+		// explicit `/memory enqueue` does not go through this gate.
+		if (live.agentSession.settings.get("memory.idleEnqueueEnabled") !== true) return;
 		// The SESSION's settings (lane clone for bots), not the host's: a bot
 		// session's forced musemem backend only exists on its clone, and
 		// resolving the global backend here would enqueue the wrong store.
 		const backend = String(live.agentSession.settings.get("memory.backend") ?? "off");
 		if (backend === "off") return;
-		const cwd = memoryDirectoryFor(live.cwd, live.agentSession.getMemoryScope?.());
+		const cwd = this.#memoryReviewKey(live);
 		this.#memoryReview.schedule({
 			key: cwd,
 			run: async () => {

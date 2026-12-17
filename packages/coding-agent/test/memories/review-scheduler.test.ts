@@ -11,6 +11,14 @@ import { MemoryReviewScheduler } from "../../src/memories/review-scheduler";
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+async function waitFor(predicate: () => boolean, label: string): Promise<void> {
+	const deadline = Date.now() + 2000;
+	while (!predicate()) {
+		if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
+		await sleep(2);
+	}
+}
+
 /** A gate that records how many times it ran. */
 function counter(key = "ws") {
 	const runs: number[] = [];
@@ -66,22 +74,48 @@ describe("MemoryReviewScheduler", () => {
 	test("a review in flight absorbs the next turn instead of stacking", async () => {
 		const scheduler = new MemoryReviewScheduler({ delayMs: 10 });
 		let running = 0;
+		let release: () => void = () => {};
 		const gate = {
 			key: "ws",
 			run: async () => {
 				running++;
-				await sleep(60);
+				await new Promise<void>(resolve => {
+					release = resolve;
+				});
 				running--;
 			},
 		};
 		scheduler.schedule(gate);
-		await sleep(25);
-		expect(running).toBe(1);
+		await waitFor(() => running === 1, "the first review to start");
 		// A turn lands while the review is still going.
 		scheduler.schedule(gate);
-		await sleep(25);
+		await sleep(30);
 		// Still one: a second would fold the same window twice.
 		expect(running).toBe(1);
+		release();
+		scheduler.dispose();
+	});
+
+	test("a review that outlives timeoutMs is reported and releases its key", async () => {
+		const errors: string[] = [];
+		const scheduler = new MemoryReviewScheduler({
+			delayMs: 5,
+			timeoutMs: 30,
+			onError: (key, error) => errors.push(`${key}:${String(error)}`),
+		});
+		let release: () => void = () => {};
+		scheduler.schedule({
+			key: "ws",
+			run: () => new Promise<void>(resolve => (release = resolve)),
+		});
+		await waitFor(() => errors.length === 1, "the timeout error");
+		expect(errors[0]).toContain("ws:");
+		expect(errors[0]).toContain("timed out");
+		// The key is no longer marked running: a later review for it still runs.
+		const { runs, gate } = counter();
+		scheduler.schedule(gate);
+		await waitFor(() => runs.length === 1, "the review after the timeout");
+		release();
 		scheduler.dispose();
 	});
 

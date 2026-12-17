@@ -53,10 +53,18 @@ export class MemoryReviewScheduler {
 	readonly #pending = new Map<string, ReturnType<typeof setTimeout>>();
 	readonly #running = new Set<string>();
 	readonly #delayMs: number;
+	readonly #timeoutMs: number;
 	readonly #onError: (key: string, error: unknown) => void;
 
-	constructor(options: { delayMs?: number; onError?: (key: string, error: unknown) => void } = {}) {
+	constructor(
+		options: {
+			delayMs?: number;
+			timeoutMs?: number;
+			onError?: (key: string, error: unknown) => void;
+		} = {},
+	) {
 		this.#delayMs = options.delayMs ?? MEMORY_REVIEW_DELAY_MS;
+		this.#timeoutMs = options.timeoutMs ?? MEMORY_REVIEW_TIMEOUT_MS;
 		this.#onError = options.onError ?? (() => {});
 	}
 
@@ -93,13 +101,24 @@ export class MemoryReviewScheduler {
 
 	async #run(gate: MemoryReviewGate): Promise<void> {
 		this.#running.add(gate.key);
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			await gate.run();
+			const timeout = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => {
+					reject(new Error(`memory review timed out after ${this.#timeoutMs}ms`));
+				}, this.#timeoutMs);
+				timer.unref?.();
+			});
+			// Race the review against its ceiling: a review that hangs must not
+			// keep this key marked running forever (which would swallow every
+			// later schedule for the same workspace).
+			await Promise.race([gate.run(), timeout]);
 		} catch (error) {
 			// A review is background work: its failure must not become the turn's
 			// failure, and there is no surface that could act on it.
 			this.#onError(gate.key, error);
 		} finally {
+			if (timer !== undefined) clearTimeout(timer);
 			this.#running.delete(gate.key);
 		}
 	}

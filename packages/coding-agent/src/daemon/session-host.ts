@@ -1734,6 +1734,9 @@ export class DaemonSessionHost {
 	 *  final transcript (last assistant message = the reply a channel peer
 	 *  is waiting for). */
 	onAgentEnd: ((live: LiveSession, event: Extract<AgentEvent, { type: "agent_end" }>) => void) | null = null;
+	/** Agent turn started (agent_start) — DaemonServer cancels a pending
+	 *  after-idle memory review for this session's workspace. */
+	onAgentStart: ((live: LiveSession) => void) | null = null;
 	constructor(options: DaemonOptions = {}) {
 		this.#options = options;
 		this.#store = new ViewStore(viewStorePath(JOURNAL_DIR));
@@ -6231,6 +6234,7 @@ export class DaemonSessionHost {
 			if (event.type === "agent_start") {
 				this.#recorderFor(sessionId).begin(live.cwd);
 				this.#cachePartOwner(live, sessionId);
+				this.onAgentStart?.(live);
 			} else if (event.type === "tool_execution_start") {
 				try {
 					const recorder = this.#turnRecorders.get(sessionId);

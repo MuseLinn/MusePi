@@ -465,21 +465,30 @@ export async function clearGlobalMemoryData(agentDir: string): Promise<void> {
 /**
  * Force-enqueue global consolidation maintenance work.
  *
- * Also fires the learned-lessons hygiene pass (fire-and-forget): every
- * enqueue caller — idle review, `/memory enqueue`, backend enqueue — is a
- * "the conversation went quiet" moment, which is exactly when curation
- * belongs. The pass is idempotent and cheap on a clean file.
+ * Also runs the learned-lessons hygiene pass and resolves once it has
+ * settled: every enqueue caller — idle review, `/memory enqueue`, backend
+ * enqueue — is a "the conversation went quiet" moment, which is exactly when
+ * curation belongs. Callers that follow with a model pass await this so the
+ * model judges the tidied file instead of racing its rewrite. The pass is
+ * idempotent and cheap on a clean file.
  */
-export function enqueueMemoryConsolidation(agentDir: string, cwd: string, sourceUpdatedAt = unixNow()): void {
+export async function enqueueMemoryConsolidation(
+	agentDir: string,
+	cwd: string,
+	sourceUpdatedAt = unixNow(),
+): Promise<{ removed: number; archived: number }> {
 	const db = openMemoryDb(getAgentDbPath(agentDir));
 	try {
 		enqueueGlobalWatermark(db, sourceUpdatedAt, cwd, { forceDirtyWhenNotAdvanced: true });
 	} finally {
 		closeMemoryDb(db);
 	}
-	void tidyLearnedLessons(agentDir, cwd).catch(error => {
+	try {
+		return await tidyLearnedLessons(agentDir, cwd);
+	} catch (error) {
 		logger.debug("Memory tidy failed", { error: String(error) });
-	});
+		return { removed: 0, archived: 0 };
+	}
 }
 
 const PINNED_RE = /_\(pinned(?::\s*[^)]*)?\)_/;
