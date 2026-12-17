@@ -285,16 +285,12 @@ export function AgentInfoPane({
 			<header className="gui-agent-info-head" data-agent-role={role.id}>
 				<AgentAvatar state={orb} size={64} seed={sessionId} signals={signals} />
 				<div className="gui-agent-info-identity">
-					<span className="gui-agent-info-name" title={displayName}>
-						{displayName}
-					</span>
+					<span className="gui-agent-info-name">{displayName}</span>
 					{roleLabel !== displayName ? <span className="gui-agent-role-tag">{roleLabel}</span> : null}
 					<span className="gui-agent-info-status" data-state={status.key}>
 						{status.label}
 					</span>
-					<span className="gui-agent-info-title" title={sessionTitle}>
-						{sessionTitle}
-					</span>
+					<span className="gui-agent-info-title">{sessionTitle}</span>
 				</div>
 			</header>
 

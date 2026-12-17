@@ -79,9 +79,11 @@ export function BotLaneLanding({
 
 	return (
 		<div className="gui-bot-firstrun" role="status">
-			<span className="gui-bot-firstrun-mark" aria-hidden="true">
-				<AgentAvatar state="listening" size={64} seed="bot-lane-landing" />
-			</span>
+			{/* No decorative mascot/face above this copy (#W457): the empty
+			 *  state used to frame a generic, non-customisable bot avatar in a
+			 *  ring, which read as a bot you could edit. The pickable faces
+			 *  below are the real bots; the page itself stays a short heading,
+			 *  a sentence and those choices. */}
 			<h2 className="gui-bot-firstrun-title">{t("agents.botsLandingTitle")}</h2>
 			<p className="gui-bot-firstrun-body">{t("agents.botsLandingBody")}</p>
 			{ordered.length > 0 ? (

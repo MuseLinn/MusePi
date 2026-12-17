@@ -211,6 +211,7 @@
 		"@musepi/client-ui-primitives": "workspace:*",
 		"@musepi/client-ui-settings": "workspace:*",
 		"@musepi/client-ui-agents": "workspace:*",
+		"@musepi/client-ui-brand": "workspace:*",
 		"@musepi/client-ui-connection": "workspace:*",
 		"@musepi/client-ui-panel": "workspace:*",
 		"@musepi/client-ui-sidebar": "workspace:*",

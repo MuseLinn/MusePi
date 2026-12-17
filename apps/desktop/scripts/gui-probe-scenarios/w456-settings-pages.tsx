@@ -4,11 +4,11 @@
  * Proves the three contracts visually and numerically:
  *  - the shared top bar carries NO settings page title; the visible large h2
  *    (18px/600) sits at the top of the active tab's content;
- *  - 通用 (renamed from 常规) opens with the product banner (shared π mark,
- *    MusePi + version, GitHub Star button with a REAL count from the API stub,
- *    ask line), the update-channel Segmented (稳定版/测试版) writing
- *    `update.channel`, and the merged About rows (release notes / repo /
- *    report issue) without duplicate update/version rows;
+ *  - 通用 (renamed from 常规) opens with the product banner (shared headphone
+ *    orb BrandOrb mark #W457, MusePi + version, GitHub Star button with a REAL
+ *    count from the API stub, ask line), the update-channel Segmented
+ *    (稳定版/测试版) writing `update.channel`, and the merged About rows
+ *    (release notes / repo / report issue) without duplicate update/version rows;
  *  - switching tabs (总览、外观、模型与供应商) paints that tab's own title at
  *    the top while the nav's shared sliding thumb follows the active row.
  */
@@ -292,6 +292,8 @@ function measureSettings(body: ParentNode) {
 			? Number(getComputedStyle(body.querySelector(".gui-settings-nav-scroll .gui-slide-thumb")!).opacity)
 			: -1,
 		bannerText: banner?.textContent?.trim() ?? "",
+		bannerMarkIsOrb: banner?.querySelector("[data-settings-banner-mark] .gui-brand-orb-svg") !== null,
+		bannerMarkIsLegacyPi: banner?.querySelector(".gui-brand-mark") !== null,
 		starCountText: body.querySelector("[data-repo-star-count]")?.textContent?.trim() ?? "",
 		starHasCount: body.querySelector("[data-repo-star-count]") !== null,
 		channelLabels: channelButtons.map(button => button.textContent?.trim() ?? ""),
@@ -332,6 +334,8 @@ export default {
 			headerSlotText: "",
 			pageTitleCount: 1,
 			navActiveLabel: "通用",
+			bannerMarkIsOrb: true,
+			bannerMarkIsLegacyPi: false,
 			starCountText: "1287",
 			starHasCount: true,
 			channelChecked: "稳定版",

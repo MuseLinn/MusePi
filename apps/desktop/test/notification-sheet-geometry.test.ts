@@ -603,8 +603,8 @@ describe("the collapsed deck's shells", () => {
 			<ul class="gui-notification-feed" style="width:360px"><li class="gui-notification-groups">
 				<ul class="gui-notification-group-rows"><li class="gui-notification-item" data-stack="true">
 					<div class="gui-notification-card" data-stack="true">
-						<span class="gui-notification-stack-shell" data-depth="1"></span>
-						<span class="gui-notification-stack-shell" data-depth="2"></span>
+						<span class="gui-notification-stack-shell gui-liquid-glass" data-depth="1"></span>
+						<span class="gui-notification-stack-shell gui-liquid-glass" data-depth="2"></span>
 						<button type="button" class="gui-notification-row-open gui-liquid-glass">
 							<span class="gui-notification-copy"><span class="gui-notification-title">Head</span></span>
 						</button>
@@ -627,7 +627,14 @@ describe("the collapsed deck's shells", () => {
 				inside: card !== null && card!.querySelector(".gui-notification-stack-shell") !== null,
 				unclipped: styles.every(style => style.clipPath === "none"),
 				rounded: styles.length === 2 && styles.every(style => Number.parseFloat(style.borderBottomLeftRadius) > 0),
-				noBackdrop: styles.every(style => style.backdropFilter === "none"),
+				// #W457: the trays wear the shared liquid-glass material and clip
+				// it to their rounded outline (overflow hidden, not a square
+				// clip-path); the runtime warp/frost is asserted by the GUI probe.
+				glassTray:
+					shells.length === 2 &&
+					shells.every(node => node.classList.contains("gui-liquid-glass")) &&
+					styles.every(style => style.overflow === "hidden") &&
+					styles.every(style => style.clipPath === "none"),
 				startsAtHeadBottom: box && boxes[0] ? boxes[0].top >= box.bottom - 2 : false,
 			};
 		});
@@ -639,7 +646,7 @@ describe("the collapsed deck's shells", () => {
 		expect(report.inset).toBeGreaterThanOrEqual(16);
 		expect(report.unclipped).toBe(true);
 		expect(report.rounded).toBe(true);
-		expect(report.noBackdrop).toBe(true);
+		expect(report.glassTray).toBe(true);
 		expect(report.startsAtHeadBottom).toBe(true);
 	});
 });

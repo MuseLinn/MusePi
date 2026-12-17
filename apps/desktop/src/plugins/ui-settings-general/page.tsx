@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
+import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
@@ -258,13 +259,14 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	};
 	return (
 		<>
-			{/* Product banner (#W456, DS Bot About hero parity): the shared π brand
-			 *  mark, product name + version, and a GitHub Star button that shows a
-			 *  REAL count once the repo API answers (never a placeholder number),
-			 *  with the one-line thank-you beneath. */}
+			{/* Product banner (#W456, DS Bot About hero parity): the shared
+			 *  headphone orb brand mark (the rail/splash one), product name +
+			 *  version, and a GitHub Star button that shows a REAL count once
+			 *  the repo API answers (never a placeholder number), with the
+			 *  one-line thank-you beneath. */}
 			<div className="gui-settings-banner" data-settings-banner>
-				<span className="gui-brand-mark gui-settings-banner-mark" aria-hidden="true">
-					π
+				<span className="gui-settings-banner-mark" data-settings-banner-mark aria-hidden="true">
+					<BrandOrb />
 				</span>
 				<span className="gui-settings-banner-copy">
 					<span className="gui-settings-banner-name">{t("settings.aboutProductName")}</span>

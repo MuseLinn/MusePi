@@ -10,7 +10,7 @@
 	color: var(--color-text-muted);
 	padding: 7px 10px;
 	border: 1px dashed var(--border);
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 }
 
 .gui-workspace-row {
@@ -20,7 +20,7 @@
 	min-width: 0;
 	padding: 6px 8px;
 	border: 1px solid var(--border);
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	background: var(--color-surface);
 }
 
@@ -59,7 +59,7 @@
 	justify-content: center;
 	width: 22px;
 	height: 22px;
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	color: var(--color-text-muted);
 	cursor: pointer;
 }
@@ -90,7 +90,7 @@
 	padding: 5px 10px;
 	font-size: 12px;
 	border: 1px solid var(--border);
-	border-radius: 7px;
+	border-radius: var(--radius-md);
 	color: var(--color-text-muted);
 	background: var(--color-surface);
 	cursor: pointer;

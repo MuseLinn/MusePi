@@ -4712,20 +4712,26 @@
 	visibility: hidden;
 }
 
-/* The depth cue: two inset rounded-bottom glass trays. Depth 1 peeks 6px,
- * depth 2 peeks 12px; both tuck 1px behind the head's bottom edge in its flat
- * middle section and step 12px inward past it. Solid-ish token fill (no
- * backdrop-filter) so no frost output can ever paint outside a rounded arc. */
+/* The depth cue: two inset rounded-bottom liquid-glass trays (#W457). The
+ * shared `.gui-liquid-glass` material carries the tint, real backdrop warp,
+ * lit rim bands and side lines — the same glass as the head card — while this
+ * host class supplies only placement and the rounded-bottom silhouette.
+ *
+ * The tray is overflow:hidden and the shared warp inherits its radius, so
+ * Chromium's oversized frost box is clipped to the rounded outline (never a
+ * square clip-path). A tight bottom lift replaces the full pane glow so the
+ * two thin peeks do not stack an 18px halo under the deck. Nothing can paint
+ * outside the arcs or above the head edge. */
 .gui-action-toast-stack-shelf {
+	--glass-pane-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 12%, transparent);
 	position: absolute;
 	bottom: 0;
 	z-index: 0;
 	box-sizing: border-box;
+	overflow: hidden;
 	pointer-events: none;
-	border: 1px solid var(--glass-hairline);
-	border-top: 0;
+	border: 0;
 	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-	background: color-mix(in oklab, var(--glass-card-bg, var(--color-surface-raised)) 90%, transparent);
 	animation: gui-notification-shell-in 180ms ease both;
 }
 
@@ -6003,8 +6009,9 @@
 	padding-bottom: 14px;
 }
 
-/* The collapsed stack's depth cue (#W456): two inset, rounded-bottom glass
- * trays peeking 6/12px below the head card — NOT clipped copies of real cards.
+/* The collapsed stack's depth cue (#W456, glass material #W457): two inset,
+ * rounded-bottom liquid-glass trays peeking 6/12px below the head card — NOT
+ * clipped copies of real cards.
  *
  * The earlier shells were full-height cards overlaid on the head and clipped
  * to a bottom strip via a square `clip-path`: the cut top edge read as a
@@ -6012,20 +6019,22 @@
  * head's rounded bottom corners where its square clip box/border showed as a
  * rectangular backing outside the corner arc. A tray starts at the head's
  * bottom edge, is inset by its corner radius (so it only meets the flat
- * bottom span, never a corner arc), and rounds its own bottom corners. Its
- * fill is token glass without a backdrop filter, so nothing can spill outside
- * the rounded outline. */
+ * bottom span, never a corner arc), and rounds its own bottom corners. It
+ * wears the SAME shared `.gui-liquid-glass` material as the head (tint,
+ * backdrop warp, rim bands, side lines); `overflow:hidden` plus the warp's
+ * inherited radius clips the frost inside the rounded silhouette, and the
+ * tight bottom lift keeps the two thin peeks from stacking a large halo. */
 .gui-notification-stack-shell {
+	--glass-pane-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 12%, transparent);
 	position: absolute;
 	top: calc(100% - 1px);
 	z-index: 0;
 	box-sizing: border-box;
 	height: 7px;
+	overflow: hidden;
 	pointer-events: none;
-	border: 1px solid var(--glass-hairline);
-	border-top: 0;
+	border: 0;
 	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-	background: color-mix(in oklab, var(--glass-card-bg, var(--color-surface-raised)) 90%, transparent);
 	animation: gui-notification-shell-in 180ms ease both;
 }
 

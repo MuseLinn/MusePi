@@ -237,7 +237,7 @@ export function BotDmCapsule({
 							ink={face.faceColor}
 							material={face.material}
 						/>
-						<span className="gui-bot-dm-capsule-name" style={{ color: tint }} title={bot.name}>
+						<span className="gui-bot-dm-capsule-name" style={{ color: tint }}>
 							{bot.name}
 						</span>
 					</>
@@ -255,7 +255,6 @@ export function BotDmCapsule({
 								className="gui-bot-dm-capsule-seg"
 								data-bot-dm-seg={bot.id}
 								aria-label={t("agents.botDirectOpen", { name: bot.name })}
-								title={t("agents.botDirectOpen", { name: bot.name })}
 								onClick={event => {
 									event.stopPropagation();
 									onOpenBot(bot.id);
@@ -314,7 +313,7 @@ export function BotRoomCapsule({
 			// role mark the pill used to.
 			data-agent-role="group"
 			aria-expanded={expanded}
-			title={roomName}
+			title={label?.trim() ? roomName : undefined}
 			onClick={onOpen}
 		>
 			<span className="gui-room-capsule-faces" aria-hidden="true">

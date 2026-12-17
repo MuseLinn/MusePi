@@ -8,11 +8,15 @@
  *    square clip box + outer pane glow printed as a rectangular slab behind
  *    the rounded bottom corners, and the chopped card edge read as a severed
  *    extra edge at the bottom;
- *  - the deck now hides its follower cards (`visibility: hidden`, no clip) as
+ *  - the deck hides its follower cards (`visibility: hidden`, no clip) as
  *    FLIP geometry only and paints two dedicated rounded-bottom glass trays,
  *    inset by the head's corner radius (16px) / +6px and tucked behind its flat
- *    bottom span, with a token fill and NO backdrop-filter layer. Nothing can
- *    paint outside a rounded arc.
+ *    bottom span;
+ *  - the trays wear the SAME shared `.gui-liquid-glass` material as the head
+ *    (#W457): runtime warp + frost child with blur, lit rim bands, side lines.
+ *    The shared warp is clipped to the tray's rounded outline by overflow:
+ *    hidden + inherited radius (clip-path stays none), so the frost/gradient
+ *    reads as liquid glass and can never spill as a square slab.
  */
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { NotificationFace } from "@musepi/client-core/src/components/NotificationFace";
@@ -50,7 +54,20 @@ function stage(children: React.ReactNode) {
 			>
 				HELLO
 			</div>
-			{children}
+			<div
+				style={
+					{
+						position: "absolute",
+						top: 24,
+						right: 24,
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "flex-end",
+					} as CSSProperties
+				}
+			>
+				{children}
+			</div>
 		</div>
 	);
 }
@@ -78,8 +95,8 @@ function feedFixture() {
 				<div className="gui-notification-group-rows">
 					<div className="gui-notification-item" data-stack="true">
 						<div className="gui-notification-card" data-stack="true">
-							<span className="gui-notification-stack-shell" data-depth="1" aria-hidden="true" />
-							<span className="gui-notification-stack-shell" data-depth="2" aria-hidden="true" />
+							<span className="gui-notification-stack-shell gui-liquid-glass" data-depth="1" aria-hidden="true" />
+							<span className="gui-notification-stack-shell gui-liquid-glass" data-depth="2" aria-hidden="true" />
 							<button
 								type="button"
 								className="gui-notification-row-open gui-notification-face gui-liquid-glass gui-notification-row-open--unread"
@@ -103,6 +120,45 @@ function feedFixture() {
 	);
 }
 
+function trayGlass(tray: HTMLElement | null) {
+	if (!tray) return null;
+	const cs = getComputedStyle(tray);
+	const after = getComputedStyle(tray, "::after");
+	const warp = tray.querySelector<HTMLElement>(":scope > .gui-liquid-glass-warp");
+	const frost = warp?.querySelector<HTMLElement>(":scope > .gui-liquid-glass-frost");
+	const ws = warp ? getComputedStyle(warp) : null;
+	const fs = frost ? getComputedStyle(frost) : null;
+	return {
+		glassClass: tray.classList.contains("gui-liquid-glass"),
+		hasWarp: Boolean(warp),
+		hasFrost: Boolean(frost),
+		frostBackdrop: fs?.backdropFilter ?? "none",
+		warpOverflow: ws?.overflow ?? "",
+		warpRadius: ws?.borderBottomLeftRadius ?? "",
+		trayRadius: cs.borderBottomLeftRadius,
+		trayOverflow: cs.overflow,
+		trayClip: cs.clipPath,
+		edgeShadow: after.boxShadow,
+	};
+}
+
+function isGlassTray(info: ReturnType<typeof trayGlass>): boolean {
+	if (!info) return false;
+	return (
+		info.glassClass &&
+		info.hasWarp &&
+		info.hasFrost &&
+		info.frostBackdrop.includes("blur(") &&
+		info.warpOverflow === "hidden" &&
+		info.trayOverflow === "hidden" &&
+		parseFloat(info.trayRadius) > 0 &&
+		parseFloat(info.warpRadius) === parseFloat(info.trayRadius) &&
+		info.trayClip === "none" &&
+		info.edgeShadow !== "none" &&
+		info.edgeShadow.includes("inset")
+	);
+}
+
 function rectOf(el: Element | null | undefined) {
 	const r = el?.getBoundingClientRect();
 	return r ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, right: Math.round(r.right * 10) / 10, bottom: Math.round(r.bottom * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 } : null;
@@ -122,6 +178,8 @@ function measureDeck(body: ParentNode) {
 	const paneStyle = pane ? getComputedStyle(pane) : null;
 	const shelf1Style = shelf1 ? getComputedStyle(shelf1) : null;
 	const shelf2Style = shelf2 ? getComputedStyle(shelf2) : null;
+	const glass1 = trayGlass(shelf1);
+	const glass2 = trayGlass(shelf2);
 	const cards = [...body.querySelectorAll<HTMLElement>(".gui-action-toast")];
 	const visibleCards = cards.filter(card => getComputedStyle(card).visibility !== "hidden");
 	const visibleCardTops = visibleCards.map(card => rectOf(card)?.top ?? -1);
@@ -147,6 +205,10 @@ function measureDeck(body: ParentNode) {
 		headRect: h,
 		shelf1RightInset: h && s1 ? Math.round(h.right - s1.right) : -1,
 		shelf2RightInset: h && s2 ? Math.round(h.right - s2.right) : -1,
+		shelf1LeftInset: h && s1 ? Math.round(s1.left - h.left) : -1,
+		shelf2LeftInset: h && s2 ? Math.round(s2.left - h.left) : -1,
+		shelf1WidthDelta: h && s1 ? Math.round(s1.width - h.width) : 999,
+		shelf2WidthDelta: h && s2 ? Math.round(s2.width - h.width) : 999,
 		shelf1BottomDelta: h && s1 ? Math.round(s1.bottom - h.bottom) : -1,
 		shelf2BottomDelta: h && s2 ? Math.round(s2.bottom - h.bottom) : -1,
 		shelfStartsAtHeadBottom: Boolean(h && s1 && s1.top >= h.bottom - 2),
@@ -157,7 +219,18 @@ function measureDeck(body: ParentNode) {
 				parseFloat(shelf2Style.borderBottomLeftRadius) > 0,
 		),
 		shelfClipNone: shelf1Style?.clipPath === "none" && shelf2Style?.clipPath === "none",
-		shelfNoBackdrop: shelf1Style?.backdropFilter === "none" && shelf2Style?.backdropFilter === "none",
+		shelfGlass: isGlassTray(glass1) && isGlassTray(glass2),
+		shelfGlassTrays: [glass1, glass2],
+		// No square paint outside the rounded tray: the shared warp is clipped
+		// by overflow:hidden + inherited radius, and the tray itself is hidden
+		// overflow (not a clip-path box).
+		shelfGlassContained:
+			glass1?.trayOverflow === "hidden" &&
+			glass2?.trayOverflow === "hidden" &&
+			glass1?.warpOverflow === "hidden" &&
+			glass2?.warpOverflow === "hidden" &&
+			glass1?.warpRadius === glass1?.trayRadius &&
+			glass2?.warpRadius === glass2?.trayRadius,
 		longDetailsLines: (() => {
 			const details = head?.querySelector<HTMLElement>(".gui-notification-details-line");
 			if (!details) return 0;
@@ -223,12 +296,17 @@ export default {
 			paneOverflowOk: true,
 			shelf1RightInset: 16,
 			shelf2RightInset: 22,
+			shelf1LeftInset: 16,
+			shelf2LeftInset: 22,
+			shelf1WidthDelta: -32,
+			shelf2WidthDelta: -44,
 			shelf1BottomDelta: 6,
 			shelf2BottomDelta: 12,
 			shelfStartsAtHeadBottom: true,
 			shelfRounded: true,
 			shelfClipNone: true,
-			shelfNoBackdrop: true,
+			shelfGlass: true,
+			shelfGlassContained: true,
 			detailsClipped: false,
 		},
 	},
@@ -270,11 +348,15 @@ export default {
 			const b2 = rectOf(shells[1]);
 			const cs = (el: HTMLElement | undefined) => (el ? getComputedStyle(el) : null);
 			const pane = body.querySelector<HTMLElement>(".gui-notification-row-open");
+			const glass = shells.map(shell => trayGlass(shell));
 			return {
 				shellCount: shells.length,
 				shellClipNone: shells.every(shell => getComputedStyle(shell).clipPath === "none"),
 				shellRounded: shells.every(shell => parseFloat(getComputedStyle(shell).borderBottomLeftRadius) > 0),
-				shellNoBackdrop: shells.every(shell => getComputedStyle(shell).backdropFilter === "none"),
+				shellGlass: glass.every(isGlassTray),
+				shellGlassContained: glass.every(
+					info => info?.trayOverflow === "hidden" && info.warpOverflow === "hidden" && info.warpRadius === info.trayRadius,
+				),
 				shell1Inset: c && b1 ? Math.round(b1.left - c.left) : -1,
 				shell2Inset: c && b2 ? Math.round(b2.left - c.left) : -1,
 				shell1Peek: c && b1 ? Math.round(b1.bottom - c.bottom) : -1,
@@ -288,7 +370,8 @@ export default {
 			shellCount: 2,
 			shellClipNone: true,
 			shellRounded: true,
-			shellNoBackdrop: true,
+			shellGlass: true,
+			shellGlassContained: true,
 			shell1Inset: 16,
 			shell2Inset: 22,
 			shell1Peek: 6,

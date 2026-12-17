@@ -3820,10 +3820,11 @@ body.gui-resizing .gui-pane-right {
 	margin-top: 14px;
 }
 
-/* Product banner at the top of 通用 (#W456, DS Bot About hero parity): shared
- * π brand mark, product name + version, split GitHub Star button (count only
- * when the repo API answered), then the quiet thank-you line. Same token card
- * family as the settings groups; no one-off colour recipe. */
+/* Product banner at the top of 通用 (#W456, DS Bot About hero parity): the
+ * shared headphone-orb brand mark (BrandOrb, same art as the rail/splash),
+ * product name + version, split GitHub Star button (count only when the repo
+ * API answered), then the quiet thank-you line. Same token card family as the
+ * settings groups; no one-off colour recipe. */
 .gui-settings-banner {
 	display: flex;
 	align-items: center;
@@ -3835,12 +3836,20 @@ body.gui-resizing .gui-pane-right {
 }
 
 .gui-settings-banner-mark {
+	display: inline-flex;
 	flex: none;
+	align-items: center;
+	justify-content: center;
 	width: 44px;
 	height: 44px;
-	border-radius: var(--radius-xl);
-	font-size: 24px;
-	line-height: 1;
+	overflow: hidden;
+	border-radius: var(--radius-full);
+}
+
+.gui-settings-banner-mark > .gui-brand-orb-svg {
+	display: block;
+	width: 100%;
+	height: auto;
 }
 
 .gui-settings-banner-copy {

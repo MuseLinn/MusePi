@@ -224,6 +224,7 @@ describe("Toasts", () => {
 		const shelves = [...document.querySelectorAll<HTMLElement>(".sh-toast-stack-shelf")];
 		expect(shelves.map(shelf => shelf.dataset.depth)).toEqual(["2", "1"]);
 		expect(shelves.every(shelf => shelf.getAttribute("aria-hidden") === "true")).toBe(true);
+		expect(shelves.every(shelf => shelf.classList.contains("gui-liquid-glass"))).toBe(true);
 		// Followers stay mounted for the FLIP, never as painted clipped cards.
 		const cards = [...document.querySelectorAll<HTMLElement>(".sh-toast")];
 		expect(cards.length).toBe(3);

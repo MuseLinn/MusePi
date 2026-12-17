@@ -1035,12 +1035,12 @@ export function NotificationFeed({
 											{collapsedStack && (
 												<>
 													<span
-														className="gui-notification-stack-shell"
+														className="gui-notification-stack-shell gui-liquid-glass"
 														data-depth="1"
 														aria-hidden="true"
 													/>
 													<span
-														className="gui-notification-stack-shell"
+														className="gui-notification-stack-shell gui-liquid-glass"
 														data-depth="2"
 														aria-hidden="true"
 													/>

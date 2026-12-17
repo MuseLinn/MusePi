@@ -41,17 +41,8 @@ import {
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
-import {
-	type CSSProperties,
-	type KeyboardEvent,
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { ChevronLeft, ChevronRight, Pencil, Settings } from "lucide-react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotAppearancePicker } from "./appearance";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
@@ -535,16 +526,6 @@ export function BotManagePane({
 		setPage({ id: "home" });
 	};
 
-	const onHeadKey = (event: KeyboardEvent<HTMLElement>): void => {
-		// Typing in the inline editors (or tabbing through their buttons) must
-		// never read as the head's own Enter/Space toggle.
-		if ((event.target as HTMLElement).closest("input, textarea")) return;
-		if (event.key !== "Enter" && event.key !== " ") return;
-		event.preventDefault();
-		if (appearOpen) setAppearOpen(false);
-		else openAppear();
-	};
-
 	const startInlineEdit = (field: "name" | "title"): void => {
 		inlineCancelledRef.current = false;
 		setInlineDraft(field === "name" ? bot.name : (bot.title ?? ""));
@@ -701,19 +682,15 @@ export function BotManagePane({
 			data-bot-face={face.preset ?? ""}
 			data-bot-appear-toggle=""
 			style={tint}
-			role="button"
-			tabIndex={0}
-			aria-label={t("agents.botsLookEdit")}
-			title={t("agents.botsLookEdit")}
-			aria-expanded={appearOpen}
 			onClick={event => {
-				// Only the avatar itself opens the look popover; name/title text
-				// goes to inline editing and the rest of the head is inert.
+				// Clicking the face itself keeps opening the look editor; the
+				// dedicated pencil button below is the explicit, keyboard and
+				// touch reachable affordance (#W457). Name/title text goes to
+				// inline editing and the rest of the head is inert.
 				if (!(event.target as HTMLElement).closest(".gui-agent-avatar")) return;
 				if (appearOpen) setAppearOpen(false);
 				else openAppear();
 			}}
-			onKeyDown={onHeadKey}
 		>
 			{/* Remount on every look change so the preview pops on pick (the
 			 * create dialog's hero does the same); steady until then. The face
@@ -735,14 +712,39 @@ export function BotManagePane({
 				material={face.material}
 				photoSrc={photoSrc}
 			/>
+			{/* Hover/focus-revealed edit affordance over the face’s lower-right
+			 *  corner (#W457). It is a real button so the look editor no
+			 *  longer depends on guessing that the avatar itself is clickable;
+			 *  the avatar click above stays as a pointer shortcut. */}
+			<button
+				type="button"
+				className="gui-icon-btn gui-bot-face-edit"
+				data-bot-look-edit=""
+				aria-label={t("agents.botsLookEdit")}
+				title={t("agents.botsLookEdit")}
+				aria-haspopup="dialog"
+				aria-expanded={appearOpen}
+				onClick={event => {
+					event.stopPropagation();
+					if (appearOpen) setAppearOpen(false);
+					else openAppear();
+				}}
+			>
+				<Pencil size={13} aria-hidden />
+			</button>
 			<div className="gui-agent-info-identity">
 				{/* Click the text itself to edit in place (dsbot/OpenMausBot form):
 				    the input takes the text's own box — no pencil, no button group.
-				    Enter or blur commits, Escape cancels. */}
+				    Enter or blur commits, Escape cancels. The sizer is invisible
+				    and carries the same ink metrics so the input stays centred at
+				    the view text's position and width while editing (#W457). */}
 				{editingField === "name" ? (
-					<span className="bm-inline-field" onClick={event => event.stopPropagation()}>
+					<span className="bm-inline-field bm-inline-field--name" onClick={event => event.stopPropagation()}>
+						<span className="bm-inline-sizer" aria-hidden="true">
+							{inlineDraft || bot.name}
+						</span>
 						<input
-							className="bm-input bm-inline-input"
+							className="bm-inline-input"
 							data-bot-manage-name-input=""
 							value={inlineDraft}
 							maxLength={40}
@@ -771,7 +773,6 @@ export function BotManagePane({
 					<span
 						className="gui-agent-info-name bm-inline-text"
 						data-bot-manage-name=""
-						title={bot.name}
 						onClick={event => {
 							event.stopPropagation();
 							if (!busy) startInlineEdit("name");
@@ -781,9 +782,12 @@ export function BotManagePane({
 					</span>
 				)}
 				{editingField === "title" ? (
-					<span className="bm-inline-field" onClick={event => event.stopPropagation()}>
+					<span className="bm-inline-field bm-inline-field--title" onClick={event => event.stopPropagation()}>
+						<span className="bm-inline-sizer" aria-hidden="true">
+							{inlineDraft || t("agents.botsTitlePlaceholder")}
+						</span>
 						<input
-							className="bm-input bm-inline-input"
+							className="bm-inline-input"
 							data-bot-manage-title-input=""
 							value={inlineDraft}
 							maxLength={40}
@@ -1291,18 +1295,25 @@ export function BotManagePane({
 		</button>
 	);
 
+	// Pushed pages (settings, computer, memory, routines, model...) own their
+	// header: the identity hero and the 详情/资料库 strip belong to the home
+	// view only. Returning home remounts both; opening the pane from the lane
+	// still starts at home, so the W444 shared-element target stays intact.
+	const subpage = page.id !== "home" || computerOpen;
+
 	return (
 		<div
 			className="gui-agent-info gui-bot-manage"
 			data-bot-manage={bot.id}
 			data-bot-appear-open={appearOpen ? "true" : "false"}
+			data-bot-manage-subpage={subpage ? "true" : undefined}
 		>
 			{/* Hero pinned on top, tabs below it (DS-Bot / OpenMausBot IA): the
 			 * face, name and title never leave while the body swaps. The tab
 			 * strip never unmounts either — opening the look picker swaps only
 			 * the body, so changing the face does not transport the person out
 			 * of the section they were in. */}
-			{hero}
+			{subpage ? null : hero}
 			{/* The look editor as a floating layer off the hero (dsbot parity):
 			    the Bot tab carries the picker, Upload the photo path, Library
 			    the per-bot saved faces + generation (#W245), and the foot
@@ -1378,26 +1389,28 @@ export function BotManagePane({
 					}
 				/>
 			</MenuPopup>
-			<div className="gui-bot-manage-tabs">
-				<Segmented<BotTab>
-					value={tab}
-					options={TABS.map(item => ({
-						value: item.id,
-						label: t(item.labelKey),
-						title:
-							item.id === "library" && memoryFileCount > 0
-								? t("agents.botManageTabLibraryWithCount", { count: memoryFileCount })
-								: t(item.labelKey),
-					}))}
-					onChange={next => {
-						setTab(next);
-						setAppearOpen(false);
-						setComputerOpen(false);
-					}}
-					ariaLabel={t("agents.botManageTabs")}
-					className="gui-seg--wide"
-				/>
-			</div>
+			{subpage ? null : (
+				<div className="gui-bot-manage-tabs">
+					<Segmented<BotTab>
+						value={tab}
+						options={TABS.map(item => ({
+							value: item.id,
+							label: t(item.labelKey),
+							title:
+								item.id === "library" && memoryFileCount > 0
+									? t("agents.botManageTabLibraryWithCount", { count: memoryFileCount })
+									: t(item.labelKey),
+						}))}
+						onChange={next => {
+							setTab(next);
+							setAppearOpen(false);
+							setComputerOpen(false);
+						}}
+						ariaLabel={t("agents.botManageTabs")}
+						className="gui-seg--wide"
+					/>
+				</div>
+			)}
 
 			{tab === "details" ? (
 				<div className="bm-tab-body" key={computerOpen && page.id === "home" ? "computer" : `details:${page.id}`}>

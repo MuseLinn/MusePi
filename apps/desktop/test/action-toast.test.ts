@@ -545,7 +545,9 @@ describe("the deck's shape", () => {
 		expect(shelves.map(shelf => shelf.dataset.depth)).toEqual(["2", "1"]);
 		expect(shelves.every(shelf => shelf.getAttribute("aria-hidden") === "true")).toBe(true);
 		// Follower cards remain mounted as FLIP geometry; the shelf is the only
-		// peek cue (never a clipped real card again).
+		// peek cue (never a clipped real card again), and each shelf wears the
+		// shared liquid-glass material (#W457).
+		expect(shelves.every(shelf => shelf.classList.contains("gui-liquid-glass"))).toBe(true);
 		expect(document.querySelectorAll(".gui-action-toast").length).toBe(3);
 		expect(shelves.length).toBe(2);
 		act(() => {

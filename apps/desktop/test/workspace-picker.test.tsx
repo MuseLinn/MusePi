@@ -170,7 +170,7 @@ describe("WorkspacePicker", () => {
 				},
 			}),
 		);
-		expect(host.querySelector("[data-workspace-empty]")).not.toBeNull();
+		expect(host.querySelector("[data-workspace-empty]") !== null).toBe(true);
 		await click(host.querySelector("[data-workspace-add]"));
 		expect(selection).toEqual({ workspace: "/picked/a", extraWorkspaces: ["/picked/b"] });
 	});
@@ -185,8 +185,8 @@ describe("WorkspacePicker", () => {
 			}),
 		);
 		expect(host.querySelectorAll("[data-workspace-row]").length).toBe(2);
-		expect(host.querySelector("[data-workspace-add]")).toBeNull();
-		expect(host.querySelector("[data-workspace-remove]")).toBeNull();
+		expect(host.querySelector("[data-workspace-add]") === null).toBe(true);
+		expect(host.querySelector("[data-workspace-remove]") === null).toBe(true);
 	});
 });
 

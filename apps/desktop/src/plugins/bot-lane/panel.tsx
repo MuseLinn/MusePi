@@ -2356,7 +2356,6 @@ export default function BotLanePanel({
 								className={`gui-bot-tile${dragBotId === bot.id ? " gui-bot-tile--dragging" : ""}${bot.main === true ? " gui-bot-tile--main" : ""}`}
 								data-bot-id={bot.id}
 								data-bot-tile={bot.main === true ? "main" : "pinned"}
-								title={bot.name}
 								aria-label={bot.main === true ? `${bot.name} · ${t("agents.botsMain")}` : bot.name}
 								aria-current={bot.id === activeBotId ? "true" : undefined}
 								{...dragProps(bot)}
@@ -2477,6 +2476,14 @@ export default function BotLanePanel({
 									<span className="gui-bot-tile-name-text">{bot.name}</span>
 									<BotEngineBadge engine={bot.engine} />
 								</span>
+								{/* Role capsule under the name (#W457): same quiet tag as
+								 *  the right-panel hero and list rows; omitted when the
+								 *  bot carries no role label (no placeholder pill). */}
+								{bot.title?.trim() ? (
+									<span className="gui-agent-role-tag gui-bot-tile-role" data-bot-tile-role="">
+										{bot.title.trim()}
+									</span>
+								) : null}
 							</button>
 						))}
 						{/* The dragged bot PREVIEWS itself in this row while a pin would
@@ -2557,7 +2564,6 @@ export default function BotLanePanel({
 									data-group-id={group.id}
 									aria-current={active ? "true" : undefined}
 									className={`gui-side-panel-row gui-bot-row${active ? " gui-side-panel-row--active" : ""}${dragGroup?.id === group.id ? " gui-bot-row--dragging" : ""}`}
-									title={group.activity?.text ?? group.name}
 									{...groupDragProps(group)}
 									onClick={() => void openGroup(group)}
 									onKeyDown={event => {
@@ -2698,7 +2704,6 @@ export default function BotLanePanel({
 								data-bot-id={bot.id}
 								aria-selected={bot.id === activeBotId}
 								className={`gui-side-panel-row gui-bot-row${bot.id === activeBotId ? " gui-side-panel-row--active" : ""}${dragBotId === bot.id ? " gui-bot-row--dragging" : ""}`}
-								title={bot.activity?.text}
 								{...dragProps(bot)}
 								onClick={() => {
 									setSelectedId(bot.id);

@@ -9,12 +9,15 @@
  * desktop slot — a phone has no orb kit, so it uses a colour disc.
  */
 
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
 import { BookOpen, Brain, CalendarClock, ChevronRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
+import { Segmented } from "../shell/Segmented";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 export type BotManageRpc = {
@@ -862,6 +865,14 @@ export function BotManagePages({
 	}
 
 	if (page.id === "settings") {
+		const codeModeValue =
+			bot.codeMode === undefined
+				? "default"
+				: bot.codeMode === true
+					? "hybrid"
+					: bot.codeMode === false
+						? "off"
+						: bot.codeMode;
 		return (
 			<div className="bm-page" data-bot-manage-page="settings">
 				{/* Identity card (DS settings head): face disc, name, role · main. */}
@@ -886,7 +897,7 @@ export function BotManagePages({
 						<label className="bm-field">
 							<span className="bm-field-label">{t("agents.botsFieldName")}</span>
 							<input
-								className="bm-input"
+								className="gui-input"
 								value={nameDraft}
 								disabled={readOnly}
 								maxLength={40}
@@ -900,7 +911,7 @@ export function BotManagePages({
 						<label className="bm-field">
 							<span className="bm-field-label">{t("agents.botsFieldTitle")}</span>
 							<input
-								className="bm-input"
+								className="gui-input"
 								value={titleDraft}
 								disabled={readOnly}
 								maxLength={40}
@@ -933,61 +944,46 @@ export function BotManagePages({
 					<div className="bm-section-label">{t("agents.botCodeModeSection")}</div>
 					<div className="bm-card bm-card--padded">
 						<p className="bm-hint">{t("agents.botCodeModeDesc")}</p>
-						<select
-							className="bm-input bm-select"
-							data-bot-code-mode=""
-							value={
-								bot.codeMode === undefined
-									? "default"
-									: bot.codeMode === true
-										? "hybrid"
-										: bot.codeMode === false
-											? "off"
-											: bot.codeMode
-							}
-							disabled={readOnly}
-							aria-label={t("agents.botCodeModeSection")}
-							onChange={event =>
-								void writeIdentity({
-									codeMode:
-										event.target.value === "default"
-											? undefined
-											: (event.target.value as NonNullable<BotManageIdentity["codeMode"]>),
-								})
-							}
-						>
-							<option value="default">{t("agents.botCodeModeDefault")}</option>
-							<option value="off">{t("agents.botCodeModeOff")}</option>
-							<option value="hybrid">{t("agents.botCodeModeHybrid")}</option>
-							<option value="script">{t("agents.botCodeModeScript")}</option>
-							<option value="code-only">{t("agents.botCodeModeCodeOnly")}</option>
-						</select>
+						<div data-bot-code-mode="">
+							<GuiSelect
+								value={codeModeValue}
+								options={[
+									{ value: "default", label: t("agents.botCodeModeDefault") },
+									{ value: "off", label: t("agents.botCodeModeOff") },
+									{ value: "hybrid", label: t("agents.botCodeModeHybrid") },
+									{ value: "script", label: t("agents.botCodeModeScript") },
+									{ value: "code-only", label: t("agents.botCodeModeCodeOnly") },
+								]}
+								onChange={next =>
+									void writeIdentity({
+										codeMode: next === "default" ? undefined : next,
+									})
+								}
+								disabled={readOnly}
+								ariaLabel={t("agents.botCodeModeSection")}
+								className="bm-settings-select"
+							/>
+						</div>
 					</div>
 				</section>
 				<section className="bm-section">
 					<div className="bm-section-label">{t("agents.botsPersona")}</div>
 					<div className="bm-card bm-card--padded">
 						<div className="bm-field">
-							<div className="bm-tabs" role="tablist">
-								{(["soul", "identity", "user"] as const).map(part => (
-									<button
-										key={part}
-										type="button"
-										role="tab"
-										aria-selected={personaPart === part}
-										className={`bm-tab${personaPart === part ? " bm-tab--on" : ""}`}
-										onClick={() => setPersonaPart(part)}
-									>
-										{part === "soul"
-											? t("agents.botsPersonaSoul")
-											: part === "identity"
-												? t("agents.botsPersonaIdentity")
-												: t("agents.botsPersonaUser")}
-									</button>
-								))}
-							</div>
+							<Segmented
+								value={personaPart}
+								options={[
+									{ value: "soul", label: t("agents.botsPersonaSoul") },
+									{ value: "identity", label: t("agents.botsPersonaIdentity") },
+									{ value: "user", label: t("agents.botsPersonaUser") },
+								]}
+								onChange={part => setPersonaPart(part)}
+								ariaLabel={t("agents.botsPersona")}
+								className="gui-seg--wide bm-persona-tabs"
+							/>
 							<textarea
-								className="bm-textarea"
+								className="gui-input gui-textarea"
+								data-bot-persona-part={personaPart}
 								disabled={readOnly || persona === null}
 								value={persona?.[personaPart] ?? ""}
 								placeholder={
@@ -1015,24 +1011,26 @@ export function BotManagePages({
 					<div className="bm-section-label">{t("agents.botsPlacement")}</div>
 					<div className="bm-card bm-card--padded">
 						<div className="bm-field">
-							<label className="bm-switch">
-								<input
-									type="checkbox"
+							<div className="bm-switch">
+								<Switch
 									checked={bot.pinned === true}
 									disabled={readOnly}
-									onChange={event => void writeFlags("pinned", event.target.checked)}
+									onChange={next => void writeFlags("pinned", next)}
+									ariaLabel={t("agents.botsPinned")}
+									dataAttrs={{ "data-bot-placement": "pinned" }}
 								/>
 								<span>{t("agents.botsPinned")}</span>
-							</label>
-							<label className="bm-switch">
-								<input
-									type="checkbox"
+							</div>
+							<div className="bm-switch">
+								<Switch
 									checked={bot.hidden === true}
 									disabled={readOnly}
-									onChange={event => void writeFlags("hidden", event.target.checked)}
+									onChange={next => void writeFlags("hidden", next)}
+									ariaLabel={t("agents.botsHide")}
+									dataAttrs={{ "data-bot-placement": "hidden" }}
 								/>
 								<span>{t("agents.botsHide")}</span>
-							</label>
+							</div>
 							<p className="bm-hint">{t("agents.botsHideHint")}</p>
 						</div>
 					</div>
@@ -1117,7 +1115,7 @@ export function BotManagePages({
 				    textarea; focus edits, blur or Ctrl+Enter commits over a fresh
 				    read, Escape restores. No pencil, no button group. */}
 				<textarea
-					className="bm-textarea"
+					className="gui-input gui-textarea"
 					data-bot-manage-about=""
 					value={descriptionDraft}
 					disabled={readOnly || busy}

@@ -1055,6 +1055,19 @@ html.gui-vt-bot-pin .gui-bot-list {
 	text-overflow: ellipsis;
 }
 
+/* Role capsule under the tile name (#W457): wears the shared
+ * `.gui-agent-role-tag` material; only width/long-label behaviour is tile
+ * local. A long role truncates inside the column and the tile grows by this
+ * line instead of clipping the capsule. */
+.gui-bot-tile-role {
+	display: inline-block;
+	max-width: 100%;
+	overflow: hidden;
+	line-height: 15px;
+	text-align: center;
+	text-overflow: ellipsis;
+}
+
 /* Unread on a tile: a fixed 7px accent disc straddling the FACE's
  * bottom-right corner (anchored to `.gui-bot-tile-mark`, the face's own
  * positioning context), ringed in the surface colour exactly like the
@@ -5922,6 +5935,29 @@ button.gui-group-detail-member:hover {
 	padding-top: 8px;
 }
 
+/* The shared `button[title]:has(svg)` tooltip (gui-board.css) centers a
+ * pseudo-element below the button. On the hero's right-corner gear that
+ * hidden `::after` hangs past the panel's right edge and, because a
+ * pseudo-element counts toward scrollable overflow, gave every home view a
+ * 12px horizontal scrollbar (#W457). Anchor this one tooltip to the button's
+ * right edge instead: it stays readable and its layout box ends at the gear's
+ * own right edge (inside the panel), without overflow:hidden hiding anything. */
+.gui-bot-manage .bm-head-gear[title]::after {
+	left: auto !important;
+	right: 0 !important;
+	transform: translateY(2px) !important;
+}
+
+.gui-bot-manage .bm-head-gear[title]:hover::after {
+	transform: translateY(0) !important;
+}
+
+.gui-bot-manage .bm-head-gear[title]::before {
+	left: auto !important;
+	right: 9px !important;
+	transform: rotate(45deg) !important;
+}
+
 .gui-bot-manage-head {
 	flex-direction: column;
 	align-items: center;
@@ -5932,14 +5968,68 @@ button.gui-group-detail-member:hover {
 	padding: 8px 4px 10px;
 }
 
-.gui-bot-manage-head:hover .gui-agent-avatar,
-.gui-bot-manage-head:focus-visible .gui-agent-avatar {
+.gui-bot-manage-head:hover .gui-agent-avatar {
 	/* A quiet affordance that the face is clickable, without a tinted box. */
 	opacity: 0.86;
 }
 
-.gui-bot-manage-head:focus-visible {
-	outline: none;
+/* Hover/focus-revealed edit button over the face (#W457). It is a real
+ * button (keyboard + touch reachable), not the whole header: hovering the
+ * name/title no longer pretends the text is an avatar-editing control. The
+ * button keeps itself visible while the pointer is on it so moving from the
+ * face onto the pencil cannot blink it away before the click. */
+.gui-bot-face-edit {
+	position: absolute;
+	top: 58px;
+	left: calc(50% + 20px);
+	z-index: 4;
+	width: 24px;
+	height: 24px;
+	border: 1px solid var(--glass-hairline-strong);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	box-shadow: 0 2px 6px color-mix(in oklab, var(--fg) 14%, transparent);
+	color: var(--color-text);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		opacity 120ms ease,
+		transform 120ms ease,
+		background 120ms ease,
+		border-color 120ms ease;
+	-webkit-backdrop-filter: blur(8px) saturate(150%);
+	backdrop-filter: blur(8px) saturate(150%);
+}
+
+.gui-bot-manage-head:has(> .gui-agent-avatar:hover) > .gui-bot-face-edit,
+.gui-bot-face-edit:hover,
+.gui-bot-face-edit:focus-visible {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.gui-bot-face-edit:hover {
+	border-color: color-mix(in srgb, var(--color-accent) 45%, var(--glass-hairline-strong));
+	background: var(--glass-bg-strong);
+	color: var(--color-text);
+	transform: scale(1.06);
+}
+
+.gui-bot-face-edit:active {
+	transform: scale(0.94);
+}
+
+@media (hover: none) {
+	.gui-bot-face-edit {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-bot-face-edit {
+		transition: none;
+	}
 }
 
 .gui-bot-manage .gui-agent-info-identity {

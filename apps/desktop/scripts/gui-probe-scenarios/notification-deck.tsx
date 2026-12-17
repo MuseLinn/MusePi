@@ -1,4 +1,5 @@
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { ensureLiquidGlass } from "@musepi/client-core/src/lib/liquid-glass";
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
 
@@ -9,8 +10,9 @@ import { measure, mount, sleep, type GuiScenario } from "../gui-probe-helpers";
  * cards. Pins:
  *  - shelf 1 / 2 sit flush under the head bottom, peeking 6 / 12px, inset by
  *    the head's 16px radius (+6 for depth 2) so they never fill its corner arcs;
- *  - shelves are rounded, unclipped, and carry no backdrop-filter layer (no
- *    square frost/glow can print outside an arc);
+ *  - shelves are rounded, unclipped, and wear the shared liquid-glass
+ *    material (#W457): warp + frost with blur, inset rim bands, clipped to the
+ *    rounded tray outline (never a square slab outside an arc);
  *  - follower cards stay mounted for FLIP but are visibility:hidden and
  *    unclipped, so no card face or glow paints behind the head;
  *  - the head's close control (with its countdown ring) stays inside the pane.
@@ -19,6 +21,7 @@ export default {
 	"notification-deck": {
 		capture: ".gui-toast-deck",
 		async render(root) {
+			ensureLiquidGlass();
 			pushActionToast({ kind: "info", title: "Older note", message: "first", ttlMs: 120_000 });
 			pushActionToast({ kind: "info", title: "Middle note", message: "second", ttlMs: 120_000 });
 			pushActionToast({
@@ -53,6 +56,44 @@ export default {
 			const cl = rect(close);
 			const shelf1Style = shelf1 ? getComputedStyle(shelf1) : null;
 			const shelf2Style = shelf2 ? getComputedStyle(shelf2) : null;
+			const glassOf = (tray: HTMLElement | null) => {
+				if (!tray) return null;
+				const style = getComputedStyle(tray);
+				const after = getComputedStyle(tray, "::after");
+				const warp = tray.querySelector<HTMLElement>(":scope > .gui-liquid-glass-warp");
+				const frost = warp?.querySelector<HTMLElement>(":scope > .gui-liquid-glass-frost");
+				const ws = warp ? getComputedStyle(warp) : null;
+				const fs = frost ? getComputedStyle(frost) : null;
+				return {
+					glassClass: tray.classList.contains("gui-liquid-glass"),
+					hasWarp: Boolean(warp),
+					hasFrost: Boolean(frost),
+					frostBackdrop: fs?.backdropFilter ?? "none",
+					warpOverflow: ws?.overflow ?? "",
+					warpRadius: ws?.borderBottomLeftRadius ?? "",
+					trayRadius: style.borderBottomLeftRadius,
+					trayOverflow: style.overflow,
+					trayClip: style.clipPath,
+					edgeShadow: after.boxShadow,
+				};
+			};
+			const glass1 = glassOf(shelf1);
+			const glass2 = glassOf(shelf2);
+			const glassTray = (glass: ReturnType<typeof glassOf>) =>
+				Boolean(
+					glass &&
+						glass.glassClass &&
+						glass.hasWarp &&
+						glass.hasFrost &&
+						glass.frostBackdrop.includes("blur(") &&
+						glass.warpOverflow === "hidden" &&
+						glass.trayOverflow === "hidden" &&
+						parseFloat(glass.trayRadius) > 0 &&
+						parseFloat(glass.warpRadius) === parseFloat(glass.trayRadius) &&
+						glass.trayClip === "none" &&
+						glass.edgeShadow !== "none" &&
+						glass.edgeShadow.includes("inset"),
+				);
 			return {
 				elements: measure(body, {
 					head: '.gui-action-toast[data-stack-index="0"] .gui-action-toast-pane',
@@ -75,10 +116,15 @@ export default {
 					parseFloat(shelf1Style.borderBottomLeftRadius) > 0 &&
 					parseFloat(shelf2Style.borderBottomLeftRadius) > 0,
 				shelfClipNone: shelf1Style?.clipPath === "none" && shelf2Style?.clipPath === "none",
-				shelfNoBackdrop:
-					shelf1Style?.backdropFilter === "none" &&
-					shelf1Style?.backgroundImage === "none" &&
-					shelf2Style?.backdropFilter === "none",
+				shelfGlass: glassTray(glass1) && glassTray(glass2),
+				shelfGlassContained:
+					glass1?.trayOverflow === "hidden" &&
+					glass2?.trayOverflow === "hidden" &&
+					glass1?.warpOverflow === "hidden" &&
+					glass2?.warpOverflow === "hidden" &&
+					glass1?.warpRadius === glass1?.trayRadius &&
+					glass2?.warpRadius === glass2?.trayRadius,
+				shelfGlassTrays: [glass1, glass2],
 				// Followers are FLIP geometry only: hidden, unclipped, and they
 				// carry no visible card face behind the translucent head.
 				followerCount: followers.length,
@@ -101,7 +147,8 @@ export default {
 			shelf1StartsAtHeadBottom: true,
 			shelfRounded: true,
 			shelfClipNone: true,
-			shelfNoBackdrop: true,
+			shelfGlass: true,
+			shelfGlassContained: true,
 			followerCount: 2,
 			followersHidden: 2,
 			followersUnclipped: true,

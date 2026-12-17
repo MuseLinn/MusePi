@@ -61,6 +61,7 @@
         "@musepi/client-locale": "workspace:*",
         "@musepi/client-session-info": "workspace:*",
         "@musepi/client-ui-agents": "workspace:*",
+        "@musepi/client-ui-brand": "workspace:*",
         "@musepi/client-ui-charts": "workspace:*",
         "@musepi/client-ui-commands": "workspace:*",
         "@musepi/client-ui-composer": "workspace:*",

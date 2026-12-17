@@ -21,6 +21,7 @@ import { ComputerPermissionsSection } from "@musepi/client-core/src/lib/computer
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { ComputerPlaces, type ComputerTabId } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { Icon } from "@musepi/client-ui-primitives";
+import { ChevronRight, Folder, Globe } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -276,27 +277,31 @@ export function BotComputerPane({
 				</section>
 			) : null}
 
-			{/* 浏览器 / 数据 / 文件：深层内容在全窗里，这一页只给入口行（OMB 同款）。 */}
+			{/* 浏览器 / 文件：the two working entries into the full window. The
+			 *  desktop preview/stage above already opens the window, and the
+			 *  window's own tab strip keeps 数据 reachable — listing it here
+			 *  as a third sibling duplicated capability surfaces that do not
+			 *  stand on their own (#W457). Each row reuses the shared row
+			 *  recipe, a 16px icon and the same 16px `.bm-row-go` chevron. */}
 			{onOpenWindow ? (
 				<section className="bm-section" data-computer-section="entries">
 					<div className="bm-card">
 						{(
 							[
-								{ tab: "browser", icon: "global", labelKey: "tools.computerTabsBrowser" },
-								{ tab: "data", icon: "key", labelKey: "tools.computerTabsData" },
-								{ tab: "files", icon: "folder", labelKey: "tools.computerTabsFiles" },
+								{ tab: "browser", Icon: Globe, labelKey: "tools.computerTabsBrowser" },
+								{ tab: "files", Icon: Folder, labelKey: "tools.computerTabsFiles" },
 							] as const
-						).map(entry => (
+						).map(({ tab, Icon: EntryIcon, labelKey }) => (
 							<button
-								key={entry.tab}
+								key={tab}
 								type="button"
 								className="bm-row"
-								data-computer-entry={entry.tab}
-								onClick={() => onOpenWindow(entry.tab)}
+								data-computer-entry={tab}
+								onClick={() => onOpenWindow(tab)}
 							>
-								<Icon name={entry.icon} className="bm-row-icon" />
-								<span className="bm-row-label">{t(entry.labelKey)}</span>
-								<Icon name="arrow-right-s" className="bm-row-go" />
+								<EntryIcon size={16} aria-hidden className="bm-row-icon" />
+								<span className="bm-row-label">{t(labelKey)}</span>
+								<ChevronRight size={16} aria-hidden className="bm-row-go" />
 							</button>
 						))}
 					</div>

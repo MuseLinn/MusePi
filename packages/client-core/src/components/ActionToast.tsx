@@ -525,8 +525,12 @@ export function ActionToastStack({
 			 *  head's rounded bottom corners and read as a severed extra card
 			 *  edge; the real follower cards stay mounted (visibility hidden) for
 			 *  the deck FLIP, while these two inset trays are the only peek. */}
-			{shelfCount >= 2 && <span className="gui-action-toast-stack-shelf" data-depth="2" aria-hidden="true" />}
-			{shelfCount >= 1 && <span className="gui-action-toast-stack-shelf" data-depth="1" aria-hidden="true" />}
+			{shelfCount >= 2 && (
+				<span className="gui-action-toast-stack-shelf gui-liquid-glass" data-depth="2" aria-hidden="true" />
+			)}
+			{shelfCount >= 1 && (
+				<span className="gui-action-toast-stack-shelf gui-liquid-glass" data-depth="1" aria-hidden="true" />
+			)}
 			{rows.map(toast => {
 				const member = toast.meta?.member;
 				const resolved = member ? botSender?.(member) : undefined;

@@ -139,7 +139,13 @@ describe("GeneralSettingsPage after merging About (#W456)", () => {
 		expect(banner !== null).toBe(true);
 		expect(banner.textContent).toContain("MusePi");
 		expect(banner.textContent).toContain("1.2.3");
-		expect(banner.querySelector(".gui-brand-mark")?.textContent).toBe("π");
+		// #W457: the shared headphone-orb brand art (BrandOrb), not the π
+		// placeholder glyph.
+		const mark = banner.querySelector<HTMLElement>("[data-settings-banner-mark]");
+		expect(mark !== null).toBe(true);
+		expect(mark?.querySelector(".gui-brand-orb-svg") !== null).toBe(true);
+		expect(mark?.textContent?.trim()).toBe("");
+		expect(banner.querySelector(".gui-brand-mark") === null).toBe(true);
 		const star = banner.querySelector<HTMLButtonElement>("[data-settings-repo-star]")!;
 		expect(star !== null).toBe(true);
 		expect(star.title).toBe(t("settings.aboutStar"));

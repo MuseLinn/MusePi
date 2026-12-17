@@ -68,6 +68,30 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 		return hit instanceof Element ? `${hit.tagName.toLowerCase()}.${hit.className}` : null;
 	};
 	const centerX = cardBox ? Math.round(cardBox.left + cardBox.width / 2) : 0;
+	const shellGlass = (() => {
+		if (shells.length !== 2) return false;
+		return shells.every(shell => {
+			const style = getComputedStyle(shell);
+			const after = getComputedStyle(shell, "::after");
+			const warp = shell.querySelector<HTMLElement>(":scope > .gui-liquid-glass-warp");
+			const frost = warp?.querySelector<HTMLElement>(":scope > .gui-liquid-glass-frost");
+			const ws = warp ? getComputedStyle(warp) : null;
+			const fs = frost ? getComputedStyle(frost) : null;
+			return (
+				shell.classList.contains("gui-liquid-glass") &&
+				Boolean(warp) &&
+				Boolean(frost) &&
+				(fs?.backdropFilter ?? "").includes("blur(") &&
+				ws?.overflow === "hidden" &&
+				style.overflow === "hidden" &&
+				parseFloat(style.borderBottomLeftRadius) > 0 &&
+				parseFloat(ws.borderBottomLeftRadius) === parseFloat(style.borderBottomLeftRadius) &&
+				style.clipPath === "none" &&
+				after.boxShadow !== "none" &&
+				after.boxShadow.includes("inset")
+			);
+		});
+	})();
 	return {
 		elements: {
 			deck: {
@@ -85,6 +109,7 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 						: null,
 				stepsInward:
 					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
+				glassTray: shellGlass,
 			},
 		},
 		hasStack: !!item,
@@ -506,6 +531,7 @@ const scenarios = {
 				peekBelow: { min: 10, max: 14 },
 				shellOverActions: { max: 0 },
 				shelfRounded: true,
+				glassTray: true,
 				stepsInward: { min: 10, max: 14 },
 			},
 		},
@@ -529,6 +555,7 @@ const scenarios = {
 				peekBelow: { min: 10, max: 14 },
 				shellOverActions: { max: 0 },
 				shelfRounded: true,
+				glassTray: true,
 				stepsInward: { min: 10, max: 14 },
 			},
 		},
