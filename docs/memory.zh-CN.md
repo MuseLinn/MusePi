@@ -150,16 +150,19 @@ MuseMem 后端下，`learn` 把明确的持久经验写入项目的 `learned.md`
 | `memories.phase1InputTokenLimit`      | `4000`  | 逐会话抽取输入上限                                                                                                |
 | `memories.fallbackTokenLimit`         | `16000` | 模型未声明有限上下文窗口时使用的 token 预算                                                                       |
 | `memories.summaryInjectionTokenLimit` | `5000`  | 摘要与已捕获经验注入系统提示的共享近似 token 上限                                                                 |
-| `memory.idleEnqueueEnabled`           | `false` | 会话安静一段时间后，执行当前记忆后端的整理（`/memory enqueue` 的同一条入口）                                      |
+| `memory.idleEnqueueEnabled`           | `false` | 会话安静一段时间后再整理一次（daemon 宿主在每轮回复后已自动整理；TUI/ACP 依赖此定时器）                       |
 | `memory.idleEnqueueMinutes`           | `60`    | 会话安静多久后执行，夹在 1 分钟到 24 小时之间                                                                      |
 
 ### 空闲整合
 
-`memory.idleEnqueueEnabled` 把一次整理交给内置 idle-maintenance 插件的安静会话定时器——空闲压缩和回顾已经在用它：`agent_end` 时在会话空闲、已结算且没有草稿输入的情况下布种，`turn_start`、`input`、压缩、会话切换/分支和关闭都会取消，每个会话各自计时。记忆定时器到点后调用 `AgentSession.runMemoryEnqueue()`，与 `/memory enqueue` 是同一条入口，再委托给当前记忆后端的 `enqueue(agentDir, cwd, session)`。
+有两条自动触发路径到达同一个后端入口 `enqueue(agentDir, cwd, session)`（与 `/memory enqueue` 相同）：
+
+- **回复结束后（桌面端/daemon 宿主）**：只要会话的 `memory.backend` 不是 `off`，`DaemonSessionHost` 会在每次 `agent_end` 调度一次评审。`MemoryReviewScheduler` 等待 2 秒安静时间，并按记忆根（记忆目录，而不是会话）合并：新回合会重新计时，正在进行的评审会吸收下一次变更。没有任何设置门控这条触发。
+- **长时间空闲后（所有宿主）**：`memory.idleEnqueueEnabled`（默认关闭）额外在 bundled idle-maintenance 插件的安静会话定时器上挂一次整理——空闲压缩和回顾也用它：`agent_end` 时在会话空闲、已结算且没有草稿输入的情况下布种，`turn_start`、`input`、压缩、会话切换/分支和关闭都会取消，每个会话各自计时。延迟由 `memory.idleEnqueueMinutes` 决定（默认 60 分钟，夹在 1 分钟到 24 小时之间）。bot 与群聊会话的车道策略强制打开这个开关；没有 daemon 评审的宿主（TUI、ACP）只有这条定时器。
 
 具体整理什么由后端决定。`musemem`（默认）先对 `learned.md` 跑机械卫生整理（语义去重、`_(until: …)_` 过期条目移入归档、超出上限的行），再跑三个有界的管家步骤，每步最多一次小模型调用：矛盾（指出互相矛盾的两条里哪条过时并归档）、合并（把近似重复折叠成一条规范表述）、提升（把过长的常驻经验移入专题文件，仍可被回忆检索，但不再注入每次提示）。每步写入都作为可撤销的整批日志记录，失败则文件原样不动。Mnemopi 跑完整的 `consolidate`，Sharpshooter 跑强制整合，Hindsight 先冲掉保留队列再把当前会话强制保留一次，off 后端什么都不做。
 
-默认关闭是因为整理可能调用模型，也因为在笔记有时间沉淀之后再整理才有用——而不是在用户还在其中的当前会话上。长期存活的会话是常态时（守护进程、网关聊天、连续开着数天的 bot）再按配置文件打开；bot 车道的身份记忆默认已经为 bot 打开它。
+这条长时间空闲的额外整理默认关闭：daemon 托管的会话在每轮回复后已经会整理，额外一次主要服务于一静就是几小时的会话（守护进程、网关聊天、连续开着数天的 bot——bot 默认已打开它）。如果 TUI 或 ACP 会话也会长期开着，再按配置文件打开。
 
 ## Hindsight 远端后端
 

@@ -1,5 +1,5 @@
 # Consistency record for memory.md / memory.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/memory
-memory.md: 970401ea103fb037b666db7ed428d5af01fb15e2
-memory.zh-CN.md: 41757d398edde6367fd7a9640de6c64bcb861f5e
+memory.md: e62b1abba6fa5ca380487b08db5350f1e83ada8a
+memory.zh-CN.md: 27f436a54c00f85fda117a1ce944edadba7c8607

@@ -152,16 +152,19 @@ If the requested memory role is not configured, memory model resolution falls ba
 | `memories.phase1InputTokenLimit`      | `4000`  | Per-session extraction input cap                                                                                                         |
 | `memories.fallbackTokenLimit`         | `16000` | Model token budget used when the model has no finite declared context window                                                             |
 | `memories.summaryInjectionTokenLimit` | `5000`  | Shared approximate token cap for the summary and captured lessons injected into the system prompt                                        |
-| `memory.idleEnqueueEnabled`           | `false` | Run the active backend's tidy/consolidation pass (the `/memory enqueue` entry point) after the session has been quiet for a while         |
+| `memory.idleEnqueueEnabled`           | `false` | Add one more tidy pass after the session has been quiet for a while (daemon hosts already tidy 2 s after each reply; TUI/ACP rely on this timer) |
 | `memory.idleEnqueueMinutes`           | `60`    | How long the session stays quiet before that pass runs; clamped to 1 minute – 24 hours                                                     |
 
 ### Idle consolidation
 
-`memory.idleEnqueueEnabled` puts a tidy pass on the bundled idle-maintenance plugin's quiet-session timer, the one that already arms idle compaction and the recap: `agent_end` arms the timers when the session is idle, settled and has no draft input; `turn_start`, `input`, compaction, session switching/branching and shutdown disarm them; each session keeps its own timers. When the memory timer fires it calls `AgentSession.runMemoryEnqueue()` — the same entry point as `/memory enqueue` — which delegates to the active backend's `enqueue(agentDir, cwd, session)`.
+Two automatic triggers reach the backend's `enqueue(agentDir, cwd, session)` — the same entry point as `/memory enqueue`:
+
+- **After a reply (desktop/daemon hosts).** `DaemonSessionHost` schedules a review on every `agent_end` for a session whose `memory.backend` is not `off`. `MemoryReviewScheduler` waits 2 s of quiet and coalesces per memory root (the memory directory, not the session): a new turn re-arms the timer, and a review already in flight absorbs the next change. No setting gates this trigger.
+- **After a long idle (all hosts).** `memory.idleEnqueueEnabled` (default off) puts an additional pass on the bundled idle-maintenance plugin's quiet-session timer, the one that already arms idle compaction and the recap: `agent_end` arms the timers when the session is idle, settled and has no draft input; `turn_start`, `input`, compaction, session switching/branching and shutdown disarm them; each session keeps its own timers. The delay is `memory.idleEnqueueMinutes` (default 60, clamped 1 minute – 24 hours). Bot and group sessions force this switch on in their lane policy; hosts without the daemon review (TUI, ACP) have only this timer.
 
 What the pass does is the backend's business. `musemem` (the default) runs the mechanical hygiene pass over `learned.md` (semantic dedupe, expired `_(until: …)_` rows move to the archive, the line cap) and then three bounded steward steps, each at most one tiny-model call: contradictions (name the outdated side of a contradictory pair and archive it), merges (collapse near-duplicates into one canonical line) and promotions (move overly long resident lessons into topic files, still recall-searchable but no longer injected into every prompt). Each step's writes are journaled as one undoable batch and a failure leaves the file untouched. Mnemopi runs its full `consolidate` pass, Sharpshooter a forced consolidation, Hindsight flushes its retain queue and retains the current session, and the off backend does nothing.
 
-It is off by default because a tidy pass can call a model, and because tidying is most useful on notes that have had time to settle — not on the session the user is still in. Turn it on per profile when long-lived sessions are normal (a daemon, a gateway chat, or a bot that stays open for days); the bot lane's identity-memory defaults already enable it for bots.
+The long-idle pass is off by default because it is an extra: daemon-hosted sessions already tidy after each reply, and the extra pass mainly serves sessions that sit idle for hours (a daemon, a gateway chat, or a bot that stays open for days — bots turn it on by default). Turn it on per profile when TUI or ACP sessions are long-lived too.
 
 ## Hindsight remote backend
 

@@ -2436,9 +2436,9 @@ export const settings = {
 	"settings.onboardingMemoryBackend": "让 MusePi 跨会话记住内容",
 	"settings.onboardingMemoryBackendDescription":
 		"在本机保存过去工作的笔记，需要时带回来。除非你之后选远端后端，否则内容不会离开这台电脑。",
-	"settings.onboardingMemoryIdle": "我不在时整理记忆",
+	"settings.onboardingMemoryIdle": "空闲时再整理一次记忆",
 	"settings.onboardingMemoryIdleDescription":
-		"一段时间没有新消息时（默认安静 1 小时），在后台自动整理记忆：去重、合并相近条目、清理过期内容；延迟可在设置里调整。",
+		"桌面端在每轮回复结束后会自动整理记忆。开启后，长时间没有新消息的会话还会在静置达到设定时间（默认 1 小时）时再整理一次；延迟可在设置里调整。",
 	"settings.onboardingBranchDesign": "设计模式（新）",
 	"settings.onboardingBranchDesignBody":
 		"设计模式让 agent 变成 UI 设计师：先对齐简报（目标、平台、风格基准、参考、交付物），先判断结构再谈配色，产出的是带 manifest 的可预览设计稿，而不是实现代码。要落地实现时切回 Work 模式。",
@@ -7671,11 +7671,11 @@ export const settings = {
 	"settings.memoryWorkspaceEmptyHint": "本地摘要流水线尚未写入记忆文件。",
 	"settings.memory.group.backend": "后端",
 	"settings.memory.group.maintenance": "记忆维护",
-	"settings.memory.idleEnqueue.title": "空闲时整理记忆",
+	"settings.memory.idleEnqueue.title": "空闲时再整理一次记忆",
 	"settings.memory.idleEnqueue.desc":
-		"会话安静一段时间后，自动整理记忆：去重、归档过期条目，并由小模型合并相近条目、消解互相矛盾的说法、把过长的常驻笔记移出常驻层。具体做哪些整理由所用的记忆后端决定。",
+		"会话静置超过设定时间后，在后台再整理一次记忆：去重、归档过期条目，并由小模型合并相近条目、消解矛盾说法、把过长的常驻笔记移出常驻层（具体做哪些由后端决定）。桌面端每轮回复结束后已会自动整理，这个开关为长时间安静的会话额外补一次；默认关闭。",
 	"settings.memory.idleEnqueueMinutes.title": "空闲整理延迟",
-	"settings.memory.idleEnqueueMinutes.desc": "会话安静多久之后开始自动整理。",
+	"settings.memory.idleEnqueueMinutes.desc": "会话静置多久之后再整理一次。",
 	"settings.memory.idleEnqueueMinutes.option.15m": "15 分钟",
 	"settings.memory.idleEnqueueMinutes.option.30m": "30 分钟",
 	"settings.memory.idleEnqueueMinutes.option.1h": "1 小时",
