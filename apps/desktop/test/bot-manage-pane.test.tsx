@@ -306,7 +306,7 @@ describe("BotManagePane", () => {
 		await flush(6);
 		const pickerPanel = document.querySelector<HTMLElement>(".gui-bot-picker-panel");
 		expect(pickerPanel).toBeTruthy();
-		expect(pickerPanel?.querySelector(".gui-model-think")).toBeNull();
+		expect(pickerPanel?.querySelector(".gui-model-think") === null).toBe(true);
 		expect(document.querySelectorAll("[data-bot-thinking]").length).toBe(1);
 		const thumb = row?.querySelector<HTMLElement>('[role="slider"]');
 		expect(thumb === null || thumb === undefined).toBe(false);

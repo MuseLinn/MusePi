@@ -195,8 +195,8 @@ describe("desktop pet bubble state transitions", () => {
 		act(() => top.querySelector<HTMLElement>(".pet-bubble__body")!.click());
 		const cards = [...document.querySelectorAll<HTMLElement>(".pet-bubbles--expanded .pet-bubble--session")];
 		const plain = cards.find(card => card.querySelector(".pet-bubble__title")?.textContent === "Background session");
-		expect(plain).toBeDefined();
-		expect(plain!.querySelector(".pet-bubble__sender")).toBeNull();
+		expect(plain !== undefined).toBe(true);
+		expect(plain!.querySelector(".pet-bubble__sender") === null).toBe(true);
 	});
 
 	test("an event bubble and an approval bubble stamp the bot identity when carried", () => {

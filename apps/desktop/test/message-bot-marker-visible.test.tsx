@@ -106,7 +106,7 @@ describe("message_bot capsule survives the bot-lane hidden tool policy", () => {
 				/>,
 			);
 			const pill = container.querySelector<HTMLElement>("[data-bot-marker]");
-			expect(pill).not.toBeNull();
+			expect(pill !== null).toBe(true);
 			expect(pill?.tagName).toBe("BUTTON");
 			expect(pill?.textContent).toContain("Leo");
 			// The private message body is not dumped into the 1v1 chat card.
@@ -131,7 +131,7 @@ describe("message_bot capsule survives the bot-lane hidden tool policy", () => {
 				textOnly={false}
 			/>,
 		);
-		expect(container.querySelector("[data-bot-marker]")).toBeNull();
-		expect(container.querySelector(".tv-card")).toBeNull();
+		expect(container.querySelector("[data-bot-marker]") === null).toBe(true);
+		expect(container.querySelector(".tv-card") === null).toBe(true);
 	});
 });

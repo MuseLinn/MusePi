@@ -71,7 +71,7 @@ describe("GroupDetailPanel (group room)", () => {
 		// Repeating it on this view nested a second rounded 288px card, shadow
 		// and card padding inside the Agent pane; the detail must be a plain fill.
 		const detail = container.querySelector<HTMLElement>(".gui-group-detail");
-		expect(detail).not.toBeNull();
+		expect(detail !== null).toBe(true);
 		expect(detail!.className).not.toContain("gui-pane-right");
 		expect(container.querySelectorAll(".gui-pane-right--inner").length).toBe(0);
 		const text = container.textContent ?? "";

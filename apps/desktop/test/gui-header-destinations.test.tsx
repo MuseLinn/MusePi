@@ -110,7 +110,7 @@ describe("topbar session chrome by destination", () => {
 		expect(count(host, ".gui-session-tab")).toBe(2);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
 		// The switcher trigger is the chat-thread button outside the strip.
-		expect(host.querySelector(".gui-session-tabs [data-header-trigger='switcher']")).toBeNull();
+		expect(host.querySelector(".gui-session-tabs [data-header-trigger='switcher']") === null).toBe(true);
 	});
 
 	it("shows the title switcher when the Sessions destination has no tabs", async () => {
@@ -129,7 +129,7 @@ describe("topbar session chrome by destination", () => {
 		// Bot lane keeps its read-only title menu.
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
 		// The switcher popup itself is not mounted either.
-		expect(host.querySelector(".gui-header-title-menu")).toBeNull();
+		expect(host.querySelector(".gui-header-title-menu") === null).toBe(true);
 	});
 
 	it("bot lane without tabs shows the minimal identity with no switcher", async () => {
@@ -207,7 +207,7 @@ describe("leading cluster carries the command capsule", () => {
 		).toBe(true);
 		// Exactly one capsule in the header; the centre row no longer carries it.
 		expect(count(host, '[data-header-trigger="command"]')).toBe(1);
-		expect(host.querySelector(".gui-header > [data-header-trigger='command']")).toBeNull();
+		expect(host.querySelector(".gui-header > [data-header-trigger='command']") === null).toBe(true);
 		await act(async () => capsule?.click());
 		expect(searches.count).toBe(1);
 	});

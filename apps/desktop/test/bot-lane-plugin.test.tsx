@@ -1013,8 +1013,8 @@ describe("drag drops", () => {
 
 	it("hides on drop only for a bot that can be hidden (never the main bot)", () => {
 		expect(dropHiddenChange({})).toBe(true);
-		expect(dropHiddenChange({ main: true })).toBeNull();
-		expect(dropHiddenChange({ hidden: true })).toBeNull();
+		expect(dropHiddenChange({ main: true }) === null).toBe(true);
+		expect(dropHiddenChange({ hidden: true }) === null).toBe(true);
 	});
 });
 
@@ -1035,9 +1035,9 @@ describe("BotLanePanel current-bot mark", () => {
 		const chief = container.querySelector<HTMLElement>("[data-bot-id='chief']")!;
 		// The host has no open session: a tile with a current mark over the
 		// "pick a bot" landing read as selected-but-no-chat. Landing marks nothing.
-		expect(chief.getAttribute("aria-current")).toBeNull();
+		expect(chief.getAttribute("aria-current") === null).toBe(true);
 		expect(chief.getAttribute("data-bot-tile")).toBe("main");
-		expect(container.querySelector("[data-bot-id='solo']")?.getAttribute("aria-current")).toBeNull();
+		expect(container.querySelector("[data-bot-id='solo']")?.getAttribute("aria-current") === null).toBe(true);
 	});
 
 	it("marks the bot whose own session is open and nothing else", async () => {
@@ -1149,7 +1149,7 @@ describe("BotLanePanel row menu actions", () => {
 		expect(container.querySelector(".gui-bot-row-unread") === null).toBe(true);
 		await chooseMenuAction(container, "marvin", "menu-unread");
 		expect(container.querySelector(".gui-bot-row-unread") !== null).toBe(true);
-		expect(localStorage.getItem(SEEDED_KEY)).toBeNull();
+		expect(localStorage.getItem(SEEDED_KEY) === null).toBe(true);
 
 		// The pair: an unread row's menu offers read instead.
 		await chooseMenuAction(container, "marvin", "menu-read");
@@ -1217,7 +1217,7 @@ describe("BotLanePanel row menu actions", () => {
 		// W447: ONE menu entry — the candidates live in a dialog (DS Bot parity),
 		// not as a flat fan of "Replace main with X" rows.
 		expect(document.querySelectorAll("[data-bot-action='menu-replace-main']").length).toBe(1);
-		expect(replace?.getAttribute("data-bot-replace-target")).toBeNull();
+		expect(replace?.getAttribute("data-bot-replace-target") === null).toBe(true);
 		expect(document.querySelector("[data-bot-action='menu-main']") === null).toBe(true);
 		await click(replace!);
 		const dialog = document.querySelector<HTMLElement>(
@@ -1235,7 +1235,9 @@ describe("BotLanePanel row menu actions", () => {
 		await flush(24);
 		// The pick closes the dialog and sends exactly one promotion write, with
 		// no pin writes on either side.
-		expect(document.querySelector(`[role="dialog"][aria-label="${t("agents.botsReplaceMain")}"]`)).toBeNull();
+		expect(document.querySelector(`[role="dialog"][aria-label="${t("agents.botsReplaceMain")}"]`) === null).toBe(
+			true,
+		);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
 			{ method: "bot.flags", params: { id: "heir", main: true } },
 		]);
@@ -2011,7 +2013,7 @@ describe("BotSettingsDialog", () => {
 		expect(groupRow).toBeTruthy();
 		// The stored route selects the nested CLI-default row (and marks its
 		// group) instead of pinning a raw `local:opencode` row above the list.
-		expect(document.querySelector('[data-bot-picker-kind="current"]')).toBeNull();
+		expect(document.querySelector('[data-bot-picker-kind="current"]') === null).toBe(true);
 		expect(groupRow.className).toContain("gui-bot-picker-option--selected");
 		await click(groupRow);
 		await flush(4);
@@ -2022,13 +2024,13 @@ describe("BotSettingsDialog", () => {
 		const kimiRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "kimi",
 		)!;
-		expect(kimiRow.getAttribute("disabled")).not.toBeNull();
+		expect(kimiRow.getAttribute("disabled") !== null).toBe(true);
 		const claudeRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
 			r => r.dataset.botPickerValue === "claude",
 		)!;
 		// Claude's stream-json driver landed (phase three): the row is
 		// selectable now, not a no-driver placeholder.
-		expect(claudeRow.getAttribute("disabled")).toBeNull();
+		expect(claudeRow.getAttribute("disabled") === null).toBe(true);
 		expect(claudeRow.textContent).toContain(t("agents.botEngineSignedIn"));
 		// Enumerated models replace the CLI-default fallback row.
 		const codexRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
@@ -2058,7 +2060,7 @@ describe("BotSettingsDialog", () => {
 		expect(manage).toBeTruthy();
 		expect(manage?.textContent).toContain(t("agents.botEngineManageLocal"));
 		expect(footer?.querySelectorAll("button").length).toBe(1);
-		expect(document.querySelector("[data-bot-engine-add]")).toBeNull();
+		expect(document.querySelector("[data-bot-engine-add]") === null).toBe(true);
 		const retired = new Set([
 			// W453 retired the old footer keys from the locale; keep their old
 			// visible labels (both languages) literal so a hardcoded comeback is
@@ -2141,7 +2143,7 @@ describe("BotSettingsDialog", () => {
 		await flush(6);
 		const panel = document.querySelector<HTMLElement>(".gui-bot-picker-panel");
 		expect(panel).toBeTruthy();
-		expect(panel?.querySelector(".gui-model-think")).toBeNull();
+		expect(panel?.querySelector(".gui-model-think") === null).toBe(true);
 		expect(document.querySelectorAll("[data-bot-thinking]").length).toBe(1);
 		// The local engine tab has no thinking level: the row leaves with it.
 		const localTab = document.querySelector<HTMLElement>('.gui-bot-picker-tabs .gui-seg-item[aria-checked="false"]')!;

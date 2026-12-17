@@ -113,10 +113,10 @@ describe("task center: bot-owned routine", () => {
 		const calls = await mountPage([BOT_TASK, PLAIN_TASK]);
 		await click(".gui-scheduled-detail .gui-scheduled-del");
 		const panel = dialog();
-		expect(panel).not.toBeNull();
-		expect(panel?.querySelector(".gui-cron-delete-opts")).toBeNull();
+		expect(panel !== null).toBe(true);
+		expect(panel?.querySelector(".gui-cron-delete-opts") === null).toBe(true);
 		expect(panel?.querySelectorAll("input[type=radio]").length ?? -1).toBe(0);
-		expect(panel?.querySelector(".gui-cron-delete-sessions")).toBeNull();
+		expect(panel?.querySelector(".gui-cron-delete-sessions") === null).toBe(true);
 		await click(".gui-scheduled-del", panel!);
 		const deletes = calls.filter(call => call.method === "cron.delete");
 		expect(deletes).toHaveLength(1);
@@ -128,8 +128,8 @@ describe("task center: bot-owned routine", () => {
 		const calls = await mountPage([PLAIN_TASK, BOT_TASK]);
 		await click(".gui-scheduled-detail .gui-scheduled-del");
 		const panel = dialog();
-		expect(panel).not.toBeNull();
-		expect(panel?.querySelector(".gui-cron-delete-opts")).not.toBeNull();
+		expect(panel !== null).toBe(true);
+		expect(panel?.querySelector(".gui-cron-delete-opts") !== null).toBe(true);
 		expect(panel?.querySelectorAll("input[type=radio]").length).toBe(3);
 		// Pick the delete-sessions radio (third option) and confirm.
 		const radios = [...panel!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];

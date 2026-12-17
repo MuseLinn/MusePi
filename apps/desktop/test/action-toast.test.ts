@@ -178,7 +178,7 @@ describe("ActionToastStack", () => {
 		const card = toastElement();
 		expect(card.querySelector(".gui-notification-avatar .gui-agent-avatar") !== null).toBe(true);
 		// The avatar takes the kind glyph's seat, exactly like the bell row.
-		expect(card.querySelector(".gui-notification-kind")).toBeNull();
+		expect(card.querySelector(".gui-notification-kind") === null).toBe(true);
 		const label = card.querySelector<HTMLElement>(".gui-notification-sender-label")!;
 		expect(label.textContent).toBe("Kimi");
 		expect(label.style.color === "#4f7cff" || label.style.color === "rgb(79, 124, 255)").toBe(true);
@@ -190,7 +190,7 @@ describe("ActionToastStack", () => {
 			() => void pushActionToast({ kind: "info", message: "note", meta: { member: "ghost", memberLabel: "Ghost" } }),
 		);
 		const card = toastElement();
-		expect(card.querySelector(".gui-notification-avatar")).toBeNull();
+		expect(card.querySelector(".gui-notification-avatar") === null).toBe(true);
 		expect(card.querySelector(".gui-notification-kind") !== null).toBe(true);
 		const label = card.querySelector<HTMLElement>(".gui-notification-sender-label")!;
 		expect(label.textContent).toBe("Ghost");
