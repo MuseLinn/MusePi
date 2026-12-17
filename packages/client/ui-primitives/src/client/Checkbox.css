@@ -1,0 +1,107 @@
+/* Shared checkbox — the one custom-drawn checkbox for settings cards, task
+ * dialogs and menus. Native inputs are kept only where a form/select-all
+ * group needs them; product surfaces use this control so checked, mixed,
+ * disabled and focus states read as one system in both themes. */
+
+.gui-checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 32px;
+	min-width: 32px;
+	padding: 5px 10px 5px 6px;
+	margin: 0;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.35;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease-out;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.gui-checkbox:not(.gui-checkbox--labelled) {
+	justify-content: center;
+	padding: 6px;
+}
+
+.gui-checkbox-box {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 28%, transparent);
+	border-radius: var(--radius-sm);
+	background: var(--control-fill);
+	box-shadow: var(--control-rim);
+	color: var(--color-accent-fg);
+	transition:
+		background-color 120ms ease-out,
+		border-color 120ms ease-out;
+}
+
+.gui-checkbox-glyph {
+	width: 12px;
+	height: 12px;
+}
+
+.gui-checkbox-label {
+	min-width: 0;
+}
+
+/* Hover is for live controls only: a disabled checkbox must not react. */
+.gui-checkbox:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+.gui-checkbox:hover:not(:disabled) .gui-checkbox-box {
+	border-color: color-mix(in oklab, var(--color-text) 42%, transparent);
+	background: var(--control-fill-hover);
+}
+
+.gui-checkbox--on .gui-checkbox-box,
+.gui-checkbox--mixed .gui-checkbox-box {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+}
+
+.gui-checkbox--on:hover:not(:disabled) .gui-checkbox-box,
+.gui-checkbox--mixed:hover:not(:disabled) .gui-checkbox-box {
+	border-color: var(--color-accent-hover);
+	background: var(--color-accent-hover);
+}
+
+.gui-checkbox:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-checkbox:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+	.gui-checkbox {
+		min-height: 44px;
+		padding: 8px 12px 8px 10px;
+	}
+
+	.gui-checkbox:not(.gui-checkbox--labelled) {
+		min-width: 44px;
+		padding: 8px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-checkbox,
+	.gui-checkbox-box {
+		transition: none;
+	}
+}

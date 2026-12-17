@@ -1271,6 +1271,12 @@ export const settings = {
 	"settings.taskCalendarEmpty":
 		"The calendar shows which days each task runs — days with routines get dots. Create a task to see it here.",
 	"settings.scheduledEditor": "Routine",
+	"settings.scheduledEditorNew": "New routine",
+	"settings.scheduledEditorEdit": "Edit routine",
+	"settings.scheduledEditorDesc":
+		"Set what triggers the routine, the prompt it runs, and where results are delivered.",
+	"settings.scheduledSectionBasics": "Basics",
+	"settings.scheduledSectionRun": "Run & delivery",
 	"settings.scheduledName": "Name",
 	"settings.scheduledNamePlaceholder": "Task name, e.g. Daily finance briefing",
 	"settings.scheduledPrompt": "Execution prompt",

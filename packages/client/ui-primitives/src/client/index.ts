@@ -1,3 +1,4 @@
+export * from "./Checkbox";
 export * from "./DialogFrame";
 export * from "./Disclosure";
 export * from "./FadeScroll";

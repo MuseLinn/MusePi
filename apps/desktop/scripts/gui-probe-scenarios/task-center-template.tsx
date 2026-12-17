@@ -65,8 +65,13 @@ function readForm(): FormReading {
 	const morph = document.querySelector<HTMLElement>(".gui-dialog-morph");
 	const name = dialog?.querySelector<HTMLInputElement>(".gui-cron-form input.gui-task-input") ?? null;
 	const cron = dialog?.querySelector<HTMLInputElement>(".gui-cron-expr") ?? null;
-	const time = dialog?.querySelector<HTMLInputElement>('input[type="time"]') ?? null;
-	const prompt = dialog?.querySelector<HTMLTextAreaElement>(".gui-widget-editor-textarea") ?? null;
+	// W470 moved schedule editing into the trigger column; the left column's
+	// first time input is the optional "Ends at" bound, not the routine time.
+	const time = dialog?.querySelector<HTMLInputElement>('.gui-cron-trigger-edit input[type="time"]') ?? null;
+	const prompt =
+		dialog?.querySelector<HTMLTextAreaElement>(".gui-cron-textarea--prompt") ??
+		dialog?.querySelector<HTMLTextAreaElement>(".gui-widget-editor-textarea") ??
+		null;
 	const dialogRect = dialog?.getBoundingClientRect();
 	const footRect = foot?.getBoundingClientRect();
 	return {

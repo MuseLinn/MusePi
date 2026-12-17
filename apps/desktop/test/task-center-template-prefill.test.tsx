@@ -68,8 +68,10 @@ function readEditor(): {
 	const dialog = document.querySelector<HTMLElement>(".gui-cron-dialog");
 	const name = dialog?.querySelector<HTMLInputElement>(".gui-cron-form input.gui-task-input") ?? null;
 	const cron = dialog?.querySelector<HTMLInputElement>(".gui-cron-expr") ?? null;
-	const time = dialog?.querySelector<HTMLInputElement>('input[type="time"]') ?? null;
-	const prompt = dialog?.querySelector<HTMLTextAreaElement>(".gui-widget-editor-textarea") ?? null;
+	// Schedule fields live with the selected trigger in the right column; the
+	// left column's "Ends at" time input is unrelated to the routine schedule.
+	const time = dialog?.querySelector<HTMLInputElement>('.gui-cron-trigger-edit input[type="time"]') ?? null;
+	const prompt = dialog?.querySelector<HTMLTextAreaElement>(".gui-cron-textarea--prompt") ?? null;
 	return {
 		present: dialog !== null,
 		name: name?.value ?? null,

@@ -492,38 +492,9 @@
 .gui-cron-toggle input:checked + .gui-cron-toggle-track::after {
 	transform: translateX(15px);
 }
-.gui-cron-dialog {
-	width: min(520px, calc(100vw - 80px));
-}
-.gui-cron-form {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-}
-.gui-cron-weekdays {
-	display: flex;
-	gap: 6px;
-}
-.gui-cron-weekday {
-	flex: 1;
-	padding: 5px 0;
-	border: 1px solid rgba(128, 128, 128, 0.3);
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: inherit;
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-}
-.gui-cron-weekday--on {
-	border-color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
-	color: var(--color-accent);
-}
-/* CronEditor trigger list + add menu (multi-trigger editor). Rows carry the
- * template-card surface (1px var(--border) + radius-lg + raised fill) so the
- * list reads as the same card language as the empty-state templates; the
- * selected row alone takes the accent edge, never louder than the field. */
+/* CronEditor trigger list + add menu (multi-trigger editor). Rows are flat
+ * cards in the selected section; only the selected row takes the accent edge
+ * and a left marker, so the list stays calmer than the fields it edits. */
 .gui-cron-trigger-list {
 	display: flex;
 	flex-direction: column;
@@ -535,12 +506,19 @@
 	gap: var(--space-2);
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 72%, transparent);
 	padding: 8px 8px 8px 12px;
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out;
+}
+.gui-cron-trigger-row:hover {
+	border-color: color-mix(in oklab, var(--color-text) 22%, transparent);
 }
 .gui-cron-trigger-row--on {
 	border-color: var(--color-accent);
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+	box-shadow: inset 3px 0 0 var(--color-accent);
 }
 .gui-cron-trigger-main {
 	flex: 1;
@@ -555,11 +533,17 @@
 	text-align: left;
 	cursor: pointer;
 	padding: 2px 0;
+	border-radius: var(--radius-sm);
+}
+.gui-cron-trigger-main:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 .gui-cron-trigger-kind {
 	font-size: var(--ui-font-size-xs);
 	font-weight: 600;
-	color: var(--color-text-faint);
+	line-height: 1.35;
+	color: var(--color-text-muted);
 }
 .gui-cron-trigger-summary {
 	max-width: 100%;
@@ -567,11 +551,13 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-size: var(--ui-font-size-sm);
+	line-height: 1.4;
 	font-variant-numeric: tabular-nums;
 }
 /* Delete rests faint; row hover lifts it one step, its own focus one more —
  * present without competing with the row's summary. */
 .gui-cron-trigger-row .gui-tool-btn {
+	flex: none;
 	color: var(--color-text-faint);
 }
 .gui-cron-trigger-row:hover .gui-tool-btn {
@@ -580,27 +566,43 @@
 .gui-cron-trigger-row .gui-tool-btn:focus-visible {
 	color: var(--color-text);
 }
+.gui-cron-trigger-row .gui-tool-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
 /* Group boundary between the trigger list and the selected trigger's edit
  * surface: one hairline at the field gap's rhythm, not a card inside a card. */
 .gui-cron-trigger-divider {
 	height: 1px;
 	background: var(--border);
-	margin: 4px 0;
+	margin: 0;
+}
+.gui-cron-trigger-edit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
 }
 /* Validation speaks in danger ink; ordinary hints stay muted. */
 .gui-cron-trigger-error {
 	color: var(--color-danger);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
 }
 /* Solid panel (material off at the hook, W91 picker口径): the menu carries a
  * form of its own, so the shared glass read straight through to the fields
- * behind it. Same edge/rim/lift tokens as the picker panel. */
+ * behind it. Same edge/rim/lift tokens as the picker panel. Height clamping
+ * and the scroll box stay with the shared floating-menu hook
+ * (`.gui-menu-scroll`): the shell must never scroll or its glass layers move
+ * with the content. */
 .gui-cron-trigger-menu {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	min-width: 260px;
+	width: min(340px, calc(100vw - 24px));
+	min-width: 0;
 	max-width: 340px;
-	padding: 12px;
+	padding: 14px;
 	border: 1px solid var(--glass-hairline);
 	border-radius: var(--radius-xl);
 	background-color: var(--glass-card-bg);
@@ -609,6 +611,9 @@
 		inset 0 -1px 0 var(--glass-rim-lo),
 		var(--glass-card-shadow);
 }
+/* The four-way watch kind is one row inside the menu; fill the menu width
+ * instead of letting the intrinsic labels push the panel wider (the shared
+ * wrapping rules live beside .gui-cron-seg). */
 .gui-cron-trigger-menu-group {
 	font-size: var(--ui-font-size-xs);
 	font-weight: 600;
@@ -629,34 +634,27 @@
 	color: inherit;
 	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		color 120ms ease-out,
+		background-color 120ms ease-out;
 }
 .gui-cron-trigger-preset:hover {
 	border-color: var(--color-accent);
 	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 .gui-cron-trigger-watch-row {
 	display: flex;
-	align-items: flex-end;
-	gap: 12px;
-}
-.gui-cron-trigger-watch-row label {
-	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-muted);
+	align-items: stretch;
+	gap: var(--space-2);
 }
-.gui-cron-trigger-watch-row input[type="number"] {
-	width: 76px;
+.gui-cron-trigger-watch-row .gui-cron-every-field input {
+	width: 96px;
 }
 .gui-cron-expr {
 	font-family: var(--gui-font-mono, ui-monospace, monospace);
-}
-.gui-cron-form-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-	margin-top: 4px;
 }
 
 /* ── Scheduled tasks (two-tier shell: left panel in the rail's sidebar
@@ -887,118 +885,353 @@
 .gui-scheduled-detail-empty {
 	min-height: 100%;
 }
-.gui-cron-dialog {
-	width: min(720px, calc(100vw - 80px));
-	max-height: min(680px, calc(100vh - 80px));
+/* Routine editor dialog (W470): a wide two-column form with a fixed header
+ * (title + description + close), one scrollable body and a pinned footer
+ * carrying the two checkboxes and the actions. At narrow widths the grid
+ * collapses to one column; on phones the dialog keeps a 12px gutter. */
+.gui-dialog.gui-cron-dialog {
+	width: min(980px, calc(100vw - 48px));
+	height: min(780px, calc(100vh - 48px));
+	max-height: calc(100vh - 48px);
 	display: flex;
 	flex-direction: column;
 }
+@supports (height: 100dvh) {
+	.gui-dialog.gui-cron-dialog {
+		height: min(780px, calc(100dvh - 48px));
+		max-height: calc(100dvh - 48px);
+	}
+}
 /* DialogFrame wraps children in `.gui-dialog-morph`, which is a block by
- * default. A block wrapper voids the form scroller's `flex: 1 1 auto`, so the
- * form grew past the dialog's height and the dialog clipped it: the footer
- * (Save and the two switches) sat below the edge with no scrollbar and no
- * wheel target — unreachable, not merely off-screen. Continue the dialog's
- * flex column here and let the form, not the footer, absorb the overflow.
- * Same contract as `.gui-collab-dialog`. */
+ * default. A block wrapper voids the scroller's `flex: 1 1 auto`, so the form
+ * grows past the dialog's height and the footer (Save and the two checkboxes)
+ * sits below the edge with no scrollbar and no wheel target — unreachable,
+ * not merely off-screen. Continue the dialog's flex column here and let the
+ * body, not the footer, absorb the overflow. Same contract as
+ * `.gui-collab-dialog`. */
 .gui-dialog.gui-cron-dialog > .gui-dialog-morph {
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	overflow: hidden;
 }
-.gui-cron-form-scroll {
-	flex: 1 1 auto;
-	overflow-y: auto;
-	overflow-x: hidden;
-	min-height: 0;
+
+.gui-cron-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+	border-bottom: 1px solid var(--border);
+	flex-shrink: 0;
 }
-.gui-cron-form {
+.gui-cron-head-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 28%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+}
+.gui-cron-head-text {
+	flex: 1 1 auto;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
-	padding: 16px 18px 4px;
+	gap: 2px;
+}
+.gui-cron-title {
+	margin: 0;
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.01em;
+	color: var(--color-text);
+}
+.gui-cron-desc {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+.gui-cron-close {
+	flex: none;
+	margin: -2px -2px 0 0;
+}
+
+.gui-cron-form-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+}
+.gui-cron-form {
+	padding: var(--space-4) var(--space-5) var(--space-5);
 }
 .gui-cron-form-grid {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 8px 20px;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+	gap: var(--space-4);
 	align-items: start;
 }
 .gui-cron-form-col {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: var(--space-4);
 	min-width: 0;
 }
-.gui-cron-form-foot {
+.gui-cron-section {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding: 12px 18px;
-	border-top: 1px solid rgba(128, 128, 128, 0.15);
-	flex-shrink: 0;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+	padding: var(--space-4);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface-raised) 46%, transparent);
 }
-.gui-cron-form-toggles {
+.gui-cron-section-head {
 	display: flex;
 	align-items: center;
-	gap: 14px;
+	gap: var(--space-2);
 	min-width: 0;
 }
-.gui-cron-enabled {
+.gui-cron-section-title {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-muted);
+}
+.gui-cron-field {
 	display: flex;
-	align-items: center;
-	gap: 8px;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.gui-cron-field-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: var(--space-3);
+	align-items: start;
+}
+/* GuiSelect triggers carry a 180px min-width; inside a narrow grid cell that
+ * min-width beat the 1fr track and pushed the second select out of the
+ * section (390px viewport). Let each trigger shrink to its track and fill it. */
+.gui-cron-dialog .gui-select-trigger {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
+.gui-cron-field-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+	gap: var(--space-3);
+}
+.gui-cron-label {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 2px;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text-secondary);
+}
+.gui-cron-required {
+	color: var(--color-danger);
+	font-weight: 600;
+}
+.gui-cron-hint {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+.gui-cron-dialog .gui-task-input {
+	min-height: var(--control-height-field);
+	padding: 7px 10px;
 	font-size: var(--ui-font-size-sm);
-	cursor: pointer;
+	line-height: 1.4;
 }
-.gui-cron-enabled input {
-	accent-color: var(--color-accent);
-	width: 15px;
-	height: 15px;
+.gui-cron-dialog .gui-task-input::placeholder {
+	color: var(--color-text-faint);
+	opacity: 1;
+}
+.gui-cron-dialog .gui-task-input:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-focus-ring);
+}
+.gui-cron-dialog .gui-task-input:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.gui-cron-dialog .gui-task-input[type="time"] {
+	font-variant-numeric: tabular-nums;
+}
+.gui-cron-textarea {
+	display: block;
+	width: 100%;
+	min-height: 84px;
+	resize: vertical;
+	font-family: inherit;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.5;
+}
+.gui-cron-textarea--prompt {
+	min-height: 116px;
+}
+.gui-cron-textarea--code {
+	min-height: 68px;
+	font-family: var(--gui-font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	line-height: 1.5;
 }
 .gui-cron-time-row {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	margin-bottom: 6px;
+	gap: var(--space-2);
+	min-width: 0;
 }
-
-
+.gui-cron-time-row .gui-task-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-cron-time-row .gui-calendar-wrap {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-cron-time-row .gui-cron-time-input {
+	flex: 0 0 108px;
+}
+.gui-cron-time-row .gui-tool-btn {
+	flex: none;
+}
+.gui-cron-times {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
 .gui-cron-add-time {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	gap: var(--space-1);
-	background: none;
+	width: 100%;
+	min-height: 34px;
+	padding: 6px 12px;
+	background: transparent;
 	border: 1px dashed var(--border-strong);
 	border-radius: var(--radius-lg);
-	padding: 6px 12px;
 	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
 	color: var(--color-accent);
 	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out;
+}
+.gui-cron-add-time:hover {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 7%, transparent);
+}
+.gui-cron-add-time:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+.gui-cron-add-time[aria-expanded="true"] {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 9%, transparent);
+}
+.gui-cron-weekdays {
+	display: flex;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.gui-cron-weekday {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 5px 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out,
+		color 120ms ease-out;
+}
+.gui-cron-weekday:hover {
+	border-color: color-mix(in oklab, var(--color-text) 28%, transparent);
+	color: var(--color-text);
+}
+.gui-cron-weekday--on {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+.gui-cron-weekday:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+.gui-cron-seg {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+}
+/* Two-option GuiSelects render as the shared Segmented (target field); the
+ * default 260px cap cut long labels ("用一段对话，之后复用"). Inside the
+ * dialog and the add-trigger menu the track fills its field and lets a long
+ * localized label wrap instead of ellipsizing — the thumb spans the row. */
+.gui-cron-dialog .gui-seg,
+.gui-cron-trigger-menu .gui-seg {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+}
+.gui-cron-dialog .gui-seg .gui-seg-item,
+.gui-cron-trigger-menu .gui-seg .gui-seg-item {
+	white-space: normal;
+	padding-inline: 4px;
+	font-size: 11.5px;
+	line-height: 1.25;
+}
+.gui-cron-dialog .gui-seg .gui-seg-item-label,
+.gui-cron-trigger-menu .gui-seg .gui-seg-item-label {
+	overflow: visible;
+	text-overflow: clip;
+	text-align: center;
+}
+.gui-cron-preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
 }
 .gui-cron-preview-list {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	margin-top: 4px;
 	font-size: 12.5px;
 	font-variant-numeric: tabular-nums;
 }
 .gui-cron-examples {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	margin-top: 4px;
+	gap: var(--space-1);
 }
 .gui-cron-example {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--space-2);
 	background: none;
-	border: 1px solid rgba(128, 128, 128, 0.2);
+	border: 1px solid var(--border);
 	border-radius: var(--radius-md);
-	padding: 4px 8px;
+	padding: 5px 8px;
 	font-size: var(--ui-font-size-xs);
 	color: inherit;
 	cursor: pointer;
@@ -1008,6 +1241,10 @@
 	border-color: color-mix(in oklab, var(--color-accent) 50%, transparent);
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
+.gui-cron-example:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
 .gui-cron-example code {
 	font-family: var(--gui-font-mono, ui-monospace, monospace);
 	color: var(--color-accent);
@@ -1015,6 +1252,35 @@
 }
 .gui-cron-example span {
 	opacity: 0.65;
+}
+.gui-cron-form-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-3);
+	padding: var(--space-3) var(--space-5);
+	border-top: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	flex-shrink: 0;
+}
+.gui-cron-form-toggles {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+	min-width: 0;
+}
+.gui-cron-form-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+.gui-cron-form-actions .gui-btn {
+	min-height: 34px;
+	padding-inline: 16px;
 }
 /* Calendar (openchamber one-off parity) */
 .gui-calendar {
@@ -1097,7 +1363,40 @@
 }
 @media (max-width: 1100px) {
 	.gui-cron-form-grid {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 600px) {
+	.gui-dialog.gui-cron-dialog {
+		width: calc(100vw - 24px);
+		height: calc(100vh - 24px);
+		height: calc(100dvh - 24px);
+		max-height: calc(100vh - 24px);
+		max-height: calc(100dvh - 24px);
+	}
+	.gui-cron-head {
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+	}
+	.gui-cron-head-icon {
+		width: 32px;
+		height: 32px;
+	}
+	.gui-cron-form {
+		padding: var(--space-3) var(--space-3) var(--space-4);
+	}
+	.gui-cron-section {
+		padding: var(--space-3);
+	}
+	.gui-cron-form-foot {
+		padding: var(--space-3);
+	}
+	.gui-cron-form-actions {
+		width: 100%;
+	}
+	.gui-cron-form-actions .gui-btn {
+		flex: 1 1 0;
+		justify-content: center;
 	}
 }
 
@@ -1195,42 +1494,47 @@
 }
 
 /* Task-delete confirm (session disposition) */
-.gui-cron-delete-dialog {
-	width: min(440px, calc(100vw - 80px));
+.gui-dialog.gui-cron-delete-dialog {
+	width: min(440px, calc(100vw - 48px));
 	/* The base .gui-dialog fixes height:min(420px,80vh) — a small confirm
 	 * box must size to its content instead of leaving dead space. */
 	height: auto;
+	max-height: calc(100vh - 48px);
 }
 .gui-cron-delete {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: 16px 18px;
+	gap: var(--space-3);
+	padding: var(--space-4) var(--space-5) var(--space-5);
 }
 .gui-cron-delete-desc {
 	margin: 0;
-	font-size: var(--ui-font-size);
+	font-size: var(--ui-font-size-lg);
 	font-weight: 600;
+	line-height: 1.4;
 }
 .gui-cron-delete-sessions {
 	margin: 0;
-	font-size: 12.5px;
-	opacity: 0.6;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
 }
 .gui-cron-delete-opts {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--space-2);
 }
 .gui-cron-delete-opt {
 	display: flex;
 	align-items: flex-start;
-	gap: 9px;
-	padding: 8px 10px;
-	border: 1px solid rgba(128, 128, 128, 0.22);
+	gap: var(--space-2);
+	padding: 10px 12px;
+	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	cursor: pointer;
 	font-size: var(--ui-font-size-sm);
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out;
 }
 .gui-cron-delete-opt:hover {
 	border-color: var(--color-accent);
@@ -1246,7 +1550,7 @@
 	gap: 2px;
 }
 .gui-cron-delete-opt small {
-	opacity: 0.55;
+	opacity: 0.6;
 	font-size: var(--ui-font-size-xs);
 }
 

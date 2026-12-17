@@ -475,6 +475,9 @@
         "react": "catalog:",
         "react-dom": "catalog:",
       },
+      "devDependencies": {
+        "@happy-dom/global-registrator": "^20.12.0",
+      },
     },
     "packages/client/ui-seasonal-touches": {
       "name": "@musepi/client-ui-seasonal-touches",

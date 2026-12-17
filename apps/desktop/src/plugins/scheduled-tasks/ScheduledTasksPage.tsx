@@ -9,7 +9,7 @@ import type { TaskCenterView } from "@musepi/client-core/src/lib/scheduled-task-
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
-import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { Checkbox, DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import {
 	Calendar as CalendarIcon,
@@ -17,7 +17,7 @@ import {
 	Kanban as KanbanIcon,
 	ListChecks as ListChecksIcon,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
 import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 
@@ -1358,6 +1358,39 @@ function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
 	);
 }
 
+/** Field caption inside the routine editor. Native inputs take a real
+ *  `<label htmlFor>`; custom controls (GuiSelect/Segmented) keep a span so
+ *  the caption does not wrap a non-labelable element. Required fields show
+ *  one asterisk next to the caption (and carry aria-required on the input). */
+function CronLabel({
+	children,
+	required,
+	htmlFor,
+}: {
+	children: ReactNode;
+	required?: boolean;
+	htmlFor?: string;
+}): ReactNode {
+	const content = (
+		<>
+			{children}
+			{required ? (
+				<span className="gui-cron-required" aria-hidden="true">
+					{" "}
+					*
+				</span>
+			) : null}
+		</>
+	);
+	return htmlFor ? (
+		<label className="gui-cron-label" htmlFor={htmlFor}>
+			{content}
+		</label>
+	) : (
+		<span className="gui-cron-label">{content}</span>
+	);
+}
+
 export function CronEditor({
 	open,
 	rpc,
@@ -1376,7 +1409,9 @@ export function CronEditor({
 	onCancel(): void;
 	onSave(task: CronTask): void;
 }): ReactNode {
+	const fieldId = useId();
 	const [draft, setDraft] = useState<CronTask>(() => seedTask(task));
+	const isNew = draft.id.trim() === "";
 	const [selIdx, setSelIdx] = useState(0);
 	const [addOpen, setAddOpen] = useState(false);
 	const addAnchorRef = useRef<HTMLButtonElement | null>(null);
@@ -1524,114 +1559,204 @@ export function CronEditor({
 
 	return (
 		<DialogFrame open={open} label={t("settings.scheduledEditor")} onClose={onCancel} className="gui-cron-dialog">
-			<div className="gui-cron-form-scroll">
+			<header className="gui-cron-head" data-cron-head="">
+				<span className="gui-cron-head-icon" aria-hidden="true">
+					<Icon name="timer" className="h-5 w-5" />
+				</span>
+				<div className="gui-cron-head-text">
+					<h2 className="gui-cron-title" data-cron-title="">
+						{isNew ? t("settings.scheduledEditorNew") : t("settings.scheduledEditorEdit")}
+					</h2>
+					<p className="gui-cron-desc" data-cron-desc="">
+						{t("settings.scheduledEditorDesc")}
+					</p>
+				</div>
+				<button
+					type="button"
+					className="gui-tool-btn gui-cron-close"
+					onClick={onCancel}
+					aria-label={t("settings.close")}
+					title={t("settings.close")}
+				>
+					<Icon name="close" className="h-4 w-4" />
+				</button>
+			</header>
+			<div className="gui-cron-form-scroll" data-cron-scroll="">
 				<div className="gui-cron-form">
-					<div className="gui-cron-form-grid">
-						<div className="gui-cron-form-col">
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledName")} *</span>
-								<input
-									className="gui-task-input"
-									value={draft.name}
-									onChange={e => patch({ name: e.target.value })}
-									placeholder={t("settings.scheduledNamePlaceholder")}
-								/>
-							</div>
-							{kind === "daily" && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledTimes")}</span>
-									{times.map((tm, i) => (
-										<div key={i} className="gui-cron-time-row">
-											<input
-												className="gui-task-input"
-												type="time"
-												value={tm}
-												onChange={e => {
-													const next = [...times];
-													next[i] = e.target.value;
-													setTimes(next);
-												}}
+					<div className="gui-cron-form-grid" data-cron-layout="">
+						<div className="gui-cron-form-col" data-cron-col="basics">
+							<section className="gui-cron-section" data-cron-section="basics">
+								<div className="gui-cron-section-head">
+									<h3 className="gui-cron-section-title">{t("settings.scheduledSectionBasics")}</h3>
+								</div>
+								<div className="gui-cron-field">
+									<CronLabel htmlFor={`${fieldId}-name`} required>
+										{t("settings.scheduledName")}
+									</CronLabel>
+									<input
+										id={`${fieldId}-name`}
+										className="gui-task-input"
+										value={draft.name}
+										onChange={e => patch({ name: e.target.value })}
+										placeholder={t("settings.scheduledNamePlaceholder")}
+										aria-required="true"
+									/>
+								</div>
+								<div className="gui-cron-field">
+									<CronLabel htmlFor={`${fieldId}-prompt`} required>
+										{t("settings.scheduledPrompt")}
+									</CronLabel>
+									<textarea
+										id={`${fieldId}-prompt`}
+										className="gui-task-input gui-cron-textarea gui-cron-textarea--prompt"
+										rows={5}
+										value={draft.prompt}
+										onChange={e => patch({ prompt: e.target.value })}
+										placeholder={t("settings.scheduledPromptPlaceholder")}
+										aria-required="true"
+									/>
+								</div>
+							</section>
+							<section className="gui-cron-section" data-cron-section="run">
+								<div className="gui-cron-section-head">
+									<h3 className="gui-cron-section-title">{t("settings.scheduledSectionRun")}</h3>
+								</div>
+								<div className="gui-cron-field-row">
+									<div className="gui-cron-field">
+										<span className="gui-cron-label">{t("settings.scheduledModel")}</span>
+										<GuiSelect
+											className="gui-settings-select"
+											value={draft.model ?? ""}
+											onChange={v => patch({ model: v || undefined })}
+											ariaLabel={t("settings.scheduledModel")}
+											options={[
+												{ value: "", label: t("settings.scheduledModelDefault") },
+												...models.map(m => ({ value: m.id, label: m.name ?? m.id })),
+											]}
+										/>
+									</div>
+									<div className="gui-cron-field">
+										<span className="gui-cron-label">{t("settings.scheduledThinking")}</span>
+										<GuiSelect
+											className="gui-settings-select"
+											value={draft.thinkingLevel ?? "default"}
+											onChange={v => patch({ thinkingLevel: v as CronTask["thinkingLevel"] })}
+											ariaLabel={t("settings.scheduledThinking")}
+											options={[
+												{ value: "default", label: t("settings.scheduledThinkingDefault") },
+												{ value: "low", label: t("settings.scheduledThinkingLow") },
+												{ value: "medium", label: t("settings.scheduledThinkingMedium") },
+												{ value: "high", label: t("settings.scheduledThinkingHigh") },
+											]}
+										/>
+									</div>
+								</div>
+								<div className="gui-cron-field">
+									<span className="gui-cron-label">{t("settings.scheduledCwd")}</span>
+									<CwdPicker value={draft.cwd} onChange={cwd => patch({ cwd })} />
+								</div>
+								{/* Where each run lands is a separate decision from when it runs.
+								 * A task pinned to one conversation accumulates there and the
+								 * reader can scroll back through it; `new` is for work with no
+								 * continuity. The fourth tier names a DESTINATION BOT: the
+								 * conversation is still created fresh, but it belongs to that
+								 * bot (`create.botId`) — beside `this_chat` it would be a
+								 * second competing destination, so it never resolves there. */}
+								<div className="gui-cron-field">
+									<span className="gui-cron-label">{t("settings.scheduledTarget")}</span>
+									<GuiSelect
+										className="gui-settings-select"
+										value={targetChoiceOf(draft.target, draft.create?.botId)}
+										onChange={choice => {
+											const picked = choice as ScheduleTargetChoice;
+											const next = targetForChoice(picked, draft.target);
+											// `this_chat` with nothing to pin to is refused rather than
+											// written: a target that resolves to nothing would run
+											// somewhere the editor never showed.
+											if (!next) return;
+											if (picked === "bot") {
+												patch({
+													target: next,
+													create: { ...draft.create, botId: draft.create?.botId ?? botOptions[0]?.value },
+												});
+											} else {
+												patch({
+													target: next,
+													create: draft.create ? { ...draft.create, botId: undefined } : undefined,
+												});
+											}
+										}}
+										ariaLabel={t("settings.scheduledTarget")}
+										options={[
+											{ value: "new_once", label: t("settings.scheduledTargetOnce") },
+											{ value: "new", label: t("settings.scheduledTargetNew") },
+											...(draft.target?.kind === "session"
+												? [{ value: "this_chat", label: t("settings.scheduledTargetSession") }]
+												: []),
+											...(botOptions.length > 0
+												? [{ value: "bot", label: t("settings.scheduledTargetBot") }]
+												: []),
+										]}
+									/>
+									{targetChoiceOf(draft.target, draft.create?.botId) === "bot" && (
+										<>
+											<GuiSelect
+												className="gui-settings-select"
+												value={draft.create?.botId ?? ""}
+												onChange={v => patch({ create: { ...draft.create, botId: v || undefined } })}
+												options={botOptions}
+												ariaLabel={t("settings.scheduledTargetBot")}
 											/>
-											{times.length > 1 && (
-												<button
-													type="button"
-													className="gui-tool-btn"
-													onClick={() => setTimes(times.filter((_, j) => j !== i))}
-													title={t("settings.scheduledRemoveTime")}
-													aria-label={t("settings.scheduledRemoveTime")}
-												>
-													<Icon name="delete-bin" className="h-3.5 w-3.5" />
-												</button>
-											)}
-										</div>
-									))}
-									<button
-										type="button"
-										className="gui-cron-add-time"
-										onClick={() => setTimes([...times, "12:00"])}
-									>
-										<Icon name="add" className="h-3.5 w-3.5" />
-										<span>{t("settings.scheduledAddTime")}</span>
-									</button>
+											<span className="gui-cron-hint">{t("settings.scheduledTargetBotHint")}</span>
+										</>
+									)}
 								</div>
-							)}
-							{(kind === "weekly" || kind === "monthly") && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledTime")}</span>
-									<input
-										className="gui-task-input"
-										type="time"
-										value={selSchedule?.time ?? ""}
-										onChange={e => patchSelSchedule({ time: e.target.value })}
-									/>
+								<div className="gui-cron-field">
+									<span className="gui-cron-label">{t("settings.scheduledEndsAt")}</span>
+									<div className="gui-cron-time-row">
+										<CalendarPicker
+											value={draft.endsAt !== undefined ? localDateOf(draft.endsAt) : ""}
+											onChange={date =>
+												setEndsAt(date, draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : "")
+											}
+										/>
+										<input
+											className="gui-task-input gui-cron-time-input"
+											type="time"
+											value={draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : ""}
+											disabled={draft.endsAt === undefined}
+											onChange={e =>
+												setEndsAt(
+													draft.endsAt !== undefined ? localDateOf(draft.endsAt) : "",
+													e.target.value,
+												)
+											}
+											aria-label={t("settings.scheduledEndsAt")}
+										/>
+									</div>
+									<span className="gui-cron-hint">{t("settings.scheduledEndsHint")}</span>
 								</div>
-							)}
-							{kind === "once" && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledTime")}</span>
-									<input
-										className="gui-task-input"
-										type="time"
-										value={selSchedule?.time ?? ""}
-										onChange={e => patchSelSchedule({ time: e.target.value })}
-									/>
-								</div>
-							)}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledModel")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={draft.model ?? ""}
-									onChange={v => patch({ model: v || undefined })}
-									options={[
-										{ value: "", label: t("settings.scheduledModelDefault") },
-										...models.map(m => ({ value: m.id, label: m.name ?? m.id })),
-									]}
-								/>
-							</div>
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledPrompt")} *</span>
-								<textarea
-									className="gui-task-input gui-widget-editor-textarea"
-									rows={5}
-									value={draft.prompt}
-									onChange={e => patch({ prompt: e.target.value })}
-									placeholder={t("settings.scheduledPromptPlaceholder")}
-								/>
-							</div>
+							</section>
 						</div>
-						<div className="gui-cron-form-col">
-							{/* Trigger list: every firing source is one row (type + summary +
-							    delete); the selected row's edit surface follows below. */}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledTriggers")}</span>
+						<div className="gui-cron-form-col" data-cron-col="triggers">
+							<section className="gui-cron-section" data-cron-section="triggers">
+								<div className="gui-cron-section-head">
+									<h3 className="gui-cron-section-title">{t("settings.scheduledTriggers")}</h3>
+								</div>
+								{/* Trigger list: every firing source is one row (type + summary +
+								    delete); the selected row's edit surface follows below. */}
 								<div className="gui-cron-trigger-list">
 									{triggers.map((trigger, i) => (
 										<div
 											key={i}
 											className={`gui-cron-trigger-row${i === selIdx ? " gui-cron-trigger-row--on" : ""}`}
 										>
-											<button type="button" className="gui-cron-trigger-main" onClick={() => setSelIdx(i)}>
+											<button
+												type="button"
+												className="gui-cron-trigger-main"
+												aria-pressed={i === selIdx}
+												onClick={() => setSelIdx(i)}
+											>
 												<span className="gui-cron-trigger-kind">
 													{trigger.kind === "schedule"
 														? t("settings.scheduledTriggerBySchedule")
@@ -1772,11 +1897,12 @@ export function CronEditor({
 									/>
 									{watchKind === "files" && (
 										<textarea
-											className="gui-task-input gui-widget-editor-textarea"
+											className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
 											rows={3}
 											value={watchPathsText}
 											onChange={e => setWatchPathsText(e.target.value)}
 											placeholder={t("settings.scheduledWatchPathsPlaceholder")}
+											aria-label={t("settings.scheduledWatchPaths")}
 										/>
 									)}
 									{watchKind === "command" && (
@@ -1785,6 +1911,7 @@ export function CronEditor({
 											value={watchCommand}
 											onChange={e => setWatchCommand(e.target.value)}
 											placeholder={t("settings.scheduledWatchCommandPlaceholder")}
+											aria-label={t("settings.scheduledWatchCommandLabel")}
 										/>
 									)}
 									{watchKind === "tool" && (
@@ -1798,7 +1925,7 @@ export function CronEditor({
 												aria-label={t("settings.scheduledWatchToolName")}
 											/>
 											<textarea
-												className="gui-task-input gui-widget-editor-textarea"
+												className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
 												rows={2}
 												data-cron-watch-tool-args=""
 												value={watchToolArgsText}
@@ -1806,7 +1933,7 @@ export function CronEditor({
 												placeholder={t("settings.scheduledWatchToolArgsPlaceholder")}
 												aria-label={t("settings.scheduledWatchToolArgs")}
 											/>
-											<span className="gui-widget-editor-hint">{t("settings.scheduledWatchToolHint")}</span>
+											<span className="gui-cron-hint">{t("settings.scheduledWatchToolHint")}</span>
 										</>
 									)}
 									{watchKind === "http" && (
@@ -1815,6 +1942,7 @@ export function CronEditor({
 											value={watchUrl}
 											onChange={e => setWatchUrl(e.target.value)}
 											placeholder={t("settings.scheduledWatchUrlPlaceholder")}
+											aria-label={t("settings.scheduledWatchUrl")}
 										/>
 									)}
 									{watchKind !== "files" && (
@@ -1828,8 +1956,8 @@ export function CronEditor({
 										/>
 									)}
 									<div className="gui-cron-trigger-watch-row">
-										<label>
-											<span>{t("settings.scheduledEveryMinutes")}</span>
+										<label className="gui-cron-field gui-cron-every-field">
+											<span className="gui-cron-label">{t("settings.scheduledEveryMinutes")}</span>
 											<input
 												className="gui-task-input"
 												type="number"
@@ -1839,14 +1967,13 @@ export function CronEditor({
 												onChange={e => setWatchEvery(e.target.value)}
 											/>
 										</label>
-										<label className="gui-cron-enabled" title={t("settings.scheduledWatchSuppressHint")}>
-											<input
-												type="checkbox"
-												checked={watchLoud}
-												onChange={e => setWatchLoud(e.target.checked)}
-											/>
-											<span>{t("settings.scheduledWatchLoud")}</span>
-										</label>
+										<Checkbox
+											className="gui-cron-enabled"
+											checked={watchLoud}
+											onChange={setWatchLoud}
+											label={t("settings.scheduledWatchLoud")}
+											title={t("settings.scheduledWatchSuppressHint")}
+										/>
 									</div>
 									<button
 										type="button"
@@ -1908,10 +2035,10 @@ export function CronEditor({
 										value={chatFromBot}
 										onChange={setChatFromBot}
 										options={[{ value: "", label: t("settings.scheduledChatAnyBot") }, ...botOptions]}
-										aria-label={t("settings.scheduledChatFromBot")}
+										ariaLabel={t("settings.scheduledChatFromBot")}
 									/>
 									<textarea
-										className="gui-task-input gui-widget-editor-textarea"
+										className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
 										rows={2}
 										data-cron-chat-contains=""
 										value={chatContainsText}
@@ -1971,618 +2098,631 @@ export function CronEditor({
 										{t("settings.scheduledTriggerAdd")}
 									</button>
 								</MenuPopup>
-							</div>
-							{/* List above, selected trigger's edit surface below: the
-							    divider is the group boundary the flat field stack lacked. */}
-							<div className="gui-cron-trigger-divider" aria-hidden="true" />
-							{sel?.kind === "watch" && (
-								<>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledTriggerByWatch")}</span>
-										<Segmented<WatchSpec["kind"]>
-											className="gui-seg--compact"
-											value={sel.watch.kind}
-											onChange={v => {
-												const nextKind = v;
-												const nextWatch: WatchSpec =
-													nextKind === "files"
-														? { kind: "files", paths: [] }
-														: nextKind === "command"
-															? { kind: "command", command: "" }
-															: nextKind === "tool"
-																? { kind: "tool", toolName: "", args: {} }
-																: { kind: "http", url: "" };
-												patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
-											}}
-											ariaLabel={t("settings.scheduledTriggerByWatch")}
-											options={[
-												{ value: "files", label: t("settings.scheduledWatchFiles") },
-												{ value: "command", label: t("settings.scheduledWatchCommand") },
-												{ value: "tool", label: t("settings.scheduledWatchTool") },
-												{ value: "http", label: t("settings.scheduledWatchHttp") },
-											]}
-										/>
-									</div>
-									{sel.watch.kind === "files" && (
-										<div className="gui-widget-editor-field">
-											<span className="gui-widget-editor-label">{t("settings.scheduledWatchPaths")}</span>
-											<textarea
-												className="gui-task-input gui-widget-editor-textarea"
-												rows={3}
-												value={sel.watch.paths.join("\n")}
-												onChange={e =>
-													patchTriggerAt(triggers.indexOf(sel), {
-														...sel,
-														watch: {
-															kind: "files",
-															paths: e.target.value
-																.split("\n")
-																.map(p => p.trim())
-																.filter(Boolean),
-														},
-													})
-												}
-											/>
-										</div>
-									)}
-									{sel.watch.kind === "command" && (
-										<div className="gui-widget-editor-field">
-											<span className="gui-widget-editor-label">
-												{t("settings.scheduledWatchCommandLabel")}
-											</span>
-											<input
-												className="gui-task-input"
-												value={sel.watch.command}
-												onChange={e =>
-													patchTriggerAt(triggers.indexOf(sel), {
-														...sel,
-														watch: {
-															kind: "command",
-															command: e.target.value,
-															cwd: sel.watch.kind === "command" ? sel.watch.cwd : undefined,
-															...(sel.watch.kind === "command" && sel.watch.track
-																? { track: sel.watch.track }
-																: {}),
-														},
-													})
-												}
-											/>
-										</div>
-									)}
-									{sel.watch.kind === "http" && (
-										<div className="gui-widget-editor-field">
-											<span className="gui-widget-editor-label">{t("settings.scheduledWatchUrl")}</span>
-											<input
-												className="gui-task-input"
-												value={sel.watch.url}
-												onChange={e =>
-													patchTriggerAt(triggers.indexOf(sel), {
-														...sel,
-														watch: {
-															kind: "http",
-															url: e.target.value,
-															...(sel.watch.kind === "http" && sel.watch.track
-																? { track: sel.watch.track }
-																: {}),
-														},
-													})
-												}
-											/>
-										</div>
-									)}
-									{sel.watch.kind === "tool" && (
+								{/* List above, selected trigger's edit surface below: the
+								    divider is the group boundary the flat field stack lacked. */}
+								<div className="gui-cron-trigger-divider" aria-hidden="true" />
+								<div className="gui-cron-trigger-edit">
+									{sel?.kind === "watch" && (
 										<>
-											<div className="gui-widget-editor-field">
-												<span className="gui-widget-editor-label">
-													{t("settings.scheduledWatchToolName")}
-												</span>
+											<div className="gui-cron-field">
+												<span className="gui-cron-label">{t("settings.scheduledTriggerByWatch")}</span>
+												<Segmented<WatchSpec["kind"]>
+													className="gui-seg--compact gui-cron-seg"
+													value={sel.watch.kind}
+													onChange={v => {
+														const nextKind = v;
+														const nextWatch: WatchSpec =
+															nextKind === "files"
+																? { kind: "files", paths: [] }
+																: nextKind === "command"
+																	? { kind: "command", command: "" }
+																	: nextKind === "tool"
+																		? { kind: "tool", toolName: "", args: {} }
+																		: { kind: "http", url: "" };
+														patchTriggerAt(triggers.indexOf(sel), { ...sel, watch: nextWatch });
+													}}
+													ariaLabel={t("settings.scheduledTriggerByWatch")}
+													options={[
+														{ value: "files", label: t("settings.scheduledWatchFiles") },
+														{ value: "command", label: t("settings.scheduledWatchCommand") },
+														{ value: "tool", label: t("settings.scheduledWatchTool") },
+														{ value: "http", label: t("settings.scheduledWatchHttp") },
+													]}
+												/>
+											</div>
+											{sel.watch.kind === "files" && (
+												<div className="gui-cron-field">
+													<CronLabel htmlFor={`${fieldId}-watch-paths`}>
+														{t("settings.scheduledWatchPaths")}
+													</CronLabel>
+													<textarea
+														id={`${fieldId}-watch-paths`}
+														className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+														rows={3}
+														value={sel.watch.paths.join("\n")}
+														onChange={e =>
+															patchTriggerAt(triggers.indexOf(sel), {
+																...sel,
+																watch: {
+																	kind: "files",
+																	paths: e.target.value
+																		.split("\n")
+																		.map(p => p.trim())
+																		.filter(Boolean),
+																},
+															})
+														}
+													/>
+												</div>
+											)}
+											{sel.watch.kind === "command" && (
+												<div className="gui-cron-field">
+													<CronLabel htmlFor={`${fieldId}-watch-command`}>
+														{t("settings.scheduledWatchCommandLabel")}
+													</CronLabel>
+													<input
+														id={`${fieldId}-watch-command`}
+														className="gui-task-input gui-cron-expr"
+														value={sel.watch.command}
+														onChange={e =>
+															patchTriggerAt(triggers.indexOf(sel), {
+																...sel,
+																watch: {
+																	kind: "command",
+																	command: e.target.value,
+																	cwd: sel.watch.kind === "command" ? sel.watch.cwd : undefined,
+																	...(sel.watch.kind === "command" && sel.watch.track
+																		? { track: sel.watch.track }
+																		: {}),
+																},
+															})
+														}
+													/>
+												</div>
+											)}
+											{sel.watch.kind === "http" && (
+												<div className="gui-cron-field">
+													<CronLabel htmlFor={`${fieldId}-watch-url`}>
+														{t("settings.scheduledWatchUrl")}
+													</CronLabel>
+													<input
+														id={`${fieldId}-watch-url`}
+														className="gui-task-input"
+														value={sel.watch.url}
+														onChange={e =>
+															patchTriggerAt(triggers.indexOf(sel), {
+																...sel,
+																watch: {
+																	kind: "http",
+																	url: e.target.value,
+																	...(sel.watch.kind === "http" && sel.watch.track
+																		? { track: sel.watch.track }
+																		: {}),
+																},
+															})
+														}
+													/>
+												</div>
+											)}
+											{sel.watch.kind === "tool" && (
+												<>
+													<div className="gui-cron-field">
+														<CronLabel htmlFor={`${fieldId}-watch-tool-name`}>
+															{t("settings.scheduledWatchToolName")}
+														</CronLabel>
+														<input
+															id={`${fieldId}-watch-tool-name`}
+															className="gui-task-input"
+															data-cron-watch-tool-name-edit=""
+															value={sel.watch.toolName}
+															onChange={e =>
+																patchTriggerAt(triggers.indexOf(sel), {
+																	...sel,
+																	watch: {
+																		kind: "tool",
+																		toolName: e.target.value,
+																		args: sel.watch.kind === "tool" ? sel.watch.args : {},
+																		...(sel.watch.kind === "tool" && sel.watch.track
+																			? { track: sel.watch.track }
+																			: {}),
+																	},
+																})
+															}
+														/>
+													</div>
+													<div className="gui-cron-field">
+														<CronLabel htmlFor={`${fieldId}-watch-tool-args`}>
+															{t("settings.scheduledWatchToolArgs")}
+														</CronLabel>
+														<textarea
+															id={`${fieldId}-watch-tool-args`}
+															className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+															rows={2}
+															data-cron-watch-tool-args-edit=""
+															value={toolArgsText}
+															onChange={e => setToolArgsText(e.target.value)}
+															onBlur={() => {
+																const parsed = parseWatchToolArgsText(toolArgsText);
+																if (parsed === undefined) {
+																	setToolArgsText(
+																		JSON.stringify(
+																			sel.watch.kind === "tool" ? sel.watch.args : {},
+																			null,
+																			2,
+																		),
+																	);
+																	return;
+																}
+																patchTriggerAt(triggers.indexOf(sel), {
+																	...sel,
+																	watch: {
+																		kind: "tool",
+																		toolName: sel.watch.kind === "tool" ? sel.watch.toolName : "",
+																		args: parsed,
+																		...(sel.watch.kind === "tool" && sel.watch.track
+																			? { track: sel.watch.track }
+																			: {}),
+																	},
+																});
+															}}
+														/>
+														<span className="gui-cron-hint">{t("settings.scheduledWatchToolHint")}</span>
+													</div>
+												</>
+											)}
+											{sel.watch.kind !== "files" && (
+												<div className="gui-cron-field">
+													<CronLabel htmlFor={`${fieldId}-watch-track`}>
+														{t("settings.scheduledWatchTrack")}
+													</CronLabel>
+													{/* Uncontrolled on purpose: the parsed-and-rejoined value would eat the
+													    separator mid-typing ("id, " → "id"); the DOM text is the draft. */}
+													<input
+														id={`${fieldId}-watch-track`}
+														key={`${triggers.indexOf(sel)}:${sel.watch.kind}`}
+														className="gui-task-input"
+														data-cron-watch-track-edit=""
+														defaultValue={(sel.watch.track ?? []).join(", ")}
+														onChange={e => {
+															const track = parseWatchTrackText(e.target.value);
+															const watch: WatchSpec =
+																sel.watch.kind === "command"
+																	? {
+																			...sel.watch,
+																			...(track ? { track } : { track: undefined }),
+																		}
+																	: sel.watch.kind === "tool"
+																		? {
+																				...sel.watch,
+																				...(track ? { track } : { track: undefined }),
+																			}
+																		: sel.watch.kind === "http"
+																			? {
+																					...sel.watch,
+																					...(track ? { track } : { track: undefined }),
+																				}
+																			: sel.watch;
+															patchTriggerAt(triggers.indexOf(sel), { ...sel, watch });
+														}}
+													/>
+												</div>
+											)}
+											<div className="gui-cron-field gui-cron-every-field">
+												<CronLabel htmlFor={`${fieldId}-watch-every`}>
+													{t("settings.scheduledEveryMinutes")}
+												</CronLabel>
 												<input
+													id={`${fieldId}-watch-every`}
 													className="gui-task-input"
-													data-cron-watch-tool-name-edit=""
-													value={sel.watch.toolName}
+													type="number"
+													min={5}
+													max={1440}
+													value={sel.everyMinutes}
 													onChange={e =>
 														patchTriggerAt(triggers.indexOf(sel), {
 															...sel,
-															watch: {
-																kind: "tool",
-																toolName: e.target.value,
-																args: sel.watch.kind === "tool" ? sel.watch.args : {},
-																...(sel.watch.kind === "tool" && sel.watch.track
-																	? { track: sel.watch.track }
-																	: {}),
-															},
+															everyMinutes: Number(e.target.value) || 15,
 														})
 													}
 												/>
 											</div>
-											<div className="gui-widget-editor-field">
-												<span className="gui-widget-editor-label">
-													{t("settings.scheduledWatchToolArgs")}
-												</span>
-												<textarea
-													className="gui-task-input gui-widget-editor-textarea"
-													rows={2}
-													data-cron-watch-tool-args-edit=""
-													value={toolArgsText}
-													onChange={e => setToolArgsText(e.target.value)}
-													onBlur={() => {
-														const parsed = parseWatchToolArgsText(toolArgsText);
-														if (parsed === undefined) {
-															setToolArgsText(
-																JSON.stringify(
-																	sel.watch.kind === "tool" ? sel.watch.args : {},
-																	null,
-																	2,
-																),
-															);
-															return;
-														}
+											<Checkbox
+												className="gui-cron-enabled"
+												checked={sel.suppressNote !== true}
+												onChange={next =>
+													patchTriggerAt(triggers.indexOf(sel), {
+														...sel,
+														suppressNote: next ? undefined : true,
+													})
+												}
+												label={t("settings.scheduledWatchLoud")}
+												title={t("settings.scheduledWatchSuppressHint")}
+											/>
+										</>
+									)}
+									{sel?.kind === "chat" && (
+										<>
+											<div className="gui-cron-field">
+												<span className="gui-cron-label">{t("settings.scheduledChatFromBot")}</span>
+												<GuiSelect
+													className="gui-settings-select"
+													value={sel.fromBotId ?? ""}
+													onChange={v =>
 														patchTriggerAt(triggers.indexOf(sel), {
 															...sel,
-															watch: {
-																kind: "tool",
-																toolName: sel.watch.kind === "tool" ? sel.watch.toolName : "",
-																args: parsed,
-																...(sel.watch.kind === "tool" && sel.watch.track
-																	? { track: sel.watch.track }
-																	: {}),
-															},
+															fromBotId: v || undefined,
+														})
+													}
+													options={[
+														{ value: "", label: t("settings.scheduledChatAnyBot") },
+														...botOptions,
+													]}
+													ariaLabel={t("settings.scheduledChatFromBot")}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-chat-contains`}>
+													{t("settings.scheduledChatContains")}
+												</CronLabel>
+												<textarea
+													id={`${fieldId}-chat-contains`}
+													className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+													rows={2}
+													data-cron-chat-contains-edit=""
+													value={(sel.contains ?? []).join("\n")}
+													onChange={e => {
+														const phrases = e.target.value
+															.split("\n")
+															.map(line => line.trim())
+															.filter(Boolean)
+															.slice(0, 10);
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															contains: phrases.length ? phrases : undefined,
 														});
 													}}
 												/>
-												<span className="gui-widget-editor-hint">
-													{t("settings.scheduledWatchToolHint")}
-												</span>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-chat-channel`}>
+													{t("settings.scheduledChatChannel")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-chat-channel`}
+													className="gui-task-input"
+													data-cron-chat-channel-edit=""
+													value={sel.channel ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															channel: e.target.value || undefined,
+														})
+													}
+												/>
 											</div>
 										</>
 									)}
-									{sel.watch.kind !== "files" && (
-										<div className="gui-widget-editor-field">
-											<span className="gui-widget-editor-label">{t("settings.scheduledWatchTrack")}</span>
-											{/* Uncontrolled on purpose: the parsed-and-rejoined value would eat the
-											    separator mid-typing ("id, " → "id"); the DOM text is the draft. */}
-											<input
-												key={`${triggers.indexOf(sel)}:${sel.watch.kind}`}
-												className="gui-task-input"
-												data-cron-watch-track-edit=""
-												defaultValue={(sel.watch.track ?? []).join(", ")}
-												onChange={e => {
-													const track = parseWatchTrackText(e.target.value);
-													const watch: WatchSpec =
-														sel.watch.kind === "command"
-															? {
-																	...sel.watch,
-																	...(track ? { track } : { track: undefined }),
-																}
-															: sel.watch.kind === "tool"
-																? { ...sel.watch, ...(track ? { track } : { track: undefined }) }
-																: sel.watch.kind === "http"
-																	? { ...sel.watch, ...(track ? { track } : { track: undefined }) }
-																	: sel.watch;
-													patchTriggerAt(triggers.indexOf(sel), { ...sel, watch });
-												}}
-											/>
-										</div>
-									)}
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledEveryMinutes")}</span>
-										<input
-											className="gui-task-input"
-											type="number"
-											min={5}
-											max={1440}
-											value={sel.everyMinutes}
-											onChange={e =>
-												patchTriggerAt(triggers.indexOf(sel), {
-													...sel,
-													everyMinutes: Number(e.target.value) || 15,
-												})
-											}
-										/>
-										<label className="gui-cron-enabled" title={t("settings.scheduledWatchSuppressHint")}>
-											<input
-												type="checkbox"
-												checked={sel.suppressNote !== true}
-												onChange={e =>
-													patchTriggerAt(triggers.indexOf(sel), {
-														...sel,
-														suppressNote: e.target.checked ? undefined : true,
-													})
-												}
-											/>
-											<span>{t("settings.scheduledWatchLoud")}</span>
-										</label>
-									</div>
-								</>
-							)}
-							{sel?.kind === "chat" && (
-								<>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledChatFromBot")}</span>
-										<GuiSelect
-											className="gui-settings-select"
-											value={sel.fromBotId ?? ""}
-											onChange={v =>
-												patchTriggerAt(triggers.indexOf(sel), {
-													...sel,
-													fromBotId: v || undefined,
-												})
-											}
-											options={[{ value: "", label: t("settings.scheduledChatAnyBot") }, ...botOptions]}
-											aria-label={t("settings.scheduledChatFromBot")}
-										/>
-									</div>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledChatContains")}</span>
-										<textarea
-											className="gui-task-input gui-widget-editor-textarea"
-											rows={2}
-											data-cron-chat-contains-edit=""
-											value={(sel.contains ?? []).join("\n")}
-											onChange={e => {
-												const phrases = e.target.value
-													.split("\n")
-													.map(line => line.trim())
-													.filter(Boolean)
-													.slice(0, 10);
-												patchTriggerAt(triggers.indexOf(sel), {
-													...sel,
-													contains: phrases.length ? phrases : undefined,
-												});
-											}}
-										/>
-									</div>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledChatChannel")}</span>
-										<input
-											className="gui-task-input"
-											data-cron-chat-channel-edit=""
-											value={sel.channel ?? ""}
-											onChange={e =>
-												patchTriggerAt(triggers.indexOf(sel), {
-													...sel,
-													channel: e.target.value || undefined,
-												})
-											}
-										/>
-									</div>
-								</>
-							)}
-							{(sel?.kind === "webhook" || sel?.kind === "git") && (
-								<>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">
-											{sel.kind === "git"
-												? t("settings.scheduledTriggerByGit")
-												: t("settings.scheduledTriggerByWebhook")}
-										</span>
-										<textarea
-											className="gui-task-input gui-widget-editor-textarea"
-											rows={2}
-											data-cron-inbound-contains-edit=""
-											value={(sel.contains ?? []).join("\n")}
-											onChange={e => {
-												const phrases = e.target.value
-													.split("\n")
-													.map(line => line.trim())
-													.filter(Boolean)
-													.slice(0, 10);
-												patchTriggerAt(triggers.indexOf(sel), {
-													...sel,
-													contains: phrases.length ? phrases : undefined,
-												});
-											}}
-											placeholder={t("settings.scheduledChatContains")}
-											aria-label={t("settings.scheduledChatContains")}
-										/>
-									</div>
-									{sel.kind === "git" &&
-										(["action", "repository", "pull_request", "from", "branch", "result"] as const).map(
-											field => (
-												<div className="gui-widget-editor-field" key={field}>
-													<span className="gui-widget-editor-label">{field}</span>
-													<input
-														className="gui-task-input"
-														data-cron-git-where={field}
-														value={sel.where?.[field]?.[0] ?? ""}
-														onChange={e => {
-															const value = e.target.value;
-															const where = { ...(sel.where ?? {}) };
-															if (value.trim()) where[field] = [value.trim()];
-															else delete where[field];
-															patchTriggerAt(triggers.indexOf(sel), {
-																...sel,
-																where: Object.keys(where).length ? where : undefined,
-															});
-														}}
-													/>
-												</div>
-											),
-										)}
-								</>
-							)}
-							{selSchedule && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledType")}</span>
-									<GuiSelect
-										className="gui-settings-select"
-										value={kind ?? "daily"}
-										onChange={v => patchSelSchedule({ kind: v as CronSchedule["kind"] })}
-										options={[
-											{ value: "once", label: t("settings.scheduledTypeOnce") },
-											{ value: "daily", label: t("settings.scheduledTypeDaily") },
-											{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
-											{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
-											{ value: "cron", label: t("settings.scheduledTypeCron") },
-										]}
-									/>
-								</div>
-							)}
-							{kind === "once" && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledDate")}</span>
-									<CalendarPicker value={schedule.date} onChange={date => patchSelSchedule({ date })} />
-								</div>
-							)}
-							{kind === "weekly" && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledWeekdays")}</span>
-									<div className="gui-cron-weekdays">
-										{orderedWeekdayKeys().map((key, i) => {
-											const day = (weekStartIndex() + i) % 7;
-											return (
-												<button
-													key={key}
-													type="button"
-													className={`gui-cron-weekday${(schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
-													onClick={() => {
-														const cur = new Set(schedule.weekdays ?? []);
-														if (cur.has(day)) cur.delete(day);
-														else cur.add(day);
-														patchSelSchedule({ weekdays: [...cur].sort() });
+									{(sel?.kind === "webhook" || sel?.kind === "git") && (
+										<>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-inbound-contains`}>
+													{sel.kind === "git"
+														? t("settings.scheduledTriggerByGit")
+														: t("settings.scheduledTriggerByWebhook")}
+												</CronLabel>
+												<textarea
+													id={`${fieldId}-inbound-contains`}
+													className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+													rows={2}
+													data-cron-inbound-contains-edit=""
+													value={(sel.contains ?? []).join("\n")}
+													onChange={e => {
+														const phrases = e.target.value
+															.split("\n")
+															.map(line => line.trim())
+															.filter(Boolean)
+															.slice(0, 10);
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															contains: phrases.length ? phrases : undefined,
+														});
 													}}
-												>
-													{t(key as never)}
-												</button>
-											);
-										})}
-									</div>
-								</div>
-							)}
-							{kind === "monthly" && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledDayMonth")}</span>
-									<input
-										className="gui-task-input"
-										type="number"
-										min={1}
-										max={31}
-										value={schedule.dayOfMonth ?? 1}
-										onChange={e => patchSelSchedule({ dayOfMonth: Number(e.target.value) })}
-									/>
-								</div>
-							)}
-							{/* Idle-run window (闲时任务, proma activeWindow parity): the
-							 * task only executes inside HH:mm–HH:mm (crosses midnight
-							 * allowed) — heavy jobs wait for a quiet machine. */}
-							{selSchedule && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.idleWindow")}</span>
-									<div className="gui-cron-time-row">
-										<input
-											className="gui-task-input"
-											type="time"
-											value={schedule.idleWindow?.start ?? ""}
-											onChange={e =>
-												patchSelSchedule({
-													idleWindow: {
-														start: e.target.value,
-														end: schedule.idleWindow?.end ?? "08:00",
-													},
-												})
-											}
-											aria-label={t("settings.idleWindowStart")}
-										/>
-										<span className="gui-cron-idle-sep">–</span>
-										<input
-											className="gui-task-input"
-											type="time"
-											value={schedule.idleWindow?.end ?? ""}
-											onChange={e =>
-												patchSelSchedule({
-													idleWindow: {
-														start: schedule.idleWindow?.start ?? "22:00",
-														end: e.target.value,
-													},
-												})
-											}
-											aria-label={t("settings.idleWindowEnd")}
-										/>
-										{schedule.idleWindow && (
-											<button
-												type="button"
-												className="gui-tool-btn"
-												onClick={() => patchSelSchedule({ idleWindow: undefined })}
-												title={t("settings.idleWindowClear")}
-												aria-label={t("settings.idleWindowClear")}
-											>
-												<Icon name="delete-bin" className="h-3.5 w-3.5" />
-											</button>
-										)}
-									</div>
-									<div className="gui-cron-idle-hint">{t("settings.idleWindowHint")}</div>
-								</div>
-							)}
-							{kind === "cron" && (
-								<>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledCron")} *</span>
-										<input
-											className="gui-task-input gui-cron-expr"
-											value={schedule.cron ?? ""}
-											onChange={e => patchSelSchedule({ cron: e.target.value })}
-											placeholder="*/5 * * * *"
-										/>
-										{cronPreview.length > 0 && (
-											<div className="gui-cron-preview">
-												<span className="gui-widget-editor-hint">{t("settings.scheduledNextRuns")}</span>
-												<div className="gui-cron-preview-list">
-													{cronPreview.map((r, i) => (
-														<span key={i}>{r}</span>
+													placeholder={t("settings.scheduledChatContains")}
+													aria-label={t("settings.scheduledChatContains")}
+												/>
+											</div>
+											{sel.kind === "git" && (
+												<div className="gui-cron-field-grid">
+													{(
+														["action", "repository", "pull_request", "from", "branch", "result"] as const
+													).map(field => (
+														<div className="gui-cron-field" key={field}>
+															<CronLabel htmlFor={`${fieldId}-git-${field}`}>{field}</CronLabel>
+															<input
+																id={`${fieldId}-git-${field}`}
+																className="gui-task-input"
+																data-cron-git-where={field}
+																value={sel.where?.[field]?.[0] ?? ""}
+																onChange={e => {
+																	const value = e.target.value;
+																	const where = { ...(sel.where ?? {}) };
+																	if (value.trim()) where[field] = [value.trim()];
+																	else delete where[field];
+																	patchTriggerAt(triggers.indexOf(sel), {
+																		...sel,
+																		where: Object.keys(where).length > 0 ? where : undefined,
+																	});
+																}}
+															/>
+														</div>
 													))}
 												</div>
+											)}
+										</>
+									)}
+									{selSchedule && (
+										<>
+											<div className="gui-cron-field">
+												<span className="gui-cron-label">{t("settings.scheduledType")}</span>
+												<GuiSelect
+													className="gui-settings-select"
+													value={kind ?? "daily"}
+													onChange={v => patchSelSchedule({ kind: v as CronSchedule["kind"] })}
+													ariaLabel={t("settings.scheduledType")}
+													options={[
+														{ value: "once", label: t("settings.scheduledTypeOnce") },
+														{ value: "daily", label: t("settings.scheduledTypeDaily") },
+														{ value: "weekly", label: t("settings.scheduledTypeWeekly") },
+														{ value: "monthly", label: t("settings.scheduledTypeMonthly") },
+														{ value: "cron", label: t("settings.scheduledTypeCron") },
+													]}
+												/>
 											</div>
-										)}
-									</div>
-									<div className="gui-widget-editor-field">
-										<span className="gui-widget-editor-label">{t("settings.scheduledCronExamples")}</span>
-										<div className="gui-cron-examples">
-											{CRON_EXAMPLES.map(ex => (
-												<button
-													key={ex.expr}
-													type="button"
-													className="gui-cron-example"
-													onClick={() => patchSelSchedule({ cron: ex.expr })}
-												>
-													<code>{ex.expr}</code>
-													<span>{t(ex.label as never)}</span>
-												</button>
-											))}
-										</div>
-									</div>
-								</>
-							)}
-							{selSchedule && (
-								<div className="gui-widget-editor-field">
-									<span className="gui-widget-editor-label">{t("settings.scheduledTimezone")}</span>
-									<GuiSelect
-										className="gui-settings-select"
-										value={schedule.timezone ?? ""}
-										onChange={v => patchSelSchedule({ timezone: v || undefined })}
-										options={[
-											{ value: "", label: t("settings.scheduledTzLocal") },
-											...TIMEZONES.map(tz => ({ value: tz, label: tz })),
-										]}
-									/>
+											{kind === "daily" && (
+												<div className="gui-cron-field">
+													<span className="gui-cron-label">{t("settings.scheduledTimes")}</span>
+													<div className="gui-cron-times">
+														{times.map((tm, i) => (
+															<div key={i} className="gui-cron-time-row">
+																<input
+																	className="gui-task-input"
+																	type="time"
+																	value={tm}
+																	aria-label={t("settings.scheduledTimes")}
+																	onChange={e => {
+																		const next = [...times];
+																		next[i] = e.target.value;
+																		setTimes(next);
+																	}}
+																/>
+																{times.length > 1 && (
+																	<button
+																		type="button"
+																		className="gui-tool-btn"
+																		onClick={() => setTimes(times.filter((_, j) => j !== i))}
+																		title={t("settings.scheduledRemoveTime")}
+																		aria-label={t("settings.scheduledRemoveTime")}
+																	>
+																		<Icon name="delete-bin" className="h-3.5 w-3.5" />
+																	</button>
+																)}
+															</div>
+														))}
+														<button
+															type="button"
+															className="gui-cron-add-time"
+															onClick={() => setTimes([...times, "12:00"])}
+														>
+															<Icon name="add" className="h-3.5 w-3.5" />
+															<span>{t("settings.scheduledAddTime")}</span>
+														</button>
+													</div>
+												</div>
+											)}
+											{(kind === "weekly" || kind === "monthly" || kind === "once") && (
+												<div className="gui-cron-field-row">
+													{kind === "once" && (
+														<div className="gui-cron-field">
+															<span className="gui-cron-label">{t("settings.scheduledDate")}</span>
+															<CalendarPicker
+																value={schedule.date}
+																onChange={date => patchSelSchedule({ date })}
+															/>
+														</div>
+													)}
+													{kind === "monthly" && (
+														<div className="gui-cron-field">
+															<CronLabel htmlFor={`${fieldId}-day-of-month`}>
+																{t("settings.scheduledDayMonth")}
+															</CronLabel>
+															<input
+																id={`${fieldId}-day-of-month`}
+																className="gui-task-input"
+																type="number"
+																min={1}
+																max={31}
+																value={schedule.dayOfMonth ?? 1}
+																onChange={e => patchSelSchedule({ dayOfMonth: Number(e.target.value) })}
+															/>
+														</div>
+													)}
+													<div className="gui-cron-field">
+														<CronLabel htmlFor={`${fieldId}-time`}>
+															{t("settings.scheduledTime")}
+														</CronLabel>
+														<input
+															id={`${fieldId}-time`}
+															className="gui-task-input"
+															type="time"
+															value={selSchedule?.time ?? ""}
+															onChange={e => patchSelSchedule({ time: e.target.value })}
+														/>
+													</div>
+												</div>
+											)}
+											{kind === "weekly" && (
+												<div className="gui-cron-field">
+													<span className="gui-cron-label">{t("settings.scheduledWeekdays")}</span>
+													<div className="gui-cron-weekdays">
+														{orderedWeekdayKeys().map((key, i) => {
+															const day = (weekStartIndex() + i) % 7;
+															return (
+																<button
+																	key={key}
+																	type="button"
+																	aria-pressed={(schedule.weekdays ?? []).includes(day)}
+																	className={`gui-cron-weekday${(schedule.weekdays ?? []).includes(day) ? " gui-cron-weekday--on" : ""}`}
+																	onClick={() => {
+																		const cur = new Set(schedule.weekdays ?? []);
+																		if (cur.has(day)) cur.delete(day);
+																		else cur.add(day);
+																		patchSelSchedule({ weekdays: [...cur].sort() });
+																	}}
+																>
+																	{t(key as never)}
+																</button>
+															);
+														})}
+													</div>
+												</div>
+											)}
+											{kind === "cron" && (
+												<>
+													<div className="gui-cron-field">
+														<CronLabel htmlFor={`${fieldId}-cron`} required>
+															{t("settings.scheduledCron")}
+														</CronLabel>
+														<input
+															id={`${fieldId}-cron`}
+															className="gui-task-input gui-cron-expr"
+															value={schedule.cron ?? ""}
+															onChange={e => patchSelSchedule({ cron: e.target.value })}
+															placeholder="*/5 * * * *"
+															aria-required="true"
+														/>
+														<span className="gui-cron-hint">{t("settings.scheduledCronHint")}</span>
+														{cronPreview.length > 0 && (
+															<div className="gui-cron-preview">
+																<span className="gui-cron-label">
+																	{t("settings.scheduledNextRuns")}
+																</span>
+																<div className="gui-cron-preview-list">
+																	{cronPreview.map((r, i) => (
+																		<span key={i}>{r}</span>
+																	))}
+																</div>
+															</div>
+														)}
+													</div>
+													<div className="gui-cron-field">
+														<span className="gui-cron-label">{t("settings.scheduledCronExamples")}</span>
+														<div className="gui-cron-examples">
+															{CRON_EXAMPLES.map(ex => (
+																<button
+																	key={ex.expr}
+																	type="button"
+																	className="gui-cron-example"
+																	onClick={() => patchSelSchedule({ cron: ex.expr })}
+																>
+																	<code>{ex.expr}</code>
+																	<span>{t(ex.label as never)}</span>
+																</button>
+															))}
+														</div>
+													</div>
+												</>
+											)}
+											<div className="gui-cron-field">
+												<span className="gui-cron-label">{t("settings.scheduledTimezone")}</span>
+												<GuiSelect
+													className="gui-settings-select"
+													value={schedule.timezone ?? ""}
+													onChange={v => patchSelSchedule({ timezone: v || undefined })}
+													ariaLabel={t("settings.scheduledTimezone")}
+													options={[
+														{ value: "", label: t("settings.scheduledTzLocal") },
+														...TIMEZONES.map(tz => ({ value: tz, label: tz })),
+													]}
+												/>
+											</div>
+											{/* Idle-run window (闲时任务, proma activeWindow parity): the
+											 * task only executes inside HH:mm–HH:mm (crosses midnight
+											 * allowed) — heavy jobs wait for a quiet machine. */}
+											<div className="gui-cron-field">
+												<span className="gui-cron-label">{t("settings.idleWindow")}</span>
+												<div className="gui-cron-time-row">
+													<input
+														className="gui-task-input"
+														type="time"
+														value={schedule.idleWindow?.start ?? ""}
+														onChange={e =>
+															patchSelSchedule({
+																idleWindow: {
+																	start: e.target.value,
+																	end: schedule.idleWindow?.end ?? "08:00",
+																},
+															})
+														}
+														aria-label={t("settings.idleWindowStart")}
+													/>
+													<span className="gui-cron-idle-sep">–</span>
+													<input
+														className="gui-task-input"
+														type="time"
+														value={schedule.idleWindow?.end ?? ""}
+														onChange={e =>
+															patchSelSchedule({
+																idleWindow: {
+																	start: schedule.idleWindow?.start ?? "22:00",
+																	end: e.target.value,
+																},
+															})
+														}
+														aria-label={t("settings.idleWindowEnd")}
+													/>
+													{schedule.idleWindow && (
+														<button
+															type="button"
+															className="gui-tool-btn"
+															onClick={() => patchSelSchedule({ idleWindow: undefined })}
+															title={t("settings.idleWindowClear")}
+															aria-label={t("settings.idleWindowClear")}
+														>
+															<Icon name="delete-bin" className="h-3.5 w-3.5" />
+														</button>
+													)}
+												</div>
+												<span className="gui-cron-hint">{t("settings.idleWindowHint")}</span>
+											</div>
+										</>
+									)}
 								</div>
-							)}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledThinking")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={draft.thinkingLevel ?? "default"}
-									onChange={v => patch({ thinkingLevel: v as CronTask["thinkingLevel"] })}
-									options={[
-										{ value: "default", label: t("settings.scheduledThinkingDefault") },
-										{ value: "low", label: t("settings.scheduledThinkingLow") },
-										{ value: "medium", label: t("settings.scheduledThinkingMedium") },
-										{ value: "high", label: t("settings.scheduledThinkingHigh") },
-									]}
-								/>
-							</div>
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledCwd")}</span>
-								<CwdPicker value={draft.cwd} onChange={cwd => patch({ cwd })} />
-							</div>
-							{/* Where each run lands is a separate decision from when it runs.
-							 * A task pinned to one conversation accumulates there and the
-							 * reader can scroll back through it; `new` is for work with no
-							 * continuity. The fourth tier names a DESTINATION BOT: the
-							 * conversation is still created fresh, but it belongs to that
-							 * bot (`create.botId`) — beside `this_chat` it would be a
-							 * second competing destination, so it never resolves there. */}
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledTarget")}</span>
-								<GuiSelect
-									className="gui-settings-select"
-									value={targetChoiceOf(draft.target, draft.create?.botId)}
-									onChange={choice => {
-										const picked = choice as ScheduleTargetChoice;
-										const next = targetForChoice(picked, draft.target);
-										// `this_chat` with nothing to pin to is refused rather than
-										// written: a target that resolves to nothing would run
-										// somewhere the editor never showed.
-										if (!next) return;
-										if (picked === "bot") {
-											patch({
-												target: next,
-												create: { ...draft.create, botId: draft.create?.botId ?? botOptions[0]?.value },
-											});
-										} else {
-											patch({
-												target: next,
-												create: draft.create ? { ...draft.create, botId: undefined } : undefined,
-											});
-										}
-									}}
-									options={[
-										{ value: "new_once", label: t("settings.scheduledTargetOnce") },
-										{ value: "new", label: t("settings.scheduledTargetNew") },
-										...(draft.target?.kind === "session"
-											? [{ value: "this_chat", label: t("settings.scheduledTargetSession") }]
-											: []),
-										...(botOptions.length > 0
-											? [{ value: "bot", label: t("settings.scheduledTargetBot") }]
-											: []),
-									]}
-								/>
-								{targetChoiceOf(draft.target, draft.create?.botId) === "bot" && (
-									<>
-										<GuiSelect
-											className="gui-settings-select"
-											value={draft.create?.botId ?? ""}
-											onChange={v => patch({ create: { ...draft.create, botId: v || undefined } })}
-											options={botOptions}
-											ariaLabel={t("settings.scheduledTargetBot")}
-										/>
-										<span className="gui-widget-editor-hint">{t("settings.scheduledTargetBotHint")}</span>
-									</>
-								)}
-							</div>
-							<div className="gui-widget-editor-field">
-								<span className="gui-widget-editor-label">{t("settings.scheduledEndsAt")}</span>
-								<div className="gui-cron-time-row">
-									<CalendarPicker
-										value={draft.endsAt !== undefined ? localDateOf(draft.endsAt) : ""}
-										onChange={date =>
-											setEndsAt(date, draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : "")
-										}
-									/>
-									<input
-										className="gui-task-input"
-										type="time"
-										value={draft.endsAt !== undefined ? localTimeOf(draft.endsAt) : ""}
-										disabled={draft.endsAt === undefined}
-										onChange={e =>
-											setEndsAt(draft.endsAt !== undefined ? localDateOf(draft.endsAt) : "", e.target.value)
-										}
-										aria-label={t("settings.scheduledEndsAt")}
-									/>
-								</div>
-								<span className="gui-widget-editor-hint">{t("settings.scheduledEndsHint")}</span>
-							</div>
+							</section>
 						</div>
 					</div>
 				</div>
 			</div>
-			<div className="gui-cron-form-foot">
-				{/* The two switches are one group, not three things spread across the
+			<footer className="gui-cron-form-foot" data-cron-foot="">
+				{/* The two checkboxes are one group, not three things spread across the
 				 *  footer: the actions are the other end of the same row. */}
 				<div className="gui-cron-form-toggles">
-					<label className="gui-cron-enabled">
-						<input type="checkbox" checked={draft.enabled} onChange={e => patch({ enabled: e.target.checked })} />
-						<span>{t("settings.scheduledEnabled")}</span>
-					</label>
+					<Checkbox
+						className="gui-cron-enabled"
+						checked={draft.enabled}
+						onChange={next => patch({ enabled: next })}
+						label={t("settings.scheduledEnabled")}
+						dataAttrs={{ "data-cron-enabled": "" }}
+					/>
 					{/* A routine that reports every run turns the notification center
 					 *  into a ticker; silencing keeps the run and drops the announcement. */}
-					<label className="gui-cron-enabled" title={t("settings.scheduledSilentHint")}>
-						<input
-							type="checkbox"
-							checked={draft.silent === true}
-							onChange={e => patch({ silent: e.target.checked || undefined })}
-						/>
-						<span>{t("settings.scheduledSilent")}</span>
-					</label>
+					<Checkbox
+						className="gui-cron-enabled"
+						checked={draft.silent === true}
+						onChange={next => patch({ silent: next || undefined })}
+						label={t("settings.scheduledSilent")}
+						title={t("settings.scheduledSilentHint")}
+						dataAttrs={{ "data-cron-silent": "" }}
+					/>
 				</div>
 				<div className="gui-cron-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel}>
@@ -2623,7 +2763,7 @@ export function CronEditor({
 						{t("general.save")}
 					</button>
 				</div>
-			</div>
+			</footer>
 		</DialogFrame>
 	);
 }

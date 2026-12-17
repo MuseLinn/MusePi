@@ -1201,6 +1201,11 @@ export const settings = {
 	"settings.taskCalendarEmpty":
 		"日历按日期展示任务的运行计划——有任务执行的日子会显示圆点。先新建一个任务，就能在这里看到它。",
 	"settings.scheduledEditor": "例行任务",
+	"settings.scheduledEditorNew": "新建例行任务",
+	"settings.scheduledEditorEdit": "编辑例行任务",
+	"settings.scheduledEditorDesc": "设置触发条件、执行提示词，以及结果投递的位置。",
+	"settings.scheduledSectionBasics": "基本信息",
+	"settings.scheduledSectionRun": "运行与投递",
 	"settings.scheduledName": "名称",
 	"settings.scheduledNamePlaceholder": "任务名称，如：每日财经简报",
 	"settings.scheduledPrompt": "执行提示词",
