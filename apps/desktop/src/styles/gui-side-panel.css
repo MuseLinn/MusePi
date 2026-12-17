@@ -29,6 +29,9 @@
 	/* Capsule width: the folded second-tier panel's icon strip, shared by
 	 * every destination so the fold lands at one width everywhere. */
 	--gui-side-capsule-w: 56px;
+	/* The one fold/expand control's box. Shared by its absolute seat, every
+	 * panel head's reserved column and the folded-column lane reservation. */
+	--gui-sidebar-toggle-size: 26px;
 }
 
 /* ── One slot, three mounted panes, NO display switching ────────────────
@@ -38,6 +41,15 @@
  * width, fades and becomes inert; visibility is delayed until the fold ends. */
 .gui-side-keeper {
 	position: relative;
+	/* The slot's own stacking context (local layer). The fold toggle and the
+	 * hover-peek panes compete only with each other inside the panel slot —
+	 * they never join the global overlay ladder — so every app-level surface
+	 * (boot splash/hand-off, drag shield, dialogs, menus, tooltips) covers
+	 * them in normal paint order instead of needing a visibility hack or a
+	 * higher overlay z-index. Only the folded/floating slot raises the
+	 * context itself (`.gui-side-keeper--peek`, narrow drawer), never the
+	 * toggle alone. */
+	isolation: isolate;
 	/* Window drag: the rail's top band stops at its 52px edge and the chat
 	 * header only spans the chat column, so the sidebar width above the card
 	 * used to be dead space that could not move the window. The band and the
@@ -103,7 +115,7 @@
 .gui-side-keeper[data-capsule="true"][data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 .gui-side-keeper[data-capsule="true"][data-panel="scheduled"] > .gui-scheduled-slot,
 .gui-side-keeper[data-capsule="true"][data-panel="capability"] > .gui-capability-slot,
-.gui-side-keeper[data-capsule="true"] [data-panel] > [data-contributed-panel][data-promoted="true"] {
+.gui-side-keeper[data-capsule="true"][data-panel] > [data-contributed-panel][data-promoted="true"] {
 	width: var(--gui-side-capsule-w) !important;
 }
 
@@ -366,8 +378,8 @@
 }
 
 .gui-sidebar-toggle-seat {
-	width: 26px;
-	height: 26px;
+	width: var(--gui-sidebar-toggle-size);
+	height: var(--gui-sidebar-toggle-size);
 	flex-shrink: 0;
 }
 
@@ -429,15 +441,20 @@
 }
 
 .gui-sidebar-toggle {
+	/* The slot's local layer, not a global overlay token: inside the keeper's
+	 * isolated context the peeked pane is 1, so the toggle rides at 2 above
+	 * its own panel (and above a peeked neighbour) while modals, the boot
+	 * splash and menus — outside this context — paint over it naturally. */
 	position: absolute;
-	top: calc(var(--gui-header-h) + var(--gui-card-gutter) * 2);
+	top: calc(
+		var(--gui-header-h) + var(--gui-card-gutter) * 2 +
+			(var(--gui-side-panel-control-h) - var(--gui-sidebar-toggle-size)) / 2
+	);
 	left: calc(var(--gui-card-gutter) + var(--gui-side-panel-inset));
-	/* Token scale (1000–4100), not a local 40s stack: a peek, a row menu
-	 * or a picker portal must be able to sit on a known layer. */
-	z-index: var(--z-overlay);
+	z-index: 2;
 	display: flex;
-	height: 26px;
-	width: 26px;
+	height: var(--gui-sidebar-toggle-size);
+	width: var(--gui-sidebar-toggle-size);
 	align-items: center;
 	justify-content: center;
 	border: 1px solid transparent;
@@ -479,8 +496,13 @@
 }
 
 /* Top clearance row: spacing for the card, not a window-drag band (the
- * software top strip owns dragging). */
-.gui-side-keeper > .gui-pane-side .gui-pane-drag {
+ * software top strip owns dragging). It must apply to contributed panes too:
+ * they sit inside the resident `[data-contributed-panel]` wrapper, and a
+ * direct-child selector left the bot lane with the component's own 36px drag
+ * row — pushing its head 28px below the fold toggle while home, task center
+ * and capability center kept the 8px line. */
+.gui-side-keeper > .gui-pane-side .gui-pane-drag,
+.gui-side-keeper > [data-contributed-panel] > .gui-pane-side .gui-pane-drag {
 	height: var(--gui-card-gutter);
 	min-height: var(--gui-card-gutter);
 }
@@ -624,6 +646,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 .gui-side-keeper--peek {
 	width: 0;
 	min-width: 0;
+	/* Folded/floating slot: it is the one state that must paint above the
+	 * chat/page column it floats over. Raising the keeper's own context (not
+	 * the toggle's z-index) keeps peek panes, toggle and menus ordered: the
+	 * peeked pane (1) < toggle (2) < popups/menus (global ladder) < modals. */
+	z-index: var(--z-dropdown);
 }
 
 .gui-side-keeper[data-peek="true"] > .gui-pane-side {
@@ -642,7 +669,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	 * free: no token has to be kept in sync. */
 	left: var(--gui-card-gutter);
 	right: auto;
-	z-index: var(--z-dropdown);
+	z-index: 1;
 	height: auto !important;
 	margin: 0 !important;
 	width: var(--gui-side-w) !important;
@@ -666,7 +693,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	bottom: calc(var(--gui-card-gutter) * 2);
 	left: var(--gui-card-gutter);
 	right: auto;
-	z-index: var(--z-dropdown);
+	z-index: 1;
 	height: auto !important;
 	margin: 0 !important;
 	width: var(--gui-side-w) !important;
@@ -778,12 +805,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	padding: 0 var(--gui-side-panel-inset) var(--gui-side-panel-inset);
 }
 
-/* The persistent fold control is absolute, but its 26px box plus the 6px
- * rhythm is reserved in the head rather than painted over the primary action. */
+/* The persistent fold control is absolute at one stable rect in every state
+ * (folded, peek, docked — only the glyph flips, like the reference session
+ * list toggle), and its box + 6px rhythm is reserved in the head rather than
+ * painted over the primary action. The 6px gap + 26px box sits inside a 30px
+ * control line, so the toggle is nudged down by half the difference: its
+ * centre lands on the same line as the title and primary action. */
 .gui-scheduled-slot .gui-side-panel-head,
 .gui-capability-slot .gui-side-panel-head,
 .gui-contributed-slot .gui-side-panel-head {
-	padding-left: calc(var(--gui-side-panel-inset) + 32px);
+	padding-left: calc(var(--gui-side-panel-inset) + var(--gui-sidebar-toggle-size) + 6px);
 }
 
 .gui-side-panel-count {

@@ -7797,6 +7797,17 @@ function AppInner(): ReactNode {
 		</button>
 	);
 
+	// One fold/expand toggle for every destination that owns a second-tier
+	// panel (home, task center, capability center, contributed panes). While
+	// the panel is folded the toggle keeps its fixed rect over the freed
+	// column (the reference session-list toggle's stable-pane behavior), so
+	// the main column marks itself folded for the page header's leading lane
+	// reservation — `data-side-folded` is true only while the toggle is
+	// actually the collapsed-panel expander (not on destinations without a
+	// panel, not in the settings shell, not behind the narrow drawer).
+	const toggleShown = !pageDestinationActive || secondTierPanelVisible;
+	const foldedToggleLane = toggleShown && sideCollapsed && !sidebarDrawer && !narrowSidebarOpen && !settingsActive;
+
 	return (
 		<>
 			<div
@@ -7837,6 +7848,7 @@ function AppInner(): ReactNode {
 					<div
 						className="gui-main relative flex min-h-0 flex-1"
 						data-narrow-sidebar={sidebarDrawer ? "true" : undefined}
+						data-side-folded={foldedToggleLane ? "true" : undefined}
 					>
 						{/* Two-tier left column: the rail is a real flex child (not an
 						 * overlay), so the panel slot and the chat column are pushed
@@ -7969,7 +7981,7 @@ function AppInner(): ReactNode {
 									<SplitterGrip />
 								</div>
 							)}
-							{(!pageDestinationActive || secondTierPanelVisible) && (
+							{toggleShown && (
 								<SidebarToggleButton
 									collapsed={sideCollapsed}
 									panelId={togglePanelId}

@@ -7098,6 +7098,17 @@ button.traj-error-note:hover {
 	padding: var(--gui-page-top) var(--gui-page-inset) var(--gui-page-head-bottom);
 }
 
+/* Folded second-tier panel (desktop): the fold/expand toggle keeps its one
+ * stable rect at the leading edge of the freed column (same top-left seat as
+ * docked, reference session-list toggle behavior). Reserve its column in the
+ * page header so the workspace title starts after the button instead of
+ * underneath it — the content-pane `inset` from the reference. Only set while
+ * that toggle is the collapsed-panel expander (`app.tsx`), so pages without a
+ * second-tier panel, the settings shell and the narrow drawer never indent. */
+.gui-main[data-side-folded="true"] .gui-workspace-header {
+	padding-left: calc(var(--gui-side-panel-inset) + var(--gui-sidebar-toggle-size) + 6px);
+}
+
 .gui-workspace-header-main {
 	display: flex;
 	align-items: flex-start;

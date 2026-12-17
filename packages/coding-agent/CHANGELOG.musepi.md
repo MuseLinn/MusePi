@@ -8,6 +8,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **MCP 服务器在重连途中关闭时，不再被误报为已连接并漏记熔断次数**：重连尝试尚未结束（例如服务器刚答完 `tools/list` 就断开流）时到来的关闭事件不再被在途的重连 Promise 吞掉；管理器会等这次尝试落定，若留下的连接已经关闭就摘除并按崩溃次数重新评估熔断器，自动重连该停就停、该继续就继续，状态查询与等待连接也不会再拿到已经关闭的连接。
   - EN: MCP servers that close during a reconnect are no longer reported as connected, and the crash breaker no longer misses the drop: a close arriving while an attempt is still settling (for example the server answers `tools/list` and drops its stream) is no longer swallowed by the pending reconnect promise. The manager waits for the attempt to settle, removes the connection if it is the one that closed, and re-enters the crash breaker so automatic reconnects stop or continue as the burst limit dictates, and status or wait calls never receive a dead connection.
+- **二级面板的折叠展开按钮不再浮在启动过场或页面标题上**：它回到面板槽自己的显示层，启动过场、对话框与菜单会按正常绘制顺序盖住它；停靠、悬停预览与折叠三态保持同一位置。会话、任务中心、能力中心与 Bot 车道的面板头都让按钮排在首个控件同一行，折叠后页面标题让出前导位置，不再和按钮叠在一起。
+  - EN: The second-tier panel fold button no longer floats over the boot splash or page titles. It sits on the panel slot's own layer, so the splash, dialogs and menus cover it normally, and keeps one fixed position across docked, hover-previewed and folded states. Home, Task Center, Capability Center and the bot lane line it up on the first control row, and while folded the page header leaves its leading lane clear so the title starts after the button.
 
 ## [0.8.2] - 2026-12-17
 

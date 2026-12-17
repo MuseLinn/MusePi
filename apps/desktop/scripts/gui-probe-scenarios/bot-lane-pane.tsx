@@ -83,7 +83,13 @@ const shell = (panelId: string, extraPane: boolean) => (
 				<div className="gui-pane-side gui-side-panel" data-probe="home-pane">
 					<div className="gui-side-panel-head" />
 				</div>
-				{extraPane ? botPane : null}
+				{extraPane ? (
+					// Resident contributed panes mount inside the host wrapper; only
+					// the active destination's wrapper is promoted (W304).
+					<div data-contributed-panel="bot" data-promoted={panelId === "bot" ? "true" : undefined}>
+						{botPane}
+					</div>
+				) : null}
 			</div>
 			<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
 				<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
@@ -94,14 +100,17 @@ const shell = (panelId: string, extraPane: boolean) => (
 );
 
 function paneMeasurements(body: ParentNode): Record<string, unknown> {
-	const contributed = body.querySelector(".gui-contributed-slot");
+	const contributedSlot = body.querySelector(".gui-contributed-slot");
+	// The host's resident wrapper carries the promoted/hidden state
+	// (`[data-contributed-panel]`); the pane inside always fills it.
+	const contributed = contributedSlot?.closest("[data-contributed-panel]") ?? contributedSlot;
 	const home = body.querySelector('[data-probe="home-pane"]');
 	return {
 		paneCount: body.querySelectorAll(".gui-side-keeper > .gui-pane-side").length,
 		elements: {
 			contributed: readElement(contributed),
 			home: readElement(home),
-			contributedHead: readElement(contributed?.querySelector(".gui-side-panel-head") ?? null),
+			contributedHead: readElement(contributedSlot?.querySelector(".gui-side-panel-head") ?? null),
 		},
 	};
 }
@@ -186,7 +195,12 @@ const scenarios = {
 								onSelectSession={() => {}}
 								onNewSession={() => {}}
 							/>
-							{capsulePane}
+							{/* Resident contributed panes mount inside the host's wrapper;
+							 * the capsule width/geometry rules target the wrapper's
+							 * promoted child, so the fixture carries that real shape. */}
+							<div data-contributed-panel="bot" data-promoted="true">
+								{capsulePane}
+							</div>
 						</div>
 						<div className="gui-chat-col flex min-w-0 flex-1 flex-col">
 							<div className="gui-header flex h-12 flex-shrink-0 items-center px-4" />
