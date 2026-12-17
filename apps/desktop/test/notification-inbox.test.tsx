@@ -27,11 +27,14 @@ async function settle(): Promise<void> {
 	});
 }
 
-async function render(rpc?: {
-	request(method: string, params: unknown): Promise<unknown>;
-	addEventListener?: unknown;
-}): Promise<void> {
-	await act(async () => root.render(<NotificationInbox onBack={() => {}} rpc={rpc as never} />));
+async function render(
+	rpc?: {
+		request(method: string, params: unknown): Promise<unknown>;
+		addEventListener?: unknown;
+	},
+	onBack: () => void = () => {},
+): Promise<void> {
+	await act(async () => root.render(<NotificationInbox onBack={onBack} rpc={rpc as never} />));
 	await settle();
 }
 
@@ -373,13 +376,16 @@ describe("NotificationInbox", () => {
 	});
 
 	test("the detail's hand-off asks the shell for the chat and stages the prompt", async () => {
+		let backs = 0;
 		await act(async () => {
 			record(1, { kind: "error", title: "Reload failed", message: "Could not reload", details: "TypeError: boom" });
 		});
-		await render();
+		await render(undefined, () => backs++);
+		// Inbox is a first-class destination: its header carries no back button,
+		// while post-action hand-off still asks the shell to show the chat.
+		expect(document.querySelector(".gui-workspace-header-back") === null).toBe(true);
 		await act(async () => document.querySelector<HTMLButtonElement>(".gui-notification-row-open")!.click());
 		await settle();
-		let backs = 0;
 		const delivered: string[] = [];
 		const onInsert = (event: Event): void => {
 			const text = (event as CustomEvent<{ text?: string }>).detail?.text;
@@ -393,7 +399,6 @@ describe("NotificationInbox", () => {
 			const fix = document.querySelector<HTMLButtonElement>(".gui-notification-detail-fix")!;
 			await act(async () => fix.click());
 			await settle();
-			backs += 1;
 		} finally {
 			window.removeEventListener(INSERT_TEXT_EVENT, onInsert);
 			host.remove();

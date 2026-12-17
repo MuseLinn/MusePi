@@ -7233,14 +7233,16 @@ button.traj-error-note:hover {
 }
 
 /* The tab row lives under the title, so it starts on the TITLE BLOCK's left
- * edge, not on the back button's. The back button is 26px and the main row's
- * gap is 10px, but the button also carries a 1px border and sits on its own
- * baseline offset — guessing `26 + 10` landed 2px left of the copy block it
- * was meant to line up with. The indent is declared once, next to the back
- * button it depends on, so the tab row follows it instead of re-deriving it. */
+ * edge — on the shared page inset for first-class destinations (no back
+ * control), or past the back button when a nested-view header carries one.
+ * The back button is 26px with a 1px border plus the main row's 10px gap
+ * (calibrated against the copy block, not guessed). */
 .gui-workspace-header-tabs {
 	display: flex;
 	min-width: 0;
+}
+
+.gui-workspace-header-main:has(.gui-workspace-header-back) + .gui-workspace-header-tabs {
 	margin-left: calc(26px + 2px + 10px);
 }
 

@@ -187,14 +187,12 @@ function BoardHome({
 	onCreate,
 	onDelete,
 	onChatCreate,
-	onBack,
 }: {
 	boards: BoardData[];
 	onOpen(id: string): void;
 	onCreate(title: string): void;
 	onDelete(id: string): void;
 	onChatCreate(text: string): void;
-	onBack(): void;
 }): ReactNode {
 	const [draft, setDraft] = useState("");
 	// Collection-card context menu (open / delete — the examples must be
@@ -228,8 +226,6 @@ function BoardHome({
 				icon="stack"
 				title={t("settings.board")}
 				description={t("settings.boardHomeDesc")}
-				onBack={onBack}
-				backLabel={t("settings.backWorkspace")}
 				actions={
 					<button type="button" className="gui-btn gui-board-home-chat" onClick={() => onChatCreate("")}>
 						<Icon name="add" className="h-4 w-4" />
@@ -439,7 +435,6 @@ function useBoardResourceBridge(rpc: BoardRpc | undefined): void {
 }
 
 export function BoardPage({
-	onBack,
 	rpc,
 	jumpId,
 	onJumpConsumed,
@@ -1136,7 +1131,6 @@ export function BoardPage({
 					onCreate={createBoard}
 					onDelete={removeBoard}
 					onChatCreate={text => onChatCreate?.(text)}
-					onBack={onBack}
 				/>
 			</div>
 		);
@@ -1661,7 +1655,6 @@ export function BoardPage({
 						onCreate={createBoard}
 						onDelete={removeBoard}
 						onChatCreate={text => onChatCreate?.(text)}
-						onBack={onBack}
 					/>
 				</div>
 			</div>
@@ -1677,7 +1670,6 @@ export function BoardPage({
 						onCreate={createBoard}
 						onDelete={removeBoard}
 						onChatCreate={text => onChatCreate?.(text)}
-						onBack={onBack}
 					/>
 				</div>
 			</div>

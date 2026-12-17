@@ -39,4 +39,21 @@ describe("WorkspacePageHeader", () => {
 		host.querySelector<HTMLButtonElement>(".gui-workspace-header-back")?.click();
 		expect(backs).toBe(1);
 	});
+
+	test("omits the back control when the caller does not supply a nested back action", () => {
+		host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		act(() => {
+			root!.render(
+				createElement(WorkspacePageHeader, {
+					icon: "star",
+					title: "能力中心",
+					description: "技能、插件与市场",
+				}),
+			);
+		});
+		expect(host.querySelector(".gui-workspace-header-back") === null).toBe(true);
+		expect(host.querySelector("h1")?.textContent).toBe("能力中心");
+	});
 });

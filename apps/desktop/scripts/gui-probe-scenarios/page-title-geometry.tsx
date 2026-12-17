@@ -6,7 +6,9 @@
  * 20px around a header that already carried 18px (title at 38), the board added
  * 24 (title at 42), the capability center 20, the PR board 18 + `px-4` on the
  * body. This scenario renders each page at the same width and reads where the
- * back button, the title and the first body region actually land.
+ * back control (nested board view only), the title and the first body region
+ * land. First-class pages carry no back button, so their titles start at the
+ * shared page inset instead of being pushed right by a removed control.
  */
 import type { ReactNode } from "react";
 import { BoardPage } from "../../src/plugins/board-page/BoardPage";
@@ -67,8 +69,9 @@ const scenarios = {
 		},
 		expect: {
 			// One page inset for every destination: `--gui-page-inset` (20) plus
-			// the card gutter (8) plus the header's back button and its 10px gap.
-			titleLeft: 121,
+			// the card gutter (8) plus the header's own 55px lead (icon + gap).
+			// No back button: first-class pages own the whole surface.
+			titleLeft: 83,
 			titleTop: 46,
 			tabsMatchTitleBlock: true,
 			// A flex item's `inline-flex` computes to `flex`; the row layout is
@@ -86,7 +89,7 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			return { ...geometry(body), primary: readBox(body.querySelector(".gui-board-home-grid")) };
 		},
-		expect: { titleLeft: 121, titleTop: 46 },
+		expect: { titleLeft: 83, titleTop: 46 },
 	},
 	"page-pr-board": {
 		capture: ".gui-page-card",
@@ -96,7 +99,7 @@ const scenarios = {
 		async measure(body: ParentNode) {
 			return { ...geometry(body), primary: readBox(body.querySelector(".gui-prboard-body")) };
 		},
-		expect: { titleLeft: 121, titleTop: 46 },
+		expect: { titleLeft: 83, titleTop: 46 },
 	},
 } satisfies Record<string, GuiScenario>;
 

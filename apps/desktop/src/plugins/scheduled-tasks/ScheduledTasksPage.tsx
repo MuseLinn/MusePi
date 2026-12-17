@@ -400,7 +400,6 @@ const STATUS_CLASS: Record<string, string> = {
 
 export function ScheduledTasksPage({
 	rpc,
-	onBack,
 	onOpenSession,
 	initialTaskId = null,
 	newForBot = null,
@@ -720,8 +719,6 @@ export function ScheduledTasksPage({
 				icon="calendar-schedule"
 				title={t("settings.scheduledTasks")}
 				description={t("settings.scheduledTasksDesc")}
-				onBack={onBack}
-				backLabel={t("settings.backWorkspace")}
 				tabs={
 					<Segmented<TaskCenterView>
 						value={view}

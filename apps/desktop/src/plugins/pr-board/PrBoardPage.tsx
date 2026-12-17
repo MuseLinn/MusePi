@@ -103,7 +103,7 @@ function resolveSelection(
 	return repos[0]?.slug ?? null;
 }
 
-export function PrBoardPage({ rpc, onBack }: { rpc: RpcClient | null; onBack(): void }): ReactNode {
+export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }): ReactNode {
 	const [locals, setLocals] = useState<LocalProject[]>(() => knownProjects().map(dir => ({ dir, slug: null })));
 	const [remoteSlugs, setRemoteSlugs] = useState<string[]>([]);
 	const [picked, setPicked] = useState<string | null>(() => readBoardPick());
@@ -180,12 +180,7 @@ export function PrBoardPage({ rpc, onBack }: { rpc: RpcClient | null; onBack(): 
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<WorkspacePageHeader
-				icon="git-pull-request"
-				title={t("pr board")}
-				onBack={onBack}
-				backLabel={t("settings.backWorkspace")}
-			/>
+			<WorkspacePageHeader icon="git-pull-request" title={t("pr board")} />
 			<div className="gui-prboard-body min-h-0 flex-1">
 				{rpc && selection !== null ? (
 					<PrCenter

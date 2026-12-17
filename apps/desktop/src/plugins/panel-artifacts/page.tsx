@@ -29,7 +29,6 @@ function kindLabel(kind: string): string {
 export function ArtifactsPage({
 	rpc,
 	cwd,
-	onBack,
 	jumpDir,
 	onJumpConsumed,
 }: {
@@ -93,8 +92,6 @@ export function ArtifactsPage({
 				icon="stack"
 				title={t("tools.artifacts")}
 				description={t("tools.artifactsPageDescription")}
-				onBack={onBack}
-				backLabel={t("settings.backWorkspace")}
 				meta={scan ? <span className="gui-art-section-count">{scan.artifacts.length}</span> : undefined}
 				actions={
 					<button

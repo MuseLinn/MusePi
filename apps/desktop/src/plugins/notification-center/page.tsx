@@ -264,8 +264,6 @@ function NotificationInbox({
 				icon="notification-3"
 				title={t("shell.notificationInbox")}
 				description={t("shell.notificationInboxSubtitle")}
-				onBack={onBack}
-				backLabel={t("settings.back")}
 			/>
 
 			<div className="gui-notification-summary">

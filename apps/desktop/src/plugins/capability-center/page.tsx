@@ -38,7 +38,7 @@ type SkillPane = "discover" | "installed";
  *  overlay band. */
 export function CapabilityCenterPage({
 	rpc,
-	page: { onBack, tab, onTabChange, pluginsMode = "manage", onPluginsModeChange },
+	page: { tab, onTabChange, pluginsMode = "manage", onPluginsModeChange },
 }: {
 	rpc: RpcClient | null;
 	/** SlotComponentMount keeps full-page navigation under the `page` prop. */
@@ -198,7 +198,6 @@ export function CapabilityCenterPage({
 				icon="star"
 				title={t("tools.capabilityCenter")}
 				description={t("tools.capabilityCenterDesc")}
-				onBack={onBack}
 			/>
 			{/* 技能子分段条放在滚动体外：主 tab 已移到二级左栏，这个二级分段
 			 * 仍属于内容列，各面板工具行才能以统一偏移吸顶（subtabs 若在滚动
