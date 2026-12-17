@@ -353,7 +353,7 @@ turn
 - **曲线统一锚点**：常规变形 `--spring`（linear()）；entrance"弹入" `--spring-liquid = cubic-bezier(0.34,1.56,0.64,1)`（两面对齐到此，写进规范防漂移）；退出 `--spring-snappy`（无 overshoot）；俏皮（宠物/彩蛋）`--spring-bouncy`。
 - **时长阶梯**（desktop `--gui-motion-*` 保留，取值成规范）：130ms 菜单浮层 → 160ms 淡入淡出 → 180ms chip/小件 → 240ms 高度形变/滚动 → 280ms 模糊 → 480ms 大高度形变上限；高度形变一律 delta/6 capped；位移 6px（小）/10px（大）；模糊量 8px/24px。
 - **一镜到底（核心交互原则）**：场景切换不许黑场/闪白/整屏淡入淡出——共享元素持稳定 identity（data-morph-id）从原位置连续变形（desktop `morphFrame` 先例收编：单 rAF 链 translate+scale 插值）；非共享元素就地收缩/滑出（高度形变到 0 + 8px 下滑），整屏 opacity 动画禁用（系统级 overlay 除外）；会话切换（welcome→chat、chat→chat）按此执行，聊天内发送视为同场景增量；场景 morph 总长 300-420ms。
-- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/rim/shadow。
+- **降级**：`gui-motion-off`/`prefers-reduced-motion` → morph 与浮层 entrance/exit 都即时完成（玻璃材质保留，材质不是动效）；`prefers-reduced-transparency`、不支持 `backdrop-filter` 与 `[data-platform="win32"]` → 浮层 blur 归零，切换不透明可读底色并保留 border/rim/shadow（实时通知卡例外：win32 不列通知卡，保留真实液态玻璃）。
 
 ### Token 映射表（落地契约）
 
@@ -440,7 +440,7 @@ A（顺手带）：设置面板按层级表审计收口（分组卡/右面板实
   200ms 入场（`translateY(8px)` → 0）。
 - **替换与容量**：相同 `dedupeKey` 替换先前内容；未提供时使用正文作为 key。最多同时显示三条，优先移除临时通知，再移除持续显示的错误。来源恢复后可只关闭自己的通知。这些约束由 store 保证，而不是由视图各自处理。
 - **单一共享 store（2026-11-08）**：store 位于 `client-core`（`lib/action-toast.ts`），桌面模块只做 re-export，因此桌面角落与 peer 底部条带共用同一份列表、同一张 TTL 表和同一个容量。会话级 daemon 事件（`notice`、自动重试、自动压缩）经 `session-notice.ts` 映射进来，不再被丢弃。详见 `notifications.md`。
-- **堆叠交互**：两条及以上通知按最新优先折叠成卡堆在头卡之后——头卡（带计数角标）保持完整大小，较旧的卡是缩放的玻璃边；悬停/聚焦（触屏上点角标）展开整列完整高度，所以折叠只藏头卡后面的边，绝不藏读者打开过的消息。单张卡的高度上限是窗口三分之一，更长的正文在卡内滚动（见 `notifications.md` §4/§7）。单张实时卡只绘制自己的圆角玻璃面；覆盖层回退（win32、减少透明度、不支持 backdrop-filter）填色落在这个圆角面上——以及手机底部条的 `.sh-toast-pane`——而不是方形动画外盒，所以圆角后方不会露出矩形底板。到达时滑入淡入 220 ms；用户主动关闭、点动作或取消时，行继续挂载 240 ms 播退场（桌面飞进铃铛），下一张卡在同一提交里顶上头卡位置；会自行关闭的通知在关闭钮外有一圈倒计时环，整个栈暂停时环也一并冻结；可选取消按钮先执行再关闭。减少动态效果时关闭过渡动画并隐藏倒计时环。
+- **堆叠交互**：两条及以上通知按最新优先折叠成卡堆在头卡之后——头卡（带计数角标）保持完整大小，较旧的卡是缩放的玻璃边；悬停/聚焦（触屏上点角标）展开整列完整高度，所以折叠只藏头卡后面的边，绝不藏读者打开过的消息。单张卡的高度上限是窗口三分之一，更长的正文在卡内滚动（见 `notifications.md` §4/§7）。单张实时卡只绘制自己的圆角玻璃面；减少透明度与不支持 backdrop-filter 的回退填色落在这个圆角面上——以及手机底部条的 `.sh-toast-pane`——而不是方形动画外盒，所以圆角后方不会露出矩形底板；win32 回退块不列出两类通知卡，保留真实液态玻璃（tint、warp 与 frost）。到达时滑入淡入 220 ms；用户主动关闭、点动作或取消时，行继续挂载 240 ms 播退场（桌面飞进铃铛），下一张卡在同一提交里顶上头卡位置；会自行关闭的通知在关闭钮外有一圈倒计时环，整个栈暂停时环也一并冻结；可选取消按钮先执行再关闭。减少动态效果时关闭过渡动画并隐藏倒计时环。
 - **每一次归档都给撤销**，包括「归档并立即跳走」的头部动作 —— 这是全应用最不可恢复的
   一条路径。之所以不需要确认对话框：归档本身是 localStorage 列表编辑
   （`client-core/session-archive.ts`），反向操作同步且零成本。

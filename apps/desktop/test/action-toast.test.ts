@@ -754,17 +754,19 @@ describe("single live card fallback surface (W479)", () => {
 		expect(/\.sh-toast(?![-a-z])/.test(css)).toBe(false);
 	});
 
-	test("win32 solid fallback hides the toast pane's liquid-glass warp so frost cannot leak past the rounded corners", () => {
-		// The pane's blur runs on `.gui-liquid-glass-frost` inside the warp, not
-		// on the pane; disabling backdrop-filter on the pane alone left the frost
-		// sampling and spilling a square patch behind the rounded card (#W479).
+	test("win32 keeps live toasts on real liquid glass: no opaque fill or warp hide on the toast", () => {
+		// The glass material is the KiroCrew one and keeps working on win32. An
+		// earlier fallback painted the square motion wrapper (rectangular slab
+		// behind the corners); moving that fill to the pane then replaced the
+		// glass with a solid card. Neither toast class nor any liquid-glass
+		// layer may appear in a win32 rule.
 		const css = readFileSync(
 			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
 			"utf8",
 		).replace(/\/\*[\s\S]*?\*\//g, "");
-		const win32Warp =
-			/\[data-platform="win32"\][^{]*\.gui-action-toast-pane[^{]*>\s*\.gui-liquid-glass-warp(?![\w-])[\s\S]*?\{[^}]*display:\s*none/;
-		expect(win32Warp.test(css)).toBe(true);
+		const win32Rules = css.split("}").filter(block => block.includes('[data-platform="win32"]'));
+		expect(win32Rules.length).toBeGreaterThan(0);
+		expect(win32Rules.some(rule => /gui-action-toast|sh-toast|gui-liquid-glass-warp/.test(rule))).toBe(false);
 	});
 });
 

@@ -3,9 +3,12 @@
  * busy and a soft app-like backdrop. The wrapper is only the motion box and
  * must stay transparent; the rounded liquid-glass pane inside is the only
  * painted surface. overlay-fallback.css is loaded by the real desktop entry
- * after component styles and must target that pane (not the square wrapper)
- * on win32 fallback, otherwise a light rectangular slab shows behind the
- * rounded corners.
+ * after component styles: its win32 block leaves the toast on real glass (the
+ * glass material's own tint/warp/frost stay active), while the reduced-
+ * transparency and no-backdrop-filter blocks target the rounded pane rather
+ * than the square wrapper. (Chrome 159 headless spills an oversampled
+ * backdrop-filter past rounded corners for this and the KiroCrew primitive
+ * alike; Electron 45 renders both clean — see .tmp-verify/electron-glass-probe.)
  */
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import { dismissActionToast, getToasts, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
@@ -101,6 +104,8 @@ function measureToast(body: ParentNode) {
 	const wrapperBox = rectOf(wrapper);
 	const paneBox = rectOf(pane);
 	const warp = pane?.querySelector<HTMLElement>(":scope > .gui-liquid-glass-warp") ?? null;
+	const frost = warp?.querySelector<HTMLElement>(".gui-liquid-glass-frost") ?? null;
+	const pbg = pcs?.backgroundColor ?? "";
 	return {
 		deck: stack?.getAttribute("data-deck") ?? null,
 		cardCount: body.querySelectorAll(".gui-action-toast").length,
@@ -121,9 +126,12 @@ function measureToast(body: ParentNode) {
 		paneClip: pcs?.clipPath ?? "",
 		paneAfterShadow: after?.boxShadow ?? "",
 		paneHasGlassClass: pane?.classList.contains("gui-liquid-glass") ?? false,
-		// The win32 solid fallback must hide the warp: its frost child carries the
-		// backdrop blur and leaks a square patch past the pane's rounded corners.
+		// The toast keeps its real liquid-glass material on win32 like the
+		// KiroCrew primitive it came from: the translucent tint background, a
+		// visible warp, and the frost backdrop filter stay active.
+		paneHasGlassTint: pbg.includes("/"),
 		warpDisplay: warp ? getComputedStyle(warp).display : null,
+		frostBackdrop: frost ? getComputedStyle(frost).backdropFilter : null,
 		paneInsideWrapper: Boolean(wrapper && pane && pane.parentElement === wrapper),
 		wrapperFitsPane:
 			wrapperBox !== null &&
@@ -169,7 +177,8 @@ const toastExpect = {
 	paneRadius: "16px",
 	paneOverflow: "hidden",
 	paneClip: "none",
-	warpDisplay: "none",
+	paneHasGlassTint: true,
+	warpDisplay: "block",
 	wrapperFitsPane: true,
 	cardInsideStage: true,
 	closeInsidePane: true,
