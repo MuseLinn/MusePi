@@ -130,7 +130,7 @@ lang: zh-CN
 - **区域（region）**：一个外壳面（会话列，以会话 id 为 key，切换会话自动重武装；页面目的地经 `ChatSurfaceShell`；设置）——脸是 `InlineError` 的区域变体带原地重试，周边的窗口 chrome 照常工作。某个会话的渲染崩溃不再把整窗拖到根页。
 - **条目（inline）**：一个槽位或 widget 条目——每个 `SlotComponentMount` 按条目包裹（`SlotEntryGuard`），`WidgetErrorBoundary` 是同一原语固定到此作用域的预置。chain 席位静默回退到 owner 内容；其余席位显示行内错误脸。占住 `error.fallback` 槽的插件可自绘这张脸（以 `matched` 收到 `{error, scope, slotKey, extensionId, label, reset}`）；根整页脸绝不路由到那里，脸自身再崩则落回内置 `InlineError`。编译/加载失败渲染同一张行内脸（保留 `gui-slot-error` 类名）。
 
-每次捕获先经 `reportGuiError` 上报再渲染错误脸：控制台 + 有界的渲染端诊断环（`musepi-gui-error-log`，与 `main.tsx` 未捕获错误监听器写、启动页导出的同一个环），这样边界捕获的崩溃事后也能诊断。不是渲染崩溃的数据失败保留既有界面（`TurnErrorBody`、`SessionErrorBanner`、行内 `gui-error` 文案）；本节只管组件树失败。
+每次捕获先经 `reportGuiError` 上报再渲染错误脸：控制台 + 有界的渲染端诊断环（`musepi-gui-error-log`，与 `main.tsx` 未捕获错误监听器写、启动页导出的同一个环），这样边界捕获的崩溃事后也能诊断。不是渲染崩溃的数据失败保留既有界面（`TurnErrorBody`、`SessionErrorBanner`、行内 `gui-error` 文案）；失败回合自身的正文用一句自然的话说明发生了什么，稳定代码、原始错误文本与复制按钮收在共享 Disclosure 里——不变成警报框，也不会因为原文为空就整块空白。本节只管组件树失败。
 
 ## 转录尾行
 

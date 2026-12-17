@@ -161,8 +161,8 @@ describe("transcript error surfaces", () => {
 	});
 
 	test("shows an interrupted turn as an interruption, not a failure", () => {
-		// A stop the user asked for is not an error. Rendering both under the same
-		// "general.requestFailed" heading would make an intentional stop read as a fault.
+		// A stop the user asked for is not an error. Rendering both under the
+		// failed-request sentence would make an intentional stop read as a fault.
 		const html = renderToStaticMarkup(
 			<Transcript
 				entries={[
@@ -194,7 +194,83 @@ describe("transcript error surfaces", () => {
 			/>,
 		);
 
-		expect(html).toContain(t("general.requestInterrupted"));
-		expect(html).not.toContain(t("general.requestFailed"));
+		expect(html).toContain(t("general.turnInterruptedMessage"));
+		expect(html).not.toContain(t("general.turnFailedMessage"));
+		expect(html).toContain("INTERRUPTED");
+		expect(html).toContain(t("settings.technicalDetails"));
+	});
+
+	test("renders a humanized interrupted body even when the assistant carried no errorMessage", () => {
+		const html = renderToStaticMarkup(
+			<Transcript
+				entries={[
+					{
+						type: "message",
+						id: "user-1",
+						parentId: null,
+						timestamp: "2026-10-05T00:00:00Z",
+						message: { role: "user", content: "hello?", timestamp: 1 },
+					} as unknown as SessionEntry,
+					{
+						type: "message",
+						id: "assistant-aborted-empty",
+						parentId: null,
+						timestamp: "2026-10-05T00:00:01Z",
+						message: {
+							role: "assistant",
+							content: [],
+							stopReason: "aborted",
+							timestamp: 2,
+						},
+					} as unknown as SessionEntry,
+				]}
+				stream={null}
+				streamDone={true}
+				activeTools={new Map()}
+				working={false}
+			/>,
+		);
+
+		expect(html).toContain(t("general.turnInterruptedMessage"));
+		expect(html).toContain("INTERRUPTED");
+		expect(html).toContain(t("general.errorNoTechnicalInfo"));
+		expect(html).toContain(t("settings.technicalDetails"));
+		expect(html).not.toContain(t("general.turnFailedMessage"));
+	});
+
+	test("renders a humanized error body with its code even when errorMessage is empty", () => {
+		const html = renderToStaticMarkup(
+			<Transcript
+				entries={[
+					{
+						type: "message",
+						id: "user-1",
+						parentId: null,
+						timestamp: "2026-10-05T00:00:00Z",
+						message: { role: "user", content: "hello?", timestamp: 1 },
+					} as unknown as SessionEntry,
+					{
+						type: "message",
+						id: "assistant-err-empty",
+						parentId: null,
+						timestamp: "2026-10-05T00:00:01Z",
+						message: {
+							role: "assistant",
+							content: [],
+							stopReason: "error",
+							timestamp: 2,
+						},
+					} as unknown as SessionEntry,
+				]}
+				stream={null}
+				streamDone={true}
+				activeTools={new Map()}
+				working={false}
+			/>,
+		);
+
+		expect(html).toContain(t("general.turnFailedMessage"));
+		expect(html).toContain("ERROR");
+		expect(html).not.toContain(t("general.turnInterruptedMessage"));
 	});
 });

@@ -896,13 +896,19 @@ export const general = {
 	// Retry-failure transcript card (terminal auto-retry gave up; display-only).
 	"general.modelError": "Model error",
 	"general.retryAttemptWithCount": "Retry attempt {count}",
-	// Failed-turn presentation. The turn-level body carries the reason in message
-	// typography and the session-level banner docks above the composer; both fold a
-	// long provider body rather than truncating it, because the provider's own message
-	// is usually at the tail. The fold toggle reuses the settings domain's
-	// "show more" / "show less".
+	// Failed-turn presentation. The turn-level body says what happened in plain
+	// words and keeps technical details (code + original + copy) folded inside
+	// the same body; long originals scroll in a bounded box instead of truncating.
+	// The settings domain's "Technical details" / copy / copied / copy-failed keys
+	// are reused verbatim.
 	"general.requestFailed": "Request failed",
 	"general.requestInterrupted": "Request interrupted",
+	"general.turnInterruptedMessage": "This turn didn’t finish — the run was interrupted.",
+	"general.turnFailedMessage": "This turn couldn’t finish — the model request failed.",
+	"general.errorCodeLabel": "Code",
+	"general.errorOriginalLabel": "Original",
+	"general.errorNoTechnicalInfo": "No further technical details",
+	"general.copyTechnicalDetails": "Copy technical details",
 	// Session-level dock above the composer. The no-reply branch reports a round
 	// that produced neither a reply nor an error, which the transcript can only show
 	// as an abrupt stop.

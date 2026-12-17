@@ -19,21 +19,123 @@
  * The banner is the liquid-glass treatment the rest of the docked composer
  * surfaces use, tinted with the error hue rather than the accent.
  *
- * Long provider bodies fold through {@link LongErrorText} on both surfaces. The
- * threshold is on the whole text, not on a line width, because a provider error
- * is typically one enormous line and a width-based cut would hide the provider's
- * own message at the tail.
+ * Long provider bodies: the session banner folds through {@link LongErrorText};
+ * the turn body keeps the full original inside the technical-details fold's
+ * bounded scroll box. The threshold belongs to the whole text, not a line width,
+ * because a provider error is typically one enormous line and a width-based cut
+ * would hide the provider's own message at the tail.
  */
+import { Disclosure } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { copyToClipboard } from "../../lib/electron.js";
 import { LongErrorText } from "./long-error-text.js";
 
 /** Which way the turn ended, so the body can say so in words. */
 export type TurnErrorKind = "error" | "aborted";
 
+/**
+ * Stable technical code carried into the details fold and copied text.
+ *
+ * The wire `AssistantMessage` currently has no structured error code, so the
+ * stop reason is the only stable signal to derive one from. Do not invent a
+ * provider-specific code here; the original errorMessage travels beside it.
+ */
+export function turnErrorCode(kind: TurnErrorKind): "INTERRUPTED" | "ERROR" {
+	return kind === "aborted" ? "INTERRUPTED" : "ERROR";
+}
+
+/** Clipboard payload for the technical details fold: code and original in the same order and labels as the UI. */
+export function formatTurnErrorDetails(kind: TurnErrorKind, raw?: string): string {
+	const text = (raw ?? "").trim();
+	return [
+		`${t("general.errorCodeLabel")}: ${turnErrorCode(kind)}`,
+		`${t("general.errorOriginalLabel")}: ${text || t("general.errorNoTechnicalInfo")}`,
+	].join("\n");
+}
+
+function ErrorTechnicalDetails({ kind, raw, code }: { kind: TurnErrorKind; raw: string; code: string }): ReactNode {
+	const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+	const timerRef = useRef<number | null>(null);
+	const requestRef = useRef(0);
+
+	useEffect(() => {
+		requestRef.current += 1;
+		setCopyState("idle");
+		if (timerRef.current !== null) {
+			window.clearTimeout(timerRef.current);
+			timerRef.current = null;
+		}
+		return () => {
+			requestRef.current += 1;
+			if (timerRef.current !== null) {
+				window.clearTimeout(timerRef.current);
+				timerRef.current = null;
+			}
+		};
+	}, [kind, raw]);
+
+	const onCopy = async (): Promise<void> => {
+		requestRef.current += 1;
+		const request = requestRef.current;
+		const copied = await copyToClipboard(formatTurnErrorDetails(kind, raw));
+		if (requestRef.current !== request) return;
+		setCopyState(copied ? "copied" : "failed");
+		if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+		timerRef.current = window.setTimeout(() => {
+			timerRef.current = null;
+			if (requestRef.current === request) setCopyState("idle");
+		}, 1800);
+	};
+
+	return (
+		<Disclosure
+			className="tr-error-details"
+			summaryClassName="tr-error-details-summary"
+			summary={t("settings.technicalDetails")}
+		>
+			<div className="tr-error-details-body">
+				<div className="tr-error-details-field">
+					<span className="tr-error-details-label">{t("general.errorCodeLabel")}</span>
+					<code className="tr-error-details-code">{code}</code>
+				</div>
+				<div className="tr-error-details-field">
+					<span className="tr-error-details-label">{t("general.errorOriginalLabel")}</span>
+					{raw ? (
+						<pre className="tr-error-details-original" tabIndex={0}>
+							{raw}
+						</pre>
+					) : (
+						<span className="tr-error-details-empty">{t("general.errorNoTechnicalInfo")}</span>
+					)}
+				</div>
+				<div className="tr-error-details-actions">
+					<button
+						type="button"
+						className="tr-error-details-copy"
+						title={t("general.copyTechnicalDetails")}
+						aria-label={t("general.copyTechnicalDetails")}
+						onClick={() => void onCopy()}
+					>
+						{t("settings.copy")}
+					</button>
+					<span className="tr-error-details-status" role="status" aria-live="polite" data-state={copyState}>
+						{copyState === "copied"
+							? t("settings.copied")
+							: copyState === "failed"
+								? t("settings.copyFailed")
+								: ""}
+					</span>
+				</div>
+			</div>
+		</Disclosure>
+	);
+}
+
 export interface TurnErrorBodyProps {
 	kind: TurnErrorKind;
-	/** The provider's text. Nothing renders when this is empty. */
+	/** The provider's original text; empty still renders the humanized message and code. */
 	raw?: string | undefined;
 	/**
 	 * Attempt count, merged in from a co-located `retry_failure` row. The body is
@@ -48,25 +150,29 @@ export interface TurnErrorBodyProps {
  *
  * No live region: this sits inside the transcript, which announces its own
  * messages, and a second region describing the same fact makes a screen reader
- * say it twice.
+ * say it twice. The main line stays humanized and calm; the provider's original
+ * wording lives behind the shared Disclosure with its stable code and a copy
+ * action, so an empty errorMessage no longer hides the failure completely.
  */
 export function TurnErrorBody({ kind, raw, attempt }: TurnErrorBodyProps): ReactNode {
 	const text = (raw ?? "").trim();
-	if (!text) return null;
-	const label = kind === "aborted" ? t("general.requestInterrupted") : t("general.requestFailed");
+	const code = turnErrorCode(kind);
+	const message = t(kind === "aborted" ? "general.turnInterruptedMessage" : "general.turnFailedMessage");
 
 	return (
-		<div className="tr-error-body" data-error-kind={kind}>
+		<div className="tr-error-body" data-error-kind={kind} data-error-code={code}>
 			<div className="tr-error-body-head">
 				<span className="tr-error-body-mark" aria-hidden="true" />
-				<span className="tr-error-body-label">{label}</span>
-				{attempt !== undefined ? (
-					<span className="tr-error-body-meta">
-						{t("general.retryAttemptWithCount", { count: String(attempt) })}
-					</span>
-				) : null}
+				<div className="tr-error-body-copy">
+					<span className="tr-error-body-message">{message}</span>
+					{attempt !== undefined ? (
+						<span className="tr-error-body-meta">
+							{t("general.retryAttemptWithCount", { count: String(attempt) })}
+						</span>
+					) : null}
+				</div>
 			</div>
-			<LongErrorText text={text}>{visible => <div className="tr-error-body-text">{visible}</div>}</LongErrorText>
+			<ErrorTechnicalDetails kind={kind} raw={text} code={code} />
 		</div>
 	);
 }

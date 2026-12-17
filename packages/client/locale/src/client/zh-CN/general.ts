@@ -877,11 +877,17 @@ export const general = {
 	// Retry-failure transcript card (terminal auto-retry gave up; display-only).
 	"general.modelError": "模型错误",
 	"general.retryAttemptWithCount": "重试第 {count} 次",
-	// 失败回合的呈现：回合级正文用消息排版承载原因，会话级横幅停在输入框上方。
-	// 两者都折叠超长正文而不是截断——供应商自己的报错通常在尾部。折叠开关复用
-	// settings 域已有的「展开 / 收起」。
+	// 失败回合的呈现：回合级正文用自然句子说明中止/失败，技术细节默认折叠在
+	// 同一个正文里（代码 + 原文 + 复制）；超长正文用有界滚动而不是截断。
+	// settings 域已有的「技术详情」「复制」「已复制」「无法复制到剪贴板」复用。
 	"general.requestFailed": "请求失败",
 	"general.requestInterrupted": "请求已中断",
+	"general.turnInterruptedMessage": "这一轮还没完成，运行被中断了。",
+	"general.turnFailedMessage": "这一轮没能完成，模型请求出错了。",
+	"general.errorCodeLabel": "代码",
+	"general.errorOriginalLabel": "原文",
+	"general.errorNoTechnicalInfo": "没有更多技术信息",
+	"general.copyTechnicalDetails": "复制技术详情",
 	// 输入框上方的会话级横幅。「无应答」分支报告的是既没有回复也没有错误的那一轮，
 	// 转录里只能表现为突然中断。
 	"general.noReply": "无应答",
