@@ -261,6 +261,7 @@ import {
 	bootRestoreAction,
 	botFirstRunVisible,
 	botOwnerOfSession,
+	confirmedDeletedLaneSessions,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	groupOwnerOfSession,
@@ -2759,26 +2760,48 @@ function AppInner(): ReactNode {
 		[syncUnread],
 	);
 
-	// When a bot is deleted the daemon removes its session; prune header tabs
-	// that no longer exist and leave the open chat if it was that session.
+	// `bots.changed` fires for every identity edit (avatar, settings, name)
+	// as well as deletes. Never treat a transient missing session row as a
+	// delete: only a lane session whose owning bot/group is also gone from a
+	// fresh roster is confirmed deleted. The selected chat therefore survives
+	// edits; a real delete still prunes its tab / leaves the chat.
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
 		const off = rpc.addEventListener?.(event => {
 			const payload = event.payload as { type?: string } | undefined;
 			if (payload?.type !== "bots.changed") return;
-			void refreshSessions(rpc).then(() => {
+			const beforeMeta = new Map(sessionMetaRef.current);
+			void refreshSessions(rpc).then(async () => {
 				if (!alive) return;
 				const aliveIds = sessionMetaRef.current;
+				const missing = [...beforeMeta.entries()].filter(
+					([id, row]) => !aliveIds.has(id) && (row.agentRole?.id === "bot" || row.agentRole?.id === "group"),
+				);
+				if (missing.length === 0) return;
+				const rosterRows = await Promise.all([
+					rpc.request<Array<{ id?: unknown }>>("bot.list", {}).catch(() => null),
+					rpc.request<Array<{ id?: unknown }>>("group.list", {}).catch(() => null),
+				]);
+				if (!alive) return;
+				const idSet = (rows: Array<{ id?: unknown }> | null): ReadonlySet<string> | null =>
+					Array.isArray(rows) ? new Set(rows.flatMap(row => (typeof row?.id === "string" ? [row.id] : []))) : null;
+				const deleted = confirmedDeletedLaneSessions({
+					missing,
+					botIds: idSet(rosterRows[0]),
+					groupIds: idSet(rosterRows[1]),
+				});
+				if (deleted.length === 0) return;
+				const deletedIds = new Set(deleted);
 				const prev = tabIdsRef.current;
-				const next = prev.filter(id => aliveIds.has(id));
+				const next = prev.filter(id => !deletedIds.has(id));
 				if (next.length !== prev.length) {
 					saveTabIds(next);
 					tabIdsRef.current = next;
 					setTabIds(next);
 				}
 				const selected = selectedIdRef.current;
-				if (selected && !aliveIds.has(selected)) {
+				if (selected && deletedIds.has(selected)) {
 					closeTabRef.current?.(selected);
 				}
 			});
@@ -7070,11 +7093,26 @@ function AppInner(): ReactNode {
 		// chat, and closing the last one exits to the lane's home — the
 		// persisted workbench working set is never touched from here.
 		if (botLaneActive && isLaneRoleId(sessionMeta.get(id)?.agentRole?.id)) {
+			// Closing a background (non-selected) lane tab is a no-op on
+			// selection; only closing the open chat picks a neighbour. A
+			// deleted bot's other parts close first (see
+			// sessionIdsClosedOnBotDelete), and must not steer the shell into
+			// a group room along the way.
+			if (id !== selectedId) return;
 			const at = sessionTabRows.findIndex(row => row.id === id);
-			const next = sessionTabRows[at + 1] ?? sessionTabRows[at - 1];
+			const ordered = [
+				...sessionTabRows.slice(at + 1),
+				...sessionTabRows.slice(0, Math.max(0, at)).reverse(),
+			].filter(row => row.id !== id);
+			const closingRole = sessionMeta.get(id)?.agentRole?.id;
+			const next =
+				ordered.find(row => {
+					const role = sessionMeta.get(row.id)?.agentRole?.id;
+					return closingRole === "bot" ? role === "bot" : role === closingRole;
+				}) ?? ordered.find(row => sessionMeta.get(row.id)?.agentRole?.id === "bot");
 			if (next) {
 				if (next.id !== selectedId) void openSession(next.id);
-			} else if (id === selectedId) {
+			} else {
 				setContributedDestinationId(null);
 			}
 			return;

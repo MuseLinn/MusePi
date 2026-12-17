@@ -39,6 +39,9 @@ export interface ElectronAPI {
 	 *  down; resolves true when adopted. */
 	adoptDaemon?(): Promise<boolean>;
 	openDirectory(): Promise<string | null>;
+	/** Native folder picker with multi-select; absolute paths, [] when dismissed.
+	 *  Optional because older shells only expose {@link openDirectory}. */
+	openDirectories?(): Promise<string[]>;
 	/** Open a directory in the OS file manager (Explorer/Finder/…). */
 	openPath(path: string): Promise<{ ok: boolean; error?: string }>;
 	copyText(text: string): Promise<boolean>;
@@ -419,6 +422,28 @@ export async function pickDirectory(): Promise<string | null> {
 		return await electronAPI.openDirectory();
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Native multi-folder picker; [] when canceled, running outside Electron, or
+ * on an older shell that only exposes the single-folder bridge. Absolute
+ * paths only, deduped in order.
+ */
+export async function pickDirectories(): Promise<string[]> {
+	if (!isElectron()) return [];
+	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
+	try {
+		if (typeof electronAPI.openDirectories === "function") {
+			const picked = await electronAPI.openDirectories();
+			return Array.isArray(picked)
+				? [...new Set(picked.filter((path): path is string => typeof path === "string" && path.trim().length > 0))]
+				: [];
+		}
+		const one = await electronAPI.openDirectory();
+		return typeof one === "string" && one.trim() ? [one] : [];
+	} catch {
+		return [];
 	}
 }
 

@@ -1285,6 +1285,7 @@ export function BotManagePane({
 		>
 			<span className="bm-row-value bm-select-value">
 				{bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder")}
+				{(bot.extraWorkspaces?.length ?? 0) > 0 ? `  +${bot.extraWorkspaces?.length}` : ""}
 			</span>
 			<ChevronRight size={16} aria-hidden className="bm-row-go" />
 		</button>

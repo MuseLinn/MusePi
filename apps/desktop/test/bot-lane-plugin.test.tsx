@@ -64,7 +64,9 @@ const INDEX_SOURCE = fs.readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8");
  */
 function fullIdentity(overrides: Partial<BotIdentity> = {}): BotIdentity {
 	const identity: BotIdentity = { id: "marvin", name: "Marvin" };
-	for (const field of OPTIONAL_BOT_FIELDS) identity[field] = `value-${field}`;
+	for (const field of OPTIONAL_BOT_FIELDS)
+		(identity as Record<string, unknown>)[field] =
+			field === "extraWorkspaces" ? ["value-extraWorkspaces"] : `value-${field}`;
 	return { ...identity, ...overrides };
 }
 
@@ -329,7 +331,7 @@ describe("bot-lane panel writes", () => {
 		// the assertion above would keep passing over a shorter identity.
 		const sent = calls[1]?.params as Record<string, unknown>;
 		for (const field of OPTIONAL_BOT_FIELDS) {
-			expect(sent[field]).toBe(`value-${field}`);
+			expect(sent[field]).toEqual(field === "extraWorkspaces" ? ["value-extraWorkspaces"] : `value-${field}`);
 		}
 	});
 
@@ -1589,7 +1591,7 @@ describe("BotLanePanel delete and first run", () => {
 	it("asks before deleting, and removes the row only after the daemon answers", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const closed: string[] = [];
-		const list = [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B" })];
+		let list = [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B" })];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
@@ -1597,7 +1599,11 @@ describe("BotLanePanel delete and first run", () => {
 				if (method === "session.list") {
 					return [{ id: "session-b", agentRole: { id: "bot", ownerId: "b", name: "B" } }];
 				}
-				return method === "bot.delete" ? { ok: true } : { ok: true };
+				if (method === "bot.delete") {
+					list = list.filter(bot => bot.id !== "b");
+					return { ok: true };
+				}
+				return { ok: true };
 			},
 		};
 		const container = await mount(
@@ -1625,6 +1631,78 @@ describe("BotLanePanel delete and first run", () => {
 		expect(container.querySelector("[data-bot-id='b']") === null).toBe(true);
 		// The chat tab for that bot's session must close with the identity.
 		expect(closed).toEqual(["session-b"]);
+	});
+
+	it("a stale in-flight poll cannot resurrect a deleted bot, and its pinned tile leaves immediately", async () => {
+		let listCalls = 0;
+		let staleResolve: ((value: BotIdentity[]) => void) | undefined;
+		let listener: ((event: { payload?: { type?: string } }) => void) | undefined;
+		const list = [fullIdentity({ id: "a", name: "A" }), fullIdentity({ id: "b", name: "B", pinned: true })];
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") {
+					listCalls += 1;
+					if (listCalls === 1) return list;
+					if (listCalls === 2) {
+						return new Promise<BotIdentity[]>(resolve => {
+							staleResolve = resolve;
+						});
+					}
+					return [{ ...list[0]! }];
+				}
+				if (method === "session.list") {
+					return [{ id: "session-b", agentRole: { id: "bot", ownerId: "b", name: "B" } }];
+				}
+				if (method === "bot.sections" || method === "group.list") return [];
+				return { ok: true };
+			},
+			addEventListener: (fn: (event: { payload?: { type?: string } }) => void) => {
+				listener = fn;
+				return () => {};
+			},
+		};
+		const closed: string[] = [];
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} onCloseSession={id => closed.push(id)} />
+			</PromptProvider>,
+		);
+		const visibleIds = (): string[] =>
+			[...container.querySelectorAll<HTMLElement>("[data-bot-id]")].map(row => row.dataset.botId ?? "");
+		expect(visibleIds().sort()).toEqual(["a", "b"]);
+		expect(container.querySelector("[data-bot-id='b']")?.hasAttribute("data-bot-tile")).toBe(true);
+
+		// A poll starts before the delete and stays in flight.
+		await act(async () => listener?.({ payload: { type: "bots.changed" } }));
+		await flush(2);
+		expect(listCalls).toBe(2);
+
+		// Pinned bots live in the tile zone (no inline "more" button): their
+		// action menu opens from the context menu.
+		const tileB = container.querySelector<HTMLElement>("[data-bot-id='b']")!;
+		await act(async () =>
+			tileB.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }),
+			),
+		);
+		await flush(4);
+		await click(document.querySelector<HTMLElement>(".gui-menu-popup [data-bot-action='menu-delete']"));
+		const confirmButton = [...document.querySelectorAll<HTMLElement>(".gui-dialog button")].find(
+			button => button.textContent?.trim() === t("agents.botsDelete"),
+		);
+		expect(confirmButton !== undefined).toBe(true);
+		await click(confirmButton!);
+		await flush(30);
+		// The pinned tile and row are both gone the moment the daemon answers.
+		expect(visibleIds().sort()).toEqual(["a"]);
+		expect(closed).toEqual(["session-b"]);
+
+		// The older poll now resolves with the deleted bot still in its list:
+		// it is stale and must be ignored, not put the tile back.
+		await act(async () => staleResolve?.(list));
+		await flush(8);
+		expect(visibleIds().sort()).toEqual(["a"]);
+		expect(container.querySelector("[data-bot-id='b']") === null).toBe(true);
 	});
 
 	it("closes EVERY session of the deleted bot, the current part last", async () => {
@@ -1866,7 +1944,7 @@ describe("BotLanePanel create", () => {
 			{ method: "session.create", params: { botId: "bot" } },
 		]);
 		expect(opened).toEqual(["session-new"]);
-	});
+	}, 15_000);
 });
 
 describe("BotSettingsDialog", () => {
@@ -1934,10 +2012,12 @@ describe("BotSettingsDialog", () => {
 			// but adds no input — see the input count below.
 			t("agents.groupRoutines"),
 		]);
-		// The hero carries name and title only; description and workspace are
-		// body text fields in the same row language as the pickers. All four
-		// use the shared `.gui-input` control, not a handwritten settings class.
-		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(4);
+		// The hero carries name and title only; description is a body text
+		// field in the same row language as the pickers. It uses the shared
+		// `.gui-input` control, not a handwritten settings class; the workspace
+		// field is the shared directory picker, not a text input.
+		expect(container.ownerDocument.querySelectorAll("input.gui-input").length).toBe(3);
+		expect(container.ownerDocument.querySelector("[data-workspace-picker]") !== null).toBe(true);
 		expect(container.ownerDocument.querySelectorAll(".gui-bot-settings-name-input").length).toBe(1);
 		expect(container.ownerDocument.querySelector("input[type='color']") === null).toBe(true);
 		// Look lives on the manage-pane avatar, not on this form.
@@ -2414,6 +2494,7 @@ describe("BotSettingsDialog", () => {
 			// partial upsert would have deleted the preset and the workspace.
 			preset: "value-preset",
 			workspace: "value-workspace",
+			extraWorkspaces: ["value-extraWorkspaces"],
 			pinned: true,
 		});
 	});

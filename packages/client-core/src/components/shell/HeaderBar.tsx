@@ -45,6 +45,18 @@ import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
 
+/** The RPC delete call shared by the session sheet's two identity delete
+ *  entries. Both daemon routes address the identity by `{ id }` (not
+ *  `{ botId }` / `{ groupId }`); keeping the shape here makes the contract
+ *  testable without mounting the header. */
+export function deleteLaneIdentity(
+	client: { rpc(method: string, params?: Record<string, unknown>): Promise<unknown> },
+	kind: "bot" | "group",
+	id: string,
+): Promise<unknown> {
+	return client.rpc(kind === "bot" ? "bot.delete" : "group.delete", { id });
+}
+
 /** Peer side panels reachable from the header nav. */
 export type PeerPanel = "board" | "scheduled" | "files" | "marketplace" | "dock" | "voice" | "settings";
 
@@ -242,6 +254,7 @@ export function HeaderBar({
 	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
 	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	const [laneReloadToken, setLaneReloadToken] = useState(0);
 	/** Whether the NATIVE (HarmonyOS) switcher sheet is up; declared here
 	 *  because the identities read below arms on either sheet opening. */
 	const [nativeSheetOpen, setNativeSheetOpen] = useState(false);
@@ -274,7 +287,7 @@ export function HeaderBar({
 		return () => {
 			alive = false;
 		};
-	}, [sheetOpen, nativeSheetOpen, client]);
+	}, [sheetOpen, nativeSheetOpen, client, laneReloadToken]);
 	// The manage sheet needs the identity, not just the session card: model,
 	// folder and colour live on bot.list, which a header already knows how to ask.
 	useEffect(() => {
@@ -383,20 +396,43 @@ export function HeaderBar({
 	);
 	const deleteBotIdentity = useCallback(
 		(botId: string): void => {
-			// The list is re-read on the next open, so the row leaves by
-			// itself; a daemon refusal (a running turn) leaves it in place
-			// and says why, instead of failing silently.
-			void client.rpc("bot.delete", { botId }).catch(() => {
-				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
-			});
+			// `bot.delete` takes `{ id }`, like every bot route. Optimistically
+			// drop the identity and re-read the roster on success so the sheet
+			// row leaves at once; a daemon refusal (e.g. a running turn) leaves
+			// the row in place and explains why.
+			void deleteLaneIdentity(client, "bot", botId)
+				.then(() => {
+					setLaneIdentities(previous =>
+						previous.filter(identity => !(identity.kind === "bot" && identity.id === botId)),
+					);
+					setLaneReloadToken(token => token + 1);
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.botsDeleteFailed"),
+						details: error instanceof Error ? error.message : undefined,
+					});
+				});
 		},
 		[client],
 	);
 	const deleteGroupIdentity = useCallback(
 		(groupId: string): void => {
-			void client.rpc("group.delete", { groupId }).catch(() => {
-				pushActionToast({ kind: "error", message: t("agents.botsDeleteFailed") });
-			});
+			void deleteLaneIdentity(client, "group", groupId)
+				.then(() => {
+					setLaneIdentities(previous =>
+						previous.filter(identity => !(identity.kind === "group" && identity.id === groupId)),
+					);
+					setLaneReloadToken(token => token + 1);
+				})
+				.catch(error => {
+					pushActionToast({
+						kind: "error",
+						message: t("agents.botsDeleteFailed"),
+						details: error instanceof Error ? error.message : undefined,
+					});
+				});
 		},
 		[client],
 	);

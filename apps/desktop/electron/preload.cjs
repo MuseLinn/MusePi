@@ -90,6 +90,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	dataRootApply: (picked) => ipcRenderer.invoke("data-root-apply", picked),
 	/** Native folder picker (ZCode "打开文件夹"); resolves the path or null. */
 	openDirectory: () => ipcRenderer.invoke("dialog-open-directory"),
+	/** Native multi-folder picker (bot workspaces); resolves absolute paths, [] when dismissed. */
+	openDirectories: () => ipcRenderer.invoke("dialog-open-directories"),
 	/** Native FILE picker for a page's own purpose (bot import): filtered by
 	 *  `accept`, absolute paths, empty when dismissed. Not the browser upload
 	 *  handshake — that one refuses unless a card is waiting for it. */

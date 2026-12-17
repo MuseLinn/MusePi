@@ -70,6 +70,7 @@ import {
 	parseBotCodeMode,
 	readBot,
 	readBotPersona,
+	resolveBotExtraWorkspaces,
 	resolveBotWorkspace,
 	setBotCurrentPart,
 	writeBot,
@@ -2287,6 +2288,9 @@ export class DaemonSessionHost {
 					...(fields.model ? { model: fields.model } : {}),
 					...(fields.preset ? { preset: fields.preset } : {}),
 					...(fields.workspace ? { workspace: fields.workspace } : {}),
+					...(fields.extraWorkspaces && fields.extraWorkspaces.length > 0
+						? { extraWorkspaces: fields.extraWorkspaces }
+						: {}),
 					...(fields.avatar ? { avatar: fields.avatar } : {}),
 					...(fields.color ? { color: fields.color } : {}),
 				};
@@ -2295,6 +2299,10 @@ export class DaemonSessionHost {
 				// its session is never minted.
 				const workspace = resolveBotWorkspace(identity, dir);
 				if ("error" in workspace) return { error: workspace.error };
+				const extraWorkspaces = resolveBotExtraWorkspaces(identity.extraWorkspaces, dir);
+				if ("error" in extraWorkspaces) return { error: extraWorkspaces.error };
+				if (extraWorkspaces.paths.length > 0) identity.extraWorkspaces = extraWorkspaces.paths;
+				else delete identity.extraWorkspaces;
 				// The section is a sidebar fact, stored beside bot.json (never in the
 				// identity): resolve it before writing anything so a bad/ambiguous
 				// target refuses the whole call, then write it atomically after the
@@ -2647,6 +2655,11 @@ export class DaemonSessionHost {
 				}
 				const cleared = (value: string | undefined, fallback: string | undefined): string | undefined =>
 					value === undefined ? fallback : value.trim() || undefined;
+				const extraWorkspaces = resolveBotExtraWorkspaces(
+					input.extraWorkspaces === undefined ? current.extraWorkspaces : input.extraWorkspaces,
+					dir,
+				);
+				if ("error" in extraWorkspaces) return { error: extraWorkspaces.error };
 				const next: BotIdentity = {
 					...current,
 					name,
@@ -2659,6 +2672,7 @@ export class DaemonSessionHost {
 					// person's settings face owns it), so the stored one rides
 					// through the spread above untouched.
 					workspace: cleared(input.workspace, current.workspace),
+					extraWorkspaces: extraWorkspaces.paths.length > 0 ? extraWorkspaces.paths : undefined,
 				};
 				const workspace = resolveBotWorkspace(next, dir);
 				if ("error" in workspace) return { error: workspace.error };

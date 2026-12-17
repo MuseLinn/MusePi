@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { COLLAB_PROTO, formatCollabLink } from "@musepi/collab-proto";
 import type { AgentSnapshot, SessionHeader, SessionState, WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HeaderBar } from "../src/components/shell/HeaderBar";
+import { deleteLaneIdentity, HeaderBar } from "../src/components/shell/HeaderBar";
 import { setLocale } from "../src/i18n/index.js";
 import { PeerClient } from "../src/lib/client";
 
@@ -50,6 +50,24 @@ function mockMatchMedia(matches: boolean): void {
 afterEach(() => {
 	setLocale("en-US");
 	delete (globalThis as Record<string, unknown>).window;
+});
+
+describe("deleteLaneIdentity RPC contract", () => {
+	it("addresses bot.delete and group.delete by { id }, not the display kind key", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const client = {
+			rpc: async (method: string, params?: Record<string, unknown>) => {
+				calls.push({ method, params });
+				return { ok: true };
+			},
+		};
+		await deleteLaneIdentity(client, "bot", "bob");
+		await deleteLaneIdentity(client, "group", "design-room");
+		expect(calls).toEqual([
+			{ method: "bot.delete", params: { id: "bob" } },
+			{ method: "group.delete", params: { id: "design-room" } },
+		]);
+	});
 });
 
 describe("HeaderBar renders reader copy, not wire vocabulary", () => {

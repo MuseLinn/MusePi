@@ -68,6 +68,8 @@ interface Window {
 			errors: string[];
 		}): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
 		openDirectory(): Promise<string | null>;
+		/** Native multi-folder picker; absolute paths, [] when dismissed. */
+		openDirectories?(): Promise<string[]>;
 		/** Native file picker for a page's own purpose; absolute paths, empty
 		 *  when dismissed. */
 		openFiles?(input: { accept?: string[]; multiple?: boolean }): Promise<string[]>;

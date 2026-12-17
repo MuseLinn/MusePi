@@ -14,6 +14,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { WorkspacePicker } from "@musepi/client-core/src/components/bot-manage/WorkspacePicker";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { setCachedBotPhoto, useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
@@ -24,7 +25,7 @@ import {
 	randomTint,
 	tintFromText,
 } from "@musepi/client-core/src/lib/bot-tints";
-import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarLibrary";
@@ -253,6 +254,7 @@ export function BotSettingsDialog({
 	const [model, setModel] = useState(bot?.model ?? "");
 	const [preset, setPreset] = useState(bot?.preset ?? "");
 	const [workspace, setWorkspace] = useState(bot?.workspace ?? "");
+	const [extraWorkspaces, setExtraWorkspaces] = useState<string[]>(bot?.extraWorkspaces ?? []);
 	/** The identity's code-mode pin as a picker value: `""` = follow the
 	 *  global (field absent — absent ≠ off, off is its own tier), otherwise
 	 *  one of {@link CODE_MODE_TIERS}. Seeded from the stored pin (legacy
@@ -273,7 +275,6 @@ export function BotSettingsDialog({
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
-	const { prompt } = usePrompt();
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -368,6 +369,7 @@ export function BotSettingsDialog({
 		setModel(bot?.model ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
+		setExtraWorkspaces(bot?.extraWorkspaces ?? []);
 		setAvatar(bot?.avatar ?? "");
 		if (isDraft && !bot?.avatar) {
 			const presetId = randomPreset(AVATAR_PRESETS.map(option => option.id));
@@ -650,6 +652,7 @@ export function BotSettingsDialog({
 			(model.trim() || "") !== (bot.model ?? "") ||
 			(preset.trim() || "") !== (bot.preset ?? "") ||
 			(workspace.trim() || "") !== (bot.workspace ?? "") ||
+			JSON.stringify(extraWorkspaces) !== JSON.stringify(bot.extraWorkspaces ?? []) ||
 			codeMode !== codeModePinOf(bot.codeMode) ||
 			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
 			engineRoute !== (bot.engine ?? "") ||
@@ -669,6 +672,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		extraWorkspaces,
 		codeMode,
 		computerLevel,
 		engineRoute,
@@ -810,6 +814,7 @@ export function BotSettingsDialog({
 							: model.trim() || undefined,
 					preset: preset.trim() || undefined,
 					workspace: workspace.trim() || undefined,
+					extraWorkspaces: extraWorkspaces.length > 0 ? extraWorkspaces : undefined,
 					// Five tiers, same "empty means unset" rule: following the
 					// global sends no pin (saveIdentity deletes the key), every
 					// tier sends its explicit enum value — `off` included, as a
@@ -877,6 +882,7 @@ export function BotSettingsDialog({
 		model,
 		preset,
 		workspace,
+		extraWorkspaces,
 		codeMode,
 		computerLevel,
 		engineRoute,
@@ -921,15 +927,6 @@ export function BotSettingsDialog({
 		},
 		[rpc, bot, busy, onSaved],
 	);
-
-	const pickWorkspace = useCallback(async (): Promise<void> => {
-		const value = await prompt({
-			title: t("agents.botsWorkspace"),
-			defaultValue: workspace,
-			placeholder: t("agents.botsWorkspacePlaceholder"),
-		});
-		if (value !== null) setWorkspace(value.trim());
-	}, [prompt, workspace]);
 
 	const heroTint = resolvedColor ? ({ "--bot-tint": resolvedColor } as CSSProperties) : undefined;
 	const faceIds = AVATAR_PRESETS.map(option => option.id);
@@ -1347,22 +1344,15 @@ export function BotSettingsDialog({
 						<>
 							<div className="gui-field gui-bot-settings-field">
 								<span className="gui-field-label gui-bot-settings-label">{t("agents.botsWorkspace")}</span>
-								<div className="gui-bot-settings-inline">
-									<input
-										className="gui-input"
-										value={workspace}
-										onChange={event => setWorkspace(event.target.value)}
-										placeholder={t("agents.botsWorkspacePlaceholder")}
-									/>
-									<button
-										type="button"
-										className="gui-btn gui-btn--small"
-										onClick={() => void pickWorkspace()}
-									>
-										{t("agents.botsWorkspacePick")}
-									</button>
-								</div>
-								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsWorkspaceHint")}</span>
+								<WorkspacePicker
+									primary={workspace}
+									extra={extraWorkspaces}
+									disabled={busy}
+									onChange={next => {
+										setWorkspace(next.workspace ?? "");
+										setExtraWorkspaces(next.extraWorkspaces ?? []);
+									}}
+								/>
 							</div>
 
 							{/* Code mode's tiers, DS parity: one dropdown, each tier

@@ -113,6 +113,7 @@ export interface BotTeamHandle {
 		model?: string;
 		preset?: string;
 		workspace?: string;
+		extraWorkspaces?: string[];
 		avatar?: string;
 		color?: string;
 		identity?: string;
@@ -211,6 +212,7 @@ export interface BotTeamHandle {
 		color?: string;
 		model?: string;
 		workspace?: string;
+		extraWorkspaces?: string[];
 		identity?: string;
 		soul?: string;
 		user?: string;
@@ -377,6 +379,9 @@ const createBotSchema = type({
 	"workspace?": type("string").describe(
 		"Optional absolute path of an existing folder. Leave unset for the bot's own folder.",
 	),
+	"extraWorkspaces?": type("string[]").describe(
+		"Optional additional absolute paths of existing folders. The primary workspace remains the session cwd.",
+	),
 	"section?": type("string").describe(
 		"Optional sidebar section name or id to group this bot under; a new name creates the section. Empty/omitted leaves it ungrouped.",
 	),
@@ -415,6 +420,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 				...(params.model?.trim() ? { model: params.model.trim() } : {}),
 				...(params.preset?.trim() ? { preset: params.preset.trim() } : {}),
 				...(params.workspace?.trim() ? { workspace: params.workspace.trim() } : {}),
+				...(params.extraWorkspaces ? { extraWorkspaces: params.extraWorkspaces } : {}),
 				...(params.identity ? { identity: params.identity } : {}),
 				...(params.soul ? { soul: params.soul } : {}),
 				...(params.user ? { user: params.user } : {}),
@@ -1078,6 +1084,9 @@ const updateBotSchema = type({
 	"workspace?": type("string").describe(
 		"Absolute path of an existing folder. Empty clears it back to the bot's own folder.",
 	),
+	"extraWorkspaces?": type("string[]").describe(
+		"Additional absolute paths of existing folders; an empty array clears them. The primary workspace remains the session cwd.",
+	),
 	"identity?": type("string").describe("Replace IDENTITY.md, this bot's note about who it is."),
 	"soul?": type("string").describe("Replace SOUL.md, this bot's note about how it behaves."),
 	"user?": type("string").describe("Replace USER.md, this bot's note about who it serves."),
@@ -1137,6 +1146,10 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 			set("color", params.color);
 			set("model", params.model);
 			set("workspace", params.workspace);
+			if (params.extraWorkspaces !== undefined) {
+				patch.extraWorkspaces = params.extraWorkspaces;
+				fields += 1;
+			}
 			set("identity", params.identity);
 			set("soul", params.soul);
 			set("user", params.user);

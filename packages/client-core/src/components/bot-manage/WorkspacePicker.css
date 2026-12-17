@@ -1,0 +1,108 @@
+.gui-workspace-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-workspace-empty {
+	font-size: 12.5px;
+	color: var(--color-text-muted);
+	padding: 7px 10px;
+	border: 1px dashed var(--border);
+	border-radius: 8px;
+}
+
+.gui-workspace-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	padding: 6px 8px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--color-surface);
+}
+
+.gui-workspace-icon {
+	flex: none;
+	color: var(--color-text-muted);
+}
+
+.gui-workspace-path {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12.5px;
+}
+
+.gui-workspace-badge {
+	flex: none;
+	font-size: 10.5px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	color: var(--color-accent);
+	background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+.gui-workspace-badge--extra {
+	color: var(--color-text-muted);
+	background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+}
+
+.gui-workspace-action {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-workspace-action:hover:not(:disabled) {
+	color: var(--color-text);
+	background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.gui-workspace-action--text {
+	width: auto;
+	padding: 0 5px;
+	font-size: 11.5px;
+}
+
+.gui-workspace-action:disabled,
+.gui-workspace-add:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.gui-workspace-add {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	align-self: flex-start;
+	padding: 5px 10px;
+	font-size: 12px;
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	color: var(--color-text-muted);
+	background: var(--color-surface);
+	cursor: pointer;
+}
+
+.gui-workspace-add:hover:not(:disabled) {
+	color: var(--color-text);
+	border-color: color-mix(in srgb, var(--color-text) 24%, var(--border));
+}
+
+.gui-workspace-hint {
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}

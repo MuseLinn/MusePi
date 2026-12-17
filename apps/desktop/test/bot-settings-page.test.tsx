@@ -50,7 +50,9 @@ async function mount(page: React.ReactNode): Promise<HTMLElement> {
 
 function fullIdentity(overrides: Partial<BotIdentity> = {}): BotIdentity {
 	const identity: BotIdentity = { id: "marvin", name: "Marvin" };
-	for (const field of OPTIONAL_BOT_FIELDS) identity[field] = `value-${field}`;
+	for (const field of OPTIONAL_BOT_FIELDS)
+		(identity as Record<string, unknown>)[field] =
+			field === "extraWorkspaces" ? ["value-extraWorkspaces"] : `value-${field}`;
 	return { ...identity, ...overrides };
 }
 

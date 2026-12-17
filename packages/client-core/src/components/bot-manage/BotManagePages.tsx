@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
+import { WorkspacePicker } from "./WorkspacePicker";
 
 export type BotManageRpc = {
 	call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
@@ -30,6 +31,7 @@ export type BotManageIdentity = {
 	model?: string;
 	preset?: string;
 	workspace?: string;
+	extraWorkspaces?: string[];
 	// Code-mode tiers. A legacy boolean can still arrive on an unmigrated
 	// record (true → hybrid, false → off, the store's migration rule); the
 	// editor below normalizes it for display and always writes enum values.
@@ -216,7 +218,6 @@ export function BotManagePages({
 	/** About-field inline editing: display text + pencil until clicked, then
 	 *  a textarea with explicit Save/Cancel and a row-local error. */
 	const [aboutError, setAboutError] = useState<string | null>(null);
-	const [folderDraft, setFolderDraft] = useState(bot.workspace ?? "");
 	const [busy, setBusy] = useState(false);
 	/** Catalog rows for the pushed model/preset pages; null until loaded. */
 	const [models, setModels] = useState<BotChoice[] | null>(null);
@@ -229,8 +230,7 @@ export function BotManagePages({
 		setNameDraft(bot.name);
 		setTitleDraft(bot.title ?? "");
 		setDescriptionDraft(bot.description ?? "");
-		setFolderDraft(bot.workspace ?? "");
-	}, [bot.id, bot.name, bot.title, bot.description, bot.workspace]);
+	}, [bot.id, bot.name, bot.title, bot.description]);
 
 	useEffect(() => {
 		let alive = true;
@@ -549,8 +549,6 @@ export function BotManagePages({
 			if (nextDescription !== (bot.description ?? "")) {
 				void writeIdentity({ description: nextDescription || undefined });
 			}
-			const nextFolder = folderDraft.trim();
-			if (nextFolder !== (bot.workspace ?? "")) void writeIdentity({ workspace: nextFolder || undefined });
 		};
 	});
 	useEffect(() => () => flushRef.current(), []);
@@ -914,21 +912,21 @@ export function BotManagePages({
 								}}
 							/>
 						</label>
-						<label className="bm-field">
+						<div className="bm-field">
 							<span className="bm-field-label">{t("agents.botsWorkspace")}</span>
-							<input
-								className="bm-input"
-								value={folderDraft}
-								disabled={readOnly}
-								placeholder={t("agents.botsWorkspacePlaceholder")}
-								onChange={event => setFolderDraft(event.target.value)}
-								onBlur={() => {
-									const next = folderDraft.trim();
-									if (next !== (bot.workspace ?? "")) void writeIdentity({ workspace: next || undefined });
-								}}
+							<WorkspacePicker
+								primary={bot.workspace ?? ""}
+								extra={bot.extraWorkspaces ?? []}
+								readOnly={readOnly}
+								disabled={busy}
+								onChange={next =>
+									void writeIdentity({
+										workspace: next.workspace,
+										extraWorkspaces: next.extraWorkspaces,
+									})
+								}
 							/>
-							<span className="bm-hint">{t("agents.botsWorkspaceHint")}</span>
-						</label>
+						</div>
 					</div>
 				</section>
 				<section className="bm-section" data-bot-code-mode-section="">
@@ -1090,6 +1088,7 @@ export function BotManagePages({
 							<div className="bm-row bm-row--static" title={folder}>
 								<span className="bm-row-value bm-select-value">
 									{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
+									{(bot.extraWorkspaces?.length ?? 0) > 0 ? `  +${bot.extraWorkspaces?.length}` : ""}
 								</span>
 							</div>
 						) : (
@@ -1105,6 +1104,7 @@ export function BotManagePages({
 							>
 								<span className="bm-row-value bm-select-value">
 									{bot.workspace?.trim() ? shortenPath(bot.workspace) : folder}
+									{(bot.extraWorkspaces?.length ?? 0) > 0 ? `  +${bot.extraWorkspaces?.length}` : ""}
 								</span>
 								<ChevronRight size={16} aria-hidden className="bm-row-go" />
 							</button>

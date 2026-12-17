@@ -5013,6 +5013,19 @@ ipcMain.handle("dialog-open-directory", async () => {
 	return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
 });
 
+// Multi-folder variant for a bot's workspaces: one dialog can pick several
+// existing folders; returns absolute paths in picked order, [] on cancel.
+ipcMain.handle("dialog-open-directories", async () => {
+	const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+	if (!win) return [];
+	const result = await dialog.showOpenDialog(win, {
+		properties: ["openDirectory", "multiSelections", "createDirectory"],
+		message: "选择工作目录（可多选）",
+	});
+	if (result.canceled) return [];
+	return result.filePaths.filter(filePath => typeof filePath === "string" && path.isAbsolute(filePath));
+});
+
 // A general file picker for the renderer (bot import today).
 //
 // `managed-browser:pick-upload-files` cannot serve this: it refuses unless a

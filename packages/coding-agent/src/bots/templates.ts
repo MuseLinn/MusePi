@@ -209,6 +209,7 @@ interface BotCreateFields {
 	model?: string;
 	preset?: string;
 	workspace?: string;
+	extraWorkspaces?: string[];
 	avatar?: string;
 	color?: string;
 	identity?: string;
@@ -234,6 +235,7 @@ export function applyBotTemplate(input: BotCreateFields, template: BotTemplate):
 		...(pick(input.model, template.model) ? { model: pick(input.model, template.model) } : {}),
 		...(pick(input.preset, template.preset) ? { preset: pick(input.preset, template.preset) } : {}),
 		...(input.workspace?.trim() ? { workspace: input.workspace } : {}),
+		...(input.extraWorkspaces && input.extraWorkspaces.length > 0 ? { extraWorkspaces: input.extraWorkspaces } : {}),
 		...(pick(input.avatar, template.avatar) ? { avatar: pick(input.avatar, template.avatar) } : {}),
 		...(pick(input.color, template.color) ? { color: pick(input.color, template.color) } : {}),
 		...(pick(input.identity, template.persona?.identity)

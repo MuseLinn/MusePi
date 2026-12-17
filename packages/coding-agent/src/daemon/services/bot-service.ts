@@ -101,6 +101,7 @@ import {
 	readBotMcpToken,
 	readBotPersona,
 	readBotWebhookSecret,
+	resolveBotExtraWorkspaces,
 	resolveBotWorkspace,
 	revokeBotMcpToken,
 	revokeBotWebhookSecret,
@@ -403,6 +404,17 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 	}
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
+	// `extraWorkspaces`: undefined clears (replace semantics), an array is
+	// validated with the same law as the primary folder (absolute, existing,
+	// never agent data) and normalized/deduped; empty array clears.
+	if (params.extraWorkspaces !== undefined) {
+		if (!Array.isArray(params.extraWorkspaces)) {
+			throw new Error(`${route}: extraWorkspaces must be an array of strings`);
+		}
+		const resolvedExtra = resolveBotExtraWorkspaces(params.extraWorkspaces, agentDir);
+		if ("error" in resolvedExtra) throw new Error(`${route}: ${resolvedExtra.error}`);
+		if (resolvedExtra.paths.length > 0) identity.extraWorkspaces = resolvedExtra.paths;
+	}
 	// `permission` 只能是四个档位之一。拒绝而不是丢弃：一个被静默丢掉的
 	// 权限设置，用户会以为自己已经收紧了这个 bot。
 	const permission = text("permission");

@@ -842,6 +842,9 @@ export default function BotLanePanel({
 	const [bots, setBots] = useState<BotRow[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [reloadToken, setReloadToken] = useState(0);
+	/** Monotonic request ticket for the list poll: a reply issued before a
+	 *  local delete/refresh can never re-add the removed bot. */
+	const listTicketRef = useRef(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	/** Capsule hover card: the folded pill morphs into the full bot list
 	 *  while hovered (the reference bot capsule), with the same 140ms grace
@@ -986,12 +989,13 @@ export default function BotLanePanel({
 		}
 		let alive = true;
 		const load = (): void => {
+			const ticket = ++listTicketRef.current;
 			// Rooms are read on the same cadence: they are part of this lane's
 			// list, and a second interval would let the two halves disagree.
 			void rpc
 				.request<GroupRow[]>("group.list", {})
 				.then(list => {
-					if (alive) setGroups(Array.isArray(list) ? list : []);
+					if (alive && ticket === listTicketRef.current) setGroups(Array.isArray(list) ? list : []);
 				})
 				.catch(() => {
 					// An older daemon without the route leaves the lane's bots
@@ -1000,7 +1004,7 @@ export default function BotLanePanel({
 			void rpc
 				.request<BotSectionRow[]>("bot.sections", {})
 				.then(list => {
-					if (alive) setSections(Array.isArray(list) ? list : []);
+					if (alive && ticket === listTicketRef.current) setSections(Array.isArray(list) ? list : []);
 				})
 				.catch(() => {
 					// An older daemon without the route leaves the lane unsectioned.
@@ -1008,12 +1012,12 @@ export default function BotLanePanel({
 			void rpc
 				.request<BotRow[]>("bot.list", {})
 				.then(list => {
-					if (!alive) return;
+					if (!alive || ticket !== listTicketRef.current) return;
 					setBots(Array.isArray(list) ? list : []);
 					setLoadError(null);
 				})
 				.catch(error => {
-					if (!alive) return;
+					if (!alive || ticket !== listTicketRef.current) return;
 					// A failed refresh keeps the rows already shown; only a read
 					// that never succeeded has nothing to fall back to.
 					setBots(previous => previous ?? null);
@@ -1598,8 +1602,20 @@ export default function BotLanePanel({
 			setBusy(true);
 			try {
 				await deleteBot(rpc, target.id);
+				// Invalidate any list/poll reply already in flight (it may
+				// carry the deleted row), apply the removal immediately, and
+				// kick a fresh read so bot.list is the authority again as soon
+				// as the daemon answers.
+				listTicketRef.current += 1;
 				setBots(previous => previous?.filter(bot => bot.id !== target.id) ?? null);
+				setSections(previous =>
+					previous.map(section => ({
+						...section,
+						botIds: section.botIds.filter(id => id !== target.id),
+					})),
+				);
 				if (selectedId === target.id) setSelectedId(null);
+				setReloadToken(token => token + 1);
 				// Close EVERY session the daemon just tore down (see
 				// sessionIdsClosedOnBotDelete for the order): leaving any of
 				// them open — above all the current part — keeps the shell

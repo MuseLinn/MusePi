@@ -6,6 +6,7 @@ import {
 	bootRestoreAction,
 	botFirstRunVisible,
 	botOwnerOfSession,
+	confirmedDeletedLaneSessions,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
 	groupOwnerOfSession,
@@ -499,6 +500,57 @@ describe("interface follows the conversation", () => {
 		expect(app.slice(start, end)).toContain(
 			'setContributedDestinationId(current => (current === "bot" ? null : current))',
 		);
+	});
+});
+
+describe("confirmedDeletedLaneSessions", () => {
+	const botRow = (ownerId: string): { agentRole: { id: string; ownerId: string } } => ({
+		agentRole: { id: "bot", ownerId },
+	});
+	const groupRow = (ownerId: string): { agentRole: { id: string; ownerId: string } } => ({
+		agentRole: { id: "group", ownerId },
+	});
+
+	it("confirms a missing bot/group session only when its owner is absent from a fresh roster", () => {
+		const missing: Array<readonly [string, { agentRole: { id: string; ownerId: string } }]> = [
+			["sess-bob", botRow("bob")],
+			["sess-alice", botRow("alice")],
+			["sess-room", groupRow("design")],
+			["sess-room-live", groupRow("ops")],
+			["sess-coder", { agentRole: { id: "coder", ownerId: "" } }],
+		];
+		expect(
+			confirmedDeletedLaneSessions({
+				missing,
+				botIds: new Set(["alice"]),
+				groupIds: new Set(["ops"]),
+			}),
+		).toEqual(["sess-bob", "sess-room"]);
+	});
+
+	it("does not close an edited bot chat when the session list is transiently missing its row", () => {
+		// The avatar/settings save case: bots.changed fires, a racing session
+		// refresh omits the live session for one tick, but the bot still exists.
+		expect(
+			confirmedDeletedLaneSessions({
+				missing: [["sess-alice", botRow("alice")]],
+				botIds: new Set(["alice"]),
+				groupIds: new Set(),
+			}),
+		).toEqual([]);
+	});
+
+	it("stays conservative when a roster read failed (null): no confirmation, no close", () => {
+		expect(
+			confirmedDeletedLaneSessions({
+				missing: [
+					["sess-alice", botRow("alice")],
+					["sess-room", groupRow("design")],
+				],
+				botIds: null,
+				groupIds: null,
+			}),
+		).toEqual([]);
 	});
 });
 

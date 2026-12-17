@@ -91,6 +91,13 @@ export interface BotIdentity {
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
 	/**
+	 * 额外工作目录（绝对、已存在、非 agent 数据目录），去重后保存。
+	 *
+	 * `workspace` 仍是主目录：会话 cwd、记忆与知识库继续用它，旧 bot 数据
+	 * 无需迁移。这里的目录只是这个 bot 的附加工作区选择，空数组省略。
+	 */
+	extraWorkspaces?: string[];
+	/**
 	 * 这个 bot 自己的权限档位（`tools.approvalMode` 的四档）。
 	 *
 	 * 为什么放在身份上而不是只留在全局设置里：一个 bot 是**独立身份**，
@@ -343,6 +350,7 @@ export const OPTIONAL_BOT_FIELDS = [
 	"preset",
 	"model",
 	"workspace",
+	"extraWorkspaces",
 	"permission",
 ] as const;
 
@@ -494,6 +502,13 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.model !== undefined) picked.model = identity.model;
 	if (identity.engine !== undefined) picked.engine = identity.engine;
 	if (identity.workspace !== undefined) picked.workspace = identity.workspace;
+	if (Array.isArray(identity.extraWorkspaces)) {
+		const extra = identity.extraWorkspaces
+			.filter((path): path is string => typeof path === "string" && path.trim().length > 0)
+			.map(path => path.trim());
+		const unique = [...new Set(extra)];
+		if (unique.length > 0) picked.extraWorkspaces = unique;
+	}
 	// `permission` 是枚举而不是自由字符串：一个拼错的档位若原样落盘，
 	// 它读回来时会被当成"没有设置"，于是悄悄退回全局默认——而用户的
 	// 意图恰恰是给这个 bot 一个更严格的档位。写不进去比写错好。
@@ -568,6 +583,13 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (engine !== undefined) identity.engine = engine;
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
+	if (Array.isArray(value.extraWorkspaces)) {
+		const extra = value.extraWorkspaces
+			.filter((path): path is string => typeof path === "string" && path.trim().length > 0)
+			.map(path => path.trim());
+		const unique = [...new Set(extra)];
+		if (unique.length > 0) identity.extraWorkspaces = unique;
+	}
 	// 盘上可能留着旧版本或手改写入的无效档位：读不出来的当"没有设置"，
 	// 而不是让整份身份读失败。
 	const permission = typeof value.permission === "string" ? value.permission : undefined;
@@ -984,6 +1006,7 @@ export function duplicateBot(
 		private: undefined,
 		// A copied workspace path would put two bots in one folder.
 		workspace: undefined,
+		extraWorkspaces: undefined,
 		// Conversation pointers belong to the original's history: a copy
 		// starts its own first part, never pointing at the source's sessions.
 		currentSessionId: undefined,
@@ -1419,9 +1442,40 @@ export function resolveBotWorkspace(
 	const path = explicit || botWorkspaceDir(bot.id, agentDir);
 
 	// 身份目录永远不许：bot 根被指到 `bots/` 时，下面的根例外会把它放行。
-	const inAgentData =
-		pathIsWithin(botsDir(agentDir), path) ||
-		(pathIsWithin(agentDir, path) && !pathIsWithin(botWorkspaceRoot(agentDir), path));
+	const inAgentData = botAgentDataPath(path, agentDir);
 	if (inAgentData) return { error: `${path} holds MusePi agent data, so a bot cannot work there` };
 	return { path };
+}
+
+/** 这个目录是否是 bot 不能工作的 agent 数据目录。 */
+function botAgentDataPath(path: string, agentDir: string): boolean {
+	return (
+		pathIsWithin(botsDir(agentDir), path) ||
+		(pathIsWithin(agentDir, path) && !pathIsWithin(botWorkspaceRoot(agentDir), path))
+	);
+}
+
+/**
+ * 校验并规范化一个 bot 的附加工作目录列表。
+ *
+ * 与主目录同一套规矩：绝对路径、必须存在、拒绝 agent 数据目录；空白项
+ * 忽略、重复项去重。空结果表示没有附加目录。
+ */
+export function resolveBotExtraWorkspaces(
+	extra: readonly unknown[] | undefined,
+	agentDir: string = getAgentDir(),
+): { paths: string[] } | { error: string } {
+	const paths: string[] = [];
+	for (const raw of extra ?? []) {
+		if (typeof raw !== "string") return { error: "Extra workspace paths must be strings" };
+		const path = raw.trim();
+		if (!path) continue;
+		if (!isAbsolute(path)) return { error: `Give the full path of the folder, not ${path}` };
+		if (!existsSync(path)) return { error: `The bot workspace ${path} does not exist` };
+		if (botAgentDataPath(path, agentDir)) {
+			return { error: `${path} holds MusePi agent data, so a bot cannot work there` };
+		}
+		if (!paths.includes(path)) paths.push(path);
+	}
+	return { paths };
 }

@@ -10,6 +10,7 @@ import {
 	listBots,
 	readBot,
 	readBotPersona,
+	resolveBotExtraWorkspaces,
 	resolveBotWorkspace,
 	setBotCurrentPart,
 	setBotFlags,
@@ -324,5 +325,55 @@ describe("bot workspace", () => {
 		expect(resolved).toEqual({ path: join(botWorkspaceRoot(agentDir), "marvin") });
 		if (!("path" in resolved)) throw new Error("expected a path");
 		expect(existsSync(resolved.path)).toBe(false);
+	});
+
+	it("round-trips extraWorkspaces and keeps old single-folder records intact", () => {
+		const agentDir = tempAgentDir();
+		const primary = mkdtempSync(join(tmpdir(), "proj-primary-"));
+		const first = mkdtempSync(join(tmpdir(), "proj-first-"));
+		const second = mkdtempSync(join(tmpdir(), "proj-second-"));
+		writeBot(
+			{
+				id: "marvin",
+				name: "Marvin",
+				workspace: primary,
+				extraWorkspaces: [first, second, first, "  "],
+			},
+			agentDir,
+		);
+		expect(readBot("marvin", agentDir)).toMatchObject({
+			workspace: primary,
+			extraWorkspaces: [first, second],
+		});
+
+		// A record written before extraWorkspaces existed reads with no extras.
+		writeBot({ id: "ford", name: "Ford", workspace: primary }, agentDir);
+		const ford = readBot("ford", agentDir);
+		expect(ford).toEqual({ id: "ford", name: "Ford", workspace: primary });
+		expect("extraWorkspaces" in (ford ?? {})).toBe(false);
+
+		// Empty arrays normalize away rather than leaving an empty field.
+		writeBot({ id: "zaphod", name: "Zaphod", workspace: primary, extraWorkspaces: [] }, agentDir);
+		expect("extraWorkspaces" in (readBot("zaphod", agentDir) ?? {})).toBe(false);
+	});
+
+	it("validates extraWorkspaces with the same law as the primary folder", () => {
+		const agentDir = tempAgentDir();
+		const goodA = mkdtempSync(join(tmpdir(), "proj-a-"));
+		const goodB = mkdtempSync(join(tmpdir(), "proj-b-"));
+		expect(resolveBotExtraWorkspaces([goodA, goodB, goodA, " "], agentDir)).toEqual({ paths: [goodA, goodB] });
+		expect(resolveBotExtraWorkspaces([], agentDir)).toEqual({ paths: [] });
+		expect(resolveBotExtraWorkspaces(["relative/path"], agentDir)).toEqual({
+			error: expect.stringContaining("full path"),
+		});
+		const missing = join(mkdtempSync(join(tmpdir(), "proj-parent-")), "missing");
+		expect(resolveBotExtraWorkspaces([missing], agentDir)).toEqual({
+			error: `The bot workspace ${missing} does not exist`,
+		});
+		const forbidden = join(agentDir, "presets");
+		mkdirSync(forbidden);
+		expect(resolveBotExtraWorkspaces([forbidden], agentDir)).toEqual({
+			error: `${forbidden} holds MusePi agent data, so a bot cannot work there`,
+		});
 	});
 });

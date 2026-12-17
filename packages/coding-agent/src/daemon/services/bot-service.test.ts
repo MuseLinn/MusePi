@@ -1179,3 +1179,60 @@ describe("BotService opening", () => {
 		await expect(service.opening({ id: "nobody" })).rejects.toThrow(/unknown bot/);
 	});
 });
+
+describe("BotService extraWorkspaces", () => {
+	it("round-trips primary + extra folders and clears extras with an empty array", () => {
+		const agentDir = tempAgentDir();
+		const primary = mkdtempSync(join(tmpdir(), "botsvc-primary-"));
+		const extraA = mkdtempSync(join(tmpdir(), "botsvc-extra-a-"));
+		const extraB = mkdtempSync(join(tmpdir(), "botsvc-extra-b-"));
+		const service = new BotService(agentDir);
+		service.upsert({
+			id: "marvin",
+			name: "Marvin",
+			workspace: primary,
+			extraWorkspaces: [extraA, extraB, extraA],
+		});
+		const read = service.get({ id: "marvin" });
+		expect(read?.workspace).toBe(primary);
+		expect(read?.extraWorkspaces).toEqual([extraA, extraB]);
+		// The primary remains the session cwd resolver's answer.
+		expect(service.list().find(bot => bot.id === "marvin")?.extraWorkspaces).toEqual([extraA, extraB]);
+
+		service.upsert({ ...read!, extraWorkspaces: [] });
+		expect(service.get({ id: "marvin" })?.extraWorkspaces).toBeUndefined();
+	});
+
+	it("keeps old single-folder bot.json readable without migration", () => {
+		const agentDir = tempAgentDir();
+		const primary = mkdtempSync(join(tmpdir(), "botsvc-old-"));
+		writeBot({ id: "ford", name: "Ford", workspace: primary }, agentDir);
+		const service = new BotService(agentDir);
+		expect(service.get({ id: "ford" })).toEqual({ id: "ford", name: "Ford", workspace: primary });
+	});
+
+	it("refuses relative, missing, agent-data, and non-string extra folders", () => {
+		const agentDir = tempAgentDir();
+		const forbidden = join(agentDir, "presets");
+		mkdirSync(forbidden);
+		const missing = join(mkdtempSync(join(tmpdir(), "botsvc-missing-")), "nope");
+		const service = new BotService(agentDir);
+		expect(() => service.upsert({ id: "a", name: "A", extraWorkspaces: ["relative"] })).toThrow(/full path/);
+		expect(() => service.upsert({ id: "a", name: "A", extraWorkspaces: [missing] })).toThrow(/does not exist/);
+		expect(() => service.upsert({ id: "a", name: "A", extraWorkspaces: [forbidden] })).toThrow(/agent data/);
+		expect(() => service.upsert({ id: "a", name: "A", extraWorkspaces: "not-an-array" })).toThrow(/array/);
+		expect(() => service.upsert({ id: "a", name: "A", extraWorkspaces: [42] })).toThrow(/strings/);
+		expect(service.get({ id: "a" })).toBeNull();
+	});
+
+	it("duplicating a bot clears both the primary and extra folders", async () => {
+		const agentDir = tempAgentDir();
+		const primary = mkdtempSync(join(tmpdir(), "botsvc-copy-primary-"));
+		const extra = mkdtempSync(join(tmpdir(), "botsvc-copy-extra-"));
+		const service = new BotService(agentDir);
+		service.upsert({ id: "marvin", name: "Marvin", workspace: primary, extraWorkspaces: [extra] });
+		const copy = await service.duplicate({ id: "marvin" });
+		expect(copy.workspace).toBeUndefined();
+		expect(copy.extraWorkspaces).toBeUndefined();
+	});
+});

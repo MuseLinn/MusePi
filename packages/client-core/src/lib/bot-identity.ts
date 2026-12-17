@@ -29,6 +29,7 @@ const IMPORTABLE: ReadonlySet<string> = new Set([
 	"preset",
 	"model",
 	"workspace",
+	"extraWorkspaces",
 	"pinned",
 	"hidden",
 ]);
@@ -66,6 +67,17 @@ export function identityFromImport(
 		// then dropped by the store's own read-back, which reads as "imported".
 		if (key === "pinned" || key === "hidden") {
 			if (typeof value === "boolean") identity[key] = value;
+			continue;
+		}
+		if (key === "extraWorkspaces") {
+			if (Array.isArray(value)) {
+				const paths = [
+					...new Set(
+						value.filter((p): p is string => typeof p === "string" && p.trim().length > 0).map(p => p.trim()),
+					),
+				];
+				if (paths.length > 0) identity[key] = paths;
+			}
 			continue;
 		}
 		if (typeof value === "string" && value.trim()) identity[key] = value.trim();

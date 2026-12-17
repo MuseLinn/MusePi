@@ -402,3 +402,34 @@ export function laneNameOf(row: LaneLabelRow | undefined): string | null {
 	const name = row.agentRole.name?.trim();
 	return name ? name : null;
 }
+
+/**
+ * Which missing lane sessions are CONFIRMED gone after a `bots.changed`
+ * refresh.
+ *
+ * `bots.changed` fires for every identity edit — avatar, name, settings — not
+ * only for deletes. A `session.list` read racing another refresh (or a failed
+ * read) can omit a live session for one tick; treating that omission as a
+ * delete closes the bot chat the person is editing. Only a missing session
+ * whose owning bot/group is also absent from a freshly read roster is gone;
+ * when a roster read failed (`null`) nothing is confirmed and the chat stays.
+ */
+export function confirmedDeletedLaneSessions(input: {
+	missing: ReadonlyArray<readonly [string, { agentRole?: { id?: string; ownerId?: string } }]>;
+	botIds: ReadonlySet<string> | null;
+	groupIds: ReadonlySet<string> | null;
+}): string[] {
+	const deleted: string[] = [];
+	for (const [sessionId, row] of input.missing) {
+		const role = row.agentRole;
+		if (!role?.ownerId) continue;
+		if (role.id === "bot") {
+			if (input.botIds !== null && !input.botIds.has(role.ownerId)) deleted.push(sessionId);
+			continue;
+		}
+		if (role.id === "group") {
+			if (input.groupIds !== null && !input.groupIds.has(role.ownerId)) deleted.push(sessionId);
+		}
+	}
+	return deleted;
+}
