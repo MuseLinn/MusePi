@@ -184,7 +184,7 @@ describe("hindsightBackend.start", () => {
 		entries.push({ role: "user", text: "second user message that is long enough" });
 		entries.push({ role: "assistant", text: "second reply that is long enough" });
 		session.emit({ type: "agent_end", messages: [] });
-		await Bun.sleep(10);
+		await waitFor(() => retainSpy.mock.calls.length === 1, "the retained turn to be flushed");
 		expect(retainSpy).toHaveBeenCalledTimes(1);
 		expect(retainSpy.mock.calls[0]?.[2]?.timestamp).toBeInstanceOf(Date);
 	});
@@ -621,8 +621,14 @@ describe("hindsightBackend live bank routing", () => {
 		expect(initial?.bankId).toBe("omp");
 
 		settings.setExtension("hindsight.bankId", "Minigames");
-		// Hook is sync but the rebuild is async; yield once so the handler runs.
-		await Bun.sleep(10);
+		// Hook is sync but the rebuild is async: it flushes the old state's
+		// retain queue, which touches the outbox on disk. A fixed sleep raced
+		// that I/O under load (CI saw the old bank id after 10 ms); wait for
+		// the new state instead.
+		await waitFor(
+			() => session.getHindsightSessionState()?.bankId === "Minigames",
+			"the rebuilt state to use the new bank",
+		);
 
 		const next = session.getHindsightSessionState();
 		expect(next?.bankId).toBe("Minigames");
@@ -654,7 +660,10 @@ describe("hindsightBackend live bank routing", () => {
 		expect(initial?.retainTags).toBeUndefined();
 
 		settings.setExtension("hindsight.scoping", "per-project");
-		await Bun.sleep(10);
+		await waitFor(
+			() => session.getHindsightSessionState()?.bankId === "omp-proj",
+			"the rebuilt state to use the per-project bank",
+		);
 
 		const next = session.getHindsightSessionState();
 		expect(next?.bankId).toBe("omp-proj");
@@ -718,7 +727,10 @@ describe("hindsightBackend live bank routing", () => {
 		// Operator clears the bankId via the TUI — `settings.set(path, "")` is
 		// the same call shape `#setSettingValue` uses for an empty text input.
 		settings.setExtension("hindsight.bankId", "");
-		await Bun.sleep(10);
+		await waitFor(
+			() => session.getHindsightSessionState()?.bankId === "omp-_new_xengamekit",
+			"the reset state to route to the default per-project bank",
+		);
 
 		const next = session.getHindsightSessionState();
 		expect(next).not.toBe(initial);
@@ -757,7 +769,10 @@ describe("hindsightBackend live bank routing", () => {
 		expect(session.getHindsightSessionState()?.bankId).toBe("Minigames-_NEW_XenGameKit");
 
 		settings.setExtension("hindsight.bankId", "");
-		await Bun.sleep(10);
+		await waitFor(
+			() => session.getHindsightSessionState()?.bankId === "omp",
+			"the reset state to route to the bare omp bank",
+		);
 
 		const next = session.getHindsightSessionState();
 		expect(next?.bankId).toBe("omp");
