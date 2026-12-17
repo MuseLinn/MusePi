@@ -470,16 +470,24 @@ import type { WebRouteRegistry } from "./web-routes";
 import { startBotWebhookServer } from "./webhook-server";
 import { type DaemonWsHandle, startDaemonWs } from "./ws-transport";
 
-export type { DaemonConnection, DaemonOptions, IdleCandidate, LiveSession } from "./session-host";
+export type {
+	DaemonConnection,
+	DaemonOptions,
+	IdleCandidate,
+	IdleDisposeDecision,
+	LiveSession,
+} from "./session-host";
 export {
 	buildDaemonTurnIndex,
 	DaemonSessionHost,
+	IDLE_SCAN_INTERVAL_MS,
 	IDLE_TIMEOUT_MS,
 	idleDisposePlan,
 	isLiveSessionBusy,
 	JOURNAL_DIR,
 	journalFilePath,
 	MAX_REQUEST_BYTES,
+	planIdleDisposal,
 	TAIL_ENTRIES,
 } from "./session-host";
 
@@ -789,8 +797,13 @@ export class DaemonServer {
 		this.#services.register(new LivenessService());
 		// Resource sampler for the GUI's session info card. Lazy CPU deltas
 		// (no timer): each call measures the interval since the previous one,
-		// so the caller's poll interval is the sampling interval.
-		this.#services.register(new ResourcesService());
+		// so the caller's poll interval is the sampling interval. The host's
+		// live-session budget diagnostics ride along for tuning/observability.
+		this.#services.register(
+			new ResourcesService({
+				liveBudget: () => this.#host.liveBudgetDiagnostics(),
+			}),
+		);
 		// Session-scoped git snapshot for review surfaces (base/fork point,
 		// divergence, changed files with kinds). Stateless and read-only.
 		this.#services.register(

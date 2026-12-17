@@ -1,5 +1,5 @@
 # Consistency record for session.md / session.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/session
-session.md: 6550a625a75da93c6c62533d720f5ffcd2b58bc3
-session.zh-CN.md: 753b72b481512e014b891a2818c2a66e49eff5f4
+session.md: feed27a2da72ecdc8bf7e0d5aa1e63848842d9fa
+session.zh-CN.md: 6ae5ecbd87e400c41377672c417d1860be0ff071

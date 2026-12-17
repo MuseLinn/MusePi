@@ -570,6 +570,22 @@ import {
 import { addApprovalGrant, readApprovalGrants } from "./approval-grants-store";
 import { type BatchedEvent, EventBatcher } from "./event-batcher";
 import { AppendJournal, catchupPlan, catchupRecordsPlan } from "./journal";
+import {
+	LIVE_BUDGET_BASE,
+	LIVE_BUDGET_POLICY,
+	type LiveBudgetAction,
+	type LiveBudgetDiagnostics,
+	type LiveBudgetEvictionRecord,
+	type LiveBudgetMemorySample,
+	type LiveBudgetPolicy,
+	type LiveBudgetPressureReading,
+	type LiveBudgetState,
+	type LiveDisposalReason,
+	liveBudgetMemoryMetrics,
+	nextLiveBudgetState,
+	normalizeLiveBudgetPolicy,
+	sampleLiveBudgetMemory,
+} from "./live-budget";
 import { type McpAuthFlowPort, type McpAuthRequest, runMcpAuthorization } from "./mcp-auth-bridge";
 import { acquireSessionOwnerLock, type SessionOwnerLock, sessionLocksDir } from "./session-owner-lock";
 import { type MaterializedRow, ViewStore, viewStorePath } from "./view-store";
@@ -603,6 +619,15 @@ export interface DaemonOptions {
 	onShutdownComplete?: () => void;
 	/** Queue-lane ask reply wait budget (W340); tests shrink it. */
 	botQueuedReplyTimeoutMs?: number;
+	/**
+	 * Internal tuning hook for the memory-aware live-session budget — not a
+	 * user setting. Tests inject a deterministic sampler/policy; deployments
+	 * may override thresholds without a settings surface.
+	 */
+	liveBudget?: {
+		sample?: () => LiveBudgetMemorySample | null;
+		policy?: Partial<LiveBudgetPolicy>;
+	};
 }
 
 /**
@@ -750,15 +775,15 @@ const DURABLE_INTENT_FLUSH_TIMEOUT_MS = 5_000;
 /** Mobile pair endpoint port — resolves pair codes only (LAN). */
 export const PAIR_PORT = 8301;
 /**
- * Live-session LRU cap: the GUI switch keeps every visited session live
- * (idle-close only after IDLE_TIMEOUT_MS), so a long session-switching
- * session would accumulate full agent runtimes (journal + materialized
- * view + agent loop) with no bound. When the live map exceeds the cap the
- * scanner closes the oldest IDLE sessions — never a working/compacting
- * one — and they stay listed + resumable as snapshot-only history
- * (activate() re-attaches on open).
+ * Live-session budget: the GUI keeps every visited session live (idle-close
+ * only after IDLE_TIMEOUT_MS), so a long session-switching pass accumulates
+ * full agent runtimes (journal + materialized view + agent loop). The budget
+ * starts at the historical 8 and follows process memory — expanding when
+ * roomy, contracting under sustained pressure (see `live-budget.ts`). When the
+ * live map exceeds the current budget the scanner closes the oldest IDLE
+ * sessions — never a working/compacting one — and they stay listed + resumable
+ * as snapshot-only history (activate() re-attaches on open).
  */
-export const MAX_LIVE_SESSIONS = 8;
 
 /**
  * Whether a live session is doing work the user never asked to stop.
@@ -792,37 +817,60 @@ export interface IdleCandidate {
 	lastActivity: number;
 }
 
+/** One session the idle scanner will close, with why (diagnostics/tests). */
+export interface IdleDisposeDecision {
+	sessionId: string;
+	reason: LiveDisposalReason;
+	idleMs: number;
+}
+
 /**
- * Which live sessions the idle scanner should close, in close order.
- * Pure (clock passed in) so the policy is testable without waiting 30
- * minutes: a busy session is never a candidate for either the timeout or
- * the LRU cap — only genuinely idle runtimes are reclaimable.
+ * Which live sessions the idle scanner should close, in close order, with
+ * the reason. Pure (clock passed in) so the policy is testable without
+ * waiting 30 minutes: a busy session is never a candidate for either the
+ * idle timeout or the live budget — only genuinely idle runtimes are
+ * reclaimable.
  */
-export function idleDisposePlan(
+export function planIdleDisposal(
 	sessions: Iterable<readonly [string, IdleCandidate]>,
 	now: number,
 	idleTimeoutMs: number = IDLE_TIMEOUT_MS,
-	maxLive: number = MAX_LIVE_SESSIONS,
-): string[] {
+	maxLive: number = LIVE_BUDGET_BASE,
+): IdleDisposeDecision[] {
 	const entries = [...sessions];
 	// 1. Idle timeout — skipped entirely for working sessions (issue #16).
-	const timedOut: string[] = [];
+	const decisions: IdleDisposeDecision[] = [];
 	const survivors: (readonly [string, IdleCandidate])[] = [];
 	for (const entry of entries) {
-		if (!isLiveSessionBusy(entry[1]) && now - entry[1].lastActivity > idleTimeoutMs) timedOut.push(entry[0]);
-		else survivors.push(entry);
+		const idleMs = Math.max(0, now - entry[1].lastActivity);
+		if (!isLiveSessionBusy(entry[1]) && now - entry[1].lastActivity > idleTimeoutMs) {
+			decisions.push({ sessionId: entry[0], reason: "idle-timeout", idleMs });
+		} else {
+			survivors.push(entry);
+		}
 	}
-	// 2. LRU cap over what is left: oldest idle first, never a working one.
+	// 2. Budget cap over what is left: oldest idle first, never a working one.
 	if (survivors.length > maxLive) {
 		const excess = survivors.length - maxLive;
 		const oldest = survivors
 			.filter(([, live]) => !isLiveSessionBusy(live))
 			.sort((a, b) => a[1].lastActivity - b[1].lastActivity)
-			.slice(0, excess)
-			.map(([id]) => id);
-		timedOut.push(...oldest);
+			.slice(0, excess);
+		for (const [id, live] of oldest) {
+			decisions.push({ sessionId: id, reason: "live-budget", idleMs: Math.max(0, now - live.lastActivity) });
+		}
 	}
-	return timedOut;
+	return decisions;
+}
+
+/** Backward-compatible id-only projection of {@link planIdleDisposal}. */
+export function idleDisposePlan(
+	sessions: Iterable<readonly [string, IdleCandidate]>,
+	now: number,
+	idleTimeoutMs: number = IDLE_TIMEOUT_MS,
+	maxLive: number = LIVE_BUDGET_BASE,
+): string[] {
+	return planIdleDisposal(sessions, now, idleTimeoutMs, maxLive).map(decision => decision.sessionId);
 }
 
 /**
@@ -1002,7 +1050,9 @@ export function buildDaemonTurnIndex(entries: readonly unknown[]): DaemonTurnIte
 	}
 	return out;
 }
-const IDLE_SCAN_INTERVAL_MS = 60 * 1000;
+export const IDLE_SCAN_INTERVAL_MS = 60 * 1000;
+/** Bounded ring of recent scanner/timer evictions exposed by diagnostics. */
+export const LIVE_BUDGET_EVICTION_LOG_LIMIT = 20;
 
 // Live 消息树 seam(/tree 语义,2026-08-21):wire 事件在消息发射时尚未入树
 // (agent.appendMessage 先发事件、sessionManager.appendMessage 后插入),此刻
@@ -1677,6 +1727,15 @@ export class DaemonSessionHost {
 	 *  pays nothing. */
 	#fileIndex: FileIndexService | null = null;
 	#idleScanner: ReturnType<typeof setInterval> | null = null;
+	/** Memory-aware live-session budget state (see live-budget.ts). */
+	#liveBudgetPolicy: LiveBudgetPolicy = LIVE_BUDGET_POLICY;
+	#liveBudgetSampler: () => LiveBudgetMemorySample | null = sampleLiveBudgetMemory;
+	#liveBudgetState: LiveBudgetState | undefined;
+	#liveBudgetSample: LiveBudgetMemorySample | null = null;
+	#liveBudgetReading: LiveBudgetPressureReading | null = null;
+	#liveBudgetAction: LiveBudgetAction | null = null;
+	#liveBudgetSampledAt: number | null = null;
+	#recentEvictions: LiveBudgetEvictionRecord[] = [];
 	/** Shared per-daemon event bus — every AgentSession is created with it so
 	 *  subagent progress/lifecycle channels (task tool) are observable here
 	 *  and can ride the GUI stream. */
@@ -1752,13 +1811,15 @@ export class DaemonSessionHost {
 	onAgentStart: ((live: LiveSession) => void) | null = null;
 	constructor(options: DaemonOptions = {}) {
 		this.#options = options;
+		this.#liveBudgetPolicy = normalizeLiveBudgetPolicy(options.liveBudget?.policy);
+		this.#liveBudgetSampler = options.liveBudget?.sample ?? sampleLiveBudgetMemory;
 		this.#store = new ViewStore(viewStorePath(JOURNAL_DIR));
 		// Projection units are contributed by the session-projection plugin
 		// (`session-projection-plugin.ts`) through {@link projectionRegistry}:
 		// the registry stays host-owned (it holds per-session fold state), the
 		// registration list belongs to the plugin so adding a domain never
 		// touches this constructor.
-		this.#idleScanner = setInterval(() => this.#scanIdle(), IDLE_SCAN_INTERVAL_MS);
+		this.#idleScanner = setInterval(() => this.scanIdleSessions(), IDLE_SCAN_INTERVAL_MS);
 		this.#idleScanner.unref?.();
 		sweepEmptySessionDirs();
 		// Goal runs survive a daemon restart on disk; resume the working ones
@@ -7237,6 +7298,16 @@ export class DaemonSessionHost {
 			live.idleTimer.unref?.();
 			return;
 		}
+		const now = Date.now();
+		this.#recordEviction(
+			{
+				sessionId,
+				reason: "idle-timeout",
+				idleMs: Math.max(0, now - live.lastActivity),
+			},
+			now,
+			this.#liveBudgetState?.budget ?? this.#liveBudgetPolicy.base,
+		);
 		this.close(sessionId);
 	}
 
@@ -7273,11 +7344,86 @@ export class DaemonSessionHost {
 		live.dispose();
 	}
 
-	#scanIdle(): void {
-		const now = Date.now();
-		// Policy lives in `idleDisposePlan` (pure, clock injected) — a working
-		// session is never reaped here (issue #16).
-		for (const id of idleDisposePlan(this.#sessions, now)) this.close(id);
+	/** Record a scanner/timer eviction for diagnostics and log it once. */
+	#recordEviction(
+		decision: { sessionId: string; reason: LiveDisposalReason; idleMs: number },
+		now: number,
+		budget: number,
+	): void {
+		const record: LiveBudgetEvictionRecord = {
+			sessionId: decision.sessionId,
+			reason: decision.reason,
+			at: now,
+			idleMs: decision.idleMs,
+			liveCount: this.#sessions.size,
+			budget,
+			pressure: this.#liveBudgetReading?.pressure ?? null,
+		};
+		this.#recentEvictions.push(record);
+		if (this.#recentEvictions.length > LIVE_BUDGET_EVICTION_LOG_LIMIT) {
+			this.#recentEvictions.splice(0, this.#recentEvictions.length - LIVE_BUDGET_EVICTION_LOG_LIMIT);
+		}
+		logger.info("live session evicted", { ...record });
+	}
+
+	/**
+	 * One idle-scanner tick: sample memory, advance the live-session budget,
+	 * then close idle sessions past the timeout or the current budget. Public
+	 * so diagnostics/tests can trigger a deterministic tick without waiting
+	 * for the 60s interval; the interval calls this same method.
+	 */
+	scanIdleSessions(now: number = Date.now()): LiveBudgetDiagnostics {
+		let sample: LiveBudgetMemorySample | null = null;
+		try {
+			sample = this.#liveBudgetSampler();
+		} catch (error) {
+			logger.warn("live-session budget: memory sampler failed; holding budget", {
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+		const previous = this.#liveBudgetState;
+		const previousBudget = previous?.budget ?? this.#liveBudgetPolicy.base;
+		const transition = nextLiveBudgetState(previous, sample, this.#liveBudgetPolicy);
+		this.#liveBudgetState = transition.state;
+		this.#liveBudgetSample = sample;
+		this.#liveBudgetReading = transition.reading;
+		this.#liveBudgetAction = transition.action;
+		this.#liveBudgetSampledAt = now;
+		if (transition.state.budget !== previousBudget) {
+			logger.info("live-session budget updated", {
+				from: previousBudget,
+				to: transition.state.budget,
+				action: transition.action,
+				pressure: transition.reading.pressure,
+				liveCount: this.#sessions.size,
+			});
+		}
+		// Policy lives in `planIdleDisposal` (pure, clock injected) — a working
+		// session is never reaped here (issue #16); the cap is the current
+		// memory-aware budget rather than a fixed constant.
+		for (const decision of planIdleDisposal(this.#sessions, now, IDLE_TIMEOUT_MS, transition.state.budget)) {
+			this.#recordEviction(decision, now, transition.state.budget);
+			this.close(decision.sessionId);
+		}
+		return this.liveBudgetDiagnostics();
+	}
+
+	/** Read-only diagnostics for the daemon's live-session budget. */
+	liveBudgetDiagnostics(): LiveBudgetDiagnostics {
+		const state = this.#liveBudgetState;
+		return {
+			liveCount: this.#sessions.size,
+			budget: state?.budget ?? this.#liveBudgetPolicy.base,
+			action: this.#liveBudgetAction,
+			pressure: this.#liveBudgetReading?.pressure ?? null,
+			pressureDetail: this.#liveBudgetReading,
+			memory: liveBudgetMemoryMetrics(this.#liveBudgetSample, this.#liveBudgetReading),
+			highPressureStreak: state?.highPressureStreak ?? 0,
+			policy: { ...this.#liveBudgetPolicy },
+			limits: { idleTimeoutMs: IDLE_TIMEOUT_MS, scanIntervalMs: IDLE_SCAN_INTERVAL_MS },
+			lastSampleAt: this.#liveBudgetSampledAt,
+			recentEvictions: [...this.#recentEvictions].reverse(),
+		};
 	}
 
 	/** Baseline projection values for a snapshot/subscribe consumer. */
@@ -8093,7 +8239,7 @@ export class DaemonSessionHost {
 		// open path deliberately does NOT come through here — it opens
 		// snapshot-first via session.resume (P0-6), which is a pure read:
 		// merely viewing a history session never spins up an AgentSession /
-		// MCP / discovery (MAX_LIVE_SESSIONS stays meaningful). Activation
+		// MCP / discovery (the live-session budget stays meaningful). Activation
 		// happens here, on send, or on explicit pause actions.
 		let live = this.#sessions.get(sessionId);
 		if (!live) live = await this.activate(sessionId);

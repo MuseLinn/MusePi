@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type IdleCandidate, idleDisposePlan, isLiveSessionBusy } from "../../src/daemon/server";
+import { type IdleCandidate, idleDisposePlan, isLiveSessionBusy, planIdleDisposal } from "../../src/daemon/server";
 
 /**
  * Issue #16 — background sessions were disposed mid-turn. The scanner closed
@@ -111,5 +111,21 @@ describe("idleDisposePlan", () => {
 			["keep-b", idle(2_000)],
 		];
 		expect(idleDisposePlan(sessions, NOW, TIMEOUT, 2)).toEqual(["stale"]);
+	});
+
+	test("planIdleDisposal attaches the reason and idle age for timeout and budget victims", () => {
+		const sessions: [string, IdleCandidate][] = [
+			["stale", idle(TIMEOUT + 1)],
+			["old", idle(3_000)],
+			["older", idle(4_000)],
+			["busy", idle(TIMEOUT * 2, { agentSession: { isStreaming: true } })],
+		];
+		const decisions = planIdleDisposal(sessions, NOW, TIMEOUT, 2);
+		expect(decisions).toEqual([
+			{ sessionId: "stale", reason: "idle-timeout", idleMs: TIMEOUT + 1 },
+			{ sessionId: "older", reason: "live-budget", idleMs: 4_000 },
+		]);
+		expect(decisions.some(decision => decision.sessionId === "busy")).toBe(false);
+		expect(idleDisposePlan(sessions, NOW, TIMEOUT, 2)).toEqual(decisions.map(decision => decision.sessionId));
 	});
 });

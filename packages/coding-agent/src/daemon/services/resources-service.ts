@@ -1,4 +1,5 @@
 import * as os from "node:os";
+import type { LiveBudgetDiagnostics } from "../live-budget";
 import type { DaemonService } from "./types";
 
 /**
@@ -8,8 +9,9 @@ import type { DaemonService } from "./types";
  * - 名称/命名空间：`resources`；RPC `system.resources`。
  * - 输入：无参数。
  * - 输出：`ResourceSample`——进程 pid/rss/heapUsed/cpuPercent/uptimeMs 与整机
- *   cpuPercent/memUsed/memTotal/cpuCount。两个 cpuPercent 都是「距上一次采样」
- *   的相对值，首次调用为 `null`。
+ *   cpuPercent/memUsed/memTotal/cpuCount；宿主注入 `liveBudget` 源时附带
+ *   当前 live 会话预算、内存压力与最近驱逐记录（供诊断/调参）。
+ *   两个 cpuPercent 都是「距上一次采样」的相对值，首次调用为 `null`。
  * - 生命周期：惰性差分，无定时器；实例只保存上一次的墙钟与 CPU 累计快照，
  *   每次 `sample()` 推进基线。调用方决定采样节奏：多个轮询者共享同一条
  *   基线，CPU% 因此是彼此间隔的切分，而不是窗口平均值。
@@ -38,6 +40,13 @@ export interface ResourceSample {
 		memTotal: number;
 		cpuCount: number;
 	};
+	/** Host-attached live-session budget diagnostics (absent on a bare service). */
+	liveBudget?: LiveBudgetDiagnostics;
+}
+
+/** Optional read-only host sources attached to the sampler. */
+export interface ResourcesServiceSources {
+	liveBudget?: () => LiveBudgetDiagnostics;
 }
 
 /** 一次 CPU 累计快照：墙钟毫秒 + 进程微秒累计 + 整机 idle/total 毫秒累计。 */
@@ -55,6 +64,11 @@ export class ResourcesService implements DaemonService {
 	} as const;
 
 	#previous: CpuSnapshot | undefined;
+	readonly #sources: ResourcesServiceSources;
+
+	constructor(sources: ResourcesServiceSources = {}) {
+		this.#sources = sources;
+	}
 
 	sample(): ResourceSample {
 		const sampledAt = Date.now();
@@ -97,6 +111,7 @@ export class ResourcesService implements DaemonService {
 				memTotal,
 				cpuCount: os.cpus().length,
 			},
+			...(this.#sources.liveBudget ? { liveBudget: this.#sources.liveBudget() } : {}),
 		};
 	}
 }

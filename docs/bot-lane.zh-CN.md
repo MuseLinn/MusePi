@@ -131,7 +131,7 @@ bot 会话里的插问走全站共享的 `/btw` 面，不另做一套：`session
 
 - transcript 用视图键（`messageKey`：`role:timestamp`）寻址消息，而落盘的 SDK 条目自带十六进制 id；摘录与结算两者都认，所以真实 GUI 的切换能引用正确的那条消息。
 - 切换从不启动回合，也不 steer 正在流式的运行。live 会话经 `AgentSession.appendContextMessage` 得到备注（追加并只持久化一次，不进队列）；运行进行中时，下一次模型请求由 before-model 上下文钩子带上它，会话落定后再补发 live 帧。移除或更换表情是下一条备注，按顺序保留；重复的同状态切换是空操作。
-- 空闲关闭、被 LRU 驱逐或重启前的会话没有可追加的 live agent。备注留在持久 outbox（`reaction-notes.json`）；激活时在构建会话之前把它回放进重开的 transcript，live 会话的运行/回合边界也会冲刷残留队列。`details.noteId` 让两条路径都幂等——重试不会追加第二条相同备注。
+- 空闲关闭、被预算驱逐或重启前的会话没有可追加的 live agent。备注留在持久 outbox（`reaction-notes.json`）；激活时在构建会话之前把它回放进重开的 transcript，live 会话的运行/回合边界也会冲刷残留队列。`details.noteId` 让两条路径都幂等——重试不会追加第二条相同备注。
 - 投递失败会记日志并留在队列重试，不静默吞掉。
 
 ## bot RPC

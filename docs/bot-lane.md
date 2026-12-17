@@ -120,7 +120,7 @@ Reactions are chat transcript state, not wake-ups. `session.reactionToggle` writ
 
 - The transcript addresses messages by view key (`messageKey`: `role:timestamp`), while a persisted SDK entry carries its own hex id; excerpts and settlement accept either, so a real GUI toggle quotes the right message.
 - A toggle never starts a turn or steers a streaming run. A live session gets the note through `AgentSession.appendContextMessage` (append and persist once, no queue); while a run is in flight the next model request picks it up through the before-model context hook, and live frames are emitted once the session settles. Removing or changing a reaction is another note, in order; repeated identical toggles are no-ops.
-- An idle-closed, LRU-evicted or pre-restart session has no live agent to append to. The note waits in a durable outbox (`reaction-notes.json`); activation flushes it into the reopened transcript before the session is built, and a live session's run/turn boundaries flush anything still queued. `details.noteId` makes both paths idempotent — a retry never appends a second note.
+- An idle-closed, budget-evicted or pre-restart session has no live agent to append to. The note waits in a durable outbox (`reaction-notes.json`); activation flushes it into the reopened transcript before the session is built, and a live session's run/turn boundaries flush anything still queued. `details.noteId` makes both paths idempotent — a retry never appends a second note.
 - Delivery failures are logged and the note stays queued for retry; nothing is silently swallowed.
 
 ## Bot RPC

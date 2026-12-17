@@ -421,6 +421,16 @@ session 在休眠/重启后保持暂停。删除 session 同时也会删除 side
 - owner 获取、心跳和释放使用同一把 OS 原生文件锁串行化每次读取、比较和写入。`onLost` 在临界区外执行，dispose 可以重新取锁。显式 takeover 仍然可用，旧 heartbeat 不会覆盖新 owner 的内容。这不约束绕过锁的文件写入，也不增加 `fsync` 持久化。
 - 有副作用的工具在执行前经 `beforeToolExecution` 持久化 assistant 和唯一一条 start 事件，然后 flush SDK transcript 与 daemon journal。即使在新会话中，assistant 也先于 marker；flush 失败会阻止执行并返回工具错误。可证明只读的工具可声明 `requiresDurableIntent: false`，也可提供 `(args) => boolean` 按调用豁免。LSP 只读 action 跳过屏障，raw/未知 action 与写操作保留；未知工具默认保留屏障。这些 flush 面向进程崩溃恢复，不增加 `fsync`。
 
+## Daemon live 会话预算（内存感知）
+
+daemon 为每个打开的对话保有一个 live `AgentSession`（只读查看历史会话仍是纯快照，按需激活）。空闲运行时在 30 分钟无活动后关闭（`IDLE_TIMEOUT_MS`），并发上限则是由 `daemon/live-budget.ts` 与 `daemon/session-host.ts` 的 `planIdleDisposal` 规划的内存感知预算，不再是固定常量：
+
+- 边界：保底 `2`、基准/回退 `8`（历史固定上限）、上限 `24`。daemon 启动时预算为 8；每 60 秒扫描一次，压力不高于 `0.55` 时每次扩容 `+4`，连续两次扫描压力不低于 `0.80` 时收缩到保底，`0.55–0.80` 死区内保持当前预算，避免读数贴近阈值时来回抖动。
+- 压力取 `max(heapUsed / heapLimit, rss / rssBudget)`，其中 `heapLimit` 来自 `node:v8.getHeapStatistics().heap_size_limit`，`rssBudget = clamp(systemTotal * 0.25, 512 MiB, 4 GiB)`。每个指标都是可选且受保护的：运行时/系统读数缺失或畸形时回退为保持上一预算（首次为 8）。`os.freemem()` 只进诊断——Linux 的空闲内存不含可回收页缓存，不作压力输入。
+- 驱逐（`planIdleDisposal`）：先关闭超过空闲超时的会话（`idle-timeout`）；存活会话数高于当前预算时，再按 `lastActivity` 从旧到新驱逐最久未用的空闲会话（`live-budget`）。`isLiveSessionBusy`（流式、压缩中、有工具调用在跑、Goal 续跑待提交）是硬保护：工作中的会话永不驱逐，即使它们本身已超过预算。
+- 恢复：驱逐走既有 `close()` 路径——释放 live 运行时、保留 journal/物化快照；下一次发送或显式附着流时 `activate()` 重新挂载。预算从不删除历史。
+- 诊断：`DaemonSessionHost.liveBudgetDiagnostics()`（也随 `system.resources` RPC 采样挂在 `liveBudget` 字段）返回当前 live 数、预算、最近动作、压力明细、内存指标、策略、限制、最近采样时间与有界的最近驱逐环形记录（会话 id、原因、空闲时长、当时 live 数、预算、压力）。预算变化与驱逐都写 info 日志。`DaemonOptions.liveBudget` 可注入内部采样器/策略覆盖，供测试和高级部署使用；没有设置界面开关。每会话空闲定时器与有界的 turn 回顾记录器缓存是独立机制，不受内存压力驱动。
+
 ## 持久化保证与失败模型
 
 ### 持久化 vs 内存

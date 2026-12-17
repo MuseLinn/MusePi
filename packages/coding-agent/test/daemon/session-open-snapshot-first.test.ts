@@ -5,8 +5,8 @@
  * 快照先返回，附着在响应之后（catchupIfNeeded）——live 会话直接订阅，
  * 历史会话先按需激活再订阅，因为打开后的 live 状态 RPC（thinkingInfo /
  * contextUsage / pauseStatus / modes）都以激活为前提；不激活则聊天面只有
- * 快照、没有 live，状态面板与后续操作都是空壳。MAX_LIVE_SESSIONS 与空闲
- * 回收仍由 session-host 的 LRU 上限负责，打开不是绕过它们的旁路。
+ * 快照、没有 live，状态面板与后续操作都是空壳。live 会话预算与空闲回收仍由
+ * session-host 负责，打开不是绕过它们的旁路。
  *
  * 失败模式（旧实现）：打开路径先试 session.subscribe——它内部无条件
  * activate，且响应体里没有快照，客户端要再发一次 session.snapshot；
