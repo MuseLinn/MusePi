@@ -24,8 +24,11 @@
  *
  * Failures are never colour-only: the row carries the word as well.
  */
-import { Brain, ChevronRight, CircleAlert, Terminal } from "lucide-react";
+
+import { useScrollShadow } from "@musepi/client-ui-primitives";
+import { Brain, ChevronRight, CircleAlert, Terminal, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useRef } from "react";
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format.js";
 import type { TraceStep, TraceSubStep, TurnTrace } from "./turn-trace";
@@ -107,6 +110,12 @@ function SubRow({ child, maxMs }: { child: TraceSubStep; maxMs: number }): React
 					{child.label}
 				</span>
 				{child.tokens !== undefined && <span className="tr-trace-meta">{compactTokens(child.tokens)}</span>}
+				{child.status === "error" && (
+					<span className="tr-trace-failed">
+						<CircleAlert size={11} aria-hidden="true" />
+						{t("transcript.traceFailed")}
+					</span>
+				)}
 			</span>
 			<span className="tr-trace-gauge" aria-hidden="true">
 				<span className="tr-trace-gauge-fill tr-trace-gauge-fill--sub" style={{ width: `${width}%` }} />
@@ -150,7 +159,13 @@ function StepRow({
 						{step.detail}
 					</span>
 				)}
-				{failed && <span className="tr-trace-failed">{t("transcript.traceFailed")}</span>}
+				{failed && (
+					<span className="tr-trace-failed">
+						<CircleAlert size={11} aria-hidden="true" />
+						{t("transcript.traceFailed")}
+					</span>
+				)}
+				{step.running && <span className="tr-trace-running">{t("transcript.traceLive")}</span>}
 				{isModel && step.tokens !== undefined && (
 					<span className="tr-trace-meta">
 						{compactTokens(step.tokens.input)} ↓ / {compactTokens(step.tokens.output)} ↑
@@ -170,8 +185,22 @@ function StepRow({
 	);
 }
 
-export function TurnTracePanel({ trace, className }: { trace: TurnTrace; className?: string }): ReactNode {
+export function TurnTracePanel({
+	trace,
+	className,
+	onClose,
+}: {
+	trace: TurnTrace;
+	className?: string;
+	/** Close the host dialog; the host passes it so the formal header can own
+	 *  the close affordance (presentational-only hosts may omit it). */
+	onClose?(): void;
+}): ReactNode {
 	const { totals } = trace;
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	// Shared scroll-edge feather: data-top/bottom-scroll drive the mask in
+	// transcript.css, only while content really continues past that edge.
+	useScrollShadow(scrollRef);
 	const untimedOf = (kind: TraceStep["kind"]): number =>
 		trace.steps.filter(step => step.kind === kind && step.durationMs === undefined).length;
 
@@ -208,86 +237,159 @@ export function TurnTracePanel({ trace, className }: { trace: TurnTrace; classNa
 		);
 		previousModel = round.model.label;
 	}
+	const modelStepCount = trace.steps.filter(step => step.kind === "model").length;
+	const toolStepCount = trace.steps.filter(step => step.kind === "tool").length;
+	const failedSteps = Math.max(
+		totals.failed,
+		trace.steps.reduce(
+			(count, step) =>
+				count +
+				(step.status === "error" ? 1 : 0) +
+				(step.children ?? []).filter(child => child.status === "error").length,
+			0,
+		),
+	);
+	const durationLabel = fmtDuration(trace.endedAt - trace.startedAt);
 
 	return (
-		<div className={`tr-trace${className ? ` ${className}` : ""}`}>
-			{/* The dialog shell renders no visible title (DialogFrame carries only an
-			 * accessible label), so the panel supplies one — the same contract the
-			 * other dialogs follow. */}
-			<div className="tr-trace-title">
-				<span className="tr-trace-title-name">{t("transcript.traceTitle")}</span>
-				<span className="tr-trace-meta">{fmtCost(totals.cost)}</span>
-			</div>
-			<header className="tr-trace-hero">
-				<div className="tr-trace-hero-main">
-					<span className="tr-trace-hero-total">{fmtDuration(trace.endedAt - trace.startedAt)}</span>
+		<div className={`tr-trace${className ? ` ${className}` : ""}`} data-live={trace.live ? "true" : undefined}>
+			{/* Formal dialog header (W466): icon + visible title + live badge, and
+			 *  the dialog-owning host passes onClose for the standard close button.
+			 *  DialogFrame itself only carries the accessible label. */}
+			<header className="tr-trace-head">
+				<div className="tr-trace-title">
+					<span className="tr-trace-title-icon" aria-hidden="true">
+						<Brain size={15} />
+					</span>
+					<span className="tr-trace-title-name">{t("transcript.traceTitle")}</span>
 					{trace.live && <span className="tr-trace-live">{t("transcript.traceLive")}</span>}
 				</div>
-				<div className="tr-trace-hero-side">
-					<span className="tr-trace-meta">
+				{onClose !== undefined && (
+					<button
+						type="button"
+						className="tr-trace-close"
+						onClick={onClose}
+						aria-label={t("settings.close")}
+						title={t("settings.close")}
+					>
+						<X size={16} aria-hidden="true" />
+					</button>
+				)}
+			</header>
+
+			{/* Six-cell summary strip: duration, cost, tokens, AI steps, tool
+			 *  calls, errors. Every value is text; the error cell adds an icon and
+			 *  danger tone only when it is non-zero. */}
+			<div className="tr-trace-stats" role="group" aria-label={t("transcript.traceTitle")}>
+				<div className="tr-trace-stat">
+					<span className="tr-trace-stat-label">{t("transcript.traceDuration")}</span>
+					<span className="tr-trace-stat-value tr-trace-hero-total">{durationLabel}</span>
+				</div>
+				<div className="tr-trace-stat">
+					<span className="tr-trace-stat-label">{t("transcript.traceCost")}</span>
+					<span className="tr-trace-stat-value">{fmtCost(totals.cost)}</span>
+				</div>
+				<div className="tr-trace-stat">
+					<span className="tr-trace-stat-label">{t("transcript.traceTokens")}</span>
+					<span className="tr-trace-stat-value tr-trace-meta">
 						{compactTokens(totals.input)} ↓ / {compactTokens(totals.output)} ↑
 					</span>
 				</div>
-				<div className="tr-trace-split" aria-hidden="true">
-					<span className="tr-trace-split-tools" style={{ width: `${toolShare}%` }} />
-					<span className="tr-trace-split-model" style={{ width: `${modelShare}%` }} />
-					{showRest && <span className="tr-trace-split-rest" style={{ width: `${restShare}%` }} />}
+				<div className="tr-trace-stat">
+					<span className="tr-trace-stat-label">{t("transcript.traceSteps")}</span>
+					<span className="tr-trace-stat-value">{modelStepCount}</span>
 				</div>
-				<div className="tr-trace-legend">
-					<span className="tr-trace-legend-tools">
-						<span className="tr-trace-legend-dot" aria-hidden="true" />
-						{t("transcript.traceToolTime")} {durationStat(totals.toolMs, untimedOf("tool"))}
-					</span>
-					<span className="tr-trace-legend-model">
-						<span className="tr-trace-legend-dot" aria-hidden="true" />
-						{t("transcript.traceModelTime")} {durationStat(totals.modelMs, untimedOf("model"))}
-					</span>
-					{showRest && (
-						<span className="tr-trace-legend-rest">
-							<span className="tr-trace-legend-dot" aria-hidden="true" />
-							{t("transcript.traceRestTime")} {fmtDuration(spanMs - totals.toolMs - totals.modelMs)}
-						</span>
-					)}
+				<div className="tr-trace-stat">
+					<span className="tr-trace-stat-label">{t("transcript.traceTools")}</span>
+					<span className="tr-trace-stat-value">{toolStepCount}</span>
 				</div>
-			</header>
+				<div
+					className={`tr-trace-stat${failedSteps > 0 ? " tr-trace-stat--danger" : ""}`}
+					data-tone={failedSteps > 0 ? "danger" : "neutral"}
+				>
+					<span className="tr-trace-stat-label">{t("transcript.traceErrors")}</span>
+					<span className="tr-trace-stat-value">
+						{failedSteps > 0 && <CircleAlert size={12} aria-hidden="true" />}
+						{failedSteps}
+					</span>
+				</div>
+			</div>
 
-			<ol className="tr-trace-list">
-				{rounds.map((round, index) => (
-					<li key={round.key} className="tr-trace-round" data-first={index === 0 ? "true" : undefined}>
-						{round.model !== undefined && (
-							<StepRow step={round.model} maxMs={maxMs} modelLabel={modelLabels.get(round.key)} />
-						)}
-						{round.tools.length > 0 && (
-							<ol className="tr-trace-tools">
-								{round.tools.map((step, stepIndex) => (
-									<StepRow key={`${step.id}:${stepIndex}`} step={step} maxMs={maxMs} />
-								))}
-								{round.tools.flatMap((step, stepIndex) =>
-									(step.children ?? []).map((child, childIndex) => (
-										<SubRow key={`${step.id}:sub:${child.id}:${childIndex}`} child={child} maxMs={maxMs} />
-									)),
+			<div
+				ref={scrollRef}
+				className="tr-trace-scroll"
+				tabIndex={0}
+				role="region"
+				aria-label={t("transcript.traceTitle")}
+			>
+				<div className="tr-trace-scroll-inner">
+					<div className="tr-trace-hero">
+						<div className="tr-trace-split" aria-hidden="true">
+							<span className="tr-trace-split-tools" style={{ width: `${toolShare}%` }} />
+							<span className="tr-trace-split-model" style={{ width: `${modelShare}%` }} />
+							{showRest && <span className="tr-trace-split-rest" style={{ width: `${restShare}%` }} />}
+						</div>
+						<div className="tr-trace-legend">
+							<span className="tr-trace-legend-tools">
+								<span className="tr-trace-legend-dot" aria-hidden="true" />
+								{t("transcript.traceToolTime")} {durationStat(totals.toolMs, untimedOf("tool"))}
+							</span>
+							<span className="tr-trace-legend-model">
+								<span className="tr-trace-legend-dot" aria-hidden="true" />
+								{t("transcript.traceModelTime")} {durationStat(totals.modelMs, untimedOf("model"))}
+							</span>
+							{showRest && (
+								<span className="tr-trace-legend-rest">
+									<span className="tr-trace-legend-dot" aria-hidden="true" />
+									{t("transcript.traceRestTime")} {fmtDuration(spanMs - totals.toolMs - totals.modelMs)}
+								</span>
+							)}
+						</div>
+					</div>
+
+					<ol className="tr-trace-list">
+						{rounds.map((round, index) => (
+							<li key={round.key} className="tr-trace-round" data-first={index === 0 ? "true" : undefined}>
+								{round.model !== undefined && (
+									<StepRow step={round.model} maxMs={maxMs} modelLabel={modelLabels.get(round.key)} />
 								)}
-							</ol>
-						)}
-					</li>
-				))}
-			</ol>
+								{round.tools.length > 0 && (
+									<ol className="tr-trace-tools">
+										{round.tools.map((step, stepIndex) => (
+											<StepRow key={`${step.id}:${stepIndex}`} step={step} maxMs={maxMs} />
+										))}
+										{round.tools.flatMap((step, stepIndex) =>
+											(step.children ?? []).map((child, childIndex) => (
+												<SubRow
+													key={`${step.id}:sub:${child.id}:${childIndex}`}
+													child={child}
+													maxMs={maxMs}
+												/>
+											)),
+										)}
+									</ol>
+								)}
+							</li>
+						))}
+					</ol>
 
-			{(totals.untimedSteps > 0 || totals.failed > 0) && (
-				<footer className="tr-trace-foot">
-					{totals.failed > 0 && (
-						<span className="tr-trace-note tr-trace-note--failed">
-							<CircleAlert size={12} aria-hidden="true" />
-							{t("transcript.traceFailedNote", { count: String(totals.failed) })}
-						</span>
+					{(totals.untimedSteps > 0 || totals.failed > 0) && (
+						<footer className="tr-trace-foot">
+							{totals.failed > 0 && (
+								<span className="tr-trace-note tr-trace-note--failed">
+									<CircleAlert size={12} aria-hidden="true" />
+									{t("transcript.traceFailedNote", { count: String(totals.failed) })}
+								</span>
+							)}
+							{totals.untimedSteps > 0 && (
+								<span className="tr-trace-note">
+									{t("transcript.traceUntimedNote", { count: String(totals.untimedSteps) })}
+								</span>
+							)}
+						</footer>
 					)}
-					{totals.untimedSteps > 0 && (
-						<span className="tr-trace-note">
-							{t("transcript.traceUntimedNote", { count: String(totals.untimedSteps) })}
-						</span>
-					)}
-				</footer>
-			)}
+				</div>
+			</div>
 		</div>
 	);
 }

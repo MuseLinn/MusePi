@@ -4040,25 +4040,36 @@
  * to its content, with one scrolling body and the breathing room the trace's
  * own title needs. */
 .gui-dialog.gui-dialog--turn-trace {
-	width: min(620px, 92vw);
-	height: auto;
-	max-height: min(82vh, 760px);
+	width: min(720px, calc(100vw - 24px));
+	height: min(82vh, 760px);
+	max-height: min(86dvh, 780px);
 	overflow: hidden;
 }
 
-.gui-dialog--turn-trace > .gui-dialog-morph {
+.gui-dialog.gui-dialog--turn-trace > .gui-dialog-morph {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+	height: 100%;
 	overflow: hidden;
 }
 
+/* The panel owns its header, six-cell stats strip and one bounded scroller;
+ * DialogFrame supplies only the glass shell, focus trap and enter/exit. */
 .gui-turn-trace-body {
 	flex: 1 1 auto;
+	display: flex;
 	min-height: 0;
-	padding: 16px 18px 18px;
-	overflow: auto;
-	overscroll-behavior: contain;
+	overflow: hidden;
+}
+
+@media (max-width: 560px) {
+	.gui-dialog.gui-dialog--turn-trace {
+		width: calc(100vw - 20px);
+		height: min(86dvh, 760px);
+		max-height: calc(100dvh - 20px);
+	}
 }
 
 .gui-dialog.gui-dialog--artifact-preview {

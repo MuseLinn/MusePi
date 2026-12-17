@@ -101,6 +101,9 @@ import {
 	quietSince,
 	RoundFoldHeader,
 	readLiveCustomMessage,
+	ThinkingGroup,
+	type ThinkingGroupData,
+	type ThinkingGroupItem,
 	ToolRunLine,
 	type TranscriptNodeInjection,
 	TtsrBlock,
@@ -1331,6 +1334,8 @@ interface EntryRowProps {
 	/** Presentation policy: a settled reasoning row keeps its duration detail
 	 *  (`思考过程 · 12s`); compact mode drops it. */
 	settledReasoningPreview?: boolean;
+	/** Turn-level ThinkingGroup owns this row's reasoning (W466). */
+	suppressThinking?: boolean;
 	showTokenUsage?: boolean;
 	/** The usage row renders on the round's FINAL reply only (the wire stamps
 	 *  usage on every assistant message, tool-call carriers included). */
@@ -1495,6 +1500,7 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 		prev.working !== next.working ||
 		prev.roundDuration !== next.roundDuration ||
 		prev.settledReasoningPreview !== next.settledReasoningPreview ||
+		prev.suppressThinking !== next.suppressThinking ||
 		prev.showTokenUsage !== next.showTokenUsage ||
 		prev.smoothStreaming !== next.smoothStreaming ||
 		prev.taskCardStyle !== next.taskCardStyle
@@ -1996,6 +2002,7 @@ const EntryRow = memo(function EntryRow({
 	foldHeader,
 	textOnly = false,
 	settledReasoningPreview = true,
+	suppressThinking = false,
 	showTokenUsage = false,
 	usageHere = false,
 	smoothStreaming = true,
@@ -2175,6 +2182,7 @@ const EntryRow = memo(function EntryRow({
 									toolPolicy={toolPolicy}
 									textOnly={textOnly}
 									settledReasoningPreview={settledReasoningPreview}
+									suppressThinking={suppressThinking}
 									showTokenUsage={showTokenUsage}
 									usageHere={usageHere}
 									smoothStreaming={smoothStreaming}
@@ -2908,6 +2916,91 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		[roundFoldStates, foldDefaultOpenOf, foldKeyOf],
 	);
 
+	// W466: multiple reasoning blocks across a turn's model rounds collapse into
+	// one compact expandable ThinkingGroup (`思考过程 ×N · 总耗时`). Only a turn
+	// with more than one non-empty thought is grouped — a single thought keeps
+	// the existing ThinkingBlock (its streaming auto-open/collapse lifecycle and
+	// every existing single-thought contract stays intact). The grouped rows
+	// stay in the DOM only through the group's body; the original message rows
+	// hide their own `thinking` parts via `suppressThinking`.
+	const thinkingGroups = useMemo((): {
+		byAnchor: ReadonlyMap<number, ThinkingGroupData>;
+		suppressed: ReadonlySet<number>;
+	} => {
+		const byAnchor = new Map<number, ThinkingGroupData>();
+		const suppressed = new Set<number>();
+		if (showThinking === false) return { byAnchor, suppressed };
+		let lastAssistantIdx = -1;
+		entries.forEach((entry, idx) => {
+			if (entry.type === "message" && entry.message.role === "assistant") lastAssistantIdx = idx;
+		});
+		let current: {
+			firstIdx: number;
+			entryIdxs: number[];
+			items: ThinkingGroupItem[];
+			totalMs: number;
+			anyDuration: boolean;
+			inProgress: boolean;
+		} | null = null;
+		const flush = (): void => {
+			if (current === null) return;
+			if (current.items.length > 1) {
+				const group: ThinkingGroupData = {
+					id: `thinking:${current.firstIdx}`,
+					count: current.items.length,
+					...(current.anyDuration && current.totalMs > 0 ? { totalMs: current.totalMs } : {}),
+					...(current.inProgress ? { inProgress: true } : {}),
+					items: current.items,
+				};
+				byAnchor.set(current.firstIdx, group);
+				for (const idx of current.entryIdxs) suppressed.add(idx);
+			}
+			current = null;
+		};
+		entries.forEach((entry, idx) => {
+			if (entry.type !== "message") return;
+			const msg = entry.message;
+			if (msg.role === "user") {
+				flush();
+				return;
+			}
+			if (msg.role !== "assistant") return;
+			const content = Array.isArray(msg.content) ? msg.content : [];
+			const blocks: Array<{ type: "thinking" | "redactedThinking"; thinking?: string }> = [];
+			for (const block of content) {
+				const raw = block as { type?: unknown; thinking?: unknown };
+				if (raw.type === "redactedThinking") {
+					blocks.push({ type: "redactedThinking" });
+				} else if (raw.type === "thinking" && typeof raw.thinking === "string" && raw.thinking.trim() !== "") {
+					blocks.push({ type: "thinking", thinking: raw.thinking });
+				}
+			}
+			if (blocks.length === 0) return;
+			if (current === null) {
+				current = { firstIdx: idx, entryIdxs: [], items: [], totalMs: 0, anyDuration: false, inProgress: false };
+			}
+			const streaming = Boolean(working && idx === lastAssistantIdx);
+			if (streaming) current.inProgress = true;
+			blocks.forEach((block, blockIdx) => {
+				const redacted = block.type === "redactedThinking";
+				current!.items.push({
+					key: `${entry.id ?? idx}:think:${blockIdx}`,
+					text: redacted ? "" : (block.thinking ?? ""),
+					...(redacted ? { redacted: true } : {}),
+					...(typeof msg.duration === "number" ? { durationMs: msg.duration } : {}),
+					...(streaming ? { streaming: true } : {}),
+				});
+			});
+			current.entryIdxs.push(idx);
+			if (typeof msg.duration === "number") {
+				current.totalMs += msg.duration;
+				current.anyDuration = true;
+			}
+		});
+		flush();
+		return { byAnchor, suppressed };
+	}, [entries, showThinking, working]);
+
 	// 工具调用汇总 (Kimi parity): consecutive work runs (round-collapse
 	// .buildToolRuns — streaming live tail exempt) summarized per run at the
 	// run head. Expand deviations key on the run head's entry id (stable
@@ -3045,6 +3138,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	type RenderRow =
 		| { kind: "fold"; fold: RoundFold; key: string }
 		| { kind: "run"; run: ToolRunSummary; key: string }
+		| { kind: "thinking"; group: ThinkingGroupData; key: string }
 		| { kind: "entry"; entryIdx: number; key: string };
 	const renderRows = useMemo<RenderRow[]>(() => {
 		const foldByHeader = new Map<number, RoundFold>();
@@ -3093,6 +3187,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					});
 				}
 			}
+			const thinkingGroup = thinkingGroups.byAnchor.get(index);
+			if (thinkingGroup !== undefined) {
+				const owner = foldByEntry.get(index);
+				if (owner === undefined || foldOpenOf(owner)) {
+					rows.push({ kind: "thinking", group: thinkingGroup, key: `thinking:${thinkingGroup.id}` });
+				}
+			}
 			if (entry.type === "message" && entry.message.role === "toolResult") {
 				const callId = (entry.message as { toolCallId?: string }).toolCallId;
 				if (callId !== undefined && callIds.has(callId)) return;
@@ -3100,7 +3201,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			rows.push({ kind: "entry", entryIdx: index, key: entryViewKey(entry, index) });
 		});
 		return rows;
-	}, [entries, foldOpenOf, folds, runsExpanded, toolRuns]);
+	}, [entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns]);
 	// A row that appears after the first paint rises in once; rows that scroll
 	// into the virtual window were already known and stay still. The session
 	// switch re-primes without animating the whole history.
@@ -4026,6 +4127,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							toolPolicy={rowHideTools ? hiddenToolsPolicy : toolPolicy}
 							textOnly={rowTextOnly}
 							settledReasoningPreview={policy.settledReasoningPreview}
+							suppressThinking={thinkingGroups.suppressed.has(absIdx)}
 							showTokenUsage={showTokenUsage}
 							usageHere={usageHere}
 							smoothStreaming={smoothStreaming}
@@ -4131,6 +4233,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// One row of the synthetic list: the fold header and the run summary are rows
 	// of their own, so no content row ever hosts them.
 	const renderRow = (row: RenderRow): ReactNode => {
+		if (row.kind === "thinking") {
+			// Synthetic row inside the assistant column: no gutter label of its
+			// own (the turn's first row already owns it); the reserved rail keeps
+			// the body aligned with the messages it summarizes.
+			return (
+				<Row kind="assistant" gutter="" rail>
+					<ThinkingGroup group={row.group} />
+				</Row>
+			);
+		}
 		if (row.kind === "fold") {
 			// `liveProcessDetail`: while a round is still running (only
 			// compact/standard fold it), its header names what is happening now

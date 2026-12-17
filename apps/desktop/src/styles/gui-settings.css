@@ -8207,117 +8207,169 @@ body.gui-resizing {
 	white-space: nowrap;
 }
 
-/* ── Settings: memory status strip (compact, capability-driven) ──────── */
+/* ── Settings: memory status banner (top of the 记忆 tab) ─────────────
+ * W466: the live backend status used to be a plain card below the backend
+ * schema, with an inline fact strip and a second grid of counters. It is now
+ * the tab's top banner: one icon tile, backend + state pills, the hint, compact
+ * metrics/meta rows and the maintenance actions. Same raised-surface card
+ * family as the 通用 product banner; no table of counters. */
 .gui-memory-maintenance {
-	margin-top: 18px;
+	margin-top: 0;
 }
-.gui-memory-strip {
+.gui-memory-strip.gui-memory-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 12px 16px;
+	padding: 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background:
+		linear-gradient(
+			135deg,
+			color-mix(in oklab, var(--color-accent) 7%, var(--color-surface-raised)),
+			var(--color-surface-raised) 46%
+		);
+	box-shadow: 0 1px 3px oklch(0 0 0 / 8%);
+}
+.gui-memory-banner--inactive {
+	background: var(--color-surface-raised);
+}
+.gui-memory-banner-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text));
+}
+.gui-memory-banner-icon svg {
+	width: 20px;
+	height: 20px;
+}
+.gui-memory-banner-copy {
+	display: flex;
+	flex: 1 1 280px;
+	min-width: 0;
+	flex-direction: column;
+	gap: 6px;
+}
+.gui-memory-banner-head {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px 16px;
-	padding: 10px 12px;
-	/* Same face as `.gui-settings-group-card` (one card material). */
-	border: 0;
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
-		0 1px 3px oklch(0 0 0 / 8%);
-}
-.gui-memory-identity {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 4px 12px;
-	min-width: 0;
+	gap: 4px 8px;
 }
 .gui-memory-backend {
-	font-size: 13.5px;
+	font-size: 15px;
 	font-weight: 650;
+	line-height: 1.3;
 	color: var(--color-text);
 }
 .gui-memory-state {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	font-size: 11.5px;
+	padding: 1px 7px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	font-size: 11px;
+	line-height: 1.5;
 	color: var(--color-text-muted);
+	white-space: nowrap;
 }
 .gui-memory-state--on {
-	color: var(--color-text);
+	border-color: color-mix(in oklab, var(--color-accent) 28%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 72%, var(--color-text));
 }
 .gui-memory-state-dot {
 	width: 6px;
 	height: 6px;
-	border-radius: 999px;
+	flex: none;
+	border-radius: var(--radius-full);
 	background: var(--color-text-faint);
 }
 .gui-memory-state--on .gui-memory-state-dot {
 	background: var(--color-accent);
 }
-.gui-memory-facts {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 4px 14px;
-	font-size: 11.5px;
+.gui-memory-banner .gui-memory-plugin-badge {
+	margin-left: auto;
+}
+.gui-memory-banner-hint {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
 	color: var(--color-text-muted);
 }
-.gui-memory-fact {
+.gui-memory-banner-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 14px;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.gui-memory-metric {
 	display: inline-flex;
 	align-items: baseline;
 	gap: 4px;
 }
-.gui-memory-fact-label {
+.gui-memory-metric-label {
 	color: var(--color-text-faint);
 }
-.gui-memory-fact-value {
+.gui-memory-metric-value {
 	color: var(--color-text);
-	font-variant-numeric: tabular-nums;
+	font-weight: 550;
+}
+.gui-memory-metric-value--mono {
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 400;
+}
+.gui-memory-banner-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px 12px;
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-faint);
+}
+.gui-memory-banner-meta-item {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.gui-memory-banner-meta-label {
+	flex: none;
+}
+.gui-memory-banner-meta-value {
+	color: var(--color-text-muted);
+}
+.gui-memory-banner-meta-value--mono {
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	overflow-wrap: anywhere;
 }
 .gui-memory-hint {
-	margin-top: 8px;
+	margin: 8px 2px 0;
 	font-size: 11.5px;
 	line-height: 1.5;
 	color: var(--color-text-muted);
 }
-.gui-memory-status-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-	gap: 6px 18px;
-	margin-top: 10px;
-	padding-top: 10px;
-	border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-}
-.gui-memory-status-item {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	min-width: 0;
-}
-.gui-memory-status-label {
-	font-size: 11px;
-	color: var(--color-text-muted);
-}
-.gui-memory-status-value {
-	font-size: 12.5px;
-	line-height: 1.4;
-	color: var(--color-text);
-	overflow-wrap: anywhere;
-}
-.gui-memory-status-value--mono {
-	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-	font-size: 11.5px;
-}
-.gui-memory-status-note {
+.gui-memory-banner-error {
+	margin: 4px 2px 0;
 	font-size: 12px;
-	line-height: 1.4;
-	color: var(--color-text-muted);
-	overflow-wrap: anywhere;
-}
-.gui-memory-status-note--error {
+	line-height: 1.5;
 	color: var(--color-warning);
+	overflow-wrap: anywhere;
 }
 .gui-memory-toolbar {
 	display: flex;
@@ -8326,25 +8378,49 @@ body.gui-resizing {
 	gap: 2px;
 	margin-left: auto;
 }
+.gui-memory-banner-actions {
+	flex: 0 1 auto;
+	align-self: flex-start;
+	justify-content: flex-end;
+	max-width: 100%;
+}
 .gui-memory-action {
-	padding: 3px 8px;
+	min-height: 26px;
+	padding: 4px 9px;
 	border: 1px solid transparent;
 	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-muted);
 	font: inherit;
-	font-size: 11.5px;
-	line-height: 1.5;
+	font-size: 12px;
+	line-height: 1.4;
 	cursor: pointer;
-	transition: background 120ms ease, color 120ms ease;
+	transition:
+		background 120ms ease,
+		color 120ms ease,
+		border-color 120ms ease;
 }
 .gui-memory-action:hover:not(:disabled) {
 	background: color-mix(in oklab, var(--color-text) 7%, transparent);
 	color: var(--color-text);
 }
+.gui-memory-action:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
 .gui-memory-action:disabled {
 	opacity: 0.55;
 	cursor: default;
+}
+.gui-memory-action--primary {
+	border-color: color-mix(in oklab, var(--color-accent) 30%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 78%, var(--color-text));
+	font-weight: 550;
+}
+.gui-memory-action--primary:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-accent) 17%, transparent);
+	color: var(--color-text);
 }
 .gui-memory-action--danger {
 	color: color-mix(in oklab, #e5484d 80%, var(--color-text));
@@ -8359,7 +8435,48 @@ body.gui-resizing {
 	margin: 0 6px;
 	background: var(--border);
 }
-.gui-memory-output {
+.gui-memory-status-note {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-memory-status-note--error {
+	color: var(--color-warning);
+}
+@media (max-width: 760px) {
+	.gui-memory-banner-actions {
+		flex: 1 1 100%;
+		margin-left: 0;
+		justify-content: flex-start;
+		padding-top: 8px;
+		border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	}
+	.gui-memory-banner .gui-memory-plugin-badge {
+		margin-left: 0;
+	}
+	.gui-memory-toolbar-sep {
+		display: none;
+	}
+}
+
+/* Narrow settings column: the memory schema's label/control rows stack so a
+ * 34px select can never squeeze the CJK label into a one-character column. */
+@media (max-width: 720px) {
+	.gui-memory-backend-page .gui-settings-row {
+		gap: 6px 12px;
+	}
+
+	.gui-memory-backend-page .gui-settings-row > div:first-child {
+		flex: 1 1 100%;
+	}
+
+	.gui-memory-backend-page .gui-settings-row > .gui-select-trigger,
+	.gui-memory-backend-page .gui-settings-row > .gui-settings-select {
+		width: 100% !important;
+		max-width: none !important;
+	}
+}.gui-memory-output {
 	margin-top: 10px;
 }
 .gui-memory-output-head {

@@ -124,16 +124,19 @@ export default function MemorySettingsPage({ rpc }: SlotProps): ReactNode {
 	const backend = status?.status?.backend;
 	return (
 		<>
+			{/* W466: live backend status is the memory tab's top banner — one
+			 *  glanceable header (icon, backend/state, key numbers, maintenance
+			 *  actions) above the backend schema and workspace browser. */}
+			{backend === "off" ? null : (
+				<MemoryMaintenance
+					rpc={rpc ?? null}
+					status={status}
+					loading={loading}
+					statusError={statusError}
+					onReload={loadStatus}
+				/>
+			)}
 			<div className="gui-settings-section gui-memory-backend-page">
-				{backend && backend !== "off" ? (
-					<div className="gui-memory-backend-page-head">
-						<div className="min-w-0">
-							<div className="gui-settings-section-title">{t("settings.memoryBackendSettings")}</div>
-							{backendHint(backend) ? <div className="gui-settings-row-desc">{backendHint(backend)}</div> : null}
-						</div>
-						<span className="gui-memory-plugin-badge">{t("settings.memoryPluginOwned")}</span>
-					</div>
-				) : null}
 				<SchemaTabSection
 					rpc={rpc ?? null}
 					tabs={["memory"]}
@@ -145,15 +148,6 @@ export default function MemorySettingsPage({ rpc }: SlotProps): ReactNode {
 					}}
 				/>
 			</div>
-			{backend === "off" ? null : (
-				<MemoryMaintenance
-					rpc={rpc ?? null}
-					status={status}
-					loading={loading}
-					statusError={statusError}
-					onReload={loadStatus}
-				/>
-			)}
 			{backend === "musemem" || backend === "local" ? <WorkspaceMemory rpc={rpc ?? null} /> : null}
 		</>
 	);
@@ -425,63 +419,113 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 	};
 
 	const s = status?.status;
-	const facts: Array<{ label: string; value: string }> = [];
+	const metrics: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
 	if (s?.summaryBytes !== undefined) {
-		facts.push({ label: t("settings.memorySummary"), value: formatMemoryBytes(s.summaryBytes) });
+		metrics.push({ key: "summary", label: t("settings.memorySummary"), value: formatMemoryBytes(s.summaryBytes) });
 	}
 	if (s?.projectLessons !== undefined) {
-		facts.push({ label: t("settings.memoryProjectLessons"), value: String(s.projectLessons) });
+		metrics.push({ key: "project", label: t("settings.memoryProjectLessons"), value: String(s.projectLessons) });
 	}
 	if (s?.globalLessons !== undefined) {
-		facts.push({
+		metrics.push({
+			key: "global",
 			label: t("settings.memoryGlobalLessons"),
 			value: s.globalScope === false ? t("settings.memoryOff") : String(s.globalLessons),
 		});
 	}
-	const hasGrid = Boolean(
-		s &&
-			(s.workingCount !== undefined ||
-				s.episodicCount !== undefined ||
-				s.tripleCount !== undefined ||
-				s.recallBanks?.length ||
-				s.retainBank ||
-				s.lastMemory ||
-				s.lastRecall ||
-				s.database ||
-				s.scope),
-	);
+	if (s?.workingCount !== undefined) {
+		metrics.push({ key: "working", label: t("settings.memoryWorkingCount"), value: String(s.workingCount) });
+	}
+	if (s?.episodicCount !== undefined) {
+		metrics.push({ key: "episodic", label: t("settings.memoryEpisodicCount"), value: String(s.episodicCount) });
+	}
+	if (s?.tripleCount !== undefined) {
+		metrics.push({ key: "triple", label: t("settings.memoryTripleCount"), value: String(s.tripleCount) });
+	}
+	if (s?.recallBanks?.length) {
+		metrics.push({ key: "recallBanks", label: t("settings.memoryRecallBanks"), value: s.recallBanks.join(", ") });
+	}
+	if (s?.retainBank) {
+		metrics.push({ key: "retainBank", label: t("settings.memoryRetainBank"), value: s.retainBank });
+	}
+	const meta: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
+	if (s?.lastMemory) meta.push({ key: "lastMemory", label: t("settings.memoryLastMemory"), value: s.lastMemory });
+	if (s?.lastRecall) {
+		meta.push({ key: "lastRecall", label: t("settings.memoryLastRecall"), value: t("settings.memoryYes") });
+	}
+	if (s?.scope) meta.push({ key: "scope", label: t("settings.memoryScope"), value: s.scope });
+	if (s?.database) meta.push({ key: "database", label: t("settings.memoryDatabase"), value: s.database, mono: true });
 	const hint = s ? backendHint(s.backend) : "";
 	return (
 		<div className="gui-settings-section gui-memory-maintenance">
 			{loading ? (
 				<div className="gui-settings-row-desc">{t("settings.loading")}</div>
 			) : statusError ? (
-				<div className="text-[12.5px] text-[var(--color-warning)]">{statusError}</div>
+				<div className="gui-memory-banner-error" role="alert">
+					{statusError}
+				</div>
 			) : s ? (
 				<>
-					<div className="gui-memory-strip">
-						<div className="gui-memory-identity">
-							<span className="gui-memory-backend">{backendLabel(s.backend)}</span>
-							<span className={`gui-memory-state${s.active ? " gui-memory-state--on" : ""}`}>
-								<span className="gui-memory-state-dot" />
-								{s.active ? t("settings.memoryRunning") : t("settings.memoryInactive")}
-							</span>
-							{!s.writable && <span className="gui-memory-state">{t("settings.memoryReadOnly")}</span>}
-							{facts.length > 0 && (
-								<span className="gui-memory-facts">
-									{facts.map(fact => (
-										<span key={fact.label} className="gui-memory-fact">
-											<span className="gui-memory-fact-label">{fact.label}</span>
-											<span className="gui-memory-fact-value">{fact.value}</span>
+					<header
+						className={`gui-memory-strip gui-memory-banner${s.active ? "" : " gui-memory-banner--inactive"}`}
+						data-memory-banner
+						data-memory-active={s.active ? "true" : "false"}
+					>
+						<span className="gui-memory-banner-icon" aria-hidden="true">
+							<Icon name="brain" />
+						</span>
+						<div className="gui-memory-banner-copy">
+							<div className="gui-memory-banner-head">
+								<span className="gui-memory-backend">{backendLabel(s.backend)}</span>
+								<span className={`gui-memory-state${s.active ? " gui-memory-state--on" : ""}`}>
+									<span className="gui-memory-state-dot" />
+									{s.active ? t("settings.memoryRunning") : t("settings.memoryInactive")}
+								</span>
+								{!s.writable && (
+									<span className="gui-memory-state gui-memory-state--readonly">
+										{t("settings.memoryReadOnly")}
+									</span>
+								)}
+								<span className="gui-memory-plugin-badge">{t("settings.memoryPluginOwned")}</span>
+							</div>
+							{hint ? <p className="gui-memory-banner-hint">{hint}</p> : null}
+							{metrics.length > 0 && (
+								<div className="gui-memory-banner-metrics">
+									{metrics.map(metric => (
+										<span key={metric.key} className="gui-memory-metric" data-memory-metric={metric.key}>
+											<span className="gui-memory-metric-label">{metric.label}</span>
+											<span
+												className={`gui-memory-metric-value${metric.mono ? " gui-memory-metric-value--mono" : ""}`}
+											>
+												{metric.value}
+											</span>
 										</span>
 									))}
-								</span>
+								</div>
+							)}
+							{meta.length > 0 && (
+								<div className="gui-memory-banner-meta">
+									{meta.map(item => (
+										<span key={item.key} className="gui-memory-banner-meta-item" data-memory-meta={item.key}>
+											<span className="gui-memory-banner-meta-label">{item.label}</span>
+											<span
+												className={`gui-memory-banner-meta-value${item.mono ? " gui-memory-banner-meta-value--mono" : ""}`}
+											>
+												{item.value}
+											</span>
+										</span>
+									))}
+								</div>
 							)}
 						</div>
-						<div className="gui-memory-toolbar">
+						<div
+							className="gui-memory-toolbar gui-memory-banner-actions"
+							role="group"
+							aria-label={t("settings.memoryStatus")}
+						>
 							<button
 								type="button"
-								className="gui-memory-action"
+								className="gui-memory-action gui-memory-action--primary"
 								disabled={busy !== null}
 								onClick={() => runOk("memory.enqueue", t("settings.memoryEnqueue"))}
 							>
@@ -544,77 +588,22 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 								{t("settings.memoryClear")}
 							</button>
 						</div>
-					</div>
-					{hint ? <div className="gui-memory-hint">{hint}</div> : null}
-					{hasGrid && (
-						<div className="gui-memory-status-grid">
-							{s.workingCount !== undefined && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryWorkingCount")}</span>
-									<span className="gui-memory-status-value">{s.workingCount}</span>
-								</div>
-							)}
-							{s.episodicCount !== undefined && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryEpisodicCount")}</span>
-									<span className="gui-memory-status-value">{s.episodicCount}</span>
-								</div>
-							)}
-							{s.tripleCount !== undefined && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryTripleCount")}</span>
-									<span className="gui-memory-status-value">{s.tripleCount}</span>
-								</div>
-							)}
-							{s.recallBanks && s.recallBanks.length > 0 && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryRecallBanks")}</span>
-									<span className="gui-memory-status-value">{s.recallBanks.join(", ")}</span>
-								</div>
-							)}
-							{s.retainBank && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryRetainBank")}</span>
-									<span className="gui-memory-status-value">{s.retainBank}</span>
-								</div>
-							)}
-							{s.lastMemory && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryLastMemory")}</span>
-									<span className="gui-memory-status-value">{s.lastMemory}</span>
-								</div>
-							)}
-							{s.lastRecall && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryLastRecall")}</span>
-									<span className="gui-memory-status-value">{t("settings.memoryYes")}</span>
-								</div>
-							)}
-							{s.database && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryDatabase")}</span>
-									<span className="gui-memory-status-value gui-memory-status-value--mono">{s.database}</span>
-								</div>
-							)}
-							{s.scope && (
-								<div className="gui-memory-status-item">
-									<span className="gui-memory-status-label">{t("settings.memoryScope")}</span>
-									<span className="gui-memory-status-value">{s.scope}</span>
-								</div>
-							)}
-						</div>
-					)}
-					{!hint && !hasGrid && facts.length === 0 && s.message ? (
-						<div className="gui-memory-hint">{s.message}</div>
+					</header>
+					{!hint && metrics.length === 0 && meta.length === 0 && s.message ? (
+						<p className="gui-memory-hint">{s.message}</p>
 					) : null}
 					{s.error && (
-						<div className="gui-memory-status-note gui-memory-status-note--error">
+						<div className="gui-memory-status-note gui-memory-status-note--error" data-memory-error role="alert">
 							{t("settings.memoryError")}: {s.error}
 						</div>
 					)}
 				</>
 			) : null}
-			{actionError && <div className="text-[12.5px] text-[var(--color-warning)]">{actionError}</div>}
+			{actionError && (
+				<div className="gui-memory-banner-error" role="alert">
+					{actionError}
+				</div>
+			)}
 			{output !== null && (
 				<div className="gui-memory-output">
 					<div className="gui-memory-output-head">

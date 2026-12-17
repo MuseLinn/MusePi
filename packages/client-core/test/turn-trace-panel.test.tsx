@@ -293,3 +293,74 @@ describe("TurnTracePanel — a live turn", () => {
 		expect(html).not.toContain('data-running="true"');
 	});
 });
+
+describe("TurnTracePanel — W466 formal dialog body", () => {
+	it("renders a header with visible title and an optional close button", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} onClose={() => {}} />);
+		expect(html).toContain("tr-trace-head");
+		expect(html).toContain("tr-trace-title-icon");
+		expect(html).toContain("tr-trace-title-name");
+		expect(html).toContain("tr-trace-close");
+		expect(html).toMatch(/关闭|Close/);
+		// Presentational-only hosts (no onClose) keep the header without a close.
+		const bare = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(bare).not.toContain("tr-trace-close");
+	});
+
+	it("puts six labelled statistics cells above the scroller, with an error alarm only when non-zero", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(html.match(/class="tr-trace-stat[ "]/g)?.length).toBe(6);
+		expect(html).toContain('data-tone="danger"');
+		expect(html).toContain("tr-trace-stat--danger");
+		// The 800ms + 3s fixture: 1 model step, 1 tool call, 1 failed step.
+		expect(html).toContain(">AI steps</span>");
+		expect(html).toContain(">Tool calls</span>");
+		expect(html).toContain(">Errors</span>");
+		expect(html).toContain(">1</span>");
+		// Clean fixture has no danger cell.
+		const clean = trace({
+			steps: trace().steps.map(step => (step.status === "error" ? { ...step, status: "ok" } : step)),
+			totals: { ...trace().totals, failed: 0 },
+		});
+		const cleanHtml = renderToStaticMarkup(<TurnTracePanel trace={clean} />);
+		expect(cleanHtml).not.toContain("tr-trace-stat--danger");
+		expect(cleanHtml).not.toContain('data-tone="danger"');
+	});
+
+	it("has one bounded, focusable scroll region and a footer with no hard-clipped rounds", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(html.match(/class="tr-trace-scroll"/g)?.length).toBe(1);
+		expect(html).toContain('role="region"');
+		expect(html).toContain('tabindex="0"');
+		expect(html).toContain('class="tr-trace-scroll-inner"');
+		expect(html).toContain("tr-trace-list");
+		expect(html).toContain("tr-trace-foot");
+	});
+
+	it("keeps failure and in-progress steps readable by word + icon, not colour alone", () => {
+		const live = trace({
+			steps: [
+				...trace().steps,
+				{
+					id: "c2",
+					kind: "tool",
+					label: "bash",
+					detail: "bun test",
+					startedAt: 8_000,
+					durationMs: 60_000,
+					status: "ok",
+					running: true,
+					offsetPct: 80,
+					widthPct: 20,
+				},
+			],
+		});
+		const html = renderToStaticMarkup(<TurnTracePanel trace={live} />);
+		expect(html).toContain("tr-trace-failed");
+		expect(html).toContain("tr-trace-running");
+		expect(html).toMatch(/失败|failed/);
+		expect(html).toMatch(/进行中|in progress/);
+		// The failed row also gets a semantic data-status hook for the danger tint.
+		expect(html).toContain('data-status="error"');
+	});
+});

@@ -17,7 +17,7 @@ import type {
 	VideoContent,
 } from "@musepi/pi-wire";
 import { entryStartMs } from "@musepi/pi-wire";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleAlert } from "lucide-react";
 import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -164,6 +164,82 @@ export function ThinkingBlock({
 						) : (
 							<Markdown text={text} repair="off" />
 						)}
+					</div>
+				</div>
+			</FoldRegion>
+		</div>
+	);
+}
+
+/** One reasoning block inside a {@link ThinkingGroup}. */
+export interface ThinkingGroupItem {
+	key: string;
+	text: string;
+	redacted?: boolean;
+	durationMs?: number;
+	streaming?: boolean;
+}
+
+/** The collected reasoning blocks of one activity span (W466). More than one
+ *  thought in a turn collapses into one compact "思考过程 ×N · 总耗时" fold
+ *  instead of a column of identical thought rows; expanding shows every
+ *  collected thought in one bounded scroller. */
+export interface ThinkingGroupData {
+	id: string;
+	count: number;
+	/** Sum of the recorded request durations (undefined when none recorded). */
+	totalMs?: number;
+	inProgress?: boolean;
+	items: ThinkingGroupItem[];
+}
+
+export function ThinkingGroup({ group }: { group: ThinkingGroupData }): ReactNode {
+	const [open, setOpen] = useState(false);
+	const parts = [`${t("transcript.thinkingProcess")} ×${group.count}`];
+	if (group.totalMs !== undefined && group.totalMs > 0) {
+		parts.push(t("transcript.thinkingGroupTotal", { duration: fmtDuration(group.totalMs) }));
+	}
+	if (group.inProgress) parts.push(t("transcript.thinkingInProgress"));
+	return (
+		<div
+			className={`tr-think tr-think-group${open ? " tr-think-group--open" : ""}`}
+			data-thinking-group
+			data-count={group.count}
+			data-open={open ? "true" : "false"}
+		>
+			<button
+				type="button"
+				className="tr-think-head tr-think-group-head"
+				aria-expanded={open}
+				onClick={() => setOpen(value => !value)}
+			>
+				<span className="tr-round-fold-icon" aria-hidden>
+					<ChevronRight size={12} className={`tr-chev${open ? " tr-chev--open" : ""}`} />
+				</span>
+				<span className="tr-think-label tr-think-label--settled tr-think-group-label">{parts.join(" · ")}</span>
+			</button>
+			<FoldRegion open={open}>
+				<div className="tr-think-scroll tr-think-group-scroll">
+					<div className="tr-think-body">
+						{group.items.map((item, index) => (
+							<div
+								key={item.key}
+								className="tr-think-group-item"
+								data-streaming={item.streaming ? "true" : undefined}
+							>
+								<div className="tr-think-group-item-head">
+									<span className="tr-think-group-item-index">{`#${index + 1}`}</span>
+									<span className="tr-think-group-item-duration">
+										{item.durationMs !== undefined
+											? fmtDuration(item.durationMs)
+											: t("transcript.traceUnTimed")}
+									</span>
+								</div>
+								<div className="tr-think-sentence">
+									{item.redacted ? t("transcript.redacted") : <Markdown text={item.text} repair="off" />}
+								</div>
+							</div>
+						))}
 					</div>
 				</div>
 			</FoldRegion>
@@ -1254,6 +1330,7 @@ export function RoundFoldHeader({
 	if (fold.failedCount > 0) {
 		segments.push(
 			<span key="failed" className="tr-round-fold-failed">
+				<CircleAlert size={11} aria-hidden="true" />
 				{t("transcript.roundFailedWithCount", { count: String(fold.failedCount) })}
 			</span>,
 		);
@@ -1615,6 +1692,7 @@ export function AssistantBody({
 	toolPolicy,
 	textOnly = false,
 	settledReasoningPreview = true,
+	suppressThinking = false,
 	showTokenUsage = false,
 	usageHere = false,
 	smoothStreaming = true,
@@ -1666,6 +1744,9 @@ export function AssistantBody({
 	/** Keep a settled reasoning row's duration detail (`思考过程 · 12s`). The
 	 *  presentation policy clears it in compact mode. */
 	settledReasoningPreview?: boolean;
+	/** This turn's reasoning is drawn by the Transcript-level ThinkingGroup
+	 *  (W466); the message body must not paint its own thought rows again. */
+	suppressThinking?: boolean;
 	/** display.showTokenUsage parity: gate the per-turn usage row. */
 	showTokenUsage?: boolean;
 	/** The usage row renders on the ROUND's final reply only — every assistant
@@ -1702,7 +1783,7 @@ export function AssistantBody({
 	const blocks = message.content.map((block, i) => {
 		switch (block.type) {
 			case "thinking": {
-				if (textOnly) return null;
+				if (textOnly || suppressThinking) return null;
 				// openchamber ReasoningPart parity: never render an EMPTY
 				// thinking block once the message is complete — but while
 				// streaming, an empty block means the model is thinking with no
@@ -1735,7 +1816,7 @@ export function AssistantBody({
 				);
 			}
 			case "redactedThinking":
-				if (textOnly) return null;
+				if (textOnly || suppressThinking) return null;
 				return <ThinkingBlock key={`k${i}`} text="" redacted />;
 			case "text":
 				return (

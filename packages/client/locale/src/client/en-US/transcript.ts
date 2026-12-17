@@ -64,6 +64,11 @@ export const transcript = {
 	"transcript.thinkingInProgress": "Thinking…",
 	"transcript.thinkingProcess": "Thinking",
 	"transcript.thinkingDone": "Thinking done",
+	"transcript.thinkingGroupTotal": "Total {duration}",
+	"transcript.traceDuration": "Duration",
+	"transcript.traceSteps": "AI steps",
+	"transcript.traceTools": "Tool calls",
+	"transcript.traceErrors": "Errors",
 	"transcript.botNoteSilent": "Silent note",
 	"transcript.botNoteUnknownSender": "Another bot",
 	// ── Transcript ────────────────────────────────────────────────────────────

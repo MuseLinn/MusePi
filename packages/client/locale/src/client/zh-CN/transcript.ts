@@ -63,6 +63,11 @@ export const transcript = {
 	"transcript.thinkingInProgress": "思考中",
 	"transcript.thinkingProcess": "思考过程",
 	"transcript.thinkingDone": "思考完成",
+	"transcript.thinkingGroupTotal": "总耗时 {duration}",
+	"transcript.traceDuration": "时长",
+	"transcript.traceSteps": "AI 步骤",
+	"transcript.traceTools": "工具调用",
+	"transcript.traceErrors": "错误",
 	"transcript.botNoteSilent": "静默留言",
 	"transcript.botNoteUnknownSender": "另一个 bot",
 	// ── Transcript ────────────────────────────────────────────────────────────

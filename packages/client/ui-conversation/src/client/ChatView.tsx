@@ -7205,7 +7205,7 @@ export function ChatView({
 			>
 				{turnTrace !== null && (
 					<div className="gui-turn-trace-body">
-						<TurnTracePanel trace={turnTrace} />
+						<TurnTracePanel trace={turnTrace} onClose={() => setTurnTrace(null)} />
 					</div>
 				)}
 			</DialogFrame>
