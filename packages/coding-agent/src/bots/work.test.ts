@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBotWork, deleteBotWorks, listBotWorks, readBotWork, resumeBotWork, updateBotWork } from "./work";
+import {
+	createBotWork,
+	deleteBotWorks,
+	listBotWorks,
+	readBotWork,
+	resumeBotWork,
+	updateBotWork,
+	waitingWorksOf,
+} from "./work";
 
 function tempDir(): string {
 	return mkdtempSync(join(tmpdir(), "bot-work-"));
@@ -83,5 +91,21 @@ describe("bot work store", () => {
 		createBotWork({ fromBotId: "chief", toBotId: "writer", task: "三" }, dir, 3_000);
 		expect(listBotWorks({ fromBotId: "chief" }, dir).map(work => work.task)).toEqual(["三", "一"]);
 		expect(listBotWorks({}, dir)).toHaveLength(3);
+	});
+
+	test("waiting works are the running delegations a bot handed out, oldest first", () => {
+		const dir = tempDir();
+		const first = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "一" }, dir, 10_000);
+		const second = createBotWork({ fromBotId: "chief", toBotId: "designer", task: "二" }, dir, 30_000);
+		const incoming = createBotWork({ fromBotId: "helper", toBotId: "chief", task: "三" }, dir, 5_000);
+		const settled = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "四" }, dir, 1_000);
+		updateBotWork(first.id, { status: "done", reply: "好了" }, dir, 40_000);
+		updateBotWork(settled.id, { status: "cancelled" }, dir, 2_000);
+		const waiting = waitingWorksOf(listBotWorks({ fromBotId: "chief" }, dir), "chief");
+		// Only the still-running outgoing work counts; incoming work is what the
+		// bot is doing, not something it waits on; settled records are history.
+		expect(waiting).toEqual([{ workId: second.id, toBotId: "designer", since: 30_000 }]);
+		expect(waitingWorksOf(listBotWorks({}, dir), "designer")).toEqual([]);
+		expect(incoming.status).toBe("running");
 	});
 });

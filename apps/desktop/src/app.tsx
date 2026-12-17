@@ -259,13 +259,18 @@ import { flushSync } from "react-dom";
 import { Composer } from "./components/Composer";
 import { createAppOpenBridge } from "./lib/app-install";
 import {
-	bootRestoreAction,
+	ACTIVE_SESSION_KEY,
+	clearPersistedActiveSession,
+	driveBootRestore,
+	initialDestinationForPersistedLane,
+	readPersistedActiveLane,
+	writePersistedLaneRole,
+} from "./lib/boot-restore";
+import {
 	botFirstRunVisible,
-	botOwnerOfSession,
 	confirmedDeletedLaneSessions,
 	destinationForSelectedSession,
 	EMPTY_SCENES,
-	groupOwnerOfSession,
 	hasPublishedSessionMeta,
 	type InterfaceScenes,
 	isDirectRoomSessionRole,
@@ -401,6 +406,23 @@ const INITIAL_URL = (() => {
 		return DEFAULT_URL;
 	}
 })();
+
+function safeLocalStorage(): Storage | null {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The lane role of the persisted active session, seeded before the first
+ * shell paint so a restored bot/group chat resolves as the lane from frame
+ * one (interface chrome, transcript lane and header) instead of waiting for
+ * `session.list` and the extension registry to answer.
+ */
+const INITIAL_PERSISTED_LANE = readPersistedActiveLane(safeLocalStorage());
+if (INITIAL_PERSISTED_LANE) seedAgentRole(INITIAL_PERSISTED_LANE.sessionId, INITIAL_PERSISTED_LANE.role);
 
 /** Renderer-side startup marks, sent over the opt-in preload IPC bridge. */
 function markStartup(phase: string): void {
@@ -1109,6 +1131,9 @@ function AppInner(): ReactNode {
 	const [sessionMeta, setSessionMeta] = useState<Map<string, SessionMetaRow>>(new Map());
 	const sessionMetaRef = useRef<Map<string, SessionMetaRow>>(new Map());
 	sessionMetaRef.current = sessionMeta;
+	/** True once a `session.list` read has succeeded — an empty table is still
+	 *  a loaded answer (a profile with only lane sessions). */
+	const sessionsLoadedRef = useRef(false);
 	/** Pet-bubble refresh hook. The 5s session.list poll can flip `working`
 	 *  after the store's final snapshot, so the cards need one more push. */
 	const petPushRef = useRef<(() => void) | null>(null);
@@ -1714,7 +1739,9 @@ function AppInner(): ReactNode {
 	const contributedDestinations = useExtensionDestinations(rpc);
 	/** The plugin destination the user selected, if any. Its own panel is the
 	 *  surface — a plugin destination has no page of its own. */
-	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(null);
+	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(() =>
+		initialDestinationForPersistedLane(safeLocalStorage()),
+	);
 	/** How many bots exist (`bot.list`), or null until the first read lands.
 	 *  The bot lane's first-run page is a claim about the LIST, not about
 	 *  whether a chat is open: `selectedId` is the open session, so keying the
@@ -2330,7 +2357,12 @@ function AppInner(): ReactNode {
 					? "capability"
 					: boardOpen || prBoardOpen || artifactsOpen || notificationsOpen
 						? null
-						: "home";
+						: contributedDestinationId !== null
+							? // A contributed destination whose registration has not arrived
+								// yet owns the column: keep the Sessions sidebar out of its frame
+								// instead of flashing the home pane under the bot rail.
+								null
+							: "home";
 	const pageSurfaceActive = pageDestinationActive || contributedDestinationId !== null;
 	/** Resident contributed panes (W304): every registered plugin sidebar
 	 *  panel stays mounted like the built-ins; `data-panel` alone decides
@@ -2402,6 +2434,28 @@ function AppInner(): ReactNode {
 			destinationId: contributedDestinationId,
 		});
 	}, [selectedLaneKind, selectedId, contributedDestinationId]);
+	// Persist the open session's lane role beside its id (see boot-restore.ts):
+	// the next cold start can then paint the lane destination from its first
+	// shell frame instead of starting on Sessions and switching when the
+	// extension registry answers. A coder pick clears the lane hint.
+	useEffect(() => {
+		if (!selectedId) return;
+		const storage = safeLocalStorage();
+		if (!storage) return;
+		if (selectedLaneKind === "lane") {
+			const role = selectedSessionMeta?.agentRole ?? peekAgentRoleSeed(selectedId);
+			if (role && isLaneRoleId(role.id)) writePersistedLaneRole(role, storage);
+		} else if (selectedLaneKind === "coder") {
+			writePersistedLaneRole(null, storage);
+		}
+	}, [
+		selectedId,
+		selectedLaneKind,
+		selectedSessionMeta?.agentRole?.id,
+		selectedSessionMeta?.agentRole?.name,
+		selectedSessionMeta?.agentRole?.ownerId,
+		selectedSessionMeta?.agentRole?.dm,
+	]);
 	/** Whether a remembered session still exists; an unread list proves nothing. */
 	const rememberedSessionExists = (id: string): boolean =>
 		sessionMetaRef.current.size === 0 || sessionMetaRef.current.has(id);
@@ -2778,11 +2832,13 @@ function AppInner(): ReactNode {
 					);
 					// Eager: tab prune after bots.changed must not wait for a render.
 					sessionMetaRef.current = nextMeta;
+					sessionsLoadedRef.current = true;
 					setSessionMeta(nextMeta);
 					syncUnread(list);
 				} catch {
 					if (mSeq !== metaRefreshSeqRef.current) return;
 					sessionMetaRef.current = new Map();
+					sessionsLoadedRef.current = false;
 					setSessionMeta(new Map());
 				}
 			})();
@@ -2921,125 +2977,73 @@ function AppInner(): ReactNode {
 	// reopens on its journaled transcript — the in-flight generation is gone
 	// with the old process, the conversation and drafts are not). The
 	// workbench meta table proves coder sessions; a bot chat or room timeline
-	// quit from the lane is not in it, so existence is proven lane-side
-	// instead (`bot.list` currentSessionId/parts, `group.list` session
-	// pointers — `bootRestoreAction` owns the decision): proven there, the
-	// restore seeds the lane role first so the interface-follows-conversation
-	// sync lands on the Bot destination, and only an id no list holds is
-	// forgotten. OTA idle restarts reload the renderer and re-read the same
-	// persisted id through this same effect, so they inherit the restore.
-	// Skipped in the mini window (it has its own deep-link session) and when
-	// a session is already selected by faster boot paths.
+	// quit from the lane may be proven lane-side instead (`bot.list`
+	// currentSessionId/parts, `group.list` session pointers —
+	// `bootRestoreAction` owns the decision). `driveBootRestore` starts both
+	// roster reads the moment the socket opens (not after the meta table) and
+	// re-evaluates as soon as any source lands, so a lane session opens
+	// within one round trip instead of waiting out 500 ms ticks. Only an id
+	// every source disowns is forgotten. OTA idle restarts reload the renderer
+	// and re-read the same persisted id through this same effect. Skipped in
+	// the mini window (it has its own deep-link session) and when a session is
+	// already selected by faster boot paths.
 	useEffect(() => {
 		if (!rpc || status !== "open" || isMini) return;
+		if (selectedIdRef.current) return;
+		const storage = safeLocalStorage();
 		let persisted: string | null = null;
 		try {
-			persisted = localStorage.getItem("musepi-gui-active-session");
+			persisted = storage?.getItem(ACTIVE_SESSION_KEY) ?? null;
 		} catch {
 			return;
 		}
-		if (!persisted || selectedIdRef.current) return;
+		if (!persisted) return;
+		// Re-seed a persisted lane role so a long cold boot (daemon spawn)
+		// still resolves the interface as the lane before `session.list` lands.
+		const persistedLane = readPersistedActiveLane(storage);
+		if (persistedLane && persistedLane.sessionId === persisted) seedAgentRole(persisted, persistedLane.role);
 		let stopped = false;
-		// Lane-side proof, filled by the first successful `bot.list` /
-		// `group.list` reads the tick loop issues once the meta table has
-		// loaded without the id. A failed read leaves its loaded flag false
-		// (retry next tick, bounded by the 30s timeout): an unreadable
-		// roster must never erase a live lane id the way the old meta-only
-		// check did.
-		let botListLoaded = false;
-		let botOwnerId: string | null = null;
-		let botCheckInFlight = false;
-		let groupListLoaded = false;
-		let groupOwnerId: string | null = null;
-		let groupCheckInFlight = false;
-		const timer = setInterval(() => {
-			if (stopped || selectedIdRef.current) {
-				clearInterval(timer);
-				return;
-			}
-			const meta = sessionMetaRef.current;
-			const action = bootRestoreAction({
-				inMeta: meta.has(persisted),
-				metaLoaded: meta.size > 0,
-				botOwnerId,
-				botListLoaded,
-				groupOwnerId,
-				groupListLoaded,
-			});
-			if (action === "restore") {
-				clearInterval(timer);
-				bootRestoreRef.current(persisted);
-				return;
-			}
-			if (action === "restore-bot") {
-				clearInterval(timer);
-				// Seed before opening, the lane panel's own `startBotChat`
-				// order: the destination sync and the first ChatView frame
-				// read the lane from the seed until the list row lands.
-				seedAgentRole(persisted, { id: "bot", ownerId: botOwnerId ?? undefined });
-				bootRestoreRef.current(persisted);
-				return;
-			}
-			if (action === "restore-group") {
-				clearInterval(timer);
-				// Same seed-before-open order as the lane's own room opener
-				// (`startGroupChat`): the group role lands the shell in the
-				// lane and gives ChatView its room surface on the first frame.
-				seedAgentRole(persisted, { id: "group", ownerId: groupOwnerId ?? undefined });
-				bootRestoreRef.current(persisted);
-				return;
-			}
-			if (action === "clear") {
-				// Every list loaded and none holds the id (deleted
-				// elsewhere): forget the stale id instead of retrying every
-				// launch — the established semantics, now lane-aware.
-				clearInterval(timer);
-				try {
-					localStorage.removeItem("musepi-gui-active-session");
-				} catch {
-					// ignore
+		void driveBootRestore({
+			rpc,
+			persisted,
+			meta: () => ({ rows: sessionMetaRef.current, loaded: sessionsLoadedRef.current }),
+			isCancelled: () => stopped || selectedIdRef.current !== null,
+			onAction: (action, ownerId) => {
+				if (stopped) return;
+				if (action === "restore") {
+					bootRestoreRef.current(persisted);
+					return;
 				}
-				return;
-			}
-			// "wait": if the meta table has loaded but a lane roster has not
-			// been read yet, ask once per tick until each answers.
-			if (meta.size > 0 && !botListLoaded && !botCheckInFlight) {
-				botCheckInFlight = true;
-				void rpc
-					.request<Array<{ id: string; currentSessionId?: string; parts?: string[] }>>("bot.list", {})
-					.then(list => {
-						botCheckInFlight = false;
-						if (stopped) return;
-						botListLoaded = true;
-						botOwnerId = botOwnerOfSession(Array.isArray(list) ? list : [], persisted);
-					})
-					.catch(() => {
-						botCheckInFlight = false;
-					});
-			}
-			if (meta.size > 0 && !groupListLoaded && !groupCheckInFlight) {
-				groupCheckInFlight = true;
-				void rpc
-					.request<Array<{ id: string; sessionId?: string | null; currentSessionId?: string; parts?: string[] }>>(
-						"group.list",
-						{},
-					)
-					.then(list => {
-						groupCheckInFlight = false;
-						if (stopped) return;
-						groupListLoaded = true;
-						groupOwnerId = groupOwnerOfSession(Array.isArray(list) ? list : [], persisted);
-					})
-					.catch(() => {
-						groupCheckInFlight = false;
-					});
-			}
-		}, 500);
-		const timeout = setTimeout(() => clearInterval(timer), 30_000);
+				if (action === "restore-bot") {
+					// Seed before opening, the lane panel's own `startBotChat`
+					// order: the destination sync and the first ChatView frame
+					// read the lane from the seed until the list row lands.
+					seedAgentRole(persisted, { id: "bot", ownerId: ownerId ?? undefined });
+					bootRestoreRef.current(persisted);
+					return;
+				}
+				if (action === "restore-group") {
+					// Same seed-before-open order as the lane's own room opener
+					// (`startGroupChat`): the group role lands the shell in the
+					// lane and gives ChatView its room surface on the first frame.
+					seedAgentRole(persisted, { id: "group", ownerId: ownerId ?? undefined });
+					bootRestoreRef.current(persisted);
+					return;
+				}
+				// Every source answered and none owns the id (deleted elsewhere):
+				// forget the stale id + lane hint instead of retrying every
+				// launch. An optimistic lane destination painted from the hint
+				// returns to the workbench when nothing is selected.
+				clearPersistedActiveSession(storage);
+				if (selectedIdRef.current === null) {
+					setContributedDestinationId(current =>
+						current === "bot" && persistedLane?.sessionId === persisted ? null : current,
+					);
+				}
+			},
+		});
 		return () => {
 			stopped = true;
-			clearInterval(timer);
-			clearTimeout(timeout);
 		};
 	}, [rpc, status, isMini]);
 
@@ -7964,8 +7968,15 @@ function AppInner(): ReactNode {
 							// Narrow windows run the sidebar as an overlay drawer: it
 							// leaves the flow, so the leading-cluster spacer must not
 							// subtract its width there (W438).
+							// A contributed destination that has not registered its panel yet
+							// leaves the sidebar slot 0px wide: reporting it as docked made the
+							// header spacer assume the missing sidebar already covered the
+							// leading cluster, so the bot title overlapped the command capsule.
 							sidebarDocked={
-								!sidebarDrawer && !sideCollapsed && (!pageDestinationActive || secondTierPanelVisible)
+								!sidebarDrawer &&
+								!sideCollapsed &&
+								activePanelId !== null &&
+								(!pageDestinationActive || secondTierPanelVisible)
 							}
 							settingsActive={settingsActive}
 							botLane={botLaneActive}

@@ -117,6 +117,14 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "bots.changed", at: Date.now() });
 	}
 
+	/** Broadcast bots.activity after a bot's turn starts/ends or a delegation
+	 *  it hands out / waits on changes state. Payload is only a timestamp;
+	 *  listeners re-read bot.list (lighter than bots.changed, which also
+	 *  reloads identities and the session list). */
+	broadcastBotsActivity(): void {
+		this.broadcast({ type: "bots.activity", at: Date.now() });
+	}
+
 	/** Broadcast knowledge.changed after any project-knowledge write (panel
 	 *  RPC, the `knowledge` tool, another window): the project-knowledge
 	 *  panel re-reads its lists instead of waiting for a tab switch or

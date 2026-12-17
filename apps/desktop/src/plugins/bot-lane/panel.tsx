@@ -28,6 +28,7 @@ import {
 	useState,
 } from "react";
 import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/electron";
+import { type BotWaitingFor, botRowSubtitle, botStatusKind, botWaitingParts } from "./status";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -161,7 +162,15 @@ export interface BotRow extends BotIdentity {
 	 *  "calling a tool" and "waiting for your approval" must not collapse into
 	 *  one boolean here: that is the only place the distinction would be lost.
 	 *  Absent on rows from a daemon that predates the field. */
-	activity?: { text: string; working: boolean; phase?: string; tool?: string | null; updatedAt: number } | null;
+	activity?: {
+		text: string;
+		working: boolean;
+		phase?: string;
+		tool?: string | null;
+		updatedAt: number;
+		/** Running outgoing delegations the bot waits on to hand back. */
+		waitingFor?: BotWaitingFor[];
+	} | null;
 	/** One line of what it is for, from its identity note. The second line of
 	 *  a row that has nothing to report: a bot that has never spoken should say
 	 *  what it does, not that it has said nothing. */
@@ -340,13 +349,11 @@ export function deleteConsequenceLines(
 	return lines;
 }
 
-/** The row's second line: what it is doing, else what it is for, else nothing
- *  to say yet. */
-export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">): string {
-	if (bot.activity?.working === true) return t("agents.botsWorking");
-	const text = bot.activity?.text?.trim();
-	if (text) return text;
-	return bot.purpose?.trim() ?? "";
+/** The row's second line: working, else waiting on a handback (+ whom and for
+ *  how long), else the last reply, else what the bot is for. `now` is
+ *  injectable so the elapsed label is deterministic in tests. */
+export function rowSubtitle(bot: Pick<BotRow, "activity" | "purpose">, now: number = Date.now()): string {
+	return botRowSubtitle(bot, now);
 }
 
 /** The RPC surface this panel needs; structural so a test mounts no client. */
@@ -1030,7 +1037,9 @@ export default function BotLanePanel({
 		const timer = setInterval(load, BOT_LIST_POLL_MS);
 		const off = rpc.addEventListener?.(event => {
 			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "bots.changed") load();
+			// `bots.activity` is the daemon's turn/delegation push (working ↔
+			// waiting ↔ idle); `bots.changed` stays the identity/flag write.
+			if (payload?.type === "bots.changed" || payload?.type === "bots.activity") load();
 		});
 		return () => {
 			alive = false;
@@ -2757,12 +2766,16 @@ export default function BotLanePanel({
 							);
 						}
 						const bot = item.bot;
+						const botStatus = botStatusKind(bot.activity);
+						const subtitle = rowSubtitle(bot) || t("agents.botsNoActivity");
+						const waitingParts = botWaitingParts(bot.activity, Date.now());
 						return (
 							<div
 								key={bot.id}
 								role="tab"
 								tabIndex={0}
 								data-bot-id={bot.id}
+								data-bot-status={botStatus}
 								aria-selected={bot.id === activeBotId}
 								className={`gui-side-panel-row gui-bot-row${bot.id === activeBotId ? " gui-side-panel-row--active" : ""}${dragBotId === bot.id ? " gui-bot-row--dragging" : ""}`}
 								{...dragProps(bot)}
@@ -2836,8 +2849,23 @@ export default function BotLanePanel({
 									 *  A bot that has never spoken falls back to what it is
 									 *  FOR — "no messages yet" is a placeholder where the
 									 *  person's own sentence belongs. */}
-									<span className="gui-bot-row-activity">
-										{rowSubtitle(bot) || t("agents.botsNoActivity")}
+									<span
+										className={`gui-bot-row-activity${botStatus === "waiting" ? " gui-bot-row-activity--waiting" : ""}`}
+										data-bot-activity={botStatus}
+									>
+										{waitingParts ? (
+											<>
+												<span className="gui-bot-row-wait-label">{waitingParts.label}</span>
+												{waitingParts.time ? (
+													<>
+														{" "}
+														<span className="gui-bot-row-wait-time">{waitingParts.time}</span>
+													</>
+												) : null}
+											</>
+										) : (
+											subtitle
+										)}
 									</span>
 								</span>
 								{/* ONE trigger, revealed on hover or keyboard focus. The actions

@@ -98,6 +98,7 @@ import {
 	readBotWork,
 	resumeBotWork as resumeBotWorkRecord,
 	updateBotWork,
+	waitingWorksOf,
 } from "../bots/work";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
@@ -1706,6 +1707,16 @@ export class DaemonSessionHost {
 	setOnBotsChanged(handler: () => void): void {
 		this.#onBotsChanged = handler;
 	}
+	/** Lightweight activity broadcast (`bots.activity`): a bot began or ended
+	 *  a turn, or a delegation it hands out / waits on changed state. Clients
+	 *  re-read `bot.list` instead of waiting up to 15 s for the poll. */
+	#onBotsActivity: (() => void) | null = null;
+	setOnBotsActivity(handler: () => void): void {
+		this.#onBotsActivity = handler;
+	}
+	#notifyBotsActivity(): void {
+		this.#onBotsActivity?.();
+	}
 	/** Receivers blocked in `ask_delegator`, keyed by work id: the resolver the
 	 *  delegator's `answer_work` call fires. The chat-reply path races the same
 	 *  waiter (first answer wins); see askDelegatorOnWork. */
@@ -2794,6 +2805,9 @@ export class DaemonSessionHost {
 					return { error: `"${receiver.name}" is private; only the main bot and the person can reach it` };
 				}
 				const work: BotWork = createBotWork(input, dir);
+				// The delegator now waits on the receiver: push the new status
+				// instead of letting the panel poll catch up 15 s later.
+				this.#notifyBotsActivity();
 				void this.runBotWork(work.id, input.when === "queue" ? { when: "queue" } : undefined).catch(() => {
 					// runBotWork records its own failure; this only guards the kick.
 				});
@@ -3898,17 +3912,20 @@ export class DaemonSessionHost {
 				await live.agentSession.sendUserMessage(body, { deliverAs: "followUp" });
 				const reply = await this.#waitForQueuedReply(sessionId, baseline, { message: work.task });
 				updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
+				this.#notifyBotsActivity();
 				return;
 			}
 			await live.agentSession.sendUserMessage(body);
 			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
 			updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
+			this.#notifyBotsActivity();
 		} catch (error) {
 			updateBotWork(
 				work.id,
 				{ status: "failed", error: error instanceof Error ? error.message : String(error) },
 				dir,
 			);
+			this.#notifyBotsActivity();
 		}
 	}
 
@@ -3926,6 +3943,7 @@ export class DaemonSessionHost {
 		}
 		if (work.status !== "running") return { workId: work.id, status: work.status };
 		updateBotWork(work.id, { status: "cancelled" }, dir);
+		this.#notifyBotsActivity();
 		this.#releaseWorkWaiter(work.id);
 		try {
 			const sessionId = this.findBotSession(work.toBotId);
@@ -4036,6 +4054,7 @@ export class DaemonSessionHost {
 		}
 		if (work.status !== "running") return { workId: work.id, status: work.status };
 		updateBotWork(work.id, { status: "abandoned" }, dir);
+		this.#notifyBotsActivity();
 		this.#releaseWorkWaiter(work.id);
 		try {
 			const sessionId = this.findBotSession(work.toBotId);
@@ -4063,6 +4082,7 @@ export class DaemonSessionHost {
 		}
 		const resumed = resumeBotWorkRecord(work.id, dir);
 		if (!resumed) return { error: `no delegation "${input.workId}" exists` };
+		this.#notifyBotsActivity();
 		void this.runBotWork(work.id, { resumed: true }).catch(() => {
 			// runBotWork records its own failure; this only guards the kick.
 		});
@@ -4613,11 +4633,25 @@ export class DaemonSessionHost {
 	 * one that is simply thinking — and having a second rule here is how the
 	 * two would drift apart.
 	 */
-	botActivity(
-		botId: string,
-	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null {
+	botActivity(botId: string): {
+		text: string;
+		working: boolean;
+		phase: SessionPresencePhase;
+		tool: string | null;
+		updatedAt: number;
+		/** Bots this one delegated work to that have not handed back yet
+		 *  (`running` outgoing delegations). A bot with no turn of its own
+		 *  running is waiting on these; the row shows their names + duration. */
+		waitingFor: Array<{ botId: string; name: string; since: number }>;
+	} | null {
 		const sessionId = this.findBotSession(botId);
 		if (!sessionId) return null;
+		const dir = this.agentDir();
+		const waitingFor = waitingWorksOf(listBotWorks({ fromBotId: botId }, dir), botId).map(work => ({
+			botId: work.toBotId,
+			name: readBot(work.toBotId, dir)?.name?.trim() || work.toBotId,
+			since: work.since,
+		}));
 		const live = this.#sessions.get(sessionId);
 		const presence = deriveSessionPresence(live, { sessionId, updatedAt: new Date().toISOString() });
 		// Queued behind another bot's computer hold (W337): the waiting
@@ -4631,6 +4665,7 @@ export class DaemonSessionHost {
 				phase: presence.phase,
 				tool: "computer",
 				updatedAt: waiter.sinceTs,
+				waitingFor,
 			};
 		}
 		const working = presence.working;
@@ -4646,13 +4681,14 @@ export class DaemonSessionHost {
 			updatedAt = typeof message.timestamp === "number" ? message.timestamp : 0;
 			break;
 		}
-		if (!text && !working) return null;
+		if (!text && !working && waitingFor.length === 0) return null;
 		return {
 			text: text.slice(0, 120),
 			working,
 			phase: presence.phase,
 			tool: presence.activeTool,
 			updatedAt,
+			waitingFor,
 		};
 	}
 
@@ -6443,6 +6479,13 @@ export class DaemonSessionHost {
 			// Only wire-compatible events cross the daemon boundary — the
 			// journal, the live stream and the SDK contract share one format.
 			if (!isWireAgentEvent(event)) return;
+			// Bot/group activity transition (turn started/settled): the roster
+			// row's working / waiting-for state is derived from presence and
+			// live delegations, so push a lightweight refresh instead of
+			// waiting for the lane's 15 s poll.
+			if ((event.type === "agent_start" || event.type === "agent_end") && this.#cachePartOwner(live, sessionId)) {
+				this.#notifyBotsActivity();
+			}
 			trackActiveToolCall(event);
 			// Turn-change snapshots for the review surface: begin at
 			// agent_start, capture each mutating tool's pre-images

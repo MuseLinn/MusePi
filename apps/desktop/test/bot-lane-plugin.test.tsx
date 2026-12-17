@@ -273,6 +273,7 @@ describe("bot-lane plugin", () => {
 				"replace-main.tsx",
 				"flags.ts",
 				"room-flags.ts",
+				"status.ts",
 				"package.json",
 			]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
@@ -682,6 +683,142 @@ describe("a row's second line", () => {
 		expect(rowSubtitle({ activity: null, purpose: "keeps notes" })).toBe("keeps notes");
 		// Nothing at all: empty, so the caller decides what to say.
 		expect(rowSubtitle({ activity: null })).toBe("");
+	});
+
+	it("shows a handback wait with the bot's name and elapsed time, after working and before the last reply", () => {
+		const now = 100 * 60_000;
+		const waiting = {
+			text: "已委派给主理人",
+			working: false,
+			updatedAt: 5,
+			waitingFor: [{ botId: "main", name: "鲸娘·主理人", since: now - 4 * 60_000 }],
+		};
+		// One waiter: "等 鲸娘·主理人 交回 4m" (localized).
+		expect(rowSubtitle({ activity: waiting, purpose: "keeps notes" }, now)).toBe(
+			`${t("agents.botsWaitingHandback", { names: "鲸娘·主理人" })} 4m`,
+		);
+		// Under a minute the state reads without a duration.
+		expect(
+			rowSubtitle(
+				{ activity: { ...waiting, waitingFor: [{ botId: "main", name: "鲸娘·主理人", since: now - 30_000 }] } },
+				now,
+			),
+		).toBe(t("agents.botsWaitingHandback", { names: "鲸娘·主理人" }));
+		// Several waiters: names are de-duplicated in order, the earliest wait
+		// sets the duration (70m -> 1h 10m).
+		expect(
+			rowSubtitle(
+				{
+					activity: {
+						...waiting,
+						waitingFor: [
+							{ botId: "b", name: "Beta", since: now - 65 * 60_000 },
+							{ botId: "a", name: "Alpha", since: now - 2 * 60_000 },
+							{ botId: "a2", name: "Alpha", since: now - 70 * 60_000 },
+						],
+					},
+				},
+				now,
+			),
+		).toBe(`${t("agents.botsWaitingHandback", { names: `Beta${t("agents.botsWaitNameSeparator")}Alpha` })} 1h 10m`);
+		// A running turn outranks the handback wait (DS Bot precedence).
+		expect(rowSubtitle({ activity: { ...waiting, working: true } }, now)).toBe(t("agents.botsWorking"));
+		// No waiting entries: the plain idle precedence is unchanged.
+		expect(rowSubtitle({ activity: { ...waiting, waitingFor: [] } }, now)).toBe("已委派给主理人");
+	});
+});
+
+describe("bot row status (W485)", () => {
+	it("renders waiting / working / idle rows with their own status hook and live wait line", async () => {
+		const now = Date.now();
+		const list = [
+			fullIdentity({
+				id: "waiting",
+				name: "等交回",
+				activity: {
+					text: "已委派给主理人",
+					working: false,
+					updatedAt: 5,
+					waitingFor: [{ botId: "main", name: "鲸娘·主理人", since: now - 4 * 60_000 }],
+				},
+			}),
+			fullIdentity({ id: "busy", name: "忙", activity: { text: "", working: true, updatedAt: 6, waitingFor: [] } }),
+			fullIdentity({
+				id: "idle",
+				name: "闲",
+				activity: { text: "", working: false, updatedAt: 7, waitingFor: [] },
+				purpose: "看板",
+			}),
+		];
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") return list;
+				if (method === "session.list" || method === "group.list" || method === "bot.sections") return [];
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		const row = (id: string) => container.querySelector<HTMLElement>(`.gui-bot-row[data-bot-id='${id}']`)!;
+		expect(row("waiting").dataset.botStatus).toBe("waiting");
+		expect(row("busy").dataset.botStatus).toBe("working");
+		expect(row("idle").dataset.botStatus).toBe("idle");
+		expect(row("waiting").querySelector(".gui-bot-row-activity")?.textContent).toBe(
+			`${t("agents.botsWaitingHandback", { names: "鲸娘·主理人" })} 4m`,
+		);
+		expect(row("waiting").querySelector(".gui-bot-row-activity")?.className).toContain(
+			"gui-bot-row-activity--waiting",
+		);
+		expect(row("busy").querySelector(".gui-bot-row-activity")?.textContent).toBe(t("agents.botsWorking"));
+		expect(row("idle").querySelector(".gui-bot-row-activity")?.textContent).toBe("看板");
+	});
+
+	it("refreshes the rows on the bots.activity push, so waiting -> working lands without the poll", async () => {
+		let activity: {
+			text: string;
+			working: boolean;
+			updatedAt: number;
+			waitingFor: Array<{ botId: string; name: string; since: number }>;
+		} = {
+			text: "已委派",
+			working: false,
+			updatedAt: 5,
+			waitingFor: [{ botId: "main", name: "鲸娘·主理人", since: Date.now() - 4 * 60_000 }],
+		};
+		let listener: ((event: { payload?: { type?: string } }) => void) | undefined;
+		let listCalls = 0;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.list") {
+					listCalls += 1;
+					return [fullIdentity({ id: "a", name: "Alpha", activity })];
+				}
+				if (method === "session.list" || method === "group.list" || method === "bot.sections") return [];
+				return { ok: true };
+			},
+			addEventListener: (fn: (event: { payload?: { type?: string } }) => void) => {
+				listener = fn;
+				return () => {};
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotLanePanel rpc={rpc as never} />
+			</PromptProvider>,
+		);
+		const status = () => container.querySelector<HTMLElement>(".gui-bot-row[data-bot-id='a']")?.dataset.botStatus;
+		expect(status()).toBe("waiting");
+		const before = listCalls;
+		// The bot's turn starts: daemon pushes bots.activity (not bots.changed).
+		activity = { text: "", working: true, updatedAt: 8, waitingFor: [] };
+		await act(async () => listener?.({ payload: { type: "bots.activity" } }));
+		await flush(2);
+		expect(listCalls).toBeGreaterThan(before);
+		expect(status()).toBe("working");
+		expect(container.querySelector(".gui-bot-row-activity")?.textContent).toBe(t("agents.botsWorking"));
 	});
 });
 

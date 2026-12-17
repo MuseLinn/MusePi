@@ -148,9 +148,15 @@ export interface BotServiceDeps {
 	 *  unchanged: the row's face draws a different expression for "calling a
 	 *  tool" than for "waiting on your approval", and a boolean would have
 	 *  thrown that away at the one place it is authoritative. */
-	botActivity?(
-		botId: string,
-	): { text: string; working: boolean; phase: SessionPresencePhase; tool: string | null; updatedAt: number } | null;
+	botActivity?(botId: string): {
+		text: string;
+		working: boolean;
+		phase: SessionPresencePhase;
+		tool: string | null;
+		updatedAt: number;
+		/** Bots this one is waiting on to hand back delegated work. */
+		waitingFor: Array<{ botId: string; name: string; since: number }>;
+	} | null;
 	/** Fired after a successful identity, flag or persona write, so a listener
 	 *  can refresh surfaces that still poll `bot.list` as a fallback. */
 	onChanged?(): void;
@@ -226,6 +232,9 @@ export interface BotListView extends BotIdentity {
 		phase: SessionPresencePhase;
 		tool: string | null;
 		updatedAt: number;
+		/** Running outgoing delegations: who the bot waits on to hand back, and
+		 *  since when. Empty while idle; the row suppresses it while working. */
+		waitingFor: Array<{ botId: string; name: string; since: number }>;
 	} | null;
 	/**
 	 * One line of what the bot is for: the `description` field's own sentence

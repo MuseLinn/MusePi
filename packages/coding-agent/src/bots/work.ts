@@ -114,6 +114,22 @@ export function readBotWork(id: string, agentDir: string = getAgentDir()): BotWo
 
 /** Every delegation, newest first. A corrupt file is skipped, never fatal:
  *  one broken record must not hide the rest of the team's work. */
+/**
+ * The running delegations one bot is WAITING ON: work it handed out that the
+ * receiver has not handed back yet. Incoming work (`toBotId`) is something the
+ * bot is doing, never a wait; settled records are history. Oldest first, so a
+ * status line can take the first timestamp as when the wait began.
+ */
+export function waitingWorksOf(
+	works: readonly BotWork[],
+	botId: string,
+): Array<{ workId: string; toBotId: string; since: number }> {
+	return works
+		.filter(work => work.fromBotId === botId && work.toBotId !== botId && work.status === "running")
+		.map(work => ({ workId: work.id, toBotId: work.toBotId, since: work.createdAt }))
+		.sort((a, b) => a.since - b.since);
+}
+
 export function listBotWorks(
 	filter: { fromBotId?: string; toBotId?: string } = {},
 	agentDir: string = getAgentDir(),

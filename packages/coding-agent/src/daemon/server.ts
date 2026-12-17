@@ -767,6 +767,7 @@ export class DaemonServer {
 		);
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
 		host.setOnBotsChanged(() => this.#services.get<EventService>("events").broadcastBotsChanged());
+		host.setOnBotsActivity(() => this.#services.get<EventService>("events").broadcastBotsActivity());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
 		});

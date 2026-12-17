@@ -1975,6 +1975,29 @@ html.gui-vt-bot-pin .gui-bot-list {
 	white-space: nowrap;
 }
 
+/* A waiting line keeps its duration visible: only the "waiting for … to hand
+ * back" label yields width, the elapsed "4m" / "1h 10m" never truncates. */
+.gui-bot-row-activity--waiting {
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+	min-width: 0;
+}
+.gui-bot-row-wait-label {
+	/* The label yields width to the elapsed time, down to nothing at the
+	 * 180px minimum panel — a clipped duration would lose the fact a wait is
+	 * measured in minutes at all. */
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-bot-row-wait-time {
+	flex: none;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
 .gui-side-panel-row--active .gui-bot-row-activity {
 	color: color-mix(in oklab, var(--color-accent) 72%, transparent);
 }
