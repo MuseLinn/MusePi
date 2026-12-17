@@ -33,6 +33,7 @@ import {
 	aggregateCompanionMood,
 	aggregateCompanionState,
 	companionBotFor,
+	companionCapsuleStyle,
 	companionEnabled,
 	companionMoodOfState,
 	companionPlacement,
@@ -40,7 +41,11 @@ import {
 	companionStateFromPresence,
 	companionStateFromSignals,
 } from "@musepi/client-core/src/lib/companion";
-import { PET_ACTIVITY_EVENT, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import {
+	dispatchPetChanged,
+	PET_ACTIVITY_EVENT,
+	PET_CHANGED_EVENT,
+} from "@musepi/client-core/src/lib/companion-events";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import {
 	applyTargetStatus,
@@ -1145,6 +1150,11 @@ function AppInner(): ReactNode {
 		petPushRef.current?.();
 	}, [sessionMeta]);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	useEffect(() => {
+		// A selected session may be a bot chat: the Muse capsule shows that
+		// bot's name, so refresh the pet snapshot when the selection moves.
+		petPushRef.current?.();
+	}, [selectedId]);
 	// Last-opened session persists across app restarts (boot restore below
 	// reopens it through the same scheduler reconnect uses). Written on
 	// selection, never cleared on deselect — going "home" is a view, and
@@ -6018,6 +6028,21 @@ function AppInner(): ReactNode {
 		let lastMood: string | null = null;
 		let lastPetState: string | null = null;
 		let lastStatePush = 0;
+		// W480 — the capsule style and the bot associated with the companion
+		// (the selected bot chat). The pet window is a separate file://
+		// document, so both ride the same pet:activity push as theme/scale/pet.
+		const currentPetBot = (): ReturnType<typeof companionBotFor> | null => {
+			const id = selectedIdRef.current;
+			if (!id) return null;
+			const meta = sessionMetaRef.current.get(id);
+			return companionBotFor(meta?.agentRole, botIdentitiesRef.current, botPhotosRef.current) ?? null;
+		};
+		const pushPetChrome = (): void => {
+			void electronAPI.petActivity?.({
+				capsuleStyle: companionCapsuleStyle(),
+				bot: currentPetBot(),
+			});
+		};
 		const textOf = (content: unknown): string =>
 			typeof content === "string"
 				? content
@@ -6175,9 +6200,14 @@ function AppInner(): ReactNode {
 				// resolved scheme so its chrome follows light/dark.
 				locale: getLocaleSnapshot(),
 				theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+				capsuleStyle: companionCapsuleStyle(),
+				bot: currentPetBot(),
 			});
 		};
-		petPushRef.current = () => pushState(true);
+		petPushRef.current = () => {
+			pushState(true);
+			pushPetChrome();
+		};
 		const pushMood = (): void => {
 			if (!companionEnabled() || companionPlacement() !== "desktop") return;
 			const snap = store?.getSnapshot();
@@ -6326,6 +6356,9 @@ function AppInner(): ReactNode {
 				// render in the floating pet (2026-09-21 regression fix).
 				void electronAPI.petActivity?.({ pet: activeCompanionArt() });
 			}
+			// Desktop capsular style + associated bot (W480) follow the same
+			// preference-change broadcast as visibility.
+			pushPetChrome();
 			syncRecentPoll();
 		};
 		// Recent-session list for the pet panel: derive from the tree (top 6
@@ -6358,6 +6391,8 @@ function AppInner(): ReactNode {
 				recentSessions: rows,
 				unreadCount: unreadSessionsRef.current.size,
 				sessions: buildSessionCards(null, null, snap?.working ?? null, snap),
+				capsuleStyle: companionCapsuleStyle(),
+				bot: currentPetBot(),
 			});
 		};
 		let recentTimer: ReturnType<typeof setInterval> | null = null;
@@ -6416,6 +6451,7 @@ function AppInner(): ReactNode {
 			// The pet window (re)loaded — its localStorage carries no petdex
 			// state: re-push the active pet descriptor alongside the rest.
 			void electronAPI.petActivity?.({ pet: activeCompanionArt() });
+			pushPetChrome();
 		});
 		// Pet-panel commands: quick reply → the active session (same
 		// steer/followUp semantics as the composer); with no active session
@@ -6511,6 +6547,15 @@ function AppInner(): ReactNode {
 					// longer focuses on every dictate command.
 					void electronAPI?.focusMainWindow?.();
 				}
+			} else if (cmd.type === "hide-pet") {
+				// Capsule X (W480): hide the desktop pet and persist the master
+				// switch off so a later preference change cannot pop it back.
+				try {
+					localStorage.setItem("musepi-gui-pet", "0");
+				} catch {
+					// storage unavailable
+				}
+				dispatchPetChanged();
 			} else if (cmd.type === "mark-read" && typeof cmd.sessionId === "string") {
 				// Pet bubble ✓: the user acknowledged that notification — clear
 				// the host's unread record so no poll or other client resurrects

@@ -32,10 +32,14 @@ import { COMPACT_MORPH_SPRING, setLocale, t } from "@musepi/client-core";
 import {
 	type CompanionActivity,
 	type CompanionArtDescriptor,
+	type CompanionBotIdentity,
+	type CompanionCapsuleStyle,
 	type CompanionInteraction,
 	type CompanionMood,
+	type CompanionSessionCard,
 	type CompanionState,
 	companionArtFromPush,
+	companionCapsuleStyle,
 	companionScale,
 	randomCompanionInteraction,
 	spriteAmbientActions,
@@ -73,6 +77,15 @@ import {
 import { createRoot } from "react-dom/client";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
+import {
+	PetCapsule,
+	petCapsuleDisplayName,
+	petCapsuleExpanded,
+	petCapsuleKindOf,
+	petPresetDisplayName,
+	unionPetRects,
+	usePetWindowFocus,
+} from "./pet-capsule";
 import { type PetVoiceSnapshot, petVoiceState } from "./pet-voice-state";
 
 /** Horizontal travel (px) that must accumulate before the pet mirrors its
@@ -100,14 +113,20 @@ import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 interface PetBridge {
 	onPetActivity?(cb: (payload: CompanionActivity) => void): () => void;
+	/** Ask the main window for a fresh activity snapshot when this window
+	 *  (re)appears — the capsule style, associated bot, theme and scale all
+	 *  ride that push because the two documents do not share localStorage. */
+	requestPetState?(): Promise<unknown>;
 	onPetHover?(cb: (hovering: boolean) => void): () => void;
 	/** Cursor is within reach of the sprite (40px in / 56px out) — drives the
 	 *  quick bar. Deliberately separate from hover: the bar has to appear
 	 *  before the cursor reaches the sprite, or the first reach for a control
 	 *  lands on the desktop. */
 	onPetProximity?(cb: (near: boolean) => void): () => void;
-	/** Quick-bar action → main window (new chat / dictation / open app). */
-	petQuickCommand?(type: "new-chat" | "dictate" | "open-app"): Promise<unknown>;
+	/** Quick-bar action → main window (new chat / dictation / open app / hide the
+	 *  desktop pet — the capsule's X routes through the main window so the
+	 *  preference and the window state stay in one place). */
+	petQuickCommand?(type: "new-chat" | "dictate" | "open-app" | "hide-pet"): Promise<unknown>;
 	/** The quick bar became a text field: the pet window must be focusable
 	 *  while it is open, or the caret never lands in it. */
 	petComposerFocus?(focusable: boolean): Promise<unknown>;
@@ -222,6 +241,16 @@ function PetApp(): ReactNode {
 	// spritesheet row, the state picks the face / motion / effects.
 	const [sessionState, setSessionState] = useState<CompanionState | null>(null);
 	const [hovering, setHovering] = useState(false);
+	// W480 — desktop capsule styles. The style and the associated bot ride the
+	// existing pet:activity push from the main window (this document's storage
+	// is a separate file:// bucket); companionCapsuleStyle() is the first-paint
+	// fallback, matching the main window's default ("classic").
+	const [capsuleStyle, setCapsuleStyle] = useState<CompanionCapsuleStyle>(() => companionCapsuleStyle());
+	const [pushedBot, setPushedBot] = useState<CompanionBotIdentity | null>(null);
+	const [bubbleBot, setBubbleBot] = useState<CompanionBotIdentity | null>(null);
+	const [approvalBot, setApprovalBot] = useState<CompanionBotIdentity | null>(null);
+	const [activitySessions, setActivitySessions] = useState<readonly CompanionSessionCard[] | null>(null);
+	const windowFocused = usePetWindowFocus();
 	// Cursor within reach of the sprite — the quick bar's expanded state. The
 	// main process owns the 40/56px hysteresis so this flips only on a real
 	// crossing, never on poll-to-poll jitter.
@@ -455,6 +484,13 @@ function PetApp(): ReactNode {
 				});
 			}
 			if (payload.companionState) setSessionState(payload.companionState);
+			if (payload.capsuleStyle === "classic" || payload.capsuleStyle === "pure" || payload.capsuleStyle === "muse") {
+				setCapsuleStyle(payload.capsuleStyle);
+			}
+			if ("bot" in payload) setPushedBot(payload.bot ?? null);
+			if (payload.bubble?.bot) setBubbleBot(payload.bubble.bot);
+			if (payload.approval?.bot) setApprovalBot(payload.approval.bot);
+			if (Array.isArray(payload.sessions)) setActivitySessions(payload.sessions);
 			if (typeof payload.scale === "number" && payload.scale > 0) setSizeScale(payload.scale);
 			if (payload.bubbles) setBubblesState(payload.bubbles);
 			if (typeof payload.locale === "string") setLocale(payload.locale);
@@ -480,6 +516,12 @@ function PetApp(): ReactNode {
 			if (payload.theme || payload.accent) applyCompanionPalette(document.documentElement);
 		});
 		// bridge is a window-level constant (preload) — subscribe once.
+	}, []);
+	// The main window answers with a fresh snapshot (theme, locale, capsule
+	// style, associated bot, pet descriptor, scale) — a late-loading pet window
+	// must not sit on first-paint defaults until the next preference change.
+	useEffect(() => {
+		void bridge?.requestPetState?.();
 	}, []);
 
 	// Hover state comes from the main process: it alone knows when the
@@ -1143,9 +1185,19 @@ function PetApp(): ReactNode {
 		return () => mq.removeEventListener("change", onMq);
 	}, []);
 
-	// Report the interactive rect (pet + badge) whenever the layout changes.
-	// The MAIN process resizes this window's click-through state; re-measure
-	// on window resize too.
+	// Capsule state (W480): the style decides whether the window shows the
+	// floating body or a pill; the pill expands its controls on hover / focus /
+	// interaction and relaxes back to the resting pill when all of them end.
+	const capsuleKind = petCapsuleKindOf(capsuleStyle);
+	const capsuleExpanded =
+		capsuleKind !== null && petCapsuleExpanded({ hovering, near: petNear, composerOpen, windowFocused, dragging });
+
+	// Report the interactive rect (pet or capsule pill + expanded controls)
+	// whenever the layout changes. The MAIN process resizes this window's
+	// click-through state; re-measure on window resize too. Capsule styles
+	// report ONLY the visible pill at rest — the transparent room around it
+	// stays click-through and passes clicks to the desktop. Re-runs on a style
+	// or expansion change so the observers attach to the live DOM.
 	useEffect(() => {
 		if (!bridge?.setPetHitbox) return;
 		let frame = 0;
@@ -1154,13 +1206,17 @@ function PetApp(): ReactNode {
 		};
 		const report = (): void => {
 			frame = 0;
-			const pet = document.querySelector<HTMLElement>(".pet-window__pet");
+			const capsuleMode = capsuleKind !== null;
+			const petEl = document.querySelector<HTMLElement>(
+				capsuleMode ? ".pet-window__capsule-pill" : ".pet-window__pet",
+			);
 			const badge = document.querySelector<HTMLElement>(".pet-window__badge");
-			// Sprite-only rect: dock alignment snaps the CHARACTER flush to
-			// the edge, not the (larger) window or the hitbox's badge bump.
+			// Body-only rect (sprite, or the capsule pill): dock alignment snaps
+			// the visible body flush to the edge, and the bubbles window anchors
+			// its bottom edge to this rect's top.
 			let petRect: { x: number; y: number; width: number; height: number } | null = null;
-			if (pet) {
-				const r = pet.getBoundingClientRect();
+			if (petEl) {
+				const r = petEl.getBoundingClientRect();
 				if (r.width > 0 && r.height > 0) {
 					petRect = {
 						x: Math.round(r.left),
@@ -1171,46 +1227,31 @@ function PetApp(): ReactNode {
 				}
 			}
 			void bridge.setPetRect?.(petRect);
-			let rect: { x: number; y: number; width: number; height: number } | null = null;
-			const union: Record<string, number> = {};
-			// The quick bar is part of the interactive surface once expanded —
-			// without it the poll would keep the window click-through exactly
-			// over the buttons the user is reaching for.
-			// The collapsed sliver is interactive too (click = expand), so the
-			// union includes the bar in every state, not just expanded.
+			// Classic: the quick bar is part of the interactive surface in every
+			// state (the collapsed sliver clicks to expand). Capsule styles: the
+			// resting pill is the ONLY interactive area; the quick bar, hide
+			// button and badge join the union only while expanded.
 			const quickbar = document.querySelector<HTMLElement>(".pet-window__quickbar");
-			for (const el of [pet, badge, quickbar]) {
-				if (!el) continue;
-				const r = el.getBoundingClientRect();
-				if (r.width <= 0 || r.height <= 0) continue;
-				union.left = Math.min(union.left ?? Infinity, r.left);
-				union.top = Math.min(union.top ?? Infinity, r.top);
-				union.right = Math.max(union.right ?? -Infinity, r.right);
-				union.bottom = Math.max(union.bottom ?? -Infinity, r.bottom);
-			}
-			if (union.left !== undefined) {
-				rect = {
-					x: Math.round(union.left),
-					y: Math.round(union.top),
-					width: Math.round(union.right - union.left),
-					height: Math.round(union.bottom - union.top),
-				};
-			}
+			const parts: Array<HTMLElement | null> = capsuleMode
+				? [petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]
+				: [petEl, badge, quickbar];
+			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
+			const rect = unionPetRects(rects);
 			void bridge.setPetHitbox?.(rect);
-			// ResizeObserver misses transform-only motion. Track the pet's finite
+			// ResizeObserver misses transform-only motion. Track the finite
 			// entrance, hover and landing animations so the bubble anchor and the
-			// native hitbox never retain the pre-animation sprite position.
-			if (pet?.getAnimations().some(animation => animation.playState === "running")) schedule();
+			// native hitbox never retain the pre-animation position.
+			if (petEl?.getAnimations().some(animation => animation.playState === "running")) schedule();
 		};
 		report();
 		window.addEventListener("resize", schedule);
 		const ro = new ResizeObserver(schedule);
-		const pet = document.querySelector<HTMLElement>(".pet-window__pet");
-		for (const el of document.querySelectorAll(".pet-window__pet, .pet-window__badge")) ro.observe(el);
-		// The bar changes the interactive union without changing the sprite, so
-		// it needs its own observation.
-		const quickbar = document.querySelector<HTMLElement>(".pet-window__quickbar");
-		if (quickbar) ro.observe(quickbar);
+		const observed = capsuleKind
+			? document.querySelectorAll<HTMLElement>(
+					".pet-window__capsule, .pet-window__capsule-pill, .pet-window__quickbar, .pet-window__badge",
+				)
+			: document.querySelectorAll<HTMLElement>(".pet-window__pet, .pet-window__badge, .pet-window__quickbar");
+		for (const el of observed) ro.observe(el);
 		const motionEvents = [
 			"animationstart",
 			"animationend",
@@ -1219,18 +1260,22 @@ function PetApp(): ReactNode {
 			"transitionend",
 			"transitioncancel",
 		] as const;
-		for (const type of motionEvents) pet?.addEventListener(type, schedule);
+		for (const el of observed) {
+			for (const type of motionEvents) el.addEventListener(type, schedule);
+		}
 		const mo = new MutationObserver(schedule);
 		const root = document.getElementById("root");
 		if (root) mo.observe(root, { childList: true, subtree: true });
 		return () => {
 			if (frame) cancelAnimationFrame(frame);
 			window.removeEventListener("resize", schedule);
-			for (const type of motionEvents) pet?.removeEventListener(type, schedule);
+			for (const el of observed) {
+				for (const type of motionEvents) el.removeEventListener(type, schedule);
+			}
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, []);
+	}, [capsuleKind, capsuleExpanded]);
 
 	// Mood transition micro-bump (BitFun's stage-bump): replay the one-shot
 	// on the wrapper without remounting the sprite (which would restart the
@@ -1507,101 +1552,160 @@ function PetApp(): ReactNode {
 	// has no sphere to converge into, so petdex keeps the instant swap.
 	const petTransition = pet.kind === "builtin" ? transition : "idle";
 
+	// Capsule name (Muse style): associated bot → preset → localized "Companion".
+	const capsuleName = petCapsuleDisplayName({
+		pushedBotName: pushedBot?.name,
+		bubbleBotName: bubbleBot?.name,
+		approvalBotName: approvalBot?.name,
+		sessions: activitySessions,
+		presetName: petPresetDisplayName(pet),
+		genericName: t("settings.petCapsuleFallbackName"),
+	});
+	const quickbarActive = composerOpen || petNear || (capsuleKind !== null && capsuleExpanded);
+	const quickbarButtonsActive = !composerOpen && (capsuleKind !== null ? capsuleExpanded : petNear);
+	const hidePet = (): void => {
+		void bridge?.petQuickCommand?.("hide-pet");
+	};
+	const badgeTitle =
+		bubblesState.mode === "hidden"
+			? t("settings.petBubblesShow")
+			: bubblesState.mode === "expanded"
+				? t("settings.petBubblesCollapse")
+				: t("settings.petBubblesHide");
+
 	return (
 		<div
-			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}`}
+			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}${capsuleKind ? ` pet-window--capsule pet-window--capsule--${capsuleKind}${capsuleExpanded ? " pet-window--capsule-expanded" : ""}` : ""}${capsuleKind && composerOpen && attachments.length > 0 ? " pet-window--capsule-attachments" : ""}`}
 			data-pet-transition={petTransition}
+			data-pet-capsule-style={capsuleStyle}
+			data-pet-capsule-expanded={capsuleKind ? (capsuleExpanded ? "true" : "false") : undefined}
+			data-pet-capsule-kind={capsuleKind ?? undefined}
 		>
-			{/* The stage shrink-wraps the sprite so the single three-state
-			 * control stays 8px beside the character at every pet scale. */}
+			{/* The stage shrink-wraps the sprite (or the capsule pill) so the
+			 * single three-state control stays 8px beside the character / pill. */}
 			<div className="pet-window__stage" style={{ "--gui-pet-window-scale": sizeScale } as CSSProperties}>
-				{bubblesState.count > 0 && (
-					<button
-						type="button"
-						className={`pet-window__badge pet-window__badge--${bubblesState.mode}`}
-						aria-label={
-							bubblesState.mode === "hidden"
-								? t("settings.petBubblesShow")
-								: bubblesState.mode === "expanded"
-									? t("settings.petBubblesCollapse")
-									: t("settings.petBubblesHide")
+				{capsuleKind ? (
+					<PetCapsule
+						kind={capsuleKind}
+						art={pet}
+						name={capsuleName}
+						expanded={capsuleExpanded}
+						hideLabel={t("settings.petCapsuleHide")}
+						onHide={hidePet}
+						mood={displayMood}
+						gloss={decor.gloss}
+						accessory={decor.accessory}
+						badge={
+							bubblesState.count > 0
+								? {
+										count: bubblesState.count,
+										mode: bubblesState.mode,
+										title: badgeTitle,
+										onAdvance: () => void bridge?.bubblesAdvanceMode?.(),
+									}
+								: null
 						}
-						title={
-							bubblesState.mode === "hidden"
-								? t("settings.petBubblesShow")
-								: bubblesState.mode === "expanded"
-									? t("settings.petBubblesCollapse")
-									: t("settings.petBubblesHide")
-						}
-						onClick={() => void bridge?.bubblesAdvanceMode?.()}
-					>
-						{bubblesState.mode === "hidden" ? (bubblesState.count > 99 ? "99+" : bubblesState.count) : "⌃"}
-					</button>
-				)}
-				<div
-					ref={bumpRef}
-					className={`pet-window__pet${sleeping ? " pet-window__pet--sleeping" : ""}`}
-					onPointerDown={onPointerDown}
-					onPointerMove={onPointerMove}
-					onPointerUp={onPointerUp}
-					onPointerCancel={resetDrag}
-					onLostPointerCapture={resetDrag}
-					// Hover is driven by the MAIN process (pet:hover): the
-					// renderer's own pointerenter/leave fire spuriously on
-					// click-through flips (the window stops/restarts
-					// receiving mouse events), fighting the main push and
-					// flickering the hover mood row. The main poll knows
-					// the true cursor-vs-hitbox state.
-					onContextMenu={e => {
-						e.preventDefault();
-						void bridge?.petContextMenu?.();
-					}}
-				>
-					<div
-						ref={squashRef}
-						className={`pet-window__pet-flip${mirrored ? " pet-window__pet-flip--mirror" : ""}`}
-					>
-						<CompanionArt
-							mood={displayMood}
-							state={displayState}
-							// The desktop pet is the largest host (104px box) —
-							// every effect runs at full count here.
-							tier="full"
-							art={pet}
-							/* The builtin SVG derives its own size from
-							 * `--gui-pet-window-scale` (pet-window.css); this
-							 * is the fallback box. The petdex sheets still need
-							 * the real number, and `scale` is the user's size
-							 * slider for both. */
-							size={104}
-							scale={sizeScale}
-							gloss={decor.gloss}
-							accessory={decor.accessory}
-							frozen={pet.kind === "petdex" && displayMood === "hover"}
-							gazeRef={gazeRef}
-							gestureRef={gestureRef}
-							interaction={displayInteraction}
-							action={displayAction}
-							direction={flip ? "right" : "left"}
-							onActionEnd={() => {
-								if (customAction) {
-									setCustomAction(null);
-									return;
+						onPointerDown={onPointerDown}
+						onPointerMove={onPointerMove}
+						onPointerUp={onPointerUp}
+						onPointerCancel={resetDrag}
+						onLostPointerCapture={resetDrag}
+						onContextMenu={e => {
+							e.preventDefault();
+							void bridge?.petContextMenu?.();
+						}}
+					/>
+				) : (
+					<>
+						{bubblesState.count > 0 && (
+							<button
+								type="button"
+								className={`pet-window__badge pet-window__badge--${bubblesState.mode}`}
+								aria-label={
+									bubblesState.mode === "hidden"
+										? t("settings.petBubblesShow")
+										: bubblesState.mode === "expanded"
+											? t("settings.petBubblesCollapse")
+											: t("settings.petBubblesHide")
 								}
-								if (ambientCompletionRef.current) ambientCompletionRef.current();
-								else setAmbientAction(null);
+								title={
+									bubblesState.mode === "hidden"
+										? t("settings.petBubblesShow")
+										: bubblesState.mode === "expanded"
+											? t("settings.petBubblesCollapse")
+											: t("settings.petBubblesHide")
+								}
+								onClick={() => void bridge?.bubblesAdvanceMode?.()}
+							>
+								{bubblesState.mode === "hidden" ? (bubblesState.count > 99 ? "99+" : bubblesState.count) : "⌃"}
+							</button>
+						)}
+						<div
+							ref={bumpRef}
+							className={`pet-window__pet${sleeping ? " pet-window__pet--sleeping" : ""}`}
+							onPointerDown={onPointerDown}
+							onPointerMove={onPointerMove}
+							onPointerUp={onPointerUp}
+							onPointerCancel={resetDrag}
+							onLostPointerCapture={resetDrag}
+							// Hover is driven by the MAIN process (pet:hover): the
+							// renderer's own pointerenter/leave fire spuriously on
+							// click-through flips (the window stops/restarts
+							// receiving mouse events), fighting the main push and
+							// flickering the hover mood row. The main poll knows
+							// the true cursor-vs-hitbox state.
+							onContextMenu={e => {
+								e.preventDefault();
+								void bridge?.petContextMenu?.();
 							}}
-						/>
-					</div>
-					<CompanionTransition phase={petTransition} />
-					{sleeping && (
-						// Sleep indicator (CSS-only): floats up from the
-						// sprite's head, aria-hidden — purely decorative.
-						<span className="pet-window__zzz" aria-hidden="true">
-							z z z
-						</span>
-					)}
-				</div>
+						>
+							<div
+								ref={squashRef}
+								className={`pet-window__pet-flip${mirrored ? " pet-window__pet-flip--mirror" : ""}`}
+							>
+								<CompanionArt
+									mood={displayMood}
+									state={displayState}
+									// The desktop pet is the largest host (104px box) —
+									// every effect runs at full count here.
+									tier="full"
+									art={pet}
+									/* The builtin SVG derives its own size from
+									 * `--gui-pet-window-scale` (pet-window.css); this
+									 * is the fallback box. The petdex sheets still need
+									 * the real number, and `scale` is the user's size
+									 * slider for both. */
+									size={104}
+									scale={sizeScale}
+									gloss={decor.gloss}
+									accessory={decor.accessory}
+									frozen={pet.kind === "petdex" && displayMood === "hover"}
+									gazeRef={gazeRef}
+									gestureRef={gestureRef}
+									interaction={displayInteraction}
+									action={displayAction}
+									direction={flip ? "right" : "left"}
+									onActionEnd={() => {
+										if (customAction) {
+											setCustomAction(null);
+											return;
+										}
+										if (ambientCompletionRef.current) ambientCompletionRef.current();
+										else setAmbientAction(null);
+									}}
+								/>
+							</div>
+							<CompanionTransition phase={petTransition} />
+							{sleeping && (
+								// Sleep indicator (CSS-only): floats up from the
+								// sprite's head, aria-hidden — purely decorative.
+								<span className="pet-window__zzz" aria-hidden="true">
+									z z z
+								</span>
+							)}
+						</div>
+					</>
+				)}
 				{/* Quick bar: one control in two shapes (see pet-window.css).
 				 * Collapsed it is a thin sliver with no hit targets, so it
 				 * cannot intercept the pet's own click/drag; expanded it is a
@@ -1622,10 +1726,10 @@ function PetApp(): ReactNode {
 						quickbarRef(element);
 						quickbarNodeRef.current = element;
 					}}
-					className={`pet-window__quickbar${composerOpen ? " pet-window__quickbar--composing" : petNear ? " pet-window__quickbar--expanded" : " pet-window__quickbar--collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
+					className={`pet-window__quickbar pet-window__quickbar--${composerOpen ? "composing" : capsuleKind ? (capsuleExpanded ? "expanded" : "capsule-rest") : petNear ? "expanded" : "collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
 					role={composerOpen ? undefined : "toolbar"}
 					aria-label={t("settings.petQuickbarLabel")}
-					aria-hidden={petNear || composerOpen ? undefined : true}
+					aria-hidden={quickbarActive ? undefined : true}
 					onPointerDown={e => e.stopPropagation()}
 					// The collapsed sliver is the touch/keyboard affordance: a
 					// click on it holds the bar open (proximity alone would
@@ -1633,7 +1737,7 @@ function PetApp(): ReactNode {
 					// releases the hold. Buttons inside stay inert while
 					// collapsed (CSS), so this click can only be the sliver's.
 					onClick={() => {
-						if (!petNear && !composerOpen) setQuickbarHeld(true);
+						if (!quickbarButtonsActive && !composerOpen) setQuickbarHeld(true);
 					}}
 					onPointerLeave={e => {
 						if (e.pointerType === "mouse") setQuickbarHeld(false);
@@ -1740,7 +1844,7 @@ function PetApp(): ReactNode {
 						className="pet-window__quickbar-btn"
 						aria-label={t("settings.petQuickbarNewChat")}
 						title={t("settings.petQuickbarNewChat")}
-						tabIndex={petNear && !composerOpen ? 0 : -1}
+						tabIndex={quickbarButtonsActive ? 0 : -1}
 						onClick={() => openComposer()}
 					>
 						<MorphIcon icon={SquarePen} size={14} />
@@ -1752,7 +1856,7 @@ function PetApp(): ReactNode {
 						data-voice-state={voiceState}
 						aria-label={voiceLabel}
 						title={voiceLabel}
-						tabIndex={petNear && !composerOpen ? 0 : -1}
+						tabIndex={quickbarButtonsActive ? 0 : -1}
 						onClick={requestDictate}
 					>
 						<MorphIcon icon={AudioLines} size={14} />
@@ -1763,7 +1867,7 @@ function PetApp(): ReactNode {
 						className="pet-window__quickbar-btn"
 						aria-label={t("settings.petQuickbarOpen")}
 						title={t("settings.petQuickbarOpen")}
-						tabIndex={petNear && !composerOpen ? 0 : -1}
+						tabIndex={quickbarButtonsActive ? 0 : -1}
 						onClick={() => void bridge?.petQuickCommand?.("open-app")}
 					>
 						<MorphIcon icon={AppWindow} size={14} />

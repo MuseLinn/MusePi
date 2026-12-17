@@ -18,10 +18,12 @@ import {
 	COMPANION_SCALE_MAX,
 	COMPANION_SCALE_MIN,
 	type CompanionArtFormat,
+	type CompanionCapsuleStyle,
 	type CompanionPlacement,
 	companionArtForId,
 	companionArtId,
 	companionArtIdForFormat,
+	companionCapsuleStyle,
 	companionEnabled,
 	companionPlacement,
 	companionScale,
@@ -36,6 +38,7 @@ import {
 	saveSpritePackages,
 	setCompanionArtFormat,
 	setCompanionArtId,
+	setCompanionCapsuleStyle,
 	setCompanionScale,
 } from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
@@ -43,6 +46,7 @@ import {
 import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 
@@ -52,6 +56,20 @@ const COMPANION_STYLE_SEGMENTS: SegmentedOption<CompanionArtFormat>[] = [
 	{ value: "vector", label: t("settings.petStyleVector") },
 	{ value: "sprite", label: t("settings.petStyleSprite") },
 ];
+
+/** Desktop display style (W480): classic floating body / face-only capsule /
+ *  Muse capsule with the associated bot's name. Only offered in desktop mode. */
+const COMPANION_CAPSULE_SEGMENTS: SegmentedOption<CompanionCapsuleStyle>[] = [
+	{ value: "classic", label: t("settings.petCapsuleClassic") },
+	{ value: "pure", label: t("settings.petCapsulePure") },
+	{ value: "muse", label: t("settings.petCapsuleMuse") },
+];
+
+const CAPSULE_STYLE_HINT: Record<CompanionCapsuleStyle, TranslationKey> = {
+	classic: "settings.petCapsuleClassicHint",
+	pure: "settings.petCapsulePureHint",
+	muse: "settings.petCapsuleMuseHint",
+};
 
 /** Agent companion (伙伴): master switch + display mode
  * (input / floating desktop pet) + appearance (drawing style first — vector
@@ -419,6 +437,7 @@ export default function PetSettingsPage(): ReactNode {
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
 	const [decor, setDecor] = useState<CompanionDecor>(() => companionDecor());
 	const [dock, setDock] = useState<boolean>(() => localStorage.getItem("musepi-gui-pet-dock") === "1");
+	const [capsuleStyle, setCapsuleStyle] = useState<CompanionCapsuleStyle>(() => companionCapsuleStyle());
 	const [importing, setImporting] = useState(false);
 	const [importError, setImportError] = useState<string | null>(null);
 	const [expanded, setExpanded] = useState(true);
@@ -440,6 +459,11 @@ export default function PetSettingsPage(): ReactNode {
 	const pickStyle = (mode: CompanionArtFormat): void => {
 		setCompanionArtFormat(mode);
 		setSelectedPetId(companionArtId());
+		commit();
+	};
+	const pickCapsuleStyle = (next: CompanionCapsuleStyle): void => {
+		setCapsuleStyle(next);
+		setCompanionCapsuleStyle(next);
 		commit();
 	};
 	const importPetdex = async (): Promise<void> => {
@@ -678,7 +702,7 @@ export default function PetSettingsPage(): ReactNode {
 	return (
 		<>
 			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{t("tools.petDisplay")}</div>
+				<div className="gui-settings-section-title">{t("settings.petSectionDisplay")}</div>
 				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div>
@@ -742,31 +766,103 @@ export default function PetSettingsPage(): ReactNode {
 									]}
 								/>
 							</div>
-							<div className="gui-settings-row">
-								<div>
-									<div className="gui-settings-row-label">{t("settings.dockScreenEdge")}</div>
-									<div className="gui-settings-row-desc">{t("settings.dockScreenEdgeDescription")}</div>
-								</div>
-								<Switch
-									checked={dock}
-									ariaLabel={t("settings.dockScreenEdge")}
-									onChange={next => {
-										setDock(next);
-										localStorage.setItem("musepi-gui-pet-dock", next ? "1" : "0");
-										commit();
-										const api = (
-											window as unknown as { electronAPI?: { setPetDock?(v: boolean): Promise<unknown> } }
-										).electronAPI;
-										void api?.setPetDock?.(next);
-									}}
-								/>
-							</div>
+							{mode === "desktop" && (
+								<>
+									<div className="gui-settings-row gui-pet-capsule-row" data-pet-capsule-setting>
+										<div>
+											<div className="gui-settings-row-label">{t("settings.petCapsuleStyle")}</div>
+											<div className="gui-settings-row-desc">{t("settings.petCapsuleStyleDescription")}</div>
+										</div>
+										<div className="gui-pet-capsule-control">
+											<Segmented
+												ariaLabel={t("settings.petCapsuleStyle")}
+												value={capsuleStyle}
+												options={COMPANION_CAPSULE_SEGMENTS}
+												onChange={pickCapsuleStyle}
+											/>
+										</div>
+									</div>
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.dockScreenEdge")}</div>
+											<div className="gui-settings-row-desc">{t("settings.dockScreenEdgeDescription")}</div>
+										</div>
+										<Switch
+											checked={dock}
+											ariaLabel={t("settings.dockScreenEdge")}
+											onChange={next => {
+												setDock(next);
+												localStorage.setItem("musepi-gui-pet-dock", next ? "1" : "0");
+												commit();
+												const api = (
+													window as unknown as {
+														electronAPI?: { setPetDock?(v: boolean): Promise<unknown> };
+													}
+												).electronAPI;
+												void api?.setPetDock?.(next);
+											}}
+										/>
+									</div>
+								</>
+							)}
 						</>
 					)}
 				</div>
+				{enabled && mode === "desktop" && (
+					<div
+						className={`gui-pet-capsule-preview gui-pet-capsule-preview--${capsuleStyle}`}
+						data-pet-capsule-preview
+						data-capsule-style={capsuleStyle}
+					>
+						<div className="gui-pet-capsule-preview__stage" aria-hidden="true">
+							{capsuleStyle === "classic" ? (
+								<div className="gui-pet-capsule-preview__classic">
+									<span className="gui-pet-capsule-preview__art">
+										{selectedEntry?.renderer === "aora" ? (
+											<AoraAvatar size={42} still />
+										) : selectedEntry &&
+											(selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+											<SpriteSheetArt
+												mood="rest"
+												src={selectedEntry.src}
+												width={selectedEntry.width}
+												height={selectedEntry.height}
+												format={selectedEntry.format}
+												rows={selectedEntry.rows}
+												atlas={selectedEntry.atlas}
+												states={selectedEntry.states}
+												contentH={selectedEntry.contentH}
+												smooth={selectedEntry.smooth}
+											/>
+										) : (
+											<BuiltinCompanionArt mood="rest" gloss={decor.gloss} accessory={decor.accessory} />
+										)}
+									</span>
+									<span className="gui-pet-capsule-preview__bar">
+										<i />
+										<i />
+										<i />
+									</span>
+								</div>
+							) : (
+								<CompanionCapsule
+									kind={capsuleStyle}
+									art={companionArtForId(selectedArtId)}
+									name={selectedEntry?.name ?? t("settings.builtinPet")}
+									gloss={decor.gloss}
+									accessory={decor.accessory}
+								/>
+							)}
+						</div>
+						<div className="gui-pet-capsule-preview__meta">
+							<span className="gui-pet-capsule-preview__label">{t("settings.petCapsulePreview")}</span>
+							<span className="gui-pet-capsule-preview__hint">{t(CAPSULE_STYLE_HINT[capsuleStyle])}</span>
+						</div>
+					</div>
+				)}
 			</div>
 			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{t("tools.petAppearance")}</div>
+				<div className="gui-settings-section-title">{t("settings.petSectionLook")}</div>
 				{enabled && (
 					<>
 						<div className="gui-settings-group-card">

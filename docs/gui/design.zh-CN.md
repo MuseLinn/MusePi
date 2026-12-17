@@ -168,7 +168,7 @@ lang: zh-CN
 - **自定义与预览**(设置 → 常规):`musepi-gui-dotmatrix` 开关 + `musepi-gui-dotmatrix-text` 自定义文字(默认 MusePi,≤24 字符,欢迎页与预览实时联动,事件 `musepi-dotmatrix-changed`);预览 = 同组件小字号实例(`fontSize={96}`)在 `.gui-dotmatrix-preview`(744×170 圆角卡)内,**必须给预览 canvas 设 CSS 尺寸**(`width/height: 100%`)——组件只设像素缓冲不设 CSS 尺寸,无样式时 canvas 按缓冲尺寸显示(300×150×dpr),文字被 2× 放大且贴左上被容器裁剪(欢迎页 canvas 有 `.gui-welcome-mark` inset:0 所以没这问题)。
 
 
-- **伙伴（桌宠）**：形象身份、尺寸、装饰、两条状态轴、两个窗口、气泡与快捷胶囊由 [`docs/gui/companion.md`](companion.md) 拥有。本文只保留它作为挂靠小球落在输入卡上的那个座位（见 §4 语音与输入卡条目）。
+- **伙伴（桌宠）**：形象身份、尺寸、装饰、两条状态轴、两个窗口、气泡与快捷胶囊由 [`docs/gui/companion.md`](companion.md) 拥有。本文只保留它作为挂靠小球落在输入卡上的那个座位（见 §4 语音与输入卡条目）。桌面胶囊样式（`musepi-gui-pet-capsule-style`：经典 / 纯胶囊 / Muse 胶囊——只显示形象的安静胶囊，或形象加当前 Bot 名称）属于同一契约；设置页名为「迷你界面和伙伴」。
 
 ## 文案与音效
 

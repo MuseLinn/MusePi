@@ -34,6 +34,19 @@
 	--pet-surface: oklch(0.24 0.012 60 / 0.66);
 	--pet-chip-bg: oklch(0.28 0.014 60);
 	--pet-chip-bg-hover: oklch(0.36 0.016 60);
+	/* W480 desktop capsule pills (pure / muse): ink-glass in dark, a
+	 * near-white glass card in light. Set here (not in gui-pet.css) so the
+	 * shared pill styles can also run in the settings preview on the app's
+	 * own tokens without these overrides. */
+	--pet-capsule-bg: oklch(0.235 0.01 70 / 0.9);
+	--pet-capsule-fg: oklch(0.95 0.004 80);
+	--pet-capsule-border: oklch(1 0 0 / 0.13);
+	--pet-capsule-shadow:
+		0 8px 24px oklch(0 0 0 / 34%),
+		0 1px 3px oklch(0 0 0 / 22%),
+		inset 0 1px 0 oklch(1 0 0 / 0.1);
+	--pet-capsule-avatar-bg: oklch(0.33 0.012 70 / 0.92);
+	--pet-capsule-avatar-border: oklch(1 0 0 / 0.1);
 	/* Bubble geometry is independent of the shared radius scale. The same
 	 * 20px face is used by the priority card, decorative backs and header. */
 	--radius-xl: 20px;
@@ -67,6 +80,15 @@
 	--pet-surface: oklch(0.99 0.002 60 / 0.78);
 	--pet-chip-bg: oklch(0.92 0.006 60);
 	--pet-chip-bg-hover: oklch(0.86 0.008 60);
+	--pet-capsule-bg: oklch(0.995 0.002 85 / 0.94);
+	--pet-capsule-fg: oklch(0.25 0.012 70);
+	--pet-capsule-border: oklch(0.3 0.012 70 / 0.1);
+	--pet-capsule-shadow:
+		0 8px 22px oklch(0 0 0 / 16%),
+		0 1px 3px oklch(0 0 0 / 10%),
+		inset 0 1px 0 oklch(1 0 0 / 0.9);
+	--pet-capsule-avatar-bg: oklch(0.955 0.008 85);
+	--pet-capsule-avatar-border: oklch(0.3 0.012 70 / 0.08);
 }
 
 .pet-window {
@@ -178,6 +200,126 @@
 		opacity: 0.9;
 		transform: translateX(-50%) translateY(-5px);
 	}
+}
+
+/* ── Capsule desktop styles (W480) ───────────────────────────────────────
+ * pure / muse draw a compact pill in the same stage where the floating body
+ * lives. At rest the pill is the entire interactive surface; hover / focus /
+ * interaction reveals the hide button inside the pill, the badge on its
+ * corner and the quick bar below. The stage keeps the classic bottom anchor,
+ * so switching styles does not move the window's visual centre much, and the
+ * quick bar is re-anchored below the pill instead of overlapping it. */
+.pet-window__capsule {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	pointer-events: none;
+}
+
+.pet-window__capsule-pill {
+	position: relative;
+	display: inline-flex;
+	pointer-events: auto;
+	cursor: grab;
+	touch-action: none;
+}
+
+.pet-window__capsule-pill:active {
+	cursor: grabbing;
+}
+
+.pet-window__capsule-pill .gui-pet-capsule {
+	transition:
+		box-shadow 180ms ease,
+		background-color 180ms ease;
+}
+
+/* Expanded is quiet, not loud: one soft accent hairline around the pill. */
+.pet-window__capsule--expanded .gui-pet-capsule {
+	box-shadow:
+		var(--pet-capsule-shadow),
+		0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+/* The circular hide control: lives inside the pill's trailing edge so the
+ * hitbox never has to grow a second floating target. */
+.pet-window__capsule-hide {
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--pet-capsule-fg, var(--color-text)) 8%, transparent);
+	color: color-mix(in oklab, var(--pet-capsule-fg, var(--color-text)) 62%, transparent);
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.pet-window__capsule-hide:hover {
+	background: color-mix(in oklab, var(--color-danger) 18%, transparent);
+	color: var(--color-danger);
+}
+
+.pet-window__capsule-hide:focus-visible {
+	outline: 2px solid color-mix(in oklab, var(--color-accent) 72%, transparent);
+	outline-offset: 1px;
+}
+
+.pet-window__capsule-hide svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+}
+
+/* Badge sits just right of the pill while expanded (never at rest: a resting
+ * capsule shows only the face, and the Muse name). It never shares the pill's
+ * trailing edge with the hide button. */
+.pet-window__capsule > .pet-window__badge {
+	top: calc(50% - 15px);
+	right: auto;
+	bottom: auto;
+	left: calc(100% + 6px);
+}
+
+.pet-window--dock-right .pet-window__capsule > .pet-window__badge {
+	top: calc(50% - 15px);
+	right: calc(100% + 6px);
+	bottom: auto;
+	left: auto;
+}
+
+/* Quick bar anchors below the pill. At rest it is out of paint and out of
+ * the hitbox; the proximity halo (petNear) opens it before the cursor lands
+ * on the pill, exactly like the classic sliver. */
+.pet-window--capsule .pet-window__quickbar {
+	top: calc(100% + 10px);
+	bottom: auto;
+}
+
+.pet-window--capsule .pet-window__quickbar--capsule-rest {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.pet-window--capsule .pet-window__quickbar--capsule-rest .pet-window__quickbar-btn,
+.pet-window--capsule .pet-window__quickbar--capsule-rest .pet-window__quickbar-divider {
+	pointer-events: none;
+}
+
+/* The capsule composer grows downward; an attachment row makes it taller
+ * than the 52px bottom margin. Lift the stage by that row's height only while
+ * it exists, so the pill never covers the field. */
+.pet-window--capsule-attachments .pet-window__stage {
+	bottom: 84px;
 }
 
 /* ── Quick bar under the pet ─────────────────────────────────────────────
@@ -1610,7 +1752,10 @@ html.bubbles-root .pet-bubbles {
 	.pet-bubble__reply-wrap,
 	.pet-window__quickbar,
 	.pet-window__quickbar-btn,
-	.pet-window__quickbar-divider {
+	.pet-window__quickbar-divider,
+	.pet-window__capsule-pill,
+	.pet-window__capsule-pill .gui-pet-capsule,
+	.pet-window__capsule-hide {
 		animation: none !important;
 		transition: none !important;
 	}

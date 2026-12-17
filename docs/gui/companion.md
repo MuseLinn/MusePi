@@ -118,6 +118,8 @@ The orb perched on the composer is `.gui-composer-pet`, sized by the container c
 
 **Drag and persistence**: `pet-drag-client` anchors the cursor and window once per drag and derives every later position from that one anchor. A persisted `{x,y,w,h,dock}` is validated against the display work areas before restoration; when the saved position does not fully fit any work area, it is rejected in favour of the default spot rather than restored off-screen.
 
+**Capsule desktop styles (W480)**: `musepi-gui-pet-capsule-style` (`classic` | `pure` | `muse`, default `classic`) picks the desktop shape; the composer-docked pet ignores it. `pure` and `muse` draw a pill in the same stage: pure shows only the circular companion face, while muse adds the associated bot's name (pushed selected bot → card/bubble bot → preset name → localized “Companion”). Hover, proximity, composer focus, window focus or a drag expands the pill with the circular hide button (its X sends `hide-pet`, which persists the master switch off), the unread badge and the existing quick bar; losing all of them returns the resting pill. At rest the hitbox is the pill rect only — the transparent remainder of the 320×290 window stays click-through. The settings page and its nav item are named 「迷你界面和伙伴」 / “Mini interface & companions”.
+
 ## 12. Interaction and state axes
 
 The companion has **two separate axes**, and they never merge.

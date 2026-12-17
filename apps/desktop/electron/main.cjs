@@ -2435,6 +2435,13 @@ ipcMain.handle("pet-quick-command", (_event, command) => {
 		mainWindow.webContents.send("pet:command", { type: "dictate" });
 	} else if (type === "open-app") {
 		focusMainFromPet();
+	} else if (type === "hide-pet") {
+		// Capsule styles' circular X: the main window owns the preference, so
+		// forward the request there; it persists the switch off and dispatches
+		// pet-changed, which hides this window through the normal path.
+		if (mainWindow && !mainWindow.isDestroyed()) {
+			mainWindow.webContents.send("pet:command", { type: "hide-pet" });
+		}
 	} else {
 		return { ok: false };
 	}

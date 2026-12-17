@@ -171,7 +171,7 @@ While a turn runs and has not answered yet, the row that stands where the reply 
 - **Customization & preview** (Settings → General): `musepi-gui-dotmatrix` toggle + `musepi-gui-dotmatrix-text` custom text (default MusePi, ≤24 chars, welcome page and preview linked live, event `musepi-dotmatrix-changed`); preview = a small-font instance of the same component (`fontSize={96}`) inside `.gui-dotmatrix-preview` (744×170 rounded card), **must set CSS size on the preview canvas** (`width/height: 100%`) — the component sets pixel buffers but no CSS size; unstyled, the canvas displays at buffer size (300×150×dpr), text 2× enlarged and clipped top-left by the container (the welcome canvas has `.gui-welcome-mark` inset:0 so it dodges this).
 
 
-- **Companion (desktop pet)**: the mascot's identity, sizing, decoration, interaction axes, its two windows, bubbles and quick bar are owned by [`docs/gui/companion.md`](companion.md). This file keeps only the docked-orb seat inside composer chrome (§4 voice and composer entries).
+- **Companion (desktop pet)**: the mascot's identity, sizing, decoration, interaction axes, its two windows, bubbles and quick bar are owned by [`docs/gui/companion.md`](companion.md). This file keeps only the docked-orb seat inside composer chrome (§4 voice and composer entries). Desktop capsule styles (`musepi-gui-pet-capsule-style`: classic / pure / muse — a quiet pill showing the face alone or the face plus the active bot's name) live in the same companion contract; the settings page is 「迷你界面和伙伴」 / “Mini interface & companions”.
 
 ## Copy and sound effects
 

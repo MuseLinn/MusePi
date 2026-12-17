@@ -6094,6 +6094,148 @@ body.gui-resizing .gui-pane-right {
 	color: var(--color-text-muted);
 }
 
+/* ── Desktop capsule style picker + preview (W480) ──────────────────────
+ * The three-way style control sits in a settings row and wraps below its
+ * label on narrow widths; the preview card under the group shows the actual
+ * shared capsule pill (or the classic body + quick-bar sliver) in a calm
+ * desktop wash so the choice is understood visually, without a paragraph. */
+.gui-pet-capsule-row {
+	align-items: center;
+}
+
+.gui-pet-capsule-control {
+	display: flex;
+	justify-content: flex-end;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.gui-pet-capsule-control .gui-seg {
+	max-width: 100%;
+}
+
+.gui-pet-capsule-preview {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 92px;
+	margin-top: 10px;
+	padding: 12px 16px;
+	box-sizing: border-box;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-sunken);
+}
+
+.gui-pet-capsule-preview__stage {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 68px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 10px 16px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+	background:
+		radial-gradient(
+			120% 140% at 18% 0%,
+			color-mix(in oklab, var(--color-accent) 16%, transparent),
+			transparent 62%
+		),
+		linear-gradient(135deg, color-mix(in oklab, var(--color-text) 5%, transparent), transparent 70%);
+}
+
+.gui-pet-capsule-preview__meta {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+	flex: 0 0 auto;
+	text-align: right;
+}
+
+.gui-pet-capsule-preview__label {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-pet-capsule-preview__hint {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+.gui-pet-capsule-preview__classic {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 7px;
+}
+
+.gui-pet-capsule-preview__art {
+	display: grid;
+	place-items: center;
+	width: 54px;
+	height: 54px;
+	filter: drop-shadow(0 6px 12px oklch(0 0 0 / 22%));
+}
+
+.gui-pet-capsule-preview__art .gui-pet {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	aspect-ratio: auto;
+}
+
+.gui-pet-capsule-preview__art .gui-pet svg {
+	width: 100%;
+	height: 100%;
+}
+
+.gui-pet-capsule-preview__art .gui-petdex-sprite {
+	zoom: 0.5;
+}
+
+.gui-pet-capsule-preview__bar {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 9px;
+	border: 1px solid var(--glass-pane-hairline);
+	border-radius: var(--radius-full);
+	background: var(--glass-pane-tint-ultrathick);
+}
+
+.gui-pet-capsule-preview__bar i {
+	display: block;
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 45%, transparent);
+}
+
+@media (max-width: 720px) {
+	.gui-pet-capsule-preview {
+		flex-wrap: wrap;
+	}
+
+	.gui-pet-capsule-preview__meta {
+		flex-direction: row;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+		width: 100%;
+		text-align: left;
+	}
+}
+
 /* ── Agent companion appearance (BitFun parity): selected-pet trigger +
  * expandable preset grid with thumbnails, names and descriptions. ────── */
 .gui-pet-trigger {

@@ -36,10 +36,27 @@ describe("ui-companion Cordis plugin", () => {
 				slot: "settings.section",
 				id: "pet",
 				moduleUrl: "./page.tsx",
-				label: "伙伴",
+				label: "迷你界面和伙伴",
 				icon: "robot-2",
 				order: 14,
-				keywords: ["伙伴", "pet", "形象", "art", "装饰", "decor", "市场", "market", "companion"],
+				keywords: [
+					"迷你界面",
+					"伙伴",
+					"mini interface",
+					"companions",
+					"pet",
+					"形象",
+					"art",
+					"胶囊",
+					"capsule",
+					"桌面样式",
+					"desktop style",
+					"装饰",
+					"decor",
+					"市场",
+					"market",
+					"companion",
+				],
 				availability: "always",
 			},
 		]);
@@ -47,8 +64,8 @@ describe("ui-companion Cordis plugin", () => {
 		const unclaimed = navGroups([]).flatMap(group => group.items);
 		expect(unclaimed.some(item => item.id === "pet")).toBe(false);
 
-		const items = navGroups([{ id: "pet", label: "伙伴" }]).flatMap(group => group.items);
-		expect(items.some(item => item.id === "pet")).toBe(true);
+		const items = navGroups([{ id: "pet", label: "迷你界面和伙伴" }]).flatMap(group => group.items);
+		expect(items.some(item => item.id === "pet" && item.label === "迷你界面和伙伴")).toBe(true);
 		expect(items.some(item => item.id === "ext:pet")).toBe(false);
 	});
 });

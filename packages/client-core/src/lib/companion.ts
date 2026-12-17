@@ -376,6 +376,14 @@ export interface CompanionActivity {
 	 *  in the floating pet too. Carries the derived `mode`, so the pet window
 	 *  does not re-resolve the package shape. */
 	pet?: CompanionArtDescriptor;
+	/** Desktop capsule style (W480). `classic` keeps the floating body; the
+	 *  capsular styles read this on every push so a settings change lands in
+	 *  the already-open pet window without a reload. */
+	capsuleStyle?: CompanionCapsuleStyle;
+	/** Bot currently associated with the companion (the selected bot chat),
+	 *  or null to clear the association. The Muse capsule shows its name;
+	 *  when absent the pet window falls back to a card bot / preset / generic. */
+	bot?: CompanionBotIdentity | null;
 	/** Live dictation snapshot from the main window's active composer surface
 	 *  (phase + friendly error + first-use setup in flight). Drives the pet
 	 *  voice button's state — pushed on every phase/error change, partial
@@ -802,6 +810,54 @@ export function companionPlacement(): CompanionPlacement {
 	} catch {
 		return "input";
 	}
+}
+
+/**
+ * Desktop display shape of the companion window (W480).
+ *   - `classic` — the full floating body with its hover quick bar (the
+ *     historical desktop pet);
+ *   - `pure`    — a compact capsule that shows only the companion face until
+ *     the pointer/focus expands the controls;
+ *   - `muse`    — a pill with the circular companion face + the associated
+ *     bot name (or the preset name / generic fallback) until expanded.
+ * Only meaningful while `companionPlacement()` is `desktop`; the composer-
+ * docked pet ignores it.
+ */
+export type CompanionCapsuleStyle = "classic" | "pure" | "muse";
+export const COMPANION_CAPSULE_STYLES: readonly CompanionCapsuleStyle[] = ["classic", "pure", "muse"];
+export const COMPANION_CAPSULE_STYLE_KEY = "musepi-gui-pet-capsule-style";
+
+/** Valid stored capsule style, else `classic` (the pre-W480 behaviour). */
+export function companionCapsuleStyle(): CompanionCapsuleStyle {
+	try {
+		const raw = localStorage.getItem(COMPANION_CAPSULE_STYLE_KEY);
+		return raw === "pure" || raw === "muse" || raw === "classic" ? raw : "classic";
+	} catch {
+		return "classic";
+	}
+}
+
+/** Persist the desktop capsule style. Callers notify via `dispatchPetChanged`. */
+export function setCompanionCapsuleStyle(style: CompanionCapsuleStyle): void {
+	try {
+		localStorage.setItem(COMPANION_CAPSULE_STYLE_KEY, style);
+	} catch {
+		// storage unavailable
+	}
+}
+
+/**
+ * The name the Muse capsule shows. The bot currently associated with the
+ * companion wins; a nameless/blank association falls back to the companion
+ * preset's display name, then to the caller's generic word ("Companion").
+ */
+export function companionCapsuleName(
+	botName: string | null | undefined,
+	presetName: string | null | undefined,
+	genericName: string,
+): string {
+	const clean = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+	return clean(botName) || clean(presetName) || clean(genericName);
 }
 
 /** Default active pet — the builtin spherical brand pet (the hand-drawn
