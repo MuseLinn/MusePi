@@ -178,6 +178,8 @@ A group is a set of bots sharing one timeline — not a bot with extra members. 
 
 `group.send` runs a turn: the person's line is written to the room's timeline first, then the routed member (or members) take a turn **in their own session** and their replies are written back. That is the whole point of the design — a member answers in its own voice, with its own model, tools and folder, and the room holds what everyone read.
 
+The room prompt is an internal hidden turn, never a user message: it reaches the member as a synthetic developer prompt (`AgentSession.prompt(..., { synthetic: true })`), so it is absent from the member's user transcript and from the composer's steering/follow-up queue. Room turns for one member are serialized and deduped while pending; a busy member finishes its current turn (tools are not interrupted by the room's context) and only then receives the next room turn. The room's name, notice, goal, open to-dos, open task board and address reason still travel with every prompt.
+
 Members run one after another, not in parallel: a room is one timeline, and two replies written at once interleave into something that reads like two people talking over each other. One member failing does not cost the room the others' answers; the failure is reported and the rest of the round continues. A member whose turn produced no prose (a tool-only turn) leaves no line rather than an empty bubble.
 
 ### Persisting a room's lines

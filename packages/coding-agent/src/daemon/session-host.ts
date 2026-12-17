@@ -1648,6 +1648,13 @@ export class DaemonSessionHost {
 	#workQuestionWaiters = new Map<string, (answer: string) => void>();
 	/** Rooms whose autonomous goal loop is currently driving turns. */
 	#goalRunsInFlight = new Set<string>();
+	/** Per-bot FIFO tail for room member turns: one member answers at most one
+	 *  room message at a time, and a busy member is allowed to finish normal
+	 *  work before the next internal room prompt runs. */
+	readonly #roomMemberTurnTails = new Map<string, Promise<void>>();
+	/** In-flight room-member deliveries keyed by bot + room + prompt text, so
+	 *  the same pending room message routed twice is delivered once. */
+	readonly #roomMemberTurnDeliveries = new Map<string, Promise<string | null>>();
 	setOnExtensionNotification(handler: (channel: string, message: ExtensionNotificationMessage) => void): void {
 		this.#onExtensionNotification = handler;
 	}
@@ -4975,13 +4982,69 @@ export class DaemonSessionHost {
 		 *  default rule reached it. */
 		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null> {
+		const key = `${input.botId}\u0000${input.groupId}\u0000${input.text}`;
+		const pending = this.#roomMemberTurnDeliveries.get(key);
+		if (pending) return pending;
+		const previous = this.#roomMemberTurnTails.get(input.botId) ?? Promise.resolve();
+		const run = previous.catch(() => {}).then(() => this.#runRoomMemberTurnOnce(input));
+		let tracked: Promise<string | null>;
+		tracked = run.finally(() => {
+			if (this.#roomMemberTurnDeliveries.get(key) === tracked) this.#roomMemberTurnDeliveries.delete(key);
+		});
+		const tail = tracked.then(
+			() => undefined,
+			() => undefined,
+		);
+		this.#roomMemberTurnTails.set(input.botId, tail);
+		void tail.finally(() => {
+			if (this.#roomMemberTurnTails.get(input.botId) === tail) this.#roomMemberTurnTails.delete(input.botId);
+		});
+		this.#roomMemberTurnDeliveries.set(key, tracked);
+		return tracked;
+	}
+
+	/** Wait until the member is not streaming before delivering an internal
+	 *  room prompt. Room turns are not user input: they must never enter the
+	 *  user steering/follow-up queue or interrupt an in-progress tool call. */
+	async #waitForRoomMemberIdle(live: LiveSession, botId: string): Promise<void> {
+		const session = live.agentSession;
+		if (session.isStreaming !== true) return;
+		const deadline = Date.now() + (this.#options.botQueuedReplyTimeoutMs ?? BOT_QUEUED_REPLY_TIMEOUT_MS);
+		let nextWaitForIdleAt = 0;
+		while (session.isStreaming === true) {
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) {
+				throw new Error(`bot ${botId} is busy and did not become idle before the room turn could run`);
+			}
+			const now = Date.now();
+			if (typeof session.waitForIdle === "function" && now >= nextWaitForIdleAt) {
+				nextWaitForIdleAt = now + 250;
+				await Promise.race([
+					Promise.resolve(session.waitForIdle()).catch(() => undefined),
+					Bun.sleep(Math.min(remaining, 50)),
+				]);
+			} else {
+				await Bun.sleep(Math.min(remaining, 25));
+			}
+			// waitForIdle() can resolve before a freshly started prompt has
+			// actually entered the agent loop; yield a macrotask so timers and
+			// that setup can run instead of spinning in a microtask loop.
+			if (session.isStreaming === true) await Bun.sleep(Math.min(remaining, 10));
+		}
+	}
+
+	async #runRoomMemberTurnOnce(input: {
+		botId: string;
+		groupId: string;
+		roomSessionId: string;
+		text: string;
+		addressed?: "mentioned" | "picked" | "default" | "all";
+	}): Promise<string | null> {
 		// The member's own session, created on first use — same idempotent
 		// contract the bot lane relies on.
 		const { sessionId } = await this.createSession({ botId: input.botId });
 		const live = this.get(sessionId) ?? (await this.activate(sessionId));
 		if (!live) throw new Error(`bot ${input.botId} has no session to speak in`);
-		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
-		const baseline = typeof before?.seq === "number" ? before.seq : 0;
 		// The room's context travels with the prompt: a member answers in its own
 		// voice but must know what the room is and who else is in it.
 		const room = readGroup(input.groupId, this.agentDir());
@@ -5042,10 +5105,30 @@ export class DaemonSessionHost {
 					"",
 				].join(String.fromCharCode(10))
 			: "";
-		await live.agentSession.sendUserMessage(`${context}${input.text}`);
-		// sendUserMessage resolves when the turn settles, so the newest assistant
-		// text after `baseline` is this turn's answer.
-		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+		const promptText = `${context}${input.text}`;
+		const deadline = Date.now() + (this.#options.botQueuedReplyTimeoutMs ?? BOT_QUEUED_REPLY_TIMEOUT_MS);
+		let reply = "";
+		for (;;) {
+			await this.#waitForRoomMemberIdle(live, input.botId);
+			const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
+			const baseline = typeof before?.seq === "number" ? before.seq : 0;
+			try {
+				// Hidden developer turn, not a user prompt: developer messages are
+				// skipped by the transcript, never enter the user queue, and never
+				// steer/interrupt the member's current work. Idle prompts await the
+				// full turn here, so the newest assistant text after baseline is
+				// this turn's answer.
+				await live.agentSession.prompt(promptText, { expandPromptTemplates: false, synthetic: true });
+				reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+				break;
+			} catch (error) {
+				// A turn can start between the idle check and the prompt call; retry
+				// on AgentBusyError until the bounded deadline instead of queueing
+				// user input.
+				const busy = error instanceof Error && error.name === "AgentBusyError";
+				if (!busy || Date.now() >= deadline) throw error;
+			}
+		}
 		return reply || null;
 	}
 
