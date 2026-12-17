@@ -107,6 +107,20 @@ async function bodySurface(): Promise<{ background: string; border: string }> {
 	});
 }
 
+async function islandTransform(): Promise<string> {
+	return page.evaluate(() => getComputedStyle(document.querySelector(".gui-agent-island-body")!).transform);
+}
+
+/** Poll a computed style until a transition settles; fixed sleeps raced CI load. */
+async function waitFor<T>(read: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 4_000): Promise<T> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const value = await read();
+		if (accept(value) || Date.now() >= deadline) return value;
+		await new Promise(resolve => setTimeout(resolve, 30));
+	}
+}
+
 describe("DM island capsule hover surface (W447)", () => {
 	test("the capsule itself takes pointer events so its whole body is hoverable", async () => {
 		const pe = await page.evaluate(
@@ -119,7 +133,7 @@ describe("DM island capsule hover surface (W447)", () => {
 		expect(await closeOpacity()).toBe("0");
 		const rest = await bodySurface();
 		await page.hover(".gui-bot-dm-capsule-swap");
-		await new Promise(resolve => setTimeout(resolve, 220));
+		await waitFor(closeOpacity, value => value === "1");
 		expect(await closeOpacity()).toBe("1");
 		const hovered = await bodySurface();
 		expect(hovered.background).not.toBe(rest.background);
@@ -134,7 +148,7 @@ describe("DM island capsule hover surface (W447)", () => {
 		// A point inside the capsule's padding (3px from its top edge), above
 		// the segment buttons' own boxes.
 		await page.mouse.move(box.x + box.width - 4, box.y + 1.5);
-		await new Promise(resolve => setTimeout(resolve, 220));
+		await waitFor(closeOpacity, value => value === "1");
 		expect(await closeOpacity()).toBe("1");
 	});
 
@@ -145,16 +159,10 @@ describe("DM island capsule hover surface (W447)", () => {
 		});
 		await page.mouse.move(box.x, box.y);
 		await page.mouse.down();
-		await new Promise(resolve => setTimeout(resolve, 60));
-		const pressed = await page.evaluate(
-			() => getComputedStyle(document.querySelector(".gui-agent-island-body")!).transform,
-		);
+		const pressed = await waitFor(islandTransform, value => value.includes("0.97"));
 		expect(pressed).toContain("0.97");
 		await page.mouse.up();
-		await new Promise(resolve => setTimeout(resolve, 160));
-		const released = await page.evaluate(
-			() => getComputedStyle(document.querySelector(".gui-agent-island-body")!).transform,
-		);
+		const released = await waitFor(islandTransform, value => !value.includes("0.97"));
 		expect(released).not.toContain("0.97");
 	});
 });
@@ -179,16 +187,20 @@ describe("bottom return capsule hover + press (W447)", () => {
 		const rest = await capsuleStyle();
 		expect(rest.transform).toBe("none");
 		await page.hover(".gui-dm-close-capsule");
-		await new Promise(resolve => setTimeout(resolve, 200));
-		const hovered = await capsuleStyle();
+		const hovered = await waitFor(
+			capsuleStyle,
+			value =>
+				value.transform.includes("-1") &&
+				value.background !== rest.background &&
+				value.boxShadow !== rest.boxShadow,
+		);
 		expect(hovered.transform).not.toBe("none");
 		expect(hovered.transform).toContain("-1"); // translateY(-1px) -> matrix(…, -1)
 		expect(hovered.background).not.toBe(rest.background);
 		expect(hovered.boxShadow).not.toBe(rest.boxShadow);
 
 		await page.mouse.down();
-		await new Promise(resolve => setTimeout(resolve, 180));
-		const pressed = await capsuleStyle();
+		const pressed = await waitFor(capsuleStyle, value => value.transform.includes("0.97"));
 		expect(pressed.transform).toContain("0.97");
 		await page.mouse.up();
 	});

@@ -6,6 +6,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **对话 / 极简预设不再把资料库工具交给模型**：`library` 加入 `chat` 与 `minimal` 的显式工具拒绝清单（`tools.disabled`），内置预设修订号升到 20；未手改过的旧预设文件会随下一次启动自动升级，手改过的保持原样；`minimal` 的保留集仍只有看图、bash 与持久终端族。
+  - EN: The Chat and Minimal presets no longer expose the library tool to the model: `library` joins their explicit `tools.disabled` denylists and the built-in template revision rises to 20, so untouched older preset files upgrade automatically on the next start while user-edited files stay untouched; Minimal keeps only the image reader, bash and the persistent terminal family.
 - **OTA 更新提示不再出现白色方形底板，减少透明度时玻璃层彻底停用**：桌面右下角的更新提示卡只绘制圆角液态玻璃面，Windows 上保留真实的液态玻璃材质（不再被平台实色回退盖成白底方框），减少透明度与无模糊回退的实色只落在圆角卡面而非方形外盒；开启「减少透明度」时同时隐藏 warp 折射层并停用 frost 采样，玻璃卡变回干净的圆角实底卡片。新增更新 toast 探针与样式契约测试，防止回退规则再次打到方形外盒或失效。
   - EN: The OTA update toast no longer shows a white rectangular backing and turns off its glass layers completely under reduced transparency: the desktop update card paints only its rounded liquid-glass pane and keeps the real liquid-glass material on Windows instead of falling back to a solid square, while reduced-transparency and no-backdrop-filter fills land on the rounded pane rather than the square motion wrapper. Reduced transparency also hides the warp layer and disables the frost backdrop sample so glass cards fall back to a clean solid rounded card. New update-toast probe and CSS contract tests keep fallbacks from targeting the square wrapper or losing specificity again.
 - **给 bot 的消息加表情回应后，模型现在一定知道**：回应不再只在会话还活着时写入，也不会在会话空闲关闭或被驱逐后丢失——变更先落持久 outbox，live 会话、会话激活或下一次模型请求前注入为安静的 `bot-reaction` 上下文（转成 developer 消息，不唤醒、不触发新回合）；同时修复空闲追加重复注两遍、流式中切换触发额外回合、transcript 视图键与 SDK 条目 id 不一致导致引用消息为空与 👍/👎 无法结算，以及投递失败被静默吞掉的问题。

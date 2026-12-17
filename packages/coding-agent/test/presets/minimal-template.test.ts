@@ -40,7 +40,7 @@ const KEEP = [
 describe("builtin template inventory", () => {
 	it("carries work/chat/ptc/minimal/design/creator in seat order", () => {
 		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design", "creator"]);
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(19);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(20);
 	});
 
 	it("minimal is a complete-persona, no-runtime-context preset", () => {

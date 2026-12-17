@@ -96,7 +96,7 @@ describe("chat preset tool narrowing", () => {
 		expect(rev18).toBeDefined();
 		expect(rev18?.settings?.["tools.disabled"]).toContain("run_code");
 		expect(LEGACY_TEMPLATES[18]?.minimal?.id).toBe("minimal");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(19);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(20);
 	});
 
 	it("upgrades an unedited revision-14 chat file and denies the terminal tools", () => {
