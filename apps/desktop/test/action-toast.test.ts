@@ -753,6 +753,19 @@ describe("single live card fallback surface (W479)", () => {
 		expect(/\.gui-action-toast(?![-a-z])/.test(css)).toBe(false);
 		expect(/\.sh-toast(?![-a-z])/.test(css)).toBe(false);
 	});
+
+	test("win32 solid fallback hides the toast pane's liquid-glass warp so frost cannot leak past the rounded corners", () => {
+		// The pane's blur runs on `.gui-liquid-glass-frost` inside the warp, not
+		// on the pane; disabling backdrop-filter on the pane alone left the frost
+		// sampling and spilling a square patch behind the rounded card (#W479).
+		const css = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
+			"utf8",
+		).replace(/\/\*[\s\S]*?\*\//g, "");
+		const win32Warp =
+			/\[data-platform="win32"\][^{]*\.gui-action-toast-pane[^{]*>\s*\.gui-liquid-glass-warp(?![\w-])[\s\S]*?\{[^}]*display:\s*none/;
+		expect(win32Warp.test(css)).toBe(true);
+	});
 });
 
 describe("urgency", () => {

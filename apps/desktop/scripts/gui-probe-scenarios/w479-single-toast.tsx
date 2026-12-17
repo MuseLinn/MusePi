@@ -100,6 +100,7 @@ function measureToast(body: ParentNode) {
 	const after = pane ? getComputedStyle(pane, "::after") : null;
 	const wrapperBox = rectOf(wrapper);
 	const paneBox = rectOf(pane);
+	const warp = pane?.querySelector<HTMLElement>(":scope > .gui-liquid-glass-warp") ?? null;
 	return {
 		deck: stack?.getAttribute("data-deck") ?? null,
 		cardCount: body.querySelectorAll(".gui-action-toast").length,
@@ -120,6 +121,9 @@ function measureToast(body: ParentNode) {
 		paneClip: pcs?.clipPath ?? "",
 		paneAfterShadow: after?.boxShadow ?? "",
 		paneHasGlassClass: pane?.classList.contains("gui-liquid-glass") ?? false,
+		// The win32 solid fallback must hide the warp: its frost child carries the
+		// backdrop blur and leaks a square patch past the pane's rounded corners.
+		warpDisplay: warp ? getComputedStyle(warp).display : null,
 		paneInsideWrapper: Boolean(wrapper && pane && pane.parentElement === wrapper),
 		wrapperFitsPane:
 			wrapperBox !== null &&
@@ -165,6 +169,7 @@ const toastExpect = {
 	paneRadius: "16px",
 	paneOverflow: "hidden",
 	paneClip: "none",
+	warpDisplay: "none",
 	wrapperFitsPane: true,
 	cardInsideStage: true,
 	closeInsidePane: true,

@@ -62,6 +62,19 @@
 	background-color: var(--color-surface-raised);
 }
 
+/* The solid win32 fallback must also stop the liquid glass itself on the same
+ * surfaces: their pane blur runs on the `.gui-liquid-glass-frost` child inside
+ * the warp, not on the pane, so `backdrop-filter: none` on the pane list
+ * above leaves the frost sampling. Its backdrop-filter output is not clipped
+ * by the warp's rounded overflow in Chromium, which printed a square patch of
+ * saturated backdrop behind the card's rounded corners (#W479). Hide the warp
+ * on exactly those surfaces, the same way the no-backdrop-filter fallback
+ * does, leaving intentional glass elsewhere (composer, pills) untouched. */
+[data-platform="win32"] :is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) > .gui-liquid-glass-warp,
+[data-platform="win32"] :is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog) > .gui-liquid-glass-warp {
+	display: none;
+}
+
 [data-platform="win32"] :is(.gui-dialog-backdrop, .gui-task-modal, .gui-palette-backdrop, .gui-cap-drawer-backdrop, .gui-skill-market-dialog-backdrop, .ag-drawer-backdrop, .ss-backdrop, .gui-sketch-veil, .gui-board-focus, .tr-img-lb-backdrop, .gui-onboarding-backdrop, .gui-global-pause--active) {
 	background-color: var(--color-bg);
 	backdrop-filter: none;
