@@ -127,7 +127,7 @@ describe("onboarding memory branch", () => {
 				onIdleEnqueue: () => {},
 			}),
 		);
-		const idle = view.switchFor("Tidy memory when I'm away", "settings.onboardingMemoryIdle");
+		const idle = view.switchFor("Tidy memory automatically", "settings.onboardingMemoryIdle");
 		expect(idle.getAttribute("aria-checked")).toBe("false");
 		view.unmount();
 	});

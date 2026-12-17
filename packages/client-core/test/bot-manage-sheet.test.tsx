@@ -123,7 +123,9 @@ describe("BotManagePages settings page", () => {
 			await flush();
 			expect(host.querySelector("[data-bot-manage-page='settings']")).not.toBeNull();
 			expect(host.querySelector("textarea")).not.toBeNull();
-			expect(host.querySelectorAll("input[type='checkbox']").length).toBeGreaterThan(0);
+			// Shared Switch control (button[role=switch]) since W457, not native checkboxes.
+			expect(host.querySelectorAll("button[role='switch']").length).toBeGreaterThan(0);
+			expect(host.querySelectorAll("input[type='checkbox']").length).toBe(0);
 			expect(calls).toContain("bot.persona");
 		} finally {
 			await act(async () => root.unmount());

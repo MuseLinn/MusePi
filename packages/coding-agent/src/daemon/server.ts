@@ -767,7 +767,9 @@ export class DaemonServer {
 		);
 		host.setPluginManagementProvider(() => this.pluginManagementHandle());
 		host.setOnBotsChanged(() => this.#services.get<EventService>("events").broadcastBotsChanged());
-		host.setOnBotsActivity(() => this.#services.get<EventService>("events").broadcastBotsActivity());
+		// Optional capability: structural/fake hosts built by focused tests predate
+		// the activity push; the real DaemonSessionHost always provides it.
+		host.setOnBotsActivity?.(() => this.#services.get<EventService>("events").broadcastBotsActivity());
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
 		});
