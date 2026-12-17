@@ -92,7 +92,7 @@ describe("localEngineOptions route isolation (modelsFor caliber)", () => {
 });
 
 describe("BotManagePane local engine presentation", () => {
-	it("shows the engine badge in the hero and resolves the CLI-default route to the engine label", async () => {
+	it("resolves the CLI-default route to the engine label without adding an engine badge to the hero", async () => {
 		const rpc = {
 			request: async (method: string) => {
 				if (method === "localAgents.list")
@@ -119,7 +119,7 @@ describe("BotManagePane local engine presentation", () => {
 				<BotManagePane rpc={rpc as never} bot={{ ...bot, engine: "local:opencode", model: undefined }} />
 			</PromptProvider>,
 		);
-		expect(container.querySelector(".gui-agent-info-head [data-bot-engine-badge='opencode']") !== null).toBe(true);
+		expect(container.querySelector(".gui-agent-info-head [data-bot-engine-badge]") === null).toBe(true);
 		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		// Bound to the CLI-default route (`local:opencode`): the trigger must
 		// name the engine, never fall back to the raw route string.

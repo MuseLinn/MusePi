@@ -230,7 +230,7 @@ export default {
 			};
 		},
 		expect: {
-			heroBadge: "opencode",
+			heroBadge: null,
 			rawRouteShown: 0,
 			engineLabelShown: 1,
 			groupSelected: 1,
