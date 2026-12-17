@@ -97,6 +97,30 @@ describe("CommandPalette keyboard contract", () => {
 	});
 });
 
+describe("CommandPalette capsule morph close", () => {
+	test("hides the mounted exit copy while a view transition owns the close", () => {
+		// Regression: the closing palette stayed mounted for its own exit
+		// animation and was captured, unnamed, in the view transition's new
+		// state — a second full-size palette behind the shrinking morph
+		// snapshot. The marker class keeps that copy out of the snapshot.
+		const { root } = mount();
+		document.documentElement.classList.add("gui-view-transition");
+		try {
+			act(() => root.render(<CommandPalette {...props(false)} />));
+			expect(document.querySelector(".gui-palette")?.classList.contains("gui-palette--vt-leaving")).toBe(true);
+		} finally {
+			document.documentElement.classList.remove("gui-view-transition");
+		}
+	});
+
+	test("keeps the ordinary closing path when no morph is running", () => {
+		const { root } = mount();
+		act(() => root.render(<CommandPalette {...props(false)} />));
+		const palette = document.querySelector(".gui-palette");
+		expect(palette?.classList.contains("gui-palette--vt-leaving")).toBe(false);
+	});
+});
+
 describe("CommandPalette settings search", () => {
 	test("offers settings pages and schema rows, and opens the row it names", async () => {
 		const opened: [string, string][] = [];

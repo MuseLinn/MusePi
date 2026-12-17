@@ -5619,6 +5619,15 @@
 	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
 }
 
+/* Closing through the capsule's shared-surface morph (W470): the palette
+ * stays mounted for its ordinary exit hook, but inside a view transition the
+ * browser's new-state snapshot must not paint that copy a second time behind
+ * the shrinking `::view-transition-group(command-palette)` snapshot. */
+html.gui-view-transition .gui-palette--vt-leaving {
+	opacity: 0;
+	animation: none;
+}
+
 /* Opened by the capsule morph: the browser owns the geometry this cycle,
    so no entrance animation may run on top (or replay after it ends). */
 .gui-palette--static {

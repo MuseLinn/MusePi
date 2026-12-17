@@ -400,12 +400,26 @@ export function CommandPalette({
 		sections.slice(0, index).reduce((sum, section) => sum + section.rows.length, 0),
 	);
 
+	// A close that rides the capsule's shared-surface morph: the browser
+	// captures the open palette as the morphing snapshot and the page behind
+	// it as the new state. This component still keeps its own copy mounted
+	// for the ordinary exit animation (two-phase enter), and the morph marks
+	// that copy unnamed for the new snapshot — so it painted a second,
+	// full-size palette behind the shrinking snapshot ("two dialogs" during
+	// the close flight). Hide the mounted copy while <html> carries the
+	// transition marker; a plain close with no morph keeps its own exit.
+	const vtLeaving =
+		!open &&
+		visible &&
+		typeof document !== "undefined" &&
+		document.documentElement.classList.contains("gui-view-transition");
+
 	if (!visible) return null;
 	return createPortal(
 		<div className={`gui-palette-backdrop${closing ? " gui-palette-backdrop--closing" : ""}`} onClick={onClose}>
 			<div
 				ref={dialogRef}
-				className={`gui-palette${vtSuppressed ? " gui-palette--static" : enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}
+				className={`gui-palette${vtLeaving ? " gui-palette--vt-leaving" : vtSuppressed ? " gui-palette--static" : enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("settings.search")}
