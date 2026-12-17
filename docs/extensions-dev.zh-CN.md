@@ -663,6 +663,8 @@ my-plugin/
 
 `musepi plugin pack [path] [-o dir] [--json]` 在本地生成可分发的 `.tgz`。它要求包具有 `name`、`version` 和 `musepi` / `omp` / `pi` 清单，检查声明的入口存在后调用 `bun pm pack`，不访问 registry，也不执行 publish。将生成的文件发给接收方后，可在插件页拖入，或执行 `musepi plugin install <tarball 绝对路径>`。绝对 `.tgz` 路径按归档安装，不会误入目录 link 分支。需要公开发布时，仍使用包 registry 的发布流程；`plugin pack` 本身不发布。
 
+第一方插件通过稳定版发布闸门进入 npm。`musepi-memory-musemem` 是第一个可发布插件：清单去掉 `private`，保留 `peerDependencies["@musepi/pi-coding-agent"] = "workspace:*"`（`bun pm pack` 解析为锁步的宿主版本），`lib/` 由 `scripts/npm-publish.ts` 在打包前用 `tsgo -b` 构建，打包后再校验清单不是 private、依赖无 `workspace:`/`catalog:` 残留、声明的 `musepi.extensions` 与 `main` 都在归档中。稳定版发布（`release: published`，非预发布）时，`.github/workflows/npm-publish.yml` 先发宿主包，再发该插件；registry 上已存在的版本跳过，所以不会重发。用户用 `musepi plugin install musepi-memory-musemem` 安装。其余内置插件保持 `private`，直到明确加入 `scripts/npm-publish.ts` 的发布清单；去掉 `private`、补 `repository`/`license`、把目录写进清单即为全部步骤。向 npm 发布需要仓库 secret `NPM_TOKEN`，或为每个包配置信任 `npm-publish.yml` 的 npm Trusted Publishing 并设置仓库变量 `NPM_TRUSTED_PUBLISHING=true`；完整闸门见 `.agents/rules/release.md`。
+
 要进入插件市场，让用户能按来源发现并安装：把包条目写进仓库根的 `.omp-plugin/marketplace.json`（Claude Code 兼容放 `.claude-plugin/marketplace.json`），`plugins[]` 的每项给出 `name`、`description`、`version` 与 `source`（相对路径、npm 包名或 git 地址）。用户执行 `/marketplace add <owner/repo>` 或从能力中心市场页添加该来源后即可安装。catalog 字段与来源分类见 `docs/marketplace.md`；未发布的包继续走本节 spec 安装，不需要先有市场。
 
 ### 拖入安装

@@ -1,0 +1,207 @@
+name: npm Publish
+
+# Publishes the public workspace packages and publishable first-party plugins
+# to npm when a stable GitHub release is published.
+#
+# Triggers:
+#   - release: published — stable `v<X.Y.Z>` (product line) or `tui-v<X.Y.Z>`
+#     releases only. Mobile releases (`mobile-v*`), beta channel releases and
+#     pre-releases never publish to npm.
+#   - workflow_dispatch — explicit tag plus `dry_run` (defaults to true, which
+#     validates the tag/version and prints the publish plan without publishing).
+#
+# Safe by construction:
+#   - the tag must name the version the selected package manifests carry
+#     (`bun scripts/npm-publish.ts --dry-run` refuses mismatches);
+#   - every package is preflighted against the registry (`npm view
+#     <name>@<version> version`); an exact version that already exists is
+#     skipped, and a concurrent publish (E409/EPUBLISHCONFLICT) is skipped too;
+#   - `private` packages are skipped;
+#   - provenance is generated with GitHub OIDC (`id-token: write`), which also
+#     enables npm Trusted Publishing when no token secret is configured.
+#
+# One-time npm authentication (see docs/extensions-dev.md):
+#   Add the repository secret NPM_TOKEN (granular npm token with publish access
+#   to the @musepi scope and `musepi-memory-musemem`), or configure Trusted
+#   Publishing on npmjs.com for each package (workflow `npm-publish.yml`, no
+#   environment) and set the repository variable NPM_TRUSTED_PUBLISHING=true.
+#   Without either, the publish job fails with a clear error; other release
+#   workflows are unaffected because this is a separate workflow.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Stable release tag to publish (e.g. v0.8.2 or tui-v0.7.9)"
+        required: true
+        type: string
+      dry_run:
+        description: "Validate the tag and list what would publish, without publishing"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate npm publish plan
+    # Stable product and tui releases only. Mobile releases, channel-beta and
+    # pre-releases are skipped (the script independently refuses pre-release
+    # tags on manual dispatches).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.release.draft == false &&
+       github.event.release.prerelease == false &&
+       (startsWith(github.event.release.tag_name, 'v') ||
+        startsWith(github.event.release.tag_name, 'tui-v')))
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      is_product: ${{ steps.resolve.outputs.is_product }}
+    steps:
+      - name: Resolve target tag
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$RELEASE_TAG"
+            dry_run=false
+          else
+            tag="$INPUT_TAG"
+            dry_run="${INPUT_DRY_RUN:-true}"
+          fi
+          if [ -z "$tag" ]; then
+            echo "::error::A stable release tag (v<X.Y.Z> or tui-v<X.Y.Z>) is required."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == v* ]]; then
+            echo "is_product=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_product=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ steps.resolve.outputs.tag }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: "package.json"
+      - name: Validate tag and preview publish plan
+        run: bun scripts/npm-publish.ts --tag "${{ steps.resolve.outputs.tag }}" --dry-run
+
+  # Rebuilds the platform native addons for the tagged commit so the npm leaves
+  # (`@musepi/pi-natives-<tag>`) carry real binaries and the linux-x64 addon is
+  # available to coding-agent's prepack lifecycle. Skipped for tui releases and
+  # dry runs.
+  native_addons:
+    name: Native addon for ${{ matrix.target_id }}
+    needs: [validate]
+    if: >-
+      !cancelled() &&
+      needs.validate.result == 'success' &&
+      needs.validate.outputs.dry_run != 'true' &&
+      needs.validate.outputs.is_product == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Cache scopes match the existing CI/release builders so these legs
+          # reuse their seeded bazel disk caches instead of building cold.
+          - { target_id: linux-x64, os: ubuntu-22.04, targets: "linux-x64-baseline linux-x64-modern", cache_scope: linux }
+          - { target_id: linux-arm64, os: ubuntu-22.04, targets: "linux-arm64", cache_scope: linux }
+          - { target_id: win32-x64, os: ubuntu-22.04, targets: "win32-x64-baseline", cache_scope: natives-win32 }
+          - { target_id: darwin-arm64, os: macos-15, targets: "darwin-arm64", cache_scope: release-darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: ./.github/actions/bun-install
+      - name: Build native addon
+        uses: ./.github/actions/bazel-natives
+        with:
+          targets: ${{ matrix.targets }}
+          cache-scope: ${{ matrix.cache_scope }}
+      - name: Upload native addon
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: npm-native-${{ matrix.target_id }}
+          path: packages/natives/native/*.node
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish packages to npm
+    needs: [validate, native_addons]
+    if: >-
+      !cancelled() &&
+      needs.validate.result == 'success' &&
+      needs.validate.outputs.dry_run != 'true' &&
+      (needs.validate.outputs.is_product != 'true' || needs.native_addons.result == 'success')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      NPM_TRUSTED_PUBLISHING: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      # Trusted Publishing needs npm 11.5.1 or later.
+      - name: Ensure npm supports trusted publishing
+        run: npm install -g npm@11.17.0 --no-fund --no-audit
+      - uses: ./.github/actions/bun-install
+      - name: Download native addons
+        if: needs.validate.outputs.is_product == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: npm-native-*
+          path: ${{ runner.temp }}/native-artifacts
+          merge-multiple: true
+      - name: Install native addons into the workspace
+        if: needs.validate.outputs.is_product == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "${{ runner.temp }}/native-artifacts/"*.node packages/natives/native/
+          ls -l packages/natives/native/*.node
+      - name: Check npm authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "npm authentication: NPM_TOKEN secret"
+            printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+            echo "NPM_CONFIG_USERCONFIG=$RUNNER_TEMP/.npmrc" >> "$GITHUB_ENV"
+          elif [ "${NPM_TRUSTED_PUBLISHING:-}" = "true" ]; then
+            echo "npm authentication: npm Trusted Publishing (GitHub OIDC)"
+          else
+            echo "::error::No npm authentication is configured. Add the repository secret NPM_TOKEN (a granular npm token with publish access to @musepi and musepi-memory-musemem), or configure npm Trusted Publishing for every published package (workflow npm-publish.yml, no environment) and set the repository variable NPM_TRUSTED_PUBLISHING=true. See docs/extensions-dev.md."
+            exit 1
+          fi
+      - name: Publish
+        run: bun scripts/npm-publish.ts --tag "$TAG"

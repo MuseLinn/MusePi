@@ -62,6 +62,10 @@ The `sh` installer accepts `--ref <tag|commit|branch>` to select a release or ch
 
 Prebuilt binaries carry their own runtime; only a from-source install needs Bun 1.4.5 or newer.
 
+### npm packages
+
+Stable releases also publish the public workspace packages to npm. Install the CLI with `npm install -g @musepi/pi-coding-agent` (`musepi` runs through the Bun on your `PATH`, 1.4.5 or newer), and install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
+
 ## What is included
 
 ### Desktop workbench

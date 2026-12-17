@@ -6,7 +6,7 @@
  * no long-lived token, but each package must be linked to this repo's workflow
  * once — see https://docs.npmjs.com/trusted-publishers. The npm website makes
  * you do this by hand, per package; this script drives `npm trust github` over
- * the full published set (the same list `ci-release-publish.ts` uses, imported
+ * the full published set (the same list `npm-publish.ts` uses, imported
  * so the two never drift) in one pass.
  *
  * Run it locally, not in CI: `npm trust` is interactive (web 2FA) and a granular
@@ -28,7 +28,7 @@
  *   bun scripts/setup-npm-trust.ts --force         Replace any existing config (revoke + recreate)
  *   bun scripts/setup-npm-trust.ts --only a,b      Limit to specific package names
  *   bun scripts/setup-npm-trust.ts --repo o/r      Override the GitHub repo (default: from package.json)
- *   bun scripts/setup-npm-trust.ts --workflow f    Override the workflow file (default: ci.yml)
+ *   bun scripts/setup-npm-trust.ts --workflow f    Override the workflow file (default: npm-publish.yml)
  */
 
 import * as fs from "node:fs/promises";
@@ -37,11 +37,11 @@ import * as path from "node:path";
 import { $ } from "bun";
 import { LEAF_TARGETS } from "../packages/natives/scripts/gen-npm-packages.ts";
 import { compareVersions } from "../packages/utils/src/version.ts";
-import { packages } from "./ci-release-publish.ts";
+import { packages } from "./npm-publish.ts";
 
 const repoRoot = path.join(import.meta.dir, "..");
 const MIN_NPM = "11.16.0";
-const DEFAULT_WORKFLOW = "ci.yml";
+const DEFAULT_WORKFLOW = "npm-publish.yml";
 const FALLBACK_REPO = "MuseLinn/MusePi";
 const PLACEHOLDER_VERSION = "0.0.0";
 

@@ -134,7 +134,7 @@ natives_pkg_backup="$WORK_DIR/natives-package.json.orig"
 cp "$ROOT_DIR/packages/natives/package.json" "$natives_pkg_backup"
 core_rc=0
 {
-   bun -e 'import { prepareNativeCorePackage } from "./scripts/ci-release-publish.ts"; await prepareNativeCorePackage("packages/natives", true);' &&
+   bun -e 'import { prepareNativeCorePackage } from "./scripts/npm-publish.ts"; await prepareNativeCorePackage("packages/natives", true);' &&
       (cd "$ROOT_DIR/packages/natives" && bun pm pack --destination "$TARBALL_DIR" --quiet >/dev/null)
 } || core_rc=$?
 cp "$natives_pkg_backup" "$ROOT_DIR/packages/natives/package.json"
@@ -173,7 +173,7 @@ agent_pkg_backup="$WORK_DIR/coding-agent-package.json.orig"
 cp "$ROOT_DIR/packages/coding-agent/package.json" "$agent_pkg_backup"
 agent_rc=0
 {
-   bun -e 'import { applyPublishBin } from "./scripts/ci-release-publish.ts"; await applyPublishBin("packages/coding-agent", true);' &&
+   bun -e 'import { applyPublishBin } from "./scripts/npm-publish.ts"; await applyPublishBin("packages/coding-agent", true);' &&
       (cd "$ROOT_DIR/packages/coding-agent" && bun pm pack --destination "$TARBALL_DIR" --quiet >/dev/null)
 } || agent_rc=$?
 cp "$agent_pkg_backup" "$ROOT_DIR/packages/coding-agent/package.json"

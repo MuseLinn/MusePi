@@ -8,11 +8,11 @@
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/can1357/oh-my-pi.git",
+		"url": "git+https://github.com/MuseLinn/MusePi.git",
 		"directory": "packages/musepi-type"
 	},
 	"bugs": {
-		"url": "https://github.com/can1357/oh-my-pi/issues"
+		"url": "https://github.com/MuseLinn/MusePi/issues"
 	},
 	"keywords": [
 		"schema",

@@ -62,6 +62,10 @@ bun run musepi
 
 预编译二进制自带运行时；只有源码安装需要 Bun 1.4.5 或更新版本。
 
+### npm 软件包
+
+稳定版发布同时把公开的 workspace 软件包发布到 npm。用 `npm install -g @musepi/pi-coding-agent` 安装 CLI（`musepi` 通过 `PATH` 里的 Bun 运行，需要 1.4.5 或更新版本），用 `musepi plugin install musepi-memory-musemem` 安装第一个可发布宿主插件。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
+
 ## 主要能力
 
 ### 桌面工作台

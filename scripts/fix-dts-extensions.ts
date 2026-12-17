@@ -18,7 +18,7 @@
  * Bare (`@scope/pkg`, `zod/v4`) and already-suffixed (`.js`, `.json`)
  * specifiers are left untouched.
  *
- * Applied by `ci-release-publish.ts` after `tsgo -p tsconfig.publish.json`.
+ * Applied by `npm-publish.ts` after `tsgo -p tsconfig.publish.json`.
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
