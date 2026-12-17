@@ -59,7 +59,6 @@ export const agents = {
 	"agents.botsReplaceMainHint":
 		"Pick another bot to take over as the main bot. The current main bot steps down; pin states stay untouched.",
 	"agents.botsDropToHide": "Drop here to hide this Bot",
-	"agents.botsHideZone": "Hide",
 	"agents.botsSearch": "Search bots and rooms",
 	"agents.botsPinned": "Pinned bots",
 	"agents.botsPin": "Pin",

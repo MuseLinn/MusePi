@@ -317,6 +317,8 @@ describe("room row drag placement (W452)", () => {
 		const out = transfer(GROUP);
 		await act(async () => row.dispatchEvent(drag("dragstart", out)));
 		await flush(2);
+		// An already hidden room cannot be hidden again: no hide zone appears.
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 		await act(async () => listZone.dispatchEvent(drag("drop", out)));
 		await flush(4);
 		const sent = daemon.upserts()[0]!;
@@ -324,26 +326,28 @@ describe("room row drag placement (W452)", () => {
 		expect(sent.bulletin).toBe("Design Room 的约定");
 	});
 
-	it("dragging a room to the hidden zone arms it with the room label, hides the room, and search finds it again", async () => {
+	it("dragging a room surfaces the hidden zone armed with the room label, hides the room, and search finds it again", async () => {
 		const daemon = createDaemon([room("design", "Design Room"), room("other", "别的组")]);
 		const { container } = await mountPanel(daemon.rpc);
-		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
-		// The bar is persistent now (#W478): at rest it carries its quiet label
-		// and only switches to the drop instruction while a room is in flight.
-		expect(hiddenZone.textContent?.trim()).toBe(t("agents.botsHideZone"));
+		// At rest the zone is not rendered at all (#W492): the list runs to the
+		// panel foot, with no hide bar or placeholder.
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 		const row = container.querySelector<HTMLElement>("[data-group-id='design']")!;
 		const into = transfer(GROUP);
 		await act(async () => row.dispatchEvent(drag("dragstart", into)));
 		await flush(2);
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
-		expect(hiddenZone.textContent?.trim()).toBe(t("agents.groupsDropToHide"));
+		// A hideable room is in flight: the zone appears armed with the room label.
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']");
+		expect(hiddenZone !== null).toBe(true);
+		expect(hiddenZone!.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
+		expect(hiddenZone!.closest(".gui-side-panel-scroll") === null).toBe(true);
+		expect(hiddenZone!.textContent?.trim()).toBe(t("agents.groupsDropToHide"));
 		// The list zone does not arm for an unpinned room drag (nothing to unpin).
 		expect(container.querySelector("[data-bot-zone='list']")?.classList.contains("gui-bot-list--armed")).toBe(false);
-		await act(async () => hiddenZone.dispatchEvent(drag("dragover", into)));
+		await act(async () => hiddenZone!.dispatchEvent(drag("dragover", into)));
 		await flush(2);
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--over")).toBe(true);
-		await act(async () => hiddenZone.dispatchEvent(drag("drop", into)));
+		expect(hiddenZone!.classList.contains("gui-bot-drop-hidden--over")).toBe(true);
+		await act(async () => hiddenZone!.dispatchEvent(drag("drop", into)));
 		await flush(4);
 		expect(daemon.upserts()).toHaveLength(1);
 		expect(daemon.upserts()[0]).toMatchObject({ id: "design", hidden: true });
@@ -352,6 +356,10 @@ describe("room row drag placement (W452)", () => {
 		// Left the plain list at once; the other room stays.
 		expect(container.querySelector("[data-group-id='design']") === null).toBe(true);
 		expect(container.querySelector("[data-group-id='other']") !== null).toBe(true);
+		await act(async () => row.dispatchEvent(drag("dragend", into)));
+		await flush(4);
+		// The gesture ended: the hide zone is gone again.
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 
 		// Search finds the hidden room (bot rule), and its menu offers the way
 		// back: "在列表中显示".

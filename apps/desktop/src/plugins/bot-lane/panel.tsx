@@ -2369,9 +2369,6 @@ export default function BotLanePanel({
 		const canUnpin =
 			(drag !== null && dropPinChange("list", drag) !== null) ||
 			(dragGroup !== null && dropRoomPinChange("list", dragGroup) !== null);
-		const canHide =
-			(drag !== null && dropHiddenChange(drag) !== null) ||
-			(dragGroup !== null && dropRoomHiddenChange(dragGroup) !== null);
 		// Rows the tile grid occupies, the ghost included. This is the
 		// HeightMorph key below: counted WITH the ghost, a drop does not change
 		// it (the ghost becomes the tile in the same cell), so the morph runs
@@ -3816,20 +3813,20 @@ export default function BotLanePanel({
 					</div>
 				)}
 			</div>
-			{/* Persistent bottom drop zone, outside the scrolling list: a
-			 *  hideable bot/room lights it during the drag; the main bot never
-			 *  arms it, and a drop uses the same hide write as the menu. */}
-			<div
-				className={`gui-bot-drop-hidden${hiddenCanHide ? " gui-bot-drop-hidden--armed" : ""}${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
-				data-bot-zone="hidden"
-				{...zoneProps("hidden")}
-			>
-				{hiddenCanHide
-					? hiddenDragGroup !== null
-						? t("agents.groupsDropToHide")
-						: t("agents.botsDropToHide")
-					: t("agents.botsHideZone")}
-			</div>
+			{/* Hide drop zone: only while a hideable bot or room is in flight
+			 *  (hiddenCanHide). At rest the list runs to the panel foot; the
+			 *  main bot and an already-hidden entry never surface this zone. It
+			 *  stays outside the scrolling list and uses the same hide write as
+			 *  the row menu; dragging end removes it again. */}
+			{hiddenCanHide ? (
+				<div
+					className={`gui-bot-drop-hidden gui-bot-drop-hidden--armed${dropZone === "hidden" ? " gui-bot-drop-hidden--over" : ""}`}
+					data-bot-zone="hidden"
+					{...zoneProps("hidden")}
+				>
+					{hiddenDragGroup !== null ? t("agents.groupsDropToHide") : t("agents.botsDropToHide")}
+				</div>
+			) : null}
 		</aside>
 	);
 }

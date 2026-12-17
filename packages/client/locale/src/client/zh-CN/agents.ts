@@ -56,7 +56,6 @@ export const agents = {
 	"agents.botsReplaceMain": "替换主 bot",
 	"agents.botsReplaceMainHint": "选另一个 bot 接替主 bot 的位置；当前主 bot 会变回普通 bot，置顶状态不受影响。",
 	"agents.botsDropToHide": "拖到这里隐藏这个 Bot",
-	"agents.botsHideZone": "隐藏",
 	"agents.botsSearch": "搜索 bot 与群聊",
 	"agents.botsPinned": "置顶的 bot",
 	"agents.botsPin": "置顶",

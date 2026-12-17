@@ -306,22 +306,43 @@ const SCENARIOS = {
 			await mount(view, root);
 			await sleep(300);
 			const row = root.querySelector<HTMLElement>("[data-group-id='design']")!;
+			const dt = transfer([GROUP_TYPE]);
+			await act(async () => {
+				row.dispatchEvent(dragEvent("dragstart", dt));
+			});
+			// W492: the hide zone appears only while the hideable drag is in flight.
+			await sleep(120);
 			const zone = root.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
-			await dragDrop(row, zone, [GROUP_TYPE]);
+			await act(async () => {
+				zone.dispatchEvent(dragEvent("dragover", dt));
+			});
+			await sleep(120);
+			await act(async () => {
+				zone.dispatchEvent(dragEvent("drop", dt));
+			});
+			await sleep(80);
+			await act(async () => {
+				row.dispatchEvent(dragEvent("dragend", dt));
+			});
+			await sleep(160);
 		},
 		measure(body: ParentNode) {
+			const hiddenZone = body.querySelector("[data-bot-zone='hidden']");
 			return {
 				roomsInList: [...body.querySelectorAll<HTMLElement>("[data-group-id]")].map(n => n.dataset.groupId),
 				designGone: body.querySelector("[data-group-id='design']") === null,
 				roomCount: body.querySelector(".gui-bot-rooms .gui-side-panel-count")?.textContent ?? "",
-				hiddenZoneUnarmed:
-					body.querySelector("[data-bot-zone='hidden']")?.classList.contains("gui-bot-drop-hidden--armed") === false,
+				// W492: the hide zone only exists during a hideable drag, so after
+				// the drop ends the gesture it is gone rather than left unarmed.
+				hiddenZoneGone: hiddenZone === null,
+				hiddenZoneUnarmed: hiddenZone === null || !hiddenZone.classList.contains("gui-bot-drop-hidden--armed"),
 			};
 		},
 		expect: {
 			roomsInList: ["recent"],
 			designGone: true,
 			roomCount: "1",
+			hiddenZoneGone: true,
 			hiddenZoneUnarmed: true,
 		},
 	},

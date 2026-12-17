@@ -240,3 +240,53 @@ describe("bot lane rows: flat at rest, ring only on the selected row (W450)", ()
 		expect(selected.bg).toBe(bot.bg);
 	});
 });
+
+describe("hide drop zone appears only during a hideable drag (W492)", () => {
+	test("rest has no hide bar; the armed zone renders outside the scroller at 40px and stops animating under reduced motion", async () => {
+		const rest = await page.evaluate(() => ({
+			zone: document.querySelector("[data-bot-zone='hidden']") !== null,
+			bar: document.querySelector(".gui-bot-drop-hidden") !== null,
+		}));
+		expect(rest.zone).toBe(false);
+		expect(rest.bar).toBe(false);
+
+		const armed = await page.evaluate(() => {
+			const panel = document.querySelector<HTMLElement>(".gui-side-panel")!;
+			const scroll = document.querySelector<HTMLElement>(".gui-side-panel-scroll")!;
+			const zone = document.createElement("div");
+			zone.className = "gui-bot-drop-hidden gui-bot-drop-hidden--armed";
+			zone.dataset.botZone = "hidden";
+			zone.textContent = "Drop here to hide this Bot";
+			panel.appendChild(zone);
+			const rect = zone.getBoundingClientRect();
+			const scrollRect = scroll.getBoundingClientRect();
+			const style = getComputedStyle(zone);
+			return {
+				inScroll: scroll.contains(zone),
+				h: Math.round(rect.height * 10) / 10,
+				top: rect.top,
+				scrollBottom: scrollRect.bottom,
+				display: style.display,
+				minHeight: style.minHeight,
+				animationName: style.animationName,
+			};
+		});
+		expect(armed.inScroll).toBe(false);
+		expect(armed.display).toBe("flex");
+		expect(armed.minHeight).toBe("40px");
+		expect(Math.round(armed.h)).toBe(40);
+		expect(armed.top).toBeGreaterThanOrEqual(armed.scrollBottom - 1);
+		expect(armed.animationName).toBe("gui-bot-hint-in");
+
+		await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+		const reduced = await page.evaluate(
+			() => getComputedStyle(document.querySelector(".gui-bot-drop-hidden")!).animationName,
+		);
+		expect(reduced).toBe("none");
+		await page.emulateMediaFeatures([]);
+
+		await page.evaluate(() => document.querySelector("[data-bot-zone='hidden']")?.remove());
+		const gone = await page.evaluate(() => document.querySelector("[data-bot-zone='hidden']") === null);
+		expect(gone).toBe(true);
+	});
+});

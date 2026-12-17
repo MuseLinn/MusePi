@@ -1366,20 +1366,24 @@ html.gui-vt-bot-pin .gui-bot-list {
 	font-size: var(--ui-font-size-xs);
 }
 
-/* Persistent hide drop zone pinned outside the scrolling list at the panel
- * foot; quiet at rest, accent-armed for hideable bots/rooms in flight. */
+/* Hide drop zone, rendered only while a hideable bot/room is in flight: it
+ * sits outside the scrolling list at the panel foot, armed for the gesture
+ * and accented while the pointer is over it. */
 .gui-bot-drop-hidden {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	flex: none;
-	min-height: 36px;
+	box-sizing: border-box;
+	min-height: 40px;
 	margin: 6px 10px 10px;
-	border: 1px dashed color-mix(in oklab, var(--color-border) 78%, transparent);
+	border: 1px dashed color-mix(in oklab, var(--color-accent) 42%, var(--color-border));
 	border-radius: var(--radius-lg);
-	color: var(--color-text-faint);
+	background: color-mix(in oklab, var(--color-accent) 4%, transparent);
+	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
-	transition: border-color 140ms ease-out, background 140ms ease-out, color 140ms ease-out, min-height 140ms ease-out;
+	animation: gui-bot-hint-in 140ms ease-out both;
+	transition: border-color 140ms ease-out, background 140ms ease-out, color 140ms ease-out;
 }
 
 .gui-bot-drop-hidden--armed {
@@ -1392,6 +1396,11 @@ html.gui-vt-bot-pin .gui-bot-list {
 	border-color: var(--color-accent);
 	color: var(--color-text);
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-motion-off .gui-bot-drop-hidden {
+	animation: none;
+	transition: none;
 }
 
 .gui-bot-section-title--armed {
@@ -1436,7 +1445,8 @@ html.gui-vt-bot-pin .gui-bot-list {
 		transition: none;
 	}
 
-	.gui-bot-list-hint {
+	.gui-bot-list-hint,
+	.gui-bot-drop-hidden {
 		animation: none;
 	}
 }

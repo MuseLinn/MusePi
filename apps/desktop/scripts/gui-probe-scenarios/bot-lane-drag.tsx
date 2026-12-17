@@ -7,9 +7,10 @@
  *  - plain pinned tiles + list rows (face size, model/role marks, long names);
  *  - custom sections (expanded, empty, collapsed) + unsectioned rows + rooms;
  *  - the main bot unpinned in the list (crown + model badge at list scale);
- *  - all-pinned (empty list) at rest;
- *  - drag in flight: list zone armed/over, hide zone armed/over, section
- *    header armed/over, and the empty list filling the remaining height;
+ *  - all-pinned (empty list) at rest — no hide bar at rest (W492);
+ *  - drag in flight: list zone armed/over, the hide zone appears armed/over
+ *    only while a hideable bot/room is dragged, section header armed/over,
+ *    and the empty list filling the remaining height;
  *  - the right-hand manage pane hero (no crowns/model marks on the face).
  *
  * Every measurement is read from the composed DOM; the screen shots are
@@ -363,6 +364,7 @@ function laneMeasurement(body: ParentNode) {
 		rowAvatarW: boxOf(firstRowAvatar)?.w ?? 0,
 		rowModelBadgeW: boxOf(rowModel)?.w ?? 0,
 		rowCrownBadgeW: boxOf(rowCrown)?.w ?? 0,
+		hiddenZoneExists: hiddenZone !== null,
 		hiddenZoneH: boxOf(hiddenZone)?.h ?? 0,
 		hiddenVisible: Boolean(hiddenZone && hiddenZone.getBoundingClientRect().height > 0),
 		hiddenInScroll: hiddenZone ? Boolean(scroller?.contains(hiddenZone)) : false,
@@ -589,9 +591,9 @@ export default {
 			rowFaceW: { min: 44, max: 48 },
 			rowAvatarW: { min: 44, max: 48 },
 			rowModelBadgeW: { min: 10, max: 14 },
-			hiddenZoneH: { min: 34, max: 38 },
-			hiddenVisible: true,
-			hiddenInScroll: false,
+			// W492: at rest the lane runs to the panel foot — no hide bar/placeholder.
+			hiddenZoneExists: false,
+			hiddenVisible: false,
 			sectionArmedCount: 0,
 		},
 	},
@@ -609,7 +611,7 @@ export default {
 			groupRowH: { min: 70, max: 76 },
 			nameLeftDelta: 0,
 			groupNameLeft: { min: 60 },
-			hiddenZoneH: { min: 34, max: 38 },
+			hiddenZoneExists: false,
 			sectionArmedCount: 0,
 		},
 	},
@@ -627,7 +629,7 @@ export default {
 			rowModelBadgeW: { min: 10, max: 14 },
 			mainTitleDisplay: "none",
 			mainNameTextW: { min: 28 },
-			hiddenZoneH: { min: 34, max: 38 },
+			hiddenZoneExists: false,
 		},
 	},
 	"w478-empty-pinned": {
@@ -639,10 +641,8 @@ export default {
 			return laneMeasurement(body);
 		},
 		expect: {
-			hiddenZone: { "box.h": { min: 30 } },
-			hiddenZoneH: { min: 34, max: 38 },
-			hiddenVisible: true,
-			hiddenInScroll: false,
+			hiddenZoneExists: false,
+			hiddenVisible: false,
 			listZoneH: { min: 200 },
 		},
 	},
@@ -662,12 +662,14 @@ export default {
 			return laneMeasurement(body);
 		},
 		expect: {
+			hiddenZoneExists: true,
 			hiddenZone: { "box.h": { min: 30 } },
 			listArmed: true,
 			listOver: true,
 			hiddenArmed: true,
 			hiddenOver: false,
 			hiddenZoneH: { min: 38, max: 42 },
+			hiddenInScroll: false,
 			sectionArmedCount: 0,
 			sectionOverCount: 0,
 			listZoneH: { min: 200 },
@@ -680,15 +682,21 @@ export default {
 		},
 		async measure(body) {
 			const source = body.querySelector<HTMLElement>(".gui-bot-row[data-bot-id='fangxu']");
+			// W492: the hide zone only exists once the hideable drag is in
+			// flight, so it is resolved after dragstart instead of at rest.
+			const transfer = new DataTransfer();
+			source?.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+			await sleep(70);
 			const hidden = body.querySelector<HTMLElement>("[data-bot-zone='hidden']");
-			await dragSource(source, [
-				{ el: hidden, type: "dragenter" },
-				{ el: hidden, type: "dragover" },
-			]);
+			if (hidden) {
+				hidden.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				hidden.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+			}
 			await settle();
 			return laneMeasurement(body);
 		},
 		expect: {
+			hiddenZoneExists: true,
 			hiddenZone: { "box.h": { min: 30 } },
 			hiddenArmed: true,
 			hiddenOver: true,
@@ -710,6 +718,7 @@ export default {
 			return laneMeasurement(body);
 		},
 		expect: {
+			hiddenZoneExists: true,
 			hiddenZone: { "box.h": { min: 30 } },
 			hiddenArmed: true,
 			hiddenOver: false,
@@ -734,6 +743,7 @@ export default {
 			return laneMeasurement(body);
 		},
 		expect: {
+			hiddenZoneExists: true,
 			hiddenZone: { "box.h": { min: 30 } },
 			listArmed: true,
 			listOver: true,

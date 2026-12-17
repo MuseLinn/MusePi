@@ -1479,7 +1479,7 @@ describe("BotLanePanel drag", () => {
 		expect(row?.querySelector(".gui-bot-row-main") !== null).toBe(true);
 	});
 
-	it("dropping on the hidden zone hides the bot; the main bot never arms it", async () => {
+	it("surfaces the hidden zone only while a hideable bot is dragged; the main bot never opens it", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -1490,33 +1490,66 @@ describe("BotLanePanel drag", () => {
 			},
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
-		expect(hiddenZone !== null).toBe(true);
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
+		// At rest the lane runs to the panel foot: no hidden zone, no label.
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 
-		// Dragging the main bot: the zone stays unarmed and refuses the drop.
+		// Dragging the main bot: it cannot be hidden, so the zone never appears.
 		const chiefTile = container.querySelector<HTMLElement>("[data-bot-zone='tiles'] [data-bot-id='chief']")!;
 		const mainDrag = transfer();
 		await act(async () => chiefTile.dispatchEvent(drag("dragstart", mainDrag)));
 		await flush(2);
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
-		await act(async () => hiddenZone.dispatchEvent(drag("drop", mainDrag)));
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
+		await act(async () => chiefTile.dispatchEvent(drag("dragend", mainDrag)));
 		await flush(4);
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([]);
 
-		// Dragging a plain row: the zone arms, and the drop lands the hidden flag.
+		// Dragging a plain row: the zone appears armed at the panel foot and
+		// accepts the drop, then leaves with the gesture.
 		const row = container.querySelector<HTMLElement>("[data-bot-zone='list'] [data-bot-id='a']")!;
 		const into = transfer();
 		await act(async () => row.dispatchEvent(drag("dragstart", into)));
 		await flush(2);
-		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
-		await act(async () => hiddenZone.dispatchEvent(drag("drop", into)));
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']");
+		expect(hiddenZone !== null).toBe(true);
+		expect(hiddenZone!.classList.contains("gui-bot-drop-hidden--armed")).toBe(true);
+		expect(hiddenZone!.closest(".gui-side-panel-scroll") === null).toBe(true);
+		expect(hiddenZone!.textContent?.trim()).toBe(t("agents.botsDropToHide"));
+		await act(async () => hiddenZone!.dispatchEvent(drag("drop", into)));
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
 			{ method: "bot.flags", params: { id: "a", hidden: true } },
 		]);
 		// The row leaves the plain list at once (search still finds it).
 		expect(container.querySelector("[data-bot-zone='list'] [data-bot-id='a']") === null).toBe(true);
+		await act(async () => row.dispatchEvent(drag("dragend", into)));
+		await flush(4);
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
+	});
+
+	it("does not surface the hidden zone for an already hidden bot found through search", async () => {
+		const rpc = {
+			request: async (method: string) =>
+				method === "bot.list"
+					? [
+							fullIdentity({ id: "chief", main: true, pinned: true }),
+							fullIdentity({ id: "secret", name: "Secret Bot", hidden: true }),
+						]
+					: { ok: true },
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const search = container.querySelector<HTMLInputElement>(".gui-bot-lane-search input")!;
+		await typeInto(search, "Secret");
+		await flush(3);
+		const row = container.querySelector<HTMLElement>("[data-bot-id='secret']")!;
+		expect(row !== null).toBe(true);
+		const dt = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", dt)));
+		await flush(2);
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
+		await act(async () => row.dispatchEvent(drag("dragend", dt)));
+		await flush(2);
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 	});
 
 	it("settled tile hover shows the preview card after 350ms, never during a drag", async () => {
@@ -1741,13 +1774,15 @@ describe("BotLanePanel drag", () => {
 			},
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
-		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
-		expect(hiddenZone.closest(".gui-side-panel-scroll") === null).toBe(true);
-		expect(hiddenZone.textContent?.trim()).toBe(t("agents.botsHideZone"));
+		expect(container.querySelector("[data-bot-zone='hidden']") === null).toBe(true);
 		const row = container.querySelector<HTMLElement>("[data-bot-id='a']")!;
 		const dragData = transfer();
 		await act(async () => row.dispatchEvent(drag("dragstart", dragData)));
 		await flush(2);
+		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']");
+		expect(hiddenZone !== null).toBe(true);
+		expect(hiddenZone!.closest(".gui-side-panel-scroll") === null).toBe(true);
+		expect(hiddenZone!.textContent?.trim()).toBe(t("agents.botsDropToHide"));
 		const header = container.querySelector<HTMLElement>("[data-bot-section='s1']")!;
 		expect(header.classList.contains("gui-bot-section-title--armed")).toBe(true);
 		await act(async () => header.dispatchEvent(drag("dragover", dragData)));
