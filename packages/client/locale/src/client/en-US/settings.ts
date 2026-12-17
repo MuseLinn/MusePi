@@ -2557,7 +2557,7 @@ export const settings = {
 		"Keeps notes from past work on this machine and brings back what is relevant. Nothing leaves your computer unless you pick a remote backend later.",
 	"settings.onboardingMemoryIdle": "Tidy memory when I'm away",
 	"settings.onboardingMemoryIdleDescription":
-		"After an hour of quiet, fold older notes into summaries in the background.",
+		"After a quiet spell (an hour by default), MusePi tidies memory in the background: deduplicating, merging related notes, and clearing expired entries. The delay is adjustable in Settings.",
 	"settings.onboardingBranchDesign": "Design mode (new)",
 	"settings.onboardingBranchDesignBody":
 		"Design mode turns the agent into a UI designer: it aligns on a brief first (goal, platform, style baseline, references, deliverable), judges structure before colours, and produces a previewable design artifact with a manifest instead of writing implementation code. Switch back to Work mode when you want it built.",
@@ -8024,9 +8024,9 @@ export const settings = {
 	"settings.memory.group.maintenance": "Memory Maintenance",
 	"settings.memory.idleEnqueue.title": "Consolidate Memory When Idle",
 	"settings.memory.idleEnqueue.desc":
-		"After a quiet spell, fold aged working memory into durable summaries in the background. The backend's own cutoff decides what is old enough; a run with nothing eligible does nothing.",
+		"After a quiet spell, tidy memory on its own: drop duplicates, archive expired entries, and let a small model merge near-duplicates, resolve contradictory notes, and move overly long resident notes out of the resident layer. Which passes run depends on the active memory backend.",
 	"settings.memory.idleEnqueueMinutes.title": "Idle Consolidation Delay",
-	"settings.memory.idleEnqueueMinutes.desc": "How long the session stays quiet before consolidation runs.",
+	"settings.memory.idleEnqueueMinutes.desc": "How long the session stays quiet before the tidy run starts.",
 	"settings.memory.idleEnqueueMinutes.option.15m": "15 minutes",
 	"settings.memory.idleEnqueueMinutes.option.30m": "30 minutes",
 	"settings.memory.idleEnqueueMinutes.option.1h": "1 hour",
