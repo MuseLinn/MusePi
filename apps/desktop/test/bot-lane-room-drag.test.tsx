@@ -329,7 +329,9 @@ describe("room row drag placement (W452)", () => {
 		const { container } = await mountPanel(daemon.rpc);
 		const hiddenZone = container.querySelector<HTMLElement>("[data-bot-zone='hidden']")!;
 		expect(hiddenZone.classList.contains("gui-bot-drop-hidden--armed")).toBe(false);
-		expect(hiddenZone.textContent?.trim()).toBe("");
+		// The bar is persistent now (#W478): at rest it carries its quiet label
+		// and only switches to the drop instruction while a room is in flight.
+		expect(hiddenZone.textContent?.trim()).toBe(t("agents.botsHideZone"));
 		const row = container.querySelector<HTMLElement>("[data-group-id='design']")!;
 		const into = transfer(GROUP);
 		await act(async () => row.dispatchEvent(drag("dragstart", into)));

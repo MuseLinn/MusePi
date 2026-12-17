@@ -1865,6 +1865,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 	 * face box would slice the disc and its ring (see the tile face). */
 }
 
+/* The avatar root is an inline span by default, so its line box adds a
+ * descender below the 46px art (measured 44×49 with size 44 inside a 46px
+ * slot). A flex root makes the box exactly the drawn size. */
+.gui-bot-row-face > .gui-agent-avatar {
+	display: inline-flex;
+	line-height: 0;
+}
+
 .gui-bot-row-text {
 	display: flex;
 	min-width: 0;
@@ -1932,6 +1940,13 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-bot-row-title::before {
 	content: "· ";
 	color: var(--color-text-faint);
+}
+
+/* A trailing state pill (main / private) already spends name-line width; the
+ * role label is the first to yield so the name keeps its words instead of
+ * collapsing to "鲸…" at the 280px pane (measured with the 46px face). */
+.gui-bot-row-name:has(.gui-bot-row-main, .gui-bot-row-private) .gui-bot-row-title {
+	display: none;
 }
 
 /* A trailing state badge is a state, not an error: muted ink, no alarm colour. */
@@ -2825,40 +2840,43 @@ html.gui-vt-bot-pin .gui-bot-list {
  * Overlapping circles say that in 28px; a list of names would not fit. */
 .gui-group-faces {
 	display: flex;
-	/* The SAME slot as a bot's single face (32px): a room and a bot are rows of
+	/* The SAME slot as a bot's single face (46px): a room and a bot are rows of
 	 * one list, so their names must start on one line. The first face is whole
-	 * and the rest tuck under it, which is how three 20px faces read as one
-	 * object inside a slot that is narrower than 20 + 12 + 12. */
-	width: 32px;
+	 * and the rest tuck under it, which is how member faces read as one object
+	 * inside the shared slot. */
+	width: 46px;
 	flex-shrink: 0;
 	align-items: center;
 }
 
 .gui-group-face {
 	display: flex;
-	width: 20px;
-	height: 20px;
+	align-items: center;
+	justify-content: flex-start;
+	width: 28px;
+	height: 28px;
 	flex-shrink: 0;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-md);
 	background: var(--color-surface, var(--color-surface));
 	overflow: hidden;
 }
 
-/* The faces FILL the slot rather than sitting inside it: a bot's face is 32px
- * and a room's stack occupies the same 32px, so the two names start on one
- * line. The first face is the full 32px; the rest tuck under it at 20px and
- * are clipped by the slot's own edge, which is what makes three members read
- * as a stack instead of a queue. */
+/* The faces FILL the slot rather than sitting inside it: a bot's face is 46px
+ * and a room's stack occupies the same 46px, so the two names start on one
+ * line. The first face is the full 46px box holding a 28px face flush left;
+ * the rest tuck under it at 28px and are clipped by the slot's own edge, which
+ * is what makes members read as a stack instead of a queue. */
 .gui-group-faces > .gui-group-face:first-child {
-	width: 32px;
-	height: 32px;
+	justify-content: flex-start;
+	width: 46px;
+	height: 46px;
 }
 
 /* Overlap rather than gap, and on top of each other rather than in a row: the
  * slot is one face wide, so a second face is a hint that the room has more
  * members, not a second portrait. */
 .gui-group-face + .gui-group-face {
-	margin-left: -20px;
+	margin-left: -28px;
 	align-self: center;
 }
 
@@ -3806,6 +3824,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 /* A direct chat is a room with two members; the mark says which one is private
  * without giving it a section of its own. */
 .gui-group-dm {
+	flex: none;
 	margin-left: 6px;
 	padding: 0 5px;
 	border-radius: var(--radius-sm);

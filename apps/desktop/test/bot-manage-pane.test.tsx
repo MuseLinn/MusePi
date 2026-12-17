@@ -106,6 +106,37 @@ describe("BotManagePane", () => {
 		expect(container.querySelector("[data-bot-look]") === null).toBe(true);
 	});
 
+	it("keeps crown and model marks off the hero and the settings identity", async () => {
+		// The main bot with a branded provider is the loudest case: before W478
+		// the right pane hung a crown on both identity faces (and a model disc
+		// where the provider resolved). Placement marks belong to tiles and list
+		// rows, which is where a person picks a bot.
+		const marked = { ...bot, model: "openai/gpt-5" };
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return { ...marked };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				if (method === "cron.list") return { tasks: [], runs: [] };
+				if (method === "memory.workspace") return { supported: false };
+				if (method === "notes.list") return { notes: [] };
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotManagePane rpc={rpc as never} bot={marked} />);
+		const hero = container.querySelector(".gui-agent-info-head")!;
+		expect(hero.querySelector(".gui-agent-avatar") !== null).toBe(true);
+		expect(hero.querySelectorAll(".gui-agent-avatar-badge").length).toBe(0);
+
+		await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-settings-open]")?.click());
+		await until(() => container.querySelector(".bm-settings-id") !== null, "settings identity");
+		const settingsId = container.querySelector(".bm-settings-id")!;
+		expect(settingsId.querySelector(".gui-agent-avatar") !== null).toBe(true);
+		expect(settingsId.querySelectorAll(".gui-agent-avatar-badge").length).toBe(0);
+		expect(container.querySelectorAll(".gui-agent-avatar-badge").length).toBe(0);
+	});
+
 	it("opens the appearance editor popover when the avatar is clicked", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {

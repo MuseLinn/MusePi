@@ -2227,8 +2227,13 @@ export default function BotLanePanel({
 		const activeDragForSections = dragging ?? draggingRef.current;
 		const sectionDragBotId =
 			pendingPin?.id ?? (activeDragForSections?.kind === "bot" ? activeDragForSections.id : null);
+		// Only list rows carry a section: a pinned bot lives in the tile grid, so
+		// dragging its tile must not light up section headers that would store a
+		// membership the grid never shows.
 		const sectionDragBot =
-			sectionDragBotId === null ? null : ((bots ?? []).find(bot => bot.id === sectionDragBotId) ?? null);
+			sectionDragBotId === null
+				? null
+				: ((bots ?? []).find(bot => bot.id === sectionDragBotId && !tiles.includes(bot)) ?? null);
 		const currentSectionOfDrag = sectionDragBot ? (sectionByBot.get(sectionDragBot.id) ?? null) : undefined;
 		const sectionKeyFor = (sectionId: string | null): string => sectionId ?? "__unsectioned__";
 		const sectionDropProps = (sectionId: string | null): Record<string, unknown> => {
@@ -2237,7 +2242,7 @@ export default function BotLanePanel({
 			return {
 				onDragOver: (event: React.DragEvent<HTMLElement>) => {
 					const drag = draggingRef.current;
-					if (!drag || drag.kind !== "bot" || drag.id !== sectionDragBot.id) return;
+					if (drag?.kind !== "bot" || drag.id !== sectionDragBot.id) return;
 					if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
 					event.preventDefault();
 					event.stopPropagation();
@@ -2251,7 +2256,7 @@ export default function BotLanePanel({
 				},
 				onDrop: (event: React.DragEvent<HTMLElement>) => {
 					const drag = draggingRef.current;
-					if (!drag || drag.kind !== "bot" || drag.id !== sectionDragBot.id) return;
+					if (drag?.kind !== "bot" || drag.id !== sectionDragBot.id) return;
 					if (![...event.dataTransfer.types].includes(BOT_DRAG_TYPE)) return;
 					event.preventDefault();
 					event.stopPropagation();
@@ -2634,7 +2639,7 @@ export default function BotLanePanel({
 											<span key={member.id} className="gui-group-face">
 												<AgentAvatar
 													state={group.busyBotId === member.id ? "working" : "listening"}
-													size={20}
+													size={28}
 													preset={faceOf(member).preset}
 													seed={faceOf(member).seed}
 													style={faceOf(member).style}
@@ -2646,7 +2651,11 @@ export default function BotLanePanel({
 									</span>
 									<span className="gui-bot-row-text">
 										<span className="gui-bot-row-name">
-											{group.name}
+											{/* Same ellipsis label as a bot row: the name is one
+											 *  nowrap line that yields width instead of wrapping
+											 *  character-by-character and inflating the row at
+											 *  the minimum panel width. */}
+											<span className="gui-bot-row-name-text">{group.name}</span>
 											{/* A direct chat is marked, not separate: it is the
 											 *  same room entity with two members, and the mark
 											 *  is what tells a person which one is private. */}
@@ -2798,7 +2807,7 @@ export default function BotLanePanel({
 										pinnedMood={bot.defaultMood}
 										badge={bot.main === true ? "crown" : undefined}
 										modelBadge={bot.model}
-										size={44}
+										size={46}
 										preset={faceOf(bot).preset}
 										seed={faceOf(bot).seed}
 										style={faceOf(bot).style}

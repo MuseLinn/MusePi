@@ -112,6 +112,7 @@ type Box = {
 	gap: string;
 	bg: string;
 	shadow: string;
+	minHeight: string;
 	fontSize: string;
 	fontWeight: string;
 	color: string;
@@ -130,6 +131,7 @@ async function metrics(selector: string): Promise<Box> {
 			gap: s.rowGap,
 			bg: s.backgroundColor,
 			shadow: s.boxShadow,
+			minHeight: s.minHeight,
 			fontSize: s.fontSize,
 			fontWeight: s.fontWeight,
 			color: s.color,
@@ -164,8 +166,21 @@ describe("bot lane list alignment (W450)", () => {
 		expect(selected.h).toBe(room.h);
 		expect(bot.px).toBe(room.px);
 		expect(bot.gap).toBe(room.gap);
-		expect(room.px).toBe("8px");
-		expect(room.gap).toBe("10px");
+		// W478 raised the shared row rhythm with the larger 46px faces.
+		expect(room.px).toBe("10px");
+		expect(room.gap).toBe("12px");
+	});
+
+	test("a row and its face slide to the larger list size together (W478)", async () => {
+		const bot = await metrics("[data-bot-id='alice']");
+		const botFace = await metrics("[data-bot-id='alice'] .gui-bot-row-face");
+		const roomFaces = await metrics("[data-group-id='design'] .gui-group-faces");
+		expect(bot.minHeight).toBe("72px");
+		expect(botFace.w).toBe(46);
+		expect(botFace.h).toBe(46);
+		// The room's member stack occupies the same slot so both names start on one x.
+		expect(roomFaces.w).toBe(46);
+		expect(roomFaces.w).toBe(botFace.w);
 	});
 });
 

@@ -1654,6 +1654,65 @@ describe("BotLanePanel drag", () => {
 		await flush(4);
 		expect(calls.filter(call => call.method === "bot.sectionsSave").length).toBe(savesBefore);
 	});
+
+	it("offers section headers to list rows only, never to a pinned tile", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		let sections = [
+			{ id: "s1", name: "Alpha", botIds: ["b"] },
+			{ id: "s2", name: "Beta", botIds: [] as string[] },
+		];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.list") return [fullIdentity({ id: "a", pinned: true }), fullIdentity({ id: "b" })];
+				if (method === "group.list") return [];
+				if (method === "bot.sections") return sections;
+				if (method === "bot.sectionsSave") {
+					sections = (params as { sections: typeof sections }).sections;
+					return sections;
+				}
+				return { ok: true };
+			},
+		};
+		const container = await mount(<BotLanePanel rpc={rpc as never} />);
+		const alpha = container.querySelector<HTMLElement>("[data-bot-section='s1']")!;
+		const beta = container.querySelector<HTMLElement>("[data-bot-section='s2']")!;
+
+		// A pinned bot lives in the tile grid: sections group list rows, so
+		// dragging its tile must not light up headers or store a membership the
+		// grid never shows.
+		const tile = container.querySelector<HTMLElement>("[data-bot-tile][data-bot-id='a']")!;
+		const tileDrag = transfer();
+		await act(async () => tile.dispatchEvent(drag("dragstart", tileDrag)));
+		await flush(2);
+		expect(beta.classList.contains("gui-bot-section-title--armed")).toBe(false);
+		await act(async () => beta.dispatchEvent(drag("dragover", tileDrag)));
+		await flush(2);
+		expect(beta.classList.contains("gui-bot-section-title--over")).toBe(false);
+		await act(async () => beta.dispatchEvent(drag("drop", tileDrag)));
+		await flush(4);
+		expect(calls.filter(call => call.method === "bot.sectionsSave")).toEqual([]);
+
+		// The list row that sections actually group is the drag that owns them:
+		// Beta arms as a target, its own group Alpha does not, and the drop moves.
+		const row = container.querySelector<HTMLElement>("[data-bot-zone='list'] [data-bot-id='b']")!;
+		const rowDrag = transfer();
+		await act(async () => row.dispatchEvent(drag("dragstart", rowDrag)));
+		await flush(2);
+		expect(alpha.classList.contains("gui-bot-section-title--armed")).toBe(false);
+		expect(beta.classList.contains("gui-bot-section-title--armed")).toBe(true);
+		await act(async () => beta.dispatchEvent(drag("dragover", rowDrag)));
+		await flush(2);
+		expect(beta.classList.contains("gui-bot-section-title--over")).toBe(true);
+		await act(async () => beta.dispatchEvent(drag("drop", rowDrag)));
+		await flush(6);
+		expect(calls.filter(call => call.method === "bot.sectionsSave").at(-1)?.params).toEqual({
+			sections: [
+				{ id: "s1", name: "Alpha", botIds: [] },
+				{ id: "s2", name: "Beta", botIds: ["b"] },
+			],
+		});
+	});
 });
 
 describe("BotLanePanel delete and first run", () => {
