@@ -117,13 +117,20 @@ describe("the liquid-glass ladder follows the active theme, not the default pale
 		}
 	});
 
-	test("the transcript fade bands use the card's exact composite surface", () => {
+	test("the transcript fade bands frost without painting a surface", () => {
 		const css = read(TOKENS);
 		expect(declaration(css, "--gui-card-surface-fade")).toContain("var(--gui-card-surface)");
 		expect(declaration(css, "--gui-card-surface-fade")).toContain("var(--bg)");
 		const chat = read(CHAT);
 		const bands = chat.slice(chat.indexOf(".gui-chat-fade {"), chat.indexOf("/* ── Focus mode"));
-		expect(bands).toContain("var(--gui-card-surface-fade)");
+		// W435 immersion: the bands paint nothing. They only grade progressive
+		// backdrop blur with their own masks, so the workspace glass stays one
+		// continuous surface and no card-coloured patch appears over the stream.
+		expect(bands).not.toContain("background-image");
+		expect(bands).not.toContain("background:");
+		expect(bands).toContain("var(--gui-blur-progressive-1)");
+		expect(bands).toContain("backdrop-filter");
+		expect(bands, "fade still paints the old card surface").not.toContain("var(--gui-card-surface-fade)");
 		expect(bands, "fade still paints the raw theme surface").not.toContain("var(--color-surface)");
 	});
 

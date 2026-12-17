@@ -181,15 +181,17 @@ function stylesheetText() {
 	 */
 	const petWindowRules = (): string => {
 		if (!existsSync(petWindow)) return "";
-		return readFileSync(petWindow, "utf8")
-			.replace(/(^|\n):root\s*\{/g, "$1.gui-pet, .pet-bubbles, .pet-window {")
-			// The light-scheme block overrides those tokens; in the real pet
-			// document it matches the same root element, so in the probe it must
-			// out-rank the scoped dark defaults above.
-			.replace(
-				/(^|\n)\[data-theme="light"\]\s*\{/g,
-				'$1html[data-theme="light"] .gui-pet, html[data-theme="light"] .pet-bubbles, html[data-theme="light"] .pet-window {',
-			);
+		return (
+			readFileSync(petWindow, "utf8")
+				.replace(/(^|\n):root\s*\{/g, "$1.gui-pet, .pet-bubbles, .pet-window {")
+				// The light-scheme block overrides those tokens; in the real pet
+				// document it matches the same root element, so in the probe it must
+				// out-rank the scoped dark defaults above.
+				.replace(
+					/(^|\n)\[data-theme="light"\]\s*\{/g,
+					'$1html[data-theme="light"] .gui-pet, html[data-theme="light"] .pet-bubbles, html[data-theme="light"] .pet-window {',
+				)
+		);
 	};
 	// Sheets imported by an ENTRY file rather than by gui.css. `gui.css` is not
 	// the only source of desktop styles: the task center's tabs, calendar and

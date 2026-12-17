@@ -309,6 +309,10 @@ export function BotRoomCapsule({
 			type="button"
 			className="gui-bot-dm-capsule gui-room-capsule"
 			data-bot-room-capsule=""
+			// Stable lane hook (geometry/role tests read [data-agent-role]): the
+			// room capsule replaced the group island pill, so it carries the same
+			// role mark the pill used to.
+			data-agent-role="group"
 			aria-expanded={expanded}
 			title={roomName}
 			onClick={onOpen}
