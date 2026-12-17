@@ -106,6 +106,14 @@ describe("AgentSession idle custom-message emit", () => {
 				.getEntries()
 				.filter(e => e.type === "custom_message" && (e as { customType?: string }).customType === ADVISOR_TYPE);
 			expect(cards).toHaveLength(1);
+			// The live agent context holds the card once too: the external
+			// message_end frame must not append a second copy after the idle
+			// branch already appended it.
+			expect(
+				s.messages.filter(
+					message => message.role === "custom" && (message as { customType?: string }).customType === ADVISOR_TYPE,
+				),
+			).toHaveLength(1);
 			// The mark never leaks into serialized payloads.
 			expect(JSON.stringify(frames[1]!.message)).not.toContain("skipPersist");
 		} finally {

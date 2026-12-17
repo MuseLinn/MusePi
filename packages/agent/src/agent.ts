@@ -451,7 +451,7 @@ export class Agent {
 	#appendOnlyContext?: AppendOnlyContextManager;
 	#pauseGate?: PauseGate;
 	#beforeQueuedMessageDequeueHooks = new Set<(signal?: AbortSignal) => Promise<void> | void>();
-	#beforeModelCallHooks = new Set<(signal?: AbortSignal) => Promise<void> | void>();
+	#beforeModelCallHooks = new Set<(signal?: AbortSignal, context?: AgentContext) => Promise<void> | void>();
 
 	/** Buffered Cursor tool results with text length at time of call (for correct ordering) */
 	#cursorToolResultBuffer: CursorToolResultEntry[] = [];
@@ -846,15 +846,16 @@ export class Agent {
 		return () => this.#beforeQueuedMessageDequeueHooks.delete(registration);
 	}
 
-	/** Register an independently removable hook that runs immediately before each model call. */
-	addBeforeModelCallHook(hook: (signal?: AbortSignal) => Promise<void> | void): () => void {
-		const registration = (signal?: AbortSignal) => hook(signal);
+	/** Register an independently removable hook that runs immediately before each model call.
+	 *  The live request context is passed so a hook can add context that must reach THIS request. */
+	addBeforeModelCallHook(hook: (signal?: AbortSignal, context?: AgentContext) => Promise<void> | void): () => void {
+		const registration = (signal?: AbortSignal, context?: AgentContext) => hook(signal, context);
 		this.#beforeModelCallHooks.add(registration);
 		return () => this.#beforeModelCallHooks.delete(registration);
 	}
 
-	async #runBeforeModelCallHooks(signal?: AbortSignal): Promise<void> {
-		for (const hook of this.#beforeModelCallHooks) await hook(signal);
+	async #runBeforeModelCallHooks(signal?: AbortSignal, context?: AgentContext): Promise<void> {
+		for (const hook of this.#beforeModelCallHooks) await hook(signal, context);
 	}
 
 	async #runBeforeQueuedMessageDequeueHooks(signal?: AbortSignal): Promise<void> {
@@ -944,7 +945,14 @@ export class Agent {
 		this.#asideMessageProvider = fn;
 	}
 
-	emitExternalEvent(event: AgentEvent) {
+	/**
+	 * Broadcast an event that originated outside the agent loop (an idle
+	 * custom message, a preserved advisor card, …). `message_end` appends the
+	 * message to the conversation by default; a caller that already appended
+	 * the exact message to `state.messages` passes `{ appendMessage: false }`
+	 * so subscribers still see the frame without a second state copy.
+	 */
+	emitExternalEvent(event: AgentEvent, options?: { appendMessage?: boolean }) {
 		switch (event.type) {
 			case "message_start":
 			case "message_update":
@@ -952,7 +960,7 @@ export class Agent {
 				break;
 			case "message_end":
 				this.#state.streamMessage = null;
-				this.appendMessage(event.message);
+				if (options?.appendMessage !== false) this.appendMessage(event.message);
 				break;
 			case "tool_execution_start":
 				this.#state.pendingToolCalls.add(event.toolCallId);
@@ -1521,7 +1529,7 @@ export class Agent {
 			getApiKey: this.getApiKey,
 			getToolContext: this.#getToolContext,
 			syncContextBeforeModelCall: async (context, signal) => {
-				await this.#runBeforeModelCallHooks(signal);
+				await this.#runBeforeModelCallHooks(signal, context);
 				if (this.#listeners.size > 0) {
 					await Bun.sleep(0);
 				}

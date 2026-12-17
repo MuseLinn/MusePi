@@ -125,6 +125,15 @@ bot 会话里的插问走全站共享的 `/btw` 面，不另做一套：`session
 - 失败的调用永远不隐藏——隐藏它会把一个坏掉的步骤变成沉默；
 - 卡片隐藏时不折叠摘要行，因为摘要会变成唯一留下的痕迹，读起来像一张丢失的卡。
 
+## 消息表情回应（reaction）
+
+表情回应是聊天记录状态，不是唤醒。`session.reactionToggle` 把选择写入用户侧车（`reactions.json`），并在选择变化时给 bot 留一条安静的 `bot-reaction` 上下文备注（`display:true`，送模型时转成 `developer` 消息）：`(The user reacted ❤️ to your message “…”)` 或 `(The user removed their reaction from your message “…”)`。新近落在最新 assistant 消息上的 👍/👎 走回答结算——解决待答 ask 或停放的电脑接管——不再留备注。
+
+- transcript 用视图键（`messageKey`：`role:timestamp`）寻址消息，而落盘的 SDK 条目自带十六进制 id；摘录与结算两者都认，所以真实 GUI 的切换能引用正确的那条消息。
+- 切换从不启动回合，也不 steer 正在流式的运行。live 会话经 `AgentSession.appendContextMessage` 得到备注（追加并只持久化一次，不进队列）；运行进行中时，下一次模型请求由 before-model 上下文钩子带上它，会话落定后再补发 live 帧。移除或更换表情是下一条备注，按顺序保留；重复的同状态切换是空操作。
+- 空闲关闭、被 LRU 驱逐或重启前的会话没有可追加的 live agent。备注留在持久 outbox（`reaction-notes.json`）；激活时在构建会话之前把它回放进重开的 transcript，live 会话的运行/回合边界也会冲刷残留队列。`details.noteId` 让两条路径都幂等——重试不会追加第二条相同备注。
+- 投递失败会记日志并留在队列重试，不静默吞掉。
+
 ## bot RPC
 
 | 方法 | 参数 | 结果 |

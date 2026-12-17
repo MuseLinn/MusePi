@@ -114,6 +114,15 @@ A failed call is shown either way. That rule lives in `toolRowHidden` and is not
 - a failed call is never hidden — hiding it would turn a broken step into silence;
 - with cards hidden, consecutive rows are not summarized either, since a summary line would be the only trace left and would read as a missing card.
 
+## Message reactions
+
+Reactions are chat transcript state, not wake-ups. `session.reactionToggle` writes the pick to the person's sidecar (`reactions.json`) and, when the pick changed, leaves the bot one quiet `bot-reaction` context note (`display:true`, converted to a `developer` message for the model): `(The user reacted ❤️ to your message “…”)` or `(The user removed their reaction from your message “…”)`. A 👍/👎 newly left on the newest assistant message is answer settlement instead — it resolves a pending ask or parked computer handoff — and adds no note.
+
+- The transcript addresses messages by view key (`messageKey`: `role:timestamp`), while a persisted SDK entry carries its own hex id; excerpts and settlement accept either, so a real GUI toggle quotes the right message.
+- A toggle never starts a turn or steers a streaming run. A live session gets the note through `AgentSession.appendContextMessage` (append and persist once, no queue); while a run is in flight the next model request picks it up through the before-model context hook, and live frames are emitted once the session settles. Removing or changing a reaction is another note, in order; repeated identical toggles are no-ops.
+- An idle-closed, LRU-evicted or pre-restart session has no live agent to append to. The note waits in a durable outbox (`reaction-notes.json`); activation flushes it into the reopened transcript before the session is built, and a live session's run/turn boundaries flush anything still queued. `details.noteId` makes both paths idempotent — a retry never appends a second note.
+- Delivery failures are logged and the note stays queued for retry; nothing is silently swallowed.
+
 ## Bot RPC
 
 | Method | Params | Result |

@@ -54,7 +54,17 @@ import {
 } from "../bots/lane-policy";
 import { BOT_PROFILE_NAME_MAX, isLegalBotTint, matchingTint, validateBotAvatar } from "../bots/look";
 import { renderBotPersona } from "../bots/persona";
-import { normalizeReaction, type ReactionEntry, ReactionsStore, reactionKey } from "../bots/reactions";
+import {
+	appendPendingReactionNotesToManager,
+	normalizeReaction,
+	type ReactionEntry,
+	type ReactionNote,
+	ReactionNotesStore,
+	ReactionsStore,
+	reactionKey,
+	reactionNoteContent,
+	reactionNoteDetails,
+} from "../bots/reactions";
 import { placeBotInSection, readBotSections, writeBotSections } from "../bots/sections";
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
@@ -1457,6 +1467,9 @@ export class DaemonSessionHost {
 	/** Message reactions sidecar (W372): canonical-key map persisted in
 	 *  the agent dir; the transcript rows read it through bot.reactions. */
 	readonly #reactions = new ReactionsStore(() => path.join(this.agentDir(), "reactions.json"));
+	/** Pending reaction notes for sessions that were not live when toggled:
+	 *  durable outbox replayed on activation / before the next live request. */
+	readonly #reactionNotes = new ReactionNotesStore(() => path.join(this.agentDir(), "reaction-notes.json"));
 	/** Last incoming cross-bot hop count per receiver session (W340 D3):
 	 *  the next outbound message from that session continues at +1. */
 	readonly #hopBySession = new Map<string, number>();
@@ -3461,24 +3474,171 @@ export class DaemonSessionHost {
 		return this.#reactions.forSession(sessionId);
 	}
 
-	/** Flatten a session entry's message text for excerpts (reaction notes). */
-	#entryText(entryId: string, sessionId: string): string {
+	/** Entry text from any entry list. Live SDK entries and view-space
+	 *  snapshot entries use different id spaces (SDK hex id vs the
+	 *  transcript's `messageKey(role:timestamp)` key the UI sends back), so a
+	 *  message entry matches either its own id or its view key. */
+	#entryTextFromEntries(entries: readonly unknown[], entryId: string): string {
+		for (const candidate of entries) {
+			if (!candidate || typeof candidate !== "object") continue;
+			const entry = candidate as {
+				type?: unknown;
+				id?: unknown;
+				message?: { content?: unknown };
+			};
+			if (entry.type !== "message" || !entry.message) continue;
+			const matchesId = entry.id === entryId;
+			let matchesKey = false;
+			try {
+				matchesKey = messageKey(entry.message as Parameters<typeof messageKey>[0]) === entryId;
+			} catch {
+				matchesKey = false;
+			}
+			if (!matchesId && !matchesKey) continue;
+			return flattenStoreContent(entry.message.content);
+		}
+		return "";
+	}
+
+	/** Excerpt lookup for a session that may be idle-closed: live entries
+	 *  first, then the stored view snapshot, then the persisted SDK
+	 *  transcript. A miss leaves the excerpt empty and never throws. */
+	async #resolveEntryText(sessionId: string, entryId: string): Promise<string> {
 		const live = this.get(sessionId);
-		const entry = live?.agentSession.sessionManager
-			.getEntries()
-			.find(candidate => candidate.type === "message" && candidate.id === entryId);
-		if (entry?.type !== "message") return "";
-		return flattenStoreContent((entry.message as { content?: unknown })?.content);
+		if (live) {
+			const text = this.#entryTextFromEntries(live.agentSession.sessionManager.getEntries(), entryId);
+			if (text) return text;
+		}
+		const snapshotEntries = this.#store.load(sessionId)?.entries;
+		if (Array.isArray(snapshotEntries)) {
+			const text = this.#entryTextFromEntries(snapshotEntries, entryId);
+			if (text) return text;
+		}
+		try {
+			const { resolveResumableSession } = await import("../session/session-listing");
+			const match = await resolveResumableSession(sessionId, this.#options.cwd ?? process.cwd());
+			if (!match) return "";
+			const { SessionManager } = await import("../session/session-manager");
+			const manager = await SessionManager.open(match.session.path, undefined, undefined, {
+				suppressBreadcrumb: true,
+			});
+			return this.#entryTextFromEntries(manager.getEntries(), entryId);
+		} catch (error) {
+			logger.debug("reaction note: excerpt lookup failed", {
+				sessionId,
+				entryId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+			return "";
+		}
+	}
+
+	#deliverReactionNoteToLive(live: LiveSession, note: ReactionNote): boolean {
+		const appended = live.agentSession.appendContextMessage({
+			customType: "bot-reaction",
+			content: note.content,
+			display: true,
+			details: reactionNoteDetails(note),
+			noteId: note.id,
+		});
+		// false = a persisted entry with this noteId already exists (retry).
+		return appended !== false;
+	}
+
+	#flushPendingReactionNotesToLive(sessionId: string, live: LiveSession): void {
+		const pending = this.#reactionNotes.forSession(sessionId);
+		if (pending.length === 0) return;
+		const delivered: string[] = [];
+		for (const note of pending) {
+			try {
+				this.#deliverReactionNoteToLive(live, note);
+				delivered.push(note.id);
+			} catch (error) {
+				logger.warn("reaction note: live delivery failed; kept for retry", {
+					sessionId,
+					entryId: note.entryId,
+					noteId: note.id,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+		if (delivered.length > 0) this.#reactionNotes.removeMany(sessionId, delivered);
+	}
+
+	#flushPendingReactionNotesToManager(
+		sessionId: string,
+		manager: Parameters<typeof appendPendingReactionNotesToManager>[2],
+	): void {
+		try {
+			appendPendingReactionNotesToManager(this.#reactionNotes, sessionId, manager);
+		} catch (error) {
+			logger.warn("reaction note: activation flush failed; kept for retry", {
+				sessionId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
+
+	/** Build, persist and (when live) deliver one quiet reaction note. */
+	async #recordReactionNote(
+		sessionId: string,
+		entryId: string,
+		own: string | undefined,
+		toggledEmoji: string,
+	): Promise<void> {
+		let excerpt = "";
+		try {
+			excerpt = (await this.#resolveEntryText(sessionId, entryId)).replace(/\s+/g, " ").trim().slice(0, 160);
+		} catch (error) {
+			logger.debug("reaction note: excerpt resolution failed", {
+				sessionId,
+				entryId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+		const note: ReactionNote = {
+			id: `reaction-note-${crypto.randomUUID()}`,
+			sessionId,
+			entryId,
+			emoji: own ?? toggledEmoji,
+			removed: own === undefined,
+			excerpt,
+			content: reactionNoteContent(own, excerpt),
+			at: Date.now(),
+		};
+		try {
+			this.#reactionNotes.append(note);
+		} catch (error) {
+			logger.error("reaction note: failed to persist pending note", {
+				sessionId,
+				entryId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+		const live = this.get(sessionId);
+		if (!live) return;
+		try {
+			if (this.#deliverReactionNoteToLive(live, note)) {
+				this.#reactionNotes.remove(sessionId, note.id);
+			}
+		} catch (error) {
+			logger.warn("reaction note: live delivery failed; queued for retry", {
+				sessionId,
+				entryId,
+				noteId: note.id,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
 	}
 
 	/**
 	 * The person's own reaction toggle (session.reactionToggle RPC): writes
-	 * the sidecar store and, when the pick changed and the bot session is
-	 * live, either settles a pending ask/handoff (👍/👎 answer semantics,
-	 * W374) or leaves a quiet `(The user reacted …)` context entry —
-	 * triggerTurn false, so reactions never wake the bot; they ride the
-	 * next turn's context like any transcript entry. Aggregation is
-	 * inherent: many toggles, zero turns.
+	 * the sidecar store and, when the pick changed, either settles a pending
+	 * ask/handoff (👍/👎 answer semantics, W374) or records a quiet
+	 * `(The user reacted …)` note in a durable outbox. A live session gets
+	 * the note immediately as context (never steered, never a turn start);
+	 * an idle-closed session replays the outbox on activation / before its
+	 * next live request. Aggregation is inherent: many toggles, zero turns.
 	 */
 	async toggleUserReaction(input: {
 		sessionId: string;
@@ -3500,27 +3660,7 @@ export class DaemonSessionHost {
 					? this.#settlePendingByReaction(input.sessionId, input.entryId, emoji)
 					: false;
 			if (!settled) {
-				const live = this.get(input.sessionId);
-				if (live) {
-					const excerpt = this.#entryText(input.entryId, input.sessionId)
-						.replace(/\s+/g, " ")
-						.trim()
-						.slice(0, 160);
-					const content = own
-						? `(The user reacted ${own} to your message “${excerpt}”.)`
-						: `(The user removed their reaction from your message “${excerpt}”.)`;
-					await live.agentSession
-						.sendCustomMessage(
-							{
-								customType: "bot-reaction",
-								content,
-								display: true,
-								details: { entryId: input.entryId, emoji: own ?? emoji, ...(own ? {} : { removed: true }) },
-							},
-							{ triggerTurn: false },
-						)
-						.catch(() => {});
-				}
+				await this.#recordReactionNote(input.sessionId, input.entryId, own, emoji);
 			}
 		}
 		return { reactions: entries };
@@ -3550,7 +3690,15 @@ export class DaemonSessionHost {
 		const latestAssistant = [...entries]
 			.reverse()
 			.find(entry => entry.type === "message" && entry.message.role === "assistant");
-		if (!latestAssistant || latestAssistant.id !== entryId) return false;
+		if (latestAssistant?.type !== "message") return false;
+		// The transcript (and therefore session.reactionToggle) addresses a
+		// message by its view key (`messageKey`: "assistant:<timestamp>"),
+		// while an SDK entry carries its own hex id. Accept either so a real
+		// GUI 👍/👎 settles just like the SDK-id fixtures do.
+		const matchesTarget =
+			latestAssistant.id === entryId ||
+			messageKey(latestAssistant.message as Parameters<typeof messageKey>[0]) === entryId;
+		if (!matchesTarget) return false;
 		const yes = emoji === "👍";
 		const YES_RE =
 			/(^|\W)(yes|y|ok|okay|confirm|confirmed|approve|approved|allow|proceed|go ahead|同意|确认|是的|是|好|可以)(\W|$)/i;
@@ -5336,6 +5484,10 @@ export class DaemonSessionHost {
 			// releases the user's pause.
 			readPauseSidecar(sessionId, JOURNAL_DIR).then(sidecar => new AgentPauseGate(sidecar)),
 		]);
+		// Reaction notes left while this session was idle-closed/evicted ride
+		// into the reopened transcript BEFORE the agent session is built, so
+		// the very first resumed turn (and any context rebuild) sees them once.
+		this.#flushPendingReactionNotesToManager(sessionId, manager);
 		const { discovery, mcpManager } = discoveryBundle;
 		// M3 §3: rehydrate the creation-surface project metadata from the
 		// persisted snapshot header. The SDK prompt builder only sees metadata
@@ -6214,6 +6366,12 @@ export class DaemonSessionHost {
 			this.#publishProjectionChanges(live, { type: "entry", entry: entry as never }, 0);
 		};
 		agentSession.subscribe(event => {
+			// Reaction notes queued while the session was busy (or before its
+			// activation finished) join the context at the next run/turn
+			// boundary without starting work of their own.
+			if (event.type === "agent_start" || event.type === "turn_start" || event.type === "agent_end") {
+				this.#flushPendingReactionNotesToLive(sessionId, live);
+			}
 			// Goal continuation sees every session event, including the ones the
 			// wire guard drops. It must run before journal/stream handling so the
 			// continuation is admitted before settlement is evaluated.
@@ -6431,6 +6589,9 @@ export class DaemonSessionHost {
 			}
 		});
 		this.#sessions.set(sessionId, live);
+		// Notes that arrived while activation was in flight (after the manager
+		// flush above) land on the live session now, still without a turn.
+		this.#flushPendingReactionNotesToLive(sessionId, live);
 		// Reattach a goal journaled in the resumed transcript. Without this a
 		// daemon/GUI session loses the active goal on reactivation and the
 		// continuation controller has nothing to drive.

@@ -48,6 +48,10 @@ function fakeLive(
 				sendCustomMessage: async (msg: Record<string, unknown>, opts?: unknown) => {
 					customMessages.push({ msg, opts });
 				},
+				appendContextMessage: (msg: Record<string, unknown>) => {
+					customMessages.push({ msg, opts: undefined });
+					return true;
+				},
 			},
 			...(approvals ? { approvals } : {}),
 		},
@@ -250,7 +254,8 @@ describe("message reactions wiring (W372)", () => {
 		expect(res.reactions).toEqual([{ emoji: "❤️", by: "user", at: expect.any(Number) }]);
 		expect(fakeB.customMessages).toHaveLength(1);
 		expect(fakeB.customMessages[0].msg.customType).toBe("bot-reaction");
-		expect(fakeB.customMessages[0].opts).toEqual({ triggerTurn: false });
+		// Appended directly to context (no steer/followUp/triggerTurn queue).
+		expect(fakeB.customMessages[0].opts).toBeUndefined();
 		expect(String(fakeB.customMessages[0].msg.content)).toContain("reacted ❤️");
 		expect(String(fakeB.customMessages[0].msg.content)).toContain("working on it");
 		// Second tap clears: store empties and the removal is also noted.

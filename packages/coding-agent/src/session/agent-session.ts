@@ -601,6 +601,9 @@ export class AgentSession {
 
 	/** Messages queued to be included with the next user prompt as context ("asides"). */
 	#pendingNextTurnMessages: CustomMessage[] = [];
+	/** Quiet custom messages appended while a run is in flight: injected into
+	 *  the live loop's next model request and given their live frames once idle. */
+	#pendingQuietContextMessages: CustomMessage[] = [];
 	#scheduledHiddenNextTurnGeneration: number | undefined = undefined;
 	#queuedMessageDrainScheduled = false;
 	#planModeState: PlanModeState | undefined;
@@ -770,6 +773,7 @@ export class AgentSession {
 	#usagePreflightReadyModel: Model | undefined;
 	#detachUsageBeforeQueueDequeue: (() => void) | undefined;
 	#detachUsageBeforeModelCall: (() => void) | undefined;
+	#detachQuietContextBeforeModelCall: (() => void) | undefined;
 	#detachToolRegistryListener: (() => void) | undefined;
 
 	#transformContext: (messages: AgentMessage[], signal?: AbortSignal) => AgentMessage[] | Promise<AgentMessage[]>;
@@ -1379,6 +1383,16 @@ export class AgentSession {
 				throw new DOMException("Usage preflight cancelled", "AbortError");
 			}
 		});
+		// Quiet context messages appended mid-run (reaction notes) must reach
+		// the in-flight loop's very next model request, whose message array was
+		// snapshotted before the append. Push the missing identities into the
+		// live request context here, before transformContext/convertToLlm.
+		this.#detachQuietContextBeforeModelCall = this.agent.addBeforeModelCallHook((_signal, context) => {
+			if (!context || this.#pendingQuietContextMessages.length === 0) return;
+			for (const message of this.#pendingQuietContextMessages) {
+				if (!context.messages.includes(message)) context.messages.push(message);
+			}
+		});
 		// 工具注册表时间线：热插拔（扩展/插件启停）在两步模型请求之间改变
 		// wire 工具集时，agent-loop 逐请求比对后回调。落 custom_message 条目
 		// （display:true → GUI/TUI 时间线渲染「工具已更新」注入行；customType
@@ -1925,6 +1939,7 @@ export class AgentSession {
 			resetMemoryContextForNewTranscript: () => this.#memory.resetContextForNewTranscript(),
 			clearPendingNextTurnMessages: () => {
 				this.#pendingNextTurnMessages = [];
+				this.#pendingQuietContextMessages = [];
 				this.#scheduledHiddenNextTurnGeneration = undefined;
 			},
 			resetTodoCycle: () => this.#todo.resetCycle(),
@@ -4413,6 +4428,9 @@ export class AgentSession {
 		this.#detachUsageBeforeQueueDequeue = undefined;
 		this.#detachUsageBeforeModelCall?.();
 		this.#detachUsageBeforeModelCall = undefined;
+		this.#detachQuietContextBeforeModelCall?.();
+		this.#detachQuietContextBeforeModelCall = undefined;
+		this.#pendingQuietContextMessages = [];
 		this.#detachToolRegistryListener?.();
 		this.#detachToolRegistryListener = undefined;
 		this.#memory.cancelLocalMemoryStartup();
@@ -4781,6 +4799,7 @@ export class AgentSession {
 		this.agent.reset();
 		this.#experimentalContextNotesReminder = undefined;
 		this.#pendingNextTurnMessages = [];
+		this.#pendingQuietContextMessages = [];
 		this.#scheduledHiddenNextTurnGeneration = undefined;
 		// Reset the session_stop continuation chain: the queued continuation
 		// message is gone with the conversation, but the counters would otherwise
@@ -7677,7 +7696,91 @@ export class AgentSession {
 	#emitIdleCustomMessage(message: CustomMessage): void {
 		markPersistedMessageEnd(message);
 		this.agent.emitExternalEvent({ type: "message_start", message });
-		this.agent.emitExternalEvent({ type: "message_end", message });
+		// The caller already appended the message to agent.state.messages; the
+		// external frame must not append a second copy (agent-core otherwise does
+		// on every external message_end).
+		this.agent.emitExternalEvent({ type: "message_end", message }, { appendMessage: false });
+	}
+
+	/**
+	 * Append a plain-text custom message directly to the conversation context
+	 * and persist it as one `custom_message` entry — synchronously, without
+	 * starting a turn and without entering the steer/follow-up queues (a
+	 * `triggerTurn:false` custom message sent while streaming used to steer
+	 * and therefore start an unasked-for continuation turn).
+	 *
+	 * While a run is in flight the message is injected into that run's next
+	 * model request through the before-model hook, and its live frames are
+	 * emitted once the session settles. `noteId` makes retries idempotent:
+	 * when an entry with the same `details.noteId` already exists (on this
+	 * session's branch) the call returns false without appending again.
+	 */
+	appendContextMessage(input: {
+		customType: string;
+		content: string;
+		display?: boolean;
+		details?: unknown;
+		attribution?: CustomMessage["attribution"];
+		noteId?: string;
+	}): boolean {
+		const noteId = typeof input.noteId === "string" && input.noteId.length > 0 ? input.noteId : undefined;
+		if (noteId && this.#hasPersistedCustomNote(noteId)) return false;
+		const normalized = normalizeCustomMessagePayload({
+			customType: input.customType,
+			content: input.content,
+			display: input.display ?? true,
+			details: input.details,
+			attribution: input.attribution,
+		});
+		const message: CustomMessage = {
+			role: "custom",
+			customType: normalized.customType,
+			content: normalized.content,
+			display: normalized.display,
+			details: normalized.details,
+			attribution: normalized.attribution,
+			timestamp: Date.now(),
+		};
+		// Persist first: a failed write must not leave an agent-only ghost note.
+		this.sessionManager.appendCustomMessageEntry(
+			normalized.customType,
+			normalized.content,
+			normalized.display,
+			normalized.details,
+			normalized.attribution,
+		);
+		this.agent.appendMessage(message);
+		markPersistedMessageEnd(message);
+		if (this.isStreaming) {
+			this.#pendingQuietContextMessages.push(message);
+			void this.waitForIdle()
+				.then(() => this.#flushPendingQuietMessages())
+				.catch(() => {});
+		} else {
+			this.#emitQuietMessageFrames(message);
+		}
+		return true;
+	}
+
+	#hasPersistedCustomNote(noteId: string): boolean {
+		for (const entry of this.sessionManager.getEntries()) {
+			if (entry.type !== "custom_message") continue;
+			const details = entry.details as { noteId?: unknown } | undefined;
+			if (details && typeof details === "object" && details.noteId === noteId) return true;
+		}
+		return false;
+	}
+
+	#emitQuietMessageFrames(message: CustomMessage): void {
+		this.agent.emitExternalEvent({ type: "message_start", message });
+		this.agent.emitExternalEvent({ type: "message_end", message }, { appendMessage: false });
+	}
+
+	#flushPendingQuietMessages(): void {
+		if (this.isStreaming || this.#isDisposed || this.#pendingQuietContextMessages.length === 0) return;
+		for (const message of this.#pendingQuietContextMessages.splice(0)) {
+			this.#emitQuietMessageFrames(message);
+		}
 	}
 
 	/**
@@ -8394,6 +8497,7 @@ export class AgentSession {
 			this.#memory.rekeyForCurrentSessionId();
 			await this.#memory.resetContextForNewTranscript();
 			this.#pendingNextTurnMessages = [];
+			this.#pendingQuietContextMessages = [];
 			this.#scheduledHiddenNextTurnGeneration = undefined;
 			this.#queuedMessageDrainBlocked = false;
 			this.#usagePreflightReadyForNextModelCall = false;
@@ -9616,6 +9720,7 @@ export class AgentSession {
 		this.#restoringMessageQueue = true;
 		this.agent.clearAllQueues();
 		this.#pendingNextTurnMessages = [];
+		this.#pendingQuietContextMessages = [];
 		this.#scheduledHiddenNextTurnGeneration = undefined;
 		this.#queuedMessageDrainBlocked = false;
 		this.#usagePreflightReadyForNextModelCall = false;
@@ -9884,6 +9989,7 @@ export class AgentSession {
 
 		// Clear pending messages (bound to old session state)
 		this.#pendingNextTurnMessages = [];
+		this.#pendingQuietContextMessages = [];
 		this.#scheduledHiddenNextTurnGeneration = undefined;
 		this.#queuedMessageDrainBlocked = false;
 		this.#usagePreflightReadyForNextModelCall = false;
@@ -10012,6 +10118,7 @@ export class AgentSession {
 		}
 
 		this.#pendingNextTurnMessages = [];
+		this.#pendingQuietContextMessages = [];
 		this.#scheduledHiddenNextTurnGeneration = undefined;
 		this.#queuedMessageDrainBlocked = false;
 		this.#usagePreflightReadyForNextModelCall = false;

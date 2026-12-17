@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **给 bot 的消息加表情回应后，模型现在一定知道**：回应不再只在会话还活着时写入，也不会在会话空闲关闭或被驱逐后丢失——变更先落持久 outbox，live 会话、会话激活或下一次模型请求前注入为安静的 `bot-reaction` 上下文（转成 developer 消息，不唤醒、不触发新回合）；同时修复空闲追加重复注两遍、流式中切换触发额外回合、transcript 视图键与 SDK 条目 id 不一致导致引用消息为空与 👍/👎 无法结算，以及投递失败被静默吞掉的问题。
+  - EN: Reactions on bot messages now always reach the model. A toggle is written to a durable outbox first and injected as quiet `bot-reaction` context (a developer message, never a turn or wake-up) when the session is live, on activation, or before the next model request, so idle-closed or evicted sessions no longer lose it. Also fixes duplicated idle notes, a streaming toggle that steered an unasked-for extra turn, transcript view-key vs SDK-entry-id mismatches that emptied the quoted message and broke 👍/👎 settlement, and silently swallowed delivery failures.
+
 ### 改进
 
 - **资料库工具卡在聊天里直接可见、可点开应用**：模型保存或更新应用、列出资料库后，工具行不再折成一行摘要，而是保持展开成可交互卡片——应用名、版本胶囊（最新/固定）、保存状态、一行说明与「打开应用」按钮；资料库列表卡列出最多 8 条条目并可逐条点开。卡片与产物卡一样属于本轮交付物，折叠回合不会把它藏进工具活动里；点击仍走 `musepi-open-library` 在资料库页打开对应条目。
