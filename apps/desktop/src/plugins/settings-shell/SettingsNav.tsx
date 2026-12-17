@@ -43,11 +43,12 @@ interface SectionDef {
  * Settings search terms per section (id → keywords found in that section's
  * actual settings rows: labels, descriptions, option names). The nav filter
  * matches a section when the query hits its label OR any of these keywords —
- * so searching "头像" finds the 常规 section even though its nav label is
- * just "常规". Bilingual on purpose (users search in either language).
+ * so searching "头像" finds the 通用 section even though its nav label is
+ * just "通用". Bilingual on purpose (users search in either language).
  */
 const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 	general: [
+		"通用",
 		"头像",
 		"avatar",
 		"点阵",
@@ -76,8 +77,22 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 		"timezone",
 		"更新",
 		"update",
+		"更新通道",
+		"channel",
+		"stable",
+		"beta",
+		"稳定版",
+		"测试版",
 		"检查",
 		"check",
+		// The retired 关于 page's rows now live on 通用.
+		"关于",
+		"about",
+		"仓库",
+		"repository",
+		"反馈",
+		"feedback",
+		"issue",
 	],
 	bots: ["bot", "机器人", "团队", "成员", "roster", "team", "默认模型", "default model"],
 	appearance: [
@@ -334,21 +349,6 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 	modes: ["预设", "模式", "mode", "preset", "profile", "角色", "role", "work", "design"],
 	indexes: ["索引", "index", "库", "代码库", "搜索", "search", "扫描", "scan", "cwd", "工作区"],
 	usage: ["统计", "usage", "用量", "成本", "cost", "token", "模型", "model", "月度", "monthly"],
-	about: [
-		"关于",
-		"about",
-		"版本",
-		"version",
-		"更新",
-		"update",
-		"检查",
-		"仓库",
-		"repository",
-		"反馈",
-		"feedback",
-		"问题",
-		"issue",
-	],
 };
 
 /** Nav ids whose page body ships as a plugin contribution only. The host keeps
@@ -384,7 +384,6 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"modes",
 	"skills",
 	"media",
-	"about",
 ]);
 
 /** ZCode-style grouped navigation: 基础设置 / 智能体 / 数据与统计. The
@@ -429,7 +428,6 @@ export function navGroups(
 				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },
 				{ id: "media", icon: "image-download", label: t("settings.imageVideoGeneration"), enabled: true },
 				{ id: "files", icon: "file-text", label: t("general.filesLsp"), enabled: true },
-				{ id: "about", icon: "information", label: t("settings.about"), enabled: true },
 			],
 		},
 		{
@@ -636,6 +634,13 @@ export function SettingsNav({
 	// the PR board rail): switching sections slides it between rows
 	// instead of repainting a second row's background.
 	const thumb = useSlidingThumb(activeSection);
+	const setScrollRoot = useCallback(
+		(el: HTMLDivElement | null): void => {
+			navRef.current = el;
+			thumb.setRoot(el);
+		},
+		[thumb.setRoot],
+	);
 	const closeSearch = useCallback(() => {
 		setSearchOpen(false);
 		onQueryChange("");
@@ -768,11 +773,15 @@ export function SettingsNav({
 					}
 				/>
 			)}
+			{/* A STABLE callback ref, not an inline one: React re-runs an inline
+			 *  ref (null, then node) on every render, and `setRoot` resets the
+			 *  hook's "placed" latch so the next placement suppresses the
+			 *  transition — the thumb snapped instead of sliding when the
+			 *  section switch re-rendered this nav (#W456). Holding the
+			 *  callback on the stable `thumb.setRoot` keeps the glide (the
+			 *  primary rail and model rail already attach it this way). */}
 			<div
-				ref={el => {
-					navRef.current = el;
-					thumb.setRoot(el);
-				}}
+				ref={setScrollRoot}
 				className="gui-settings-nav-scroll"
 				data-top-scroll="false"
 				data-bottom-scroll="false"

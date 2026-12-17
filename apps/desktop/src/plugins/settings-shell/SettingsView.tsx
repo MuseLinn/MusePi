@@ -122,10 +122,11 @@ export function SettingsView({
 	// a retired id) falls back to the default section instead of rendering an
 	// empty content pane. Contract + tests: lib/settings-nav.ts.
 	const activeSection = resolveActiveSection(section, navSectionIds);
-	/** The active section's name, portaled into the resident GuiHeader's
-	 *  title slot (below) — the header row is shared, so the title voice
-	 *  and geometry are the header's own, never a second strip's. */
-	const activeSectionLabel = groups.flatMap(g => g.items).find(item => item.id === activeSection)?.label;
+	/** The section's name, shown as the page's own large title inside its
+	 *  content pane (#W456). It is no longer portaled into the shared GuiHeader:
+	 *  every settings tab carries its own h2 at the top of the scrolling content
+	 *  (总览、通用、模型与供应商、外观…), the DS Bot page-head shape. */
+	const sectionLabel = (id: string): string => groups.flatMap(g => g.items).find(item => item.id === id)?.label ?? "";
 	// Section keep-alive: a visited page stays MOUNTED (hidden) instead of
 	// unmounting on every switch. Unmounting re-imported the plugin module,
 	// tore down its apply()/styles, refetched its data and restarted the
@@ -337,25 +338,16 @@ export function SettingsView({
 	// layout — discovered after mount because the slot div and this view land in
 	// the SAME commit.
 	const [navSlot, setNavSlot] = useState<HTMLElement | null>(null);
-	// The resident GuiHeader's settings-title seat (rendered by app.tsx only
-	// while settingsActive): the active section name portals there. Same
-	// post-mount discovery as the nav slot — both land in the same commit.
-	const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(null);
 	useLayoutEffect(() => {
 		setNavSlot(document.getElementById("gui-settings-nav-slot"));
-		setHeaderTitleSlot(document.getElementById("gui-settings-header-title-slot"));
 	}, []);
 
 	return (
 		<div className="gui-settings-view">
-			{/* No local topbar: the resident GuiHeader above this column IS the
-			 * settings topbar (instance pill, bell, window-button avoidance,
-			 * drag band). This view contributes only the active section name
-			 * into the header's title slot; without a header host (standalone
-			 * mounts) the name simply has no seat and is skipped. */}
-			{headerTitleSlot && activeSectionLabel
-				? createPortal(<span className="gui-settings-header-title">{activeSectionLabel}</span>, headerTitleSlot)
-				: null}
+			{/* No local topbar and no title in the shared GuiHeader (#W456): the
+			 * resident header keeps instance pill / bell / window buttons only,
+			 * while every tab paints its own large title at the top of its page
+			 * content below (see the h2 rendered per section wrapper). */}
 			<div className="flex min-h-0 flex-1">
 				{/* Left navigation column — mounted into the app sidebar's slot
 				 * (.gui-settings-nav-slot, rendered by app.tsx while the settings
@@ -427,6 +419,9 @@ export function SettingsView({
 													: undefined
 										}
 									>
+										<h2 className="gui-settings-page-title" data-settings-page-title={id}>
+											{sectionLabel(id)}
+										</h2>
 										<SlotComponentMount
 											item={tab}
 											rpc={rpc}

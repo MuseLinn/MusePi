@@ -30,6 +30,7 @@ describe("pr-board plugin registration", () => {
 				label: "settings.prBoard",
 				icon: "git-pull-request",
 				order: 30,
+				morphIcon: { idle: "prboard", current: "prboard" },
 			},
 		]);
 		// A page destination, not a panel lane: no panelId, no keepsLane — the

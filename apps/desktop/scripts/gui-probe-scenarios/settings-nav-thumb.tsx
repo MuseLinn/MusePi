@@ -42,9 +42,22 @@ const scenarios = {
 			const rows = [...root.querySelectorAll<HTMLButtonElement>(".gui-settings-nav-scroll .gui-settings-nav")];
 			const target = rows.find(r => !r.classList.contains("gui-settings-nav--active") && r.offsetTop > 150);
 			target?.click();
+			// Sample mid-glide: the switch re-renders this nav, and the thumb
+			// must still be traveling (a reset setRoot latch would snap it to
+			// the final row before the first sample, #W456).
+			await sleep(60);
+			const thumb = root.querySelector<HTMLElement>(".gui-settings-nav-scroll .gui-slide-thumb");
+			const mid = thumb ? getComputedStyle(thumb).transform : "";
 			await sleep(420);
+			const settled = thumb ? getComputedStyle(thumb).transform : "";
+			root.dataset.probeJson = JSON.stringify({
+				midTransform: mid,
+				settledTransform: settled,
+				glided: mid !== settled && mid.length > 0 && settled.length > 0,
+			});
 		},
 		async measure(body: ParentNode) {
+			const probe = JSON.parse(document.getElementById("root")!.dataset.probeJson ?? "{}");
 			const thumb = body.querySelector<HTMLElement>(".gui-settings-nav-scroll .gui-slide-thumb");
 			const active = body.querySelector<HTMLElement>("[data-thumb-active]");
 			const t = thumb?.getBoundingClientRect();
@@ -54,6 +67,9 @@ const scenarios = {
 				activeCount: countAll(body, "[data-thumb-active]"),
 				thumbOpacity: thumb ? Number(getComputedStyle(thumb).opacity) : -1,
 				thumbTransition: thumb ? getComputedStyle(thumb).transitionProperty : "",
+				activeRowBg: active ? getComputedStyle(active).backgroundColor : "",
+				// The glide really ran: mid-flight transform differs from settled.
+				glided: probe.glided === true,
 				// Settled alignment: thumb box on the active row's box (±2px).
 				dy: t && a ? Math.round(Math.abs(t.top - a.top)) : -1,
 				dx: t && a ? Math.round(Math.abs(t.left - a.left)) : -1,
@@ -63,6 +79,8 @@ const scenarios = {
 		expect: {
 			activeCount: 1,
 			thumbOpacity: 1,
+			activeRowBg: "rgba(0, 0, 0, 0)",
+			glided: true,
 			dy: { max: 2 },
 			dx: { max: 2 },
 			dh: { max: 2 },

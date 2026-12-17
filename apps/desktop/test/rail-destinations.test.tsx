@@ -123,6 +123,21 @@ describe("a plugin destination can carry the selection in its glyph", () => {
 		expect(item.morphIcon?.idle).not.toBe(item.morphIcon?.current);
 	});
 
+	it("resolves the prboard morph pair for the plugin-registered rail row (W456)", () => {
+		const item = railItemFrom(
+			{
+				id: "prboard",
+				label: "settings.prBoard",
+				icon: "git-pull-request",
+				morphIcon: { idle: "prboard", current: "prboard" },
+			},
+			{ onSelect() {} },
+		);
+		expect(item.icon).toBe("git-pull-request");
+		expect(item.morphIcon === undefined).toBe(false);
+		expect(item.morphIcon?.idle).not.toBe(item.morphIcon?.current);
+	});
+
 	it("drops a name the host does not know, leaving the static icon", () => {
 		const item = railItemFrom(
 			{ id: "bot", label: "rail bots", icon: "robot", morphIcon: { idle: "made-up", current: "made-up" } },

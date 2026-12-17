@@ -213,6 +213,30 @@ describe("Toasts", () => {
 		expect(stripDeck()).toBe("true");
 	});
 
+	test("a collapsed deck paints rounded shelves above the head and hides the follower cards (W456)", () => {
+		mount();
+		act(() => {
+			pushActionToast({ message: "a", dedupeKey: "shelf-a" });
+			pushActionToast({ message: "b", dedupeKey: "shelf-b" });
+			pushActionToast({ message: "c", dedupeKey: "shelf-c" });
+		});
+		expect(stripDeck()).toBe("true");
+		const shelves = [...document.querySelectorAll<HTMLElement>(".sh-toast-stack-shelf")];
+		expect(shelves.map(shelf => shelf.dataset.depth)).toEqual(["2", "1"]);
+		expect(shelves.every(shelf => shelf.getAttribute("aria-hidden") === "true")).toBe(true);
+		// Followers stay mounted for the FLIP, never as painted clipped cards.
+		const cards = [...document.querySelectorAll<HTMLElement>(".sh-toast")];
+		expect(cards.length).toBe(3);
+		expect(cards.every(card => card.querySelector(".sh-toast-pane") !== null)).toBe(true);
+	});
+
+	test("a single toast paints no shelves (W456)", () => {
+		mount();
+		act(() => void pushActionToast({ message: "solo", dedupeKey: "shelf-solo" }));
+		expect(stripDeck()).toBeNull();
+		expect(document.querySelectorAll(".sh-toast-stack-shelf").length).toBe(0);
+	});
+
 	test("deck motion targets the positioning wrapper, the glass pane rides inside it", () => {
 		// Same rule as the desktop deck: the .sh-toast box carries the
 		// backdrop-filter, so FLIP/swipe/exit transforms must land on a

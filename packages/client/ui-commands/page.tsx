@@ -46,7 +46,8 @@ export default function CommandsSettingsPage({ rpc }: SlotProps): ReactNode {
 	}, [items]);
 	return (
 		<>
-			<h2 className="gui-settings-page-title">{t("settings.commands")}</h2>
+			{/* Page title comes from SettingsView's shared in-page h2 (#W456);
+			 *  this page keeps its informative description line only. */}
 			<p className="gui-settings-page-desc">{t("settings.commandsSettings")}</p>
 			{items === null ? (
 				<div className="text-[13px] text-[var(--color-text-faint)]">…</div>

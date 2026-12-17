@@ -15,7 +15,7 @@ import { iconSpriteData } from "@musepi/client-ui-primitives";
 import { type ExtensionDestination, mergeDestinations } from "@musepi/pi-coding-agent/extensibility/destinations";
 // Icon DATA, not components: `MorphIcon` reads stroke-centreline geometry, so a
 // component cannot be passed (it throws during the first render).
-import { BotMessageSquare, Bot as BotNode } from "lucide";
+import { BotMessageSquare, Bot as BotNode, GitPullRequest, GitPullRequestArrow } from "lucide";
 
 /** What the rail reads from a destination — built in or contributed alike.
  *  Narrower than the wire row on purpose: the rail never sees `extensionPath`. */
@@ -47,6 +47,9 @@ function railIcon(name: string): IconName {
  */
 const MORPH_ICONS = {
 	bot: { idle: BotNode, current: BotMessageSquare },
+	// W456: 问题与拉取请求 (plugin-owned rail destination): idle pull-request
+	// glyph morphs to the arrowed variant when the destination is current.
+	prboard: { idle: GitPullRequest, current: GitPullRequestArrow },
 } as const;
 
 function railMorph(name?: { idle: string; current: string }): RailItem["morphIcon"] {

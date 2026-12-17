@@ -394,6 +394,11 @@ export function Toasts(): ReactNode {
 				setFocused(false);
 			}}
 		>
+			{/* W456: rounded inset shelves above the head are the collapsed deck's
+			 *  depth cue; the real follower cards stay mounted (visibility hidden)
+			 *  for the FLIP rather than painting clipped square strips behind it. */}
+			{collapsed && toasts.length > 2 && <span className="sh-toast-stack-shelf" data-depth="2" aria-hidden="true" />}
+			{collapsed && toasts.length > 1 && <span className="sh-toast-stack-shelf" data-depth="1" aria-hidden="true" />}
 			{rows.map(toast => (
 				<ToastItem
 					key={toast.id}

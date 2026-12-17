@@ -238,9 +238,13 @@ import type {
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
 import {
+	Bell,
+	BellRing,
 	CalendarClock,
 	House as HouseNode,
 	HousePlus,
+	Layers,
+	Layers2,
 	LayoutDashboard,
 	LayoutPanelTop,
 	ListTodo,
@@ -7374,6 +7378,9 @@ function AppInner(): ReactNode {
 			onSelect: () => viewSwapRef.current("board"),
 		},
 		artifacts: {
+			// W456: the 产物 rail row morphs like the other destinations (idle
+			// stack → lifted layers) instead of standing as a static glyph.
+			morphIcon: { idle: Layers, current: Layers2 },
 			active: artifactsOpen,
 			onSelect: () => viewSwapRef.current("artifacts"),
 		},
@@ -7387,6 +7394,9 @@ function AppInner(): ReactNode {
 			},
 		},
 		notifications: {
+			// W456: the 收件箱 row carries the same selection morph as the rest
+			// of the primary rail (bell rests → ringing bell when current).
+			morphIcon: { idle: Bell, current: BellRing },
 			active: notificationsOpen,
 			unread: notificationUnread > 0,
 			onSelect: () => viewSwapRef.current("notifications"),

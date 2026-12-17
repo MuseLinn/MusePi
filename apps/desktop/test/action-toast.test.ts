@@ -532,6 +532,37 @@ describe("the deck's shape", () => {
 		expect(cards.every(card => card.querySelector(".gui-notification-face") !== null)).toBe(true);
 	});
 
+	test("a collapsed deck paints rounded stack shelves while follower cards stay hidden (W456)", () => {
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "first", dedupeKey: "shelf-first" });
+			pushActionToast({ message: "second", dedupeKey: "shelf-second" });
+			pushActionToast({ message: "third", dedupeKey: "shelf-third" });
+		});
+		const stack = document.querySelector(".gui-action-toasts") as HTMLElement;
+		expect(stack.dataset.deck).toBe("true");
+		const shelves = [...document.querySelectorAll<HTMLElement>(".gui-action-toast-stack-shelf")];
+		expect(shelves.map(shelf => shelf.dataset.depth)).toEqual(["2", "1"]);
+		expect(shelves.every(shelf => shelf.getAttribute("aria-hidden") === "true")).toBe(true);
+		// Follower cards remain mounted as FLIP geometry; the shelf is the only
+		// peek cue (never a clipped real card again).
+		expect(document.querySelectorAll(".gui-action-toast").length).toBe(3);
+		expect(shelves.length).toBe(2);
+		act(() => {
+			stack.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		});
+		expect(stack.getAttribute("data-deck")).toBeNull();
+		expect(document.querySelectorAll(".gui-action-toast-stack-shelf").length).toBe(0);
+	});
+
+	test("a single card never draws a shelf or a deck", () => {
+		mountStack();
+		act(() => void pushActionToast({ message: "only one", dedupeKey: "shelf-single" }));
+		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck")).toBeNull();
+		expect(document.querySelectorAll(".gui-action-toast-stack-shelf").length).toBe(0);
+		expect(document.querySelectorAll(".gui-action-toast").length).toBe(1);
+	});
+
 	test("a newly arrived card animates in instead of popping into place", () => {
 		recordAnimations();
 		mountStack();

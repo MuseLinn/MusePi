@@ -436,6 +436,10 @@ export function ActionToastStack({
 	// end. A pointer or focus inside the stack expands it, and a single row is
 	// never a deck.
 	const deck = !deckHeld && rows.length > 1;
+	/** Active cards behind the head, capped at the two shelves the deck draws.
+	 *  A leaving card keeps its own slot, but a deck whose only companion is
+	 *  flying out draws no extra shelf: the head alone is what remains. */
+	const shelfCount = deck ? Math.min(2, Math.max(0, toasts.length - 1)) : 0;
 	/**
 	 * A card's deck slot. ACTIVE cards count from the newest active card —
 	 * a head on its way out keeps the slot it is leaving (its card is still
@@ -515,6 +519,14 @@ export function ActionToastStack({
 				setFocused(false);
 			}}
 		>
+			{/* W456: stacked depth is drawn as dedicated rounded shelves below the
+			 *  head, never by leaving clipped real cards behind it. Clipped card
+			 *  strips painted their square clip box + outer pane glow through the
+			 *  head's rounded bottom corners and read as a severed extra card
+			 *  edge; the real follower cards stay mounted (visibility hidden) for
+			 *  the deck FLIP, while these two inset trays are the only peek. */}
+			{shelfCount >= 2 && <span className="gui-action-toast-stack-shelf" data-depth="2" aria-hidden="true" />}
+			{shelfCount >= 1 && <span className="gui-action-toast-stack-shelf" data-depth="1" aria-hidden="true" />}
 			{rows.map(toast => {
 				const member = toast.meta?.member;
 				const resolved = member ? botSender?.(member) : undefined;

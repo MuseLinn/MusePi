@@ -589,12 +589,14 @@ describe("the list's scroll behaviour", () => {
 });
 
 describe("the collapsed deck's shells", () => {
-	it("peeks below the head card as scaled shells and steps inward", async () => {
-		// The defect this pins (inverted): the shells used to hang below the
-		// card in flow and print OVER its tail. They are now blank cards scaled
-		// behind the head — inside its box, under its face — peeking below it.
+	it("draws inset rounded shelves below the head instead of clipped cards (W456)", async () => {
+		// The defect this pins: the shells used to be full-height cards behind
+		// the head clipped by a square clip-path — the cut edge read as a
+		// severed card and the square clip box/glow printed outside the head's
+		// rounded bottom corners. Now they are rounded-bottom trays starting at
+		// the head's bottom edge, inset by its radius, with no clip-path.
 		await page.setContent(`
-			<style>:root { --radius-sm:4px; --radius-2xl:16px;
+			<style>:root { --radius-sm:4px; --radius-xl:12px; --radius-2xl:16px;
 				--color-text:rgb(235,235,235); --glass-hairline:rgba(255,255,255,.16);
 				--glass-card-bg:rgba(30,30,34,.6); --glass-shadow:0 2px 8px rgba(0,0,0,.2); --ui-font-size-sm:13px; }
 				body { margin:0; } ${CSS}</style>
@@ -611,22 +613,34 @@ describe("the collapsed deck's shells", () => {
 			</li></ul>`);
 		const report = await page.evaluate(() => {
 			const card = document.querySelector<HTMLElement>(".gui-notification-card");
-			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-shell")).map(node =>
-				node.getBoundingClientRect(),
-			);
+			const shells = Array.from(document.querySelectorAll<HTMLElement>(".gui-notification-stack-shell"));
+			const boxes = shells.map(node => node.getBoundingClientRect());
 			const box = card?.getBoundingClientRect();
+			const styles = shells.map(node => getComputedStyle(node));
 			return {
-				// The deepest shell's bottom edge sits below the head's bottom by
-				// its 12px offset less the 6% scale-back over the card's height.
-				peekBelow: box && shells[1] ? shells[1].bottom - box.bottom : 0,
-				stepsIn: shells.length === 2 ? shells[0]!.width - shells[1]!.width : 0,
+				// The deepest shelf peeks 12px below the head without hanging
+				// inside its box; depth 2 steps 12px wider inward in total.
+				peekBelow: box && boxes[1] ? boxes[1].bottom - box.bottom : 0,
+				peek1: box && boxes[0] ? boxes[0].bottom - box.bottom : 0,
+				stepsIn: boxes.length === 2 ? boxes[0]!.width - boxes[1]!.width : 0,
+				inset: box && boxes[0] ? boxes[0].left - box.left : 0,
 				inside: card !== null && card!.querySelector(".gui-notification-stack-shell") !== null,
+				unclipped: styles.every(style => style.clipPath === "none"),
+				rounded: styles.length === 2 && styles.every(style => Number.parseFloat(style.borderBottomLeftRadius) > 0),
+				noBackdrop: styles.every(style => style.backdropFilter === "none"),
+				startsAtHeadBottom: box && boxes[0] ? boxes[0].top >= box.bottom - 2 : false,
 			};
 		});
 		expect(report.inside).toBe(true);
 		expect(report.peekBelow).toBeGreaterThan(3);
 		expect(report.peekBelow).toBeLessThan(16);
+		expect(report.peek1).toBeGreaterThan(3);
 		expect(report.stepsIn).toBeGreaterThan(8);
+		expect(report.inset).toBeGreaterThanOrEqual(16);
+		expect(report.unclipped).toBe(true);
+		expect(report.rounded).toBe(true);
+		expect(report.noBackdrop).toBe(true);
+		expect(report.startsAtHeadBottom).toBe(true);
 	});
 });
 

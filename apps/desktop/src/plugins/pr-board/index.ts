@@ -14,7 +14,15 @@
  */
 interface PrBoardPluginApi {
 	readonly destinations: {
-		register(destination: { id: string; label: string; icon: string; order?: number }): void;
+		register(destination: {
+			id: string;
+			label: string;
+			icon: string;
+			order?: number;
+			/** W456: named host morph pair so the 问题与拉取请求 rail row
+			 *  animates on selection like every other primary destination. */
+			morphIcon?: { idle: string; current: string };
+		}): void;
 	};
 	readonly slots: {
 		register(component: {
@@ -43,6 +51,7 @@ export function apply(ctx: PrBoardPluginApi): void {
 		label: "settings.prBoard",
 		icon: "git-pull-request",
 		order: 30,
+		morphIcon: { idle: "prboard", current: "prboard" },
 	});
 	ctx.slots.register({
 		slot: "main",

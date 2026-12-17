@@ -54,8 +54,29 @@ const rpc = {
  * title unmeasurable here.)
  */
 const settingsRpc = {
-	request: (method: string) =>
-		method === "extensions.list" ? new Promise<unknown>(() => {}) : stubRequest(method),
+	request: async (method: string) =>
+		method === "extensions.list"
+			? {
+					extensions: [],
+					tabs: [],
+					providers: [],
+					components: [
+						{
+							slot: "settings.section",
+							extensionId: "probe-overview",
+							id: "overview",
+							label: "总览",
+							icon: "eye",
+							order: -10,
+							code: ["const Page = () => null;", "export " + "default Page;"].join("\n"),
+						},
+					],
+					toolViews: [],
+					widgets: [],
+					statusBarSegments: [],
+					slots: { exact: [], prefixes: [] },
+				}
+			: stubRequest(method),
 	addEventListener: () => () => {},
 } as never;
 
@@ -256,11 +277,11 @@ const scenarios = {
 				</div>,
 				root,
 			);
-			// The header-slot title appears only once the nav groups resolve;
-			// poll for it instead of trusting a fixed sleep.
+			// W456: the page title now lives inside the settings content; wait
+			// until the nav groups resolve and paint the in-page h2.
 			for (let i = 0; i < 40; i++) {
 				await sleep(100);
-				if (root.querySelector(".gui-settings-header-title")) break;
+				if (root.querySelector(".gui-settings-page-title")) break;
 			}
 			await sleep(200);
 		},
@@ -270,21 +291,23 @@ const scenarios = {
 			const p = pill?.getBoundingClientRect();
 			const h = headerEl?.getBoundingClientRect();
 			const slotTitle = body.querySelector<HTMLElement>(".gui-settings-header-title");
-			const titleStyle = slotTitle ? getComputedStyle(slotTitle) : null;
+			const pageTitle = body.querySelector<HTMLElement>(".gui-settings-page-title");
+			const pageTitleStyle = pageTitle ? getComputedStyle(pageTitle) : null;
 			return {
-				elements: measure(body, { pill: '[data-header-trigger="instance"]', header: ".gui-header" }),
+				elements: measure(body, { pill: '[data-header-trigger="instance"]', header: ".gui-header", pageTitle: ".gui-settings-page-title" }),
 				insideHeader: Boolean(h && p && p.left >= h.left - 90 && p.top >= h.top - 4 && p.bottom <= h.bottom + 10),
 				pillInCluster: body.querySelector(".gui-header-menu")?.contains(pill ?? null) ?? false,
 				pillCount: countAll(body, '[data-header-trigger="instance"]'),
 				dragStripCount: countAll(body, ".gui-settings-drag"),
 				switcherCount: countAll(body, '[data-header-trigger="switcher"]'),
 				pauseCount: countAll(body, '[data-header-trigger="pause"]'),
+				// W456: the shared GuiHeader carries no settings page title; the
+				// active section's large title sits at the top of the content.
 				slotTitleText: slotTitle?.textContent?.trim() ?? "",
-				// Same header geometry as the chat column: h-12 = 48px row,
-				// title voice 14px medium — literally the same element now.
+				pageTitleText: pageTitle?.textContent?.trim() ?? "",
+				pageTitleSize: pageTitleStyle ? Number.parseFloat(pageTitleStyle.fontSize) : -1,
+				pageTitleWeight: pageTitleStyle ? Number.parseInt(pageTitleStyle.fontWeight, 10) : -1,
 				headerH: h ? Math.round(h.height) : -1,
-				dragTitleSize: titleStyle ? Number.parseFloat(titleStyle.fontSize) : -1,
-				dragTitleWeight: titleStyle ? Number.parseInt(titleStyle.fontWeight, 10) : -1,
 			};
 		},
 		expect: {
@@ -294,9 +317,11 @@ const scenarios = {
 			dragStripCount: 0,
 			switcherCount: 0,
 			pauseCount: 0,
+			slotTitleText: "",
+			pageTitleText: "总览",
+			pageTitleSize: { min: 17, max: 19 },
+			pageTitleWeight: { min: 599, max: 601 },
 			headerH: { min: 47, max: 49 },
-			dragTitleSize: { min: 13, max: 15 },
-			dragTitleWeight: { min: 499, max: 501 },
 		},
 	},
 	"instance-menu-open": {

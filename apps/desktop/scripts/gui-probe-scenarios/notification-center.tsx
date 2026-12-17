@@ -71,14 +71,18 @@ function stackMeasure(body: ParentNode): Record<string, unknown> {
 	return {
 		elements: {
 			deck: {
-				// The deepest shell peeks a fixed 12px below the head at ANY
-				// column width (the sheet's deck geometry), never reaches the
-				// action row under a stack, and is clipped to that peek strip
-				// so no shell edge paints inside the head card's box.
+				// The deepest shelf peeks a fixed 12px below the head at ANY
+				// column width, never reaches the action row under a stack, and
+				// is a rounded tray — not a clipped real card whose square clip
+				// box / frost glow showed behind the head's corner arcs (W456).
 				peekBelow: shellBoxes[1] && cardBox ? Math.round(shellBoxes[1].bottom - cardBox.bottom) : null,
 				shellOverActions:
 					shellBoxes[1] && actionsBox ? Math.round(shellBoxes[1].bottom - actionsBox.top) : null,
-				clipIsInset: shells[1] ? getComputedStyle(shells[1]).clipPath.startsWith("inset") : null,
+				shelfRounded:
+					shells[1] && shells[1].checkVisibility({ visibilityProperty: true })
+						? getComputedStyle(shells[1]).clipPath === "none" &&
+							parseFloat(getComputedStyle(shells[1]).borderBottomLeftRadius) > 0
+						: null,
 				stepsInward:
 					shellBoxes.length === 2 ? Math.round(shellBoxes[0].width - shellBoxes[1].width) : null,
 			},
@@ -501,7 +505,7 @@ const scenarios = {
 			deck: {
 				peekBelow: { min: 10, max: 14 },
 				shellOverActions: { max: 0 },
-				clipIsInset: true,
+				shelfRounded: true,
 				stepsInward: { min: 10, max: 14 },
 			},
 		},
@@ -524,7 +528,7 @@ const scenarios = {
 			deck: {
 				peekBelow: { min: 10, max: 14 },
 				shellOverActions: { max: 0 },
-				clipIsInset: true,
+				shelfRounded: true,
 				stepsInward: { min: 10, max: 14 },
 			},
 		},
@@ -726,10 +730,12 @@ const scenarios = {
 		expect: {
 			// Ranges live on an element row: the runner only compares scalars for
 			// exact equality.
-			// Every card in the deck must be mid-flight at 90ms: one snapping card
-			// among three is still a visible snap.
+			// The two follower cards start tucked at the head's slot (#W456) and
+			// must both be mid-flight at 90ms; the head already sits at its final
+			// slot, so only the followers need to be interpolating (a snapping
+			// follower would be final at 0ms).
 			deck: {
-				animated: { min: 3, max: 3 },
+				animated: { min: 2, max: 3 },
 				faceFillDelta: { min: 20, max: 28 },
 				trailingGap: { min: 10, max: 14 },
 			},

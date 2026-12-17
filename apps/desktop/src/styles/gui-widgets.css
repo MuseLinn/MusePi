@@ -4676,22 +4676,22 @@
 	color: var(--color-text);
 }
 
-/* The deck is the CARDS, not a decoration under them.
+/* The deck is the head card plus two dedicated stack shelves peeking below it
+ * (#W456).
  *
- * KiroCrew's banner expresses a stack as the cards themselves shrinking about
- * the top centre (scale 1 / .98 / .96 at y 0 / 4 / 8) — the thing peeking out
- * is a card, and expanding is that card growing back rather than two stripes
- * fading out. The old rule replaced every older card with a 10px absolutely
- * positioned strip, so there was no card to grow and the fold had to be a
- * separate animation that could only ever be approximate.
- *
- * Layout: the head stays in flow and owns the column's height; the older cards
- * are pinned to the same box and pushed down by their own offset, so they peek
- * below the head's lower edge. The container reserves that offset as bottom
- * padding — without it the peek is clipped by whatever box follows. */
+ * Why not the older "real cards behind the head, clipped to their bottom
+ * strip": a clip-path on the card wrapper is a SQUARE box, and the card
+ * pane's own 18px glow paints outside its rounded corners — clipped there it
+ * printed square slabs behind the head's bottom corners, and the chopped card
+ * edge read as a severed extra card. The follower cards stay mounted
+ * (visibility hidden) so the deck FLIP still has boxes to animate from, while
+ * the visible depth cue is a pair of inset, rounded-bottom trays positioned
+ * entirely below the head's straight bottom edge (inset = its 16px radius, so
+ * they can never fill or peek through its corner arcs). */
 .gui-action-toasts[data-deck="true"] {
 	position: relative;
-	padding-bottom: 18px;
+	/* Deepest shelf peeks 12px below the head. */
+	padding-bottom: 12px;
 }
 
 .gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="0"] {
@@ -4699,46 +4699,48 @@
 	z-index: 30;
 }
 
-/* Still a card, just mostly hidden: its face is removed from view and the box
- * is pinned under the head, so what shows is the card's own lower edge. Never
- * `opacity: 0` — that would make the card a backdrop root and void the glass
- * pane's blur instead of merely tucking it away. */
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"],
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
+/* Followers are geometry for the FLIP only — never a clipped card on screen.
+ * `visibility` keeps their boxes measurable without painting their pane,
+ * borders, frost or glow through the translucent head. */
+.gui-action-toasts[data-deck="true"] .gui-action-toast:not(.gui-action-toast--closing)[data-stack-index="1"],
+.gui-action-toasts[data-deck="true"] .gui-action-toast:not(.gui-action-toast--closing)[data-stack-index="2"] {
 	position: absolute;
 	top: 0;
 	right: 0;
 	pointer-events: none;
 	cursor: default;
-}
-
-/* The peek hides the CONTENT (the pane's children), never the pane: the
- * pane's own glass edge is the peek. */
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] .gui-action-toast-pane > *,
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] .gui-action-toast-pane > * {
 	visibility: hidden;
 }
 
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
-	z-index: 20;
-	transform: translateY(6px) scale(0.97);
+/* The depth cue: two inset rounded-bottom glass trays. Depth 1 peeks 6px,
+ * depth 2 peeks 12px; both tuck 1px behind the head's bottom edge in its flat
+ * middle section and step 12px inward past it. Solid-ish token fill (no
+ * backdrop-filter) so no frost output can ever paint outside a rounded arc. */
+.gui-action-toast-stack-shelf {
+	position: absolute;
+	bottom: 0;
+	z-index: 0;
+	box-sizing: border-box;
+	pointer-events: none;
+	border: 1px solid var(--glass-hairline);
+	border-top: 0;
+	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+	background: color-mix(in oklab, var(--glass-card-bg, var(--color-surface-raised)) 90%, transparent);
+	animation: gui-notification-shell-in 180ms ease both;
 }
 
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
-	z-index: 10;
-	transform: translateY(12px) scale(0.94);
+.gui-action-toast-stack-shelf[data-depth="1"] {
+	right: var(--radius-2xl);
+	bottom: 6px;
+	left: var(--radius-2xl);
+	height: 7px;
 }
 
-/* The peek is only the card's bottom edge — clip each peeking card to that
- * strip. Unclipped, the rest of the card sits directly behind the head's
- * translucent pane and its top/side glass edges print through the frost as
- * a rectangular frame inside (and, via its shadow, above) the head's edges. */
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="1"] {
-	clip-path: inset(calc(100% - 7px) 0 0 0);
-}
-
-.gui-action-toasts[data-deck="true"] .gui-action-toast[data-stack-index="2"] {
-	clip-path: inset(calc(100% - 13px) 0 0 0);
+.gui-action-toast-stack-shelf[data-depth="2"] {
+	right: calc(var(--radius-2xl) + 6px);
+	bottom: 0;
+	left: calc(var(--radius-2xl) + 6px);
+	height: 13px;
 }
 
 /* A leaving card exits flow at once (`popLayout`): pinned to the head's slot
@@ -4752,8 +4754,7 @@
 	top: 0;
 	right: 0;
 	z-index: 40;
-	/* The exit flight leaves whole: the peek clip above would fly a strip. */
-	clip-path: none;
+	visibility: visible;
 }
 
 /* The collapsed deck's count on the head card's corner (the reference banner's
@@ -6002,56 +6003,44 @@
 	padding-bottom: 14px;
 }
 
-/* The collapsed stack's shells: two blank glass cards behind the head,
- * stepping in 6px per depth and peeking 6/12px below its bottom edge — the
- * SAME steps as the live toast deck under the bell, where scale(.97/.94) of
- * that fixed ~400px card lands on the same pixels. Fixed offsets here, not
- * scale: a scale's inset grows with the card (the inbox column is wider
- * than the sheet), which pushed the shells' side and top edges far inside
- * the head's box in the inbox while the sheet looked right.
+/* The collapsed stack's depth cue (#W456): two inset, rounded-bottom glass
+ * trays peeking 6/12px below the head card — NOT clipped copies of real cards.
  *
- * Hierarchy, so the shells can never print on the head: each shell is
- * clipped to the strip BELOW the card's bottom edge (the clip line sits on
- * the face's own bottom border, so it reads as one edge), hence no part of
- * a shell ever paints inside the face's box — earlier full-box shells
- * ghosted through the translucent glass as stray inner outlines on the
- * first card, and printed over the row actions that follow the card. What
- * remains visible is only the peek: two nested bottom edges stepping
- * inward, which is the whole cue. Behind the head (z-index 0/1 under the
- * face's 1 — DOM order breaks the tie in the face's favour) they read as
- * further cards, which is the point. */
+ * The earlier shells were full-height cards overlaid on the head and clipped
+ * to a bottom strip via a square `clip-path`: the cut top edge read as a
+ * severed card edge under the head, and the strip leased space behind the
+ * head's rounded bottom corners where its square clip box/border showed as a
+ * rectangular backing outside the corner arc. A tray starts at the head's
+ * bottom edge, is inset by its corner radius (so it only meets the flat
+ * bottom span, never a corner arc), and rounds its own bottom corners. Its
+ * fill is token glass without a backdrop filter, so nothing can spill outside
+ * the rounded outline. */
 .gui-notification-stack-shell {
 	position: absolute;
-	border-radius: inherit;
-	border: 1px solid var(--glass-hairline);
-	/* No shadow of their own: three stacked card shadows (head + two shells)
-	 * merge into one wrong smudge below the card. The head's shadow carries
-	 * the deck; the shells read by their borders and tint. */
-	/* A faded step of the card's own glass: `color` below 1 would void the
-	 * pane's backdrop sampling, so the tint is mixed instead. */
-	background: color-mix(in oklab, var(--glass-card-bg, transparent) 68%, transparent);
+	top: calc(100% - 1px);
+	z-index: 0;
+	box-sizing: border-box;
+	height: 7px;
 	pointer-events: none;
+	border: 1px solid var(--glass-hairline);
+	border-top: 0;
+	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+	background: color-mix(in oklab, var(--glass-card-bg, var(--color-surface-raised)) 90%, transparent);
 	animation: gui-notification-shell-in 180ms ease both;
 }
 
 .gui-notification-stack-shell[data-depth="1"] {
 	z-index: 1;
-	top: 6px;
-	right: 6px;
-	bottom: -6px;
-	left: 6px;
-	/* Only the 6px below the card's bottom edge paints (shell height equals
-	 * the card's, so the card edge sits 6px up from the shell's own). */
-	clip-path: inset(calc(100% - 6px) 0 0 0);
+	right: var(--radius-2xl);
+	left: var(--radius-2xl);
+	height: 7px;
 }
 
 .gui-notification-stack-shell[data-depth="2"] {
 	z-index: 0;
-	top: 12px;
-	right: 12px;
-	bottom: -12px;
-	left: 12px;
-	clip-path: inset(calc(100% - 12px) 0 0 0);
+	right: calc(var(--radius-2xl) + 6px);
+	left: calc(var(--radius-2xl) + 6px);
+	height: 13px;
 }
 
 @keyframes gui-notification-shell-in {

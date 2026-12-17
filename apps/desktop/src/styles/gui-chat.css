@@ -3629,18 +3629,6 @@ body.gui-resizing .gui-pane-right {
 	overflow: hidden;
 }
 
-/* The active section's name rides the shared GuiHeader while settings
- * fills the column (SettingsView portals it into the header's title
- * slot): same voice as the header session title — 14px medium
- * (--ui-font-size-sm is the 15px base minus one step). */
-.gui-settings-header-title {
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-	font-weight: 500;
-	white-space: nowrap;
-}
-
-
 /* Spacing density (50-200%) scales the content paddings via --gui-density
  * (a unitless factor, 1 = 100% — a percentage operand would invalidate the
  * calc() and zero the padding).
@@ -3814,8 +3802,9 @@ body.gui-resizing .gui-pane-right {
 	height: 100%;
 }
 
-/* openchamber settings page header: L1 page title (18px/600, muted) with a
- * supporting description below (SettingsPageLayout parity). */
+/* openchamber settings page header: L1 page title (18px/600) at the top of
+ * each tab's own content area (#W456 restored; the GuiHeader no longer carries
+ * the section name). Pages with a descriptive line get it directly beneath. */
 .gui-settings-page-title {
 	font-size: 18px;
 	font-weight: 600;
@@ -3823,6 +3812,141 @@ body.gui-resizing .gui-pane-right {
 	letter-spacing: -0.01em;
 	color: var(--color-text);
 	margin: 0;
+}
+
+/* A page that opens directly on its first group (no desc): keep a compact
+ * gap after the title instead of the standalone 18px top rhythm. */
+.gui-settings-page-title + .gui-settings-group-label {
+	margin-top: 14px;
+}
+
+/* Product banner at the top of 通用 (#W456, DS Bot About hero parity): shared
+ * π brand mark, product name + version, split GitHub Star button (count only
+ * when the repo API answered), then the quiet thank-you line. Same token card
+ * family as the settings groups; no one-off colour recipe. */
+.gui-settings-banner {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+}
+
+.gui-settings-banner-mark {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-xl);
+	font-size: 24px;
+	line-height: 1;
+}
+
+.gui-settings-banner-copy {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-settings-banner-name {
+	color: var(--color-text);
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 22px;
+}
+
+.gui-settings-banner-version {
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-settings-banner-star {
+	display: inline-flex;
+	flex: none;
+	align-items: stretch;
+	height: 30px;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 12px;
+	line-height: 28px;
+	cursor: pointer;
+	transition:
+		transform 120ms ease-out,
+		border-color 150ms ease-out;
+}
+
+.gui-settings-banner-star:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+}
+
+.gui-settings-banner-star:active {
+	transform: scale(0.96);
+}
+
+.gui-settings-banner-star:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-settings-banner-star-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 0 10px;
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	font-weight: 500;
+}
+
+.gui-settings-banner-star-icon {
+	width: 13px;
+	height: 13px;
+	color: var(--color-text-muted);
+	transition:
+		color 150ms ease-out,
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-settings-banner-star:hover .gui-settings-banner-star-icon {
+	color: var(--color-warning, var(--color-accent));
+	transform: scale(1.08);
+}
+
+.gui-settings-banner-star-count {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 11px;
+	border-left: 1px solid var(--border);
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-settings-banner-ask {
+	margin: 8px 4px 0;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.gui-motion-off .gui-settings-banner-star,
+.gui-motion-off .gui-settings-banner-star-icon {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-settings-banner-star,
+	.gui-settings-banner-star-icon {
+		transition: none;
+	}
 }
 
 .gui-settings-page-desc {

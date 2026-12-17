@@ -36,10 +36,33 @@ describe("ui-settings-general Cordis plugin", () => {
 				slot: "settings.section",
 				id: "general",
 				moduleUrl: "./page.tsx",
-				label: "常规",
+				label: "通用",
 				icon: "settings-3",
 				order: 0,
-				keywords: ["常规", "general", "版本", "version", "更新", "update", "数据目录", "welcome", "欢迎"],
+				keywords: [
+					"通用",
+					"general",
+					"版本",
+					"version",
+					"更新",
+					"update",
+					"更新通道",
+					"channel",
+					"stable",
+					"beta",
+					"稳定版",
+					"测试版",
+					"数据目录",
+					"welcome",
+					"欢迎",
+					"关于",
+					"about",
+					"仓库",
+					"repository",
+					"反馈",
+					"feedback",
+					"issue",
+				],
 				availability: "always",
 				// dsh `children`: this page declares (and renders) its row seat.
 				provides: ["settings.general.item"],
@@ -49,7 +72,7 @@ describe("ui-settings-general Cordis plugin", () => {
 		const unclaimed = navGroups([]).flatMap(group => group.items);
 		expect(unclaimed.some(item => item.id === "general")).toBe(false);
 
-		const items = navGroups([{ id: "general", label: "常规" }]).flatMap(group => group.items);
+		const items = navGroups([{ id: "general", label: "通用" }]).flatMap(group => group.items);
 		expect(items.some(item => item.id === "general")).toBe(true);
 		expect(items.some(item => item.id === "ext:general")).toBe(false);
 	});

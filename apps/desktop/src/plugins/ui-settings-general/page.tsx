@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
@@ -13,10 +14,12 @@ import {
 	getShellVersion,
 	isElectron,
 	openExternalUrl,
+	openPathInFileManager,
 	setCloseToTray,
 	shellPlatform,
 	type UpdateCheckResult,
 } from "../../lib/electron";
+import { fetchRepoStars, formatStarCount, ISSUES_URL, RELEASES_URL, REPO_URL } from "../../lib/repo-stars";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -46,17 +49,43 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [pickedRoot, setPickedRoot] = useState<string | null>(null);
 	const [rootBusy, setRootBusy] = useState(false);
 	const [rootMsg, setRootMsg] = useState<{ ok: boolean; text: string } | null>(null);
-	const [updateStatus, setUpdateStatus] = useState<string>(t("settings.checkUpdates"));
+	const [updateStatus, setUpdateStatus] = useState<string>(t("settings.aboutNotChecked"));
 	/** Raw updater error, folded under the localized status as muted detail. */
 	const [updateErrorDetail, setUpdateErrorDetail] = useState<string | null>(null);
 	// Full check result kept for the richer row: notes snippet + explicit
 	// 前往下载 button instead of the old surprise window.open popup.
 	const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
 	const [updateChecking, setUpdateChecking] = useState(false);
+	const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
+	const [updateChannel, setUpdateChannelState] = useState<"stable" | "beta">("stable");
+	const [repoStars, setRepoStars] = useState<number | null>(null);
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown> | null>("settings.get", { keys: ["update.channel"] })
+			.then(values => {
+				if (alive) setUpdateChannelState(values?.["update.channel"] === "beta" ? "beta" : "stable");
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+	useEffect(() => {
+		let alive = true;
+		void fetchRepoStars().then(count => {
+			if (alive && count !== null) setRepoStars(count);
+		});
+		return () => {
+			alive = false;
+		};
+	}, []);
 	const runUpdateCheck = async (): Promise<void> => {
 		setUpdateChecking(true);
 		try {
 			const r = await checkAppUpdates();
+			setLastCheckedAt(new Date());
 			if (!r) {
 				setUpdateStatus(t("settings.updatesOnlyDesktopApp"));
 				setUpdateErrorDetail(null);
@@ -208,8 +237,67 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	})();
 	const versions = projectRuntimeVersions({ appVersion: shellVersion, meta: info, update: updateResult });
+	const configDir = info?.configDir ?? info?.dataRoot ?? "";
+	const changeUpdateChannel = (next: string): void => {
+		if (!rpc) return;
+		const channel = next === "beta" ? "beta" : "stable";
+		if (channel === updateChannel) return;
+		const previous = updateChannel;
+		setUpdateChannelState(channel);
+		void rpc
+			.request("settings.set", { key: "update.channel", value: channel })
+			.then(() => dispatchSettingsChanged("update.channel"))
+			.catch(error => {
+				setUpdateChannelState(previous);
+				pushActionToast({
+					kind: "error",
+					message: t("settings.updateChannelSaveFailed"),
+					details: error instanceof Error ? error.message : String(error ?? ""),
+				});
+			});
+	};
 	return (
 		<>
+			{/* Product banner (#W456, DS Bot About hero parity): the shared π brand
+			 *  mark, product name + version, and a GitHub Star button that shows a
+			 *  REAL count once the repo API answers (never a placeholder number),
+			 *  with the one-line thank-you beneath. */}
+			<div className="gui-settings-banner" data-settings-banner>
+				<span className="gui-brand-mark gui-settings-banner-mark" aria-hidden="true">
+					π
+				</span>
+				<span className="gui-settings-banner-copy">
+					<span className="gui-settings-banner-name">{t("settings.aboutProductName")}</span>
+					{versions.displayVersion ? (
+						<span className="gui-settings-banner-version">
+							{t("settings.aboutVersion", { version: versions.displayVersion })}
+						</span>
+					) : null}
+				</span>
+				<button
+					type="button"
+					className="gui-settings-banner-star"
+					data-settings-repo-star
+					title={t("settings.aboutStar")}
+					aria-label={
+						repoStars === null
+							? t("settings.aboutStar")
+							: t("settings.aboutStarAria", { count: String(repoStars) })
+					}
+					onClick={() => void openExternalUrl(REPO_URL)}
+				>
+					<span className="gui-settings-banner-star-main">
+						<Icon name="star" className="gui-settings-banner-star-icon" aria-hidden="true" />
+						<span>{t("settings.aboutStarAction")}</span>
+					</span>
+					{repoStars !== null ? (
+						<span className="gui-settings-banner-star-count" data-repo-star-count>
+							{formatStarCount(repoStars, locale)}
+						</span>
+					) : null}
+				</button>
+			</div>
+			<p className="gui-settings-banner-ask">{t("settings.aboutStarAsk")}</p>
 			{/* Schema-driven settings on the general tab (settings.schema
 			 * ui.tab = "general", group Power). The lid-open levels are the
 			 * daemon's power.sleepPrevention; the lid-closed switch is
@@ -334,6 +422,22 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="text-[13px] text-[var(--color-text-muted)]">{daemonUrl}</div>
 					</div>
 				</div>
+				<div className="gui-settings-row" data-setting-row="update.channel">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.updateChannel")}</div>
+						<div className="gui-settings-row-desc">{t("settings.updateChannelDesc")}</div>
+					</div>
+					<GuiSelect
+						value={updateChannel}
+						onChange={changeUpdateChannel}
+						disabled={!rpc}
+						ariaLabel={t("settings.updateChannel")}
+						options={[
+							{ value: "stable", label: t("settings.updateChannelStable") },
+							{ value: "beta", label: t("settings.updateChannelBeta") },
+						]}
+					/>
+				</div>
 				{info && (
 					<>
 						<div className="gui-settings-row">
@@ -438,6 +542,21 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 											</button>
 										</>
 									)}
+									{configDir ? (
+										<button
+											type="button"
+											className="gui-btn px-3 py-1.5 text-[12.5px]"
+											onClick={() => {
+												void openPathInFileManager(configDir).then(ok => {
+													if (!ok) {
+														pushActionToast({ kind: "error", message: t("settings.openFolderFailed") });
+													}
+												});
+											}}
+										>
+											{t("settings.aboutOpenFolder")}
+										</button>
+									) : null}
 								</div>
 								{rootMsg && (
 									<div
@@ -462,6 +581,13 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 							<div className="w-full">
 								<div className="gui-settings-row-label">{t("settings.checkUpdates")}</div>
 								<div className="gui-settings-row-desc">{updateStatus}</div>
+								{lastCheckedAt ? (
+									<div className="gui-settings-row-desc">
+										{t("settings.aboutLastChecked", {
+											time: lastCheckedAt.toLocaleTimeString(locale === "en-US" ? "en-US" : "zh-CN"),
+										})}
+									</div>
+								) : null}
 								{updateErrorDetail && (
 									<div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
 										{updateErrorDetail}
@@ -522,6 +648,40 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						</div>
 					</>
 				)}
+			</div>
+			{/* The retired 关于 tab's unique rows now close 通用 (#W456): release
+			 *  notes, source repository and issue reporting. Version, update
+			 *  check and config/data directory already exist above — kept once,
+			 *  never duplicated. */}
+			<div className="gui-settings-group-label">{t("settings.about")}</div>
+			<div className="gui-settings-group-card" data-settings-about-group>
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.aboutReleaseNotes")}</div>
+						<div className="gui-settings-row-desc">{t("settings.aboutReleaseNotesDesc")}</div>
+					</div>
+					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(RELEASES_URL)}>
+						{t("settings.aboutOpenReleaseNotes")}
+					</button>
+				</div>
+				<div className="gui-settings-row">
+					<div className="min-w-0">
+						<div className="gui-settings-row-label">{t("settings.aboutRepo")}</div>
+						<div className="truncate text-[13px] text-[var(--color-text-muted)]">{REPO_URL}</div>
+					</div>
+					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(REPO_URL)}>
+						{t("settings.aboutOpen")}
+					</button>
+				</div>
+				<div className="gui-settings-row">
+					<div>
+						<div className="gui-settings-row-label">{t("settings.aboutReportIssue")}</div>
+						<div className="gui-settings-row-desc">{t("settings.aboutReportIssueDesc")}</div>
+					</div>
+					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(ISSUES_URL)}>
+						{t("settings.aboutOpen")}
+					</button>
+				</div>
 			</div>
 			{metaErr && (
 				<div className="gui-settings-row">
