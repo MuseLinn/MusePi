@@ -558,7 +558,7 @@ describe("the deck's shape", () => {
 	test("a single card never draws a shelf or a deck", () => {
 		mountStack();
 		act(() => void pushActionToast({ message: "only one", dedupeKey: "shelf-single" }));
-		expect(document.querySelector(".gui-action-toasts")?.getAttribute("data-deck")).toBeNull();
+		expect(document.querySelectorAll(".gui-action-toasts[data-deck]").length).toBe(0);
 		expect(document.querySelectorAll(".gui-action-toast-stack-shelf").length).toBe(0);
 		expect(document.querySelectorAll(".gui-action-toast").length).toBe(1);
 	});
