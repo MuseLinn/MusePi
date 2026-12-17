@@ -3353,21 +3353,9 @@ a.tr-tool-search-title:hover {
 }
 
 /* streaming partial — aicss streaming-text: per-line fade-in with a stagger,
- * plus a steady blinking caret while the tool keeps streaming. */
-.tr-stream {
-	margin: 0;
-	padding: 6px 10px;
-	border-top: 1px solid var(--border);
-	font-family: var(--font-mono);
-	font-size: 11px;
-	line-height: 1.45;
-	color: var(--fg-muted);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	max-height: 160px;
-	overflow-y: auto;
-	overflow-y: overlay;
-}
+ * plus a steady blinking caret while the tool keeps streaming. The surface
+ * itself (an inset block under the body copy, never a rule between them) is
+ * part of the tool card and lives in tool-render.css (`.tv-card > .tr-stream`). */
 
 .tr-stream-line {
 	opacity: 0;

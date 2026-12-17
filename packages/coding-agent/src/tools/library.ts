@@ -12,6 +12,8 @@
 import {
 	LIBRARY_CATEGORIES,
 	type LibraryApp,
+	type LibraryArtifactKind,
+	type LibraryArtifactRenderer,
 	type LibraryCategory,
 	type LibraryCounts,
 	type LibraryItem,
@@ -48,6 +50,17 @@ const librarySchema = type({
 
 type LibraryParams = typeof librarySchema.infer;
 
+/** Bounded page/document excerpt attached to app results for the chat card's
+ *  16:10 thumbnail. The renderer shows it through the shared sandboxed
+ *  `AppDocumentView`; without it the card falls back to its icon cover. */
+export interface LibraryToolPreview {
+	renderer: LibraryArtifactRenderer;
+	content: string;
+	/** Revision the excerpt came from (the pinned one when the app is pinned). */
+	rev: number;
+	artifactKind: LibraryArtifactKind;
+}
+
 /** What the GUI transcript renders for a `library` tool call. */
 export interface LibraryToolDetails {
 	action: string;
@@ -56,6 +69,33 @@ export interface LibraryToolDetails {
 	counts?: LibraryCounts;
 	created?: boolean;
 	error?: string;
+	preview?: LibraryToolPreview;
+}
+
+/** Only renderers the shared document viewer paints as a real preview get an
+ *  excerpt; source-only renderers keep the icon cover instead of a code dump. */
+const LIBRARY_PREVIEW_RENDERERS: ReadonlySet<string> = new Set(["html", "deck-html", "markdown"]);
+/** Keep tool payloads bounded: apps larger than this keep the icon cover. */
+const LIBRARY_PREVIEW_MAX_CHARS = 64 * 1024;
+
+/** Effective-revision preview excerpt for an app action, or undefined when it
+ *  is unavailable, too large, truncated, or source-only. Never throws. */
+async function previewFor(service: LibraryService, app: LibraryApp): Promise<LibraryToolPreview | undefined> {
+	try {
+		const read = await service.read({ id: `app:${app.id}` });
+		if (read.kind !== "app" || read.truncated === true) return undefined;
+		if (!LIBRARY_PREVIEW_RENDERERS.has(read.renderer)) return undefined;
+		if (typeof read.content !== "string" || read.content.trim().length === 0) return undefined;
+		if (read.content.length > LIBRARY_PREVIEW_MAX_CHARS) return undefined;
+		return {
+			renderer: read.renderer,
+			content: read.content,
+			rev: read.rev,
+			artifactKind: read.artifactKind,
+		};
+	} catch {
+		return undefined;
+	}
 }
 
 function appIdOf(value: unknown): string {
@@ -180,9 +220,10 @@ export class LibraryTool implements AgentTool<typeof librarySchema, LibraryToolD
 					createdBy: botId !== undefined || session.botLane === true ? "bot" : "user",
 				});
 				const text = `${saved.created ? "Saved new app" : "Updated app"} "${saved.app.name}" (${saved.app.id}) — ${versionLabel(saved.app, saved.app.rev)} (${saved.app.revisions.length} version(s))`;
+				const preview = await previewFor(service, saved.app);
 				return {
 					content: [{ type: "text", text }],
-					details: { action: "save", app: saved.app, created: saved.created },
+					details: { action: "save", app: saved.app, created: saved.created, ...(preview ? { preview } : {}) },
 				};
 			}
 
@@ -199,9 +240,10 @@ export class LibraryTool implements AgentTool<typeof librarySchema, LibraryToolD
 						? ` (pinned to ${versionLabel(updated.app, updated.app.pinnedRev)})`
 						: "";
 				const text = `Updated app "${updated.app.name}" (${updated.app.id}) — ${versionLabel(updated.app, updated.app.rev)} (${updated.app.revisions.length} version(s))${pin}`;
+				const preview = await previewFor(service, updated.app);
 				return {
 					content: [{ type: "text", text }],
-					details: { action: "update", app: updated.app },
+					details: { action: "update", app: updated.app, ...(preview ? { preview } : {}) },
 				};
 			}
 
@@ -215,9 +257,10 @@ export class LibraryTool implements AgentTool<typeof librarySchema, LibraryToolD
 					pinned.app.pinnedRev !== undefined
 						? `Pinned app "${pinned.app.name}" (${pinned.app.id}) to ${versionLabel(pinned.app, pinned.app.pinnedRev)}`
 						: `App "${pinned.app.name}" (${pinned.app.id}) now follows the newest revision (${versionLabel(pinned.app, pinned.app.rev)})`;
+				const preview = await previewFor(service, pinned.app);
 				return {
 					content: [{ type: "text", text }],
-					details: { action: "pin", app: pinned.app },
+					details: { action: "pin", app: pinned.app, ...(preview ? { preview } : {}) },
 				};
 			}
 
@@ -228,9 +271,10 @@ export class LibraryTool implements AgentTool<typeof librarySchema, LibraryToolD
 					...(params.name !== undefined ? { name: params.name } : {}),
 					...(params.description !== undefined ? { description: params.description } : {}),
 				});
+				const preview = await previewFor(service, renamed.app);
 				return {
 					content: [{ type: "text", text: `Renamed app (${renamed.app.id}) to "${renamed.app.name}"` }],
-					details: { action: "rename", app: renamed.app },
+					details: { action: "rename", app: renamed.app, ...(preview ? { preview } : {}) },
 				};
 			}
 

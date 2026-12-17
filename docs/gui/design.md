@@ -325,6 +325,8 @@ turn
 
 **过程行的折叠锚点**：思考块、活动/运行汇总与工具卡片共用左侧折叠字形（`.tr-round-fold-icon` / 前置 `.tv-chev`）；思考块流式输出显示「思考中」，结束后显示「思考过程 · 时长」或「思考完成」。后台完成卡改为用户侧锚定（右对齐、与用户气泡同右缘），卡片头即折叠锚点，输出/payload 可整体收起。
 
+**Tool cards and library deliverables (W487)**: Generic tool cards share one `.tv-card` language — 12px radius, solid raised surface, 34px head, 14–16px icon, 13px UI-sans name/body (mono only for command, path and code values), pill meta/badges and a 2px left rail carrying the expanded body; there is no horizontal rule between the fold row and its content, and live streaming output sits in an inset block under the body copy. The `library` card is a complete deliverable, not a fold row: 16px card, optional 16:10 real page preview through the shared sandboxed `AppDocumentView` (bounded height, inert), a calm icon cover when no valid visual preview is attached, 15px title, version/status capsules and the primary open action; its `list` result is a complete compact catalogue card. It stays visible when a round folds, for the same deliverable reason as widget and board cards.
+
 **运行中后台任务 HUD（`AsyncJobBar`）**：会话有运行中的 job 时，输入框上方出现一张卡片，逐行列出命令、状态点、实时时长、取消与详情入口；收起后只留「后台 Bash · N」chip。桌面端点详情打开右侧「后台任务」surface（`JobsPane`：运行/全部过滤、实时输出尾部、取消）；web / Android / 鸿蒙没有右侧面板宿主时，同一卡片就地展开详情 sheet。读数只来自 `session.jobs` / `session.jobOutput` / `session.jobsCancel`，1s 轮询且仅在文档可见时进行；没有运行中的 job 时组件不渲染，也不轮询。
 
 **设置开关（2026-09-26 补齐，Kimi Code 桌面端 parity，入口：外观 → 聊天设置）**：

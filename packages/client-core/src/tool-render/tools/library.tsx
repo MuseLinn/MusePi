@@ -1,21 +1,28 @@
-import { AppWindow, Library } from "lucide-react";
+import { AppWindow, Columns3, FileText, Image as ImageIcon, Library, Music, Sparkles, Video } from "lucide-react";
 import type { ReactNode } from "react";
+import { AppDocumentView } from "../../components/app-document-view";
 import { openLibraryFromChat } from "../../components/transcript/canvas-jump.js";
 import { t } from "../../i18n/index.js";
 import type { ToolRenderer, ToolRenderProps, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, str, truncate } from "../util";
 
 /**
- * `library` tool renderer (W475) — the shared resource library's wire tool.
+ * `library` tool renderer (W475, visual upgrade W487) — the shared resource
+ * library's wire tool.
  *
- * The daemon stores/updates app snapshots, pins a revision, renames or
- * removes an app, and lists catalogue rows. The result may arrive partial or
- * not at all while streaming, so every field is read defensively from
- * `args` + `result.details` and the card degrades to a one-line summary.
+ * The card IS the deliverable: it renders as a complete application card
+ * (optional real page preview, title, version/status capsules, primary open
+ * action) with no fold chrome — no `.tv-head`, chevron, `.tv-body` or
+ * accordion state. `library` stays in `ARTIFACT_TOOLS` so completed-round
+ * folds keep the row visible; that exemption is a property of the deliverable,
+ * not of a fold toggle.
  *
- * The chat card never dispatches RPCs: its buttons raise the window-level
- * `musepi-open-library` event via {@link openLibraryFromChat}, which the
- * desktop shell handles by opening the library at that entry.
+ * Catalogue (`list`), removal and error states are complete cards too. App
+ * previews render only when the daemon attached a bounded, visual excerpt
+ * (`details.preview`: html / deck-html / markdown); otherwise the card shows
+ * an icon cover instead of a fabricated mock-up. The chat card never
+ * dispatches RPCs: its buttons raise the window-level `musepi-open-library`
+ * event via {@link openLibraryFromChat}.
  */
 
 interface LibraryAppView {
@@ -24,6 +31,11 @@ interface LibraryAppView {
 	description?: string;
 	rev?: number;
 	pinnedRev?: number;
+}
+
+interface LibraryPreviewView {
+	renderer: string;
+	content: string;
 }
 
 interface LibraryOwnerView {
@@ -39,16 +51,11 @@ interface LibraryItemView {
 	owner?: LibraryOwnerView;
 }
 
-interface LibraryView {
-	action: string;
-	error: string;
-	app?: LibraryAppView;
-	items: LibraryItemView[];
-	counts?: unknown;
-	total?: number;
-}
-
 const LIST_LIMIT = 8;
+/** Only renderers the shared AppDocumentView paints visually may preview. */
+const PREVIEW_RENDERERS: ReadonlySet<string> = new Set(["html", "deck-html", "markdown"]);
+/** Defensive cap on the renderer side (daemon already caps the excerpt). */
+const PREVIEW_MAX_CHARS = 80 * 1024;
 
 function actionOf(args: Record<string, unknown>, details: Record<string, unknown> | null): string {
 	const raw = str(details?.action) ?? str(args.action) ?? "";
@@ -70,6 +77,16 @@ function appOf(details: Record<string, unknown> | null): LibraryAppView | undefi
 		...(rev !== null ? { rev } : {}),
 		...(pinnedRev !== null ? { pinnedRev } : {}),
 	};
+}
+
+function previewOf(details: Record<string, unknown> | null): LibraryPreviewView | undefined {
+	const raw = details?.preview;
+	if (!isRecord(raw)) return undefined;
+	const renderer = str(raw.renderer)?.trim() ?? "";
+	const content = typeof raw.content === "string" ? raw.content : "";
+	if (!PREVIEW_RENDERERS.has(renderer)) return undefined;
+	if (content.trim().length === 0 || content.length > PREVIEW_MAX_CHARS) return undefined;
+	return { renderer, content };
 }
 
 function ownerOf(raw: unknown): LibraryOwnerView | undefined {
@@ -237,22 +254,64 @@ function statusOf(action: string, app: LibraryAppView): string | null {
 	}
 }
 
-function AppBody({ action, app, error }: { action: string; app: LibraryAppView; error: string }): ReactNode {
+/** Cover shown when no bounded visual excerpt was attached: a calm brand
+ *  tile — never a fake UI mock-up. */
+function AppCover({ name }: { name: string }): ReactNode {
+	return (
+		<div className="tv-library-cover" aria-hidden="true">
+			<span className="tv-library-cover-orb tv-library-cover-orb--a" />
+			<span className="tv-library-cover-orb tv-library-cover-orb--b" />
+			<span className="tv-library-cover-tile">
+				<Library size={30} strokeWidth={1.5} />
+			</span>
+			<span className="tv-library-cover-name">{name.slice(0, 1)}</span>
+		</div>
+	);
+}
+
+/** Real page thumbnail via the shared AppDocumentView: sandboxed iframe
+ *  (allow-scripts only) / Markdown. Inert to pointer and keyboard so the
+ *  card's single action stays the Open button. */
+function AppPreview({ preview, title }: { preview: LibraryPreviewView; title: string }): ReactNode {
+	return (
+		<div className="tv-library-preview" data-library-preview={preview.renderer} aria-hidden="true" inert>
+			<div className="tv-library-preview-doc">
+				<AppDocumentView renderer={preview.renderer} content={preview.content} title={title} />
+			</div>
+		</div>
+	);
+}
+
+function AppBody({
+	action,
+	app,
+	preview,
+	error,
+}: {
+	action: string;
+	app: LibraryAppView;
+	preview: LibraryPreviewView | undefined;
+	error: string;
+}): ReactNode {
 	const name = app.name?.trim() || app.id?.trim() || t("tools.libraryUntitledApp");
 	const version = versionOf(app);
 	const status = statusOf(action, app);
 	const description = app.description?.trim();
 	return (
-		<div className="tv-library">
+		<div className="tv-library tv-library--app">
 			{error ? <ErrorNote error={error} /> : null}
-			<div className="tv-library-app" data-library-app={action}>
-				<div className="tv-library-app-head">
-					<span className="tv-library-app-icon" aria-hidden="true">
-						<Library size={18} strokeWidth={1.75} />
-					</span>
-					<div className="tv-library-app-copy">
+			<div
+				className={`tv-library-app${preview ? " tv-library-app--with-preview" : ""}`}
+				data-library-app={action}
+				data-library-has-preview={preview ? "true" : "false"}
+			>
+				{preview ? <AppPreview preview={preview} title={name} /> : <AppCover name={name} />}
+				<div className="tv-library-card">
+					<div className="tv-library-card-head">
 						<div className="tv-library-app-name-row">
-							<span className="tv-library-app-name">{name}</span>
+							<span className="tv-library-app-name" title={name}>
+								{name}
+							</span>
 							{version ? (
 								<span
 									className={`tv-library-app-version${version.pinned ? " tv-library-app-version--pinned" : ""}`}
@@ -262,30 +321,34 @@ function AppBody({ action, app, error }: { action: string; app: LibraryAppView; 
 								</span>
 							) : null}
 						</div>
-						{status ? <div className="tv-library-app-status">{status}</div> : null}
-						{description ? (
-							<div className="tv-library-app-desc" title={description}>
-								{truncate(description, 160)}
-							</div>
+						{status ? (
+							<span className="tv-library-app-status" data-library-status={action}>
+								{status}
+							</span>
 						) : null}
 					</div>
+					{description ? (
+						<p className="tv-library-app-desc" title={description}>
+							{truncate(description, 160)}
+						</p>
+					) : null}
+					{app.id ? (
+						<div className="tv-library-app-foot">
+							<button
+								type="button"
+								className="tv-library-open"
+								data-library-open-app={app.id}
+								onClick={() => openLibraryFromChat(`app:${app.id}`)}
+							>
+								<AppWindow size={14} strokeWidth={1.9} aria-hidden="true" />
+								<span>{t("tools.libraryOpenApp")}</span>
+								<span className="tv-library-open-arrow" aria-hidden="true">
+									→
+								</span>
+							</button>
+						</div>
+					) : null}
 				</div>
-				{app.id ? (
-					<div className="tv-library-app-foot">
-						<button
-							type="button"
-							className="tv-library-open"
-							data-library-open-app={app.id}
-							onClick={() => openLibraryFromChat(`app:${app.id}`)}
-						>
-							<AppWindow size={13} strokeWidth={1.9} aria-hidden="true" />
-							<span>{t("tools.libraryOpenApp")}</span>
-							<span className="tv-library-open-arrow" aria-hidden="true">
-								→
-							</span>
-						</button>
-					</div>
-				) : null}
 			</div>
 		</div>
 	);
@@ -318,6 +381,27 @@ function categoryLabel(raw: string | undefined): string | null {
 	}
 }
 
+function categoryGlyph(raw: string | undefined): ReactNode {
+	switch (raw) {
+		case "app":
+			return <AppWindow size={14} strokeWidth={1.8} />;
+		case "board":
+			return <Columns3 size={14} strokeWidth={1.8} />;
+		case "artifact":
+			return <Library size={14} strokeWidth={1.8} />;
+		case "image":
+			return <ImageIcon size={14} strokeWidth={1.8} />;
+		case "video":
+			return <Video size={14} strokeWidth={1.8} />;
+		case "audio":
+			return <Music size={14} strokeWidth={1.8} />;
+		case "skill":
+			return <Sparkles size={14} strokeWidth={1.8} />;
+		default:
+			return <FileText size={14} strokeWidth={1.8} />;
+	}
+}
+
 function sourceLabel(owner: LibraryOwnerView | undefined): string | null {
 	if (!owner) return null;
 	const name = owner.name?.trim();
@@ -335,15 +419,19 @@ function sourceLabel(owner: LibraryOwnerView | undefined): string | null {
 
 function ItemRow({ item }: { item: LibraryItemView }): ReactNode {
 	const title = item.title?.trim() || t("tools.libraryUntitledItem");
-	const category = categoryLabel(item.category ?? item.kind);
+	const categoryKey = item.category ?? item.kind;
+	const category = categoryLabel(categoryKey);
 	const source = sourceLabel(item.owner);
 	const content = (
 		<>
+			<span className="tv-library-item-icon" aria-hidden="true">
+				{categoryGlyph(categoryKey)}
+			</span>
 			<span className="tv-library-item-title">{title}</span>
 			{category || source ? (
 				<span className="tv-library-item-badges">
-					{category ? <span className="tv-badge tv-badge--accent">{category}</span> : null}
-					{source ? <span className="tv-badge">{source}</span> : null}
+					{category ? <span className="tv-badge tv-badge--accent tv-library-item-badge">{category}</span> : null}
+					{source ? <span className="tv-badge tv-library-item-badge">{source}</span> : null}
 				</span>
 			) : null}
 		</>
@@ -373,11 +461,17 @@ function ListBody({
 	const total = listTotalOf(details, items.length);
 	const shown = items.slice(0, LIST_LIMIT);
 	return (
-		<div className="tv-library">
+		<div className="tv-library tv-library-list">
 			{error ? <ErrorNote error={error} /> : null}
-			{total !== null ? (
-				<div className="tv-library-total">{t("tools.libraryItemsTotal", { count: String(total) })}</div>
-			) : null}
+			<div className="tv-library-list-head">
+				<span className="tv-library-list-title">
+					<Library size={15} strokeWidth={1.8} aria-hidden="true" />
+					<span>{t("tools.toolLibrary")}</span>
+				</span>
+				{total !== null ? (
+					<span className="tv-library-total">{t("tools.libraryItemsTotal", { count: String(total) })}</span>
+				) : null}
+			</div>
 			{shown.length > 0 ? (
 				<div className="tv-library-items">
 					{shown.map((item, index) => (
@@ -393,44 +487,60 @@ function ListBody({
 
 function Body({ args, result }: ToolRenderProps): ReactNode {
 	const details = detailsRecord(result);
+	const error = str(details?.error)?.trim() ?? "";
+	const action = actionOf(args, details);
+	const renderCard = (content: ReactNode, extraClass = ""): ReactNode => (
+		<div
+			className={`tv-card tv-card--library${extraClass}${error ? " tv-card--error" : ""}`}
+			data-library-card
+			data-library-action={action || "unknown"}
+		>
+			{content}
+		</div>
+	);
 	if (!details) {
-		return (
+		return renderCard(
 			<div className="tv-library">
 				<div className="tv-library-fallback">{librarySummaryText(args, result)}</div>
-			</div>
+			</div>,
 		);
 	}
-	const action = actionOf(args, details);
-	const error = str(details.error)?.trim() ?? "";
 	if (action === "list") {
-		return <ListBody details={details} error={error} items={itemsOf(details)} />;
+		return renderCard(
+			<ListBody details={details} error={error} items={itemsOf(details)} />,
+			" tv-library-card--list",
+		);
 	}
 	if (action === "remove") {
 		const name = removedNameOf(args, details);
-		return (
+		const removed = (
 			<div className="tv-library">
 				{error ? <ErrorNote error={error} /> : null}
 				{!error || name ? (
 					<div className="tv-library-removed" data-library-removed={name}>
 						<span className="tv-library-removed-icon" aria-hidden="true">
-							<Library size={14} strokeWidth={1.8} />
+							<Library size={15} strokeWidth={1.8} />
 						</span>
 						<span>{name ? t("tools.libraryRemoved", { name }) : t("tools.libraryRemovedUnnamed")}</span>
 					</div>
 				) : null}
 			</div>
 		);
+		return renderCard(removed);
 	}
 	const app = appOf(details);
+	const preview = previewOf(details);
 	if ((action === "save" || action === "update" || action === "pin" || action === "rename") && app) {
-		return <AppBody action={action} app={app} error={error} />;
+		return renderCard(<AppBody action={action} app={app} preview={preview} error={error} />);
 	}
-	return (
+	return renderCard(
 		<div className="tv-library">
 			{error ? <ErrorNote error={error} /> : null}
 			<div className="tv-library-fallback">{librarySummaryText(args, result)}</div>
-		</div>
+		</div>,
 	);
 }
 
-export const libraryRenderer: ToolRenderer = { Summary, Body };
+/** Delivered as a complete card: `Card` bypasses ToolView's fold chrome and
+ *  `Body` is the same component for hosts that mount the body directly. */
+export const libraryRenderer: ToolRenderer = { Summary, Body, Card: Body, static: true };

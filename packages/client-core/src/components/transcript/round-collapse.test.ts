@@ -142,6 +142,27 @@ describe("buildRoundFolds output exemption (artifact cards and produced pictures
 		expect(isInsideFold(folds, 1)).toBe(false);
 	});
 
+	test("a library deliverable card stays visible inside a closed round (W487)", () => {
+		// The library card has no fold of its own: it is a complete card, so the
+		// closed-round fold must keep its row visible while process tools fold.
+		const entries = [
+			userMsg(),
+			assistantToolCall("lib1", "library"),
+			richResult("lib1", "library", {
+				details: {
+					action: "save",
+					app: { id: "la_0123456789abcdef", name: "晨间简报", rev: 2, revisions: [] },
+					preview: { renderer: "html", content: "<h1>brief</h1>", rev: 2, artifactKind: "page" },
+				},
+			}),
+			assistantText("已保存为应用"),
+		];
+		const folds = buildRoundFolds(entries, false);
+		expect(folds).toHaveLength(1);
+		expect(folds[0]!.exempt).toContain(1);
+		expect(isInsideFold(folds, 1)).toBe(false);
+	});
+
 	test("a generated picture keeps the row that produced it visible", () => {
 		const entries = [
 			userMsg(),

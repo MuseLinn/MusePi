@@ -190,6 +190,12 @@ export interface ToolRenderer {
 	 */
 	Card?: ComponentType<ToolRenderProps>;
 	/**
+	 * Marks a `Card` renderer as always-standalone: the full card replaces the
+	 * generic fold chrome regardless of the host's `taskCardStyle`. Used by
+	 * deliverables such as the library app card, which have no folded form.
+	 */
+	static?: boolean;
+	/**
 	 * Optional ADDITIVE card rendered BESIDE the native tool-call card
 	 * (the swarm style extension): the tool's own Summary/Body chrome stays,
 	 * and this component renders alongside it (e.g. the kimiwork-style

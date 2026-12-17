@@ -4,13 +4,17 @@ GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, type ComponentType, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { openLibraryFromChat } from "../src/components/transcript/canvas-jump";
+import { ToolCard } from "../src/components/transcript/ToolCard";
 import { isArtifactTool } from "../src/components/transcript/tool-media";
 import { getLocaleSnapshot, setLocale, t } from "../src/i18n/index.js";
 import { TOOL_RENDER_CARD_LABELS, TOOL_RENDER_CARD_TOOLS } from "../src/tool-render/card-tools";
 import { resolveToolRenderer, toolCallTitle } from "../src/tool-render/registry";
+import { ToolView } from "../src/tool-render/ToolView";
 import { libraryRenderer } from "../src/tool-render/tools/library";
 import type { ToolRenderProps, ToolResultLike } from "../src/tool-render/types";
 
@@ -332,6 +336,189 @@ describe("library list and removed states", () => {
 
 		const unnamed = render(createElement(Body, props({ action: "remove" }, details({ action: "remove" }))));
 		expect(shownText(unnamed)).toContain("已从资料库移除应用");
+	});
+});
+
+describe("library card is a complete deliverable card (W487)", () => {
+	const PREVIEW_HTML = "<!doctype html><html><body><h1>Morning brief</h1></body></html>";
+
+	it("renders a complete card with no fold chrome (ToolView + ToolCard, any taskCardStyle)", () => {
+		const result = details({
+			action: "save",
+			created: true,
+			app: app(),
+			preview: { renderer: "html", content: PREVIEW_HTML, rev: 0, artifactKind: "page" },
+		});
+		const direct = render(
+			createElement(ToolView, { name: "library", defaultOpen: true, args: { action: "save" }, result }),
+		);
+		expect(direct.querySelector(".tv-card--library") === null).toBe(false);
+		expect(direct.querySelector(".tv-head") === null).toBe(true);
+		expect(direct.querySelector(".tv-body") === null).toBe(true);
+		expect(direct.querySelector(".tv-chev") === null).toBe(true);
+		expect(direct.querySelector("[aria-expanded]") === null).toBe(true);
+		expect(direct.querySelector("[data-library-app='save']") === null).toBe(false);
+
+		const viaToolCard = render(
+			createElement(ToolCard, {
+				toolCallId: "lib-save",
+				name: "library",
+				args: { action: "save" },
+				result: result as never,
+			}),
+		);
+		expect(viaToolCard.querySelector(".tv-card--library") === null).toBe(false);
+		expect(viaToolCard.querySelector(".tv-head") === null).toBe(true);
+		expect(viaToolCard.querySelector(".tv-body") === null).toBe(true);
+		// Even the legacy "classic" task card style cannot fold the static card.
+		const classic = render(
+			createElement(ToolCard, {
+				toolCallId: "lib-save-classic",
+				name: "library",
+				taskCardStyle: "classic",
+				args: { action: "save" },
+				result: result as never,
+			}),
+		);
+		expect(classic.querySelector(".tv-card--library") === null).toBe(false);
+		expect(classic.querySelector(".tv-head") === null).toBe(true);
+	});
+
+	it("previews a real page through the shared sandboxed AppDocumentView", () => {
+		const host = render(
+			createElement(
+				Body,
+				props(
+					{ action: "save" },
+					details({
+						action: "save",
+						created: true,
+						app: app(),
+						preview: { renderer: "html", content: PREVIEW_HTML, rev: 0, artifactKind: "page" },
+					}),
+				),
+			),
+		);
+		const preview = host.querySelector<HTMLElement>("[data-library-preview='html']");
+		expect(preview === null).toBe(false);
+		expect(preview?.getAttribute("aria-hidden")).toBe("true");
+		expect(preview?.hasAttribute("inert")).toBe(true);
+		const iframe = preview?.querySelector<HTMLIFrameElement>("iframe.gui-app-doc-frame");
+		expect(iframe === null || iframe === undefined).toBe(false);
+		expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
+		expect(iframe?.getAttribute("srcdoc")).toBe(PREVIEW_HTML);
+		expect(iframe?.getAttribute("title")).toBe("晨间简报");
+		expect(host.querySelector(".tv-library-cover") === null).toBe(true);
+		// Preview cards keep the real meta + primary action.
+		expect(shownText(host)).toContain("最新 · 版本 1");
+		expect(shownText(host)).toContain("打开应用");
+	});
+
+	it("falls back to an icon cover whenever no valid visual preview is attached", () => {
+		const coverCases = [
+			details({ action: "save", app: app() }),
+			details({ action: "save", app: app(), preview: { renderer: "react-component", content: "<div/>" } }),
+			details({ action: "save", app: app(), preview: { renderer: "html", content: "   " } }),
+			details({ action: "save", app: app(), preview: { renderer: "html", content: "x".repeat(90_000) } }),
+		];
+		for (const result of coverCases) {
+			const host = render(createElement(Body, props({ action: "save" }, result)));
+			expect(host.querySelector(".tv-library-cover") === null).toBe(false);
+			expect(host.querySelector("[data-library-preview]") === null).toBe(true);
+			expect(host.querySelector("iframe") === null).toBe(true);
+			expect(shownText(host)).toContain("打开应用");
+		}
+	});
+
+	it("renders a markdown preview through the same shared viewer", () => {
+		const host = render(
+			createElement(
+				Body,
+				props(
+					{ action: "update" },
+					details({
+						action: "update",
+						app: app({ rev: 1 }),
+						preview: { renderer: "markdown", content: "# 标题\n\n正文", rev: 1, artifactKind: "page" },
+					}),
+				),
+			),
+		);
+		const preview = host.querySelector<HTMLElement>("[data-library-preview='markdown']");
+		expect(preview === null).toBe(false);
+		expect(preview?.querySelector(".gui-app-doc--markdown") === null).toBe(false);
+		expect(preview?.querySelector("iframe") === null).toBe(true);
+	});
+});
+
+describe("tool card design-language CSS contract (W487)", () => {
+	const css = readFileSync(join(import.meta.dir, "../src/tool-render/tool-render.css"), "utf8");
+	function block(selector: string): string {
+		const head = `${selector} {`;
+		const i = css.indexOf(head);
+		if (i < 0) return "";
+		const start = css.indexOf("{", i);
+		let depth = 0;
+		for (let k = start; k < css.length; k++) {
+			if (css[k] === "{") depth++;
+			else if (css[k] === "}") {
+				depth--;
+				if (depth === 0) return css.slice(start + 1, k);
+			}
+		}
+		return "";
+	}
+
+	it("generic cards are non-mono 12px+ cards with 34px heads and 13px names", () => {
+		const tokens = block(".tv-card,\n.tv-swarm-card,\n.tv-scope");
+		expect(tokens).toContain("font-family: var(--tv-font)");
+		expect(tokens).not.toContain("font-family: var(--tv-mono)");
+		expect(tokens).toMatch(/font-size:\s*13px/);
+		const card = block(".tv-card");
+		expect(card).toContain("border-radius: var(--radius-xl)");
+		expect(card).toContain("background: var(--tv-card-bg)");
+		const head = block(".tv-head");
+		expect(head).toMatch(/min-height:\s*34px/);
+		const name = block(".tv-name");
+		expect(name).toMatch(/font-size:\s*13px/);
+		const sum = block(".tv-sum");
+		expect(sum).toMatch(/font-size:\s*13px/);
+		const meta = block(".tv-meta");
+		expect(meta).toContain("border-radius: var(--radius-full)");
+	});
+
+	it("the generic body hangs from a 2px left rail and has no horizontal border-top", () => {
+		const body = block(".tv-body");
+		expect(body).not.toMatch(/border-top\s*:/);
+		expect(body).toMatch(/padding:\s*2px 12px 12px 27px/);
+		// Fold animation contract: height is driven by the --h custom property
+		// through the shared height/padding transition.
+		expect(body).toMatch(/height:\s*var\(--h, 0px\)/);
+		expect(body).toMatch(/transition:[\s\S]*height 220ms/);
+		const closed = block(".tv-body--closed");
+		expect(closed).not.toMatch(/border-top/);
+		const rail = block(".tv-body::before");
+		expect(rail).toMatch(/width:\s*2px/);
+		expect(rail).toContain("background:");
+		const stream = block(".tv-card > .tr-stream");
+		expect(stream).not.toMatch(/border-top\s*:/);
+		expect(stream).toMatch(/border-radius:\s*var\(--radius-lg\)/);
+		const transcriptCss = readFileSync(join(import.meta.dir, "../src/components/transcript/transcript.css"), "utf8");
+		expect(transcriptCss).not.toMatch(/\.tr-stream\s*\{[^}]*border-top/);
+	});
+
+	it("the library card is a 16px complete card with a 16:10 bounded preview", () => {
+		const card = block(".tv-card--library");
+		expect(card).toContain("border-radius: var(--radius-2xl)");
+		const preview = block(".tv-library-preview");
+		expect(preview).toMatch(/aspect-ratio:\s*16 \/ 10/);
+		expect(preview).toMatch(/max-height:\s*220px/);
+		expect(preview).toContain("pointer-events: none");
+		const name = block(".tv-library-app-name");
+		expect(name).toMatch(/font-size:\s*15px/);
+		expect(block(".tv-library-app-desc")).toMatch(/font-size:\s*13px/);
+		expect(block(".tv-library-open")).toMatch(/font-size:\s*13px/);
+		expect(block(".tv-library-cover")).toContain("height: 132px");
 	});
 });
 

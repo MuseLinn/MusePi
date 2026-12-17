@@ -291,4 +291,20 @@ describe("ToolView xd:// dispatches", () => {
 		expect(html).toContain("tv-status--pending");
 		expect(html).not.toContain("tv-status--interrupted");
 	});
+
+	it("generic cards keep the fold toggle + aria-expanded and carry a running meta pill (W487)", () => {
+		const generic = renderToStaticMarkup(
+			<ToolView name="bash" args={{ command: "bun check" }} result={{ content: [{ type: "text", text: "ok" }] }} />,
+		);
+		expect(generic).toContain('class="tv-card"');
+		expect(generic).toContain('class="tv-head"');
+		expect(generic).toContain('aria-expanded="false"');
+		expect(generic).toContain("tv-chev");
+		expect(generic).toContain("tv-body");
+		const pending = renderToStaticMarkup(
+			<ToolView name="bash" running defaultOpen startedAt={Date.now()} args={{ command: "bun check" }} />,
+		);
+		expect(pending).toContain("tv-meta tv-meta--run");
+		expect(pending).toContain('aria-expanded="true"');
+	});
 });

@@ -219,6 +219,44 @@ describe("library tool", () => {
 		expect(updated.content[0]?.type === "text" ? updated.content[0].text : "").toContain("Version 2");
 	});
 
+	it("attaches a bounded effective-revision preview only for visual renderers", async () => {
+		const cwd = tempWorkspace("musepi-library-tool-preview-");
+		writeArtifact(cwd, "proj/demo", "Demo Page", "<h1>first</h1>");
+		const tool = new LibraryTool(makeSession(cwd));
+		const saved = await tool.execute("p1", { action: "save", dir: "proj/demo" });
+		const saveDetails = detailsOf(saved);
+		expect(saveDetails.preview).toMatchObject({ renderer: "html", artifactKind: "page", rev: 0 });
+		expect(saveDetails.preview?.content).toContain("<h1>first</h1>");
+		const id = saveDetails.app!.id;
+
+		writeArtifact(cwd, "proj/demo", "Demo Page", "<h1>second</h1>");
+		const updated = await tool.execute("p2", { action: "update", id });
+		expect(detailsOf(updated).preview).toMatchObject({ rev: 1 });
+		expect(detailsOf(updated).preview?.content).toContain("<h1>second</h1>");
+
+		const pinned = await tool.execute("p3", { action: "pin", id, rev: 0 });
+		expect(detailsOf(pinned).preview).toMatchObject({ rev: 0 });
+		expect(detailsOf(pinned).preview?.content).toContain("<h1>first</h1>");
+
+		const unpinned = await tool.execute("p4", { action: "pin", id });
+		expect(detailsOf(unpinned).preview?.rev).toBe(1);
+
+		// Source-only renderer: no preview excerpt (the card keeps its icon cover).
+		writeArtifact(cwd, "proj/code", "Code Demo", "<div/>");
+		fs.writeFileSync(
+			path.join(cwd, "proj/code/artifact.manifest.json"),
+			JSON.stringify({ entry: "index.html", kind: "component", renderer: "react-component", title: "Code Demo" }),
+			"utf8",
+		);
+		const codeSaved = await tool.execute("p5", { action: "save", dir: "proj/code" });
+		expect(detailsOf(codeSaved).preview).toBeUndefined();
+
+		// Oversized document: no excerpt, so the tool payload stays bounded.
+		writeArtifact(cwd, "proj/big", "Big Page", `<h1>big</h1>${"<p>x</p>".repeat(10000)}`);
+		const bigSaved = await tool.execute("p6", { action: "save", dir: "proj/big" });
+		expect(detailsOf(bigSaved).preview).toBeUndefined();
+	});
+
 	it("is included in the built-in tool factory and can be listed by name", async () => {
 		const cwd = tempWorkspace("musepi-library-tool-registry-");
 		const session = makeSession(cwd);

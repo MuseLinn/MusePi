@@ -66,7 +66,7 @@ const flag = (name: string, fallback: string): string => {
 const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !argv[index - 1]?.startsWith("--"));
 if (!scenarioFile) {
 	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--out DIR] [--json] [--gif]",
+		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--dsf 2] [--out DIR] [--json] [--gif]",
 	);
 	process.exit(2);
 }
@@ -76,6 +76,12 @@ const width = Number(flag("--width", "900"));
 // landscape and 844 in portrait, and a fixed 1100 hid every short-viewport
 // failure (a sheet whose footer sits under the fold, a bar with no room).
 const height = Number(flag("--height", "1100"));
+// `--dsf`: device scale factor for captures (default 2 keeps text crisp).
+// 1 is for scenarios whose subject is a sandboxed srcdoc iframe: headless
+// Chromium rasterizes out-of-process iframe content at 1x inside a 2x
+// screenshot, which shows the preview at half size in the image only.
+const dsfArg = Number(flag("--dsf", "2"));
+const deviceScaleFactor = Number.isFinite(dsfArg) && dsfArg > 0 ? dsfArg : 2;
 const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
 const jsonOnly = argv.includes("--json");
 /** --gif: after the static capture, re-run the scenario's `steps` under a
@@ -224,6 +230,9 @@ function stylesheetText() {
 		// Component-local sheet imported by WorkspacePicker.tsx (W458); a bot
 		// settings probe otherwise renders the workspace picker unstyled.
 		join(REPO_ROOT, "packages/client-core/src/components/bot-manage/WorkspacePicker.css"),
+		// Shared app/artifact document renderer (W474): the library preview
+		// (AppDocumentView) measures unstyled without its sheet.
+		join(REPO_ROOT, "packages/client-core/src/components/app-document-view.css"),
 		imageStackCss,
 		imageLightboxCss,
 		errorBoundaryCss,
@@ -795,7 +804,7 @@ try {
 				// makes this the CSS width, so 390 becomes 450 here as intended.
 				width: width + 60,
 				height,
-				deviceScaleFactor: 2,
+				deviceScaleFactor,
 				...(phone ? { isMobile: true, hasTouch: true } : {}),
 			});
 			const errors: string[] = [];

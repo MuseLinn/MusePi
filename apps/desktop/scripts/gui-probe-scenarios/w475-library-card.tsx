@@ -50,7 +50,7 @@ function Stage({ children }: { children: React.ReactNode }) {
 			className="w475-stage gui-transcript"
 			style={{
 				width: 780,
-				minHeight: 560,
+				minHeight: 360,
 				padding: "22px 24px 28px",
 				background: "var(--color-bg)",
 				color: "var(--color-text)",
@@ -78,16 +78,18 @@ export default {
 				</Stage>,
 				root,
 			);
-			for (const head of document.querySelectorAll<HTMLElement>(".tv-head[aria-expanded='false']")) head.click();
-			await sleep(450);
+			await sleep(320);
 		},
 		async measure(body) {
-			const card = body.querySelector<HTMLElement>(".tv-card");
-			const btn = body.querySelector<HTMLElement>(".tv-library-app-open");
+			const card = body.querySelector<HTMLElement>(".tv-card--library");
+			const btn = body.querySelector<HTMLElement>(".tv-library-open");
 			return {
 				card: card ? card.getBoundingClientRect().toJSON() : null,
-				openExpanded: body.querySelector<HTMLElement>(".tv-head")?.getAttribute("aria-expanded") ?? null,
-				openButton: btn ? { text: btn.textContent, rect: btn.getBoundingClientRect().toJSON() } : null,
+				libraryCard: card !== null,
+				foldHead: body.querySelector(".tv-head, .tv-chev") !== null,
+				preview: body.querySelector("[data-library-preview]")?.getAttribute("data-library-preview") ?? null,
+				cover: body.querySelector(".tv-library-cover") !== null,
+				openButton: btn ? { text: btn.textContent?.replace(/\s+/g, " ").trim(), rect: btn.getBoundingClientRect().toJSON() } : null,
 			};
 		},
 	},
@@ -102,11 +104,14 @@ export default {
 				</Stage>,
 				root,
 			);
-			await sleep(250);
+			await sleep(260);
 		},
 		async measure(body) {
-			const head = body.querySelector<HTMLElement>(".tv-head");
-			return { expanded: head?.getAttribute("aria-expanded") ?? null, height: body.querySelector(".w475-stage")?.getBoundingClientRect().height ?? null };
+			return {
+				libraryCard: body.querySelector(".tv-card--library") !== null,
+				foldHead: body.querySelector(".tv-head, .tv-chev") !== null,
+				height: Math.round(body.querySelector(".w475-stage")?.getBoundingClientRect().height ?? 0),
+			};
 		},
 	},
 	"library-list-open": {
@@ -120,14 +125,14 @@ export default {
 				</Stage>,
 				root,
 			);
-			for (const head of document.querySelectorAll<HTMLElement>(".tv-head[aria-expanded='false']")) head.click();
-			await sleep(450);
+			await sleep(260);
 		},
 		async measure(body) {
 			return {
+				libraryCard: body.querySelector(".tv-card--library") !== null,
+				foldHead: body.querySelector(".tv-head, .tv-chev") !== null,
 				rows: body.querySelectorAll(".tv-library-item").length,
 				total: body.querySelector(".tv-library-total")?.textContent ?? null,
-				expanded: body.querySelector(".tv-head")?.getAttribute("aria-expanded") ?? null,
 			};
 		},
 	},

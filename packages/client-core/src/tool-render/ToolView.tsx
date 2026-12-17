@@ -235,9 +235,9 @@ export function ToolView(props: ToolViewProps): ReactNode {
 	// with a stagger, plus a steady caret while the tool keeps streaming.
 	const partialLines = useMemo(() => partial.split("\n"), [partial]);
 
-	// The dedicated full-card chrome (`Card`) is legacy and bypasses the
-	// generic head entirely.
-	if (renderer.Card && props.taskCardStyle !== "classic") {
+	// The dedicated full-card chrome (`Card`) bypasses the generic head
+	// entirely. A static card (the library deliverable) is always standalone.
+	if (renderer.Card && (renderer.static === true || props.taskCardStyle !== "classic")) {
 		return <renderer.Card {...renderProps} />;
 	}
 
@@ -309,7 +309,7 @@ export function ToolView(props: ToolViewProps): ReactNode {
 				</span>
 				{meta !== null && (
 					<span
-						className={`tv-meta${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
+						className={`tv-meta${props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
 					>
 						{meta}
 					</span>

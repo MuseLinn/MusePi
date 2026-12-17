@@ -1388,6 +1388,13 @@ provider prep 里待一会。15 秒时两者都变成一个红色的「请求失
 - **状态读数**：`ToolView` 头部尾端渲染 `.tv-meta`：运行中为「运行中 · 耗时」（`startedAt` 来自 `ActiveTool.startedAt`，1s 定时器只在运行时存在），失败为红色「失败」，`interrupted` 为「已中断」；成功不加文字，交给绿色状态点与结果体。`ToolCard` 把消息时间戳与 `startedAt` 下传，进展行与工具卡共用同一条时间来源。
 - **进展行**：`notify_user` 不进入工具卡，渲染为 `.tr-progress-update`：箭头 + 标题 + 右对齐 `<time>`；运行中默认展开、完成后默认折叠，body 始终挂载（`--h` 高度动画），展开不会重挂 Markdown 或丢滚动位置。
 
+### 工具卡视觉语言与资料库交付卡（W487）
+
+- **通用卡面**：`tool-render.css` 用 `.tv-card` 规则统一承载新卡片语言：UI sans `--tv-font`（13px；`--tv-mono` 只留给 `tv-pre`、命令、路径与代码）、`--tv-card-bg`/`--tv-card-border`/`--tv-card-shadow`、`--radius-xl` 圆角、34px `.tv-head`、15px 图标、13px `.tv-name`/`.tv-sum`、胶囊 `.tv-meta` 与 `.tv-badge`。`.tv-body` 不再有 `border-top`：内容由 `left: 14px` 的 2px `::before` 竖线 rail 承接，`padding: 2px 12px 12px 27px`；`.tv-body--closed` 清零内边距并淡出 rail。运行中的 `.tr-stream` 从 `transcript.css` 移入 `.tv-card > .tr-stream`；卡片底色沿用 `.tr-body > .tv-card` raised 背景。
+- **资料库卡**：`libraryRenderer` 以 `Card: Body` + `static: true` 注册；`ToolView` 对 static 卡在折叠壳之前直接返回，因此不渲染 `.tv-head`、`.tv-chev`、`.tv-body` 或 `aria-expanded`。`library` 仍在 `ARTIFACT_TOOLS`/`artifactRowSet`，折叠回合后保留该行（`round-collapse.test.ts` 覆盖）。卡片为 `.tv-card.tv-card--library`（16px）：可选预览（`details.preview`，限 `html`/`deck-html`/`markdown`、≤80 KiB）经 `AppDocumentView` 渲染在惰性、`aria-hidden`、16:10 框内；无有效节选时显示图标封面 `.tv-library-cover`，不伪造页面。下方是 15px 标题、版本/状态胶囊与主按钮 `.tv-library-open`；目录（`list`）、移除、错误与回退态都是完整卡，保留原有 `.tv-library-*` 类与 `musepi-open-library` 跳转。
+- **预览数据**：`LibraryTool`（coding-agent）为 `save`/`update`/`pin`/`rename` 结果附带 `preview`：`LibraryService.read` 读 `pinnedRev ?? rev`，仅可视渲染器，截断、源码型或超 64 KiB 跳过；预览失败不影响工具。`app` 形状不变。
+- **证据**：`library-tool-card.test.tsx`、`tool-view.test.tsx`、`round-collapse.test.ts` 与 `w487-tool-cards.tsx` 探针。
+
 ## Bot 右面板与设置页后续（W457）
 
 - **液态玻璃卡堆托盘**：实时 toast 卡堆的两层托盘、通知中心折叠堆的两层托盘与移动端 `Toasts` 的托盘都加上共享 `gui-liquid-glass` 类（`ActionToast.tsx`、`NotificationFeed.tsx`、`Toasts.tsx`）。`gui-widgets.css` / `shell.css` 只保留内缩圆角底（移动端圆角顶）几何、`overflow: hidden`、经 `--glass-pane-shadow` 收紧的底部投影与无方形裁剪；共享运行时 warp + frost 提供底色、模糊与高光边带，并由托盘的圆角轮廓裁剪。`w456-toast-stack.tsx` 断言 warp/frost、模糊、边带、继承圆角、隐藏溢出与左右内缩（16/22，宽差 −32/−44），全宽或扁平托盘会失败。
