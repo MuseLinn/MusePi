@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **MCP 服务器在重连途中关闭时，不再被误报为已连接并漏记熔断次数**：重连尝试尚未结束（例如服务器刚答完 `tools/list` 就断开流）时到来的关闭事件不再被在途的重连 Promise 吞掉；管理器会等这次尝试落定，若留下的连接已经关闭就摘除并按崩溃次数重新评估熔断器，自动重连该停就停、该继续就继续，状态查询与等待连接也不会再拿到已经关闭的连接。
+  - EN: MCP servers that close during a reconnect are no longer reported as connected, and the crash breaker no longer misses the drop: a close arriving while an attempt is still settling (for example the server answers `tools/list` and drops its stream) is no longer swallowed by the pending reconnect promise. The manager waits for the attempt to settle, removes the connection if it is the one that closed, and re-enters the crash breaker so automatic reconnects stop or continue as the burst limit dictates, and status or wait calls never receive a dead connection.
+
 ## [0.8.2] - 2026-12-17
 
 ### 新功能

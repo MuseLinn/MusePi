@@ -67,8 +67,10 @@ describe("MCP reconnect storm (issue #1592)", () => {
 			// stale connection, and detaches `onClose` so no further spawns fire.
 			// That makes the terminal state a race-free signal: poll for it and
 			// return the instant the storm is capped instead of waiting out a
-			// fixed 3s. Generous deadline stays well under the 15s test timeout.
-			const deadline = Date.now() + 10_000;
+			// fixed 3s. Generous deadline: under a loaded CI runner a spawn +
+			// handshake can take seconds, and the wait must cover the whole
+			// chain rather than failing while a reconnect is still in flight.
+			const deadline = Date.now() + 20_000;
 			while (manager.getConnectionStatus("crashy") !== "disconnected" && Date.now() < deadline) {
 				await Bun.sleep(5);
 			}
@@ -91,5 +93,5 @@ describe("MCP reconnect storm (issue #1592)", () => {
 		} finally {
 			await manager.disconnectAll();
 		}
-	}, 15_000);
+	}, 30_000);
 });

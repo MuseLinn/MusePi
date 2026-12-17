@@ -612,8 +612,7 @@ export class MCPManager {
 					// Re-establish connection if the transport closes (server restart,
 					// network interruption).
 					connection.transport.onClose = () => {
-						logger.debug("MCP transport lost, triggering reconnect", { path: `mcp:${name}` });
-						void this.reconnectServer(name);
+						this.#handleTransportClosed(name, connection);
 					};
 
 					return connection;
@@ -1004,6 +1003,47 @@ export class MCPManager {
 	}
 
 	/**
+	 * React to a transport close without losing it to an in-flight reconnect.
+	 *
+	 * A server may die while a reconnect attempt for the same name is still
+	 * settling — most sharply, the server answers the attempt's `tools/list`
+	 * and drops its stream before the attempt resolves. Calling
+	 * `reconnectServer()` there would just hand back the pending promise: no
+	 * crash is recorded, and the attempt then resolves with a connection whose
+	 * transport is already closed, leaving `getConnectionStatus()` reporting
+	 * "connected" forever while the breaker never sees the second crash.
+	 *
+	 * When a reconnect is pending, wait for it (and any successor) to settle;
+	 * if it left this very connection registered, detach it and re-enter
+	 * `reconnectServer()` so the crash breaker counts the loss and decides
+	 * between reconnecting and suspending. A close belonging to a connection
+	 * that has since been replaced or already removed is ignored by the
+	 * identity checks.
+	 */
+	#handleTransportClosed(name: string, connection: MCPServerConnection): void {
+		logger.debug("MCP transport lost, triggering reconnect", { path: `mcp:${name}` });
+		const pending = this.#pendingReconnections.get(name);
+		if (!pending) {
+			void this.reconnectServer(name);
+			return;
+		}
+		void (async () => {
+			let inFlight: Promise<MCPServerConnection | null> | undefined = pending;
+			// `#pendingReconnections` is cleaned up in the wrapper's `finally`,
+			// which can land one microtask after the attempt itself settles;
+			// re-check a few times so the follow-up runs strictly after it.
+			for (let waits = 0; waits < 4 && inFlight; waits++) {
+				await inFlight.catch(() => undefined);
+				inFlight = this.#pendingReconnections.get(name);
+			}
+			if (inFlight) return; // still reconnecting; its own close path will follow up
+			if (this.#connections.get(name) !== connection) return;
+			this.#detachConnection(name, connection);
+			void this.reconnectServer(name);
+		})();
+	}
+
+	/**
 	 * Disconnect from a specific server.
 	 */
 	async disconnectServer(name: string): Promise<void> {
@@ -1366,8 +1406,7 @@ export class MCPManager {
 			};
 		}
 		connection.transport.onClose = () => {
-			logger.debug("MCP transport lost, triggering reconnect", { path: `mcp:${name}` });
-			void this.reconnectServer(name);
+			this.#handleTransportClosed(name, connection);
 		};
 		try {
 			const serverTools = await listTools(connection);
