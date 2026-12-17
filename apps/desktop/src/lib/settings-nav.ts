@@ -112,3 +112,23 @@ export function resolveActiveSection(raw: unknown, navIds: ReadonlySet<string>):
 	if (resolved.startsWith(EXT_SECTION_PREFIX)) return resolved;
 	return navIds.has(resolved) ? resolved : DEFAULT_SECTION;
 }
+
+/**
+ * Parse a settings deep-link target. A page may carry an in-page sub-group
+ * after a colon (`"session-memory:memory"`), which the host passes through to
+ * the page as `settingsSection.group`; plain section ids keep their existing
+ * behavior. Only the first colon splits, so ids containing one stay intact.
+ */
+export function splitSettingsTarget(raw: unknown): { section?: string; group?: string } {
+	if (typeof raw !== "string" || raw.trim().length === 0) return {};
+	const value = raw.trim();
+	// Extension-contributed section ids are `ext:<id>`; the colon is part of
+	// the id, not an in-page sub-group separator.
+	if (value.startsWith(EXT_SECTION_PREFIX)) return { section: value };
+	const colon = value.indexOf(":");
+	if (colon <= 0) return { section: value };
+	const section = value.slice(0, colon).trim();
+	if (!section) return { section: value };
+	const group = value.slice(colon + 1).trim();
+	return { section, ...(group ? { group } : {}) };
+}

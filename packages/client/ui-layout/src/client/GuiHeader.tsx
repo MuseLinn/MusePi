@@ -1007,15 +1007,14 @@ export function GuiHeader({
 							onClick={() => setSwitcherOpen(v => !v)}
 						>
 							<span className="gui-header-title-row">
-								{/* No avatar here: the header names the session, and with tabs the
-								 *  avatar column shifted the title on every session switch. The
-								 *  transcript gutter owns the agent's face (one per turn). */}
-								<span
-									className="min-w-0 truncate text-[14px] font-medium text-[var(--color-text)]"
-									title={title}
-								>
-									{title}
-								</span>
+								{botIdentity ?? (
+									<span
+										className="min-w-0 truncate text-[14px] font-medium text-[var(--color-text)]"
+										title={title}
+									>
+										{title}
+									</span>
+								)}
 								{remote && (
 									<span className="gui-remote-chip" title={t("settings.remoteWorkspace")}>
 										<Icon name="server" className="h-3 w-3" />

@@ -26,3 +26,14 @@ export function committedContributedDestination(state: {
 	if (state.targetId !== undefined) return state.targetId;
 	return state.startedWith !== null && state.current === state.startedWith ? null : state.current;
 }
+
+/**
+ * The destination Settings returns to when its own Back button closes the
+ * shell. While settings is open the rail latch is cleared so the settings nav
+ * can own the sidebar slot; without saving the lane that was active before
+ * opening, Back landed on the workbench (会话) instead of the bot lane. An
+ * explicit navigation that already set a destination wins over the saved one.
+ */
+export function settingsReturnDestination(state: { saved: string | null; current: string | null }): string | null {
+	return state.current ?? state.saved;
+}

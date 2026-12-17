@@ -200,7 +200,7 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 			icon: "brain",
 			title: t("settings.overviewMemoryOff"),
 			actionLabel: t("settings.sessionMemory"),
-			onAction: () => openSection("session-memory"),
+			onAction: () => openSection("session-memory:memory"),
 		});
 	}
 	if (modelRows !== null && modelRows.length === 0) {
@@ -319,6 +319,9 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 			label: t("settings.overviewStatBots"),
 			value: botNames === null ? "—" : String(botNames.length),
 			chips: botNames ? chipsOf(botNames) : [],
+			// The bots roster now has a real settings page (bot-lane plugin,
+			// section id `bots`): make the card a button with the arrow affordance.
+			section: "bots",
 		},
 	];
 	if (memory?.id !== "off") {
@@ -334,7 +337,7 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 						memory.status.backend,
 					]
 				: [],
-			section: "session-memory",
+			section: "session-memory:memory",
 		});
 	}
 	cards.push({

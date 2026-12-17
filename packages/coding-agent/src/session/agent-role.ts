@@ -109,11 +109,15 @@ export function sessionRowTitle(input: {
 	/** The row's lane. */
 	role: AgentRole;
 }): string | undefined {
+	// A bot chat has no title surface: its row label is the bot's name even
+	// when an old auto/user title is still stored on disk.
+	if (input.role.id === "bot") {
+		const laneName = input.role.name?.trim();
+		return laneName ? laneName : undefined;
+	}
 	const stored = input.title?.trim();
 	if (stored) return stored;
 	const first = input.firstUserMessage?.trim();
 	if (first) return first;
-	if (input.role.id !== "bot") return undefined;
-	const laneName = input.role.name?.trim();
-	return laneName ? laneName : undefined;
+	return undefined;
 }

@@ -93,6 +93,9 @@ export function SettingsView({
 		initialRow.section === "bots" &&
 		typeof initialRow.key === "string" &&
 		initialRow.key.length > 0;
+	const initialGroupRequest = initialRow?.group
+		? { section: initialRow.section, group: initialRow.group, nonce: initialRow.nonce }
+		: null;
 	// 内核级 slot(P1):`settings.section` 的每个条目挂为设置页导航项
 	// (扩展声明即出现——设置面板=宿主壳,内容由插件贡献)。
 	const extSettingsTabs = useSlotComponents(rpc, SETTINGS_SECTION_SLOT);
@@ -398,6 +401,8 @@ export function SettingsView({
 								const tab = extTabFor(id);
 								if (!tab) return null;
 								const isActive = id === activeSection;
+								const groupRequest =
+									initialGroupRequest && initialGroupRequest.section === tab.id ? initialGroupRequest : null;
 								// Fill pages (model/skills) size their internal panes with
 								// flex:1/min-height:0 against the content column, so the
 								// keep-alive wrapper must pass a bounded height down — a
@@ -430,7 +435,16 @@ export function SettingsView({
 											onOpenSession={onOpenSession}
 											onApplyPrompt={applyPrompt}
 											onCreateChat={onCreateChat}
-											settingsSection={{ id: tab.id ?? "", close: onBack }}
+											settingsSection={{
+												id: tab.id ?? "",
+												close: onBack,
+												...(groupRequest
+													? {
+															group: groupRequest.group,
+															groupNonce: groupRequest.nonce,
+														}
+													: {}),
+											}}
 										/>
 									</div>
 								);

@@ -370,6 +370,7 @@ import { formatSessionDumpText } from "./session-dump-format";
 import type { BranchSummaryEntry, NewSessionOptions } from "./session-entries";
 import { sessionHeaderPreset } from "./session-entries";
 import { SessionHandoff, type SessionHandoffHost } from "./session-handoff";
+import { isBotHeader } from "./session-kind";
 import {
 	COMPACTION_CHECK_NONE,
 	createCodexCompactionContext as createMaintenanceCodexCompactionContext,
@@ -8050,6 +8051,9 @@ export class AgentSession {
 	}
 
 	#scheduleReplanTitleRefresh(): void {
+		// A bot chat has no title — its tab/header identity is the bot's face
+		// and name. Never spend a title-model call or write a title for it.
+		if (isBotHeader(this.sessionManager.getHeader())) return;
 		// Headless subagent sessions have no operator-visible title, so a todo-init
 		// replan refresh only burns a tiny-model call whose result lands in JSONL
 		// and is never shown (issue #5910). In an interactive host the operator can
@@ -8085,6 +8089,9 @@ export class AgentSession {
 	 * extension-command policy.
 	 */
 	maybeStartTitleGeneration(firstMessage: string, onStart?: () => void): void {
+		// Bot sessions are identified by their bot (face + name), not a generated
+		// session title; skipping here also skips every daemon send path.
+		if (isBotHeader(this.sessionManager.getHeader())) return;
 		const extensionCommandSpace = firstMessage.indexOf(" ");
 		const isLocalExtensionCommand =
 			firstMessage.startsWith("/") &&

@@ -126,10 +126,28 @@ describe("topbar session chrome by destination", () => {
 		expect(count(host, ".gui-session-tabs")).toBe(1);
 		expect(count(host, ".gui-session-tabs--bot")).toBe(1);
 		expect(count(host, ".gui-session-tab")).toBe(2);
+		// Each bot tab row carries the bot's face and name (not a title).
+		const rows = [...host.querySelectorAll<HTMLElement>(".gui-session-tab")];
+		expect(rows.map(row => row.querySelector(".gui-session-tab-label")?.textContent)).toEqual(["鲸娘", "砥柱"]);
+		expect(rows.every(row => row.querySelector(".gui-session-tab-face .stub-face") !== null)).toBe(true);
+		expect(rows.every(row => row.hasAttribute("data-bot-tab"))).toBe(true);
 		// Bot lane keeps its read-only title menu.
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
 		// The switcher popup itself is not mounted either.
 		expect(host.querySelector(".gui-header-title-menu") === null).toBe(true);
+	});
+
+	it("a bot chat outside the bot lane still renders its avatar+name identity, not the title", async () => {
+		const identity: ReactNode = (
+			<span className="gui-header-bot-id">
+				<span className="stub-avatar" />
+				<span>鲸娘</span>
+			</span>
+		);
+		const host = await mountHeader({ tabs: [], sessionLabel: "帮我清理缓存", botIdentity: identity });
+		expect(host.querySelector(".gui-header-bot-id")?.textContent).toContain("鲸娘");
+		expect(host.querySelector(".stub-avatar") !== null).toBe(true);
+		expect(host.querySelector(".gui-header-title-btn")?.textContent ?? "").not.toContain("帮我清理缓存");
 	});
 
 	it("bot lane without tabs shows the minimal identity with no switcher", async () => {

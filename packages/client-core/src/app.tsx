@@ -1378,9 +1378,15 @@ function Session({
 	const foldScreen = useFoldScreen();
 	const innerScreen = mobile && foldScreen === "inner";
 	const draftSession = mobile && workspace !== null && focusedSessionId === null;
+	const focusedCard = focusedSessionId ? workspace?.find(card => card.id === focusedSessionId) : undefined;
+	// Bot chats are named by their bot (ownerName), not a stored/generated title.
+	const focusedBotName =
+		focusedCard && (focusedCard.kind === "bot" || focusedCard.owner?.kind === "bot")
+			? focusedCard.ownerName?.trim() || t("rail bots")
+			: null;
 	const title = draftSession
 		? t("settings.newSession")
-		: (header?.title ?? state?.sessionName ?? t("settings.session2"));
+		: (focusedBotName ?? header?.title ?? state?.sessionName ?? t("settings.session2"));
 	useEffect(() => {
 		document.title = `${title} · ${t("shell.musepiCollab")}`;
 	}, [title]);

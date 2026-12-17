@@ -308,8 +308,9 @@ import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-a
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
 import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
+import { splitSettingsTarget } from "./lib/settings-nav";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
-import { committedContributedDestination } from "./lib/shell-swap";
+import { committedContributedDestination, settingsReturnDestination } from "./lib/shell-swap";
 import { sidebarDrawerThreshold } from "./lib/sidebar-drawer";
 import { dockedPane } from "./lib/sidebar-surface";
 import {
@@ -2057,12 +2058,20 @@ function AppInner(): ReactNode {
 	const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
 	// ⌘K settings result: the page to land on and the schema row to scroll to.
 	// SettingsView resolves aliases and retries the row until its schema loads.
-	const [settingsRow, setSettingsRow] = useState<{ section: string; key: string; nonce: number } | null>(null);
+	const [settingsRow, setSettingsRow] = useState<{
+		section: string;
+		key: string;
+		nonce: number;
+		group?: string;
+	} | null>(null);
 	// Settings open/close rides the same blur transition as the board /
 	// scheduled / chat swaps: the outgoing surface blurs out (150ms), then
 	// the settings view (or the workspace) enters with its 300ms blur-in.
 	const [leavingSettings, setLeavingSettings] = useState(false);
 	const settingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	/** The lane that was active before Settings took the surface; restored
+	 *  only by Settings' own Back button (not by explicit navigation). */
+	const settingsReturnDestinationRef = useRef<string | null>(null);
 	const openSettings = useCallback(
 		// `section` is deliberately `unknown`, not the section union: several
 		// call sites hand this function straight to an event prop
@@ -2075,7 +2084,7 @@ function AppInner(): ReactNode {
 		// `rowKey` is the optional deep-link target inside the section (the
 		// bot id for Settings → Bot): carried to the pane as the pending row
 		// on BOTH the open and the in-shell switch paths.
-		(section?: unknown, rowKey?: string): void => {
+		(section?: unknown, rowKey?: string, group?: string): void => {
 			// Any page id or capability alias is valid: SettingsView resolves it and
 			// falls back to the default page, so this layer only rejects non-strings
 			// (a DOM event that reached an `onX={openSettings}` prop).
@@ -2097,10 +2106,16 @@ function AppInner(): ReactNode {
 			if (action === "noop") return;
 			if (action === "switch" && target !== undefined) {
 				setSettingsSection(target);
-				setSettingsRow({ section: target, key: rowKey ?? "", nonce: Date.now() });
+				setSettingsRow({
+					section: target,
+					key: rowKey ?? "",
+					nonce: Date.now(),
+					...(group ? { group } : {}),
+				});
 				return;
 			}
 			// Blur the current surface out first (leavingView keeps it mounted).
+			settingsReturnDestinationRef.current = startedWith;
 			setLeavingView(
 				boardOpen
 					? "board"
@@ -2121,7 +2136,12 @@ function AppInner(): ReactNode {
 				settingsTimerRef.current = null;
 				setLeavingView(null);
 				setSettingsSection(target);
-				if (rowKey) setSettingsRow({ section: target ?? "bots", key: rowKey, nonce: Date.now() });
+				setSettingsRow({
+					section: target ?? "bots",
+					key: rowKey ?? "",
+					nonce: Date.now(),
+					...(group ? { group } : {}),
+				});
 				setSettingsOpen(true);
 				setContributedDestinationId(current => committedContributedDestination({ startedWith, current }));
 			}, 150);
@@ -2138,20 +2158,32 @@ function AppInner(): ReactNode {
 			contributedDestinationId,
 		],
 	);
-	const closeSettings = useCallback((): void => {
-		if (!settingsOpen || leavingSettings) return;
-		setLeavingSettings(true);
-		clearTimeout(settingsTimerRef.current ?? undefined);
-		settingsTimerRef.current = setTimeout(() => {
-			settingsTimerRef.current = null;
-			setLeavingSettings(false);
-			setSettingsOpen(false);
-		}, 150);
-	}, [settingsOpen, leavingSettings]);
+	const closeSettings = useCallback(
+		(restoreDestination = false): void => {
+			if (!settingsOpen || leavingSettings) return;
+			const restore =
+				restoreDestination && contributedDestinationId === null ? settingsReturnDestinationRef.current : null;
+			settingsReturnDestinationRef.current = null;
+			setLeavingSettings(true);
+			clearTimeout(settingsTimerRef.current ?? undefined);
+			settingsTimerRef.current = setTimeout(() => {
+				settingsTimerRef.current = null;
+				setLeavingSettings(false);
+				setSettingsOpen(false);
+				if (restore !== null) {
+					setContributedDestinationId(current => settingsReturnDestination({ saved: restore, current }));
+				}
+			}, 150);
+		},
+		[settingsOpen, leavingSettings, contributedDestinationId],
+	);
 	viewSwapRef.current = (
 		to: "board" | "scheduled" | "capability" | "prboard" | "artifacts" | "notifications" | "chat",
 		destinationId?: string,
 	): void => {
+		// An explicit navigation owns the destination: cancel any Settings
+		// Back restoration that would otherwise override it when its timer fires.
+		settingsReturnDestinationRef.current = null;
 		// The destination latch stays on the outgoing surface until the swap
 		// commits. Clearing it here made every lane → page switch fall through to
 		// the workbench for the 150 ms leave window (the visible 会话 flash).
@@ -2376,20 +2408,18 @@ function AppInner(): ReactNode {
 	// 自定义补充 chip): open the pane on the requested section.
 	useEffect(() => {
 		const onOpenSection = (e: Event): void => {
-			const section = (e as CustomEvent<string>).detail;
-			if (section === "browser:extensions" || section === "browser:data") {
-				writeBrowserSettingsTab(section === "browser:data" ? "data" : "extensions");
+			const raw = (e as CustomEvent<string>).detail;
+			if (raw === "browser:extensions" || raw === "browser:data") {
+				writeBrowserSettingsTab(raw === "browser:data" ? "data" : "extensions");
 				openSettings("browser");
 				return;
 			}
-			// Any section id navigates (overview quick links and attention
-			// actions dispatch general/model/connectors/… here): SettingsView
-			// resolves aliases and page ids, unknown ids fall back to the
-			// default section — the old four-entry whitelist silently ate
-			// every other dispatch, which read as dead buttons. Routing
-			// (open vs in-shell switch) is openSettings' decision via
-			// settingsOpenAction; never pre-set the section here.
-			if (typeof section === "string" && section.length > 0) openSettings(section);
+			// Any section id (optionally `section:group`) navigates (overview
+			// quick links and attention actions dispatch general/model/connectors/
+			// session-memory:memory … here): SettingsView resolves aliases and page
+			// ids; the optional group is handed to the page as settingsSection.group.
+			const target = splitSettingsTarget(raw);
+			if (target.section) openSettings(target.section, undefined, target.group);
 		};
 		window.addEventListener("musepi-gui-open-settings-section", onOpenSection);
 		return () => window.removeEventListener("musepi-gui-open-settings-section", onOpenSection);
@@ -6943,8 +6973,20 @@ function AppInner(): ReactNode {
 	// buckets), and a bot chat has no generated title until it speaks, so its
 	// NAME is the answer: falling through to the tree left a named bot reading
 	// 未命名会话 in the header.
+	const activeSessionMeta = selectedId ? sessionMeta.get(selectedId) : undefined;
+	const activeBotId = activeSessionMeta?.agentRole?.id === "bot" ? (activeSessionMeta.agentRole.ownerId ?? "") : "";
 	const activeSessionLabel = ((): string | null => {
 		if (!selectedId) return null;
+		// A bot chat is identified by its bot (name + face), never by a stored
+		// session title — historical titles must not leak into the chat chrome.
+		if (activeBotId || activeSessionMeta?.agentRole?.id === "bot") {
+			return (
+				(activeBotId ? botIdentities.get(activeBotId)?.name?.trim() : undefined) ||
+				activeSessionMeta?.agentRole?.name?.trim() ||
+				activeBotId ||
+				t("rail bots")
+			);
+		}
 		const find = (nodes: SessionListNode[]): string | null => {
 			for (const n of nodes) {
 				if (n.entry.id === selectedId) return n.entry.label ?? n.label ?? null;
@@ -6953,7 +6995,7 @@ function AppInner(): ReactNode {
 			}
 			return null;
 		};
-		return find(tree) ?? laneNameOf(sessionMeta.get(selectedId));
+		return find(tree) ?? laneNameOf(activeSessionMeta);
 	})();
 	activeLabelRef.current = activeSessionLabel;
 	// Remote-workspace badge: the session's cwd lives under the daemon's
@@ -7022,12 +7064,18 @@ function AppInner(): ReactNode {
 				const meta = byId.get(id);
 				const roleId = meta?.agentRole?.id ?? "";
 				const botId = roleId === "bot" ? (meta?.agentRole?.ownerId ?? "") : "";
+				// A bot row's identity is the bot's own name (never a session
+				// title); a group room keeps its room name / title fallback.
 				const name =
-					(botId ? botIdentities.get(botId)?.name : undefined) ||
-					meta?.agentRole?.name ||
-					meta?.title?.trim() ||
-					treeLabelById.get(id)?.trim() ||
-					t("transcript.untitledSession");
+					roleId === "bot"
+						? (botId ? botIdentities.get(botId)?.name?.trim() : undefined) ||
+							meta?.agentRole?.name?.trim() ||
+							botId ||
+							t("transcript.untitledSession")
+						: meta?.agentRole?.name?.trim() ||
+							meta?.title?.trim() ||
+							treeLabelById.get(id)?.trim() ||
+							t("transcript.untitledSession");
 				return {
 					id,
 					label: name,
@@ -7035,7 +7083,7 @@ function AppInner(): ReactNode {
 					unread: unreadSessions.has(id),
 					draft: meta ? (meta.messageCount ?? 0) === 0 : false,
 					cwd: meta?.cwd,
-					...(botId ? { bot: botTabOf(botId, name) } : {}),
+					...(roleId === "bot" ? { bot: botTabOf(botId || id, name) } : {}),
 				};
 			});
 		}
@@ -7064,12 +7112,17 @@ function AppInner(): ReactNode {
 	 *  the minimal no-tabs title seat. */
 	const botLaneActive = contributedDestinationId === "bot";
 	const headerBotIdentity = ((): ReactNode => {
-		if (!botLaneActive || !selectedId) return undefined;
+		if (!selectedId) return undefined;
 		const meta = sessionMeta.get(selectedId);
-		if (!isLaneRoleId(meta?.agentRole?.id)) return undefined;
+		const roleId = meta?.agentRole?.id;
+		if (!isLaneRoleId(roleId)) return undefined;
+		if (!botLaneActive && roleId !== "bot") return undefined;
 		const botId = meta?.agentRole?.ownerId ?? "";
 		const ident = botId ? botIdentities.get(botId) : undefined;
-		const name = ident?.name || meta?.agentRole?.name || meta?.title?.trim() || "";
+		const name =
+			(roleId === "bot"
+				? ident?.name?.trim() || meta?.agentRole?.name?.trim() || botId
+				: ident?.name?.trim() || meta?.agentRole?.name?.trim() || meta?.title?.trim() || "") || "";
 		if (!name) return undefined;
 		const tint = ident?.color?.trim() || tintFromText(name);
 		const face = faceOf({ id: botId || name, avatar: ident?.avatar });
@@ -8364,7 +8417,7 @@ function AppInner(): ReactNode {
 										cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
 										settingsShell={{
 											providerEvent,
-											onBack: closeSettings,
+											onBack: () => closeSettings(true),
 											initialSection: settingsSection,
 											initialRow: settingsRow,
 											onOpenSession: sessionId => {

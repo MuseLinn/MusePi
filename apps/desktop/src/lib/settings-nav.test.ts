@@ -3,7 +3,7 @@
 import "../../test/happy-dom-shim";
 import { describe, expect, it } from "bun:test";
 import { navGroups } from "../plugins/settings-shell/SettingsNav";
-import { DEFAULT_SECTION, resolveActiveSection, SECTION_ALIAS } from "./settings-nav";
+import { DEFAULT_SECTION, resolveActiveSection, SECTION_ALIAS, splitSettingsTarget } from "./settings-nav";
 
 /** The nav ids the pane really exposes, read from the same `navGroups` the
  *  sidebar renders. A hand-copied list drifted from the real nav — it still
@@ -72,5 +72,30 @@ describe("resolveActiveSection", () => {
 		// must survive the round trip that happens before navGroups sees it.
 		expect(resolveActiveSection("ext:demo.page", NAV_IDS)).toBe("ext:demo.page");
 		expect(resolveActiveSection("ext:demo.page", new Set())).toBe("ext:demo.page");
+	});
+});
+
+describe("splitSettingsTarget", () => {
+	it("passes plain section ids through unchanged", () => {
+		expect(splitSettingsTarget("session-memory")).toEqual({ section: "session-memory" });
+		expect(splitSettingsTarget("model")).toEqual({ section: "model" });
+		expect(splitSettingsTarget("")).toEqual({});
+		expect(splitSettingsTarget(undefined)).toEqual({});
+	});
+
+	it("splits an optional in-page group after the colon", () => {
+		expect(splitSettingsTarget("session-memory:memory")).toEqual({
+			section: "session-memory",
+			group: "memory",
+		});
+		expect(splitSettingsTarget("session-memory:prompts")).toEqual({
+			section: "session-memory",
+			group: "prompts",
+		});
+		expect(splitSettingsTarget("session-memory:")).toEqual({ section: "session-memory" });
+	});
+
+	it("preserves extension section ids whose colon is part of the id", () => {
+		expect(splitSettingsTarget("ext:demo.page")).toEqual({ section: "ext:demo.page" });
 	});
 });

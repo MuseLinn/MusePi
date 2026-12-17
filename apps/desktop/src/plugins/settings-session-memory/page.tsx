@@ -143,10 +143,14 @@ export function SessionMemorySection({
 	rpc,
 	sessionId,
 	onOpenSession,
+	settingsSection,
 }: {
 	rpc: RpcClient | null;
 	sessionId?: string | null;
 	onOpenSession?: (sessionId: string) => void;
+	/** Page-wide settings contract: `group` carries a deep link such as
+	 *  `session-memory:memory` (the overview memory card / memory-off action). */
+	settingsSection?: { id: string; close(): void; group?: string; groupNonce?: number };
 }): ReactNode {
 	// Sub-page contributions resolve here, inside the page that hosts them
 	// (dsh `children` = declaration + authorization): the sessions/memory
@@ -171,6 +175,19 @@ export function SessionMemorySection({
 	const [group, setGroup] = useState<string>("session");
 	const { options, contentFor } = resolveSubnavTabs(tabs);
 	const contributed = contentFor(group);
+	const customGroupIds = tabs
+		.map(tab => tab.id ?? "")
+		.filter(Boolean)
+		.join("\u0000");
+	// Deep link to an in-page group (`session-memory:memory`): switch the
+	// segmented control once for each request, without breaking keep-alive
+	// state when the person switches tabs afterwards.
+	useEffect(() => {
+		const requested = settingsSection?.group;
+		if (!requested) return;
+		const valid = BUILTIN_IDS.has(requested) || customGroupIds.split("\u0000").includes(requested);
+		if (valid) setGroup(requested);
+	}, [settingsSection?.group, settingsSection?.groupNonce, customGroupIds]);
 	return (
 		<>
 			<p className="gui-settings-page-desc">{t("settings.sessionMemoryDescription")}</p>

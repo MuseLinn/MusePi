@@ -401,7 +401,7 @@ export interface SettingsShellChannel {
 	providerEvent?: StreamEvent | null;
 	onBack(): void;
 	initialSection?: string;
-	initialRow?: { section: string; key: string; nonce: number } | null;
+	initialRow?: { section: string; key: string; nonce: number; group?: string } | null;
 	onOpenSession?(sessionId: string): void;
 	onCreateChat?(text: string): void;
 	instanceControl?: ReactNode;
@@ -480,7 +480,9 @@ export interface SlotComponentBaseProps {
 	onCreateChat?: (text: string) => void;
 	/** Settings-page view contract: the section id this mount renders and the
 	 *  surface's leave action. */
-	settingsSection?: { id: string; close(): void };
+	/** The section id this mount renders plus the pane-wide leave action;
+	 *  `group` carries an in-page sub-tab deep link (`session-memory:memory`). */
+	settingsSection?: { id: string; close(): void; group?: string; groupNonce?: number };
 	/** The slot id this component was registered into. */
 	slot?: string;
 	/** Extension path that contributed this component. */

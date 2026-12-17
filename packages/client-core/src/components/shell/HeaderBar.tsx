@@ -216,12 +216,19 @@ export function HeaderBar({
 	const agents = usePeerSelector(client, s => s.agents);
 	const subCount = useMemo(() => agents.filter(a => a.kind === "sub").length, [agents]);
 	const draftSession = mobile && sessions !== null && focusedSessionId === null;
+	const focusedTitleSession = focusedSessionId
+		? sessions?.find(session => session.id === focusedSessionId)
+		: undefined;
+	const focusedBotName =
+		focusedTitleSession && (focusedTitleSession.kind === "bot" || focusedTitleSession.owner?.kind === "bot")
+			? focusedTitleSession.ownerName?.trim() || t("rail bots")
+			: null;
 	const title =
 		activePanel === "settings"
 			? t("settings.settings")
 			: draftSession
 				? t("settings.newSession")
-				: (header?.title ?? state?.sessionName ?? t("settings.session2"));
+				: (focusedBotName ?? header?.title ?? state?.sessionName ?? t("settings.session2"));
 	// Mobile 列表↔会话 morph target (M1.10 §3.3 批次 B): the title flies in
 	// from the tapped workspace card's title (shared session-title id). The
 	// id is absent on the directory view, where no counterpart exists. The

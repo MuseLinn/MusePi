@@ -1,5 +1,6 @@
 import type { AgentMessage } from "@musepi/pi-agent-core";
 import type { ImageContent, MessageAttribution, ServiceTierByFamily, TextContent, Usage } from "@musepi/pi-ai";
+import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 import type { StructuredSubagentSchemaMode } from "../task/types";
 import type { CompactionMethod } from "./compaction-methods";
 import type { SessionMemoryMode } from "./memory-mode";
@@ -58,6 +59,10 @@ export interface SessionHeader {
 	providerPromptCacheKey?: string;
 	/** Long-term memory behavior; chat history remains durable in every mode. */
 	memoryMode?: SessionMemoryMode;
+	/** Lane/home marker (bot chat, group room); absent = coding workbench. */
+	kind?: SessionKind;
+	/** Which identity/workspace owns this transcript; absent = project cwd. */
+	owner?: SessionOwner;
 }
 
 /**

@@ -93,6 +93,18 @@ describe("sessionRowTitle", () => {
 		expect(sessionRowTitle({ role: { id: "bot", name: "Hagen" } })).toBe("Hagen");
 	});
 
+	it("always labels a bot row with the bot's name, even over a stored title", () => {
+		// Historical bot sessions may still carry an auto/user title on disk;
+		// the chat chrome must never surface it as the bot's session title.
+		expect(
+			sessionRowTitle({
+				title: "帮我清理缓存",
+				firstUserMessage: "帮我清理缓存",
+				role: { id: "bot", name: "Hagen" },
+			}),
+		).toBe("Hagen");
+	});
+
 	it("never renames another lane from its lane name", () => {
 		// A coder / subagent / advisor label is the session's own title; using
 		// the lane's agent name here would rename real sessions.

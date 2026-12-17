@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contributedPanelActive } from "../src/lib/rail-peek";
-import { committedContributedDestination } from "../src/lib/shell-swap";
+import { committedContributedDestination, settingsReturnDestination } from "../src/lib/shell-swap";
 
 const appSource = readFileSync(join(import.meta.dir, "../src/app.tsx"), "utf8");
 
@@ -48,6 +48,17 @@ describe("committedContributedDestination", () => {
 
 	it("is a no-op with no lane and no target", () => {
 		expect(committedContributedDestination({ startedWith: null, current: null })).toBeNull();
+	});
+});
+
+describe("settingsReturnDestination", () => {
+	it("restores the lane that was active before Settings took the surface", () => {
+		expect(settingsReturnDestination({ saved: "bot", current: null })).toBe("bot");
+		expect(settingsReturnDestination({ saved: null, current: null })).toBeNull();
+	});
+
+	it("never overrides a destination an explicit navigation already set", () => {
+		expect(settingsReturnDestination({ saved: "bot", current: "prboard" })).toBe("prboard");
 	});
 });
 
@@ -107,6 +118,29 @@ describe("shell swap wiring (apps/desktop/src/app.tsx)", () => {
 		expect(body).toContain("committedContributedDestination({ startedWith, current })");
 		expect(body.indexOf("setSettingsOpen(true)")).toBeLessThan(
 			body.indexOf("committedContributedDestination({ startedWith, current })"),
+		);
+		// In-shell switches (overview cards/quick links) must always emit a
+		// row request: SettingsView only consumes the section after mount from
+		// initialRow, so skipping it for plain targets left the pane on the old
+		// page (the Bot overview card dead-click regression).
+		const switchBlock = body.slice(
+			body.indexOf('if (action === "switch"'),
+			body.indexOf("// Blur the current surface out"),
+		);
+		expect(switchBlock).toContain("setSettingsRow({");
+	});
+
+	it("Settings Back restores the pre-settings destination; explicit navigation clears it", () => {
+		const body = section("const openSettings = useCallback(", "const closeSettings = useCallback(");
+		expect(body).toContain("settingsReturnDestinationRef.current = startedWith");
+		const close = section("const closeSettings = useCallback(", "viewSwapRef.current = (");
+		expect(close).toContain("restoreDestination");
+		expect(close).toContain("settingsReturnDestination({ saved: restore, current })");
+		expect(appSource).toContain("onBack: () => closeSettings(true)");
+		const swap = section("viewSwapRef.current = (", "useEffect(() => {\n\t\tif (capabilityOpen");
+		expect(swap.indexOf("settingsReturnDestinationRef.current = null")).toBeGreaterThan(-1);
+		expect(swap.indexOf("settingsReturnDestinationRef.current = null")).toBeLessThan(
+			swap.indexOf("const startedWith = contributedDestinationId"),
 		);
 	});
 });

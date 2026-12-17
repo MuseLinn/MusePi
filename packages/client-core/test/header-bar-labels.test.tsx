@@ -70,6 +70,32 @@ describe("deleteLaneIdentity RPC contract", () => {
 	});
 });
 
+describe("HeaderBar bot session title", () => {
+	it("names a bot session by its bot owner, never by a stored session title", () => {
+		mockMatchMedia(false);
+		const sessions: WorkspaceSessionInfo[] = [
+			{
+				id: "b1",
+				title: "帮我清理一下缓存",
+				cwd: "/work",
+				messageCount: 1,
+				working: false,
+				paused: false,
+				live: true,
+				kind: "bot",
+				owner: { kind: "bot", id: "alice" },
+				ownerName: "Alice",
+				updatedAt: 1,
+			},
+		];
+		const html = renderToStaticMarkup(
+			<HeaderBar {...props(clientWith())} sessions={sessions} focusedSessionId="b1" />,
+		);
+		expect(html).toContain("Alice");
+		expect(html).not.toContain("帮我清理一下缓存");
+	});
+});
+
 describe("HeaderBar renders reader copy, not wire vocabulary", () => {
 	it("labels the phase dot instead of printing the phase id", () => {
 		mockMatchMedia(false);
