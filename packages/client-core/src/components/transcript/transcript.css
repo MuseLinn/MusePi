@@ -5594,14 +5594,10 @@ a.tr-tool-search-title:hover {
  * action row keeps only the reaction controls (quick picks + full-panel
  * button), the "more" menu and quote. The reaction buttons ride .tr-action, so
  * the coarse-pointer 44px targets above govern them; the menu opens upward
- * from the action row, over the message just read. The timestamp sits OUTSIDE
- * the hover-only action row so bot/room chronology is always readable — in
- * flat layout. The bubble form carries no per-row clock at all (#W230, dsbot
- * parity): each bubble already reads as its own turn, and the gutter title
- * still names the time. */
-.tr-root[data-message-layout="bubble"] .tr-bot-time {
-	display: none;
-}
+ * from the action row, over the message just read. The timestamp and the
+ * unread mark are a permanent slot at the bottom of the body flow (after the
+ * bubble and after the reaction dock when present), so bot/room chronology is
+ * always readable in bubble, flat and DM layouts alike (#W479). */
 /* Bubble layout surfaces (#W230 rules from desktop gui-chat.css, synced to
  * the sheet the mobile bundle loads — same declarations; the desktop-only
  * `.gui-transcript` ancestor prefix is dropped because the mobile shell
@@ -5621,30 +5617,49 @@ a.tr-tool-search-title:hover {
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
 
-/* A DM room always draws the bubble form (#W236): its rows carry no
- * per-row clock either, whatever the lane layout resolved to. */
-.tr-row--dm .tr-bot-time {
-	display: none;
-}
-.tr-bot-time {
+/* Bot-chat clock / unread slot (#W479): a direct child of `.tr-body` after the
+ * bubble (and after the in-flow reaction dock). Keeping it inside the body
+ * gives it the body's own width and flex alignment in every shell: user rows
+ * end-align against the bubble's right edge, agent/custom rows start-align
+ * against its left edge, without a second grid placement. The bubble form and
+ * DM rooms no longer hide it (#W230 / #W236 superseded). */
+.tr-body > .tr-bot-time,
+.tr-body > .tr-bot-unread {
 	display: block;
-	margin-top: 2px;
+	flex: none;
+	align-self: flex-start;
+	margin-top: 0;
 	font-family: var(--font-mono);
 	font-size: 11.5px;
 	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 	color: var(--fg-faint);
 }
+.tr-row--user .tr-body > .tr-bot-time {
+	align-self: flex-end;
+	text-align: right;
+}
 
-/* Bot-chat user row the bot has not consumed yet (dsbot 未读 semantics):
- * accent-tinted so the awaiting state reads at a glance. */
-.tr-bot-unread {
-	display: block;
-	margin-top: 2px;
-	font-family: var(--font-mono);
-	font-size: 11.5px;
+/* Prompt the bot has not consumed yet (dsbot 未读 semantics): the same bottom
+ * clock slot wears accent weight until the reply lands and swaps to HH:MM. */
+.tr-body > .tr-bot-unread {
+	align-self: flex-start;
 	font-weight: 600;
-	line-height: 18px;
 	color: var(--color-accent);
+}
+.tr-row--user .tr-body > .tr-bot-unread {
+	align-self: flex-end;
+	text-align: right;
+}
+
+/* A room line's lead face column (20px + 8px gap) precedes the bubble; indent
+ * the clock so it shares the bubble's left edge rather than the gutter's. */
+.tr-row--assistant .tr-body:has(> .tr-room-line > .tr-room-lead) > .tr-bot-time,
+.tr-row--assistant .tr-body:has(> .tr-room-line > .tr-room-lead) > .tr-bot-unread,
+.tr-row--custom .tr-body:has(> .tr-room-line > .tr-room-lead) > .tr-bot-time,
+.tr-row--custom .tr-body:has(> .tr-room-line > .tr-room-lead) > .tr-bot-unread {
+	margin-left: 28px;
 }
 .tr-bot-reactors {
 	display: inline-flex;

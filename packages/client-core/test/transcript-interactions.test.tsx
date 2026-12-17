@@ -899,3 +899,129 @@ describe("bot-chat unread user rows (dsbot semantics)", () => {
 		await act(async () => streaming.root.unmount());
 	});
 });
+
+describe("bot-chat clock slot (W479)", () => {
+	const initialLocale = getLocaleSnapshot();
+	afterAll(() => {
+		setLocale(initialLocale);
+	});
+	const at = (hour: number, minute: number): string => new Date(2026, 0, 15, hour, minute, 0).toISOString();
+	const timed = (entry: SessionEntry, timestamp: string): SessionEntry =>
+		({ ...(entry as object), timestamp }) as SessionEntry;
+	const roomLine = (
+		id: string,
+		speakerKind: "person" | "bot",
+		name: string,
+		hour: number,
+		minute: number,
+	): SessionEntry =>
+		({
+			type: "custom_message",
+			id,
+			parentId: null,
+			timestamp: at(hour, minute),
+			customType: "room-message",
+			content: `${name || "person"} line`,
+			details: { speakerKind, name, ...(speakerKind === "bot" ? { botId: name } : {}) },
+			display: true,
+		}) as unknown as SessionEntry;
+
+	it("moves unread into the body right slot and swaps it to 24-hour time once consumed", async () => {
+		const prompt = timed(userEntry(1, "u-clock"), at(17, 20));
+		const reply = timed(assistantText(2, "done"), at(17, 21));
+		const extras = { botChat: true, sessionKey: "session-clock", messageLayout: "bubble" };
+		const mounted = await mount(transcriptEl([prompt], extras));
+		const pending = mounted.container.querySelector<HTMLElement>(".tr-row--user")!;
+		const unread = pending.querySelector<HTMLElement>(".tr-bot-unread");
+		expect(unread?.textContent).toBe(t("transcript.unread"));
+		expect(unread?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(unread?.parentElement === pending).toBe(false);
+		expect(pending.querySelector(".tr-bot-time")).toBeNull();
+
+		await act(async () => {
+			mounted.root.render(transcriptEl([prompt, reply], extras));
+		});
+		const consumedRow = mounted.container.querySelector<HTMLElement>(".tr-row--user")!;
+		const clock = consumedRow.querySelector<HTMLTimeElement>("time.tr-bot-time");
+		expect(consumedRow.querySelector(".tr-bot-unread")).toBeNull();
+		expect(clock?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(clock?.textContent).toBe("17:20");
+		expect(clock?.getAttribute("dateTime")).toBe(prompt.timestamp);
+		const assistantClock = mounted.container.querySelector<HTMLTimeElement>(".tr-row--assistant time.tr-bot-time");
+		expect(assistantClock?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(assistantClock?.textContent).toBe("17:21");
+		await act(async () => mounted.root.unmount());
+	});
+
+	it("keeps HH:MM 24-hour in en-US too, including flat layout", async () => {
+		const prompt = timed(userEntry(1, "u-en"), at(17, 20));
+		const reply = timed(assistantText(2, "done"), at(17, 21));
+		setLocale("en-US");
+		try {
+			const mounted = await mount(
+				transcriptEl([prompt, reply], { botChat: true, sessionKey: "session-en", messageLayout: "flat" }),
+			);
+			const texts = [...mounted.container.querySelectorAll<HTMLTimeElement>("time.tr-bot-time")].map(
+				node => node.textContent,
+			);
+			expect(texts).toEqual(["17:20", "17:21"]);
+			for (const node of mounted.container.querySelectorAll<HTMLTimeElement>("time.tr-bot-time")) {
+				expect(node.parentElement?.classList.contains("tr-body")).toBe(true);
+			}
+			await act(async () => mounted.root.unmount());
+		} finally {
+			setLocale(initialLocale);
+		}
+	});
+
+	it("gives DM room lines their own clock and unread slot without DM hiding rules", async () => {
+		const entries = [
+			roomLine("dm-p1", "person", "", 17, 20),
+			roomLine("dm-b1", "bot", "Hagen", 17, 21),
+			roomLine("dm-p2", "person", "", 17, 22),
+		];
+		const mounted = await mount(
+			transcriptEl(entries, {
+				botChat: true,
+				directRoom: true,
+				messageLayout: "bubble",
+				onQuote: () => {},
+			}),
+		);
+		const userRows = [...mounted.container.querySelectorAll<HTMLElement>(".tr-row--user")];
+		const botRow = mounted.container.querySelector<HTMLElement>(".tr-row--assistant")!;
+		expect(userRows).toHaveLength(2);
+		expect(userRows[0]?.classList.contains("tr-row--dm")).toBe(true);
+		const firstClock = userRows[0]?.querySelector<HTMLTimeElement>("time.tr-bot-time");
+		expect(firstClock?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(firstClock?.textContent).toBe("17:20");
+		const botClock = botRow.querySelector<HTMLTimeElement>("time.tr-bot-time");
+		expect(botClock?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(botClock?.textContent).toBe("17:21");
+		const lastUnread = userRows[1]?.querySelector<HTMLElement>(".tr-bot-unread");
+		expect(lastUnread?.textContent).toBe(t("transcript.unread"));
+		expect(lastUnread?.parentElement?.classList.contains("tr-body")).toBe(true);
+		await act(async () => mounted.root.unmount());
+	});
+
+	it("keeps group-room lines action-less while still drawing the clock/unread slot", async () => {
+		const entries = [
+			roomLine("g-p1", "person", "", 17, 20),
+			roomLine("g-b1", "bot", "Hagen", 17, 21),
+			roomLine("g-p2", "person", "", 17, 22),
+		];
+		const mounted = await mount(transcriptEl(entries, { botChat: true, messageLayout: "bubble", onQuote: () => {} }));
+		const botRow = mounted.container.querySelector<HTMLElement>(".tr-row--custom")!;
+		const botClock = botRow.querySelector<HTMLTimeElement>("time.tr-bot-time");
+		expect(botClock?.parentElement?.classList.contains("tr-body")).toBe(true);
+		expect(botClock?.textContent).toBe("17:21");
+		expect(botRow.querySelector(".tr-actions")).toBeNull();
+		expect(botRow.querySelector(".tr-bot-reaction-dock")).toBeNull();
+		expect(botRow.querySelector("[data-bot-reaction-emoji]")).toBeNull();
+		const userRows = [...mounted.container.querySelectorAll<HTMLElement>(".tr-row--user")];
+		expect(userRows).toHaveLength(2);
+		expect(userRows[0]?.querySelector<HTMLTimeElement>("time.tr-bot-time")?.textContent).toBe("17:20");
+		expect(userRows[1]?.querySelector(".tr-bot-unread")?.textContent).toBe(t("transcript.unread"));
+		await act(async () => mounted.root.unmount());
+	});
+});

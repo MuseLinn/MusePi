@@ -108,8 +108,8 @@ function layoutMeasure(body: ParentNode) {
 				? Math.round((body2.getBoundingClientRect().width / row.getBoundingClientRect().width) * 100)
 				: -1,
 		times: timeInventory(body),
-		// Bubble form carries no per-row clock (#W227): the time elements may
-		// stay in the DOM but must not be visibly rendered.
+		// W479: every bot-chat row keeps its clock visible in both bubble and
+		// flat layouts (user right-aligned, agent left-aligned).
 		visibleTimes: [...body.querySelectorAll(".tr-row .tr-bot-time")].filter(
 			el => getComputedStyle(el).display !== "none",
 		).length,
@@ -129,7 +129,7 @@ export default {
 		expect: {
 			layout: "bubble",
 			mdHasSurface: true,
-			visibleTimes: 0,
+			visibleTimes: 4,
 		},
 	},
 	"botlane-flat": {
@@ -144,7 +144,7 @@ export default {
 		expect: {
 			layout: "flat",
 			mdHasSurface: false,
-			visibleTimes: { min: 1 },
+			visibleTimes: 4,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

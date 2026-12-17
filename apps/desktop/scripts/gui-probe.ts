@@ -234,6 +234,10 @@ function stylesheetText() {
 		mobileCss,
 		foldPostureCss,
 		...entrySheets,
+		// Assembles from the real entry imports, not from `gui.css`: this sheet
+		// overrides surface fallbacks for reduced transparency / no backdrop-filter
+		// / win32. Omitting it hid the win32 single-toast wrapper fill (W479).
+		join(REPO_ROOT, "packages/client-core/src/styles/overlay-fallback.css"),
 	].filter(file => existsSync(file));
 	// The pet window sheet is CSS CONTENT (its :root tokens are re-anchored to
 	// the pet shell), not a path: joining its content to the path list before

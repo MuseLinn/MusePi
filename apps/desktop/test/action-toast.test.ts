@@ -1,5 +1,7 @@
 /** Action-toast view contracts. Store semantics live in client-core's own suite. */
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test, vi } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ActionToastStack as ActionToastStackComponent } from "@musepi/client-core/src/components/ActionToast";
 import {
@@ -708,6 +710,48 @@ describe("the glass pane is never the animated element", () => {
 			expect(wrapper.classList.contains("gui-liquid-glass")).toBe(false);
 			expect(wrapper.querySelector(".gui-action-toast-pane.gui-liquid-glass") === null).toBe(false);
 		}
+	});
+});
+
+describe("single live card fallback surface (W479)", () => {
+	test("one live card is one rounded glass pane with no shelf or second painted wrapper", () => {
+		mountStack();
+		act(
+			() =>
+				void pushActionToast({
+					kind: "success",
+					title: "已完成任务",
+					message: "发布说明已按模块分组",
+					ttlMs: 120_000,
+				}),
+		);
+		const cards = rows();
+		expect(cards.length).toBe(1);
+		const card = cards[0]!;
+		const pane = card.querySelector<HTMLElement>(".gui-action-toast-pane");
+		expect(pane !== null).toBe(true);
+		expect(pane?.parentElement).toBe(card);
+		expect(pane?.classList.contains("gui-liquid-glass")).toBe(true);
+		expect(card.children.length).toBe(1);
+		expect(document.querySelectorAll(".gui-action-toast-stack-shelf").length).toBe(0);
+		const stack = document.querySelector<HTMLElement>(".gui-action-toasts");
+		expect(stack?.getAttribute("data-deck") === null).toBe(true);
+	});
+
+	test("overlay fallback fills target the rounded panes, never the square wrappers", () => {
+		// overlay-fallback.css is entry-imported after component styles. The
+		// desktop wrapper `.gui-action-toast` and mobile strip wrapper `.sh-toast`
+		// have no radius; painting their background-color showed as a rectangular
+		// slab behind the rounded glass on win32 / no-filter shells.
+		const css = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
+			"utf8",
+		).replace(/\/\*[\s\S]*?\*\//g, "");
+		const tokens = css.match(/\.(?:gui-action-toast|sh-toast)[-a-z]*/g) ?? [];
+		expect(tokens.length).toBeGreaterThanOrEqual(4);
+		expect(tokens.every(token => token === ".gui-action-toast-pane" || token === ".sh-toast-pane")).toBe(true);
+		expect(/\.gui-action-toast(?![-a-z])/.test(css)).toBe(false);
+		expect(/\.sh-toast(?![-a-z])/.test(css)).toBe(false);
 	});
 });
 

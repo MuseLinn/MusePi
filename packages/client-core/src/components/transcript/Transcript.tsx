@@ -1039,7 +1039,9 @@ function Row({
 	const hasSecondaryActions = Boolean(
 		quoteText || (onSpeak && speaksLikeAssistant) || (onSaveImage && speaksLikeAssistant),
 	);
-	const timeText = title ? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+	const timeText = title
+		? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+		: null;
 	// W444: the hover action row belongs only to a real message row. Working
 	// rows (thinking-only / tool-call-only assistant messages) pass
 	// messageActions=false; synthetic fold/run rows carry no handlers at all.
@@ -1089,6 +1091,17 @@ function Row({
 							</button>
 						))}
 					</div>
+				) : null}
+				{/* Bot-chat clock / unread slot: permanent part of the body flow
+				 * after the bubble (and after the reaction dock when present).
+				 * User rows align it with the bubble's right edge through the
+				 * body's flex-end axis; agent and room rows align it left. */}
+				{botChat && kind === "user" && unread ? (
+					<span className="tr-bot-unread">{t("transcript.unread")}</span>
+				) : botChat && timeText ? (
+					<time className="tr-bot-time" dateTime={title}>
+						{timeText}
+					</time>
 				) : null}
 			</div>
 			{replyGuide && kind === "assistant" && messageActions ? <ReplyGuide boxRef={bodyRef} /> : null}
@@ -1275,14 +1288,6 @@ function Row({
 						</button>
 					)}
 				</div>
-			)}
-			{/* Bot-chat timestamp: permanently visible below the body (outside
-			 * the hover-only action row) — a room conversation's chronology is
-			 * part of reading it, so it never waits for hover. */}
-			{botChat && kind === "user" && unread ? (
-				<span className="tr-bot-unread">{t("transcript.unread")}</span>
-			) : (
-				botChat && timeText && <span className="tr-bot-time">{timeText}</span>
 			)}
 		</div>
 	);
@@ -1519,6 +1524,10 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 		return false;
 	if (prev.thinkingLevel !== next.thinkingLevel) return false;
 	if (prev.ircContinued !== next.ircContinued) return false;
+	// Unread is derived from the entry list (a later reply consumes an
+	// unchanged prompt entry), so the memo must refresh the row when it flips.
+	if (prev.unread !== next.unread) return false;
+	if (prev.botChat !== next.botChat || prev.directRoom !== next.directRoom) return false;
 	if (prev.onRevert !== next.onRevert || prev.onFork !== next.onFork) return false;
 	if (prev.retryTarget !== next.retryTarget) return false;
 	if (prev.onSpeak !== next.onSpeak || prev.onSaveImage !== next.onSaveImage) return false;
@@ -1595,6 +1604,7 @@ function renderCustomMessage({
 	roomSpeakerTint,
 	botChat = false,
 	directRoom = false,
+	unread = false,
 	onQuote,
 	onSpeak,
 	onSaveImage,
@@ -1626,6 +1636,8 @@ function renderCustomMessage({
 	 *  a DM room's room-message lines carry quote/more like a 1v1 lane's. */
 	botChat?: boolean;
 	directRoom?: boolean;
+	/** Unconsumed prompt on a room person's line (see EntryRow.unread). */
+	unread?: boolean;
 	onQuote?(text: string, messageId?: string): void;
 	onSpeak?(text: string, messageId?: string): void;
 	onSaveImage?(text: string, element: HTMLElement | null): void | Promise<void>;
@@ -1689,10 +1701,11 @@ function renderCustomMessage({
 				className={`tr-room${roomChainPrev ? " tr-room-chain-prev" : ""}${roomChainNext ? " tr-room-chain-next" : ""}`}
 				gutter=""
 				title={timestamp}
+				botChat={botChat}
+				unread={speaker.kind === "person" ? unread : undefined}
 				{...(directRoom
 					? {
 							id,
-							botChat,
 							directRoom,
 							onQuote: dmQuote,
 							quoteText: plainText || undefined,
@@ -2231,9 +2244,11 @@ const EntryRow = memo(function EntryRow({
 					// A DM room's lines keep the row actions (quote primary, more
 					// menu) like a 1v1 lane's — the reaction bar stays gated off by
 					// directRoom inside Row (#W229). Group rooms keep today's
-					// action-less room lines.
+					// action-less room lines while still carrying the clock/unread
+					// slot (#W479); no id means no reaction storage key there.
 					botChat,
 					directRoom,
+					unread,
 					onQuote: directRoom ? onQuote : undefined,
 					onSpeak: directRoom ? onSpeak : undefined,
 					onSaveImage: directRoom ? onSaveImage : undefined,
@@ -3738,6 +3753,25 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		});
 		return idx;
 	}, [entries]);
+	// Bot-chat read tracking (#W479, dsbot semantics): a person's prompt is a
+	// message entry in 1:1 lanes and a room-message line in rooms/DMs. Any
+	// later assistant message or bot room line consumes it; until then the
+	// row's bottom clock slot reads 未读 instead of its timestamp.
+	const botChatReplyTracking = useMemo(() => {
+		let lastAgentIdx = -1;
+		let lastPromptIdx = -1;
+		entries.forEach((e, i) => {
+			if (e.type === "message") {
+				if (e.message.role === "assistant") lastAgentIdx = i;
+				else if (e.message.role === "user") lastPromptIdx = i;
+			} else if (e.type === "custom_message" && e.customType === "room-message") {
+				const speakerKind = roomSpeakerOf(e.details).kind;
+				if (speakerKind === "bot") lastAgentIdx = i;
+				else if (speakerKind === "person") lastPromptIdx = i;
+			}
+		});
+		return { lastAgentIdx, lastPromptIdx };
+	}, [entries]);
 	// Round anchor for the live ticker: the LAST user message timestamp
 	// — the round's start, data-driven so a session
 	// switch mid-round resumes the count instead of restarting it.
@@ -4098,16 +4132,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				</button>
 			</Row>
 		) : null;
-		// Bot-chat read state (dsbot semantics, entries-only): a user row is
-		// consumed once any assistant entry lands after it, or while it is
-		// the latest user message behind the live stream. Until then it
-		// carries 未读 under the body instead of the timestamp.
+		// Bot-chat read state (dsbot semantics, entries-only): a prompt is
+		// consumed once any agent entry lands after it (an assistant message
+		// or a bot room line), or while the latest prompt sits behind the live
+		// stream. Until then its bottom clock slot carries 未读.
+		const isRoomMessage = entry.type === "custom_message" && entry.customType === "room-message";
+		const isUserPrompt =
+			(entry.type === "message" && entry.message.role === "user") ||
+			(isRoomMessage && roomSpeakerOf(entry.details).kind === "person");
 		const userUnread =
 			botChat &&
-			entry.type === "message" &&
-			entry.message.role === "user" &&
-			lastAssistantIdx <= absIdx &&
-			!(stream && absIdx === entries.findLastIndex(e => e.type === "message" && e.message.role === "user"));
+			isUserPrompt &&
+			botChatReplyTracking.lastAgentIdx <= absIdx &&
+			!(stream && absIdx === botChatReplyTracking.lastPromptIdx);
 		const body = trimmedByLiveTail ? null : collapsible || !hideRowContent ? (
 			<Fragment key={entry.id}>
 				{liveMoreLine}
