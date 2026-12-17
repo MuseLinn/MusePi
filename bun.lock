@@ -1223,6 +1223,10 @@
         "@types/bun": "catalog:",
       },
     },
+    "packages/library": {
+      "name": "@musepi/library",
+      "version": "0.8.2",
+    },
     "packages/mnemopi": {
       "name": "@musepi/pi-mnemopi",
       "version": "0.8.2",
@@ -2238,6 +2242,8 @@
     "@musepi/harmony": ["@musepi/harmony@workspace:apps/harmony"],
 
     "@musepi/hashline": ["@musepi/hashline@workspace:packages/hashline"],
+
+    "@musepi/library": ["@musepi/library@workspace:packages/library"],
 
     "@musepi/mobile": ["@musepi/mobile@workspace:apps/mobile"],
 
