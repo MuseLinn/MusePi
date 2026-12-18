@@ -877,8 +877,13 @@ export function getHistoryDbPath(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "history.db", "data");
 }
 
-/** Get the path to models.db (model cache database). */
+/** Get the canonical models.db (model catalog cache; lives under the derived-cache directory). */
 export function getModelDbPath(agentDir?: string): string {
+	return path.join(getAgentCacheDir(agentDir), "models.db");
+}
+
+/** Pre-cache-dir models.db location (`<agentDir>/models.db`, XDG data root when active); read/migrate fallback only. */
+export function getLegacyModelDbPath(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "models.db", "data");
 }
 
@@ -915,6 +920,336 @@ export function getSessionsDir(agentDir?: string): string {
 /** Get the content-addressed blob store directory (~/.musepi/agent/blobs). */
 export function getBlobsDir(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "blobs", "data");
+}
+
+// =============================================================================
+// Derived cache paths + legacy relocation
+// =============================================================================
+
+/** Derived-cache root for an agent dir (`<agentDir>/cache`; XDG cache root when active). */
+export function getAgentCacheDir(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "cache", "cache");
+}
+
+/** Canonical workspace file-index database (`<agentDir>/cache/file-index.db`). */
+export function getFileIndexDbPath(agentDir?: string): string {
+	return path.join(getAgentCacheDir(agentDir), "file-index.db");
+}
+
+/** Pre-cache-dir file-index database (`<agentDir>/file-index.db`); read/migrate fallback only. */
+export function getLegacyFileIndexDbPath(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "file-index.db");
+}
+
+/** Canonical partial-upload temp directory (`<agentDir>/cache/attachment-uploads`). */
+export function getAttachmentUploadsDir(agentDir?: string): string {
+	return path.join(getAgentCacheDir(agentDir), "attachment-uploads");
+}
+
+/**
+ * Pre-cache-dir partial-upload directory: the old code placed it next to the
+ * blob store (`<agentDir>/attachment-uploads`, or `$XDG_DATA_HOME/musepi/attachment-uploads`
+ * under XDG data). Read/migrate fallback only.
+ */
+export function getLegacyAttachmentUploadsDir(agentDir?: string): string {
+	return path.join(path.dirname(getBlobsDir(agentDir)), "attachment-uploads");
+}
+
+export type DerivedCacheSource = "current" | "migrated" | "new" | "rebuilt" | "legacy-fallback";
+
+export interface DerivedCacheResolution {
+	/** Path the caller must use: the canonical cache path unless `source === "legacy-fallback"`. */
+	path: string;
+	currentPath: string;
+	legacyPath: string;
+	source: DerivedCacheSource;
+	/** Diagnostic when migration failed or the legacy cache was rebuilt. */
+	error?: string;
+}
+
+export interface DerivedCacheDatabaseOptions {
+	currentPath: string;
+	legacyPath: string;
+	/** Validate a staged copy of the legacy database before it is placed at `currentPath`. */
+	verify?: (stagedDbPath: string) => boolean;
+	/** Wait budget for another process's migration lock (default 5000 ms). */
+	lockTimeoutMs?: number;
+}
+
+const DERIVED_CACHE_SIDECARS = ["-wal", "-shm", "-journal"] as const;
+const DERIVED_CACHE_LOCK_SUFFIX = ".migrate-lock";
+const DERIVED_CACHE_LOCK_TIMEOUT_MS = 5_000;
+const DERIVED_CACHE_LOCK_STALE_MS = 60_000;
+
+function sleepSync(ms: number): void {
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function acquireCacheMigrationLock(lockDir: string, timeoutMs: number): { acquired: boolean; unavailable?: string } {
+	const deadline = Date.now() + Math.max(0, timeoutMs);
+	for (;;) {
+		try {
+			fs.mkdirSync(path.dirname(lockDir), { recursive: true });
+			fs.mkdirSync(lockDir);
+			return { acquired: true };
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code === "EEXIST") {
+				try {
+					if (!fs.statSync(path.dirname(lockDir)).isDirectory()) {
+						return { acquired: false, unavailable: "cache path parent is not a directory" };
+					}
+				} catch {
+					return { acquired: false, unavailable: `cannot access migration lock parent: ${errorMessage(error)}` };
+				}
+			}
+			if (code !== "EEXIST") {
+				return { acquired: false, unavailable: `cannot create migration lock: ${errorMessage(error)}` };
+			}
+		}
+		try {
+			const stat = fs.statSync(lockDir);
+			if (Date.now() - stat.mtimeMs > DERIVED_CACHE_LOCK_STALE_MS) {
+				fs.rmdirSync(lockDir);
+				continue;
+			}
+		} catch {
+			// The lock vanished between mkdir and stat; retry immediately.
+			continue;
+		}
+		if (Date.now() >= deadline) return { acquired: false };
+		sleepSync(25);
+	}
+}
+
+function releaseCacheMigrationLock(lockDir: string): void {
+	try {
+		fs.rmdirSync(lockDir);
+	} catch {
+		// already released / stolen after becoming stale
+	}
+}
+
+function derivedCacheResolution(
+	currentPath: string,
+	legacyPath: string,
+	pathValue: string,
+	source: DerivedCacheSource,
+	error?: string,
+): DerivedCacheResolution {
+	return {
+		path: pathValue,
+		currentPath,
+		legacyPath,
+		source,
+		...(error ? { error } : {}),
+	};
+}
+
+/**
+ * Resolve a derived SQLite cache database with two-phase compatibility.
+ *
+ * - The canonical location (`currentPath`, under `cache/`) wins whenever it exists.
+ * - A fresh install (`neither exists`) returns the canonical path for creation.
+ * - A legacy-only database is copied (with `-wal`/`-shm`/`-journal` sidecars)
+ *   to a unique staging file, validated by `verify`, then renamed into the
+ *   canonical path; the legacy files are removed only after that succeeds. On a
+ *   verification failure the untouched legacy file stays behind and a fresh
+ *   database is created at the canonical path (`source: "rebuilt"` — safe for
+ *   rebuildable caches such as the file index and model catalog).
+ * - When the cache directory cannot be written or another live migration holds
+ *   the lock past the wait budget, callers keep using the legacy path
+ *   (`source: "legacy-fallback"`) so the app never loses the cache to an IO error.
+ *
+ * Callers must invoke this BEFORE opening the database, so no connection is
+ * held on either path in this process; the migration lock keeps concurrent
+ * processes from copying into the same target.
+ */
+export function resolveDerivedCacheDatabase(options: DerivedCacheDatabaseOptions): DerivedCacheResolution {
+	const { currentPath, legacyPath } = options;
+	if (currentPath === legacyPath) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+	if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+	if (!fs.existsSync(legacyPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "new");
+	const lockDir = `${currentPath}${DERIVED_CACHE_LOCK_SUFFIX}`;
+	const lock = acquireCacheMigrationLock(lockDir, options.lockTimeoutMs ?? DERIVED_CACHE_LOCK_TIMEOUT_MS);
+	if (!lock.acquired) {
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		return derivedCacheResolution(
+			currentPath,
+			legacyPath,
+			legacyPath,
+			"legacy-fallback",
+			lock.unavailable ?? "another migration is in progress",
+		);
+	}
+	const stagingDb = `${currentPath}.migrating-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+	const cleanupStaging = (): void => {
+		for (const suffix of ["", ...DERIVED_CACHE_SIDECARS]) {
+			try {
+				fs.rmSync(`${stagingDb}${suffix}`, { force: true });
+			} catch {
+				// best-effort cleanup
+			}
+		}
+	};
+	const movedSidecars: string[] = [];
+	try {
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		fs.copyFileSync(legacyPath, stagingDb);
+		for (const suffix of DERIVED_CACHE_SIDECARS) {
+			if (fs.existsSync(`${legacyPath}${suffix}`)) {
+				fs.copyFileSync(`${legacyPath}${suffix}`, `${stagingDb}${suffix}`);
+			}
+		}
+		let verified = true;
+		if (options.verify) {
+			try {
+				verified = options.verify(stagingDb) === true;
+			} catch {
+				verified = false;
+			}
+		}
+		if (!verified) {
+			cleanupStaging();
+			return derivedCacheResolution(
+				currentPath,
+				legacyPath,
+				currentPath,
+				"rebuilt",
+				"legacy cache failed verification; a fresh cache will be created at the cache location",
+			);
+		}
+		for (const suffix of DERIVED_CACHE_SIDECARS) {
+			const from = `${stagingDb}${suffix}`;
+			if (!fs.existsSync(from)) continue;
+			// Verification opens can create empty sidecars; only promote real ones.
+			if (fs.statSync(from).size === 0) continue;
+			fs.renameSync(from, `${currentPath}${suffix}`);
+			movedSidecars.push(`${currentPath}${suffix}`);
+		}
+		fs.renameSync(stagingDb, currentPath);
+		cleanupStaging();
+		for (const suffix of ["", ...DERIVED_CACHE_SIDECARS]) {
+			try {
+				fs.unlinkSync(`${legacyPath}${suffix}`);
+			} catch {
+				// Another process may still hold the legacy file open (Windows);
+				// keeping it is harmless — readers already prefer `currentPath`.
+			}
+		}
+		return derivedCacheResolution(currentPath, legacyPath, currentPath, "migrated");
+	} catch (error) {
+		cleanupStaging();
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		for (const target of movedSidecars) {
+			try {
+				fs.rmSync(target, { force: true });
+			} catch {
+				// best-effort rollback
+			}
+		}
+		return derivedCacheResolution(currentPath, legacyPath, legacyPath, "legacy-fallback", errorMessage(error));
+	} finally {
+		releaseCacheMigrationLock(lockDir);
+	}
+}
+
+/**
+ * Resolve a derived cache directory (e.g. `attachment-uploads`) with the same
+ * current-first / legacy-fallback contract as {@link resolveDerivedCacheDatabase}:
+ * a legacy-only directory is moved into the cache location (copy + size check
+ * when rename crosses volumes), and on failure the legacy directory keeps
+ * being used.
+ */
+export function resolveDerivedCacheDirectory(options: {
+	currentPath: string;
+	legacyPath: string;
+	lockTimeoutMs?: number;
+}): DerivedCacheResolution {
+	const { currentPath, legacyPath } = options;
+	if (currentPath === legacyPath) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+	if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+	if (!fs.existsSync(legacyPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "new");
+	const lockDir = `${currentPath}${DERIVED_CACHE_LOCK_SUFFIX}`;
+	const lock = acquireCacheMigrationLock(lockDir, options.lockTimeoutMs ?? DERIVED_CACHE_LOCK_TIMEOUT_MS);
+	if (!lock.acquired) {
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		return derivedCacheResolution(
+			currentPath,
+			legacyPath,
+			legacyPath,
+			"legacy-fallback",
+			lock.unavailable ?? "another migration is in progress",
+		);
+	}
+	try {
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		const legacyEntries = fs.readdirSync(legacyPath, { withFileTypes: true });
+		if (legacyEntries.some(entry => !entry.isFile())) {
+			return derivedCacheResolution(
+				currentPath,
+				legacyPath,
+				legacyPath,
+				"legacy-fallback",
+				"legacy cache directory contains non-file entries",
+			);
+		}
+		try {
+			fs.mkdirSync(path.dirname(currentPath), { recursive: true });
+			fs.renameSync(legacyPath, currentPath);
+			return derivedCacheResolution(currentPath, legacyPath, currentPath, "migrated");
+		} catch (renameError) {
+			// Cross-volume rename or a sharing violation: copy, verify sizes, then drop legacy.
+			fs.mkdirSync(currentPath, { recursive: true });
+			let verified = true;
+			try {
+				for (const entry of legacyEntries) {
+					const from = path.join(legacyPath, entry.name);
+					const to = path.join(currentPath, entry.name);
+					if (!fs.existsSync(to)) fs.copyFileSync(from, to);
+				}
+				for (const entry of legacyEntries) {
+					const from = path.join(legacyPath, entry.name);
+					const to = path.join(currentPath, entry.name);
+					if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(from).size) {
+						verified = false;
+						break;
+					}
+				}
+			} catch {
+				verified = false;
+			}
+			if (!verified) {
+				try {
+					fs.rmSync(currentPath, { recursive: true, force: true });
+				} catch {
+					// best-effort rollback of the partial copy
+				}
+				return derivedCacheResolution(
+					currentPath,
+					legacyPath,
+					legacyPath,
+					"legacy-fallback",
+					errorMessage(renameError),
+				);
+			}
+			try {
+				fs.rmSync(legacyPath, { recursive: true, force: true });
+			} catch {
+				// another process may still hold a legacy file open; the cache path is authoritative now
+			}
+			return derivedCacheResolution(currentPath, legacyPath, currentPath, "migrated");
+		}
+	} catch (error) {
+		if (fs.existsSync(currentPath)) return derivedCacheResolution(currentPath, legacyPath, currentPath, "current");
+		return derivedCacheResolution(currentPath, legacyPath, legacyPath, "legacy-fallback", errorMessage(error));
+	} finally {
+		releaseCacheMigrationLock(lockDir);
+	}
 }
 
 /** Get the custom themes directory (~/.musepi/agent/themes). */

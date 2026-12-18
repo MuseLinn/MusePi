@@ -102,6 +102,7 @@ needed to use it.
 
 - [secrets.md](secrets.html) · [approval-mode.md](approval-mode.html) · [auth-broker-gateway.md](auth-broker-gateway.html) · [macos-signing-notarization.md](macos-signing-notarization.html)
 - [environment-variables.md](environment-variables.html) · [config-usage.md](config-usage.html) · [settings.md](settings.html) · [vibe-mode.md](vibe-mode.html) · [magic-keywords.md](magic-keywords.html)
+- [data-directory.md](data-directory.html) — **活文档** derived cache locations, `musepi doctor --data`, and full-backup exclusions
 
 ## Prompting
 

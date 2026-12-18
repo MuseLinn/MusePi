@@ -31,7 +31,7 @@ export interface ModelManagerOptions<TApi extends Api = Api, TModelsDevPayload =
 	providerId: Provider;
 	/** Optional static list override. When omitted, bundled models.json is used. */
 	staticModels?: readonly ModelSpec<TApi>[];
-	/** Optional override for the cache database path. Default: <agent-dir>/models.db. */
+	/** Optional override for the cache database path. Default: `<agent-dir>/cache/models.db` (legacy `<agent-dir>/models.db` is migrated on first use). */
 	cacheDbPath?: string;
 	/** Optional provider id override for cache namespacing. Defaults to providerId. */
 	cacheProviderId?: string;

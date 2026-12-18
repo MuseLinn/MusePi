@@ -1,0 +1,87 @@
+---
+layout: default
+title: Data directory layout and diagnostics
+status: living
+summary: Where derived caches live under the agent data directory, how legacy caches migrate, what `musepi doctor --data` reports read-only, and what the encrypted backup excludes.
+scope:
+  - packages/utils/src/dirs.ts
+  - packages/coding-agent/src/cli/data-doctor.ts
+  - packages/coding-agent/src/commands/doctor.ts
+  - packages/coding-agent/src/daemon/full-backup.ts
+  - packages/coding-agent/src/daemon/services/attachment-service.ts
+  - packages/coding-agent/src/file-index/index.ts
+  - packages/catalog/src/model-cache.ts
+---
+
+# Data directory layout and diagnostics
+
+English | [中文](data-directory.zh-CN.md)
+
+MusePi keeps the active profile's agent data under the agent dir: `~/.musepi/agent` for the default profile, `~/.musepi/profiles/<name>/agent` for a named profile, or the `PI_CODING_AGENT_DIR` override. XDG resolution and the default fallback roots are unchanged by the first data-directory batch: only rebuildable, derived caches moved, while `sessions/`, `blobs/`, `agent.db`, `models.yml`, `memories/`, `bots/`, keys and configuration stay exactly where they were.
+
+## Derived cache locations
+
+| Cache | Canonical write location | Legacy location (read/migrate fallback) |
+| --- | --- | --- |
+| Workspace file index | `<agentDir>/cache/file-index.db` (+ `-wal`/`-shm`) | `<agentDir>/file-index.db` |
+| Model catalog cache | `<agentDir>/cache/models.db` (+ sidecars) | `<agentDir>/models.db` (under active XDG data: `$XDG_DATA_HOME/musepi/models.db`) |
+| Partial attachment uploads | `<agentDir>/cache/attachment-uploads/` | `<agentDir>/attachment-uploads/` (under active XDG data: `$XDG_DATA_HOME/musepi/attachment-uploads/`) |
+
+Existing caches under `<agentDir>/cache/` (`document-conversions`, `stt-runtime`, `tiny-models`) keep their current paths. Path construction is centralized in `packages/utils/src/dirs.ts`: `getFileIndexDbPath`, `getModelDbPath`, `getAttachmentUploadsDir`, their `getLegacy*` counterparts, and the two relocators below. Consumers never join a raw cache filename onto the agent dir.
+
+### Two-phase compatibility and migration
+
+`resolveDerivedCacheDatabase({ currentPath, legacyPath, verify })` is called before a database is opened:
+
+- The canonical cache path wins whenever it exists; a fresh install resolves to the canonical path for creation.
+- A legacy-only database is copied (with its `-wal`/`-shm`/`-journal` sidecars) to a unique staging file, validated by `verify` (`verifySqliteDatabase` runs `PRAGMA quick_check(1)` on a read-only connection to the staged copy), then renamed into the cache path. Legacy files are removed only after the verified copy is in place; a failed unlink (another process holds the file on Windows) is harmless because readers already prefer the cache path.
+- A corrupt legacy database (verification fails) leaves the old file untouched and rebuilds a fresh cache at the canonical path (`rebuilt`) — both the file index and the model catalog are rebuildable.
+- If the cache directory cannot be created or another live migration holds the lock past the wait budget, the resolver falls back to the legacy path (`legacy-fallback`) so an IO problem never costs the cache.
+- A migration lock (`<target>.migrate-lock`) serializes concurrent processes; it is waited on for up to 5 s and considered stale after 60 s. Staging files are unique per process/attempt and cleaned on failure.
+
+`resolveDerivedCacheDirectory` applies the same current-first / legacy-fallback contract to `attachment-uploads`: the legacy directory is renamed into the cache location (or copied with size verification when rename crosses volumes); a legacy directory containing non-file entries is left in place and used via fallback.
+
+`gc`'s WAL checkpoint uses the same resolver for `models.db`. `full-backup` excludes the derived caches by basename (`file-index.db*`, `models.db*`) and path segment (`cache`, `attachment-uploads`) in addition to its credential and runtime exclusions, so neither legacy nor canonical cache files enter an encrypted backup even though sessions and blobs are still part of the backup (the 16 MiB plaintext ceiling and the sessions/blobs scope remain separate follow-ups).
+
+## Read-only diagnostics: `musepi doctor --data`
+
+`musepi doctor --data` scans the top level of the active agent data directory and never writes inside it: sizes come from `lstat`/`readdir`, and SQLite integrity checks run on throwaway snapshots in the OS temp directory (SQLite creates `-shm`/`-wal` sidecars even when a WAL database is opened read-only, so checking the original file in place would mutate the directory). `--json` prints one JSON document with no extra table output.
+
+Top-level `-wal`/`-shm`/`-journal` sidecars are grouped into their main database item: the item's `bytes` include the sidecars, `walBytes` reports the `-wal` size, and `walLastWriteAt` reports its last write time. A sidecar without a main file is reported as its own item with an `orphan-sidecar` warning.
+
+Every item gets a lifecycle `category`:
+
+- `data`: `sessions`, `blobs`, `bots`, `groups`, `memories`, `notes`, `voice`, `workspace`, `agent.db`, `approval-audit.db`, and the planned `data/` container.
+- `state`: `history.db`, `usage.db`, `terminal-sessions`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox`, `logs` and diagnostic logs, plus the planned `state/` container.
+- `cache`: `cache`, `file-index.db`, `models.db`, `attachment-uploads`.
+- `config`: `config.yml`/`config.yaml`, `models.yml`/`models.yaml`, `bot-sections.json`, `ssh.json`, `reactions*.json`, `kimi-device-id`, `mcp.json`.
+- `credential`: `.master.key`, `mcp-oauth.key`, `.env*`, `connectors`, `credentials`, `secrets.json`, `auth.json`, `oauth.json`, `github-token.json`.
+- `unknown`: anything else (the report keeps it visible instead of guessing).
+
+Anomaly codes in `entries[].anomalies` (also flattened into `anomalies[]` with the owning `entry`):
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `unreadable` | error/warning | cannot stat/list/read an item or a nested entry (e.g. broken junction, permission error) |
+| `corrupt-db` | error | SQLite header missing or `quick_check(1)` failed on the temp snapshot; also checked for `cache/models.db` and `cache/file-index.db` |
+| `stale-cache` | warning | cache unchanged for 24 h (`models.db`) or 30 days (other cache entries/directories; stale `cache/models.db` / `cache/file-index.db` / `cache/attachment-uploads` are reported on the `cache` item with their relative path) |
+| `empty-directory` | info | top-level directory has no children |
+| `tmp-session` | warning | `sessions/-tmp-*` entries exist; the `sessions` item carries `{ totalEntries, tmpCount, tmpBytes, tmpNames }` |
+| `wal` | info/warning | SQLite WAL present, with size and last write time; warning at 16 MB or more |
+| `orphan-sidecar` | warning | SQLite sidecar without its main database |
+| `legacy-cache-location` | info | derived cache still at the pre-`cache/` root path (the next access migrates it; if the new path already exists, the legacy copy can be removed after verifying) |
+| `agent-dir-missing` | error | the active agent directory does not exist or is not a directory (exit code 1) |
+
+JSON shape: `{ format: "musepi.data-doctor", version: 1, generatedAt, readOnly: true, agentDir, cacheDir, exists, totals: { entries, bytes, anomalies, byCategory }, entries: [{ name, kind, category, bytes, modifiedAt, fileCount, dirCount, walBytes, walLastWriteAt, sqlite: "ok"|"corrupt"|"unreadable"|null, sessions?, anomalies }], anomalies: [{ entry, code, severity, message, path? }] }`. The human-readable output is a table with `CATEGORY`, `ITEM`, `SIZE`, `MODIFIED`, `WAL`, `NOTES`, totals by category and the anomaly list. Exit code is 0 for a completed scan (findings are advisory), 1 when the data directory is missing, and 2 when `--data` is not passed.
+
+## Cleanup policy
+
+- `-tmp-*` session directories (`-tmp-daemon-*`, `-tmp-pi-daemon-durable-intent-*`, `-tmp-pi-sdk-move-cwd-*`) are report-only in this batch; no automatic deletion ships. Manual policy: stop the daemon/CLI, confirm no active session or test run uses them (no live process/lock references), then remove only `sessions/-tmp-*` directories. Real session directories are never touched. If automatic cleanup is added later it must prove no active session uses a directory (active session ids / daemon lock) before deleting.
+- Derived caches (`cache/file-index.db*`, `cache/models.db*`, `cache/attachment-uploads/`, legacy root copies after migration) can be deleted and rebuilt. Never delete `agent.db`, `approval-audit.db`, `sessions/`, `blobs/`, `memories/`, `bots/`, configuration or credentials as cleanup.
+- `reports/` and `logs/` retention is not implemented in this batch; they are only visible to `doctor` when present inside the agent dir.
+
+## Out of scope / follow-ups
+
+- State-class relocation (`history.db`, `usage.db`, `terminal-sessions/`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox/`) and config/credential relocation stay in a later batch; live SQLite/WAL files are never hot-moved.
+- `sessions/`, `blobs/`, `agent.db`, `models.yml`, `memories/`, `bots/`, keys and configuration are not moved.
+- `reports/`/`logs/` retention, automatic `-tmp-*` cleanup and surfacing the doctor report in the desktop settings UI are follow-ups.

@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
 import * as path from "node:path";
-import { getBlobsDir, isEnoent } from "@musepi/pi-utils";
+import {
+	getAttachmentUploadsDir,
+	getBlobsDir,
+	getLegacyAttachmentUploadsDir,
+	isEnoent,
+	resolveDerivedCacheDirectory,
+} from "@musepi/pi-utils";
 import type {
 	AttachmentFileRef,
 	AttachmentGetResult,
@@ -143,15 +149,26 @@ export class AttachmentService implements DaemonService {
 
 	readonly #store: BlobStore;
 	readonly #uploads = new Map<string, UploadSession>();
+	/** Temp area for partial uploads: `<agentDir>/cache/attachment-uploads` (legacy sibling migrated on first use). */
+	readonly #uploadDir: string;
 
-	constructor(deps: { store?: BlobStore } = {}) {
+	constructor(deps: { store?: BlobStore; uploadDir?: string } = {}) {
 		this.#store = deps.store ?? new BlobStore(getBlobsDir());
-	}
-
-	/** Temp area for partial uploads, next to (not inside) the blob store so a
-	 *  half-written file can never be mistaken for a content-addressed blob. */
-	get #uploadDir(): string {
-		return path.join(path.dirname(this.#store.dir), "attachment-uploads");
+		if (deps.uploadDir) {
+			this.#uploadDir = deps.uploadDir;
+		} else {
+			// A custom BlobStore (tests / embedding) keeps its cache beside the store;
+			// the production store lives at `<agentDir>/blobs`, so its cache root is the agent dir.
+			const ownerAgentDir = deps.store
+				? path.basename(deps.store.dir) === "blobs"
+					? path.dirname(deps.store.dir)
+					: deps.store.dir
+				: undefined;
+			this.#uploadDir = resolveDerivedCacheDirectory({
+				currentPath: getAttachmentUploadsDir(ownerAgentDir),
+				legacyPath: getLegacyAttachmentUploadsDir(ownerAgentDir),
+			}).path;
+		}
 	}
 
 	/** Drop every open upload and its temp file. */

@@ -4,7 +4,7 @@
  * Zed-style local code indexing: a background scan walks the workspace,
  * stores text-file contents in a SQLite FTS5 table (unicode61 tokenizer —
  * CJK-aware prefix queries), and the GUI queries it for instant search.
- * All data stays local (~/.musepi/agent/file-index.db).
+ * All data stays local (~/.musepi/agent/cache/file-index.db).
  *
  * Design notes:
  * - FTS5 unicode61 keeps a contiguous CJK run as ONE token, so a Chinese

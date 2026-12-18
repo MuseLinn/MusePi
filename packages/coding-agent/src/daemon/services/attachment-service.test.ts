@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BlobStore } from "../../session/blob-store";
@@ -232,5 +232,34 @@ describe("attachment.stat", () => {
 		// A traversal-shaped hash must not turn the probe into a filesystem
 		// existence oracle outside the blob directory.
 		expect(await svc.stat({ hash: "../sessions/x" })).toEqual({ exists: false, size: 0 });
+	});
+});
+
+describe("attachment-uploads derived-cache location", () => {
+	test("stores partial uploads under <agentDir>/cache/attachment-uploads", async () => {
+		const { service: svc, store } = service();
+		const begun = await svc.begin({ name: "a.bin" });
+		if ("error" in begun) throw new Error(begun.error);
+		const partFile = join(store.dir, "cache", "attachment-uploads", `${begun.uploadId}.part`);
+		expect(existsSync(partFile)).toBe(true);
+		await svc.abort({ uploadId: begun.uploadId });
+		expect(existsSync(partFile)).toBe(false);
+	});
+
+	test("migrates a legacy sibling attachment-uploads directory on construction", async () => {
+		const root = mkdtempSync(join(tmpdir(), "musepi-attachments-"));
+		roots.push(root);
+		const legacyDir = join(root, "attachment-uploads");
+		mkdirSync(legacyDir, { recursive: true });
+		writeFileSync(join(legacyDir, "old.part"), "partial");
+		const store = new BlobStore(root);
+		const svc = new AttachmentService({ store });
+		const newDir = join(root, "cache", "attachment-uploads");
+		expect(readFileSync(join(newDir, "old.part"), "utf8")).toBe("partial");
+		expect(existsSync(legacyDir)).toBe(false);
+		const begun = await svc.begin({ name: "b.bin" });
+		if ("error" in begun) throw new Error(begun.error);
+		expect(existsSync(join(newDir, `${begun.uploadId}.part`))).toBe(true);
+		await svc.abort({ uploadId: begun.uploadId });
 	});
 });

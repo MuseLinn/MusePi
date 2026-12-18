@@ -71,7 +71,7 @@ export interface FullBackupManifest {
 
 export const FULL_BACKUP_EXCLUSIONS: string[] = [
 	"Saved credentials and tokens are never included: auth stores, provider API keys (models.yml), OAuth/login files, per-bot MCP tokens and webhook secrets, and .env files stay behind. Reconnect accounts on the new device.",
-	"Runtime and cache files (journals, WAL/SHM sidecars, logs, caches, dependency folders) are not transferred; they are recreated on use.",
+	"Runtime and derived caches (journals, WAL/SHM sidecars, logs, file-index.db, models.db, partial attachment uploads, dependency folders) are not transferred; they are recreated on use.",
 	"Routines restore paused (enabled flags and next-run times are cleared); review them before re-enabling.",
 ];
 
@@ -98,6 +98,11 @@ const AUTH_BASENAMES = new Set([
 	"github-token.json",
 ]);
 const AUTH_SEGMENTS = new Set(["auth", "credentials", "secrets", "oauth"]);
+/** Derived caches that must stay out of a backup wherever they live (their
+ *  canonical home is `cache/`, already excluded by segment, but legacy root
+ *  copies and pre-migration installs still exist). */
+const DERIVED_CACHE_BASENAMES = ["file-index.db", "models.db"] as const;
+const DERIVED_CACHE_SEGMENTS = new Set(["attachment-uploads"]);
 
 /**
  * The exclusion predicate, applied identically at export collection and at
@@ -111,13 +116,19 @@ export function isFullBackupExcluded(relPath: string): boolean {
 	const base = segments[segments.length - 1] ?? "";
 	if (AUTH_BASENAMES.has(base)) return true;
 	if (base.startsWith("agent.db")) return true;
+	if (DERIVED_CACHE_BASENAMES.some(name => base === name || base.startsWith(`${name}-`))) return true;
 	if (base.startsWith(".env")) return true;
 	if (
 		/\.(db|sqlite)(-(wal|shm|journal))?$/.test(base) &&
 		(base.endsWith("-wal") || base.endsWith("-shm") || base.endsWith("-journal"))
 	)
 		return true;
-	if (segments.some(segment => EXCLUDED_SEGMENTS.has(segment) || AUTH_SEGMENTS.has(segment))) return true;
+	if (
+		segments.some(
+			segment => EXCLUDED_SEGMENTS.has(segment) || AUTH_SEGMENTS.has(segment) || DERIVED_CACHE_SEGMENTS.has(segment),
+		)
+	)
+		return true;
 	return false;
 }
 

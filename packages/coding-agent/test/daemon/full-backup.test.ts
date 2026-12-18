@@ -77,6 +77,15 @@ describe("full backup exclusions", () => {
 			"auth/token.json",
 			"node_modules/dep/index.js",
 			".backups/exports/x.musebackup",
+			"file-index.db",
+			"file-index.db-wal",
+			"file-index.db-shm",
+			"models.db",
+			"models.db-wal",
+			"cache/file-index.db",
+			"cache/models.db",
+			"attachment-uploads/partial.part",
+			"cache/attachment-uploads/partial.part",
 		]) {
 			expect(isFullBackupExcluded(rel), rel).toBe(true);
 		}
@@ -116,6 +125,48 @@ describe("create + decrypt round-trip", () => {
 
 	it("rejects a short password", async () => {
 		await expect(createFullBackup(agentDir, configRoot, "short", "1.0.0")).rejects.toThrow(/at least 12/);
+	});
+
+	it("never includes derived caches from either the cache directory or the legacy root location", async () => {
+		writeFixture("file-index.db", "FAKE-LEGACY-FILE-INDEX-BYTES");
+		writeFixture("file-index.db-wal", "FAKE-LEGACY-FILE-INDEX-WAL");
+		writeFixture("models.db", "FAKE-LEGACY-MODELS-CACHE-BYTES");
+		writeFixture("cache/file-index.db", "FAKE-CACHE-FILE-INDEX-BYTES");
+		writeFixture("cache/models.db", "FAKE-CACHE-MODELS-BYTES");
+		writeFixture("cache/attachment-uploads/part.part", "FAKE-UPLOAD-PART");
+		writeFixture("attachment-uploads/legacy.part", "FAKE-LEGACY-UPLOAD-PART");
+		const created = await createFullBackup(agentDir, configRoot, PASSWORD, "1.2.3");
+		const bytes = new Uint8Array(fs.readFileSync(created.path));
+		const zip = await decryptFullBackupArchive(bytes, PASSWORD);
+		const entries = unzipSync(zip);
+		const names = Object.keys(entries);
+		for (const excluded of [
+			"data/file-index.db",
+			"data/file-index.db-wal",
+			"data/models.db",
+			"data/cache/file-index.db",
+			"data/cache/models.db",
+			"data/cache/attachment-uploads/part.part",
+			"data/attachment-uploads/legacy.part",
+		]) {
+			expect(names.includes(excluded), excluded).toBe(false);
+		}
+		const joined = Object.values(entries)
+			.map(entry => new TextDecoder().decode(entry))
+			.join("\n");
+		for (const marker of [
+			"FAKE-LEGACY-FILE-INDEX-BYTES",
+			"FAKE-LEGACY-FILE-INDEX-WAL",
+			"FAKE-LEGACY-MODELS-CACHE-BYTES",
+			"FAKE-CACHE-FILE-INDEX-BYTES",
+			"FAKE-CACHE-MODELS-BYTES",
+			"FAKE-UPLOAD-PART",
+			"FAKE-LEGACY-UPLOAD-PART",
+		]) {
+			expect(joined.includes(marker), marker).toBe(false);
+		}
+		// Normal user data still travels.
+		expect(names).toContain("data/bots/marvin/bot.json");
 	});
 
 	it("rejects the wrong password and any tampering", async () => {

@@ -3,7 +3,8 @@
  * Replaces per-provider JSON files with a single cache.db.
  */
 import { Database } from "bun:sqlite";
-import { getModelDbPath } from "@musepi/pi-utils";
+import { getLegacyModelDbPath, getModelDbPath, resolveDerivedCacheDatabase } from "@musepi/pi-utils";
+import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
 import type { Api, Model, ModelSpec } from "./types";
 
 // Rows persist ModelSpec JSON (sparse `compat`, never the resolved record);
@@ -92,7 +93,11 @@ function openDb(resolvedPath: string): Database {
 }
 
 function getSharedDb(): Database {
-	const resolvedPath = getModelDbPath();
+	const resolvedPath = resolveDerivedCacheDatabase({
+		currentPath: getModelDbPath(),
+		legacyPath: getLegacyModelDbPath(),
+		verify: verifySqliteDatabase,
+	}).path;
 	if (sharedDb && sharedDbPath === resolvedPath) {
 		return sharedDb;
 	}

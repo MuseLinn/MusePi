@@ -29,8 +29,17 @@ import type { AgentEvent } from "@musepi/pi-agent-core";
 import { AgentPauseGate } from "@musepi/pi-agent-core";
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { DesktopSession } from "@musepi/pi-natives";
-import { getAgentDir, getSessionsDir, logger, removeWithRetries } from "@musepi/pi-utils";
+import {
+	getAgentDir,
+	getFileIndexDbPath,
+	getLegacyFileIndexDbPath,
+	getSessionsDir,
+	logger,
+	removeWithRetries,
+	resolveDerivedCacheDatabase,
+} from "@musepi/pi-utils";
 import { freeBotId } from "@musepi/pi-utils/bot-id";
+import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
 import {
 	advisorNoteText,
 	type HelperCardPayload,
@@ -9231,7 +9240,12 @@ export class DaemonSessionHost {
 	/** Lazy workspace file-content index (settings → 索引库 → 代码库). */
 	ensureFileIndex(): FileIndexService {
 		if (!this.#fileIndex) {
-			this.#fileIndex = new FileIndexService(path.join(getAgentDir(), "file-index.db"));
+			const resolution = resolveDerivedCacheDatabase({
+				currentPath: getFileIndexDbPath(),
+				legacyPath: getLegacyFileIndexDbPath(),
+				verify: verifySqliteDatabase,
+			});
+			this.#fileIndex = new FileIndexService(resolution.path);
 		}
 		return this.#fileIndex;
 	}

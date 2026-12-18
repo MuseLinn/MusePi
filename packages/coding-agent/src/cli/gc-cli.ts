@@ -7,11 +7,14 @@ import {
 	getAgentDir,
 	getBlobsDir,
 	getHistoryDbPath,
+	getLegacyModelDbPath,
 	getModelDbPath,
 	getSessionsDir,
 	getStatsDbPath,
 	readLines,
+	resolveDerivedCacheDatabase,
 } from "@musepi/pi-utils";
+import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
 import { Settings } from "../config/settings";
 import { getDefault } from "../config/settings-schema";
 import { BLOB_HASH_RE } from "../session/blob-store";
@@ -1348,10 +1351,13 @@ async function checkpointWal(dbPath: string, apply: boolean): Promise<WalCheckpo
 }
 
 async function runWalGc(options: ResolvedGcOptions): Promise<WalGcResult> {
+	const modelDbPath = resolveDerivedCacheDatabase({
+		currentPath: getModelDbPath(options.agentDir),
+		legacyPath: getLegacyModelDbPath(options.agentDir),
+		verify: verifySqliteDatabase,
+	}).path;
 	const databases = await Promise.all(
-		[getHistoryDbPath(options.agentDir), getModelDbPath(options.agentDir)].map(dbPath =>
-			checkpointWal(dbPath, options.apply),
-		),
+		[getHistoryDbPath(options.agentDir), modelDbPath].map(dbPath => checkpointWal(dbPath, options.apply)),
 	);
 	return {
 		databases,
