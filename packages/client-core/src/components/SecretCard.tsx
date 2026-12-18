@@ -23,14 +23,34 @@ export interface SecretRequest {
 	 * and `login` asks for a website sign-in the agent will only ever fill.
 	 */
 	kind: "fill" | "allow" | "login";
-	/** How the value will reach the agent: env var or a private file. */
-	delivery?: "env" | "file";
+	/** How the value will reach the agent: env var, private file or local HTTP header injection. */
+	delivery?: "env" | "file" | "http";
+	/** HTTP-injection config for an `http` fill; origins shown in the footer note. */
+	http?: { scheme: "bearer" | "header" | "basic"; header?: string; username?: string; origins: string[] };
 	/** For `login`: the site the agent is on, prefilled in the form. */
 	site?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
 	/** Optional HTTPS/HTTP page explaining where the value can be obtained. */
 	helpUrl?: string;
+}
+
+export type SecretHttpDelivery = NonNullable<SecretRequest["http"]>;
+
+/** Validate the non-secret HTTP block a daemon push carries before it reaches the card. */
+export function secretHttpFromPayload(raw: unknown): SecretHttpDelivery | undefined {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+	const value = raw as { scheme?: unknown; header?: unknown; username?: unknown; origins?: unknown };
+	if (value.scheme !== "bearer" && value.scheme !== "header" && value.scheme !== "basic") return undefined;
+	if (!Array.isArray(value.origins) || value.origins.length === 0) return undefined;
+	const origins = value.origins.filter((origin): origin is string => typeof origin === "string");
+	if (origins.length === 0) return undefined;
+	return {
+		scheme: value.scheme,
+		...(typeof value.header === "string" && value.header !== "" ? { header: value.header } : {}),
+		...(typeof value.username === "string" && value.username !== "" ? { username: value.username } : {}),
+		origins,
+	};
 }
 
 type SecretAction = "save" | "allow" | "cancel";
@@ -328,6 +348,7 @@ export function SecretCard({
 	}
 
 	const isLogin = request.kind === "login";
+	const isHttp = !isLogin && request.delivery === "http";
 	// A login is a fill card: it collects fields rather than confirming an
 	// existing entry.
 	const isFill = request.kind === "fill" || isLogin || replacing;
@@ -342,7 +363,7 @@ export function SecretCard({
 	// or — for a login — the site host the entry is for. It stays visible when
 	// the card is folded, so the reader always knows which credential waits.
 	const siteHost = secretSiteHost(loginSite) || secretSiteHost(request.site);
-	const identity = isLogin ? siteHost || "—" : envVar;
+	const identity = isLogin ? siteHost || "—" : isHttp ? (request.http?.origins.join("、") ?? request.name) : envVar;
 	const monogram = secretSiteMonogram(loginSite || request.site);
 	// One bottom lock line carries the facts a scope pick cannot: env/file
 	// delivery, where allowing extends to, or that the daemon fills the page
@@ -354,7 +375,9 @@ export function SecretCard({
 			: isFill
 				? request.delivery === "file"
 					? t("tools.secretFileReachNote")
-					: t("tools.secretHiddenNote", { env: envVar })
+					: isHttp
+						? t("tools.secretHttpReachNote", { origins: request.http?.origins.join("、") ?? "" })
+						: t("tools.secretHiddenNote", { env: envVar })
 				: t("tools.secretAllowWorkspace");
 	const tooShort = value.length > 0 && value.length < MIN_SECRET_VALUE_LENGTH;
 	const canSave = !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH && !busy;

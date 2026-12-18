@@ -40,7 +40,7 @@ function agentKey(agentDir: string): string {
 /** Stored agent secrets as constructor entries for a session obfuscator. */
 export async function loadAgentSecretEntries(agentDir: string): Promise<SecretEntry[]> {
 	try {
-		const values = await getAgentSecretStore(agentDir).values();
+		const values = await getAgentSecretStore(agentDir).redactionValues();
 		for (const { value } of values) registerExactSecret(value);
 		return values.flatMap(({ name, value }) =>
 			secretForms(value).map(form => ({
@@ -156,6 +156,13 @@ function buildSecretRedactor(entries: ReadonlyArray<{ name: string; value: strin
 			: text.replace(pattern, (match: string, label: string | undefined) => label ?? byValue.get(match) ?? match);
 }
 
+/** Redact every stored non-login value from text returned to the model. */
+export async function redactAgentSecretText(agentDir: string, text: string): Promise<string> {
+	const values = await getAgentSecretStore(agentDir).redactionValues();
+	const redact = buildSecretRedactor(values);
+	return redact(text);
+}
+
 /**
  * Read the stored values once per bash call: the env map plus a synchronous
  * redactor. The synchronous part matters because output streaming callbacks
@@ -167,7 +174,9 @@ export async function agentSecretSnapshot(
 	options: { command?: string; referencedOnly?: boolean; botId?: string } = {},
 ): Promise<AgentSecretSnapshot> {
 	const store = getAgentSecretStore(agentDir);
-	const values = await store.values();
+	// Redaction covers every readable value (including file/http) regardless of
+	// this session's scope or bot grant; only `env` entries reach the child.
+	const values = await store.redactionValues();
 	const key = agentKey(agentDir);
 	let touchedNames = touched.get(key);
 	if (!touchedNames) {
@@ -176,8 +185,8 @@ export async function agentSecretSnapshot(
 	}
 	const env: Record<string, string> = {};
 	// Two filters decide what this session may use: the workspace scope and the
-	// per-bot grant. A `file` entry is never exported: its consumer reads the
-	// private path, so it must not also sit in every child's environment. The
+	// per-bot grant. `file` and `http` entries are never exported to the child:
+	// their consumers read the private path or make the local request. The
 	// redactor still covers every readable value, so output can never echo a
 	// credential this session was not granted.
 	const sorted = values.sort((a, b) => b.value.length - a.value.length);

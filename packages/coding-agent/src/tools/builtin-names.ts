@@ -49,6 +49,7 @@ export const BUILTIN_TOOL_NAMES = [
 	"request_one_time_code",
 	"request_secret",
 	"list_secrets",
+	"secret_request",
 	"connector_catalog",
 	"settings",
 	"web_search",

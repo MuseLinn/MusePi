@@ -148,13 +148,16 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 | 工具             | 输入                       | 返回                                                     |
 | ---------------- | -------------------------- | -------------------------------------------------------- |
-| `request_secret` | `name`、`purpose`、`delivery?`、`helpUrl?` | 环境变量名或私有文件路径，以及状态；永不包含值        |
+| `request_secret` | `name`、`purpose`、`delivery?`、`http?`、`helpUrl?` | 环境变量名、私有文件路径或 HTTP 注入说明，以及状态；永不包含值 |
+| `secret_request` | `name`、`url`、`method?`、`headers?`、`body?` | 带认证的 HTTP 状态与脱敏后的正文；永不返回请求头或值 |
 | `request_login`  | `name`、`site`、`purpose`、`extraFields?`、`alsoOn?` | 登录名与状态；永不包含用户名或密码                       |
 | `request_one_time_code` | `origin`、`purpose` | `status`（`received`/`cancelled`）、规范化 `origin`、可选 `expiresAt`；永不包含验证码 |
 | `browser_handoff` | `reason`、`url?` | `handedBack`（`true`/`false`）、可选 `origin` 与指引；跳过的步骤绝不假装完成 |
 | `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权与可用性；永不包含值    |
 
-`name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
+`name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）；`"http"` 只把值留给 `secret_request` 注入请求头（见下）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
+
+`delivery: "http"` 时必须同时传 `http: { scheme: "bearer" | "header" | "basic", header?, username?, origins }`：`header` 方案要求合法 HTTP header 名，`basic` 方案要求非空 `username`，`origins` 为 1–10 个去重后的精确 `https://` origin（scheme + host + port；拒绝凭据、路径、查询、片段、子域通配符与 `http://`）。任何非 `http` 交付传 `http` 都会被拒绝。卡面 HTTP 脚注列出允许的 origins；替换值保留已存 HTTP 条目的交付方式与配置；后续 `request_secret` 不传 `delivery`/`http` 时会报告它已可通过 `secret_request` 使用。
 
 `helpUrl` 可选，在卡片上给出「去哪里获取」链接：只接受 `https://` URL，去掉首尾空白后长度不超过 500 字符；`http://`、`javascript:` 等其他协议、畸形地址与超长值都以 `ToolError` 拒绝，且不会打开卡片。
 
@@ -168,11 +171,22 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 可读但仅被工作区 scope 或 Bot 授权挡住的条目会打开 `allow` 卡而不是要求重新输入值；允许后把发起 Bot 加入该条目并扩展工作区 scope。Bot 会话的卡片保存新条目时默认只授权给该 Bot（`[botId]`），用户可在卡上选择所有 Bot；设置页保存的条目默认 `"all"`。替换已有条目且未显式给 `bots` 时保留原有授权——不悄悄丢失也不扩大。卡片负载带 `botId` 与 `botName` 供展示。
 
+### HTTP 注入（`secret_request`）
+
+`http` 条目的值**不会**进入 bash 环境、子进程或文件（`materializeFile` 会忽略它）：只有本机 `secret_request` 工具在一次请求里解密它。`values()` 不返回 HTTP 条目；独立的脱敏读取仍覆盖所有可读值，所以输出与 provider 请求不会携带它。工具接收 `{ name, url, method?, headers?, body? }`：
+
+- `url` 必须是 `https://`，且精确 origin 在该条目的 `http.origins` 内；拒绝子域、其他端口与 `http://`。该条目同样受工作区 scope 与 Bot 授权约束。
+- 本机工具注入 `Authorization: Bearer <值>`（`bearer`）、配置的 header 名 + 原始值（`header`），或 `Authorization: Basic base64(username:value)`（`basic`）。调用方的 `headers` 照常发送，但不得以任何大小写覆盖该认证头。
+- `method` 默认 GET（GET/POST/PUT/PATCH/DELETE/HEAD）；GET/HEAD 以外的方案可带 `body`。请求 30 秒超时；重定向只手动跟随**初始同 origin** 的最多 5 跳，拒绝跨 origin、非 HTTPS 或带凭据的重定向。
+- 响应体上限 1 MiB（截断时注明），经文盲的密钥脱敏器清洗；结果绝不包含请求头与值。条目不存在、非 http、已锁定、超出 scope 或未授权给当前 Bot 时返回明确 `ToolError`。`list_secrets` 照常列出 HTTP 条目的交付方式、origins、Bot 授权与可用性，不含值。已保存替代项不会向非 HTTP 请求推荐 HTTP 条目，HTTP 条目也绝不会作为 env/file 交付返回。
+
+「设置 → 智能体 → 保险库」的添加表单提供「HTTP 注入」交付方式及 scheme、header 名、username、origins 配置；行元信息显示 `HTTP 注入（Bearer/Header/Basic）` 与 origins，锁定态禁用写入。`secret.set` 接受同一套 `delivery: "http"` + `http: SecretHttpConfig`；元数据 sidecar 只保存非机密的 scheme/header/username/origins，从不保存值；卡片保存经由 `secret.answer` 时也携带同一可选配置。
+
 ### 保存的登录信息
 
 `kind:"login"` 条目保存一份网站登录：站点、用户名、密码，以及可选的两步验证设置密钥。它刻意**不是**密钥：`getValue` 会拒绝它，`values()` 会跳过它，所以密码永远不会出现在 `$MUSEPI_SECRET_*`、私有文件或脱敏列表里。唯一的读取方是填表路径。
 
-「设置 → 智能体 → 保险库」可以直接**添加登录**：名称、站点、用户名、遮罩保存的密码、可选两步验证设置密钥、用途与「仅限这个确切地址」（`exactHost`），以及可选的**更多字段**与**其他站点**。设置页保存的条目对所有会话生效（与添加密钥相同），默认对所有 Bot 开放；名称形状、站点与用户名非空、密码至少 4 个字符在界面与 daemon 两侧校验，保存后刷新列表并保持锁定态处理。密码与设置密钥只存在于遮罩输入与加密信封中，保存或取消后随表单丢弃，不显示、不残留；保存失败时表单保留 daemon 的原因供重试。`secret.set` 也接受 `kind: "login"` 与 `login: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields? }`。保险库列表可按「全部 / 登录 / 密钥」筛选（带计数），搜索同时匹配名称、站点、用户名、用途、其他站点与额外字段标签；登录行显示站点·用户名与 `2FA` 标记，存在时追加一行「另在 … / 额外字段：…」，受限授权时带 Bot 标签；密钥行显示交付方式（环境变量／文件）。
+「设置 → 智能体 → 保险库」可以直接**添加登录**：名称、站点、用户名、遮罩保存的密码、可选两步验证设置密钥、用途与「仅限这个确切地址」（`exactHost`），以及可选的**更多字段**与**其他站点**。设置页保存的条目对所有会话生效（与添加密钥相同），默认对所有 Bot 开放；名称形状、站点与用户名非空、密码至少 4 个字符在界面与 daemon 两侧校验，保存后刷新列表并保持锁定态处理。密码与设置密钥只存在于遮罩输入与加密信封中，保存或取消后随表单丢弃，不显示、不残留；保存失败时表单保留 daemon 的原因供重试。`secret.set` 也接受 `kind: "login"` 与 `login: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields? }`。保险库列表可按「全部 / 登录 / 密钥」筛选（带计数），搜索同时匹配名称、站点、用户名、用途、其他站点与额外字段标签；登录行显示站点·用户名与 `2FA` 标记，存在时追加一行「另在 … / 额外字段：…」，受限授权时带 Bot 标签；密钥行显示交付方式（环境变量／文件／HTTP 注入）。
 
 登录可以带**更多字段**（`extraFields`，最多 6 个；连同用户名、密码与可选验证码，总字段数不超过 8）与**其他站点**（`alsoOn`，最多 10 个）。额外字段含标签（trim 后非空、最多 40 字符、大小写不敏感唯一、不得是 username / password / one-time code）、非空值以及 `hidden`（默认 true）。值保存在与密码相同的加密信封里（`extra:0`…），元数据 sidecar 与 `SecretEntryView.login.extraFields` 只含 `{ label, hidden }`。之后 `set` 省略 `extraFields` 保留已存字段与值；给出则整体替换（每项都要有值，删掉的字段不会留下密文）。`alsoOn` 每项必须是 `https://` origin，规范为 `URL.origin`，去重，不含主站点的 host，且只在**确切 origin** 相同时命中——协议、主机、端口必须全等，不走子域名。省略 `alsoOn` 保留已存列表。添加登录表单与条目「编辑/授权」面板都可增删这些行。
 
@@ -197,7 +211,7 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
 ```
 <agentDir>/agent-secrets/
   secrets.json          # 每个名字一个 AES-256-GCM 信封（仅值）
-  metadata.json         # name、purpose、scope、delivery、时间戳（0600，原子写）
+  metadata.json         # name、purpose、scope、delivery、http?、时间戳（0600，原子写）
   .master.key           # 每 profile 主密钥（0600）——明文形态
   .master.key.wrapped   # 同一把主密钥、由口令包裹（0600）——受保护形态
   mcp-grants.json       # server + 端点 → 允许的密钥名（0600）
@@ -220,7 +234,7 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
 
 ### Bash 注入
 
-每个可解密、交付方式为 **`env`** 且 scope 覆盖当前会话工作目录的条目，都会以 `MUSEPI_SECRET_<NAME>` 进入每个 bash 子进程。`file` 条目**不会**进入环境变量：值写到 `agent-secrets/files/<NAME>`（目录 0700、文件 0600，适用于有 POSIX 权限的平台），工具结果给出该路径。值只存在于该子进程的环境里：
+每个可解密、交付方式为 **`env`** 且 scope 覆盖当前会话工作目录的条目，都会以 `MUSEPI_SECRET_<NAME>` 进入每个 bash 子进程。`file` 条目**不会**进入环境变量：值写到 `agent-secrets/files/<NAME>`（目录 0700、文件 0600，适用于有 POSIX 权限的平台），工具结果给出该路径。`http` 条目两者都不进：值只在本机 `secret_request` 注入请求头时使用。值只存在于该子进程的环境里：
 
 - 从不修改 `process.env`。
 - 模型通过 `env` 参数传入同名变量时，已存储的值会覆盖它。
@@ -250,10 +264,10 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`  |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`  |
 | `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }`（只存 daemon 内存；无效验证码会保留卡片） |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -289,6 +303,8 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 - `packages/coding-agent/src/secrets/encrypted-store.ts` -- 信封加密、主密钥文件与口令包裹
 - `packages/coding-agent/src/secrets/agent-runtime.ts` -- 会话加载、动态 obfuscator 注册、bash 环境与输出清洗
 - `packages/coding-agent/src/tools/request-secret.ts` -- 交互式密钥卡片工具
+- `packages/coding-agent/src/tools/secret-request.ts` -- 带存储 HTTP 密钥的本地 HTTPS 请求工具
+- `packages/coding-agent/src/secrets/http-injection.ts` -- HTTP 注入配置校验、origin 白名单、请求头注入与受限重定向请求
 - `packages/coding-agent/src/tools/list-secrets.ts` -- 只读元数据的列表工具
 - `packages/coding-agent/src/daemon/services/secret-service.ts` -- `secret.*` RPC 实现
 - `packages/coding-agent/src/daemon/approval-bridge.ts` -- 密钥卡片 pending 表、超时与结算

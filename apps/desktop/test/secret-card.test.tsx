@@ -6,6 +6,7 @@ import {
 	SecretCard,
 	type SecretRequest,
 	secretHelpUrl,
+	secretHttpFromPayload,
 	secretSiteHost,
 	secretSiteMonogram,
 } from "@musepi/client-core/src/components/SecretCard";
@@ -500,5 +501,44 @@ describe("SecretCard 去哪里获取（helpUrl）", () => {
 		await act(async () => button(host, "替换值").click());
 		await flush();
 		expect(host.querySelector(".gui-secret-help") !== null).toBe(true);
+	});
+});
+
+describe("SecretCard HTTP 注入（W503）", () => {
+	test("fill 卡以 origins 为身份行，底部说明本机只在允许站点请求时加头、Agent 看不到值", async () => {
+		const { host } = await renderCard({
+			name: "HTTP_API",
+			delivery: "http",
+			http: { scheme: "bearer", origins: ["https://api.example.com", "https://admin.example.com"] },
+		});
+		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("需要一个密钥");
+		expect(host.querySelector(".gui-secret-identity")?.textContent).toBe(
+			"https://api.example.com、https://admin.example.com",
+		);
+		const note = host.querySelector(".gui-secret-private-note")?.textContent ?? "";
+		expect(note).toContain("值只由本机在请求 https://api.example.com、https://admin.example.com 时放进请求头");
+		expect(note).toContain("Agent 看不到");
+		expect(host.textContent).not.toContain("$MUSEPI_SECRET_HTTP_API");
+		// Minimal change: still the same fill body and one masked input/primary action.
+		expect(host.querySelectorAll(".gui-secret-card input").length).toBe(1);
+		expect(host.querySelectorAll(".gui-btn-primary").length).toBe(1);
+	});
+
+	test("secretHttpFromPayload accepts only well-formed non-secret HTTP metadata", () => {
+		expect(
+			secretHttpFromPayload({
+				scheme: "header",
+				header: "X-API-Key",
+				origins: ["https://api.example.com"],
+			}),
+		).toEqual({ scheme: "header", header: "X-API-Key", origins: ["https://api.example.com"] });
+		expect(secretHttpFromPayload({ scheme: "bearer", origins: ["https://api.example.com"] })).toEqual({
+			scheme: "bearer",
+			origins: ["https://api.example.com"],
+		});
+		expect(secretHttpFromPayload(null)).toBeUndefined();
+		expect(secretHttpFromPayload({ scheme: "digest", origins: ["https://api.example.com"] })).toBeUndefined();
+		expect(secretHttpFromPayload({ scheme: "bearer", origins: [] })).toBeUndefined();
+		expect(secretHttpFromPayload({ scheme: "bearer", origins: [123] })).toBeUndefined();
 	});
 });

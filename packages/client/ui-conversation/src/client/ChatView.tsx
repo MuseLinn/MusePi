@@ -54,7 +54,12 @@ import {
 	OneTimeCodeCard,
 	type OneTimeCodeRequest,
 } from "@musepi/client-core/src/components/OneTimeCodeCard";
-import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
+
+import {
+	type SecretAnswer,
+	type SecretRequest,
+	secretHttpFromPayload,
+} from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
@@ -711,12 +716,15 @@ export function ChatView({
 				// `helpUrl` rides on the wire payload and is rendered by SecretCard
 				// (its type owns the card contract); keep the field on the object
 				// without widening SecretCard here.
+				const nextDelivery = payload.delivery === "file" ? "file" : payload.delivery === "http" ? "http" : "env";
+				const httpConfig = nextDelivery === "http" ? secretHttpFromPayload(payload.http) : undefined;
 				const next: SecretRequest & { helpUrl?: string } = {
 					requestId: payload.requestId,
 					name: payload.name,
 					purpose: payload.purpose,
 					kind: payload.kind,
-					delivery: payload.delivery === "file" ? "file" : "env",
+					delivery: nextDelivery,
+					...(httpConfig ? { http: httpConfig } : {}),
 					...(typeof payload.site === "string" ? { site: payload.site } : {}),
 					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
 					...(Array.isArray(payload.alternatives) && payload.alternatives.length > 0

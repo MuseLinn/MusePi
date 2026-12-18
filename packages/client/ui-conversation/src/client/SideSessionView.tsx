@@ -1,7 +1,11 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
-import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
+import {
+	type SecretAnswer,
+	type SecretRequest,
+	secretHttpFromPayload,
+} from "@musepi/client-core/src/components/SecretCard";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
@@ -180,11 +184,22 @@ function SideSessionBody({
 				) {
 					return;
 				}
+				const nextDelivery =
+					payload.delivery === undefined
+						? undefined
+						: payload.delivery === "file"
+							? "file"
+							: payload.delivery === "http"
+								? "http"
+								: "env";
+				const httpConfig = nextDelivery === "http" ? secretHttpFromPayload(payload.http) : undefined;
 				const next: SecretRequest & { helpUrl?: string } = {
 					requestId: payload.requestId,
 					name: payload.name,
 					purpose: payload.purpose,
 					kind: payload.kind,
+					...(nextDelivery ? { delivery: nextDelivery } : {}),
+					...(httpConfig ? { http: httpConfig } : {}),
 					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
 				};
 				setSecretRequests(current =>

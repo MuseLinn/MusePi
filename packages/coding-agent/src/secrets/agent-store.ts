@@ -19,6 +19,7 @@ import type {
 	SecretBots,
 	SecretDelivery,
 	SecretEntryView,
+	SecretHttpConfig,
 	SecretKind,
 	SecretLoginFieldInput,
 	SecretLoginFieldView,
@@ -41,9 +42,19 @@ import {
 	replaceSecret,
 	unlockMasterKey,
 } from "./encrypted-store";
+import { normalizeSecretHttpConfig } from "./http-injection";
 import { parseTotpKey, totpCode } from "./totp";
 
-export type { SecretBots, SecretDelivery, SecretEntryView, SecretKind, SecretLoginView, SecretScope, SecretStatus };
+export type {
+	SecretBots,
+	SecretDelivery,
+	SecretEntryView,
+	SecretHttpConfig,
+	SecretKind,
+	SecretLoginView,
+	SecretScope,
+	SecretStatus,
+};
 
 export const AGENT_SECRET_DIR = "agent-secrets";
 export const AGENT_SECRET_FILES_DIR = "files";
@@ -325,6 +336,8 @@ interface SecretMetadata {
 			/** Present exactly when `kind` is `login`; the password stays in the envelope. */
 			login?: SecretLoginView;
 			delivery: SecretDelivery;
+			/** Present exactly when `delivery` is `http`; non-secret metadata. */
+			http?: SecretHttpConfig;
 			createdAt: number;
 			updatedAt: number;
 			lastUsedAt?: number;
@@ -351,11 +364,24 @@ export function validateSecretValue(value: unknown): string {
 
 /** Delivery from a card/page value. Omitted keeps the previous delivery. */
 export function normalizeSecretDelivery(delivery: unknown, fallback: SecretDelivery = "env"): SecretDelivery {
-	if (delivery === "env" || delivery === "file") return delivery;
+	if (delivery === "env" || delivery === "file" || delivery === "http") return delivery;
 	if (delivery !== undefined && delivery !== null) {
 		logger.warn("Unknown agent secret delivery; keeping the previous value", { delivery: String(delivery) });
 	}
 	return fallback;
+}
+
+/** Stored HTTP metadata: malformed records drop the config instead of crashing the vault. */
+function parseStoredHttp(raw: unknown): SecretHttpConfig | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	try {
+		return normalizeSecretHttpConfig(raw);
+	} catch (error) {
+		logger.warn("Stored HTTP secret metadata is invalid; ignoring it", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+		return undefined;
+	}
 }
 
 const MAX_SCOPE_ROOTS = 32;
@@ -537,13 +563,16 @@ export class AgentSecretStore {
 					continue;
 				}
 				const kind: SecretKind = value.kind === "login" ? "login" : "secret";
+				const delivery = normalizeSecretDelivery(value.delivery, "env");
+				const http = kind === "secret" && delivery === "http" ? parseStoredHttp(value.http) : undefined;
 				entries[name] = {
 					purpose: typeof value.purpose === "string" ? value.purpose : "",
 					scope: parseStoredSecretScope(value.scope),
 					kind,
 					bots: parseStoredSecretBots(value.bots),
 					...(kind === "login" ? { login: parseStoredLogin(value.login) } : {}),
-					delivery: normalizeSecretDelivery(value.delivery, "env"),
+					delivery,
+					...(http ? { http } : {}),
 					createdAt: value.createdAt,
 					updatedAt: value.updatedAt,
 					...(typeof value.lastUsedAt === "number" ? { lastUsedAt: value.lastUsedAt } : {}),
@@ -624,7 +653,7 @@ export class AgentSecretStore {
 		purpose?: string,
 		scope?: unknown,
 		delivery?: unknown,
-		identity?: { kind?: SecretKind; login?: SecretLoginInput; bots?: SecretBots },
+		identity?: { kind?: SecretKind; login?: SecretLoginInput; bots?: SecretBots; http?: SecretHttpConfig },
 	): Promise<SecretEntryView> {
 		validateSecretName(name);
 		validateSecretValue(value);
@@ -634,12 +663,27 @@ export class AgentSecretStore {
 			const previous = metadata.entries[name];
 			const now = Date.now();
 			const kind: SecretKind = identity?.kind === "login" || previous?.kind === "login" ? "login" : "secret";
-			// A login never leaves the store as a value: no env var, no file. Its
-			// delivery is normalized to `env` only to keep one field non-optional;
-			// `getValue` refuses to hand a login out, which is what enforces it.
+			// A login never leaves the store as a value: no env var, no file, no
+			// HTTP header. Its delivery is normalized to `env` only to keep one
+			// field non-optional; `getValue` refuses to hand a login out.
 			const normalized =
 				kind === "login" ? normalizeLogin(identity?.login, previous?.login, identity?.login?.totp) : undefined;
 			const login = normalized?.login;
+			const resolvedDelivery: SecretDelivery =
+				kind === "login" ? "env" : normalizeSecretDelivery(delivery, previous?.delivery ?? "env");
+			let http: SecretHttpConfig | undefined;
+			if (resolvedDelivery === "http" && kind !== "login") {
+				if (identity?.http !== undefined) {
+					http = normalizeSecretHttpConfig(identity.http);
+				} else if (previous?.delivery === "http" && previous.http) {
+					// Replacing only the value keeps the stored origins and scheme.
+					http = normalizeSecretHttpConfig(previous.http);
+				} else {
+					throw new Error("HTTP delivery requires an http configuration with scheme and origins");
+				}
+			} else if (identity?.http !== undefined) {
+				throw new Error('http configuration is only valid for delivery "http"');
+			}
 			const next = {
 				purpose: typeof purpose === "string" ? purpose : (previous?.purpose ?? ""),
 				// Replacing a value must not widen an entry the user narrowed.
@@ -648,7 +692,8 @@ export class AgentSecretStore {
 				// Omitting bots keeps the stored grant (or `"all"` for a new entry).
 				bots: requestedBots ?? previous?.bots ?? "all",
 				...(login ? { login } : {}),
-				delivery: kind === "login" ? "env" : normalizeSecretDelivery(delivery, previous?.delivery ?? "env"),
+				delivery: resolvedDelivery,
+				...(http ? { http } : {}),
 				createdAt: previous?.createdAt ?? now,
 				updatedAt: now,
 				...(previous?.lastUsedAt !== undefined ? { lastUsedAt: previous.lastUsedAt } : {}),
@@ -682,7 +727,9 @@ export class AgentSecretStore {
 			}
 			metadata.entries[name] = next;
 			await this.#writeMetadata(metadata);
-			if (next.kind === "login") await this.removeDeliveryFile(name);
+			// Only `file` materializes a working copy; http values must never
+			// exist as plaintext files or child-process environment entries.
+			if (next.kind === "login" || next.delivery === "http") await this.removeDeliveryFile(name);
 			else if (next.delivery === "file") await this.#writeDeliveryFile(name, value);
 			else await this.removeDeliveryFile(name);
 			return this.#toView(name, next);
@@ -811,7 +858,8 @@ export class AgentSecretStore {
 	/** Rewrite a `file` delivery's working copy from the stored value; idempotent. */
 	async materializeFile(name: string): Promise<void> {
 		validateSecretName(name);
-		// A login never has a delivery file; `getValue` already returns nothing.
+		const entry = await this.getEntry(name);
+		if (entry?.kind === "login" || entry?.delivery !== "file") return;
 		const value = await this.getValue(name);
 		if (value !== undefined) await this.#writeDeliveryFile(name, value);
 	}
@@ -997,8 +1045,14 @@ export class AgentSecretStore {
 		});
 	}
 
-	/** Every decryptable entry, for bash child environments and redaction. */
-	async values(): Promise<
+	/**
+	 * Every readable non-login entry, for redaction and provider obfuscation.
+	 *
+	 * Unlike `values()`, this includes `http` entries: their values must still
+	 * be scrubbed from tool output and provider requests even though no bash
+	 * child or file consumer may receive them.
+	 */
+	async redactionValues(): Promise<
 		Array<{
 			name: string;
 			purpose: string;
@@ -1038,6 +1092,24 @@ export class AgentSecretStore {
 		return out.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
+	/**
+	 * Entries whose values may back a bash environment or a materialized file.
+	 * HTTP-injection values stay out: only `secret_request` decrypts them, so
+	 * no env/file consumer can accidentally receive one.
+	 */
+	async values(): Promise<
+		Array<{
+			name: string;
+			purpose: string;
+			scope: SecretScope;
+			bots: SecretBots;
+			delivery: SecretDelivery;
+			value: string;
+		}>
+	> {
+		return (await this.redactionValues()).filter(entry => entry.delivery !== "http");
+	}
+
 	/** Availability without exposing the value to the caller. A login is available
 	 *  when its password can be decrypted, even though `getValue` never returns it. */
 	async available(name: string): Promise<boolean> {
@@ -1063,6 +1135,7 @@ export class AgentSecretStore {
 					}
 				: {}),
 			delivery: entry.delivery,
+			...(entry.http ? { http: { ...entry.http, origins: [...entry.http.origins] } } : {}),
 			createdAt: entry.createdAt,
 			updatedAt: entry.updatedAt,
 			...(entry.lastUsedAt !== undefined ? { lastUsedAt: entry.lastUsedAt } : {}),
@@ -1111,6 +1184,8 @@ export interface AgentSecretRequest {
 	kind: AgentSecretRequestKind;
 	/** Proposed delivery for a new save; a stored entry keeps its own. */
 	delivery?: SecretDelivery;
+	/** HTTP-injection configuration when the proposed delivery is `http`. */
+	http?: SecretHttpConfig;
 	/** The asking session's working directory; `allow` extends the scope to it. */
 	workspace?: string;
 	/**

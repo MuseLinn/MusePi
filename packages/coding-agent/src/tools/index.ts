@@ -55,6 +55,7 @@ import { RequestLoginTool } from "./request-login";
 import { RequestOneTimeCodeTool } from "./request-one-time-code";
 import { RequestSecretTool } from "./request-secret";
 import { RunCodeTool } from "./run-code";
+import { SecretRequestTool } from "./secret-request";
 import { SecurityScanTool } from "./security-scan";
 import { SettingsTool } from "./settings";
 import {
@@ -115,6 +116,7 @@ export * from "./request-secret";
 export * from "./resolve";
 export * from "./review";
 export * from "./run-code";
+export * from "./secret-request";
 export * from "./security-scan";
 export * from "./think";
 export * from "./todo";
@@ -183,6 +185,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	request_one_time_code: s => new RequestOneTimeCodeTool(s),
 	request_secret: s => new RequestSecretTool(s),
 	list_secrets: s => new ListSecretsTool(s),
+	secret_request: s => new SecretRequestTool(s),
 	// Session-creation gate: the prompt and tool schema are fixed once a
 	// session starts, so the toggle only applies to sessions created after it.
 	notify_user: s => (s.settings.get("notifyUser") ? new NotifyUserTool(s) : null),

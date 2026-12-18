@@ -21,9 +21,23 @@ export type SecretScope = "all" | string[];
  */
 export type SecretBots = "all" | string[];
 
-/** How a saved value reaches the agent: a bash environment variable, or a
- *  private file whose path it is told. `file` values are never exported. */
-export type SecretDelivery = "env" | "file";
+/** How a saved value reaches the agent: a bash environment variable, a
+ *  private file whose path it is told, or an HTTP header injected by the local
+ *  tool (`secret_request`). `file` values are never exported; `http` values
+ *  never leave the store except into a request header made by the daemon. */
+export type SecretDelivery = "env" | "file" | "http";
+
+/** Non-secret HTTP-injection metadata for an `http` delivery entry. */
+export interface SecretHttpConfig {
+	/** Which authentication header shape the caller receives. */
+	scheme: "bearer" | "header" | "basic";
+	/** Required for `header`: the exact header name to inject. */
+	header?: string;
+	/** Required for `basic`: the username half of the Basic credential. */
+	username?: string;
+	/** Exact https origins (scheme + host + port), 1..10, deduplicated. */
+	origins: string[];
+}
 
 /** What the user picked in the card: every session, or the asking workspace. */
 export type SecretScopeChoice = "all" | "workspace";
@@ -74,6 +88,8 @@ export interface SecretEntryView {
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
+	/** Present exactly when `delivery` is `http` (never for a login). */
+	http?: SecretHttpConfig;
 	/** Epoch ms. */
 	createdAt: number;
 	/** Epoch ms. */
@@ -190,6 +206,8 @@ export interface SecretSetParams {
 	delivery?: SecretDelivery;
 	/** Omitted keeps the stored bots (or `"all"` for a new entry). */
 	bots?: SecretBots;
+	/** Required for a new `http` delivery; only valid with `delivery: "http"`. */
+	http?: SecretHttpConfig;
 	/** `login` entries carry `login` and ignore `delivery`. */
 	kind?: SecretKind;
 	login?: SecretLoginInput;
@@ -231,6 +249,8 @@ export interface SecretRequestPayload {
 	/** `fill` asks for a value; `allow` extends scope; `login` asks for a sign-in. */
 	kind: "fill" | "allow" | "login";
 	delivery: SecretDelivery;
+	/** HTTP-injection configuration for an `http` request (origins shown on the card). */
+	http?: SecretHttpConfig;
 	/** For `login`: the site the agent is on, so the card can prefill it. */
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
@@ -269,6 +289,8 @@ export interface SecretAnswerParams {
 	scope?: SecretScopeChoice;
 	/** `save` records this delivery; `allow` keeps the entry's own. */
 	delivery?: SecretDelivery;
+	/** HTTP-injection configuration for an `http` save; omitted keeps the pending request's. */
+	http?: SecretHttpConfig;
 	/** For a login card: the sign-in the form collected. */
 	login?: SecretLoginInput;
 	/** `save` records this grant; omitted keeps a stored entry's bots, or defaults a bot session's new entry to that bot. */

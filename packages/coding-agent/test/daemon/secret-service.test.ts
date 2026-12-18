@@ -6,7 +6,7 @@ import { mergeConnectorSecrets, readConnectorSecrets } from "../../src/connector
 import { type ApprovalBridge, createApprovalBridge, secretRequestPayload } from "../../src/daemon/approval-bridge";
 import { SecretService } from "../../src/daemon/services/secret-service";
 import { redactMemorySecrets } from "../../src/memory-backend/redact";
-import type { AgentSecretUIContext } from "../../src/secrets/agent-store";
+import type { AgentSecretUIContext, SecretHttpConfig } from "../../src/secrets/agent-store";
 import { AgentSecretStore } from "../../src/secrets/agent-store";
 import { clearUnlockedMasterKeysForTests } from "../../src/secrets/encrypted-store";
 
@@ -36,7 +36,8 @@ async function startRequest(
 	bridge: ApprovalBridge,
 	kind: "fill" | "allow" = "fill",
 	workspace?: string,
-	delivery: "env" | "file" = "env",
+	delivery: "env" | "file" | "http" = "env",
+	http?: SecretHttpConfig,
 ): Promise<{ requestId: string; pending: Promise<{ action: string } | undefined> }> {
 	const ui = bridge.uiContext as unknown as AgentSecretUIContext;
 	const pending = ui.requestSecret!({
@@ -44,6 +45,7 @@ async function startRequest(
 		purpose: "curl the API",
 		kind,
 		delivery,
+		...(http ? { http } : {}),
 		...(workspace ? { workspace } : {}),
 	});
 	const requestId = [...bridge.pendingSecrets.keys()][0]!;
@@ -290,6 +292,52 @@ describe("SecretService RPC", () => {
 		expect(await service.answer({ requestId, action: "save", value: VALUE })).toEqual({ ok: true });
 		expect((await store.getEntry("API_TOKEN"))?.delivery).toBe("file");
 		expect(await Bun.file(store.filePath("API_TOKEN")).text()).toBe(VALUE);
+	});
+
+	it("set stores HTTP delivery metadata and rejects http config on non-http entries", async () => {
+		const { service, store } = setup();
+		const http = { scheme: "header", header: "X-API-Key", origins: ["https://api.example.com"] } as const;
+		const result = await service.set({
+			name: "HTTP_API",
+			value: VALUE,
+			purpose: "call API",
+			delivery: "http",
+			http: { ...http, origins: [...http.origins] },
+		});
+		expect(result.entry).toMatchObject({ delivery: "http", http });
+		expect(JSON.stringify(result)).not.toContain(VALUE);
+		expect(await store.getValue("HTTP_API")).toBe(VALUE);
+		expect(await Bun.file(store.filePath("HTTP_API")).exists()).toBe(false);
+		await expect(
+			service.set({
+				name: "BAD_ENV",
+				value: VALUE,
+				delivery: "env",
+				http: { scheme: "bearer", origins: [http.origins[0]!] },
+			}),
+		).rejects.toThrow(/only valid for delivery "http"/u);
+		await expect(service.set({ name: "BAD_HTTP", value: VALUE, delivery: "http" })).rejects.toThrow(
+			/requires an http configuration/u,
+		);
+	});
+
+	it("replays pending HTTP secret config and persists it when the card saves", async () => {
+		const { bridge, service, store } = setup();
+		const http: SecretHttpConfig = { scheme: "bearer", origins: ["https://api.example.com"] };
+		const { requestId, pending } = await startRequest(bridge, "fill", undefined, "http", http);
+		const replay = [...bridge.pendingSecrets.values()].map(secretRequestPayload);
+		expect(replay).toEqual([
+			expect.objectContaining({
+				requestId,
+				delivery: "http",
+				http,
+			}),
+		]);
+		expect(JSON.stringify(replay)).not.toContain(VALUE);
+		expect(await service.answer({ requestId, action: "save", value: VALUE })).toEqual({ ok: true });
+		expect(await pending).toEqual({ action: "save" });
+		expect(await store.getEntry("API_TOKEN")).toMatchObject({ delivery: "http", http });
+		expect(await Bun.file(store.filePath("API_TOKEN")).exists()).toBe(false);
 	});
 
 	it("times out a parked request as cancel", async () => {

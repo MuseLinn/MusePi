@@ -58,6 +58,7 @@ const SHARED_PROMPT: Readonly<Record<string, string>> = {
 	mail_connect: "mail-connect",
 	mail_send: "mail-send",
 	request_secret: "request-secret",
+	secret_request: "secret-request",
 	request_login: "request-login",
 	list_secrets: "list-secrets",
 	web_search: "web-search",

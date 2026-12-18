@@ -42,7 +42,13 @@ import type {
 } from "../extensibility/extensions/types";
 import type { AgentMailUIContext } from "../mail/ui-context";
 import type { Theme } from "../render/theme/theme";
-import type { AgentSecretAnswer, AgentSecretRequest, AgentSecretUIContext } from "../secrets/agent-store";
+import type {
+	AgentSecretAnswer,
+	AgentSecretRequest,
+	AgentSecretUIContext,
+	SecretDelivery,
+	SecretHttpConfig,
+} from "../secrets/agent-store";
 import type { OneTimeCodeAskResult, OneTimeCodeUIContext } from "../secrets/one-time-code-ui";
 import { getOneTimeCodeVault } from "../secrets/one-time-code-vault";
 import type { BrowserHandoffUIContext } from "../tools/browser/handoff-ui";
@@ -127,7 +133,9 @@ export interface PendingSecret {
 	/** `fill` collects a value; `allow` extends scope; `login` collects a sign-in. */
 	kind: "fill" | "allow" | "login";
 	/** Delivery a new save should use. */
-	delivery: "env" | "file";
+	delivery: SecretDelivery;
+	/** HTTP-injection configuration when `delivery` is `http`. */
+	http?: SecretHttpConfig;
 	/** For `login`: the site the agent is on. */
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
@@ -152,7 +160,8 @@ export function secretRequestPayload(record: PendingSecret): {
 	name: string;
 	purpose: string;
 	kind: "fill" | "allow" | "login";
-	delivery: "env" | "file";
+	delivery: SecretDelivery;
+	http?: SecretHttpConfig;
 	site?: string;
 	helpUrl?: string;
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
@@ -167,6 +176,7 @@ export function secretRequestPayload(record: PendingSecret): {
 		purpose: record.purpose,
 		kind: record.kind,
 		delivery: record.delivery,
+		...(record.http ? { http: record.http } : {}),
 		...(record.site ? { site: record.site } : {}),
 		...(record.helpUrl ? { helpUrl: record.helpUrl } : {}),
 		...(record.extraFields?.length ? { extraFields: record.extraFields } : {}),
@@ -1158,6 +1168,7 @@ export function createApprovalBridge(
 				purpose: request.purpose,
 				kind: request.kind,
 				delivery: request.delivery ?? "env",
+				...(request.http ? { http: request.http } : {}),
 				...(request.site ? { site: request.site } : {}),
 				...(request.helpUrl ? { helpUrl: request.helpUrl } : {}),
 				...(request.extraFields?.length ? { extraFields: request.extraFields } : {}),

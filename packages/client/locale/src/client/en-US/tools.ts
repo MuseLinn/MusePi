@@ -2481,6 +2481,8 @@ export const tools = {
 	"tools.secretHiddenNote": "The agent cannot see this value — it reaches the agent only as {env}.",
 	"tools.secretFileReachNote":
 		"The agent cannot see this value — it gets only the path of a private file you alone can read.",
+	"tools.secretHttpReachNote":
+		"Only this machine adds the value to request headers when contacting {origins}; the agent cannot see it.",
 	"tools.secretAlreadySaved": "Already saved; allow the agent to use it.",
 	"tools.secretScope": "Available to",
 	"tools.secretScopeWorkspace": "This workspace",

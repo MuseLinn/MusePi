@@ -11584,6 +11584,16 @@ body.gui-resizing {
 	color: var(--color-text-muted);
 }
 
+/* HTTP rows keep every allowed origin readable (and exposed as title) rather
+ * than truncating the only place the user can see where the value may go. */
+.gui-secret-row-meta-line--http {
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+	overflow-wrap: anywhere;
+	line-height: 1.4;
+}
+
 /* 行内动作：常规与键盘焦点都可用，不靠悬停才出现——删除是不可逆操作，
  * 藏起来只会让人误点替换。 */
 .gui-secret-row-actions {
@@ -11757,6 +11767,28 @@ body.gui-resizing {
 	align-items: center;
 	gap: var(--space-2);
 	flex: none;
+}
+
+/* Secret form: segmented and long free-form rows drop to their own full-width
+ * line so labels (e.g. HTTP injection / Header / origins) never ellipsize in
+ * the narrower settings column. */
+.gui-secret-form .gui-secret-field--segmented {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas: "label" "hint" "control";
+	row-gap: var(--space-2);
+	align-items: start;
+}
+
+.gui-secret-form .gui-secret-field--scheme {
+	grid-template-areas: "label" "control";
+}
+
+.gui-secret-form .gui-secret-field--segmented .gui-settings-field-control {
+	justify-content: flex-start;
+}
+
+.gui-secret-form .gui-secret-field--segmented .gui-seg--wide {
+	max-width: 420px;
 }
 
 /* 与添加/替换表单同理：清掉共享字段行自带的行距，由卡片 gap 统一。 */

@@ -127,6 +127,9 @@ export class SecretService implements DaemonService {
 		const bots = p.bots !== undefined ? validateSecretBots(p.bots) : undefined;
 		const store = getAgentSecretStore(this.#deps.agentDir());
 		if (p.kind === "login") {
+			if (p.http !== undefined) {
+				throw new Error('http configuration is only valid for delivery "http"');
+			}
 			// A login saved from Settings → Vault: same rules as the request card —
 			// the password passes the shared value floor, site/username are trimmed
 			// (site lower-cased by the store), and the password never reaches bash
@@ -151,14 +154,10 @@ export class SecretService implements DaemonService {
 			});
 			return { entry };
 		}
-		const entry = await store.set(
-			name,
-			value,
-			p.purpose,
-			p.scope === "all" ? "all" : undefined,
-			p.delivery,
-			bots !== undefined ? { bots } : undefined,
-		);
+		const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, p.delivery, {
+			...(bots !== undefined ? { bots } : {}),
+			...(p.http !== undefined ? { http: p.http } : {}),
+		});
 		// Immediate provider-boundary coverage for every live session.
 		notifyAgentSecretSaved(this.#deps.agentDir(), name, value);
 		return { entry };
@@ -227,6 +226,9 @@ export class SecretService implements DaemonService {
 							? [pending.botId]
 							: "all";
 			if (pending.kind === "login") {
+				if (p.http !== undefined) {
+					throw new Error('http configuration is only valid for delivery "http"');
+				}
 				// A login's password stays in the vault and is only ever typed into a
 				// form; it must never reach the obfuscator's bash env or a file.
 				await store.set(pending.name, value, pending.purpose, scope, "env", {
@@ -243,16 +245,16 @@ export class SecretService implements DaemonService {
 					},
 				});
 			} else {
+				if (p.http !== undefined && (p.delivery ?? pending.delivery) !== "http") {
+					throw new Error('http configuration is only valid for delivery "http"');
+				}
+				const http = p.http ?? pending.http;
 				// `undefined` keeps what the entry already had; a new entry defaults to
 				// every session, which is the pre-scope behaviour.
-				await store.set(
-					pending.name,
-					value,
-					pending.purpose,
-					scope,
-					p.delivery ?? pending.delivery,
-					bots !== undefined ? { bots } : undefined,
-				);
+				await store.set(pending.name, value, pending.purpose, scope, p.delivery ?? pending.delivery, {
+					...(bots !== undefined ? { bots } : {}),
+					...(http ? { http } : {}),
+				});
 				notifyAgentSecretSaved(this.#deps.agentDir(), pending.name, value);
 			}
 		} else if (action === "allow") {

@@ -139,7 +139,8 @@ the name but never the value.
 
 | Tool             | Input                     | Result                                             |
 | ---------------- | ------------------------- | -------------------------------------------------- |
-| `request_secret` | `name`, `purpose`, `delivery?`, `helpUrl?` | Environment variable name or private file path, and a status; never the value |
+| `request_secret` | `name`, `purpose`, `delivery?`, `http?`, `helpUrl?` | Environment variable name, private file path or HTTP-injection note, and a status; never the value |
+| `secret_request` | `name`, `url`, `method?`, `headers?`, `body?` | Authenticated HTTP status and redacted body; never request headers or the value |
 | `request_login`  | `name`, `site`, `purpose`, `extraFields?`, `alsoOn?` | The login name and a status; never the username or password |
 | `request_one_time_code` | `origin`, `purpose` | `status` (`received`/`cancelled`), canonical `origin`, optional `expiresAt`; never the code |
 | `browser_handoff` | `reason`, `url?` | `handedBack` (`true`/`false`), optional `origin` and guidance; never pretends a skipped step ran |
@@ -150,11 +151,23 @@ only when it is readable and its scope covers the session's working directory. A
 value stored for other workspaces opens a `kind:"allow"` card: the answer extends
 the scope to that workspace without retyping the value. A missing or unreadable
 value opens `kind:"fill"`. `delivery` is `"env"` by default; `"file"` is for a
-command that takes a path (a certificate, kubeconfig, service-account JSON). A
-stored entry keeps the delivery it was saved with. A card times out as a cancel
+command that takes a path (a certificate, kubeconfig, service-account JSON), and
+`"http"` keeps the value for `secret_request` header injection only (see below).
+A stored entry keeps the delivery it was saved with. A card times out as a cancel
 after ten minutes. Interactive collection requires a host that implements the
 `requestSecret` UI channel (the daemon approval bridge); a headless/TUI host
 returns an error telling the user to add the secret from Settings → Vault.
+
+For `delivery: "http"` the request must also pass
+`http: { scheme: "bearer" | "header" | "basic", header?, username?, origins }`:
+`header` is required and must be a valid HTTP header name for the `header`
+scheme, `username` is required and non-empty for `basic`, and `origins` is 1–10
+deduplicated exact `https://` origins (scheme + host + port; credentials, paths,
+queries, fragments, subdomain wildcards and `http://` are refused). `http` is
+rejected for any non-`http` delivery. The card's HTTP footer names the allowed
+origins; a stored HTTP entry keeps its delivery and configuration when its value
+is replaced, and a later `request_secret` without `delivery`/`http` reports it as
+already available through `secret_request`.
 
 `helpUrl` is optional and becomes a "where to get it" link on the card: only an
 `https://` URL of at most 500 characters (after trimming) is accepted; `http://`,
@@ -179,8 +192,8 @@ bot session is allowed only when its id is listed. Subagents inherit their
 parent's bot id, so spawning a task cannot widen the grant.
 
 The grant is enforced wherever a credential is used: `request_secret`,
-`request_login`, `list_secrets` (`usable`), `fill_login`, the saved-entry
-alternatives, `agentSecretSnapshot` (bash environment injection) and
+`request_login`, `secret_request`, `list_secrets` (`usable`), `fill_login`, the
+saved-entry alternatives, `agentSecretSnapshot` (bash environment injection) and
 `listAvailableAgentSecrets`. Output redaction still covers every readable value
 regardless of grant, so a session can never echo a credential it was not
 granted.
@@ -193,6 +206,44 @@ choose all bots on the card. Entries saved from Settings default to `"all"`.
 Replacing an existing entry without an explicit `bots` keeps its stored grant —
 never silently dropping or widening it. The card payload carries `botId` and
 `botName` for display.
+
+### HTTP injection (`secret_request`)
+
+An `http` entry never enters a bash environment, a child process or a file (and
+`materializeFile` ignores it): the value is decrypted only inside the local
+`secret_request` tool for one request. `values()` omits HTTP entries; the
+separate redaction read still covers every readable value, so outputs and
+provider requests never carry it. The tool takes
+`{ name, url, method?, headers?, body? }`:
+
+- `url` must be `https://` and its exact origin must be in that entry's
+  `http.origins`; subdomains, other ports and `http://` are refused. The entry is
+  subject to the same workspace scope and bot grant as any other secret.
+- The local tool injects `Authorization: Bearer <value>` (`bearer`), the
+  configured header name with the raw value (`header`), or
+  `Authorization: Basic base64(username:value)` (`basic`). Caller `headers` are
+  sent too but cannot override that authentication header in any letter case.
+- `method` defaults to GET (GET/POST/PUT/PATCH/DELETE/HEAD); `body` is allowed
+  for methods other than GET/HEAD. Requests time out after 30 seconds. Redirects
+  are followed manually only on the same initial origin, at most five hops;
+  cross-origin redirects, non-HTTPS targets and credentials in redirects are
+  refused.
+- Response bodies are capped at 1 MiB (a truncation note is included), pass
+  through the stored-secret redactor, and the result never contains request
+  headers or the value. Non-http, missing, locked, out-of-scope or
+  bot-ungranted entries return an explicit `ToolError`. `list_secrets` still
+  lists HTTP entries with their delivery, origins, bot grant and usability,
+  never the value. Saved-entry alternatives do not offer HTTP entries for
+  non-HTTP requests, and an HTTP entry is never returned as an env/file
+  delivery.
+
+Settings → Vault adds the `HTTP injection` delivery option with scheme, header
+name, username and allowed origins fields; rows show
+`HTTP injection (Bearer|Header|Basic)` plus the origins, and the locked state
+disables the writers. `secret.set` accepts the same `delivery: "http"` +
+`http: SecretHttpConfig` pair (the metadata sidecar stores only the non-secret
+scheme/header/username/origins, never the value); `secret.answer` carries the
+same optional configuration when a card saves an HTTP entry.
 
 ### Saved logins
 
@@ -215,7 +266,7 @@ Vault list filters by All / Logins / Secrets with counts, and search matches
 name, site, username, purpose, extra origins and extra-field labels; login rows
 show site · username plus a `2FA` mark, a `Also on …` / `Extra fields: …` line
 when present, and a bot tag when the grant is restricted, while secret rows
-show their delivery (environment variable / file).
+show their delivery (environment variable / file / HTTP injection).
 
 A login may also carry **extra fields** (`extraFields`, at most 6; together with
 username, password and the optional one-time code at most 8) and **extra
@@ -309,7 +360,7 @@ the model the step was NOT done — work around it or report the blocker.
 ```
 <agentDir>/agent-secrets/
   secrets.json          # AES-256-GCM envelope per name (values only)
-  metadata.json         # name, purpose, scope, delivery, timestamps (0600, atomic write)
+  metadata.json         # name, purpose, scope, delivery, http?, timestamps (0600, atomic write)
   .master.key           # per-profile master key (0600) — plain form
   .master.key.wrapped   # same key wrapped by a passphrase (0600) — protected form
   mcp-grants.json       # server + endpoint → allowed names (0600)
@@ -363,8 +414,9 @@ Every bash child process receives `MUSEPI_SECRET_<NAME>`, for every decryptable
 **`env`** entry whose scope covers the session's working directory. A `file`
 entry is never exported to the environment: it is written to
 `agent-secrets/files/<NAME>` (directory 0700, file 0600 where the platform has
-POSIX modes) and the tool result names that path. The value is only in that
-child's environment:
+POSIX modes) and the tool result names that path. An `http` entry is exported
+to neither: the value is only used inside a local `secret_request` header. The
+value is only in that child's environment:
 
 - `process.env` is never modified.
 - A model-supplied `env` entry of the same name is overridden by the stored
@@ -435,10 +487,10 @@ use would otherwise wait for a future same-named entry to inherit it.
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`       |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`       |
 | `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }` (saves only in daemon memory; invalid codes keep the card open) |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -524,6 +576,8 @@ for a wrong passphrase and a damaged wrapped key, and requires 8–1024 characte
 - `packages/coding-agent/src/secrets/encrypted-store.ts` -- envelope crypto, master key file and passphrase wrapping
 - `packages/coding-agent/src/secrets/agent-runtime.ts` -- session loading, dynamic obfuscator registration, bash env and output scrub
 - `packages/coding-agent/src/tools/request-secret.ts` -- the interactive secret card tool
+- `packages/coding-agent/src/tools/secret-request.ts` -- local HTTPS request tool using a stored HTTP secret
+- `packages/coding-agent/src/secrets/http-injection.ts` -- HTTP injection validation, origin allowlist, auth header injection and bounded redirects
 - `packages/coding-agent/src/tools/list-secrets.ts` -- metadata-only listing tool
 - `packages/coding-agent/src/daemon/services/secret-service.ts` -- `secret.*` RPC implementation
 - `packages/coding-agent/src/daemon/approval-bridge.ts` -- secret card pending table, timeout and settlement

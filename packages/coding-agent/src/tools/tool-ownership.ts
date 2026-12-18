@@ -263,6 +263,7 @@ export const TOOL_OWNERS: Readonly<Record<string, ToolOwner>> = {
 	rewind: { domain: "tool", id: "rewind" },
 	request_secret: { domain: "tool", id: "request" },
 	list_secrets: { domain: "tool", id: "list" },
+	secret_request: { domain: "tool", id: "request" },
 	debug: { domain: "tool", id: "debug" },
 	connector_catalog: { domain: "tool", id: "catalog" },
 	settings: { domain: "tool", id: "settings" },

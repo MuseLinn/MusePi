@@ -2417,6 +2417,7 @@ export const tools = {
 	"tools.secretMinLength": "至少 {count} 个字符",
 	"tools.secretHiddenNote": "Agent 看不到这个值，它只以 {env} 到达。",
 	"tools.secretFileReachNote": "Agent 看不到这个值，它只拿到一个仅你可读的私密文件路径。",
+	"tools.secretHttpReachNote": "值只由本机在请求 {origins} 时放进请求头，Agent 看不到。",
 	"tools.secretAlreadySaved": "已保存，可直接允许 Agent 使用。",
 	"tools.secretScope": "可用范围",
 	"tools.secretScopeWorkspace": "仅本工作区",

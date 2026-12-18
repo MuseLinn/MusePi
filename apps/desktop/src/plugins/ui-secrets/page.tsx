@@ -35,7 +35,7 @@ interface SlotProps {
 
 /** Wire contract for the daemon's `secret.*` methods. Timestamps are epoch ms. */
 type SecretScope = "all" | string[];
-type SecretDelivery = "env" | "file";
+type SecretDelivery = "env" | "file" | "http";
 type SecretKind = "secret" | "login";
 /** `"all"` or the bot ids an entry is granted to; a user session is never restricted. */
 type SecretBots = "all" | string[];
@@ -43,6 +43,15 @@ type SecretBots = "all" | string[];
 interface SecretLoginFieldView {
 	label: string;
 	hidden: boolean;
+}
+
+type SecretHttpScheme = "bearer" | "header" | "basic";
+
+interface SecretHttpConfig {
+	scheme: SecretHttpScheme;
+	header?: string;
+	username?: string;
+	origins: string[];
 }
 
 interface SecretLoginView {
@@ -69,6 +78,8 @@ interface SecretEntryView {
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
+	/** Present exactly when `delivery` is `http`. */
+	http?: SecretHttpConfig;
 	createdAt: number;
 	updatedAt: number;
 	lastUsedAt?: number;
@@ -159,7 +170,35 @@ function deliveryOptions(): readonly SegmentedOption<SecretDelivery>[] {
 	return [
 		{ value: "env", label: t("settings.secretsDeliveryEnv") },
 		{ value: "file", label: t("settings.secretsDeliveryFile") },
+		{ value: "http", label: t("settings.secretsDeliveryHttp") },
 	];
+}
+
+function httpSchemeOptions(): readonly SegmentedOption<SecretHttpScheme>[] {
+	return [
+		{ value: "bearer", label: t("settings.secretsHttpSchemeBearer") },
+		{ value: "header", label: t("settings.secretsHttpSchemeHeader") },
+		{ value: "basic", label: t("settings.secretsHttpSchemeBasic") },
+	];
+}
+
+function httpSchemeName(scheme: SecretHttpScheme | undefined): string {
+	if (scheme === "header") return t("settings.secretsHttpSchemeHeader");
+	if (scheme === "basic") return t("settings.secretsHttpSchemeBasic");
+	return t("settings.secretsHttpSchemeBearer");
+}
+
+function deliveryHint(delivery: SecretDelivery): string {
+	if (delivery === "file") return t("settings.secretsDeliveryFileHint");
+	if (delivery === "http") return t("settings.secretsDeliveryHttpHint");
+	return t("settings.secretsDeliveryEnvHint");
+}
+
+function parseHttpOrigins(raw: string): string[] {
+	return raw
+		.split(/[\n,]+/u)
+		.map(origin => origin.trim())
+		.filter(origin => origin !== "");
 }
 
 interface SecretFormState {
@@ -168,6 +207,10 @@ interface SecretFormState {
 	purpose: string;
 	value: string;
 	delivery: SecretDelivery;
+	httpScheme: SecretHttpScheme;
+	httpHeader: string;
+	httpUsername: string;
+	httpOrigins: string;
 }
 
 /** Add-login form: the password and optional TOTP key stay in masked inputs
@@ -325,6 +368,7 @@ function WarningLine({ message, onRetry }: { message: string; onRetry?: () => vo
 function SecretForm({
 	form,
 	busy,
+	locked,
 	error,
 	onChange,
 	onCancel,
@@ -332,6 +376,7 @@ function SecretForm({
 }: {
 	form: SecretFormState;
 	busy: boolean;
+	locked: boolean;
 	error: string | null;
 	onChange(patch: Partial<SecretFormState>): void;
 	onCancel(): void;
@@ -420,28 +465,92 @@ function SecretForm({
 				<span className="gui-settings-field-label">{t("settings.secretsScope")}</span>
 				<span className="gui-settings-field-hint">{t("settings.secretsScopeAllHint")}</span>
 			</div>
-			<div className="gui-settings-field">
+			<div className="gui-settings-field gui-secret-field--segmented">
 				<span className="gui-settings-field-label">{t("settings.secretsDelivery")}</span>
-				<span className="gui-settings-field-hint">
-					{form.delivery === "file" ? t("settings.secretsDeliveryFileHint") : t("settings.secretsDeliveryEnvHint")}
-				</span>
+				<span className="gui-settings-field-hint">{deliveryHint(form.delivery)}</span>
 				<span className="gui-settings-field-control">
 					<Segmented
-						className="gui-seg--compact"
+						className="gui-seg--wide"
 						ariaLabel={t("settings.secretsDelivery")}
 						value={form.delivery}
 						options={deliveryOptions()}
-						disabled={busy}
+						disabled={busy || locked}
 						onChange={value => onChange({ delivery: value })}
 					/>
 				</span>
 			</div>
+			{form.delivery === "http" && (
+				<>
+					<div className="gui-settings-field gui-secret-field--segmented gui-secret-field--scheme">
+						<span className="gui-settings-field-label">{t("settings.secretsHttpScheme")}</span>
+						<span className="gui-settings-field-control">
+							<Segmented
+								className="gui-seg--wide"
+								ariaLabel={t("settings.secretsHttpScheme")}
+								value={form.httpScheme}
+								options={httpSchemeOptions()}
+								disabled={busy || locked}
+								onChange={value => onChange({ httpScheme: value })}
+							/>
+						</span>
+					</div>
+					{form.httpScheme === "header" && (
+						<label className="gui-settings-field">
+							<span className="gui-settings-field-label">{t("settings.secretsHttpHeader")}</span>
+							<span className="gui-settings-field-control">
+								<input
+									className="gui-secret-input gui-secret-input--mono"
+									data-secret-field="http-header"
+									value={form.httpHeader}
+									placeholder={t("settings.secretsHttpHeaderPlaceholder")}
+									spellCheck={false}
+									autoComplete="off"
+									disabled={busy || locked}
+									onChange={event => onChange({ httpHeader: event.target.value })}
+								/>
+							</span>
+						</label>
+					)}
+					{form.httpScheme === "basic" && (
+						<label className="gui-settings-field">
+							<span className="gui-settings-field-label">{t("settings.secretsHttpUsername")}</span>
+							<span className="gui-settings-field-control">
+								<input
+									className="gui-secret-input"
+									data-secret-field="http-username"
+									value={form.httpUsername}
+									spellCheck={false}
+									autoComplete="off"
+									disabled={busy || locked}
+									onChange={event => onChange({ httpUsername: event.target.value })}
+								/>
+							</span>
+						</label>
+					)}
+					<label className="gui-settings-field gui-secret-field--segmented">
+						<span className="gui-settings-field-label">{t("settings.secretsHttpOrigins")}</span>
+						<span className="gui-settings-field-hint">{t("settings.secretsHttpOriginsHint")}</span>
+						<span className="gui-settings-field-control">
+							<input
+								className="gui-secret-input gui-secret-input--mono"
+								data-secret-field="http-origins"
+								value={form.httpOrigins}
+								placeholder={t("settings.secretsHttpOriginsPlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+								disabled={busy || locked}
+								onChange={event => onChange({ httpOrigins: event.target.value })}
+							/>
+						</span>
+					</label>
+				</>
+			)}
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
 					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy}>
+					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
 					</button>
 				</div>
@@ -1210,7 +1319,17 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setLoginFormError(null);
 		setEditForm(null);
 		setEditError(null);
-		setForm({ mode: "add", name: "", purpose: "", value: "", delivery: "env" });
+		setForm({
+			mode: "add",
+			name: "",
+			purpose: "",
+			value: "",
+			delivery: "env",
+			httpScheme: "bearer",
+			httpHeader: "",
+			httpUsername: "",
+			httpOrigins: "",
+		});
 	};
 
 	const openReplace = (entry: SecretEntryView): void => {
@@ -1227,6 +1346,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			purpose: entry.purpose,
 			value: "",
 			delivery: entry.delivery,
+			httpScheme: entry.http?.scheme ?? "bearer",
+			httpHeader: entry.http?.header ?? "",
+			httpUsername: entry.http?.username ?? "",
+			httpOrigins: entry.http?.origins.join("\n") ?? "",
 		});
 	};
 
@@ -1513,7 +1636,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	};
 
 	const submitForm = async (): Promise<void> => {
-		if (!rpc || !form || busy) return;
+		if (!rpc || !form || busy || status?.locked === true) return;
 		const name = form.name.trim();
 		const value = form.value;
 		if (form.mode === "add" && !SECRET_NAME_PATTERN.test(name)) {
@@ -1534,6 +1657,15 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 		setBusy(true);
 		setFormError(null);
+		const http: SecretHttpConfig | undefined =
+			form.delivery === "http"
+				? {
+						scheme: form.httpScheme,
+						...(form.httpScheme === "header" ? { header: form.httpHeader.trim() } : {}),
+						...(form.httpScheme === "basic" ? { username: form.httpUsername.trim() } : {}),
+						origins: parseHttpOrigins(form.httpOrigins),
+					}
+				: undefined;
 		try {
 			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.set", {
 				name,
@@ -1543,6 +1675,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				// The picker is a real choice now, so the chosen shape is always sent;
 				// omitting it would silently create an `env` entry whatever the user picked.
 				delivery: form.delivery,
+				...(http ? { http } : {}),
 			});
 			if (result?.entry) {
 				const entry = result.entry;
@@ -1976,6 +2109,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 					<SecretForm
 						form={form}
 						busy={busy}
+						locked={locked}
 						error={formError}
 						onChange={patch => {
 							setFormError(null);
@@ -2159,7 +2293,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									: [
 											entry.delivery === "file"
 												? t("settings.secretsDeliveryFile")
-												: t("settings.secretsDeliveryEnv"),
+												: entry.delivery === "http"
+													? t("settings.secretsDeliveryHttpMeta", {
+															scheme: httpSchemeName(entry.http?.scheme),
+														})
+													: t("settings.secretsDeliveryEnv"),
+											...(entry.delivery === "http" && entry.http?.origins.length
+												? [entry.http.origins.join("、")]
+												: []),
 											entry.scope === "all" ? null : scopeLabel(entry.scope),
 											botsText,
 											entry.purpose || null,
@@ -2188,6 +2329,9 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									data-secret-name={entry.name}
 									data-secret-kind={kind}
 									data-secret-bots={botsValue === "all" ? "all" : botsValue.join(",")}
+									data-secret-delivery={entry.delivery}
+									data-secret-http={entry.delivery === "http" ? "true" : undefined}
+									data-secret-http-origins={entry.http?.origins.join(",")}
 								>
 									<span className="gui-secret-row-icon">
 										{kind === "login" ? (
@@ -2210,7 +2354,18 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 												</span>
 											) : null}
 										</div>
-										{meta !== "" && <div className="gui-secret-row-meta-line">{meta}</div>}
+										{meta !== "" && (
+											<div
+												className={
+													entry.delivery === "http"
+														? "gui-secret-row-meta-line gui-secret-row-meta-line--http"
+														: "gui-secret-row-meta-line"
+												}
+												title={meta}
+											>
+												{meta}
+											</div>
+										)}
 										{loginDetail !== "" && (
 											<div className="gui-secret-row-detail" data-secret-login-detail>
 												{loginDetail}

@@ -301,7 +301,7 @@ describe("设置页密钥", () => {
 		expect(scopeField?.querySelector("input, button, [role='radiogroup']") === null).toBe(true);
 		// 交付方式此前只是一行不可编辑的文字，而 daemon 一直支持这个参数。
 		const delivery = scope.querySelector('.gui-secret-form [role="radiogroup"]');
-		expect(delivery?.querySelectorAll('[role="radio"]').length).toBe(2);
+		expect(delivery?.querySelectorAll('[role="radio"]').length).toBe(3);
 		// 页面私有的那套字段类不得再出现（否则就是第二份近似语法）。
 		expect(scope.querySelector(".gui-secret-field") === null).toBe(true);
 		expect(scope.querySelector(".gui-secret-field-label") === null).toBe(true);
@@ -1384,5 +1384,155 @@ describe("保险库：Bot 授权与登录扩展（W501）", () => {
 		await act(async () => form.requestSubmit());
 		await waitFor(() => !(scope.textContent ?? "").includes("保险库已锁定"), "unlocked");
 		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')?.disabled).toBe(false);
+	});
+});
+
+describe("保险库：HTTP 注入（W503）", () => {
+	test("行 meta 显示 HTTP 注入方式与 origins，不含任何值", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 2, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({
+					name: "HTTP_API",
+					kind: "secret",
+					delivery: "http",
+					purpose: "调用接口",
+					http: { scheme: "bearer", origins: ["https://api.example.com", "https://admin.example.com"] },
+				}),
+				secretEntry({
+					name: "HTTP_HEADER",
+					kind: "secret",
+					delivery: "http",
+					purpose: "自定义头",
+					http: { scheme: "header", header: "X-API-Key", origins: ["https://widgets.example.com:8443"] },
+				}),
+			],
+			count: 2,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+
+		const scope = await mount(fake);
+		const api = scope.querySelector<HTMLElement>('[data-secret-name="HTTP_API"]')!;
+		const header = scope.querySelector<HTMLElement>('[data-secret-name="HTTP_HEADER"]')!;
+		expect(api.dataset.secretDelivery).toBe("http");
+		expect(api.dataset.secretHttp).toBe("true");
+		expect(header.dataset.secretHttpOrigins).toBe("https://widgets.example.com:8443");
+		const apiMeta = api.querySelector(".gui-secret-row-meta-line")?.textContent ?? "";
+		expect(apiMeta).toContain("HTTP 注入（Bearer）");
+		expect(apiMeta).toContain("https://api.example.com、https://admin.example.com");
+		const headerMeta = header.querySelector(".gui-secret-row-meta-line")?.textContent ?? "";
+		expect(headerMeta).toContain("HTTP 注入（Header）");
+		expect(headerMeta).toContain("https://widgets.example.com:8443");
+		expect(scope.textContent).not.toContain("sk-live-LEAKED");
+	});
+
+	test("添加 HTTP 密钥：选择 Header 方案、填写 header 与 origins 并提交完整 http 配置", async () => {
+		const fake = new FakeRpc();
+		const entry = secretEntry({
+			name: "HTTP_API",
+			purpose: "",
+			kind: "secret",
+			delivery: "http",
+			http: {
+				scheme: "header",
+				header: "X-API-Key",
+				origins: ["https://api.example.com", "https://admin.example.com"],
+			},
+		});
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry });
+
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加密钥").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="add"]')!;
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="name"]')!, "HTTP_API");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="value"]')!, "sk-http-value-1234");
+		// Switch the shared Segmented delivery picker to the new HTTP option.
+		await act(async () => buttonByText(form, "HTTP 注入").click());
+		await flush();
+		expect(form.querySelector('[data-secret-field="http-origins"]') !== null).toBe(true);
+		expect(form.querySelector('[data-secret-field="http-header"]') === null).toBe(true);
+		await act(async () => buttonByText(form, "Header").click());
+		await flush();
+		const header = form.querySelector<HTMLInputElement>('[data-secret-field="http-header"]')!;
+		const origins = form.querySelector<HTMLInputElement>('[data-secret-field="http-origins"]')!;
+		setInput(header, "X-API-Key");
+		setInput(origins, "https://api.example.com, https://admin.example.com");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set http");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "HTTP_API",
+				value: "sk-http-value-1234",
+				delivery: "http",
+				http: {
+					scheme: "header",
+					header: "X-API-Key",
+					origins: ["https://api.example.com", "https://admin.example.com"],
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="add"]') === null, "form closed");
+		const row = scope.querySelector<HTMLElement>('[data-secret-name="HTTP_API"]')!;
+		expect(row.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("HTTP 注入（Header）");
+		expect(scope.innerHTML).not.toContain("sk-http-value-1234");
+	});
+
+	test("添加 Basic HTTP 密钥发送 username，Bearer 不发送多余用户名", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", {
+			entry: secretEntry({ name: "HTTP_BASIC" }),
+		});
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加密钥").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="add"]')!;
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="name"]')!, "HTTP_BASIC");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="value"]')!, "sk-http-value-1234");
+		await act(async () => buttonByText(form, "HTTP 注入").click());
+		await flush();
+		await act(async () => buttonByText(form, "Basic").click());
+		await flush();
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="http-username"]')!, "alice");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="http-origins"]')!, "https://api.example.com");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set basic");
+		expect(fake.calls("secret.set")[0]).toMatchObject({
+			delivery: "http",
+			http: { scheme: "basic", username: "alice", origins: ["https://api.example.com"] },
+		});
+	});
+
+	test("锁定态下添加/编辑动作禁用，HTTP 配置表单不可进入", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", {
+			mode: "encrypted",
+			count: 1,
+			protectedBy: "passphrase",
+			locked: true,
+			reason: "missing-passphrase",
+		});
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({
+					name: "HTTP_API",
+					kind: "secret",
+					delivery: "http",
+					http: { scheme: "bearer", origins: ["https://api.example.com"] },
+				}),
+			],
+			count: 1,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		expect(buttonByText(scope, "添加密钥").disabled).toBe(true);
+		expect(buttonByText(scope, "添加登录").disabled).toBe(true);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="replace"]')?.disabled).toBe(true);
+		expect(scope.querySelector('form[data-secret-form="add"]') === null).toBe(true);
 	});
 });

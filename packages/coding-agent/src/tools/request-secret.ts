@@ -18,11 +18,13 @@ import {
 	agentSecretEnvName,
 	getAgentSecretStore,
 	type SecretDelivery,
+	type SecretHttpConfig,
 	type SecretScope,
 	secretBotIncludes,
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
+import { normalizeSecretHttpConfig } from "../secrets/http-injection";
 import { rankByRelevance } from "../secrets/relevance";
 import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
@@ -32,7 +34,14 @@ const requestSecretSchema = arkType({
 	name: arkType("string").describe("environment suffix in A-Z, 0-9 and _, e.g. GITHUB_TOKEN"),
 	purpose: arkType("string").describe("one line explaining what the command needs the secret for"),
 	delivery: arkType("string")
-		.describe('"env" (default) to receive $MUSEPI_SECRET_<NAME>, or "file" for a private path')
+		.describe(
+			'"env" (default) for $MUSEPI_SECRET_<NAME>, "file" for a private path, or "http" for local header injection',
+		)
+		.optional(),
+	http: arkType("object")
+		.describe(
+			'required for delivery "http": { scheme: "bearer"|"header"|"basic", header?, username?, origins: ["https://exact-origin", ...] }',
+		)
 		.optional(),
 	helpUrl: arkType("string")
 		.describe("optional https:// URL where the user can obtain the credential (at most 500 characters)")
@@ -46,8 +55,25 @@ const HELP_URL_ERROR = "helpUrl must be an https:// URL of at most 500 character
 
 function requestedDelivery(raw: unknown): SecretDelivery {
 	if (raw === undefined || raw === null || raw === "") return "env";
-	if (raw === "env" || raw === "file") return raw;
-	throw new ToolError('delivery must be "env" or "file"');
+	if (raw === "env" || raw === "file" || raw === "http") return raw;
+	throw new ToolError('delivery must be "env", "file" or "http"');
+}
+
+function requestedHttp(delivery: SecretDelivery, raw: unknown): SecretHttpConfig | undefined {
+	if (delivery === "http") {
+		if (raw === undefined || raw === null) {
+			throw new ToolError('delivery "http" requires an http configuration');
+		}
+		try {
+			return normalizeSecretHttpConfig(raw);
+		} catch (error) {
+			throw new ToolError(error instanceof Error ? error.message : String(error));
+		}
+	}
+	if (raw !== undefined && raw !== null) {
+		throw new ToolError('http configuration is only valid with delivery "http"');
+	}
+	return undefined;
 }
 
 function requestedHelpUrl(raw: unknown): string | undefined {
@@ -72,6 +98,7 @@ export interface RequestSecretDetails {
 	delivery: SecretDelivery;
 	envName?: string;
 	filePath?: string;
+	http?: SecretHttpConfig;
 	status: "available" | "saved" | "cancelled";
 	meta?: import("./output-meta").OutputMeta;
 }
@@ -92,6 +119,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		const purpose = params.purpose.trim();
 		if (purpose.length === 0) throw new ToolError("Purpose must not be empty");
 		const delivery = requestedDelivery(params.delivery);
+		const http = requestedHttp(delivery, params.http);
 		const helpUrl = requestedHelpUrl(params.helpUrl);
 
 		const agentDir = this.session.settings.getAgentDir();
@@ -115,7 +143,18 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			// A file delivery's working copy can be removed outside the store; the
 			// path the model is about to receive must exist.
 			if (existing.delivery === "file") await store.materializeFile(name);
-			return this.#success(name, purpose, existing.scope, existing.delivery, "available", store.filePath(name));
+			if (existing.delivery === "http" && !existing.http) {
+				throw new ToolError(`Secret ${name} is stored for HTTP injection but has no valid http configuration.`);
+			}
+			return this.#success(
+				name,
+				purpose,
+				existing.scope,
+				existing.delivery,
+				"available",
+				store.filePath(name),
+				existing.http,
+			);
 		}
 
 		const ui = this.session.uiContext as (ExtensionUIContext & AgentSecretUIContext) | undefined;
@@ -126,9 +165,15 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		}
 
 		const requestDelivery = existing?.delivery ?? delivery;
+		const requestHttp =
+			requestDelivery === "http" ? (existing?.delivery === "http" ? existing.http : http) : undefined;
+		if (requestDelivery === "http" && !requestHttp) {
+			throw new ToolError(`Secret ${name} is stored for HTTP injection but has no valid http configuration.`);
+		}
 		// Offer what is already here so a person who saved this credential under
-		// another name can pick it instead of retyping the value.
-		const alternatives = await this.#alternatives(name, botId);
+		// another name can pick it instead of retyping the value. HTTP entries
+		// are only offered (and accepted) for HTTP requests.
+		const alternatives = await this.#alternatives(name, botId, requestDelivery);
 		const request: AgentSecretRequest = {
 			name,
 			purpose,
@@ -138,6 +183,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			// for a new save.
 			kind: existing && readable ? "allow" : "fill",
 			delivery: requestDelivery,
+			...(requestHttp ? { http: requestHttp } : {}),
 			workspace: cwd,
 			...(helpUrl ? { helpUrl } : {}),
 			...(botId ? { botId } : {}),
@@ -152,6 +198,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 				scope: existing?.scope ?? "all",
 				delivery: requestDelivery,
 				...(requestDelivery === "env" ? { envName } : {}),
+				...(requestDelivery === "http" && requestHttp ? { http: requestHttp } : {}),
 				status: "cancelled",
 			})
 				.text(
@@ -174,7 +221,26 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		if (!secretBotIncludes(saved.bots, botId)) {
 			throw new ToolError(`The secret ${effective} is not granted to this bot.`);
 		}
-		return this.#success(effective, purpose, saved.scope, saved.delivery, "saved", store.filePath(effective));
+		if (saved.delivery === "http" && requestDelivery !== "http") {
+			throw new ToolError(
+				`The secret ${effective} is stored for HTTP injection and cannot be delivered as ${requestDelivery}.`,
+			);
+		}
+		if (requestDelivery === "http" && saved.delivery !== "http") {
+			throw new ToolError(`The secret ${effective} is not stored for HTTP injection (delivery: ${saved.delivery}).`);
+		}
+		if (saved.delivery === "http" && !saved.http) {
+			throw new ToolError(`Secret ${effective} is stored for HTTP injection but has no valid http configuration.`);
+		}
+		return this.#success(
+			effective,
+			purpose,
+			saved.scope,
+			saved.delivery,
+			"saved",
+			store.filePath(effective),
+			saved.http,
+		);
 	}
 
 	/**
@@ -187,7 +253,11 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 	 * hits, generic words like TOKEN/KEY/SECRET/API are ignored), ties by name
 	 * ascending, then capped at eight.
 	 */
-	async #alternatives(name: string, botId?: string): Promise<AgentSecretAlternative[]> {
+	async #alternatives(
+		name: string,
+		botId: string | undefined,
+		delivery: SecretDelivery,
+	): Promise<AgentSecretAlternative[]> {
 		const store = getAgentSecretStore(this.session.settings.getAgentDir());
 		const cwd = this.session.cwd;
 		const entries = await store.list();
@@ -195,6 +265,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		for (const entry of entries) {
 			if (entry.name === name) continue;
 			if (entry.kind !== "secret") continue;
+			if (delivery === "http" ? entry.delivery !== "http" : entry.delivery === "http") continue;
 			if (!secretScopeIncludes(entry.scope, cwd)) continue;
 			if (!secretBotIncludes(entry.bots, botId)) continue;
 			if (!(await store.available(entry.name))) continue;
@@ -219,6 +290,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		delivery: SecretDelivery,
 		status: RequestSecretDetails["status"],
 		filePath: string,
+		http?: SecretHttpConfig,
 	): AgentToolResult<RequestSecretDetails> {
 		const where = scope === "all" ? "" : " in this workspace";
 		const envName = agentSecretEnvName(name);
@@ -228,12 +300,14 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			scope,
 			delivery,
 			status,
-			...(delivery === "env" ? { envName } : { filePath }),
+			...(delivery === "env" ? { envName } : delivery === "file" ? { filePath } : http ? { http } : {}),
 		};
 		const text =
 			delivery === "env"
 				? `Secret ${name} is available to bash as $${envName}${where}. The value stays on this machine and is never returned to the model.`
-				: `Secret ${name} is available as a file at ${filePath}${where}. Give that path to any command that reads one; the value stays on this machine and is never returned to the model.`;
+				: delivery === "file"
+					? `Secret ${name} is available as a file at ${filePath}${where}. Give that path to any command that reads one; the value stays on this machine and is never returned to the model.`
+					: `Secret ${name} is available only through secret_request for ${(http?.origins ?? []).join(", ")}${where}. Call secret_request with name "${name}" and an https URL on one of those origins; only the local tool adds the value to the request header and the value is never returned to the model.`;
 		return toolResult<RequestSecretDetails>(details).text(text).done();
 	}
 }
