@@ -670,6 +670,9 @@ export interface CreateAgentSessionOptions {
 	botLane?: boolean;
 	/** The bot id when `botLane` is set (per-bot learnings capture). */
 	botId?: string;
+	/** True for a hidden background-helper session of a bot: keeps the bot's
+	 * identity, grants and workspace, but omits delegation and identity tools. */
+	helperSession?: boolean;
 	/**
 	 * The bot this session's spawned subagent inherits from its parent. It
 	 * carries only the credential grant identity (so a subagent cannot sidestep
@@ -2390,6 +2393,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			asyncJobManager: scopedAsyncJobManager,
 			...(options.botLane ? { botLane: true } : {}),
 			...(toolSessionBotId(options) ? { botId: toolSessionBotId(options) } : {}),
+			...(options.helperSession ? { helperSession: true } : {}),
 			...(options.codeMode ? { codeMode: options.codeMode } : {}),
 		};
 
@@ -3471,10 +3475,20 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// from the built-in registry; captured before the ExtensionToolWrapper pass so the natives
 		// stay unwrapped. The extension runner exposes it to re-registered tools via createContext.
 		const nativeToolsByName = new Map<string, Tool>(toolSession.xdev?.tools ?? undefined);
+		// Session facts for registered-tool enablement gates: the bot-lane
+		// identity lets bot-only tools stay out of coding sessions and group
+		// rooms, and helperSession keeps recursive delegation out of helpers.
+		const toolEnablement = {
+			...(options.botLane === true ? { botLane: true } : {}),
+			...(options.botId ? { botId: options.botId } : {}),
+			...(options.helperSession === true ? { helperSession: true } : {}),
+		};
 
 		const registeredTools = restrictToolNames
 			? []
-			: extensionRunner.getAllRegisteredTools().filter(tool => isRegisteredToolEnabled(tool, settings));
+			: extensionRunner
+					.getAllRegisteredTools()
+					.filter(tool => isRegisteredToolEnabled(tool, settings, toolEnablement));
 		const initialRegisteredTools = new WeakSet(registeredTools);
 		const sdkCustomTools =
 			restrictToolNames && options.allowRestrictedCustomTools !== true
@@ -4776,6 +4790,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillWarnings,
 			skillsReloadable: options.skills === undefined,
 			codeMode: options.codeMode,
+			toolEnablement,
 			skillsSettings: settings.getGroup("skills"),
 			modelRegistry,
 			toolRegistry,

@@ -611,6 +611,17 @@ export const SETTINGS_SCHEMA = {
 			],
 		},
 	},
+	"bots.experimentalHelper": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "model",
+			group: "Bots",
+			label: "Background helpers for bots (experimental)",
+			description:
+				"Let a bot start up to four background helpers with run_subagent in its private chat. Each helper has its own fresh context, shares the bot's workspace, tools, permissions and grants, cannot delegate, and returns its result as a new turn in the bot's chat. Off by default; coding sessions and group rooms never get run_subagent. Stopping a helper from its card discards the result, and clearing or archiving the chat removes its helpers.",
+		},
+	},
 	// User-registered custom local agents (name/command/args/kind/env).
 	// Machine data on the settings surface — the Local agents settings page
 	// owns its editor; there is deliberately no schema-driven row for it.

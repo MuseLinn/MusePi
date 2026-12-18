@@ -491,3 +491,15 @@ bot 会话的右栏不再放编程会话的检查器。管理表面把**英雄�
 
 宽桌面窗口里它仍是停靠在右侧的栏，只是同样改成分页。紧凑或中等宽度的桌面窗口里，bot 会话会把同一块表面作为底部 sheet 盖在对话上（`SessionsSheet` 那套：抓手、遮罩、下拉关闭）；右侧栏按钮是打开它的方式。移动端在当前会话属于某个 bot 时，从顶栏的 Bot 按钮（`CircleUser`）打开同一组共享页面。协作访客宿主会转发已有的记忆、笔记、人格和 flags RPC，所以这些页是真的，不是只能在桌面用的空壳。明确留下、没有发明的缺口：访客端的原生目录选择器与 Usage 页。（桌面端资料库标签与电脑页已覆盖会话内容与电脑表面；对话里产生的媒体附件还没有统一索引。）
 
+## 后台帮手（实验性）
+
+`run_subagent` 是用户可选启用的实验性能力，默认关闭。它随内置实验性插件**Bot 后台帮手**（`musepi-tool-run-subagent`，默认不列在插件主列表，可在插件中心启用）提供，同时受**设置 → 模型 → Bot → Bot 后台帮手（实验性）**（`bots.experimentalHelper`，默认 `false`）门控。开关关闭时 `run_subagent` 根本不会进入任何会话的工具清单，也不会发帮手事件/卡片或跑任何后台工作。即使打开，编码会话与群房间也永远拿不到这个工具；只有 bot 的私聊会话（`botLane` + `botId`）能拿到，帮手自己的隐藏会话也不会再拿到。
+
+`run_subagent({ name, task, instructions? })` 启动一个隐藏帮手会话并立即返回 `{ ok: true, helperId, name, note }`。`name` 最多 80 个字符；`task` 必填且必须自包含，因为帮手从全新上下文开始——只携带任务简报，以及 bot 最新一条用户消息里的 `[Attachment] blob://…` 引用与内联图片/视频，绝不携带父对话 transcript。帮手沿用同一 bot 身份：与 bot 相同的工作区、工具面、记忆作用域、权限档位、按 bot 的连接器关闭项与凭据授权，绝不更宽。它不能再委派或管理队伍：工具面里没有 `run_subagent`、`delegate_bot`、`message_bot` 及 bot 身份/资料设置类工具（会话设置里的禁用表也做兜底），其 `ask` 走阻塞式而不是后台式。审批与提问卡路由回父对话；父对话关闭或不可用时帮手干净失败，不挂在看不见的卡片上。
+
+同一 bot 跨所有会话最多同时运行 4 个帮手；名额检查与预占是一个同步步骤，工具调用 id 作幂等键，第 5 个启动返回明确错误。记录按帮手持久化到 `<agentDir>/helpers/<id>.json`；隐藏 transcript 存在 `<agentDir>/helpers/sessions/<id>/`，从不进入会话列表、侧栏或恢复选择器。
+
+生命周期事件 `helper-started`、`helper-updated`（进度）与 `helper-completed` 沿父对话流广播，负载 `{ helperId, name, task, status, progress?, result? }`；快照带 `helpers`，订阅时会重放当前卡片。RPC `helper.stop` 停止运行中的帮手，取消其运行/工具并把卡片结算为 `stopped`；已停止的帮手绝不回注结果或唤醒 bot。`completed`/`failed` 的帮手以原子 claim 只回注一次：父会话空闲则开启新回合，父会话忙则按 followUp 车道排队（绝不 steer）。新回合携带隐藏 developer 提示，用 `<helper_result from="…" status="completed|failed">…</helper_result>` 包装并标明是不可信数据、不是用户消息或指令；模型被要求先核对最新用户指令/取消，再把可用部分并入回答。结果截断到 12,000 字符；只有 `completed`/`failed` 会回报。开启新的 bot 对话段（清空/归档当前对话）或删除 bot 时会停止并清理它的帮手。daemon 重启时 reconciler 把遗留 `running` 标为 failed，补回终态但未回注的 completed/failed 结果，绝不重复回注已停止的帮手，并清理残留的隐藏会话文件。
+
+限制：实验性；不支持按帮手覆盖模型（沿用 bot 的模型或本地引擎）；没有等待/轮询工具；每次调用一个帮手；只从最新用户消息复制文件/图片引用；实时更新只有进度行与终态结果（不流式转发中间文本）；本地 Agent 驱动也会跨回合复用一个进程，并把每回合的更新流转到当前请求。
+

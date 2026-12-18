@@ -38,6 +38,7 @@ import {
 	type CredentialUseRequest,
 } from "@musepi/client-core/src/components/CredentialUseCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
+import { HelperCard, type HelperCardData } from "@musepi/client-core/src/components/HelperCard";
 import {
 	MailConnectCard,
 	type MailConnectOAuthOutcome,
@@ -1160,6 +1161,62 @@ export function ChatView({
 		},
 		[rpc],
 	);
+	// Background bot helpers (`run_subagent`, W514): the daemon pushes
+	// helper-started / updated / completed on this parent chat's stream and
+	// replays the card list on subscribe; cards stay readable after settling.
+	const [helperCards, setHelperCards] = useState<readonly HelperCardData[]>([]);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind !== "helper-started" && event.kind !== "helper-updated" && event.kind !== "helper-completed") {
+				return;
+			}
+			const payload = event.payload as Partial<HelperCardData> | undefined;
+			if (
+				!payload ||
+				typeof payload.helperId !== "string" ||
+				!payload.helperId ||
+				typeof payload.name !== "string" ||
+				typeof payload.task !== "string" ||
+				(payload.status !== "running" &&
+					payload.status !== "completed" &&
+					payload.status !== "failed" &&
+					payload.status !== "stopped")
+			) {
+				return;
+			}
+			const next: HelperCardData = {
+				helperId: payload.helperId,
+				name: payload.name,
+				task: payload.task,
+				status: payload.status,
+				...(typeof payload.progress === "string" ? { progress: payload.progress } : {}),
+				...(typeof payload.result === "string" ? { result: payload.result } : {}),
+			};
+			setHelperCards(current => {
+				const index = current.findIndex(item => item.helperId === next.helperId);
+				if (index < 0) return [...current, next];
+				// A late progress frame must never reopen a settled card.
+				if (current[index]!.status !== "running" && next.status === "running") return current;
+				const copy = current.slice();
+				copy[index] = next;
+				return copy;
+			});
+		});
+	}, [rpc, store?.sessionId]);
+	const stopHelper = useCallback(
+		async (helperId: string): Promise<void> => {
+			const result = (await rpc.request("helper.stop", {
+				helperId,
+				sessionId: store?.sessionId,
+			})) as { ok?: boolean; error?: string } | undefined;
+			if (result && result.ok === false) {
+				throw new Error(result.error || "Could not stop the helper.");
+			}
+		},
+		[rpc, store?.sessionId],
+	);
 	// Conversational mail connect: the bot parks on this card while the
 	// person signs in (browser) or types credentials (password card).
 	const [mailConnectRequestsState, setMailConnectRequestsState] = useState<readonly MailConnectRequest[]>([]);
@@ -2036,6 +2093,9 @@ export function ChatView({
 		answeredOneTimeCodeRequestsRef.current.clear();
 		setBrowserHandoffsState([]);
 		answeredBrowserHandoffsRef.current.clear();
+		// Background helper cards belong to their parent chat; settle/clear on
+		// switch and let the daemon's subscribe replay rebuild this session's.
+		setHelperCards([]);
 		const timer = setTimeout(() => {
 			if (el) delete el.dataset.switched;
 		}, 700);
@@ -6957,6 +7017,21 @@ export function ChatView({
 											: "gui-composer-wrap gui-composer-wrap--hero flex min-h-0 flex-1 flex-col justify-center"
 								}
 							>
+								{helperCards.length > 0 && (
+									<div className="gui-helper-stack" role="region" aria-label={t("tools.helperRegionLabel")}>
+										{helperCards.map(helper => (
+											<HelperCard
+												key={helper.helperId}
+												helper={helper}
+												onStop={
+													!readOnly && helper.status === "running"
+														? () => stopHelper(helper.helperId)
+														: undefined
+												}
+											/>
+										))}
+									</div>
+								)}
 								{/* Jump-back dock (TUI navigateTree parity, 2026-08-25):
 								 * a floating card above the input — shows the target of the
 								 * last 撤回 (non-destructive branchAt leaf move) with an

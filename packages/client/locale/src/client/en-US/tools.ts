@@ -2612,6 +2612,7 @@ export const tools = {
 	"tools.handoffNoTab": "No browser tab is available to take over.",
 	"tools.handoffTakeoverFailed": "Could not take over the browser tab. Try again.",
 	// Background helper card (run_subagent): folded row, expanded task/progress/result/stop
+	"tools.helperRegionLabel": "Background helpers",
 	"tools.helperRunning": "Running",
 	"tools.helperCompleted": "Completed",
 	"tools.helperFailed": "Failed",

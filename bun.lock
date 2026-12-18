@@ -718,6 +718,13 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/delegate/tool-run-subagent": {
+      "name": "musepi-tool-run-subagent",
+      "version": "0.8.2",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/delegate/tool-task": {
       "name": "musepi-tool-task",
       "version": "0.8.2",
@@ -4131,6 +4138,8 @@
     "musepi-tool-request-secret": ["musepi-tool-request-secret@workspace:packages/coding-agent/src/plugins/session/tool-request-secret"],
 
     "musepi-tool-rewind": ["musepi-tool-rewind@workspace:packages/coding-agent/src/plugins/workspace/tool-rewind"],
+
+    "musepi-tool-run-subagent": ["musepi-tool-run-subagent@workspace:packages/coding-agent/src/plugins/delegate/tool-run-subagent"],
 
     "musepi-tool-security-scan": ["musepi-tool-security-scan@workspace:packages/coding-agent/src/plugins/capabilities/tool-security-scan"],
 

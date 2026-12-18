@@ -833,6 +833,12 @@ export interface ToolEnablementSettings {
 /** What a tool's {@link ToolDefinition.enabled} gate receives. */
 export interface ToolEnablementContext {
 	settings: ToolEnablementSettings;
+	/** True when this session is a bot's own conversation (bot lane). */
+	botLane?: boolean;
+	/** The bot id when the session belongs to a bot identity. */
+	botId?: string;
+	/** True for a hidden background-helper session of a bot. */
+	helperSession?: boolean;
 }
 
 /**

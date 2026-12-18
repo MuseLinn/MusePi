@@ -929,7 +929,10 @@ export class AskTool implements AgentTool<typeof askSchema, AskToolDetails> {
 		// session without an async manager (no delivery channel) falls back to
 		// blocking rather than losing the question.
 		const background =
-			params.background ?? (this.session.botLane === true && this.session.asyncJobManager !== undefined);
+			params.background ??
+			(this.session.botLane === true &&
+				this.session.helperSession !== true &&
+				this.session.asyncJobManager !== undefined);
 		if (background === true) {
 			return this.#executeBackground(toolCallId, params, context, context.ui);
 		}

@@ -2544,6 +2544,7 @@ export const tools = {
 	"tools.handoffNoTab": "没有可接管的浏览器标签页。",
 	"tools.handoffTakeoverFailed": "接管浏览器标签失败，请重试。",
 	// 后台帮手卡（run_subagent）：折叠一行，展开看任务、进度/结果与停止
+	"tools.helperRegionLabel": "后台帮手",
 	"tools.helperRunning": "运行中",
 	"tools.helperCompleted": "已完成",
 	"tools.helperFailed": "已失败",

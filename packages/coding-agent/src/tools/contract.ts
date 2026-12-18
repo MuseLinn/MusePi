@@ -335,6 +335,10 @@ export interface ToolSession {
 	 *  from a bot session park as per-bot pending learnings instead of
 	 *  landing in the global managed dir — see bots/learnings.ts. */
 	botId?: string;
+	/** True for a hidden background-helper session owned by a bot: the
+	 *  session keeps the bot identity and grants but cannot delegate or
+	 *  message peers, and its questions stay blocking rather than background. */
+	helperSession?: boolean;
 	/** Resolved code-mode tier for bot sessions (`bots.codeMode`): off/absent
 	 *  = no run_code channel; hybrid/script/code-only install run_code and
 	 *  tier the direct tool set (see session/session-tools.ts). Distinct

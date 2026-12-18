@@ -1,5 +1,8 @@
 export const settings = {
 	// ── 补齐条目（schema 标签，PR #58 CI fix）──
+	"Background helpers for bots (experimental)": "Bot 后台帮手（实验性）",
+	"Let a bot start up to four background helpers with run_subagent in its private chat. Each helper has its own fresh context, shares the bot's workspace, tools, permissions and grants, cannot delegate, and returns its result as a new turn in the bot's chat. Off by default; coding sessions and group rooms never get run_subagent. Stopping a helper from its card discards the result, and clearing or archiving the chat removes its helpers.":
+		"允许 bot 在自己的私聊里用 run_subagent 启动最多 4 个后台帮手。每个帮手有独立的全新上下文，沿用该 bot 的工作区、工具面、权限与授权，不能再委派；结果稍后会作为 bot 对话里的新回合返回。默认关闭；编码会话与群房间不会出现 run_subagent。在卡片上停止帮手会丢弃其结果，清空或归档该对话会清理对应帮手。",
 	"Bot code mode (default)": "机器人代码模式（默认）",
 	"Off, MuseMem summaries, Mnemopi SQLite, Hindsight remote memory, or Sharpshooter. Bot and room sessions always use MuseMem — their identity memory is the file store regardless of this setting.":
 		"关闭、MuseMem 摘要、Mnemopi SQLite、Hindsight 远程记忆或 Sharpshooter。机器人与房间会话始终使用 MuseMem——其身份记忆是文件存储，与此设置无关。",

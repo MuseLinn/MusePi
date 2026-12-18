@@ -21,6 +21,7 @@ import type {
 	AgentSnapshot,
 	ConnectorRequestEndPayload,
 	ConnectorRequestPayload,
+	HelperCardPayload,
 	SecretRequestEndPayload,
 	SecretRequestPayload,
 	SessionEntry,
@@ -84,6 +85,9 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("browser-handoff-end"),
 		Type.Literal("credential-use-request"),
 		Type.Literal("credential-use-request-end"),
+		Type.Literal("helper-started"),
+		Type.Literal("helper-updated"),
+		Type.Literal("helper-completed"),
 		Type.Literal("mcp-auth-request"),
 		Type.Literal("mcp-auth-request-end"),
 		Type.Literal("agent-lifecycle"),
@@ -238,6 +242,12 @@ export type SessionStreamEvent =
 			};
 	  }
 	| { kind: "credential-use-request-end"; seq: number; payload: { requestId: string } }
+	// Background bot helpers (`run_subagent`): started / progress / terminal
+	// card updates on the parent bot chat's stream (`seq: 0`, snapshot +
+	// subscribe replay is the hydration path).
+	| { kind: "helper-started"; seq: number; payload: HelperCardPayload }
+	| { kind: "helper-updated"; seq: number; payload: HelperCardPayload }
+	| { kind: "helper-completed"; seq: number; payload: HelperCardPayload }
 	// A tool call hit an MCP server's 401 challenge and is parked on a browser
 	// grant. The URL carries the CSRF state and PKCE challenge, so it rides only
 	// this session's stream — never a broadcast, a log, or the transcript. The
@@ -320,6 +330,8 @@ export const sessionSnapshot = Type.Object({
 	/** Baseline projection values (the session-projection seam): every
 	 *  registered client-visible unit, at the snapshot's committed cut. */
 	projections: Type.Optional(Type.Unknown()),
+	/** Background bot helper cards owned by this parent chat (live and settled). */
+	helpers: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export type SessionSnapshot = {
@@ -334,4 +346,6 @@ export type SessionSnapshot = {
 	structureRev?: number;
 	/** Host-computed projection values by key (see `SessionProjectionSnapshot`). */
 	projections?: SessionProjectionSnapshot;
+	/** Background bot helper cards owned by this parent chat (live and settled). */
+	helpers?: HelperCardPayload[];
 };

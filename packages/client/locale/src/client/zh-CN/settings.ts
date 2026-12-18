@@ -1,5 +1,8 @@
 export const settings = {
 	// ── 补齐条目（schema 标签，PR #58 CI fix）──
+	"Background helpers for bots (experimental)": "Bot 后台帮手（实验性）",
+	"Let a bot start up to four background helpers with run_subagent in its private chat. Each helper has its own fresh context, shares the bot's workspace, tools, permissions and grants, cannot delegate, and returns its result as a new turn in the bot's chat. Off by default; coding sessions and group rooms never get run_subagent. Stopping a helper from its card discards the result, and clearing or archiving the chat removes its helpers.":
+		"允许 bot 在自己的私聊里用 run_subagent 启动最多 4 个后台帮手。每个帮手有独立的全新上下文，沿用该 bot 的工作区、工具面、权限与授权，不能再委派；结果稍后会作为 bot 对话里的新回合返回。默认关闭；编码会话与群房间不会出现 run_subagent。在卡片上停止帮手会丢弃其结果，清空或归档该对话会清理对应帮手。",
 	"Bot code mode (default)": "机器人代码模式（默认）",
 	"Default code-mode call tier for bots that do not pin their own: off = direct calls only; hybrid = direct calls alongside run_code; script = program tools only inside run_code scripts (everything else direct); code-only = run_code is the only direct tool. This tier never changes which tools a bot may use — the bot lane denylist applies at every tier. Legacy boolean values migrate true→hybrid, false→off.":
 		"未单独钉选代码模式的 bot 的默认调用档位：关 = 仅直调；混合 = 直调与 run_code 并存；脚本 = 程序工具只在 run_code 脚本内运行（其余仍直调）；仅代码 = run_code 是唯一直调工具。此档位从不改变 bot 能用哪些工具——lane 禁区名单在每一档都生效。旧布尔值迁移：true→hybrid、false→off。",

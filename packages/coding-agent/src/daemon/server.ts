@@ -6031,6 +6031,10 @@ export class DaemonServer {
 				this.#host.unsubscribeAll(p.stream);
 				return { ok: true };
 			}
+			case "helper.stop": {
+				const p = (params ?? {}) as { helperId?: string; sessionId?: string };
+				return this.#host.stopHelper(p);
+			}
 			case "models.list": {
 				// 实现归 ModelsService（models.* 面语义不变）。
 				return this.#services.get<ModelsService>("models").list(params ?? {});

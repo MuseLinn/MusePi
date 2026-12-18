@@ -80,7 +80,7 @@ export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
  * `widget` moved to the `musepi-visuals` plugin (registered and gated there);
  * it is deliberately NOT a key of `BUILTIN_TOOLS`.
  */
-export const PLUGIN_TOOL_NAMES = ["widget", "board"] as const;
+export const PLUGIN_TOOL_NAMES = ["widget", "board", "run_subagent"] as const;
 
 /**
  * Bot-lane tools, injected into a bot's own session by the daemon host rather

@@ -1,0 +1,43 @@
+{
+	"name": "musepi-tool-run-subagent",
+	"version": "0.8.2",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Experimental background helpers for bot private chats.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"label": "Bot Background Helpers",
+		"description": "Experimental: let a bot start up to four background helpers in its private chat and get their results back as new turns.",
+		"icon": "🧩",
+		"experimental": true,
+		"listedByDefault": false,
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

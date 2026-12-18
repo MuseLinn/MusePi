@@ -74,6 +74,38 @@ export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
 ] as const;
 
 /**
+ * Tools a background helper (W514) never gets, on top of the bot-lane
+ * denylist: it cannot start another helper or delegate/message bots, and it
+ * cannot edit the bot's identity/profile. Bot-profile tools are also not
+ * injected into a helper session at all; this list is the settings-layer
+ * backstop so the same rule holds even if a preset names one.
+ */
+export const BOT_HELPER_DENIED_TOOL_NAMES: readonly string[] = [
+	"run_subagent",
+	"delegate_bot",
+	"message_bot",
+	"manage_bot_profile",
+	"update_bot",
+	"create_bot",
+	"delete_bot",
+	"create_group",
+	"update_group",
+	"delete_group",
+	"leave_group",
+	"post_to_group",
+] as const;
+
+/** Session settings a hidden helper runs under: the bot lane plus recursion and
+ *  identity denials on top of the inherited denylist. */
+export function botHelperLaneSettings(inherited: Pick<Settings, "get">): Array<[SettingPath, unknown]> {
+	const denied = inherited.get("tools.disabled");
+	const disabled = new Set<string>(Array.isArray(denied) ? (denied as string[]) : []);
+	for (const name of BOT_DENIED_TOOL_NAMES) disabled.add(name);
+	for (const name of BOT_HELPER_DENIED_TOOL_NAMES) disabled.add(name);
+	return [["tools.disabled", [...disabled]]];
+}
+
+/**
  * Settings one bot session runs under, derived from the settings it inherits.
  *
  * Only values that must differ for a bot are returned; everything else keeps

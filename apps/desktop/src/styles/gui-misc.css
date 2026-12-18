@@ -4435,6 +4435,19 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
  * task line folded under it. Opening reveals the full task and bounded
  * progress / result / error / stopped text; a running helper with a stop
  * callback carries one quiet Stop button below. */
+/* Helper cards stack above the composer beside the request/approval cards;
+ * each keeps the shared credential-card width and folded posture. */
+.gui-helper-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	margin-bottom: 8px;
+}
+.gui-helper-stack > .gui-helper-card {
+	width: 100%;
+	min-width: 0;
+}
 .gui-helper-card {
 	gap: 12px;
 	min-width: 0;

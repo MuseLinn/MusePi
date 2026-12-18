@@ -33,19 +33,53 @@ import { getAgentDir, getSessionsDir, logger, removeWithRetries } from "@musepi/
 import { freeBotId } from "@musepi/pi-utils/bot-id";
 import {
 	advisorNoteText,
+	type HelperCardPayload,
+	type HelperStopResult,
+	type ImageContent,
 	isTurnStartEntry,
 	type SessionEntry,
 	type SessionKind,
 	type SessionOwner,
 	type SessionPresencePhase,
 	type SessionProjectionSnapshot,
+	type VideoContent,
 	type WireMessage,
 } from "@musepi/pi-wire";
 import type { SessionStreamEvent } from "@musepi/sdk";
 import { MaterializedView, messageKey, type Static, type sessionSnapshot } from "@musepi/sdk";
 import { buildPartHandoff, PART_HANDOFF_CUSTOM_TYPE, type PartSwitchReason } from "../bots/handoff";
 import {
+	extractAttachmentRefLines,
+	helperStartedNote,
+	renderBotHelperPromptSection,
+	renderHelperBrief,
+	renderHelperResultPrompt,
+} from "../bots/helpers/prompt";
+import {
+	type HelperStartInput,
+	type HelperStartToolResult,
+	registerBotHelperParentHost,
+} from "../bots/helpers/runtime";
+import {
+	attachHelperSession,
+	type BotHelperRecord,
+	claimHelperResult,
+	finishHelper,
+	helperCardPayload,
+	helperSessionsDir,
+	helpersForBot,
+	helpersForParent,
+	listBotHelpers,
+	readBotHelper,
+	releaseHelperClaim,
+	removeBotHelper,
+	reserveHelper,
+	stopBotHelper,
+	updateHelperProgress,
+} from "../bots/helpers/store";
+import {
 	botComputerLevelSettings,
+	botHelperLaneSettings,
 	botLaneSettings,
 	botPermissionSettings,
 	canBotReachBot,
@@ -1528,6 +1562,23 @@ const BOT_PART_HARD_PERCENT = 95;
 
 export class DaemonSessionHost {
 	readonly #sessions = new Map<string, LiveSession>();
+	/** Hidden background-helper runs keyed by helper id (W514). They are not
+	 *  daemon sessions: no view-store row, no session list entry, no sidebar. */
+	readonly #helperRuns = new Map<
+		string,
+		{
+			parentSessionId: string;
+			botId: string;
+			agentSession: AgentSession;
+			unsubscribe: () => void;
+			helperSessionId: string;
+			helperSessionDir: string;
+		}
+	>();
+	/** Unregister the parent-chat bridge for each live bot session. */
+	readonly #helperParentDisposers = new Map<string, () => void>();
+	/** Last helper progress line published, to suppress duplicate updates. */
+	readonly #helperLastProgress = new Map<string, string>();
 	/** Message reactions sidecar (W372): canonical-key map persisted in
 	 *  the agent dir; the transcript rows read it through bot.reactions. */
 	readonly #reactions = new ReactionsStore(() => path.join(this.agentDir(), "reactions.json"));
@@ -1849,6 +1900,12 @@ export class DaemonSessionHost {
 		// Goal runs survive a daemon restart on disk; resume the working ones
 		// once construction settles (the loop reads the store fresh anyway).
 		queueMicrotask(() => this.resumeGoalRunsOnBoot());
+		// Background-helper reconciler: settle terminal-but-unreturned helpers
+		// and retire orphaned running ones so a restart never leaves a ghost
+		// running card. Public reconcileBotHelpers() stays awaitable for tests.
+		void this.reconcileBotHelpers().catch(error => {
+			logger.warn("bot helper reconcile failed", { error: String(error) });
+		});
 	}
 
 	/**
@@ -4659,6 +4716,7 @@ export class DaemonSessionHost {
 		);
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
+		if (bot) this.#registerHelperParent(live, bot.id);
 		// Bound local agent: arm the pseudo-provider driver for this session.
 		// The custom API dispatcher is process-global; deps are keyed by the
 		// session id carried in the stream options, so concurrent bound
@@ -5046,6 +5104,10 @@ export class DaemonSessionHost {
 		const pendingApprovals = (live?.view.snapshot() as { pendingApprovals?: unknown[] } | undefined)
 			?.pendingApprovals;
 		if (pendingApprovals && pendingApprovals.length > 0) return { ok: false, reason: "pending-approval" };
+		// Clearing/archiving a bot chat drops its background helpers: stop the
+		// runs, discard their hidden transcripts and cards. The new part starts
+		// with no inherited helper cards.
+		if (kind === "bot") await this.#cleanupHelpersForParent(currentId);
 
 		let entries: readonly unknown[] = [];
 		try {
@@ -5291,6 +5353,9 @@ export class DaemonSessionHost {
 				throw new Error("Cannot delete the session while streaming.");
 			}
 		}
+		// Background helpers of a deleted bot go with it, including any helper
+		// whose parent session is not in the current/archived part set.
+		await this.#cleanupHelpersForBot(botId);
 		try {
 			this.#botRoutineDisabler?.(botId);
 		} catch (error) {
@@ -5914,7 +5979,10 @@ export class DaemonSessionHost {
 			pauseGate,
 			result.setConnectorRequests,
 		);
-		if (resumedBot && resumedBotId) void this.#applyBotConnectorDefaults(live, resumedBotId);
+		if (resumedBot && resumedBotId) {
+			void this.#applyBotConnectorDefaults(live, resumedBotId);
+			this.#registerHelperParent(live, resumedBotId);
+		}
 		return live;
 	}
 
@@ -6454,6 +6522,10 @@ export class DaemonSessionHost {
 			dispose: () => {
 				void live.ownerLock?.release();
 				live.ownerLock = null;
+				// Detach the parent bridge only: helpers keep running across an
+				// idle close and settle into a reactivated parent when they finish.
+				this.#helperParentDisposers.get(sessionId)?.();
+				this.#helperParentDisposers.delete(sessionId);
 				live.goalController.stopForHostAbort();
 				unsubscribeName();
 				unsubscribeProgress();
@@ -7736,6 +7808,668 @@ export class DaemonSessionHost {
 		}
 	}
 
+	// ═══════════════════════════════════════════════════════════════════
+	// Background bot helpers (W514 · experimental, default off)
+	// ═══════════════════════════════════════════════════════════════════
+
+	#registerHelperParent(live: LiveSession, botId: string): void {
+		this.#helperParentDisposers.get(live.sessionId)?.();
+		const dispose = registerBotHelperParentHost(live.sessionId, {
+			start: (input: HelperStartInput) => this.#startBotHelper(live, botId, input),
+		});
+		this.#helperParentDisposers.set(live.sessionId, dispose);
+	}
+
+	#emitHelperEvent(
+		parentSessionId: string,
+		kind: "helper-started" | "helper-updated" | "helper-completed",
+		payload: HelperCardPayload,
+	): void {
+		const live = this.#sessions.get(parentSessionId);
+		if (!live) return;
+		for (const send of live.subscribers.values()) {
+			try {
+				send({ kind, seq: 0, payload });
+			} catch {
+				// subscriber socket died; removed on close
+			}
+		}
+	}
+
+	#helperAttachmentsFromParent(parentLive: LiveSession): {
+		images: ImageContent[];
+		videos: VideoContent[];
+		refs: string[];
+	} {
+		const manager = parentLive.agentSession.sessionManager as {
+			getEntries?: () => unknown[];
+			getBranch?: () => unknown[];
+		};
+		const entries = manager.getEntries?.() ?? manager.getBranch?.() ?? [];
+		let lastUser: { role?: unknown; content?: unknown } | undefined;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const raw = entries[i] as { type?: unknown; message?: { role?: unknown; content?: unknown } };
+			const message = (raw?.type === "message" && raw.message ? raw.message : raw) as {
+				role?: unknown;
+				content?: unknown;
+			};
+			if (message?.role === "user") {
+				lastUser = message;
+				break;
+			}
+		}
+		if (!lastUser) return { images: [], videos: [], refs: [] };
+		const content = lastUser.content;
+		const images: ImageContent[] = [];
+		const videos: VideoContent[] = [];
+		let text = "";
+		if (typeof content === "string") text = content;
+		else if (Array.isArray(content)) {
+			for (const block of content) {
+				const b = block as { type?: unknown; text?: unknown };
+				if (b?.type === "image") images.push(block as ImageContent);
+				else if (b?.type === "video") videos.push(block as VideoContent);
+				else if (b?.type === "text" && typeof b.text === "string") text += `${b.text}\n`;
+			}
+		}
+		return { images, videos, refs: extractAttachmentRefLines(text) };
+	}
+
+	async #startBotHelper(
+		parentLive: LiveSession,
+		botId: string,
+		input: HelperStartInput,
+	): Promise<HelperStartToolResult> {
+		const settings = parentLive.agentSession.settings as unknown as Settings;
+		if (settings.get("bots.experimentalHelper") !== true) {
+			return {
+				ok: false,
+				code: "disabled",
+				error: "Background helpers are disabled. Enable 'Background helpers for bots (experimental)' in Settings → Model → Bots first.",
+			};
+		}
+		const bot = readBot(botId, this.agentDir());
+		if (!bot) return { ok: false, code: "unavailable", error: `Unknown bot: ${botId}` };
+		// The bridge is registered per live bot session, so this also proves
+		// the calling session is that bot's current private chat (never a room,
+		// a workbench session, or another bot).
+		if (this.findBotSession(botId) !== parentLive.sessionId) {
+			return { ok: false, code: "unavailable", error: "run_subagent is only available in a bot's private chat." };
+		}
+		const reserved = reserveHelper(
+			{
+				callId: input.callId,
+				name: input.name,
+				task: input.task,
+				...(input.instructions ? { instructions: input.instructions } : {}),
+				botId,
+				parentSessionId: parentLive.sessionId,
+			},
+			this.agentDir(),
+		);
+		if (!reserved.ok) {
+			return {
+				ok: false,
+				code: "cap",
+				error: `4 background helpers are already running for this bot. Wait for a result or stop one before starting another.`,
+			};
+		}
+		const record = reserved.record;
+		const note = helperStartedNote(record.name);
+		if (!reserved.created) return { ok: true, helperId: record.id, name: record.name, note };
+		this.#emitHelperEvent(parentLive.sessionId, "helper-started", helperCardPayload(record));
+		const attachments = this.#helperAttachmentsFromParent(parentLive);
+		void this.#runBotHelper(record, parentLive.sessionId, botId, attachments).catch(error => {
+			logger.warn("background helper run failed", { helperId: record.id, error: String(error) });
+			void this.#failRunningHelper(record.id, error instanceof Error ? error.message : String(error));
+		});
+		return { ok: true, helperId: record.id, name: record.name, note };
+	}
+
+	/** Forward helper asks/approvals to the parent chat when it is live; if the
+	 *  parent chat cannot answer (closed/deleted), throw so the helper fails
+	 *  cleanly instead of hanging forever on a card nobody can see. */
+	#helperUiContext(parentSessionId: string, fallback: ExtensionUIContext): ExtensionUIContext {
+		const host = this;
+		const forward = (method: string) =>
+			function (this: unknown, ...args: unknown[]): unknown {
+				const live = host.#sessions.get(parentSessionId);
+				if (!live) {
+					throw new Error("The bot's chat is not open to answer; this helper cannot ask the user right now.");
+				}
+				const target = live.approvals.uiContext as unknown as Record<string, (...a: unknown[]) => unknown>;
+				const fn = target[method];
+				if (typeof fn !== "function") return Promise.resolve(undefined);
+				return fn.apply(live.approvals.uiContext, args);
+			};
+		return new Proxy(fallback, {
+			get(target, prop, receiver) {
+				if (
+					prop === "select" ||
+					prop === "confirm" ||
+					prop === "input" ||
+					prop === "custom" ||
+					prop === "askDialog"
+				) {
+					return forward(String(prop));
+				}
+				return Reflect.get(target, prop, receiver);
+			},
+		});
+	}
+
+	#lastHelperAssistantText(agentSession: AgentSession): string {
+		const entries = agentSession.sessionManager.getBranch() as unknown as Array<{
+			type?: unknown;
+			message?: { role?: unknown; content?: unknown };
+		}>;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const entry = entries[i];
+			if (entry?.type !== "message" || entry.message?.role !== "assistant") continue;
+			const content = entry.message.content;
+			if (typeof content === "string") {
+				if (content.trim()) return content.trim();
+				continue;
+			}
+			if (!Array.isArray(content)) continue;
+			const text = content
+				.map(block => block as { type?: unknown; text?: unknown })
+				.filter(block => block?.type === "text" && typeof block.text === "string")
+				.map(block => block.text as string)
+				.join("")
+				.trim();
+			if (text) return text;
+		}
+		return "";
+	}
+
+	#updateHelperProgressFromEvent(helperId: string, progress: string): void {
+		const record = readBotHelper(helperId, this.agentDir());
+		if (record?.status !== "running") return;
+		if (this.#helperLastProgress.get(helperId) === progress) return;
+		const updated = updateHelperProgress(helperId, progress, this.agentDir());
+		if (updated?.status !== "running") return;
+		this.#helperLastProgress.set(helperId, progress);
+		this.#emitHelperEvent(updated.parentSessionId, "helper-updated", helperCardPayload(updated));
+	}
+
+	#disposeHelperRun(helperId: string, options: { abort?: boolean } = {}): void {
+		const run = this.#helperRuns.get(helperId);
+		if (!run) return;
+		this.#helperRuns.delete(helperId);
+		this.#helperLastProgress.delete(helperId);
+		try {
+			run.unsubscribe();
+		} catch {
+			// listener already detached
+		}
+		// Cancel first, wait for the aborted run to settle, then tear the
+		// session and local driver down. Killing the child before the cancel
+		// notification lands would lose an in-flight ACP cancel (and any tool
+		// cancellation cleanup); keep the order async after the card settles.
+		void (async () => {
+			if (options.abort) {
+				try {
+					await run.agentSession.abort({ reason: "Background helper stopped" });
+				} catch {
+					// session may already be settling
+				}
+			}
+			try {
+				await run.agentSession.dispose();
+			} catch (error) {
+				logger.debug("background helper dispose failed", { helperId, error: String(error) });
+			}
+			// Release the hidden session's local-agent driver/process too; helper
+			// sessions never go through the daemon live-session close path.
+			void disposeLocalDriversForSession(run.helperSessionId).catch(() => {});
+		})();
+		try {
+			fs.rmSync(run.helperSessionDir, { recursive: true, force: true });
+		} catch {
+			// best-effort hidden transcript cleanup
+		}
+	}
+
+	#removeHelperSessionArtifacts(record: BotHelperRecord): void {
+		try {
+			fs.rmSync(path.join(helperSessionsDir(this.agentDir()), record.id), { recursive: true, force: true });
+		} catch {
+			// best-effort
+		}
+		if (record.helperSessionFile) {
+			try {
+				fs.rmSync(record.helperSessionFile, { force: true });
+			} catch {
+				// best-effort
+			}
+		}
+	}
+
+	async #failRunningHelper(helperId: string, message: string, agentDir: string = this.agentDir()): Promise<void> {
+		const finished = finishHelper(helperId, "failed", message || "The helper failed.", agentDir);
+		if (!finished) return;
+		this.#disposeHelperRun(helperId, { abort: true });
+		this.#removeHelperSessionArtifacts(finished);
+		this.#emitHelperEvent(finished.parentSessionId, "helper-completed", helperCardPayload(finished));
+		await this.#settleHelperResult(finished);
+	}
+
+	async #runBotHelper(
+		record: BotHelperRecord,
+		parentSessionId: string,
+		botId: string,
+		attachments: { images: ImageContent[]; videos: VideoContent[]; refs: string[] },
+	): Promise<void> {
+		const agentDir = this.agentDir();
+		const bot = readBot(botId, agentDir);
+		if (!bot) {
+			await this.#failRunningHelper(record.id, "The bot was deleted before the helper started.", agentDir);
+			return;
+		}
+		const workspace = resolveBotWorkspace(bot, agentDir);
+		if ("error" in workspace) {
+			await this.#failRunningHelper(record.id, workspace.error, agentDir);
+			return;
+		}
+		if (!bot.workspace?.trim()) fs.mkdirSync(workspace.path, { recursive: true });
+		const cwd = workspace.path;
+		const { createAgentSession } = await import("../sdk");
+		const discovery = await this.#discoveryFor(cwd, getAgentDir(), []);
+		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
+		const boundEngineId = localEngineIdOf(bot.engine);
+		const boundSelectedModel = localEngineModelOf(bot.engine);
+		let boundLocalModel: ReturnType<typeof localAgentModel> | undefined;
+		if (boundEngineId) {
+			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
+			const boundRef = parseProfileEngineRef(boundEngineId);
+			const builtin = builtinLocalAgent(boundRef.engineId);
+			const entry = custom.find(candidate => candidate.id === boundEngineId);
+			const profile = boundRef.profileId
+				? sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles")).find(
+						candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId,
+					)
+				: undefined;
+			const specCommand = entry?.command ?? builtin?.command;
+			if ((boundRef.profileId && !profile) || !specCommand) {
+				await this.#failRunningHelper(
+					record.id,
+					`bot "${bot.id}" is bound to an unavailable local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
+					agentDir,
+				);
+				return;
+			}
+			if (!findExecutable(specCommand)) {
+				await this.#failRunningHelper(
+					record.id,
+					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
+					agentDir,
+				);
+				return;
+			}
+			const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
+			boundLocalModel = localAgentModel(
+				boundEngineId,
+				boundSelectedModel && baseName ? `${baseName} · ${boundSelectedModel}` : baseName,
+			);
+		}
+		const agentPreset = bot.preset?.trim() || undefined;
+		const presetSettings = agentPreset ? await this.#presetSettingsFor(agentPreset, cwd) : undefined;
+		const codeMode = resolveBotCodeMode(bot, discovery.settings, presetSettings);
+		if (boundLocalModel) ensureLocalAcpApiRegistered();
+		const { SessionManager } = await import("../session/session-manager");
+		const helperSessionDir = path.join(helperSessionsDir(agentDir), record.id);
+		fs.mkdirSync(helperSessionDir, { recursive: true });
+		const helperSessionManager = SessionManager.create(cwd, helperSessionDir);
+		const basePrompt = await desktopSessionPromptInputs(cwd);
+		const persona = renderBotPersona(botId, agentDir);
+		const helperPrompt = renderBotHelperPromptSection({ name: record.name, botName: bot.name, task: record.task });
+		const appendSystemPrompt = [basePrompt.appendSystemPrompt, persona, helperPrompt]
+			.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+			.join("\n\n");
+		const parentLive = this.#sessions.get(parentSessionId);
+		if (!parentLive) {
+			await this.#failRunningHelper(record.id, "The bot's chat closed before the helper started.", agentDir);
+			return;
+		}
+		const uiContext = this.#helperUiContext(parentSessionId, parentLive.approvals.uiContext);
+		const result = await this.#withSessionBootstrapLock(async () =>
+			createAgentSession({
+				cwd,
+				sessionManager: helperSessionManager,
+				hasUI: true,
+				viewerSurface: true,
+				interfaceLabel: "desktop (GUI)",
+				eventBus: new SessionScopedEventBus(this.#eventBus, ""),
+				settings: discovery.settings,
+				modelRegistry: discovery.modelRegistry,
+				contextFiles: discovery.contextFiles,
+				promptTemplates: discovery.promptTemplates,
+				slashCommands: discovery.slashCommands,
+				skills: discovery.skills,
+				preloadedExtensionPaths: discovery.extensionPaths,
+				mcpManager,
+				customTools: [
+					...this.#extensionManagerTools(),
+					...this.#dynamicPluginTools(),
+					...this.#pluginManagerTools(cwd),
+				],
+				...(basePrompt.customSystemPrompt ? { customSystemPrompt: basePrompt.customSystemPrompt } : {}),
+				appendSystemPrompt,
+				...(boundLocalModel
+					? { model: boundLocalModel }
+					: bot.model?.trim()
+						? { modelPattern: bot.model.trim() }
+						: {}),
+				memoryScope: `bot:${botId}`,
+				...(agentPreset ? { modeId: agentPreset } : {}),
+				presetRegistry: this.presetRegistry,
+				sessionSettingsOverrides: [
+					...botLaneSettings(discovery.settings),
+					...botHelperLaneSettings(discovery.settings),
+					...botPermissionSettings(bot.permission),
+					...botComputerLevelSettings(bot),
+				],
+				advisorLockedOff: true,
+				botLane: true,
+				botId,
+				helperSession: true,
+				...(codeMode !== "off" ? { codeMode } : {}),
+				agentId: `helper-${record.id}`,
+				agentDisplayName: record.name,
+				cacheWarming: false,
+			}),
+		);
+		const helperSession = result.session;
+		result.setToolUIContext(uiContext, true);
+		this.#applyHelperConnectorRequests(result);
+		const attached = attachHelperSession(
+			record.id,
+			{ sessionId: helperSession.sessionId, sessionFile: helperSession.sessionFile ?? null },
+			agentDir,
+		);
+		if (!attached) {
+			void helperSession.dispose().catch(() => {});
+			void disposeLocalDriversForSession(helperSession.sessionId).catch(() => {});
+			fs.rmSync(helperSessionDir, { recursive: true, force: true });
+			return;
+		}
+		if (boundEngineId && boundLocalModel) {
+			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
+			const profiles = sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles"));
+			const profileFor = (id: string) => {
+				const ref = parseProfileEngineRef(id);
+				return ref.profileId
+					? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
+					: undefined;
+			};
+			registerLocalAcpDriver({
+				resolveKind: id => {
+					const customEntry = custom.find(candidate => candidate.id === id);
+					if (customEntry) return customEntry.kind;
+					return builtinLocalAgent(parseProfileEngineRef(id).engineId)?.kind;
+				},
+				resolveSpec: id => {
+					const customEntry = custom.find(candidate => candidate.id === id);
+					if (customEntry) {
+						return {
+							id: customEntry.id,
+							command: customEntry.command,
+							args: customEntry.args,
+							env: customEntry.env,
+							cwd,
+							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+						};
+					}
+					const ref = parseProfileEngineRef(id);
+					const engine = builtinLocalAgent(ref.engineId);
+					if (!engine) return undefined;
+					const profile = profileFor(id);
+					return {
+						id: engine.id,
+						command: engine.command,
+						args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
+						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
+						cwd,
+						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+					};
+				},
+				session: helperSession as never,
+				sessionId: helperSession.sessionId,
+				permissionBridge: helperSession.clientBridge,
+			});
+		}
+		const current = readBotHelper(record.id, agentDir);
+		if (current?.status !== "running") {
+			void helperSession.dispose().catch(() => {});
+			void disposeLocalDriversForSession(helperSession.sessionId).catch(() => {});
+			fs.rmSync(helperSessionDir, { recursive: true, force: true });
+			return;
+		}
+		const unsubscribe = helperSession.subscribe(event => {
+			const ev = event as { type?: unknown; toolName?: unknown };
+			if (ev?.type === "tool_execution_start") {
+				const toolName = typeof ev.toolName === "string" && ev.toolName ? ev.toolName : "tool";
+				this.#updateHelperProgressFromEvent(record.id, `Running ${toolName}`);
+			}
+		});
+		this.#helperRuns.set(record.id, {
+			parentSessionId,
+			botId,
+			agentSession: helperSession,
+			unsubscribe,
+			helperSessionId: helperSession.sessionId,
+			helperSessionDir,
+		});
+		const brief = renderHelperBrief({
+			name: record.name,
+			task: record.task,
+			...(record.instructions ? { instructions: record.instructions } : {}),
+			...(attachments.refs.length > 0 ? { attachmentRefs: attachments.refs } : {}),
+		});
+		try {
+			await helperSession.prompt(brief, {
+				expandPromptTemplates: false,
+				...(attachments.images.length > 0 ? { images: attachments.images } : {}),
+				...(attachments.videos.length > 0 ? { videos: attachments.videos } : {}),
+			});
+			const stillCurrent = readBotHelper(record.id, agentDir);
+			if (stillCurrent?.status !== "running") {
+				this.#disposeHelperRun(record.id);
+				this.#removeHelperSessionArtifacts(stillCurrent ?? record);
+				return;
+			}
+			const reply =
+				this.#lastHelperAssistantText(helperSession) || "(The helper finished without a final text reply.)";
+			const finished = finishHelper(record.id, "completed", reply, agentDir);
+			this.#disposeHelperRun(record.id);
+			this.#removeHelperSessionArtifacts(finished ?? record);
+			if (!finished) return;
+			this.#emitHelperEvent(finished.parentSessionId, "helper-completed", helperCardPayload(finished));
+			await this.#settleHelperResult(finished);
+		} catch (error) {
+			const stillCurrent = readBotHelper(record.id, agentDir);
+			if (stillCurrent?.status !== "running") {
+				this.#disposeHelperRun(record.id, { abort: true });
+				this.#removeHelperSessionArtifacts(stillCurrent ?? record);
+				return;
+			}
+			await this.#failRunningHelper(record.id, error instanceof Error ? error.message : String(error), agentDir);
+		}
+	}
+
+	#applyHelperConnectorRequests(result: {
+		setConnectorRequests?: (port: {
+			connect(id: string): Promise<import("../connectors/connect-outcome").ConnectorConnectOutcome>;
+		}) => void;
+	}): void {
+		result.setConnectorRequests?.({
+			connect: id => this.#connectorConnect(id),
+		});
+	}
+
+	/** Atomically claim and inject one completed/failed helper into its parent
+	 *  chat as a fresh parent turn. Stopped helpers are never injected. */
+	async #settleHelperResult(record: BotHelperRecord): Promise<void> {
+		if (record.status !== "completed" && record.status !== "failed") return;
+		const agentDir = this.agentDir();
+		const bot = readBot(record.botId, agentDir);
+		const persisted = this.#store.load(record.parentSessionId);
+		if (!bot || !persisted || (bot.currentSessionId && bot.currentSessionId !== record.parentSessionId)) {
+			// Parent was deleted/archived before delivery: discard the orphan.
+			removeBotHelper(record.id, agentDir);
+			this.#removeHelperSessionArtifacts(record);
+			return;
+		}
+		let live = this.#sessions.get(record.parentSessionId);
+		if (!live) {
+			live = await this.activate(record.parentSessionId).catch(error => {
+				logger.warn("helper result parent activation failed", {
+					helperId: record.id,
+					parentSessionId: record.parentSessionId,
+					error: String(error),
+				});
+				return undefined;
+			});
+		}
+		if (!live) return;
+		const claimed = claimHelperResult(record.id, agentDir);
+		if (!claimed) return;
+		const status = claimed.status === "completed" ? "completed" : "failed";
+		const wrapped = renderHelperResultPrompt({
+			name: claimed.name,
+			status,
+			result: claimed.result ?? "",
+			helperId: claimed.id,
+		});
+		try {
+			const agent = live.agentSession;
+			if (agent.isStreaming) {
+				// Busy parent: queue on the followUp lane so the user's current turn
+				// keeps the floor (never steer); the custom message is hidden from
+				// the transcript and becomes the next parent turn's context.
+				await agent.sendCustomMessage(
+					{
+						customType: "helper_result",
+						content: wrapped,
+						display: false,
+						details: { helperId: claimed.id, name: claimed.name, status, untrusted: true },
+					},
+					{ deliverAs: "followUp" },
+				);
+			} else {
+				// Idle parent: wake a fresh turn with the result as a hidden
+				// developer prompt (never a visible user bubble).
+				await agent.prompt(wrapped, { expandPromptTemplates: false, synthetic: true });
+			}
+		} catch (error) {
+			let deliveryError: unknown = error;
+			if (error instanceof Error && error.name === "AgentBusyError") {
+				try {
+					await live.agentSession.sendCustomMessage(
+						{
+							customType: "helper_result",
+							content: wrapped,
+							display: false,
+							details: { helperId: claimed.id, name: claimed.name, status, untrusted: true },
+						},
+						{ deliverAs: "followUp" },
+					);
+					return;
+				} catch (fallbackError) {
+					deliveryError = fallbackError;
+				}
+			}
+			releaseHelperClaim(claimed.id, agentDir);
+			logger.warn("helper result delivery failed", { helperId: claimed.id, error: String(deliveryError) });
+		}
+	}
+
+	/** Stop one helper from the card. A stopped helper is settled with status
+	 *  stopped and never injects a result or wakes the parent. */
+	async stopHelper(params: { helperId?: unknown; sessionId?: unknown }): Promise<HelperStopResult> {
+		const helperId = typeof params.helperId === "string" ? params.helperId.trim() : "";
+		if (!helperId) return { ok: false, error: "helperId is required" };
+		const record = readBotHelper(helperId, this.agentDir());
+		if (!record) return { ok: false, error: `unknown helper "${helperId}"` };
+		if (
+			typeof params.sessionId === "string" &&
+			params.sessionId.length > 0 &&
+			params.sessionId !== record.parentSessionId
+		) {
+			return { ok: false, error: "helper does not belong to this session" };
+		}
+		if (record.status === "running") {
+			const stopped = stopBotHelper(helperId, this.agentDir());
+			if (stopped) {
+				this.#emitHelperEvent(record.parentSessionId, "helper-completed", helperCardPayload(stopped));
+				this.#disposeHelperRun(helperId, { abort: true });
+				this.#removeHelperSessionArtifacts(stopped);
+				return { ok: true, status: "stopped" };
+			}
+		}
+		return { ok: true, status: record.status };
+	}
+
+	async #discardHelper(record: BotHelperRecord): Promise<void> {
+		const run = this.#helperRuns.get(record.id);
+		if (run) {
+			this.#helperRuns.delete(record.id);
+			this.#helperLastProgress.delete(record.id);
+			try {
+				run.unsubscribe();
+			} catch {
+				// already detached
+			}
+			try {
+				void run.agentSession.abort({ reason: "Parent chat cleared" });
+			} catch {
+				// already settled
+			}
+			try {
+				await run.agentSession.dispose();
+			} catch {
+				// best-effort teardown
+			}
+			void disposeLocalDriversForSession(run.helperSessionId).catch(() => {});
+		}
+		this.#removeHelperSessionArtifacts(record);
+		removeBotHelper(record.id, this.agentDir());
+	}
+
+	async #cleanupHelpersForParent(parentSessionId: string): Promise<void> {
+		for (const record of helpersForParent(parentSessionId, this.agentDir())) await this.#discardHelper(record);
+	}
+
+	async #cleanupHelpersForBot(botId: string): Promise<void> {
+		for (const record of helpersForBot(botId, this.agentDir())) await this.#discardHelper(record);
+	}
+
+	/** Restart reconciler: retire orphaned running helpers as failed (and
+	 *  settle their card), and re-inject terminal-but-unreturned results. */
+	async reconcileBotHelpers(): Promise<void> {
+		const agentDir = this.agentDir();
+		for (const record of listBotHelpers(agentDir)) {
+			if (record.status === "running") {
+				const failed = finishHelper(
+					record.id,
+					"failed",
+					"The helper was interrupted by a daemon restart before it finished.",
+					agentDir,
+				);
+				this.#removeHelperSessionArtifacts(record);
+				if (!failed) continue;
+				this.#emitHelperEvent(failed.parentSessionId, "helper-completed", helperCardPayload(failed));
+				await this.#settleHelperResult(failed);
+				continue;
+			}
+			if ((record.status === "completed" || record.status === "failed") && record.returnedAt === undefined) {
+				await this.#settleHelperResult(record);
+			}
+			this.#removeHelperSessionArtifacts(record);
+		}
+	}
+
 	async snapshot(
 		sessionId: string,
 		options?: { tailEntries?: number },
@@ -7759,6 +8493,7 @@ export class DaemonSessionHost {
 				pendingBrowserHandoffs?: ReturnType<typeof browserHandoffRequestPayload>[];
 				pendingCredentialUses?: ReturnType<typeof credentialUseRequestPayload>[];
 				pendingMailConnects?: ReturnType<typeof mailConnectRequestPayload>[];
+				helpers?: HelperCardPayload[];
 				pendingMcpAuth?: McpAuthRequest[];
 				state: {
 					goalMode?: unknown;
@@ -7823,6 +8558,9 @@ export class DaemonSessionHost {
 			);
 			snap.pendingMailConnects = [...live.approvals.pendingMailConnects.values()].map(mailConnectRequestPayload);
 			snap.pendingMcpAuth = [...live.pendingMcpAuth.values()];
+			// Background-helper cards owned by this parent chat (snapshot
+			// hydration path; live pushes stay the fast path).
+			snap.helpers = helpersForParent(sessionId, this.agentDir()).map(helperCardPayload);
 			snap.projections = this.#projections.snapshot(sessionId);
 			return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
 		}
@@ -7860,6 +8598,10 @@ export class DaemonSessionHost {
 				this.#projections.seedIfAbsent(sessionId, { entries: snap.entries });
 			}
 			snap.projections = this.#projections.snapshot(sessionId);
+			(snap as unknown as { helpers?: HelperCardPayload[] }).helpers = helpersForParent(
+				sessionId,
+				this.agentDir(),
+			).map(helperCardPayload);
 			return snap;
 		};
 		// Tail fast path (LIMIT-style paging): parse only the last
@@ -7941,7 +8683,10 @@ export class DaemonSessionHost {
 		const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
 		if (!match) throw new Error(`Unknown session: ${sessionId}`);
 		const fallback = await snapshotFromJsonl(match.session.path, sessionId, tail);
-		return tailLimit ? applyTailWindow(fallback, tailLimit) : fallback;
+		const withHelpers = fallback as unknown as { helpers?: HelperCardPayload[] };
+		withHelpers.helpers = helpersForParent(sessionId, this.agentDir()).map(helperCardPayload);
+		const fallbackSnap = withHelpers as unknown as typeof fallback;
+		return tailLimit ? applyTailWindow(fallbackSnap, tailLimit) : fallbackSnap;
 	}
 
 	/**
@@ -8369,6 +9114,7 @@ export class DaemonSessionHost {
 	 * workspace files are never touched.
 	 */
 	async deleteSession(sessionId: string): Promise<void> {
+		await this.#cleanupHelpersForParent(sessionId);
 		// Cascade target collection BEFORE any mutation. Subagent transcripts
 		// live at depth 3 (`<slug>/<parent-file-base>/<subId>.jsonl`) — the
 		// depth-2 cleanup glob below never sees them, so deleting a parent
@@ -8608,6 +9354,17 @@ export class DaemonSessionHost {
 				sessionId,
 				payload: mailConnectRequestPayload(record),
 			});
+		}
+		// Helper cards: redirect a late subscriber to the same state the snapshot
+		// carries (started, optional progress, completed for terminal records).
+		for (const record of helpersForParent(sessionId, this.agentDir())) {
+			const payload = helperCardPayload(record);
+			this.emitEvent(conn, { kind: "helper-started", seq: 0, sessionId, payload });
+			if (record.status === "running") {
+				if (payload.progress) this.emitEvent(conn, { kind: "helper-updated", seq: 0, sessionId, payload });
+			} else {
+				this.emitEvent(conn, { kind: "helper-completed", seq: 0, sessionId, payload });
+			}
 		}
 		this.replayRecentResolutions(sessionId, conn);
 		// The subscribe watermark is the journal tail, never the non-journal

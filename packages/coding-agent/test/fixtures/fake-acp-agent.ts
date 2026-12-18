@@ -22,6 +22,8 @@ class FakeAgent implements Agent {
 	#conn: AgentSideConnection | undefined;
 	#sessionId = "fake-session-1";
 	#selectedModel: string | undefined;
+	#waitResolve: (() => void) | undefined;
+	#waitCancelled = false;
 
 	setConnection(connection: AgentSideConnection): void {
 		this.#conn = connection;
@@ -94,6 +96,16 @@ class FakeAgent implements Agent {
 		if (scenario === "crash") {
 			process.exit(7);
 		}
+		if (scenario === "wait") {
+			// Hold the turn open until the client sends session/cancel (helper stop).
+			const started = process.env.FAKE_ACP_WAIT_STARTED_FILE;
+			if (started) await Bun.write(started, "started\n");
+			await new Promise<void>(resolve => {
+				this.#waitResolve = resolve;
+				if (this.#waitCancelled) resolve();
+			});
+			return { stopReason: this.#waitCancelled ? ("cancelled" as const) : ("end_turn" as const) };
+		}
 		// Permission request: the driver must route it through the bridge.
 		const permission = await conn.requestPermission({
 			sessionId: this.#sessionId,
@@ -130,7 +142,12 @@ class FakeAgent implements Agent {
 		return { stopReason: "end_turn" as const };
 	}
 
-	async cancel() {}
+	async cancel() {
+		this.#waitCancelled = true;
+		this.#waitResolve?.();
+		const marker = process.env.FAKE_ACP_CANCEL_FILE;
+		if (marker) await Bun.write(marker, "cancelled\n");
+	}
 	async authenticate() {
 		return {};
 	}

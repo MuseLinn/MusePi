@@ -689,6 +689,8 @@ export class AgentSession {
 	/** The identity this session's memory belongs to, when it is not a folder. */
 	#memoryScope: string | undefined;
 	#agentKind: "main" | "sub" = "main";
+	/** Session facts forwarded to registered-tool enablement gates. */
+	#toolEnablement: AgentSessionConfig["toolEnablement"];
 	#scoutAllowedBySpawnPolicy = true;
 	#providerSessionId: string | undefined;
 	#freshProviderSessionId: string | undefined;
@@ -1200,6 +1202,7 @@ export class AgentSession {
 		this.agent = config.agent;
 		this.sessionManager = config.sessionManager;
 		this.settings = config.settings;
+		this.#toolEnablement = config.toolEnablement;
 		this.#modelRegistry = config.modelRegistry;
 		this.#flushDurableToolIntent = config.flushDurableToolIntent;
 		this.#codexResetCoordinator = config.codexResetCoordinator ?? defaultCodexAutoRedeemCoordinator;
@@ -5424,7 +5427,7 @@ export class AgentSession {
 		const shouldDrop = (name: string): boolean => {
 			if (disabled.has(name)) return true;
 			const gate = gates.find(entry => entry.name === name)?.enabled;
-			return gate ? gate({ settings: this.settings }) === false : false;
+			return gate ? gate({ settings: this.settings, ...this.#toolEnablement }) === false : false;
 		};
 		const removed = active.filter(shouldDrop);
 		if (removed.length > 0) {

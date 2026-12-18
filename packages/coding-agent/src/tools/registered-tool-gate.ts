@@ -10,11 +10,15 @@
  * The rule is shared by every registered tool (bundled or user), so a plugin
  * cannot accidentally opt out of the user's denylist.
  */
-import type { RegisteredTool, ToolEnablementSettings } from "../extensibility/extensions/types";
+import type { RegisteredTool, ToolEnablementContext, ToolEnablementSettings } from "../extensibility/extensions/types";
 
 /** True when the session should offer this registered tool. */
-export function isRegisteredToolEnabled(tool: RegisteredTool, settings: ToolEnablementSettings): boolean {
+export function isRegisteredToolEnabled(
+	tool: RegisteredTool,
+	settings: ToolEnablementSettings,
+	facts: Omit<ToolEnablementContext, "settings"> = {},
+): boolean {
 	const disabled = settings.get("tools.disabled");
 	if (Array.isArray(disabled) && disabled.includes(tool.definition.name)) return false;
-	return tool.definition.enabled?.({ settings }) !== false;
+	return tool.definition.enabled?.({ settings, ...facts }) !== false;
 }

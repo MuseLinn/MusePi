@@ -118,6 +118,10 @@ export interface LocalSessionDriver {
 interface LiveDriver {
 	driver: LocalSessionDriver;
 	bridge?: McpBridgeHandle;
+	/** Bind the current turn's stream sink; the driver is reused across turns
+	 *  but its `onUpdate` hook was created once, so a second prompt must route
+	 *  its updates to the new assistant stream instead of the settled first one. */
+	setSink?: (sink: ((update: SessionNotification) => void) | undefined) => void;
 }
 
 const liveBySession = new Map<string, LiveDriver>();
@@ -144,7 +148,11 @@ function sessionKeyId(session: ToolSession): string | undefined {
 function lastUserText(context: GenerateContext): string {
 	for (let i = context.messages.length - 1; i >= 0; i--) {
 		const message = context.messages[i]!;
-		if (message.role !== "user") continue;
+		// A background helper result (W514) converts from its hidden custom
+		// message into a developer message: it is the current prompt for this
+		// fresh parent turn, so the local driver must send it rather than an
+		// older user message.
+		if (message.role !== "user" && message.role !== "developer") continue;
 		if (typeof message.content === "string") return message.content;
 		return message.content
 			.filter((part): part is { type: "text"; text: string } => part.type === "text")
@@ -267,9 +275,10 @@ function streamLocalAcp(
 					command: executable,
 					...(bridge ? { mcpServers: [{ name: bridge.name, url: bridge.url }] } : {}),
 				};
+				const sink: { current?: (update: SessionNotification) => void } = {};
 				const driverHooks = {
 					onUpdate: (update: SessionNotification) => {
-						applyUpdate(assistant, stream, update);
+						sink.current?.(update);
 					},
 					permissionBridge: deps.permissionBridge,
 				};
@@ -283,7 +292,13 @@ function streamLocalAcp(
 						: kind === "claude"
 							? new ClaudeDriver(fullSpec, driverHooks)
 							: new AcpDriver(fullSpec, driverHooks));
-				live = { driver, bridge };
+				live = {
+					driver,
+					bridge,
+					setSink: next => {
+						sink.current = next;
+					},
+				};
 				liveBySession.set(key, live);
 			}
 			if (options?.signal?.aborted) {
@@ -301,6 +316,7 @@ function streamLocalAcp(
 				void live?.driver.cancel();
 			};
 			options?.signal?.addEventListener("abort", onAbort, { once: true });
+			live.setSink?.(update => applyUpdate(assistant, stream, update));
 			try {
 				const text = lastUserText(context);
 				const result = await live.driver.prompt(text);
@@ -310,6 +326,7 @@ function streamLocalAcp(
 					message: assistant,
 				} as AssistantMessageEvent);
 			} finally {
+				live.setSink?.(undefined);
 				options?.signal?.removeEventListener("abort", onAbort);
 			}
 		} catch (error) {

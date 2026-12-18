@@ -162,6 +162,8 @@ export interface AgentSessionConfig {
 	cacheWarmer?: CacheWarmer;
 	/** Loaded skills already discovered by the SDK. */
 	skills?: Skill[];
+	/** Session facts handed to tool enablement gates (`enabled({ settings, … })`). */
+	toolEnablement?: Omit<import("../extensibility/extensions/types").ToolEnablementContext, "settings">;
 	/** Skill loading warnings already captured by the SDK. */
 	skillWarnings?: SkillWarning[];
 	/** Whether runtime reloads may rediscover disk-backed skills. */
