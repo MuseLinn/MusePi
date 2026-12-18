@@ -41,6 +41,8 @@ export class ModelsService implements DaemonService {
 	constructor(
 		private readonly host: Pick<DaemonSessionHost, "get" | "ensureRegistry"> & {
 			broadcastModelsChanged(): void;
+			/** Local engine effort ladder (`local:<engine>[/<model>]`), lazy. */
+			localModelEfforts?(selector: string): Promise<string[] | null>;
 		},
 	) {}
 
@@ -198,6 +200,14 @@ export class ModelsService implements DaemonService {
 		// the current model's ladder from here.
 		const p = (params ?? {}) as { id: string };
 		if (!p.id) throw new Error("model id required");
+		// Local-agent selectors (`local:<engine>[/<model>]`) have no catalog
+		// row: their ladder is the engine's own advertised effort option,
+		// probed lazily by LocalAgentsService. Unsupported engines answer an
+		// empty ladder so the picker hides the row instead of inventing levels.
+		if (p.id.startsWith("local:")) {
+			const efforts = this.host.localModelEfforts ? await this.host.localModelEfforts(p.id) : null;
+			return { id: p.id, provider: "local", efforts: efforts ?? [] };
+		}
 		const registry = await this.host.ensureRegistry();
 		if (!registry) return null;
 		await registry.refreshIfStale();

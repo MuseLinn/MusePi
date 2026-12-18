@@ -108,6 +108,43 @@ describe("bot.upsert engine binding", () => {
 		});
 	});
 
+	it("stores and clears a local effort field, refusing garbled values (W522)", () => {
+		withService((svc, _dir, agentDir) => {
+			const fake = path.join(_dir, "fake-acp.ts");
+			writeFileSync(fake, "// fake\n");
+			mkdirSync(agentDir, { recursive: true });
+			writeFileSync(
+				path.join(agentDir, "settings.json"),
+				JSON.stringify({
+					"localAgents.custom": [{ id: "custom-mine", name: "Mine", command: fake, args: [], kind: "acp" }],
+				}),
+			);
+			svc.upsert({
+				id: "effort-bot",
+				name: "Effort Bot",
+				engine: "local:custom-mine/m-fast",
+				effort: " high ",
+			});
+			expect(readBot("effort-bot", agentDir)).toMatchObject({
+				engine: "local:custom-mine/m-fast",
+				effort: "high",
+			});
+			// Upsert replaces the identity: omitting effort clears it.
+			svc.upsert({ id: "effort-bot", name: "Effort Bot", engine: "local:custom-mine/m-fast" });
+			expect(readBot("effort-bot", agentDir)?.effort).toBeUndefined();
+			// Garbled values are refused instead of silently dropped.
+			expect(() =>
+				svc.upsert({
+					id: "bad-effort",
+					name: "Bad",
+					engine: "local:custom-mine",
+					effort: "very high!!",
+				}),
+			).toThrow(/effort must be a short level name/);
+			expect(readBot("bad-effort", agentDir)).toBeNull();
+		});
+	});
+
 	it("refuses an unknown engine and mints nothing", () => {
 		withService((svc, _dir, agentDir) => {
 			expect(() => svc.upsert({ id: "ghosted", name: "Ghost", engine: "local:ghost" })).toThrow(

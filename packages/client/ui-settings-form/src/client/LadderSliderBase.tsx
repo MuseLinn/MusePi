@@ -302,10 +302,11 @@ function ladderRungs(
 	efforts: readonly string[],
 	ceiling: string | null | undefined,
 	labelFor: (level: string | null) => string,
+	options: { offLabel?: string; showAuto?: boolean } = {},
 ): LadderRung[] {
 	const ceilingIndex = ceiling ? efforts.indexOf(ceiling) : -1;
 	const cappedFrom = ceilingIndex === -1 ? efforts.length : ceilingIndex + 1;
-	const rungs: LadderRung[] = [{ level: null, label: labelFor(null), capped: false, auto: false }];
+	const rungs: LadderRung[] = [{ level: null, label: options.offLabel ?? labelFor(null), capped: false, auto: false }];
 	efforts.forEach((level, index) => {
 		rungs.push({
 			level,
@@ -314,7 +315,9 @@ function ladderRungs(
 			auto: false,
 		});
 	});
-	rungs.push({ level: "auto", label: t("transcript.thinkingAuto"), capped: false, auto: true });
+	if (options.showAuto !== false) {
+		rungs.push({ level: "auto", label: t("transcript.thinkingAuto"), capped: false, auto: true });
+	}
 	return rungs;
 }
 
@@ -373,6 +376,12 @@ interface LadderSliderProps {
 	 *  render their own single label/value row above the slider (the bot
 	 *  manage pane), so the level is named once, not twice. */
 	hideHead?: boolean;
+	/** Label for the null rung; defaults to the built-in "off" copy. Local
+	 *  engines use it for their own default-model value instead. */
+	offLabel?: string;
+	/** Whether the built-in per-turn `auto` rung is part of the ladder.
+	 *  Local engines expose only the effort values their CLI names. */
+	showAuto?: boolean;
 	onCommit(level: string | null): void;
 }
 
@@ -383,9 +392,11 @@ export function LadderSlider({
 	ceiling = null,
 	disabled = false,
 	hideHead = false,
+	offLabel,
+	showAuto = true,
 	onCommit,
 }: LadderSliderProps): ReactNode {
-	const rungs = ladderRungs(efforts, ceiling, thinkingLabel);
+	const rungs = ladderRungs(efforts, ceiling, thinkingLabel, { offLabel, showAuto });
 	const last = Math.max(1, rungs.length - 1);
 	const committed = ladderIndex(rungs, value);
 	// Rungs above the model's ceiling are visible but unreachable: a gesture that

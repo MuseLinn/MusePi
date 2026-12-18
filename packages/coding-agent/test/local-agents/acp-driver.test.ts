@@ -132,4 +132,98 @@ describe("AcpDriver against fake agent", () => {
 			await driver.dispose();
 		}
 	});
+
+	it("applies model then effort through the session config option and reports the ladder (W522)", async () => {
+		const updates: SessionNotification[] = [];
+		const driver = new AcpDriver(
+			{ ...fakeSpec("model-effort"), model: "m-fast", effort: "high" },
+			{ onUpdate: update => updates.push(update) },
+		);
+		try {
+			await driver.start();
+			expect(driver.effortLevels).toEqual(["low", "medium", "high", "max"]);
+			await driver.prompt("hello");
+			const texts = updates
+				.map(update => (update.update as { content?: { text?: string } }).content?.text ?? "")
+				.join("");
+			expect(texts).toContain("model:m-fast");
+			expect(texts).toContain("effort:high");
+		} finally {
+			await driver.dispose();
+		}
+	});
+
+	it("refuses an effort the engine does not advertise", async () => {
+		const driver = new AcpDriver({ ...fakeSpec("model-effort"), model: "m-default", effort: "extreme" }, {});
+		try {
+			await expect(driver.start()).rejects.toThrow(/does not offer effort "extreme"/);
+		} finally {
+			await driver.dispose();
+		}
+	});
+
+	it("refuses an effort on an engine with no effort option", async () => {
+		const driver = new AcpDriver({ ...fakeSpec("model-select"), effort: "high" }, {});
+		try {
+			await expect(driver.start()).rejects.toThrow(/does not offer a thinking effort option/);
+		} finally {
+			await driver.dispose();
+		}
+	});
+
+	it("updates a live session's effort and resets to the engine default", async () => {
+		const updates: SessionNotification[] = [];
+		const driver = new AcpDriver(
+			{ ...fakeSpec("model-effort"), model: "m-fast" },
+			{ onUpdate: update => updates.push(update) },
+		);
+		try {
+			await driver.start();
+			await driver.prompt("first");
+			expect(await driver.setEffort("medium")).toBe(true);
+			await driver.prompt("second");
+			expect(await driver.setEffort(undefined)).toBe(true);
+			await driver.prompt("third");
+			expect(await driver.setEffort("not-a-level")).toBe(false);
+			const texts = updates
+				.map(update => (update.update as { content?: { text?: string } }).content?.text ?? "")
+				.join("");
+			expect(texts).toContain("model:m-fasteffort:default");
+			expect(texts).toContain("model:m-fasteffort:medium");
+			expect(texts.match(/model:m-fasteffort:default/g)).toHaveLength(2);
+			expect(texts).not.toContain("effort:high");
+		} finally {
+			await driver.dispose();
+		}
+	});
+});
+
+describe("probeAcpCatalog", () => {
+	it("reads models and per-model efforts from a real ACP session", async () => {
+		const { probeAcpCatalog } = await import("../../src/local-agents/probe");
+		const probe = await probeAcpCatalog(
+			{
+				id: "fake",
+				command: "bun",
+				args: ["run", FIXTURE],
+				env: { FAKE_ACP_SCENARIO: "model-effort" },
+				model: "m-fast",
+			},
+			{ timeoutMs: 15_000 },
+		);
+		expect(probe?.models).toEqual([
+			{ id: "m-default", label: "Default" },
+			{ id: "m-fast", label: "Fast" },
+		]);
+		expect(probe?.efforts).toEqual(["low", "medium", "high", "max"]);
+	});
+
+	it("returns null on timeout instead of hanging the picker", async () => {
+		const { probeAcpCatalog } = await import("../../src/local-agents/probe");
+		const probe = await probeAcpCatalog(
+			{ id: "fake", command: "bun", args: ["run", FIXTURE], env: { FAKE_ACP_SCENARIO: "hang" } },
+			{ timeoutMs: 150 },
+		);
+		expect(probe).toBeNull();
+	});
 });

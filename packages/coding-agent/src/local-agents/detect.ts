@@ -35,10 +35,20 @@ import * as path from "node:path";
 import { planSpawn } from "../connectors/cli";
 import type { LocalAgentEngine } from "./registry";
 
+/** ACP session fallback budget when the CLI listing command already failed:
+ *  bounded on its own so a hung handshake cannot stall the engine row. */
+const PROBE_FALLBACK_TIMEOUT_MS = 20_000;
+
 /** Version-probe budget (dsbot discover discipline: 5 s, then kill). */
 export const VERSION_PROBE_TIMEOUT_MS = 5_000;
-/** Version-probe output cap in characters (matches the connector artifact cap order). */
+/** Output cap in characters for ordinary version probes. */
 export const VERSION_OUTPUT_MAX_CHARS = 8_192;
+/** Model listings are long (`opencode models` on this machine is ~12 KB, 336
+ *  lines, and grows with providers) — the version cap truncated the tail. */
+export const MODEL_PROBE_OUTPUT_MAX_CHARS = 262_144;
+/** Model-listing budget in ms (DS allows a 10 s listing; OpenCode cold start
+ *  plus DB read stays inside it). Each engine is bounded independently. */
+export const MODEL_PROBE_TIMEOUT_MS = 10_000;
 /** Login-probe budget: status commands are network-backed on some CLIs
  *  (dsbot allows 6 s for the same reason); 5 s matches the version probe. */
 export const LOGIN_PROBE_TIMEOUT_MS = 5_000;
@@ -48,7 +58,7 @@ export const LOGIN_PROBE_TIMEOUT_MS = 5_000;
 export type ProbeRunResult = { stdout: string; stderr: string; ok: boolean };
 export type ProbeRunner = (
 	argv: readonly string[],
-	opts?: { env?: Record<string, string>; timeoutMs?: number },
+	opts?: { env?: Record<string, string>; timeoutMs?: number; maxOutputChars?: number },
 ) => Promise<ProbeRunResult>;
 
 export type SignInState = boolean | null;
@@ -96,9 +106,12 @@ export interface LocalAgentDetection {
 	 *  is the picker display (catalog display names, else the id). Absent =
 	 *  nothing enumerable — the picker falls back to a CLI-default row. */
 	models?: Array<{ id: string; label: string }>;
-	/** Where `models` came from ("config" | "command"), for the fallback
+	/** Where `models` came from ("config" | "command" | "session"), for the fallback
 	 *  row's source label. Absent with `models`. */
-	modelsSource?: "config" | "command";
+	modelsSource?: "config" | "command" | "session";
+	/** The engine declares a model-listing source whose empty cached result
+	 *  the picker may re-probe on open (detected rows only). */
+	modelsCapable?: boolean;
 	/** Driving attribution from the registry entry (acp/native/none). */
 	driver?: string;
 	/** Monogram badge from the registry entry, for picker/pane rows. */
@@ -123,6 +136,13 @@ export interface DetectDeps {
 	runSystemProbe?: ProbeRunner;
 	/** Login-probe timeout in ms (defaults to {@link LOGIN_PROBE_TIMEOUT_MS}). */
 	loginProbeTimeoutMs?: number;
+	/** Model-listing probe budget in ms (defaults to {@link MODEL_PROBE_TIMEOUT_MS}). */
+	modelProbeTimeoutMs?: number;
+	/** Test seam: ACP session catalog probe used when a CLI's model command fails. */
+	acpCatalogProbe?: (
+		spec: { id: string; command: string; args?: readonly string[]; env?: Record<string, string>; model?: string },
+		options: { timeoutMs: number },
+	) => Promise<{ models: Array<{ id: string; label: string }>; efforts: string[] } | null>;
 	/** Extra environment merged over the inherited env for spaws in this
 	 *  detection (profile isolation, W338). Absent = inherited env only. */
 	env?: Record<string, string>;
@@ -238,14 +258,14 @@ export function parseCliVersion(text: string): string | undefined {
 	return match?.[1];
 }
 
-export function truncateProbeOutput(text: string): string {
-	return text.length > VERSION_OUTPUT_MAX_CHARS ? text.slice(0, VERSION_OUTPUT_MAX_CHARS) : text;
+export function truncateProbeOutput(text: string, maxChars: number = VERSION_OUTPUT_MAX_CHARS): string {
+	return text.length > maxChars ? text.slice(0, maxChars) : text;
 }
 
 /** Default version runner: the connector spawn discipline via planSpawn. */
 export async function defaultRunVersion(
 	argv: readonly string[],
-	opts?: { env?: Record<string, string>; timeoutMs?: number },
+	opts?: { env?: Record<string, string>; timeoutMs?: number; maxOutputChars?: number },
 ): Promise<{ stdout: string; stderr: string; ok: boolean }> {
 	const env = { ...process.env, ...(opts?.env ?? {}) } as Record<string, string | undefined>;
 	const searchPath = env.PATH ?? "";
@@ -270,9 +290,10 @@ export async function defaultRunVersion(
 			proc.exited,
 		]);
 		if (timedOut) return { stdout: "", stderr: "version probe timed out", ok: false };
+		const cap = opts?.maxOutputChars ?? VERSION_OUTPUT_MAX_CHARS;
 		return {
-			stdout: truncateProbeOutput(stdout),
-			stderr: truncateProbeOutput(stderr),
+			stdout: truncateProbeOutput(stdout, cap),
+			stderr: truncateProbeOutput(stderr, cap),
 			ok: exitCode === 0,
 		};
 	} catch (error) {
@@ -903,7 +924,7 @@ export async function detectEngineModels(
 	engine: LocalAgentEngine,
 	executable: string,
 	deps: DetectDeps & { homeDir?: string } = {},
-): Promise<{ models: Array<{ id: string; label: string }>; source: "config" | "command" } | undefined> {
+): Promise<{ models: Array<{ id: string; label: string }>; source: "config" | "command" | "session" } | undefined> {
 	try {
 		if (engine.kind === "codex") {
 			const home = deps.homeDir ?? os.homedir();
@@ -951,9 +972,42 @@ export async function detectEngineModels(
 			const run = deps.runVersion ?? defaultRunVersion;
 			// DS allows the listing 10s (agy can spend a few seconds fetching);
 			// the generic version probe's 5s budget clipped slow listings.
-			const result = await run([executable, ...engine.modelsArgs], { env: deps.env, timeoutMs: 10_000 });
-			const models = parseModelListing(result.stdout ?? "");
+			const timeoutMs = deps.modelProbeTimeoutMs ?? MODEL_PROBE_TIMEOUT_MS;
+			const result = await runProbeWithTimeout(
+				() =>
+					run([executable, ...engine.modelsArgs!], {
+						env: deps.env,
+						timeoutMs,
+						// Version-sized 8 KB cap cut long listings (OpenCode's 336
+						// models are ~12 KB) — give listings their own budget.
+						maxOutputChars: MODEL_PROBE_OUTPUT_MAX_CHARS,
+					}),
+				timeoutMs + 500,
+			);
+			const models = parseModelListing(result?.stdout ?? "");
 			if (models.length > 0) return { models, source: "command" };
+			// The listing command failed/timed out/was empty: ask the engine's
+			// own ACP session for the model config option. This works for
+			// OpenCode 2.x and never waits for a bot turn to warm anything up.
+			const probeTimeoutMs = deps.modelProbeTimeoutMs ?? PROBE_FALLBACK_TIMEOUT_MS;
+			const spec = {
+				id: engine.id,
+				command: executable,
+				...(engine.args ? { args: engine.args } : {}),
+				...(deps.env ? { env: deps.env } : {}),
+			};
+			let probed: { models: Array<{ id: string; label: string }>; efforts: string[] } | null = null;
+			try {
+				if (deps.acpCatalogProbe) {
+					probed = await deps.acpCatalogProbe(spec, { timeoutMs: probeTimeoutMs });
+				} else {
+					const probe = await import("./probe");
+					probed = await probe.probeAcpCatalog(spec, { timeoutMs: probeTimeoutMs });
+				}
+			} catch {
+				probed = null;
+			}
+			if (probed && probed.models.length > 0) return { models: probed.models, source: "session" };
 		}
 	} catch {
 		return undefined;
@@ -1045,5 +1099,6 @@ export async function detectLocalAgent(engine: LocalAgentEngine, deps: DetectDep
 		...(accountLabel !== "" ? { accountLabel } : {}),
 		...(versionUnknown ? { versionUnknown: true } : {}),
 		...(enumerated ? { models: enumerated.models, modelsSource: enumerated.source } : {}),
+		modelsCapable: engine.kind === "codex" || Boolean(engine.modelsArgs?.length),
 	};
 }

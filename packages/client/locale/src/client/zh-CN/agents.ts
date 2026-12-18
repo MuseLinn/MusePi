@@ -318,8 +318,9 @@ export const agents = {
 	"agents.botEngineSignInNeeded": "未登录",
 	"agents.botEngineLoginUnknown": "登录态未知",
 	"agents.botEngineNoDriver": "暂无驱动",
-	"agents.botEngineDefaultSource": "未枚举到模型列表 — CLI 默认",
-	"agents.botEngineCliDefault": "CLI 默认",
+	"agents.botEngineDefaultSource": "未枚举到模型列表 — 使用该引擎的默认模型",
+	"agents.botEngineCliDefault": "该引擎的默认模型（CLI 默认）",
+	"agents.botEngineEffortDefault": "引擎默认",
 	"agents.botEngineManageLocal": "本地 Agent 设置",
 
 	"agents.botEngineSignIn": "去登录",

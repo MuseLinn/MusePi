@@ -70,7 +70,7 @@ describe("localEngineOptions profile grouping", () => {
 		const work = options[0].children?.[0];
 		expect(work?.disabled).toBe(true);
 		expect(work?.children).toEqual([
-			{ value: "local:claude@work", label: "CLI default", description: labels.defaultSource },
+			{ value: "local:claude@work", label: "Engine default (CLI default)", description: labels.defaultSource },
 		]);
 	});
 
@@ -81,7 +81,7 @@ describe("localEngineOptions profile grouping", () => {
 		// matching child a bot on it showed its raw route in the trigger.
 		expect(options[0].children?.map(child => child.value)).toEqual(["local:claude", "local:claude/sonnet"]);
 		const fallback = options[0].children?.[0];
-		expect(fallback?.label).toBe("CLI default");
+		expect(fallback?.label).toBe("Engine default (CLI default)");
 		expect(fallback?.description).toBeUndefined();
 	});
 });

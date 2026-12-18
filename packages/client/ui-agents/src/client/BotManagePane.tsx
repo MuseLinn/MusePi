@@ -48,7 +48,7 @@ import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { BotLookTabs } from "./bot-look-tabs";
-import { joinBotModel, splitBotModel } from "./bot-model-level";
+import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
 import {
 	type BotChoiceOption,
 	BotChoicePicker,
@@ -57,6 +57,7 @@ import {
 	engineSwitchNotes,
 	inheritLabel,
 	LocalAgentSettingsFooter,
+	localEngineEffortSelector,
 	localEngineOptions,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
@@ -334,7 +335,8 @@ export function BotManagePane({
 	 *  suffix. The suffix is what the thinking ladder edits, and the bare model
 	 *  is what the catalog rows match — one stored string, two readings. */
 	const modelState = splitBotModel(bot.model);
-	const modelLadder = useModelLadder(rpc, modelState.model);
+	const ladderSelector = engineTab === "local" ? localEngineEffortSelector(bot.engine) : modelState.model;
+	const modelLadder = useModelLadder(rpc, ladderSelector);
 	const badges = [
 		bot.main === true ? t("agents.botsMain") : null,
 		bot.pinned === true ? t("agents.botsPinned") : null,
@@ -1126,7 +1128,11 @@ export function BotManagePane({
 	/** Engine switch from the panel: same confirmation notes and part-roll
 	 *  sequence as the settings dialog (shared helpers in model-picker);
 	 *  the write itself rides this pane's existing whole-identity merge. */
-	const applyEngineSwitch = async (nextRoute: string, nextModel: string | undefined): Promise<void> => {
+	const applyEngineSwitch = async (
+		nextRoute: string,
+		nextModel: string | undefined,
+		nextEffort?: string,
+	): Promise<void> => {
 		if (busy) return;
 		const notes = engineSwitchNotes(
 			{
@@ -1136,20 +1142,16 @@ export function BotManagePane({
 				localMcp: t("agents.botEngineConfirmLocalMcp"),
 				signIn: t("agents.botEngineConfirmSignIn"),
 				privateSide: t("agents.botEngineConfirmPrivate"),
-				// Route model segment (`local:<engine>/<model>`; ids may
-				// contain slashes) named in the confirmation (W339).
-				model: nextRoute.includes("/")
-					? t("agents.botEngineConfirmModel", {
-							model: nextRoute
-								.replace(/^local:/, "")
-								.split("/")
-								.slice(1)
-								.join("/"),
-						})
-					: undefined,
+				// Shared formatter names the target engine/model (local keeps
+				// slashy ids and shows the target effort; built-in shows the
+				// chosen built-in selector).
+				model: t("agents.botEngineConfirmModel"),
+				localDefault: t("agents.botEngineCliDefault"),
 			},
 			localEngineRows,
 			nextRoute,
+			nextModel ?? resolvedDefault?.value,
+			nextEffort,
 		).join("\n");
 		const ok = await confirm(
 			`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
@@ -1161,6 +1163,7 @@ export function BotManagePane({
 			const identity = await saveIdentity(rpc, bot.id, {
 				engine: nextRoute || undefined,
 				model: nextModel,
+				effort: nextRoute ? nextEffort : undefined,
 			});
 			onSaved?.(identity);
 			const rolled = await rollPartForEngineSwitch(rpc, bot.id);
@@ -1247,14 +1250,32 @@ export function BotManagePane({
 						<span className="gui-bot-picker-level" data-bot-picker-level={modelState.level}>
 							{thinkingLabel(modelState.level)}
 						</span>
+					) : engineTab === "local" && bot.effort?.trim() ? (
+						<span className="gui-bot-picker-level" data-bot-picker-effort={bot.effort}>
+							{["minimal", "low", "medium", "high", "xhigh", "max", "auto"].includes(bot.effort)
+								? thinkingLabel(bot.effort)
+								: bot.effort}
+						</span>
 					) : null
 				}
 			/>
-			{engineTab === "model" && modelLadder ? (
+			{modelLadder ? (
 				<BotThinkingRow
-					level={modelState.level}
+					level={engineTab === "local" ? (bot.effort ?? null) : modelState.level}
 					ladder={modelLadder}
-					onCommit={level => void writeField({ model: joinBotModel(modelState.model, level) || undefined })}
+					offLabel={engineTab === "local" ? t("agents.botEngineEffortDefault") : undefined}
+					showAuto={engineTab !== "local"}
+					onCommit={level => {
+						if (engineTab === "local") {
+							// Stored on the identity; session-host pushes it to a live
+							// ACP session or the next part picks it up at creation.
+							void writeField({ effort: level ?? undefined });
+							return;
+						}
+						void writeField({
+							model: joinBotModel(modelState.model, level as BotThinkingSuffix | null) || undefined,
+						});
+					}}
 				/>
 			) : null}
 		</div>

@@ -25,7 +25,6 @@ import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/Thinkin
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { BotThinkingSuffix } from "./bot-model-level";
 import type { ModelLadder } from "./use-model-ladder";
 
 /** One selectable identity and how the list presents it. */
@@ -492,6 +491,9 @@ export interface LocalEngineRowView {
 	 *  as id==label. */
 	models?: Array<string | { id: string; label?: string }>;
 	modelsSource?: string;
+	/** The engine declares a listing source (command or config) whose probe
+	 *  may still be retried when a cached row arrived with no models. */
+	modelsCapable?: boolean;
 	/** Daemon-computed: a driver exists for this row (kind + attribution). */
 	drivable?: boolean;
 	driver?: string;
@@ -521,37 +523,56 @@ export function useLocalEngineRows(
 	enabled: boolean,
 ): { rows: LocalEngineRowView[]; reload(refresh?: boolean): void } {
 	const [rows, setRows] = useState<LocalEngineRowView[]>([]);
+	const retriedRef = useRef(false);
+	const mapRows = (list: LocalEngineRowView[]): LocalEngineRowView[] =>
+		list.map(row => ({
+			id: row.id,
+			name: row.name,
+			kind: row.kind,
+			command: row.command,
+			detected: row.detected ?? row.command !== undefined,
+			loginState: row.loginState ?? null,
+			models: row.models,
+			modelsSource: row.modelsSource,
+			modelsCapable: row.modelsCapable,
+			drivable: row.drivable,
+			driver: row.driver,
+			badge: row.badge,
+			signIn: row.signIn,
+			loginFlow: row.loginFlow,
+			logoutGuided: row.logoutGuided,
+			profileId: row.profileId,
+			profileName: row.profileName,
+		}));
 	const reload = (refresh = false): void => {
 		if (!rpc) return;
 		void rpc
 			.request<LocalEngineRowView[]>(refresh ? "localAgents.refresh" : "localAgents.list", {})
 			.then(list => {
 				if (!Array.isArray(list)) return;
-				setRows(
-					list.map(row => ({
-						id: row.id,
-						name: row.name,
-						kind: row.kind,
-						command: row.command,
-						detected: row.detected ?? row.command !== undefined,
-						loginState: row.loginState ?? null,
-						models: row.models,
-						modelsSource: row.modelsSource,
-						drivable: row.drivable,
-						driver: row.driver,
-						badge: row.badge,
-						signIn: row.signIn,
-						loginFlow: row.loginFlow,
-						logoutGuided: row.logoutGuided,
-						profileId: row.profileId,
-						profileName: row.profileName,
-					})),
-				);
+				setRows(mapRows(list));
+				// A cached detection whose model probe failed or timed out must
+				// not leave the picker stuck on "CLI default" until a bot runs:
+				// opening the picker forces one bounded re-probe for those rows.
+				if (
+					!refresh &&
+					!retriedRef.current &&
+					list.some(row => row.drivable === true && row.modelsCapable === true && (row.models?.length ?? 0) === 0)
+				) {
+					retriedRef.current = true;
+					void rpc
+						.request<LocalEngineRowView[]>("localAgents.refresh", {})
+						.then(next => {
+							if (Array.isArray(next)) setRows(mapRows(next));
+						})
+						.catch(() => {});
+				}
 			})
 			.catch(() => {});
 	};
 	useEffect(() => {
 		if (!rpc || !enabled) return;
+		retriedRef.current = false;
 		reload(false);
 	}, [rpc, enabled]);
 	return { rows, reload };
@@ -598,7 +619,7 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 	};
 	const defaultChild = (row: LocalEngineRowView, hasModels: boolean): BotChoiceOption => ({
 		value: `local:${row.id}`,
-		label: labels.defaultModel ?? "CLI default",
+		label: labels.defaultModel ?? "Engine default (CLI default)",
 		...(hasModels ? {} : { description: labels.defaultSource }),
 	});
 	const modelChildren = (row: LocalEngineRowView, includeDefault: boolean): BotChoiceOption[] => {
@@ -697,26 +718,39 @@ export function EngineTabs({
 export function BotThinkingRow({
 	level,
 	ladder,
+	offLabel,
+	showAuto = true,
 	onCommit,
 }: {
-	level: BotThinkingSuffix | null;
+	level: string | null;
 	/** `null` / an empty ladder drops the row: the model has no levels. */
 	ladder: ModelLadder | null;
-	onCommit(level: BotThinkingSuffix | null): void;
+	/** Local engines label the null rung by their own default instead of "off". */
+	offLabel?: string;
+	/** Built-in ladders carry the per-turn `auto` rung; local engines do not. */
+	showAuto?: boolean;
+	onCommit(level: string | null): void;
 }): ReactNode {
 	if (!ladder || ladder.efforts.length === 0) return null;
+	const valueText = level
+		? ["minimal", "low", "medium", "high", "xhigh", "max", "auto"].includes(level)
+			? thinkingLabel(level)
+			: level
+		: (offLabel ?? thinkingLabel(null));
 	return (
 		<div className="bm-thinking-row" data-bot-thinking="">
 			<span className="bm-thinking-label">{t("general.agentInfoThinking")}</span>
 			<span className="bm-thinking-value" data-bot-thinking-value="">
-				{thinkingLabel(level ?? null)}
+				{valueText}
 			</span>
 			<ThinkingSection
 				value={level}
 				efforts={ladder.efforts}
 				ceiling={ladder.ceiling}
 				hideHead
-				onCommit={next => onCommit(next as BotThinkingSuffix | null)}
+				offLabel={offLabel}
+				showAuto={showAuto}
+				onCommit={next => onCommit(next)}
 			/>
 		</div>
 	);
@@ -787,9 +821,36 @@ export interface EngineSwitchNotes {
 	localMcp: string;
 	signIn: string;
 	privateSide: string;
-	/** Pre-formatted model line ("Model: X") when a specific enumerated
-	 *  model is selected; absent/empty omits the line. */
+	/** Model line template containing `{model}` (e.g. "Model: {model}"). */
 	model?: string;
+	/** Label for a local route with no model segment ("CLI default"). */
+	localDefault?: string;
+}
+
+/** Split `local:<engineId>[/<model>]`; the model keeps every slash it has. */
+export function localEngineRouteParts(route: string | undefined): { engineId: string; model?: string } | null {
+	const raw = route?.trim() ?? "";
+	if (!raw.startsWith("local:")) return null;
+	const rest = raw.slice("local:".length);
+	if (rest === "") return null;
+	const slash = rest.indexOf("/");
+	if (slash < 0) return { engineId: rest };
+	const model = rest.slice(slash + 1).trim();
+	return { engineId: rest.slice(0, slash), ...(model ? { model } : {}) };
+}
+
+/** Selector `models.detail` uses for a local engine's thinking ladder. */
+export function localEngineEffortSelector(route: string | undefined): string {
+	const parts = localEngineRouteParts(route);
+	if (!parts) return "";
+	return parts.model ? `local:${parts.engineId}/${parts.model}` : `local:${parts.engineId}`;
+}
+
+function effortLabel(effort: string | undefined): string {
+	const raw = effort?.trim() ?? "";
+	if (!raw) return "";
+	if (["auto", "minimal", "low", "medium", "high", "xhigh", "max"].includes(raw)) return thinkingLabel(raw);
+	return raw;
 }
 
 /** Confirmation notes for an engine switch, from the target row's state. */
@@ -797,13 +858,29 @@ export function engineSwitchNotes(
 	labels: EngineSwitchNotes,
 	rows: readonly LocalEngineRowView[],
 	nextRoute: string,
+	nextModel?: string,
+	nextEffort?: string,
 ): string[] {
-	const targetId = nextRoute.replace(/^local:/, "").split("/")[0] ?? "";
-	const targetRow = targetId ? rows.find(row => row.id === targetId) : undefined;
-	const localWarnings = nextRoute
+	const local = localEngineRouteParts(nextRoute);
+	const targetRow = local ? rows.find(row => row.id === local.engineId) : undefined;
+	const localWarnings = local
 		? [labels.localMcp, ...(targetRow && targetRow.loginState === false ? [labels.signIn] : []), labels.privateSide]
 		: [];
-	const modelLine = labels.model?.trim() ? [labels.model] : [];
+	let modelText: string | undefined;
+	if (local) {
+		const engineName = targetRow?.name?.trim() || local.engineId;
+		const model = local.model ?? labels.localDefault?.trim() ?? "Engine default (CLI default)";
+		const effort = effortLabel(nextEffort);
+		modelText = `${engineName} · ${model}${effort ? ` · ${effort}` : ""}`;
+	} else {
+		const model = nextModel?.trim();
+		if (model) modelText = model;
+	}
+	const template = labels.model?.trim();
+	const modelLine =
+		template && modelText
+			? [template.includes("{model}") ? template.replace("{model}", modelText) : `${template} ${modelText}`]
+			: [];
 	return [labels.history, labels.memory, labels.rooms, ...modelLine, ...localWarnings];
 }
 

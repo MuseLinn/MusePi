@@ -2593,6 +2593,10 @@ describe("BotSettingsDialog", () => {
 		);
 		expect(confirmBtn).toBeTruthy();
 		expect(document.body.textContent).toContain(t("agents.botEngineConfirmHistory"));
+		expect(document.body.textContent).toContain(
+			t("agents.botEngineConfirmModel").replace("{model}", `OpenCode · ${t("agents.botEngineCliDefault")}`),
+		);
+		expect(document.body.textContent).toContain(t("agents.botEngineConfirmLocalMcp"));
 		await click(confirmBtn!);
 		// The confirm dialog animates out (180ms) before its promise settles.
 		await Bun.sleep(400);
@@ -2606,6 +2610,62 @@ describe("BotSettingsDialog", () => {
 		expect(params.model).toBeUndefined();
 		// The switch rolls a fresh part on the new engine after the save.
 		expect(calls.map(c => c.method)).toContain("bot.newPart");
+	});
+
+	it("shows a local bot's effort ladder in settings and saves the chosen effort (W522)", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const route = "local:opencode/magpie/group/deepseek-v4.1-flash-1214";
+		const identity = fullIdentity({ id: "marvin", model: undefined, engine: route, effort: "high" });
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return identity;
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list" || method === "localAgents.refresh")
+					return [
+						{
+							id: "opencode",
+							name: "OpenCode",
+							kind: "acp",
+							command: "/usr/bin/opencode",
+							detected: true,
+							loginState: true,
+							drivable: true,
+							modelsCapable: true,
+							models: [{ id: "magpie/group/deepseek-v4.1-flash-1214", label: "magpie / DeepSeek V4.1 Flash" }],
+						},
+					];
+				if (method === "models.detail") return { efforts: ["low", "medium", "high", "max"] };
+				if (method === "bot.upsert") return { ok: true };
+				if (method === "bot.persona") return { identity: "", soul: "", user: "" };
+				return { ok: true };
+			},
+		};
+		await mount(
+			<PromptProvider>
+				<BotSettingsDialog rpc={rpc as never} bot={identity} open onClose={() => {}} />
+			</PromptProvider>,
+		);
+		await flush(8);
+		expect(calls.find(call => call.method === "models.detail")?.params).toEqual({ id: route });
+		const row = document.querySelector<HTMLElement>("[data-bot-thinking]");
+		expect(row).toBeTruthy();
+		expect(row?.querySelector("[data-bot-thinking-value]")?.textContent).toContain("High");
+		expect(row?.querySelectorAll(".gui-slider-dot").length).toBe(5);
+		const thumb = row!.querySelector<HTMLElement>('[role="slider"]');
+		await act(async () => {
+			thumb!.focus();
+			thumb!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+		});
+		await flush(6);
+		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
+			button => button.textContent?.trim() === t("settings.confirm"),
+		)!;
+		await click(save);
+		await flush(8);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "marvin", engine: route, effort: "medium" });
 	});
 
 	it("writes a chat background color through Confirm", async () => {

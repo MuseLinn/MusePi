@@ -226,6 +226,115 @@ describe("detectEngineModels", () => {
 		]);
 	});
 
+	it("keeps the full long listing: model probes get the larger output cap (W522)", async () => {
+		const { detectEngineModels, MODEL_PROBE_OUTPUT_MAX_CHARS } = await import("../../src/local-agents/detect");
+		const acp = {
+			id: "opencode",
+			name: "OpenCode",
+			kind: "acp" as const,
+			driver: "acp" as const,
+			badge: { glyph: "OC", ink: "accent" as const },
+			command: "opencode",
+			args: ["acp"],
+			modelsArgs: ["models"],
+		};
+		let seenCap: number | undefined;
+		const lines = Array.from({ length: 336 }, (_, index) => `magpie/group/model-${index}-flash`);
+		const found = await detectEngineModels(acp, "/usr/bin/opencode", {
+			platform: "linux",
+			runVersion: async (_argv, opts) => {
+				seenCap = opts?.maxOutputChars;
+				return { stdout: `${lines.join("\n")}\n`, stderr: "", ok: true };
+			},
+		});
+		expect(seenCap).toBe(MODEL_PROBE_OUTPUT_MAX_CHARS);
+		expect(seenCap!).toBeGreaterThan(8_192);
+		expect(found?.source).toBe("command");
+		expect(found?.models).toHaveLength(336);
+		expect(found?.models.at(-1)?.id).toBe("magpie/group/model-335-flash");
+	});
+
+	it("falls back to the ACP session catalog when the models command fails or is empty (W522)", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const acp = {
+			id: "opencode",
+			name: "OpenCode",
+			kind: "acp" as const,
+			driver: "acp" as const,
+			badge: { glyph: "OC", ink: "accent" as const },
+			command: "opencode",
+			args: ["acp"],
+			modelsArgs: ["models"],
+		};
+		let probedSpec: Record<string, unknown> | undefined;
+		const found = await detectEngineModels(acp, "/usr/bin/opencode", {
+			platform: "linux",
+			runVersion: async () => ({ stdout: "", stderr: "database is not empty", ok: false }),
+			acpCatalogProbe: async spec => {
+				probedSpec = spec as unknown as Record<string, unknown>;
+				return {
+					models: [
+						{ id: "magpie/group/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash" },
+						{ id: "opencode/free", label: "free" },
+					],
+					efforts: ["low", "high"],
+				};
+			},
+		});
+		expect(found?.source).toBe("session");
+		expect(found?.models).toEqual([
+			{ id: "magpie/group/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash" },
+			{ id: "opencode/free", label: "free" },
+		]);
+		expect(probedSpec?.args).toEqual(["acp"]);
+	});
+
+	it("bounds a hanging model probe and lets the ACP fallback answer instead of stalling (W522)", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const acp = {
+			id: "opencode",
+			name: "OpenCode",
+			kind: "acp" as const,
+			driver: "acp" as const,
+			badge: { glyph: "OC", ink: "accent" as const },
+			command: "opencode",
+			modelsArgs: ["models"],
+		};
+		const started = Date.now();
+		const found = await detectEngineModels(acp, "/usr/bin/opencode", {
+			platform: "linux",
+			modelProbeTimeoutMs: 40,
+			runVersion: () => new Promise(() => {}),
+			acpCatalogProbe: async () => ({ models: [{ id: "m-1", label: "M1" }], efforts: [] }),
+		});
+		expect(Date.now() - started).toBeLessThan(2_000);
+		expect(found).toEqual({ models: [{ id: "m-1", label: "M1" }], source: "session" });
+	});
+
+	it("returns undefined for an unenumerable engine without calling the ACP fallback", async () => {
+		const { detectEngineModels } = await import("../../src/local-agents/detect");
+		const acp = {
+			id: "opencode",
+			name: "OpenCode",
+			kind: "acp" as const,
+			driver: "acp" as const,
+			badge: { glyph: "OC", ink: "accent" as const },
+			command: "opencode",
+			modelsArgs: ["models"],
+		};
+		let probed = false;
+		const found = await detectEngineModels(acp, "/usr/bin/opencode", {
+			platform: "linux",
+			runVersion: async () => ({ stdout: "Error: failed", stderr: "", ok: false }),
+			acpCatalogProbe: async () => {
+				probed = true;
+				return null;
+			},
+		});
+		expect(probed).toBe(true);
+		expect(found).toBeUndefined();
+	});
+
 	it("merges the codex model_catalog_json routing groups with labels (W339)", async () => {
 		const { detectEngineModels } = await import("../../src/local-agents/detect");
 		const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");

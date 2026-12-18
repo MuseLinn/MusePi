@@ -88,6 +88,14 @@ export interface BotIdentity {
 	 * time (local-agents/provider.ts). Absent = built-in engine.
 	 */
 	engine?: string;
+	/**
+	 * Thinking effort for a local-agent binding (`engine: "local:…"`), as the
+	 * engine's own effort selector names it (e.g. `low`/`high`/`max`). Kept
+	 * separate from `model` for the same reason `engine` is: a local route
+	 * already owns its model segment, and DS Bot stores `model` + `effort`
+	 * independently. Absent = the engine's own default.
+	 */
+	effort?: string;
 	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
 	workspace?: string;
 	/**
@@ -501,6 +509,7 @@ function pickIdentity(identity: BotIdentity): BotIdentity {
 	if (identity.preset !== undefined) picked.preset = identity.preset;
 	if (identity.model !== undefined) picked.model = identity.model;
 	if (identity.engine !== undefined) picked.engine = identity.engine;
+	if (identity.effort !== undefined) picked.effort = identity.effort;
 	if (identity.workspace !== undefined) picked.workspace = identity.workspace;
 	if (Array.isArray(identity.extraWorkspaces)) {
 		const extra = identity.extraWorkspaces
@@ -556,7 +565,7 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (typeof id !== "string" || typeof name !== "string") return null;
 	const identity: BotIdentity = { id, name };
 	const text = (
-		key: "avatar" | "color" | "preset" | "model" | "engine" | "workspace" | "title" | "description",
+		key: "avatar" | "color" | "preset" | "model" | "engine" | "effort" | "workspace" | "title" | "description",
 	): string | undefined => (typeof value[key] === "string" ? (value[key] as string) : undefined);
 	const title = text("title");
 	if (title !== undefined) identity.title = title;
@@ -581,6 +590,8 @@ function toIdentity(value: Record<string, unknown>): BotIdentity | null {
 	if (model !== undefined) identity.model = model;
 	const engine = text("engine");
 	if (engine !== undefined) identity.engine = engine;
+	const effort = text("effort");
+	if (effort !== undefined && effort.trim() !== "") identity.effort = effort.trim();
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	if (Array.isArray(value.extraWorkspaces)) {

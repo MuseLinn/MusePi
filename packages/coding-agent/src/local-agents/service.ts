@@ -39,6 +39,7 @@ import {
 	signInCommandFor,
 } from "./detect";
 import { guidedRowFields, LocalLoginRunner, LoginFlowError, type LoginRunSnapshot } from "./login";
+import { probeAcpCatalog } from "./probe";
 import {
 	type LocalAgentProfile,
 	parseProfileEngineRef,
@@ -53,6 +54,9 @@ import { localEngineIdOf } from "./provider";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentEngine } from "./registry";
 
 export const DETECT_CACHE_MS = 30_000;
+/** Effort-ladder cache per engine+model: the ladder changes only when the CLI
+ *  or config changes; a picker reopen within this window reuses the probe. */
+export const MODEL_EFFORT_CACHE_MS = 60_000;
 
 /** Detection probes spawn CLI processes per engine; bound how many run at
  *  once. Login-status probes get a tighter cap inside detect.ts. */
@@ -116,6 +120,7 @@ export class LocalAgentsService implements DaemonService {
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
+	#effortCache = new Map<string, { at: number; efforts: string[] }>();
 
 	constructor(options: LocalAgentsServiceOptions) {
 		this.#settings = options.settings;
@@ -222,6 +227,7 @@ export class LocalAgentsService implements DaemonService {
 		const list = at >= 0 ? current.map((profile, index) => (index === at ? entry : profile)) : [...current, entry];
 		await this.#settings.set("localAgents.profiles", list);
 		this.#cache = null;
+		this.#effortCache.clear();
 		return { entry, list };
 	}
 
@@ -250,6 +256,7 @@ export class LocalAgentsService implements DaemonService {
 		const list = profiles.filter(profile => profile !== target);
 		await this.#settings.set("localAgents.profiles", list);
 		this.#cache = null;
+		this.#effortCache.clear();
 		return { list };
 	}
 
@@ -267,6 +274,7 @@ export class LocalAgentsService implements DaemonService {
 		const { list, entry } = upsertCustomLocalAgent(current, params.entry ?? params);
 		await this.#settings.set("localAgents.custom", list);
 		this.#cache = null;
+		this.#effortCache.clear();
 		return { entry, list };
 	}
 
@@ -276,6 +284,7 @@ export class LocalAgentsService implements DaemonService {
 		const list = removeCustomLocalAgent(await this.customList(), id);
 		await this.#settings.set("localAgents.custom", list);
 		this.#cache = null;
+		this.#effortCache.clear();
 		return { list };
 	}
 
@@ -418,9 +427,85 @@ export class LocalAgentsService implements DaemonService {
 		};
 	}
 
-	/** Resolve a custom entry's command without probing (settings page rows). */
+	/** Resolve custom entry's command without probing (settings page rows). */
 	resolveCustomCommand(custom: CustomLocalAgent): string | undefined {
 		return findExecutable(expandHome(custom.command, this.#detectDeps.homeDir), this.#detectDeps);
+	}
+
+	/**
+	 * Thinking-effort ladder for one `local:<engineId>[/<model>]` selector,
+	 * read lazily from the engine's ACP session config option (OpenCode names a
+	 * model's efforts only after that model is selected). Returns null when the
+	 * engine is unknown, unavailable, not ACP-driven, or exposes no effort
+	 * option — callers hide the ladder rather than inventing levels.
+	 */
+	async modelEfforts(selector: string): Promise<string[] | null> {
+		const raw = selector.trim();
+		if (!raw.startsWith("local:")) return null;
+		const rest = raw.slice("local:".length);
+		if (rest === "") return null;
+		const slash = rest.indexOf("/");
+		const engineId = slash < 0 ? rest : rest.slice(0, slash);
+		const model = slash < 0 ? undefined : rest.slice(slash + 1).trim() || undefined;
+		if (!engineId) return null;
+		const cacheKey = `${engineId}\0${model ?? ""}`;
+		const cached = this.#effortCache.get(cacheKey);
+		const now = this.#now();
+		if (cached && now - cached.at < MODEL_EFFORT_CACHE_MS) return cached.efforts;
+
+		const custom = await this.customList();
+		const customEntry = custom.find(entry => entry.id === engineId);
+		let spec:
+			| { id: string; command: string; args?: readonly string[]; env?: Record<string, string>; model?: string }
+			| undefined;
+		let kind: string | undefined;
+		if (customEntry) {
+			kind = customEntry.kind;
+			spec = {
+				id: customEntry.id,
+				command: customEntry.command,
+				...(customEntry.args ? { args: customEntry.args } : {}),
+				...(customEntry.env ? { env: customEntry.env } : {}),
+				...(model ? { model } : {}),
+			};
+		} else {
+			const ref = parseProfileEngineRef(engineId);
+			const base = builtinLocalAgent(ref.engineId);
+			if (!base) return null;
+			kind = base.kind;
+			let args = base.args;
+			let env: Record<string, string> | undefined;
+			if (ref.profileId) {
+				const profile = (await this.#profiles()).find(
+					candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId,
+				);
+				if (!profile) return null;
+				args = profileSpawnArgs(base.id, profile.configDir, base.args);
+				env = profileEnvFor(base.id, profile.configDir);
+			}
+			spec = {
+				id: engineId,
+				command: base.command,
+				...(args ? { args } : {}),
+				...(env ? { env } : {}),
+				...(model ? { model } : {}),
+			};
+		}
+		// Only ACP sessions expose a generic model/effort config option today.
+		// Other kinds keep no ladder (native drivers advertise no generic
+		// effort protocol yet) — hidden, never fabricated.
+		if (kind !== "acp") return null;
+		const timeoutMs = this.#detectDeps.modelProbeTimeoutMs ?? 15_000;
+		let probed: { efforts: string[] } | null = null;
+		try {
+			const probe = this.#detectDeps.acpCatalogProbe ?? probeAcpCatalog;
+			probed = await probe(spec, { timeoutMs });
+		} catch {
+			probed = null;
+		}
+		if (!probed) return null;
+		this.#effortCache.set(cacheKey, { at: this.#now(), efforts: probed.efforts });
+		return probed.efforts;
 	}
 }
 

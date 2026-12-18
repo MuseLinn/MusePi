@@ -24,6 +24,7 @@ import {
 	type Client,
 	ClientSideConnection,
 	ndJsonStream,
+	type SessionConfigOption,
 	type SessionNotification,
 	type Stream,
 } from "@musepi/pi-utils/acp";
@@ -49,6 +50,42 @@ export interface AcpAgentSpec {
 	 *  driver passes it in its native shape (codex thread/start `model`,
 	 *  claude `--model`, ACP session config option). */
 	model?: string;
+	/** Thinking effort advertised by the engine's session config option
+	 *  (e.g. OpenCode's `effort` / `thought_level`); absent = engine default. */
+	effort?: string;
+}
+
+/** Select-config identifier/category set engines use for thinking effort. */
+const EFFORT_OPTION_IDS = new Set(["thought_level", "effort", "reasoning_effort", "thinking"]);
+const EFFORT_OPTION_CATEGORIES = new Set(["thought_level", "thinking"]);
+
+/** The session config option an ACP engine uses for thinking effort. */
+export function findAcpEffortOption(
+	options: readonly SessionConfigOption[] | null | undefined,
+): Extract<SessionConfigOption, { type: "select" }> | undefined {
+	const selects = (options ?? []).filter(
+		(option): option is Extract<SessionConfigOption, { type: "select" }> => option.type === "select",
+	);
+	return (
+		selects.find(option => EFFORT_OPTION_IDS.has(option.id.toLowerCase())) ??
+		selects.find(option => EFFORT_OPTION_CATEGORIES.has((option.category ?? "").toLowerCase()))
+	);
+}
+
+/** The concrete effort values an ACP session advertises, excluding the
+ *  engine's `default` reset marker (an unset effort represents it). */
+export function acpEffortLevels(options: readonly SessionConfigOption[] | null | undefined): string[] {
+	const option = findAcpEffortOption(options);
+	if (!option) return [];
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const candidate of option.options) {
+		const value = candidate.value?.trim();
+		if (!value || value === "default" || seen.has(value)) continue;
+		seen.add(value);
+		out.push(value);
+	}
+	return out;
 }
 
 export interface AcpDriverHooks {
@@ -100,6 +137,7 @@ export class AcpDriver {
 	#proc: ReturnType<typeof Bun.spawn> | undefined;
 	#connection: ClientSideConnection | undefined;
 	#sessionId: string | undefined;
+	#configOptions: SessionConfigOption[] = [];
 	#stderrTail = "";
 
 	constructor(spec: AcpAgentSpec, hooks: AcpDriverHooks = {}) {
@@ -109,6 +147,17 @@ export class AcpDriver {
 
 	get sessionId(): string | undefined {
 		return this.#sessionId;
+	}
+
+	/** Latest config options the engine reported for this session (models,
+	 *  efforts, mode), used by effort discovery and live updates. */
+	get configOptions(): readonly SessionConfigOption[] {
+		return this.#configOptions;
+	}
+
+	/** Effort values this session advertises (engine default marker excluded). */
+	get effortLevels(): string[] {
+		return acpEffortLevels(this.#configOptions);
 	}
 
 	get exited(): boolean {
@@ -257,13 +306,14 @@ export class AcpDriver {
 				() => fail(new Error(`session creation timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
 			);
 			this.#sessionId = session.sessionId;
+			let configOptions: SessionConfigOption[] = Array.isArray(session.configOptions) ? session.configOptions : [];
 			// Enumerated selection (W339): this ACP dialect has no model
 			// field on session/new — the model rides a session config
 			// option instead. Absent option = refuse visibly, never run
 			// the CLI default under a chosen-model binding.
 			if (this.#spec.model) {
 				const wanted = this.#spec.model;
-				const selects = (session.configOptions ?? []).filter(
+				const selects = configOptions.filter(
 					(option): option is Extract<typeof option, { type: "select" }> => option.type === "select",
 				);
 				const modelish = selects.filter(
@@ -284,7 +334,7 @@ export class AcpDriver {
 					);
 				}
 				try {
-					await withTimeout(
+					const selected = await withTimeout(
 						connection.setSessionConfigOption({
 							sessionId: session.sessionId,
 							configId: target.id,
@@ -293,11 +343,54 @@ export class AcpDriver {
 						HANDSHAKE_TIMEOUT_MS,
 						() => fail(new Error(`setting model "${wanted}" timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
 					);
+					if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
+						configOptions = selected.configOptions;
+					}
 				} catch (error) {
 					await this.dispose();
 					throw error instanceof AcpDriverError ? error : fail(error);
 				}
 			}
+			// Thinking effort (W522): ACP engines advertise their effort ladder
+			// as a select config option; send the bot's chosen level through it.
+			// Some engines (OpenCode) only reveal a model's options after the
+			// model switch above, so the latest configOptions answer for both.
+			if (this.#spec.effort) {
+				const wantedEffort = this.#spec.effort;
+				const effortOption = findAcpEffortOption(configOptions);
+				if (!effortOption) {
+					await this.dispose();
+					throw new AcpDriverError(
+						"unavailable",
+						`local agent "${this.#spec.id}" does not offer a thinking effort option`,
+					);
+				}
+				if (!effortOption.options.some(candidate => candidate.value === wantedEffort)) {
+					await this.dispose();
+					throw new AcpDriverError(
+						"unavailable",
+						`local agent "${this.#spec.id}" does not offer effort "${wantedEffort}"`,
+					);
+				}
+				try {
+					const selected = await withTimeout(
+						connection.setSessionConfigOption({
+							sessionId: session.sessionId,
+							configId: effortOption.id,
+							value: wantedEffort,
+						}),
+						HANDSHAKE_TIMEOUT_MS,
+						() => fail(new Error(`setting effort "${wantedEffort}" timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
+					);
+					if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
+						configOptions = selected.configOptions;
+					}
+				} catch (error) {
+					await this.dispose();
+					throw error instanceof AcpDriverError ? error : fail(error);
+				}
+			}
+			this.#configOptions = configOptions;
 			return { sessionId: session.sessionId };
 		} catch (error) {
 			await this.dispose();
@@ -338,12 +431,40 @@ export class AcpDriver {
 		await this.#connection.cancel({ sessionId: this.#sessionId }).catch(() => {});
 	}
 
+	/** Change the live session's effort; `undefined` resets the engine default
+	 *  when the engine offers its `default` marker. Returns false when no
+	 *  effort option exists or the value is not offered. */
+	async setEffort(effort: string | undefined): Promise<boolean> {
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
+		if (!connection || !sessionId) return false;
+		const option = findAcpEffortOption(this.#configOptions);
+		if (!option) return false;
+		const wanted =
+			effort?.trim() || (option.options.some(candidate => candidate.value === "default") ? "default" : undefined);
+		if (!wanted || !option.options.some(candidate => candidate.value === wanted)) return false;
+		try {
+			const selected = await withTimeout(
+				connection.setSessionConfigOption({ sessionId, configId: option.id, value: wanted }),
+				HANDSHAKE_TIMEOUT_MS,
+				() => new AcpDriverError("timeout", `setting effort "${wanted}" timed out`),
+			);
+			if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
+				this.#configOptions = selected.configOptions;
+			}
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	/** Close the session and terminate the process. Never throws. */
 	async dispose(): Promise<void> {
 		const proc = this.#proc;
 		this.#proc = undefined;
 		this.#connection = undefined;
 		this.#sessionId = undefined;
+		this.#configOptions = [];
 		if (!proc) return;
 		try {
 			proc.kill();

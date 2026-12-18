@@ -113,6 +113,8 @@ export interface LocalSessionDriver {
 	prompt(text: string): Promise<{ stopReason: string }>;
 	cancel(): Promise<void>;
 	dispose(): Promise<void>;
+	/** ACP engines let a started session change its thinking effort live. */
+	setEffort?(effort: string | undefined): Promise<boolean>;
 }
 
 interface LiveDriver {
@@ -396,6 +398,23 @@ function applyUpdate(
 			partial: assistant,
 		} as AssistantMessageEvent);
 	}
+}
+
+/** Push a changed bot effort to an already-running local session driver. The
+ *  driver's session config option is the live truth; a driver that has not
+ *  started yet picks the identity's fresh effort when its first prompt runs. */
+export async function updateLocalSessionEffort(sessionId: string, effort: string | undefined): Promise<boolean> {
+	let applied = false;
+	for (const [key, live] of liveBySession) {
+		if (key !== sessionId && !key.startsWith(`${sessionId}:`)) continue;
+		if (typeof live.driver.setEffort !== "function") continue;
+		try {
+			if (await live.driver.setEffort(effort)) applied = true;
+		} catch {
+			// Best-effort live update: the stored identity is authoritative.
+		}
+	}
+	return applied;
 }
 
 /** Dispose every live driver (session teardown hook). */

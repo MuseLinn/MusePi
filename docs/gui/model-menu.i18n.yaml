@@ -1,5 +1,5 @@
 # Consistency record for model-menu.md / model-menu.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/model-menu
-model-menu.md: b2debddb310eb5a925770b0e41aec087d7d5676f
-model-menu.zh-CN.md: 516f15daa760bf3fadc42ec3027baaea120af48f
+model-menu.md: 3e0c023a2b45284d970dd39d5a565f2adf5e9bd0
+model-menu.zh-CN.md: 20fdc89e8c92893400236fba058e96349cfbc630

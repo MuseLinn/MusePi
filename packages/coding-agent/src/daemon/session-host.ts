@@ -183,6 +183,7 @@ import {
 	localEngineIdOf,
 	localEngineModelOf,
 	registerLocalAcpDriver,
+	updateLocalSessionEffort,
 } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
@@ -4730,6 +4731,15 @@ export class DaemonSessionHost {
 					? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
 					: undefined;
 			};
+			// Read the current effort from disk at first prompt: a change saved
+			// before the driver spawns must reach it without recreating the part.
+			const currentEffort = (): string | undefined => {
+				try {
+					return readBot(bot.id, this.agentDir())?.effort?.trim() || undefined;
+				} catch {
+					return bot.effort?.trim() || undefined;
+				}
+			};
 			registerLocalAcpDriver({
 				resolveKind: id => {
 					const customEntry = custom.find(candidate => candidate.id === id);
@@ -4746,6 +4756,10 @@ export class DaemonSessionHost {
 							env: customEntry.env,
 							cwd,
 							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+							...(() => {
+								const effort = currentEffort();
+								return effort ? { effort } : {};
+							})(),
 						};
 					}
 					const ref = parseProfileEngineRef(id);
@@ -4759,6 +4773,10 @@ export class DaemonSessionHost {
 						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
 						cwd,
 						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+						...(() => {
+							const effort = currentEffort();
+							return effort ? { effort } : {};
+						})(),
 					};
 				},
 				session: live.agentSession as never,
@@ -4982,8 +5000,13 @@ export class DaemonSessionHost {
 
 	async #applyBotIdentityModel(bot: BotIdentity): Promise<void> {
 		// A bound local agent drives through its synthetic engine model; the
-		// identity's built-in model pattern must not displace it.
-		if (localEngineIdOf(bot.engine)) return;
+		// identity's built-in model pattern must not displace it. Its `effort`
+		// is live config on the running ACP session, so push that change here.
+		if (localEngineIdOf(bot.engine)) {
+			const sessionId = this.findBotSession(bot.id);
+			if (sessionId) await updateLocalSessionEffort(sessionId, bot.effort?.trim() || undefined);
+			return;
+		}
 		const sessionId = this.findBotSession(bot.id);
 		if (!sessionId) return;
 		const pattern = bot.model?.trim();
@@ -8211,6 +8234,7 @@ export class DaemonSessionHost {
 				},
 				resolveSpec: id => {
 					const customEntry = custom.find(candidate => candidate.id === id);
+					const helperEffort = bot.effort?.trim() || undefined;
 					if (customEntry) {
 						return {
 							id: customEntry.id,
@@ -8219,6 +8243,7 @@ export class DaemonSessionHost {
 							env: customEntry.env,
 							cwd,
 							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+							...(helperEffort ? { effort: helperEffort } : {}),
 						};
 					}
 					const ref = parseProfileEngineRef(id);
@@ -8232,6 +8257,7 @@ export class DaemonSessionHost {
 						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
 						cwd,
 						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
+						...(helperEffort ? { effort: helperEffort } : {}),
 					};
 				},
 				session: helperSession as never,

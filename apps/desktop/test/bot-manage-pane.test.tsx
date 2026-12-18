@@ -693,3 +693,190 @@ describe("BotManagePane", () => {
 		);
 	});
 });
+
+describe("W522 local engine model/effort confirmation and ladder", () => {
+	const opencodeRow = {
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		command: "/usr/bin/opencode",
+		detected: true,
+		loginState: true,
+		drivable: true,
+		modelsCapable: true,
+		models: [{ id: "magpie/group/deepseek-v4.1-flash-1214", label: "magpie / DeepSeek V4.1 Flash" }],
+	};
+
+	it("shows the target local engine + model (not the old built-in model) and local warnings in the confirm", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const builtinModel = "magpie/group/deepseek-v4.1-flash-1214";
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: builtinModel, engine: undefined };
+				if (method === "models.listAvailable")
+					return [{ id: "magpie/group/deepseek-v4.1-flash-1214", provider: "magpie", isDefault: true }];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list" || method === "localAgents.refresh") return [opencodeRow];
+				if (method === "models.detail") return { efforts: ["low", "high", "max"] };
+				if (method === "bot.upsert") return { ok: true };
+				if (method === "bot.newPart") return { ok: true };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: builtinModel, engine: undefined }} />
+			</PromptProvider>,
+		);
+		await until(
+			() =>
+				container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.textContent?.includes("Magpie") ===
+					true ||
+				container
+					.querySelector<HTMLElement>('[data-bot-picker="model"]')
+					?.textContent?.includes("deepseek-v4.1-flash-1214") === true,
+			"built-in model trigger",
+		);
+		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
+		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
+		const localTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
+			node.textContent?.includes(t("agents.botEngineTabLocal")),
+		);
+		expect(localTab).toBeTruthy();
+		await act(async () => localTab!.click());
+		await flush(4);
+		const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			node => node.dataset.botPickerValue === "opencode",
+		);
+		expect(group).toBeTruthy();
+		await act(async () => group!.click());
+		await flush(4);
+		const target = `local:opencode/${builtinModel}`;
+		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+			node => node.dataset.botPickerValue === target,
+		);
+		expect(child).toBeTruthy();
+		await act(async () => child!.click());
+		await flush(6);
+		const body = document.body.textContent ?? "";
+		const expectedModelLine = t("agents.botEngineConfirmModel").replace("{model}", `OpenCode · ${builtinModel}`);
+		expect(body).toContain(expectedModelLine);
+		expect(body).toContain(t("agents.botEngineConfirmLocalMcp"));
+		expect(body).toContain(t("agents.botEngineConfirmPrivate"));
+		const confirmBtn = [...document.querySelectorAll<HTMLElement>("button")].find(
+			button => button.textContent?.trim() === t("agents.botEngineConfirmOk"),
+		);
+		expect(confirmBtn).toBeTruthy();
+		await act(async () => confirmBtn!.click());
+		await Bun.sleep(400);
+		await flush(8);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ engine: target, model: undefined });
+	});
+
+	it("renders the local effort ladder from models.detail and saves the chosen effort", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const route = "local:opencode/magpie/group/deepseek-v4.1-flash-1214";
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: undefined, engine: route, effort: "high" };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [opencodeRow];
+				if (method === "models.detail") return { efforts: ["low", "medium", "high", "max"] };
+				if (method === "bot.upsert") return { ...bot, ...params };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined, engine: route, effort: "high" }} />
+			</PromptProvider>,
+		);
+		await until(() => container.querySelector("[data-bot-thinking]") !== null, "local effort row");
+		const detail = calls.find(call => call.method === "models.detail");
+		expect(detail?.params).toEqual({ id: route });
+		const row = container.querySelector<HTMLElement>("[data-bot-thinking]")!;
+		expect(row.querySelector("[data-bot-thinking-value]")?.textContent).toContain("High");
+		// Rungs: the engine default (null) + low/medium/high/max; no synthetic auto.
+		expect(row.querySelectorAll(".gui-slider-dot").length).toBe(5);
+		const thumb = row.querySelector<HTMLElement>('[role="slider"]');
+		expect(thumb).toBeTruthy();
+		await act(async () => {
+			thumb!.focus();
+			thumb!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+		});
+		await flush(8);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		expect(upsert?.params).toMatchObject({ id: "hagen", effort: "medium" });
+	});
+
+	it("hides the local effort row when models.detail reports no efforts", async () => {
+		const route = "local:opencode/magpie/group/deepseek-v4.1-flash-1214";
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "bot.get") return { ...bot, model: undefined, engine: route };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [opencodeRow];
+				if (method === "models.detail") return { efforts: [] };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined, engine: route }} />
+			</PromptProvider>,
+		);
+		await flush(12);
+		expect(container.querySelector("[data-bot-thinking]") === null).toBe(true);
+	});
+
+	it("switching back to built-in shows the chosen built-in model and omits local warnings", async () => {
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const route = "local:opencode/magpie/group/deepseek-v4.1-flash-1214";
+		const rpc = {
+			request: async (method: string, params: Record<string, unknown> = {}) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: undefined, engine: route };
+				if (method === "models.listAvailable")
+					return [
+						{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" },
+						{ id: "beta", name: "Beta", provider: "mock", providerLabel: "Mock", isDefault: true },
+					];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [opencodeRow];
+				if (method === "models.detail") return { efforts: [] };
+				if (method === "bot.upsert") return { ...bot, ...params };
+				if (method === "bot.newPart") return { ok: true };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: undefined, engine: route }} />
+			</PromptProvider>,
+		);
+		await flush(8);
+		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
+		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
+		const modelTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
+			node.textContent?.includes(t("agents.botEngineTabModel")),
+		);
+		expect(modelTab).toBeTruthy();
+		await act(async () => modelTab!.click());
+		await flush(4);
+		const option = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
+			node => node.dataset.botPickerValue === "mock/alpha",
+		);
+		expect(option).toBeTruthy();
+		await act(async () => option!.click());
+		await flush(6);
+		const body = document.body.textContent ?? "";
+		expect(body).toContain(t("agents.botEngineConfirmModel").replace("{model}", "mock/alpha"));
+		expect(body).not.toContain(t("agents.botEngineConfirmLocalMcp"));
+		expect(body).not.toContain(t("agents.botEngineConfirmPrivate"));
+	});
+});

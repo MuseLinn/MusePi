@@ -30,6 +30,8 @@ export function ThinkingSection({
 	efforts,
 	ceiling = null,
 	hideHead = false,
+	offLabel,
+	showAuto = true,
 	onCommit,
 }: {
 	/** Configured state: an effort, `auto`, or null for off. */
@@ -43,6 +45,10 @@ export function ThinkingSection({
 	/** Hide the ladder's own head row (label + readout) for hosts that render
 	 *  their single label/value row above it. Default keeps the head. */
 	hideHead?: boolean;
+	/** Label for the null rung; local engines show their own default instead of "off". */
+	offLabel?: string;
+	/** Local engines name their own efforts only: no synthetic `auto` rung. */
+	showAuto?: boolean;
 	onCommit(level: ThinkingLevel | null): void;
 }): ReactNode {
 	if (!efforts || efforts.length === 0) return null;
@@ -54,6 +60,8 @@ export function ThinkingSection({
 				resolved={resolved}
 				ceiling={ceiling}
 				hideHead={hideHead}
+				offLabel={offLabel}
+				showAuto={showAuto}
 				onCommit={level => onCommit(level as ThinkingLevel | null)}
 			/>
 		</div>

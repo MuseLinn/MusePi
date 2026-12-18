@@ -22,6 +22,7 @@ class FakeAgent implements Agent {
 	#conn: AgentSideConnection | undefined;
 	#sessionId = "fake-session-1";
 	#selectedModel: string | undefined;
+	#selectedEffort: string | undefined;
 	#waitResolve: (() => void) | undefined;
 	#waitCancelled = false;
 
@@ -40,7 +41,39 @@ class FakeAgent implements Agent {
 		};
 	}
 
+	#modelEffortConfigOptions() {
+		const model = this.#selectedModel ?? "m-default";
+		const efforts = model === "m-fast" ? ["low", "medium", "high", "max"] : ["low", "high"];
+		return [
+			{
+				id: "model",
+				name: "Model",
+				category: "model",
+				type: "select" as const,
+				currentValue: model,
+				options: [
+					{ value: "m-default", name: "Default" },
+					{ value: "m-fast", name: "Fast" },
+				],
+			},
+			{
+				id: "effort",
+				name: "Effort",
+				category: "thought_level",
+				type: "select" as const,
+				currentValue: this.#selectedEffort ?? "default",
+				options: [...efforts, "default"].map(value => ({
+					value,
+					name: value === "default" ? "Default" : value,
+				})),
+			},
+		];
+	}
+
 	async newSession(_params: { cwd?: string; mcpServers?: unknown }) {
+		if (scenario === "model-effort") {
+			return { sessionId: this.#sessionId, configOptions: this.#modelEffortConfigOptions() };
+		}
 		if (scenario === "model-select") {
 			return {
 				sessionId: this.#sessionId,
@@ -62,6 +95,16 @@ class FakeAgent implements Agent {
 	}
 
 	async setSessionConfigOption(params: { configId: string; value: string | boolean }) {
+		if (scenario === "model-effort") {
+			if (params.configId === "model" && typeof params.value === "string") {
+				this.#selectedModel = params.value;
+				// A model switch resets the effort to that model's default.
+				this.#selectedEffort = undefined;
+			} else if (params.configId === "effort" && typeof params.value === "string") {
+				this.#selectedEffort = params.value;
+			}
+			return { configOptions: this.#modelEffortConfigOptions() };
+		}
 		if (params.configId === "model" && typeof params.value === "string") {
 			this.#selectedModel = params.value;
 		}
@@ -137,6 +180,12 @@ class FakeAgent implements Agent {
 			await notify({
 				sessionUpdate: "agent_message_chunk",
 				content: { type: "text", text: `model:${this.#selectedModel}` },
+			} as never);
+		}
+		if (scenario === "model-effort") {
+			await notify({
+				sessionUpdate: "agent_message_chunk",
+				content: { type: "text", text: `effort:${this.#selectedEffort ?? "default"}` },
 			} as never);
 		}
 		return { stopReason: "end_turn" as const };

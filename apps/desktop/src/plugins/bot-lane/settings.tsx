@@ -43,6 +43,7 @@ import {
 	engineSwitchNotes,
 	inheritLabel,
 	LocalAgentSettingsFooter,
+	localEngineEffortSelector,
 	localEngineOptions,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
@@ -272,6 +273,9 @@ export function BotSettingsDialog({
 	 *  Confirm via `bot.upsert` (the daemon refuses unknown/undetected
 	 *  engines — no silent fall-back to the built-in model). */
 	const [engineRoute, setEngineRoute] = useState<string>(() => (bot?.engine ? String(bot.engine) : ""));
+	/** Local engine thinking effort (separate from the built-in selector's
+	 *  `:level` suffix, matching bot.json `model` + `effort`). */
+	const [effort, setEffort] = useState(bot?.effort ?? "");
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
@@ -367,6 +371,8 @@ export function BotSettingsDialog({
 		setTitle(bot?.title ?? "");
 		setDescription(bot?.description ?? "");
 		setModel(bot?.model ?? "");
+		setEngineRoute(bot?.engine ? String(bot.engine) : "");
+		setEffort(bot?.effort ?? "");
 		setPreset(bot?.preset ?? "");
 		setWorkspace(bot?.workspace ?? "");
 		setExtraWorkspaces(bot?.extraWorkspaces ?? []);
@@ -555,7 +561,8 @@ export function BotSettingsDialog({
 	 *  conversation starts, so the picker edits the same one string the
 	 *  identity stores. */
 	const modelLevel = useMemo(() => splitBotModel(model), [model]);
-	const ladder = useModelLadder(rpc, modelLevel.model);
+	const ladderSelector = engineTab === "local" ? localEngineEffortSelector(engineRoute) : modelLevel.model;
+	const ladder = useModelLadder(rpc, ladderSelector);
 	/** A newly chosen model carries no level of its own: showing the old
 	 *  model's suffix would claim a rung the new model may not have. */
 	const pickModel = useCallback((next: string): void => {
@@ -656,6 +663,7 @@ export function BotSettingsDialog({
 			codeMode !== codeModePinOf(bot.codeMode) ||
 			computerLevel !== computerLevelPinOf(bot.computer?.level) ||
 			engineRoute !== (bot.engine ?? "") ||
+			(engineRoute ? effort : "") !== (bot.effort ?? "") ||
 			(nextAvatar || "") !== (bot.avatar ?? "") ||
 			(resolvedColor || "") !== (bot.color ?? "") ||
 			backgroundDirty ||
@@ -676,6 +684,7 @@ export function BotSettingsDialog({
 		codeMode,
 		computerLevel,
 		engineRoute,
+		effort,
 		nextAvatar,
 		resolvedColor,
 		backgroundDirty,
@@ -735,9 +744,13 @@ export function BotSettingsDialog({
 					localMcp: t("agents.botEngineConfirmLocalMcp"),
 					signIn: t("agents.botEngineConfirmSignIn"),
 					privateSide: t("agents.botEngineConfirmPrivate"),
+					model: t("agents.botEngineConfirmModel"),
+					localDefault: t("agents.botEngineCliDefault"),
 				},
 				localEngineRows,
 				engineRoute,
+				engineRoute ? undefined : model.trim() || resolvedDefault?.value,
+				engineRoute ? effort.trim() || undefined : undefined,
 			).join("\n");
 			const ok = await confirm(
 				`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
@@ -838,6 +851,7 @@ export function BotSettingsDialog({
 					// sends its pin — the daemon refuses unknown/undetected
 					// engines instead of silently grounding out on built-in.
 					engine: engineRoute || undefined,
+					effort: engineRoute ? effort.trim() || undefined : undefined,
 					avatar: nextAvatar || undefined,
 					color: resolvedColor || undefined,
 					background: nextBackground,
@@ -894,6 +908,7 @@ export function BotSettingsDialog({
 		codeMode,
 		computerLevel,
 		engineRoute,
+		effort,
 		nextAvatar,
 		resolvedColor,
 		persona,
@@ -1273,7 +1288,13 @@ export function BotSettingsDialog({
 							}
 							onChange={value => {
 								if (engineTab === "model") pickModel(value);
-								else setEngineRoute(value ? `local:${value.replace(/^local:/, "")}` : "");
+								else {
+									const nextRoute = value ? `local:${value.replace(/^local:/, "")}` : "";
+									// A new engine/model needs its own effort ladder; never
+									// carry the previous selection's opaque level over.
+									if (nextRoute !== engineRoute) setEffort("");
+									setEngineRoute(nextRoute);
+								}
 							}}
 							inheritLabel={
 								engineTab === "local"
@@ -1298,6 +1319,12 @@ export function BotSettingsDialog({
 									<span className="gui-bot-picker-level" data-bot-picker-level={modelLevel.level}>
 										{thinkingLabel(modelLevel.level)}
 									</span>
+								) : engineTab === "local" && effort.trim() ? (
+									<span className="gui-bot-picker-level" data-bot-picker-effort={effort}>
+										{["minimal", "low", "medium", "high", "xhigh", "max", "auto"].includes(effort)
+											? thinkingLabel(effort)
+											: effort}
+									</span>
 								) : null
 							}
 							tabs={
@@ -1309,7 +1336,10 @@ export function BotSettingsDialog({
 										// local route so Confirm writes the engine change through
 										// the same confirm/roll flow. The local tab only swaps
 										// the visible list until an option is picked.
-										if (next === "model") setEngineRoute("");
+										if (next === "model") {
+											setEngineRoute("");
+											setEffort("");
+										}
 									}}
 									modelLabel={t("agents.botEngineTabModel")}
 									localLabel={t("agents.botEngineTabLocal")}
@@ -1322,8 +1352,17 @@ export function BotSettingsDialog({
 								) : null
 							}
 						/>
-						{engineTab === "model" && ladder ? (
-							<BotThinkingRow level={modelLevel.level} ladder={ladder} onCommit={level => commitLevel(level)} />
+						{ladder ? (
+							<BotThinkingRow
+								level={engineTab === "local" ? effort || null : modelLevel.level}
+								ladder={ladder}
+								offLabel={engineTab === "local" ? t("agents.botEngineEffortDefault") : undefined}
+								showAuto={engineTab !== "local"}
+								onCommit={level => {
+									if (engineTab === "local") setEffort(level ?? "");
+									else commitLevel(level as BotThinkingSuffix | null);
+								}}
+							/>
 						) : null}
 						{engineTab === "local" && localEngineRows.length === 0 ? (
 							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>

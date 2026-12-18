@@ -431,6 +431,20 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 		}
 		identity.engine = engine;
 	}
+	// Local thinking effort rides its own identity field; the values are the
+	// engine's own advertised labels (DS Bot `model` + `effort` parity), so the
+	// write boundary refuses blank/garbled strings and leaves real validation
+	// of what the engine offers to its effort selector/probe.
+	const effort = text("effort");
+	if (effort !== undefined) {
+		const trimmed = effort.trim();
+		if (trimmed !== "") {
+			if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/u.test(trimmed)) {
+				throw new Error(`${route}: effort must be a short level name`);
+			}
+			identity.effort = trimmed;
+		}
+	}
 	const workspace = text("workspace");
 	if (workspace !== undefined) identity.workspace = workspace;
 	// `extraWorkspaces`: undefined clears (replace semantics), an array is

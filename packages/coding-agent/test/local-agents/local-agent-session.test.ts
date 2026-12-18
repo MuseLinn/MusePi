@@ -77,7 +77,7 @@ async function setup(settings: Record<string, unknown>, bots: Array<Record<strin
 	cleanups.push(() => {
 		host.dispose();
 	});
-	return { host, agentDir };
+	return { host, agentDir, botsService };
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -159,5 +159,48 @@ describe("local agent runtime wiring", () => {
 		expect(pa).not.toBe(pb);
 		expect(assistantTexts(a)).not.toContain("from-b");
 		expect(assistantTexts(b)).not.toContain("from-a");
+	}, 120_000);
+
+	test("a bound local bot's effort reaches the ACP session and updates live (W522)", async () => {
+		const { host, botsService } = await setup(
+			{
+				"localAgents.custom": [
+					{
+						id: "custom-fake",
+						name: "Fake ACP",
+						command: "bun",
+						args: ["run", FIXTURE],
+						kind: "acp",
+						env: { FAKE_ACP_SCENARIO: "model-effort" },
+					},
+				],
+			},
+			[
+				{
+					id: "effortbot",
+					name: "Effort Bot",
+					engine: "local:custom-fake/m-fast",
+					effort: "high",
+					permission: "yolo",
+				},
+			],
+		);
+		const live = host.get((await host.createSession({ botId: "effortbot" })).sessionId)!;
+		await withTimeout(live.agentSession.prompt("one"), 30_000, "prompt one");
+		expect(assistantTexts(live)).toContain("model:m-fast");
+		expect(assistantTexts(live)).toContain("effort:high");
+
+		// Saving a new effort updates the already-open session's live config
+		// option through refreshBotSessionModel (bot.upsert's hook).
+		botsService.upsert({
+			id: "effortbot",
+			name: "Effort Bot",
+			engine: "local:custom-fake/m-fast",
+			effort: "low",
+			permission: "yolo",
+		});
+		await host.refreshBotSessionModel("effortbot");
+		await withTimeout(live.agentSession.prompt("two"), 30_000, "prompt two");
+		expect(assistantTexts(live)).toContain("effort:low");
 	}, 120_000);
 });
