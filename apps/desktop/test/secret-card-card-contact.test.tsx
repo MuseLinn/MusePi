@@ -67,6 +67,16 @@ function button(host: HTMLElement, text: string): HTMLButtonElement {
 	return found;
 }
 
+function botOption(host: HTMLElement, label: string): HTMLButtonElement {
+	const row = host.querySelector("[data-secret-bot-row]");
+	if (!row) throw new Error("bot row not rendered");
+	const found = [...row.querySelectorAll<HTMLButtonElement>(".gui-seg-item")].find(
+		item => item.textContent?.trim() === label,
+	);
+	if (!found) throw new Error(`no bot option ${label}`);
+	return found;
+}
+
 function field(host: HTMLElement, name: string): HTMLInputElement {
 	const input = host.querySelector<HTMLInputElement>(`[data-secret-field="${name}"]`);
 	if (!input) throw new Error(`no field ${name}`);
@@ -86,6 +96,9 @@ describe("SecretCard 支付卡与联系人表单（W510）", () => {
 		});
 		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("保存支付卡");
 		expect(host.querySelector(".gui-secret-identity")?.textContent).toBe("支付卡");
+		// Workbench card (no botId): scope row present, no bot control.
+		expect(host.querySelector(".gui-secret-scope-row") !== null).toBe(true);
+		expect(host.querySelector("[data-secret-bot-row]") === null).toBe(true);
 		const form = host.querySelector<HTMLElement>('[data-secret-form="card"]');
 		expect(form !== null).toBe(true);
 		expect(host.querySelectorAll('[data-secret-field="card-number"]').length).toBe(1);
@@ -133,6 +146,7 @@ describe("SecretCard 支付卡与联系人表单（W510）", () => {
 				},
 			},
 		]);
+		expect("bots" in answers[0]!).toBe(false);
 		// Settled status bar replaces the form; no typed value remains in the DOM.
 		expect(host.textContent).toContain("已保存 · VISA_PERSONAL");
 		expect(host.querySelector('[data-secret-form="card"]') === null).toBe(true);
@@ -163,6 +177,9 @@ describe("SecretCard 支付卡与联系人表单（W510）", () => {
 		const { host, answers } = await renderCard({ kind: "contact", name: "HOME_ADDRESS", purpose: "shipping" });
 		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("保存联系人信息");
 		expect(host.querySelector(".gui-secret-identity")?.textContent).toBe("联系人信息");
+		// Workbench contact (no botId): scope row present, no bot control.
+		expect(host.querySelector(".gui-secret-scope-row") !== null).toBe(true);
+		expect(host.querySelector("[data-secret-bot-row]") === null).toBe(true);
 		expect(host.querySelector('[data-secret-form="contact"]') !== null).toBe(true);
 		for (const key of ["name", "line1", "line2", "city", "region", "postalCode", "country", "phone", "email"]) {
 			expect(field(host, `contact-${key}`) !== null).toBe(true);
@@ -194,6 +211,7 @@ describe("SecretCard 支付卡与联系人表单（W510）", () => {
 		]);
 		expect(host.textContent).toContain("已保存 · HOME_ADDRESS");
 		expect(host.querySelector('[data-secret-form="contact"]') === null).toBe(true);
+		expect("bots" in answers[0]!).toBe(false);
 		expect(host.textContent).not.toContain("Li Lei");
 		expect(host.textContent).not.toContain("lilei@example.com");
 		expect(host.textContent).not.toContain("No. 1 Main Street");
@@ -225,5 +243,108 @@ describe("SecretCard 支付卡与联系人表单（W510）", () => {
 		await flush();
 		expect(answers).toEqual([{ requestId: "r1", action: "cancel" }]);
 		expect(host.textContent ?? "").not.toContain("x@example.com");
+	});
+
+	test('bot 支付卡：无可用范围行，只显示「哪些 Bot 可以使用」（默认仅 <botName>）；保存回传 scope all 与 bots [botId]，全选所有 Bot 回传 "all"', async () => {
+		const first = await renderCard({
+			kind: "card",
+			billingContacts: ["HOME", "WORK"],
+			billing: "HOME",
+			botId: "nova",
+			botName: "Nova",
+		});
+		expect(first.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(first.host.querySelector(".gui-secret-scope") === null).toBe(true);
+		expect(first.host.textContent).not.toContain("可用范围");
+		expect(first.host.textContent).not.toContain("仅本工作区");
+		const row = first.host.querySelector("[data-secret-bot-row]");
+		expect(row?.textContent).toContain("哪些 Bot 可以使用");
+		expect(botOption(first.host, "仅 Nova").getAttribute("aria-checked")).toBe("true");
+		expect(botOption(first.host, "所有 Bot").getAttribute("aria-checked")).toBe("false");
+		await typeInput(field(first.host, "card-number"), "4242424242424242");
+		await typeInput(field(first.host, "card-exp-month"), "12");
+		await typeInput(field(first.host, "card-exp-year"), "2028");
+		await act(async () =>
+			first.host.querySelector<HTMLButtonElement>(".gui-secret-actions .gui-btn-primary")?.click(),
+		);
+		await flush();
+		expect(first.answers).toEqual([
+			{
+				requestId: "r1",
+				action: "save",
+				scope: "all",
+				bots: ["nova"],
+				card: { number: "4242424242424242", expMonth: 12, expYear: 2028, billing: "HOME" },
+			},
+		]);
+
+		const all = await renderCard({ kind: "card", botId: "nova", botName: "Nova" });
+		expect(all.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		await act(async () => botOption(all.host, "所有 Bot").click());
+		await flush();
+		expect(botOption(all.host, "所有 Bot").getAttribute("aria-checked")).toBe("true");
+		await typeInput(field(all.host, "card-number"), "4242424242424242");
+		await typeInput(field(all.host, "card-exp-month"), "12");
+		await typeInput(field(all.host, "card-exp-year"), "2028");
+		await act(async () => all.host.querySelector<HTMLButtonElement>(".gui-secret-actions .gui-btn-primary")?.click());
+		await flush();
+		expect(all.answers).toEqual([
+			{
+				requestId: "r1",
+				action: "save",
+				scope: "all",
+				bots: "all",
+				card: { number: "4242424242424242", expMonth: 12, expYear: 2028 },
+			},
+		]);
+	});
+
+	test('bot 联系人：无可用范围行、有「哪些 Bot 可以使用」（默认仅 <botName>）；保存回传 scope all 与 bots [botId]，全选所有 Bot 回传 "all"', async () => {
+		const one = await renderCard({
+			kind: "contact",
+			name: "HOME_ADDRESS",
+			purpose: "shipping",
+			botId: "nova",
+			botName: "Nova",
+		});
+		expect(one.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(one.host.querySelector(".gui-secret-scope") === null).toBe(true);
+		expect(one.host.textContent).not.toContain("可用范围");
+		expect(one.host.textContent).not.toContain("仅本工作区");
+		const row = one.host.querySelector("[data-secret-bot-row]");
+		expect(row?.textContent).toContain("哪些 Bot 可以使用");
+		expect(botOption(one.host, "仅 Nova").getAttribute("aria-checked")).toBe("true");
+		expect(botOption(one.host, "所有 Bot").getAttribute("aria-checked")).toBe("false");
+		await typeInput(field(one.host, "contact-name"), "Li Lei");
+		await typeInput(field(one.host, "contact-email"), "lilei@example.com");
+		await act(async () => one.host.querySelector<HTMLButtonElement>(".gui-secret-actions .gui-btn-primary")?.click());
+		await flush();
+		expect(one.answers).toEqual([
+			{
+				requestId: "r1",
+				action: "save",
+				scope: "all",
+				bots: ["nova"],
+				contact: { name: "Li Lei", email: "lilei@example.com" },
+			},
+		]);
+
+		const all = await renderCard({ kind: "contact", name: "HOME_ADDRESS", botId: "nova", botName: "Nova" });
+		expect(all.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		await act(async () => botOption(all.host, "所有 Bot").click());
+		await flush();
+		expect(botOption(all.host, "所有 Bot").getAttribute("aria-checked")).toBe("true");
+		await typeInput(field(all.host, "contact-name"), "Li Lei");
+		await act(async () => all.host.querySelector<HTMLButtonElement>(".gui-secret-actions .gui-btn-primary")?.click());
+		await flush();
+		expect(all.answers).toEqual([
+			{
+				requestId: "r1",
+				action: "save",
+				scope: "all",
+				bots: "all",
+				contact: { name: "Li Lei" },
+			},
+		]);
 	});
 });

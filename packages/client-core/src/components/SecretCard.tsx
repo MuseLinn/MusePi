@@ -573,12 +573,19 @@ export function SecretCard({
 					};
 				}
 			}
-			// A bot-originated new fill/login entry defaults to granting only that
+			// A bot-originated new request entry defaults to granting only that
 			// bot; "all" is the reader's explicit choice. An allow card never
 			// offers the choice and a replace from allow never sends `bots` (the
 			// daemon keeps the existing grantees and adds the asking bot).
 			const botId = request.botId?.trim() ?? "";
-			if (!replacing && botId !== "" && (request.kind === "fill" || request.kind === "login")) {
+			if (
+				!replacing &&
+				botId !== "" &&
+				(request.kind === "fill" ||
+					request.kind === "login" ||
+					request.kind === "card" ||
+					request.kind === "contact")
+			) {
 				answer.bots = botScope === "all" ? "all" : [botId];
 			}
 		}
@@ -671,13 +678,16 @@ export function SecretCard({
 	const envVar = envVarName(request.name);
 	const botId = request.botId?.trim() ?? "";
 	const botName = request.botName?.trim() || botId || t("tools.secretThisBot");
-	// The bot-grant choice belongs to new fill/login entries only; an allow card
-	// (and a replace started from it) must never offer or send it.
-	const isBotGrantCard = botId !== "" && (request.kind === "fill" || request.kind === "login");
+	// The bot-grant choice belongs to new request cards (fill / login / card /
+	// contact) only; an allow card (and a replace started from it) must never
+	// offer or send it.
+	const isBotGrantCard =
+		botId !== "" &&
+		(request.kind === "fill" || request.kind === "login" || request.kind === "card" || request.kind === "contact");
 	const showBotControl = isBotGrantCard && !replacing;
 	// Each surface shows only the dimension that applies to it: a bot session's
-	// new fill/login card keeps the bot grant and drops the workbench scope
-	// picker (its answer still records scope "all", hidden from the workspace
+	// new request card keeps the bot grant and drops the workbench scope picker
+	// (its answer still records scope "all", hidden from the workspace
 	// restriction); a workbench card keeps the scope picker and shows no bot
 	// choice. Allow/replace keep hiding scope on their own.
 	const showScopeRow = !isBotGrantCard;
@@ -1163,7 +1173,8 @@ export function SecretCard({
 										<span className="gui-secret-field-hint">{t("tools.cardBillingHint")}</span>
 									</div>
 								</div>
-								{scopeRow}
+								{showScopeRow ? scopeRow : null}
+								{botScopeRow}
 								{insecurePage ? (
 									<p className="gui-secret-insecure" role="note">
 										<Icon name="alert" className="h-3 w-3 flex-none" />
@@ -1213,7 +1224,8 @@ export function SecretCard({
 										</div>
 									))}
 								</div>
-								{scopeRow}
+								{showScopeRow ? scopeRow : null}
+								{botScopeRow}
 								{insecurePage ? (
 									<p className="gui-secret-insecure" role="note">
 										<Icon name="alert" className="h-3 w-3 flex-none" />

@@ -217,7 +217,7 @@ export default {
 		expect: {
 			title: "需要一个密钥",
 			identity: "https://api.example.com、https://admin.example.com",
-			note: "值只由本机在请求 https://api.example.com、https://admin.example.com 时放进请求头，Agent 看不到。",
+			note: "值只由这台电脑在请求 https://api.example.com、https://admin.example.com 时放进请求头（Bearer），Agent 看不到它。",
 			inputs: 1,
 			primaryButtons: 1,
 			overflowPx: 0,

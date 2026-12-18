@@ -171,7 +171,7 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 授权在每条使用凭据的路径上生效：`request_secret`、`request_login`、`list_secrets`（`usable`）、`fill_login`、替代项、`agentSecretSnapshot`（bash 环境注入）与 `listAvailableAgentSecrets`。输出脱敏仍覆盖所有可读值、不按授权裁剪，因此未获授权的会话也无法把凭据打印出来。
 
-可读但仅被工作区 scope 或 Bot 授权挡住的条目会打开 `allow` 卡而不是要求重新输入值；允许后把发起 Bot 加入该条目并扩展工作区 scope。Bot 会话的卡片保存新条目时默认只授权给该 Bot（`[botId]`），用户可在卡上选择所有 Bot；Bot 会话的新建 `fill` / `login` 卡只显示这一 Bot 授权选择，不显示工作区范围，但保存仍记录 `scope: "all"`，因此条目不会被工作目录隐藏；用户自己的工作台会话卡片（无 `botId`）保留范围选择、不显示 Bot 选择。设置页保存的条目默认 `"all"`。替换已有条目且未显式给 `bots` 时保留原有授权——不悄悄丢失也不扩大。卡片负载带 `botId` 与 `botName` 供展示。
+可读但仅被工作区 scope 或 Bot 授权挡住的条目会打开 `allow` 卡而不是要求重新输入值；允许后把发起 Bot 加入该条目并扩展工作区 scope。Bot 会话的卡片保存新条目时默认只授权给该 Bot（`[botId]`），用户可在卡上选择所有 Bot；Bot 会话的新建凭据请求卡（`fill` / `login` / `card` / `contact`）只显示 Bot 授权选择，不显示工作区范围，但保存仍记录 `scope: "all"`，因此条目不会被工作目录隐藏；用户自己的工作台会话卡片（无 `botId`）保留范围选择、不显示 Bot 选择。设置页保存的条目默认 `"all"`。替换已有条目且未显式给 `bots` 时保留原有授权——不悄悄丢失也不扩大。卡片负载带 `botId` 与 `botName` 供展示。
 
 ### 外部凭据来源
 

@@ -254,7 +254,7 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 		expect(answers).toEqual([{ requestId: "allow-1", action: "allow", picked: "IEEE_OLD" }]);
 	});
 
-	test("card form arrives with billing contacts; saving forwards the card object and no bots", async () => {
+	test("card form arrives with billing contacts and bot grant; saving forwards the card object, scope all and bots [botId]", async () => {
 		const { host, answers, send } = await mountChat();
 		await send({
 			requestId: "card-1",
@@ -270,7 +270,12 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 		const root = card(host);
 		expect(root.querySelector('[data-secret-form="card"]') !== null).toBe(true);
 		expect(root.querySelector(".gui-select-trigger")?.textContent).toContain("HOME");
-		expect(root.querySelector("[data-secret-bot-row]") === null).toBe(true);
+		// W523: a bot card keeps only the bot grant row, never the scope picker.
+		expect(root.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		const botRow = root.querySelector<HTMLElement>("[data-secret-bot-row]");
+		expect(botRow !== null).toBe(true);
+		expect(button(botRow!, "仅 Researcher").getAttribute("aria-checked")).toBe("true");
+		expect(button(botRow!, "所有 Bot").getAttribute("aria-checked")).toBe("false");
 
 		await typeInto(input(root, '[data-secret-field="card-number"]'), "4242 4242 4242 4242");
 		await typeInto(input(root, '[data-secret-field="card-exp-month"]'), "12");
@@ -284,6 +289,7 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 				requestId: "card-1",
 				action: "save",
 				scope: "all",
+				bots: ["bot-researcher"],
 				card: {
 					number: "4242424242424242",
 					expMonth: 12,
@@ -295,7 +301,7 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 		]);
 	});
 
-	test("contact form arrives; saving forwards the contact object", async () => {
+	test("contact form arrives with bot grant; saving forwards the contact object with the chosen All bots grant", async () => {
 		const { host, answers, send } = await mountChat();
 		await send({
 			requestId: "contact-1",
@@ -309,7 +315,12 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 		});
 		const root = card(host);
 		expect(root.querySelector('[data-secret-form="contact"]') !== null).toBe(true);
-		expect(root.querySelector("[data-secret-bot-row]") === null).toBe(true);
+		expect(root.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		const botRow = root.querySelector<HTMLElement>("[data-secret-bot-row]");
+		expect(botRow !== null).toBe(true);
+		await act(async () => button(botRow!, "所有 Bot").click());
+		await flush();
+		expect(button(botRow!, "所有 Bot").getAttribute("aria-checked")).toBe("true");
 
 		await typeInto(input(root, '[data-secret-field="contact-name"]'), "Li Lei");
 		await typeInto(input(root, '[data-secret-field="contact-email"]'), "lilei@example.com");
@@ -322,6 +333,7 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 				requestId: "contact-1",
 				action: "save",
 				scope: "all",
+				bots: "all",
 				contact: { name: "Li Lei", email: "lilei@example.com", line1: "No. 1 Main Street" },
 			},
 		]);
