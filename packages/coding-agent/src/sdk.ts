@@ -2278,6 +2278,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			refreshSkills: () => session.refreshSkills(),
 			activateSkill: name => session?.activateSkill(name) ?? Promise.resolve(),
 			isSkillActivated: name => session?.isSkillActivated(name) ?? false,
+			getMemoryScope: () => session?.getMemoryScope?.(),
 			// LearnTool calls this after a lesson save: drop the frozen per-session
 			// memory-instruction snapshot, then rebuild the base prompt so the next
 			// turn carries the new lesson. `session` is unassigned until the

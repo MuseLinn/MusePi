@@ -647,15 +647,36 @@ describe("bot lane policy", () => {
 
 		// A bot without a configured backend gets the local identity bank; the
 		// memory scope is already the bot's, so the two agree about whose memory
-		// this is.
+		// this is. The lane forces the MuseMem file store (W0c546b27), whose
+		// memory tools are `learn` (+ `manage_skill` via autolearn) — `retain`,
+		// `recall`, `reflect` and `memory_edit` exist only for the
+		// hindsight/mnemopi backends and are deliberately absent here.
 		expect(created.agentSession.settings.get("memory.backend")).toBe("musemem");
 		expect(created.agentSession.getMemoryScope()).toBe("bot:remembering");
-		// Follow-up must actually be armed: the memory tools exist, and the
-		// controller that runs a capture turn is installed.
 		const tools = new Set(created.agentSession.getEnabledToolNames());
-		expect(tools.has("retain")).toBe(true);
-		expect(tools.has("recall")).toBe(true);
+		expect(tools.has("learn")).toBe(true);
+		expect(tools.has("manage_skill")).toBe(true);
+		expect(tools.has("retain")).toBe(false);
+		expect(tools.has("recall")).toBe(false);
+		expect(tools.has("reflect")).toBe(false);
+		expect(tools.has("memory_edit")).toBe(false);
 		expect(created.agentSession.settings.get("autolearn.enabled")).toBe(true);
+
+		// The armed tool really writes identity memory: `learn` lands the lesson
+		// in the bot's own scope root, not the bot workspace's project store.
+		const learn = created.agentSession.getToolByName("learn");
+		if (!learn) throw new Error("learn tool is not registered");
+		const learned = await learn.execute("learn-call-1", {
+			memory: "Remember that the user prefers concise status updates.",
+		});
+		expect(learned.isError === true).toBe(false);
+		const { getMemoryRoot } = await import("../memories");
+		const { memoryDirectoryFor } = await import("../memory-backend/memory-directory");
+		const botMemoryRoot = getMemoryRoot(agentDir, memoryDirectoryFor(created.cwd, "bot:remembering"));
+		const botLearned = path.join(botMemoryRoot, "learned.md");
+		expect(await Bun.file(botLearned).exists()).toBe(true);
+		expect(await Bun.file(botLearned).text()).toContain("concise status updates");
+		expect(await Bun.file(path.join(getMemoryRoot(agentDir, created.cwd), "learned.md")).exists()).toBe(false);
 
 		// Resume builds a fresh AgentSession from the persisted owner; the lane's
 		// rules have to be re-applied there too.
@@ -663,7 +684,16 @@ describe("bot lane policy", () => {
 		cleanups.push(() => restarted.dispose());
 		const resumed = await restarted.activate(sessionId);
 		expect(resumed.agentSession.settings.get("memory.backend")).toBe("musemem");
+		expect(resumed.agentSession.getMemoryScope()).toBe("bot:remembering");
 		expect(resumed.agentSession.isAdvisorEnabled()).toBe(false);
-		expect(new Set(resumed.agentSession.getEnabledToolNames()).has("task")).toBe(false);
+		const resumedTools = new Set(resumed.agentSession.getEnabledToolNames());
+		expect(resumedTools.has("learn")).toBe(true);
+		expect(resumedTools.has("retain")).toBe(false);
+		expect(resumedTools.has("recall")).toBe(false);
+		expect(resumedTools.has("task")).toBe(false);
+		// The identity memory survives the fresh host: the lesson is still in the
+		// bot's own store (and not in the workspace's project memory).
+		expect(await Bun.file(botLearned).text()).toContain("concise status updates");
+		expect(await Bun.file(path.join(getMemoryRoot(agentDir, created.cwd), "learned.md")).exists()).toBe(false);
 	}, 30000);
 });
