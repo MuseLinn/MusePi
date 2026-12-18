@@ -673,7 +673,14 @@ export function SecretCard({
 	const botName = request.botName?.trim() || botId || t("tools.secretThisBot");
 	// The bot-grant choice belongs to new fill/login entries only; an allow card
 	// (and a replace started from it) must never offer or send it.
-	const showBotControl = botId !== "" && !replacing && (request.kind === "fill" || request.kind === "login");
+	const isBotGrantCard = botId !== "" && (request.kind === "fill" || request.kind === "login");
+	const showBotControl = isBotGrantCard && !replacing;
+	// Each surface shows only the dimension that applies to it: a bot session's
+	// new fill/login card keeps the bot grant and drops the workbench scope
+	// picker (its answer still records scope "all", hidden from the workspace
+	// restriction); a workbench card keeps the scope picker and shows no bot
+	// choice. Allow/replace keep hiding scope on their own.
+	const showScopeRow = !isBotGrantCard;
 	const title = replacing
 		? t("tools.secretReplaceTitle")
 		: isFill
@@ -715,7 +722,9 @@ export function SecretCard({
 			: isContact
 				? t("tools.contactScopeNote")
 				: replacing
-					? t("tools.secretReplaceScopeNote")
+					? botId !== ""
+						? t("tools.secretReplaceBotLocalNote")
+						: t("tools.secretReplaceScopeNote")
 					: isFill
 						? request.delivery === "file"
 							? t("tools.secretFileReachNote")
@@ -1363,7 +1372,7 @@ export function SecretCard({
 										</span>
 									</div>
 								) : null}
-								{scopeRow}
+								{showScopeRow ? scopeRow : null}
 								{botScopeRow}
 								{insecurePage ? (
 									<p className="gui-secret-insecure" role="note">
@@ -1436,7 +1445,7 @@ export function SecretCard({
 									</div>
 								</div>
 								{errorLine}
-								{replacing ? null : scopeRow}
+								{replacing ? null : showScopeRow ? scopeRow : null}
 								{botScopeRow}
 								{replacing && botId !== "" ? (
 									<p className="gui-secret-replacebot" data-secret-replace-bot>

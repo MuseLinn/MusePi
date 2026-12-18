@@ -204,10 +204,14 @@ A readable entry blocked only by workspace scope or the bot grant opens an
 `allow` card instead of asking for the value again; allowing it adds the asking
 bot to the entry and extends the scope to the asking workspace. A new entry
 saved from a bot session's card defaults to that bot (`[botId]`); the user may
-choose all bots on the card. Entries saved from Settings default to `"all"`.
-Replacing an existing entry without an explicit `bots` keeps its stored grant —
-never silently dropping or widening it. The card payload carries `botId` and
-`botName` for display.
+choose all bots on the card. On a bot session's new `fill` / `login` card the
+card shows only that bot-grant choice and hides the workspace-scope picker,
+while still recording `scope: "all"` so the entry is not hidden by the working
+directory; cards in the user's own workbench session (no `botId`) keep the
+scope picker and show no bot choice. Entries saved from Settings default to
+`"all"`. Replacing an existing entry without an explicit `bots` keeps its
+stored grant — never silently dropping or widening it. The card payload
+carries `botId` and `botName` for display.
 
 ### External credential providers
 

@@ -2510,6 +2510,7 @@ export const tools = {
 	"tools.secretReplaceTitle": "替换已保存的密钥",
 	"tools.secretReplaceValue": "替换值",
 	"tools.secretReplaceScopeNote": "只改值，可用范围不变；仍加密保存在本机。",
+	"tools.secretReplaceBotLocalNote": "只改值，仍加密保存在本机。",
 	"tools.secretInsecureWarn": "当前页面不是 HTTPS，密钥会以明文经过网络。",
 	"tools.secretUseSaved": "已保存的密钥",
 	"tools.secretUseSavedHint": "选中后，Agent 之后可以直接使用你选的那个。",

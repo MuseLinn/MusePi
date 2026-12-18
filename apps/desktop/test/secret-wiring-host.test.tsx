@@ -179,6 +179,9 @@ describe("ChatView secret-request wiring — login fields and bot grant", () => 
 		const botOnly = button(botRow!, "仅 Researcher");
 		expect(botOnly.getAttribute("aria-checked")).toBe("true");
 		expect(button(botRow!, "所有 Bot").getAttribute("aria-checked")).toBe("false");
+		// W521: the bot card has no workbench scope row.
+		expect(root.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(root.textContent).not.toContain("谁可以使用");
 
 		// Extra fields arrive in payload order with their masking choices.
 		const extras = [...root.querySelectorAll<HTMLElement>("[data-secret-extra-field]")];
@@ -326,7 +329,7 @@ describe("ChatView secret-request wiring — allow, card and contact", () => {
 });
 
 describe("ChatView secret-answer wiring — delivery, http, bots and scope", () => {
-	test("HTTP fill shows origins/header note, accepts All bots, and answers with delivery + http + bots + scope", async () => {
+	test("HTTP fill shows origins/header note, hides the scope row, accepts All bots, and answers with delivery + http + bots + scope all", async () => {
 		const { host, answers, send } = await mountChat();
 		await send({
 			requestId: "http-1",
@@ -349,12 +352,13 @@ describe("ChatView secret-answer wiring — delivery, http, bots and scope", () 
 		expect(root.querySelector(".gui-secret-private-note")?.textContent).toContain("（X-API-Key）");
 		const botRow = root.querySelector<HTMLElement>("[data-secret-bot-row]");
 		expect(botRow !== null).toBe(true);
+		// W521: bot cards show only the bot grant; scope stays "all" and is not asked.
+		expect(root.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(root.textContent).not.toContain("仅本工作区");
 		await act(async () => button(botRow!, "所有 Bot").click());
 		await flush();
 
 		await typeInto(input(root, ".gui-secret-inputrow input"), "api-key-value");
-		await act(async () => button(root, "仅本工作区").click());
-		await flush();
 		await act(async () => button(root, "保存").click());
 		await flush();
 
@@ -363,7 +367,7 @@ describe("ChatView secret-answer wiring — delivery, http, bots and scope", () 
 				requestId: "http-1",
 				action: "save",
 				value: "api-key-value",
-				scope: "workspace",
+				scope: "all",
 				delivery: "http",
 				http: {
 					scheme: "header",
@@ -387,6 +391,7 @@ describe("ChatView secret-answer wiring — delivery, http, bots and scope", () 
 			botName: "Researcher",
 		});
 		const root = card(host);
+		expect(root.querySelector(".gui-secret-scope-row") === null).toBe(true);
 		await typeInto(input(root, ".gui-secret-inputrow input"), "deploy-key-value");
 		await act(async () => button(root, "保存").click());
 		await flush();

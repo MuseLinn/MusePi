@@ -2580,6 +2580,7 @@ export const tools = {
 	"tools.secretReplaceValue": "Replace value",
 	"tools.secretReplaceScopeNote":
 		"Only the value changes; the scope stays as it is and the entry stays encrypted here.",
+	"tools.secretReplaceBotLocalNote": "Only the value changes; the entry stays encrypted here.",
 	"tools.secretInsecureWarn": "This page is not on HTTPS: the value crosses the network unencrypted.",
 	"tools.secretSave": "Save",
 	"tools.secretUseSaved": "Saved secrets",

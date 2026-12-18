@@ -241,6 +241,12 @@ describe("SecretCard Bot 授权控件", () => {
 		const row = one.host.querySelector("[data-secret-bot-row]");
 		expect(row !== null).toBe(true);
 		expect(row?.textContent).toContain("哪些 Bot 可以使用");
+		// W521: a bot session's card shows only the bot grant — never the
+		// workbench scope picker beside it.
+		expect(one.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(one.host.querySelector(".gui-secret-scope") === null).toBe(true);
+		expect(one.host.textContent).not.toContain("可用范围");
+		expect(one.host.textContent).not.toContain("仅本工作区");
 		expect(botOption(one.host, "仅 Nova").getAttribute("aria-checked")).toBe("true");
 		expect(botOption(one.host, "所有 Bot").getAttribute("aria-checked")).toBe("false");
 		await typeField(one.host, ".gui-secret-masked input", "s3cret-value");
@@ -255,6 +261,7 @@ describe("SecretCard Bot 授权控件", () => {
 		await act(async () => botOption(all.host, "所有 Bot").click());
 		await flush();
 		expect(botOption(all.host, "所有 Bot").getAttribute("aria-checked")).toBe("true");
+		expect(all.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
 		await typeField(all.host, ".gui-secret-masked input", "s3cret-value");
 		await act(async () => button(all.host, "保存").click());
 		await flush();
@@ -271,6 +278,11 @@ describe("SecretCard Bot 授权控件", () => {
 			calls.push(answer);
 		});
 		expect(user.host.querySelector("[data-secret-bot-row]") === null).toBe(true);
+		// Workbench card: scope row stays, bot control never appears.
+		expect(user.host.querySelector(".gui-secret-scope-row") !== null).toBe(true);
+		expect(user.host.querySelector(".gui-secret-scope") !== null).toBe(true);
+		expect(user.host.textContent).toContain("可用范围");
+		expect(user.host.textContent).toContain("仅本工作区");
 		await typeField(user.host, ".gui-secret-masked input", "s3cret-value");
 		await act(async () => button(user.host, "保存").click());
 		await flush();
@@ -282,6 +294,11 @@ describe("SecretCard Bot 授权控件", () => {
 			loginCalls.push(answer);
 		});
 		expect(login.host.querySelector("[data-secret-bot-row]") !== null).toBe(true);
+		// Bot login card: only the bot grant row, no login scope picker.
+		expect(login.host.querySelector(".gui-secret-scope-row") === null).toBe(true);
+		expect(login.host.querySelector(".gui-secret-scope") === null).toBe(true);
+		expect(login.host.textContent).not.toContain("谁可以使用");
+		expect(login.host.textContent).not.toContain("仅本工作区");
 		const inputs = [...login.host.querySelectorAll<HTMLInputElement>("input")];
 		await typeInput(inputs[1]!, "linm@example.com");
 		await typeInput(inputs[2]!, "p@ssword-value");
@@ -297,6 +314,52 @@ describe("SecretCard Bot 授权控件", () => {
 				login: { site: "author.ieee.org", username: "linm@example.com" },
 			},
 		]);
+	});
+
+	test("workbench（无 botId）fill/login：保留可用范围、不显示 Bot 控件；默认 scope all，选「仅本工作区」后回传 workspace 且不带 bots", async () => {
+		const fillCalls: SecretAnswer[] = [];
+		const fill = await renderCard({}, async answer => {
+			fillCalls.push(answer);
+		});
+		expect(fill.host.querySelector(".gui-secret-scope-row") !== null).toBe(true);
+		expect(fill.host.querySelector(".gui-secret-scope") !== null).toBe(true);
+		expect(fill.host.querySelector("[data-secret-bot-row]") === null).toBe(true);
+		expect(fill.host.textContent).toContain("可用范围");
+		expect(fill.host.textContent).toContain("仅本工作区");
+		await typeField(fill.host, ".gui-secret-masked input", "s3cret-value");
+		await act(async () => button(fill.host, "仅本工作区").click());
+		await flush();
+		expect(button(fill.host, "仅本工作区").getAttribute("aria-checked")).toBe("true");
+		await act(async () => button(fill.host, "保存").click());
+		await flush();
+		expect(fillCalls).toEqual([{ requestId: "r1", action: "save", value: "s3cret-value", scope: "workspace" }]);
+		expect("bots" in fillCalls[0]!).toBe(false);
+
+		const loginCalls: SecretAnswer[] = [];
+		const login = await renderCard(LOGIN, async answer => {
+			loginCalls.push(answer);
+		});
+		expect(login.host.querySelector(".gui-secret-scope-row") !== null).toBe(true);
+		expect(login.host.querySelector(".gui-secret-scope") !== null).toBe(true);
+		expect(login.host.querySelector("[data-secret-bot-row]") === null).toBe(true);
+		expect(login.host.textContent).toContain("谁可以使用");
+		await typeField(login.host, 'input[id$="-username"]', "linm@example.com");
+		await typeField(login.host, 'input[id$="-password"]', "p@ssword-value");
+		await act(async () => button(login.host, "仅本工作区").click());
+		await flush();
+		expect(button(login.host, "仅本工作区").getAttribute("aria-checked")).toBe("true");
+		await act(async () => button(login.host, "保存登录").click());
+		await flush();
+		expect(loginCalls).toEqual([
+			{
+				requestId: "r1",
+				action: "save",
+				value: "p@ssword-value",
+				scope: "workspace",
+				login: { site: "author.ieee.org", username: "linm@example.com" },
+			},
+		]);
+		expect("bots" in loginCalls[0]!).toBe(false);
 	});
 });
 
@@ -376,17 +439,27 @@ describe("SecretCard allow 文案与机器人授权说明", () => {
 		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("替换已保存的密钥");
 		expect(host.querySelector("[data-secret-bot-row]") === null).toBe(true);
 		expect(host.querySelector(".gui-secret-scope") === null).toBe(true);
+		expect(host.querySelector(".gui-secret-scope-row") === null).toBe(true);
 		expect(host.querySelector("[data-secret-replace-bot]")?.textContent).toBe("保存后 Nova 也能使用它。");
+		// Bot replace state: no scope wording in the lock line either.
+		const replaceNote = host.querySelector(".gui-secret-private-note")?.textContent ?? "";
+		expect(replaceNote).toBe("只改值，仍加密保存在本机。");
+		expect(replaceNote).not.toContain("可用范围");
 		await typeField(host, ".gui-secret-masked input", "replacement-value");
 		await act(async () => button(host, "保存").click());
 		await flush();
 		expect(calls).toEqual([{ requestId: "r1", action: "save", value: "replacement-value" }]);
 		expect("bots" in calls[0]!).toBe(false);
+		expect("scope" in calls[0]!).toBe(false);
 
 		const plain = await renderCard({ kind: "allow", name: "ACME_TOKEN", purpose: "Read the issue." });
 		await act(async () => button(plain.host, "替换值").click());
 		await flush();
 		expect(plain.host.querySelector("[data-secret-replace-bot]") === null).toBe(true);
+		// Workbench replace keeps the scope-unchanged wording.
+		expect(plain.host.querySelector(".gui-secret-private-note")?.textContent).toBe(
+			"只改值，可用范围不变；仍加密保存在本机。",
+		);
 	});
 });
 
