@@ -233,6 +233,8 @@ export interface BotSettingsDialogProps {
 	onClose(): void;
 	/** The identity as written, so the list can show the change without a poll. */
 	onSaved?(identity: BotIdentity): void;
+	/** Open the freshly rolled part after an engine switch took effect. */
+	onOpenSession?(sessionId: string): void;
 }
 
 export function BotSettingsDialog({
@@ -243,6 +245,7 @@ export function BotSettingsDialog({
 	open,
 	onClose,
 	onSaved,
+	onOpenSession,
 }: BotSettingsDialogProps): ReactNode {
 	const isDraft = draft;
 	const [name, setName] = useState(bot?.name ?? "");
@@ -864,6 +867,7 @@ export function BotSettingsDialog({
 			// silent. Groups the bot belongs to keep their current part;
 			// their next manual part picks the engine up (see the confirm
 			// card's room sentence).
+			let rolledSessionId: string | undefined;
 			if (!isDraft && engineRoute !== (bot.engine ?? "")) {
 				const rolled = await rollPartForEngineSwitch(rpc, bot.id);
 				if (!rolled.ok) {
@@ -872,12 +876,15 @@ export function BotSettingsDialog({
 						message: t("agents.botEnginePartPending"),
 						details: rolled.reason ?? "",
 					});
+				} else {
+					rolledSessionId = rolled.sessionId;
 				}
 			}
 			if (uploadedPhoto) setCachedBotPhoto(bot.id, uploadedPhoto);
 			setPendingPhoto(null);
 			setPendingBackgroundPhoto(null);
 			onSaved?.(next);
+			if (rolledSessionId) onOpenSession?.(rolledSessionId);
 			onClose();
 		} catch (error) {
 			pushActionToast({ kind: "error", message: t("agents.botsSaveFailed"), details: errorText(error) });
@@ -912,6 +919,7 @@ export function BotSettingsDialog({
 		confirm,
 		onSaved,
 		onClose,
+		onOpenSession,
 	]);
 
 	/**

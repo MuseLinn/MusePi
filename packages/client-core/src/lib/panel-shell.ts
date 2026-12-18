@@ -27,6 +27,7 @@ export interface BotManagePaneProps {
 	onComputerChanged?(enabled: boolean): void;
 	onSaved?(next: BotIdentity): void;
 	onOpenKnowledge?(): void;
+	onOpenSession?(sessionId: string): void;
 }
 
 export interface PanelShellProps {

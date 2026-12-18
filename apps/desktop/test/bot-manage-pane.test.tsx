@@ -602,6 +602,7 @@ describe("BotManagePane", () => {
 
 	it("model row is the dual-tab picker: local tab opens for a bound bot and switching asks + rolls a part", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
+		const opened: string[] = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
@@ -616,7 +617,11 @@ describe("BotManagePane", () => {
 		};
 		const container = await mount(
 			<PromptProvider>
-				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: "mock/alpha:high", engine: "local:opencode" }} />
+				<BotManagePane
+					rpc={rpc as never}
+					bot={{ ...bot, model: "mock/alpha:high", engine: "local:opencode" }}
+					onOpenSession={sessionId => opened.push(sessionId)}
+				/>
 			</PromptProvider>,
 		);
 		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
@@ -641,6 +646,9 @@ describe("BotManagePane", () => {
 		expect(upsert).toBeTruthy();
 		expect((upsert!.params as Record<string, unknown>).engine).toBeUndefined();
 		expect(calls.map(c => c.method)).toContain("bot.newPart");
+		// The new part must be opened: leaving the chat on the archived session
+		// lets the next message run on the previous engine.
+		expect(opened).toEqual(["s2"]);
 	});
 
 	it("an unset model spells the resolved default (provider/model) in the trigger", async () => {

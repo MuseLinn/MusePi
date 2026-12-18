@@ -994,9 +994,9 @@ export function engineSwitchLocaleLabels(): EngineSwitchNotes {
 export async function rollPartForEngineSwitch(
 	rpc: EngineRowsRpc,
 	botId: string,
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<{ ok: boolean; sessionId?: string; reason?: string }> {
 	try {
-		return await rpc.request<{ ok: boolean; reason?: string }>("bot.newPart", { id: botId });
+		return await rpc.request<{ ok: boolean; sessionId?: string; reason?: string }>("bot.newPart", { id: botId });
 	} catch {
 		return { ok: false, reason: "unavailable" };
 	}

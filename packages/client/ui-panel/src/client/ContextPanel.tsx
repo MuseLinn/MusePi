@@ -1858,6 +1858,7 @@ export function ContextPanel({
 							activeTools: snap?.activeTools,
 							onSaved: onBotSaved,
 							onOpenKnowledge: () => onViewChange?.("notes"),
+							onOpenSession,
 						})}
 					</FadeScroll>
 				) : (

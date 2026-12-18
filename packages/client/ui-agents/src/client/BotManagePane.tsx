@@ -167,11 +167,16 @@ export function BotManagePane({
 	onComputerChanged,
 	onSaved,
 	onOpenKnowledge,
+	onOpenSession,
 }: {
 	rpc: RpcClient;
 	bot: BotIdentity;
 	/** The bot's conversation — the permission history is read per session. */
 	sessionId?: string;
+	/** Open the freshly minted part after an engine switch rolls one. Without
+	 *  it the chat stays on the archived session, whose still-live agent keeps
+	 *  answering with the previous engine. */
+	onOpenSession?(sessionId: string): void;
 	/** Whether this conversation offers the `computer` tool. Absent means the
 	 *  caller has no computer surface, and the tab says so instead of
 	 *  pretending it is off. */
@@ -1182,6 +1187,8 @@ export function BotManagePane({
 					message: t("agents.botEnginePartPending"),
 					details: rolled.reason ?? "",
 				});
+			} else if (rolled.sessionId) {
+				onOpenSession?.(rolled.sessionId);
 			}
 		} catch (error) {
 			pushActionToast({

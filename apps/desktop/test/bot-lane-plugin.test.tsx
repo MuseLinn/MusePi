@@ -2534,6 +2534,7 @@ describe("BotSettingsDialog", () => {
 
 	it("engine switch asks confirmation and clears the effort suffix on save", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
+		const opened: string[] = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
 				calls.push({ method, params });
@@ -2541,6 +2542,7 @@ describe("BotSettingsDialog", () => {
 				if (method === "models.listAvailable")
 					return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }];
 				if (method === "presets.list") return { modes: [] };
+				if (method === "bot.newPart") return { ok: true, sessionId: "s2", archivedSessionId: "s1" };
 				if (method === "localAgents.list")
 					return [
 						{
@@ -2562,6 +2564,7 @@ describe("BotSettingsDialog", () => {
 					bot={fullIdentity({ id: "marvin", model: "mock/alpha:high" })}
 					open
 					onClose={() => {}}
+					onOpenSession={sessionId => opened.push(sessionId)}
 				/>
 			</PromptProvider>,
 		);
@@ -2644,6 +2647,9 @@ describe("BotSettingsDialog", () => {
 		expect(params.model).toBeUndefined();
 		// The switch rolls a fresh part on the new engine after the save.
 		expect(calls.map(c => c.method)).toContain("bot.newPart");
+		// And the chat opens that new part; staying on the archived session
+		// would keep answering on the old engine.
+		expect(opened).toEqual(["s2"]);
 	});
 
 	it("shows a local bot's effort ladder in settings and saves the chosen effort (W522)", async () => {

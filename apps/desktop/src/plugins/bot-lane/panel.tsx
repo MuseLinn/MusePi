@@ -3266,6 +3266,7 @@ export default function BotLanePanel({
 				mainCount={(bots ?? []).filter(bot => bot.main === true).length}
 				open={settingsFor !== null}
 				onClose={() => setSettingsFor(null)}
+				onOpenSession={onOpenSession}
 				onSaved={identity => {
 					// The list is polled, so the dialog's own write is applied here
 					// to avoid a visible lag before the row catches up. A row that

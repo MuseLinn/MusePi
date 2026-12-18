@@ -665,6 +665,7 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 						key={selected.id}
 						rpc={rpc as RpcClient}
 						bot={selected}
+						onOpenSession={onOpenSession}
 						onSaved={next => updateBot(next.id, { ...next })}
 					/>
 				</div>
@@ -998,6 +999,7 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 				mainCount={(bots ?? []).filter(bot => bot.main === true).length}
 				open={draft !== null}
 				onClose={() => setDraft(null)}
+				onOpenSession={onOpenSession}
 				onSaved={botSaved}
 			/>
 		</div>
