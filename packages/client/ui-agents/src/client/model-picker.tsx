@@ -19,12 +19,17 @@
  * whole dialog before the list it sits over.
  */
 
-import { Segmented, t } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BotEngineBadge } from "./bot-engine-badge";
 import type { ModelLadder } from "./use-model-ladder";
 
 /** One selectable identity and how the list presents it. */
@@ -47,10 +52,37 @@ export interface BotChoiceOption {
 	isDefault?: boolean;
 }
 
+/** One left-rail category of the model picker: the built-in engine, one
+ *  detected local agent engine, or the empty local placeholder. */
+export interface BotChoiceCategory {
+	id: string;
+	kind: "builtin" | "local";
+	label: string;
+	/** Right-pane heading; defaults to `label`. */
+	heading?: string;
+	/** One-line status / engine state under the heading. */
+	description?: string;
+	/** Optional status dot on the rail item (login/detected state). */
+	dot?: "ok" | "warn" | "off";
+	/** Rail glyph (built-in icon or engine badge). */
+	icon?: ReactNode;
+	options: readonly BotChoiceOption[];
+	/** Whether the inherit/default row applies to this category (built-in only). */
+	allowInherit?: boolean;
+	/** Empty-list copy override (e.g. "no local agents detected yet"). */
+	emptyLabel?: string;
+}
+
 export interface BotChoicePickerProps {
 	/** The stored identity value; `""` means "inherit the default". */
 	value: string;
-	options: readonly BotChoiceOption[];
+	options?: readonly BotChoiceOption[];
+	/** Rail categories (model picker): renders the left category rail and
+	 *  filters the right list to the active category instead of `options`. */
+	categories?: readonly BotChoiceCategory[];
+	/** Controlled active category id (rail mode). */
+	category?: string;
+	onCategoryChange?(category: string): void;
 	onChange(value: string): void;
 	/** Label of the row that clears the field. */
 	inheritLabel: string;
@@ -67,11 +99,8 @@ export interface BotChoicePickerProps {
 	/** Marks rendered after the trigger's text — the model field's level
 	 *  readout, so the closed trigger says what the bot will run at. */
 	trailing?: ReactNode;
-	/** Optional dual-tab header rendered at the top of the popup (model/local
-	 *  engine picker). The caller owns tab state; the picker just renders. */
-	tabs?: ReactNode;
-	/** Optional footer rendered under the list (the local engine tab's door
-	 *  to Settings → Models → Local agents). */
+	/** Optional footer rendered under the list (the local agent categories'
+	 *  door to Settings → Models → Local agents). */
 	footer?: ReactNode;
 }
 
@@ -151,9 +180,14 @@ function ArrowRight(): ReactNode {
 	);
 }
 
+const EMPTY_PICKER_OPTIONS: readonly BotChoiceOption[] = [];
+
 export function BotChoicePicker({
 	value,
-	options,
+	options = EMPTY_PICKER_OPTIONS,
+	categories,
+	category,
+	onCategoryChange,
 	onChange,
 	inheritLabel,
 	inheritDescription,
@@ -164,13 +198,13 @@ export function BotChoicePicker({
 	field,
 	disabled = false,
 	trailing,
-	tabs,
 	footer,
 }: BotChoicePickerProps): ReactNode {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [highlight, setHighlight] = useState(0);
 	const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
+	const [internalCategory, setInternalCategory] = useState<string>(() => categories?.[0]?.id ?? "");
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
@@ -184,7 +218,7 @@ export function BotChoicePicker({
 		flipMode: "overflow",
 		material: false,
 		// Shared picker scroll contract: the clamped menu wrapper never scrolls;
-		// tabs/search/footer stay fixed and `.gui-picker-list` is the only scroller.
+		// search/footer stay fixed and `.gui-picker-list` is the only scroller.
 		scroll: "inner",
 	});
 
@@ -193,7 +227,94 @@ export function BotChoicePicker({
 		anchorRef(node);
 	};
 
+	// Rail mode (model picker): the built-in engine and every local agent
+	// engine are sibling categories. The rail reuses the workbench model menu's
+	// shared `.gui-model-rail*` CSS contract + `useSlidingThumb` + scroll shadow
+	// and the same data-rail-key / arrow key / hover tip behaviour, so the two
+	// surfaces cannot drift visually. Non-rail pickers keep the flat list.
+	const railMode = categories !== undefined && categories.length > 0;
+	const requestedCategory = category ?? internalCategory;
+	// A local-bound bot whose engine list is still loading (or is empty) keeps
+	// its local world: show the empty local placeholder rather than jumping to
+	// the built-in category until the real engine category arrives.
+	const activeCategory = railMode
+		? (categories.find(item => item.id === requestedCategory) ??
+			(requestedCategory.startsWith("local:")
+				? categories.find(item => item.id === "local:__empty__")
+				: undefined) ??
+			categories[0])
+		: undefined;
+	const activeCategoryId = activeCategory?.id ?? "";
+	const sourceOptions = activeCategory ? activeCategory.options : options;
+
+	const railRef = useRef<HTMLDivElement | null>(null);
+	const railScrollRef = useRef<HTMLDivElement | null>(null);
+	const {
+		setRoot: setThumbRoot,
+		thumbRef,
+		place: placeThumb,
+		onScroll: placeThumbOnScroll,
+	} = useSlidingThumb(railMode ? activeCategoryId : null);
+	useScrollShadow(railScrollRef);
+	const setRail = useCallback(
+		(el: HTMLDivElement | null): void => {
+			railRef.current = el;
+			railScrollRef.current = el;
+			setThumbRoot(el);
+		},
+		[setThumbRoot],
+	);
+	const [railTip, setRailTip] = useState<{ text: string; left: number; top: number; flip: boolean } | null>(null);
+	const railTipTimer = useRef(0);
+	const railTipShownAt = useRef(0);
+	const hideRailTip = useCallback((): void => {
+		window.clearTimeout(railTipTimer.current);
+		setRailTip(null);
+		railTipShownAt.current = performance.now();
+	}, []);
+	const onRailScroll = useCallback((): void => {
+		hideRailTip();
+		placeThumb();
+	}, [hideRailTip, placeThumb]);
+	const showRailTip = useCallback((el: HTMLElement, immediate: boolean): void => {
+		window.clearTimeout(railTipTimer.current);
+		const warm = performance.now() - railTipShownAt.current < 400;
+		const show = (): void => {
+			if (!el.isConnected) return;
+			const label = el.getAttribute("aria-label") ?? "";
+			if (!label) return;
+			const box = el.getBoundingClientRect();
+			const flip = box.right + 16 + 240 > window.innerWidth;
+			setRailTip({ text: label, left: flip ? box.left - 8 : box.right + 8, top: box.top + box.height / 2, flip });
+			railTipShownAt.current = performance.now();
+		};
+		if (immediate || warm) show();
+		else railTipTimer.current = window.setTimeout(show, 450);
+	}, []);
+	useEffect(() => () => window.clearTimeout(railTipTimer.current), []);
+
+	// Switching category is a fresh view: the old query must not hide the new
+	// category's rows, and nested profile groups start folded.
+	useEffect(() => {
+		setQuery("");
+		setHighlight(0);
+		setExpandedGroups(new Set());
+	}, [activeCategoryId]);
+
 	const storedLabel = useMemo(() => {
+		if (railMode && categories) {
+			for (const item of categories) {
+				// A local CLI-default binding keeps showing the engine name on the
+				// trigger (the category label), not the long "Engine default" copy.
+				if (item.kind === "local" && item.id === value) return item.label;
+				for (const option of item.options) {
+					if (option.value === value) return option.label;
+					const child = option.children?.find(candidate => candidate.value === value);
+					if (child) return child.value === `local:${option.value}` ? option.label : child.label;
+				}
+			}
+			return value;
+		}
 		const direct = options.find(option => option.value === value);
 		if (direct) return direct.label;
 		// An enumerated model child (`local:<engine>/<model>`) names the trigger
@@ -205,19 +326,20 @@ export function BotChoicePicker({
 			if (child) return child.value === `local:${option.value}` ? option.label : child.label;
 		}
 		return value;
-	}, [options, value]);
+	}, [categories, options, railMode, value]);
 
 	const rows = useMemo((): VisibleRow[] => {
 		const searching = query.trim().length > 0;
 		const matched = searching
-			? options.filter(
+			? sourceOptions.filter(
 					option =>
 						matchesFuzzyQuery(query, `${option.group ?? ""} ${option.label} ${option.value}`) ||
 						option.children?.some(child => matchesFuzzyQuery(query, `${child.label} ${child.value}`)),
 				)
-			: options;
+			: sourceOptions;
 		const visible: VisibleRow[] = [];
-		if (matchesFuzzyQuery(query, inheritLabel)) {
+		const allowInherit = railMode ? activeCategory?.allowInherit === true : true;
+		if (allowInherit && matchesFuzzyQuery(query, inheritLabel)) {
 			visible.push({
 				key: "\u0000inherit",
 				kind: "inherit",
@@ -228,19 +350,24 @@ export function BotChoicePicker({
 				depth: 0,
 			});
 		}
-		// A stored value with no row (a deleted preset, a role alias) is pinned
-		// above the catalog: dropping it from the list would show the field as
-		// unset and let the next save erase it. A nested row (a local agent or
-		// one of its models, kept as `local:…`) already lives in the group
-		// below, so it selects that child instead of pinning its raw id above.
+		// A stored value with no row (a deleted preset, a role alias, a model
+		// removed from the catalog) is pinned above the catalog inside the
+		// category that owns it: dropping it would show the field as unset and
+		// let the next save erase it. A value owned by another category is left
+		// to that category instead of appearing under the wrong engine.
 		const selectsChild = (option: BotChoiceOption): boolean =>
 			option.children?.some(child => child.value === value) === true;
-		if (
-			value !== "" &&
-			!options.some(option => option.value === value || selectsChild(option)) &&
-			matchesFuzzyQuery(query, value)
-		) {
-			visible.push({ key: "\u0000current", kind: "current", value, label: value, selected: true, depth: 0 });
+		const needsPin = value !== "" && !sourceOptions.some(option => option.value === value || selectsChild(option));
+		if (needsPin && matchesFuzzyQuery(query, value)) {
+			let belongsHere = true;
+			if (railMode && activeCategory && categories) {
+				const owner = modelCategoryForRoute(value);
+				const ownerExists = categories.some(item => item.id === owner);
+				belongsHere = ownerExists ? owner === activeCategory.id : true;
+			}
+			if (belongsHere) {
+				visible.push({ key: "\u0000current", kind: "current", value, label: value, selected: true, depth: 0 });
+			}
 		}
 		for (const option of matched) {
 			const isGroup = option.children !== undefined;
@@ -276,7 +403,44 @@ export function BotChoicePicker({
 			}
 		}
 		return visible;
-	}, [options, query, value, inheritLabel, inheritDescription, expandedGroups]);
+	}, [
+		activeCategory,
+		categories,
+		expandedGroups,
+		inheritDescription,
+		inheritLabel,
+		query,
+		railMode,
+		sourceOptions,
+		value,
+	]);
+
+	const switchCategory = useCallback(
+		(nextId: string): void => {
+			if (!railMode || !categories) return;
+			if (nextId === activeCategoryId) return;
+			if (!categories.some(item => item.id === nextId)) return;
+			tapFeedback(1);
+			if (onCategoryChange) onCategoryChange(nextId);
+			else setInternalCategory(nextId);
+			setQuery("");
+			setHighlight(0);
+			setExpandedGroups(new Set());
+			window.requestAnimationFrame(() => searchRef.current?.focus());
+		},
+		[railMode, categories, activeCategoryId, onCategoryChange],
+	);
+	const switchCategoryBy = useCallback(
+		(delta: number, fromId?: string): void => {
+			if (!railMode || !categories) return;
+			const baseId = fromId ?? activeCategoryId;
+			const index = categories.findIndex(item => item.id === baseId);
+			if (index < 0) return;
+			const next = categories[(index + delta + categories.length) % categories.length];
+			if (next) switchCategory(next.id);
+		},
+		[railMode, categories, activeCategoryId, switchCategory],
+	);
 
 	useEffect(() => {
 		if (!open) return;
@@ -320,7 +484,44 @@ export function BotChoicePicker({
 		});
 	};
 
+	// The rail owns ↑↓ while it holds focus: its rows are one axis. ←→ switch
+	// categories from either the rail or the search field (documented shortcut),
+	// keeping ⌘/Ctrl-free keys consistent with the workbench menu's arrow nav.
+	const onRailKeyDown = useCallback(
+		(event: React.KeyboardEvent): void => {
+			if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+				event.preventDefault();
+				event.stopPropagation();
+				// Relative to the focused rail item, so walking the rail with ↑↓
+				// then stepping sideways selects the neighbour of the item under
+				// focus rather than of a distant active category.
+				const rail = railRef.current;
+				const focused = document.activeElement as HTMLElement | null;
+				const fromId = focused && rail?.contains(focused) ? focused.dataset.railKey : undefined;
+				switchCategoryBy(event.key === "ArrowRight" ? 1 : -1, fromId);
+				return;
+			}
+			if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+			const rail = railRef.current;
+			if (!rail) return;
+			const items = [...rail.querySelectorAll<HTMLElement>("[data-rail-key]")];
+			const index = items.indexOf(document.activeElement as HTMLElement);
+			if (index < 0) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const delta = event.key === "ArrowDown" ? 1 : -1;
+			items[(index + delta + items.length) % items.length]?.focus();
+		},
+		[switchCategoryBy],
+	);
+
 	const onSearchKeyDown = (event: React.KeyboardEvent): void => {
+		if (railMode && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+			event.preventDefault();
+			event.stopPropagation();
+			switchCategoryBy(event.key === "ArrowRight" ? 1 : -1);
+			return;
+		}
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
 			if (rows.length === 0) return;
@@ -400,6 +601,109 @@ export function BotChoicePicker({
 		);
 	});
 
+	const searchBox = (
+		<div className="gui-picker-search gui-bot-picker-search">
+			{/* Focus stays in this field while ↑/↓ move the highlight, so it
+			 *  is the combobox and the highlighted option is announced
+			 *  through aria-activedescendant — a listbox whose options are
+			 *  never focused needs that link or the choice is invisible to
+			 *  a screen reader. ←/→ switch rail categories in rail mode. */}
+			<input
+				ref={searchRef}
+				className="gui-bot-picker-input"
+				role="combobox"
+				aria-expanded
+				aria-controls={listId}
+				aria-activedescendant={rows[highlight] ? optionId(highlight) : undefined}
+				aria-keyshortcuts={railMode ? "ArrowLeft ArrowRight" : undefined}
+				value={query}
+				onChange={event => setQuery(event.target.value)}
+				onKeyDown={onSearchKeyDown}
+				placeholder={searchPlaceholder}
+				aria-label={searchPlaceholder}
+			/>
+		</div>
+	);
+
+	const listBox = (
+		<div className="gui-picker-list gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
+			{rows.length === 0 ? (
+				<div className="gui-bot-picker-empty">{activeCategory?.emptyLabel ?? emptyLabel}</div>
+			) : (
+				listRows
+			)}
+		</div>
+	);
+
+	const footerSlot =
+		footer && (!railMode || activeCategory?.kind === "local") ? (
+			<div
+				className="gui-bot-picker-footer-slot"
+				onClick={event => {
+					// The footer's door leaves the picker for Settings: close this
+					// list on the same click so its portal cannot float above the
+					// page it just opened.
+					if ((event.target as HTMLElement | null)?.closest("[data-bot-engine-manage]")) setOpen(false);
+				}}
+			>
+				{footer}
+			</div>
+		) : null;
+
+	const rail =
+		railMode && activeCategory && categories ? (
+			<div
+				ref={setRail}
+				className="gui-model-rail gui-bot-picker-rail gui-fade-scroll"
+				role="listbox"
+				aria-label={t("agents.botEngineRailLabel")}
+				aria-orientation="vertical"
+				onKeyDown={onRailKeyDown}
+				onScroll={onRailScroll}
+			>
+				<span className="gui-slide-thumb gui-model-rail-thumb" ref={thumbRef} aria-hidden="true" />
+				{categories.map((item, index) => {
+					const on = item.id === activeCategory.id;
+					return (
+						<Fragment key={item.id}>
+							{index === 1 ? <span className="gui-model-rail-sep" role="separator" aria-hidden="true" /> : null}
+							<button
+								type="button"
+								role="option"
+								aria-selected={on}
+								aria-label={item.label}
+								data-bot-picker-category={item.id}
+								data-bot-picker-category-kind={item.kind}
+								data-bot-picker-category-dot={item.dot}
+								data-rail-key={item.id}
+								data-rail-active={on ? "" : undefined}
+								data-thumb-active={on ? "" : undefined}
+								className={`gui-model-rail-item gui-bot-picker-rail-item${on ? " gui-model-rail-item--on" : ""}`}
+								onPointerEnter={event => showRailTip(event.currentTarget, false)}
+								onPointerLeave={hideRailTip}
+								onFocus={event => {
+									if (event.currentTarget.matches(":focus-visible")) showRailTip(event.currentTarget, true);
+								}}
+								onBlur={hideRailTip}
+								onClick={() => switchCategory(item.id)}
+							>
+								<span className="gui-bot-picker-rail-glyph" aria-hidden="true">
+									{item.icon ?? <Icon name="apps-2-ai" className="h-4 w-4" />}
+								</span>
+								{item.dot ? (
+									<span
+										className={`gui-bot-picker-dot gui-bot-picker-dot--${item.dot} gui-bot-picker-rail-dot`}
+										data-bot-picker-category-dot={item.dot}
+										aria-hidden="true"
+									/>
+								) : null}
+							</button>
+						</Fragment>
+					);
+				})}
+			</div>
+		) : null;
+
 	return (
 		<div className="gui-bot-picker">
 			<button
@@ -423,49 +727,53 @@ export function BotChoicePicker({
 				<Chevron />
 			</button>
 			{renderMenu(
-				<div className="gui-picker-body gui-bot-picker-body">
-					{tabs}
-					<div className="gui-picker-search gui-bot-picker-search">
-						{/* Focus stays in this field while ↑/↓ move the highlight, so it
-						 *  is the combobox and the highlighted option is announced
-						 *  through aria-activedescendant — a listbox whose options are
-						 *  never focused needs that link or the choice is invisible to
-						 *  a screen reader. */}
-						<input
-							ref={searchRef}
-							className="gui-bot-picker-input"
-							role="combobox"
-							aria-expanded
-							aria-controls={listId}
-							aria-activedescendant={rows[highlight] ? optionId(highlight) : undefined}
-							value={query}
-							onChange={event => setQuery(event.target.value)}
-							onKeyDown={onSearchKeyDown}
-							placeholder={searchPlaceholder}
-							aria-label={searchPlaceholder}
-						/>
-					</div>
-					<div className="gui-picker-list gui-bot-picker-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
-						{rows.length === 0 ? <div className="gui-bot-picker-empty">{emptyLabel}</div> : listRows}
-					</div>
-					{/* The model list only chooses WHAT runs. The bot's thinking
-					 *  level is the other half of that decision and sits on the
-					 *  panel under the picker (BotThinkingRow), the same seat
-					 *  DS Bot's inline model menu gives it — never inside this
-					 *  list, whose only job is picking a model. */}
-					{footer ? (
-						<div
-							className="gui-bot-picker-footer-slot"
-							onClick={event => {
-								// The footer's door leaves the picker for Settings: close this
-								// list on the same click so its portal cannot float above the
-								// page it just opened.
-								if ((event.target as HTMLElement | null)?.closest("[data-bot-engine-manage]")) setOpen(false);
-							}}
-						>
-							{footer}
+				<div className={`gui-picker-body gui-bot-picker-body${railMode ? " gui-bot-picker-body--rail" : ""}`}>
+					{railMode && activeCategory ? (
+						<div className="gui-bot-picker-rail-row">
+							{railTip
+								? createPortal(
+										<span
+											role="tooltip"
+											className="gui-model-rail-tip gui-model-rail-tip--on"
+											data-flip={railTip.flip ? "" : undefined}
+											style={{ left: railTip.left, top: railTip.top }}
+										>
+											{railTip.text}
+										</span>,
+										document.getElementById("root") ?? document.body,
+									)
+								: null}
+							{rail}
+							<div className="gui-bot-picker-rail-main">
+								<div className="gui-bot-picker-rail-head" data-bot-picker-category-head={activeCategory.id}>
+									<span className="gui-bot-picker-rail-headtext">
+										<span className="gui-bot-picker-rail-heading" title={activeCategory.label}>
+											{activeCategory.heading ?? activeCategory.label}
+										</span>
+										{activeCategory.description ? (
+											<span className="gui-bot-picker-rail-desc">{activeCategory.description}</span>
+										) : null}
+									</span>
+									<span
+										className="gui-bot-picker-rail-keys"
+										title={t("agents.botEngineRailKeys")}
+										aria-hidden="true"
+									>
+										← →
+									</span>
+								</div>
+								{searchBox}
+								{listBox}
+								{footerSlot}
+							</div>
 						</div>
-					) : null}
+					) : (
+						<>
+							{searchBox}
+							{listBox}
+							{footerSlot}
+						</>
+					)}
 				</div>,
 			)}
 		</div>
@@ -588,6 +896,27 @@ export interface EngineOptionLabels {
 	/** Label for the always-present CLI-default row (localized; callers that
 	 *  omit it keep the historical "CLI default"). */
 	defaultModel?: string;
+	/** Optional guidance under the rail category heading for non-ready states. */
+	signInHint?: string;
+	notDetectedHint?: string;
+	loginUnknownHint?: string;
+}
+
+/** Localized engine labels shared by both model pickers (rail categories and
+ *  the legacy local options list) so their copy cannot drift. */
+export function engineOptionLabels(): EngineOptionLabels {
+	return {
+		notDetected: t("agents.botEngineNotDetected"),
+		signedIn: t("agents.botEngineSignedIn"),
+		signInNeeded: t("agents.botEngineSignInNeeded"),
+		loginUnknown: t("agents.botEngineLoginUnknown"),
+		noDriver: t("agents.botEngineNoDriver"),
+		defaultSource: t("agents.botEngineDefaultSource"),
+		defaultModel: t("agents.botEngineCliDefault"),
+		signInHint: t("agents.botEngineSignInNeededHint"),
+		notDetectedHint: t("agents.botEngineNotDetectedHint"),
+		loginUnknownHint: t("agents.botEngineLoginUnknownHint"),
+	};
 }
 
 /** Local-tab options: one expandable group per base engine. Named-account
@@ -673,36 +1002,139 @@ export function localEngineOptions(rows: readonly LocalEngineRowView[], labels: 
 	return options;
 }
 
-/** The dual-tab header above the picker list. It is the shared
- *  sliding segmented control (one thumb that springs between the two seats)
- *  rather than a hand-rolled pair of buttons. The wrapper carries the current
- *  tab for callers and probes (`data-engine-tab`). */
-export function EngineTabs({
-	tab,
-	onTab,
-	modelLabel,
-	localLabel,
-	ariaLabel,
-}: {
-	tab: "model" | "local";
-	onTab(tab: "model" | "local"): void;
-	modelLabel: string;
-	localLabel: string;
-	ariaLabel: string;
-}): ReactNode {
-	return (
-		<div className="gui-picker-tabs gui-bot-picker-tabs" data-engine-tab={tab}>
-			<Segmented<"model" | "local">
-				value={tab}
-				options={[
-					{ value: "model", label: modelLabel },
-					{ value: "local", label: localLabel },
-				]}
-				onChange={onTab}
-				ariaLabel={ariaLabel}
-			/>
-		</div>
-	);
+/** Rail category id of the built-in engine family. */
+export const BUILTIN_MODEL_CATEGORY = "builtin";
+
+/** Rail category id for a local engine id (`codex` → `local:codex`). */
+export function localEngineCategoryId(engineId: string): string {
+	const id =
+		engineId
+			.trim()
+			.replace(/^local:/, "")
+			.split("/")[0] ?? "";
+	return id ? `local:${id}` : BUILTIN_MODEL_CATEGORY;
+}
+
+/** The rail category a stored route belongs to (`local:codex/...` → local:codex;
+ *  built-in values, and empty, belong to the built-in engine). */
+export function modelCategoryForRoute(route: string | undefined): string {
+	const parts = localEngineRouteParts(route);
+	return parts ? localEngineCategoryId(parts.engineId) : BUILTIN_MODEL_CATEGORY;
+}
+
+/** Built-in engine category: catalog models + the inherit/default row. */
+export function builtinModelCategory(
+	options: readonly BotChoiceOption[],
+	label: string,
+	description?: string,
+): BotChoiceCategory {
+	return {
+		id: BUILTIN_MODEL_CATEGORY,
+		kind: "builtin",
+		label,
+		heading: label,
+		...(description ? { description } : {}),
+		icon: <Icon name="apps-2-ai" className="h-4 w-4" />,
+		options,
+		allowInherit: true,
+	};
+}
+
+/** Convert the legacy engine groups into rail categories: one per local agent
+ *  engine with its CLI default row, models and profile groups directly in the
+ *  right list. Undetected / driver-less engines keep their rail entry (with a
+ *  status dot + explanatory state) and disabled rows so the state stays
+ *  inspectable instead of vanishing. */
+export function localEngineCategories(
+	rows: readonly LocalEngineRowView[],
+	labels: EngineOptionLabels,
+): BotChoiceCategory[] {
+	return localEngineOptions(rows, labels).map(option => {
+		const baseRow = rows.find(
+			row => !row.profileId && (row.id === option.value || row.id.split("@")[0] === option.value),
+		);
+		let description = option.description;
+		if (baseRow) {
+			const detected = baseRow.detected !== false;
+			const drivable =
+				baseRow.drivable ?? (baseRow.kind === "acp" || baseRow.kind === "codex" || baseRow.kind === "claude");
+			const word = !detected
+				? labels.notDetected
+				: baseRow.loginState === true
+					? labels.signedIn
+					: baseRow.loginState === false
+						? labels.signInNeeded
+						: labels.loginUnknown;
+			const hint = !detected
+				? labels.notDetectedHint
+				: baseRow.loginState === false
+					? labels.signInHint
+					: baseRow.loginState == null
+						? labels.loginUnknownHint
+						: undefined;
+			description = [word, drivable ? null : labels.noDriver, hint].filter(Boolean).join(" · ");
+		}
+		const baseDisabled = option.disabled === true;
+		const lockRows = (items: readonly BotChoiceOption[]): BotChoiceOption[] =>
+			items.map(item => ({
+				...item,
+				disabled: item.disabled === true || baseDisabled,
+				...(item.children ? { children: lockRows(item.children) } : {}),
+			}));
+		const categoryId = localEngineCategoryId(option.value);
+		return {
+			id: categoryId,
+			kind: "local" as const,
+			label: option.label,
+			heading: option.label,
+			...(description ? { description } : {}),
+			...(option.dot ? { dot: option.dot } : {}),
+			icon: <BotEngineBadge engine={categoryId} />,
+			options: lockRows(option.children ?? []),
+			allowInherit: false,
+		};
+	});
+}
+
+/** Placeholder local category when `localAgents.list` returned no engines yet:
+ *  keeps the old empty state and the Local Agent settings door reachable from
+ *  the rail instead of hiding the local world entirely. */
+export function emptyLocalEngineCategory(label: string, description: string, emptyLabel: string): BotChoiceCategory {
+	return {
+		id: "local:__empty__",
+		kind: "local",
+		label,
+		heading: label,
+		description,
+		dot: "off",
+		icon: <Icon name="terminal-box" className="h-4 w-4" />,
+		options: [],
+		allowInherit: false,
+		emptyLabel,
+	};
+}
+
+/** Full model-picker rail: built-in engine first, then each local agent engine
+ *  (or the empty local placeholder). Shared by the settings dialog and the Bot
+ *  management pane so both entry points stay identical. */
+export function botModelCategories(
+	models: readonly BotChoiceOption[],
+	rows: readonly LocalEngineRowView[],
+): BotChoiceCategory[] {
+	const builtin = builtinModelCategory(models, t("agents.botEngineTabModel"), t("agents.botEngineBuiltinModels"));
+	const local = localEngineCategories(rows, engineOptionLabels());
+	return [
+		builtin,
+		...(local.length > 0
+			? local
+			: [
+					emptyLocalEngineCategory(
+						t("agents.botEngineTabLocal"),
+						t("agents.botEngineNone"),
+						t("agents.botEngineLocalEmpty"),
+					),
+				]),
+	];
 }
 
 /**

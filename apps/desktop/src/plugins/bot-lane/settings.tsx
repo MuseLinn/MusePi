@@ -40,13 +40,14 @@ import {
 	type BotChoiceOption,
 	BotChoicePicker,
 	BotThinkingRow,
-	EngineTabs,
+	BUILTIN_MODEL_CATEGORY,
+	botModelCategories,
 	engineSwitchLocaleLabels,
 	engineSwitchSummary,
 	inheritLabel,
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
-	localEngineOptions,
+	modelCategoryForRoute,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
 	useLocalEngineRows,
@@ -282,7 +283,8 @@ export function BotSettingsDialog({
 	 *  `:level` suffix, matching bot.json `model` + `effort`). */
 	const [effort, setEffort] = useState(bot?.effort ?? "");
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
-	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
+	const [modelCategory, setModelCategory] = useState<string>(() => modelCategoryForRoute(engineRoute));
+	const engineTab: "model" | "local" = modelCategory === BUILTIN_MODEL_CATEGORY ? "model" : "local";
 	const { confirm } = useConfirm();
 	const engineSwitch = useEngineSwitchDialog();
 	/** The identity's face: a preset id, optionally followed by `:seed`.
@@ -1272,19 +1274,19 @@ export function BotSettingsDialog({
 						<BotChoicePicker
 							field="model"
 							value={engineTab === "local" ? engineRoute : modelLevel.model}
-							options={
-								engineTab === "model"
-									? models
-									: localEngineOptions(localEngineRows, {
-											notDetected: t("agents.botEngineNotDetected"),
-											signedIn: t("agents.botEngineSignedIn"),
-											signInNeeded: t("agents.botEngineSignInNeeded"),
-											loginUnknown: t("agents.botEngineLoginUnknown"),
-											noDriver: t("agents.botEngineNoDriver"),
-											defaultSource: t("agents.botEngineDefaultSource"),
-											defaultModel: t("agents.botEngineCliDefault"),
-										})
-							}
+							categories={botModelCategories(models, localEngineRows)}
+							category={modelCategory}
+							onCategoryChange={next => {
+								setModelCategory(next);
+								// The built-in category means the built-in model path:
+								// unbind a local route so Confirm writes the engine
+								// change through the same confirm/roll flow. A local
+								// category only swaps the visible list until a pick.
+								if (next === BUILTIN_MODEL_CATEGORY) {
+									setEngineRoute("");
+									setEffort("");
+								}
+							}}
 							onChange={value => {
 								if (engineTab === "model") pickModel(value);
 								else {
@@ -1295,11 +1297,7 @@ export function BotSettingsDialog({
 									setEngineRoute(nextRoute);
 								}
 							}}
-							inheritLabel={
-								engineTab === "local"
-									? t("agents.botEngineBuiltin")
-									: inheritLabel(t("agents.botsModelInherit"), resolvedDefault?.label ?? null)
-							}
+							inheritLabel={inheritLabel(t("agents.botsModelInherit"), resolvedDefault?.label ?? null)}
 							placeholder={
 								engineTab === "local"
 									? t("agents.botEnginePick")
@@ -1325,25 +1323,6 @@ export function BotSettingsDialog({
 											: effort}
 									</span>
 								) : null
-							}
-							tabs={
-								<EngineTabs
-									tab={engineTab}
-									onTab={next => {
-										setEngineTab(next);
-										// The built-in tab means the built-in model path: unbind a
-										// local route so Confirm writes the engine change through
-										// the same confirm/roll flow. The local tab only swaps
-										// the visible list until an option is picked.
-										if (next === "model") {
-											setEngineRoute("");
-											setEffort("");
-										}
-									}}
-									modelLabel={t("agents.botEngineTabModel")}
-									localLabel={t("agents.botEngineTabLocal")}
-									ariaLabel={t("agents.botEngineSection")}
-								/>
 							}
 							footer={
 								engineTab === "local" ? (

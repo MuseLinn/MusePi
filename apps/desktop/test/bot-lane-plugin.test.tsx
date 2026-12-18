@@ -2331,7 +2331,7 @@ describe("BotSettingsDialog", () => {
 		expect(pickers.map(node => node.dataset.botPickerValue)).toEqual(["mock/old-model", "value-preset", "", ""]);
 	});
 
-	it("engine picker: dual tabs land on the current engine, local rows expand, undetected rows stay greyed", async () => {
+	it("engine picker: the agent rail lands on the current engine, each engine filters the list, undetected rows stay greyed", async () => {
 		const rows = [
 			{
 				id: "opencode",
@@ -2384,54 +2384,72 @@ describe("BotSettingsDialog", () => {
 		expect(trigger).toBeTruthy();
 		await click(trigger);
 		await flush(4);
-		// Opens on the local tab because the stored engine is local.
-		const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tabs");
-		expect(activeTab?.dataset.engineTab).toBe("local");
-		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			r => r.dataset.botPickerValue === "opencode",
-		)!;
-		expect(groupRow).toBeTruthy();
-		// The stored route selects the nested CLI-default row (and marks its
-		// group) instead of pinning a raw `local:opencode` row above the list.
+		// Opens on the bound engine's rail category because the stored engine is local.
+		for (let i = 0; i < 20 && document.querySelector('[data-bot-picker-category="local:opencode"]') === null; i++) {
+			await flush(1);
+		}
+		const opencodeCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')!;
+		expect(opencodeCategory.getAttribute("aria-selected")).toBe("true");
+		expect(
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead,
+		).toBe("local:opencode");
+		// The stored route selects the CLI-default row directly instead of pinning
+		// a raw `local:opencode` row above the list.
 		expect(document.querySelector('[data-bot-picker-kind="current"]') === null).toBe(true);
-		expect(groupRow.className).toContain("gui-bot-picker-option--selected");
-		await click(groupRow);
-		await flush(4);
-		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+		const opencodeDefault = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
 			r => r.dataset.botPickerValue === "local:opencode",
-		);
-		expect(child?.textContent).toContain("CLI default");
-		const kimiRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			r => r.dataset.botPickerValue === "kimi",
 		)!;
-		expect(kimiRow.getAttribute("disabled") !== null).toBe(true);
-		const claudeRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			r => r.dataset.botPickerValue === "claude",
-		)!;
-		// Claude's stream-json driver landed (phase three): the row is
-		// selectable now, not a no-driver placeholder.
-		expect(claudeRow.getAttribute("disabled") === null).toBe(true);
-		expect(claudeRow.textContent).toContain(t("agents.botEngineSignedIn"));
-		// Enumerated models sit beside the CLI-default binding.
-		const codexRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			r => r.dataset.botPickerValue === "codex",
-		)!;
-		await click(codexRow);
+		expect(opencodeDefault.className).toContain("gui-bot-picker-option--selected");
+		expect(opencodeDefault.textContent).toContain(t("agents.botEngineCliDefault"));
+		// Undetected engines keep a rail entry with an off dot; selecting it shows
+		// the undetected state and greyed-out rows (never vanish completely).
+		const kimiCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:kimi"]')!;
+		expect(kimiCategory).toBeTruthy();
+		expect(kimiCategory.dataset.botPickerCategoryDot).toBe("off");
+		await click(kimiCategory);
 		await flush(4);
-		const codexChildren = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')]
+		expect(document.querySelector("[data-bot-picker-category-head]")?.textContent).toContain(
+			t("agents.botEngineNotDetected"),
+		);
+		const kimiRows = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].filter(
+			r => r.dataset.botPickerValue?.startsWith("local:kimi") === true,
+		);
+		expect(kimiRows.length).toBeGreaterThan(0);
+		expect(kimiRows.every(r => r.getAttribute("disabled") !== null)).toBe(true);
+		// Claude's stream-json driver landed: its rail entry and rows are usable.
+		const claudeCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:claude"]')!;
+		expect(claudeCategory).toBeTruthy();
+		await click(claudeCategory);
+		await flush(4);
+		expect(document.querySelector("[data-bot-picker-category-head]")?.textContent).toContain(
+			t("agents.botEngineSignedIn"),
+		);
+		const claudeDefault = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
+			r => r.dataset.botPickerValue === "local:claude",
+		)!;
+		expect(claudeDefault.getAttribute("disabled") === null).toBe(true);
+		// Enumerated models sit beside the CLI-default binding in that engine's category.
+		const codexCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:codex"]')!;
+		await click(codexCategory);
+		await flush(4);
+		const codexModels = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')]
 			.map(r => r.dataset.botPickerValue)
 			.filter(v => v?.startsWith("local:codex"));
-		expect(codexChildren).toEqual(["local:codex", "local:codex/gpt-5-codex", "local:codex/gpt-5-mini"]);
-		// The search box filters agents and expanded model sub-rows alike,
-		// without moving the landing tab.
+		expect(codexModels).toEqual(["local:codex", "local:codex/gpt-5-codex", "local:codex/gpt-5-mini"]);
+		// The search box filters the current category only, without leaving it.
 		const search = document.querySelector<HTMLInputElement>(".gui-bot-picker-input")!;
 		await typeInto(search, "gpt-5-mini");
 		await flush(4);
-		const visibleChildren = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].map(
+		const visibleOptions = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].map(
 			r => r.dataset.botPickerValue,
 		);
-		expect(visibleChildren).toEqual(["local:codex/gpt-5-mini"]);
-		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab).toBe("local");
+		expect(visibleOptions).toEqual(["local:codex/gpt-5-mini"]);
+		expect(
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead,
+		).toBe("local:codex");
+		expect(
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:codex"]')?.getAttribute("aria-selected"),
+		).toBe("true");
 		// W435: the local tab has ONE footer door to Settings → Models → Local
 		// agents (refresh / add / guided sign-in / sign-out / copy sign-in all
 		// live there) — none of the old five action buttons survive.
@@ -2525,9 +2543,10 @@ describe("BotSettingsDialog", () => {
 		expect(panel).toBeTruthy();
 		expect(panel?.querySelector(".gui-model-think") === null).toBe(true);
 		expect(document.querySelectorAll("[data-bot-thinking]").length).toBe(1);
-		// The local engine tab has no thinking level: the row leaves with it.
-		const localTab = document.querySelector<HTMLElement>('.gui-bot-picker-tabs .gui-seg-item[aria-checked="false"]')!;
-		await click(localTab);
+		// A local engine category has no thinking level: the row leaves with it.
+		const localCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:__empty__"]')!;
+		expect(localCategory).toBeTruthy();
+		await click(localCategory);
 		await flush(4);
 		expect(document.querySelector("[data-bot-thinking]") === null).toBe(true);
 	});
@@ -2572,18 +2591,13 @@ describe("BotSettingsDialog", () => {
 		const trigger = document.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		await click(trigger);
 		await flush(4);
-		const localTab = document.querySelector<HTMLElement>('.gui-bot-picker-tabs .gui-seg-item[aria-checked="false"]')!;
-		await click(localTab);
+		const localCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')!;
+		await click(localCategory);
 		await flush(4);
-		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			r => r.dataset.botPickerValue === "opencode",
-		)!;
-		await click(groupRow);
-		await flush(4);
-		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+		const cliDefault = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
 			r => r.dataset.botPickerValue === "local:opencode",
 		)!;
-		await click(child);
+		await click(cliDefault);
 		await flush(4);
 		const save = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings-actions button")].find(
 			button => button.textContent?.trim() === t("settings.confirm"),

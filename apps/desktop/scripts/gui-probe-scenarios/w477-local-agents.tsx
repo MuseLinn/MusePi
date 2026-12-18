@@ -199,10 +199,8 @@ export default {
 			const trigger = document.querySelector<HTMLElement>('[data-bot-picker="model"]');
 			trigger?.click();
 			await sleep(300);
-			const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-				row => row.dataset.botPickerValue === "opencode",
-			);
-			group?.click();
+			const category = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]');
+			category?.click();
 			await sleep(300);
 			return undefined;
 		},
@@ -212,29 +210,27 @@ export default {
 			const heroBadge = document
 				.querySelector(".gui-agent-info-head [data-bot-engine-badge]")
 				?.getAttribute("data-bot-engine-badge");
-			const children = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')];
-			const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-				row => row.dataset.botPickerValue === "opencode",
-			);
-			const defaultChild = children.find(row => row.dataset.botPickerValue === "local:opencode");
+			const options = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')];
+			const category = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]');
+			const defaultOption = options.find(row => row.dataset.botPickerValue === "local:opencode");
 			return {
 				heroBadge: heroBadge ?? null,
 				triggerText,
 				rawRouteShown: triggerText.includes("local:opencode") ? 1 : 0,
 				engineLabelShown: triggerText.includes("OpenCode") ? 1 : 0,
-				groupSelected: group?.className.includes("gui-bot-picker-option--selected") ? 1 : 0,
-				childCount: children.filter(row => row.dataset.botPickerValue?.startsWith("local:opencode")).length,
-				hasCliDefault: defaultChild !== undefined ? 1 : 0,
-				defaultLabel: defaultChild?.textContent ?? "",
-				defaultSelected: defaultChild?.className.includes("gui-bot-picker-option--selected") ? 1 : 0,
+				categorySelected: category?.getAttribute("aria-selected") === "true" ? 1 : 0,
+				optionCount: options.filter(row => row.dataset.botPickerValue?.startsWith("local:opencode")).length,
+				hasCliDefault: defaultOption !== undefined ? 1 : 0,
+				defaultLabel: defaultOption?.textContent ?? "",
+				defaultSelected: defaultOption?.className.includes("gui-bot-picker-option--selected") ? 1 : 0,
 			};
 		},
 		expect: {
 			heroBadge: null,
 			rawRouteShown: 0,
 			engineLabelShown: 1,
-			groupSelected: 1,
-			childCount: 4,
+			categorySelected: 1,
+			optionCount: 4,
 			hasCliDefault: 1,
 			defaultSelected: 1,
 		},

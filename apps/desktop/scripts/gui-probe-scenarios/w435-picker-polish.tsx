@@ -1,10 +1,11 @@
 /**
- * #W435 picker polish: the local engine tab's single settings door, the
- * thinking ladder moved out of the model list onto the panel, and the popup
- * never scrolling its whole body (tabs/search/footer) when a tab's list grows.
+ * #W435 picker polish (W549 agent rail): the local engine categories' single
+ * settings door, the thinking ladder moved out of the model list onto the
+ * panel, and the popup never scrolling its whole body (rail/search/footer)
+ * when a category's list grows.
  *
  * Measures with real stylesheets: footer buttons, outer `.gui-menu-scroll`
- * overflow, list-as-only-scroller, tab toggle clipping, thinking-row seat.
+ * overflow, list-as-only-scroller, rail clipping, thinking-row seat.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -38,7 +39,19 @@ const LOCAL_ROWS = [
 		detected: true,
 		loginState: false,
 		drivable: true,
-		models: ["gpt-5-codex", "gpt-5-mini", "gpt-5-nano"],
+		models: [
+			"gpt-5-codex",
+			"gpt-5-mini",
+			"gpt-5-nano",
+			"gpt-5",
+			"gpt-5-pro",
+			"gpt-5.1-codex",
+			"o3",
+			"o4-mini",
+			"codex-mini-latest",
+			"gpt-4.1",
+			"gpt-4.1-mini",
+		],
 	},
 	{ id: "kimi", name: "Kimi Code", kind: "acp", command: "/usr/bin/kimi", detected: true, loginState: true, drivable: true },
 	{ id: "claude", name: "Claude Code", kind: "claude", command: "/usr/bin/claude", detected: true, loginState: true, drivable: true, models: ["sonnet", "opus"] },
@@ -112,7 +125,7 @@ function pickerMetrics(): Record<string, unknown> {
 	const outer = document.querySelector<HTMLElement>(".gui-bot-picker-panel > .gui-menu-scroll");
 	const body = document.querySelector<HTMLElement>(".gui-bot-picker-body");
 	const list = document.querySelector<HTMLElement>(".gui-bot-picker-list");
-	const tabs = document.querySelector<HTMLElement>(".gui-bot-picker-tabs .gui-seg");
+	const rail = document.querySelector<HTMLElement>(".gui-bot-picker-rail");
 	const footer = document.querySelector<HTMLElement>(".gui-bot-picker-footer--manage");
 	const buttons = footer ? [...footer.querySelectorAll<HTMLButtonElement>("button")] : [];
 	const panelRect = panel?.getBoundingClientRect();
@@ -135,11 +148,16 @@ function pickerMetrics(): Record<string, unknown> {
 		listScrolls: list ? list.scrollHeight > list.clientHeight + 1 : null,
 		listWidth: list ? list.clientWidth : null,
 		listGutter: list ? getComputedStyle(list).scrollbarGutter : null,
-		tabOverflow: tabs ? getComputedStyle(tabs).overflow : null,
+		railOverflowX: rail ? getComputedStyle(rail).overflowX : null,
+		railOverflowY: rail ? getComputedStyle(rail).overflowY : null,
+		railWidth: rail ? Math.round(rail.getBoundingClientRect().width) : null,
 		footerButtons: buttons.map(button => button.textContent?.trim() ?? ""),
 		footerCount: buttons.length,
 		thinkingInsideList: panel?.querySelector(".gui-model-think") !== null,
-		activeTab: document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab ?? "",
+		activeCategory: document.querySelector<HTMLElement>('[data-bot-picker-category][aria-selected="true"]')?.dataset
+			.botPickerCategory ?? "",
+		headCategory:
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead ?? "",
 		panelText: panel?.textContent ?? "",
 	};
 }
@@ -215,25 +233,24 @@ export default {
 			};
 		},
 		expect: {
-			activeTab: "model",
+			activeCategory: "builtin",
 			thinkingInsideList: false,
 			outerScrolls: false,
 			thinkingCount: 1,
 		},
 	},
-	"settings local tab picker": {
+	"settings local category picker": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
 			await mount(dialogFrame({ ...baseBot, engine: "local:opencode" }), root);
 			const trigger = await waitFor('[data-bot-picker="model"]');
 			await sleep(400);
-			// Open on the local tab, expand the Codex group (its model sub-rows
-			// push the list past its budget so the list — not the popup — scrolls).
+			// Open on the bound local category, then switch to the Codex rail
+			// category (its model rows push the list past its budget so the list
+			// — not the popup — scrolls).
 			await openPicker(trigger);
-			const codex = document.querySelector<HTMLElement>(
-				'[data-bot-picker-kind="group"][data-bot-picker-value="codex"]',
-			);
-			codex?.click();
+			await waitFor('[data-bot-picker-category="local:codex"]');
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:codex"]')?.click();
 			await sleep(400);
 		},
 		measure() {
@@ -243,39 +260,38 @@ export default {
 			};
 		},
 		expect: {
-			activeTab: "local",
+			activeCategory: "local:codex",
 			footerCount: 1,
 			thinkingInsideList: false,
-			thinkingCount: 0,
+			// A local engine binding still shows the effort ladder under the
+			// field when models.detail reports efforts (unchanged W522 logic).
+			thinkingCount: 1,
 			outerScrolls: false,
 			outerOverflow: "hidden",
-			tabOverflow: "clip",
+			listScrolls: true,
+			railOverflowX: "hidden",
+			railOverflowY: "auto",
 		},
 	},
-	"settings local tab width stable": {
+	"settings category width stable": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
 			await mount(dialogFrame({ ...baseBot, engine: "local:opencode" }), root);
 			const trigger = await waitFor('[data-bot-picker="model"]');
 			await sleep(400);
 			await openPicker(trigger);
-			// switch to the builtin tab first so the frame ends on local (below).
-			const tabs = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")];
-			tabs[0]?.click();
+			await waitFor('[data-bot-picker-category="builtin"]');
+			// Switch to builtin first, then to local Codex (overflows its list).
+			document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')?.click();
 			await sleep(300);
 			document.body.dataset.modelListWidth = String(
 				document.querySelector<HTMLElement>(".gui-bot-picker-list")?.clientWidth ?? "",
 			);
-			tabs[1]?.click();
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:codex"]')?.click();
 			await sleep(300);
 			document.body.dataset.localListWidth = String(
 				document.querySelector<HTMLElement>(".gui-bot-picker-list")?.clientWidth ?? "",
 			);
-			// Expand Codex so the local list overflows its budget and grows a bar.
-			document
-				.querySelector<HTMLElement>('[data-bot-picker-kind="group"][data-bot-picker-value="codex"]')
-				?.click();
-			await sleep(300);
 		},
 		measure() {
 			const metrics = pickerMetrics();
@@ -289,24 +305,22 @@ export default {
 			};
 		},
 		expect: {
-			activeTab: "local",
+			activeCategory: "local:codex",
 			outerScrolls: false,
 			listScrolls: true,
 			listWidthStable: true,
 			listGutter: "stable",
 		},
 	},
-	"manage local tab picker": {
+	"manage local category picker": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
 			await mount(paneFrame({ ...baseBot, engine: "local:opencode" }), root);
 			const trigger = await waitFor('[data-bot-picker="model"]');
 			await sleep(400);
 			await openPicker(trigger);
-			const codex = document.querySelector<HTMLElement>(
-				'[data-bot-picker-kind="group"][data-bot-picker-value="codex"]',
-			);
-			codex?.click();
+			await waitFor('[data-bot-picker-category="local:codex"]');
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:codex"]')?.click();
 			await sleep(400);
 		},
 		measure() {
@@ -316,10 +330,11 @@ export default {
 			};
 		},
 		expect: {
-			activeTab: "local",
+			activeCategory: "local:codex",
 			footerCount: 1,
 			outerScrolls: false,
-			tabOverflow: "clip",
+			railOverflowX: "hidden",
+			railOverflowY: "auto",
 		},
 	},
 } satisfies Record<string, GuiScenario>;

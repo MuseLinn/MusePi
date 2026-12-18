@@ -126,17 +126,23 @@ describe("BotManagePane local engine presentation", () => {
 		await until(() => trigger.textContent?.includes("OpenCode") === true, "local engine label");
 		expect(trigger.textContent).not.toContain("local:opencode");
 		await act(async () => trigger.click());
-		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
-		const groupRow = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			row => row.dataset.botPickerValue === "opencode",
-		)!;
-		expect(groupRow.className).toContain("gui-bot-picker-option--selected");
-		await act(async () => groupRow.click());
-		await flush();
-		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+		await until(
+			() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null,
+			"local engine category",
+		);
+		// Opens on the bound engine's rail category with its CLI-default row
+		// directly in the right list (no expandable base-engine group).
+		const category = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')!;
+		expect(category.getAttribute("aria-selected")).toBe("true");
+		expect(
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead,
+		).toBe("local:opencode");
+		expect(document.querySelector('[data-bot-picker-kind="current"]') === null).toBe(true);
+		const cliDefault = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
 			row => row.dataset.botPickerValue === "local:opencode",
 		);
-		expect(child?.textContent).toContain("CLI default");
+		expect(cliDefault?.className).toContain("gui-bot-picker-option--selected");
+		expect(cliDefault?.textContent).toContain(t("agents.botEngineCliDefault"));
 	});
 });
 
@@ -627,10 +633,26 @@ describe("BotManagePane", () => {
 		const trigger = container.querySelector<HTMLElement>('[data-bot-picker="model"]')!;
 		expect(trigger).toBeTruthy();
 		await act(async () => trigger.click());
-		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
-		// Bound bot opens on the local tab.
-		expect(document.querySelector<HTMLElement>(".gui-bot-picker-tabs")?.dataset.engineTab).toBe("local");
-		// Switch back to builtin (inherit row) → confirmation card → save + roll.
+		await until(
+			() => document.querySelector('[data-bot-picker-category="local:__empty__"]') !== null,
+			"local engine category",
+		);
+		// Bound bot opens on the local rail side; with no detected engines the
+		// placeholder local category is active (same state as the old local tab).
+		expect(
+			document
+				.querySelector<HTMLElement>('[data-bot-picker-category="local:__empty__"]')
+				?.getAttribute("aria-selected"),
+		).toBe("true");
+		// Switch back to builtin via the rail, then pick the inherit row →
+		// confirmation card → save + roll.
+		const builtinCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')!;
+		expect(builtinCategory).toBeTruthy();
+		await act(async () => builtinCategory.click());
+		await flush(4);
+		expect(
+			document.querySelector<HTMLElement>("[data-bot-picker-category-head]")?.dataset.botPickerCategoryHead,
+		).toBe("builtin");
 		const inherit = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="inherit"]')][0];
 		expect(inherit).toBeTruthy();
 		await act(async () => inherit?.click());
@@ -747,25 +769,20 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 			"built-in model trigger",
 		);
 		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
-		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
-		const localTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
-			node.textContent?.includes(t("agents.botEngineTabLocal")),
+		await until(
+			() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null,
+			"agent categories",
 		);
-		expect(localTab).toBeTruthy();
-		await act(async () => localTab!.click());
-		await flush(4);
-		const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			node => node.dataset.botPickerValue === "opencode",
-		);
-		expect(group).toBeTruthy();
-		await act(async () => group!.click());
+		const localCategory = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]');
+		expect(localCategory).toBeTruthy();
+		await act(async () => localCategory!.click());
 		await flush(4);
 		const target = `local:opencode/${builtinModel}`;
-		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+		const option = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
 			node => node.dataset.botPickerValue === target,
 		);
-		expect(child).toBeTruthy();
-		await act(async () => child!.click());
+		expect(option).toBeTruthy();
+		await act(async () => option!.click());
 		await flush(6);
 		const body = document.body.textContent ?? "";
 		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
@@ -890,10 +907,8 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 		);
 		await flush(8);
 		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
-		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
-		const modelTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
-			node.textContent?.includes(t("agents.botEngineTabModel")),
-		);
+		await until(() => document.querySelector('[data-bot-picker-category="builtin"]') !== null, "agent categories");
+		const modelTab = document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]');
 		expect(modelTab).toBeTruthy();
 		await act(async () => modelTab!.click());
 		await flush(4);
@@ -950,21 +965,19 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 			"built-in model trigger",
 		);
 		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
-		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
-		const localTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
-			node.textContent?.includes(t("agents.botEngineTabLocal")),
+		await until(
+			() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null,
+			"agent categories",
 		);
+		const localTab = document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]');
+		expect(localTab).toBeTruthy();
 		await act(async () => localTab!.click());
 		await flush(4);
-		const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
-			node => node.dataset.botPickerValue === "opencode",
-		);
-		await act(async () => group!.click());
-		await flush(4);
-		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+		const option = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].find(
 			node => node.dataset.botPickerValue === `local:opencode/${builtinModel}`,
 		);
-		await act(async () => child!.click());
+		expect(option).toBeTruthy();
+		await act(async () => option!.click());
 		await flush(6);
 		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
 		expect(dialog !== null).toBe(true);

@@ -54,13 +54,14 @@ import {
 	type BotChoiceOption,
 	BotChoicePicker,
 	BotThinkingRow,
-	EngineTabs,
+	BUILTIN_MODEL_CATEGORY,
+	botModelCategories,
 	engineSwitchLocaleLabels,
 	engineSwitchSummary,
 	inheritLabel,
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
-	localEngineOptions,
+	modelCategoryForRoute,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
 	useLocalEngineRows,
@@ -283,7 +284,8 @@ export function BotManagePane({
 	const resolvedDefault = resolvedDefaultOption(defaultRole, models);
 	const defaultModelLabel = resolvedDefault?.label ?? null;
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, true);
-	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot.engine ? "local" : "model"));
+	const [modelCategory, setModelCategory] = useState<string>(() => modelCategoryForRoute(bot.engine));
+	const engineTab: "model" | "local" = modelCategory === BUILTIN_MODEL_CATEGORY ? "model" : "local";
 	const { confirm } = useConfirm();
 	const engineSwitch = useEngineSwitchDialog();
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
@@ -1206,19 +1208,9 @@ export function BotManagePane({
 			<BotChoicePicker
 				field="model"
 				value={engineTab === "local" ? (bot.engine ?? "") : modelState.model}
-				options={
-					engineTab === "local"
-						? localEngineOptions(localEngineRows, {
-								notDetected: t("agents.botEngineNotDetected"),
-								signedIn: t("agents.botEngineSignedIn"),
-								signInNeeded: t("agents.botEngineSignInNeeded"),
-								loginUnknown: t("agents.botEngineLoginUnknown"),
-								noDriver: t("agents.botEngineNoDriver"),
-								defaultSource: t("agents.botEngineDefaultSource"),
-								defaultModel: t("agents.botEngineCliDefault"),
-							})
-						: models
-				}
+				categories={botModelCategories(models, localEngineRows)}
+				category={modelCategory}
+				onCategoryChange={setModelCategory}
 				onChange={value => {
 					if (engineTab === "local") {
 						const route = value ? `local:${value.replace(/^local:/, "")}` : "";
@@ -1231,11 +1223,7 @@ export function BotManagePane({
 					}
 					void writeField({ model: value || undefined });
 				}}
-				inheritLabel={
-					engineTab === "local"
-						? t("agents.botEngineBuiltin")
-						: inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)
-				}
+				inheritLabel={inheritLabel(t("agents.botsModelInherit"), defaultModelLabel)}
 				placeholder={
 					engineTab === "local"
 						? t("agents.botEnginePick")
@@ -1249,15 +1237,6 @@ export function BotManagePane({
 				emptyLabel={t("agents.botsModelEmpty")}
 				ariaLabel={t("agents.botsFieldModel")}
 				disabled={busy}
-				tabs={
-					<EngineTabs
-						tab={engineTab}
-						onTab={setEngineTab}
-						modelLabel={t("agents.botEngineTabModel")}
-						localLabel={t("agents.botEngineTabLocal")}
-						ariaLabel={t("agents.botEngineSection")}
-					/>
-				}
 				footer={
 					engineTab === "local" ? <LocalAgentSettingsFooter label={t("agents.botEngineManageLocal")} /> : null
 				}

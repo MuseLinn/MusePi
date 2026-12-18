@@ -146,15 +146,10 @@ export default {
 				listRows: [opencodeRow([{ id: BUILTIN_MODEL, label: "DeepSeek V4.1 Flash" }])],
 			});
 			root.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-			await waitFor(() => document.querySelector(".gui-bot-picker-tabs") !== null);
-			const tabs = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")];
-			tabs[1]?.click();
+			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
 			await sleep(120);
-			document
-				.querySelector<HTMLElement>('[data-bot-picker-kind="group"][data-bot-picker-value="opencode"]')
-				?.click();
-			await sleep(120);
-			document.querySelector<HTMLElement>(`[data-bot-picker-value="${LOCAL_MODEL}"]`)?.click();
+			document.querySelector<HTMLElement>(`[data-bot-picker-kind="option"][data-bot-picker-value="${LOCAL_MODEL}"]`)?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
 			await sleep(320);
 		},
@@ -168,15 +163,10 @@ export default {
 			const bot = { ...baseBot };
 			await mountPane(root, bot, { listRows: [opencodeRow(undefined)] });
 			root.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-			await waitFor(() => document.querySelector(".gui-bot-picker-tabs") !== null);
-			const tabs = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")];
-			tabs[1]?.click();
+			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
 			await sleep(120);
-			document
-				.querySelector<HTMLElement>('[data-bot-picker-kind="group"][data-bot-picker-value="opencode"]')
-				?.click();
-			await sleep(120);
-			document.querySelector<HTMLElement>('[data-bot-picker-value="local:opencode"]')?.click();
+			document.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="local:opencode"]')?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
 			await sleep(320);
 		},
@@ -190,9 +180,8 @@ export default {
 			const bot = { ...baseBot, model: undefined, engine: "local:opencode" };
 			await mountPane(root, bot, { listRows: [opencodeRow(undefined)] });
 			root.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-			await waitFor(() => document.querySelector(".gui-bot-picker-tabs") !== null);
-			const tabs = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")];
-			tabs[0]?.click();
+			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
+			document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')?.click();
 			await sleep(150);
 			document.querySelector<HTMLElement>('[data-bot-picker-kind="option"][data-bot-picker-value="mock/alpha"]')?.click();
 			await waitFor(() => document.querySelector(".gui-dialog, [role='alertdialog']") !== null);
@@ -220,21 +209,19 @@ export default {
 				],
 			});
 			root.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-			await waitFor(() => document.querySelector(".gui-bot-picker-tabs") !== null);
+			await waitFor(() => document.querySelector('[data-bot-picker-category="local:opencode"]') !== null);
 			await sleep(700);
-			document
-				.querySelector<HTMLElement>('[data-bot-picker-kind="group"][data-bot-picker-value="opencode"]')
-				?.click();
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
 			await sleep(220);
 			(root as HTMLElement & { __calls?: unknown }).__calls = calls;
 		},
 		measure() {
-			const children = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")].map(
+			const options = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")].map(
 				row => row.dataset.botPickerValue ?? "",
 			);
 			return {
-				childValues: children,
-				childCount: children.length,
+				optionValues: options,
+				optionCount: options.length,
 				refreshCalls: lastCalls.filter(call => call.method === "localAgents.refresh").length,
 			};
 		},

@@ -1,8 +1,8 @@
 /**
  * Bot manage pane engine picker + model settings local-agents area:
- * the dual-tab picker opened on the local tab with Codex's enumerated
- * models expanded, the resolved-default trailing text on an unset model,
- * and the global Local Agents management rows.
+ * the agent-rail picker opened on the bound local category with Codex's
+ * enumerated models in the right list, the resolved-default trailing text on
+ * an unset model, and the global Local Agents management rows.
  */
 import type { CSSProperties, ReactNode } from "react";
 import type { GuiScenario } from "../gui-probe-helpers";
@@ -81,13 +81,13 @@ function frame(child: ReactNode): ReactNode {
 async function openEngineLocal(bot: typeof baseBot & { engine?: string }): Promise<void> {
 	const host = document.body;
 	host.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click();
-	await sleep(250);
-	host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='codex']")?.click();
+	for (let i = 0; i < 30 && host.querySelector('[data-bot-picker-category="local:codex"]') === null; i++) await sleep(50);
+	host.querySelector<HTMLElement>("[data-bot-picker-category='local:codex']")?.click();
 	await sleep(250);
 }
 
 export default {
-	"bot manage engine local expanded": {
+	"bot manage engine local category": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
 			const bound = { ...baseBot, engine: "local:opencode" };
@@ -107,20 +107,23 @@ export default {
 		},
 		measure() {
 			const panel = document.querySelector<HTMLElement>(".gui-bot-picker-panel");
-			const children = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")].map(
+			const options = [...document.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")].map(
 				row => row.dataset.botPickerValue ?? "",
 			);
-			const activeTab = document.querySelector<HTMLElement>(".gui-bot-picker-tabs");
+			const active = document.querySelector<HTMLElement>("[data-bot-picker-category][aria-selected='true']");
+			const head = document.querySelector<HTMLElement>("[data-bot-picker-category-head]");
 			return {
 				elements: { panel: readElement(panel) },
-				activeTabId: activeTab?.dataset.engineTab ?? "",
-				childValues: children,
+				activeCategoryId: active?.dataset.botPickerCategory ?? "",
+				headCategoryId: head?.dataset.botPickerCategoryHead ?? "",
+				optionValues: options,
 				panelText: panel?.textContent ?? "",
 			};
 		},
 		expect: {
-			activeTabId: "local",
-			childValues: ["local:codex/gpt-5-codex", "local:codex/gpt-5-mini"],
+			activeCategoryId: "local:codex",
+			headCategoryId: "local:codex",
+			optionValues: ["local:codex", "local:codex/gpt-5-codex", "local:codex/gpt-5-mini"],
 		},
 	},
 	"bot manage default model trailing": {

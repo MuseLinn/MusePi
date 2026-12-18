@@ -159,7 +159,13 @@ describe("shared picker scroll contract", () => {
 		expect(MODEL_PICKER).toContain("gui-picker-body gui-bot-picker-body");
 		expect(MODEL_PICKER).toContain("gui-picker-search gui-bot-picker-search");
 		expect(MODEL_PICKER).toContain("gui-picker-list gui-bot-picker-list");
-		expect(MODEL_PICKER).toContain("gui-picker-tabs gui-bot-picker-tabs");
+		// W549: the engine tabs became the agent category rail (shared workbench
+		// model-menu rail classes + the same sliding thumb contract); tabs chrome
+		// left the bot picker, while the shared `.gui-picker-tabs` contract above
+		// still owns any other picker using tabs.
+		expect(MODEL_PICKER).toContain("gui-model-rail gui-bot-picker-rail");
+		expect(MODEL_PICKER).toContain("gui-slide-thumb gui-model-rail-thumb");
+		expect(MODEL_PICKER).not.toContain("gui-bot-picker-tabs");
 		expect(MODEL_PICKER).toContain("gui-picker-footer gui-bot-picker-footer");
 		expect(SELECT).toContain('scroll: "inner"');
 		expect(SELECT).toContain("gui-picker-body");

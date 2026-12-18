@@ -477,13 +477,14 @@ const scenarios = {
 			searchFocused: true,
 		},
 	},
-	// Dual-tab engine picker (model/local): opens on the stored engine's tab,
-	// the local tab expands CLI groups into model sub-rows, and an
-	// undetected engine stays as a greyed placeholder row.
-	"bot-settings-engine-tabs": {
+	// Agent-rail engine picker (W549): opens on the stored engine's rail
+	// category, each local engine is its own category with its CLI default +
+	// model rows directly in the right list, and an undetected engine keeps a
+	// rail entry with an off dot. Search filters the current category only.
+	"bot-settings-engine-rail": {
 		capture: ".gui-bot-settings",
 		// Like bot-settings-catalog-picker-open: the capture's own resize closes
-		// the floating menu before the shot; the expanded state is proven by
+		// the floating menu before the shot; the open state is proven by
 		// the measurements taken before it.
 		async render(root: HTMLElement) {
 			await mount(
@@ -501,10 +502,12 @@ const scenarios = {
 			);
 			const host = document.body;
 			host.querySelector<HTMLElement>("[data-bot-picker='model']")?.click();
+			for (let i = 0; i < 30 && host.querySelector("[data-bot-picker-category='local:codex']") === null; i++) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+			host.querySelector<HTMLElement>("[data-bot-picker-category='local:codex']")?.click();
 			await new Promise(resolve => setTimeout(resolve, 200));
-			host.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='codex']")?.click();
-			await new Promise(resolve => setTimeout(resolve, 200));
-			// Search narrows agents AND expanded model sub-rows together.
+			// Search narrows the current category's model rows.
 			const search = host.querySelector<HTMLInputElement>(".gui-bot-picker-input");
 			if (search) {
 				const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -514,25 +517,28 @@ const scenarios = {
 			await new Promise(resolve => setTimeout(resolve, 200));
 		},
 		async measure(body: ParentNode) {
-			const activeTab = body.querySelector<HTMLElement>(".gui-bot-picker-tabs");
-			const children = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='child']")];
-			const kimi = body.querySelector<HTMLElement>("[data-bot-picker-kind='group'][data-bot-picker-value='kimi']");
+			const active = body.querySelector<HTMLElement>("[data-bot-picker-category][aria-selected='true']");
+			const head = body.querySelector<HTMLElement>("[data-bot-picker-category-head]");
+			const options = [...body.querySelectorAll<HTMLElement>("[data-bot-picker-kind='option']")];
+			const kimi = body.querySelector<HTMLElement>("[data-bot-picker-category='local:kimi']");
 			return {
 				elements: {
 					panel: readElement(body.querySelector<HTMLElement>(".gui-bot-picker-panel")),
-					activeTab: readElement(activeTab),
-					childRow: readElement(children[0] ?? null),
+					activeCategory: readElement(active),
+					optionRow: readElement(options[0] ?? null),
 				},
-				activeTabId: activeTab?.dataset.engineTab ?? "",
-				childValues: children.map(row => row.dataset.botPickerValue ?? ""),
-				kimiDisabled: kimi?.getAttribute("disabled") !== null,
+				activeCategoryId: active?.dataset.botPickerCategory ?? "",
+				headCategoryId: head?.dataset.botPickerCategoryHead ?? "",
+				optionValues: options.map(row => row.dataset.botPickerValue ?? ""),
+				kimiDot: kimi?.dataset.botPickerCategoryDot ?? "",
 			};
 		},
 		expect: {
 			panel: { "box.w": { min: 240 } },
-			activeTabId: "local",
-			childValues: ["local:codex/gpt-5-mini"],
-			kimiDisabled: true,
+			activeCategoryId: "local:codex",
+			headCategoryId: "local:codex",
+			optionValues: ["local:codex/gpt-5-mini"],
+			kimiDot: "off",
 		},
 	},
 	// The same contract the room's pane is held to: pressing a routine control
