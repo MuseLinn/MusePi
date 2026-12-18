@@ -17,7 +17,7 @@ import type {
 	VideoContent,
 } from "@musepi/pi-wire";
 import { entryStartMs } from "@musepi/pi-wire";
-import { ChevronRight, CircleAlert } from "lucide-react";
+import { ChartNoAxesColumn, ChevronRight, CircleAlert, Clock, Gauge } from "lucide-react";
 import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -422,68 +422,63 @@ function fmtCompact(n: number): string {
 }
 
 /**
- * TUI per-turn usage row parity (usage-row.ts formatUsageRow): local
- * wall-clock stamp + input/output/cache tokens + TTFT + duration + tok/s.
- * Rendered under the final message of each settled assistant turn.
+ * Compact per-turn usage line (W525). The row carries the turn's token usage
+ * as labelled values — input (uncached + cache writes), output, and the cache
+ * hit rate when cache was read — followed by the generation timing (duration
+ * and output throughput). It carries no wall-clock stamp: the transcript's own
+ * message clock is the single chronology, and in bot chat that clock rides the
+ * same footer line (`.tr-bot-time--inline`) instead of opening another line.
  */
-function usageRow(message: AssistantMessage): string {
-	const { usage, duration, timestamp } = message;
-	const parts: string[] = [];
-	const d = new Date(timestamp);
-	const pad = (n: number): string => String(n).padStart(2, "0");
-	// Compact single line: time-only stamp, tokens, duration, tok/s (TTFT
-	// dropped — the TUI only shows it when non-zero and the GUI line reads
-	// cleaner without it). Cross-day messages get a MM-DD prefix so history
-	// stays datable.
-	if (!Number.isNaN(d.getTime())) {
-		const now = new Date();
-		const sameDay =
-			d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-		const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-		parts.push(sameDay ? time : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${time}`);
-	}
-	parts.push(`↑${fmtCompact(usage.input + usage.cacheWrite)}`);
-	parts.push(`↓${fmtCompact(usage.output)}`);
-	if (usage.cacheRead > 0) parts.push(`☍${fmtCompact(usage.cacheRead)}`);
-	if (duration !== undefined && duration > 100 && usage.output > 0) {
-		parts.push(`${(duration / 1000).toFixed(1)}s`);
-		parts.push(`${((usage.output / duration) * 1000).toFixed(1)}/s`);
-	}
-	return parts.join(" ");
-}
-
-/**
- * The per-turn usage line plus its details popover.
- *
- * The line keeps the TUI's compact shape; the popover answers "where did these
- * tokens go" with the same facts the usage surface reports. Cache rows appear
- * turn actually used the cache — a first turn has nothing to report there, and
- * printing zero-valued cache rows would read as a miss rather than as "not
- * applicable yet".
- */
-function TurnUsage({ message }: { message: AssistantMessage }): ReactNode {
+function TurnUsage({
+	message,
+	botTime,
+}: {
+	message: AssistantMessage;
+	/** Bot-chat clock shown inline at the end of this footer line (same
+	 *  element/format as the row's own permanent clock slot). */
+	botTime?: { text: string; iso?: string };
+}): ReactNode {
 	const [open, setOpen] = useState(false);
 	// Shared floating layer: portal (no transcript-column clipping), flip +
 	// clamp, enter/exit animation and dismissal (outside click / Escape)
 	// come from the hook — the hand-rolled listeners are gone.
 	const usageMenu = useFloatingMenu(open, setOpen, { align: "left", material: false });
 
-	const usage = message.usage;
+	const { usage, duration, ttft } = message;
+	// Prompt tokens = uncached input + cache writes (the same sum the TUI row
+	// calls input); cached reads are reported separately as the hit rate.
+	const prompt = usage.input + usage.cacheWrite;
 	const total = usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
 	const cacheDenominator = usage.cacheRead + usage.input;
 	const hitRate = cacheDenominator > 0 ? Math.round((usage.cacheRead / cacheDenominator) * 100) : undefined;
+	const showHit = hitRate !== undefined && usage.cacheRead > 0;
 	const full = (n: number): string => new Intl.NumberFormat("en-US").format(n);
-	const rows: Array<{ label: string; value: string }> = [];
-	if (message.provider !== undefined && message.provider !== "") {
-		rows.push({ label: t("transcript.usageProviderModel"), value: `${message.provider}/${message.model}` });
-	}
-	if (hitRate !== undefined && usage.cacheRead > 0) {
-		rows.push({ label: t("general.cacheHit"), value: `${hitRate}%` });
-	}
-	rows.push({ label: t("transcript.usageUncachedInput"), value: full(usage.input) });
-	if (usage.cacheRead > 0) rows.push({ label: t("sessionInfo.cacheRead"), value: full(usage.cacheRead) });
-	if (usage.cacheWrite > 0) rows.push({ label: t("sessionInfo.cacheWrite"), value: full(usage.cacheWrite) });
-	rows.push({ label: t("sessionInfo.output"), value: full(usage.output) });
+	const durationText = duration !== undefined ? `${(duration / 1000).toFixed(1)}s` : undefined;
+	const speed =
+		duration !== undefined && duration > 100 && usage.output > 0
+			? ((usage.output / duration) * 1000).toFixed(1)
+			: undefined;
+	const ttftText =
+		ttft !== undefined && ttft > 0
+			? ttft >= 1000
+				? `${(ttft / 1000).toFixed(1)}s`
+				: t("transcript.usageMilliseconds", { value: String(Math.round(ttft)) })
+			: undefined;
+	const provider = message.provider?.trim() || undefined;
+	const model = message.model?.trim() || undefined;
+	const speedText = speed !== undefined ? t("transcript.usagePerSecond", { value: speed }) : undefined;
+
+	// Screen-reader summary: the same facts in words (the values alone read as
+	// a row of bare numbers without their labels).
+	const summary = [
+		`${t("transcript.usageInput")} ${fmtCompact(prompt)}`,
+		`${t("transcript.usageOutput")} ${fmtCompact(usage.output)}`,
+		showHit ? `${t("general.cacheHit")} ${hitRate}%` : null,
+		durationText ?? null,
+		speedText ?? null,
+	]
+		.filter((part): part is string => part !== null)
+		.join(" · ");
 
 	return (
 		<div className="tr-usage-wrap">
@@ -493,23 +488,135 @@ function TurnUsage({ message }: { message: AssistantMessage }): ReactNode {
 				className="tr-usage tr-usage--button"
 				aria-expanded={open}
 				aria-haspopup="dialog"
-				aria-label={t("transcript.turnUsage")}
+				aria-label={t("transcript.usageOpenAria", { summary })}
 				onClick={() => setOpen(current => !current)}
 			>
-				{usageRow(message)}
+				<span className="tr-usage-lead">
+					<ChartNoAxesColumn size={12} aria-hidden="true" />
+					<span>{t("transcript.turnUsage")}</span>
+				</span>
+				<span className="tr-usage-item" data-usage-item="input">
+					<span className="tr-usage-label">{t("transcript.usageInput")}</span>
+					<span className="tr-usage-value tabular-nums">{fmtCompact(prompt)}</span>
+				</span>
+				<span className="tr-usage-item" data-usage-item="output">
+					<span className="tr-usage-label">{t("transcript.usageOutput")}</span>
+					<span className="tr-usage-value tabular-nums">{fmtCompact(usage.output)}</span>
+				</span>
+				{showHit && (
+					<span className="tr-usage-item" data-usage-item="cache">
+						<span className="tr-usage-label">{t("transcript.usageCache")}</span>
+						<span className="tr-usage-value tabular-nums">{hitRate}%</span>
+					</span>
+				)}
+				{durationText !== undefined && (
+					<span className="tr-usage-item tr-usage-item--time" data-usage-item="duration">
+						<Clock size={11} aria-hidden="true" className="tr-usage-icon" />
+						<span className="tr-usage-value tabular-nums">{durationText}</span>
+					</span>
+				)}
+				{speedText !== undefined && (
+					<span className="tr-usage-item tr-usage-item--speed" data-usage-item="speed">
+						<Gauge size={11} aria-hidden="true" className="tr-usage-icon" />
+						<span className="tr-usage-value tabular-nums">{speedText}</span>
+					</span>
+				)}
 			</button>
+			{botTime && (
+				<time className="tr-bot-time tr-bot-time--inline" dateTime={botTime.iso}>
+					{botTime.text}
+				</time>
+			)}
 			{usageMenu.renderMenu(
 				<div className="tr-usage-pop" role="dialog" aria-label={t("transcript.turnUsage")}>
-					<div className="tr-usage-pop-total">
-						<span>{t("transcript.turnUsage")}</span>
-						<span className="tabular-nums">{t("transcript.usageTotalTokens", { tokens: full(total) })}</span>
+					<div className="tr-usage-pop-head">
+						<span className="tr-usage-pop-title">{t("transcript.turnUsage")}</span>
+						<span className="tr-usage-pop-total">
+							<span className="tr-usage-pop-total-label">{t("transcript.usageTotalLabel")}</span>
+							<span className="tr-usage-pop-total-value tabular-nums">
+								{t("transcript.usageTotalTokens", { tokens: full(total) })}
+							</span>
+						</span>
 					</div>
-					{rows.map(row => (
-						<div className="tr-usage-pop-row" key={row.label}>
-							<span className="tr-usage-pop-label">{row.label}</span>
-							<span className="tr-usage-pop-value tabular-nums">{row.value}</span>
+					<div className="tr-usage-pop-group" data-usage-group="input">
+						<div className="tr-usage-pop-group-head">
+							<span className="tr-usage-pop-group-label">{t("transcript.usageGroupInput")}</span>
+							{showHit && (
+								<span className="tr-usage-pop-badge tabular-nums">
+									{t("general.cacheHit")} {hitRate}%
+								</span>
+							)}
 						</div>
-					))}
+						<div className="tr-usage-pop-row">
+							<span className="tr-usage-pop-label">{t("transcript.usageUncachedInput")}</span>
+							<span className="tr-usage-pop-value tabular-nums">{full(usage.input)}</span>
+						</div>
+						{usage.cacheRead > 0 && (
+							<div className="tr-usage-pop-row">
+								<span className="tr-usage-pop-label">{t("sessionInfo.cacheRead")}</span>
+								<span className="tr-usage-pop-value tabular-nums">{full(usage.cacheRead)}</span>
+							</div>
+						)}
+						{usage.cacheWrite > 0 && (
+							<div className="tr-usage-pop-row">
+								<span className="tr-usage-pop-label">{t("sessionInfo.cacheWrite")}</span>
+								<span className="tr-usage-pop-value tabular-nums">{full(usage.cacheWrite)}</span>
+							</div>
+						)}
+					</div>
+					<div className="tr-usage-pop-group" data-usage-group="output">
+						<div className="tr-usage-pop-group-head">
+							<span className="tr-usage-pop-group-label">{t("transcript.usageGroupOutput")}</span>
+						</div>
+						<div className="tr-usage-pop-row">
+							<span className="tr-usage-pop-label">{t("sessionInfo.output")}</span>
+							<span className="tr-usage-pop-value tabular-nums">{full(usage.output)}</span>
+						</div>
+					</div>
+					{(durationText !== undefined || ttftText !== undefined || speedText !== undefined) && (
+						<div className="tr-usage-pop-group" data-usage-group="speed">
+							<div className="tr-usage-pop-group-head">
+								<span className="tr-usage-pop-group-label">{t("transcript.usageGroupSpeed")}</span>
+							</div>
+							{durationText !== undefined && (
+								<div className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label">{t("transcript.usageDuration")}</span>
+									<span className="tr-usage-pop-value tabular-nums">{durationText}</span>
+								</div>
+							)}
+							{ttftText !== undefined && (
+								<div className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label">{t("transcript.usageFirstToken")}</span>
+									<span className="tr-usage-pop-value tabular-nums">{ttftText}</span>
+								</div>
+							)}
+							{speedText !== undefined && (
+								<div className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label">{t("transcript.usageSpeedLabel")}</span>
+									<span className="tr-usage-pop-value tabular-nums">{speedText}</span>
+								</div>
+							)}
+						</div>
+					)}
+					{(provider !== undefined || model !== undefined) && (
+						<div className="tr-usage-pop-group" data-usage-group="model">
+							<div className="tr-usage-pop-group-head">
+								<span className="tr-usage-pop-group-label">{t("transcript.usageGroupModel")}</span>
+							</div>
+							{provider !== undefined && (
+								<div className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label">{t("transcript.usageProvider")}</span>
+									<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">{provider}</span>
+								</div>
+							)}
+							{model !== undefined && (
+								<div className="tr-usage-pop-row">
+									<span className="tr-usage-pop-label">{t("transcript.usageModel")}</span>
+									<span className="tr-usage-pop-value tr-usage-pop-value--wrap tabular-nums">{model}</span>
+								</div>
+							)}
+						</div>
+					)}
 				</div>,
 			)}
 		</div>
@@ -1695,6 +1802,7 @@ export function AssistantBody({
 	suppressThinking = false,
 	showTokenUsage = false,
 	usageHere = false,
+	botTime,
 	smoothStreaming = true,
 	taskCardStyle = "swarm",
 	/** Turn-final aggregated file artifacts (本轮文件卡片展示在最底部):
@@ -1774,6 +1882,10 @@ export function AssistantBody({
 	onPreviewImage?: (images: { src: string; alt: string }[], index: number, element?: HTMLElement | null) => void;
 	/** Attempt count for a failed turn (see the prop comment above). */
 	errorAttempt?: number;
+	/** Bot-chat clock rendered inline at the end of the usage footer line
+	 *  (the row suppresses its own separate clock slot when the usage row is
+	 *  shown, so there is never a second chronology line). W525. */
+	botTime?: { text: string; iso?: string };
 	/** Open the bot an assistant-prose `@mention` names; absent = inert. */
 	onOpenBot?: (botName: string) => void;
 }): ReactNode {
@@ -1818,7 +1930,12 @@ export function AssistantBody({
 			case "redactedThinking":
 				if (textOnly || suppressThinking) return null;
 				return <ThinkingBlock key={`k${i}`} text="" redacted />;
-			case "text":
+			case "text": {
+				// Whitespace-only text blocks (a model/provider emitting "\n" or
+				// spaces beside its thinking/tool calls) are not an answer: rendering
+				// them made an empty full-width bubble of padding + background, and
+				// in bot chat an orphan clock under it (W525).
+				if (block.text.trim() === "") return null;
 				return (
 					<StreamingTextBlock
 						key={`t${i}`}
@@ -1835,6 +1952,7 @@ export function AssistantBody({
 						onOpenBot={onOpenBot}
 					/>
 				);
+			}
 			case "toolCall": {
 				// `message_bot` is a conversation event, not process: its centered
 				// capsule (sender-side marker / receiver-side arrival) stays visible
@@ -1933,8 +2051,81 @@ export function AssistantBody({
 				<WorkingLine start={0} freezeMs={roundDuration} meta={modelLevelMeta(message.model, thinkingLevel)} />
 			)}
 			{showTokenUsage && usageHere && !pending && !failed && message.duration !== undefined && (
-				<TurnUsage message={message} />
+				<TurnUsage message={message} botTime={botTime} />
 			)}
 		</>
 	);
+}
+
+/**
+ * Whether an assistant message paints anything at all under the current
+ * activity policy (W525). Mirrors {@link AssistantBody}: answer text (non-blank),
+ * a visible thought, a visible tool card or its produced media, a failure body,
+ * turn surface cards, the frozen round timer or the per-turn usage row. A
+ * message whose every block is hidden — tool-only / whitespace-only text rows
+ * under hidden bot tool activity, with thinking folded into its group — must
+ * render no row at all instead of an empty bubble and an orphan bot-chat clock.
+ */
+export function hasVisibleAssistantBody(
+	message: AssistantMessage,
+	opts: {
+		results: ReadonlyMap<string, ToolResultMessage>;
+		textOnly?: boolean;
+		suppressThinking?: boolean;
+		pending?: boolean;
+		toolPolicy: ToolActivityPolicy;
+		roundDuration?: number;
+		showTokenUsage?: boolean;
+		usageHere?: boolean;
+		artifacts?: unknown;
+		turnFiles?: readonly unknown[];
+		presented?: readonly unknown[];
+		sources?: unknown;
+	},
+): boolean {
+	const content = Array.isArray(message.content) ? message.content : [];
+	for (const block of content) {
+		if (block === null || typeof block !== "object") continue;
+		switch (block.type) {
+			case "text":
+				if (typeof block.text === "string" && block.text.trim() !== "") return true;
+				break;
+			case "thinking": {
+				if (opts.textOnly || opts.suppressThinking) break;
+				const thought = typeof block.thinking === "string" ? block.thinking.trim() : "";
+				// While pending, an empty thought block draws the loading line.
+				if (thought !== "" || opts.pending === true) return true;
+				break;
+			}
+			case "redactedThinking":
+				if (!opts.textOnly && !opts.suppressThinking) return true;
+				break;
+			case "toolCall": {
+				// `message_bot` is a conversation-event capsule, not process: it stays
+				// visible in a bot lane even with hidden tool activity or in a closed
+				// fold's text-only reply (same rule as AssistantBody).
+				if (block.name === "message_bot") return true;
+				const produced = opts.results.get(block.id);
+				if (!toolRowHidden(opts.toolPolicy, produced)) return true;
+				if (opts.textOnly && resultPicturesOf(produced).length > 0) return true;
+				break;
+			}
+			default:
+				break;
+		}
+	}
+	const pending = opts.pending === true;
+	const failed = !pending && (message.stopReason === "error" || message.stopReason === "aborted");
+	if (!pending && failed) return true;
+	if (!pending) {
+		if (opts.turnFiles !== undefined && opts.turnFiles.length > 0) return true;
+		if (opts.turnFiles === undefined || opts.turnFiles.length === 0) {
+			if (opts.artifacts !== undefined) return true;
+		}
+		if (opts.presented !== undefined && opts.presented.length > 0) return true;
+		if (opts.sources !== undefined) return true;
+		if (opts.roundDuration !== undefined) return true;
+		if (opts.showTokenUsage && opts.usageHere && message.duration !== undefined) return true;
+	}
+	return false;
 }

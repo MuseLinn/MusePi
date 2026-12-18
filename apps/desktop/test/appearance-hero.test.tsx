@@ -74,4 +74,23 @@ describe("appearance hero", () => {
 		expect(hero?.querySelector(".tr-round-fold") !== null).toBe(true);
 		expect(hero?.querySelector(".tr-activity-preview-rows") === null).toBe(true);
 	});
+
+	it("aligns the preview fold row with the reply column (no reserved avatar rail) — W525", () => {
+		const scope = mount();
+		const hero = scope.querySelector(".gui-effect-preview--session");
+		if (!hero) throw new Error("hero missing");
+		const fold = hero.querySelector(".tr-round-fold");
+		const foldRow = fold?.closest(".tr-row");
+		const replyRow = [...hero.querySelectorAll<HTMLElement>(".tr-row--assistant")].at(-1);
+		expect(foldRow != null).toBe(true);
+		expect(replyRow !== undefined).toBe(true);
+		// The preview has no per-row orb rail: any row carrying `tr-row--railed`
+		// reserves an empty 40/64px gutter column and shifts the fold header right
+		// while the reply stays flush-left. Both rows share empty-gutter columns.
+		expect(foldRow?.classList.contains("tr-row--assistant")).toBe(true);
+		expect(foldRow?.classList.contains("tr-row--railed")).toBe(false);
+		expect(hero.querySelectorAll(".tr-row--railed")).toHaveLength(0);
+		expect(foldRow?.querySelector(":scope > .tr-gutter")?.childNodes.length).toBe(0);
+		expect(replyRow?.querySelector(":scope > .tr-gutter")?.childNodes.length).toBe(0);
+	});
 });

@@ -94,6 +94,7 @@ import {
 	type AdvisorNote,
 	AssistantBody,
 	compatHostRenderer,
+	hasVisibleAssistantBody,
 	isBranchFormingEntry,
 	lastUserMessageTs,
 	MsgContent,
@@ -763,12 +764,23 @@ function OmittedPayloadRestorer({ entryId, restore }: { entryId: string; restore
 	return null;
 }
 
+/** Bottom-of-message clock (24h HH:MM) for a row's ISO timestamp; the same
+ *  string feeds the permanent bot-chat clock slot and the inline usage footer. */
+function formatRowClock(title?: string): string | null {
+	if (!title) return null;
+	const date = new Date(title);
+	return Number.isNaN(date.getTime())
+		? null
+		: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
 function Row({
 	kind,
 	id,
 	className,
 	gutter,
 	rail,
+	botClock = true,
 	title,
 	turnStart,
 	children,
@@ -803,6 +815,9 @@ function Row({
 	 *  rows collapse the rail and the turn's text starts at two different
 	 *  left edges. */
 	rail?: boolean;
+	/** Bot-chat permanent clock slot. False when the usage footer line already
+	 *  carries this row's clock inline (W525) — never two clocks for one row. */
+	botClock?: boolean;
 	title?: string;
 	/** 该行是会话轮次的起始行(user 提示或 display:true 的顾问笔记——
 	 *  与 isTurnStart 同口径)。导航条 scroll-spy 靠它把顾问轮纳入
@@ -1039,9 +1054,7 @@ function Row({
 	const hasSecondaryActions = Boolean(
 		quoteText || (onSpeak && speaksLikeAssistant) || (onSaveImage && speaksLikeAssistant),
 	);
-	const timeText = title
-		? new Date(title).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-		: null;
+	const timeText = formatRowClock(title);
 	// W444: the hover action row belongs only to a real message row. Working
 	// rows (thinking-only / tool-call-only assistant messages) pass
 	// messageActions=false; synthetic fold/run rows carry no handlers at all.
@@ -1098,7 +1111,7 @@ function Row({
 				 * body's flex-end axis; agent and room rows align it left. */}
 				{botChat && kind === "user" && unread ? (
 					<span className="tr-bot-unread">{t("transcript.unread")}</span>
-				) : botChat && timeText ? (
+				) : botChat && botClock && timeText ? (
 					<time className="tr-bot-time" dateTime={title}>
 						{timeText}
 					</time>
@@ -2158,13 +2171,39 @@ const EntryRow = memo(function EntryRow({
 							</Row>
 						);
 					}
-					case "assistant":
+					case "assistant": {
+						// W525: a work message whose blocks all render nothing under the
+						// activity policy (tool-only / whitespace-only text under hidden
+						// bot tool activity, thought folded into its ThinkingGroup) is
+						// dropped entirely — no empty bubble, no orphan bot-chat clock.
+						// A row owning a real gutter avatar keeps its row so the turn's
+						// orb is not lost in hosts that paint per-row avatars.
+						const failedHere = !streamingLast && (msg.stopReason === "error" || msg.stopReason === "aborted");
+						const usageRowVisible =
+							showTokenUsage && usageHere && !streamingLast && !failedHere && msg.duration !== undefined;
+						const visibleBody = hasVisibleAssistantBody(msg, {
+							results,
+							textOnly,
+							suppressThinking,
+							pending: streamingLast,
+							toolPolicy,
+							roundDuration,
+							showTokenUsage,
+							usageHere,
+							artifacts,
+							turnFiles,
+							presented,
+							sources,
+						});
+						if (!visibleBody && !agentGutter) return null;
+						const clock = formatRowClock(entry.timestamp);
 						return (
 							<Row
 								kind="assistant"
 								id={entry.id}
 								gutter={agentGutter ?? t("settings.agent")}
 								title={entry.timestamp}
+								botClock={!usageRowVisible}
 								onQuote={onQuote}
 								onJumpToMessage={onJumpToMessage}
 								onRetry={onRetry}
@@ -2198,6 +2237,9 @@ const EntryRow = memo(function EntryRow({
 									suppressThinking={suppressThinking}
 									showTokenUsage={showTokenUsage}
 									usageHere={usageHere}
+									botTime={
+										botChat && usageRowVisible && clock ? { text: clock, iso: entry.timestamp } : undefined
+									}
 									smoothStreaming={smoothStreaming}
 									taskCardStyle={taskCardStyle}
 									artifacts={artifacts}
@@ -2211,6 +2253,7 @@ const EntryRow = memo(function EntryRow({
 								/>
 							</Row>
 						);
+					}
 					case "bashExecution":
 						// User-initiated shell command (! / !! composer parity): the
 						// daemon streams the bashExecution message as a wire entry.
@@ -4271,11 +4314,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// of their own, so no content row ever hosts them.
 	const renderRow = (row: RenderRow): ReactNode => {
 		if (row.kind === "thinking") {
-			// Synthetic row inside the assistant column: no gutter label of its
-			// own (the turn's first row already owns it); the reserved rail keeps
-			// the body aligned with the messages it summarizes.
+			// Synthetic row inside the assistant column. The rail is reserved only
+			// when this transcript actually paints a gutter rail (agentGutter non-
+			// empty): ChatView passes "" so every row of a turn is flush-left, and a
+			// hardcoded rail indented the ThinkingGroup 40/64px past the fold header
+			// and the reply it belongs to (W525).
 			return (
-				<Row kind="assistant" gutter="" rail>
+				<Row kind="assistant" gutter="" rail={agentGutter !== ""}>
 					<ThinkingGroup group={row.group} />
 				</Row>
 			);

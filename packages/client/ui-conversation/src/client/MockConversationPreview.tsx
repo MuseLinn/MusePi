@@ -153,12 +153,13 @@ export function MockActivityFoldRow({ open = false }: { open?: boolean }): React
 }
 
 /** Mock 活动 block: the rounded summary header a completed round folds into,
- *  plus — when `open` — the process rows it reveals. The header nests in a
- *  railed assistant row so it lines up with the reply's column (one turn, one
- *  left edge); a bare header would sit flush under the transcript's gutter. */
+ *  plus — when `open` — the process rows it reveals. The row stays a plain
+ *  `.tr-row--assistant` (no `--railed`): the preview has no per-row orb rail,
+ *  so reserving one indented the fold header 40px past the reply it belongs
+ *  to (W525). All preview rows keep the same empty-gutter column. */
 function MockActivity({ open }: { open: boolean }): ReactNode {
 	return (
-		<div className="tr-row tr-row--assistant tr-row--railed">
+		<div className="tr-row tr-row--assistant">
 			<div className="tr-gutter" />
 			<div className="tr-body">
 				<MockActivityFoldRow open={open} />

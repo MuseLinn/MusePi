@@ -2759,49 +2759,103 @@ button.tr-display-context-source:hover {
 	font-family: var(--font-mono);
 }
 
-/* TUI per-turn usage row (timestamp · in/out/cache tokens · duration ·
- * tok/s) under the final message of a settled assistant turn. */
-.tr-usage {
-	margin-top: 5px;
-	padding: 2px 0 0;
-	border-top: 1px dashed var(--border);
-	font-family: var(--font-mono);
-	font-size: 10.5px;
-	line-height: 15px;
-	color: var(--fg-faint);
-	white-space: nowrap;
-	overflow-x: auto;
-}
-
-/* The same line as a button: the whole row is the popover target, so the
- * affordance is the cursor and a hover shift rather than a new control. */
+/* Per-turn usage footer (W525): a quiet, clickable summary strip under the
+ * final message of a settled assistant turn. It never carries a wall clock —
+ * chronology belongs to the message's own clock slot, and in bot chat that
+ * clock rides this same footer line (`.tr-usage-wrap > .tr-bot-time`) instead
+ * of opening a second line. Leads with 本轮用量, then labelled token values
+ * (输入/输出/缓存) and the timing pair (clock · throughput) with tabular
+ * numerals; hover/focus is the affordance for the details popover. */
 .tr-usage-wrap {
 	position: relative;
-	display: block;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 10px;
+	min-width: 0;
+	max-width: 100%;
 }
-.tr-usage--button {
-	display: block;
-	width: 100%;
-	margin: 0;
+.tr-usage {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 10px;
+	max-width: 100%;
+	margin: 2px 0 0 -8px;
+	padding: 3px 8px;
 	border: 0;
-	border-top: 1px dashed var(--border);
-	background: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--fg-muted);
+	font-family: var(--font-ui);
+	font-size: 11.5px;
+	line-height: 17px;
 	text-align: left;
 	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease;
+}
+.tr-usage:hover {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+.tr-usage:focus-visible {
+	outline: 2px solid color-mix(in oklab, var(--color-accent, var(--fg)) 65%, transparent);
+	outline-offset: 1px;
+}
+.tr-usage-lead {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	color: var(--fg-faint);
+	font-weight: 500;
+	white-space: nowrap;
+}
+.tr-usage-lead svg,
+.tr-usage-icon {
+	flex: none;
 	color: var(--fg-faint);
 }
-.tr-usage--button:hover {
+.tr-usage-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+.tr-usage-label {
+	color: var(--fg-faint);
+	font-size: 11px;
+	font-weight: 500;
+}
+.tr-usage-value {
+	color: var(--fg-muted);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.tr-usage:hover .tr-usage-value {
+	color: var(--fg);
+}
+/* Timing is secondary to the token counts: same line, lighter ink. */
+.tr-usage-item--time .tr-usage-value,
+.tr-usage-item--speed .tr-usage-value {
+	font-weight: 500;
+	color: var(--fg-faint);
+}
+.tr-usage:hover .tr-usage-item--time .tr-usage-value,
+.tr-usage:hover .tr-usage-item--speed .tr-usage-value {
 	color: var(--fg-muted);
 }
-.tr-usage--button:focus-visible {
-	outline: 1px solid var(--accent);
-	outline-offset: 2px;
-	border-radius: var(--radius-sm);
-}
+
+/* Details popover: title + total head, then hairline-separated groups (输入 /
+ * 输出 / 耗时与速度 / 模型与提供方). Labels stay quiet on the left, values
+ * align on the right in tabular numerals; long model ids wrap inside the
+ * value column instead of widening the popover or clipping. */
 .tr-usage-pop {
-	min-width: 248px;
-	max-width: 340px;
-	padding: 10px 12px;
+	width: 300px;
+	min-width: 240px;
+	max-width: min(340px, calc(100vw - 16px));
+	padding: 10px 12px 8px;
 	/* L2 floating layer: popovers sit on the float fill with the strong
 	 * hairline and the specular rim, and a popover rounds at xl. */
 	border: 1px solid var(--glass-hairline-strong);
@@ -2811,8 +2865,8 @@ button.tr-display-context-source:hover {
 		inset 0 1px 0 var(--glass-rim-hi),
 		inset 0 -1px 0 var(--glass-rim-lo),
 		var(--glass-float-shadow);
-	font-family: var(--font-mono);
-	font-size: 11px;
+	font-family: var(--font-ui);
+	font-size: 12px;
 	line-height: 17px;
 	color: var(--fg-muted);
 }
@@ -2831,26 +2885,96 @@ button.tr-display-context-source:hover {
 		animation: none;
 	}
 }
-.tr-usage-pop-total {
+.tr-usage-pop-head {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
-	gap: 16px;
-	padding-bottom: 6px;
-	margin-bottom: 6px;
-	border-bottom: 1px solid var(--border);
+	gap: 12px;
+	padding-bottom: 8px;
+}
+.tr-usage-pop-title {
+	flex: none;
+	color: var(--fg);
+	font-size: 12.5px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.tr-usage-pop-total {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+.tr-usage-pop-total-label {
+	flex: none;
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	white-space: nowrap;
+}
+.tr-usage-pop-total-value {
 	color: var(--fg);
 	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.tr-usage-pop-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 7px 0;
+	border-top: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+}
+.tr-usage-pop-group:last-child {
+	padding-bottom: 2px;
+}
+.tr-usage-pop-group-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 2px;
+}
+.tr-usage-pop-group-label {
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+}
+.tr-usage-pop-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--fg-muted);
+	font-size: 10.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 .tr-usage-pop-row {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: 16px;
+	padding: 1px 0;
 }
 .tr-usage-pop-label {
-	color: var(--fg-faint);
+	flex: none;
+	color: var(--fg-muted);
 }
 .tr-usage-pop-value {
+	min-width: 0;
+	text-align: right;
+	white-space: nowrap;
+	color: var(--fg);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.tr-usage-pop-value--wrap {
+	white-space: normal;
+	overflow-wrap: anywhere;
 	color: var(--fg-muted);
+	font-weight: 500;
 }
 
 /* Progressive per-sentence reveal: only sentences that MOUNT while the
@@ -5812,6 +5936,20 @@ a.tr-tool-search-title:hover {
 	flex: none;
 	align-self: flex-start;
 	margin-top: 0;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--fg-faint);
+}
+/* W525: when the per-turn usage footer is present, the same permanent clock
+ * slot rides the end of that single footer line (no second chronology line). */
+.tr-usage-wrap > .tr-bot-time {
+	display: block;
+	flex: none;
+	align-self: center;
+	margin-top: 2px;
 	font-family: var(--font-mono);
 	font-size: 11.5px;
 	line-height: 18px;
