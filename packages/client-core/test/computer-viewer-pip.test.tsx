@@ -91,7 +91,7 @@ function click(host: HTMLElement, selector: string): void {
 }
 
 describe("ComputerViewerPip", () => {
-	test("rises on the first frame, replaces it, and keeps one image", () => {
+	test("rises as the default chip, expands on demand, replaces the frame and keeps one image", () => {
 		const fake = fakeClient();
 		const host = mount(fake.client);
 		expect(host.querySelector(".cvp")).toBeNull();
@@ -101,7 +101,16 @@ describe("ComputerViewerPip", () => {
 		});
 		const pip = host.querySelector(".cvp");
 		expect(pip?.getAttribute("data-running")).toBe("true");
-		expect(pip?.getAttribute("data-expanded")).toBe("true");
+		// W546: the live preview starts as the compact chip, never the big card.
+		expect(pip?.getAttribute("data-expanded")).toBe("false");
+		expect(pip?.getAttribute("data-variant")).toBe("chip");
+		expect(host.querySelector("[data-cvp-chip]") === null).toBe(false);
+		expect(host.querySelector(".cvp-frame") === null).toBe(true);
+		expect(host.querySelector(".cvp-chip-action")?.textContent).toContain("Notes");
+		expect(host.querySelector<HTMLButtonElement>(".cvp-chip-main")?.getAttribute("aria-expanded")).toBe("false");
+
+		click(host, ".cvp-chip-main");
+		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("true");
 		expect(host.querySelector(".cvp-frame")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
 		expect(host.querySelector(".cvp-caption")?.textContent).toContain("Notes");
 
@@ -138,19 +147,31 @@ describe("ComputerViewerPip", () => {
 			),
 		);
 		expect(host.querySelector(".cvp")?.getAttribute("data-running")).toBe("true");
+		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("false");
+		expect(host.querySelector(".cvp-chip-action")?.textContent).toContain("Notes");
+		click(host, ".cvp-chip-main");
 		expect(host.querySelector(".cvp-frame")?.getAttribute("src")).toBe("data:image/png;base64,DDDD");
 		expect(host.querySelector(".cvp-caption")?.textContent).toContain("Notes");
 	});
 
-	test("collapses by hand while running and stays collapsed", () => {
+	test("expands to the card and collapses back to the chip while running", () => {
 		const fake = fakeClient();
 		const host = mount(fake.client);
 		act(() => {
 			fake.set({ activeTools: new Map([["t1", computerTool("t1", "AAAA")]]) });
 		});
+		click(host, ".cvp-chip-main");
+		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("true");
 		click(host, ".cvp-icon");
 		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("false");
-		expect(host.querySelector(".cvp-thumb")).not.toBeNull();
+		expect(host.querySelector(".cvp-chip") === null).toBe(false);
+		expect(host.querySelector(".cvp-thumb") === null).toBe(true);
+		// A later frame does not force the card back open.
+		act(() => {
+			fake.set({ activeTools: new Map([["t1", computerTool("t1", "BBBB")]]) });
+		});
+		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("false");
+		expect(host.querySelector(".cvp-chip") === null).toBe(false);
 	});
 
 	test("run end turns the live card into a static thumbnail that can be reopened", () => {
@@ -172,22 +193,24 @@ describe("ComputerViewerPip", () => {
 		expect(host.querySelector(".cvp-frame")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
 	});
 
-	test("dismiss hides the card until the next run", () => {
+	test("dismiss hides the chip until the next run", () => {
 		const fake = fakeClient();
 		const host = mount(fake.client);
 		act(() => {
 			fake.set({ activeTools: new Map([["t1", computerTool("t1", "AAAA")]]) });
 		});
-		const icons = host.querySelectorAll(".cvp-icon");
+		const close = host.querySelector<HTMLButtonElement>(".cvp-chip-close")!;
+		expect(close !== null).toBe(true);
 		act(() => {
-			icons[1]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			close.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		});
 		expect(host.querySelector(".cvp")).toBeNull();
 
 		act(() => {
 			fake.set({ activeTools: new Map([["t2", computerTool("t2", "CCCC")]]) });
 		});
-		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("true");
+		expect(host.querySelector(".cvp")?.getAttribute("data-expanded")).toBe("false");
+		expect(host.querySelector(".cvp-chip") === null).toBe(false);
 	});
 
 	test("yields to a pending approval and clears on a session switch", () => {

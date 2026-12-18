@@ -278,10 +278,10 @@ export const tools = {
 	"tools.vibeStillRunningWithList": "仍在运行：{list}",
 	"tools.computerGlow": "桌面操作光晕提示",
 	"tools.computerGlowDescription":
-		"AI 使用 computer 工具操作桌面时，在屏幕上显示边缘光晕、状态徽章与操作目标高亮，让你始终看到 AI 在做什么",
-	"tools.computerViewer": "桌面预览画中画",
+		"AI 使用 computer 工具真实输入桌面时，在屏幕上显示边缘光晕、操作目标高亮与虚拟指针；操作者身份、计时与停止由顶部身份胶囊显示",
+	"tools.computerViewer": "桌面预览",
 	"tools.computerViewerDescription":
-		"computer 工具运行时，在聊天窗口内以画中画显示桌面，并跟随最近一次操作；关闭后不再抓取预览帧",
+		"computer 工具运行时，在聊天窗口内保留紧凑的桌面预览小胶囊，按需展开查看桌面画面与最近一次操作；关闭后不再抓取预览帧",
 	"tools.computerViewerLive": "正在操作桌面",
 	"tools.computerGlowDemo": "示意",
 	"tools.computerViewerRecent": "上次桌面操作",
@@ -796,10 +796,11 @@ export const tools = {
 		"工具注册与执行桌面脚本的 supervisor/worker 配对；上方插件总开关即本组件开关。",
 	"ext builtin computer component computer-backend": "原生桌面后端",
 	"ext builtin computer component computer-backend desc": "pi-natives 桌面后端（截图、后台输入、无障碍树）。",
-	"ext builtin computer component computer-preview": "桌面预览小窗",
-	"ext builtin computer component computer-preview desc": "画中画桌面预览（ComputerViewerPip 与旁路帧）。",
+	"ext builtin computer component computer-preview": "桌面预览小胶囊",
+	"ext builtin computer component computer-preview desc":
+		"聊天内紧凑的桌面预览小胶囊/卡片（ComputerViewerPip 与旁路帧）。",
 	"ext builtin computer component computer-glow": "屏幕辉光提示",
-	"ext builtin computer component computer-glow desc": "全屏辉光 overlay 链（目标描边、虚拟指针、状态徽章）。",
+	"ext builtin computer component computer-glow desc": "全屏辉光 overlay 链（边缘辉光、目标描边、虚拟指针）。",
 	"tools.extComponentDenied": "已被组件黑名单禁用",
 	"tools.extComponentParentDisabled": "父插件已停用；组件选择已保留，启用父插件后恢复。",
 	"tools.extPluginDetails": "插件详情",

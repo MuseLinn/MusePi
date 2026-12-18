@@ -210,8 +210,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	setPetWindowSize: (size) => ipcRenderer.invoke("pet-set-window-size", size),
 	/** Computer-use overlay glow: ring the displays while the agent
 	 *  drives the desktop (`computer` tool running). */
-	computerGlow: (on, accent, label) =>
-		ipcRenderer.invoke("computer-glow", Boolean(on), accent ?? null, label ?? null),
+	computerGlow: (on, accent) => ipcRenderer.invoke("computer-glow", Boolean(on), accent ?? null),
 	/** Computer-use identity bar (#W326): push holder snapshots to main. */
 	computerHolders: (entries, labels) => ipcRenderer.invoke("cua:holders", entries ?? [], labels ?? {}),
 	/** Main window: indicator Stop click → abort via the existing session face. */

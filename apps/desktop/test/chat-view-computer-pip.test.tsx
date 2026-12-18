@@ -39,7 +39,7 @@ const rpc = {
 const WRAP = { x: 20, y: 60, width: 1240, height: 656 };
 const COMPOSER = { x: 20, y: 611, width: 1240, height: 105 };
 const EXPANDED_HEIGHT = 259;
-const COLLAPSED_HEIGHT = 48;
+const COLLAPSED_HEIGHT = 36;
 const CARD_WIDTH = 320;
 const CARD_GAP = 12;
 
@@ -131,18 +131,30 @@ describe("ChatView computer preview geometry", () => {
 			expect(pipHost.style.getPropertyValue("--chat-composer-inset")).toBe(`${COMPOSER.height}px`);
 
 			const card = host.querySelector<HTMLElement>(".cvp")!;
-			expect(card.getAttribute("data-expanded")).toBe("true");
-			const expanded = card.getBoundingClientRect();
+			// W546: a live run defaults to the compact chip, not the big card.
+			expect(card.getAttribute("data-expanded")).toBe("false");
+			expect(card.getAttribute("data-variant")).toBe("chip");
+			expect(host.querySelector(".cvp-chip") === null).toBe(false);
+			const chip = card.getBoundingClientRect();
+			expect(intersects(chip, COMPOSER)).toBe(false);
+			expect(chip.y + chip.height).toBeLessThanOrEqual(COMPOSER.y);
+
+			// Expanding on demand raises the full card above the composer.
+			await act(async () => host.querySelector<HTMLButtonElement>(".cvp-chip-main")!.click());
+			const expandedCard = host.querySelector<HTMLElement>(".cvp")!;
+			expect(expandedCard.getAttribute("data-expanded")).toBe("true");
+			const expanded = expandedCard.getBoundingClientRect();
 			expect(intersects(expanded, COMPOSER)).toBe(false);
 			// The whole card clears the composer, not just its caption.
 			expect(expanded.y + expanded.height).toBeLessThanOrEqual(COMPOSER.y);
 
-			// Collapsed thumbnail: same lift, so it is visible and clickable.
-			const collapse = card.querySelector<HTMLButtonElement>(".cvp-icon")!;
+			// Manual collapse returns to the chip: same lift, still clear of the composer.
+			const collapse = expandedCard.querySelector<HTMLButtonElement>(".cvp-icon")!;
 			await act(async () => collapse.click());
-			const thumb = host.querySelector<HTMLElement>(".cvp")!;
-			expect(thumb.getAttribute("data-expanded")).toBe("false");
-			const collapsed = thumb.getBoundingClientRect();
+			const rechip = host.querySelector<HTMLElement>(".cvp")!;
+			expect(rechip.getAttribute("data-expanded")).toBe("false");
+			expect(host.querySelector(".cvp-chip") === null).toBe(false);
+			const collapsed = rechip.getBoundingClientRect();
 			expect(intersects(collapsed, COMPOSER)).toBe(false);
 			expect(collapsed.y + collapsed.height).toBeLessThanOrEqual(COMPOSER.y);
 		} finally {

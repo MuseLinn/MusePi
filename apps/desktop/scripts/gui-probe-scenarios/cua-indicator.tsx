@@ -45,10 +45,13 @@ export default {
 					<div
 						// The bar page is a full document; mount its body markup.
 						dangerouslySetInnerHTML={{
-							__html: indicatorHtml([entry], { stop: "停止", stopAll: "停止全部" }).replace(
-								/<script>[\s\S]*?<\/script>/,
-								"",
-							),
+							__html: indicatorHtml([entry], {
+								stop: "停止",
+								stopAll: "停止全部",
+								letGo: "让它继续",
+								state: "AI 正在操作桌面",
+								waiting: "AI 正在等待",
+							}).replace(/<script>[\s\S]*?<\/script>/, ""),
 						}}
 					/>
 				</div>,
@@ -61,14 +64,18 @@ export default {
 			return {
 				bars: countAll(body, ".bar"),
 				stops: countAll(body, ".stop"),
+				status: body.querySelector(".status")?.textContent?.trim() ?? "",
+				live: countAll(body, ".bar .live"),
 			};
 		},
 		expect: {
 			bars: 1,
 			stops: 1,
+			status: "AI 正在操作桌面",
+			live: 1,
 		},
 	},
-	"cua-glow-bot-label": {
+	"cua-glow-target": {
 		capture: "viewport",
 		async render(root) {
 			await mount(
@@ -100,7 +107,7 @@ export default {
 				onRestart: () => {},
 			};
 			await sleep(250);
-			cbs.theme?.({ accent: "#4c8dff", label: "鲸娘" });
+			cbs.theme?.({ accent: "#4c8dff" });
 			cbs.target?.({
 				kind: "click",
 				rect: { x: 300, y: 180, width: 260, height: 120 },
@@ -112,15 +119,20 @@ export default {
 		},
 		async measure(body) {
 			const doc = body.querySelector<HTMLIFrameElement>("iframe")?.contentDocument;
-			const label = doc?.querySelector<HTMLElement>(".bot-label");
 			return {
-				botLabelOn: label?.classList.contains("is-on") ? 1 : 0,
-				botLabelText: label?.textContent?.trim() ?? "",
+				badge: doc?.querySelectorAll(".badge").length ?? -1,
+				botLabel: doc?.querySelectorAll(".bot-label").length ?? -1,
+				targetLabel: doc?.querySelector(".target-label")?.textContent?.trim() ?? "",
+				cursorLabel: doc?.querySelector(".agent-cursor-label")?.textContent?.trim() ?? "",
+				edges: doc && (getComputedStyle(doc.body, "::before").backgroundImage || "").includes("gradient") ? 1 : 0,
 			};
 		},
 		expect: {
-			botLabelOn: 1,
-			botLabelText: "鲸娘",
+			badge: 0,
+			botLabel: 0,
+			targetLabel: "点击 · Save",
+			cursorLabel: "点击",
+			edges: 1,
 		},
 	},
 } satisfies Record<string, GuiScenario>;

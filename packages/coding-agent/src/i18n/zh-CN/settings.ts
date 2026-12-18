@@ -2268,9 +2268,9 @@ export const settings = {
 	"Plugin Install Source": "插件安装来源",
 	"Resize Scrollback": "重整历史滚动区",
 	"Screen Glow Indicator": "屏幕辉光指示",
-	"Desktop Preview": "桌面预览画中画",
-	"While the computer tool runs, show a picture-in-picture preview inside the chat that follows the desktop and the last action; turning it off stops preview captures entirely":
-		"计算机工具运行时，在聊天窗口内以画中画显示桌面并跟随最近一次操作；关闭后完全不再抓取预览帧",
+	"Desktop Preview": "桌面预览",
+	"While the computer tool runs, keep a compact in-chat desktop preview chip that expands to the frame and last action on demand; turning it off stops preview captures entirely":
+		"计算机工具运行时，在聊天窗口内保留紧凑的桌面预览小胶囊，按需展开查看桌面画面与最近一次操作；关闭后完全不再抓取预览帧",
 	"Shared Language Servers": "共享语言服务器",
 	"Silence threshold (ms)": "静音阈值（毫秒）",
 	"Solid accent line, no context feedback": "纯强调色线条，无上下文反馈",
@@ -3654,8 +3654,8 @@ export const settings = {
 		"当 xd:// Prompt Docs 设为「仅内置」时，名称匹配这些 glob 模式（例如 mcp__context_mode_*）的动态设备仍会内联。设为「仅目录」时忽略此设置。",
 	"Where /share uploads the encrypted session blob": "/share 上传加密会话 blob 的位置",
 	"Where model selector role assignments are saved": "模型选择器角色分配保存位置",
-	"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing":
-		"计算机工具操控桌面时，在显示器上显示全屏辉光边缘、状态徽标与逐步操作的目标高亮，代理在做什么始终可见",
+	"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule":
+		"当 computer 工具真实输入主机桌面时，在显示器上显示全屏辉光边缘、目标高亮与虚拟指针；当前操作者、计时与停止按钮由顶部悬浮身份胶囊统一显示",
 	Widgets: "组件卡片",
 	"Windows FSCTL_DUPLICATE_EXTENTS_TO_FILE (NTFS/ReFS)": "Windows FSCTL_DUPLICATE_EXTENTS_TO_FILE（NTFS/ReFS）",
 	"Windows Projected File System": "Windows 投影文件系统",

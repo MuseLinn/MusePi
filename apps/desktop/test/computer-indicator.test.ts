@@ -151,22 +151,52 @@ describe("sanitizeEntry + indicatorHtml", () => {
 		expect(html).toContain("Chrome");
 		expect(html).toContain('data-since="1700000000000"');
 		expect(html).toContain('data-act="stop:bot-1"');
+		// W546: the capsule is also the one OS status surface.
+		expect(html).toContain("AI is operating the desktop");
+		expect(html).toContain('role="group"');
+		expect(html).toContain('aria-label="AI is operating the desktop · &lt;b&gt;x&lt;/b&gt; · Chrome"');
+		expect(html).toContain('aria-label="Stop &lt;b&gt;x&lt;/b&gt;"');
 	});
 
 	test("two holders get Stop all; a waiting holder gets Let it continue", () => {
 		const two = indicatorHtml([entry, { ...entry, botId: "bot-2", name: "砥柱" }].map(sanitizeEntry) as never[], {});
 		expect(two).toContain('data-act="stopall:"');
+		expect(two).toContain("AI is operating the desktop");
 		const waiting = indicatorHtml([sanitizeEntry({ ...entry, level: "waiting" }) as never], {});
 		expect(waiting).toContain('data-act="letgo:bot-1"');
+		expect(waiting).toContain("AI is waiting");
 	});
 
-	// #W384 single-holder capsule form: hanging disc + task slot; the
-	// multi-holder and waiting rows above keep their byte format.
-	test("single holder hangs the disc and shows the task line", () => {
+	test("localized state/waiting labels and holder color drive the capsule", () => {
+		const labels = { state: "AI 正在操作桌面", waiting: "AI 正在等待", stop: "停止" };
+		const running = indicatorHtml(
+			[sanitizeEntry({ ...entry, color: "#4f7cff", task: "整理发布说明" }) as never],
+			labels,
+		);
+		expect(running).toContain("AI 正在操作桌面");
+		expect(running).toContain("整理发布说明");
+		expect(running).toContain("--live:#4f7cff");
+		expect(running).toContain('aria-label="停止 鲸娘"');
+		const waiting = indicatorHtml([sanitizeEntry({ ...entry, level: "waiting", color: "#4f7cff" }) as never], labels);
+		expect(waiting).toContain("AI 正在等待");
+		expect(waiting).not.toContain('class="hang"');
+		const mixed = indicatorHtml(
+			[sanitizeEntry(entry) as never, sanitizeEntry({ ...entry, botId: "bot-2", level: "waiting" }) as never],
+			labels,
+		);
+		expect(mixed).toContain("AI 正在操作桌面");
+		expect(mixed).toContain('data-act="letgo:bot-2"');
+	});
+
+	// #W384 single-holder capsule form: hanging disc + status + task slot; the
+	// multi-holder and waiting rows above keep their row form.
+	test("single holder hangs the disc and shows the status plus task line", () => {
 		const html = indicatorHtml([sanitizeEntry({ ...entry, task: "整理发布说明" }) as never], {});
 		expect(html).toContain("bar--solo");
 		expect(html).toContain('class="hang"');
 		expect(html).toContain("整理发布说明");
+		expect(html).toContain("AI is operating the desktop");
+		expect(html).toContain('class="live"');
 		expect(html).toContain('data-act="stop:bot-1"');
 		// The row format (avatar + name) is gone in solo form.
 		expect(html).not.toContain('class="entry"');

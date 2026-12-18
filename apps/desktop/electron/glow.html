@@ -52,67 +52,6 @@
 					opacity: 1;
 				}
 			}
-			.badge {
-				position: fixed;
-				top: 18px;
-				left: 50%;
-				transform: translateX(-50%);
-				display: flex;
-				align-items: center;
-				gap: 9px;
-				padding: 9px 18px;
-				border-radius: 999px;
-				white-space: nowrap;
-				color: #fff;
-				font: 500 13px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-				background: color-mix(in oklch, var(--glow-accent) 20%, oklch(0.16 0.01 160 / 0.94));
-				border: 1px solid color-mix(in oklch, var(--glow-accent) 65%, transparent);
-				box-shadow: 0 6px 24px color-mix(in oklch, var(--glow-accent) 40%, transparent), 0 0 0 4px color-mix(in oklch, var(--glow-accent) 12%, transparent);
-				animation: badge-in 220ms ease-out both;
-			}
-			.badge-copy {
-				display: flex;
-				flex-direction: column;
-				gap: 3px;
-				min-width: 0;
-				line-height: 1.2;
-			}
-			.badge-detail {
-				max-width: 320px;
-				overflow: hidden;
-				color: color-mix(in oklch, var(--glow-accent) 30%, white);
-				font: 500 11px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-			.badge-detail:empty {
-				display: none;
-			}
-			@keyframes badge-in {
-				from {
-					opacity: 0;
-					transform: translateX(-50%) translateY(-6px);
-				}
-			}
-			.dot {
-				width: 8px;
-				height: 8px;
-				border-radius: 50%;
-				background: var(--glow-accent);
-				box-shadow: 0 0 8px var(--glow-accent);
-				animation: dot-pulse 1.2s ease-in-out infinite;
-			}
-			@keyframes dot-pulse {
-				0%,
-				100% {
-					opacity: 0.45;
-					transform: scale(0.85);
-				}
-				50% {
-					opacity: 1;
-					transform: scale(1.15);
-				}
-			}
 			/* Computer-input target: window/element frame highlight. One
 			 * persistent frame repositioned per action (dsh lights the operated
 			 * window's border and keeps it while the owner holds it): showing is
@@ -134,37 +73,6 @@
 				opacity: 1;
 				transition-duration: 220ms;
 				animation: target-pop 220ms ease-out;
-			}
-			/* Holder identity chip (#W326): the operating bot's name riding the
-			 * frame's top-right OUTER corner — outside the ring so it never
-			 * covers the operated window's content. Hidden until a theme
-			 * payload carries a label; accent follows --glow-accent. */
-			.bot-label {
-				position: absolute;
-				top: -15px;
-				right: -10px;
-				display: none;
-				align-items: center;
-				gap: 5px;
-				padding: 3px 9px;
-				border-radius: 999px;
-				background: color-mix(in oklch, var(--glow-accent) 30%, oklch(0.16 0.01 160 / 0.94));
-				border: 1px solid color-mix(in oklch, var(--glow-accent) 65%, transparent);
-				color: #fff;
-				font: 600 11px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-				white-space: nowrap;
-				box-shadow: 0 4px 14px oklch(0 0 0 / 0.3);
-				pointer-events: none;
-			}
-			.bot-label.is-on {
-				display: inline-flex;
-			}
-			.bot-label .dot {
-				width: 6px;
-				height: 6px;
-				border-radius: 50%;
-				background: var(--glow-accent);
-				flex: none;
 			}
 			.target-label {
 				position: absolute;
@@ -272,15 +180,34 @@
 				}
 			}
 		</style>
+		<style>
+			/* Reduced motion: keep the static edge ring / frame / pointer, drop
+			 * breathing, pop and pulse animations and shorten fades. */
+			@media (prefers-reduced-motion: reduce) {
+				body::before {
+					animation: none;
+					opacity: 0.85;
+				}
+				.target,
+				.target.is-live {
+					transition-duration: 1ms;
+					animation: none;
+				}
+				.agent-cursor,
+				.agent-cursor.is-live {
+					transition-duration: 1ms;
+				}
+				.agent-cursor::before {
+					transition-duration: 1ms;
+				}
+				.target-ring {
+					animation: none;
+					display: none;
+				}
+			}
+		</style>
 	</head>
 	<body>
-		<div class="badge">
-			<span class="dot"></span>
-			<span class="badge-copy">
-				<span id="label">AI 正在操作桌面</span>
-				<span id="detail" class="badge-detail"></span>
-			</span>
-		</div>
 		<script>
 			// The overlay is a plain window (no peer-client bundle): carry the
 			// main window's locale for the badge text. Theme is baked into
@@ -293,13 +220,6 @@
 					return "zh-CN";
 				}
 			};
-			try {
-				if (readLocale().startsWith("en")) {
-					document.getElementById("label").textContent = "AI is controlling the desktop";
-				}
-			} catch {
-				/* isolated page — best effort */
-			}
 			// Computer-input target highlighting. Coordinates arrive already
 			// rebased to this window's viewport (main process distributes by
 			// display and subtracts the window origin).
@@ -355,13 +275,6 @@
 			const frameLabel = document.createElement("span");
 			frameLabel.className = "target-label";
 			frame.appendChild(frameLabel);
-			const botLabel = document.createElement("span");
-			botLabel.className = "bot-label";
-			const botLabelDot = document.createElement("span");
-			botLabelDot.className = "dot";
-			const botLabelText = document.createElement("span");
-			botLabel.append(botLabelDot, botLabelText);
-			frame.appendChild(botLabel);
 			document.body.appendChild(frame);
 			let cursorHideTimer = 0;
 			let frameHideTimer = 0;
@@ -379,8 +292,10 @@
 				frame.style.height = `${ev.rect.height}px`;
 				const title = ev.title && ev.title.length > 24 ? `${ev.title.slice(0, 24)}…` : ev.title;
 				frameLabel.textContent = title ? `${kind} · ${title}` : kind;
-				// Keep the label inside the viewport when the frame hugs the top edge.
-				frameLabel.style.top = ev.rect.y < 32 ? "8px" : "-30px";
+				// Keep the action label inside the frame whenever the frame starts in
+				// the top capsule's band, so it never collides with the identity
+				// capsule sitting at the top center of the display.
+				frameLabel.style.top = ev.rect.y < 112 ? "8px" : "-30px";
 				frame.classList.add("is-live");
 				clearTimeout(frameHideTimer);
 				frameHideTimer = setTimeout(() => frame.classList.remove("is-live"), FRAME_STAY_MS);
@@ -404,18 +319,6 @@
 				clearTimeout(cursorHideTimer);
 				cursorHideTimer = setTimeout(() => cursor.classList.remove("is-live"), POINTER_STAY_MS);
 			}
-			const detail = document.getElementById("detail");
-			let detailTimer = 0;
-			function showDetail(ev, kind) {
-				const where = ev.title || ev.app || "";
-				const text = where ? kind + " · " + where : kind;
-				detail.textContent = text.length > 42 ? text.slice(0, 41) + "…" : text;
-				clearTimeout(detailTimer);
-				detailTimer = setTimeout(() => {
-					detail.textContent = "";
-				}, 3000);
-			}
-
 			(function boot() {
 				const bridge = window.glowBridge;
 				if (!bridge) {
@@ -423,17 +326,12 @@
 					return;
 				}
 				bridge.onTheme?.(payload => {
-					// Legacy string accent, or the {accent,label} carrier (#W326).
+					// The overlay is pure visual feedback now: status, identity and
+					// Stop live in the single OS identity capsule; only the accent
+					// follows the holder bot color. Accept a legacy string too.
 					const accent = typeof payload === "string" ? payload : payload?.accent;
-					const label = typeof payload === "string" ? null : payload?.label;
 					if (typeof accent === "string" && accent.trim().length > 0) {
 						document.documentElement.style.setProperty("--glow-accent", accent.trim());
-					}
-					if (typeof label === "string" && label.trim().length > 0) {
-						botLabelText.textContent = label.trim();
-						botLabel.classList.add("is-on");
-					} else {
-						botLabel.classList.remove("is-on");
 					}
 				});
 				bridge.onEnding?.(() => endOverlays());
@@ -460,7 +358,6 @@
 						return;
 					}
 					const kind = KIND_LABELS[ev.kind] ?? ev.kind;
-					showDetail(ev, kind);
 					if (ev.rect && ev.rect.width > 0 && ev.rect.height > 0) {
 						showTargetFrame(ev, kind);
 					}

@@ -5021,7 +5021,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Computer",
 			label: "Screen Glow Indicator",
 			description:
-				"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing",
+				"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule",
 		},
 	},
 
@@ -5072,7 +5072,7 @@ export const SETTINGS_SCHEMA = {
 			group: "Computer",
 			label: "Desktop Preview",
 			description:
-				"While the computer tool runs, show a picture-in-picture preview inside the chat that follows the desktop and the last action; turning it off stops preview captures entirely",
+				"While the computer tool runs, keep a compact in-chat desktop preview chip that expands to the frame and last action on demand; turning it off stops preview captures entirely",
 		},
 	},
 

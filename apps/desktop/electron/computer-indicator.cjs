@@ -41,47 +41,63 @@ function indicatorHtml(entries, labels = {}) {
 	const stop = labels.stop ?? "Stop";
 	const stopAll = labels.stopAll ?? "Stop all";
 	const letGo = labels.letGo ?? "Let it continue";
+	const operating = labels.state ?? "AI is operating the desktop";
+	const waiting = labels.waiting ?? "AI is waiting";
+	const status = entries.length > 0 && entries.every(item => item.waiting) ? waiting : operating;
+	const liveColor = entries.find(item => item.color)?.color ?? "#4c8dff";
 	const avatar = entry =>
-		`<span class="ava" style="background:${escapeHtml(entry.color ?? "#8a8f98")}">${escapeHtml(
+		`<span class="ava" style="background:${escapeHtml(entry.color ?? "#8a8f98")}" aria-hidden="true">${escapeHtml(
 			String(entry.name ?? entry.botId ?? "?").slice(0, 1),
 		)}</span>`;
 	const duration = entry =>
 		typeof entry.sinceTs === "number" ? `<span class="dur" data-since="${entry.sinceTs}">0:00</span>` : "";
-	const row = entry => `
-    <span class="entry">${avatar(entry)}<span class="text"><b>${escapeHtml(entry.name ?? entry.botId ?? "")}</b>${entry.appName ? `<i>${escapeHtml(entry.appName)}</i>` : ""}</span>${duration(entry)}${
-		entry.waiting
-			? `<button class="go" data-act="letgo:${escapeHtml(entry.botId ?? "")}">${escapeHtml(letGo)}</button>`
-			: `<button class="stop" data-act="stop:${escapeHtml(entry.botId ?? "")}" aria-label="${escapeHtml(stop)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
-	}</span>`;
-	const rows = entries.map((entry, index) => `${index > 0 ? '<span class="sep"></span>' : ""}${row(entry)}`).join("");
+	const row = entry => {
+		const name = entry.name ?? entry.botId ?? "";
+		const action = entry.waiting
+			? `<button class="go" data-act="letgo:${escapeHtml(entry.botId ?? "")}" aria-label="${escapeHtml(letGo)} ${escapeHtml(name)}">${escapeHtml(letGo)}</button>`
+			: `<button class="stop" data-act="stop:${escapeHtml(entry.botId ?? "")}" aria-label="${escapeHtml(stop)} ${escapeHtml(name)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`;
+		return `
+    <span class="entry">${avatar(entry)}<span class="text"><b>${escapeHtml(name)}</b>${entry.appName ? `<i>${escapeHtml(entry.appName)}</i>` : ""}</span>${duration(entry)}${action}</span>`;
+	};
+	const rows = entries.map((entry, index) => `${index > 0 ? '<span class="sep" aria-hidden="true"></span>' : ""}${row(entry)}`).join("");
 	const stopAllBtn =
 		entries.filter(entry => !entry.waiting).length > 1
-			? `<button class="all" data-act="stopall:">${escapeHtml(stopAll)}</button>`
+			? `<button class="all" data-act="stopall:" aria-label="${escapeHtml(stopAll)}">${escapeHtml(stopAll)}</button>`
 			: "";
-	// Single-holder capsule form (#W384, Skydive-shape): the bot's 28px
-	// coloured disc hangs centred on the capsule's top edge, the text slot
-	// carries the sanitized task line (app name when the holder sent none),
-	// Stop stays reachable at the right edge. One entry but downsized
-	// text keeps the disc clear of the words: label max-width ellipsizes.
+	// Single-holder capsule form (#W384): the bot's 28px coloured disc hangs
+	// centred on the capsule's top edge; the pill carries the single status
+	// sentence ("AI is operating the desktop"), the holder's task (app name
+	// when no task), the timer, and Stop. Waiting rows use the multi-row layout.
 	const solo = entries.length === 1 && !entries[0].waiting ? entries[0] : null;
+	const soloName = solo ? solo.name ?? solo.botId ?? "" : "";
+	const soloText = solo ? solo.task || solo.appName || "" : "";
+	const barLabel = solo
+		? [status, soloName, soloText].filter(Boolean).join(" · ")
+		: `${status}${entries.length > 1 ? ` · ${entries.length}` : ""}`;
+	const statusChip = `<span class="status">${escapeHtml(status)}</span>`;
 	const soloInner = solo
-		? `<span class="hang" style="background:${escapeHtml(solo.color ?? "#8a8f98")}" title="${escapeHtml(solo.name ?? solo.botId ?? "")}">${escapeHtml(
-				String(solo.name ?? solo.botId ?? "?").slice(0, 1),
-			)}</span><span class="text-main">${escapeHtml(solo.task || solo.appName || "")}</span>${duration(solo)}<button class="stop" data-act="stop:${escapeHtml(solo.botId ?? "")}" aria-label="${escapeHtml(stop)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
+		? `<span class="hang" style="background:${escapeHtml(solo.color ?? "#8a8f98")}" title="${escapeHtml(soloName)}" aria-hidden="true">${escapeHtml(
+				String(soloName || "?").slice(0, 1),
+			)}</span><span class="live" aria-hidden="true"></span>${statusChip}${
+				soloText
+					? `<span class="sep" aria-hidden="true"></span><span class="text-main" title="${escapeHtml(soloText)}">${escapeHtml(soloText)}</span>`
+					: ""
+			}${duration(solo)}<button class="stop" data-act="stop:${escapeHtml(solo.botId ?? "")}" aria-label="${escapeHtml(stop)} ${escapeHtml(soloName)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
 		: "";
 	return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{color-scheme:light dark}
 body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-app-region:no-drag;user-select:none}
-.bar{display:inline-flex;align-items:center;gap:8px;height:36px;white-space:nowrap;padding:0 12px;margin:4px 12px;border-radius:999px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 24px)}
-.bar--solo{margin-top:18px}
+.bar{box-sizing:border-box;display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:36px;white-space:normal;padding:4px 12px;margin:4px 12px;border-radius:18px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 26px)}
+.bar--solo{flex-wrap:nowrap;white-space:nowrap;height:36px;padding:0 12px;border-radius:999px;margin-top:18px}
 .hang{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
-.text-main{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;font-weight:600}
+.text-main{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;font-weight:500;font-size:12px;opacity:.82}
+.status{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12px;letter-spacing:-.005em}
 @media (prefers-color-scheme:light){.bar{--bar-bg:rgba(255,255,255,.92);background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(0,0,0,.14);color:#1c1c1e}.bar i,.go{color:#555}.dur{color:#555}}
 @media (prefers-color-scheme:dark){.bar{--bar-bg:rgba(30,30,32,.88);background:rgba(30,30,32,.88);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 24px rgba(0,0,0,.4);color:#f2f2f7}.bar i{color:#aaa}.dur{color:#aaa}.go{color:#0a84ff}}
 @media (prefers-reduced-transparency:reduce){.bar{backdrop-filter:none;-webkit-backdrop-filter:none}}
-.live{flex:none;width:7px;height:7px;border-radius:50%;background:#ff453a;box-shadow:0 0 0 3px rgba(255,69,58,.24)}
+.live{flex:none;width:7px;height:7px;border-radius:50%;background:var(--live,#4c8dff);box-shadow:0 0 0 3px color-mix(in srgb,var(--live,#4c8dff) 24%,transparent)}
 .sep{flex:none;width:1px;height:14px;background:currentColor;opacity:.2}
-.entry{display:flex;align-items:center;gap:6px;min-width:0}
+.entry{display:flex;flex:0 1 auto;align-items:center;gap:6px;min-width:0}
 .ava{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:700}
 .text{display:flex;align-items:baseline;gap:5px;min-width:0;overflow:hidden}
 .text b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -93,7 +109,7 @@ body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"
 .go,.all{flex:none;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;border:1px solid transparent}
 .go{background:rgba(10,132,255,.16);border-color:rgba(10,132,255,.32);color:#0a84ff}
 .all{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.3);color:#ff453a}
-</style></head><body onclick="const a=event.target.closest('[data-act]')?.dataset?.act;if(a&&window.computerIndicator){const i=a.indexOf(':');computerIndicator.act(a.slice(0,i),a.slice(i+1)||null)}"><div class="bar${solo ? " bar--solo" : ""}">${solo ? soloInner : `<span class="live"></span>${rows}${stopAllBtn}`}</div><script>
+</style></head><body onclick="const a=event.target.closest('[data-act]')?.dataset?.act;if(a&&window.computerIndicator){const i=a.indexOf(':');computerIndicator.act(a.slice(0,i),a.slice(i+1)||null)}"><div class="bar${solo ? " bar--solo" : ""}" role="group" aria-label="${escapeHtml(barLabel)}" style="--live:${escapeHtml(liveColor)}">${solo ? soloInner : `<span class="live" aria-hidden="true"></span>${statusChip}<span class="sep" aria-hidden="true"></span>${rows}${stopAllBtn}`}</div><script>
 function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h>0?h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'):m+':'+String(x).padStart(2,'0')}
 function tick(){var n=Date.now();document.querySelectorAll('[data-since]').forEach(function(el){el.textContent=fmt((n-Number(el.dataset.since))/1000)})}
 tick();setInterval(tick,1000);
@@ -136,16 +152,19 @@ function createComputerIndicator({
 	// work area (single-row ellipsis when it would outgrow the screen).
 	const fit = async () => {
 		try {
-			const width = await win?.webContents?.executeJavaScript(
-				"document.querySelector('.bar')?.scrollWidth ?? 0",
+			const metrics = await win?.webContents?.executeJavaScript(
+				"(() => { const b = document.querySelector('.bar'); return b ? { width: Math.ceil(b.getBoundingClientRect().width), height: Math.ceil(b.getBoundingClientRect().height) } : null })()",
 			);
-			if (win === null || typeof width !== "number" || width <= 0) return;
+			const measured = typeof metrics === "number" ? metrics : metrics && typeof metrics.width === "number" ? metrics.width : 0;
+			if (win === null || measured <= 0) return;
 			const area = screen.getPrimaryDisplay();
-			const full = Math.min(Math.ceil(width) + 24, area.workAreaSize.width - 16);
+			const full = Math.min(measured + 24, area.workAreaSize.width - 16);
 			const solo = entries.length === 1 && !entries[0].waiting;
+			const measuredHeight = typeof metrics === "object" && metrics && typeof metrics.height === "number" ? metrics.height : 36;
+			const height = solo ? 62 : Math.max(48, measuredHeight + 12);
 			win.setBounds({
 				width: full,
-				height: solo ? 62 : 48,
+				height,
 				x: Math.round(area.workArea.x + (area.workAreaSize.width - full) / 2),
 				y: area.workArea.y + 8,
 			});

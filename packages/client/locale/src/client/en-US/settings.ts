@@ -838,6 +838,8 @@ export const settings = {
 	"settings.stop": "Stop",
 	"settings.cuaStopAll": "Stop all",
 	"settings.cuaLetContinue": "Let it continue",
+	"settings.cuaOperating": "AI is operating the desktop",
+	"settings.cuaWaiting": "AI is waiting",
 	"settings.refreshQrCode": "Refresh QR code",
 	"settings.copyLink": "Copy link",
 	"settings.linkCopied": "Copied",
@@ -3015,7 +3017,7 @@ export const settings = {
 	"settings.enableScriptableHost.info":
 		"Enable the scriptable host-desktop control tool (screenshots, input, accessibility)",
 	"settings.whileComputerTool.desc":
-		"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing",
+		"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule",
 	"settings.enableMusepiNative.info":
 		"Enable MusePi-native security scan planning, execution, and the read-only security:// resource namespace",
 	"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds":
@@ -6065,10 +6067,10 @@ export const settings = {
 	"Where model selector role assignments are saved": "Where model selector role assignments are saved",
 	"Which package registry installs plugins from. Auto asks the official registry first and tries the public mirror when a failure is one it could answer; Custom uses the URL below; Package manager leaves it to the package manager's own configuration.":
 		"Which package registry installs plugins from. Auto asks the official registry first and tries the public mirror when a failure is one it could answer; Custom uses the URL below; Package manager leaves it to the package manager's own configuration.",
-	"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing":
-		"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing",
-	"While the computer tool runs, show a picture-in-picture preview inside the chat that follows the desktop and the last action; turning it off stops preview captures entirely":
-		"While the computer tool runs, show a picture-in-picture preview inside the chat that follows the desktop and the last action; turning it off stops preview captures entirely",
+	"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule":
+		"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule",
+	"While the computer tool runs, keep a compact in-chat desktop preview chip that expands to the frame and last action on demand; turning it off stops preview captures entirely":
+		"While the computer tool runs, keep a compact in-chat desktop preview chip that expands to the frame and last action on demand; turning it off stops preview captures entirely",
 	"With in-band tool calls, stop the model immediately when it starts hallucinating a tool result mid-turn. Disable to let the model finish generating and discard the fabricated continuation instead.":
 		"With in-band tool calls, stop the model immediately when it starts hallucinating a tool result mid-turn. Disable to let the model finish generating and discard the fabricated continuation instead.",
 	"Within this window, cached issue/PR view rows are returned directly (seconds; default 5 minutes)":

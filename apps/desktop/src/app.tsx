@@ -5347,6 +5347,8 @@ function AppInner(): ReactNode {
 					stop: t("settings.stop"),
 					stopAll: t("settings.cuaStopAll"),
 					letGo: t("settings.cuaLetContinue"),
+					state: t("settings.cuaOperating"),
+					waiting: t("settings.cuaWaiting"),
 				});
 			} catch {
 				// No holders RPC yet (or daemon down): bar stays hidden.

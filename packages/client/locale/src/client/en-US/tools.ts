@@ -290,10 +290,10 @@ export const tools = {
 	"tools.vibeStillRunningWithList": "still running: {list}",
 	"tools.computerGlow": "Desktop operation glow",
 	"tools.computerGlowDescription":
-		"When the AI operates the desktop with the computer tool, show an edge glow, status badge, and target highlight on screen so you always see what the AI is doing",
+		"When the AI performs real input on the desktop with the computer tool, show the edge glow, target highlight and virtual pointer on screen; identity, timer and Stop live in the top capsule",
 	"tools.computerViewer": "Desktop preview",
 	"tools.computerViewerDescription":
-		"While the computer tool runs, show a picture-in-picture preview of the desktop inside the chat that follows the last action; turning this off stops preview captures entirely",
+		"While the computer tool runs, keep a compact desktop preview chip in the chat that expands to the frame and last action on demand; turning this off stops preview captures entirely",
 	"tools.computerViewerLive": "Operating desktop",
 	"tools.computerGlowDemo": "Demo",
 	"tools.computerPreview": "Screen",
@@ -833,10 +833,10 @@ export const tools = {
 		"pi-natives desktop backend (screenshots, background input, accessibility).",
 	"ext builtin computer component computer-preview": "Desktop preview",
 	"ext builtin computer component computer-preview desc":
-		"Picture-in-picture desktop preview (ComputerViewerPip and its bypass frames).",
+		"Compact in-chat desktop preview chip/card (ComputerViewerPip and its bypass frames).",
 	"ext builtin computer component computer-glow": "Screen glow overlay",
 	"ext builtin computer component computer-glow desc":
-		"Full-screen glow overlay chain (target outline, virtual pointer, status badge).",
+		"Full-screen glow overlay chain (edge ring, target outline, virtual pointer).",
 	"tools.extComponentDenied": "Disabled via component denylist",
 	"tools.extComponentParentDisabled":
 		"Parent plugin is off; the component selection is preserved and resumes when the parent is enabled.",

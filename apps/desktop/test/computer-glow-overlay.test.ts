@@ -57,16 +57,24 @@ describe("outline and pointer fade out when the sequence ends", () => {
 		expect(html).toContain('cursor.classList.remove("is-live")');
 	});
 
-	test("the holder corner label rides the frame and follows {accent,label} themes (#W326)", () => {
+	test("glow is pure visual feedback; status and identity live only in the top capsule (#W546)", () => {
 		const html = read(GLOW_HTML);
-		expect(html).toContain(".bot-label");
-		expect(html).toContain('botLabel.className = "bot-label"');
-		expect(html).toContain("frame.appendChild(botLabel)");
-		expect(html).toContain("payload?.label");
-		expect(html).toContain('botLabel.classList.add("is-on")');
+		// The old top badge and per-frame bot label duplicated the identity
+		// capsule; neither may come back into the overlay.
+		expect(html).not.toContain('class="badge"');
+		expect(html).not.toContain(".badge-detail");
+		expect(html).not.toContain(".bot-label");
+		expect(html).not.toContain("botLabel");
+		// The accent still follows the holder; the theme carries no label.
+		expect(html).toContain("bridge.onTheme");
+		expect(html).toContain("--glow-accent");
 		const main = read(MAIN);
-		expect(main).toContain('win.webContents.send("glow:theme", { accent: glowAccent, label: glowLabel })');
+		expect(main).not.toContain("glowLabel");
+		expect(main).toContain('win.webContents.send("glow:theme", { accent: glowAccent })');
 		expect(main).toContain('ipcMain.handle("cua:holders"');
+		// Reduced motion keeps the static ring/frame/pointer and drops animation.
+		expect(html).toContain("prefers-reduced-motion: reduce");
+		expect(html).toContain("animation: none");
 	});
 
 	test("main sends ending before a delayed destroy, and restart aborts it", () => {

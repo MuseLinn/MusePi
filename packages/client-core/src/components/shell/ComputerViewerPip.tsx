@@ -1,3 +1,4 @@
+import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
@@ -114,7 +115,7 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 	const [shown, setShown] = useState<{ frame?: ViewerFrame; action?: ViewerAction; runId: string | null }>({
 		runId: null,
 	});
-	const [expanded, setExpanded] = useState(true);
+	const [expanded, setExpanded] = useState(false);
 	const [dismissed, setDismissed] = useState(false);
 	const runId = active?.toolCallId ?? null;
 	const previousSessionId = useRef(sessionKey);
@@ -131,11 +132,12 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 	}, [runId, live]);
 
 	useEffect(() => {
-		// A new run auto-raises the card and clears an earlier dismissal; a
-		// finished run collapses to the thumbnail. A manual collapse during the
-		// run is not overridden — nothing changes until the next run boundary.
+		// A new run starts collapsed as the compact status chip and clears an
+		// earlier dismissal; the user expands the screenshot card on demand.
+		// A finished run collapses to the retained thumbnail. A manual choice
+		// during the run is not overridden until the next run boundary.
 		if (runId !== null) {
-			setExpanded(true);
+			setExpanded(false);
 			setDismissed(false);
 		} else {
 			setExpanded(false);
@@ -146,7 +148,7 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 		if (previousSessionId.current === sessionKey) return;
 		previousSessionId.current = sessionKey;
 		setShown({ runId: null });
-		setExpanded(true);
+		setExpanded(false);
 		setDismissed(false);
 	}, [sessionKey]);
 
@@ -163,8 +165,15 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 	const alt = action ? t("tools.computerViewerLastAction", { action }) : t("tools.computerViewerNoAction");
 	const source = `data:${frame.mimeType};base64,${frame.data}`;
 
+	const variant = expanded ? "card" : running ? "chip" : "thumb";
+	const chipLabel = `${t("tools.computerViewerExpand")} · ${title}${action ? ` · ${action}` : ""}`;
 	return (
-		<div className="cvp" data-running={running ? "true" : "false"} data-expanded={expanded ? "true" : "false"}>
+		<div
+			className="cvp"
+			data-running={running ? "true" : "false"}
+			data-expanded={expanded ? "true" : "false"}
+			data-variant={variant}
+		>
 			{expanded ? (
 				<figure className="cvp-card">
 					<header className="cvp-head">
@@ -192,6 +201,40 @@ export function ComputerViewerPipView({ activeTools, sessionKey, blocked }: Comp
 						{action ?? t("tools.computerViewerNoAction")}
 					</figcaption>
 				</figure>
+			) : running ? (
+				<div className="cvp-chip-row">
+					<div className="cvp-chip" data-cvp-chip>
+						<button
+							type="button"
+							className="cvp-chip-main"
+							aria-expanded={false}
+							aria-label={chipLabel}
+							title={chipLabel}
+							onClick={() => setExpanded(true)}
+						>
+							<span className="cvp-chip-dot" aria-hidden="true" />
+							<span className="cvp-chip-title">{title}</span>
+							{action ? (
+								<>
+									<span className="cvp-chip-sep" aria-hidden="true">
+										·
+									</span>
+									<span className="cvp-chip-action">{action}</span>
+								</>
+							) : null}
+							<Icon name="arrow-up-s" className="cvp-chip-caret h-3 w-3" />
+						</button>
+						<button
+							type="button"
+							className="cvp-chip-close"
+							aria-label={t("tools.computerViewerDismiss")}
+							title={t("tools.computerViewerDismiss")}
+							onClick={() => setDismissed(true)}
+						>
+							<span aria-hidden="true">×</span>
+						</button>
+					</div>
+				</div>
 			) : (
 				<div className="cvp-thumb">
 					<button

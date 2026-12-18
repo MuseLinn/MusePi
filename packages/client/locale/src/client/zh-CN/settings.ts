@@ -785,6 +785,8 @@ export const settings = {
 	"settings.stop": "停止",
 	"settings.cuaStopAll": "停止全部",
 	"settings.cuaLetContinue": "让它继续",
+	"settings.cuaOperating": "AI 正在操作桌面",
+	"settings.cuaWaiting": "AI 正在等待",
 	"settings.refreshQrCode": "刷新二维码",
 	"settings.copyLink": "复制链接",
 	"settings.linkCopied": "已复制",
@@ -2862,7 +2864,7 @@ export const settings = {
 	"settings.submitUtteranceEndsWord": "若语句以包含 'submit' 的单词结尾则提交（提交前会去除该单词）。",
 	"settings.enableScriptableHost.info": "启用可脚本化的主机桌面控制工具（截图、输入、辅助功能）",
 	"settings.whileComputerTool.desc":
-		"当 computer 工具操作主机桌面时，在显示器上显示全屏辉光边缘、状态徽标和每次操作的目标高亮，让你始终看到智能体在做什么",
+		"当 computer 工具真实输入主机桌面时，在显示器上显示全屏辉光边缘、目标高亮与虚拟指针；当前操作者、计时与停止按钮由顶部悬浮身份胶囊统一显示",
 	"settings.enableMusepiNative.info": "启用 MusePi 原生安全扫描规划与执行，以及只读的 security:// 资源命名空间",
 	"settings.driveYourOwn.desc":
 		"通过 musepi 浏览器中继驱动你自己的 Chrome 标签页。扩展只需安装一次（`musepi browser-relay install`）；浏览器工具需要时中继服务器会自动启动。优先于 Browser CDP URL；可设置 PI_BROWSER_RELAY=0 或 PI_BROWSER_RELAY=1 覆盖。",
@@ -5743,10 +5745,10 @@ export const settings = {
 	"Where model selector role assignments are saved": "模型选择器角色分配保存位置",
 	"Which package registry installs plugins from. Auto asks the official registry first and tries the public mirror when a failure is one it could answer; Custom uses the URL below; Package manager leaves it to the package manager's own configuration.":
 		"插件从哪个包仓库安装。Auto 先问官方仓库，失败属于可重试类型时再试公共镜像；Custom 使用下方地址；Package manager 交给包管理器自己的配置。",
-	"While the computer tool operates the host desktop, show a full-screen glow edge, status badge, and per-action target highlight on your displays so you always see what the agent is doing":
-		"计算机工具操控桌面时，在显示器上显示全屏辉光边缘、状态徽标与逐步操作的目标高亮，代理在做什么始终可见",
-	"While the computer tool runs, show a picture-in-picture preview inside the chat that follows the desktop and the last action; turning it off stops preview captures entirely":
-		"计算机工具运行时，在聊天窗口内以画中画显示桌面并跟随最近一次操作；关闭后完全不再抓取预览帧",
+	"While the computer tool performs real input on the host desktop, show the full-screen glow edge, target highlight and virtual pointer on your displays; who is operating, the timer and Stop stay in the floating top capsule":
+		"当 computer 工具真实输入主机桌面时，在显示器上显示全屏辉光边缘、目标高亮与虚拟指针；当前操作者、计时与停止按钮由顶部悬浮身份胶囊统一显示",
+	"While the computer tool runs, keep a compact in-chat desktop preview chip that expands to the frame and last action on demand; turning it off stops preview captures entirely":
+		"计算机工具运行时，在聊天窗口内显示紧凑的桌面预览小胶囊，按需展开查看桌面画面与最近一次操作；关闭后完全不再抓取预览帧",
 	"With in-band tool calls, stop the model immediately when it starts hallucinating a tool result mid-turn. Disable to let the model finish generating and discard the fabricated continuation instead.":
 		"带内工具调用时，模型在回合中开始幻觉工具结果就立即停止。关闭则让模型生成完，然后丢弃伪造的续写。",
 	"Within this window, cached issue/PR view rows are returned directly (seconds; default 5 minutes)":
