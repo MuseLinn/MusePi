@@ -1,3 +1,4 @@
+import { isGemini4ModelId, isGeminiModelId } from "@musepi/pi-catalog/identity";
 import { renderDemotedThinking } from "../dialect/demotion";
 import type {
 	Api,
@@ -163,17 +164,23 @@ function isMalformedToolCallId(id: string | undefined): boolean {
 	return !id || id.trim().length === 0;
 }
 
-function isMalformedToolCall(block: { id: string; name: string }): boolean {
-	return isMalformedToolCallId(block.id) || isMalformedToolCallName(block.name);
+function isMalformedToolCall(block: { id: string; name: string; arguments?: unknown }, dropUnparsed = false): boolean {
+	if (isMalformedToolCallId(block.id) || isMalformedToolCallName(block.name)) return true;
+	return (
+		dropUnparsed &&
+		typeof block.arguments === "object" &&
+		block.arguments !== null &&
+		"__parseError" in block.arguments
+	);
 }
 
-function sanitizeMalformedToolCalls(messages: Message[]): Message[] {
+function sanitizeMalformedToolCalls(messages: Message[], dropUnparsed = false): Message[] {
 	// Fast path: skip the rewrite entirely when nothing is malformed.
 	let hasMalformed = false;
 	outer: for (const msg of messages) {
 		if (msg.role !== "assistant") continue;
 		for (const block of msg.content) {
-			if (block.type === "toolCall" && isMalformedToolCall(block)) {
+			if (block.type === "toolCall" && isMalformedToolCall(block, dropUnparsed)) {
 				hasMalformed = true;
 				break outer;
 			}
@@ -199,7 +206,7 @@ function sanitizeMalformedToolCalls(messages: Message[]): Message[] {
 			const filtered: AssistantMessage["content"] = [];
 			for (const block of msg.content) {
 				if (block.type === "toolCall") {
-					const malformed = isMalformedToolCall(block);
+					const malformed = isMalformedToolCall(block, dropUnparsed);
 					const queue = dropQueues.get(block.id);
 					if (queue) queue.push(malformed);
 					else dropQueues.set(block.id, [malformed]);
@@ -490,7 +497,9 @@ export function transformMessages<TApi extends Api>(
 	// (and their matched `toolResult` messages) before anything else looks at
 	// the history. Replays of these would 400 every provider — see
 	// `sanitizeMalformedToolCalls`.
-	messages = sanitizeMalformedToolCalls(messages);
+	// Gemini drops calls whose arguments never parsed: replayed, their
+	// `{__parseError, __rawJson}` diagnostic reads as a real call the model made.
+	messages = sanitizeMalformedToolCalls(messages, isGeminiModelId(model.id));
 
 	// Build a map of original tool call IDs to normalized IDs
 	const toolCallIdMap = new Map<string, string>();
@@ -1079,5 +1088,33 @@ export function transformMessages<TApi extends Api>(
 	flushPendingToolCalls(Date.now());
 	flushPendingAbortedToolCalls();
 
-	return result;
+	const foldsUserText =
+		isGemini4ModelId(model.id) || (model.requestModelId !== undefined && isGemini4ModelId(model.requestModelId));
+	return foldsUserText ? foldUserMessagesIntoToolResults(result) : result;
+}
+
+/**
+ * Append each user/developer message that directly follows a tool result to
+ * that result's content, so a Gemini 4 request never continues with user text
+ * after a function response. Folding every position, not only the tail, keeps
+ * earlier turns byte-stable for prompt caching. Messages carrying native
+ * provider history stay separate turns.
+ */
+function foldUserMessagesIntoToolResults(messages: Message[]): Message[] {
+	const folded: Message[] = [];
+	for (const msg of messages) {
+		const previous = folded.at(-1);
+		if (previous?.role !== "toolResult" || (msg.role !== "user" && msg.role !== "developer") || msg.providerPayload) {
+			folded.push(msg);
+			continue;
+		}
+		const content: ToolResultMessage["content"] =
+			typeof msg.content === "string"
+				? msg.content.trim() === ""
+					? []
+					: [{ type: "text", text: msg.content }]
+				: msg.content;
+		folded[folded.length - 1] = { ...previous, content: [...previous.content, ...content] };
+	}
+	return folded;
 }

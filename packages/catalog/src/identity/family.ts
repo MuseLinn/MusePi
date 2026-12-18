@@ -153,6 +153,11 @@ export const isGeminiModelId = memo((modelId: string): boolean => {
 	return /(^|\/)gemini[-.]?/i.test(modelId);
 });
 
+/** Gemini 4 codename ids (Argon/Carbon/Hydrogen/Neon and their suffixed SKUs). */
+export const isGemini4ModelId = memo((modelId: string): boolean => {
+	return /^gemini-4-(?:argon|carbon|hydrogen|neon)(?:-|$)/i.test(bareModelId(modelId));
+});
+
 /** Grok family ids across namespace and delimiter forms (`grok-*`, `cursor-grok-*`, `xai/grok-*`). */
 export const isGrokModelId = memo((modelId: string): boolean => {
 	return /(?:^|[./_-])grok(?:[-.]|$)/i.test(modelId);

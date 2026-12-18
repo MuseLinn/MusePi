@@ -3499,6 +3499,7 @@ export const settings = {
 	"settings.keepSystemAwakeWhile": "会话打开时保持系统唤醒（caffeinate -i）",
 	"settings.keepSystemPromptText": "将系统提示保留为文本。",
 	"settings.providers.protocol.kimiApiFormat": "Kimi API 格式",
+	"settings.providers.protocol.geminiStreamToolArguments": "Gemini 流式工具参数",
 	"settings.kittScanner": "KITT 扫描效果",
 	"settings.knightRider1982Red": "《霹雳游侠》1982 红色灯光左右弹跳",
 	"settings.kokoroVoiceUsed.info": "本地 TTS 后端使用的 Kokoro 语音（美式/英式，女声/男声）",
@@ -4355,6 +4356,9 @@ export const settings = {
 	"Node pty (bridge process, more portable)": "Node pty（桥接进程，兼容性更好）",
 	OpenAI: "OpenAI",
 	"OpenAI WebSockets": "OpenAI WebSocket",
+	"Gemini Stream Tool Arguments": "Gemini 流式工具参数",
+	"Stream Gemini 3+ tool-call arguments as they are generated on Vertex AI; long calls show progress instead of a silent stream, but are more likely to fail as malformed":
+		"在 Vertex AI 上生成时流式传输 Gemini 3+ 的工具调用参数；长调用可显示进度而不必静默等待，但更容易以畸形调用失败",
 	Overlayfs: "Overlayfs 覆盖层",
 	Parallel: "并行",
 	Patch: "补丁",

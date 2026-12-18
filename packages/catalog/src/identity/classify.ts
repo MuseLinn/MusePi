@@ -12,6 +12,7 @@ export type SemVer = {
 };
 
 export type GeminiKind = "pro" | "flash";
+export type GeminiCodename = "argon" | "carbon" | "hydrogen" | "neon";
 export type AnthropicKind = "opus" | "sonnet" | "fable" | "mythos";
 export type OpenAIVariant = "base" | "codex" | "codex-max" | "codex-mini" | "codex-spark" | "mini" | "max" | "nano";
 export type GlmVariant = "base" | "air" | "turbo" | "flash" | "flashx" | "preview";
@@ -20,6 +21,8 @@ export interface GeminiModel {
 	family: "gemini";
 	kind: GeminiKind;
 	version: SemVer;
+	/** Gemini 4 generation codename; Argon/Carbon are Pro-class, Hydrogen/Neon Flash-class. */
+	codename?: GeminiCodename;
 }
 
 export interface AnthropicModel {
@@ -93,6 +96,18 @@ const GEMINI_SUFFIX = "-preview";
 export const parseGeminiModel = parser((modelId): GeminiModel | null => {
 	if (modelId.endsWith(GEMINI_SUFFIX)) {
 		modelId = modelId.slice(0, -GEMINI_SUFFIX.length);
+	}
+	const codenameMatch = /gemini-(\d+(?:\.\d+){0,2})-(argon|carbon|hydrogen|neon)(?:-|\b)/.exec(modelId);
+	if (codenameMatch) {
+		const version = parseSemVer(codenameMatch[1]);
+		if (!version) return null;
+		const codename = codenameMatch[2] as GeminiCodename;
+		return {
+			family: "gemini",
+			kind: codename === "argon" || codename === "carbon" ? "pro" : "flash",
+			version,
+			codename,
+		};
 	}
 	const match = /gemini-(\d+(?:\.\d+){0,2})-(pro|flash)\b/.exec(modelId);
 	if (!match) {

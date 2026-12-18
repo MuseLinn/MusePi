@@ -499,6 +499,13 @@ providers:
 - `modelProviderOrder`（全局规范 provider 优先级）
 - `providers.kimiApiFormat`（`openai` 或 `anthropic` 请求格式）
 - `providers.openaiWebsockets`（OpenAI Codex 传输的 `auto|off|on` websocket 偏好）
+- `providers.geminiStreamToolArguments`（布尔值，默认 `false`；在 Vertex AI 上启用 Gemini 3+ 流式工具参数，Gemini 3.1 Flash-Lite 除外）
+
+### Gemini 4 思考档位与工具回放
+
+直连 Google 的传输（`google`、`google-vertex`、`opencode-zen`、`opencode-go`）对 Gemini 4 使用原生 `google-level` 阶梯而不是 `thinkingBudget`：Argon 与 Carbon 支持 `low`、`medium`、`high`；Hydrogen 与 Neon 额外支持 `xhigh`（线上发送小写 `"xhigh"`）。这些模型不暴露 `minimal`，请求会在发出前被拒绝。OpenRouter、Cloudflare 等转售方保留各自的 effort/budget 阶梯与模式。
+
+Gemini 4 请求中，紧跟工具结果的 user/developer 文本会被并入该工具结果的内容，避免模型在 `functionResponse` 后看到用户文本而返回畸形响应。Gemini 模型回放时还会丢弃参数解析失败（`__parseError`）的工具调用及其结果；畸形工具调用与 `malformed_tool_call` 响应按可重试错误分类。`providers.geminiStreamToolArguments` 控制 Vertex 的 `functionCallingConfig.streamFunctionCallArguments`，默认关闭时请求体保持不变。
 
 `modelRoles` 可以存储：
 

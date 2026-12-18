@@ -72,6 +72,8 @@ export function createSettingsAwareStreamFn(settings: Settings, base: StreamFn =
 				...streamOptions?.loopGuard,
 			},
 			hideThinkingSummary: streamOptions?.hideThinkingSummary ?? settings.get("omitThinking"),
+			streamFunctionCallArguments:
+				streamOptions?.streamFunctionCallArguments ?? settings.get("providers.geminiStreamToolArguments"),
 			...(fallbacks !== undefined ? { fallbacks } : {}),
 		};
 		return base(model, context, merged);

@@ -530,6 +530,13 @@ Related settings:
 - `modelProviderOrder` (global canonical-provider precedence)
 - `providers.kimiApiFormat` (`openai` or `anthropic` request format)
 - `providers.openaiWebsockets` (`auto|off|on` websocket preference for OpenAI Codex transport)
+- `providers.geminiStreamToolArguments` (boolean, default `false`; opt into streamed Gemini 3+ tool-call arguments on Vertex AI, except Gemini 3.1 Flash-Lite)
+
+### Gemini 4 thinking and tool replay
+
+Direct Google transports (`google`, `google-vertex`, `opencode-zen`, `opencode-go`) expose Gemini 4's native `google-level` ladder instead of `thinkingBudget`: Argon and Carbon support `low`, `medium`, `high`; Hydrogen and Neon add `xhigh` (sent as lowercase `"xhigh"`). `minimal` is not exposed there and is rejected before the request is sent. Resellers such as OpenRouter and Cloudflare keep their own effort/budget ladders and modes.
+
+On Gemini 4 requests, user or developer text directly after a tool result is folded into that result's content so the model never sees user text after a `functionResponse` (which can finish as a malformed response). For Gemini models, replay also drops tool calls whose arguments failed to parse (`__parseError`) together with their results; malformed tool calls and `malformed_tool_call` responses are classified as retryable. `providers.geminiStreamToolArguments` gates Vertex `functionCallingConfig.streamFunctionCallArguments`; when it is off (the default) the request body is unchanged.
 
 `modelRoles` may store either:
 

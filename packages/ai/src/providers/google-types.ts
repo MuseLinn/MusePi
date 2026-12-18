@@ -32,8 +32,8 @@ export type FinishReason =
 /** Mirror of `@google/genai`'s `FunctionCallingConfigMode` string enum. */
 export type FunctionCallingConfigMode = "MODE_UNSPECIFIED" | "AUTO" | "NONE" | "ANY" | "VALIDATED";
 
-/** Mirror of `@google/genai`'s `ThinkingLevel` string enum. */
-export type ThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH";
+/** Mirror of `@google/genai`'s `ThinkingLevel` string enum, plus the API-documented `xhigh` it lacks. */
+export type ThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "xhigh";
 
 /** Inline base64-encoded data part. */
 export interface InlineDataPart {
@@ -41,11 +41,35 @@ export interface InlineDataPart {
 	data: string;
 }
 
-/** Function call emitted by the model. */
+/**
+ * One fragment of a function call's arguments, streamed by Vertex when
+ * `streamFunctionCallArguments` is on. Exactly one value field is set, or none:
+ * a valueless fragment ends a chunked string.
+ */
+export interface PartialArg {
+	/** RFC 9535 JSONPath into the arguments object (`$.edits[0].text`, `$['a.b']`). */
+	jsonPath?: string;
+	/** A chunk of a string; consecutive chunks for one path concatenate. */
+	stringValue?: string;
+	numberValue?: number;
+	boolValue?: boolean;
+	/** Present (`null` on the wire, `"NULL_VALUE"` in the SDK) when the value is JSON null. */
+	nullValue?: "NULL_VALUE" | null;
+	/** More `stringValue` chunks for this path follow. */
+	willContinue?: boolean;
+}
+
+/**
+ * Function call emitted by the model. A streamed call (Vertex
+ * `streamFunctionCallArguments`) spans several parts: the first carries `name`,
+ * each carries `partialArgs`, and every part but the last sets `willContinue`.
+ */
 export interface FunctionCallPart {
 	name?: string;
 	args?: Record<string, unknown>;
 	id?: string;
+	partialArgs?: PartialArg[];
+	willContinue?: boolean;
 }
 
 /** Tool execution result fed back to the model. */
@@ -105,8 +129,9 @@ export interface ToolDeclaration {
 /** Tool selection mode container. */
 export interface ToolConfig {
 	functionCallingConfig?: {
-		mode: FunctionCallingConfigMode;
+		mode?: FunctionCallingConfigMode;
 		allowedFunctionNames?: string[];
+		streamFunctionCallArguments?: boolean;
 	};
 }
 

@@ -64,6 +64,8 @@ const DEFAULT_REASONING_EFFORTS_WITH_XHIGH: readonly Effort[] = [
 ];
 const GEMINI_3_PRO_EFFORTS: readonly Effort[] = [Effort.Low, Effort.High];
 const GEMINI_3_FLASH_EFFORTS: readonly Effort[] = [Effort.Minimal, Effort.Low, Effort.Medium, Effort.High];
+const GEMINI_4_PRO_EFFORTS: readonly Effort[] = [Effort.Low, Effort.Medium, Effort.High];
+const GEMINI_4_FLASH_EFFORTS: readonly Effort[] = [Effort.Low, Effort.Medium, Effort.High, Effort.XHigh];
 const GPT_5_2_PLUS_EFFORTS: readonly Effort[] = [Effort.Low, Effort.Medium, Effort.High, Effort.XHigh];
 const GPT_5_1_CODEX_MINI_EFFORTS: readonly Effort[] = [Effort.Medium, Effort.High];
 const LOW_MEDIUM_HIGH_REASONING_EFFORTS: readonly Effort[] = [Effort.Low, Effort.Medium, Effort.High];
@@ -172,22 +174,35 @@ function fillThinkingWireDefaults<TApi extends Api>(
 	const parsed = parseKnownModel(spec.id);
 	const normalizedEfforts = getModelDefinedEfforts(spec, compat) ?? thinking.efforts;
 	const effortsChanged = !sameEffortList(normalizedEfforts, thinking.efforts);
+	const normalizedMode =
+		isGoogleNativeThinkingLevelApi(spec.api) && parsed.family === "gemini" && semverGte(parsed.version, "3.0")
+			? "google-level"
+			: thinking.mode;
+	const modeChanged = normalizedMode !== thinking.mode;
 	const effortMap =
 		thinking.effortMap === undefined || effortsChanged
-			? inferEffortMap(spec, compat, thinking.mode, normalizedEfforts)
+			? inferEffortMap(spec, compat, normalizedMode, normalizedEfforts)
 			: undefined;
 	const shouldReplaceEffortMap = thinking.effortMap === undefined ? effortMap !== undefined : effortsChanged;
 	const needsDisplay =
 		thinking.supportsDisplay === undefined &&
 		(spec.api === "anthropic-messages" || spec.api === "bedrock-converse-stream") &&
 		supportsAdaptiveThinkingDisplay(spec.id);
-	const needsRequiresEffort = thinking.requiresEffort === undefined && impliesMandatoryReasoning(parsed, spec.id);
+	const needsRequiresEffort =
+		thinking.requiresEffort === undefined && impliesMandatoryReasoning(parsed, spec.id, spec.api);
 	const needsDefaultLevel =
 		thinking.defaultLevel === undefined && (isKimiK3ModelId(spec.id) || isGlm53ReasoningEffortModelId(spec.id));
-	if (!effortsChanged && !shouldReplaceEffortMap && !needsDisplay && !needsRequiresEffort && !needsDefaultLevel) {
+	if (
+		!effortsChanged &&
+		!modeChanged &&
+		!shouldReplaceEffortMap &&
+		!needsDisplay &&
+		!needsRequiresEffort &&
+		!needsDefaultLevel
+	) {
 		return thinking;
 	}
-	const filled: ThinkingConfig = { ...thinking };
+	const filled: ThinkingConfig = { ...thinking, mode: normalizedMode };
 	if (effortsChanged) {
 		filled.efforts = normalizedEfforts;
 	}
@@ -234,7 +249,7 @@ export function deriveThinking<TApi extends Api>(spec: ModelSpec<TApi>, compat: 
 	) {
 		config.supportsDisplay = true;
 	}
-	if (impliesMandatoryReasoning(parsed, spec.id)) {
+	if (impliesMandatoryReasoning(parsed, spec.id, spec.api)) {
 		config.requiresEffort = true;
 	}
 	return config;
@@ -313,10 +328,19 @@ function isGpt56PlusWireEffortModel<TApi extends Api>(spec: ModelSpec<TApi>): bo
 	return parsed !== null && semverGte(parsed.version, "5.6");
 }
 
+function getGemini4DirectEfforts<TApi extends Api>(spec: ModelSpec<TApi>): readonly Effort[] | undefined {
+	if (!isDirectGoogleGeminiApi(spec.api)) return undefined;
+	const parsed = parseKnownModel(spec.id);
+	if (parsed.family !== "gemini" || parsed.codename === undefined) return undefined;
+	return parsed.codename === "argon" || parsed.codename === "carbon" ? GEMINI_4_PRO_EFFORTS : GEMINI_4_FLASH_EFFORTS;
+}
+
 function getModelDefinedEfforts<TApi extends Api>(
 	spec: ModelSpec<TApi>,
 	compat: CompatOf<TApi>,
 ): readonly Effort[] | undefined {
+	const gemini4 = getGemini4DirectEfforts(spec);
+	if (gemini4 !== undefined) return gemini4;
 	if (isGlm53ReasoningEffortModelId(spec.id)) {
 		// GLM-5.3+ exposes a uniform wire-exact low/high/max ladder on every
 		// host — unlike GLM-5.2, whose reasoning_effort dialect is
@@ -572,7 +596,7 @@ function inferSupportedEfforts<TApi extends Api>(
 		case "openai":
 			return inferOpenAISupportedEfforts(parsedModel);
 		case "gemini":
-			return inferGeminiSupportedEfforts(parsedModel);
+			return inferGeminiSupportedEfforts(parsedModel, spec, compat);
 		case "anthropic":
 			return inferAnthropicSupportedEfforts(parsedModel, spec, compat);
 		case "unknown":
@@ -594,11 +618,33 @@ function inferOpenAISupportedEfforts(model: OpenAIModel): readonly Effort[] {
 	return DEFAULT_REASONING_EFFORTS;
 }
 
-function inferGeminiSupportedEfforts(model: GeminiModel): readonly Effort[] {
+function inferGeminiSupportedEfforts<TApi extends Api>(
+	model: GeminiModel,
+	spec: ModelSpec<TApi>,
+	compat: CompatOf<TApi>,
+): readonly Effort[] {
 	if (!semverGte(model.version, "3.0")) {
 		return DEFAULT_REASONING_EFFORTS;
 	}
+	if (model.codename !== undefined) {
+		if (!isDirectGoogleGeminiApi(spec.api)) return inferFallbackEfforts(spec, compat);
+		return model.codename === "argon" || model.codename === "carbon" ? GEMINI_4_PRO_EFFORTS : GEMINI_4_FLASH_EFFORTS;
+	}
 	return model.kind === "pro" ? GEMINI_3_PRO_EFFORTS : GEMINI_3_FLASH_EFFORTS;
+}
+
+/**
+ * Hosts whose adapter speaks Google's native `thinkingLevel` wire field.
+ * Gemini 4 rejects `thinkingBudget` outright there; resellers keep their
+ * own effort/budget ladders.
+ */
+function isDirectGoogleGeminiApi(api: Api): boolean {
+	return api === "google-generative-ai" || api === "google-vertex" || api === "google-gemini-cli";
+}
+
+/** Transports whose Gemini 3+ models require the native `thinkingLevel` field on explicit metadata. */
+function isGoogleNativeThinkingLevelApi(api: Api): boolean {
+	return api === "google-generative-ai" || api === "google-vertex";
 }
 
 const OPENAI_O_SERIES_RE = /^o[134](?:$|[-:.])/i;
@@ -615,8 +661,9 @@ const OPENAI_O_SERIES_RE = /^o[134](?:$|[-:.])/i;
  *   (variant-collapse) and the collapsed entry owns off — this floor protects
  *   the orphans.
  */
-function impliesMandatoryReasoning(parsed: ParsedModel, modelId: string): boolean {
+function impliesMandatoryReasoning(parsed: ParsedModel, modelId: string, api?: Api): boolean {
 	if (parsed.family === "gemini") {
+		if (parsed.codename !== undefined && !isDirectGoogleGeminiApi(api ?? "")) return false;
 		if (semverGte(parsed.version, "3.0")) return true;
 		if (parsed.kind === "pro" && semverGte(parsed.version, "2.5")) return true;
 	}
@@ -698,11 +745,7 @@ function inferThinkingControlMode<TApi extends Api>(
 		case "google-generative-ai":
 		case "google-gemini-cli":
 		case "google-vertex":
-			return parsedModel.family === "gemini" &&
-				semverGte(parsedModel.version, "3.0") &&
-				parsedModel.version.major === 3
-				? "google-level"
-				: "budget";
+			return parsedModel.family === "gemini" && semverGte(parsedModel.version, "3.0") ? "google-level" : "budget";
 
 		case "anthropic-messages":
 			if (isMinimaxReasoningModelOnAnthropicEndpoint(spec)) {
@@ -830,19 +873,34 @@ export function requireSupportedEffort<TApi extends Api>(model: ApiModel<TApi>, 
 	return effort;
 }
 
-/** Maps a normalized thinking effort to Google's `thinkingLevel` enum values. */
-export function mapEffortToGoogleThinkingLevel(effort: Effort): "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" {
+/**
+ * Maps a normalized thinking effort to Google's `thinkingLevel` values.
+ * When a collapsed family routes `minimal` onto the same wire id as `low`,
+ * emit `LOW`: such `-low` SKUs reject `MINIMAL`. `xhigh` reaches here only
+ * for ladders that expose it (Gemini 4 Hydrogen/Neon); the Gemini API
+ * documents it as lowercase `xhigh`.
+ */
+export function mapEffortToGoogleThinkingLevel<TApi extends Api>(
+	effort: Effort,
+	model?: ApiModel<TApi>,
+): "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "xhigh" {
+	if (effort === Effort.Minimal) {
+		const routing = model?.thinking?.effortRouting;
+		if (routing?.[Effort.Minimal] && routing[Effort.Minimal] === routing[Effort.Low]) {
+			return "LOW";
+		}
+		return "MINIMAL";
+	}
 	switch (effort) {
-		case Effort.Minimal:
-			return "MINIMAL";
 		case Effort.Low:
 			return "LOW";
 		case Effort.Medium:
 			return "MEDIUM";
 		case Effort.High:
-		case Effort.XHigh:
 		case Effort.Max:
 			return "HIGH";
+		case Effort.XHigh:
+			return "xhigh";
 	}
 }
 

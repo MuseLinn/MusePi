@@ -155,7 +155,7 @@ Runtime helpers: `clampThinkingLevelForModel` (clamps a requested effort to what
 | Anthropic (`providers/anthropic.ts`) | `anthropic-adaptive` or `budget` | Adaptive: `thinking: { type: "adaptive" }` + `output_config.effort: low…max` (requires beta `effort-2025-11-24`); Budget: `thinking: { type: "enabled", budget_tokens: N }`. Interleaved thinking via beta `interleaved-thinking-2025-05-14`. `ensureMaxTokensForThinking` raises `max_tokens` to at least `budget_tokens + 1024` |
 | OpenAI Responses (`providers/openai-responses.ts`) | `effort` | `reasoning: { effort }` plus `reasoning.summary: "auto" \| "detailed" \| "concise" \| null` |
 | OpenAI Chat Completions (`providers/openai-completions.ts`) | `effort` | `reasoning_effort` by default; the actual toggle field depends on `thinkingFormat` (see [flag table](#reasoning-wire-format)) |
-| Google Gemini / Vertex (`providers/google-shared.ts`) | `google-level` or `budget` | `thinkingConfig: { includeThoughts, thinkingLevel: MINIMAL…HIGH, thinkingBudget: N }` |
+| Google Gemini / Vertex (`providers/google-shared.ts`) | `google-level` or `budget` | `thinkingConfig: { includeThoughts, thinkingLevel: MINIMAL…HIGH or xhigh, thinkingBudget: N }` |
 
 ### The OpenAI-compat resolution pipeline
 

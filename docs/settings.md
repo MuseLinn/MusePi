@@ -734,6 +734,7 @@ searxng:
 | `providers.tinyModelDevice` | enum | `default` | ONNX execution provider for local tiny models. Overridden by `PI_TINY_DEVICE`. |
 | `providers.tinyModelDtype` | enum | `default` | ONNX precision for local tiny models. Overridden by `PI_TINY_DTYPE`. |
 | `providers.openaiWebsockets` | enum | `auto` | `auto`, `off`, `on`. |
+| `providers.geminiStreamToolArguments` | boolean | `false` | Stream Gemini 3+ tool-call arguments on Vertex AI (not Gemini 3.1 Flash-Lite); default off keeps request bodies unchanged. |
 | `providers.openrouterVariant` | enum | `default` | `default`, `nitro`, `floor`, `online`, `exacto`. |
 | `providers.kimiApiFormat` | enum | `anthropic` | `openai`, `anthropic`. |
 | `provider.appendOnlyContext` | enum | `auto` | `auto`, `on`, `off`. |

@@ -175,6 +175,22 @@ describe("createSettingsAwareStreamFn", () => {
 		expect(options?.loopGuard?.checkAssistantContent).toBe(true);
 		expect(options?.hideThinkingSummary).toBe(false);
 	});
+	it("forwards providers.geminiStreamToolArguments and preserves caller overrides", () => {
+		const disabled = Settings.isolated({});
+		const { fn: offBase, calls: offCalls } = captureBase();
+		const offWrapped = createSettingsAwareStreamFn(disabled, offBase);
+		offWrapped(stubModel, stubContext, undefined);
+		expect(offCalls[0]?.options?.streamFunctionCallArguments).toBe(false);
+
+		const enabled = Settings.isolated({ "providers.geminiStreamToolArguments": true });
+		const { fn: onBase, calls: onCalls } = captureBase();
+		const onWrapped = createSettingsAwareStreamFn(enabled, onBase);
+		onWrapped(stubModel, stubContext, undefined);
+		onWrapped(stubModel, stubContext, { streamFunctionCallArguments: false });
+		expect(onCalls[0]?.options?.streamFunctionCallArguments).toBe(true);
+		expect(onCalls[1]?.options?.streamFunctionCallArguments).toBe(false);
+	});
+
 	describe("providers.anthropic.serverSideFallback (opt-in)", () => {
 		const stubFableModel = {
 			api: "anthropic-messages",

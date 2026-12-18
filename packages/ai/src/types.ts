@@ -437,6 +437,13 @@ export interface StreamOptions {
 	 */
 	metadata?: Record<string, unknown>;
 	/**
+	 * Gemini: stream function-call arguments as they are generated, on models whose
+	 * transport accepts it (Vertex Gemini 3+; ignored or omitted elsewhere).
+	 * Off unless `true`: Gemini fails calls with long arguments as malformed far
+	 * more often when streamed.
+	 */
+	streamFunctionCallArguments?: boolean;
+	/**
 	 * Provider-owned request configuration. Provider hooks interpret this bag;
 	 * generic API transports do not forward its fields onto the wire.
 	 */

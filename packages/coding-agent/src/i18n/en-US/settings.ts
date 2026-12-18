@@ -1380,6 +1380,7 @@ export const settings: TranslationMap = {
 	"settings.providers.fireworks.tier": "Fireworks Tier",
 	"settings.providers.privacy.hideSecrets": "Hide Secrets",
 	"settings.providers.protocol.appendOnlyContext": "Append-Only Context",
+	"settings.providers.protocol.geminiStreamToolArguments": "Gemini Stream Tool Arguments",
 	"settings.providers.protocol.kimiApiFormat": "Kimi API Format",
 	"settings.providers.protocol.openaiWebsockets": "OpenAI WebSockets",
 	"settings.providers.protocol.openrouterRouting": "OpenRouter Routing",

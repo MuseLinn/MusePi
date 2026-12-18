@@ -36939,13 +36939,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 32768,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-carbon": {
@@ -36969,13 +36969,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 32768,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-hydrogen": {
@@ -36999,13 +36999,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-neon": {
@@ -37029,13 +37030,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-flash-latest": {
@@ -38973,13 +38975,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-carbon": {
@@ -39003,13 +39005,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-hydrogen": {
@@ -39033,13 +39035,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-neon": {
@@ -39063,13 +39066,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"google/gemma-4-26b-a4b-it-maas": {
@@ -106215,13 +106219,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"glm-5": {
@@ -108759,13 +108763,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-carbon": {
@@ -108789,13 +108793,13 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
 					"high"
-				]
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-hydrogen": {
@@ -108819,13 +108823,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"gemini-4-neon": {
@@ -108849,13 +108854,14 @@
 			"contextWindow": 1048576,
 			"maxTokens": 65536,
 			"thinking": {
-				"mode": "budget",
+				"mode": "google-level",
 				"efforts": [
-					"minimal",
 					"low",
 					"medium",
-					"high"
-				]
+					"high",
+					"xhigh"
+				],
+				"requiresEffort": true
 			}
 		},
 		"glm-4.6": {

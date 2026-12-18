@@ -736,6 +736,7 @@ searxng:
 | `providers.tinyModelDevice` | enum | `default` | 本地 tiny model 的 ONNX execution provider。可被 `PI_TINY_DEVICE` 覆盖。 |
 | `providers.tinyModelDtype` | enum | `default` | 本地 tiny model 的 ONNX 精度。可被 `PI_TINY_DTYPE` 覆盖。 |
 | `providers.openaiWebsockets` | enum | `auto` | `auto`, `off`, `on`。 |
+| `providers.geminiStreamToolArguments` | boolean | `false` | 在 Vertex AI 上流式传输 Gemini 3+ 工具调用参数（Gemini 3.1 Flash-Lite 除外）；默认关闭，请求体保持不变。 |
 | `providers.openrouterVariant` | enum | `default` | `default`, `nitro`, `floor`, `online`, `exacto`。 |
 | `providers.kimiApiFormat` | enum | `anthropic` | `openai`, `anthropic`。 |
 | `provider.appendOnlyContext` | enum | `auto` | `auto`, `on`, `off`。 |

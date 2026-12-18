@@ -1056,6 +1056,7 @@ export const settings = {
 	"settings.context.rulesTtsr.disabledRules": "已禁用的规则",
 	"settings.tasks.commandsSkills.skillCommands": "技能命令",
 	"settings.providers.protocol.kimiApiFormat": "Kimi API 格式",
+	"settings.providers.protocol.geminiStreamToolArguments": "Gemini 流式工具参数",
 	"settings.providers.protocol.openrouterRouting": "OpenRouter 路由",
 	"settings.interruptMode": "中断模式",
 	"settings.interruptProseToolStreams": "在文本和工具流上中断",
@@ -2050,6 +2051,9 @@ export const settings = {
 	"settings.qwen3": "Qwen3",
 	"settings.minimax": "MiniMax",
 	"settings.providers.protocol.openaiWebsockets": "OpenAI WebSockets",
+	"Gemini Stream Tool Arguments": "Gemini 流式工具参数",
+	"Stream Gemini 3+ tool-call arguments as they are generated on Vertex AI; long calls show progress instead of a silent stream, but are more likely to fail as malformed":
+		"在 Vertex AI 上生成时流式传输 Gemini 3+ 的工具调用参数；长调用可显示进度而不必静默等待，但更容易以畸形调用失败",
 	"settings.xaiGrokVoice": "xAI Grok 语音",
 	"settings.appearance.display.codexResetFireworks": "Codex Reset Fireworks",
 	"settings.providers.services.codexResetSalvageHorizon": "Codex Reset 抢救范围",

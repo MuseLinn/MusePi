@@ -6844,6 +6844,18 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"providers.geminiStreamToolArguments": {
+		type: "boolean",
+		default: false,
+		ui: {
+			tab: "providers",
+			group: "Protocol",
+			label: "Gemini Stream Tool Arguments",
+			description:
+				"Stream Gemini 3+ tool-call arguments as they are generated on Vertex AI; long calls show progress instead of a silent stream, but are more likely to fail as malformed",
+		},
+	},
+
 	"providers.cacheWarming": {
 		type: "enum",
 		values: ["off", "streaming", "idle"] as const,

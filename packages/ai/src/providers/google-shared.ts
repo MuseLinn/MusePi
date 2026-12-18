@@ -25,13 +25,17 @@ import type {
 } from "../types";
 import { shouldSendServiceTier } from "../types";
 import { normalizeSystemPrompts } from "../utils";
+import { appendStreamingArguments, clearStreamingPartialJson, getStreamingPartialJson } from "../utils/block-symbols";
 import { AssistantMessageEventStream } from "../utils/event-stream";
 import type { RawHttpRequestDump } from "../utils/http-inspector";
 import { normalizeSchemaForCCA, normalizeSchemaForGoogle, toolWireSchema } from "../utils/schema";
+import { parseToolCallArguments } from "../utils/tool-call-arguments";
+import { PartialArgsJson } from "./google-partial-args";
 import type {
 	Content,
 	FinishReason,
 	FunctionCallingConfigMode,
+	FunctionCallPart,
 	GenerateContentConfig,
 	GenerateContentParameters,
 	GenerateContentResponse,
@@ -58,7 +62,7 @@ type GoogleApiType = "google-generative-ai" | "google-gemini-cli" | "google-vert
  * Defined here (not in any specific provider) so all Google providers can reference it
  * without inducing a circular dependency.
  */
-export type GoogleThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH";
+export type GoogleThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "xhigh";
 
 /**
  * Sampling/thinking options shared by `streamGoogle` and `streamGoogleVertex`.
@@ -78,6 +82,12 @@ export interface GoogleSharedStreamOptions extends StreamOptions {
 	};
 	/** Request that Google omit human-readable thought summaries while still allowing internal reasoning. */
 	hideThinkingSummary?: boolean;
+	/**
+	 * Gemini/Vertex: opt into streamed function-call arguments on models whose
+	 * catalog row accepts it (Vertex Gemini 3+, except 3.1 Flash-Lite). Off by
+	 * default; the Gemini API rejects the field.
+	 */
+	streamFunctionCallArguments?: boolean;
 	/** Gemini/Vertex serving tier (`flex`/`priority`); other values are omitted. */
 	serviceTier?: ServiceTier;
 	/**
@@ -150,7 +160,7 @@ function supportsFunctionPartId<T extends GoogleApiType>(model: Model<T>): boole
 }
 
 function getGeminiMajorVersion(modelId: string): number | undefined {
-	const match = modelId.toLowerCase().match(/^gemini(?:-live)?-(\d+)/);
+	const match = modelId.toLowerCase().match(/(?:^|\/)gemini(?:-live)?-(\d+)/);
 	if (!match) return undefined;
 	return Number.parseInt(match[1], 10);
 }
@@ -164,7 +174,8 @@ function supportsMultimodalFunctionResponse(modelId: string): boolean {
 }
 
 function isGemini3Model(modelId: string): boolean {
-	return modelId.includes("gemini-3");
+	const major = getGeminiMajorVersion(modelId);
+	return major !== undefined && major >= 3;
 }
 
 function convertGoogleImagePart(image: ImageContent): Part {
@@ -603,6 +614,109 @@ export function startTextOrThinkingBlock(
 	return block;
 }
 
+/** A tool call whose arguments Vertex is still streaming. */
+interface StreamingToolCall {
+	block: ToolCall;
+	contentIndex: number;
+	json: PartialArgsJson;
+}
+
+/**
+ * Folds generateContent `functionCall` parts into tool-call blocks. A complete call
+ * (`args`) emits its start/delta/end events at once. A call Vertex streams
+ * (`streamFunctionCallArguments`) opens its block on the first part, appends each
+ * part's `partialArgs` as `toolcall_delta` JSON, and ends on the part without
+ * `willContinue`, so a large call keeps the stream moving while it generates.
+ */
+class GoogleFunctionCalls {
+	readonly #output: AssistantMessage;
+	readonly #stream: AssistantMessageEventStream;
+	readonly #provider: string;
+	#open: StreamingToolCall | undefined;
+
+	constructor(output: AssistantMessage, stream: AssistantMessageEventStream, provider: string) {
+		this.#output = output;
+		this.#stream = stream;
+		this.#provider = provider;
+	}
+
+	/**
+	 * Folds one `functionCall` part.
+	 *
+	 * @throws {AIError.ProviderResponseError} A streamed argument does not continue the call in order.
+	 */
+	push(part: Part, call: FunctionCallPart): void {
+		// A part continues the open call unless it is a complete call of its own.
+		const streamed =
+			call.partialArgs !== undefined ||
+			call.willContinue !== undefined ||
+			(this.#open !== undefined && call.args === undefined);
+		if (!streamed) {
+			this.close();
+			const toolCall: ToolCall = {
+				type: "toolCall",
+				id: this.#id(call),
+				name: call.name || "",
+				arguments: call.args ?? {},
+				...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+			};
+			this.#output.content.push(toolCall);
+			pushToolCallEvents(toolCall, this.#output.content.length - 1, this.#output, this.#stream);
+			return;
+		}
+		// A differently named call starts after the open one, even when its end part never came.
+		if (call.name && this.#open && call.name !== this.#open.block.name) this.close();
+		const open = this.#open ?? this.#start(part, call);
+		if (part.thoughtSignature) open.block.thoughtSignature ??= part.thoughtSignature;
+		for (const arg of call.partialArgs ?? []) this.#append(open, open.json.push(arg));
+		if (!call.willContinue) this.close();
+	}
+
+	/** Ends the streamed call still open, if any. */
+	close(): void {
+		const open = this.#open;
+		if (!open) return;
+		this.#open = undefined;
+		this.#append(open, open.json.finish());
+		open.block.arguments = parseToolCallArguments(getStreamingPartialJson(open.block));
+		clearStreamingPartialJson(open.block);
+		this.#stream.push({
+			type: "toolcall_end",
+			contentIndex: open.contentIndex,
+			toolCall: open.block,
+			partial: this.#output,
+		});
+	}
+
+	#start(part: Part, call: FunctionCallPart): StreamingToolCall {
+		const block: ToolCall = {
+			type: "toolCall",
+			id: this.#id(call),
+			name: call.name || "",
+			arguments: {},
+			...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+		};
+		this.#output.content.push(block);
+		const open = { block, contentIndex: this.#output.content.length - 1, json: new PartialArgsJson(this.#provider) };
+		this.#stream.push({ type: "toolcall_start", contentIndex: open.contentIndex, partial: this.#output });
+		this.#open = open;
+		return open;
+	}
+
+	#append(open: StreamingToolCall, delta: string): void {
+		if (!delta) return;
+		appendStreamingArguments(open.block, delta);
+		this.#stream.push({ type: "toolcall_delta", contentIndex: open.contentIndex, delta, partial: this.#output });
+	}
+
+	/** The call's own id, or a fresh one when it is missing or already taken in this message. */
+	#id(call: FunctionCallPart): string {
+		const id = call.id;
+		if (id && !this.#output.content.some(block => block.type === "toolCall" && block.id === id)) return id;
+		return nextToolCallId(call.name || "tool");
+	}
+}
+
 /**
  * Drives the chunked `generateContentStream` iterator into an `AssistantMessage` and
  * the corresponding `AssistantMessageEventStream`. Shared between `streamGoogle` and
@@ -631,6 +745,7 @@ export async function consumeGoogleStream<T extends GoogleApiType>(args: {
 	const { googleStream, output, stream, model, options, retainTextSignature, onFirstToken } = args;
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
+	const functionCalls = new GoogleFunctionCalls(output, stream, model.provider);
 	let currentBlock: TextContent | ThinkingContent | null = null;
 	let firstTokenSeen = false;
 	let sawFinishReason = false;
@@ -718,22 +833,7 @@ export async function consumeGoogleStream<T extends GoogleApiType>(args: {
 						flushCurrent();
 						currentBlock = null;
 					}
-
-					// Generate unique ID if not provided or if it's a duplicate
-					const providedId = part.functionCall.id;
-					const needsNewId = !providedId || output.content.some(b => b.type === "toolCall" && b.id === providedId);
-					const toolCallId = needsNewId ? nextToolCallId(part.functionCall.name || "tool") : providedId;
-
-					const toolCall: ToolCall = {
-						type: "toolCall",
-						id: toolCallId,
-						name: part.functionCall.name || "",
-						arguments: (part.functionCall.args ?? {}) as Record<string, any>,
-						...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
-					};
-
-					output.content.push(toolCall);
-					pushToolCallEvents(toolCall, blockIndex(), output, stream);
+					functionCalls.push(part, part.functionCall);
 				}
 			}
 		}
@@ -781,6 +881,7 @@ export async function consumeGoogleStream<T extends GoogleApiType>(args: {
 	}
 
 	flushCurrent();
+	functionCalls.close();
 
 	if (options?.signal?.aborted) {
 		throw new AIError.AbortError();
@@ -822,6 +923,17 @@ interface GoogleGenerationConfig extends GenerateContentConfig {
  * distinct top-level shape (project/request/requestType) and a different thinking-config
  * placement on `generationConfig`.
  */
+function supportsStreamFunctionCallArguments<T extends "google-generative-ai" | "google-vertex">(
+	model: Model<T>,
+): boolean {
+	if (model.api !== "google-vertex") return false;
+	const id = model.id.toLowerCase().replace(/^.*\//, "");
+	const major = getGeminiMajorVersion(id);
+	if (major === undefined || major < 3) return false;
+	// Google documents streamed function-call arguments as unsupported on Gemini 3.1 Flash-Lite.
+	return !/^gemini-3\.1-flash-lite(?:-|$)/.test(id);
+}
+
 export function buildGoogleGenerateContentParams<T extends "google-generative-ai" | "google-vertex">(
 	model: Model<T>,
 	context: GenerateContext,
@@ -853,24 +965,31 @@ export function buildGoogleGenerateContentParams<T extends "google-generative-ai
 		config.serviceTier = options.serviceTier;
 	}
 
-	if (context.tools && context.tools.length > 0 && options.toolChoice) {
+	if (context.tools && context.tools.length > 0) {
 		const choice = options.toolChoice;
+		const calling: {
+			mode?: FunctionCallingConfigMode;
+			allowedFunctionNames?: string[];
+			streamFunctionCallArguments?: boolean;
+		} = {};
 		if (typeof choice === "string") {
 			const mode = mapToolChoice(choice);
-			if (mode !== "AUTO") {
-				config.toolConfig = {
-					functionCallingConfig: { mode },
-				};
-			}
-		} else {
+			if (mode !== "AUTO") calling.mode = mode;
+		} else if (choice) {
 			// Named-tool routing — `mode: "ANY"` plus an explicit allow-list. The
 			// caller is responsible for ensuring the names exist in `context.tools`.
-			config.toolConfig = {
-				functionCallingConfig: {
-					mode: "ANY",
-					allowedFunctionNames: [...choice.allowedFunctionNames],
-				},
-			};
+			calling.mode = "ANY";
+			calling.allowedFunctionNames = [...choice.allowedFunctionNames];
+		}
+		if (
+			options.streamFunctionCallArguments &&
+			supportsStreamFunctionCallArguments(model) &&
+			calling.mode !== "NONE"
+		) {
+			calling.streamFunctionCallArguments = true;
+		}
+		if (calling.mode || calling.streamFunctionCallArguments) {
+			config.toolConfig = { functionCallingConfig: calling };
 		}
 	} else {
 		config.toolConfig = undefined;

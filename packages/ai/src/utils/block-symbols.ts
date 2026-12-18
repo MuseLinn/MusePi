@@ -1,3 +1,5 @@
+import { parseStreamingJsonThrottled } from "@musepi/pi-utils";
+
 /** Stores streamed tool-call argument JSON for live renderers and parser recovery. */
 export const kStreamingPartialJson = Symbol("provider.block.partialJson");
 
@@ -17,6 +19,27 @@ export function setStreamingPartialJson(block: StreamingPartialJsonCarrier, valu
 /** Clears streamed tool-call argument JSON without deleting or changing object shape. */
 export function clearStreamingPartialJson(block: StreamingPartialJsonCarrier): void {
 	if (Object.hasOwn(block, kStreamingPartialJson)) block[kStreamingPartialJson] = undefined;
+}
+
+/**
+ * Appends a tool-call argument JSON fragment to the streaming buffer and refreshes the
+ * best-effort parsed arguments for live previews without O(N²) parsing work.
+ */
+export function appendStreamingArguments(
+	block: {
+		arguments: Record<string, unknown>;
+		[kStreamingPartialJson]?: string;
+		[kStreamingLastParseLen]?: number;
+	},
+	delta: string,
+): void {
+	const partialJson = (block[kStreamingPartialJson] ?? "") + delta;
+	block[kStreamingPartialJson] = partialJson;
+	const throttled = parseStreamingJsonThrottled(partialJson, block[kStreamingLastParseLen] ?? 0);
+	if (throttled) {
+		block.arguments = throttled.value;
+		block[kStreamingLastParseLen] = throttled.parsedLen;
+	}
 }
 
 /** Stores a provider-local stream block index without exposing a string-keyed property. */

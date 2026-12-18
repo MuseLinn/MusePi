@@ -3670,6 +3670,7 @@ export const settings = {
 	"settings.keepSystemAwakeWhile": "Keep the system awake while a session is open (caffeinate -i)",
 	"settings.keepSystemPromptText": "Keep the system prompt as text.",
 	"settings.providers.protocol.kimiApiFormat": "Kimi API Format",
+	"settings.providers.protocol.geminiStreamToolArguments": "Gemini Stream Tool Arguments",
 	"settings.kittScanner": "KITT Scanner",
 	"settings.knightRider1982Red": "Knight Rider 1982 red light bouncing left-right",
 	"settings.kokoroVoiceUsed.info": "Kokoro voice used by the local TTS backend (American/British, female/male)",
@@ -4581,6 +4582,9 @@ export const settings = {
 	"Node pty (bridge process, more portable)": "Node pty (bridge process, more portable)",
 	OpenAI: "OpenAI",
 	"OpenAI WebSockets": "OpenAI WebSockets",
+	"Gemini Stream Tool Arguments": "Gemini Stream Tool Arguments",
+	"Stream Gemini 3+ tool-call arguments as they are generated on Vertex AI; long calls show progress instead of a silent stream, but are more likely to fail as malformed":
+		"Stream Gemini 3+ tool-call arguments as they are generated on Vertex AI; long calls show progress instead of a silent stream, but are more likely to fail as malformed",
 	Overlayfs: "Overlayfs",
 	Parallel: "Parallel",
 	Patch: "Patch",
