@@ -2,7 +2,8 @@
  * `list_secrets` — names, purposes, scopes and availability for stored agent
  * secrets and projected read-only external provider entries. Never reads a
  * value into the result: availability is a boolean derived from decryption or
- * provider readiness, not the value.
+ * provider readiness, not the value. Cards and contacts show only their
+ * non-sensitive summaries (never number/CVC or the contact's field values).
  */
 
 import { type as arkType } from "@musepi/musepi-type";
@@ -12,8 +13,11 @@ import listSecretsDescription from "../prompts/tools/list-secrets.md" with { typ
 import {
 	agentSecretEnvName,
 	getAgentSecretStore,
+	type SecretCardView,
+	type SecretContactView,
 	type SecretDelivery,
 	type SecretHttpConfig,
+	type SecretKind,
 	type SecretScope,
 } from "../secrets/agent-store";
 import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
@@ -25,8 +29,8 @@ const listSecretsSchema = arkType({});
 export interface ListedSecret {
 	name: string;
 	purpose: string;
-	/** `login` entries are filled into a page; they never become a value. */
-	kind: "secret" | "login";
+	/** `login`, `card` and `contact` entries are filled into a page; they never become a value. */
+	kind: SecretKind;
 	scope: SecretScope;
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration for `delivery: "http"` (origins shown; no value). */
@@ -40,6 +44,10 @@ export interface ListedSecret {
 	site?: string;
 	username?: string;
 	hasTotp?: boolean;
+	/** For a card: brand, last four digits, expiry, holder and billing contact. Never number/CVC. */
+	card?: SecretCardView;
+	/** For a contact: name + has-address/phone/email flags. Never the field values. */
+	contact?: SecretContactView;
 }
 
 export interface ListSecretsDetails {
@@ -89,6 +97,8 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 							hasTotp: entry.login.hasTotp,
 						}
 					: {}),
+				...(entry.kind === "card" && entry.card ? { card: { ...entry.card } } : {}),
+				...(entry.kind === "contact" && entry.contact ? { contact: { ...entry.contact } } : {}),
 			};
 		});
 		if (entries.length === 0) {
@@ -123,6 +133,34 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 						? `fill with browser action "fill_login", login "${entry.name}"`
 						: "stored, but not usable in this workspace or for this bot; ask with request_login";
 				return `- ${entry.name} — login${who} on ${entry.site || "(no site)"}${totp} [scope: ${scope}; ${reach}]`;
+			}
+			if (entry.kind === "card") {
+				const card = entry.card;
+				const meta = card
+					? `${card.brand} ending ${card.last4}, expires ${String(card.expMonth).padStart(2, "0")}/${card.expYear}` +
+						`${card.name ? `, holder ${card.name}` : ""}${card.billing ? `, billing contact ${card.billing}` : ""}`
+					: "(no card metadata)";
+				const reach = !entry.available
+					? "unavailable: vault locked or unreadable"
+					: entry.usable
+						? `fill with browser action "fill_card", card "${entry.name}" (asks the person first; never submitted)`
+						: "stored, but not usable in this workspace or for this bot; ask with request_card";
+				return `- ${entry.name} — card ${meta} [scope: ${scope}; ${reach}]`;
+			}
+			if (entry.kind === "contact") {
+				const contact = entry.contact;
+				const parts: string[] = [];
+				if (contact?.name) parts.push(contact.name);
+				if (contact?.hasAddress) parts.push("address");
+				if (contact?.hasPhone) parts.push("phone");
+				if (contact?.hasEmail) parts.push("email");
+				const summary = parts.length > 0 ? parts.join(" · ") : "(no contact metadata)";
+				const reach = !entry.available
+					? "unavailable: vault locked or unreadable"
+					: entry.usable
+						? `fill with browser action "fill_contact", contact "${entry.name}" (asks the person first; values are never shown)`
+						: "stored, but not usable in this workspace or for this bot; ask with request_contact";
+				return `- ${entry.name} — contact ${summary} [scope: ${scope}; ${reach}]`;
 			}
 			const reach = !entry.available
 				? "unavailable: value unreadable"

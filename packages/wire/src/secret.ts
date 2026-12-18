@@ -46,11 +46,77 @@ export type SecretScopeChoice = "all" | "workspace";
  * What kind of credential an entry holds.
  *
  * The distinction is not cosmetic: a `secret` reaches the agent (as an env var
- * or a private file), while a `login` never does — the agent asks for its
- * fields to be typed into a browser form and the store types them. Keeping
- * them one type with no delivery would let a password be exported by mistake.
+ * or a private file), while a `login`, a `card` and a `contact` never do — the
+ * agent asks for their fields to be typed into a browser form and the store
+ * types them. Keeping them one type with no delivery would let a password or
+ * a card number be exported by mistake.
  */
-export type SecretKind = "secret" | "login";
+export type SecretKind = "secret" | "login" | "card" | "contact";
+
+/** Card networks recognised from the number's leading digits. */
+export type SecretCardBrand = "visa" | "mastercard" | "amex" | "discover" | "unionpay" | "other";
+
+/** Non-sensitive card metadata: never the number or the CVC. */
+export interface SecretCardView {
+	brand: SecretCardBrand;
+	/** Last four digits only. */
+	last4: string;
+	expMonth: number;
+	expYear: number;
+	/** Name on the card, when recorded. */
+	name?: string;
+	/** Name of the saved contact used for billing (postal code), when bound. */
+	billing?: string;
+}
+
+/** A card as typed in a form; the number and CVC stay in the encrypted envelope. */
+export interface SecretCardInput {
+	number: string;
+	expMonth: number;
+	expYear: number;
+	cvc?: string;
+	name?: string;
+	/** Saved contact name whose postal code is the card's billing postal code. */
+	billing?: string;
+}
+
+/** Metadata-only edit of a saved card: the number and CVC are never changed here. */
+export interface SecretCardUpdate {
+	expMonth?: number;
+	expYear?: number;
+	/** Empty string clears the recorded cardholder name. */
+	name?: string;
+	/** Empty string or null clears the billing contact binding. */
+	billing?: string | null;
+}
+
+/** The nine contact/address fields. All optional, at least one non-empty. */
+export interface SecretContactFields {
+	name?: string;
+	line1?: string;
+	line2?: string;
+	city?: string;
+	region?: string;
+	postalCode?: string;
+	country?: string;
+	phone?: string;
+	email?: string;
+}
+
+/** Contact overview shown in lists: never the field values. */
+export interface SecretContactView {
+	/** The person's or place's name, when recorded. */
+	name?: string;
+	hasAddress: boolean;
+	hasPhone: boolean;
+	hasEmail: boolean;
+}
+
+/**
+ * Edit a saved contact's fields. A key with a non-empty string sets the field,
+ * a key with `""` deletes it, and an omitted key keeps the stored value.
+ */
+export type SecretContactUpdate = Partial<Record<keyof SecretContactFields, string>>;
 
 /** One extra field a login form collects besides username/password/code. */
 export interface SecretLoginFieldView {
@@ -102,6 +168,10 @@ export interface SecretEntryView {
 	readable?: boolean;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
+	/** Present exactly when `kind` is `card`. Never the number or CVC. */
+	card?: SecretCardView;
+	/** Present exactly when `kind` is `contact`. Never the field values. */
+	contact?: SecretContactView;
 	delivery: SecretDelivery;
 	/** Present exactly when `delivery` is `http` (never for a login). */
 	http?: SecretHttpConfig;
@@ -273,7 +343,8 @@ export interface SecretLoginUpdate {
 
 export interface SecretSetParams {
 	name: string;
-	value: string;
+	/** The secret value or login password. Not used for `card` / `contact` entries. */
+	value?: string;
 	purpose?: string;
 	/** Omitted keeps the stored scope (or `"all"` for a new entry). */
 	scope?: SecretScopeChoice;
@@ -283,9 +354,11 @@ export interface SecretSetParams {
 	bots?: SecretBots;
 	/** Required for a new `http` delivery; only valid with `delivery: "http"`. */
 	http?: SecretHttpConfig;
-	/** `login` entries carry `login` and ignore `delivery`. */
+	/** `login` / `card` / `contact` entries carry their own payload and ignore `delivery`. */
 	kind?: SecretKind;
 	login?: SecretLoginInput;
+	card?: SecretCardInput;
+	contact?: SecretContactFields;
 }
 
 export interface SecretSetResult {
@@ -293,15 +366,18 @@ export interface SecretSetResult {
 }
 
 /**
- * Change an entry's authorization or login metadata without touching its
- * password: widen `scope` to every session, set `bots`, or edit a login's
- * non-secret half. At least one of `scope`, `bots`, `login` is required.
+ * Change an entry's authorization or non-secret metadata without touching its
+ * secret value: widen `scope` to every session, set `bots`, edit a login's
+ * non-secret half, a card's expiry/holder/billing contact, or a contact's
+ * fields. At least one of `scope`, `bots`, `login`, `card`, `contact` is required.
  */
 export interface SecretUpdateParams {
 	name: string;
 	scope?: "all";
 	bots?: SecretBots;
 	login?: SecretLoginUpdate;
+	card?: SecretCardUpdate;
+	contact?: SecretContactUpdate;
 }
 
 export interface SecretUpdateResult {
@@ -321,8 +397,8 @@ export interface SecretRequestPayload {
 	requestId: string;
 	name: string;
 	purpose: string;
-	/** `fill` asks for a value; `allow` extends scope; `login` asks for a sign-in. */
-	kind: "fill" | "allow" | "login";
+	/** `fill` asks for a value; `allow` extends scope; `login` asks for a sign-in; `card` / `contact` collect one. */
+	kind: "fill" | "allow" | "login" | "card" | "contact";
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration for an `http` request (origins shown on the card). */
 	http?: SecretHttpConfig;
@@ -334,6 +410,10 @@ export interface SecretRequestPayload {
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
 	/** For `login`: extra exact origins this login also fills on (shown read-only on the card). */
 	alsoOn?: string[];
+	/** For `card`: saved contacts the card may bind as its billing contact. */
+	billingContacts?: string[];
+	/** For `card`: a billing contact the request proposes to preselect. */
+	billing?: string;
 	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
 	botId?: string;
 	botName?: string;
@@ -373,6 +453,10 @@ export interface SecretAnswerParams {
 	http?: SecretHttpConfig;
 	/** For a login card: the sign-in the form collected. */
 	login?: SecretLoginInput;
+	/** For a card card: the payment card the form collected. */
+	card?: SecretCardInput;
+	/** For a contact card: the contact fields the form collected. */
+	contact?: SecretContactFields;
 	/** `save` records this grant; omitted keeps a stored entry's bots, or defaults a bot session's new entry to that bot. */
 	bots?: SecretBots;
 	/** With `allow`: the saved entry the user picked instead of typing a value. */

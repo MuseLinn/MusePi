@@ -7653,6 +7653,13 @@ export class DaemonServer {
 			case "secret.answer": {
 				return this.#services.get<SecretService>("secrets").answer((params ?? {}) as SecretAnswerParams);
 			}
+			case "credential.useAnswer": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.credentialUseAnswer(
+						(params ?? {}) as { requestId: string; decision?: "allow" | "deny"; sessionId?: string },
+					);
+			}
 			case "code.answer": {
 				return this.#services.get<ApprovalService>("approvals").codeAnswer(
 					(params ?? {}) as {

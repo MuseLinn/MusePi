@@ -142,9 +142,11 @@ the name but never the value.
 | `request_secret` | `name`, `purpose`, `delivery?`, `http?`, `helpUrl?` | Environment variable name, private file path or HTTP-injection note, and a status; never the value |
 | `secret_request` | `name`, `url`, `method?`, `headers?`, `body?` | Authenticated HTTP status and redacted body; never request headers or the value |
 | `request_login`  | `name`, `site`, `purpose`, `extraFields?`, `alsoOn?` | The login name and a status; never the username or password |
+| `request_card`   | `name`, `purpose`, `billing?` | Brand, last four digits, expiry and a status; never the number or CVC |
+| `request_contact` | `name`, `purpose` | Name and whether an address/phone/email exists; never the field values |
 | `request_one_time_code` | `origin`, `purpose` | `status` (`received`/`cancelled`), canonical `origin`, optional `expiresAt`; never the code |
 | `browser_handoff` | `reason`, `url?` | `handedBack` (`true`/`false`), optional `origin` and guidance; never pretends a skipped step ran |
-| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant, source/read-only marker and availability; never the value |
+| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant, source/read-only marker, availability and non-sensitive summaries (never number/CVC or contact field values) |
 
 `name` must match `/^[A-Z][A-Z0-9_]{0,63}$/`. A stored value answers immediately
 only when it is readable and its scope covers the session's working directory. A
@@ -361,6 +363,69 @@ with guidance to continue from the hand-off point and re-check the page first;
 on `decline` or the ten-minute timeout it returns `handedBack: false` and tells
 the model the step was NOT done — work around it or report the blocker.
 
+### Payment cards and contacts
+
+A `kind:"card"` entry is a payment card and a `kind:"contact"` entry a
+contact/address for web forms. Both are browser-only credentials: `getValue`
+refuses them, `values()` skips them, and they never reach bash env, a file, the
+provider boundary or the redaction list. Only `fill_card` / `fill_contact` read
+them — inside the daemon, and only after the person confirms that one use.
+
+**Card input**: `number` (spaces/hyphens stripped, 12–19 digits, Luhn-checked),
+`expMonth` 1–12, `expYear` 2000–2100, optional `cvc` (3–4 digits), optional
+`name` on card (≤200 characters), optional `billing` that must name an existing
+`contact` entry. Brand is detected from the leading digits: `visa`,
+`mastercard`, `amex`, `discover`, `unionpay`, `other`. `SecretEntryView.card`
+carries only `{ brand, last4, expMonth, expYear, name?, billing? }`; the number
+and CVC live in the encrypted envelope. Replacing a card rewrites the envelope,
+so an omitted CVC is gone. `secret.update` edits only non-sensitive metadata
+(expiry, holder, billing contact; an empty holder clears the name and an empty
+billing clears the binding) — the number and CVC change through `secret.set`
+(kind `card`) or Replace value.
+
+**Contact input**: the nine optional fields `name`, `line1`, `line2`, `city`,
+`region`, `postalCode`, `country`, `phone`, `email` (length limits 200/300/300/
+120/120/40/80/60/254), at least one non-empty. `SecretEntryView.contact` carries
+only `{ name?, hasAddress, hasPhone, hasEmail }` (`hasAddress` is true when any of
+line1/line2/city/region/postalCode/country is set); the field values live in the
+encrypted envelope and are never listed. `secret.update` with a `contact` map
+sets non-empty values, deletes the fields sent as `""`, keeps omitted fields,
+and refuses to empty the whole contact.
+
+`request_card({ name, purpose, billing? })` and `request_contact({ name, purpose })`
+open the card/contact collection form on the existing request card channel
+(`kind:"card"` / `"contact"`): the card form collects number, expiry, optional
+CVC, holder and a billing contact picked from the saved contacts usable in this
+session; the contact form collects the nine fields. Values stay masked in the
+card and are dropped after the answer. Bot sessions default a new entry to that
+bot, `allow` follows the same workspace/bot rules as other kinds, and a saved
+entry the session can already use answers without a card. `request_card` sends
+the usable billing contacts in the request and refuses a `billing` name that is
+not among them. Cards and contacts are never offered as `request_secret`
+alternatives.
+
+`fill_card` and `fill_contact` are browser actions (`card` / `contact` names the
+saved entry; the existing `name` selects the tab) that type the values into the
+current `https` tab over the daemon's own CDP connection. **Every call** first
+parks on a one-use confirmation (`credential-use-request` → `CredentialUseCard`;
+answered with `credential.useAnswer { requestId, decision: "allow" | "deny" }`;
+a ten-minute timeout resolves as deny; there is no "always allow"):
+`{ kind, name, origin, summary, fields }` — the exact origin, a non-sensitive
+summary ("Visa •••• 4242 · 12/2028" or the contact name and address/phone/email
+flags), and the labels of the fields to type, never a value. Deny, timeout or a
+missing confirmation channel types nothing and touches no page. After allow,
+`fill_card` fills card number, expiry (a combined `MM/YY` field or separate
+month/year inputs), the security code when stored, the cardholder when stored
+and the bound billing contact's postal code; a missing billing contact or one
+without a postal code is refused before asking — the postal code is never
+guessed. `fill_contact` fills the name/email/phone/address fields it can match
+by autocomplete, input type or label. Neither clicks a submit/pay button or
+submits a form; the report lists filled roles and unmatched labels only, never a
+value. A non-https tab, wrong bot grant or workspace scope, a non-matching kind
+or a missing card/contact field is refused clearly. Events are
+`credential-use-request` / `credential-use-request-end`; the card is
+`CredentialUseCard`.
+
 ### Storage
 
 ```
@@ -497,10 +562,11 @@ use would otherwise wait for a future same-named entry to inherit it.
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`       |
-| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
+| `secret.set`     | `{ name, value?, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login" \| "card" \| "contact", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] }, card?: { number, expMonth, expYear, cvc?, name?, billing? }, contact?: { name?, line1?, line2?, city?, region?, postalCode?, country?, phone?, email? } }` | `{ entry }`       |
+| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? }, card?: { expMonth?, expYear?, name?, billing? }, contact?: { name? \| "", line1? \| "", … } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `credential.useAnswer` | `{ requestId, decision: "allow" \| "deny", sessionId? }` | `{ ok: true }` (settles one per-use card/contact confirmation) |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }` (saves only in daemon memory; invalid codes keep the card open) |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -514,13 +580,17 @@ Timestamps in `SecretEntryView` are epoch milliseconds. `secret.answer` saves
 the value in the daemon before resolving the tool's promise, so the tool only
 sees which action won. `"workspace"` resolves to the pending request's session
 directory; `secret.set` refuses it because the settings page has no session
-context. `secret.update` needs at least one of `scope`, `bots` or `login`: it
-widens a narrowed scope to `"all"`, sets the bot grant (`"all"` or a non-empty,
-deduplicated list of at most 100 bot ids), and edits a login's non-secret half.
+context. `secret.update` needs at least one of `scope`, `bots`, `login`, `card`
+or `contact`: it widens a narrowed scope to `"all"`, sets the bot grant (`"all"`
+or a non-empty, deduplicated list of at most 100 bot ids), edits a login's
+non-secret half, a card's expiry/holder/billing contact, or a contact's fields.
 `secret.set` and `secret.update` validate `bots` the same way; a card answer
 defaults a new entry in a bot session to that bot, keeps a stored entry's bots
 when the answer omits them, and `allow` adds the asking bot to a restricted
-entry. Unknown or expired request ids fail with `Unknown secret request: <id>`.
+entry. A card/contact answer (`action:"save"`) carries `card` / `contact` and
+persists through the same validation as `secret.set`; a card or contact can
+only be replaced through its own kind, never as a plain secret. Unknown or
+expired request ids fail with `Unknown secret request: <id>`.
 No response, push, log or transcript contains a value. The passphrase is
 equally absent from results and errors: `secret.unlock` reports the same text
 for a wrong passphrase and a damaged wrapped key, and requires 8–1024 characters.
@@ -544,6 +614,15 @@ for a wrong passphrase and a damaged wrapped key, and requires 8–1024 characte
 - `fill_login`'s extra-field matching is lexical (label, aria-label, name, id,
   placeholder), not semantic; a page whose field is worded differently is
   reported as unmatched rather than guessed.
+- Payment-card checks are structural only: 12–19 digits passing Luhn, a brand
+  inferred from the leading digits, month 1–12 and year 2000–2100. No network
+  verification is performed and an already-expired date is not refused locally.
+- `fill_card` / `fill_contact` never submit: they fill fields and leave the
+  purchase or form submission to the agent/person afterwards. Field matching is
+  heuristic (autocomplete, input type, label); an unmatched field is reported,
+  never guessed. A card's bound billing contact is read by the daemon when
+  filling without re-checking that contact's own bot/scope grant (the card entry
+  is checked); deleting it or clearing its postal code makes `fill_card` refuse.
 - A `file` delivery's working copy persists until the entry is deleted or
   replaced; there is no per-file TTL yet. It is a plain owner-only file, so an
   administrator or another process running as the same user can read it. Binary

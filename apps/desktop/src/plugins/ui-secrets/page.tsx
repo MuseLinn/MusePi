@@ -18,12 +18,12 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { SearchField, Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { Checkbox, HeightMorph } from "@musepi/client-ui-primitives";
-import { KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Checkbox, GuiSelect, HeightMorph } from "@musepi/client-ui-primitives";
+import { CreditCard, KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -36,9 +36,27 @@ interface SlotProps {
 /** Wire contract for the daemon's `secret.*` methods. Timestamps are epoch ms. */
 type SecretScope = "all" | string[];
 type SecretDelivery = "env" | "file" | "http";
-type SecretKind = "secret" | "login";
+type SecretKind = "secret" | "login" | "card" | "contact";
 /** `"all"` or the bot ids an entry is granted to; a user session is never restricted. */
 type SecretBots = "all" | string[];
+
+type SecretCardBrand = "visa" | "mastercard" | "amex" | "discover" | "unionpay" | "other";
+
+interface SecretCardView {
+	brand: SecretCardBrand;
+	last4: string;
+	expMonth: number;
+	expYear: number;
+	name?: string;
+	billing?: string;
+}
+
+interface SecretContactView {
+	name?: string;
+	hasAddress: boolean;
+	hasPhone: boolean;
+	hasEmail: boolean;
+}
 
 type SecretProviderKind = "onepassword" | "bitwarden" | "bitwarden-secrets";
 
@@ -113,7 +131,7 @@ interface SecretEntryView {
 	name: string;
 	purpose: string;
 	scope: SecretScope;
-	/** `secret` for a value the agent uses; `login` for a sign-in it only fills.
+	/** `secret` for a value the agent uses; `login`/`card`/`contact` for browser-only credentials.
 	 *  Absent on older daemons reads as `secret`. */
 	kind?: SecretKind;
 	/** Which bots may use this entry; absent on older daemons reads as `"all"`. */
@@ -124,6 +142,10 @@ interface SecretEntryView {
 	readable?: boolean;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
+	/** Present exactly when `kind` is `card`. Never the number or CVC. */
+	card?: SecretCardView;
+	/** Present exactly when `kind` is `contact`. Never the field values. */
+	contact?: SecretContactView;
 	delivery: SecretDelivery;
 	/** Present exactly when `delivery` is `http`. */
 	http?: SecretHttpConfig;
@@ -133,7 +155,93 @@ interface SecretEntryView {
 }
 
 function entryKind(entry: SecretEntryView): SecretKind {
-	return entry.kind === "login" ? "login" : "secret";
+	return entry.kind === "login" || entry.kind === "card" || entry.kind === "contact" ? entry.kind : "secret";
+}
+
+function cardBrandLabel(brand: SecretCardBrand): string {
+	switch (brand) {
+		case "visa":
+			return t("settings.secretsCardBrandVisa");
+		case "mastercard":
+			return t("settings.secretsCardBrandMastercard");
+		case "amex":
+			return t("settings.secretsCardBrandAmex");
+		case "discover":
+			return t("settings.secretsCardBrandDiscover");
+		case "unionpay":
+			return t("settings.secretsCardBrandUnionPay");
+		default:
+			return t("settings.secretsCardBrandOther");
+	}
+}
+
+/** Local brand preview for the add-card form (the daemon re-detects on save). */
+function cardBrandPreview(value: string): SecretCardBrand | null {
+	const digits = value.replace(/\D/g, "");
+	if (digits.length < 2) return null;
+	if (/^4/.test(digits)) return "visa";
+	if (/^(5[1-5]|2[2-7])/.test(digits)) return "mastercard";
+	if (/^3[47]/.test(digits)) return "amex";
+	if (/^62/.test(digits)) return "unionpay";
+	if (/^(6011|64[4-9]|65)/.test(digits)) return "discover";
+	return "other";
+}
+
+function luhnValid(digits: string): boolean {
+	if (!/^\d+$/.test(digits)) return false;
+	let sum = 0;
+	let double = false;
+	for (let i = digits.length - 1; i >= 0; i--) {
+		let digit = digits.charCodeAt(i) - 48;
+		if (double) {
+			digit *= 2;
+			if (digit > 9) digit -= 9;
+		}
+		sum += digit;
+		double = !double;
+	}
+	return sum % 10 === 0;
+}
+
+/** The nine contact fields in display order (data attribute suffix = key). */
+const CONTACT_FIELD_KEYS = [
+	"name",
+	"line1",
+	"line2",
+	"city",
+	"region",
+	"postalCode",
+	"country",
+	"phone",
+	"email",
+] as const;
+type ContactFieldKey = (typeof CONTACT_FIELD_KEYS)[number];
+
+/** Max lengths mirroring the daemon's validation. */
+const CONTACT_FIELD_MAX: Record<ContactFieldKey, number> = {
+	name: 200,
+	line1: 300,
+	line2: 300,
+	city: 120,
+	region: 120,
+	postalCode: 40,
+	country: 80,
+	phone: 60,
+	email: 254,
+};
+
+function emptyContactFields(): Record<ContactFieldKey, string> {
+	return { name: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: "", phone: "", email: "" };
+}
+
+function contactSummary(contact: SecretContactView | undefined): string {
+	if (!contact) return "";
+	const parts: string[] = [];
+	if (contact.name) parts.push(contact.name);
+	if (contact.hasAddress) parts.push(t("settings.secretsContactHasAddress"));
+	if (contact.hasPhone) parts.push(t("settings.secretsContactHasPhone"));
+	if (contact.hasEmail) parts.push(t("settings.secretsContactHasEmail"));
+	return parts.join(" · ") || t("settings.secretsContactEmptySummary");
 }
 
 function entryBots(entry: SecretEntryView): SecretBots {
@@ -276,13 +384,13 @@ interface LoginFormState {
 	alsoOn: string[];
 }
 
-/** Edit/authorize panel state: the bots grant plus a login's non-secret half. */
+/** Edit/authorize panel state: the bots grant plus an entry's non-secret half. */
 interface EditFormState {
 	entry: SecretEntryView;
 	botsMode: "all" | "some";
 	/** Checked bot ids when `botsMode === "some"`. */
 	botIds: string[];
-	/** Login metadata; empty for a plain secret. */
+	/** Login metadata; empty for other kinds. */
 	site: string;
 	username: string;
 	exactHost: boolean;
@@ -290,9 +398,28 @@ interface EditFormState {
 	extraFields: LoginExtraRow[];
 	/** Remove the stored TOTP setup key (edit panel never shows the key itself). */
 	clearTotp: boolean;
+	/** Card metadata (non-sensitive): expiry, holder, billing contact. */
+	cardExpMonth: string;
+	cardExpYear: string;
+	cardHolder: string;
+	cardBilling: string;
+	/** Contact fields: blank input = keep, checked clear = delete, text = set. */
+	contactValues: Record<ContactFieldKey, string>;
+	contactClears: Record<ContactFieldKey, boolean>;
 }
 
-type KindFilter = "all" | "login" | "secret";
+/** Add / replace card form state: number and CVC are masked and cleared after save. */
+interface CardFormState {
+	mode: "add" | "replace";
+	name: string;
+	purpose: string;
+	number: string;
+	expMonth: string;
+	expYear: string;
+	cvc: string;
+	holder: string;
+	billing: string;
+}
 
 function providerStatusText(status: SecretProviderStatusView | undefined): string {
 	const state = status?.state ?? "disconnected";
@@ -310,11 +437,29 @@ function providerStatusText(status: SecretProviderStatusView | undefined): strin
 	}
 }
 
-function filterOptions(counts: { all: number; login: number; secret: number }): readonly SegmentedOption<KindFilter>[] {
+/** Add / replace contact form state (nine fields; at least one non-empty). */
+interface ContactFormState {
+	mode: "add" | "replace";
+	name: string;
+	purpose: string;
+	fields: Record<ContactFieldKey, string>;
+}
+
+type KindFilter = "all" | "login" | "secret" | "card" | "contact";
+
+function filterOptions(counts: {
+	all: number;
+	login: number;
+	secret: number;
+	card: number;
+	contact: number;
+}): readonly SegmentedOption<KindFilter>[] {
 	return [
 		{ value: "all", label: t("settings.secretsFilterAll", { count: counts.all }) },
 		{ value: "login", label: t("settings.secretsFilterLogins", { count: counts.login }) },
 		{ value: "secret", label: t("settings.secretsFilterSecrets", { count: counts.secret }) },
+		{ value: "card", label: t("settings.secretsFilterCards", { count: counts.card }) },
+		{ value: "contact", label: t("settings.secretsFilterContacts", { count: counts.contact }) },
 	];
 }
 
@@ -948,6 +1093,397 @@ function SecretLoginForm({
 	);
 }
 
+/** Add or replace a payment card from Settings → Vault. The number and CVC are
+ *  masked inputs owned by the form state and cleared after a successful save. */
+function SecretCardForm({
+	form,
+	contacts,
+	busy,
+	locked,
+	error,
+	onChange,
+	onCancel,
+	onSubmit,
+}: {
+	form: CardFormState;
+	contacts: string[];
+	busy: boolean;
+	locked: boolean;
+	error: string | null;
+	onChange(patch: Partial<CardFormState>): void;
+	onCancel(): void;
+	onSubmit(): void;
+}): ReactNode {
+	const brand = cardBrandPreview(form.number);
+	const billingOptions = [
+		{ value: "", label: t("settings.secretsCardBillingNone") },
+		...[...new Set([...contacts, ...(form.billing ? [form.billing] : [])])].map(name => ({
+			value: name,
+			label: name,
+		})),
+	];
+	return (
+		<form
+			className="gui-agent-card gui-secret-form"
+			data-secret-form="card"
+			aria-busy={busy}
+			onSubmit={event => {
+				event.preventDefault();
+				onSubmit();
+			}}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || busy) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<div className="gui-secret-form-head">
+				<span className="gui-secret-form-title">
+					{form.mode === "add"
+						? t("settings.secretsAddCard")
+						: t("settings.secretsReplaceCardTitle", { name: form.name })}
+				</span>
+				{form.mode === "replace" && <span className="gui-secret-name">{form.name}</span>}
+			</div>
+			{form.mode === "add" && (
+				<label className="gui-settings-field">
+					<span className="gui-settings-field-label">{t("settings.secretsName")}</span>
+					<span className="gui-settings-field-hint">{t("settings.secretsCardNameHint")}</span>
+					<span className="gui-settings-field-control">
+						<input
+							className="gui-secret-input gui-secret-input--mono"
+							data-secret-field="card-name"
+							value={form.name}
+							placeholder={t("settings.secretsCardNamePlaceholder")}
+							spellCheck={false}
+							autoComplete="off"
+							autoFocus
+							disabled={busy}
+							onChange={event => onChange({ name: event.target.value.toUpperCase() })}
+						/>
+					</span>
+				</label>
+			)}
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsCardNumber")}</span>
+				<span className="gui-settings-field-hint">
+					{brand
+						? t("settings.secretsCardBrandDetected", { brand: cardBrandLabel(brand) })
+						: t("settings.secretsCardNumberHint")}
+				</span>
+				<span className="gui-settings-field-control">
+					<input
+						type="password"
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field="card-number"
+						inputMode="numeric"
+						value={form.number}
+						placeholder={t("settings.secretsCardNumberPlaceholder")}
+						spellCheck={false}
+						autoComplete="new-password"
+						autoFocus={form.mode === "replace"}
+						disabled={busy}
+						onChange={event => onChange({ number: event.target.value })}
+					/>
+				</span>
+			</label>
+			<div className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsCardExpiry")}</span>
+				<span className="gui-settings-field-control gui-secret-card-expiry">
+					<input
+						type="text"
+						className="gui-secret-input"
+						data-secret-field="card-exp-month"
+						inputMode="numeric"
+						maxLength={2}
+						value={form.expMonth}
+						placeholder={t("settings.secretsCardExpMonthPlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange({ expMonth: event.target.value })}
+					/>
+					<input
+						type="text"
+						className="gui-secret-input"
+						data-secret-field="card-exp-year"
+						inputMode="numeric"
+						maxLength={4}
+						value={form.expYear}
+						placeholder={t("settings.secretsCardExpYearPlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange({ expYear: event.target.value })}
+					/>
+				</span>
+			</div>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsCardCvc")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsCardCvcHint")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						type="password"
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field="card-cvc"
+						inputMode="numeric"
+						maxLength={4}
+						value={form.cvc}
+						placeholder={t("settings.secretsCardCvcPlaceholder")}
+						spellCheck={false}
+						autoComplete="new-password"
+						disabled={busy}
+						onChange={event => onChange({ cvc: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsCardHolder")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="card-holder"
+						value={form.holder}
+						placeholder={t("settings.secretsCardHolderPlaceholder")}
+						disabled={busy}
+						onChange={event => onChange({ holder: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsPurpose")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="card-purpose"
+						value={form.purpose}
+						placeholder={t("settings.secretsPurposePlaceholder")}
+						disabled={busy}
+						onChange={event => onChange({ purpose: event.target.value })}
+					/>
+				</span>
+			</label>
+			<div className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsCardBilling")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsCardBillingHint")}</span>
+				<span className="gui-settings-field-control">
+					<GuiSelect
+						value={form.billing}
+						onChange={next => onChange({ billing: next })}
+						ariaLabel={t("settings.secretsCardBilling")}
+						disabled={busy}
+						options={billingOptions}
+					/>
+				</span>
+			</div>
+			<div className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsScope")}</span>
+				<span className="gui-settings-field-hint">
+					{form.mode === "replace" ? t("settings.secretsCardReplaceHint") : t("settings.secretsScopeAllHint")}
+				</span>
+			</div>
+			<div className="gui-secret-form-foot">
+				<div className="gui-secret-form-actions">
+					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+						{t("settings.cancel")}
+					</button>
+					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+						{busy ? t("settings.secretsSaving") : t("general.save")}
+					</button>
+				</div>
+			</div>
+			{error && (
+				<div className="gui-secret-form-error" role="alert">
+					{error}
+				</div>
+			)}
+		</form>
+	);
+}
+
+const CONTACT_FIELD_UI: ReadonlyArray<{
+	key: ContactFieldKey;
+	labelKey: TranslationKey;
+	placeholderKey: TranslationKey;
+	type?: string;
+	autoComplete?: string;
+}> = [
+	{
+		key: "name",
+		labelKey: "settings.secretsContactFieldName",
+		placeholderKey: "settings.secretsContactFieldNamePlaceholder",
+		autoComplete: "name",
+	},
+	{
+		key: "line1",
+		labelKey: "settings.secretsContactFieldLine1",
+		placeholderKey: "settings.secretsContactFieldLine1Placeholder",
+		autoComplete: "address-line1",
+	},
+	{
+		key: "line2",
+		labelKey: "settings.secretsContactFieldLine2",
+		placeholderKey: "settings.secretsContactFieldLine2Placeholder",
+		autoComplete: "address-line2",
+	},
+	{
+		key: "city",
+		labelKey: "settings.secretsContactFieldCity",
+		placeholderKey: "settings.secretsContactFieldCityPlaceholder",
+		autoComplete: "address-level2",
+	},
+	{
+		key: "region",
+		labelKey: "settings.secretsContactFieldRegion",
+		placeholderKey: "settings.secretsContactFieldRegionPlaceholder",
+		autoComplete: "address-level1",
+	},
+	{
+		key: "postalCode",
+		labelKey: "settings.secretsContactFieldPostalCode",
+		placeholderKey: "settings.secretsContactFieldPostalCodePlaceholder",
+		autoComplete: "postal-code",
+	},
+	{
+		key: "country",
+		labelKey: "settings.secretsContactFieldCountry",
+		placeholderKey: "settings.secretsContactFieldCountryPlaceholder",
+		autoComplete: "country-name",
+	},
+	{
+		key: "phone",
+		labelKey: "settings.secretsContactFieldPhone",
+		placeholderKey: "settings.secretsContactFieldPhonePlaceholder",
+		type: "tel",
+		autoComplete: "tel",
+	},
+	{
+		key: "email",
+		labelKey: "settings.secretsContactFieldEmail",
+		placeholderKey: "settings.secretsContactFieldEmailPlaceholder",
+		type: "email",
+		autoComplete: "email",
+	},
+];
+
+/** Add or replace a contact from Settings → Vault. Field values are masked by
+ *  the page's write-only contract: they are typed in, never read back. */
+function SecretContactForm({
+	form,
+	busy,
+	locked,
+	error,
+	onChange,
+	onCancel,
+	onSubmit,
+}: {
+	form: ContactFormState;
+	busy: boolean;
+	locked: boolean;
+	error: string | null;
+	onChange(patch: Partial<ContactFormState>): void;
+	onCancel(): void;
+	onSubmit(): void;
+}): ReactNode {
+	return (
+		<form
+			className="gui-agent-card gui-secret-form"
+			data-secret-form="contact"
+			aria-busy={busy}
+			onSubmit={event => {
+				event.preventDefault();
+				onSubmit();
+			}}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || busy) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<div className="gui-secret-form-head">
+				<span className="gui-secret-form-title">
+					{form.mode === "add"
+						? t("settings.secretsAddContact")
+						: t("settings.secretsReplaceContactTitle", { name: form.name })}
+				</span>
+				{form.mode === "replace" && <span className="gui-secret-name">{form.name}</span>}
+			</div>
+			{form.mode === "add" && (
+				<label className="gui-settings-field">
+					<span className="gui-settings-field-label">{t("settings.secretsName")}</span>
+					<span className="gui-settings-field-hint">{t("settings.secretsContactNameHint")}</span>
+					<span className="gui-settings-field-control">
+						<input
+							className="gui-secret-input gui-secret-input--mono"
+							data-secret-field="contact-entry-name"
+							value={form.name}
+							placeholder={t("settings.secretsContactNamePlaceholder")}
+							spellCheck={false}
+							autoComplete="off"
+							autoFocus
+							disabled={busy}
+							onChange={event => onChange({ name: event.target.value.toUpperCase() })}
+						/>
+					</span>
+				</label>
+			)}
+			{CONTACT_FIELD_UI.map(field => (
+				<label className="gui-settings-field" key={field.key}>
+					<span className="gui-settings-field-label">{t(field.labelKey)}</span>
+					<span className="gui-settings-field-control">
+						<input
+							className="gui-secret-input"
+							type={field.type ?? "text"}
+							data-secret-field={`contact-${field.key}`}
+							value={form.fields[field.key]}
+							placeholder={t(field.placeholderKey)}
+							autoComplete={field.autoComplete ?? "off"}
+							disabled={busy}
+							onChange={event => onChange({ fields: { ...form.fields, [field.key]: event.target.value } })}
+						/>
+					</span>
+				</label>
+			))}
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsPurpose")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="contact-purpose"
+						value={form.purpose}
+						placeholder={t("settings.secretsPurposePlaceholder")}
+						disabled={busy}
+						onChange={event => onChange({ purpose: event.target.value })}
+					/>
+				</span>
+			</label>
+			<div className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsScope")}</span>
+				<span className="gui-settings-field-hint">
+					{form.mode === "replace" ? t("settings.secretsContactReplaceHint") : t("settings.secretsScopeAllHint")}
+				</span>
+			</div>
+			<div className="gui-secret-form-foot">
+				<div className="gui-secret-form-actions">
+					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+						{t("settings.cancel")}
+					</button>
+					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+						{busy ? t("settings.secretsSaving") : t("general.save")}
+					</button>
+				</div>
+			</div>
+			{error && (
+				<div className="gui-secret-form-error" role="alert">
+					{error}
+				</div>
+			)}
+		</form>
+	);
+}
+
 function botsModeOptions(): readonly SegmentedOption<"all" | "some">[] {
 	return [
 		{ value: "all", label: t("settings.secretsBotsAll") },
@@ -960,6 +1496,7 @@ function botsModeOptions(): readonly SegmentedOption<"all" | "some">[] {
 function SecretEditPanel({
 	form,
 	botOptions,
+	contactOptions,
 	busy,
 	error,
 	onChange,
@@ -968,6 +1505,8 @@ function SecretEditPanel({
 }: {
 	form: EditFormState;
 	botOptions: BotOption[];
+	/** Saved contact names the card's billing contact picker offers. */
+	contactOptions: string[];
 	busy: boolean;
 	error: string | null;
 	onChange(patch: Partial<EditFormState>): void;
@@ -975,7 +1514,17 @@ function SecretEditPanel({
 	onSubmit(): void;
 }): ReactNode {
 	const isProvider = form.entry.readOnly === true && form.entry.source !== undefined;
-	const isLogin = !isProvider && entryKind(form.entry) === "login";
+	const kind = entryKind(form.entry);
+	const isLogin = !isProvider && kind === "login";
+	const isCard = !isProvider && kind === "card";
+	const isContact = !isProvider && kind === "contact";
+	const cardBillingOptions = [
+		{ value: "", label: t("settings.secretsCardBillingNone") },
+		...[...new Set([...contactOptions, ...(form.cardBilling ? [form.cardBilling] : [])])].map(name => ({
+			value: name,
+			label: name,
+		})),
+	];
 	// Known bots plus any stored id the roster no longer has (a deleted bot), so
 	// an existing grant stays visible and can be removed.
 	const choices: BotOption[] = [...botOptions];
@@ -1043,6 +1592,114 @@ function SecretEditPanel({
 						</div>
 					))}
 			</div>
+			{isCard && (
+				<>
+					<div className="gui-settings-field">
+						<span className="gui-settings-field-label">{t("settings.secretsCardExpiry")}</span>
+						<span className="gui-settings-field-control gui-secret-card-expiry">
+							<input
+								type="text"
+								className="gui-secret-input"
+								data-secret-field="edit-card-exp-month"
+								inputMode="numeric"
+								maxLength={2}
+								value={form.cardExpMonth}
+								placeholder={t("settings.secretsCardExpMonthPlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+								disabled={busy}
+								onChange={event => onChange({ cardExpMonth: event.target.value })}
+							/>
+							<input
+								type="text"
+								className="gui-secret-input"
+								data-secret-field="edit-card-exp-year"
+								inputMode="numeric"
+								maxLength={4}
+								value={form.cardExpYear}
+								placeholder={t("settings.secretsCardExpYearPlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+								disabled={busy}
+								onChange={event => onChange({ cardExpYear: event.target.value })}
+							/>
+						</span>
+					</div>
+					<label className="gui-settings-field">
+						<span className="gui-settings-field-label">{t("settings.secretsCardHolder")}</span>
+						<span className="gui-settings-field-control">
+							<input
+								className="gui-secret-input"
+								data-secret-field="edit-card-holder"
+								value={form.cardHolder}
+								placeholder={t("settings.secretsCardHolderPlaceholder")}
+								autoComplete="off"
+								disabled={busy}
+								onChange={event => onChange({ cardHolder: event.target.value })}
+							/>
+						</span>
+					</label>
+					<div className="gui-settings-field">
+						<span className="gui-settings-field-label">{t("settings.secretsCardBilling")}</span>
+						<span className="gui-settings-field-hint">{t("settings.secretsCardBillingHint")}</span>
+						<span className="gui-settings-field-control">
+							<GuiSelect
+								value={form.cardBilling}
+								onChange={next => onChange({ cardBilling: next })}
+								ariaLabel={t("settings.secretsCardBilling")}
+								disabled={busy}
+								options={cardBillingOptions}
+							/>
+						</span>
+					</div>
+					<p className="gui-note">{t("settings.secretsEditCardNote")}</p>
+				</>
+			)}
+			{isContact && (
+				<>
+					{CONTACT_FIELD_UI.map(field => {
+						const clear = form.contactClears[field.key];
+						return (
+							<div className="gui-settings-field" key={field.key} data-secret-contact-row={field.key}>
+								<span className="gui-settings-field-label">{t(field.labelKey)}</span>
+								<span className="gui-settings-field-control">
+									<input
+										className="gui-secret-input"
+										type={field.type ?? "text"}
+										data-secret-field={`edit-contact-${field.key}`}
+										value={form.contactValues[field.key]}
+										placeholder={t("settings.secretsContactKeepPlaceholder")}
+										autoComplete="off"
+										disabled={busy || clear}
+										onChange={event =>
+											onChange({
+												contactValues: { ...form.contactValues, [field.key]: event.target.value },
+											})
+										}
+									/>
+									<Checkbox
+										checked={clear}
+										onChange={next =>
+											onChange({
+												contactClears: { ...form.contactClears, [field.key]: next },
+												...(next
+													? {
+															contactValues: { ...form.contactValues, [field.key]: "" },
+														}
+													: {}),
+											})
+										}
+										disabled={busy}
+										label={t("settings.secretsContactClearField")}
+										dataAttrs={{ "data-secret-field": `edit-contact-clear-${field.key}` }}
+									/>
+								</span>
+							</div>
+						);
+					})}
+					<p className="gui-note">{t("settings.secretsEditContactNote")}</p>
+				</>
+			)}
 			{isLogin && (
 				<>
 					<label className="gui-settings-field">
@@ -1143,6 +1800,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [formError, setFormError] = useState<string | null>(null);
 	const [loginForm, setLoginForm] = useState<LoginFormState | null>(null);
 	const [loginFormError, setLoginFormError] = useState<string | null>(null);
+	const [cardForm, setCardForm] = useState<CardFormState | null>(null);
+	const [cardFormError, setCardFormError] = useState<string | null>(null);
+	const [contactForm, setContactForm] = useState<ContactFormState | null>(null);
+	const [contactFormError, setContactFormError] = useState<string | null>(null);
 	const [kindFilter, setKindFilter] = useState<KindFilter>("all");
 	const [busy, setBusy] = useState(false);
 	const [deleting, setDeleting] = useState<string | null>(null);
@@ -1405,6 +2066,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setActionError(null);
 		setLoginForm(null);
 		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
 		setEditForm(null);
 		setEditError(null);
 		setForm({
@@ -1421,11 +2086,24 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	};
 
 	const openReplace = (entry: SecretEntryView): void => {
+		const kind = entryKind(entry);
+		if (kind === "card") {
+			openReplaceCard(entry);
+			return;
+		}
+		if (kind === "contact") {
+			openReplaceContact(entry);
+			return;
+		}
 		tapFeedback();
 		setFormError(null);
 		setActionError(null);
 		setLoginForm(null);
 		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
 		setEditForm(null);
 		setEditError(null);
 		setForm({
@@ -1453,6 +2131,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setFormError(null);
 		setActionError(null);
 		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
 		setEditForm(null);
 		setEditError(null);
 		setLoginForm({
@@ -1474,16 +2156,125 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setLoginFormError(null);
 	};
 
+	const openAddCard = (): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
+		setEditForm(null);
+		setEditError(null);
+		setActionError(null);
+		setCardFormError(null);
+		setCardForm({
+			mode: "add",
+			name: "",
+			purpose: "",
+			number: "",
+			expMonth: "",
+			expYear: "",
+			cvc: "",
+			holder: "",
+			billing: "",
+		});
+	};
+
+	/** Replacing a card re-enters the number (and optionally CVC/expiry); the
+	 *  saved metadata pre-fills the rest so untouched facts stay as they were. */
+	const openReplaceCard = (entry: SecretEntryView): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
+		setEditForm(null);
+		setEditError(null);
+		setActionError(null);
+		setCardFormError(null);
+		setCardForm({
+			mode: "replace",
+			name: entry.name,
+			purpose: entry.purpose,
+			number: "",
+			expMonth: String(entry.card?.expMonth ?? ""),
+			expYear: String(entry.card?.expYear ?? ""),
+			cvc: "",
+			holder: entry.card?.name ?? "",
+			billing: entry.card?.billing ?? "",
+		});
+	};
+
+	const closeCardForm = (): void => {
+		// Drop the typed number and CVC with the form; nothing keeps them in state.
+		setCardForm(null);
+		setCardFormError(null);
+	};
+
+	const openAddContact = (): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setEditForm(null);
+		setEditError(null);
+		setActionError(null);
+		setContactFormError(null);
+		setContactForm({
+			mode: "add",
+			name: "",
+			purpose: "",
+			fields: emptyContactFields(),
+		});
+	};
+
+	const openReplaceContact = (entry: SecretEntryView): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setEditForm(null);
+		setEditError(null);
+		setActionError(null);
+		setContactFormError(null);
+		setContactForm({
+			mode: "replace",
+			name: entry.name,
+			purpose: entry.purpose,
+			fields: emptyContactFields(),
+		});
+	};
+
+	const closeContactForm = (): void => {
+		setContactForm(null);
+		setContactFormError(null);
+	};
+
 	const openEdit = (entry: SecretEntryView): void => {
 		tapFeedback();
 		setForm(null);
 		setFormError(null);
 		setLoginForm(null);
 		setLoginFormError(null);
+		setCardForm(null);
+		setCardFormError(null);
+		setContactForm(null);
+		setContactFormError(null);
 		setActionError(null);
 		setEditError(null);
 		const botsValue = entryBots(entry);
-		const login = entryKind(entry) === "login" ? entry.login : undefined;
+		const kind = entryKind(entry);
+		const login = kind === "login" ? entry.login : undefined;
+		const card = kind === "card" ? entry.card : undefined;
 		setEditForm({
 			entry,
 			botsMode: botsValue === "all" ? "all" : "some",
@@ -1499,6 +2290,22 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				originalLabel: field.label,
 			})),
 			clearTotp: false,
+			cardExpMonth: card ? String(card.expMonth) : "",
+			cardExpYear: card ? String(card.expYear) : "",
+			cardHolder: card?.name ?? "",
+			cardBilling: card?.billing ?? "",
+			contactValues: emptyContactFields(),
+			contactClears: {
+				name: false,
+				line1: false,
+				line2: false,
+				city: false,
+				region: false,
+				postalCode: false,
+				country: false,
+				phone: false,
+				email: false,
+			},
 		});
 	};
 
@@ -1515,6 +2322,61 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		const isProvider = entry.readOnly === true && entry.source !== undefined;
 		const kind = entryKind(entry);
 		let loginPayload: Record<string, unknown> | undefined;
+		let cardPayload: Record<string, unknown> | undefined;
+		let contactPayload: Record<string, unknown> | undefined;
+		if (kind === "card") {
+			const expMonth = Number(editForm.cardExpMonth);
+			const expYear = Number(editForm.cardExpYear);
+			if (!Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12) {
+				setEditError(t("settings.secretsCardExpInvalid"));
+				return;
+			}
+			if (!Number.isInteger(expYear) || expYear < 2000 || expYear > 2100) {
+				setEditError(t("settings.secretsCardExpInvalid"));
+				return;
+			}
+			const holder = editForm.cardHolder.trim();
+			if (holder.length > 200) {
+				setEditError(t("settings.secretsCardHolderTooLong"));
+				return;
+			}
+			cardPayload = {
+				expMonth,
+				expYear,
+				// An emptied holder clears the recorded cardholder name.
+				name: holder,
+				// "" clears the billing contact binding; a name must be a saved contact.
+				billing: editForm.cardBilling,
+			};
+		}
+		if (kind === "contact") {
+			const update: Record<string, string> = {};
+			let remaining = 0;
+			for (const key of CONTACT_FIELD_KEYS) {
+				if (editForm.contactClears[key]) {
+					update[key] = "";
+					continue;
+				}
+				const value = editForm.contactValues[key].trim();
+				if (value.length > CONTACT_FIELD_MAX[key]) {
+					setEditError(t("settings.secretsContactFieldTooLong", { max: CONTACT_FIELD_MAX[key] }));
+					return;
+				}
+				if (value !== "") {
+					update[key] = value;
+					remaining++;
+				} else {
+					// Blank means keep the stored value; the entry already had at least one.
+					remaining++;
+				}
+			}
+			// A contact whose every field is cleared has nothing left to store.
+			if (remaining === 0) {
+				setEditError(t("settings.secretsContactNeedsOne"));
+				return;
+			}
+			contactPayload = update;
+		}
 		if (!isProvider && kind === "login") {
 			const site = editForm.site.trim().toLowerCase();
 			const username = editForm.username.trim();
@@ -1584,6 +2446,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 					name: entry.name,
 					bots: botsPayload,
 					...(loginPayload ? { login: loginPayload } : {}),
+					...(cardPayload ? { card: cardPayload } : {}),
+					...(contactPayload ? { contact: contactPayload } : {}),
 				});
 				if (result?.entry) {
 					const updated = result.entry;
@@ -1680,6 +2544,131 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			// The daemon's own reason stays in the form; the password remains in
 			// the masked input so a retry does not force retyping.
 			setLoginFormError(t("settings.secretsLoginSaveFailed", { error: errorText(error) }));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	/** Save a payment card from Settings. The number/CVC are masked and only
+	 *  sent to the daemon; they are dropped with the form on success/close. */
+	const submitCardForm = async (): Promise<void> => {
+		if (!rpc || !cardForm || busy || status?.locked === true) return;
+		const isAdd = cardForm.mode === "add";
+		const name = cardForm.name.trim();
+		const digits = cardForm.number.replace(/\D/g, "");
+		const expMonth = Number(cardForm.expMonth);
+		const expYear = Number(cardForm.expYear);
+		const cvc = cardForm.cvc.trim();
+		if (isAdd && !SECRET_NAME_PATTERN.test(name)) {
+			setCardFormError(t("settings.secretsInvalidName"));
+			return;
+		}
+		if (digits.length < 12 || digits.length > 19 || !luhnValid(digits)) {
+			setCardFormError(t("settings.secretsCardNumberInvalid"));
+			return;
+		}
+		if (
+			!Number.isInteger(expMonth) ||
+			expMonth < 1 ||
+			expMonth > 12 ||
+			!Number.isInteger(expYear) ||
+			expYear < 2000 ||
+			expYear > 2100
+		) {
+			setCardFormError(t("settings.secretsCardExpInvalid"));
+			return;
+		}
+		if (cvc !== "" && !/^\d{3,4}$/.test(cvc)) {
+			setCardFormError(t("settings.secretsCardCvcInvalid"));
+			return;
+		}
+		if (isAdd && entries.some(entry => entry.name === name)) {
+			setCardFormError(t("settings.secretsNameExists"));
+			return;
+		}
+		setBusy(true);
+		setCardFormError(null);
+		try {
+			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.set", {
+				name: isAdd ? name : cardForm.name,
+				...(cardForm.purpose.trim() ? { purpose: cardForm.purpose.trim() } : {}),
+				kind: "card",
+				card: {
+					number: digits,
+					expMonth,
+					expYear,
+					...(cvc ? { cvc } : {}),
+					...(cardForm.holder.trim() ? { name: cardForm.holder.trim() } : {}),
+					...(cardForm.billing ? { billing: cardForm.billing } : {}),
+				},
+			});
+			if (result?.entry) {
+				const entry = result.entry;
+				setEntries(current =>
+					current.some(item => item.name === entry.name)
+						? current.map(item => (item.name === entry.name ? entry : item))
+						: [...current, entry],
+				);
+			}
+			// Drop the typed number and CVC with the form, then refresh the list.
+			setCardForm(null);
+			reload();
+		} catch (error) {
+			setCardFormError(t("settings.secretsCardSaveFailed", { error: errorText(error) }));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	/** Save a contact from Settings. At least one of the nine fields is required;
+	 *  values are written only and never read back by this page. */
+	const submitContactForm = async (): Promise<void> => {
+		if (!rpc || !contactForm || busy || status?.locked === true) return;
+		const isAdd = contactForm.mode === "add";
+		const name = contactForm.name.trim();
+		if (isAdd && !SECRET_NAME_PATTERN.test(name)) {
+			setContactFormError(t("settings.secretsInvalidName"));
+			return;
+		}
+		const fields: Record<string, string> = {};
+		for (const key of CONTACT_FIELD_KEYS) {
+			const value = contactForm.fields[key].trim();
+			if (value === "") continue;
+			if (value.length > CONTACT_FIELD_MAX[key]) {
+				setContactFormError(t("settings.secretsContactFieldTooLong", { max: CONTACT_FIELD_MAX[key] }));
+				return;
+			}
+			fields[key] = value;
+		}
+		if (Object.keys(fields).length === 0) {
+			setContactFormError(t("settings.secretsContactNeedsOne"));
+			return;
+		}
+		if (isAdd && entries.some(entry => entry.name === name)) {
+			setContactFormError(t("settings.secretsNameExists"));
+			return;
+		}
+		setBusy(true);
+		setContactFormError(null);
+		try {
+			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.set", {
+				name: isAdd ? name : contactForm.name,
+				...(contactForm.purpose.trim() ? { purpose: contactForm.purpose.trim() } : {}),
+				kind: "contact",
+				contact: fields,
+			});
+			if (result?.entry) {
+				const entry = result.entry;
+				setEntries(current =>
+					current.some(item => item.name === entry.name)
+						? current.map(item => (item.name === entry.name ? entry : item))
+						: [...current, entry],
+				);
+			}
+			setContactForm(null);
+			reload();
+		} catch (error) {
+			setContactFormError(t("settings.secretsContactSaveFailed", { error: errorText(error) }));
 		} finally {
 			setBusy(false);
 		}
@@ -1981,8 +2970,21 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const listKnown = rpc !== null && !loading && !listError;
 	const normalizedQuery = query.trim().toLowerCase();
 	const loginCount = entries.filter(entry => entryKind(entry) === "login").length;
-	const secretCount = entries.length - loginCount;
-	const kindCounts = { all: entries.length, login: loginCount, secret: secretCount };
+	const cardCount = entries.filter(entry => entryKind(entry) === "card").length;
+	const contactCount = entries.filter(entry => entryKind(entry) === "contact").length;
+	const secretCount = entries.length - loginCount - cardCount - contactCount;
+	const kindCounts = {
+		all: entries.length,
+		login: loginCount,
+		secret: secretCount,
+		card: cardCount,
+		contact: contactCount,
+	};
+	/** Saved contacts a card may bind as its billing contact (for the card forms). */
+	const contactNames = entries
+		.filter(entry => entryKind(entry) === "contact")
+		.map(entry => entry.name)
+		.sort((a, b) => a.localeCompare(b));
 	const visible = entries.filter(entry => {
 		if (kindFilter !== "all" && entryKind(entry) !== kindFilter) return false;
 		if (!normalizedQuery) return true;
@@ -1997,12 +2999,26 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			...(entry.login?.hosts ?? []),
 			...(entry.login?.alsoOn ?? []),
 			...(entry.login?.extraFields ?? []).map(field => field.label),
+			entry.card
+				? `${entry.card.brand} ${entry.card.last4} ${entry.card.name ?? ""} ${entry.card.billing ?? ""}`
+				: "",
+			entry.contact?.name ?? "",
+			entry.contact?.hasAddress ? t("settings.secretsContactHasAddress") : "",
+			entry.contact?.hasPhone ? t("settings.secretsContactHasPhone") : "",
+			entry.contact?.hasEmail ? t("settings.secretsContactHasEmail") : "",
 		]
 			.join(" ")
 			.toLowerCase();
 		return haystack.includes(normalizedQuery);
 	});
-	const bodyOpen = form !== null || loginForm !== null || importing || grantForm !== null || editForm !== null;
+	const bodyOpen =
+		form !== null ||
+		loginForm !== null ||
+		cardForm !== null ||
+		contactForm !== null ||
+		importing ||
+		grantForm !== null ||
+		editForm !== null;
 	// Which body is on screen. The rows and the empty state share one key because
 	// they are the same "list" state as far as the motion is concerned; the count
 	// or filter changing is not a shape change.
@@ -2010,15 +3026,19 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		? "loading"
 		: loginForm
 			? "login-form"
-			: editForm
-				? "edit"
-				: form
-					? `form:${form.mode}`
-					: importing
-						? "import"
-						: grantForm
-							? "grant"
-							: "list";
+			: cardForm
+				? "card-form"
+				: contactForm
+					? "contact-form"
+					: editForm
+						? "edit"
+						: form
+							? `form:${form.mode}`
+							: importing
+								? "import"
+								: grantForm
+									? "grant"
+									: "list";
 	const locked = status?.locked === true;
 	/** Bot id → display name, for row meta and the authorize panel. */
 	const botNameById = new Map(bots.map(bot => [bot.id, bot.name]));
@@ -2558,6 +3578,24 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						</button>
 						<button
 							type="button"
+							className="gui-btn"
+							data-secret-action="add-card"
+							disabled={bodyOpen || locked}
+							onClick={openAddCard}
+						>
+							<CreditCard size={13} aria-hidden="true" /> {t("settings.secretsAddCard")}
+						</button>
+						<button
+							type="button"
+							className="gui-btn"
+							data-secret-action="add-contact"
+							disabled={bodyOpen || locked}
+							onClick={openAddContact}
+						>
+							<User size={13} aria-hidden="true" /> {t("settings.secretsAddContact")}
+						</button>
+						<button
+							type="button"
 							className="gui-btn gui-btn-primary"
 							disabled={bodyOpen || locked}
 							onClick={openAdd}
@@ -2573,6 +3611,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 								setFormError(null);
 								setLoginForm(null);
 								setLoginFormError(null);
+								setCardForm(null);
+								setCardFormError(null);
+								setContactForm(null);
+								setContactFormError(null);
 								setEditForm(null);
 								setEditError(null);
 								setImporting(true);
@@ -2588,13 +3630,15 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 
 			{listKnown && entries.length > 0 && (
 				<div className="gui-secret-filters" data-secret-filters>
-					<Segmented<KindFilter>
-						className="gui-seg--compact gui-secret-filter"
-						ariaLabel={t("settings.secretsFilterLabel")}
-						value={kindFilter}
-						options={filterOptions(kindCounts)}
-						onChange={next => setKindFilter(next)}
-					/>
+					<div className="gui-secret-filter-wrap">
+						<Segmented<KindFilter>
+							className="gui-seg--compact gui-secret-filter"
+							ariaLabel={t("settings.secretsFilterLabel")}
+							value={kindFilter}
+							options={filterOptions(kindCounts)}
+							onChange={next => setKindFilter(next)}
+						/>
+					</div>
 					<SearchField
 						size="compact"
 						className="gui-secret-search"
@@ -2632,10 +3676,38 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						onCancel={closeLoginForm}
 						onSubmit={() => void submitLoginForm()}
 					/>
+				) : cardForm ? (
+					<SecretCardForm
+						form={cardForm}
+						contacts={contactNames}
+						busy={busy}
+						locked={locked}
+						error={cardFormError}
+						onChange={patch => {
+							setCardFormError(null);
+							setCardForm(current => (current ? { ...current, ...patch } : current));
+						}}
+						onCancel={closeCardForm}
+						onSubmit={() => void submitCardForm()}
+					/>
+				) : contactForm ? (
+					<SecretContactForm
+						form={contactForm}
+						busy={busy}
+						locked={locked}
+						error={contactFormError}
+						onChange={patch => {
+							setContactFormError(null);
+							setContactForm(current => (current ? { ...current, ...patch } : current));
+						}}
+						onCancel={closeContactForm}
+						onSubmit={() => void submitContactForm()}
+					/>
 				) : editForm ? (
 					<SecretEditPanel
 						form={editForm}
 						botOptions={bots}
+						contactOptions={contactNames}
 						busy={editBusy}
 						error={editError}
 						onChange={patch => {
@@ -2814,6 +3886,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							const kind = entryKind(entry);
 							const isProvider = entry.readOnly === true && entry.source !== undefined;
 							const login = kind === "login" ? entry.login : undefined;
+							const card = kind === "card" ? entry.card : undefined;
+							const contact = kind === "contact" ? entry.contact : undefined;
 							const botsValue = entryBots(entry);
 							const botsText = botsSummary(botsValue);
 							const alsoOn = loginAlsoOn(login);
@@ -2821,6 +3895,19 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							const grantedTo = isProvider
 								? []
 								: grants.filter(grant => grant.keys.includes(entry.name)).map(grant => grant.server);
+							const cardMeta = card
+								? [
+										`${cardBrandLabel(card.brand)} •••• ${card.last4} · ${t(
+											"settings.secretsCardExpiryValue",
+											{
+												month: String(card.expMonth).padStart(2, "0"),
+												year: card.expYear,
+											},
+										)}`,
+										card.name || null,
+										card.billing ? t("settings.secretsCardBillingValue", { name: card.billing }) : null,
+									]
+								: [];
 							const metaParts = isProvider
 								? [
 										entry.source?.vault
@@ -2839,22 +3926,38 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 											entry.purpose || null,
 											entry.lastUsedAt ? lastUsedText(entry) : null,
 										]
-									: [
-											entry.delivery === "file"
-												? t("settings.secretsDeliveryFile")
-												: entry.delivery === "http"
-													? t("settings.secretsDeliveryHttpMeta", {
-															scheme: httpSchemeName(entry.http?.scheme),
-														})
-													: t("settings.secretsDeliveryEnv"),
-											...(entry.delivery === "http" && entry.http?.origins.length
-												? [entry.http.origins.join("、")]
-												: []),
-											entry.scope === "all" ? null : scopeLabel(entry.scope),
-											botsText,
-											entry.purpose || null,
-											entry.lastUsedAt ? lastUsedText(entry) : null,
-										];
+									: kind === "card"
+										? [
+												...cardMeta,
+												entry.scope === "all" ? null : scopeLabel(entry.scope),
+												botsText,
+												entry.purpose || null,
+												entry.lastUsedAt ? lastUsedText(entry) : null,
+											]
+										: kind === "contact"
+											? [
+													contactSummary(contact) || null,
+													entry.scope === "all" ? null : scopeLabel(entry.scope),
+													botsText,
+													entry.purpose || null,
+													entry.lastUsedAt ? lastUsedText(entry) : null,
+												]
+											: [
+													entry.delivery === "file"
+														? t("settings.secretsDeliveryFile")
+														: entry.delivery === "http"
+															? t("settings.secretsDeliveryHttpMeta", {
+																	scheme: httpSchemeName(entry.http?.scheme),
+																})
+															: t("settings.secretsDeliveryEnv"),
+													...(entry.delivery === "http" && entry.http?.origins.length
+														? [entry.http.origins.join("、")]
+														: []),
+													entry.scope === "all" ? null : scopeLabel(entry.scope),
+													botsText,
+													entry.purpose || null,
+													entry.lastUsedAt ? lastUsedText(entry) : null,
+												];
 							const meta = metaParts.filter(Boolean).join(" · ");
 							// A login's extra origins and extra-field labels are facts about
 							// where it fills and what it asks for; the one-line meta above
@@ -2883,10 +3986,15 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									data-secret-http-origins={entry.http?.origins.join(",")}
 									data-secret-source={entry.source?.provider}
 									data-secret-readonly={isProvider ? "true" : undefined}
+									{...(card ? { "data-secret-brand": card.brand, "data-secret-last4": card.last4 } : {})}
 								>
 									<span className="gui-secret-row-icon">
 										{kind === "login" ? (
 											<LogIn size={13} aria-hidden="true" />
+										) : kind === "card" ? (
+											<CreditCard size={13} aria-hidden="true" />
+										) : kind === "contact" ? (
+											<User size={13} aria-hidden="true" />
 										) : (
 											<KeyRound size={13} aria-hidden="true" />
 										)}

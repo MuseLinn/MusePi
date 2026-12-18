@@ -58,6 +58,7 @@ export class ApprovalService implements DaemonService {
 		"approval.summary": "summary",
 		"computer.handoffAnswer": "handoffAnswer",
 		"browser.handoffAnswer": "browserHandoffAnswer",
+		"credential.useAnswer": "credentialUseAnswer",
 		"code.answer": "codeAnswer",
 	} as const;
 
@@ -217,6 +218,31 @@ export class ApprovalService implements DaemonService {
 			if (live.approvals.resolveBrowserHandoff?.(p.requestId, decision) === true) return { ok: true };
 		}
 		throw new Error(`Unknown browser hand-off request: ${p.requestId}`);
+	}
+
+	/**
+	 * RPC credential.useAnswer：支付卡/联系人每次使用前的确认。`allow` 只对这一次
+	 * 生效（没有“总是允许”）；`deny`（含超时）不改页面。卡片与填充都由工具与桥完成，
+	 * 这里只结算等待中的确认请求。
+	 */
+	credentialUseAnswer(params: { requestId: string; decision?: "allow" | "deny"; sessionId?: string }): {
+		ok: true;
+	} {
+		const p = (params ?? {}) as { requestId?: unknown; decision?: unknown; sessionId?: unknown };
+		if (typeof p.requestId !== "string" || !p.requestId)
+			throw new Error("credential.useAnswer: requestId is required");
+		const decision = p.decision === "allow" ? "allow" : "deny";
+		if (typeof p.sessionId === "string" && p.sessionId) {
+			const live = this.#deps.get(p.sessionId);
+			if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+			if (live.approvals.resolveCredentialUse?.(p.requestId, decision) !== true)
+				throw new Error(`Unknown credential use request: ${p.requestId}`);
+			return { ok: true };
+		}
+		for (const live of this.#deps.allSessions?.() ?? []) {
+			if (live.approvals.resolveCredentialUse?.(p.requestId, decision) === true) return { ok: true };
+		}
+		throw new Error(`Unknown credential use request: ${p.requestId}`);
 	}
 
 	/** RPC tool.deny：拒绝待审批工具调用，note 成为 agent 看到的拒绝理由。 */

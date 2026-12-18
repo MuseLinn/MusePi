@@ -257,7 +257,6 @@ export class SecretService implements DaemonService {
 	async set(params: SecretSetParams): Promise<SecretSetResult> {
 		const p = (params ?? {}) as Partial<SecretSetParams>;
 		const name = validateSecretName(p.name);
-		const value = validateSecretValue(p.value);
 		// The settings page has no session context, so it cannot ask for workspace
 		// scope; only a card answer resolves one from the asking session.
 		if (p.scope === "workspace") {
@@ -265,6 +264,19 @@ export class SecretService implements DaemonService {
 		}
 		const bots = p.bots !== undefined ? validateSecretBots(p.bots) : undefined;
 		const store = getAgentSecretStore(this.#deps.agentDir());
+		if (p.kind === "card") {
+			// A card's number and CVC stay in the encrypted envelope; nothing here
+			// reaches bash, a file or the provider-boundary registration.
+			if (!p.card) throw new Error("A card entry needs card details");
+			const entry = await store.setCard(name, p.card, p.purpose, p.scope === "all" ? "all" : undefined, bots);
+			return { entry };
+		}
+		if (p.kind === "contact") {
+			if (!p.contact) throw new Error("A contact entry needs contact fields");
+			const entry = await store.setContact(name, p.contact, p.purpose, p.scope === "all" ? "all" : undefined, bots);
+			return { entry };
+		}
+		const value = validateSecretValue(p.value);
 		if (p.kind === "login") {
 			if (p.http !== undefined) {
 				throw new Error('http configuration is only valid for delivery "http"');
@@ -303,10 +315,10 @@ export class SecretService implements DaemonService {
 	}
 
 	/**
-	 * Edit authorization or a login's non-secret half without touching its
-	 * password: widen `scope` to every session, set `bots`, or update login
-	 * metadata (site, username, exactHost, alsoOn, extra fields, TOTP key).
-	 * At least one change is required; an unknown entry is an error.
+	 * Edit authorization or an entry's non-secret metadata without touching its
+	 * secret value: widen `scope` to every session, set `bots`, edit a login's
+	 * non-secret half, a card's expiry/holder/billing contact, or a contact's
+	 * fields. At least one change is required; an unknown entry is an error.
 	 */
 	async update(params: SecretUpdateParams): Promise<SecretUpdateResult> {
 		const p = (params ?? {}) as Partial<SecretUpdateParams>;
@@ -314,8 +326,10 @@ export class SecretService implements DaemonService {
 		const hasScope = p.scope !== undefined;
 		const hasBots = p.bots !== undefined;
 		const hasLogin = p.login !== undefined;
-		if (!hasScope && !hasBots && !hasLogin) {
-			throw new Error("secret.update needs scope, bots or login metadata to change.");
+		const hasCard = p.card !== undefined;
+		const hasContact = p.contact !== undefined;
+		if (!hasScope && !hasBots && !hasLogin && !hasCard && !hasContact) {
+			throw new Error("secret.update needs scope, bots, login, card or contact metadata to change.");
 		}
 		if (hasScope && p.scope !== "all") {
 			throw new Error("Only widening to every session is supported here.");
@@ -323,10 +337,12 @@ export class SecretService implements DaemonService {
 		const bots = hasBots ? validateSecretBots(p.bots) : undefined;
 		const store = getAgentSecretStore(this.#deps.agentDir());
 		let entry: SecretEntryView | undefined;
-		// Login metadata is the step that can fail on validation after the entry
-		// exists, so it runs first; bots were validated above, and scope widening
-		// only fails on a missing entry (which login/bots would have caught).
+		// Metadata edits are the steps that can fail on validation after the entry
+		// exists, so they run first; bots were validated above, and scope widening
+		// only fails on a missing entry (which metadata/bots would have caught).
 		if (hasLogin) entry = await store.updateLogin(name, p.login!);
+		if (hasCard) entry = await store.updateCard(name, p.card!);
+		if (hasContact) entry = await store.updateContact(name, p.contact!);
 		if (hasBots && bots !== undefined) entry = await store.setBots(name, bots);
 		if (hasScope) entry = await store.setScope(name, "all");
 		const result = entry ?? (await store.getEntry(name));
@@ -350,7 +366,6 @@ export class SecretService implements DaemonService {
 		const { live, pending } = this.#findPending(p.requestId, p.sessionId);
 		const store = getAgentSecretStore(this.#deps.agentDir());
 		if (action === "save") {
-			const value = validateSecretValue(p.value);
 			const scope = resolveScopeChoice(p.scope, pending.workspace);
 			// Grant rule: an explicit answer wins; otherwise a stored entry keeps
 			// its existing bots, and a brand-new entry saved from a bot session is
@@ -364,10 +379,17 @@ export class SecretService implements DaemonService {
 						: pending.botId
 							? [pending.botId]
 							: "all";
-			if (pending.kind === "login") {
+			if (pending.kind === "card") {
+				if (!p.card) throw new Error("A card answer needs card details");
+				await store.setCard(pending.name, p.card, pending.purpose, scope, bots);
+			} else if (pending.kind === "contact") {
+				if (!p.contact) throw new Error("A contact answer needs contact fields");
+				await store.setContact(pending.name, p.contact, pending.purpose, scope, bots);
+			} else if (pending.kind === "login") {
 				if (p.http !== undefined) {
 					throw new Error('http configuration is only valid for delivery "http"');
 				}
+				const value = validateSecretValue(p.value);
 				// A login's password stays in the vault and is only ever typed into a
 				// form; it must never reach the obfuscator's bash env or a file.
 				await store.set(pending.name, value, pending.purpose, scope, "env", {
@@ -388,6 +410,7 @@ export class SecretService implements DaemonService {
 					throw new Error('http configuration is only valid for delivery "http"');
 				}
 				const http = p.http ?? pending.http;
+				const value = validateSecretValue(p.value);
 				// `undefined` keeps what the entry already had; a new entry defaults to
 				// every session, which is the pre-scope behaviour.
 				await store.set(pending.name, value, pending.purpose, scope, p.delivery ?? pending.delivery, {

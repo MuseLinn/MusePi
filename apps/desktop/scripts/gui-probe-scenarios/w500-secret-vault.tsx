@@ -256,7 +256,7 @@ export default {
 		},
 		expect: {
 			addLoginExists: true,
-			filters: ["全部 · 4", "登录 · 2", "密钥 · 2"],
+			filters: ["全部 · 4", "登录 · 2", "密钥 · 2", "卡片 · 0", "联系人 · 0"],
 			rows: ["GITHUB_TOKEN", "STRIPE_KEY", "ACME_PORTAL", "GITLAB_LOGIN"],
 			loginRows: 2,
 			secretRows: 2,
@@ -343,7 +343,7 @@ export default {
 		expect: {
 			rows: ["GITLAB_LOGIN"],
 			searchValue: "gitlab",
-			filters: ["全部 · 4", "登录 · 2", "密钥 · 2"],
+			filters: ["全部 · 4", "登录 · 2", "密钥 · 2", "卡片 · 0", "联系人 · 0"],
 			horizontalOverflow: false,
 		},
 	},
@@ -361,7 +361,7 @@ export default {
 			addSecretDisabled: true,
 			lockedTitle: true,
 			protectionLocked: "true",
-			filters: ["全部 · 4", "登录 · 2", "密钥 · 2"],
+			filters: ["全部 · 4", "登录 · 2", "密钥 · 2", "卡片 · 0", "联系人 · 0"],
 		},
 	},
 } satisfies Record<string, GuiScenario>;

@@ -52,6 +52,11 @@ import type {
 } from "../secrets/agent-store";
 import type { OneTimeCodeAskResult, OneTimeCodeUIContext } from "../secrets/one-time-code-ui";
 import { getOneTimeCodeVault } from "../secrets/one-time-code-vault";
+import type {
+	CredentialUseAsk,
+	CredentialUseDecision,
+	CredentialUseUIContext,
+} from "../tools/browser/credential-use-ui";
 import type { BrowserHandoffUIContext } from "../tools/browser/handoff-ui";
 
 export interface PendingApproval {
@@ -131,8 +136,8 @@ export interface PendingSecret {
 	requestId: string;
 	name: string;
 	purpose: string;
-	/** `fill` collects a value; `allow` extends scope; `login` collects a sign-in. */
-	kind: "fill" | "allow" | "login";
+	/** `fill` collects a value; `allow` extends scope; `login`/`card`/`contact` collect a credential. */
+	kind: "fill" | "allow" | "login" | "card" | "contact";
 	/** Delivery a new save should use. */
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration when `delivery` is `http`. */
@@ -145,6 +150,10 @@ export interface PendingSecret {
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
 	/** For `login`: extra exact origins this login also fills on. */
 	alsoOn?: string[];
+	/** For `card`: saved contacts the card may bind as its billing contact. */
+	billingContacts?: string[];
+	/** For `card`: a billing contact the request proposes to preselect. */
+	billing?: string;
 	/** The asking session's bot, when it is a bot (shown on the card, default grant). */
 	botId?: string;
 	botName?: string;
@@ -169,13 +178,15 @@ export function secretRequestPayload(record: PendingSecret): {
 	requestId: string;
 	name: string;
 	purpose: string;
-	kind: "fill" | "allow" | "login";
+	kind: "fill" | "allow" | "login" | "card" | "contact";
 	delivery: SecretDelivery;
 	http?: SecretHttpConfig;
 	site?: string;
 	helpUrl?: string;
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
 	alsoOn?: string[];
+	billingContacts?: string[];
+	billing?: string;
 	botId?: string;
 	botName?: string;
 	providerHint?: string;
@@ -199,6 +210,8 @@ export function secretRequestPayload(record: PendingSecret): {
 		...(record.helpUrl ? { helpUrl: record.helpUrl } : {}),
 		...(record.extraFields?.length ? { extraFields: record.extraFields } : {}),
 		...(record.alsoOn?.length ? { alsoOn: record.alsoOn } : {}),
+		...(record.billingContacts?.length ? { billingContacts: record.billingContacts } : {}),
+		...(record.billing ? { billing: record.billing } : {}),
 		...(record.botId ? { botId: record.botId } : {}),
 		...(record.botName ? { botName: record.botName } : {}),
 		...(record.providerHint ? { providerHint: record.providerHint } : {}),
@@ -386,6 +399,44 @@ export function browserHandoffRequestPayload(record: PendingBrowserHandoff): {
 	};
 }
 
+/**
+ * One parked per-use confirmation before `fill_card` / `fill_contact` types a
+ * saved card or contact into the page. No value is stored here — only the
+ * non-sensitive summary and field labels shown on the card. Every call creates
+ * a fresh record; there is no "always allow" state.
+ */
+export interface PendingCredentialUse {
+	requestId: string;
+	kind: "card" | "contact";
+	name: string;
+	origin: string;
+	summary: string;
+	fields: string[];
+	botId?: string;
+	resolve(decision: CredentialUseDecision): void;
+}
+
+/** Wire payload for a `credential-use-request` push (never carries a value). */
+export function credentialUseRequestPayload(record: PendingCredentialUse): {
+	requestId: string;
+	kind: "card" | "contact";
+	name: string;
+	origin: string;
+	summary: string;
+	fields: string[];
+	botId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		kind: record.kind,
+		name: record.name,
+		origin: record.origin,
+		summary: record.summary,
+		fields: [...record.fields],
+		...(record.botId ? { botId: record.botId } : {}),
+	};
+}
+
 /** Outcome of a parked mail-connect request, settled by the card/centre. */
 export type MailConnectResult = { status: "connected"; accountId: string; address: string } | { status: "cancelled" };
 
@@ -540,6 +591,10 @@ export interface ApprovalBridge {
 	/** Active browser hand-off requests keyed by requestId. */
 	pendingBrowserHandoffs?: Map<string, PendingBrowserHandoff>;
 	resolveBrowserHandoff?(requestId: string, decision: "done" | "decline"): boolean;
+	/** Active per-use confirmations for saved cards/contacts, keyed by requestId. */
+	pendingCredentialUses?: Map<string, PendingCredentialUse>;
+	/** Settle a per-use confirmation ("allow" | "deny"); the fill itself runs in the tool. */
+	resolveCredentialUse?(requestId: string, decision: CredentialUseDecision): boolean;
 	/** Active mail-connect requests keyed by requestId. */
 	pendingMailConnects: Map<string, PendingMailConnect>;
 	/** Settle a mail-connect wait. The account write already happened
@@ -558,6 +613,7 @@ export interface ApprovalBridge {
 		computerHandoffs: string[];
 		oneTimeCodes: string[];
 		browserHandoffs: string[];
+		credentialUses: string[];
 		mailConnects: string[];
 	};
 }
@@ -598,6 +654,10 @@ export interface ApprovalBridgeOptions {
 	onBrowserHandoffRequest?: (record: PendingBrowserHandoff) => void;
 	/** Called after a browser hand-off settles, including timeout decline. */
 	onBrowserHandoffResolved?: (requestId: string) => void;
+	/** Push a newly parked per-use card/contact confirmation to subscribers. */
+	onCredentialUseRequest?: (record: PendingCredentialUse) => void;
+	/** Called after a per-use confirmation settles, including timeout deny. */
+	onCredentialUseResolved?: (requestId: string) => void;
 	/** Push a newly parked mail-connect request to subscribers. */
 	onMailConnectRequest?: (record: PendingMailConnect) => void;
 	/** Called after a mail-connect request settles, including the timeout cancel. */
@@ -676,6 +736,7 @@ export function createApprovalBridge(
 	const pendingComputerHandoffs = new Map<string, PendingComputerHandoff>();
 	const pendingOneTimeCodes = new Map<string, PendingOneTimeCode>();
 	const pendingBrowserHandoffs = new Map<string, PendingBrowserHandoff>();
+	const pendingCredentialUses = new Map<string, PendingCredentialUse>();
 	const pendingMailConnects = new Map<string, PendingMailConnect>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
@@ -689,6 +750,7 @@ export function createApprovalBridge(
 	const recentComputerHandoffs = new Map<string, number>();
 	const recentOneTimeCodes = new Map<string, number>();
 	const recentBrowserHandoffs = new Map<string, number>();
+	const recentCredentialUses = new Map<string, number>();
 	const recentMailConnects = new Map<string, number>();
 	const RECENT_TTL_MS = 60_000;
 	const RECENT_MAX = 64;
@@ -717,6 +779,9 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentBrowserHandoffs) {
 			if (at < cutoff) recentBrowserHandoffs.delete(requestId);
+		}
+		for (const [requestId, at] of recentCredentialUses) {
+			if (at < cutoff) recentCredentialUses.delete(requestId);
 		}
 		for (const [requestId, at] of recentMailConnects) {
 			if (at < cutoff) recentMailConnects.delete(requestId);
@@ -761,6 +826,11 @@ export function createApprovalBridge(
 			if (oldest === undefined) break;
 			recentBrowserHandoffs.delete(oldest);
 		}
+		while (recentCredentialUses.size > RECENT_MAX) {
+			const oldest = recentCredentialUses.keys().next().value;
+			if (oldest === undefined) break;
+			recentCredentialUses.delete(oldest);
+		}
 		while (recentMailConnects.size > RECENT_MAX) {
 			const oldest = recentMailConnects.keys().next().value;
 			if (oldest === undefined) break;
@@ -797,6 +867,10 @@ export function createApprovalBridge(
 	};
 	const rememberBrowserHandoff = (requestId: string): void => {
 		recentBrowserHandoffs.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberCredentialUse = (requestId: string): void => {
+		recentCredentialUses.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const rememberMailConnect = (requestId: string): void => {
@@ -867,7 +941,8 @@ export function createApprovalBridge(
 		AgentMailUIContext &
 		ComputerHandoffUIContext &
 		OneTimeCodeUIContext &
-		BrowserHandoffUIContext = {
+		BrowserHandoffUIContext &
+		CredentialUseUIContext = {
 		// A page that holds the turn is answered through the GUI's widget card.
 		widgetAnswers: true,
 		// The approval gate awaits this exact select; any OTHER select (ask
@@ -1192,6 +1267,8 @@ export function createApprovalBridge(
 				...(request.helpUrl ? { helpUrl: request.helpUrl } : {}),
 				...(request.extraFields?.length ? { extraFields: request.extraFields } : {}),
 				...(request.alsoOn?.length ? { alsoOn: request.alsoOn } : {}),
+				...(request.billingContacts?.length ? { billingContacts: request.billingContacts } : {}),
+				...(request.billing ? { billing: request.billing } : {}),
 				...(request.botId ? { botId: request.botId } : {}),
 				...(request.botName ? { botName: request.botName } : {}),
 				...(request.providerHint ? { providerHint: request.providerHint } : {}),
@@ -1365,6 +1442,38 @@ export function createApprovalBridge(
 				rememberBrowserHandoff(requestId);
 			});
 			options.onBrowserHandoffRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
+		async requestCredentialUse(ask: CredentialUseAsk) {
+			// A fresh record every time: nothing is cached and there is no
+			// "always allow", so the person confirms each card/contact fill.
+			const requestId = `daemon-credential-use-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<CredentialUseDecision>();
+			const record: PendingCredentialUse = {
+				requestId,
+				kind: ask.kind,
+				name: ask.name,
+				origin: ask.origin,
+				summary: ask.summary,
+				fields: [...ask.fields],
+				...(ask.botId ? { botId: ask.botId } : {}),
+				resolve: decision => {
+					if (!pendingCredentialUses.has(requestId)) return;
+					pendingCredentialUses.delete(requestId);
+					notifyApprovals();
+					resolve(decision);
+				},
+			};
+			pendingCredentialUses.set(requestId, record);
+			armTimeout(requestId, () => {
+				// Walking away or a dead client is a deny, never an implicit allow.
+				if (!pendingCredentialUses.has(requestId)) return;
+				record.resolve("deny");
+				options.onCredentialUseResolved?.(requestId);
+				rememberCredentialUse(requestId);
+			});
+			options.onCredentialUseRequest?.(record);
 			notifyApprovals();
 			return await promise;
 		},
@@ -1552,6 +1661,16 @@ export function createApprovalBridge(
 			rememberBrowserHandoff(requestId);
 			return true;
 		},
+		pendingCredentialUses,
+		resolveCredentialUse(requestId, decision) {
+			const record = pendingCredentialUses.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(decision);
+			options.onCredentialUseResolved?.(requestId);
+			rememberCredentialUse(requestId);
+			return true;
+		},
 		pendingMailConnects,
 		resolveMailConnect(requestId, result) {
 			const record = pendingMailConnects.get(requestId);
@@ -1573,6 +1692,7 @@ export function createApprovalBridge(
 				computerHandoffs: [...recentComputerHandoffs.keys()],
 				oneTimeCodes: [...recentOneTimeCodes.keys()],
 				browserHandoffs: [...recentBrowserHandoffs.keys()],
+				credentialUses: [...recentCredentialUses.keys()],
 				mailConnects: [...recentMailConnects.keys()],
 			};
 		},

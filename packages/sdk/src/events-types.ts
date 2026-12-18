@@ -25,6 +25,8 @@ export type SessionStreamEnvelope = {
 		| "code-request-end"
 		| "browser-handoff"
 		| "browser-handoff-end"
+		| "credential-use-request"
+		| "credential-use-request-end"
 		| "agent-lifecycle"
 		| "agent-progress"
 		| "agent-event"

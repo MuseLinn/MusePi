@@ -17,6 +17,13 @@ import * as path from "node:path";
 import { isEnoent, logger } from "@musepi/pi-utils";
 import type {
 	SecretBots,
+	SecretCardBrand,
+	SecretCardInput,
+	SecretCardUpdate,
+	SecretCardView,
+	SecretContactFields,
+	SecretContactUpdate,
+	SecretContactView,
 	SecretDelivery,
 	SecretEntryView,
 	SecretHttpConfig,
@@ -48,6 +55,10 @@ import { parseTotpKey, totpCode } from "./totp";
 
 export type {
 	SecretBots,
+	SecretCardBrand,
+	SecretCardView,
+	SecretContactFields,
+	SecretContactView,
 	SecretDelivery,
 	SecretEntryView,
 	SecretHttpConfig,
@@ -132,6 +143,204 @@ export function secretBotIncludes(bots: SecretBots, botId?: string | null): bool
 	if (bots === "all") return true;
 	if (typeof botId !== "string" || botId.trim() === "") return true;
 	return bots.includes(botId.trim());
+}
+
+// ---------------------------------------------------------------------------
+// Payment cards and contacts (W510)
+//
+// A card's number and CVC and a contact's nine fields live only in the
+// encrypted envelope. Metadata and `SecretEntryView` carry non-sensitive
+// summaries: brand/last4/expiry/holder/billing for a card, and
+// name + has-address/phone/email flags for a contact. `getValue`, `values()`
+// and bash injection never touch either kind.
+// ---------------------------------------------------------------------------
+
+export const CARD_MIN_DIGITS = 12;
+export const CARD_MAX_DIGITS = 19;
+export const MAX_CARD_NAME_LENGTH = 200;
+
+/** Upper bounds for the nine contact fields; longer values are refused. */
+export const MAX_CONTACT_FIELD_LENGTHS: Readonly<Record<keyof SecretContactFields, number>> = {
+	name: 200,
+	line1: 300,
+	line2: 300,
+	city: 120,
+	region: 120,
+	postalCode: 40,
+	country: 80,
+	phone: 60,
+	email: 254,
+};
+
+export const CONTACT_FIELD_KEYS: ReadonlyArray<keyof SecretContactFields> = [
+	"name",
+	"line1",
+	"line2",
+	"city",
+	"region",
+	"postalCode",
+	"country",
+	"phone",
+	"email",
+];
+
+const CARD_BRANDS: ReadonlySet<string> = new Set(["visa", "mastercard", "amex", "discover", "unionpay", "other"]);
+
+/** Luhn checksum over a digit-only string. */
+export function luhnValid(digits: string): boolean {
+	if (!/^\d+$/.test(digits)) return false;
+	let sum = 0;
+	let double = false;
+	for (let i = digits.length - 1; i >= 0; i--) {
+		let digit = digits.charCodeAt(i) - 48;
+		if (double) {
+			digit *= 2;
+			if (digit > 9) digit -= 9;
+		}
+		sum += digit;
+		double = !double;
+	}
+	return sum % 10 === 0;
+}
+
+/** Brand from the leading digits (unionpay before discover: 62 overlaps 622). */
+export function detectCardBrand(digits: string): SecretCardBrand {
+	if (/^4/.test(digits)) return "visa";
+	if (/^(5[1-5]|2[2-7])/.test(digits)) return "mastercard";
+	if (/^3[47]/.test(digits)) return "amex";
+	if (/^62/.test(digits)) return "unionpay";
+	if (/^(6011|64[4-9]|65)/.test(digits)) return "discover";
+	return "other";
+}
+
+/** Strip spaces and hyphens, require 12–19 digits and a valid Luhn check. */
+export function normalizeCardNumber(raw: unknown): string {
+	if (typeof raw !== "string") throw new Error("Card number must be a string");
+	const digits = raw.replace(/[\s-]/g, "");
+	if (!/^\d{12,19}$/.test(digits)) {
+		throw new Error(`Card number must be ${CARD_MIN_DIGITS}–${CARD_MAX_DIGITS} digits (spaces and hyphens allowed)`);
+	}
+	if (!luhnValid(digits)) throw new Error("Card number is not valid (failed the Luhn check)");
+	return digits;
+}
+
+function cardExpiryMonth(raw: unknown): number {
+	const month = typeof raw === "number" ? raw : Number(raw);
+	if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error("Card expiry month must be 1–12");
+	return month;
+}
+
+function cardExpiryYear(raw: unknown): number {
+	const year = typeof raw === "number" ? raw : Number(raw);
+	if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error("Card expiry year must be 2000–2100");
+	return year;
+}
+
+function cardHolderName(raw: unknown): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== "string") throw new Error("Cardholder name must be a string");
+	const name = raw.trim().replace(/\s+/g, " ");
+	if (name.length > MAX_CARD_NAME_LENGTH) {
+		throw new Error(`Cardholder name must be at most ${MAX_CARD_NAME_LENGTH} characters`);
+	}
+	return name === "" ? undefined : name;
+}
+
+/** Validate card input and split it into the non-secret view and the sealed record. */
+export function normalizeCardInput(input: unknown): {
+	view: SecretCardView;
+	number: string;
+	cvc?: string;
+} {
+	if (!isRecord(input)) throw new Error("Card details are required");
+	const number = normalizeCardNumber(input.number);
+	const expMonth = cardExpiryMonth(input.expMonth);
+	const expYear = cardExpiryYear(input.expYear);
+	let cvc: string | undefined;
+	if (input.cvc !== undefined && input.cvc !== null && input.cvc !== "") {
+		if (typeof input.cvc !== "string") throw new Error("Card security code must be a string");
+		const trimmed = input.cvc.trim();
+		if (!/^\d{3,4}$/.test(trimmed)) throw new Error("Card security code must be 3 or 4 digits");
+		cvc = trimmed;
+	}
+	const name = cardHolderName(input.name);
+	let billing: string | undefined;
+	if (input.billing !== undefined && input.billing !== null && input.billing !== "") {
+		if (typeof input.billing !== "string") throw new Error("Billing contact must be a contact name");
+		const trimmed = input.billing.trim();
+		if (trimmed !== "") billing = trimmed;
+	}
+	return {
+		view: {
+			brand: detectCardBrand(number),
+			last4: number.slice(-4),
+			expMonth,
+			expYear,
+			...(name ? { name } : {}),
+			...(billing ? { billing } : {}),
+		},
+		number,
+		...(cvc ? { cvc } : {}),
+	};
+}
+
+function normalizeContactField(key: keyof SecretContactFields, raw: unknown): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== "string") throw new Error(`Contact field ${key} must be a string`);
+	const value = raw.trim().replace(/\s+/g, " ");
+	if (value === "") return undefined;
+	const max = MAX_CONTACT_FIELD_LENGTHS[key];
+	if (value.length > max) throw new Error(`Contact field ${key} must be at most ${max} characters`);
+	return value;
+}
+
+/** The non-sensitive overview of a contact's fields. */
+export function contactViewOf(fields: SecretContactFields): SecretContactView {
+	return {
+		...(fields.name ? { name: fields.name } : {}),
+		hasAddress: Boolean(
+			fields.line1 || fields.line2 || fields.city || fields.region || fields.postalCode || fields.country,
+		),
+		hasPhone: Boolean(fields.phone),
+		hasEmail: Boolean(fields.email),
+	};
+}
+
+/** Validate the nine contact fields; at least one must be non-empty. */
+export function normalizeContactFields(input: unknown): {
+	fields: SecretContactFields;
+	view: SecretContactView;
+} {
+	if (!isRecord(input)) throw new Error("Contact fields are required");
+	const fields: SecretContactFields = {};
+	for (const key of CONTACT_FIELD_KEYS) {
+		const value = normalizeContactField(key, input[key]);
+		if (value !== undefined) fields[key] = value;
+	}
+	if (Object.keys(fields).length === 0) throw new Error("A contact needs at least one non-empty field");
+	return { fields, view: contactViewOf(fields) };
+}
+
+function parseStoredCard(card: unknown): SecretCardView {
+	if (!isRecord(card)) return { brand: "other", last4: "", expMonth: 0, expYear: 0 };
+	return {
+		brand: typeof card.brand === "string" && CARD_BRANDS.has(card.brand) ? (card.brand as SecretCardBrand) : "other",
+		last4: typeof card.last4 === "string" && /^\d{4}$/.test(card.last4) ? card.last4 : "",
+		expMonth: typeof card.expMonth === "number" ? card.expMonth : 0,
+		expYear: typeof card.expYear === "number" ? card.expYear : 0,
+		...(typeof card.name === "string" && card.name !== "" ? { name: card.name } : {}),
+		...(typeof card.billing === "string" && card.billing !== "" ? { billing: card.billing } : {}),
+	};
+}
+
+function parseStoredContact(contact: unknown): SecretContactView {
+	if (!isRecord(contact)) return { hasAddress: false, hasPhone: false, hasEmail: false };
+	return {
+		...(typeof contact.name === "string" && contact.name !== "" ? { name: contact.name } : {}),
+		hasAddress: contact.hasAddress === true,
+		hasPhone: contact.hasPhone === true,
+		hasEmail: contact.hasEmail === true,
+	};
 }
 
 /** Labels the built-in fill heuristic already owns; an extra field may not reuse one. */
@@ -336,6 +545,10 @@ interface SecretMetadata {
 			bots: SecretBots;
 			/** Present exactly when `kind` is `login`; the password stays in the envelope. */
 			login?: SecretLoginView;
+			/** Present exactly when `kind` is `card`; number and CVC stay in the envelope. */
+			card?: SecretCardView;
+			/** Present exactly when `kind` is `contact`; the nine fields stay in the envelope. */
+			contact?: SecretContactView;
 			delivery: SecretDelivery;
 			/** Present exactly when `delivery` is `http`; non-secret metadata. */
 			http?: SecretHttpConfig;
@@ -563,7 +776,14 @@ export class AgentSecretStore {
 				) {
 					continue;
 				}
-				const kind: SecretKind = value.kind === "login" ? "login" : "secret";
+				const kind: SecretKind =
+					value.kind === "login"
+						? "login"
+						: value.kind === "card"
+							? "card"
+							: value.kind === "contact"
+								? "contact"
+								: "secret";
 				const delivery = normalizeSecretDelivery(value.delivery, "env");
 				const http = kind === "secret" && delivery === "http" ? parseStoredHttp(value.http) : undefined;
 				entries[name] = {
@@ -572,6 +792,8 @@ export class AgentSecretStore {
 					kind,
 					bots: parseStoredSecretBots(value.bots),
 					...(kind === "login" ? { login: parseStoredLogin(value.login) } : {}),
+					...(kind === "card" ? { card: parseStoredCard(value.card) } : {}),
+					...(kind === "contact" ? { contact: parseStoredContact(value.contact) } : {}),
 					delivery,
 					...(http ? { http } : {}),
 					createdAt: value.createdAt,
@@ -638,12 +860,12 @@ export class AgentSecretStore {
 		return entry ? this.#toView(name, entry) : undefined;
 	}
 
-	/** Decrypted value, or undefined when the entry is missing, unreadable, or a login. */
+	/** Decrypted value, or undefined when the entry is missing, unreadable, or not a plain secret. */
 	async getValue(name: string): Promise<string | undefined> {
-		// A saved login's password is not a value the agent may use: it belongs to
-		// a browser form, and `loginCredentials` is the only reader.
+		// A login, card or contact is never a value the agent may use: they belong
+		// to browser forms, and their own fill readers are the only way out.
 		const entry = await this.getEntry(name);
-		if (entry?.kind === "login") return undefined;
+		if (entry && entry.kind !== "secret") return undefined;
 		const values = await readSecret(this.#values, name);
 		return values?.[VALUE_KEY];
 	}
@@ -662,6 +884,9 @@ export class AgentSecretStore {
 		return await withWriteLock(this.metadataFile, async () => {
 			const metadata = await this.#readMetadata();
 			const previous = metadata.entries[name];
+			if (previous && (previous.kind === "card" || previous.kind === "contact")) {
+				throw new Error(`${name} is a saved ${previous.kind}; replace it through its own ${previous.kind} form.`);
+			}
 			const now = Date.now();
 			const kind: SecretKind = identity?.kind === "login" || previous?.kind === "login" ? "login" : "secret";
 			// A login never leaves the store as a value: no env var, no file, no
@@ -1026,6 +1251,253 @@ export class AgentSecretStore {
 		});
 	}
 
+	/**
+	 * Save (or replace) a payment card. The number and CVC go into the encrypted
+	 * envelope; metadata keeps only brand/last4/expiry/holder/billing. A billing
+	 * contact must already exist as a saved `contact`.
+	 */
+	async setCard(
+		name: string,
+		input: SecretCardInput,
+		purpose?: string,
+		scope?: unknown,
+		bots?: SecretBots,
+	): Promise<SecretEntryView> {
+		validateSecretName(name);
+		const normalized = normalizeCardInput(input);
+		const requestedBots = bots !== undefined ? validateSecretBots(bots) : undefined;
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const previous = metadata.entries[name];
+			if (normalized.view.billing !== undefined) {
+				const billing = metadata.entries[normalized.view.billing];
+				if (!billing || billing.kind !== "contact") {
+					throw new Error(
+						`Billing contact "${normalized.view.billing}" does not exist; save it as a contact first.`,
+					);
+				}
+			}
+			const now = Date.now();
+			const next: SecretMetadata["entries"][string] = {
+				purpose: typeof purpose === "string" ? purpose : (previous?.purpose ?? ""),
+				scope: normalizeSecretScope(scope, previous?.scope ?? "all"),
+				kind: "card",
+				bots: requestedBots ?? previous?.bots ?? "all",
+				card: normalized.view,
+				delivery: "env",
+				createdAt: previous?.createdAt ?? now,
+				updatedAt: now,
+				...(previous?.lastUsedAt !== undefined ? { lastUsedAt: previous.lastUsedAt } : {}),
+			};
+			// Whole-record rewrite: a replaced card never keeps the old number/CVC.
+			await replaceSecret(this.#values, name, {
+				number: normalized.number,
+				...(normalized.cvc ? { cvc: normalized.cvc } : {}),
+			});
+			metadata.entries[name] = next;
+			await this.#writeMetadata(metadata);
+			await this.removeDeliveryFile(name);
+			return this.#toView(name, next);
+		});
+	}
+
+	/** Save (or replace) a contact. The nine fields go into the encrypted envelope. */
+	async setContact(
+		name: string,
+		input: SecretContactFields,
+		purpose?: string,
+		scope?: unknown,
+		bots?: SecretBots,
+	): Promise<SecretEntryView> {
+		validateSecretName(name);
+		const normalized = normalizeContactFields(input);
+		const requestedBots = bots !== undefined ? validateSecretBots(bots) : undefined;
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const previous = metadata.entries[name];
+			const now = Date.now();
+			const next: SecretMetadata["entries"][string] = {
+				purpose: typeof purpose === "string" ? purpose : (previous?.purpose ?? ""),
+				scope: normalizeSecretScope(scope, previous?.scope ?? "all"),
+				kind: "contact",
+				bots: requestedBots ?? previous?.bots ?? "all",
+				contact: normalized.view,
+				delivery: "env",
+				createdAt: previous?.createdAt ?? now,
+				updatedAt: now,
+				...(previous?.lastUsedAt !== undefined ? { lastUsedAt: previous.lastUsedAt } : {}),
+			};
+			await replaceSecret(this.#values, name, { ...normalized.fields });
+			metadata.entries[name] = next;
+			await this.#writeMetadata(metadata);
+			await this.removeDeliveryFile(name);
+			return this.#toView(name, next);
+		});
+	}
+
+	/**
+	 * Edit a saved card's non-secret metadata (expiry, holder, billing contact).
+	 * The number and CVC are never changed here — replacing the card is `setCard`.
+	 */
+	async updateCard(name: string, update: SecretCardUpdate): Promise<SecretEntryView> {
+		validateSecretName(name);
+		if (!isRecord(update)) throw new Error("Card update must be an object");
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			if (entry.kind !== "card" || !entry.card) throw new Error(`Secret ${name} is not a saved card`);
+			const previous = entry.card;
+			const expMonth = update.expMonth !== undefined ? cardExpiryMonth(update.expMonth) : previous.expMonth;
+			const expYear = update.expYear !== undefined ? cardExpiryYear(update.expYear) : previous.expYear;
+			const nameOnCard = update.name !== undefined ? cardHolderName(update.name) : previous.name;
+			let billing = previous.billing;
+			if (update.billing !== undefined) {
+				if (update.billing === null || update.billing === "") {
+					billing = undefined;
+				} else if (typeof update.billing !== "string") {
+					throw new Error("Billing contact must be a contact name");
+				} else {
+					const trimmed = update.billing.trim();
+					if (trimmed === "") {
+						billing = undefined;
+					} else {
+						const contact = metadata.entries[trimmed];
+						if (!contact || contact.kind !== "contact") {
+							throw new Error(`Billing contact "${trimmed}" does not exist; save it as a contact first.`);
+						}
+						billing = trimmed;
+					}
+				}
+			}
+			entry.card = {
+				brand: previous.brand,
+				last4: previous.last4,
+				expMonth,
+				expYear,
+				...(nameOnCard ? { name: nameOnCard } : {}),
+				...(billing ? { billing } : {}),
+			};
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
+		});
+	}
+
+	/**
+	 * Edit a saved contact's fields. A non-empty value sets the field, `""`
+	 * deletes it, and an omitted key keeps the stored value. The nine fields are
+	 * read and rewritten in the encrypted envelope; at least one must remain.
+	 */
+	async updateContact(name: string, update: SecretContactUpdate): Promise<SecretEntryView> {
+		validateSecretName(name);
+		if (!isRecord(update)) throw new Error("Contact update must be an object");
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			if (entry.kind !== "contact" || !entry.contact) throw new Error(`Secret ${name} is not a saved contact`);
+			const record = await readSecret(this.#values, name);
+			if (record === undefined) {
+				throw new Error("The saved contact could not be read; unlock the vault and try again.");
+			}
+			const next: Record<string, string> = { ...record };
+			for (const key of CONTACT_FIELD_KEYS) {
+				const raw = (update as Record<string, unknown>)[key];
+				if (raw === undefined) continue;
+				if (raw === null || raw === "") {
+					delete next[key];
+					continue;
+				}
+				const value = normalizeContactField(key, raw);
+				if (value === undefined) delete next[key];
+				else next[key] = value;
+			}
+			const fields: SecretContactFields = {};
+			for (const key of CONTACT_FIELD_KEYS) {
+				const value = next[key];
+				if (typeof value === "string" && value !== "") fields[key] = value;
+			}
+			if (Object.keys(fields).length === 0) throw new Error("A contact needs at least one non-empty field");
+			await replaceSecret(this.#values, name, next);
+			entry.contact = contactViewOf(fields);
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
+		});
+	}
+
+	/**
+	 * Everything one card fill needs, for the daemon's own CDP typing. Never
+	 * returned through a tool result. A bound billing contact must still exist,
+	 * be a contact and carry a postal code — the fill refuses rather than guess.
+	 */
+	async cardFill(name: string): Promise<
+		| {
+				brand: SecretCardBrand;
+				last4: string;
+				expMonth: number;
+				expYear: number;
+				number: string;
+				cvc?: string;
+				name?: string;
+				billing?: string;
+				postalCode?: string;
+		  }
+		| undefined
+	> {
+		validateSecretName(name);
+		const entry = await this.getEntry(name);
+		if (entry?.kind !== "card" || !entry.card) return undefined;
+		const record = await readSecret(this.#values, name);
+		const number = record?.number;
+		if (number === undefined) return undefined;
+		const card = entry.card;
+		let postalCode: string | undefined;
+		if (card.billing !== undefined) {
+			const billingEntry = await this.getEntry(card.billing);
+			if (!billingEntry || billingEntry.kind !== "contact") {
+				throw new Error(
+					`Billing contact "${card.billing}" is no longer available; update the card's billing contact before filling.`,
+				);
+			}
+			const billingRecord = await readSecret(this.#values, card.billing);
+			const code = billingRecord?.postalCode;
+			if (typeof code !== "string" || code === "") {
+				throw new Error(
+					`Billing contact "${card.billing}" has no postal code; update it before filling this card.`,
+				);
+			}
+			postalCode = code;
+		}
+		return {
+			brand: card.brand,
+			last4: card.last4,
+			expMonth: card.expMonth,
+			expYear: card.expYear,
+			number,
+			...(record?.cvc ? { cvc: record.cvc } : {}),
+			...(card.name ? { name: card.name } : {}),
+			...(card.billing ? { billing: card.billing } : {}),
+			...(postalCode ? { postalCode } : {}),
+		};
+	}
+
+	/** The stored fields of one saved contact, for the daemon's own CDP typing. */
+	async contactFill(name: string): Promise<SecretContactFields | undefined> {
+		validateSecretName(name);
+		const entry = await this.getEntry(name);
+		if (entry?.kind !== "contact") return undefined;
+		const record = await readSecret(this.#values, name);
+		if (!record) return undefined;
+		const fields: SecretContactFields = {};
+		for (const key of CONTACT_FIELD_KEYS) {
+			const value = record[key];
+			if (typeof value === "string" && value !== "") fields[key] = value;
+		}
+		return Object.keys(fields).length > 0 ? fields : undefined;
+	}
+
 	/** Idempotent: an unknown name is already deleted. */
 	async delete(name: string): Promise<void> {
 		validateSecretName(name);
@@ -1084,9 +1556,9 @@ export class AgentSecretStore {
 			value: string;
 		}> = [];
 		for (const [name, entry] of Object.entries(metadata.entries)) {
-			// A login has no value to export; skipping it here keeps passwords out
-			// of every bash environment and every redaction list.
-			if (entry.kind === "login") continue;
+			// Only plain secrets reach bash/redaction. Logins, cards and contacts
+			// never become an env var or file, so they are skipped here.
+			if (entry.kind !== "secret") continue;
 			const value = await this.getValue(name);
 			if (value === undefined) {
 				logger.warn("Agent secret could not be decrypted; skipping it", { name });
@@ -1124,9 +1596,15 @@ export class AgentSecretStore {
 
 	/** Availability without exposing the value to the caller. A login is available
 	 *  when its password can be decrypted, even though `getValue` never returns it. */
+	/** Availability without exposing the value to the caller. A login, card or
+	 *  contact is available when its sealed record can be decrypted, even though
+	 *  `getValue` never returns any of them. */
 	async available(name: string): Promise<boolean> {
 		const entry = await this.getEntry(name);
-		if (entry?.kind === "login") return (await this.loginCredentials(name)) !== undefined;
+		if (!entry) return false;
+		if (entry.kind === "login") return (await this.loginCredentials(name)) !== undefined;
+		if (entry.kind === "card") return (await readSecret(this.#values, name))?.number !== undefined;
+		if (entry.kind === "contact") return (await this.contactFill(name)) !== undefined;
 		return (await this.getValue(name)) !== undefined;
 	}
 
@@ -1146,6 +1624,8 @@ export class AgentSecretStore {
 						},
 					}
 				: {}),
+			...(entry.card ? { card: { ...entry.card } } : {}),
+			...(entry.contact ? { contact: { ...entry.contact } } : {}),
 			delivery: entry.delivery,
 			...(entry.http ? { http: { ...entry.http, origins: [...entry.http.origins] } } : {}),
 			createdAt: entry.createdAt,
@@ -1170,11 +1650,11 @@ export function getAgentSecretStore(agentDir: string): AgentSecretStore {
 
 /**
  * What the card must collect. `fill` asks for a value; `allow` extends an
- * existing entry's scope; `login` asks for a website sign-in (site, username,
- * password and optionally a 2FA setup key) that the agent will only ever fill,
- * never read.
+ * existing entry's scope; `login` asks for a website sign-in; `card` and
+ * `contact` collect a payment card or contact form. None of them ever reaches
+ * the model as a value.
  */
-export type AgentSecretRequestKind = "fill" | "allow" | "login";
+export type AgentSecretRequestKind = "fill" | "allow" | "login" | "card" | "contact";
 
 /** Tool → UI request. Carries no value and no request id; the host assigns one. */
 export interface AgentSecretRequest {
@@ -1190,6 +1670,10 @@ export interface AgentSecretRequest {
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
 	/** For `login`: extra exact origins this login also fills on. */
 	alsoOn?: string[];
+	/** For `card`: saved contacts the card may bind as its billing contact. */
+	billingContacts?: string[];
+	/** For `card`: a billing contact the request proposes to preselect. */
+	billing?: string;
 	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
 	botId?: string;
 	botName?: string;

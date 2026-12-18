@@ -60,6 +60,8 @@ const SHARED_PROMPT: Readonly<Record<string, string>> = {
 	request_secret: "request-secret",
 	secret_request: "secret-request",
 	request_login: "request-login",
+	request_card: "request-card",
+	request_contact: "request-contact",
 	list_secrets: "list-secrets",
 	web_search: "web-search",
 	send_message: "send-message",

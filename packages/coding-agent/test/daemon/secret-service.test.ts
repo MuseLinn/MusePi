@@ -496,7 +496,7 @@ describe("SecretService W501: bots, login extensions and update", () => {
 		const widened = await service.update({ name: "API_TOKEN", scope: "all", bots: "all" });
 		expect(widened.entry).toMatchObject({ scope: "all", bots: "all" });
 		// update: nothing to change is refused, and bad bots never widen
-		await expect(service.update({ name: "API_TOKEN" })).rejects.toThrow(/needs scope, bots or login/u);
+		await expect(service.update({ name: "API_TOKEN" })).rejects.toThrow(/needs scope, bots, login/u);
 		await expect(service.update({ name: "API_TOKEN", bots: [] })).rejects.toThrow(/must not be empty/u);
 		await expect(service.update({ name: "API_TOKEN", scope: "all", bots: [""] })).rejects.toThrow(
 			/must not be empty/u,

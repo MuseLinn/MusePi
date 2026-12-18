@@ -1253,6 +1253,13 @@
 	gap: 11px;
 	min-width: 0;
 }
+/* Expiry month + year side by side in a card request form (W510). */
+.gui-secret-expiry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: 10px;
+	min-width: 0;
+}
 .gui-secret-field {
 	display: flex;
 	flex-direction: column;

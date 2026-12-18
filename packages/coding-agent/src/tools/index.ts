@@ -51,6 +51,8 @@ import { OfficeConvertTool, OfficeRecalculateTool, OfficeRenderTool } from "./of
 import { wrapToolWithMetaNotice } from "./output-meta";
 import { PresentTool } from "./present";
 import { ReadTool } from "./read";
+import { RequestCardTool } from "./request-card";
+import { RequestContactTool } from "./request-contact";
 import { RequestLoginTool } from "./request-login";
 import { RequestOneTimeCodeTool } from "./request-one-time-code";
 import { RequestSecretTool } from "./request-secret";
@@ -181,7 +183,9 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	office_convert: s => new OfficeConvertTool(s),
 	office_recalculate: s => new OfficeRecalculateTool(s),
 	workflow: s => new WorkflowTool(s),
+	request_card: s => new RequestCardTool(s),
 	request_login: s => new RequestLoginTool(s),
+	request_contact: s => new RequestContactTool(s),
 	request_one_time_code: s => new RequestOneTimeCodeTool(s),
 	request_secret: s => new RequestSecretTool(s),
 	list_secrets: s => new ListSecretsTool(s),

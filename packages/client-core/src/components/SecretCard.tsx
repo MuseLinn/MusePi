@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import { useRevealOnHold } from "@musepi/client-core/src/lib/use-reveal-on-hold";
-import { Checkbox, Icon } from "@musepi/client-ui-primitives";
+import { Checkbox, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Segmented } from "./shell/Segmented";
@@ -20,15 +20,21 @@ export interface SecretRequest {
 	purpose: string;
 	/**
 	 * `fill` asks for a new value, `allow` re-confirms an already saved one,
-	 * and `login` asks for a website sign-in the agent will only ever fill.
+	 * `login` asks for a website sign-in, and `card` / `contact` ask for a
+	 * payment card or contact form the agent will only ever have typed into a
+	 * page after the person confirms each use.
 	 */
-	kind: "fill" | "allow" | "login";
-	/** How the value will reach the agent: env var, private file or local HTTP header injection. */
+	kind: "fill" | "allow" | "login" | "card" | "contact";
+	/** How the value will reach the agent: env var, a private file or local HTTP header injection. */
 	delivery?: "env" | "file" | "http";
 	/** HTTP-injection config for an `http` fill; origins shown in the footer note. */
 	http?: { scheme: "bearer" | "header" | "basic"; header?: string; username?: string; origins: string[] };
 	/** For `login`: the site the agent is on, prefilled in the form. */
 	site?: string;
+	/** For `card`: saved contact names the card may bind as its billing contact. */
+	billingContacts?: string[];
+	/** For `card`: the billing contact the request proposes to preselect. */
+	billing?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: Array<{
 		name: string;
@@ -68,6 +74,27 @@ type SecretAction = "save" | "allow" | "cancel";
 /** Every session, or only the asking session's workspace. */
 type SecretScopeChoice = "all" | "workspace";
 
+export interface SecretCardAnswer {
+	number: string;
+	expMonth: number;
+	expYear: number;
+	cvc?: string;
+	name?: string;
+	billing?: string;
+}
+
+export interface SecretContactAnswer {
+	name?: string;
+	line1?: string;
+	line2?: string;
+	city?: string;
+	region?: string;
+	postalCode?: string;
+	country?: string;
+	phone?: string;
+	email?: string;
+}
+
 export interface SecretAnswer {
 	requestId: string;
 	action: SecretAction;
@@ -80,8 +107,84 @@ export interface SecretAnswer {
 		username: string;
 		totp?: string;
 	};
+	/** For a card card: the payment card the form collected. */
+	card?: SecretCardAnswer;
+	/** For a contact card: the nine contact fields the form collected. */
+	contact?: SecretContactAnswer;
 	/** With `allow`: the saved entry the user picked instead of typing a value. */
 	picked?: string;
+}
+
+const CONTACT_FIELD_KEYS = [
+	"name",
+	"line1",
+	"line2",
+	"city",
+	"region",
+	"postalCode",
+	"country",
+	"phone",
+	"email",
+] as const;
+
+type ContactFieldKey = (typeof CONTACT_FIELD_KEYS)[number];
+type ContactForm = Record<ContactFieldKey, string>;
+
+const EMPTY_CONTACT: ContactForm = {
+	name: "",
+	line1: "",
+	line2: "",
+	city: "",
+	region: "",
+	postalCode: "",
+	country: "",
+	phone: "",
+	email: "",
+};
+
+interface CardForm {
+	number: string;
+	expMonth: string;
+	expYear: string;
+	cvc: string;
+	name: string;
+	billing: string;
+}
+
+function emptyCardForm(billing = ""): CardForm {
+	return { number: "", expMonth: "", expYear: "", cvc: "", name: "", billing };
+}
+
+function cardDigits(value: string): string {
+	return value.replace(/\D/g, "");
+}
+
+/** Luhn checksum, mirroring the store's gate so a typo is caught before sending. */
+function luhnOk(digits: string): boolean {
+	let sum = 0;
+	let double = false;
+	for (let i = digits.length - 1; i >= 0; i--) {
+		let digit = digits.charCodeAt(i) - 48;
+		if (double) {
+			digit *= 2;
+			if (digit > 9) digit -= 9;
+		}
+		sum += digit;
+		double = !double;
+	}
+	return sum % 10 === 0;
+}
+
+/** Brand preview shown next to the card number as the person types. */
+function cardBrandPreview(value: string): string {
+	const digits = cardDigits(value);
+	if (digits.length < 2) return "";
+	if (/^4/.test(digits)) return t("tools.cardBrandVisa");
+	if (/^(5[1-5]|2[2-7])/.test(digits)) return t("tools.cardBrandMastercard");
+	if (/^3[47]/.test(digits)) return t("tools.cardBrandAmex");
+	if (/^62/.test(digits)) return t("tools.cardBrandUnionPay");
+	if (/^(6011|64[4-9]|65)/.test(digits)) return t("tools.cardBrandDiscover");
+	return "";
 }
 
 /** Values this short are redacted only where they stand alone; the card holds
@@ -228,6 +331,10 @@ export function SecretCard({
 	// Off by default, like the site-wide match it opts out of: a login fills on
 	// the site's sign-in hosts unless the user names exactly one.
 	const [loginExactHost, setLoginExactHost] = useState(false);
+	// Card and contact forms: every collected value lives here only until the
+	// daemon accepts the answer, then it is cleared (the form never keeps it).
+	const [card, setCard] = useState<CardForm>(() => emptyCardForm(request.billing ?? ""));
+	const [contact, setContact] = useState<ContactForm>(EMPTY_CONTACT);
 	// A saved entry the user picked instead of typing a value. Held apart from
 	// the form so picking clears the form rather than filling in the fields.
 	const [picked, setPicked] = useState<string | null>(null);
@@ -249,6 +356,8 @@ export function SecretCard({
 	// never left readable on screen after the reader looked at it.
 	const revealPw = useRevealOnHold(busy);
 	const revealTotp = useRevealOnHold(busy);
+	const revealCardNumber = useRevealOnHold(busy);
+	const revealCardCvc = useRevealOnHold(busy);
 
 	// A fresh request starts clean — never carry a previous value over.
 	useEffect(() => {
@@ -258,18 +367,17 @@ export function SecretCard({
 		setLoginUsername("");
 		setLoginTotp("");
 		setLoginExactHost(false);
+		setCard(emptyCardForm(request.billing ?? ""));
+		setContact(EMPTY_CONTACT);
 		setPicked(null);
 		setBusy(false);
 		setError("");
 		setSettled(null);
 		setReplacing(false);
-	}, [request.requestId, request.site]);
+	}, [request.requestId, request.site, request.billing]);
 
 	const submit = async (action: SecretAction, pick?: string): Promise<void> => {
 		if (busyRef.current) return;
-		busyRef.current = true;
-		setBusy(true);
-		setError("");
 		const answer: SecretAnswer = { requestId: request.requestId, action };
 		if (action === "allow") {
 			// A pick is the whole answer: the daemon extends that entry's scope and
@@ -278,26 +386,75 @@ export function SecretCard({
 			if (chosen) answer.picked = chosen;
 		}
 		if (action === "save") {
-			answer.value = value;
-			// Replacing only changes the value: the entry keeps the scope the
-			// reader granted it, which this card never asked them about.
-			if (!replacing) answer.scope = scope;
-			if (request.kind === "login") {
-				answer.login = {
-					site: loginSite.trim(),
-					username: loginUsername.trim(),
-					// The checked box narrows matching to the site itself; the host
-					// list is what the store compares against.
-					...(loginExactHost ? { exactHost: true, hosts: [loginSite.trim().toLowerCase()] } : {}),
-					...(loginTotp.trim() ? { totp: loginTotp.trim() } : {}),
+			if (request.kind === "card") {
+				const digits = cardDigits(card.number);
+				const month = Number(card.expMonth);
+				const year = Number(card.expYear);
+				const cvc = card.cvc.trim();
+				if (digits.length < 12 || digits.length > 19 || !luhnOk(digits)) {
+					setError(t("tools.cardNumberInvalid"));
+					return;
+				}
+				if (!Number.isInteger(month) || month < 1 || month > 12) {
+					setError(t("tools.cardExpInvalid"));
+					return;
+				}
+				if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+					setError(t("tools.cardExpInvalid"));
+					return;
+				}
+				if (cvc !== "" && !/^\d{3,4}$/.test(cvc)) {
+					setError(t("tools.cardCvcInvalid"));
+					return;
+				}
+				answer.card = {
+					number: digits,
+					expMonth: month,
+					expYear: year,
+					...(cvc ? { cvc } : {}),
+					...(card.name.trim() ? { name: card.name.trim() } : {}),
+					...(card.billing ? { billing: card.billing } : {}),
 				};
+				if (!replacing) answer.scope = scope;
+			} else if (request.kind === "contact") {
+				const fields: SecretContactAnswer = {};
+				for (const key of CONTACT_FIELD_KEYS) {
+					const trimmed = contact[key].trim();
+					if (trimmed !== "") fields[key] = trimmed;
+				}
+				if (Object.keys(fields).length === 0) {
+					setError(t("tools.contactNeedsField"));
+					return;
+				}
+				answer.contact = fields;
+				if (!replacing) answer.scope = scope;
+			} else {
+				answer.value = value;
+				// Replacing only changes the value: the entry keeps the scope the
+				// reader granted it, which this card never asked them about.
+				if (!replacing) answer.scope = scope;
+				if (request.kind === "login") {
+					answer.login = {
+						site: loginSite.trim(),
+						username: loginUsername.trim(),
+						// The checked box narrows matching to the site itself; the host
+						// list is what the store compares against.
+						...(loginExactHost ? { exactHost: true, hosts: [loginSite.trim().toLowerCase()] } : {}),
+						...(loginTotp.trim() ? { totp: loginTotp.trim() } : {}),
+					};
+				}
 			}
 		}
+		busyRef.current = true;
+		setBusy(true);
+		setError("");
 		try {
 			await onAnswer(answer);
 			// Drop the value from component state as soon as the daemon has
 			// accepted it — the transcript, stores and logs never see it.
 			setValue("");
+			setCard(emptyCardForm(request.billing ?? ""));
+			setContact(EMPTY_CONTACT);
 			setSettled(action);
 			// Nothing was saved on a cancel, so it leaves no status bar behind and
 			// clears at once; the host is told to drop the request too.
@@ -359,51 +516,166 @@ export function SecretCard({
 
 	const isLogin = request.kind === "login";
 	const isHttp = !isLogin && request.delivery === "http";
-	// A login is a fill card: it collects fields rather than confirming an
-	// existing entry.
-	const isFill = request.kind === "fill" || isLogin || replacing;
+	const isCard = request.kind === "card";
+	const isContact = request.kind === "contact";
+	// Login, card and contact are fill cards: they collect fields rather than
+	// confirming an existing entry.
+	const isFill = request.kind === "fill" || isLogin || isCard || isContact || replacing;
 	const insecurePage = isInsecurePage();
 	const envVar = envVarName(request.name);
 	const title = replacing
 		? t("tools.secretReplaceTitle")
 		: isFill
-			? t(request.kind === "login" ? "tools.loginTitle" : "tools.secretTitle")
+			? t(
+					request.kind === "login"
+						? "tools.loginTitle"
+						: isCard
+							? "tools.cardTitle"
+							: isContact
+								? "tools.contactTitle"
+								: "tools.secretTitle",
+				)
 			: t("tools.secretAllowTitle");
 	// The second header line: the env var this credential reaches the agent as,
-	// or — for a login — the site host the entry is for. It stays visible when
-	// the card is folded, so the reader always knows which credential waits.
+	// the login site host, or — for a card / contact — a short identity phrase.
+	// It stays visible when the card is folded.
 	const siteHost = secretSiteHost(loginSite) || secretSiteHost(request.site);
-	const identity = isLogin ? siteHost || "—" : isHttp ? (request.http?.origins.join("、") ?? request.name) : envVar;
+	const identity = isLogin
+		? siteHost || "—"
+		: isCard
+			? t("tools.cardIdentity")
+			: isContact
+				? t("tools.contactIdentity")
+				: isHttp
+					? (request.http?.origins.join("、") ?? request.name)
+					: envVar;
 	const monogram = secretSiteMonogram(loginSite || request.site);
 	// One bottom lock line carries the facts a scope pick cannot: env/file
 	// delivery, where allowing extends to, or that the daemon fills the page
 	// itself. On a replace it says the grant is unchanged.
 	const lockNote = isLogin
 		? t("tools.loginScopeNote")
-		: replacing
-			? t("tools.secretReplaceScopeNote")
-			: isFill
-				? request.delivery === "file"
-					? t("tools.secretFileReachNote")
-					: isHttp
-						? t("tools.secretHttpReachNote", { origins: request.http?.origins.join("、") ?? "" })
-						: t("tools.secretHiddenNote", { env: envVar })
-				: t("tools.secretAllowWorkspace");
+		: isCard
+			? t("tools.cardScopeNote")
+			: isContact
+				? t("tools.contactScopeNote")
+				: replacing
+					? t("tools.secretReplaceScopeNote")
+					: isFill
+						? request.delivery === "file"
+							? t("tools.secretFileReachNote")
+							: isHttp
+								? t("tools.secretHttpReachNote", { origins: request.http?.origins.join("、") ?? "" })
+								: t("tools.secretHiddenNote", { env: envVar })
+						: t("tools.secretAllowWorkspace");
 	const tooShort = value.length > 0 && value.length < MIN_SECRET_VALUE_LENGTH;
-	const canSave = !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH && !busy;
-	const helpHref = isFill ? secretHelpUrl(request.helpUrl) : undefined;
+	const cardDigitsOnly = cardDigits(card.number);
+	const cardExpMonth = Number(card.expMonth);
+	const cardExpYear = Number(card.expYear);
+	const cardFormValid =
+		cardDigitsOnly.length >= 12 &&
+		cardDigitsOnly.length <= 19 &&
+		luhnOk(cardDigitsOnly) &&
+		Number.isInteger(cardExpMonth) &&
+		cardExpMonth >= 1 &&
+		cardExpMonth <= 12 &&
+		Number.isInteger(cardExpYear) &&
+		cardExpYear >= 2000 &&
+		cardExpYear <= 2100 &&
+		(card.cvc.trim() === "" || /^\d{3,4}$/.test(card.cvc.trim()));
+	const contactAny = CONTACT_FIELD_KEYS.some(key => contact[key].trim() !== "");
+	const canSave = busy
+		? false
+		: isCard
+			? cardFormValid
+			: isContact
+				? contactAny
+				: !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH;
+	const helpHref = isFill && !isCard && !isContact ? secretHelpUrl(request.helpUrl) : undefined;
+	const cardBrand = cardBrandPreview(card.number);
+	const contactRows: ReadonlyArray<{
+		key: ContactFieldKey;
+		label: string;
+		placeholder: string;
+		type?: string;
+		autoComplete?: string;
+	}> = [
+		{
+			key: "name",
+			label: t("tools.contactName"),
+			placeholder: t("tools.contactNamePlaceholder"),
+			autoComplete: "name",
+		},
+		{
+			key: "email",
+			label: t("tools.contactEmail"),
+			placeholder: t("tools.contactEmailPlaceholder"),
+			type: "email",
+			autoComplete: "email",
+		},
+		{
+			key: "phone",
+			label: t("tools.contactPhone"),
+			placeholder: t("tools.contactPhonePlaceholder"),
+			type: "tel",
+			autoComplete: "tel",
+		},
+		{
+			key: "line1",
+			label: t("tools.contactLine1"),
+			placeholder: t("tools.contactLine1Placeholder"),
+			autoComplete: "address-line1",
+		},
+		{
+			key: "line2",
+			label: t("tools.contactLine2"),
+			placeholder: t("tools.contactLine2Placeholder"),
+			autoComplete: "address-line2",
+		},
+		{
+			key: "city",
+			label: t("tools.contactCity"),
+			placeholder: t("tools.contactCityPlaceholder"),
+			autoComplete: "address-level2",
+		},
+		{
+			key: "region",
+			label: t("tools.contactRegion"),
+			placeholder: t("tools.contactRegionPlaceholder"),
+			autoComplete: "address-level1",
+		},
+		{
+			key: "postalCode",
+			label: t("tools.contactPostalCode"),
+			placeholder: t("tools.contactPostalCodePlaceholder"),
+			autoComplete: "postal-code",
+		},
+		{
+			key: "country",
+			label: t("tools.contactCountry"),
+			placeholder: t("tools.contactCountryPlaceholder"),
+			autoComplete: "country-name",
+		},
+	];
+	const cardBillingOptions = [
+		{ value: "", label: t("tools.cardBillingNone") },
+		...[...new Set([...(request.billingContacts ?? []), ...(request.billing ? [request.billing] : [])])].map(
+			name => ({ value: name, label: name }),
+		),
+	];
 
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
 		// Escape pressed inside the value field cancels the card and keeps the
 		// key away from the turn-interrupt handler. Cards without a field
-		// (allow) have no local Escape binding.
+		// (allow) have no local Escape binding. Card/contact forms have no
+		// Enter-to-submit binding (the confirm card is the same).
 		if (e.key === "Escape") {
 			e.preventDefault();
 			e.stopPropagation();
 			cancel();
 			return;
 		}
-		if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+		if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !isCard && !isContact) {
 			e.preventDefault();
 			if (isFill && canSave) void submit("save");
 		}
@@ -483,6 +755,10 @@ export function SecretCard({
 						<span className={`gui-secret-tile${isLogin ? " gui-secret-tile--site" : ""}`} aria-hidden="true">
 							{isLogin ? (
 								<span className="gui-secret-monogram">{monogram}</span>
+							) : isCard ? (
+								<Icon name="briefcase" className="h-4 w-4" />
+							) : isContact ? (
+								<Icon name="user" className="h-4 w-4" />
 							) : (
 								<Icon name="key" className="h-4 w-4" />
 							)}
@@ -562,7 +838,212 @@ export function SecretCard({
 								{request.providerHint}
 							</p>
 						) : null}
-						{isLogin ? (
+						{isCard ? (
+							<>
+								<div className="gui-secret-fields" data-secret-form="card">
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-card-number`}>
+											{t("tools.cardNumber")}
+										</label>
+										<span className="gui-secret-masked">
+											<input
+												id={`${fieldId}-card-number`}
+												ref={maskStyle(!revealCardNumber.revealed)}
+												className="gui-input w-full"
+												type={revealCardNumber.revealed ? "text" : "password"}
+												inputMode="numeric"
+												data-secret-field="card-number"
+												value={card.number}
+												placeholder={t("tools.cardNumberPlaceholder")}
+												autoComplete="off"
+												autoCorrect="off"
+												autoCapitalize="off"
+												spellCheck={false}
+												data-1p-ignore=""
+												data-lpignore="true"
+												data-bwignore="true"
+												disabled={busy}
+												onChange={e => setCard(current => ({ ...current, number: e.target.value }))}
+											/>
+											{revealButton(revealCardNumber.revealed, revealCardNumber)}
+										</span>
+										<span className="gui-secret-field-hint">
+											{cardBrand
+												? t("tools.cardBrandDetected", { brand: cardBrand })
+												: t("tools.cardNumberHint")}
+										</span>
+									</div>
+									<div className="gui-secret-expiry">
+										<div className="gui-secret-field">
+											<label className="gui-secret-field-label" htmlFor={`${fieldId}-card-month`}>
+												{t("tools.cardExpMonth")}
+											</label>
+											<input
+												id={`${fieldId}-card-month`}
+												className="gui-input w-full"
+												inputMode="numeric"
+												maxLength={2}
+												data-secret-field="card-exp-month"
+												value={card.expMonth}
+												placeholder={t("tools.cardExpMonthPlaceholder")}
+												autoComplete="off"
+												disabled={busy}
+												onChange={e => setCard(current => ({ ...current, expMonth: e.target.value }))}
+											/>
+										</div>
+										<div className="gui-secret-field">
+											<label className="gui-secret-field-label" htmlFor={`${fieldId}-card-year`}>
+												{t("tools.cardExpYear")}
+											</label>
+											<input
+												id={`${fieldId}-card-year`}
+												className="gui-input w-full"
+												inputMode="numeric"
+												maxLength={4}
+												data-secret-field="card-exp-year"
+												value={card.expYear}
+												placeholder={t("tools.cardExpYearPlaceholder")}
+												autoComplete="off"
+												disabled={busy}
+												onChange={e => setCard(current => ({ ...current, expYear: e.target.value }))}
+											/>
+										</div>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-card-cvc`}>
+											{t("tools.cardCvc")}
+										</label>
+										<span className="gui-secret-masked">
+											<input
+												id={`${fieldId}-card-cvc`}
+												ref={maskStyle(!revealCardCvc.revealed)}
+												className="gui-input w-full"
+												type={revealCardCvc.revealed ? "text" : "password"}
+												inputMode="numeric"
+												maxLength={4}
+												data-secret-field="card-cvc"
+												value={card.cvc}
+												placeholder={t("tools.cardCvcPlaceholder")}
+												autoComplete="off"
+												autoCorrect="off"
+												autoCapitalize="off"
+												spellCheck={false}
+												data-1p-ignore=""
+												data-lpignore="true"
+												data-bwignore="true"
+												disabled={busy}
+												onChange={e => setCard(current => ({ ...current, cvc: e.target.value }))}
+											/>
+											{revealButton(revealCardCvc.revealed, revealCardCvc)}
+										</span>
+										<span className="gui-secret-field-hint">{t("tools.cardCvcHint")}</span>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-card-name`}>
+											{t("tools.cardName")}
+										</label>
+										<input
+											id={`${fieldId}-card-name`}
+											className="gui-input w-full"
+											data-secret-field="card-name"
+											value={card.name}
+											placeholder={t("tools.cardNamePlaceholder")}
+											autoComplete="off"
+											disabled={busy}
+											onChange={e => setCard(current => ({ ...current, name: e.target.value }))}
+										/>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label">{t("tools.cardBilling")}</label>
+										<GuiSelect
+											value={card.billing}
+											onChange={next => setCard(current => ({ ...current, billing: next }))}
+											ariaLabel={t("tools.cardBilling")}
+											disabled={busy}
+											options={cardBillingOptions}
+										/>
+										<span className="gui-secret-field-hint">{t("tools.cardBillingHint")}</span>
+									</div>
+								</div>
+								{scopeRow}
+								{insecurePage ? (
+									<p className="gui-secret-insecure" role="note">
+										<Icon name="alert" className="h-3 w-3 flex-none" />
+										<span>{t("tools.secretInsecureWarn")}</span>
+									</p>
+								) : null}
+								{foot}
+								{errorLine}
+								<div className="gui-ask-summary-actions gui-secret-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet gui-secret-cancel"
+										disabled={busy}
+										onClick={cancel}
+									>
+										{t("settings.cancel")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={busy}
+										onClick={() => void submit("save")}
+									>
+										{busy ? t("tools.secretSaving") : t("tools.cardSave")}
+									</button>
+								</div>
+							</>
+						) : isContact ? (
+							<>
+								<div className="gui-secret-fields" data-secret-form="contact">
+									{contactRows.map(row => (
+										<div className="gui-secret-field" key={row.key}>
+											<label className="gui-secret-field-label" htmlFor={`${fieldId}-contact-${row.key}`}>
+												{row.label}
+											</label>
+											<input
+												id={`${fieldId}-contact-${row.key}`}
+												className="gui-input w-full"
+												type={row.type ?? "text"}
+												data-secret-field={`contact-${row.key}`}
+												value={contact[row.key]}
+												placeholder={row.placeholder}
+												autoComplete={row.autoComplete ?? "off"}
+												disabled={busy}
+												onChange={e => setContact(current => ({ ...current, [row.key]: e.target.value }))}
+											/>
+										</div>
+									))}
+								</div>
+								{scopeRow}
+								{insecurePage ? (
+									<p className="gui-secret-insecure" role="note">
+										<Icon name="alert" className="h-3 w-3 flex-none" />
+										<span>{t("tools.secretInsecureWarn")}</span>
+									</p>
+								) : null}
+								{foot}
+								{errorLine}
+								<div className="gui-ask-summary-actions gui-secret-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet gui-secret-cancel"
+										disabled={busy}
+										onClick={cancel}
+									>
+										{t("settings.cancel")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={busy}
+										onClick={() => void submit("save")}
+									>
+										{busy ? t("tools.secretSaving") : t("tools.contactSave")}
+									</button>
+								</div>
+							</>
+						) : isLogin ? (
 							<>
 								<div className="gui-secret-fields">
 									<div className="gui-secret-field">

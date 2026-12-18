@@ -11253,9 +11253,23 @@ body.gui-resizing {
 	margin-bottom: var(--space-3);
 }
 
-.gui-secret-filters .gui-secret-filter {
+/* 筛选条里的 Segmented 外面包一层可横向滚动的轨道：五个选项（全部/登录/密钥/卡片/
+ * 联系人）放得下时保持整宽、搜索框换到下一行；极窄时只在轨道内滚动，不把页面撑出
+ * 横向滚动条，也不把「联系人 · N」这类长标签裁成省略号。 */
+.gui-secret-filter-wrap {
 	flex: 0 1 auto;
 	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.gui-secret-filter-wrap::-webkit-scrollbar {
+	display: none;
+}
+
+.gui-secret-filters .gui-secret-filter {
+	flex: none;
 }
 
 .gui-secret-filters .gui-secret-search {
@@ -11371,10 +11385,33 @@ body.gui-resizing {
 
 .gui-secret-listhead-actions {
 	display: flex;
-	flex: none;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	/* 五个动作在小列宽下必须能换行：不收缩的块会按单行最大宽度撑出右边界。 */
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
 	align-items: center;
 	gap: var(--space-2);
 	margin-left: auto;
+}
+
+/* 支付卡表单的月/年两格，与卡片请求表单同形。 */
+.gui-secret-card-expiry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: var(--space-2);
+}
+
+/* 联系人字段行的「输入 + 清除复选」：小列宽下输入让出空间，复选框保持单行。 */
+[data-secret-contact-row] .gui-settings-field-control input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+[data-secret-contact-row] .gui-settings-field-control .gui-checkbox {
+	flex: none;
+	white-space: nowrap;
 }
 
 /* 搜索无结果：一行淡色文字，不占一张卡——它和「还没有保存任何内容」是两个状态。 */

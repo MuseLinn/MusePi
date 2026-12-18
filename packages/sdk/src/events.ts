@@ -82,6 +82,8 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("code-request-end"),
 		Type.Literal("browser-handoff"),
 		Type.Literal("browser-handoff-end"),
+		Type.Literal("credential-use-request"),
+		Type.Literal("credential-use-request-end"),
 		Type.Literal("mcp-auth-request"),
 		Type.Literal("mcp-auth-request-end"),
 		Type.Literal("agent-lifecycle"),
@@ -219,6 +221,23 @@ export type SessionStreamEvent =
 			payload: { requestId: string; reason: string; origin?: string; botId?: string };
 	  }
 	| { kind: "browser-handoff-end"; seq: number; payload: { requestId: string } }
+	// Per-use confirmation before `fill_card` / `fill_contact` types a saved
+	// card or contact into the page. Every call asks again; the client answers
+	// via `credential.useAnswer`. The payload carries no values.
+	| {
+			kind: "credential-use-request";
+			seq: number;
+			payload: {
+				requestId: string;
+				kind: "card" | "contact";
+				name: string;
+				origin: string;
+				summary: string;
+				fields: string[];
+				botId?: string;
+			};
+	  }
+	| { kind: "credential-use-request-end"; seq: number; payload: { requestId: string } }
 	// A tool call hit an MCP server's 401 challenge and is parked on a browser
 	// grant. The URL carries the CSRF state and PKCE challenge, so it rides only
 	// this session's stream — never a broadcast, a log, or the transcript. The

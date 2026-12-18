@@ -234,7 +234,7 @@ export default {
 		expect: {
 			rows: ["HTTP_API", "HTTP_HEADER", "GITHUB_TOKEN", "ACME_PORTAL"],
 			httpRows: 2,
-			filters: ["全部 · 4", "登录 · 1", "密钥 · 3"],
+			filters: ["全部 · 4", "登录 · 1", "密钥 · 3", "卡片 · 0", "联系人 · 0"],
 			httpApiMeta: "HTTP 注入（Bearer） · https://api.example.com、https://admin.example.com · 调用接口",
 			httpHeaderMeta: "HTTP 注入（Header） · https://widgets.example.com:8443 · 自定义头",
 			httpApiOrigins: "https://api.example.com,https://admin.example.com",

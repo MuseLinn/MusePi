@@ -151,9 +151,11 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 | `request_secret` | `name`、`purpose`、`delivery?`、`http?`、`helpUrl?` | 环境变量名、私有文件路径或 HTTP 注入说明，以及状态；永不包含值 |
 | `secret_request` | `name`、`url`、`method?`、`headers?`、`body?` | 带认证的 HTTP 状态与脱敏后的正文；永不返回请求头或值 |
 | `request_login`  | `name`、`site`、`purpose`、`extraFields?`、`alsoOn?` | 登录名与状态；永不包含用户名或密码                       |
+| `request_card`   | `name`、`purpose`、`billing?` | 品牌、末四位、有效期与状态；永不包含卡号或安全码 |
+| `request_contact` | `name`、`purpose` | 姓名与是否有地址/电话/邮箱；永不包含字段值 |
 | `request_one_time_code` | `origin`、`purpose` | `status`（`received`/`cancelled`）、规范化 `origin`、可选 `expiresAt`；永不包含验证码 |
 | `browser_handoff` | `reason`、`url?` | `handedBack`（`true`/`false`）、可选 `origin` 与指引；跳过的步骤绝不假装完成 |
-| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权、来源/只读标识与可用性；永不包含值 |
+| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权、来源/只读标识、可用性与非敏感摘要（永不含卡号/CVC 或联系人字段值） |
 
 `name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）；`"http"` 只把值留给 `secret_request` 注入请求头（见下）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
 
@@ -211,6 +213,18 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
 `request_one_time_code({ origin, purpose })` 向用户索取一次性验证码（4–12 位 ASCII 字母或数字；去掉空白，字母数字段之间允许单个连字符，如 `12-34 56`；存下与填入时去掉连字符）。`origin` 必须是严格的 `https` URL，并规范成 `URL.origin`；明文 `http`（即使 localhost）与 URL 里的凭据都会被拒绝。工具阻塞在 approval bridge 上并推送 `code-request`；卡片通过 `code.answer { requestId, action: "save" | "cancel", value? }` 应答。保存后的验证码**只存在于 daemon 内存**十分钟，绑定发起 owner（botId，否则会话 id）与该确切 origin，且只能使用一次。从存下那一刻起，它的字节形式会加入活跃会话的输出混淆器与精确值脱敏，所以工具结果、对话记录或本地 sink 里的回显会被抹掉（已消费的码仍保持登记）。同一 owner 的新请求会取消旧请求并替换其验证码，取消或超时会清除。值永远不会出现在工具结果、对话记录、日志、保险库或任何文件里。`browser` 的 `fill_code` 动作（可选标签名 `name`，默认 `main`）要求当前标签是 https 且确切 origin 等于绑定 origin；它经 daemon 自己的 CDP 连接填入页面的一次性验证码框并提交。领取验证码是原子单胜：两个并发填入只有其中一个成功；页面脚本在真正键入前还会再次校验当前页面的 https origin。成功后验证码标记为已消费；无码、过期、origin 不符或页面没有验证码输入框都会给出明确错误。能证明页面未执行的失败（没有匹配页面、origin 变化、没有输入框）会把领取退回待用供重试；结果不确定的失败（CDP 在调用中途断开）保持已用，绝不重放。事件为 `code-request` / `code-request-end`，卡片为 `OneTimeCodeCard`。
 
 `browser_handoff({ reason, url? })` 阻塞当前回合，直到用户接管这个 bot 的浏览器标签并交还。卡片上的接管按钮会调用真实受管标签接管（不只改卡片状态）并把浏览器面板带到前台；应答走 `browser.handoffAnswer { requestId, decision: "done" | "decline" }`。事件为 `browser-handoff` / `browser-handoff-end`，卡片为 `BrowserHandoffCard`。`origin` 优先取当前会话拥有／正在操作的活跃标签，否则取 `url` 的 origin，都没有则省略。`done` 时工具返回 `handedBack: true`，提示模型从交接处继续并先核对页面状态；`decline` 或十分钟超时返回 `handedBack: false`，明确告诉模型该步**未完成**——绕过它或如实报告卡点。
+
+### 支付卡与联系人
+
+`kind:"card"` 条目是一张支付卡，`kind:"contact"` 条目是一份网页表单用的联系人/地址。两者都是只供浏览器使用的凭据：`getValue` 拒绝它们，`values()` 跳过它们，它们永远不会进入 bash 环境变量、私有文件、provider 边界或脱敏列表。只有 `fill_card` / `fill_contact` 会读取它们，而且只在 daemon 内、且用户确认本次使用之后。
+
+**支付卡录入**：`number`（去掉空格/连字符后 12–19 位数字并通过 Luhn 校验）、`expMonth` 1–12、`expYear` 2000–2100、可选 `cvc`（3–4 位数字）、可选持卡人 `name`（≤200 字符）、可选 `billing` 必须引用已存在的 `contact` 条目。品牌由号段识别：`visa`、`mastercard`、`amex`、`discover`、`unionpay`、`other`。`SecretEntryView.card` 只带 `{ brand, last4, expMonth, expYear, name?, billing? }`；卡号与 CVC 存在加密信封里。替换支付卡会整体重写信封，所以省略 CVC 就真的没有 CVC 了。`secret.update` 只编辑非敏感元数据（有效期、持卡人、账单联系人；持卡人留空即清除姓名，账单留空即解除绑定）——卡号与 CVC 通过 `secret.set`（`kind:"card"`）或「替换值」更换。
+
+**联系人录入**：九个可选字段 `name`、`line1`、`line2`、`city`、`region`、`postalCode`、`country`、`phone`、`email`（长度上限 200/300/300/120/120/40/80/60/254），至少一项非空。`SecretEntryView.contact` 只带 `{ name?, hasAddress, hasPhone, hasEmail }`（line1/line2/city/region/postalCode/country 任一存在即 `hasAddress` 为真）；字段值存在加密信封里，永不列出。`secret.update` 的 `contact` 映射：非空字符串设置字段，`""` 删除字段，未出现的字段保留原值；把整份联系人删空会被拒绝。
+
+`request_card({ name, purpose, billing? })` 与 `request_contact({ name, purpose })` 走现有密钥请求卡片通道（`kind:"card"` / `"contact"`）打开收集表单：支付卡表单收集卡号、有效期、可选 CVC、持卡人以及从本会话可用联系人里选的账单联系人；联系人表单收集九个字段。卡号与 CVC 在卡面上遮罩，应答后即从表单状态丢弃。Bot 会话保存新条目时默认只授权给该 Bot，`allow` 遵循与其他 kind 相同的工作区/Bot 规则；本会话已经可用的条目会直接返回而不出卡。`request_card` 把本会话可用的账单联系人列表随请求带出，`billing` 不在其中时直接拒绝。支付卡与联系人永远不会出现在 `request_secret` 的「使用已保存的」替代项里。
+
+`fill_card` 与 `fill_contact` 是 browser 工具动作（`card` / `contact` 指定已保存条目名，原有的 `name` 选标签），经 daemon 自己的 CDP 连接把值键入当前 `https` 标签。**每次调用**都先停在一次性确认上（`credential-use-request` → `CredentialUseCard`；用 `credential.useAnswer { requestId, decision: "allow" | "deny" }` 应答；十分钟超时按拒绝；没有「总是允许」）：`{ kind, name, origin, summary, fields }` —— 确切 origin、非敏感摘要（「Visa •••• 4242 · 12/2028」或联系人姓名与地址/电话/邮箱标记）以及将要填入的字段标签，绝不含值。拒绝、超时或缺少确认通道时不键入任何东西、不碰页面。允许后，`fill_card` 填入卡号、有效期（合并的 `MM/YY` 框或分开的月/年框）、已存的安全码、已存的持卡人姓名，以及绑定账单联系人的邮编；账单联系人不存在或没有邮编会在询问前直接拒绝——绝不猜邮编。`fill_contact` 按 autocomplete、输入类型或标签匹配填入姓名/邮箱/电话/地址字段。两者都不点击提交/支付按钮，也不提交表单；报告只列已填角色与未匹配标签，绝不含值。非 https 标签、Bot 授权或工作区 scope 不符、kind 不匹配、缺少卡/联系人字段都会明确拒绝。事件为 `credential-use-request` / `credential-use-request-end`，卡片为 `CredentialUseCard`。
 
 ### 存储
 
@@ -274,10 +288,11 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`  |
-| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
+| `secret.set`     | `{ name, value?, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login" \| "card" \| "contact", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] }, card?: { number, expMonth, expYear, cvc?, name?, billing? }, contact?: { name?, line1?, line2?, city?, region?, postalCode?, country?, phone?, email? } }` | `{ entry }`  |
+| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? }, card?: { expMonth?, expYear?, name?, billing? }, contact?: { name? \| "", line1? \| "", … } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `credential.useAnswer` | `{ requestId, decision: "allow" \| "deny", sessionId? }` | `{ ok: true }`（结算一次支付卡/联系人使用确认） |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }`（只存 daemon 内存；无效验证码会保留卡片） |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -287,7 +302,7 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | `secret.mcpGrants` | `{}`                                           | `{ servers: McpGrantView[] }`               |
 | `secret.setMcpGrant` | `{ server, target, keys: string[] }`         | `{ servers: McpGrantView[] }`               |
 
-`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文）。`secret.update` 至少要给 `scope`、`bots`、`login` 之一：把收窄的 scope 放宽为 `"all"`、设置 Bot 授权（`"all"` 或非空去重、最多 100 个 Bot id 的列表），或编辑登录的非密码元数据。`secret.set` 与 `secret.update` 用同一套 `bots` 校验；卡片应答在 Bot 会话里保存新条目时默认授权给该 Bot，替换已有条目且未给 `bots` 时保留原授权，`allow` 把发起 Bot 加入受限条目。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
+`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文）。`secret.update` 至少要给 `scope`、`bots`、`login`、`card`、`contact` 之一：把收窄的 scope 放宽为 `"all"`、设置 Bot 授权（`"all"` 或非空去重、最多 100 个 Bot id 的列表）、编辑登录的非密码元数据、支付卡的有效期/持卡人/账单联系人，或联系人的字段。`secret.set` 与 `secret.update` 用同一套 `bots` 校验；卡片应答在 Bot 会话里保存新条目时默认授权给该 Bot，替换已有条目且未给 `bots` 时保留原授权，`allow` 把发起 Bot 加入受限条目。支付卡/联系人的 `action:"save"` 应答带 `card` / `contact`，走与 `secret.set` 相同的校验并落盘；支付卡或联系人只能通过自己的 kind 替换，不能当作普通密钥保存。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
 
 ### 已知限制
 
@@ -296,6 +311,8 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 - Bot 授权按条目记录 Bot id。被删除的 Bot 的 id 会留在条目的列表里直到有人编辑该条目（保险库会显示这个失效 id 以便移除）。Bot 名字来自 `bot.list`；读取失败或 Bot 已不存在时显示原始 id。
 - `alsoOn` 按确切 origin 匹配。裸主机参数按 `https://<host>`（默认端口）处理，非默认端口必须给完整 URL；`http://` 页面永远不会命中 `https://` 的其他站点。
 - `fill_login` 的额外字段匹配是词面的（label、aria-label、name、id、placeholder），不是语义的；页面字段措辞不同时会报告为未匹配，而不是猜测填入。
+- 支付卡的校验只是结构性的：12–19 位数字且通过 Luhn、由号段推断品牌、月份 1–12、年份 2000–2100。不做联网验证，也不会因日期已过期而本地拒绝。
+- `fill_card` / `fill_contact` 从不提交：它们只填入字段，购买或表单提交留给之后的 Agent/用户完成。字段匹配是启发式的（autocomplete、输入类型、标签）；匹配不到的字段会报告为未匹配，绝不猜测。支付卡绑定的账单联系人在填入时由 daemon 读取，不再单独检查该联系人自己的 Bot/scope 授权（支付卡条目本身已检查）；删除它或清空其邮编会让 `fill_card` 拒绝。
 - `file` 交付的工作副本会一直保留到条目被删除或替换；暂无按文件计的 TTL。它是普通的「仅本人可读」文件，管理员或同一用户下的其他进程可以读取。值按 UTF-8 文本写入，证书与 JSON 可用，二进制内容不支持。
 - 保险库不参与会话导出与工作区文件操作，但 profile 备份或目录同步会把 `agent-secrets/` 连同 `.master.key` 或 `.master.key.wrapped` 原样复制。包裹文件离开口令不可用，因此请把 profile 与口令分开备份。目前没有主密钥轮换：更换口令只是重新包裹同一把密钥，可能已经外泄的密钥仍在使用；忘记口令则无法恢复。
 - 解锁是按进程、只在内存中生效的。同一 agent 目录上的另一个进程（第二个 daemon、一次 TUI 运行）会重新处于锁定；应用重启也会再次询问口令，除非口令来自环境变量。该进程一旦解锁，bash 注入立即可用，不需要重启。

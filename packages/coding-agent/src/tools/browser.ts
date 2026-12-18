@@ -7,13 +7,16 @@ import { prompt, Snowflake, untilAborted } from "@musepi/pi-utils";
 import { isCapabilityActive } from "../extensibility/capability-activation";
 import browserDescription from "../prompts/tools/browser.md" with { type: "text" };
 import { resolveToCwd } from "../render/path-utils";
-import { secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
+import { getAgentSecretStore, secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
 import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
 import { getOneTimeCodeVault, OneTimeCodeError, oneTimeCodeOwnerKey } from "../secrets/one-time-code-vault";
 import { ProviderError } from "../secrets/providers/types";
 import { enforceInlineByteCap } from "../session/streaming-output";
 import { truncateForPrompt } from "./approval";
+import { cardBrandLabel, fillCardIntoPage } from "./browser/card-fill";
 import { resolveCmuxKind } from "./browser/cmux/rpc";
+import { CONTACT_FILL_ROLES, fillContactIntoPage } from "./browser/contact-fill";
+import type { CredentialUseAsk, CredentialUseDecision } from "./browser/credential-use-ui";
 import { BROWSER_DEVICE_PROFILES, type BrowserDeviceConfiguration, deviceActionCode } from "./browser/devices";
 import { fillLoginIntoPage } from "./browser/login-fill";
 import { managedBrowserBridgeUrl, managedBrowserEnabled } from "./browser/managed-bridge";
@@ -101,7 +104,7 @@ const appSchema = type({
 
 const browserSchema = type({
 	action: type(
-		"'open' | 'close' | 'run' | 'status' | 'read' | 'screenshot' | 'elements' | 'visual' | 'visual_crop' | 'click' | 'double_click' | 'right_click' | 'click_if_interactive' | 'visual_type' | 'fill' | 'type' | 'press' | 'hover' | 'scroll' | 'drag' | 'drag_path' | 'select_option' | 'set_checked' | 'scroll_into_view' | 'dialog' | 'dialog_respond' | 'activate' | 'activate_panel' | 'switch' | 'release' | 'device_profiles' | 'set_device' | 'history' | 'downloads' | 'navigate' | 'search' | 'back' | 'forward' | 'reload' | 'stop' | 'wait_load' | 'wait_for' | 'fill_login' | 'fill_code'",
+		"'open' | 'close' | 'run' | 'status' | 'read' | 'screenshot' | 'elements' | 'visual' | 'visual_crop' | 'click' | 'double_click' | 'right_click' | 'click_if_interactive' | 'visual_type' | 'fill' | 'type' | 'press' | 'hover' | 'scroll' | 'drag' | 'drag_path' | 'select_option' | 'set_checked' | 'scroll_into_view' | 'dialog' | 'dialog_respond' | 'activate' | 'activate_panel' | 'switch' | 'release' | 'device_profiles' | 'set_device' | 'history' | 'downloads' | 'navigate' | 'search' | 'back' | 'forward' | 'reload' | 'stop' | 'wait_load' | 'wait_for' | 'fill_login' | 'fill_code' | 'fill_card' | 'fill_contact'",
 	).describe("operation"),
 	"name?": type("string").describe("tab id (default 'main')"),
 	"url?": type("string").describe("url to open"),
@@ -156,6 +159,10 @@ const browserSchema = type({
 	"checked?": type("boolean").describe("checked state for set_checked"),
 	"replace?": type("boolean").describe("replace existing text instead of appending"),
 	"login?": type("string").describe("saved login name for fill_login (see request_login)"),
+	"card?": type("string").describe("saved card name for fill_card (see request_card); each use asks the person first"),
+	"contact?": type("string").describe(
+		"saved contact name for fill_contact (see request_contact); each use asks the person first",
+	),
 	"selector?": type("string").describe("optional element selector for screenshot"),
 	"fullPage?": type("boolean").describe("capture the full page instead of the viewport"),
 	"region?": {
@@ -661,6 +668,10 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 					return await this.#fillLogin(name, params, details);
 				case "fill_code":
 					return await this.#fillCode(name, details);
+				case "fill_card":
+					return await this.#fillCard(name, params, details);
+				case "fill_contact":
+					return await this.#fillContact(name, params, details);
 				default:
 					throw new ToolError(`Unsupported action: ${(params as BrowserParams).action}`);
 			}
@@ -1406,6 +1417,191 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 			`Filled the one-time code on ${origin}.`,
 			report.submitted ? "Submitted the form." : "The form was not submitted; submit it yourself if needed.",
 			"The code was consumed and did not appear in this result or transcript.",
+		];
+		return toolResult(details).text(lines.join("\n")).done();
+	}
+
+	/**
+	 * Ask the person to confirm one card/contact use. Every call goes through
+	 * the approval bridge (which pushes `credential-use-request`); there is no
+	 * cache and no "always allow". A host without the channel refuses.
+	 */
+	async #confirmCredentialUse(ask: CredentialUseAsk): Promise<CredentialUseDecision> {
+		const ui = this.session.uiContext as
+			| ({ requestCredentialUse?: (input: CredentialUseAsk) => Promise<CredentialUseDecision> } & object)
+			| undefined;
+		if (typeof ui?.requestCredentialUse !== "function") {
+			throw new ToolError(
+				"This host cannot confirm card or contact use interactively, so nothing was typed into the page.",
+			);
+		}
+		const botId = this.session.botId?.trim() || undefined;
+		return await ui.requestCredentialUse({ ...ask, ...(botId ? { botId } : {}) });
+	}
+
+	/** Origin of an alive tab that is safe to type a saved card/contact into (https only). */
+	#httpsOriginOf(
+		tabName: string,
+		action: "fill_card" | "fill_contact",
+	): { tab: ReturnType<typeof getTab>; origin: string; cdpUrl: string; url: string } {
+		const tab = getTab(tabName);
+		if (!tab || tab.state === "dead") {
+			throw new ToolError(`Tab ${JSON.stringify(tabName)} is not alive. Open it first with action:"open".`);
+		}
+		const pageUrl = tab.info.url;
+		let origin: string;
+		try {
+			const parsed = new URL(pageUrl);
+			if (parsed.protocol !== "https:") throw new Error("unsupported scheme");
+			origin = parsed.origin;
+		} catch {
+			throw new ToolError(`${action} only types into an https page; tab ${JSON.stringify(tabName)} is not on one.`);
+		}
+		const kind = tab.browser.kind;
+		const cdpUrl = "cdpUrl" in kind ? kind.cdpUrl : undefined;
+		if (!cdpUrl) {
+			throw new ToolError(
+				"This browser does not take a CDP connection, so a saved credential cannot be filled into it.",
+			);
+		}
+		return { tab, origin, cdpUrl, url: pageUrl };
+	}
+
+	/**
+	 * Type a saved payment card into the current checkout page after the person
+	 * confirms this one use. Values stay in the daemon and in the page's DOM:
+	 * never run code, results, logs or the transcript. Nothing is submitted or
+	 * paid here — no button is clicked.
+	 */
+	async #fillCard(
+		tabName: string,
+		params: BrowserParams,
+		details: BrowserToolDetails,
+	): Promise<AgentToolResult<BrowserToolDetails>> {
+		const cardName = params.card?.trim();
+		if (!cardName) throw new ToolError("fill_card requires 'card', the saved card's name.");
+		const { origin, cdpUrl, url } = this.#httpsOriginOf(tabName, "fill_card");
+		const store = getAgentSecretStore(this.session.settings.getAgentDir());
+		const entry = await store.getEntry(cardName);
+		if (entry?.kind !== "card") {
+			throw new ToolError(`${cardName} is not a saved card. Use request_card first.`);
+		}
+		if (!secretScopeIncludes(entry.scope, this.session.cwd)) {
+			throw new ToolError(`${cardName} is not allowed in this workspace.`);
+		}
+		if (!secretBotIncludes(entry.bots, this.session.botId)) {
+			throw new ToolError(`${cardName} is not granted to this bot.`);
+		}
+		let values: Awaited<ReturnType<typeof store.cardFill>>;
+		try {
+			values = await store.cardFill(cardName);
+		} catch (error) {
+			// Billing contact missing / lacking a postal code: refuse rather than guess.
+			throw new ToolError(error instanceof Error ? error.message : String(error));
+		}
+		if (!values) throw new ToolError(`${cardName} could not be read; the vault may be locked.`);
+		const mm = String(values.expMonth).padStart(2, "0");
+		const summary = `${cardBrandLabel(values.brand)} •••• ${values.last4} · ${mm}/${values.expYear}`;
+		const fields = [
+			"Card number",
+			"Expiry",
+			...(values.cvc ? ["Security code"] : []),
+			...(values.name ? ["Name on card"] : []),
+			...(values.postalCode ? ["Billing postal code"] : []),
+		];
+		const decision = await this.#confirmCredentialUse({ kind: "card", name: cardName, origin, summary, fields });
+		if (decision !== "allow") {
+			details.url = url;
+			details.result = "Card use was not confirmed; nothing was filled";
+			return toolResult(details)
+				.text(
+					`The user did not allow using card ${cardName} on ${origin}. Nothing was typed into the page and nothing was submitted.`,
+				)
+				.done();
+		}
+		const report = await fillCardIntoPage(cdpUrl, {
+			origin,
+			number: values.number,
+			expMonth: values.expMonth,
+			expYear: values.expYear,
+			...(values.cvc ? { cvc: values.cvc } : {}),
+			...(values.name ? { name: values.name } : {}),
+			...(values.postalCode ? { postalCode: values.postalCode } : {}),
+		});
+		details.url = url;
+		details.result = report.problem ?? `Filled ${report.filled.join(", ") || "nothing"}`;
+		const lines = [
+			`Filled ${report.filled.join(", ") || "no fields"} on ${origin}.`,
+			...(report.missed.length > 0 ? [`The page had no matching field for: ${report.missed.join(", ")}.`] : []),
+			...(report.problem ? [`Note: ${report.problem}`] : []),
+			"Nothing was submitted or paid; review the form and complete the purchase yourself if needed.",
+			"You did not see the card number or security code, and neither was stored in this transcript.",
+		];
+		return toolResult(details).text(lines.join("\n")).done();
+	}
+
+	/**
+	 * Type a saved contact / address into the current form after the person
+	 * confirms this one use. The stored values stay in the daemon and the page;
+	 * nothing is submitted. The report names only the roles filled.
+	 */
+	async #fillContact(
+		tabName: string,
+		params: BrowserParams,
+		details: BrowserToolDetails,
+	): Promise<AgentToolResult<BrowserToolDetails>> {
+		const contactName = params.contact?.trim();
+		if (!contactName) throw new ToolError("fill_contact requires 'contact', the saved contact's name.");
+		const { origin, cdpUrl, url } = this.#httpsOriginOf(tabName, "fill_contact");
+		const store = getAgentSecretStore(this.session.settings.getAgentDir());
+		const entry = await store.getEntry(contactName);
+		if (entry?.kind !== "contact") {
+			throw new ToolError(`${contactName} is not a saved contact. Use request_contact first.`);
+		}
+		if (!secretScopeIncludes(entry.scope, this.session.cwd)) {
+			throw new ToolError(`${contactName} is not allowed in this workspace.`);
+		}
+		if (!secretBotIncludes(entry.bots, this.session.botId)) {
+			throw new ToolError(`${contactName} is not granted to this bot.`);
+		}
+		const values = await store.contactFill(contactName);
+		if (!values) throw new ToolError(`${contactName} could not be read; the vault may be locked.`);
+		const view = entry.contact;
+		const summaryParts = [
+			...(view?.name ? [view.name] : []),
+			...((view?.hasAddress ?? false) ? ["address"] : []),
+			...((view?.hasPhone ?? false) ? ["phone"] : []),
+			...((view?.hasEmail ?? false) ? ["email"] : []),
+		];
+		const fields = CONTACT_FILL_ROLES.filter(role => {
+			const value = values[role.key];
+			return typeof value === "string" && value !== "";
+		}).map(role => role.role);
+		const decision = await this.#confirmCredentialUse({
+			kind: "contact",
+			name: contactName,
+			origin,
+			summary: summaryParts.join(" · ") || "Contact",
+			fields,
+		});
+		if (decision !== "allow") {
+			details.url = url;
+			details.result = "Contact use was not confirmed; nothing was filled";
+			return toolResult(details)
+				.text(
+					`The user did not allow using contact ${contactName} on ${origin}. Nothing was typed into the page and nothing was submitted.`,
+				)
+				.done();
+		}
+		const report = await fillContactIntoPage(cdpUrl, { origin, fields: values });
+		details.url = url;
+		details.result = report.problem ?? `Filled ${report.filled.join(", ") || "nothing"}`;
+		const lines = [
+			`Filled ${report.filled.join(", ") || "no fields"} on ${origin}.`,
+			...(report.missed.length > 0 ? [`The page had no matching field for: ${report.missed.join(", ")}.`] : []),
+			...(report.problem ? [`Note: ${report.problem}`] : []),
+			"Nothing was submitted; review the form and submit it yourself if needed.",
+			"You did not see the stored contact values, and they were not stored in this transcript.",
 		];
 		return toolResult(details).text(lines.join("\n")).done();
 	}

@@ -840,7 +840,13 @@ describe("保险库：添加登录与类型筛选（W500）", () => {
 
 		const scope = await mount(fake);
 		const radios = [...scope.querySelectorAll<HTMLButtonElement>('.gui-secret-filter [role="radio"]')];
-		expect(radios.map(radio => radio.textContent?.trim())).toEqual(["全部 · 4", "登录 · 2", "密钥 · 2"]);
+		expect(radios.map(radio => radio.textContent?.trim())).toEqual([
+			"全部 · 4",
+			"登录 · 2",
+			"密钥 · 2",
+			"卡片 · 0",
+			"联系人 · 0",
+		]);
 		const names = (): Array<string | undefined> =>
 			[...scope.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName);
 		expect(names()).toEqual(["GITHUB_TOKEN", "STRIPE_KEY", "ACME_PORTAL", "GITLAB_LOGIN"]);
@@ -1534,5 +1540,396 @@ describe("保险库：HTTP 注入（W503）", () => {
 		expect(buttonByText(scope, "添加登录").disabled).toBe(true);
 		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="replace"]')?.disabled).toBe(true);
 		expect(scope.querySelector('form[data-secret-form="add"]') === null).toBe(true);
+	});
+});
+
+function cardEntry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		name: "VISA_PERSONAL",
+		purpose: "买书",
+		scope: "all",
+		kind: "card",
+		bots: "all",
+		card: { brand: "visa", last4: "4242", expMonth: 12, expYear: 2028, name: "LI LEI", billing: "HOME" },
+		delivery: "env",
+		createdAt: 1,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+function contactEntry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		name: "HOME_ADDRESS",
+		purpose: "收货",
+		scope: "all",
+		kind: "contact",
+		bots: "all",
+		contact: { name: "Li Lei", hasAddress: true, hasPhone: false, hasEmail: true },
+		delivery: "env",
+		createdAt: 1,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+describe("保险库：支付卡与联系人（W510）", () => {
+	test("添加支付卡：Luhn 本地校验、品牌随号显示、选择账单联系人后提交 kind:card", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [contactEntry()], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry: cardEntry() });
+
+		const scope = await mount(fake);
+		await act(async () => scope.querySelector<HTMLButtonElement>('[data-secret-action="add-card"]')?.click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="card"]')!;
+		expect(form !== null).toBe(true);
+		expect(scope.querySelectorAll("[data-secret-name]")).toHaveLength(0);
+		expect(buttonByText(scope, "添加支付卡").disabled).toBe(true);
+		// Number and CVC are masked inputs; there is no reveal toggle on this page.
+		expect(form.querySelector<HTMLInputElement>('[data-secret-field="card-number"]')?.type).toBe("password");
+		expect(form.querySelector<HTMLInputElement>('[data-secret-field="card-cvc"]')?.type).toBe("password");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-name"]')!, "VISA_PERSONAL");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-exp-month"]')!, "12");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-exp-year"]')!, "2028");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-purpose"]')!, "买书");
+
+		// A Luhn-invalid number is refused locally without a request.
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-number"]')!, "4242 4242 4242 4241");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请输入有效卡号"), "luhn error");
+		expect(fake.calls("secret.set")).toEqual([]);
+
+		// A valid number shows the detected brand.
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-number"]')!, "4242 4242 4242 4242");
+		expect(form.textContent).toContain("识别为 Visa");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-cvc"]')!, "123");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-holder"]')!, "LI LEI");
+		// Pick the billing contact from the shared select (HOME is the one saved contact).
+		// With one saved contact the shared picker is a two-option Segmented toggle.
+		const billingRadio = [...form.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(radio =>
+			(radio.textContent ?? "").includes("HOME_ADDRESS"),
+		);
+		expect(billingRadio !== undefined).toBe(true);
+		await act(async () => billingRadio?.click());
+		expect(billingRadio?.getAttribute("aria-checked")).toBe("true");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set card");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "VISA_PERSONAL",
+				purpose: "买书",
+				kind: "card",
+				card: {
+					number: "4242424242424242",
+					expMonth: 12,
+					expYear: 2028,
+					cvc: "123",
+					name: "LI LEI",
+					billing: "HOME_ADDRESS",
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="card"]') === null, "card form closed");
+		expect(scope.innerHTML).not.toContain("4242424242424242");
+		expect(scope.textContent).not.toContain("4242 4242");
+	});
+
+	test("添加支付卡本地校验：有效期、CVC 与空字段都不发 secret.set", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		await act(async () => scope.querySelector<HTMLButtonElement>('[data-secret-action="add-card"]')?.click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="card"]')!;
+		// No billing contacts: the select only offers None.
+		expect(form.querySelector(".gui-select-trigger")?.textContent).toContain("不使用");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-name"]')!, "VISA_PERSONAL");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-number"]')!, "4242424242424242");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请填写有效期"), "expiry required");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-exp-month"]')!, "12");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-exp-year"]')!, "2028");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-cvc"]')!, "12");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("安全码应为 3–4 位数字"), "cvc invalid");
+		expect(fake.calls("secret.set")).toEqual([]);
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-cvc"]')!, "1234");
+		fake.responses.set("secret.set", { entry: cardEntry() });
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set card after fix");
+		expect((fake.calls("secret.set")[0] as { card?: { cvc?: string } }).card?.cvc).toBe("1234");
+	});
+
+	test("添加联系人：九字段、至少一项非空、提交 kind:contact 并刷新列表", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry: contactEntry() });
+		const scope = await mount(fake);
+		await act(async () => scope.querySelector<HTMLButtonElement>('[data-secret-action="add-contact"]')?.click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="contact"]')!;
+		expect(form !== null).toBe(true);
+		for (const key of ["name", "line1", "line2", "city", "region", "postalCode", "country", "phone", "email"]) {
+			expect(form.querySelector(`[data-secret-field="contact-${key}"]`) !== null).toBe(true);
+		}
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-entry-name"]')!, "HOME_ADDRESS");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("至少填写一项联系人信息"), "contact needs one");
+		expect(fake.calls("secret.set")).toEqual([]);
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-name"]')!, "Li Lei");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-line1"]')!, "No. 1 Main Street");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-city"]')!, "Beijing");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-postalCode"]')!, "100000");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-email"]')!, "lilei@example.com");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-purpose"]')!, "收货");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set contact");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "HOME_ADDRESS",
+				purpose: "收货",
+				kind: "contact",
+				contact: {
+					name: "Li Lei",
+					line1: "No. 1 Main Street",
+					city: "Beijing",
+					postalCode: "100000",
+					email: "lilei@example.com",
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="contact"]') === null, "contact form closed");
+	});
+
+	test("筛选、行摘要与搜索：全部/登录/密钥/卡片/联系人计数，卡片行 brand·last4·有效期，联系人行摘要", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 4, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({ name: "GITHUB_TOKEN", kind: "secret" }),
+				loginEntry({ name: "ACME_PORTAL", bots: "all" }),
+				cardEntry(),
+				contactEntry(),
+			],
+			count: 4,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		const radios = [...scope.querySelectorAll<HTMLButtonElement>('.gui-secret-filter [role="radio"]')];
+		expect(radios.map(radio => radio.textContent?.trim())).toEqual([
+			"全部 · 4",
+			"登录 · 1",
+			"密钥 · 1",
+			"卡片 · 1",
+			"联系人 · 1",
+		]);
+		const names = (): Array<string | undefined> =>
+			[...scope.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName);
+		await act(async () => radios[3]?.click());
+		expect(names()).toEqual(["VISA_PERSONAL"]);
+		const cardRow = scope.querySelector<HTMLElement>('[data-secret-name="VISA_PERSONAL"]')!;
+		expect(cardRow.dataset.secretKind).toBe("card");
+		expect(cardRow.dataset.secretBrand).toBe("visa");
+		expect(cardRow.dataset.secretLast4).toBe("4242");
+		const cardMeta = cardRow.querySelector(".gui-secret-row-meta-line")?.textContent ?? "";
+		expect(cardMeta).toContain("Visa •••• 4242 · 有效至 12/2028");
+		expect(cardMeta).toContain("LI LEI");
+		expect(cardMeta).toContain("账单：HOME");
+		expect(scope.textContent).not.toContain("4242424242424242");
+		await act(async () => radios[4]?.click());
+		expect(names()).toEqual(["HOME_ADDRESS"]);
+		const contactRow = scope.querySelector<HTMLElement>('[data-secret-name="HOME_ADDRESS"]')!;
+		expect(contactRow.dataset.secretKind).toBe("contact");
+		expect(contactRow.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("Li Lei · 有地址 · 有邮箱");
+		await act(async () => radios[0]?.click());
+		expect(names()).toHaveLength(4);
+
+		const search = scope.querySelector<HTMLInputElement>(".gui-search-input")!;
+		await act(async () => setInput(search, "4242"));
+		expect(names()).toEqual(["VISA_PERSONAL"]);
+		await act(async () => setInput(search, "HOME"));
+		expect(names()).toEqual(["VISA_PERSONAL", "HOME_ADDRESS"]);
+		await act(async () => setInput(search, "Li Lei"));
+		// The card's holder name and the contact's name both match "Li Lei".
+		expect(names()).toEqual(["VISA_PERSONAL", "HOME_ADDRESS"]);
+		await act(async () => setInput(search, "HOME_ADDRESS"));
+		expect(names()).toEqual(["HOME_ADDRESS"]);
+		await act(async () => setInput(search, "有地址"));
+		expect(names()).toEqual(["HOME_ADDRESS"]);
+		await act(async () => setInput(search, "Visa"));
+		expect(names()).toEqual(["VISA_PERSONAL"]);
+		await act(async () => setInput(search, ""));
+		expect(names()).toHaveLength(4);
+	});
+
+	test("编辑/授权面板：支付卡改有效期/持卡人/账单联系人（非敏感元数据），不改卡号与安全码", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 2, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [cardEntry(), contactEntry()], count: 2 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.update", {
+			entry: cardEntry({
+				card: { brand: "visa", last4: "4242", expMonth: 5, expYear: 2031, name: "", billing: "HOME" },
+			}),
+		});
+		const scope = await mount(fake);
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="VISA_PERSONAL"] [data-secret-action="edit"]')
+				?.click(),
+		);
+		const panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="VISA_PERSONAL"]')!;
+		expect(panel !== null).toBe(true);
+		expect(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-exp-month"]')?.value).toBe("12");
+		expect(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-exp-year"]')?.value).toBe("2028");
+		expect(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-holder"]')?.value).toBe("LI LEI");
+		expect(panel.querySelector(".gui-select-trigger")?.textContent).toContain("HOME");
+		// No card number / CVC field in the edit panel — those change via Replace value.
+		expect(panel.querySelector('[data-secret-field="card-number"]') === null).toBe(true);
+		expect(panel.textContent).toContain("卡号与安全码不在这里修改");
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-exp-month"]')!, "5");
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-exp-year"]')!, "2031");
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-card-holder"]')!, "");
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => fake.calls("secret.update").length === 1, "secret.update card");
+		expect(fake.calls("secret.update")).toEqual([
+			{ name: "VISA_PERSONAL", bots: "all", card: { expMonth: 5, expYear: 2031, name: "", billing: "HOME" } },
+		]);
+		await waitFor(() => scope.querySelector("[data-secret-edit-form]") === null, "panel closed");
+		expect(
+			scope.querySelector<HTMLElement>('[data-secret-name="VISA_PERSONAL"] .gui-secret-row-meta-line')?.textContent,
+		).toContain("有效至 05/2031");
+	});
+
+	test("编辑/授权面板：联系人字段留空保留、勾选清除即删、全部清除被本地拦截", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [contactEntry()], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.update", {
+			entry: contactEntry({ contact: { name: "Li Lei", hasAddress: true, hasPhone: false, hasEmail: true } }),
+		});
+		const scope = await mount(fake);
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="HOME_ADDRESS"] [data-secret-action="edit"]')
+				?.click(),
+		);
+		const panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="HOME_ADDRESS"]')!;
+		expect(panel.querySelectorAll("[data-secret-contact-row]")).toHaveLength(9);
+		expect(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-contact-city"]')?.placeholder).toBe(
+			"保留原值",
+		);
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-contact-city"]')!, "Shanghai");
+		await act(async () =>
+			panel.querySelector<HTMLButtonElement>('[data-secret-field="edit-contact-clear-phone"]')?.click(),
+		);
+		expect(
+			panel
+				.querySelector<HTMLButtonElement>('[data-secret-field="edit-contact-clear-phone"]')
+				?.getAttribute("aria-checked"),
+		).toBe("true");
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => fake.calls("secret.update").length === 1, "secret.update contact");
+		expect(fake.calls("secret.update")).toEqual([
+			{ name: "HOME_ADDRESS", bots: "all", contact: { city: "Shanghai", phone: "" } },
+		]);
+		await waitFor(() => scope.querySelector("[data-secret-edit-form]") === null, "panel closed");
+		expect(scope.textContent).not.toContain("Shanghai");
+	});
+
+	test("编辑/授权面板：联系人把九项全部勾选清除时本地拒绝，不发 secret.update", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [contactEntry()], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="HOME_ADDRESS"] [data-secret-action="edit"]')
+				?.click(),
+		);
+		const panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="HOME_ADDRESS"]')!;
+		for (const key of ["name", "line1", "line2", "city", "region", "postalCode", "country", "phone", "email"]) {
+			await act(async () =>
+				panel.querySelector<HTMLButtonElement>(`[data-secret-field="edit-contact-clear-${key}"]`)?.click(),
+			);
+		}
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("至少填写一项联系人信息"), "contact all cleared");
+		expect(fake.calls("secret.update")).toEqual([]);
+	});
+
+	test("替换值：支付卡打开卡表单（预填有效期/持卡人/账单联系人）、联系人打开九字段表单", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 2, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [cardEntry(), contactEntry()], count: 2 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry: cardEntry() });
+		const scope = await mount(fake);
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="VISA_PERSONAL"] [data-secret-action="replace"]')
+				?.click(),
+		);
+		let form = scope.querySelector<HTMLFormElement>('form[data-secret-form="card"]')!;
+		expect(form !== null).toBe(true);
+		expect(form.querySelector<HTMLInputElement>('[data-secret-field="card-exp-month"]')?.value).toBe("12");
+		expect(form.querySelector<HTMLInputElement>('[data-secret-field="card-holder"]')?.value).toBe("LI LEI");
+		expect(form.querySelector<HTMLInputElement>('[data-secret-field="card-name"]') === null).toBe(true);
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-number"]')!, "4111 1111 1111 1111");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="card-cvc"]')!, "456");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set replace card");
+		expect(fake.calls("secret.set")[0]).toMatchObject({
+			name: "VISA_PERSONAL",
+			kind: "card",
+			purpose: "买书",
+			card: { number: "4111111111111111", expMonth: 12, expYear: 2028, cvc: "456", name: "LI LEI", billing: "HOME" },
+		});
+		await waitFor(() => scope.querySelector('form[data-secret-form="card"]') === null, "card form closed");
+
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="HOME_ADDRESS"] [data-secret-action="replace"]')
+				?.click(),
+		);
+		form = scope.querySelector<HTMLFormElement>('form[data-secret-form="contact"]')!;
+		expect(form !== null).toBe(true);
+		expect(form.textContent).toContain("整组联系人字段会用这里填写的值替换");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="contact-city"]')!, "Shanghai");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 2, "secret.set replace contact");
+		expect(fake.calls("secret.set")[1]).toEqual({
+			name: "HOME_ADDRESS",
+			purpose: "收货",
+			kind: "contact",
+			contact: { city: "Shanghai" },
+		});
+	});
+
+	test("锁定态：添加支付卡、添加联系人与编辑按钮一并禁用", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", {
+			mode: "encrypted",
+			count: 2,
+			protectedBy: "passphrase",
+			locked: true,
+			reason: "missing-passphrase",
+		});
+		fake.responses.set("secret.list", { entries: [cardEntry(), contactEntry()], count: 2 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="add-card"]')?.disabled).toBe(true);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="add-contact"]')?.disabled).toBe(true);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="add-login"]')?.disabled).toBe(true);
+		const editButtons = [...scope.querySelectorAll<HTMLButtonElement>('[data-secret-action="edit"]')];
+		expect(editButtons).toHaveLength(2);
+		expect(editButtons.every(button => button.disabled)).toBe(true);
 	});
 });

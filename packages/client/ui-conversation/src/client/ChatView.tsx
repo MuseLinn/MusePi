@@ -32,6 +32,11 @@ import {
 	type ComputerHandoffRequest,
 } from "@musepi/client-core/src/components/ComputerHandoffCard";
 import { type ConnectorRequest, ConnectorRequestCard } from "@musepi/client-core/src/components/ConnectorRequestCard";
+import {
+	CredentialUseCard,
+	type CredentialUseDecision,
+	type CredentialUseRequest,
+} from "@musepi/client-core/src/components/CredentialUseCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
 import {
 	MailConnectCard,
@@ -709,7 +714,11 @@ export function ChatView({
 					typeof payload.requestId !== "string" ||
 					typeof payload.name !== "string" ||
 					typeof payload.purpose !== "string" ||
-					(payload.kind !== "fill" && payload.kind !== "allow" && payload.kind !== "login")
+					(payload.kind !== "fill" &&
+						payload.kind !== "allow" &&
+						payload.kind !== "login" &&
+						payload.kind !== "card" &&
+						payload.kind !== "contact")
 				) {
 					return;
 				}
@@ -728,6 +737,14 @@ export function ChatView({
 					...(typeof payload.site === "string" ? { site: payload.site } : {}),
 					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
 					...(typeof payload.providerHint === "string" ? { providerHint: payload.providerHint } : {}),
+					...(Array.isArray(payload.billingContacts)
+						? {
+								billingContacts: payload.billingContacts.filter(
+									(name): name is string => typeof name === "string",
+								),
+							}
+						: {}),
+					...(typeof payload.billing === "string" ? { billing: payload.billing } : {}),
 					...(Array.isArray(payload.alternatives) && payload.alternatives.length > 0
 						? { alternatives: payload.alternatives }
 						: {}),
@@ -1083,6 +1100,61 @@ export function ChatView({
 				});
 			} catch (err) {
 				answeredBrowserHandoffsRef.current.delete(request.requestId);
+				throw err;
+			}
+		},
+		[rpc],
+	);
+	// Per-use confirmation before `fill_card` / `fill_contact` types a saved
+	// card or contact into the page. Every call pushes a fresh request; the
+	// card answers with a single allow/deny over `credential.useAnswer`.
+	const [credentialUseRequests, setCredentialUseRequests] = useState<readonly CredentialUseRequest[]>([]);
+	const answeredCredentialUsesRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "credential-use-request") {
+				const payload = event.payload as Partial<CredentialUseRequest> | undefined;
+				if (
+					!payload ||
+					typeof payload.requestId !== "string" ||
+					(payload.kind !== "card" && payload.kind !== "contact") ||
+					typeof payload.name !== "string" ||
+					typeof payload.origin !== "string" ||
+					typeof payload.summary !== "string" ||
+					!Array.isArray(payload.fields)
+				) {
+					return;
+				}
+				const next: CredentialUseRequest = {
+					requestId: payload.requestId,
+					kind: payload.kind,
+					name: payload.name,
+					origin: payload.origin,
+					summary: payload.summary,
+					fields: payload.fields.filter((field): field is string => typeof field === "string"),
+				};
+				setCredentialUseRequests(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				return;
+			}
+			if (event.kind === "credential-use-request-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string" && !answeredCredentialUsesRef.current.has(requestId)) {
+					setCredentialUseRequests(current => current.filter(item => item.requestId !== requestId));
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerCredentialUse = useCallback(
+		async (requestId: string, decision: CredentialUseDecision): Promise<void> => {
+			answeredCredentialUsesRef.current.add(requestId);
+			try {
+				await rpc.request("credential.useAnswer", { requestId, decision });
+			} catch (err) {
+				answeredCredentialUsesRef.current.delete(requestId);
 				throw err;
 			}
 		},
@@ -7074,6 +7146,19 @@ export function ChatView({
 											answeredBrowserHandoffsRef.current.delete(requestId);
 											takenOverTabsRef.current.delete(requestId);
 											setBrowserHandoffsState(current =>
+												current.filter(item => item.requestId !== requestId),
+											);
+										}}
+									/>
+								))}
+								{credentialUseRequests.map(request => (
+									<CredentialUseCard
+										key={request.requestId}
+										request={request}
+										onAnswer={decision => answerCredentialUse(request.requestId, decision)}
+										onSettled={requestId => {
+											answeredCredentialUsesRef.current.delete(requestId);
+											setCredentialUseRequests(current =>
 												current.filter(item => item.requestId !== requestId),
 											);
 										}}

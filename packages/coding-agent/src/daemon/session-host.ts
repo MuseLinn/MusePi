@@ -574,6 +574,7 @@ import {
 	computerHandoffRequestPayload,
 	connectorRequestPayload,
 	createApprovalBridge,
+	credentialUseRequestPayload,
 	mailConnectRequestPayload,
 	mailSendRequestPayload,
 	oneTimeCodeRequestPayload,
@@ -6104,6 +6105,24 @@ export class DaemonSessionHost {
 						}
 					}
 				},
+				onCredentialUseRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "credential-use-request", seq: 0, payload: credentialUseRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onCredentialUseResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "credential-use-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
 				onMailConnectRequest: record => {
 					for (const send of live.subscribers.values()) {
 						try {
@@ -7738,6 +7757,7 @@ export class DaemonSessionHost {
 				pendingComputerHandoffs?: ReturnType<typeof computerHandoffRequestPayload>[];
 				pendingOneTimeCodes?: ReturnType<typeof oneTimeCodeRequestPayload>[];
 				pendingBrowserHandoffs?: ReturnType<typeof browserHandoffRequestPayload>[];
+				pendingCredentialUses?: ReturnType<typeof credentialUseRequestPayload>[];
 				pendingMailConnects?: ReturnType<typeof mailConnectRequestPayload>[];
 				pendingMcpAuth?: McpAuthRequest[];
 				state: {
@@ -7797,6 +7817,9 @@ export class DaemonSessionHost {
 			);
 			snap.pendingBrowserHandoffs = [...(live.approvals.pendingBrowserHandoffs?.values() ?? [])].map(
 				browserHandoffRequestPayload,
+			);
+			snap.pendingCredentialUses = [...(live.approvals.pendingCredentialUses?.values() ?? [])].map(
+				credentialUseRequestPayload,
 			);
 			snap.pendingMailConnects = [...live.approvals.pendingMailConnects.values()].map(mailConnectRequestPayload);
 			snap.pendingMcpAuth = [...live.pendingMcpAuth.values()];
@@ -8461,7 +8484,8 @@ export class DaemonSessionHost {
 	replayRecentResolutions(sessionId: string, conn: DaemonConnection): void {
 		const live = this.#sessions.get(sessionId);
 		if (!live) return;
-		const { approvals, asks, secrets, oneTimeCodes, browserHandoffs } = live.approvals.recentResolutions();
+		const { approvals, asks, secrets, oneTimeCodes, browserHandoffs, credentialUses } =
+			live.approvals.recentResolutions();
 		for (const resolution of approvals) {
 			this.emitEvent(conn, {
 				kind: "approval-request-end",
@@ -8485,6 +8509,9 @@ export class DaemonSessionHost {
 		}
 		for (const requestId of browserHandoffs ?? []) {
 			this.emitEvent(conn, { kind: "browser-handoff-end", seq: 0, sessionId, payload: { requestId } });
+		}
+		for (const requestId of credentialUses ?? []) {
+			this.emitEvent(conn, { kind: "credential-use-request-end", seq: 0, sessionId, payload: { requestId } });
 		}
 	}
 
@@ -8564,6 +8591,14 @@ export class DaemonSessionHost {
 				seq: 0,
 				sessionId,
 				payload: browserHandoffRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingCredentialUses?.values() ?? []) {
+			this.emitEvent(conn, {
+				kind: "credential-use-request",
+				seq: 0,
+				sessionId,
+				payload: credentialUseRequestPayload(record),
 			});
 		}
 		for (const record of live.approvals.pendingMailConnects.values()) {
