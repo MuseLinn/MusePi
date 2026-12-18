@@ -386,25 +386,49 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 				open={viewState.status !== "idle"}
 				onClose={() => setViewState({ status: "idle" })}
 				label={t("settings.modesViewTitle")}
-				className="w-[560px] max-w-[92vw] gui-modes-view-dialog"
+				labelledBy="gui-modes-view-title"
+				describedBy="gui-modes-view-desc"
+				className="gui-modes-view-dialog"
 				morphKey={viewState.status}
 			>
 				{viewState.status !== "idle" && (
 					<>
-						<div className="gui-dialog-head">
-							<h3 className="text-[14px] font-medium">{t("settings.modesViewTitle")}</h3>
+						<div className="gui-dialog-head gui-modes-view-head">
+							<div className="gui-modes-view-heading">
+								<h3 id="gui-modes-view-title" className="gui-modes-view-title">
+									{t("settings.modesViewTitle")}
+								</h3>
+								<div id="gui-modes-view-desc" className="gui-modes-view-summary">
+									<span className="gui-modes-view-name">{resolveModeLabel(viewState.id, modes)}</span>
+									<code className="gui-modes-view-id">{viewState.id}</code>
+									<span className="gui-provider-chip">
+										{modes?.find(mode => mode.id === viewState.id)?.builtin === true
+											? t("settings.modesBuiltinBadge")
+											: t("settings.modesCustomBadge")}
+									</span>
+									{defaultModeId === viewState.id ? (
+										<span className="gui-provider-chip gui-modes-chip--accent">
+											{t("settings.modesViewDefaultBadge")}
+										</span>
+									) : null}
+								</div>
+							</div>
 							<button
 								type="button"
-								className="text-[12px] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+								className="gui-tool-btn gui-modes-view-close"
+								aria-label={t("settings.close")}
+								title={t("settings.close")}
 								onClick={() => setViewState({ status: "idle" })}
 							>
-								✕
+								<Icon name="close" className="h-4 w-4" />
 							</button>
 						</div>
 						{viewState.status === "loading" ? (
-							<div className="p-4 text-[12px] text-[var(--color-text-muted)]">{t("settings.loading")}</div>
+							<div className="gui-modes-view-state">{t("settings.loading")}</div>
 						) : viewState.status === "error" ? (
-							<div className="p-4 text-[12px] text-[var(--color-danger)]">{viewState.error}</div>
+							<div className="gui-modes-view-state gui-modes-view-state--error" role="alert">
+								{viewState.error}
+							</div>
 						) : (
 							<ModeViewBody id={viewState.id} view={viewState.view} catalog={modes} />
 						)}
@@ -459,6 +483,199 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
  *  (提示词区块按 order、扩展白名单、settings 覆盖、标志位)。展示顺序
  *  把 sources(拓扑序,父先子后)反转成「当前预设 → 父 → 祖父」的继承
  *  阅读方向,与卡片行的「基于 X + Y」一致。 */
+type SettingValueKind = "string" | "number" | "boolean" | "null" | "array" | "object" | "other";
+
+function settingValueKind(value: unknown): SettingValueKind {
+	if (value === null) return "null";
+	if (Array.isArray(value)) return "array";
+	const type = typeof value;
+	if (type === "string" || type === "number" || type === "boolean") return type;
+	return type === "object" ? "object" : "other";
+}
+
+function settingTypeLabel(kind: SettingValueKind): string {
+	switch (kind) {
+		case "string":
+			return t("settings.modesViewTypeString");
+		case "number":
+			return t("settings.modesViewTypeNumber");
+		case "boolean":
+			return t("settings.modesViewTypeBoolean");
+		case "null":
+			return t("settings.modesViewTypeNull");
+		case "array":
+			return t("settings.modesViewTypeArray");
+		case "object":
+			return t("settings.modesViewTypeObject");
+		default:
+			return t("settings.modesViewTypeOther");
+	}
+}
+
+function isPrimitiveItem(value: unknown): value is string | number | boolean | null {
+	return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function scalarValueText(value: unknown): string {
+	if (value === null) return "null";
+	if (typeof value === "string") return value === "" ? '""' : value;
+	if (typeof value === "number" || typeof value === "boolean") return String(value);
+	return String(value);
+}
+
+/** Pretty JSON for nested containers, shown in one bounded inner scroller so a
+ *  large object/array can never stretch the dialog body or create horizontal
+ *  overflow (long values wrap inside the `<pre>`). */
+function formatStructuredValue(value: unknown): string {
+	try {
+		return JSON.stringify(value, null, 2) ?? String(value);
+	} catch {
+		return String(value);
+	}
+}
+
+/** One settings-override value, rendered by shape instead of as raw JSON:
+ *  booleans/scalars become compact value chips, primitive arrays become a
+ *  count + wrapping chip cloud (`tools.disabled` must never arrive as one
+ *  mammoth JSON line), and nested arrays/objects become indented code in a
+ *  height-limited inner scroll block. Empty containers say so explicitly. */
+function SettingValueView({ settingKey, value }: { settingKey: string; value: unknown }): ReactNode {
+	const kind = settingValueKind(value);
+	if (kind === "string" || kind === "number" || kind === "boolean") {
+		return (
+			<code
+				className={`gui-modes-value-chip gui-modes-value-chip--${kind}`}
+				data-modes-setting-value-kind={kind}
+				{...(kind === "boolean" ? { "data-modes-bool": String(value) } : {})}
+			>
+				{scalarValueText(value)}
+			</code>
+		);
+	}
+	if (kind === "null") {
+		return (
+			<code className="gui-modes-value-chip gui-modes-value-chip--null" data-modes-setting-value-kind="null">
+				null
+			</code>
+		);
+	}
+	if (kind === "array") {
+		const list = value as unknown[];
+		if (list.length === 0) {
+			return (
+				<span className="gui-modes-empty-value" data-modes-empty="array">
+					<code className="gui-modes-mono">[]</code>
+					<span>{t("settings.modesViewEmptyArray")}</span>
+				</span>
+			);
+		}
+		if (list.every(isPrimitiveItem)) {
+			return (
+				<div className="gui-modes-array-chips" data-modes-setting-chips="">
+					{list.map((item, index) => {
+						const itemKind = item === null ? "null" : typeof item;
+						return (
+							<code
+								key={`${index}:${String(item)}`}
+								className={`gui-modes-item-chip gui-modes-item-chip--${itemKind}`}
+							>
+								{scalarValueText(item)}
+							</code>
+						);
+					})}
+				</div>
+			);
+		}
+		return (
+			<pre className="gui-modes-code-block" tabIndex={0} aria-label={settingKey}>
+				{formatStructuredValue(value)}
+			</pre>
+		);
+	}
+	if (kind === "object") {
+		const entries = Object.entries(value as Record<string, unknown>);
+		if (entries.length === 0) {
+			return (
+				<span className="gui-modes-empty-value" data-modes-empty="object">
+					<code className="gui-modes-mono">{"{}"}</code>
+					<span>{t("settings.modesViewEmptyObject")}</span>
+				</span>
+			);
+		}
+		return (
+			<pre className="gui-modes-code-block" tabIndex={0} aria-label={settingKey}>
+				{formatStructuredValue(value)}
+			</pre>
+		);
+	}
+	return <code className="gui-modes-value-chip">{String(value)}</code>;
+}
+
+/** One top-level settings override row: key + type/count line, then the value
+ *  rendered by {@link SettingValueView}. Hairline separators come from the
+ *  sibling rule so the card reads as one grouped surface, not nested borders. */
+function ModeSettingRow({ settingKey, value }: { settingKey: string; value: unknown }): ReactNode {
+	const kind = settingValueKind(value);
+	let countNote: string | null = null;
+	if (kind === "array") {
+		countNote = t("settings.modesViewArrayCount", { count: String((value as unknown[]).length) });
+	} else if (kind === "object") {
+		countNote = t("settings.modesViewObjectCount", {
+			count: String(Object.keys(value as Record<string, unknown>).length),
+		});
+	}
+	return (
+		<div className="gui-modes-setting" data-modes-setting={settingKey} data-modes-setting-kind={kind}>
+			<div className="gui-modes-setting-head">
+				<code className="gui-modes-setting-key">{settingKey}</code>
+				<span className="gui-modes-type-pill">{settingTypeLabel(kind)}</span>
+				{countNote ? <span className="gui-modes-count-note">{countNote}</span> : null}
+			</div>
+			<div className="gui-modes-setting-value">
+				<SettingValueView settingKey={settingKey} value={value} />
+			</div>
+		</div>
+	);
+}
+
+function ModeFlagRow({
+	flag,
+	label,
+	on,
+	detail,
+	mono = true,
+}: {
+	flag: string;
+	label: string;
+	on?: boolean;
+	detail?: string;
+	mono?: boolean;
+}): ReactNode {
+	return (
+		<div className="gui-modes-flag-row" data-modes-flag={flag}>
+			<code className={mono ? "gui-modes-flag-key" : "gui-modes-flag-label"}>{label}</code>
+			<span className="gui-modes-flag-value">
+				{on === undefined ? (
+					detail ? (
+						<code className="gui-modes-value-chip">{detail}</code>
+					) : (
+						<span className="gui-modes-muted">{t("settings.modesViewModelRoleNone")}</span>
+					)
+				) : (
+					<span className={`gui-provider-chip gui-modes-flag-chip${on ? " gui-modes-flag-chip--on" : ""}`}>
+						{on ? t("settings.modesViewFlag") : t("settings.modesViewFlagOff")}
+					</span>
+				)}
+				{on !== undefined && detail ? <code className="gui-modes-flag-source">{detail}</code> : null}
+			</span>
+		</div>
+	);
+}
+
+/** 「查看配置」正文:诊断警告(环/截断/悬空)→ 继承链逐层 → 展开结果四段
+ *  (提示词区块按 order、扩展白名单、settings 覆盖、标志位)。展示顺序
+ *  把 sources(拓扑序,父先子后)反转成「当前预设 → 父 → 祖父」的继承
+ *  阅读方向,与卡片行的「基于 X + Y」一致。 */
 function ModeViewBody({
 	id,
 	view,
@@ -472,103 +689,186 @@ function ModeViewBody({
 	const chainDisplay = [...view.sources].reverse();
 	const settingsEntries = Object.entries(resolved.settings);
 	const promptSorted = [...resolved.prompt].sort((a, b) => a.order - b.order);
+	const diagnostics = Boolean(view.cycle) || view.truncated || view.missing.length > 0;
 	return (
-		<FadeScroll className="min-h-0 flex-1 overflow-auto p-4">
-			{view.cycle && (
-				<div className="gui-modes-view-warn text-[var(--color-danger)]">
-					{t("settings.modesViewCycleWarning", { path: view.cycle.join(" → ") })}
-				</div>
-			)}
-			{view.truncated && (
-				<div className="gui-modes-view-warn text-[var(--color-text-muted)]">
-					{t("settings.modesViewTruncated", { max: String(MAX_MODE_CHAIN_DEPTH) })}
-				</div>
-			)}
-			{view.missing.map(missingId => (
-				<div key={missingId} className="gui-modes-view-warn text-[var(--color-danger)]">
-					{t("settings.modesViewMissing", { id: missingId })}
-				</div>
-			))}
-
-			<div className="gui-modes-view-section-title">{t("settings.modesViewChain")}</div>
-			<div className="gui-modes-chain">
-				{chainDisplay.map((nodeId, i) => (
-					<div key={nodeId} className="gui-modes-chain-row">
-						<span className="gui-modes-chain-tag">{i === 0 ? t("settings.modesViewChainRoot") : "extends"}</span>
-						<span className="truncate text-[12px] font-medium">{resolveModeLabel(nodeId, catalog)}</span>
-						<span className="text-[11px] text-[var(--color-text-faint)]">({nodeId})</span>
-					</div>
-				))}
-				{chainDisplay.length === 0 && (
-					<div className="text-[12px] text-[var(--color-text-muted)]">{t("settings.modesViewNone")}</div>
-				)}
-			</div>
-
-			<div className="gui-modes-view-section-title">{t("settings.modesViewPromptSections")}</div>
-			{promptSorted.length === 0 ? (
-				<div className="text-[12px] text-[var(--color-text-muted)]">{t("settings.modesViewNone")}</div>
-			) : (
-				promptSorted.map(section => (
-					<div key={section.name} className="gui-modes-prompt-block">
-						<div className="flex items-center gap-1.5">
-							<span className="gui-provider-chip">
-								{t("settings.modesPromptOrder")} {section.order}
-							</span>
-							<span className="truncate text-[12px] font-medium">{section.name}</span>
+		<FadeScroll className="gui-modes-view-body">
+			{diagnostics ? (
+				<div className="gui-modes-diagnostics">
+					{view.cycle && (
+						<div className="gui-modes-alert gui-modes-alert--danger" role="alert" data-modes-diagnostic="cycle">
+							<Icon name="alert" className="gui-modes-alert-icon h-3.5 w-3.5" aria-hidden="true" />
+							<span>{t("settings.modesViewCycleWarning", { path: view.cycle.join(" → ") })}</span>
 						</div>
-						<pre className="gui-modes-prompt-text">{section.text}</pre>
-					</div>
-				))
-			)}
-
-			<div className="gui-modes-view-section-title">{t("settings.modesViewExtensions")}</div>
-			{!resolved.extensionsExplicit ? (
-				<div className="text-[12px] text-[var(--color-text-muted)]">{t("settings.modesExtensionsAll")}</div>
-			) : resolved.extensions && resolved.extensions.length > 0 ? (
-				<div className="flex flex-wrap gap-1.5">
-					{resolved.extensions.map(ext => (
-						<span key={ext} className="gui-provider-chip">
-							{ext}
-						</span>
+					)}
+					{view.truncated && (
+						<div
+							className="gui-modes-alert gui-modes-alert--warn"
+							role="status"
+							data-modes-diagnostic="truncated"
+						>
+							<Icon name="alert" className="gui-modes-alert-icon h-3.5 w-3.5" aria-hidden="true" />
+							<span>{t("settings.modesViewTruncated", { max: String(MAX_MODE_CHAIN_DEPTH) })}</span>
+						</div>
+					)}
+					{view.missing.map(missingId => (
+						<div
+							key={missingId}
+							className="gui-modes-alert gui-modes-alert--danger"
+							role="alert"
+							data-modes-diagnostic="missing"
+						>
+							<Icon name="alert" className="gui-modes-alert-icon h-3.5 w-3.5" aria-hidden="true" />
+							<span>{t("settings.modesViewMissing", { id: missingId })}</span>
+						</div>
 					))}
 				</div>
-			) : (
-				<div className="text-[12px] text-[var(--color-text-muted)]">{t("settings.modesExtensionsNone")}</div>
-			)}
+			) : null}
 
-			<div className="gui-modes-view-section-title">{t("settings.modesViewSettings")}</div>
-			{settingsEntries.length === 0 ? (
-				<div className="text-[12px] text-[var(--color-text-muted)]">{t("settings.modesViewNone")}</div>
-			) : (
-				settingsEntries.map(([key, value]) => (
-					<div key={key} className="gui-modes-kv">
-						<span className="gui-modes-kv-key">{key}</span>
-						<span className="gui-modes-kv-val">{JSON.stringify(value)}</span>
+			<section className="gui-modes-card" data-modes-section="chain" aria-labelledby="gui-modes-chain-title">
+				<div className="gui-modes-card-head">
+					<h4 id="gui-modes-chain-title" className="gui-modes-card-title">
+						{t("settings.modesViewChain")}
+					</h4>
+				</div>
+				{chainDisplay.length === 0 ? (
+					<div className="gui-modes-empty">{t("settings.modesViewNone")}</div>
+				) : (
+					<ol className="gui-modes-chain">
+						{chainDisplay.map((nodeId, i) => (
+							<li key={nodeId} className="gui-modes-chain-row" data-modes-chain-root={i === 0 ? "" : undefined}>
+								<span className="gui-modes-chain-rail" aria-hidden="true">
+									<span className="gui-modes-chain-dot" />
+								</span>
+								<div className="gui-modes-chain-copy">
+									<div className="gui-modes-chain-line">
+										<span className="gui-modes-chain-name">{resolveModeLabel(nodeId, catalog)}</span>
+										{i === 0 ? (
+											<span className="gui-provider-chip gui-modes-chip--accent">
+												{t("settings.modesViewChainRoot")}
+											</span>
+										) : (
+											<span className="gui-modes-chain-rel">{t("settings.modesViewChainParent")}</span>
+										)}
+									</div>
+									<code className="gui-modes-chain-id">{nodeId}</code>
+								</div>
+							</li>
+						))}
+					</ol>
+				)}
+			</section>
+
+			<section className="gui-modes-card" data-modes-section="prompt" aria-labelledby="gui-modes-prompt-title">
+				<div className="gui-modes-card-head">
+					<h4 id="gui-modes-prompt-title" className="gui-modes-card-title">
+						{t("settings.modesViewPromptSections")}
+					</h4>
+				</div>
+				{promptSorted.length === 0 ? (
+					<div className="gui-modes-empty">{t("settings.modesViewPromptEmpty")}</div>
+				) : (
+					<div className="gui-modes-prompt-list">
+						{promptSorted.map(section => (
+							<article key={section.name} className="gui-modes-prompt-block">
+								<div className="gui-modes-prompt-head">
+									<span className="gui-modes-order-badge" title={t("settings.modesPromptOrder")}>
+										<span className="gui-modes-order-label">{t("settings.modesPromptOrder")}</span>
+										<span className="gui-modes-order-value">{section.order}</span>
+									</span>
+									<span className="gui-modes-prompt-name">{section.name}</span>
+								</div>
+								<pre className="gui-modes-prompt-text" tabIndex={0} aria-label={section.name}>
+									{section.text}
+								</pre>
+							</article>
+						))}
 					</div>
-				))
-			)}
+				)}
+			</section>
 
-			<div className="gui-modes-view-section-title">{t("settings.modesViewFlags")}</div>
-			<div className="gui-modes-kv">
-				<span className="gui-modes-kv-key">promptComplete</span>
-				<span className="gui-modes-kv-val">
-					{resolved.promptComplete ? t("settings.modesViewFlag") : t("settings.modesViewFlagOff")}
-					{resolved.promptCompleteSource ? ` · ${resolved.promptCompleteSource}` : ""}
-				</span>
-			</div>
-			<div className="gui-modes-kv">
-				<span className="gui-modes-kv-key">runtimeContext</span>
-				<span className="gui-modes-kv-val">
-					{resolved.runtimeContext ? t("settings.modesViewFlag") : t("settings.modesViewFlagOff")}
-				</span>
-			</div>
-			<div className="gui-modes-kv">
-				<span className="gui-modes-kv-key">{t("settings.modesViewModelRole")}</span>
-				<span className="gui-modes-kv-val">{resolved.modelRole ?? t("settings.modesViewModelRoleNone")}</span>
-			</div>
+			<section
+				className="gui-modes-card"
+				data-modes-section="extensions"
+				aria-labelledby="gui-modes-extensions-title"
+			>
+				<div className="gui-modes-card-head">
+					<h4 id="gui-modes-extensions-title" className="gui-modes-card-title">
+						{t("settings.modesViewExtensions")}
+					</h4>
+					{resolved.extensionsExplicit && resolved.extensions ? (
+						<span className="gui-modes-count-pill">
+							{t("settings.modesViewArrayCount", { count: String(resolved.extensions.length) })}
+						</span>
+					) : null}
+				</div>
+				<div className="gui-modes-card-body">
+					{!resolved.extensionsExplicit ? (
+						<div className="gui-modes-inline-note">
+							<Icon name="check" className="h-3.5 w-3.5" aria-hidden="true" />
+							<span>{t("settings.modesExtensionsAll")}</span>
+						</div>
+					) : resolved.extensions && resolved.extensions.length > 0 ? (
+						<div className="gui-modes-chip-cloud">
+							{resolved.extensions.map(ext => (
+								<span key={ext} className="gui-provider-chip gui-modes-ext-chip">
+									{ext}
+								</span>
+							))}
+						</div>
+					) : (
+						<div className="gui-modes-empty gui-modes-empty--inset">{t("settings.modesExtensionsNone")}</div>
+					)}
+				</div>
+			</section>
+
+			<section className="gui-modes-card" data-modes-section="settings" aria-labelledby="gui-modes-settings-title">
+				<div className="gui-modes-card-head">
+					<h4 id="gui-modes-settings-title" className="gui-modes-card-title">
+						{t("settings.modesViewSettings")}
+					</h4>
+					{settingsEntries.length > 0 ? (
+						<span className="gui-modes-count-pill">
+							{t("settings.settingsWithCount", { count: String(settingsEntries.length) })}
+						</span>
+					) : null}
+				</div>
+				{settingsEntries.length === 0 ? (
+					<div className="gui-modes-empty">{t("settings.modesViewSettingsEmpty")}</div>
+				) : (
+					<div className="gui-modes-settings-list">
+						{settingsEntries.map(([key, value]) => (
+							<ModeSettingRow key={key} settingKey={key} value={value} />
+						))}
+					</div>
+				)}
+			</section>
+
+			<section className="gui-modes-card" data-modes-section="flags" aria-labelledby="gui-modes-flags-title">
+				<div className="gui-modes-card-head">
+					<h4 id="gui-modes-flags-title" className="gui-modes-card-title">
+						{t("settings.modesViewFlags")}
+					</h4>
+				</div>
+				<div className="gui-modes-flags">
+					<ModeFlagRow
+						flag="promptComplete"
+						label="promptComplete"
+						on={resolved.promptComplete}
+						detail={resolved.promptCompleteSource}
+					/>
+					<ModeFlagRow flag="runtimeContext" label="runtimeContext" on={resolved.runtimeContext} />
+					<ModeFlagRow
+						flag="modelRole"
+						label={t("settings.modesViewModelRole")}
+						detail={resolved.modelRole}
+						mono={false}
+					/>
+				</div>
+			</section>
+
 			{/* 兜底提示:视图根 id 与展示 id 不符说明聚合来自部分链。 */}
 			{view.missing.includes(id) && (
-				<div className="mt-2 text-[11px] text-[var(--color-text-faint)]">
+				<div className="gui-modes-footnote">
 					{t("settings.modesViewTitle")} · {id}
 				</div>
 			)}

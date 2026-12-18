@@ -7650,9 +7650,17 @@ body.gui-resizing {
 /* Preset detail: the morph wrapper is a flex column so the body's
    `flex-1 min-h-0 overflow-auto` gets a bounded height and actually scrolls
    (a block wrapper let the content grow past the dialog's overflow:hidden). */
+.gui-dialog.gui-modes-view-dialog {
+	width: min(620px, calc(100vw - 24px));
+	height: auto;
+	max-height: min(660px, calc(100vh - 32px));
+	overflow: hidden;
+}
+
 .gui-dialog.gui-modes-view-dialog > .gui-dialog-morph {
 	display: flex;
 	flex-direction: column;
+	min-height: 0;
 	overflow: hidden;
 }
 
@@ -8134,71 +8142,589 @@ body.gui-resizing {
 	color: var(--color-text-faint);
 	letter-spacing: 0.04em;
 }
-.gui-modes-view-warn {
-	margin-bottom: 6px;
+/* W553 preset detail: fixed header + independently scrolling body inside the
+ * shared DialogFrame (the dialog is auto-height up to its ceiling so light
+ * presets stay compact and heavy ones scroll only the body). Cards reuse the
+ * settings grouped-card tan face (solid raised fill, hairline inset edge,
+ * --radius-xl) instead of glass or stacked outlines. */
+.gui-modes-view-head {
+	flex: 0 0 auto;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 14px 16px 12px;
+	border-bottom: 1px solid var(--border);
+}
+.gui-modes-view-heading {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.gui-modes-view-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.01em;
+	color: var(--color-text);
+}
+.gui-modes-view-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px 6px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+}
+.gui-modes-view-name {
+	min-width: 0;
+	font-weight: 500;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.gui-modes-view-id {
+	min-width: 0;
+	max-width: 100%;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+.gui-modes-chip--accent {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+.gui-modes-view-close {
+	flex: none;
+}
+.gui-modes-view-state {
+	padding: 18px 16px;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-modes-view-state--error {
+	color: var(--color-danger);
+}
+
+.gui-modes-view-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+	padding: 12px 14px 16px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+}
+
+.gui-modes-diagnostics {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.gui-modes-alert {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
 	font-size: var(--ui-font-size-xs);
 	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
-.gui-modes-view-section-title {
-	margin-top: 14px;
-	margin-bottom: 6px;
-	font-size: var(--ui-font-size-xs);
+.gui-modes-alert--danger {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 9%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-danger) 24%, transparent);
+}
+.gui-modes-alert--warn {
+	color: color-mix(in oklab, var(--color-warning, #d29922) 72%, var(--color-text));
+	background: color-mix(in oklab, var(--color-warning, #d29922) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-warning, #d29922) 26%, transparent);
+}
+.gui-modes-alert-icon {
+	flex: none;
+	margin-top: 1px;
+}
+
+.gui-modes-card {
+	flex: none;
+	min-width: 0;
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow: inset 0 0 0 1px var(--border);
+	overflow: hidden;
+}
+.gui-modes-card-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	padding: 10px 14px 7px;
+}
+.gui-modes-card-title {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
 	font-weight: 600;
-	color: var(--color-text-faint);
-	letter-spacing: 0.04em;
+	line-height: 1.35;
+	letter-spacing: 0.01em;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
 }
+.gui-modes-count-pill {
+	flex: none;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	font-size: 10.5px;
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+.gui-modes-card-body {
+	min-width: 0;
+	padding: 0 14px 12px;
+}
+.gui-modes-empty {
+	padding: 0 14px 13px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-modes-empty--inset {
+	padding: 0;
+}
+.gui-modes-inline-note {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-modes-inline-note svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--color-accent);
+}
+.gui-modes-chip-cloud {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	min-width: 0;
+}
+.gui-modes-ext-chip {
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	line-height: 1.5;
+}
+
 .gui-modes-chain {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	margin: 0;
+	padding: 1px 14px 12px;
+	list-style: none;
 }
 .gui-modes-chain-row {
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 8px;
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-raised) 45%, transparent);
+	gap: 9px;
+	min-width: 0;
+	padding: 5px 0;
 }
-.gui-modes-chain-tag {
-	flex-shrink: 0;
-	font-size: 10px;
+.gui-modes-chain-rail {
+	position: relative;
+	display: flex;
+	flex: none;
+	justify-content: center;
+	width: 10px;
+	padding-top: 5px;
+}
+.gui-modes-chain-dot {
+	position: relative;
+	z-index: 1;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--color-text-faint);
+	box-shadow: 0 0 0 2px var(--color-surface-raised);
+}
+.gui-modes-chain-row[data-modes-chain-root] .gui-modes-chain-dot {
+	background: var(--color-accent);
+}
+.gui-modes-chain-row:not(:last-child) .gui-modes-chain-rail::after {
+	content: "";
+	position: absolute;
+	top: 14px;
+	bottom: -10px;
+	left: 50%;
+	width: 1px;
+	transform: translateX(-50%);
+	background: var(--border);
+}
+.gui-modes-chain-copy {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.gui-modes-chain-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+	min-width: 0;
+}
+.gui-modes-chain-name {
+	min-width: 0;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.gui-modes-chain-rel {
+	flex: none;
+	font-size: 10.5px;
+	line-height: 16px;
 	color: var(--color-text-faint);
-	border: 1px solid var(--border);
-	border-radius: var(--radius-sm);
-	padding: 0 4px;
+}
+.gui-modes-chain-id {
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-faint);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-modes-prompt-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 0 10px 10px;
 }
 .gui-modes-prompt-block {
-	margin-bottom: 8px;
-	padding: 6px 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-raised) 45%, transparent);
+	min-width: 0;
+	padding: 8px 10px 9px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-inset) 55%, transparent);
+}
+.gui-modes-prompt-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	min-width: 0;
+	margin-bottom: 5px;
+}
+.gui-modes-order-badge {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	font-size: 10.5px;
+	line-height: 16px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+.gui-modes-order-value {
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+}
+.gui-modes-prompt-name {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
 }
 .gui-modes-prompt-text {
-	margin-top: 4px;
+	max-height: 148px;
+	margin: 0;
+	padding: 6px 8px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-bg) 42%, transparent);
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.62;
+	color: var(--color-text-muted);
 	white-space: pre-wrap;
-	word-break: break-all;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+.gui-modes-prompt-text:focus-visible,
+.gui-modes-code-block:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 50%, transparent);
+}
+
+.gui-modes-settings-list {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.gui-modes-setting {
+	min-width: 0;
+	padding: 8px 14px 10px;
+}
+.gui-modes-setting + .gui-modes-setting {
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+.gui-modes-setting-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+	min-width: 0;
+}
+.gui-modes-setting-key {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11.5px;
+	font-weight: 600;
+	line-height: 1.45;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+.gui-modes-type-pill {
+	flex: none;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	font-size: 10.5px;
+	line-height: 16px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+.gui-modes-count-note {
+	flex: none;
+	font-size: 10.5px;
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+.gui-modes-setting-value {
+	min-width: 0;
+	margin-top: 5px;
+}
+.gui-modes-mono {
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+}
+.gui-modes-value-chip {
+	display: inline-block;
+	max-width: 100%;
+	padding: 2px 7px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	font-variant-numeric: tabular-nums;
+}
+.gui-modes-value-chip--boolean[data-modes-bool="true"] {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+.gui-modes-value-chip--null {
+	color: var(--color-text-faint);
+	font-style: italic;
+}
+.gui-modes-array-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
+.gui-modes-item-chip {
+	display: inline-block;
+	max-width: 100%;
+	padding: 1px 7px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.55;
+	color: var(--color-text-muted);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	font-variant-numeric: tabular-nums;
+}
+.gui-modes-item-chip--number {
+	color: var(--color-text);
+}
+.gui-modes-item-chip--boolean {
+	color: var(--color-accent);
+}
+.gui-modes-item-chip--null {
+	color: var(--color-text-faint);
+	font-style: italic;
+}
+.gui-modes-empty-value {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
 	font-size: var(--ui-font-size-xs);
-	line-height: 1.6;
+	line-height: 1.5;
 	color: var(--color-text-muted);
 }
-.gui-modes-kv {
-	display: flex;
-	align-items: baseline;
-	gap: 10px;
-	padding: 3px 0;
-	font-size: var(--ui-font-size-xs);
-}
-.gui-modes-kv-key {
-	flex-shrink: 0;
-	min-width: 140px;
+.gui-modes-empty-value code {
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	font-size: 11px;
 	color: var(--color-text-faint);
 }
-.gui-modes-kv-val {
-	min-width: 0;
-	word-break: break-all;
+.gui-modes-code-block {
+	max-height: 176px;
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-bg) 42%, transparent);
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11px;
+	line-height: 1.6;
 	color: var(--color-text-muted);
+	white-space: pre-wrap;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	tab-size: 2;
+}
+
+.gui-modes-flags {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.gui-modes-flag-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 5px 10px;
+	min-width: 0;
+	padding: 8px 14px;
+}
+.gui-modes-flag-row + .gui-modes-flag-row {
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+.gui-modes-flag-key {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-modes-flag-label {
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-modes-flag-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 5px;
+	min-width: 0;
+}
+.gui-modes-flag-chip--on {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+.gui-modes-flag-source {
+	min-width: 0;
+	max-width: 100%;
+	font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+	font-size: 10.5px;
+	line-height: 1.45;
+	color: var(--color-text-faint);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+.gui-modes-muted {
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-faint);
+}
+.gui-modes-footnote {
+	padding: 0 4px 2px;
+	font-size: 10.5px;
+	line-height: 1.5;
+	color: var(--color-text-faint);
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+	.gui-modes-view-head {
+		padding: 12px 12px 10px;
+	}
+	.gui-modes-view-body {
+		padding: 10px 10px 14px;
+	}
+	.gui-modes-card-head {
+		padding: 9px 11px 6px;
+	}
+	.gui-modes-card-body {
+		padding: 0 11px 11px;
+	}
+	.gui-modes-chain {
+		padding: 1px 11px 11px;
+	}
+	.gui-modes-setting {
+		padding: 8px 11px 9px;
+	}
+	.gui-modes-flag-row {
+		padding: 8px 11px;
+	}
+	.gui-modes-empty {
+		padding: 0 11px 12px;
+	}
+	.gui-modes-prompt-list {
+		padding: 0 8px 9px;
+	}
 }
 
 /* ── Settings: backend settings page header (plugin-owned rows) ─────── */
