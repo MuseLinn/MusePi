@@ -50,6 +50,7 @@ import { applyCompanionPalette } from "@musepi/client-core/src/lib/companion-pal
 import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
 import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
+import { morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	CompanionArt,
 	type CompanionArtAction,
@@ -75,6 +76,7 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { capsuleWindowSize } from "./lib/pet-capsule-frame";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
 import {
@@ -154,6 +156,9 @@ interface PetBridge {
 	/** Sprite-only rect (without the unread badge) — used by the main
 	 *  process to align the CHARACTER flush to a screen edge on dock. */
 	setPetRect?(rect: { x: number; y: number; width: number; height: number } | null): Promise<unknown>;
+	/** Capsule styles: desired window size (shrink-wrapped pill + controls),
+	 *  or null when the classic pet box returns. */
+	setPetWindowSize?(size: { width: number; height: number } | null): Promise<unknown>;
 	onPetDock?(cb: (side: "left" | "right" | null) => void): () => void;
 	/** The shell is showing this window — replay the entrance. */
 	onPetShowing?(cb: () => void): () => void;
@@ -246,6 +251,9 @@ function PetApp(): ReactNode {
 	// is a separate file:// bucket); companionCapsuleStyle() is the first-paint
 	// fallback, matching the main window's default ("classic").
 	const [capsuleStyle, setCapsuleStyle] = useState<CompanionCapsuleStyle>(() => companionCapsuleStyle());
+	const capsuleStyleRef = useRef(capsuleStyle);
+	capsuleStyleRef.current = capsuleStyle;
+	const lastWindowSizeRef = useRef<{ width: number; height: number } | null>(null);
 	const [pushedBot, setPushedBot] = useState<CompanionBotIdentity | null>(null);
 	const [bubbleBot, setBubbleBot] = useState<CompanionBotIdentity | null>(null);
 	const [approvalBot, setApprovalBot] = useState<CompanionBotIdentity | null>(null);
@@ -484,8 +492,30 @@ function PetApp(): ReactNode {
 				});
 			}
 			if (payload.companionState) setSessionState(payload.companionState);
-			if (payload.capsuleStyle === "classic" || payload.capsuleStyle === "pure" || payload.capsuleStyle === "muse") {
-				setCapsuleStyle(payload.capsuleStyle);
+			if (
+				(payload.capsuleStyle === "classic" ||
+					payload.capsuleStyle === "pure" ||
+					payload.capsuleStyle === "muse") &&
+				payload.capsuleStyle !== capsuleStyleRef.current
+			) {
+				const nextStyle = payload.capsuleStyle;
+				capsuleStyleRef.current = nextStyle;
+				// W526: classic body ↔ capsule (and pure ↔ muse) is one shared
+				// companion face moving between two shapes — the same View
+				// Transition helper the avatar island uses. Reduced motion or no
+				// View Transitions support falls back to a plain state update.
+				const origin = document.querySelector<HTMLElement>(
+					".pet-window .gui-pet-capsule__avatar, .pet-window__pet-flip > .gui-pet",
+				);
+				const apply = (): void => setCapsuleStyle(nextStyle);
+				if (origin) {
+					morphSurfaceFrom(origin, "pet-companion-face", apply, {
+						surfaceOnly: true,
+						extraClass: "gui-vt-pet-face",
+					});
+				} else {
+					apply();
+				}
 			}
 			if ("bot" in payload) setPushedBot(payload.bot ?? null);
 			if (payload.bubble?.bot) setBubbleBot(payload.bubble.bot);
@@ -1238,6 +1268,34 @@ function PetApp(): ReactNode {
 			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
 			const rect = unionPetRects(rects);
 			void bridge.setPetHitbox?.(rect);
+			// W526: shrink-wrap the transparent pet window to the capsule's
+			// visible content (the main process anchors bottom-center and
+			// clamps into the work area). Classic mode reports null → 320×290.
+			if (capsuleMode) {
+				const toBox = (r: DOMRect | null | undefined) =>
+					r && r.width > 0 && r.height > 0
+						? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+						: null;
+				const pillBox = petEl?.getBoundingClientRect() ?? null;
+				const pill = toBox(pillBox);
+				if (pill) {
+					const size = capsuleWindowSize({
+						pill,
+						quickbar: toBox(quickbar?.getBoundingClientRect()),
+						badge: capsuleExpanded ? toBox(badge?.getBoundingClientRect()) : null,
+					});
+					if (
+						size &&
+						(size.width !== lastWindowSizeRef.current?.width || size.height !== lastWindowSizeRef.current?.height)
+					) {
+						lastWindowSizeRef.current = size;
+						void bridge.setPetWindowSize?.(size);
+					}
+				}
+			} else if (lastWindowSizeRef.current !== null) {
+				lastWindowSizeRef.current = null;
+				void bridge.setPetWindowSize?.(null);
+			}
 			// ResizeObserver misses transform-only motion. Track the finite
 			// entrance, hover and landing animations so the bubble anchor and the
 			// native hitbox never retain the pre-animation position.
@@ -1248,7 +1306,7 @@ function PetApp(): ReactNode {
 		const ro = new ResizeObserver(schedule);
 		const observed = capsuleKind
 			? document.querySelectorAll<HTMLElement>(
-					".pet-window__capsule, .pet-window__capsule-pill, .pet-window__quickbar, .pet-window__badge",
+					".pet-window__capsule, .pet-window__capsule-pill, .pet-window__quickbar, .pet-window__badge, .gui-pet-capsule",
 				)
 			: document.querySelectorAll<HTMLElement>(".pet-window__pet, .pet-window__badge, .pet-window__quickbar");
 		for (const el of observed) ro.observe(el);
@@ -1275,7 +1333,7 @@ function PetApp(): ReactNode {
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, [capsuleKind, capsuleExpanded]);
+	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length]);
 
 	// Mood transition micro-bump (BitFun's stage-bump): replay the one-shot
 	// on the wrapper without remounting the sprite (which would restart the
@@ -1548,9 +1606,9 @@ function PetApp(): ReactNode {
 	// Explicit atlases own separate left/right rows. Mirroring those rows would
 	// reverse the direction a second time; legacy sheets still need the mirror.
 	const mirrored = pet.kind === "petdex" && ((flip && pet.pkg.format !== "atlas") || dockSide === "left");
-	// The transition belongs to the brand sphere — an imported spritesheet
-	// has no sphere to converge into, so petdex keeps the instant swap.
-	const petTransition = pet.kind === "builtin" ? transition : "idle";
+	// The transition belongs to the brand sphere and to capsule chrome — an
+	// imported spritesheet in classic keeps the instant swap.
+	const petTransition = capsuleKind !== null || pet.kind === "builtin" ? transition : "idle";
 
 	// Capsule name (Muse style): associated bot → preset → localized "Companion".
 	const capsuleName = petCapsuleDisplayName({

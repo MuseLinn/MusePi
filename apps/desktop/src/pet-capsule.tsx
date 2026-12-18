@@ -25,12 +25,14 @@ import {
 	type SpriteMood,
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionAccessory } from "@musepi/client-core/src/lib/companion-decor";
+import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { CompanionCapsule, type CompanionCapsuleKind } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import {
 	type MouseEvent as ReactMouseEvent,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 
@@ -219,8 +221,14 @@ export function PetCapsule({
 	onLostPointerCapture,
 	onContextMenu,
 }: PetCapsuleProps): ReactNode {
+	// W526: the pill widens/collapses with the avatar-island width spring
+	// (hover reveal of the hide control, a new associated bot name, pure ↔
+	// muse), never a hard cut. Reduced motion lands immediately.
+	const capsuleRef = useRef<HTMLDivElement>(null);
+	useMorphWidth(capsuleRef, `${kind}:${expanded ? "expanded" : "rest"}:${name}`, { maxWidth: 340 });
 	return (
 		<div
+			ref={capsuleRef}
 			className={`pet-window__capsule${expanded ? " pet-window__capsule--expanded" : ""}`}
 			data-pet-capsule-state={expanded ? "expanded" : "rest"}
 			data-pet-capsule-kind={kind}

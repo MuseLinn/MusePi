@@ -304,6 +304,7 @@ interface PetProbeStore {
 	calls: {
 		hitbox: Array<ProbeRect | null>;
 		rect: Array<ProbeRect | null>;
+		windowSize: Array<{ width: number; height: number } | null>;
 		quickCommands: string[];
 		composerFocus: boolean[];
 		focusedMain: number;
@@ -314,6 +315,7 @@ interface PetProbeStore {
 		hover?: (hovering: boolean) => void;
 		proximity?: (near: boolean) => void;
 	};
+	morph?: { midWidth: number; endWidth: number };
 }
 
 function probeStore(): PetProbeStore {
@@ -329,6 +331,9 @@ type PetWindowOpts = {
 	pet?: CompanionArtDescriptor;
 	badgeCount?: number;
 	locale?: "zh-CN" | "en-US";
+	/** Simulate the OS window: resize the probe root to the last reported
+	 *  capsule window size so blank space inside the window is measurable. */
+	fitWindow?: boolean;
 };
 
 async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<void> {
@@ -350,7 +355,7 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 	const desiredTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 
 	const store: PetProbeStore = {
-		calls: { hitbox: [], rect: [], quickCommands: [], composerFocus: [], focusedMain: 0, bubblesAdvance: 0 },
+		calls: { hitbox: [], rect: [], windowSize: [], quickCommands: [], composerFocus: [], focusedMain: 0, bubblesAdvance: 0 },
 		listeners: {},
 	};
 	(window as unknown as { __w480PetProbe: PetProbeStore }).__w480PetProbe = store;
@@ -386,6 +391,10 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 		},
 		setPetRect(rect: ProbeRect | null) {
 			store.calls.rect.push(rect);
+			return ok;
+		},
+		setPetWindowSize(size: { width: number; height: number } | null) {
+			store.calls.windowSize.push(size);
 			return ok;
 		},
 		movePetWindowByClient() {
@@ -442,12 +451,26 @@ async function renderPetWindow(root: HTMLElement, opts: PetWindowOpts): Promise<
 	if (opts.expand === "hover") {
 		store.listeners.proximity?.(true);
 		store.listeners.hover?.(true);
-		await sleep(620);
+		const pillWidth = (): number => Math.round(root.querySelector<HTMLElement>(".gui-pet-capsule")?.getBoundingClientRect().width ?? 0);
+		await sleep(40);
+		const midWidth = pillWidth();
+		await sleep(580);
+		store.morph = { midWidth, endWidth: pillWidth() };
 	} else if (opts.expand === "focus") {
 		window.dispatchEvent(new Event("focus"));
 		await sleep(480);
 	}
 	await sleep(200);
+	if (opts.fitWindow) {
+		const reported = store.calls.windowSize[store.calls.windowSize.length - 1];
+		if (reported) {
+			root.style.width = `${reported.width}px`;
+			root.style.height = `${reported.height}px`;
+			root.style.margin = "0 auto";
+			root.style.maxWidth = "none";
+			await sleep(360);
+		}
+	}
 }
 
 function rectOf(el: Element | null | undefined): ProbeRect | null {
@@ -487,6 +510,7 @@ function measurePetWindow() {
 	const calls = store.calls;
 	const lastHitbox = calls.hitbox[calls.hitbox.length - 1] ?? null;
 	const lastRect = calls.rect[calls.rect.length - 1] ?? null;
+	const reportedWindow = calls.windowSize[calls.windowSize.length - 1] ?? null;
 	const bodyBox = capsule ? pillBox : classicBox;
 	const visibleArea =
 		parseFloat(quickbarStyle?.opacity ?? "1") > 0.05 && quickbarStyle?.visibility !== "hidden";
@@ -548,6 +572,31 @@ function measurePetWindow() {
 		hitboxArea: lastHitbox ? lastHitbox.width * lastHitbox.height : 0,
 		windowArea: windowSize.width * windowSize.height,
 		hitboxRatio: lastHitbox ? +((lastHitbox.width * lastHitbox.height) / (windowSize.width * windowSize.height)).toFixed(4) : 0,
+		windowSizeReport: reportedWindow,
+		morphMidWidth: store.morph?.midWidth ?? null,
+		morphEndWidth: store.morph?.endWidth ?? null,
+		morphAnimated:
+			store.morph !== undefined && Math.abs(store.morph.midWidth - store.morph.endWidth) >= 2,
+		quickbarComputedHeight: quickbar ? getComputedStyle(quickbar).height : null,
+		quickbarInlineHeight: quickbar?.style.height ?? null,
+		quickbarClass: quickbar?.className ?? null,
+		windowMatchesReport:
+			reportedWindow !== null && windowSize.width === reportedWindow.width && windowSize.height === reportedWindow.height,
+		reportedWindowFitsSmall:
+			reportedWindow !== null && reportedWindow.width <= 260 && reportedWindow.height <= 78,
+		reportedWindowExpandedHeight: reportedWindow?.height ?? null,
+		topBlankPx:
+			pillBox && windowRect ? Math.round(pillBox.y - windowRect.top) : null,
+		bottomGapPx:
+			windowRect
+				? Math.round(
+						windowRect.bottom -
+							Math.max(
+								pillBox ? pillBox.y + pillBox.height : -Infinity,
+								visibleArea && quickbarBox ? quickbarBox.y + quickbarBox.height : -Infinity,
+							),
+					)
+				: null,
 		bodyEqualsPill: pillBox !== null && lastRect !== null ? JSON.stringify(pillBox) === JSON.stringify(lastRect) : false,
 		windowSize,
 		quickCommands: calls.quickCommands.slice(),
@@ -743,6 +792,67 @@ export default {
 			quickbarVisible: true,
 			hitboxCoversQuickbar: true,
 			hitboxCoversBody: true,
+		},
+	},
+	// W526: the capsule window shrink-wraps to the reported content size
+	// (the probe resizes its root to that report, simulating the OS window).
+	"w526-pet-muse-window-rest": {
+		...petScenario("muse", { fitWindow: true }),
+		expect: {
+			capsuleStyle: "muse",
+			capsuleState: "rest",
+			hasPill: true,
+			hideVisible: false,
+			quickbarVisible: false,
+			reportedWindowFitsSmall: true,
+			windowMatchesReport: true,
+			topBlankPx: { min: 4, max: 16 },
+			bottomGapPx: { min: 4, max: 16 },
+			hitboxEqualsBodyOnly: true,
+		},
+	},
+	"w526-pet-muse-window-hover": {
+		...petScenario("muse", { expand: "hover", badgeCount: 3, fitWindow: true }),
+		expect: {
+			capsuleStyle: "muse",
+			capsuleState: "expanded",
+			hideVisible: true,
+			quickbarVisible: true,
+			badgeVisible: true,
+			reportedWindowFitsSmall: false,
+			reportedWindowExpandedHeight: { min: 86, max: 130 },
+			windowMatchesReport: true,
+			topBlankPx: { min: 4, max: 20 },
+			bottomGapPx: { min: 4, max: 16 },
+			quickbarInsideViewport: true,
+			badgeInsideViewport: true,
+			hitboxCoversQuickbar: true,
+			hitboxCoversBadge: true,
+		},
+	},
+	// W526: the pill width travels with the avatar-island spring instead of
+	// snapping when the hide button joins. Mid-flight sample at ~40ms.
+	"w526-pet-morph-midflight": {
+		...petScenario("muse", { expand: "hover", fitWindow: true }),
+		expect: {
+			capsuleState: "expanded",
+			hideVisible: true,
+			morphAnimated: true,
+			morphEndWidth: { min: 118, max: 150 },
+			windowMatchesReport: true,
+			topBlankPx: { min: 4, max: 16 },
+			bottomGapPx: { min: 4, max: 16 },
+		},
+	},
+	"w526-pet-pure-window-rest": {
+		...petScenario("pure", { fitWindow: true }),
+		expect: {
+			capsuleStyle: "pure",
+			capsuleState: "rest",
+			reportedWindowFitsSmall: true,
+			windowMatchesReport: true,
+			topBlankPx: { min: 4, max: 16 },
+			bottomGapPx: { min: 4, max: 16 },
 		},
 	},
 	"w480-pet-classic": {

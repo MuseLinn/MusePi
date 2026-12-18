@@ -205,6 +205,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	/** Pet window: sprite-only rect (dock alignment uses the character
 	 *  edge, not the larger window). */
 	setPetRect: (rect) => ipcRenderer.invoke("pet-set-rect", rect),
+	/** Pet window: capsule-mode shrink-wrap size in CSS px, or null for the
+	 *  classic 320×290 window. */
+	setPetWindowSize: (size) => ipcRenderer.invoke("pet-set-window-size", size),
 	/** Computer-use overlay glow: ring the displays while the agent
 	 *  drives the desktop (`computer` tool running). */
 	computerGlow: (on, accent, label) =>

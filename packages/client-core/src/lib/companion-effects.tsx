@@ -86,8 +86,10 @@ const COMET_COLORS: [string, string, string][] = [
 const ORBIT_NEAR = 1.1;
 
 /** The body's own paint — what the bundle substitutes for {{GRADIENT}} and
- *  fills its dots and pops with: the dissolved pieces ARE the mascot. */
-const BODY_PAINT = "url(#gui-pet-grad-shell)";
+ *  fills its dots and pops with: the dissolved pieces ARE the mascot. The
+ *  gradient id is unique per Mascot instance (a shared static id let the
+ *  first mounted pet paint every other pet's shell with its own palette). */
+const FALLBACK_BODY_PAINT = "currentColor";
 
 /* ------------------------------------------------------------------ kinds */
 
@@ -612,9 +614,10 @@ function updateDots(
 	strength: number,
 	body: SVGGElement | null,
 	htmlBody: HTMLElement | null,
+	paint: string,
 ): void {
 	const split = splitAmount(spec, elapsed);
-	drawDots(g, spec, elapsed, strength, ORB_C, ORB_C, BODY_PAINT, split);
+	drawDots(g, spec, elapsed, strength, ORB_C, ORB_C, paint, split);
 	// The HTML-channel body (imported sprites) dissolves the same way, as CSS.
 	if (htmlBody) {
 		const shed = splitAmount(spec, elapsed, BODY_SPLIT_SHARE);
@@ -694,7 +697,15 @@ function drawConfetti(
 
 /** Small body-coloured dots shed as the mascot arrives or winds down.
  *  (bundle drawPops, verbatim) */
-function drawPops(g: SVGGElement, spec: PopSpec, elapsed: number, strength: number, cx: number, cy: number): void {
+function drawPops(
+	g: SVGGElement,
+	spec: PopSpec,
+	elapsed: number,
+	strength: number,
+	cx: number,
+	cy: number,
+	paint: string,
+): void {
 	const circles = Array.from(g.querySelectorAll(":scope > circle")) as SVGCircleElement[];
 	for (let i = 0; i < spec.count; i++) {
 		const circle = circles[i];
@@ -712,7 +723,7 @@ function drawPops(g: SVGGElement, spec: PopSpec, elapsed: number, strength: numb
 		circle.setAttribute("cx", (cx + Math.cos(angle) * distance).toFixed(1));
 		circle.setAttribute("cy", (cy + Math.sin(angle) * distance).toFixed(1));
 		circle.setAttribute("r", (spec.radius * (0.45 + seedA * 0.55) * (1 - t * 0.55)).toFixed(1));
-		circle.setAttribute("fill", BODY_PAINT);
+		circle.setAttribute("fill", paint);
 		circle.setAttribute("opacity", (t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85).toFixed(3));
 	}
 }
@@ -786,6 +797,7 @@ interface FrameCtx {
 	side: "back" | "front";
 	body: SVGGElement | null;
 	htmlBody: HTMLElement | null;
+	bodyPaint: string;
 }
 
 function updateEffect(kind: CompanionEffect, g: SVGGElement, fx: FrameCtx): void {
@@ -797,7 +809,7 @@ function updateEffect(kind: CompanionEffect, g: SVGGElement, fx: FrameCtx): void
 			if (fx.spec?.dash) drawDash(g, fx.spec.dash, fx.elapsed, fx.strength, ORB_C, ORB_C, fx.uid);
 			break;
 		case "dots":
-			if (fx.spec?.dots) updateDots(g, fx.spec.dots, fx.elapsed, fx.strength, fx.body, fx.htmlBody);
+			if (fx.spec?.dots) updateDots(g, fx.spec.dots, fx.elapsed, fx.strength, fx.body, fx.htmlBody, fx.bodyPaint);
 			break;
 		case "confetti":
 			if (fx.spec?.confetti) drawConfetti(g, fx.spec.confetti, fx.elapsed, fx.strength, ORB_C, ORB_C);
@@ -806,7 +818,7 @@ function updateEffect(kind: CompanionEffect, g: SVGGElement, fx: FrameCtx): void
 			if (fx.spec?.badge) drawBadge(g, fx.spec.badge, fx.elapsed, fx.strength);
 			break;
 		case "pops":
-			if (fx.spec?.pops) drawPops(g, fx.spec.pops, fx.elapsed, fx.strength, ORB_C, ORB_C);
+			if (fx.spec?.pops) drawPops(g, fx.spec.pops, fx.elapsed, fx.strength, ORB_C, ORB_C, fx.bodyPaint);
 			break;
 		case "glyph":
 			if (fx.spec?.glyph) updateGlyph(g, fx.spec.glyph, fx.elapsed, fx.body, fx.htmlBody);
@@ -861,11 +873,13 @@ function EffectNode({
 	spec,
 	glyph,
 	uid,
+	bodyPaint,
 }: {
 	kind: CompanionEffect;
 	spec: StateEffects | undefined;
 	glyph: "!" | "?";
 	uid: string;
+	bodyPaint: string;
 }): ReactNode {
 	switch (kind) {
 		case "trails": {
@@ -923,22 +937,22 @@ function EffectNode({
 							{/* The exclamation: a tapered bar and a dot, so it
 							 * reads as a character rather than a rectangle. */}
 							<path
-								fill={BODY_PAINT}
+								fill={bodyPaint}
 								d="M99 58 Q99 43 114.3 43 Q129.6 43 129.6 58 L123 150 Q122 161 114.3 161 Q106.6 161 105.6 150 Z"
 							/>
-							<circle fill={BODY_PAINT} cx="114.3" cy="188" r="15" />
+							<circle fill={bodyPaint} cx="114.3" cy="188" r="15" />
 						</>
 					) : (
 						<>
 							{/* The question mark: stroked, so it stays light. */}
 							<path
 								fill="none"
-								stroke={BODY_PAINT}
+								stroke={bodyPaint}
 								strokeWidth="19"
 								strokeLinecap="round"
 								d="M88 76 A27 27 0 1 1 114.3 112 L114.3 132"
 							/>
-							<circle fill={BODY_PAINT} cx="114.3" cy="170" r="13" />
+							<circle fill={bodyPaint} cx="114.3" cy="170" r="13" />
 						</>
 					)}
 				</g>
@@ -978,6 +992,7 @@ export function CompanionEffects({
 	clockRef,
 	bodyRef,
 	htmlBodyRef,
+	bodyPaint = FALLBACK_BODY_PAINT,
 }: {
 	/** Session state (companion.ts CompanionState). Null/absent → no effects. */
 	state?: string | null;
@@ -990,6 +1005,8 @@ export function CompanionEffects({
 	bodyRef?: RefObject<SVGGElement | null>;
 	/** HTML-channel body unit (imported sprites) — same contract as bodyRef. */
 	htmlBodyRef?: RefObject<HTMLElement | null>;
+	/** This mascot's own `url(#…)` body gradient (unique per mounted face). */
+	bodyPaint?: string;
 }): ReactNode {
 	const host = useRef<SVGGElement | null>(null);
 	const uid = `gui-pet-fx-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -1025,6 +1042,7 @@ export function CompanionEffects({
 				side,
 				body: bodyRef?.current ?? null,
 				htmlBody: htmlBodyRef?.current ?? null,
+				bodyPaint,
 			};
 			for (let i = 0; i < root.children.length; i++) {
 				const child = root.children[i] as SVGGElement;
@@ -1058,13 +1076,20 @@ export function CompanionEffects({
 				}
 			}
 		};
-	}, [kinds, clockRef, bodyRef, htmlBodyRef, spec, uid, side, strength]);
+	}, [kinds, clockRef, bodyRef, htmlBodyRef, spec, uid, side, strength, bodyPaint]);
 
 	if (kinds.length === 0) return null;
 	return (
 		<g ref={host} className="gui-pet-svg__fx" aria-hidden>
 			{kinds.map(k => (
-				<EffectNode key={`${k}:${fxCount(k, spec)}`} kind={k} spec={spec} glyph={glyph} uid={uid} />
+				<EffectNode
+					key={`${k}:${fxCount(k, spec)}`}
+					kind={k}
+					spec={spec}
+					glyph={glyph}
+					uid={uid}
+					bodyPaint={bodyPaint}
+				/>
 			))}
 		</g>
 	);

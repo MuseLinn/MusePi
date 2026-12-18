@@ -483,6 +483,8 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 				preset={face.preset}
 				seed={face.seed}
 				style={face.style}
+				ink={face.faceColor}
+				material={face.material}
 				tint={bot.color}
 				photoSrc={botPhotos[bot.id]}
 			/>

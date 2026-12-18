@@ -168,6 +168,9 @@ export function AgentAvatar({
 	// poke → surprised); other presets ignore them.
 	const [hovered, setHovered] = useState(false);
 	const [poked, setPoked] = useState(false);
+	// A broken/expired photo data URL: fall back to the letter disc instead of
+	// leaving the browser's broken-image glyph (or a blank dot) in the face.
+	const [photoFailedSrc, setPhotoFailedSrc] = useState<string | null>(null);
 	const pokeTimer = useRef<number | null>(null);
 	useEffect(
 		() => () => {
@@ -276,12 +279,13 @@ export function AgentAvatar({
 	// the honest stand-in while the image has not been fetched yet.
 	const photoNode =
 		pinnedPreset === "photo" ? (
-			photoSrc ? (
+			photoSrc && photoFailedSrc !== photoSrc ? (
 				<img
 					className="gui-agent-avatar-photo"
 					src={photoSrc}
 					alt=""
 					draggable={false}
+					onError={() => setPhotoFailedSrc(photoSrc)}
 					style={{ width: size, height: size }}
 				/>
 			) : (

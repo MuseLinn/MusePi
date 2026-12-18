@@ -527,13 +527,13 @@ const HEADPHONE_SCALE = 1.08;
  *  the plate curvature and — on the right cup — the rose-gold Digital Crown.
  *  AirPods Max styling per the user (2026-09-20): the white must stay CLEAR
  *  of the gold shell, which is what the warm-grey outline is for. */
-function HeadphoneCup({ crown = false }: { crown?: boolean }): ReactNode {
+function HeadphoneCup({ crown = false, gradients }: { crown?: boolean; gradients: PetGradientIds }): ReactNode {
 	return (
 		<>
 			<ellipse
 				rx="12.6"
 				ry="25"
-				fill="url(#gui-pet-grad-wear)"
+				fill={paintUrl(gradients.wear)}
 				stroke="var(--gui-pet-wear-edge, oklch(72% 0.012 90))"
 				strokeWidth="2.2"
 			/>
@@ -565,7 +565,7 @@ function HeadphoneCup({ crown = false }: { crown?: boolean }): ReactNode {
 					width={7}
 					height={10}
 					rx={2.4}
-					fill="url(#gui-pet-grad-rose)"
+					fill={paintUrl(gradients.rose)}
 					stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
 					strokeWidth="1.2"
 				/>
@@ -588,6 +588,35 @@ function HeadphoneCup({ crown = false }: { crown?: boolean }): ReactNode {
  * floating pet's decor pref) — bot avatars pass an explicit finish
  * derived from their stored material, absent material = `plane`.
  */
+/** Per-instance gradient ids. Static ids (`gui-pet-grad-shell`, …) were shared
+ *  by every mounted CompanionArt: with several pet faces in one document
+ *  (bot management, chat, toasts) every `url(#…)` resolved to the FIRST
+ *  gradient in tree order, so later faces wore the first face's palette. */
+interface PetGradientIds {
+	shell: string;
+	ring: string;
+	wear: string;
+	rose: string;
+	eye: string;
+	eyeErr: string;
+}
+
+function petGradientIds(seed: string): PetGradientIds {
+	const base = `gui-pet-g-${seed}`;
+	return {
+		shell: `${base}-shell`,
+		ring: `${base}-ring`,
+		wear: `${base}-wear`,
+		rose: `${base}-rose`,
+		eye: `${base}-eye`,
+		eyeErr: `${base}-eye-err`,
+	};
+}
+
+function paintUrl(id: string): string {
+	return `url(#${id})`;
+}
+
 export type CompanionFinish = "plane" | "matte" | "metallic" | "fluffy";
 
 function Mascot({
@@ -619,6 +648,8 @@ function Mascot({
 	body?: string;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
+	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
+	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
 	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName);
 	// The shared body unit — ring, shell, gloss, face and wearables — that
 	// the effects layer drives DIRECTLY per frame (the dots dissolve it, the
@@ -638,6 +669,14 @@ function Mascot({
 			className={`gui-pet-svg gui-pet-svg--${mood}${state ? ` gui-pet-svg--${state}` : ""}${flat ? " gui-pet-svg--flat" : ""}${finish ? ` gui-pet-svg--finish-${finish}` : ""}${interaction ? ` gui-pet-svg--${interaction}` : ""}`}
 			viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
 			xmlns="http://www.w3.org/2000/svg"
+			style={
+				{
+					"--gui-pet-paint-shell": paintUrl(gradients.shell),
+					"--gui-pet-paint-ring": paintUrl(gradients.ring),
+					"--gui-pet-paint-eye": paintUrl(gradients.eye),
+					"--gui-pet-paint-eye-err": paintUrl(gradients.eyeErr),
+				} as CSSProperties
+			}
 			aria-hidden
 		>
 			<Silhouette
@@ -648,6 +687,7 @@ function Mascot({
 				state={state}
 				tier={tier}
 				bodyName={bodyName}
+				gradients={gradients}
 			/>
 		</svg>
 	);
@@ -674,6 +714,7 @@ function Silhouette({
 	state,
 	tier = "full",
 	bodyName = "sphere",
+	gradients,
 }: MascotRefs & {
 	/** The shared body unit the effects layer drives (see Mascot). */
 	bodyRef: RefObject<SVGGElement | null>;
@@ -682,6 +723,7 @@ function Silhouette({
 	state?: CompanionState | null;
 	tier?: CompanionEffectTier;
 	bodyName?: string;
+	gradients: PetGradientIds;
 }): ReactNode {
 	const isSphere = bodyName === "sphere";
 	const showHeadphones = accessory === "headphones" && headphonesAllowedForBody(bodyName);
@@ -712,7 +754,7 @@ function Silhouette({
 				 * is a black ball to the eye — the derivation now rides the
 				 * accent and the fallback must always be the derived value.
 				 * CompanionPaletteVars is the single source. */}
-				<radialGradient id="gui-pet-grad-shell" cx="0.34" cy="0.26" r="0.92">
+				<radialGradient id={gradients.shell} cx="0.34" cy="0.26" r="0.92">
 					<stop offset="0" stopColor="var(--gui-pet-shell-a, oklch(89.07% 0.0798 79.84deg))" />
 					<stop offset="0.5" stopColor="var(--gui-pet-shell-b, oklch(75.07% 0.1036 79.84deg))" />
 					<stop offset="1" stopColor="var(--gui-pet-shell-c, oklch(41.29% 0.0907 79.84deg))" />
@@ -721,7 +763,7 @@ function Silhouette({
 				 * it crosses the light (top-left) and dimmest at the far side.
 				 * This is the surface that carries the theme, now that the face
 				 * is white. */}
-				<linearGradient id="gui-pet-grad-ring" x1="0" y1="0" x2="1" y2="1">
+				<linearGradient id={gradients.ring} x1="0" y1="0" x2="1" y2="1">
 					{/* A METAL falloff, not a tint ramp (2026-09-20 user: 「这个
 					 * 黄感觉不是很有高级细腻质感」). Three evenly-placed stops on
 					 * three flat ladder colours is why the old ring read as
@@ -753,7 +795,7 @@ function Silhouette({
 				 * never emits these hooks — the fallback literals ARE the
 				 * values; 20% white-on-gold would dissolve, which is also why
 				 * the cup keeps a warm-grey OUTLINE). */}
-				<linearGradient id="gui-pet-grad-wear" x1="0" y1="0" x2="0" y2="1">
+				<linearGradient id={gradients.wear} x1="0" y1="0" x2="0" y2="1">
 					<stop offset="0" stopColor="var(--gui-pet-wear-a, oklch(97% 0.004 95))" />
 					<stop offset="1" stopColor="var(--gui-pet-wear-b, oklch(90% 0.006 95))" />
 				</linearGradient>
@@ -761,7 +803,7 @@ function Silhouette({
 				 * Crown): highlight → body → shade. Mirrors the gold ring's
 				 * metal logic at a pink-copper hue, but it is a fixed literal
 				 * ramp, not accent-derived. */}
-				<linearGradient id="gui-pet-grad-rose" x1="0" y1="0" x2="0" y2="1">
+				<linearGradient id={gradients.rose} x1="0" y1="0" x2="0" y2="1">
 					<stop offset="0" stopColor="var(--gui-pet-rose-a, oklch(83% 0.05 40))" />
 					<stop offset="0.55" stopColor="var(--gui-pet-rose-b, oklch(72% 0.075 35))" />
 					<stop offset="1" stopColor="var(--gui-pet-rose-c, oklch(58% 0.07 32))" />
@@ -772,12 +814,12 @@ function Silhouette({
 				 * what carries the accent, and keeping the face neutral means
 				 * the brightest thing on the orb is always readable, whatever
 				 * the accent hue does to the shell. */}
-				<radialGradient id="gui-pet-grad-eye" cx="0.5" cy="0.3" r="0.78">
+				<radialGradient id={gradients.eye} cx="0.5" cy="0.3" r="0.78">
 					<stop offset="0" stopColor="#ffffff" />
 					<stop offset="0.45" stopColor="var(--gui-pet-face, #f4f6f9)" />
 					<stop offset="1" stopColor="color-mix(in oklab, var(--gui-pet-face, #f4f6f9) 82%, #8f96a3)" />
 				</radialGradient>
-				<radialGradient id="gui-pet-grad-eye-err" cx="0.5" cy="0.3" r="0.78">
+				<radialGradient id={gradients.eyeErr} cx="0.5" cy="0.3" r="0.78">
 					<stop offset="0" stopColor="#ffd9d5" />
 					<stop offset="0.45" stopColor="var(--color-danger)" />
 					<stop offset="1" stopColor="color-mix(in oklab, var(--color-danger) 60%, #000)" />
@@ -801,7 +843,14 @@ function Silhouette({
 					 * the old hardcoded three-dot CSS spinner (2026-09-20) —
 					 * three static lights on a spun circle could say "busy" and
 					 * nothing else, while the session has 31 things to say. */}
-					<CompanionEffects state={state} layer="behind" tier={tier} clockRef={entryClockRef} bodyRef={bodyRef} />
+					<CompanionEffects
+						state={state}
+						layer="behind"
+						tier={tier}
+						clockRef={entryClockRef}
+						bodyRef={bodyRef}
+						bodyPaint={paintUrl(gradients.shell)}
+					/>
 				</g>
 				<g ref={gestureTransformRef} className="gui-pet-svg__gesture">
 					<g ref={shellRef} transform={`translate(${SIDE} ${TOP})`}>
@@ -899,21 +948,21 @@ function Silhouette({
 									<path
 										d={`M -2 ${ORB_C - 36} A 123.3 123.3 0 0 1 ${2 * ORB_C + 2} ${ORB_C - 36}`}
 										fill="none"
-										stroke="url(#gui-pet-grad-wear)"
+										stroke={paintUrl(gradients.wear)}
 										strokeWidth="14"
 										strokeLinecap="round"
 									/>
 									<path
 										d="M -2 74 A 128 128 0 0 1 230.54 74"
 										fill="none"
-										stroke="url(#gui-pet-grad-rose)"
+										stroke={paintUrl(gradients.rose)}
 										strokeWidth="2.6"
 										strokeLinecap="round"
 									/>
 									<path
 										d="M -2 84 A 118.5 118.5 0 0 1 230.54 84"
 										fill="none"
-										stroke="url(#gui-pet-grad-rose)"
+										stroke={paintUrl(gradients.rose)}
 										strokeWidth="2.6"
 										strokeLinecap="round"
 									/>
@@ -928,7 +977,7 @@ function Silhouette({
 										width={9}
 										height={30}
 										rx={4.5}
-										fill="url(#gui-pet-grad-rose)"
+										fill={paintUrl(gradients.rose)}
 										stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
 										strokeWidth="1.2"
 									/>
@@ -938,7 +987,7 @@ function Silhouette({
 										width={9}
 										height={30}
 										rx={4.5}
-										fill="url(#gui-pet-grad-rose)"
+										fill={paintUrl(gradients.rose)}
 										stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
 										strokeWidth="1.2"
 									/>
@@ -947,10 +996,10 @@ function Silhouette({
 									 * one rigid object. The right cup carries the Digital
 									 * Crown. */}
 									<g transform={`translate(${ORB_C - ORB_R - 2} ${ORB_C - 10}) rotate(-14)`}>
-										<HeadphoneCup />
+										<HeadphoneCup gradients={gradients} />
 									</g>
 									<g transform={`translate(${ORB_C + ORB_R + 2} ${ORB_C - 10}) rotate(14)`}>
-										<HeadphoneCup crown />
+										<HeadphoneCup gradients={gradients} crown />
 									</g>
 								</g>
 							)}
@@ -966,18 +1015,18 @@ function Silhouette({
 										rx="11.5"
 										ry="8.8"
 										transform={`rotate(-18 ${ORB_C + 40} ${ORB_C - 64})`}
-										fill="url(#gui-pet-grad-ring)"
+										fill={paintUrl(gradients.ring)}
 									/>
 									<path
 										d={`M ${ORB_C + 50} ${ORB_C - 62} L ${ORB_C + 50} ${ORB_C - 100}`}
-										stroke="url(#gui-pet-grad-ring)"
+										stroke={paintUrl(gradients.ring)}
 										strokeWidth="5.5"
 										strokeLinecap="round"
 									/>
 									<path
 										d={`M ${ORB_C + 50} ${ORB_C - 100} C ${ORB_C + 63} ${ORB_C - 94}, ${ORB_C + 66} ${ORB_C - 82}, ${ORB_C + 57} ${ORB_C - 70}`}
 										fill="none"
-										stroke="url(#gui-pet-grad-ring)"
+										stroke={paintUrl(gradients.ring)}
 										strokeWidth="5.5"
 										strokeLinecap="round"
 									/>
@@ -987,7 +1036,7 @@ function Silhouette({
 										cx={ORB_C + 58}
 										cy={ORB_C - 44}
 										r="4"
-										fill="url(#gui-pet-grad-ring)"
+										fill={paintUrl(gradients.ring)}
 										opacity="0.75"
 									/>
 								</g>
@@ -999,7 +1048,14 @@ function Silhouette({
 					{/* ── Effects, FRONT layer (dots / confetti / pops / badge /
 					 * glyph) ── content, not weather: they replace or annotate
 					 * the face, so they paint over the whole body unit. */}
-					<CompanionEffects state={state} layer="front" tier={tier} clockRef={entryClockRef} bodyRef={bodyRef} />
+					<CompanionEffects
+						state={state}
+						layer="front"
+						tier={tier}
+						clockRef={entryClockRef}
+						bodyRef={bodyRef}
+						bodyPaint={paintUrl(gradients.shell)}
+					/>
 				</g>
 			</g>
 		</g>
@@ -1156,6 +1212,7 @@ function SpriteStateStage({
 	const entryRef = useRef(0);
 	const motionRef = useRef<HTMLDivElement | null>(null);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const shellGradientId = `gui-pet-g-${useId().replace(/[^a-zA-Z0-9]/g, "")}-shell`;
 
 	useEffect(() => {
 		let raf = 0;
@@ -1216,13 +1273,20 @@ function SpriteStateStage({
 			>
 				<svg viewBox={`0 0 ${FACE_BOX} ${FACE_BOX}`} width={FACE_BOX} height={FACE_BOX} style={fxBox}>
 					<defs>
-						<radialGradient id="gui-pet-grad-shell" cx="0.34" cy="0.26" r="0.92">
+						<radialGradient id={shellGradientId} cx="0.34" cy="0.26" r="0.92">
 							<stop offset="0" stopColor="var(--gui-pet-shell-a, oklch(89.07% 0.0798 79.84deg))" />
 							<stop offset="0.5" stopColor="var(--gui-pet-shell-b, oklch(75.07% 0.1036 79.84deg))" />
 							<stop offset="1" stopColor="var(--gui-pet-shell-c, oklch(41.29% 0.0907 79.84deg))" />
 						</radialGradient>
 					</defs>
-					<CompanionEffects state={state} layer="behind" tier={tier} clockRef={entryRef} htmlBodyRef={bodyRef} />
+					<CompanionEffects
+						state={state}
+						layer="behind"
+						tier={tier}
+						clockRef={entryRef}
+						htmlBodyRef={bodyRef}
+						bodyPaint={paintUrl(shellGradientId)}
+					/>
 				</svg>
 				<div ref={motionRef} style={{ position: "absolute", inset: 0 }}>
 					<div ref={bodyRef} style={{ position: "absolute", inset: 0 }}>
@@ -1235,7 +1299,14 @@ function SpriteStateStage({
 					</div>
 				</div>
 				<svg viewBox={`0 0 ${FACE_BOX} ${FACE_BOX}`} width={FACE_BOX} height={FACE_BOX} style={fxBox}>
-					<CompanionEffects state={state} layer="front" tier={tier} clockRef={entryRef} htmlBodyRef={bodyRef} />
+					<CompanionEffects
+						state={state}
+						layer="front"
+						tier={tier}
+						clockRef={entryRef}
+						htmlBodyRef={bodyRef}
+						bodyPaint={paintUrl(shellGradientId)}
+					/>
 				</svg>
 			</div>
 		</div>

@@ -296,15 +296,97 @@
 	left: auto;
 }
 
-/* Quick bar anchors below the pill. At rest it is out of paint and out of
- * the hitbox; the proximity halo (petNear) opens it before the cursor lands
- * on the pill, exactly like the classic sliver. */
-.pet-window--capsule .pet-window__quickbar {
-	top: calc(100% + 10px);
+/* W526: capsule windows shrink-wrap the visible content — the main process
+ * resizes the transparent window to the size the renderer reports, so the
+ * pill anchors at the bottom of its own small box instead of floating at the
+ * bottom of a 320×290 panel-shaped blank. The stage is a bottom-anchored
+ * column in normal flow; the quick bar unfolds underneath and lifts the pill
+ * by its own growing height (transitioned, with the window springing size). */
+.pet-window--capsule {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 10px 12px;
+	box-sizing: border-box;
+}
+
+.pet-window--capsule .pet-window__stage {
+	position: relative;
+	left: auto;
 	bottom: auto;
+	transform: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: max-content;
+	max-width: 100%;
+}
+
+.pet-window--capsule .pet-window__capsule {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	max-width: 100%;
+}
+
+.pet-window--capsule .pet-window__capsule-pill {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pet-window--capsule .pet-window__capsule .gui-pet-capsule {
+	max-width: 100%;
+	overflow: hidden;
+}
+
+/* Quick bar unfolds in flow under the pill (capsule styles only). At rest it
+ * has zero height and is out of paint/hit-testing; expanding springs its
+ * height + opacity so the pill rises smoothly instead of snapping. */
+.pet-window--capsule .pet-window__quickbar {
+	position: relative;
+	left: auto;
+	top: auto;
+	bottom: auto;
+	transform: none;
+	box-sizing: border-box;
+	flex: 0 0 auto;
+	height: 0;
+	min-height: 0;
+	margin-top: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	border-width: 0;
+	overflow: hidden;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition:
+		opacity var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+		transform var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+		height var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+		margin-top var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+		visibility 0s linear var(--duration-quick, 150ms);
+}
+
+.pet-window--capsule .pet-window__quickbar--expanded,
+.pet-window--capsule .pet-window__quickbar--composing {
+	height: var(--pet-quickbar-control, 24px);
+	margin-top: 8px;
+	padding: 0 2px;
+	border-width: 1px;
+	overflow: visible;
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition-delay: 0s;
 }
 
 .pet-window--capsule .pet-window__quickbar--capsule-rest {
+	/* The spring pins an inline height while it settles; the resting capsule
+	 * must not reserve a row for a bar that is out of paint. */
+	height: 0 !important;
+	margin-top: 0 !important;
 	opacity: 0;
 	visibility: hidden;
 	pointer-events: none;
@@ -315,11 +397,72 @@
 	pointer-events: none;
 }
 
-/* The capsule composer grows downward; an attachment row makes it taller
- * than the 52px bottom margin. Lift the stage by that row's height only while
- * it exists, so the pill never covers the field. */
+/* The composer grows taller inside the same flow column; the renderer reports
+ * the new content height so the window expands upward with it. */
 .pet-window--capsule-attachments .pet-window__stage {
-	bottom: 84px;
+	bottom: auto;
+}
+
+/* Capsule chrome entrance / exit (W526): the pill blooms from just below its
+ * resting spot and the avatar scales up from its disc; leaving reverses. */
+.pet-window__capsule .gui-pet-capsule__avatar {
+	transition: transform 220ms var(--spring, cubic-bezier(0.2, 0, 0.2, 1));
+}
+.pet-window__capsule--expanded .gui-pet-capsule__avatar {
+	transform: scale(1.06);
+}
+.pet-window--capsule[data-pet-transition="enter"] .gui-pet-capsule {
+	animation: pet-capsule-enter 300ms var(--spring, cubic-bezier(0.2, 0, 0.2, 1)) both;
+	transform-origin: center bottom;
+}
+.pet-window--capsule[data-pet-transition="enter"] .gui-pet-capsule__avatar {
+	animation: pet-capsule-avatar-in 300ms var(--spring, cubic-bezier(0.2, 0, 0.2, 1)) both;
+}
+.pet-window--capsule[data-pet-transition="leave"] .gui-pet-capsule {
+	animation: pet-capsule-leave 240ms var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1)) both;
+	transform-origin: center bottom;
+}
+@keyframes pet-capsule-enter {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.86);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+@keyframes pet-capsule-avatar-in {
+	from {
+		opacity: 0.4;
+		transform: scale(0.55);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+@keyframes pet-capsule-leave {
+	from {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: translateY(6px) scale(0.88);
+	}
+}
+
+/* Shared-element morph (classic body ↔ capsule pill, pure ↔ muse): both
+ * faces carry the same view-transition-name, driven by morphSurfaceFrom and
+ * the one-take curve token. */
+.pet-window__pet-flip > .gui-pet,
+.pet-window .gui-pet-capsule__avatar {
+	view-transition-name: pet-companion-face;
+}
+::view-transition-group(pet-companion-face) {
+	animation-duration: 300ms;
+	animation-timing-function: var(--ease-one-take, cubic-bezier(0.2, 0, 0.2, 1));
 }
 
 /* ── Quick bar under the pet ─────────────────────────────────────────────
@@ -1738,7 +1881,10 @@ html.bubbles-root .pet-bubbles {
 .gui-motion-off .pet-bubble__dismiss,
 .gui-motion-off .pet-bubble__actions,
 .gui-motion-off .pet-bubble__action,
-.gui-motion-off .pet-bubble__reply-wrap {
+.gui-motion-off .pet-bubble__reply-wrap,
+.gui-motion-off .pet-window__capsule,
+.gui-motion-off .pet-window__capsule .gui-pet-capsule,
+.gui-motion-off .pet-window__capsule .gui-pet-capsule__avatar {
 	animation: none !important;
 	transition: none !important;
 }
@@ -1755,6 +1901,7 @@ html.bubbles-root .pet-bubbles {
 	.pet-window__quickbar-divider,
 	.pet-window__capsule-pill,
 	.pet-window__capsule-pill .gui-pet-capsule,
+	.pet-window__capsule .gui-pet-capsule__avatar,
 	.pet-window__capsule-hide {
 		animation: none !important;
 		transition: none !important;

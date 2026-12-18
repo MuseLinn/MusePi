@@ -62,7 +62,10 @@
  * Overridable via --gui-pet-*. */
 
 .gui-pet-svg__shell {
-	fill: url(#gui-pet-grad-shell);
+	/* Each mascot publishes its own gradient into --gui-pet-paint-shell: a
+	 * static url(#gui-pet-grad-shell) made every face on the page resolve to
+	 * the first mounted mascot's palette. */
+	fill: var(--gui-pet-paint-shell, var(--gui-pet-shell-b, oklch(75.07% 0.1036 79.84deg)));
 	/* The outline is a deep mix of the shell's own base tone, so it follows
 	 * the accent automatically — a fixed dark stroke on a bright themed
 	 * ball read as a ring of dirt around the theme colour. */
@@ -77,7 +80,7 @@
  * `--gui-pet-face`). `--gui-pet-eye` lets the error/strained faces swap to
  * red without a second rule per mood. */
 .gui-pet-svg__eye {
-	fill: var(--gui-pet-eye, url(#gui-pet-grad-eye));
+	fill: var(--gui-pet-eye, var(--gui-pet-paint-eye, var(--gui-pet-face, #f4f6f9)));
 	stroke: none;
 	/* A tight glow, not a bloom: drop-shadow on a morphing path is cheap
 	 * (it is a filter on one small path, not the whole SVG). Neutral white
@@ -87,7 +90,7 @@
 
 .gui-pet-svg__mouth {
 	fill: none;
-	stroke: var(--gui-pet-eye, url(#gui-pet-grad-eye));
+	stroke: var(--gui-pet-eye, var(--gui-pet-paint-eye, var(--gui-pet-face, #f4f6f9)));
 	stroke-linecap: round;
 	stroke-width: 7.5;
 	filter: drop-shadow(0 0 3px var(--gui-pet-glow, rgba(255, 255, 255, 0.5)));
@@ -95,13 +98,13 @@
 
 /* Error is the only place the palette leaves gold. */
 .gui-pet-svg--error {
-	--gui-pet-eye: url(#gui-pet-grad-eye-err);
+	--gui-pet-eye: var(--gui-pet-paint-eye-err, var(--color-danger));
 	--gui-pet-glow: color-mix(in oklab, var(--color-danger) 55%, transparent);
 }
 
 .gui-pet-svg__ring {
 	fill: none;
-	stroke: url(#gui-pet-grad-ring);
+	stroke: var(--gui-pet-paint-ring, var(--gui-pet-gold-b, oklch(75.07% 0.1036 79.84deg)));
 	stroke-linecap: round;
 }
 

@@ -41,6 +41,7 @@ const { probe, probeWeb, restart, start, kill, portOpen, reapOrphanedDaemons, fi
 const { createTrayController } = require("./tray.cjs");
 const { GlobalDictation } = require("./global-dictation.cjs");
 const { trayMenuPosition } = require("./tray-position.cjs");
+const { anchoredPetFrame } = require("./pet-frame.cjs");
 const {
 	checkForUpdates,
 	downloadUpdate,
@@ -485,6 +486,12 @@ const PET_WINDOW_SIZE = { width: 320, height: 290 };
 const PET_TOPMOST_LEVEL = process.platform === "win32" ? "pop-up-menu" : "floating";
 
 let petWindow = null;
+/** Desired pet window size: the fixed classic box, or the capsule content
+ *  size reported by the renderer (W526 shrink-wraps the transparent window to
+ *  the pill so no panel-sized blank hangs above it). */
+let petWindowDesiredSize = { ...PET_WINDOW_SIZE };
+/** Last capsule content size reported by the renderer (null = classic). */
+let petCapsuleContentSize = null;
 let petVisible = false;
 /** Last pet:activity payload — replayed to the pet window when it loads
  *  (the first bubble can arrive before the window's renderer subscribed;
@@ -1053,7 +1060,31 @@ function setPetBounds(win, rect) {
  *  frame makes the drag self-healing instead. */
 function setPetPosition(x, y) {
 	if (!petWindow || petWindow.isDestroyed()) return false;
-	return setPetBounds(petWindow, { x, y, ...PET_WINDOW_SIZE });
+	return setPetBounds(petWindow, {
+		x,
+		y,
+		width: petWindowDesiredSize.width,
+		height: petWindowDesiredSize.height,
+	});
+}
+
+/** Resize the live pet window to `size`, keeping its bottom-center anchored
+ *  and clamping the result into the work area of the display it sits on. */
+function resizePetWindowTo(size) {
+	if (!petWindow || petWindow.isDestroyed()) return false;
+	let workArea;
+	try {
+		workArea = screen.getDisplayMatching(petWindow.getBounds()).workArea;
+	} catch {
+		try {
+			workArea = screen.getPrimaryDisplay().workArea;
+		} catch {
+			return false;
+		}
+	}
+	if (!workArea) return false;
+	const frame = anchoredPetFrame({ current: petWindow.getBounds(), size, workArea });
+	return setPetBounds(petWindow, frame);
 }
 
 // ── win32 topmost upkeep: watchdog (2026-09-19) ─────────────────────────
@@ -1335,9 +1366,11 @@ function reconcilePetWindow(reason) {
 			return cx >= wa.x && cx < wa.x + wa.width && cy >= wa.y && cy < wa.y + wa.height;
 		});
 
-	// Size is ALWAYS restored: the wake DPI flux is what ratchets it, and
-	// PET_WINDOW_SIZE is the single source of truth for the desired width.
-	const needsSize = b.width !== PET_WINDOW_SIZE.width || b.height !== PET_WINDOW_SIZE.height;
+	// Size is ALWAYS restored: the wake DPI flux is what ratchets it, and the
+	// current desired size (classic box or capsule content) is the single
+	// source of truth for the window size.
+	const desired = petWindowDesiredSize;
+	const needsSize = b.width !== desired.width || b.height !== desired.height;
 
 	if (!reachable) {
 		const wa = petNearestWorkArea(
@@ -1345,18 +1378,18 @@ function reconcilePetWindow(reason) {
 			Number.isFinite(cy) ? cy : 0,
 		);
 		if (wa) {
-			const x = wa.x + Math.max(0, Math.round((wa.width - PET_WINDOW_SIZE.width) / 2));
-			const y = wa.y + Math.max(0, Math.round((wa.height - PET_WINDOW_SIZE.height) / 2));
+			const x = wa.x + Math.max(0, Math.round((wa.width - desired.width) / 2));
+			const y = wa.y + Math.max(0, Math.round((wa.height - desired.height) / 2));
 			console.log(`[pet] reconcile (${reason}): rect unreachable, recentering`);
-			setPetBounds(petWindow, { x, y, ...PET_WINDOW_SIZE });
+			setPetBounds(petWindow, { x, y, width: desired.width, height: desired.height });
 			petPosDirty = true;
 		}
 	} else if (needsSize) {
 		// Keep the bottom edge fixed: the sprite is anchored to the window
 		// bottom, so growing upward never moves the pet on screen.
-		const y = b.y + b.height - PET_WINDOW_SIZE.height;
-		console.log(`[pet] reconcile (${reason}): size ${b.width}x${b.height} → PET_WINDOW_SIZE`);
-		setPetBounds(petWindow, { x: b.x, y, ...PET_WINDOW_SIZE });
+		const y = b.y + b.height - desired.height;
+		console.log(`[pet] reconcile (${reason}): size ${b.width}x${b.height} → ${desired.width}x${desired.height}`);
+		setPetBounds(petWindow, { x: b.x, y, width: desired.width, height: desired.height });
 		petPosDirty = true;
 	}
 	reassertPetTopmost();
@@ -2511,6 +2544,22 @@ ipcMain.handle("pet-quick-send", (_event, payload) => {
 	}
 	return { ok: true };
 });
+// Capsule-mode window shrink-wrap (W526): the renderer reports the desired
+// window size (pill + expanded controls + small shadow padding, CSS px) or
+// null when the classic pet returns. The window keeps its bottom-center
+// anchored, so shrinking from classic 320×290 to the pill leaves no blank
+// panel above it and expanding grows upward without moving the pill.
+ipcMain.handle("pet-set-window-size", (_event, size) => {
+	if (!petWindow || petWindow.isDestroyed()) return { ok: false };
+	const next =
+		size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0
+			? { width: Math.round(size.width), height: Math.round(size.height) }
+			: null;
+	petCapsuleContentSize = next;
+	petWindowDesiredSize = next ?? { ...PET_WINDOW_SIZE };
+	resizePetWindowTo(petWindowDesiredSize);
+	return { ok: true };
+});
 // Sprite-only rect (no badge) — drives dock alignment so the CHARACTER
 // lands flush on the screen edge.
 ipcMain.handle("pet-set-rect", (_event, rect) => {
@@ -2526,6 +2575,13 @@ ipcMain.handle("pet-set-rect", (_event, rect) => {
 ipcMain.handle("pet-activity", (_event, payload) => {
 	// Cache for replay when the pet/bubbles window loads after this push.
 	lastPetActivity = payload;
+	// Switching back to the classic style restores the fixed 320×290 box even
+	// before the renderer's next size report lands.
+	if (payload && payload.capsuleStyle === "classic" && petCapsuleContentSize !== null) {
+		petCapsuleContentSize = null;
+		petWindowDesiredSize = { ...PET_WINDOW_SIZE };
+		resizePetWindowTo(petWindowDesiredSize);
+	}
 	// Two windows consume the push since the 2026-09-21 split: the pet
 	// window takes mood/scale/unread/theme, the bubbles window takes
 	// bubbles/approvals/state. Track pending approvals for the global
