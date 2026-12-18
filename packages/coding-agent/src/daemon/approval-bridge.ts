@@ -1032,6 +1032,7 @@ export function createApprovalBridge(
 			// language. Sniffing "Approve"/"Deny" made translating them a breaking
 			// change — a translated approval would have arrived as an ordinary ask.
 			if (dialogOptions?.purpose !== "approval") {
+				if (dialogOptions?.signal?.aborted) return undefined;
 				const requestId = makeAskId();
 				const { promise, resolve } = Promise.withResolvers<string | undefined>();
 				const disabledIndices = sanitizeDisabledIndices(dialogOptions?.disabledIndices, labels.length);
@@ -1065,6 +1066,14 @@ export function createApprovalBridge(
 					},
 					askBackstopMs(record),
 				);
+				const onAbort = (): void => {
+					if (!pendingAsks.has(requestId)) return;
+					clearTimer(requestId);
+					record.resolve(undefined);
+					onAskResolved?.(requestId);
+					rememberAsk(requestId);
+				};
+				dialogOptions?.signal?.addEventListener("abort", onAbort, { once: true });
 				onAsk(record);
 				return await promise;
 			}
@@ -1250,6 +1259,7 @@ export function createApprovalBridge(
 		// Generic ask path: `ui.input` (custom text for "Other", direct
 		// prompts) — send an ask-request and wait for session.askAnswer.
 		async input(title, _placeholder, dialogOptions) {
+			if (dialogOptions?.signal?.aborted) return undefined;
 			const requestId = makeAskId();
 			const { promise, resolve } = Promise.withResolvers<string | undefined>();
 			const record: PendingAsk = {
@@ -1279,6 +1289,14 @@ export function createApprovalBridge(
 				},
 				askBackstopMs(record),
 			);
+			const onAbort = (): void => {
+				if (!pendingAsks.has(requestId)) return;
+				clearTimer(requestId);
+				record.resolve(undefined);
+				onAskResolved?.(requestId);
+				rememberAsk(requestId);
+			};
+			dialogOptions?.signal?.addEventListener("abort", onAbort, { once: true });
 			onAsk(record);
 			return await promise;
 		},

@@ -22,6 +22,17 @@ export const common = {
 	Server: "服务器",
 	Reason: "原因",
 	"Origin: MCP server tool": "来源：MCP 服务器工具",
+	"Allow computer use to access": "允许电脑操作访问",
+	"Allow for this session": "仅本次会话允许",
+	"Always allow": "始终允许",
+	"Always deny": "始终拒绝",
+	"New feature: computer use": "新功能：电脑操作",
+	"Got it": "知道了",
+	"Not now": "暂不",
+	"Computer access lets the agent observe this app and send it input while the task runs. This decision is separate from tool approval.":
+		"电脑操作允许代理在任务运行期间观察这个应用并向它发送输入；此决定与工具审批分开。",
+	"Computer use can observe desktop apps and send input. You will be asked to approve each app before the agent accesses it; pressing Stop ends the run. In computer settings you can switch this feature off.":
+		"电脑操作可以观察桌面应用并发送输入。代理访问每个应用前都会先征得你的同意；按「停止」会结束本轮运行。你可以在电脑设置中关闭此功能。",
 	"common.commonYes": "是",
 	"common.commonNo": "否",
 	"common.commonOn": "开启",

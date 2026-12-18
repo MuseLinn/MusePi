@@ -250,15 +250,15 @@ mod background {
 				VK_UP, VkKeyScanW,
 			},
 			WindowsAndMessaging::{
-				GetClassNameW, IsWindow, PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDBLCLK,
-				WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
-				WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
-				WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+				GetClassNameW, GetCursorPos, IsWindow, PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+				WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN,
+				WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDBLCLK,
+				WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 			},
 		},
 	};
 
-	use super::{CoreResult, DesktopError, KeyName, Modifiers, MouseButton, PointerEvent};
+	use super::{CoreResult, DesktopError, KeyName, Modifiers, MouseButton, PointerEvent, control};
 	use crate::desktop::win32::{
 		capture,
 		delivery::{EventKind, would_be_silently_dropped},
@@ -428,8 +428,9 @@ mod background {
 		let (down, up, _, button_flag) = mouse_messages(button);
 		post(hwnd, WM_MOUSEMOVE, 0, point)?;
 		post(hwnd, down, button_flag, point)?;
-		std::thread::sleep(duration);
-		post(hwnd, up, 0, point)
+		let cancelled = control::wait(duration).err();
+		let released = control::cleanup(|| post(hwnd, up, 0, point));
+		cancelled.map_or(released, Err)
 	}
 
 	pub(super) fn virtual_key(key: KeyName) -> CoreResult<(u16, u8)> {
@@ -639,6 +640,56 @@ mod background {
 		result
 	}
 
+	pub(super) fn key_event(id: &str, key: KeyName, down: bool) -> CoreResult<()> {
+		let hwnd = hwnd(id)?;
+		if down {
+			let kind = if key.is_modifier() {
+				EventKind::KeyCombo
+			} else {
+				EventKind::Keystroke
+			};
+			ensure_delivery(id, hwnd, kind)?;
+		}
+		let mut emitter = KeyEmitter { hwnd, alt_depth: 0 };
+		emitter.key(key, down)
+	}
+
+	pub(super) fn toggle_mouse(
+		id: &str,
+		button: MouseButton,
+		down: bool,
+		saved_point: Option<(i32, i32)>,
+	) -> CoreResult<Option<(i32, i32)>> {
+		let hwnd = hwnd(id)?;
+		if down {
+			ensure_delivery(id, hwnd, EventKind::MouseClick)?;
+		}
+		let raw_point = match saved_point {
+			Some((x, y)) => (x, y),
+			None => {
+				let mut cursor = POINT { x: 0, y: 0 };
+				// SAFETY: cursor is writable; GetCursorPos only reads global state.
+				if unsafe { GetCursorPos(&mut cursor) } == 0 {
+					return Err(DesktopError::input_failed("GetCursorPos failed for pointer hold"));
+				}
+				// SAFETY: hwnd was validated and cursor is writable.
+				if unsafe { ScreenToClient(hwnd, &mut cursor) } == 0 {
+					return Err(DesktopError::input_failed("ScreenToClient failed for pointer hold"));
+				}
+				(cursor.x, cursor.y)
+			},
+		};
+		let point = packed_point(raw_point.0, raw_point.1)?;
+		let (down_msg, up_msg, _, button_flag) = mouse_messages(button);
+		if down {
+			post(hwnd, WM_MOUSEMOVE, 0, point)?;
+			post(hwnd, down_msg, button_flag, point)?;
+		} else {
+			post(hwnd, up_msg, 0, point)?;
+		}
+		Ok(down.then_some(raw_point))
+	}
+
 	pub(super) fn hold_keys(
 		id: &str,
 		keys: &[KeyName],
@@ -662,16 +713,16 @@ mod background {
 			}
 			held.push(key);
 		}
-		std::thread::sleep(duration);
+		let cancelled = control::wait(duration).err();
 		let mut result = Ok(());
 		for key in held.into_iter().rev() {
-			if let Err(error) = emitter.key(key, false)
+			if let Err(error) = control::cleanup(|| emitter.key(key, false))
 				&& result.is_ok()
 			{
 				result = Err(error);
 			}
 		}
-		result
+		cancelled.map_or(result, Err)
 	}
 
 	pub(super) fn type_text(id: &str, text: &str) -> CoreResult<()> {
@@ -1015,6 +1066,47 @@ mod foreground {
 		cancelled.map_or(result, Err)
 	}
 
+	pub(super) fn send_key_event(id: &str, key: KeyName, down: bool) -> CoreResult<()> {
+		if down {
+			let _guard = ForegroundGuard::activate(id)?;
+		}
+		let (vk, implicit) = background::virtual_key(key)?;
+		let mut modifiers = Vec::with_capacity(3);
+		if implicit & 1 != 0 {
+			modifiers.push(background::virtual_key(KeyName::Shift)?.0);
+		}
+		if implicit & 2 != 0 {
+			modifiers.push(background::virtual_key(KeyName::Ctrl)?.0);
+		}
+		if implicit & 4 != 0 {
+			modifiers.push(background::virtual_key(KeyName::Alt)?.0);
+		}
+		if down {
+			for modifier in modifiers.iter().copied() {
+				send(key_event(modifier, 0, 0))?;
+			}
+			send(key_event(vk, 0, 0))
+		} else {
+			let mut result = send(key_event(vk, 0, KEYEVENTF_KEYUP));
+			for modifier in modifiers.iter().rev().copied() {
+				if let Err(error) = send(key_event(modifier, 0, KEYEVENTF_KEYUP))
+					&& result.is_ok()
+				{
+					result = Err(error);
+				}
+			}
+			result
+		}
+	}
+
+	pub(super) fn toggle_mouse(id: &str, button: MouseButton, down: bool) -> CoreResult<()> {
+		if down {
+			let _guard = ForegroundGuard::activate(id)?;
+		}
+		let (down_flag, up_flag) = button_flags(button);
+		send(mouse_event(if down { down_flag } else { up_flag }, 0))
+	}
+
 	pub(super) fn type_text(id: &str, text: &str) -> CoreResult<()> {
 		let _guard = ForegroundGuard::activate(id)?;
 		for character in text.chars() {
@@ -1044,16 +1136,76 @@ fn global_hold_keys(
 		}
 		held.push(key);
 	}
-	std::thread::sleep(duration);
+	let cancelled = control::wait(duration).err();
 	let mut result = Ok(());
 	for key in held.into_iter().rev() {
-		if let Err(error) = input.key(key.to_enigo(), Direction::Release)
-			&& result.is_ok()
+		if let Err(error) = control::cleanup(|| {
+			input
+				.key(key.to_enigo(), Direction::Release)
+				.map_err(enigo_error)
+		}) && result.is_ok()
 		{
-			result = Err(enigo_error(error));
+			result = Err(error);
 		}
 	}
-	result
+	cancelled.map_or(result, Err)
+}
+
+pub(super) fn send_key_event(
+	global: &mut Enigo,
+	target: &Target,
+	key: KeyName,
+	down: bool,
+	mode: DeliveryMode,
+) -> CoreResult<()> {
+	match target {
+		Target::Desktop => global
+			.key(
+				key.to_enigo(),
+				if down {
+					Direction::Press
+				} else {
+					Direction::Release
+				},
+			)
+			.map_err(enigo_error),
+		Target::Window(id) if mode == DeliveryMode::Background => {
+			background::key_event(id, key, down)
+		},
+		Target::Window(id) => foreground::send_key_event(id, key, down),
+	}
+}
+
+pub(super) fn toggle_mouse(
+	global: &mut Enigo,
+	target: &Target,
+	button: MouseButton,
+	down: bool,
+	mode: DeliveryMode,
+	saved_point: Option<(i32, i32)>,
+) -> CoreResult<Option<(i32, i32)>> {
+	match target {
+		Target::Desktop => {
+			global
+				.button(
+					button_to_enigo(button),
+					if down {
+						Direction::Press
+					} else {
+						Direction::Release
+					},
+				)
+				.map_err(enigo_error)?;
+			Ok(None)
+		},
+		Target::Window(id) if mode == DeliveryMode::Background => {
+			background::toggle_mouse(id, button, down, saved_point)
+		},
+		Target::Window(id) => {
+			foreground::toggle_mouse(id, button, down)?;
+			Ok(None)
+		},
+	}
 }
 
 pub(super) fn pointer(

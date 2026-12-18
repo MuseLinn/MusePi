@@ -13,6 +13,8 @@ User setup, safety guidance, platform permissions, and verified limitations: [Na
 - Approval wrapper: `packages/coding-agent/src/extensibility/extensions/wrapper.ts`
 - Renderer: `packages/coding-agent/src/tools/computer-renderer.ts`
 - Supervisor/protocol: `packages/coding-agent/src/tools/computer/{supervisor,protocol,worker,worker-entry}.ts`
+- Per-app consent and durable grants: `packages/coding-agent/src/computer/{access,access-store}.ts`
+- Bundled skill: `packages/coding-agent/src/plugins/io/computer/computer-use.md`
 - Native implementation: `crates/pi-natives/src/desktop.rs`
 - Native loader: `packages/natives/native/loader-state.js`
 - Provider types: `packages/ai/src/types.ts`

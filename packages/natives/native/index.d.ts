@@ -59,6 +59,20 @@ export declare class DesktopSession {
   keyChord(target: string, keys: Array<string>, opts?: PointerOptions | undefined | null): Promise<undefined>
   holdPointer(target: string, x: number, y: number, durationMs: number, opts?: PointerOptions | undefined | null): Promise<undefined>
   holdKeys(target: string, keys: Array<string>, durationMs: number, opts?: PointerOptions | undefined | null): Promise<undefined>
+  /**
+   * Press or release one key without an automatic up. Explicit downs stay
+   * held across calls until the matching up or failure/close cleanup.
+   */
+  sendKeyEvent(target: string, key: string, direction: string, opts?: PointerOptions | undefined | null): Promise<undefined>
+  /**
+   * Press or release one mouse button at the current pointer without moving
+   * it. Explicit downs stay held across calls until the matching up or cleanup.
+   */
+  toggleMouse(target: string, button: string, direction: string, opts?: PointerOptions | undefined | null): Promise<undefined>
+  /** Inputs currently held down by this native session, in dispatch order. */
+  heldInputs(): Promise<Array<HeldInput>>
+  /** Release every held input in reverse dispatch order. */
+  releaseHeldInputs(): Promise<Array<HeldInput>>
   raiseWindow(windowId: string): Promise<undefined>
   axSnapshot(target: string, opts?: AxSnapshotOptions | undefined | null): Promise<AxSnapshot>
   axQuery(target: string, query: AxQuery): Promise<Array<AxNode>>
@@ -875,6 +889,15 @@ export interface DesktopSessionOptions {
    * session created with it and readable after a session dies.
    */
   escapeStopKey?: string
+}
+
+export interface HeldInput {
+  kind: string
+  key?: string
+  button?: string
+  target?: string
+  windowId?: string
+  mode: string
 }
 
 /** One capturable top-level window in global logical desktop coordinates. */

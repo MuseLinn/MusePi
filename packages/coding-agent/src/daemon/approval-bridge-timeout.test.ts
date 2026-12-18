@@ -80,4 +80,26 @@ describe("approval bridge ask timeout", () => {
 		bridge.resolveAsk(asks[0].requestId, "A");
 		expect(await pending).toBe("A");
 	});
+
+	it("abort signal removes the pending card and resolves undefined", async () => {
+		const asks: PendingAsk[] = [];
+		const resolved: string[] = [];
+		const bridge = createApprovalBridge(
+			() => {},
+			record => asks.push(record),
+			undefined,
+			requestId => resolved.push(requestId),
+			{ timeoutMs: 0 },
+		);
+		const controller = new AbortController();
+		const pending = bridge.uiContext.select("Allow computer use to access Editor?", ["Allow", "Deny"], {
+			signal: controller.signal,
+			timeout: 500,
+		});
+		expect(asks).toHaveLength(1);
+		controller.abort();
+		expect(await pending).toBeUndefined();
+		expect(bridge.pendingAsks.size).toBe(0);
+		expect(resolved).toEqual([asks[0]!.requestId]);
+	});
 });

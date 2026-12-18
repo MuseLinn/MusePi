@@ -351,6 +351,7 @@ function extractSnapshotText(content: unknown): string {
  */
 export { snapshotFromJsonl } from "./jsonl-snapshot";
 
+import { listComputerAccessGrants, revokeComputerAccessGrant } from "../computer/access-store";
 import { ModelsConfigFile } from "../config/models-config";
 import {
 	readCompatibilityExemptions,
@@ -7030,6 +7031,26 @@ export class DaemonServer {
 				// 不依赖特定会话;native 会话单例懒加载(worker 线程常驻,避免
 				// 每次 RPC 新建泄漏线程)。未启动时 listDisplays 触发初始化。
 				return await getDesktopCapabilities();
+			}
+			case "computer.accessList": {
+				// Per-owner computer-use app decisions for the settings/consent UI.
+				// Session-only grants live in memory in the worker controller and
+				// are intentionally absent from this durable view.
+				const p = (params ?? {}) as { owner?: unknown };
+				const owner = typeof p.owner === "string" && p.owner.trim() !== "" ? p.owner : undefined;
+				return { owners: listComputerAccessGrants(this.#host.agentDir(), owner) };
+			}
+			case "computer.accessRevoke": {
+				// Remove saved always-allow/always-deny decisions for one app (or
+				// the whole owner when `app` is omitted). Active sessions keep their
+				// in-memory grant until the session ends.
+				const p = (params ?? {}) as { owner?: unknown; app?: unknown };
+				if (typeof p.owner !== "string" || p.owner.trim() === "") {
+					throw new Error("computer.accessRevoke: owner is required");
+				}
+				const app = typeof p.app === "string" && p.app.trim() !== "" ? p.app : undefined;
+				const grants = revokeComputerAccessGrant(this.#host.agentDir(), p.owner, app)[p.owner] ?? [];
+				return { ok: true, owner: p.owner, grants };
 			}
 			case "cua.holders": {
 				// Cross-session computer holder (#W326/#W337): at most one row —

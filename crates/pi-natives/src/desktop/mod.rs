@@ -42,7 +42,7 @@ use std::{
 
 use applications::{Application, ApplicationOpenOptions, ApplicationQuery};
 use ax::{AxRegistry, register_node};
-use backend::{Backend, DeliveryMode, MouseButton, PointerEvent};
+use backend::{Backend, DeliveryMode, InputDirection, MouseButton, PointerEvent};
 use control::{CancellationSource, OperationToken};
 use error::{CoreResult, DesktopError};
 use frame::{FrameGeometry, apply_capture_caps, encode_png};
@@ -63,6 +63,7 @@ enum Response {
 	Displays(Vec<DesktopDisplay>),
 	Windows(Vec<DesktopWindow>),
 	MenuItems(Vec<DesktopMenuItem>),
+	HeldInputs(Vec<HeldInput>),
 	Capture(DesktopCapture),
 	VisualRegions(VisualRegions),
 	Unit,
@@ -157,6 +158,27 @@ enum Request {
 		mode:     DeliveryMode,
 		reply:    Reply,
 	},
+	SendKeyEvent {
+		target:    Target,
+		key:       keys::KeyName,
+		name:      String,
+		direction: backend::InputDirection,
+		mode:      DeliveryMode,
+		reply:     Reply,
+	},
+	ToggleMouse {
+		target:    Target,
+		button:    MouseButton,
+		direction: backend::InputDirection,
+		mode:      DeliveryMode,
+		reply:     Reply,
+	},
+	HeldInputs {
+		reply: Reply,
+	},
+	ReleaseHeldInputs {
+		reply: Reply,
+	},
 	RaiseWindow {
 		id:    String,
 		reply: Reply,
@@ -247,6 +269,10 @@ impl Request {
 			| Self::KeyChord { reply, .. }
 			| Self::HoldKeys { reply, .. }
 			| Self::HoldPointer { reply, .. }
+			| Self::SendKeyEvent { reply, .. }
+			| Self::ToggleMouse { reply, .. }
+			| Self::HeldInputs { reply }
+			| Self::ReleaseHeldInputs { reply }
 			| Self::RaiseWindow { reply, .. }
 			| Self::MenuItems { reply, .. }
 			| Self::MenuSelect { reply, .. }
@@ -283,7 +309,9 @@ impl Request {
 			| Self::TypeText { target, mode, .. }
 			| Self::KeyChord { target, mode, .. }
 			| Self::HoldKeys { target, mode, .. }
-			| Self::HoldPointer { target, mode, .. } => Some((target.clone(), *mode)),
+			| Self::HoldPointer { target, mode, .. }
+			| Self::SendKeyEvent { target, mode, .. }
+			| Self::ToggleMouse { target, mode, .. } => Some((target.clone(), *mode)),
 			// The window a reference names is resolved on the worker, so a
 			// takeover request holds global input as the desktop target it clicks
 			// into. A background one is delivered to that window like any other
@@ -722,6 +750,22 @@ impl Worker {
 					.hold_pointer(target, x, y, *button, *duration, *mode)?;
 				Ok(Response::Unit)
 			},
+			Request::SendKeyEvent { target, key, name, direction, mode, .. } => {
+				self
+					.backend()?
+					.send_key_event(target, *key, name, *direction, *mode)?;
+				Ok(Response::Unit)
+			},
+			Request::ToggleMouse { target, button, direction, mode, .. } => {
+				self
+					.backend()?
+					.toggle_mouse(target, *button, *direction, *mode)?;
+				Ok(Response::Unit)
+			},
+			Request::HeldInputs { .. } => Ok(Response::HeldInputs(self.backend()?.held_inputs()?)),
+			Request::ReleaseHeldInputs { .. } => {
+				Ok(Response::HeldInputs(self.backend()?.release_held_inputs()?))
+			},
 			Request::RaiseWindow { id, .. } => {
 				self.backend()?.raise_window(id)?;
 				Ok(Response::Unit)
@@ -877,7 +921,14 @@ impl Worker {
 				)?;
 				Ok(Response::Unit)
 			},
-			Request::Close { .. } => Ok(Response::Unit),
+			Request::Close { .. } => {
+				// Best-effort: release any explicit cross-call holds before the
+				// native worker exits, even if the host never sent an explicit up.
+				if let Ok(backend) = self.backend.as_mut() {
+					let _ = backend.release_held_inputs();
+				}
+				Ok(Response::Unit)
+			},
 		}
 	}
 }
@@ -1418,6 +1469,80 @@ impl DesktopSession {
 			duration: Duration::from_millis(u64::from(duration_ms)),
 			mode,
 			reply,
+		}))
+	}
+
+	#[napi]
+	pub fn send_key_event(
+		&self,
+		target: String,
+		key: String,
+		direction: String,
+		opts: Option<PointerOptions>,
+	) -> Result<task::Promise<()>> {
+		let parsed = ParsedPointerOptions::parse(opts).map_err(napi::Error::from)?;
+		let direction = InputDirection::parse(&direction).map_err(napi::Error::from)?;
+		let keys = parse_keys(std::slice::from_ref(&key)).map_err(napi::Error::from)?;
+		if keys.len() != 1 {
+			return Err(napi::Error::from(DesktopError::invalid_key(
+				"sendKeyEvent accepts exactly one key name",
+			)));
+		}
+		Ok(self.unit("desktop.sendKeyEvent", move |reply| Request::SendKeyEvent {
+			target: Target::parse(&target),
+			key: keys[0],
+			name: key,
+			direction,
+			mode: parsed.mode,
+			reply,
+		}))
+	}
+
+	#[napi]
+	pub fn toggle_mouse(
+		&self,
+		target: String,
+		button: String,
+		direction: String,
+		opts: Option<PointerOptions>,
+	) -> Result<task::Promise<()>> {
+		let mode = ParsedPointerOptions::parse(opts)
+			.map_err(napi::Error::from)?
+			.mode;
+		let button = MouseButton::parse(Some(&button)).map_err(napi::Error::from)?;
+		let direction = InputDirection::parse(&direction).map_err(napi::Error::from)?;
+		Ok(self.unit("desktop.toggleMouse", move |reply| Request::ToggleMouse {
+			target: Target::parse(&target),
+			button,
+			direction,
+			mode,
+			reply,
+		}))
+	}
+
+	#[napi]
+	pub fn held_inputs(&self) -> Result<task::Promise<Vec<HeldInput>>> {
+		let c = Arc::clone(&self.core);
+		let token = c.cancellation.token();
+		Ok(task::blocking("desktop.heldInputs", (), move |_| {
+			match c.call(token, |reply| Request::HeldInputs { reply })? {
+				Response::HeldInputs(v) => Ok(v),
+				_ => Err(DesktopError::internal("unexpected response")),
+			}
+			.map_err(Into::into)
+		}))
+	}
+
+	#[napi]
+	pub fn release_held_inputs(&self) -> Result<task::Promise<Vec<HeldInput>>> {
+		let c = Arc::clone(&self.core);
+		let token = c.cancellation.token();
+		Ok(task::blocking("desktop.releaseHeldInputs", (), move |_| {
+			match c.call(token, |reply| Request::ReleaseHeldInputs { reply })? {
+				Response::HeldInputs(v) => Ok(v),
+				_ => Err(DesktopError::internal("unexpected response")),
+			}
+			.map_err(Into::into)
 		}))
 	}
 

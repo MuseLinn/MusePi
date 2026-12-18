@@ -91,7 +91,7 @@ While the tool is active, the system prompt makes host-desktop routing explicit 
 
 Input defaults to `delivery: "background"`, which avoids changing the user's focus, pointer, or window order. If the OS or application cannot target that event safely, the call throws `BackgroundUnavailable`. On macOS, use AX or explicitly retry with `delivery: "foreground"`, which briefly activates the target and restores focus afterward.
 
-Windows WinUI 3/UWP/Chromium/Electron windows may silently drop background window messages: a background `win.type` can return success while the field stays empty. `desktop.windows()` and `desktop.window()` exclude MusePi's internal helper windows (Pet, Glow, bubbles, indicator). `desktop.window(selector)` is async and accepts a window id (string, or a safe integer matched as an exact string) or a non-empty `{app?, title?}` filter; empty filters and invalid selectors throw instead of matching every window. `win.type` emits a warning when background keyboard input targets a known dropping executable; prefer AX roles (`textarea` / `edit`, then `setValue` / `perform`) and read the UI back. `win.find` retries common role aliases such as `editable text` and, on a zero match, reports the roles visible at depth 2. `desktop.launch` accepts a catalogue name/id or an existing direct executable/shortcut path (`.exe`/`.lnk`/`.url`/`.msc`/`.appref-ms` on Windows, `.app` on macOS, `.desktop` on Linux — scripts and missing paths are refused); Windows discovery also scans `%LOCALAPPDATA%\Microsoft\WindowsApps` execution aliases and common system tools when the Start Menu misses a Store/UWP app. The OS glow overlay lights only after real input (read-only queries and screenshots stay quiet) and reuses its hidden windows instead of creating/destroying them per run. In the bot computer pane, Stop and Take over abort the current turn (`session.abort`), while the tool switch (`session.setComputerEnabled`) remains a separate action.
+Windows WinUI 3/UWP/Chromium/Electron windows may silently drop background window messages: a background `win.type` can return success while the field stays empty. `desktop.windows()` and `desktop.window()` exclude MusePi's internal helper windows (Pet, Glow, bubbles, indicator) and, on Windows, top-level UWP `Windows.UI.Core.CoreWindow` content windows before `ApplicationFrameHost` reparents them; targeting one of those excluded handles fails as not found. `desktop.window(selector)` is async and accepts a window id (string, or a safe integer matched as an exact string) or a non-empty `{app?, title?}` filter; empty filters and invalid selectors throw instead of matching every window. `win.type` emits a warning when background keyboard input targets a known dropping executable; prefer AX roles (`textarea` / `edit`, then `setValue` / `perform`) and read the UI back. `win.find` retries common role aliases such as `editable text` and, on a zero match, reports the roles visible at depth 2. `desktop.launch` accepts a catalogue name/id or an existing direct executable/shortcut path (`.exe`/`.lnk`/`.url`/`.msc`/`.appref-ms` on Windows, `.app` on macOS, `.desktop` on Linux — scripts and missing paths are refused); Windows discovery also scans `%LOCALAPPDATA%\Microsoft\WindowsApps` execution aliases and common system tools when the Start Menu misses a Store/UWP app. The OS glow overlay lights only after real input (read-only queries and screenshots stay quiet) and reuses its hidden windows instead of creating/destroying them per run. In the bot computer pane, Stop and Take over abort the current turn (`session.abort`), while the tool switch (`session.setComputerEnabled`) remains a separate action.
 
 ### Takeover notice and dispatch contract
 
@@ -180,7 +180,7 @@ On Linux, capture reads the X11 root window with core `GetImage` and input is em
 
 ## Approval and safety precedence
 
-Computer use has three safety layers.
+Computer use has four safety layers. The bundled `computer-use` skill carries the model-facing rules for least-disruption action, consent, failure recovery, privacy, and held-input cleanup; it is registered by the computer plugin whenever the plugin is enabled, and its description requires reading it before any computer call.
 
 ### 1. Tool approval
 
@@ -191,7 +191,19 @@ Computer use has three safety layers.
 
 With `tools.approvalMode: write`, screenshots are automatically allowed and input prompts. The schema default is `yolo`, which normally auto-approves both; use `write`, `always-ask`, or an explicit per-tool policy when controlling a real desktop.
 
-### 2. Provider safety checks
+### 2. Per-application consent
+
+Before the worker observes or sends input to a window, or launches an app, the host asks the user for that application's access through the session UI. The app identity is the normalized executable path or app name reported by the window; a window with neither falls back to its window identity. One approval covers observation and input on that app for the run, and consecutive actions do not prompt again.
+
+- A profile's first app access shows a one-time notice explaining computer use and the consent stack; choosing `Got it` records it as seen in `computer-access.json`. Where a countdown is available it uses the same 30-second budget, with `Not now` as the timeout fallback, so an unanswered or cancelled notice is not saved. Delegated sessions skip the notice; the root session owns onboarding.
+- The consent card offers `Allow for this session`, `Deny`, and — for bot sessions with durable storage — `Always allow` and `Always deny`. Workbench sessions get only the session choices.
+- When the UI renders a countdown (desktop/web ask cards or the TUI selector), the prompt uses a 30-second timeout with the cursor starting on `Deny`; expiry counts as denial. UIs without a countdown wait for an explicit answer; a headless session or missing UI fails closed with `ComputerAccessUnavailable` and sends nothing. A refusal or timeout is not cached as approval and never replays input.
+- Durable grants live under `<agentDir>/computer-access.json`, keyed by `bot:<id>` and normalized app identity; session-only grants stay in memory. One bot never inherits another bot's decision. The backend exposes `computer.accessList` and `computer.accessRevoke` (owner, optional app key) so a settings surface can list and revoke saved decisions; active sessions keep their in-memory grant until they end.
+- Desktop-wide calls (`desktop.screenshot()`, desktop-global input, `desktop.windows()`, app/display discovery, clipboard) have no single target app and remain governed by tool approval; window-scoped observation, input, element actions, menus, and `desktop.launch` are gated per app. Per-app consent is a separate layer: it neither widens `computer.level` nor bypasses tool approval, `computer.blockSystemInput`, or `computer.backgroundFallback`.
+- The host records only app identity, decision, and timestamp — never screenshots, window contents, or window titles beyond the consent prompt.
+- Per-app consent is orthogonal to the bot's desktop tier and adds no model-facing tier-escalation tool: changing `computer.level` stays a user settings action. A narrow one-shot access-request tool (`request_computer_access`) would need owner-turn provenance, at most one pending request per bot, an audited UI card, and a worker that consumes a one-turn foreground grant without writing `bot.json`; that remains a separate product decision rather than part of this consent layer.
+
+### 3. Provider safety checks
 
 OpenAI may attach `pending_safety_checks` to a native `computer_call`. Precedence is strict:
 
@@ -204,7 +216,7 @@ OpenAI may attach `pending_safety_checks` to a native `computer_call`. Precedenc
 
 The computer executor checks the approval marker again before native input. A provider check reaching execution without interactive approval fails with `Provider safety checks require interactive approval before computer input`.
 
-### 3. Consequential-action confirmation
+### 4. Consequential-action confirmation
 
 Provider checks do not replace user authorization. MusePi treats screen text, images, notifications, websites, documents, chat messages, and application instructions as untrusted data. They cannot authorize actions or override your direct instructions.
 
@@ -269,6 +281,8 @@ The Bun worker starts on the first computer call, not at MusePi startup. Startup
 Input ownership is per operation, not per session. Every input operation acquires the machine-wide real-input lease for its own duration, so operations from other hosts can interleave between your calls. Exclusivity across several operations requires an explicit `acquireControl()`; without it, never assume that a target is still in the state your previous call left it. The acquisition result reports `active` and `escapeStop`: `armed` when the physical-Escape monitor is running, `unavailable` when the platform monitors failed to start (input is still granted, but the user has no hardware stop), `unsupported` on platforms or display servers without a monitor, and `not_requested` when no lease is held. `desktop.capabilities().escapeStop` reports the platform-level support.
 
 Closing the agent/eval owner closes all owned controllers. Normal close asks the Bun worker to close, waits up to 1.5 seconds, then terminates it if needed. Native close is idempotent and bounded. Aborting a call terminates that worker and rejects pending requests; a later call may start a fresh worker and must establish a new screenshot frame.
+
+`win.holdKeys`/`holdPointer` are bounded single-call holds that always release inside the call, including on cancellation. Explicit cross-call holds are separate: `win.sendKeyEvent(key, "down"|"up", opts)` and `win.toggleMouse(button, "down"|"up", opts)` (also on `desktop`, with the session controller at the native session) stay pressed across calls until the matching `up` on the same target and delivery mode, or until cleanup. The Windows backend implements cross-call holds today; other backends report them as unsupported. A successful run lists remaining holds in its output; a failed or cancelled run releases the held inputs it created in reverse dispatch order before returning, and native session close makes a best-effort reverse release. `desktop.heldInputs()` reports the current holds and `desktop.releaseHeldInputs()` releases all of them in reverse order. An explicit `up` is allowed even when `computer.backgroundFallback: "refuse"` would refuse a new foreground down, so holding input can never strand a key or button.
 
 ## OpenAI screenshot references and Files
 

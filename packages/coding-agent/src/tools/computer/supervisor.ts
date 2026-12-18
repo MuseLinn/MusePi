@@ -3,6 +3,7 @@ import { withTimeout } from "@musepi/pi-utils/async";
 import * as logger from "@musepi/pi-utils/logger";
 import { Snowflake } from "@musepi/pi-utils/snowflake";
 import { workerHostEntry } from "@musepi/pi-utils/worker-host";
+import { ComputerAccessController, type ComputerAccessRequest } from "../../computer/access";
 import type { ToolSession } from "../index";
 import { ToolAbortError, ToolError } from "../tool-errors";
 import { type ApplicationProviderRegistry, applicationProviders as applicationProviderRegistry } from "./app-provider";
@@ -166,6 +167,7 @@ export class ComputerSupervisor implements ComputerController {
 	readonly #applicationProviders: ApplicationProviderRegistry;
 	readonly #computerProviders: ComputerProviderSlot;
 	readonly #timeouts: ComputerSupervisorTimeouts;
+	readonly #computerAccess: ComputerAccessController;
 	#worker?: ComputerWorkerHandle;
 	#startPromise?: Promise<void>;
 	#startReject?: (error: unknown) => void;
@@ -186,6 +188,7 @@ export class ComputerSupervisor implements ComputerController {
 		},
 		applicationProviders?: ApplicationProviderRegistry,
 		computerProviders?: ComputerProviderSlot,
+		computerAccess?: ComputerAccessController,
 	) {
 		this.#session = session;
 		this.#createWorker = createWorker;
@@ -193,6 +196,7 @@ export class ComputerSupervisor implements ComputerController {
 		this.#callSessionTool = callSessionTool;
 		this.#applicationProviders = applicationProviders ?? applicationProviderRegistry;
 		this.#computerProviders = computerProviders ?? defaultComputerProviders;
+		this.#computerAccess = computerAccess ?? new ComputerAccessController(session);
 	}
 
 	async capabilities(): Promise<DesktopCapabilities | undefined> {
@@ -315,6 +319,10 @@ export class ComputerSupervisor implements ComputerController {
 			void this.#dispatchProviderCall(message);
 			return;
 		}
+		if (message.type === "access-request") {
+			void this.#dispatchAccessRequest(message);
+			return;
+		}
 		if (message.type === "input") {
 			const pending = this.#pending.get(message.runId);
 			if (pending?.holderToken) computerHolders.touch(pending.holderToken, message.event.app);
@@ -332,6 +340,35 @@ export class ComputerSupervisor implements ComputerController {
 	/** Answers one capability-seam call from the worker. The provider is read at
 	 *  call time, so a registration that lands mid-run is honoured or refused
 	 *  consistently instead of being pinned to the run's start. */
+	/** Answers one per-application consent request from the worker. The
+	 *  controller owns the UI prompt, caching, persistence and timeout; this
+	 *  bridge only forwards the caller run's signal and the decision. */
+	async #dispatchAccessRequest(message: Extract<ComputerWorkerOutbound, { type: "access-request" }>): Promise<void> {
+		const pending = this.#pending.get(message.runId);
+		if (!pending) {
+			this.#safeSend({
+				type: "access-reply",
+				id: message.id,
+				reply: {
+					ok: false,
+					error: {
+						name: "ToolError",
+						message: "No active run for computer access request",
+						isToolError: true,
+						isAbort: false,
+					},
+				},
+			});
+			return;
+		}
+		try {
+			await this.#computerAccess.ensureAccess(message.request as ComputerAccessRequest, pending.signal);
+			this.#safeSend({ type: "access-reply", id: message.id, reply: { ok: true, value: null } });
+		} catch (error) {
+			this.#safeSend({ type: "access-reply", id: message.id, reply: { ok: false, error: toErrorPayload(error) } });
+		}
+	}
+
 	async #dispatchProviderCall(message: Extract<ComputerWorkerOutbound, { type: "provider-call" }>): Promise<void> {
 		const provider = this.#applicationProviders.provider;
 		if (!provider || message.provider !== "applications") {

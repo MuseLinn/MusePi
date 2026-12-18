@@ -11,6 +11,7 @@ import type {
 	DesktopPoint,
 	DesktopSessionOptions,
 	DesktopWindow,
+	HeldInput,
 	PointerOptions,
 	VisualRegions,
 	VisualRegionsOptions,
@@ -18,6 +19,7 @@ import type {
 import { createDesktopSession } from "@musepi/pi-natives/desktop";
 import * as postmortem from "@musepi/pi-utils/postmortem";
 import { Snowflake } from "@musepi/pi-utils/snowflake";
+import type { ComputerAccessRequest } from "../../computer/access";
 import { JsRuntime, type RuntimeHooks } from "../../eval/js/shared/runtime";
 import { copyToClipboard, readTextFromClipboard } from "../../utils/clipboard";
 import { cloneSafe, RunOutput } from "../browser/run-output";
@@ -89,6 +91,14 @@ export interface NativeDesktopSession {
 	holdKeys?(target: string, keys: string[], durationMs: number, opts?: PointerOptions | null): Promise<void>;
 	/** Press and hold a mouse button at a point; absent on older addons. */
 	holdPointer?(target: string, x: number, y: number, durationMs: number, opts?: PointerOptions | null): Promise<void>;
+	/** Cross-call held input primitive: press or release one key. */
+	sendKeyEvent?(target: string, key: string, direction: "down" | "up", opts?: PointerOptions | null): Promise<void>;
+	/** Cross-call held pointer primitive: press or release a button at the current pointer. */
+	toggleMouse?(target: string, button: string, direction: "down" | "up", opts?: PointerOptions | null): Promise<void>;
+	/** Inputs currently held down by this native session. */
+	heldInputs?(): Promise<HeldInput[]>;
+	/** Release every held input in reverse dispatch order. */
+	releaseHeldInputs?(): Promise<HeldInput[]>;
 	menuSelect?(window: string, path: string[]): Promise<void>;
 	openApplication?(target: string, options?: { activate?: boolean }): Promise<NativeApplication>;
 	capture(
@@ -145,6 +155,8 @@ interface ActiveRun {
 	pendingTools: Map<string, PendingTool>;
 	/** Host provider calls in flight, keyed by call id. */
 	pendingProviders: Map<string, PendingTool>;
+	/** Host consent calls in flight, keyed by call id. */
+	pendingAccess: Map<string, PendingTool>;
 }
 
 interface ComputerRunContext {
@@ -167,9 +179,22 @@ interface ComputerRunContext {
 	/** Target of the most recent model-visible screenshot; the viewer
 	 *  preview follows it. */
 	lastShotTarget?: string;
+	/** Host-mediated per-application consent; absent when appConsent is off. */
+	ensureAccess?: (request: ComputerAccessRequest) => Promise<void>;
+	/** Per-run dedupe so repeated actions on one app ask the host once. */
+	accessCache?: Map<string, Promise<void>>;
 }
 
 type RunContextAccessor = () => ComputerRunContext;
+
+function heldInputReminder(inputs: readonly HeldInput[]): string {
+	const rows = inputs.map(input =>
+		input.kind === "key"
+			? `key ${JSON.stringify(input.key ?? "")} on ${input.target} (${input.mode})`
+			: `mouse ${input.button ?? ""} on ${input.target} (${input.mode})`,
+	);
+	return `Held inputs remain: ${rows.join("; ")}. Release them with desktop.releaseHeldInputs() or the matching up event before ending the task.`;
+}
 
 function errorPayload(error: unknown): RunErrorPayload {
 	if (error instanceof ToolAbortError) {
@@ -382,6 +407,33 @@ async function listVisibleWindows(session: NativeDesktopSession, signal: AbortSi
 	return visibleDesktopWindows(await nativeCall(signal, () => session.listWindows()));
 }
 
+function accessCacheKey(request: ComputerAccessRequest): string {
+	const app = request.app.trim().replace(/\\/g, "/").toLowerCase();
+	if (app !== "") return app;
+	const title = request.title?.trim().toLowerCase();
+	if (title) return `title:${title}`;
+	return `window:${(request.windowId ?? "").trim()}`;
+}
+
+/** Ask the host for consent once per app per run; the host owns caching and
+ *  the UI prompt. A missing seam means the session opted out (direct tests). */
+async function requireAccess(context: ComputerRunContext, request: ComputerAccessRequest): Promise<void> {
+	if (!context.ensureAccess) return;
+	const key = accessCacheKey(request);
+	if (!context.accessCache) context.accessCache = new Map();
+	const cache = context.accessCache;
+	let pending = cache.get(key);
+	if (!pending) {
+		pending = context.ensureAccess(request);
+		cache.set(key, pending);
+		pending.catch(() => {
+			if (cache.get(key) === pending) cache.delete(key);
+		});
+	}
+	await pending;
+	throwIfAborted(context.signal);
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -528,11 +580,19 @@ class El {
 	/** Owning window id when known (element actions frame the element but
 	 *  follow the window); absent for scope-level elements. */
 	readonly windowId?: string;
+	readonly #access?: { windowId: string; app: string; title: string };
 
-	constructor(session: NativeDesktopSession, getContext: RunContextAccessor, node: AxNode, windowId?: string) {
+	constructor(
+		session: NativeDesktopSession,
+		getContext: RunContextAccessor,
+		node: AxNode,
+		windowId?: string,
+		access?: { app: string; title: string },
+	) {
 		this.#session = session;
 		this.#getContext = getContext;
 		this.windowId = windowId;
+		this.#access = windowId && access ? { windowId, ...access } : undefined;
 		this.ref = node.ref;
 		this.role = node.role;
 		this.nativeRole = node.nativeRole;
@@ -543,8 +603,14 @@ class El {
 		this.childCount = node.childCount;
 	}
 
+	async #ensureAccess(action: ComputerAccessRequest["action"]): Promise<void> {
+		if (!this.#access) return;
+		await requireAccess(this.#getContext(), { ...this.#access, action });
+	}
+
 	async value(): Promise<string | undefined> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return (await nativeCall(signal, () => this.#session.axNode(this.ref))).value;
 	}
 
@@ -568,12 +634,14 @@ class El {
 		const context = this.#getContext();
 		guardRun(context, "setValue");
 		guardComputerLevel(context, "setValue", "background");
+		await this.#ensureAccess("input");
 		await this.#emit("setValue");
 		await nativeCall(context.signal, () => this.#session.axSetValue(this.ref, value));
 	}
 
 	async bounds(): Promise<{ x: number; y: number; width: number; height: number } | null> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		const node = await nativeCall(signal, () => this.#session.axNode(this.ref));
 		if (node.x === undefined || node.y === undefined || node.width === undefined || node.height === undefined)
 			return null;
@@ -582,11 +650,13 @@ class El {
 
 	async attributes(): Promise<Record<string, string>> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return Object.fromEntries(await nativeCall(signal, () => this.#session.axAttributes(this.ref)));
 	}
 
 	async actions(): Promise<string[]> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return (await nativeCall(signal, () => this.#session.axNode(this.ref))).actions ?? [];
 	}
 
@@ -594,6 +664,7 @@ class El {
 		const context = this.#getContext();
 		guardRun(context, "perform");
 		guardComputerLevel(context, "perform", "background");
+		await this.#ensureAccess("input");
 		await this.#emit("perform");
 		await nativeCall(context.signal, () => this.#session.axPerform(this.ref, action));
 	}
@@ -602,6 +673,7 @@ class El {
 		const context = this.#getContext();
 		guardRun(context, "press");
 		guardComputerLevel(context, "press", "background");
+		await this.#ensureAccess("input");
 		await this.#emit("press");
 		await nativeCall(context.signal, () => this.#session.axPerform(this.ref, "press"));
 	}
@@ -610,6 +682,7 @@ class El {
 		const context = this.#getContext();
 		guardRun(context, "click");
 		guardComputerLevel(context, "click", "background");
+		await this.#ensureAccess("input");
 		await this.#emit("click");
 		await nativeCall(context.signal, () => this.#session.axClick(this.ref, pointerOptions(options)));
 	}
@@ -618,6 +691,7 @@ class El {
 		const context = this.#getContext();
 		guardRun(context, "focus");
 		guardComputerLevel(context, "focus", "foreground");
+		await this.#ensureAccess("input");
 		await this.#emit("focus");
 		refuseForeground(
 			context,
@@ -631,14 +705,16 @@ class El {
 
 	async parent(): Promise<El | null> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		const node = await nativeCall(signal, () => this.#session.axParent(this.ref));
-		return node ? new El(this.#session, this.#getContext, node, this.windowId) : null;
+		return node ? new El(this.#session, this.#getContext, node, this.windowId, this.#access) : null;
 	}
 
 	async children(): Promise<El[]> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return (await nativeCall(signal, () => this.#session.axChildren(this.ref))).map(
-			node => new El(this.#session, this.#getContext, node, this.windowId),
+			node => new El(this.#session, this.#getContext, node, this.windowId, this.#access),
 		);
 	}
 }
@@ -662,6 +738,17 @@ class Win {
 		this.pid = window.pid;
 		this.bounds = { x: window.x, y: window.y, width: window.width, height: window.height };
 		this.focused = window.focused;
+	}
+
+	/** Ask the host for per-application access before a window operation. */
+	async #ensureAccess(action: ComputerAccessRequest["action"]): Promise<void> {
+		if (this.id === "desktop") return;
+		await requireAccess(this.#getContext(), {
+			app: this.app,
+			title: this.title,
+			windowId: this.id,
+			action,
+		});
 	}
 
 	/** Scales a screenshot-pixel point onto the window's screen frame. */
@@ -694,8 +781,9 @@ class Win {
 		context.followTarget?.(this.id);
 	}
 
-	screenshot(options?: ScreenshotOptions): Promise<{ path: string; width: number; height: number }> {
-		return captureScreenshot(this.#session, this.#getContext, this.id, options);
+	async screenshot(options?: ScreenshotOptions): Promise<{ path: string; width: number; height: number }> {
+		await this.#ensureAccess("observe");
+		return await captureScreenshot(this.#session, this.#getContext, this.id, options);
 	}
 
 	/**
@@ -709,6 +797,7 @@ class Win {
 	async regions(options?: { maxRegions?: number }): Promise<VisualRegions> {
 		const context = this.#getContext();
 		throwIfAborted(context.signal);
+		await this.#ensureAccess("observe");
 		if (!this.#session.visualRegions) {
 			throw new ToolError("region proposals need a newer native addon (visualRegions is missing)");
 		}
@@ -719,6 +808,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "click", "background");
 		guardRun(context, "click");
+		await this.#ensureAccess("input");
 		this.#emit("click", this.#screenPoint(x, y));
 		await sendWindowInput(
 			context,
@@ -734,6 +824,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "doubleClick", "background");
 		guardRun(context, "doubleClick");
+		await this.#ensureAccess("input");
 		this.#emit("doubleClick", this.#screenPoint(x, y));
 		await sendWindowInput(
 			context,
@@ -752,6 +843,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "move", "background");
 		guardRun(context, "move");
+		await this.#ensureAccess("input");
 		this.#emit("move", this.#screenPoint(x, y));
 		await sendWindowInput(
 			context,
@@ -767,6 +859,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "drag", "background");
 		guardRun(context, "drag");
+		await this.#ensureAccess("input");
 		this.#emit("drag");
 		await sendWindowInput(
 			context,
@@ -789,6 +882,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "scroll", "background");
 		guardRun(context, "scroll");
+		await this.#ensureAccess("input");
 		this.#emit("scroll", this.#screenPoint(x, y));
 		await sendWindowInput(
 			context,
@@ -807,6 +901,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "type", "background");
 		guardRun(context, "type");
+		await this.#ensureAccess("input");
 		this.#emit("type");
 		await sendWindowInput(
 			context,
@@ -826,6 +921,7 @@ class Win {
 		const context = this.#getContext();
 		guardComputerLevel(context, "press", "background");
 		guardRun(context, "press");
+		await this.#ensureAccess("input");
 		this.#emit("press");
 		await sendWindowInput(
 			context,
@@ -852,6 +948,7 @@ class Win {
 		if (!Number.isInteger(durationMs) || durationMs < 50 || durationMs > 10_000) {
 			throw new ToolError("holdPointer durationMs must be an integer between 50 and 10000");
 		}
+		await this.#ensureAccess("input");
 		this.#emit("click", this.#screenPoint(x, y));
 		await sendWindowInput(
 			context,
@@ -881,6 +978,7 @@ class Win {
 		if (!Number.isInteger(durationMs) || durationMs < 50 || durationMs > 10_000) {
 			throw new ToolError("holdKeys durationMs must be an integer between 50 and 10000");
 		}
+		await this.#ensureAccess("input");
 		this.#emit("press");
 		await sendWindowInput(
 			context,
@@ -895,10 +993,69 @@ class Win {
 		);
 	}
 
+	/** Cross-call held key: down stays pressed until the matching up or
+	 *  session/failure cleanup. Releases are never blocked by background policies. */
+	async sendKeyEvent(key: string, direction: "down" | "up", options?: DeliveryOptions): Promise<void> {
+		const context = this.#getContext();
+		guardComputerLevel(context, "sendKeyEvent", "background");
+		guardRun(context, "sendKeyEvent");
+		if (!this.#session.sendKeyEvent) {
+			throw new ToolError("This native addon has no cross-call held-input support; use press or holdKeys instead.");
+		}
+		if (direction !== "down" && direction !== "up") {
+			throw new ToolError('sendKeyEvent direction must be "down" or "up"');
+		}
+		const normalized = key.trim();
+		if (normalized === "") throw new ToolError("sendKeyEvent requires one key name");
+		await this.#ensureAccess("input");
+		this.#emit("press");
+		const send = (): Promise<void> =>
+			nativeCall(context.signal, () =>
+				this.#session.sendKeyEvent!(this.id, normalized, direction, pointerOptions(options)),
+			);
+		if (direction === "down") {
+			await sendWindowInput(context, "sendKeyEvent", "hold the user's keyboard", send, options, this.id);
+		} else {
+			// Always let an explicit up reach the native session even under a
+			// background-refuse policy: stranding a held key is worse than the policy.
+			await send();
+		}
+	}
+
+	/** Cross-call held mouse button at the current pointer; releases use the
+	 *  route and target saved by the matching down. */
+	async toggleMouse(button: string, direction: "down" | "up", options?: DeliveryOptions): Promise<void> {
+		const context = this.#getContext();
+		guardComputerLevel(context, "toggleMouse", "background");
+		guardRun(context, "toggleMouse");
+		if (!this.#session.toggleMouse) {
+			throw new ToolError("This native addon has no cross-call held-input support; use click or drag instead.");
+		}
+		if (direction !== "down" && direction !== "up") {
+			throw new ToolError('toggleMouse direction must be "down" or "up"');
+		}
+		const normalized = button.trim().toLowerCase();
+		if (normalized !== "left" && normalized !== "right" && normalized !== "middle") {
+			throw new ToolError("toggleMouse button must be left, right or middle");
+		}
+		await this.#ensureAccess("input");
+		this.#emit("click");
+		const send = (): Promise<void> =>
+			nativeCall(context.signal, () =>
+				this.#session.toggleMouse!(this.id, normalized, direction, pointerOptions(options)),
+			);
+		if (direction === "down") {
+			await sendWindowInput(context, "toggleMouse", "hold the user's pointer button", send, options, this.id);
+		} else {
+			await send();
+		}
+	}
+
 	async raise(): Promise<void> {
 		const context = this.#getContext();
 		guardComputerLevel(context, "raise", "foreground");
 		guardRun(context, "raise");
+		await this.#ensureAccess("input");
 		this.#emit("raise");
 		refuseForeground(
 			context,
@@ -914,6 +1071,7 @@ class Win {
 	 *  is empty). Windows that draw their own menus refuse explicitly. */
 	async menu(path: string[] = []): Promise<NativeMenuItem[]> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		if (!this.#session.menuItems) {
 			throw new ToolError("This native addon has no menu support; read AX menuitem roles instead.");
 		}
@@ -925,6 +1083,7 @@ class Win {
 	async menuSelect(path: string[]): Promise<void> {
 		const context = this.#getContext();
 		guardRun(context, "menuSelect");
+		await this.#ensureAccess("input");
 		this.#emit("perform");
 		if (!this.#session.menuSelect) {
 			throw new ToolError("This native addon has no menu support; read AX menuitem roles instead.");
@@ -934,12 +1093,14 @@ class Win {
 
 	async ax(options?: AxOptions): Promise<string> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return (await nativeCall(signal, () => this.#session.axSnapshot(this.id, options))).text;
 	}
 
 	async find(query: AxQuery): Promise<El[]> {
 		const context = this.#getContext();
 		const { signal } = context;
+		await this.#ensureAccess("observe");
 		const raw = await nativeCall(signal, () => this.#session.axQuery(this.id, query));
 		const role = typeof query.role === "string" ? query.role.trim() : "";
 		const aliases = role !== "" ? AX_ROLE_ALIASES[role.toLowerCase()] : undefined;
@@ -975,16 +1136,20 @@ class Win {
 				text: `No AX element matched ${requested}.${roleHint}${aliasHint} Prefer "textarea" or "edit" for editable fields.`,
 			});
 		}
-		return raw.map(node => new El(this.#session, this.#getContext, node, this.id));
+		return raw.map(
+			node => new El(this.#session, this.#getContext, node, this.id, { app: this.app, title: this.title }),
+		);
 	}
 
 	async ref(ref: string): Promise<El> {
 		const { signal } = this.#getContext();
+		await this.#ensureAccess("observe");
 		return new El(
 			this.#session,
 			this.#getContext,
 			await nativeCall(signal, () => this.#session.axNode(ref)),
 			this.id,
+			{ app: this.app, title: this.title },
 		);
 	}
 }
@@ -1110,6 +1275,8 @@ export class ComputerWorkerCore {
 	#closed = false;
 	/** Monotonic id source for capability-seam calls. */
 	#providerSeq = 0;
+	/** Monotonic id source for host consent calls. */
+	#accessSeq = 0;
 
 	constructor(transport: ComputerWorkerTransport, createSession: NativeDesktopSessionFactory = createDesktopSession) {
 		this.#transport = transport;
@@ -1149,6 +1316,35 @@ export class ComputerWorkerCore {
 		return pending.promise;
 	}
 
+	/** Ask the host to authorize one app/window operation. The host owns the
+	 *  human prompt, durable grants and fail-closed decisions. */
+	#callHostAccess(active: ActiveRun, request: ComputerAccessRequest): Promise<void> {
+		const id = `access-${active.id}-${++this.#accessSeq}`;
+		const pending = Promise.withResolvers<void>();
+		const signal = active.signal;
+		const onAbort = (): void => {
+			active.pendingAccess.delete(id);
+			pending.reject(new ToolAbortError());
+		};
+		if (signal.aborted) {
+			onAbort();
+			return pending.promise;
+		}
+		signal.addEventListener("abort", onAbort, { once: true });
+		active.pendingAccess.set(id, {
+			resolve: () => {
+				signal.removeEventListener("abort", onAbort);
+				pending.resolve();
+			},
+			reject: error => {
+				signal.removeEventListener("abort", onAbort);
+				pending.reject(error);
+			},
+		});
+		this.#transport.send({ type: "access-request", id, runId: active.id, request });
+		return pending.promise;
+	}
+
 	/** Routes one supervisor command into the persistent worker state. */
 	handle(message: ComputerWorkerInbound): void {
 		switch (message.type) {
@@ -1169,6 +1365,14 @@ export class ComputerWorkerCore {
 				if (!pending) return;
 				this.#active?.pendingProviders.delete(message.id);
 				if (message.reply.ok) pending.resolve(message.reply.value);
+				else pending.reject(replyError(message.reply.error));
+				return;
+			}
+			case "access-reply": {
+				const pending = this.#active?.pendingAccess.get(message.id);
+				if (!pending) return;
+				this.#active?.pendingAccess.delete(message.id);
+				if (message.reply.ok) pending.resolve(undefined);
 				else pending.reject(replyError(message.reply.error));
 				return;
 			}
@@ -1222,6 +1426,7 @@ export class ComputerWorkerCore {
 			signal,
 			pendingTools: new Map(),
 			pendingProviders: new Map(),
+			pendingAccess: new Map(),
 		};
 		this.#active = active;
 		const output = new RunOutput();
@@ -1240,7 +1445,14 @@ export class ComputerWorkerCore {
 					event,
 				});
 			},
+			...(message.session.appConsent
+				? {
+						ensureAccess: (request: ComputerAccessRequest) => this.#callHostAccess(active, request),
+						accessCache: new Map<string, Promise<void>>(),
+					}
+				: {}),
 		};
+		let runSession: NativeDesktopSession | undefined;
 		let stopViewer: (() => void) | undefined;
 		let follow: FollowController | undefined;
 		let stopTakeoverWatch: (() => void) | undefined;
@@ -1250,6 +1462,7 @@ export class ComputerWorkerCore {
 		try {
 			throwIfAborted(signal);
 			const session = this.#ensureSession(message.session);
+			runSession = session;
 			const runtime = this.#ensureRuntime(message.session);
 			// User takeover (W337): the native session counts physical-Escape
 			// stops of takeover input; a rise mid-run aborts this run with a
@@ -1305,6 +1518,8 @@ export class ComputerWorkerCore {
 				active.pendingTools.clear();
 				for (const pending of active.pendingProviders.values()) pending.reject(toolAbort);
 				active.pendingProviders.clear();
+				for (const pending of active.pendingAccess.values()) pending.reject(toolAbort);
+				active.pendingAccess.clear();
 			};
 			if (signal.aborted) onCancel();
 			else signal.addEventListener("abort", onCancel, { once: true });
@@ -1332,7 +1547,21 @@ export class ComputerWorkerCore {
 			if (this.#active?.id === message.id) this.#active = null;
 		}
 		if (failure !== undefined) {
-			this.#transport.send({ type: "result", id: message.id, ok: false, error: errorPayload(failure.error) });
+			// Failed/cancelled runs release every held input in reverse order;
+			// successful runs keep them and report the remaining holds below.
+			let cleanupError: unknown;
+			try {
+				await runSession?.releaseHeldInputs?.();
+			} catch (error) {
+				cleanupError = error;
+			}
+			const error =
+				cleanupError === undefined
+					? failure.error
+					: new ToolError(
+							`${failure.error instanceof Error ? failure.error.message : String(failure.error)}\nHeld-input cleanup failed: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,
+						);
+			this.#transport.send({ type: "result", id: message.id, ok: false, error: errorPayload(error) });
 			return;
 		}
 		if (completed) {
@@ -1347,6 +1576,13 @@ export class ComputerWorkerCore {
 					error: errorPayload(nativeError(error)),
 				});
 				return;
+			}
+			try {
+				const held = (await runSession?.heldInputs?.()) ?? [];
+				if (held.length > 0) output.push({ type: "text", text: heldInputReminder(held) });
+			} catch {
+				// The reminder is best-effort; native state queries can fail after
+				// a teardown race. The next held-input action still learns the truth.
 			}
 			this.#transport.send({
 				type: "result",
@@ -1466,7 +1702,8 @@ export class ComputerWorkerCore {
 	#createDesktopScope(session: NativeDesktopSession): object {
 		const getContext = this.#currentRunContext;
 		const makeWin = (window: DesktopWindow): Win => new Win(session, getContext, window);
-		const el = (node: AxNode): El => new El(session, getContext, node);
+		const el = (node: AxNode, window?: DesktopWindow): El =>
+			new El(session, getContext, node, window?.id, window ? { app: window.app, title: window.title } : undefined);
 		const desktopTarget = new Win(session, getContext, {
 			id: "desktop",
 			app: "desktop",
@@ -1549,15 +1786,52 @@ export class ComputerWorkerCore {
 			press: desktopTarget.press.bind(desktopTarget),
 			holdKeys: desktopTarget.holdKeys.bind(desktopTarget),
 			holdPointer: desktopTarget.holdPointer.bind(desktopTarget),
-			elementAt: async (x: number, y: number): Promise<El | null> => {
+			sendKeyEvent: desktopTarget.sendKeyEvent.bind(desktopTarget),
+			toggleMouse: desktopTarget.toggleMouse.bind(desktopTarget),
+			heldInputs: async (): Promise<HeldInput[]> => {
 				const { signal } = getContext();
+				throwIfAborted(signal);
+				if (!session.heldInputs) return [];
+				return await nativeCall(signal, () => session.heldInputs!());
+			},
+			releaseHeldInputs: async (): Promise<HeldInput[]> => {
+				const { signal } = getContext();
+				throwIfAborted(signal);
+				if (!session.releaseHeldInputs) return [];
+				return await nativeCall(signal, () => session.releaseHeldInputs!());
+			},
+			elementAt: async (x: number, y: number): Promise<El | null> => {
+				const context = getContext();
+				const { signal } = context;
+				const windows = await listVisibleWindows(session, signal);
+				const owner = windows.find(
+					window => x >= window.x && x < window.x + window.width && y >= window.y && y < window.y + window.height,
+				);
+				if (owner) {
+					await requireAccess(context, {
+						app: owner.app,
+						title: owner.title,
+						windowId: owner.id,
+						action: "observe",
+					});
+				}
 				const node = await nativeCall(signal, () => session.axElementAt("desktop", x, y));
-				return node ? el(node) : null;
+				return node ? el(node, owner) : null;
 			},
 			focusedElement: async (): Promise<El | null> => {
-				const { signal } = getContext();
+				const context = getContext();
+				const { signal } = context;
+				const owner = (await listVisibleWindows(session, signal)).find(window => window.focused);
+				if (owner) {
+					await requireAccess(context, {
+						app: owner.app,
+						title: owner.title,
+						windowId: owner.id,
+						action: "observe",
+					});
+				}
 				const node = await nativeCall(signal, () => session.axFocused());
-				return node ? el(node) : null;
+				return node ? el(node, owner) : null;
 			},
 			apps: async (filter?: { name?: string; runningOnly?: boolean }): Promise<DesktopApp[]> => {
 				const context = getContext();
@@ -1657,6 +1931,7 @@ export class ComputerWorkerCore {
 					return { ...(child.pid !== undefined ? { pid: child.pid } : {}), path: resolved };
 				};
 				if (context.snapshot.applicationProvider && this.#active) {
+					await requireAccess(context, { app: target, title: target, action: "launch" });
 					const opened = (await this.#callHostProvider(this.#active, "open", {
 						target,
 						...(activate ? { activate } : {}),
@@ -1679,8 +1954,10 @@ export class ComputerWorkerCore {
 							`desktop.launch cannot launch path ${JSON.stringify(target)}: it must exist and be an allowed target (.exe/.lnk/.url/.msc/.appref-ms on Windows, .app on macOS, .desktop on Linux); scripts and command lines are not launched this way.`,
 						);
 					}
+					await requireAccess(context, { app: direct, title: target, action: "launch" });
 					return launchPath(direct);
 				}
+				await requireAccess(context, { app: target, title: target, action: "launch" });
 				if (session.openApplication) {
 					try {
 						const opened = await nativeCall(context.signal, () =>

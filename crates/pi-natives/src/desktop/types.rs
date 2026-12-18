@@ -43,6 +43,17 @@ pub struct DesktopWindow {
 	pub focused: bool,
 }
 
+/// One key or mouse button held across operations by this native session.
+#[napi(object)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldInput {
+	pub kind:   String,
+	pub key:    Option<String>,
+	pub button: Option<String>,
+	pub target: String,
+	pub mode:   String,
+}
+
 #[napi(object)]
 pub struct DesktopCapture {
 	pub data:              Uint8Array,

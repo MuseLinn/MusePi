@@ -45,6 +45,17 @@ export const common: TranslationMap = {
 	Server: "Server",
 	Reason: "Reason",
 	"Origin: MCP server tool": "Origin: MCP server tool",
+	"Allow computer use to access": "Allow computer use to access",
+	"Allow for this session": "Allow for this session",
+	"Always allow": "Always allow",
+	"Always deny": "Always deny",
+	"New feature: computer use": "New feature: computer use",
+	"Got it": "Got it",
+	"Not now": "Not now",
+	"Computer access lets the agent observe this app and send it input while the task runs. This decision is separate from tool approval.":
+		"Computer access lets the agent observe this app and send it input while the task runs. This decision is separate from tool approval.",
+	"Computer use can observe desktop apps and send input. You will be asked to approve each app before the agent accesses it; pressing Stop ends the run. In computer settings you can switch this feature off.":
+		"Computer use can observe desktop apps and send input. You will be asked to approve each app before the agent accesses it; pressing Stop ends the run. In computer settings you can switch this feature off.",
 	"common.commonYes": "common.yes",
 	"common.loaded": "loaded",
 	"common.oneTime": "one-at-a-time",

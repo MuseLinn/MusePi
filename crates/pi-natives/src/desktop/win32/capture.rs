@@ -1,7 +1,7 @@
 use std::{collections::HashSet, ffi::c_void};
 
 use image::{RgbaImage, imageops};
-use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowThreadProcessId};
 use xcap::{Monitor, Window};
 
 use super::super::{
@@ -164,6 +164,18 @@ fn process_id(id: u32) -> Option<u32> {
 	(pid != 0).then_some(pid)
 }
 
+fn is_excluded_window(id: u32) -> bool {
+	let mut buffer = [0u16; 256];
+	// SAFETY: hwnd_from_id came from xcap's enumeration and buffer is writable.
+	let length =
+		unsafe { GetClassNameW(hwnd_from_id(id), buffer.as_mut_ptr(), buffer.len() as i32) };
+	if length <= 0 {
+		return false;
+	}
+	let class = String::from_utf16_lossy(&buffer[..length as usize]);
+	super::delivery::is_excluded_window_class(&class)
+}
+
 pub(super) fn windows() -> CoreResult<Vec<DesktopWindow>> {
 	let native = Window::all().map_err(|error| metadata_error("window enumeration", error))?;
 	let monitor_layout = displays(&DisplaySelector::All)?;
@@ -174,7 +186,7 @@ pub(super) fn windows() -> CoreResult<Vec<DesktopWindow>> {
 			break;
 		}
 		let Ok(id) = window.id() else { continue };
-		if !seen.insert(id) || window.is_minimized().unwrap_or(true) {
+		if !seen.insert(id) || is_excluded_window(id) || window.is_minimized().unwrap_or(true) {
 			continue;
 		}
 		let (Ok(physical_x), Ok(physical_y), Ok(physical_width), Ok(physical_height)) =
@@ -267,6 +279,11 @@ fn capture_window(id: &str) -> CoreResult<(RgbaImage, FrameGeometry)> {
 	let numeric_id = id
 		.parse::<u32>()
 		.map_err(|_| DesktopError::invalid_target(format!("invalid Win32 window id '{id}'")))?;
+	if is_excluded_window(numeric_id) {
+		return Err(DesktopError::window_not_found(format!(
+			"target window '{id}' is an excluded UWP content window; refresh windows()"
+		)));
+	}
 	let native = Window::all().map_err(|error| metadata_error("window enumeration", error))?;
 	let mut target = None;
 	for window in native {

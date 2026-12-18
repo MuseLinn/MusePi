@@ -18,17 +18,37 @@ use image::RgbaImage;
 #[cfg(target_os = "windows")]
 use self::ax::Win32Ax;
 #[cfg(target_os = "windows")]
-use super::backend::{AxBackend, Backend, DeliveryMode, MouseButton, PointerEvent};
+use super::backend::{AxBackend, Backend, DeliveryMode, InputDirection, MouseButton, PointerEvent};
 #[cfg(target_os = "windows")]
-use super::error::CoreResult;
+use super::error::{CoreResult, DesktopError};
 #[cfg(target_os = "windows")]
 use super::frame::FrameGeometry;
 #[cfg(target_os = "windows")]
 use super::keys::KeyName;
 #[cfg(target_os = "windows")]
 use super::types::{
-	CaptureCaps, DesktopCapabilities, DesktopDisplay, DesktopWindow, DisplaySelector, Target,
+	CaptureCaps, DesktopCapabilities, DesktopDisplay, DesktopWindow, DisplaySelector, HeldInput,
+	Target,
 };
+
+#[cfg(target_os = "windows")]
+struct HeldRecord {
+	input:  HeldInput,
+	target: Target,
+	key:    Option<KeyName>,
+	button: Option<MouseButton>,
+	point:  Option<(i32, i32)>,
+	mode:   DeliveryMode,
+}
+
+#[cfg(target_os = "windows")]
+fn held_mode(target: &Target, mode: DeliveryMode) -> &'static str {
+	if matches!(target, Target::Desktop) {
+		"desktop"
+	} else {
+		mode.as_str()
+	}
+}
 
 #[cfg(target_os = "windows")]
 pub(crate) struct Win32Backend {
@@ -36,6 +56,7 @@ pub(crate) struct Win32Backend {
 	global_input: Enigo,
 	ax:           Win32Ax,
 	overlay:      Option<overlay::OverlayHandle>,
+	held:         Vec<HeldRecord>,
 }
 
 #[cfg(target_os = "windows")]
@@ -49,7 +70,162 @@ impl Win32Backend {
 		// The overlay is best-effort: a session without a window still offers
 		// full input, only without the second cursor.
 		let overlay = overlay::OverlayHandle::try_create().ok();
-		Ok(Self { display, global_input, ax: Win32Ax::new(), overlay })
+		Ok(Self { display, global_input, ax: Win32Ax::new(), overlay, held: Vec::new() })
+	}
+
+	/// Release one recorded hold through the route and target saved at down.
+	fn release_record(&mut self, record: &HeldRecord) -> CoreResult<()> {
+		match (&record.input.kind[..], record.key, record.button) {
+			("key", Some(key), _) => {
+				input::send_key_event(&mut self.global_input, &record.target, key, false, record.mode)
+			},
+			("mouse", _, Some(button)) => input::toggle_mouse(
+				&mut self.global_input,
+				&record.target,
+				button,
+				false,
+				record.mode,
+				record.point,
+			)
+			.map(|_| ()),
+			_ => Ok(()),
+		}
+	}
+
+	fn send_key_event_impl(
+		&mut self,
+		target: &Target,
+		key: KeyName,
+		name: &str,
+		direction: InputDirection,
+		mode: DeliveryMode,
+	) -> CoreResult<()> {
+		if direction.is_down() {
+			if let Some(existing) = self.held.iter().find(|record| record.key == Some(key)) {
+				if existing.target == *target && existing.mode == mode {
+					return Ok(());
+				}
+				return Err(DesktopError::input_busy(format!(
+					"INPUT_BUSY: key {name} is already held on {}",
+					existing.target.key()
+				)));
+			}
+			self.begin_input(target, mode);
+			let result = input::send_key_event(&mut self.global_input, target, key, true, mode);
+			self.end_input();
+			result?;
+			self.held.push(HeldRecord {
+				input: HeldInput {
+					kind:   "key".to_string(),
+					key:    Some(name.to_string()),
+					button: None,
+					target: target.key().to_string(),
+					mode:   held_mode(target, mode).to_string(),
+				},
+				target: target.clone(),
+				key: Some(key),
+				button: None,
+				point: None,
+				mode,
+			});
+			return Ok(());
+		}
+		let Some(index) = self.held.iter().position(|record| {
+			record.key == Some(key) && record.target == *target && record.mode == mode
+		}) else {
+			return Err(DesktopError::input_failed(format!(
+				"INPUT_NOT_HELD: key {name} is not held on {}",
+				target.key()
+			)));
+		};
+		let record = self.held.remove(index);
+		self.begin_input(&record.target, record.mode);
+		let result =
+			input::send_key_event(&mut self.global_input, &record.target, key, false, record.mode);
+		self.end_input();
+		result
+	}
+
+	fn toggle_mouse_impl(
+		&mut self,
+		target: &Target,
+		button: MouseButton,
+		direction: InputDirection,
+		mode: DeliveryMode,
+	) -> CoreResult<()> {
+		if direction.is_down() {
+			if let Some(existing) = self
+				.held
+				.iter()
+				.find(|record| record.button == Some(button) && record.mode == mode)
+			{
+				if existing.target == *target {
+					return Ok(());
+				}
+				return Err(DesktopError::input_busy(format!(
+					"INPUT_BUSY: mouse {} is already held on {}",
+					button.as_str(),
+					existing.target.key()
+				)));
+			}
+			self.begin_input(target, mode);
+			let result = input::toggle_mouse(&mut self.global_input, target, button, true, mode, None);
+			self.end_input();
+			let point = result?;
+			self.held.push(HeldRecord {
+				input: HeldInput {
+					kind:   "mouse".to_string(),
+					key:    None,
+					button: Some(button.as_str().to_string()),
+					target: target.key().to_string(),
+					mode:   held_mode(target, mode).to_string(),
+				},
+				target: target.clone(),
+				key: None,
+				button: Some(button),
+				point,
+				mode,
+			});
+			return Ok(());
+		}
+		let Some(index) = self.held.iter().position(|record| {
+			record.button == Some(button) && record.target == *target && record.mode == mode
+		}) else {
+			return Err(DesktopError::input_failed(format!(
+				"INPUT_NOT_HELD: mouse {} is not held on {}",
+				button.as_str(),
+				target.key()
+			)));
+		};
+		let record = self.held.remove(index);
+		self.begin_input(&record.target, record.mode);
+		let result = input::toggle_mouse(
+			&mut self.global_input,
+			&record.target,
+			button,
+			false,
+			record.mode,
+			record.point,
+		);
+		self.end_input();
+		result.map(|_| ())
+	}
+
+	fn release_all_held(&mut self) -> CoreResult<Vec<HeldInput>> {
+		let records = std::mem::take(&mut self.held);
+		let mut released = Vec::with_capacity(records.len());
+		let mut failures = Vec::new();
+		for record in records.into_iter().rev() {
+			released.push(record.input.clone());
+			if let Err(error) = self.release_record(&record) {
+				failures.push(error.message);
+			}
+		}
+		if failures.is_empty() {
+			Ok(released)
+		} else {
+			Err(DesktopError::input_failed(format!("INPUT_CLEANUP_FAILED: {}", failures.join("; "))))
+		}
 	}
 
 	/// Announces a takeover on the overlay. The cross-session real-input lease
@@ -191,6 +367,39 @@ impl Backend for Win32Backend {
 		let result = input::key_chord(&mut self.global_input, target, keys, mode);
 		self.end_input();
 		result
+	}
+
+	fn send_key_event(
+		&mut self,
+		target: &Target,
+		key: KeyName,
+		name: &str,
+		direction: InputDirection,
+		mode: DeliveryMode,
+	) -> CoreResult<()> {
+		self.send_key_event_impl(target, key, name, direction, mode)
+	}
+
+	fn toggle_mouse(
+		&mut self,
+		target: &Target,
+		button: MouseButton,
+		direction: InputDirection,
+		mode: DeliveryMode,
+	) -> CoreResult<()> {
+		self.toggle_mouse_impl(target, button, direction, mode)
+	}
+
+	fn held_inputs(&mut self) -> CoreResult<Vec<HeldInput>> {
+		Ok(self
+			.held
+			.iter()
+			.map(|record| record.input.clone())
+			.collect())
+	}
+
+	fn release_held_inputs(&mut self) -> CoreResult<Vec<HeldInput>> {
+		self.release_all_held()
 	}
 
 	fn raise_window(&mut self, id: &str) -> CoreResult<()> {

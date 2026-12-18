@@ -37,6 +37,8 @@ export const LEGACY_ROUTES: readonly string[] = [
 	"remote-access.status",
 	"remote-access.stop",
 	"commands.list",
+	"computer.accessList",
+	"computer.accessRevoke",
 	"computer.capabilities",
 	"context.list",
 	"cua.holders",

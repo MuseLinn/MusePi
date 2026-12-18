@@ -1,5 +1,6 @@
 import type { ImageContent, TextContent } from "@musepi/pi-ai";
 import type { DesktopCapabilities } from "@musepi/pi-natives";
+import type { ComputerAccessRequest } from "../../computer/access";
 
 /** Hidden CLI selector that re-enters the computer worker host. */
 export const COMPUTER_WORKER_ARG = "__musepi_worker_computer";
@@ -44,6 +45,10 @@ export interface ComputerSessionSnapshot {
 	/** Stream throttled preview frames for the GUI picture-in-picture. False
 	 *  (and absent) means the worker never issues a preview capture. */
 	viewer?: boolean;
+	/** Require host-mediated per-application consent before observing or
+	 *  sending input to a window. Production sessions set this true; direct
+	 *  in-process worker tests may leave it absent. */
+	appConsent?: boolean;
 }
 
 /** Reply envelope for a session tool invoked by desktop JavaScript. */
@@ -56,6 +61,7 @@ export type ComputerWorkerInbound =
 	| { type: "abort"; id: string }
 	| { type: "tool-reply"; id: string; reply: ToolReply }
 	| { type: "provider-reply"; id: string; reply: ToolReply }
+	| { type: "access-reply"; id: string; reply: ToolReply }
 	| { type: "close" };
 
 /** Successful computer run output returned to the tool supervisor. */
@@ -155,6 +161,12 @@ export type ComputerWorkerOutbound =
 			provider: "applications";
 			method: "list" | "open";
 			args: unknown;
+	  }
+	| {
+			type: "access-request";
+			id: string;
+			runId: string;
+			request: ComputerAccessRequest;
 	  }
 	| { type: "input"; id: string; runId: string; event: ComputerInputEvent }
 	| { type: "frame"; id: string; runId: string; frame: ComputerViewerFrame }

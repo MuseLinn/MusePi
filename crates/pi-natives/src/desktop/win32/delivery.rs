@@ -59,6 +59,12 @@ pub fn is_vcl_class(class: &str) -> bool {
 		.is_some_and(|suffix| !suffix.is_empty())
 }
 
+/// Top-level `CoreWindow` handles are transient UWP content windows before
+/// `ApplicationFrameHost` reparents them; they must not be listed as apps.
+pub fn is_excluded_window_class(class: &str) -> bool {
+	class.eq_ignore_ascii_case("Windows.UI.Core.CoreWindow")
+}
+
 /// Returns the empirical reason that a posted event would be accepted by
 /// Win32 but silently ignored by the target toolkit.
 pub fn would_be_silently_dropped(class: &str, kind: EventKind) -> Option<&'static str> {
@@ -117,6 +123,11 @@ mod tests {
 		assert!(is_vcl_class("SALFRAME"));
 		assert!(!is_vcl_class("SAL"));
 		assert!(!is_vcl_class("XSALFRAME"));
+
+		assert!(is_excluded_window_class("Windows.UI.Core.CoreWindow"));
+		assert!(is_excluded_window_class("windows.ui.core.corewindow"));
+		assert!(!is_excluded_window_class("ApplicationFrameWindow"));
+		assert!(!is_excluded_window_class("Windows.UI.Core.CoreWindow2"));
 	}
 
 	fn assert_matrix(class: &str, expected: [bool; 6]) {

@@ -6,7 +6,7 @@ use super::{
 	frame::FrameGeometry,
 	keys::KeyName,
 	menus::DesktopMenuItem,
-	types::{CaptureCaps, DesktopCapabilities, DesktopDisplay, DesktopWindow, Target},
+	types::{CaptureCaps, DesktopCapabilities, DesktopDisplay, DesktopWindow, HeldInput, Target},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -23,6 +23,36 @@ impl DeliveryMode {
 		} else {
 			Self::Background
 		}
+	}
+
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Self::Background => "background",
+			Self::Foreground => "foreground",
+		}
+	}
+}
+
+/// Direction of an explicit cross-call key or mouse-button transition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputDirection {
+	Down,
+	Up,
+}
+
+impl InputDirection {
+	pub fn parse(value: &str) -> CoreResult<Self> {
+		match value.trim().to_ascii_lowercase().as_str() {
+			"down" => Ok(Self::Down),
+			"up" => Ok(Self::Up),
+			other => Err(DesktopError::invalid_target(format!(
+				"input direction must be \"down\" or \"up\", got '{other}'"
+			))),
+		}
+	}
+
+	pub const fn is_down(self) -> bool {
+		matches!(self, Self::Down)
 	}
 }
 
@@ -42,6 +72,14 @@ impl MouseButton {
 			Some(value) if value.eq_ignore_ascii_case("right") => Ok(Self::Right),
 			Some(value) if value.eq_ignore_ascii_case("middle") => Ok(Self::Middle),
 			Some(value) => Err(DesktopError::input_failed(format!("unknown button '{value}'"))),
+		}
+	}
+
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Self::Left => "left",
+			Self::Right => "right",
+			Self::Middle => "middle",
 		}
 	}
 }
@@ -179,6 +217,41 @@ pub trait Backend: Send {
 	) -> CoreResult<()> {
 		Err(DesktopError::input_failed("holding keys is unavailable on this backend"))
 	}
+
+	/// Press or release one key for explicit cross-call holding.
+	fn send_key_event(
+		&mut self,
+		_target: &Target,
+		_key: KeyName,
+		_name: &str,
+		_direction: InputDirection,
+		_mode: DeliveryMode,
+	) -> CoreResult<()> {
+		Err(DesktopError::unsupported("cross-call held keys are unavailable on this backend"))
+	}
+
+	/// Press or release one mouse button at the current pointer.
+	fn toggle_mouse(
+		&mut self,
+		_target: &Target,
+		_button: MouseButton,
+		_direction: InputDirection,
+		_mode: DeliveryMode,
+	) -> CoreResult<()> {
+		Err(DesktopError::unsupported(
+			"cross-call held mouse buttons are unavailable on this backend",
+		))
+	}
+
+	/// Inputs this session currently holds down, in dispatch order.
+	fn held_inputs(&mut self) -> CoreResult<Vec<HeldInput>> {
+		Ok(Vec::new())
+	}
+
+	/// Release every held input in reverse dispatch order.
+	fn release_held_inputs(&mut self) -> CoreResult<Vec<HeldInput>> {
+		Ok(Vec::new())
+	}
 	fn raise_window(&mut self, id: &str) -> CoreResult<()>;
 	fn ax(&mut self) -> Option<&mut dyn AxBackend>;
 }
@@ -205,6 +278,16 @@ mod tests {
 		assert_eq!(DeliveryMode::parse(None), DeliveryMode::Background);
 		assert_eq!(DeliveryMode::parse(Some("garbage")), DeliveryMode::Background);
 		assert_eq!(DeliveryMode::parse(Some(" FoReGrOuNd ")), DeliveryMode::Foreground);
+	}
+
+	#[test]
+	fn explicit_input_direction_accepts_only_down_or_up() {
+		assert_eq!(InputDirection::parse("down").unwrap(), InputDirection::Down);
+		assert_eq!(InputDirection::parse(" UP ").unwrap(), InputDirection::Up);
+		assert!(InputDirection::parse("hold").is_err());
+		assert!(InputDirection::parse("").is_err());
+		assert!(InputDirection::Down.is_down());
+		assert!(!InputDirection::Up.is_down());
 	}
 
 	#[test]

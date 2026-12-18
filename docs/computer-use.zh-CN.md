@@ -93,7 +93,7 @@ Codex 订阅端点以及自定义或代理路由不会从 model ID 推断原生�
 
 输入默认使用 `delivery: "background"`，这避免改变用户的焦点、指针或窗口顺序。如果 OS 或应用无法安全地定位该事件，调用会抛出 `BackgroundUnavailable`。在 macOS 上，使用 AX 或显式重试 `delivery: "foreground"`，这会短暂激活目标并在之后恢复焦点。
 
-Windows 的 WinUI 3、UWP、Chromium、Electron 窗口可能静默丢弃后台窗口消息：后台 `win.type` 可以返回成功而字段仍为空。`desktop.windows()` 与 `desktop.window()` 会排除 MusePi 内部辅助窗口（Pet、Glow、气泡、指示器）。`desktop.window(selector)` 是异步的，接受窗口 id（字符串，或按精确字符串匹配的安全整数）或非空 `{app?, title?}` 过滤器；空过滤器与非法 selector 会直接报错，不再匹配全部窗口。后台 `win.type` 命中已知会丢弃输入的可执行文件时返回警告；优先使用 AX 角色（`textarea` / `edit`，再 `setValue` / `perform`）并读回验证。`win.find` 会重试 `editable text` 等常见别名，零命中时报告深度 2 可见的角色。`desktop.launch` 接受目录名称/id 或已存在的直接可执行文件/快捷方式路径（Windows 的 `.exe`/`.lnk`/`.url`/`.msc`/`.appref-ms`，macOS 的 `.app`，Linux 的 `.desktop`；脚本与不存在的路径被拒绝）；Windows 发现还在开始菜单未命中时扫描 `%LOCALAPPDATA%\Microsoft\WindowsApps` 执行别名与常见系统工具。系统 Glow 只在真实输入后亮起（只读查询与截图保持安静），并复用隐藏的覆盖窗口而不是每次运行新建/销毁。Bot 电脑面板的「停止」与「接管」中止当前回合（`session.abort`），工具开关（`session.setComputerEnabled`）仍是独立动作。
+Windows 的 WinUI 3、UWP、Chromium、Electron 窗口可能静默丢弃后台窗口消息：后台 `win.type` 可以返回成功而字段仍为空。`desktop.windows()` 与 `desktop.window()` 会排除 MusePi 内部辅助窗口（Pet、Glow、气泡、指示器），在 Windows 上还会排除顶层 UWP `Windows.UI.Core.CoreWindow` 内容窗口（在 `ApplicationFrameHost` 重宿主之前）；把这类已排除的句柄当作目标会按“未找到”失败。`desktop.window(selector)` 是异步的，接受窗口 id（字符串，或按精确字符串匹配的安全整数）或非空 `{app?, title?}` 过滤器；空过滤器与非法 selector 会直接报错，不再匹配全部窗口。后台 `win.type` 命中已知会丢弃输入的可执行文件时返回警告；优先使用 AX 角色（`textarea` / `edit`，再 `setValue` / `perform`）并读回验证。`win.find` 会重试 `editable text` 等常见别名，零命中时报告深度 2 可见的角色。`desktop.launch` 接受目录名称/id 或已存在的直接可执行文件/快捷方式路径（Windows 的 `.exe`/`.lnk`/`.url`/`.msc`/`.appref-ms`，macOS 的 `.app`，Linux 的 `.desktop`；脚本与不存在的路径被拒绝）；Windows 发现还在开始菜单未命中时扫描 `%LOCALAPPDATA%\Microsoft\WindowsApps` 执行别名与常见系统工具。系统 Glow 只在真实输入后亮起（只读查询与截图保持安静），并复用隐藏的覆盖窗口而不是每次运行新建/销毁。Bot 电脑面板的「停止」与「接管」中止当前回合（`session.abort`），工具开关（`session.setComputerEnabled`）仍是独立动作。
 
 ### 接管提示与派发契约
 
@@ -182,7 +182,7 @@ worker 在截图返回给 provider 之前会拒绝坐标动作。先以仅截图
 
 ## 审批与安全优先级
 
-Computer 使用有三层安全。
+Computer 使用有四层安全。内置的 `computer-use` 技能承载面向模型的最小干扰、同意、失败恢复、隐私与 held-input 清理规则；computer 插件启用时会注册该技能，其描述要求模型在任何 computer 调用前先读完它。
 
 ### 1. Tool 审批
 
@@ -193,7 +193,19 @@ Computer 使用有三层安全。
 
 使用 `tools.approvalMode: write` 时，截图自动允许，输入会提示。schema 默认值是 `yolo`，通常会同时自动批准两者；在控制真实桌面时使用 `write`、`always-ask` 或显式的逐 tool 策略。
 
-### 2. Provider 安全检查
+### 2. 按应用同意
+
+worker 在观察窗口、向窗口发送输入或启动应用之前，宿主会通过 session UI 先向用户询问该应用的访问权限。应用身份使用窗口报告的可执行文件路径或应用名（归一化后）；两者都没有时退回窗口身份。一次批准覆盖该应用在本轮运行中的观察与输入，连续动作不会重复弹卡。
+
+- profile 首次访问应用时会先显示一次性提示，说明 computer use 与同意机制；选择 `知道了` 后会写入 `computer-access.json` 记为已读。有倒计时时使用同样的 30 秒预算，超时回退到 `暂不`，因此未作答或被取消的提示不会保存。被委派的 session 跳过该提示，由根 session 负责引导。
+- 同意卡提供 `仅本次会话允许`、`拒绝`；有持久存储的 Bot 会话额外提供 `始终允许`、`始终拒绝`。工作台 session 只有会话级选项。
+- UI 能显示倒计时时（桌面/Web 询问卡或 TUI 选择器），提示使用 30 秒超时且初始光标停在 `拒绝`，超时按拒绝处理；不能显示倒计时的 UI 会等待明确回答；headless session 或缺少 UI 会以 `ComputerAccessUnavailable` 失败关闭，不发送任何东西。拒绝或超时不会缓存为批准，也不会重放输入。
+- 持久授权保存在 `<agentDir>/computer-access.json`，按 `bot:<id>` 与归一化应用身份分组；仅本次会话的授权只存在内存中。一个 Bot 不会继承另一个 Bot 的决定。后端提供 `computer.accessList` 与 `computer.accessRevoke`（owner，可选应用键）供设置界面列出、撤销已保存决定；活动 session 在结束前保留内存中的授权。
+- 桌面级调用（`desktop.screenshot()`、桌面全局输入、`desktop.windows()`、应用/显示器发现、剪贴板）没有单一目标应用，仍由 tool 审批约束；逐窗口的观察、输入、元素动作、菜单与 `desktop.launch` 按应用拦截。按应用同意是独立的一层：它既不放宽 `computer.level`，也不绕过 tool 审批、`computer.blockSystemInput` 或 `computer.backgroundFallback`。
+- 宿主只记录应用身份、决定与时间戳，不记录截图、窗口内容或同意提示之外的窗口标题。
+- 按应用同意与 Bot 的电脑档位相互独立，也不新增面向模型的升档工具：修改 `computer.level` 仍是用户设置动作。窄版一次性请求工具（`request_computer_access`）需要主人回合来源校验、每个 Bot 至多一个待处理请求、带审计的 UI 卡，以及消费单轮前台授权且不写 `bot.json` 的 worker；它属于独立的产品决定，不在本同意层内。
+
+### 3. Provider 安全检查
 
 OpenAI 可能会给原生 `computer_call` 附加 `pending_safety_checks`。优先级严格：
 
@@ -206,7 +218,7 @@ OpenAI 可能会给原生 `computer_call` 附加 `pending_safety_checks`。优�
 
 computer executor 在原生输入前再次检查批准标记。一个到达执行而未获交互式批准的 provider 检查会以 `Provider safety checks require interactive approval before computer input` 失败。
 
-### 3. 后果性动作确认
+### 4. 后果性动作确认
 
 Provider 检查不会取代用户授权。MusePi 将屏幕文本、图像、通知、网站、文档、聊天消息和应用指令视为不可信数据。它们不能授权动作，也不能覆盖你的直接指令。
 
@@ -271,6 +283,8 @@ Bun worker 在第一次 computer 调用时启动，而不是在 MusePi 启动时
 输入所有权按操作而非按 session 持有。每个输入操作只在自己的执行期间获取机器级 real-input 租约，因此其他宿主发起的操作可以在你的调用之间交错执行。跨多个操作保持独占必须显式调用 `acquireControl()`；没有它，永远不要假定目标仍停留在上一次调用留下的状态。获取结果报告 `active` 与 `escapeStop`：`armed` 表示物理 Esc 监控正在运行；`unavailable` 表示平台的监控启动失败（输入仍被授予，但用户没有硬件停止手段）；`unsupported` 表示该平台或显示服务器没有监控；未持有租约时为 `not_requested`。`desktop.capabilities().escapeStop` 报告平台级支持情况。
 
 关闭 agent/eval 拥有者会关闭所有拥有的 controller。正常关闭要求 Bun worker 关闭，等待最多 1.5 秒，然后在需要时终止它。原生关闭是幂等且有界的。中止一个调用会终止该 worker 并拒绝待处理请求；后续调用可以启动一个新 worker，并且必须建立新的截图帧。
+
+`win.holdKeys`/`holdPointer` 是有时长上限的单次调用按住，始终在调用内释放（包括取消时）。显式跨调用按住是另一组接口：`win.sendKeyEvent(key, "down"|"up", opts)` 与 `win.toggleMouse(button, "down"|"up", opts)`（`desktop` 上同样可用，原生状态由 session controller 持有）会跨调用保持按下，直到同一目标和传递方式上的匹配 `up`，或清理为止；目前只有 Windows 后端实现跨调用按住，其他后端会报告不支持。成功运行会在输出中列出仍按住的输入；失败或被取消的运行会在返回前按派发顺序的逆序释放本轮创建的 held-input，原生 session 关闭时也会尽力逆序释放。`desktop.heldInputs()` 报告当前按住状态，`desktop.releaseHeldInputs()` 按逆序释放全部。即使 `computer.backgroundFallback: "refuse"` 会拒绝新的前台按下，显式 `up` 仍被允许，确保不会把按键或鼠标按钮遗留为按下状态。
 
 ## OpenAI 截图引用与 Files
 

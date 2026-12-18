@@ -204,6 +204,7 @@ export class ComputerTool implements AgentTool<ComputerSchema, ComputerToolDetai
 			computerLevel: this.session.settings.get("computer.level"),
 			applicationProvider: applicationProviders.providerName,
 			viewer: viewerEnabled,
+			appConsent: true,
 		};
 		// One frame and one action are retained for the run so every partial
 		// result is self-contained: the GUI replaces partials wholesale, and a
