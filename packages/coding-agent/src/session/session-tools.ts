@@ -22,7 +22,7 @@ import { usesCodexTaskPrompt } from "../task/prompt-policy";
 import { isMCPToolName, normalizeToolNames } from "../tools/builtin-names";
 import { computerExposureMode } from "../tools/computer/exposure";
 import { wrapToolWithMetaNotice } from "../tools/output-meta";
-import { directToolNamesForMode } from "../tools/run-code";
+import { directToolNamesForMode } from "../tools/run-code-callable";
 import { supportsExternalThinking } from "../tools/think";
 import { ToolAbortError, ToolError } from "../tools/tool-errors";
 import { isMountableUnderXdev, listXdevTools, type XdevState, xdevDocsFor, xdevEntries } from "../tools/xdev";
@@ -107,6 +107,9 @@ interface SessionToolsOptions {
 	/** Resolved code-mode tier (bot sessions): script/code-only tier the
 	 *  direct tool set at assembly (see tools/run-code.ts). */
 	codeMode?: import("../bots/store").BotCodeMode;
+	/** Full tool names enabled before code-mode direct filtering; seeds the
+	 *  run_code signature declaration and survives script/code-only slimming. */
+	initialEnabledToolNames?: Iterable<string>;
 }
 
 export interface MountedMCPToolRouteSource {
@@ -293,6 +296,9 @@ export class SessionTools {
 	#skillsSettings: SkillsSettings | undefined;
 	#skillsReloadable: boolean;
 	#codeMode?: import("../bots/store").BotCodeMode;
+	/** Enabled tools before code-mode direct filtering (includes xd:// mounts
+	 *  and script-only program tools); undefined keeps legacy active-based view. */
+	#enabledToolNames: Set<string> | undefined;
 	#acpPermissionDecisions = new Map<string, "allow_always" | "reject_always">();
 
 	constructor(host: SessionToolsHost, options: SessionToolsOptions) {
@@ -333,6 +339,7 @@ export class SessionTools {
 		this.#skillsSettings = options.skillsSettings;
 		this.#skillsReloadable = options.skillsReloadable ?? true;
 		this.#codeMode = options.codeMode;
+		this.#enabledToolNames = options.initialEnabledToolNames ? new Set(options.initialEnabledToolNames) : undefined;
 		this.#promptModelKey = this.#currentPromptModelKey();
 	}
 
@@ -420,8 +427,20 @@ export class SessionTools {
 		return this.#host.agent.state.tools.map(t => t.name);
 	}
 
-	/** Enabled top-level and discoverable tool names. */
+	/** Enabled top-level and discoverable tool names (before code-mode direct
+	 *  filtering, so script/code-only tiers keep program and mounted tools). */
 	getEnabledToolNames(): string[] {
+		if (this.#enabledToolNames) {
+			const names = [...this.#enabledToolNames].filter(name => this.#toolRegistry.has(name));
+			const known = new Set(names);
+			for (const mounted of this.#xdev?.mountedNames ?? []) {
+				if (this.#toolRegistry.has(mounted) && !known.has(mounted)) {
+					names.push(mounted);
+					known.add(mounted);
+				}
+			}
+			return names;
+		}
 		const mountedNames = this.#xdev?.mountedNames;
 		if (!mountedNames || mountedNames.size === 0) return this.getActiveToolNames();
 		return [...this.getActiveToolNames(), ...mountedNames];
@@ -614,7 +633,7 @@ export class SessionTools {
 		return this.runToolRegistryMutation(async () => {
 			const removed = new Set(this.#installedVibeToolNames);
 			this.#uninstallVibeTools();
-			const nextActive = this.getActiveToolNames().filter(name => !removed.has(name));
+			const nextActive = this.getEnabledToolNames().filter(name => !removed.has(name));
 			await this.#applyActiveToolsByName(nextActive);
 		});
 	}
@@ -634,7 +653,7 @@ export class SessionTools {
 				this.#toolRegistry.delete(name);
 				this.#extensionMcpTools.delete(name);
 			}
-			const nextActive = this.getActiveToolNames().filter(name => !removed.has(name));
+			const nextActive = this.getEnabledToolNames().filter(name => !removed.has(name));
 			await this.#applyActiveToolsByName(nextActive);
 		});
 	}
@@ -881,6 +900,10 @@ export class SessionTools {
 			const tool = this.#toolRegistry.get(name);
 			return tool ? [{ name, tool }] : [];
 		});
+		// Track the full enabled set before code-mode slimming: run_code's
+		// signature declaration and later selection changes (goal/plan/skill
+		// activations) must keep program and mounted tools enabled.
+		this.#enabledToolNames = new Set(selectedToolsAll.map(selected => selected.name));
 		// Code-mode tier assembly (single source in tools/run-code.ts):
 		// script removes the program tools from the direct set (they stay
 		// callable inside run_code), code-only leaves run_code alone.

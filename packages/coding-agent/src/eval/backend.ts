@@ -32,6 +32,12 @@ export interface ExecutorBackendExecOptions {
 	 */
 	toolAllowAll?: boolean;
 	/**
+	 * Enabled tool names for this session's tier. When present, nested calls to
+	 * names outside it are refused even if still present in the registry
+	 * (disabled tools, dormant plugins, connector-allowlisted MCP tools).
+	 */
+	toolEnabledNames?: ReadonlySet<string>;
+	/**
 	 * Runtime-work budget in milliseconds (the cell's `timeout`). Cancellation is
 	 * driven entirely by `signal`, which the eval tool arms as a watchdog that
 	 * pauses on bridge timeout-control status events and fires a `TimeoutError`

@@ -38,17 +38,42 @@ The tool exists only when the session's code mode (`bots.codeMode`, resolved per
 | `off` | unchanged (channel not assembled) | — |
 | `hybrid` | unchanged, `run_code` alongside | program tools (below) + any `mcp__*` |
 | `script` | program tools leave the direct set; everything else stays direct | program tools + any `mcp__*` |
-| `code-only` | `run_code` alone | every registered session tool |
+| `code-only` | `run_code` alone | every enabled session tool |
 
 Program tools (`RUN_CODE_TOOL_ALLOWLIST`): `bash`, `pwsh`, `read`, `read_image`, `write`, `edit` (`apply_patch` is its wire alias in patch mode, both spellings listed), `glob`, `grep`, `working_directory`, `web_fetch`, `web_search`. `mcp__*` tools always pass. The eval-internal bridges (`__agent__`, `__completion__`, `__budget__`, `__concurrency__`) are never callable from scripts in any tier — they are script machinery, reachable only through the prelude helpers (`agent()`, `completion()`, …) or, for the tools they spawn, by their real names.
 
 Group and workbench sessions never assemble any tier. A session whose tier resolves off refuses at execute time as defense in depth, and so does a session with the JS backend disabled (`PI_JS=0` / `eval.js = false`).
 
+## Tool signatures in the description
+
+Because a code-only session's direct tool slate is `run_code` alone, the inner tools' schemas are absent from the model context. `RunCodeTool.description` therefore appends a session-specific TypeScript SDK declaration to the static prompt (lazily on each read, so runtime tool changes show up on the next request):
+
+```ts
+type ToolCallResult = string | { text: string; details?: unknown; images?: { mimeType: string; data: string }[]; hasError?: boolean };
+
+declare const tools: {
+  bash(args: {
+    command: string;
+    env?: Record<string, string>;
+    timeout?: number;
+    cwd?: string;
+    pty?: boolean;
+    async?: boolean;
+  }): Promise<ToolCallResult>;
+};
+```
+
+- The declaration lists exactly the tools the bridge permits in this session's tier and that are currently enabled (the same enabled set the bridge enforces): `hybrid`/`script` list enabled program tools plus enabled `mcp__*` tools; `code-only` lists every enabled session tool. Disabled, dormant, not-yet-enabled, internal-bridge and restricted tools are absent. Disabling a tool removes it from the next description; re-enabling adds it back.
+- Only parameter names, types (string / number / boolean / arrays / nested objects / tuples / records), optionality (`?`, including fields with a schema `default`), enum/literal unions, `null`, `anyOf`/`oneOf`/`allOf` and inlined local `$ref`s (`$defs`/`definitions`) are rendered; tool and field descriptions are omitted to keep tokens down. Invalid identifiers (e.g. hyphenated MCP tool or field names) are quoted JSON keys. Return types reflect what the bridge actually resolves: a plain text string, or `{ text, details?, images?, hasError? }` when details/images/errors ride along (`ToolCallResult` above).
+- Token budget: schema depth is capped (`RUN_CODE_SCHEMA_MAX_DEPTH`), an individual tool schema larger than `RUN_CODE_TOOL_SIGNATURE_MAX_CHARS` falls back to `Record<string, unknown>`, and the whole block is bounded by `RUN_CODE_DECLARATION_MAX_CHARS` (12,000 chars) by degrading MCP tools first, then other non-allowlist tools, then allowlist tools. A degraded tool keeps its name with `(args: Record<string, unknown>) => Promise<ToolCallResult>`, so a callable name is never dropped. A comment notes when any signatures were simplified.
+- `hybrid`/`script` still keep direct tool schemas in context, so their gain is small (only the script-callable subset is declared). The declaration is deterministic (lexicographic tool-name order).
+- `packages/coding-agent/src/tools/run-code-signatures.ts` holds the pure generator; `run-code-callable.ts` holds the permit rules shared with the JS bridge (`tool-bridge.ts` also checks the enabled set so a tool absent from the declaration cannot be called by guessing its name).
+
 ## Execution flow
 
 1. The factory builds `RunCodeTool` only for non-off tiers. It is strict, `approval="exec"` (the same tier as `eval`), and `concurrency="exclusive"` within a session.
 2. The script runs on the eval JS backend with the session's retained executor id, cwd and abort/idle-timeout signals composed.
-3. `tools.<name>(args)` dispatches through the tool bridge into the same session tool registry the agent loop uses. Inner calls are not a side door: they pass the same ExtensionToolWrapper approval gate (with the outer `run_code` call's context, approval markers stripped), the same in-tool sandbox/workspace boundaries (tools read session settings at execute time), and the same result normalization as direct calls. The bridge adds its allowlist gate on top, refusing before lookup in hybrid/script tiers.
+3. `tools.<name>(args)` dispatches through the tool bridge into the same session tool registry the agent loop uses. Inner calls are not a side door: they pass the same ExtensionToolWrapper approval gate (with the outer `run_code` call's context, approval markers stripped), the same in-tool sandbox/workspace boundaries (tools read session settings at execute time), and the same result normalization as direct calls. The bridge adds its allowlist gate on top, refusing before lookup in hybrid/script tiers, and checks the session's enabled set when provided so disabled/dormant tools cannot be called by name.
 4. Every inner call emits a status event; they land in `details.statusEvents`.
 5. Output is truncated to the code-point cap and returned as one text block; cancellation or a non-zero exit marks `details.isError`.
 

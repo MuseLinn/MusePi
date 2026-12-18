@@ -276,6 +276,10 @@ export interface ToolSession {
 	getToolByName?: (name: string) => AgentTool | undefined;
 	/** Return whether a built-in tool is active in this turn's tool set. */
 	isToolActive?: (name: string) => boolean;
+	/** Names enabled for this session before code-mode direct filtering
+	 *  (includes xd://-mounted and script-only program tools). Drives the
+	 *  run_code signature declaration and the bridge's enabled-tool gate. */
+	getEnabledToolNames?: () => readonly string[];
 	/** Update the active built-in tool predicate when a session changes tools mid-run. */
 	setActiveToolNames?: (names: Iterable<string>) => void;
 	/** Canonical map containing every registered tool exactly once. */

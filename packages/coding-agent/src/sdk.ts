@@ -283,6 +283,7 @@ import { isOfficeTool } from "./tools/office-activation";
 import { wrapToolWithMetaNotice } from "./tools/output-meta";
 import { isRegisteredToolEnabled } from "./tools/registered-tool-gate";
 import { queueResolveHandler } from "./tools/resolve";
+import { directToolNamesForMode } from "./tools/run-code-callable";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "./tools/todo";
 import { ttsTool } from "./tools/tts";
 import { resolveActiveRepoContext } from "./utils/active-repo-context";
@@ -2305,6 +2306,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			getMnemopiSessionState: () => session?.getMnemopiSessionState(),
 			getAgentId: () => resolvedAgentId,
 			getToolByName: name => session?.getToolByName(name),
+			getEnabledToolNames: () => session?.getEnabledToolNames() ?? [],
 			agentRegistry,
 			// The global lifecycle releases through AgentRegistry.global(); wiring it
 			// onto a caller-supplied registry would report a cancel while releasing an
@@ -4072,12 +4074,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		const explicitlyRequestedToolNameSet = explicitlyRequestedToolNames
 			? new Set(explicitlyRequestedToolNames)
 			: undefined;
-		const xdevReadAvailable =
-			builtInRegistryToolNames.has("read") &&
-			(explicitlyRequestedToolNameSet === undefined || explicitlyRequestedToolNameSet.has("read"));
-		const xdevWriteAvailable =
-			builtInRegistryToolNames.has("write") &&
-			(explicitlyRequestedToolNameSet === undefined || explicitlyRequestedToolNameSet.has("write"));
 		const initialRequestedActiveToolNames = options.toolNames
 			? requestedActiveToolNames
 			: requestedActiveToolNames.filter(name => !defaultInactiveToolNames.has(name));
@@ -4118,6 +4114,19 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				if (toolRegistry.has(name) && !initialToolNames.includes(name)) initialToolNames.push(name);
 			}
 		}
+
+		// Code-mode tier assembly at startup, mirroring SessionTools'
+		// applyActiveToolsByName: script removes program tools from the direct
+		// set (they stay callable in scripts), code-only keeps run_code alone.
+		// The pre-filter list is the session's enabled set, used by run_code's
+		// signature declaration and by later selection changes.
+		const initialEnabledToolNames = [...initialToolNames];
+		if (options.codeMode && options.codeMode !== "off") {
+			const directAllowed = new Set(directToolNamesForMode(initialToolNames, options.codeMode));
+			initialToolNames = initialToolNames.filter(name => directAllowed.has(name));
+		}
+		const xdevReadAvailable = builtInRegistryToolNames.has("read") && initialToolNames.includes("read");
+		const xdevWriteAvailable = builtInRegistryToolNames.has("write") && initialToolNames.includes("write");
 
 		// Pre-register in the global agent registry BEFORE building the system prompt,
 		// so that subagents launched in the same parallel batch can see each other in
@@ -4790,6 +4799,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillWarnings,
 			skillsReloadable: options.skills === undefined,
 			codeMode: options.codeMode,
+			initialEnabledToolNames,
 			toolEnablement,
 			skillsSettings: settings.getGroup("skills"),
 			modelRegistry,

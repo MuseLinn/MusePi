@@ -8,6 +8,7 @@ import {
 	EVAL_BUDGET_BRIDGE_NAME,
 	EVAL_COMPLETION_BRIDGE_NAME,
 	EVAL_CONCURRENCY_BRIDGE_NAME,
+	EVAL_INTERNAL_BRIDGE_NAMES,
 } from "../bridge-names";
 import { type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
 import { runEvalCompletion } from "../completion-bridge";
@@ -35,6 +36,13 @@ interface ToolBridgeOptions {
 	 * bridges still refuse (they are eval machinery, not session tools).
 	 */
 	toolAllowAll?: boolean;
+	/**
+	 * The session's enabled tool names for this code-mode tier. When present,
+	 * names outside it are refused even if still present in the registry
+	 * (disabled tools, connector-allowlisted MCP tools, dormant plugins). The
+	 * run_code signature declaration is derived from the same set.
+	 */
+	toolEnabledNames?: ReadonlySet<string>;
 	signal?: AbortSignal;
 	emitStatus?: (event: JsStatusEvent) => void;
 }
@@ -149,12 +157,7 @@ function summarizeToolResult(
 /** Eval-internal bridge names: script machinery, never session tools. The
  *  code-only channel still refuses these (a session tool they spawn, like
  *  `task`, is reachable by its real name). */
-export const EVAL_INTERNAL_BRIDGE_NAMES: ReadonlySet<string> = new Set([
-	EVAL_COMPLETION_BRIDGE_NAME,
-	EVAL_AGENT_BRIDGE_NAME,
-	EVAL_BUDGET_BRIDGE_NAME,
-	EVAL_CONCURRENCY_BRIDGE_NAME,
-]);
+export { EVAL_INTERNAL_BRIDGE_NAMES } from "../bridge-names";
 
 export async function callSessionTool(name: string, args: unknown, options: ToolBridgeOptions): Promise<ToolValue> {
 	if (options.toolAllowAll) {
@@ -167,6 +170,9 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 		throw new ToolError(
 			`tool "${name}" is not callable inside run_code. Callable from scripts: ${[...options.toolAllowlist].join(", ")}, plus mcp__* tools. Call it directly instead.`,
 		);
+	}
+	if (options.toolEnabledNames && !options.toolEnabledNames.has(name)) {
+		throw new ToolError(`tool "${name}" is not enabled in this session and is not callable inside run_code.`);
 	}
 	if (name === EVAL_COMPLETION_BRIDGE_NAME) {
 		return await runEvalCompletion(args, options);

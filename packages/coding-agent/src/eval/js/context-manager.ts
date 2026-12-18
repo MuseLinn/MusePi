@@ -52,6 +52,8 @@ interface PendingRun {
 	/** Nested-dispatch allowlist from the owning call (`run_code` channel). */
 	toolAllowlist?: ReadonlySet<string>;
 	toolAllowAll?: boolean;
+	/** Enabled names for the owning call's code-mode tier. */
+	toolEnabledNames?: ReadonlySet<string>;
 	resolve(value: { value: unknown }): void;
 	reject(error: Error): void;
 	toolCalls: Map<string, AbortController>;
@@ -140,6 +142,7 @@ export async function executeInVmContext(options: {
 	context?: AgentToolContext;
 	toolAllowlist?: ReadonlySet<string>;
 	toolAllowAll?: boolean;
+	toolEnabledNames?: ReadonlySet<string>;
 	localRoots?: Record<string, string>;
 	reset?: boolean;
 	code: string;
@@ -285,6 +288,7 @@ async function runOnce(
 		context?: AgentToolContext;
 		toolAllowlist?: ReadonlySet<string>;
 		toolAllowAll?: boolean;
+		toolEnabledNames?: ReadonlySet<string>;
 		localRoots?: Record<string, string>;
 		code: string;
 		filename: string;
@@ -300,6 +304,7 @@ async function runOnce(
 		toolContext: options.context,
 		toolAllowlist: options.toolAllowlist,
 		toolAllowAll: options.toolAllowAll,
+		toolEnabledNames: options.toolEnabledNames,
 		resolve,
 		reject,
 		toolCalls: new Map(),
@@ -553,6 +558,7 @@ async function handleToolCall(session: JsSession, msg: Extract<WorkerOutbound, {
 			context: pending.toolContext,
 			toolAllowlist: pending.toolAllowlist,
 			toolAllowAll: pending.toolAllowAll,
+			toolEnabledNames: pending.toolEnabledNames,
 			signal: ctrl.signal,
 			emitStatus: (event: JsStatusEvent) => {
 				trackDeferPhase(pending, event);

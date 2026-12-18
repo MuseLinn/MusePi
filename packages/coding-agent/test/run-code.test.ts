@@ -179,6 +179,17 @@ describe("RunCodeTool", () => {
 		expect(seen[0]?.toolAllowAll).toBe(true);
 		expect(seen[0]?.toolAllowlist).toBeUndefined();
 	});
+
+	test("forwards the session's callable tool names to the bridge gate", async () => {
+		const { backend, seen } = fakeBackend("ok");
+		const session = stubSession({
+			codeMode: "hybrid",
+			getEnabledToolNames: () => ["read", "task", "mcp__srv__t"],
+		});
+		const tool = new RunCodeTool(session, { backend });
+		await tool.execute("id", { code: "await tools.read({ path: 'a' })" });
+		expect([...(seen[0]?.toolEnabledNames ?? [])].sort()).toEqual(["mcp__srv__t", "read"]);
+	});
 });
 
 describe("directToolNamesForMode (tier assembly)", () => {

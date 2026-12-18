@@ -37,6 +37,7 @@ export interface JsExecutorOptions {
 	 *  ExecutorBackendExecOptions.toolAllowlist). */
 	toolAllowlist?: ReadonlySet<string>;
 	toolAllowAll?: boolean;
+	toolEnabledNames?: ReadonlySet<string>;
 	/** On-disk roots the helpers substitute for internal-URL schemes (e.g. `local://`). */
 	localRoots?: Record<string, string>;
 }
@@ -119,6 +120,7 @@ export async function executeJs(code: string, options: JsExecutorOptions): Promi
 			context: options.context,
 			toolAllowlist: options.toolAllowlist,
 			toolAllowAll: options.toolAllowAll,
+			toolEnabledNames: options.toolEnabledNames,
 			localRoots: options.localRoots,
 			reset: options.reset,
 			code,

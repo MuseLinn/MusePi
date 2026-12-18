@@ -35,6 +35,7 @@
 
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
+import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import type { BotCodeMode } from "../bots/store";
 import { jsBackend } from "../eval";
 import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
@@ -45,48 +46,15 @@ import runCodeDescription from "../prompts/tools/run_code.md" with { type: "text
 import type { ToolSession } from "./contract";
 import { resolveEvalBackends } from "./eval-backends";
 import type { OutputMeta } from "./output-meta";
+import { callableRunCodeToolNames, RUN_CODE_ALLOWLIST_SET } from "./run-code-callable";
+import { type RunCodeToolSignatureSource, renderRunCodeToolsDeclaration } from "./run-code-signatures";
 import { ToolAbortError, ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { clampTimeout, TOOL_TIMEOUTS } from "./tool-timeouts";
 
-/**
- * Tools callable from inside a `run_code` script (the DS-Bot PROGRAM_TOOLS
- * set, in MusePi names — `edit` presents on the wire as `apply_patch` in
- * patch mode, so both spellings are listed; the bridge resolves by the
- * name the script used). `mcp__*` tools pass alongside these.
- */
-export const RUN_CODE_TOOL_ALLOWLIST: readonly string[] = [
-	"bash",
-	"pwsh",
-	"read",
-	"read_image",
-	"write",
-	"edit",
-	"apply_patch",
-	"glob",
-	"grep",
-	"working_directory",
-	"web_fetch",
-	"web_search",
-];
+export { directToolNamesForMode, RUN_CODE_TOOL_ALLOWLIST } from "./run-code-callable";
 
-const RUN_CODE_ALLOWLIST_SET: ReadonlySet<string> = new Set(RUN_CODE_TOOL_ALLOWLIST);
-
-/**
- * The direct (model-facing) tool set for a code-mode tier — the single
- * source of the assembly split, applied by session/session-tools.ts:
- * - off/hybrid: untouched (hybrid = direct + script side by side).
- * - script: program tools leave the direct set; they remain callable
- *   inside run_code scripts, everything else stays direct.
- * - code-only: run_code is the only direct tool.
- * `apply_patch` is edit's wire alias, never a registry name, so it never
- * appears in `allNames`; removing `edit` covers it.
- */
-export function directToolNamesForMode(allNames: readonly string[], mode: BotCodeMode): string[] {
-	if (mode === "code-only") return allNames.includes("run_code") ? ["run_code"] : [];
-	if (mode === "script") return allNames.filter(name => !RUN_CODE_ALLOWLIST_SET.has(name));
-	return [...allNames];
-}
+export { RUN_CODE_ALLOWLIST_SET };
 
 /** Model-facing result cap, in Unicode code points (not UTF-16 units, not
  *  bytes): astral characters count once. Aligned with the reference
@@ -110,7 +78,7 @@ export function truncateRunCodeOutput(
 
 const runCodeSchema = type({
 	code: type("string").describe(
-		'JavaScript/TypeScript to run. Top-level await is available. Call session tools with await tools.<name>(<args>) — e.g. await tools.bash({ command: "ls" }). Only the program tools are callable from scripts (bash, pwsh, read, read_image, write, edit, apply_patch, glob, grep, working_directory, web_fetch, web_search, any mcp__*); every other tool must be called directly. Inner calls go through the same approval prompts as direct calls.',
+		'JavaScript/TypeScript to run. Top-level await is available. Call session tools with await tools.<name>(<args>) — e.g. await tools.bash({ command: "ls" }). The callable tools for this session and their parameter signatures are declared at the end of this tool description. Inner calls go through the same approval prompts as direct calls.',
 	),
 	"title?": type("string").describe('short label shown in transcript (e.g. "scan repo")'),
 	"timeout?": type("number").describe(
@@ -143,7 +111,6 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 	readonly strict = true;
 	readonly concurrency = "exclusive";
 	readonly parameters = runCodeSchema;
-	readonly description = runCodeDescription.trim();
 
 	readonly #backend: ExecutorBackend;
 
@@ -152,6 +119,46 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		options?: RunCodeToolOptions,
 	) {
 		this.#backend = options?.backend ?? jsBackend;
+	}
+
+	/** Static prose plus this session's callable-tool signatures; recomputed
+	 *  lazily so tool enable/disable and plugin/MCP changes show up on the next
+	 *  request without rebuilding the tool instance. */
+	get description(): string {
+		const base = runCodeDescription.trim();
+		const mode = this.session?.codeMode;
+		if (!this.session || !mode || mode === "off") return base;
+		const sources = this.#signatureSources(mode);
+		if (sources.length === 0) return base;
+		const declaration = renderRunCodeToolsDeclaration(sources);
+		return declaration ? `${base}\n\n${declaration}` : base;
+	}
+
+	#callableNames(mode: BotCodeMode | undefined): Set<string> | undefined {
+		if (!mode || mode === "off") return undefined;
+		const enabled = this.session?.getEnabledToolNames?.();
+		if (enabled === undefined) return undefined;
+		return new Set(callableRunCodeToolNames(enabled, mode));
+	}
+
+	#signatureSources(mode: BotCodeMode | undefined): RunCodeToolSignatureSource[] {
+		const session = this.session;
+		if (!session) return [];
+		const callable = this.#callableNames(mode);
+		if (!callable) return [];
+		const sources: RunCodeToolSignatureSource[] = [];
+		for (const name of callable) {
+			const tool = session.getToolByName?.(name) ?? session.toolRegistry?.get(name);
+			if (!tool) continue;
+			let parameters: unknown;
+			try {
+				parameters = toolWireSchema(tool);
+			} catch {
+				parameters = undefined;
+			}
+			sources.push({ name, parameters });
+		}
+		return sources;
 	}
 
 	async execute(
@@ -185,6 +192,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		const combinedSignal = signal && idle ? AbortSignal.any([signal, idle.signal]) : (signal ?? idle?.signal);
 		const statusEvents: EvalStatusEvent[] = [];
 		const startedAt = Date.now();
+		const callableNames = this.#callableNames(session.codeMode);
 		let result: ExecutorBackendResult;
 		try {
 			result = await this.#backend.execute(params.code, {
@@ -195,10 +203,11 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 				signal: combinedSignal,
 				session,
 				context: ctx,
-				// code-only: every registered tool callable from the script
+				// code-only: every enabled session tool callable from the script
 				// (internal bridges still refuse in the bridge); hybrid/script:
 				// the program-tools allowlist above.
 				...(session.codeMode === "code-only" ? { toolAllowAll: true } : { toolAllowlist: RUN_CODE_ALLOWLIST_SET }),
+				...(callableNames ? { toolEnabledNames: callableNames } : {}),
 				idleTimeoutMs: timeoutMs > 0 ? timeoutMs : undefined,
 				reset: false,
 				onChunk: () => undefined,

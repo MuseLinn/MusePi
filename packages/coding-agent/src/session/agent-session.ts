@@ -1616,6 +1616,7 @@ export class AgentSession {
 			skillsSettings: config.skillsSettings,
 			skillsReloadable: config.skillsReloadable,
 			codeMode: config.codeMode,
+			initialEnabledToolNames: config.initialEnabledToolNames,
 		});
 		this.#disconnectOwnedMcpManager = config.disconnectOwnedMcpManager;
 		const ttsrHost: TtsrCoordinatorHost = {

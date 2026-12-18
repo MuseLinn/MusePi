@@ -21,3 +21,16 @@ export const EVAL_BUDGET_BRIDGE_NAME = "__budget__";
 
 /** Synthetic bridge name reserved for the parallel-pool ceiling across both runtimes. */
 export const EVAL_CONCURRENCY_BRIDGE_NAME = "__concurrency__";
+
+/**
+ * Eval-internal bridge names: script machinery, never session tools. The
+ * code-only channel still refuses these (a session tool they spawn, like
+ * `task`, is reachable by its real name), and the run_code signature
+ * declaration never lists them.
+ */
+export const EVAL_INTERNAL_BRIDGE_NAMES: ReadonlySet<string> = new Set([
+	EVAL_COMPLETION_BRIDGE_NAME,
+	EVAL_AGENT_BRIDGE_NAME,
+	EVAL_BUDGET_BRIDGE_NAME,
+	EVAL_CONCURRENCY_BRIDGE_NAME,
+]);
