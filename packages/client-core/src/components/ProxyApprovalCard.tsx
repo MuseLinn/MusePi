@@ -106,13 +106,23 @@ export function secretProxyApprovalFromPayload(raw: unknown): SecretProxyApprova
 		typeof obj.timeoutMs === "number" && Number.isFinite(obj.timeoutMs) && obj.timeoutMs > 0
 			? obj.timeoutMs
 			: undefined;
-	const expiresAt = typeof obj.expiresAt === "number" && Number.isFinite(obj.expiresAt) ? obj.expiresAt : undefined;
+	const createdAt =
+		typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt) && obj.createdAt > 0
+			? obj.createdAt
+			: undefined;
+	const expiresAt =
+		typeof obj.expiresAt === "number" && Number.isFinite(obj.expiresAt)
+			? obj.expiresAt
+			: createdAt !== undefined && timeoutMs !== undefined
+				? createdAt + timeoutMs
+				: undefined;
+	const entryPurpose = stringField(obj.entryPurpose) ?? stringField(obj.purpose);
 	const optional = {
 		...(stringField(obj.grantId) ? { grantId: stringField(obj.grantId) } : {}),
 		...(stringField(obj.sessionId) ? { sessionId: stringField(obj.sessionId) } : {}),
 		...(stringField(obj.botId) ? { botId: stringField(obj.botId) } : {}),
 		...(stringField(obj.botName) ? { botName: stringField(obj.botName) } : {}),
-		...(stringField(obj.entryPurpose) ? { entryPurpose: stringField(obj.entryPurpose) } : {}),
+		...(entryPurpose ? { entryPurpose } : {}),
 		...(existingRules.length > 0 ? { existingRules } : {}),
 		...(timeoutMs !== undefined ? { timeoutMs } : {}),
 		...(expiresAt !== undefined ? { expiresAt } : {}),

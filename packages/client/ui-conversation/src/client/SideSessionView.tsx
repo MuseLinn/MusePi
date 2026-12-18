@@ -1,6 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
+import {
+	ProxyApprovalCard,
+	type SecretProxyApprovalDecision,
+	type SecretProxyApprovalRequest,
+	secretProxyApprovalFromPayload,
+} from "@musepi/client-core/src/components/ProxyApprovalCard";
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
@@ -125,6 +131,7 @@ function SideSessionBody({
 	const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 	const [asks, setAsks] = useState<readonly AskRequest[]>([]);
 	const [secretRequests, setSecretRequests] = useState<readonly SecretRequest[]>([]);
+	const [proxyApprovals, setProxyApprovals] = useState<readonly SecretProxyApprovalRequest[]>([]);
 	// Requests this view already answered. The daemon's `secret-request-end`
 	// broadcast comes back to the answering connection too; a local id keeps
 	// its resolved line until SecretCard's linger calls onSettled, while a
@@ -164,12 +171,28 @@ function SideSessionBody({
 	// leaves its own state.
 	useEffect(() => {
 		setSecretRequests([]);
+		setProxyApprovals([]);
 		answeredSecretRequestsRef.current.clear();
 	}, [sessionId]);
 	useEffect(() => {
 		if (!rpc) return;
 		return rpc.addEventListener(event => {
 			if (event.sessionId !== sessionId) return;
+			if (event.kind === "secret-proxy-approval") {
+				const next = secretProxyApprovalFromPayload(event.payload);
+				if (!next) return;
+				setProxyApprovals(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				return;
+			}
+			if (event.kind === "secret-proxy-approval-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string") {
+					setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
+				}
+				return;
+			}
 			if (event.kind === "secret-request") {
 				const next = secretRequestFromPayload(event.payload);
 				if (!next) return;
@@ -242,6 +265,14 @@ function SideSessionBody({
 				answeredSecretRequestsRef.current.delete(value.requestId);
 				throw err;
 			});
+	};
+
+	const answerProxyApproval = (requestId: string, decision: SecretProxyApprovalDecision): void => {
+		if (!rpc) return;
+		void rpc
+			.request("secret.proxyApprovalAnswer", { requestId, decision, sessionId })
+			.then(() => setProxyApprovals(current => current.filter(item => item.requestId !== requestId)))
+			.catch(() => {});
 	};
 
 	const send = (
@@ -333,7 +364,7 @@ function SideSessionBody({
 				<ScrollEdgeBlur edge="end" />
 			</div>
 
-			{snap.approvals.length > 0 || asks.length > 0 || secretRequests.length > 0 ? (
+			{snap.approvals.length > 0 || asks.length > 0 || secretRequests.length > 0 || proxyApprovals.length > 0 ? (
 				<div className="gui-side-session-approvals">
 					{snap.approvals.map((approval, index) => (
 						<DockedApprovalCard
@@ -365,6 +396,13 @@ function SideSessionBody({
 								answeredSecretRequestsRef.current.delete(requestId);
 								setSecretRequests(current => current.filter(item => item.requestId !== requestId));
 							}}
+						/>
+					))}
+					{proxyApprovals.map(request => (
+						<ProxyApprovalCard
+							key={request.requestId}
+							request={request}
+							onAnswer={decision => answerProxyApproval(request.requestId, decision)}
 						/>
 					))}
 				</div>

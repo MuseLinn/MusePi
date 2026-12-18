@@ -60,6 +60,12 @@ import {
 	OneTimeCodeCard,
 	type OneTimeCodeRequest,
 } from "@musepi/client-core/src/components/OneTimeCodeCard";
+import {
+	ProxyApprovalCard,
+	type SecretProxyApprovalDecision,
+	type SecretProxyApprovalRequest,
+	secretProxyApprovalFromPayload,
+} from "@musepi/client-core/src/components/ProxyApprovalCard";
 
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
@@ -1114,6 +1120,57 @@ export function ChatView({
 			}
 		},
 		[rpc],
+	);
+	// Local credential proxy collision approvals (W536): a shell request
+	// carried an entry's fake value to a target outside its allowlist. The
+	// daemon pushes the pending request; the card answers once / add rule /
+	// deny over `secret.proxyApprovalAnswer`, and the daemon owns the timeout
+	// and the fail-closed "never inject the real value" rule.
+	const [proxyApprovals, setProxyApprovals] = useState<readonly SecretProxyApprovalRequest[]>([]);
+	const answeredProxyApprovalsRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		setProxyApprovals([]);
+		answeredProxyApprovalsRef.current.clear();
+	}, [store?.sessionId]);
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "secret-proxy-approval") {
+				const next = secretProxyApprovalFromPayload(event.payload);
+				if (!next) return;
+				setProxyApprovals(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				return;
+			}
+			if (event.kind === "secret-proxy-approval-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string") {
+					answeredProxyApprovalsRef.current.delete(requestId);
+					setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerProxyApproval = useCallback(
+		async (requestId: string, decision: SecretProxyApprovalDecision): Promise<void> => {
+			const sessionId = store?.sessionId;
+			answeredProxyApprovalsRef.current.add(requestId);
+			try {
+				await rpc.request("secret.proxyApprovalAnswer", {
+					requestId,
+					decision,
+					...(sessionId ? { sessionId } : {}),
+				});
+				setProxyApprovals(current => current.filter(item => item.requestId !== requestId));
+			} catch (err) {
+				answeredProxyApprovalsRef.current.delete(requestId);
+				pushActionToast({ kind: "error", message: t("general.sideSessionError") });
+				throw err;
+			}
+		},
+		[rpc, store?.sessionId],
 	);
 	// Background bot helpers (`run_subagent`, W514): the daemon pushes
 	// helper-started / updated / completed on this parent chat's stream and
@@ -7190,6 +7247,15 @@ export function ChatView({
 											setCredentialUseRequests(current =>
 												current.filter(item => item.requestId !== requestId),
 											);
+										}}
+									/>
+								))}
+								{proxyApprovals.map(request => (
+									<ProxyApprovalCard
+										key={request.requestId}
+										request={request}
+										onAnswer={decision => {
+											void answerProxyApproval(request.requestId, decision).catch(() => {});
 										}}
 									/>
 								))}

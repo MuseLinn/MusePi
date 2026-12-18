@@ -83,6 +83,34 @@ describe("W537 secretProxyApprovalFromPayload", () => {
 		expect(text).not.toContain("Bearer");
 	});
 
+	test("accepts the W536 daemon payload: purpose and createdAt + timeoutMs become the card purpose and expiry", () => {
+		const createdAt = 1_700_000_000_000;
+		const parsed = secretProxyApprovalFromPayload({
+			requestId: "req-wire-1",
+			grantId: "grant-1",
+			sessionId: "session-a",
+			botId: "hagen",
+			botName: "Hagen",
+			entryName: "GITHUB_TOKEN",
+			purpose: "拉取私有仓库与提交发布状态",
+			method: "POST",
+			host: "api.github.com",
+			path: "/v1/items?token=SHOULD_NOT_SURVIVE",
+			proposedRule: { host: "api.github.com", pathPrefix: "/v1", methods: ["POST"] },
+			timeoutMs: 120_000,
+			createdAt,
+		});
+		expect(parsed?.entryPurpose).toBe("拉取私有仓库与提交发布状态");
+		expect(parsed?.expiresAt).toBe(createdAt + 120_000);
+		expect(parsed?.timeoutMs).toBe(120_000);
+		expect(parsed?.grantId).toBe("grant-1");
+		expect(parsed?.sessionId).toBe("session-a");
+		expect(parsed?.botId).toBe("hagen");
+		expect(parsed?.path).toBe("/v1/items");
+		expect(parsed?.proposedRule).toEqual({ host: "api.github.com", pathPrefix: "/v1", methods: ["POST"] });
+		expect(JSON.stringify(parsed)).not.toContain("SHOULD_NOT_SURVIVE");
+	});
+
 	test("rejects a payload without the essential request identity and caps existing rules", () => {
 		expect(secretProxyApprovalFromPayload(null)).toBeNull();
 		expect(secretProxyApprovalFromPayload({ entryName: "X", host: "api.example.com", method: "GET" })).toBeNull();

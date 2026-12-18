@@ -206,6 +206,14 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 边界/隐私：在白名单 host/path/method 内，凭证仍可能被用于该 API 允许的任何操作；代理不防恶意命令滥用允许的 API、不防同 OS 用户本地进程读取 agent 目录/主密钥/daemon 内存，也不防用户自己把真值写进命令/文件。由于白名单外请求也要检查，已认证 grant 发往任意主机的 HTTPS 流量都会在 daemon 内存中解密（不记录、不落盘）；客户端必须支持 `HTTPS_PROXY` + 注入的 CA（或 `.curlrc`）、HTTP/1.1 与 CONNECT——本机 Windows 11 实测 curl 8.23（Schannel）凭 `CURL_HOME/.curlrc` + `ssl-no-revoke` 可用，而 Node 24.21 `--use-env-proxy`/`NODE_USE_ENV_PROXY=1` 实测发送 CONNECT 时不带代理 URL 的 userinfo 凭据（407），因此这类 Node fetch 客户端需要能主动发送 `Proxy-Authorization` 的客户端或改用 curl；Python/Go/Rust/WSL/git 配合本地 CA 的链路在此环境未宣称验证。压缩的注入响应直接拒绝（502）而不解压重压；支持 SSE 与未压缩响应；代理不能替代短期 token 或 HTTP/专用工具。
 
+#### 保险库界面、使用记录与审批卡
+
+保险库只对本地保存的密钥类条目提供「本地代理」交付——登录、支付卡、联系人以及只读的外部来源条目从不显示该选项。添加/替换表单与「编辑/授权」面板编辑的是 daemon 同样校验的 `SecretProxyConfig`：`Bearer`、自定义 `Header`（合法且非连接层、非 `Proxy-*`）或 `Basic`（非空用户名），以及 1–20 条规则：精确公共 DNS `host`（小写；无通配符、IP、`localhost`、协议、端口或路径）、可选 `pathPrefix`（以 `/` 开头、规范化、按路径边界匹配，不含 query/fragment、`..` 或编码分隔符）和显式方法子集 `GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS`。字段与规则行内校验失败会报错并阻止提交；同一 `host` + `pathPrefix` 重复、未选方法、超过 20 条、连接层/代理专用头名都会被拒绝。添加/替换提交 `secret.set { delivery: "proxy", proxy }`；「编辑/授权」提交 `secret.update { name, bots?, proxy }` 且不携带值。Vault 行显示「本地代理」与「规则：host /v1/* · GET,POST +N」，从不显示值。表单写明交付语义（shell 只拿假值、经 `HTTPS_PROXY` 走本机代理、仅白名单内匹配的 HTTPS 请求替换认证头、拒绝/超时/无人处理不注入也不回落 env 真值、不改系统信任库、不覆盖 body/query、明文 HTTP、HTTP/2、gRPC、压缩响应与 mTLS）。
+
+**代理使用记录（只读）**——`secret.proxyUses { limit: 50 }` 返回 `{ uses }` 时，Vault 显示只读使用列表（时间、凭证名、`host`、方法、结果、Bot/会话/来源摘要）。适配层只保留这些列；值、query、请求头与正文不会进入组件；daemon 不返回 `uses` 数组或打开表单时面板隐藏。
+
+**撞白名单审批卡**——`ProxyApprovalCard`（`packages/client-core/src/components/ProxyApprovalCard.tsx`）复用问答/凭据卡家族（`gui-approval-wrap` / `gui-ask-card` / `FoldHead`）。标题写明 Bot（或用户）、凭证与主机；正文显示凭证名 + 用途、去掉 query 的 `{METHOD} https://{host}{path}`、`加入白名单将写入` 的规则（`host` + `pathPrefix` + methods）、已有规则、「不显示或发送真实值」的说明与拒绝/超时注记。只有三个动作：**仅本次**（主按钮）、**加入白名单**、**拒绝**，实时倒计时由 daemon 的 `createdAt + timeoutMs` 推出（默认 120 秒）；超时后只渲染无动作的超时态。主对话与侧会话视图各自监听本会话流上的 `secret-proxy-approval` / `secret-proxy-approval-end`，在审批停靠区渲染该卡，并以 `secret.proxyApprovalAnswer { requestId, decision: "once" | "add" | "deny", sessionId }` 应答；超时由 daemon 拥有。默认、超时与无 UI 均为拒绝：请求只携带假值继续，绝不下发真值。
+
 ### 保存的登录信息
 
 `kind:"login"` 条目保存一份网站登录：站点、用户名、密码，以及可选的两步验证设置密钥。它刻意**不是**密钥：`getValue` 会拒绝它，`values()` 会跳过它，所以密码永远不会出现在 `$MUSEPI_SECRET_*`、私有文件或脱敏列表里。唯一的读取方是填表路径。
