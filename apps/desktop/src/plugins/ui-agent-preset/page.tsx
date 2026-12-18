@@ -386,7 +386,7 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 				open={viewState.status !== "idle"}
 				onClose={() => setViewState({ status: "idle" })}
 				label={t("settings.modesViewTitle")}
-				className="w-[560px] max-w-[92vw]"
+				className="w-[560px] max-w-[92vw] gui-modes-view-dialog"
 				morphKey={viewState.status}
 			>
 				{viewState.status !== "idle" && (

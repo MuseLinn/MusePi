@@ -7647,6 +7647,19 @@ body.gui-resizing {
 	min-height: 0;
 }
 
+/* Preset detail: the morph wrapper is a flex column so the body's
+   `flex-1 min-h-0 overflow-auto` gets a bounded height and actually scrolls
+   (a block wrapper let the content grow past the dialog's overflow:hidden). */
+.gui-dialog.gui-modes-view-dialog > .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.gui-dialog.gui-modes-view-dialog > .gui-dialog-morph > .gui-dialog-head {
+	flex: 0 0 auto;
+}
+
 /* Shared-surface transition (View Transitions API): the destination dialog
    carries the name the trigger element holds for the old snapshot, so the
    browser matches the two rectangles and animates position + size on one
