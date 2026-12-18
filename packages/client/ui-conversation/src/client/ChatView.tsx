@@ -61,11 +61,7 @@ import {
 	type OneTimeCodeRequest,
 } from "@musepi/client-core/src/components/OneTimeCodeCard";
 
-import {
-	type SecretAnswer,
-	type SecretRequest,
-	secretHttpFromPayload,
-} from "@musepi/client-core/src/components/SecretCard";
+import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
@@ -235,6 +231,10 @@ import {
 	type SessionArtifactPreviewRequest,
 } from "@musepi/client-ui-conversation/src/client/SessionArtifactPreviewDialog";
 import { type BreadcrumbSegment, SessionTreeNav } from "@musepi/client-ui-conversation/src/client/SessionTreeNav";
+import {
+	secretAnswerToParams,
+	secretRequestFromPayload,
+} from "@musepi/client-ui-conversation/src/client/secret-wiring";
 import {
 	SESSION_INFO_PANEL_ROW_PX,
 	SessionInfoCard,
@@ -709,47 +709,8 @@ export function ChatView({
 			// chat's request, and a foreign session gets its own card.
 			if (!sessionId || event.sessionId !== sessionId) return;
 			if (event.kind === "secret-request") {
-				const payload = event.payload as (Partial<SecretRequest> & { helpUrl?: unknown }) | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					typeof payload.name !== "string" ||
-					typeof payload.purpose !== "string" ||
-					(payload.kind !== "fill" &&
-						payload.kind !== "allow" &&
-						payload.kind !== "login" &&
-						payload.kind !== "card" &&
-						payload.kind !== "contact")
-				) {
-					return;
-				}
-				// `helpUrl` rides on the wire payload and is rendered by SecretCard
-				// (its type owns the card contract); keep the field on the object
-				// without widening SecretCard here.
-				const nextDelivery = payload.delivery === "file" ? "file" : payload.delivery === "http" ? "http" : "env";
-				const httpConfig = nextDelivery === "http" ? secretHttpFromPayload(payload.http) : undefined;
-				const next: SecretRequest & { helpUrl?: string } = {
-					requestId: payload.requestId,
-					name: payload.name,
-					purpose: payload.purpose,
-					kind: payload.kind,
-					delivery: nextDelivery,
-					...(httpConfig ? { http: httpConfig } : {}),
-					...(typeof payload.site === "string" ? { site: payload.site } : {}),
-					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
-					...(typeof payload.providerHint === "string" ? { providerHint: payload.providerHint } : {}),
-					...(Array.isArray(payload.billingContacts)
-						? {
-								billingContacts: payload.billingContacts.filter(
-									(name): name is string => typeof name === "string",
-								),
-							}
-						: {}),
-					...(typeof payload.billing === "string" ? { billing: payload.billing } : {}),
-					...(Array.isArray(payload.alternatives) && payload.alternatives.length > 0
-						? { alternatives: payload.alternatives }
-						: {}),
-				};
+				const next = secretRequestFromPayload(event.payload);
+				if (!next) return;
 				// A subscribe replay of a request already on screen keeps one card.
 				setSecretRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
@@ -792,14 +753,7 @@ export function ChatView({
 			// screen. Failure rolls the mark back.
 			answeredSecretRequestsRef.current.add(answer.requestId);
 			try {
-				await rpc.request("secret.answer", {
-					requestId: answer.requestId,
-					action: answer.action,
-					...(answer.value !== undefined ? { value: answer.value } : {}),
-					...(answer.scope !== undefined ? { scope: answer.scope } : {}),
-					...(answer.login !== undefined ? { login: answer.login } : {}),
-					...(answer.picked !== undefined ? { picked: answer.picked } : {}),
-				});
+				await rpc.request("secret.answer", secretAnswerToParams(answer));
 			} catch (err) {
 				answeredSecretRequestsRef.current.delete(answer.requestId);
 				throw err;

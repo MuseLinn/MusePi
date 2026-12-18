@@ -1,11 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
-import {
-	type SecretAnswer,
-	type SecretRequest,
-	secretHttpFromPayload,
-} from "@musepi/client-core/src/components/SecretCard";
+import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { Transcript } from "@musepi/client-core/src/components/transcript/Transcript";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
@@ -20,6 +16,7 @@ import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { secretAnswerToParams, secretRequestFromPayload } from "./secret-wiring";
 
 function clientId(): string {
 	let id = localStorage.getItem("musepi-gui-client-id");
@@ -174,34 +171,8 @@ function SideSessionBody({
 		return rpc.addEventListener(event => {
 			if (event.sessionId !== sessionId) return;
 			if (event.kind === "secret-request") {
-				const payload = event.payload as (Partial<SecretRequest> & { helpUrl?: unknown }) | undefined;
-				if (
-					!payload ||
-					typeof payload.requestId !== "string" ||
-					typeof payload.name !== "string" ||
-					typeof payload.purpose !== "string" ||
-					(payload.kind !== "fill" && payload.kind !== "allow")
-				) {
-					return;
-				}
-				const nextDelivery =
-					payload.delivery === undefined
-						? undefined
-						: payload.delivery === "file"
-							? "file"
-							: payload.delivery === "http"
-								? "http"
-								: "env";
-				const httpConfig = nextDelivery === "http" ? secretHttpFromPayload(payload.http) : undefined;
-				const next: SecretRequest & { helpUrl?: string } = {
-					requestId: payload.requestId,
-					name: payload.name,
-					purpose: payload.purpose,
-					kind: payload.kind,
-					...(nextDelivery ? { delivery: nextDelivery } : {}),
-					...(httpConfig ? { http: httpConfig } : {}),
-					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
-				};
+				const next = secretRequestFromPayload(event.payload);
+				if (!next) return;
 				setSecretRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
 				);
@@ -265,12 +236,7 @@ function SideSessionBody({
 		// result resolves. Failure rolls the mark back.
 		answeredSecretRequestsRef.current.add(value.requestId);
 		return rpc
-			.request("secret.answer", {
-				requestId: value.requestId,
-				action: value.action,
-				...(value.value !== undefined ? { value: value.value } : {}),
-				...(value.scope !== undefined ? { scope: value.scope } : {}),
-			})
+			.request("secret.answer", secretAnswerToParams(value))
 			.then(() => undefined)
 			.catch((err: unknown) => {
 				answeredSecretRequestsRef.current.delete(value.requestId);

@@ -108,6 +108,10 @@ export interface SecretAnswer {
 	value?: string;
 	/** Chosen scope for `save`; `allow` uses the request's own workspace. */
 	scope?: SecretScopeChoice;
+	/** `save` records this delivery; `allow` and replace keep the entry's own. */
+	delivery?: "env" | "file" | "http";
+	/** HTTP-injection config for an `http` save; omitted keeps the request's. */
+	http?: SecretHttpDelivery;
 	/** For a bot-originated new fill/login entry: `[botId]` or every bot. */
 	bots?: "all" | string[];
 	/** For a login card: the sign-in the form collected. */
@@ -536,7 +540,17 @@ export function SecretCard({
 				answer.value = value;
 				// Replacing only changes the value: the entry keeps the scope the
 				// reader granted it, which this card never asked them about.
-				if (!replacing) answer.scope = scope;
+				if (!replacing) {
+					answer.scope = scope;
+					// A new fill carries the delivery the request asked for, so the
+					// daemon records it instead of falling back to its pending copy.
+					// HTTP fills also echo the validated injection config shown on the
+					// card; login/card/contact saves never carry a delivery.
+					if (request.kind === "fill") {
+						if (request.delivery !== undefined) answer.delivery = request.delivery;
+						if (request.delivery === "http" && request.http !== undefined) answer.http = request.http;
+					}
+				}
 				if (request.kind === "login") {
 					const fields = request.extraFields ?? [];
 					const collected = fields.map((field, index) => ({
