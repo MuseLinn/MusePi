@@ -325,6 +325,12 @@ export const agents = {
 
 	"agents.botEngineSignIn": "去登录",
 	"agents.botEngineConfirmTitle": "切换 {name} 的引擎？",
+	"agents.botEngineConfirmLede": "只换驱动这个 Bot 的引擎；下面的变化从下一段开始。",
+	"agents.botEngineConfirmTarget": "新引擎",
+	"agents.botEngineConfirmKept": "会保留",
+	"agents.botEngineConfirmChanges": "会变化",
+	"agents.botEngineConfirmCare": "请注意",
+	"agents.botEngineConfirmBuiltin": "内置引擎",
 	"agents.botEngineConfirmHistory": "已有会话继续使用其开始时的引擎。",
 	"agents.botEngineConfirmMemory": "记忆与人格笔记不变。",
 	"agents.botEngineConfirmLocalMcp": "本地引擎够不到共享 MCP 与技能。",

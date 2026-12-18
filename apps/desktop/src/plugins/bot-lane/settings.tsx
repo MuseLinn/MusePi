@@ -35,12 +35,14 @@ import {
 	joinBotModel,
 	splitBotModel,
 } from "@musepi/client-ui-agents/src/client/bot-model-level";
+import { useEngineSwitchDialog } from "@musepi/client-ui-agents/src/client/EngineSwitchDialog";
 import {
 	type BotChoiceOption,
 	BotChoicePicker,
 	BotThinkingRow,
 	EngineTabs,
-	engineSwitchNotes,
+	engineSwitchLocaleLabels,
+	engineSwitchSummary,
 	inheritLabel,
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
@@ -279,6 +281,7 @@ export function BotSettingsDialog({
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot?.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
+	const engineSwitch = useEngineSwitchDialog();
 	/** The identity's face: a preset id, optionally followed by `:seed`.
 	 *  {@link botFace} reads it, the same way the lane and the room island do,
 	 *  so the preview here cannot disagree with what the list draws. */
@@ -736,26 +739,14 @@ export function BotSettingsDialog({
 		// target, the new-session effect, and the local caveats; cancelling
 		// aborts the whole save.
 		if (!isDraft && engineRoute !== (bot.engine ?? "")) {
-			const notes = engineSwitchNotes(
-				{
-					history: t("agents.botEngineConfirmHistory"),
-					memory: t("agents.botEngineConfirmMemory"),
-					rooms: t("agents.botEngineConfirmRooms"),
-					localMcp: t("agents.botEngineConfirmLocalMcp"),
-					signIn: t("agents.botEngineConfirmSignIn"),
-					privateSide: t("agents.botEngineConfirmPrivate"),
-					model: t("agents.botEngineConfirmModel"),
-					localDefault: t("agents.botEngineCliDefault"),
-				},
+			const summary = engineSwitchSummary(
+				engineSwitchLocaleLabels(),
 				localEngineRows,
 				engineRoute,
 				engineRoute ? undefined : model.trim() || resolvedDefault?.value,
 				engineRoute ? effort.trim() || undefined : undefined,
-			).join("\n");
-			const ok = await confirm(
-				`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
-				t("agents.botEngineConfirmOk"),
 			);
+			const ok = await engineSwitch.requestEngineSwitch(bot.name, summary);
 			if (!ok) return;
 		}
 		setBusy(true);
@@ -1757,6 +1748,7 @@ export function BotSettingsDialog({
 					</button>
 				</div>
 			</div>
+			{engineSwitch.dialog}
 		</DialogFrame>
 	);
 }

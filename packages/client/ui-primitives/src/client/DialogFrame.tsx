@@ -51,6 +51,8 @@ export function DialogFrame({
 	children,
 	className,
 	label,
+	labelledBy,
+	describedBy,
 	morphKey,
 }: {
 	open: boolean;
@@ -58,6 +60,11 @@ export function DialogFrame({
 	children: ReactNode;
 	className?: string;
 	label: string;
+	/** Optional id of the visible heading; when set it names the dialog
+	 *  instead of aria-label (same text, tied to the on-screen title). */
+	labelledBy?: string;
+	/** Optional id of the description paragraph(s) under the heading. */
+	describedBy?: string;
 	/**
 	 * Content identity for the size morph: when it changes, the dialog springs
 	 * from its old height to the new one instead of jumping. Pass something
@@ -196,7 +203,8 @@ export function DialogFrame({
 				className={dialogCls}
 				role="dialog"
 				aria-modal="true"
-				aria-label={label}
+				{...(labelledBy ? { "aria-labelledby": labelledBy } : { "aria-label": label })}
+				{...(describedBy ? { "aria-describedby": describedBy } : {})}
 				onClick={e => e.stopPropagation()}
 			>
 				<HeightMorph morphKey={morphKey ?? null} className="gui-dialog-morph" fade={!suppressed}>

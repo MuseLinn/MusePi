@@ -2588,15 +2588,49 @@ describe("BotSettingsDialog", () => {
 		await click(save);
 		await flush(6);
 		// Confirmation card names the new-conversation effect.
+		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
+		expect(dialog !== null).toBe(true);
+		expect(dialog?.querySelector("[data-engine-switch-engine]")?.textContent).toBe("OpenCode");
+		expect(dialog?.querySelector("[data-engine-switch-model]")?.textContent).toBe(t("agents.botEngineCliDefault"));
+		expect(dialog?.querySelector("[data-engine-switch-model]")?.getAttribute("data-default")).toBe("true");
+		expect(dialog?.querySelector("[data-engine-switch-kept]")?.textContent).toContain(
+			t("agents.botEngineConfirmHistory"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-kept]")?.textContent).toContain(
+			t("agents.botEngineConfirmMemory"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-changes]")?.textContent).toContain(
+			t("agents.botEngineConfirmRooms"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warning='localMcp']")?.textContent).toBe(
+			t("agents.botEngineConfirmLocalMcp"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warning='privateSide']")?.textContent).toBe(
+			t("agents.botEngineConfirmPrivate"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warning='signIn']") === null).toBe(true);
+		// The old single-blob template no longer renders in the dialog.
+		expect(dialog?.textContent ?? "").not.toContain(t("agents.botEngineConfirmModel").split("{model}")[0]);
+		// Cancel writes nothing at all.
+		const cancelBtn = [...(dialog?.querySelectorAll<HTMLElement>("button") ?? [])].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		);
+		expect(cancelBtn).toBeTruthy();
+		await click(cancelBtn!);
+		await act(async () => {
+			await Bun.sleep(260);
+		});
+		await flush(6);
+		expect(document.querySelector("[data-engine-switch]") === null).toBe(true);
+		expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+		expect(calls.some(call => call.method === "bot.newPart")).toBe(false);
+		// Save again and confirm: only now does the existing save + part roll run.
+		await click(save);
+		await flush(6);
 		const confirmBtn = [...document.querySelectorAll<HTMLElement>("button")].find(
 			button => button.textContent?.trim() === t("agents.botEngineConfirmOk"),
 		);
 		expect(confirmBtn).toBeTruthy();
-		expect(document.body.textContent).toContain(t("agents.botEngineConfirmHistory"));
-		expect(document.body.textContent).toContain(
-			t("agents.botEngineConfirmModel").replace("{model}", `OpenCode · ${t("agents.botEngineCliDefault")}`),
-		);
-		expect(document.body.textContent).toContain(t("agents.botEngineConfirmLocalMcp"));
 		await click(confirmBtn!);
 		// The confirm dialog animates out (180ms) before its promise settles.
 		await Bun.sleep(400);

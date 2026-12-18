@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
 	type EngineOptionLabels,
 	engineSwitchNotes,
+	engineSwitchSummary,
 	type LocalEngineRowView,
 	localEngineEffortSelector,
 	localEngineOptions,
@@ -143,5 +144,102 @@ describe("engineSwitchNotes model line (W522)", () => {
 		expect(localEngineEffortSelector("local:opencode/magpie/group/model")).toBe("local:opencode/magpie/group/model");
 		expect(localEngineEffortSelector("local:opencode")).toBe("local:opencode");
 		expect(localEngineEffortSelector("")).toBe("");
+	});
+});
+
+describe("engineSwitchSummary (W530 structured dialog data)", () => {
+	const labels = {
+		history: "已有会话继续使用旧引擎",
+		memory: "记忆与人格笔记不变",
+		rooms: "房间在下一段切到新引擎",
+		localMcp: "本地引擎够不到共享 MCP 与技能",
+		signIn: "该 CLI 报告未登录",
+		privateSide: "private 隐私不覆盖本地 CLI 自有工具",
+		localDefault: "该引擎的默认模型（CLI 默认）",
+		builtin: "内置引擎",
+		defaultModel: "引擎默认",
+	};
+	const opencode: LocalEngineRowView = {
+		id: "opencode",
+		name: "OpenCode",
+		kind: "acp",
+		detected: true,
+		loginState: true,
+		drivable: true,
+		models: [{ id: "magpie/group/model", label: "Magpie" }],
+	};
+	const signedOut: LocalEngineRowView = { ...opencode, id: "codex", name: "Codex", loginState: false };
+
+	it("local model target keeps slashy ids, effort, and only localMcp + privateSide when signed in", () => {
+		const summary = engineSwitchSummary(
+			labels,
+			[opencode],
+			"local:opencode/magpie/group/deepseek-v4.1-flash-1214",
+			undefined,
+			"turbo",
+		);
+		expect(summary.target).toEqual({
+			engine: "OpenCode",
+			model: "magpie/group/deepseek-v4.1-flash-1214",
+			defaultModel: false,
+			local: true,
+			effort: "turbo",
+		});
+		expect(summary.kept).toEqual([labels.history, labels.memory]);
+		expect(summary.changes).toEqual([labels.rooms]);
+		expect(summary.warnings).toEqual([
+			{ kind: "localMcp", text: labels.localMcp },
+			{ kind: "privateSide", text: labels.privateSide },
+		]);
+	});
+
+	it("local CLI-default target flags defaultModel and adds the sign-in warning only when loginState is false", () => {
+		const signedOutSummary = engineSwitchSummary(labels, [signedOut], "local:codex");
+		expect(signedOutSummary.target).toEqual({
+			engine: "Codex",
+			model: labels.localDefault,
+			defaultModel: true,
+			local: true,
+		});
+		expect(signedOutSummary.target.effort).toBeUndefined();
+		expect(signedOutSummary.warnings.map(w => w.kind)).toEqual(["localMcp", "signIn", "privateSide"]);
+
+		const signedIn = engineSwitchSummary(labels, [opencode], "local:opencode");
+		expect(signedIn.target.defaultModel).toBe(true);
+		expect(signedIn.warnings.map(w => w.kind)).toEqual(["localMcp", "privateSide"]);
+	});
+
+	it("unknown local engine ids fall back to the id and never invent a sign-in warning", () => {
+		const summary = engineSwitchSummary(labels, [signedOut], "local:mystery/model");
+		expect(summary.target.engine).toBe("mystery");
+		expect(summary.target.model).toBe("model");
+		expect(summary.target.local).toBe(true);
+		expect(summary.warnings.map(w => w.kind)).toEqual(["localMcp", "privateSide"]);
+	});
+
+	it("built-in target shows the built-in engine name + chosen model and carries no local warnings", () => {
+		const summary = engineSwitchSummary(labels, [signedOut], "", "mock/alpha:high");
+		expect(summary.target).toEqual({
+			engine: labels.builtin,
+			model: "mock/alpha:high",
+			defaultModel: false,
+			local: false,
+		});
+		expect(summary.kept).toEqual([labels.history, labels.memory]);
+		expect(summary.changes).toEqual([labels.rooms]);
+		expect(summary.warnings).toEqual([]);
+	});
+
+	it("built-in target without a model names the engine default; any non-local route counts as built-in", () => {
+		expect(engineSwitchSummary(labels, [signedOut], "").target).toEqual({
+			engine: labels.builtin,
+			model: labels.defaultModel,
+			defaultModel: true,
+			local: false,
+		});
+		const otherBuiltin = engineSwitchSummary(labels, [signedOut], "opencode", "mock/model");
+		expect(otherBuiltin.target.local).toBe(false);
+		expect(otherBuiltin.warnings).toEqual([]);
+		expect(otherBuiltin.target.model).toBe("mock/model");
 	});
 });

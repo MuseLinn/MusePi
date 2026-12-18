@@ -825,6 +825,10 @@ export interface EngineSwitchNotes {
 	model?: string;
 	/** Label for a local route with no model segment ("CLI default"). */
 	localDefault?: string;
+	/** Display name of the built-in engine family for the structured target block. */
+	builtin?: string;
+	/** Fallback model label for a built-in target with no explicit model. */
+	defaultModel?: string;
 }
 
 /** Split `local:<engineId>[/<model>]`; the model keeps every slash it has. */
@@ -882,6 +886,106 @@ export function engineSwitchNotes(
 			? [template.includes("{model}") ? template.replace("{model}", modelText) : `${template} ${modelText}`]
 			: [];
 	return [labels.history, labels.memory, labels.rooms, ...modelLine, ...localWarnings];
+}
+
+/** Structured confirmation data (W530): the dialog renders a target block,
+ *  a kept group, a changes group and warning rows instead of one text blob. */
+export interface EngineSwitchSummary {
+	target: {
+		engine: string;
+		model: string;
+		/** True when the model is the engine's own default, not a named model. */
+		defaultModel: boolean;
+		/** True for a `local:<engine>[/<model>]` route (MCP / privacy caveats). */
+		local: boolean;
+		effort?: string;
+	};
+	kept: string[];
+	changes: string[];
+	warnings: Array<{ kind: "localMcp" | "signIn" | "privateSide"; text: string }>;
+}
+
+const ENGINE_SWITCH_FALLBACKS = {
+	localDefault: "Engine default (CLI default)",
+	builtin: "Built-in engine",
+	defaultModel: "Engine default",
+};
+
+function cleanSwitchText(value: string | undefined): string {
+	return value?.trim() ?? "";
+}
+
+/**
+ * Structured version of {@link engineSwitchNotes}: same inputs and rules,
+ * consumed by the engine-switch dialog in both entry points.
+ * - local target: engine name from the detected row (fallback id), model id or
+ *   the local CLI default, optional effort; warns about MCP/skills, sign-in
+ *   (only when the CLI reports `loginState === false`) and private-bot privacy.
+ * - built-in target: built-in engine name + target model (or engine default);
+ *   no local warnings.
+ * - every target keeps history and memory/persona notes and rolls rooms on the
+ *   next part.
+ */
+export function engineSwitchSummary(
+	labels: EngineSwitchNotes,
+	rows: readonly LocalEngineRowView[],
+	nextRoute: string,
+	nextModel?: string,
+	nextEffort?: string,
+): EngineSwitchSummary {
+	const local = localEngineRouteParts(nextRoute);
+	const effort = effortLabel(nextEffort) || undefined;
+	const kept = [cleanSwitchText(labels.history), cleanSwitchText(labels.memory)].filter(Boolean);
+	const changes = [cleanSwitchText(labels.rooms)].filter(Boolean);
+	if (local) {
+		const targetRow = rows.find(row => row.id === local.engineId);
+		const engine = cleanSwitchText(targetRow?.name) || local.engineId;
+		const model = local.model ?? (cleanSwitchText(labels.localDefault) || ENGINE_SWITCH_FALLBACKS.localDefault);
+		const warnings: EngineSwitchSummary["warnings"] = [];
+		const localMcp = cleanSwitchText(labels.localMcp);
+		const signIn = cleanSwitchText(labels.signIn);
+		const privateSide = cleanSwitchText(labels.privateSide);
+		if (localMcp) warnings.push({ kind: "localMcp", text: localMcp });
+		if (targetRow && targetRow.loginState === false && signIn) warnings.push({ kind: "signIn", text: signIn });
+		if (privateSide) warnings.push({ kind: "privateSide", text: privateSide });
+		return {
+			target: { engine, model, defaultModel: local.model === undefined, local: true, ...(effort ? { effort } : {}) },
+			kept,
+			changes,
+			warnings,
+		};
+	}
+	const namedModel = cleanSwitchText(nextModel);
+	const model = namedModel || cleanSwitchText(labels.defaultModel) || ENGINE_SWITCH_FALLBACKS.defaultModel;
+	return {
+		target: {
+			engine: cleanSwitchText(labels.builtin) || ENGINE_SWITCH_FALLBACKS.builtin,
+			model,
+			defaultModel: namedModel === "",
+			local: false,
+			...(effort ? { effort } : {}),
+		},
+		kept,
+		changes,
+		warnings: [],
+	};
+}
+
+/** Localized labels for the engine-switch summary; both entry points use
+ *  this so the dialog and the text notes cannot drift. */
+export function engineSwitchLocaleLabels(): EngineSwitchNotes {
+	return {
+		history: t("agents.botEngineConfirmHistory"),
+		memory: t("agents.botEngineConfirmMemory"),
+		rooms: t("agents.botEngineConfirmRooms"),
+		localMcp: t("agents.botEngineConfirmLocalMcp"),
+		signIn: t("agents.botEngineConfirmSignIn"),
+		privateSide: t("agents.botEngineConfirmPrivate"),
+		model: t("agents.botEngineConfirmModel"),
+		localDefault: t("agents.botEngineCliDefault"),
+		builtin: t("agents.botEngineConfirmBuiltin"),
+		defaultModel: t("agents.botEngineEffortDefault"),
+	};
 }
 
 /** Roll the bot's next part after a confirmed engine save, so the new

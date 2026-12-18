@@ -760,10 +760,31 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 		await act(async () => child!.click());
 		await flush(6);
 		const body = document.body.textContent ?? "";
-		const expectedModelLine = t("agents.botEngineConfirmModel").replace("{model}", `OpenCode · ${builtinModel}`);
-		expect(body).toContain(expectedModelLine);
-		expect(body).toContain(t("agents.botEngineConfirmLocalMcp"));
-		expect(body).toContain(t("agents.botEngineConfirmPrivate"));
+		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
+		expect(dialog !== null).toBe(true);
+		expect(dialog?.querySelector("[data-engine-switch-engine]")?.textContent).toBe("OpenCode");
+		expect(dialog?.querySelector("[data-engine-switch-model]")?.textContent).toBe(builtinModel);
+		expect(dialog?.querySelector("[data-engine-switch-model]")?.getAttribute("data-default") === null).toBe(true);
+		expect(dialog?.querySelector("[data-engine-switch-target]")?.textContent).toContain(
+			t("agents.botEngineConfirmTarget"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-kept]")?.textContent).toContain(
+			t("agents.botEngineConfirmHistory"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-kept]")?.textContent).toContain(
+			t("agents.botEngineConfirmMemory"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-changes]")?.textContent).toContain(
+			t("agents.botEngineConfirmRooms"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warnings]")?.textContent).toContain(
+			t("agents.botEngineConfirmLocalMcp"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warnings]")?.textContent).toContain(
+			t("agents.botEngineConfirmPrivate"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-warning='signIn']") === null).toBe(true);
+		expect(body).not.toContain(t("agents.botEngineConfirmModel").replace("{model}", "unused"));
 		const confirmBtn = [...document.querySelectorAll<HTMLElement>("button")].find(
 			button => button.textContent?.trim() === t("agents.botEngineConfirmOk"),
 		);
@@ -874,9 +895,82 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 		expect(option).toBeTruthy();
 		await act(async () => option!.click());
 		await flush(6);
-		const body = document.body.textContent ?? "";
-		expect(body).toContain(t("agents.botEngineConfirmModel").replace("{model}", "mock/alpha"));
-		expect(body).not.toContain(t("agents.botEngineConfirmLocalMcp"));
-		expect(body).not.toContain(t("agents.botEngineConfirmPrivate"));
+		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
+		expect(dialog !== null).toBe(true);
+		expect(dialog?.querySelector("[data-engine-switch-engine]")?.textContent).toBe(
+			t("agents.botEngineConfirmBuiltin"),
+		);
+		expect(dialog?.querySelector("[data-engine-switch-model]")?.textContent).toBe("mock/alpha");
+		expect(dialog?.querySelector("[data-engine-switch-warnings]") === null).toBe(true);
+		expect(document.body.textContent).not.toContain(t("agents.botEngineConfirmLocalMcp"));
+		expect(document.body.textContent).not.toContain(t("agents.botEngineConfirmPrivate"));
+		// Old blob-template line is gone: the target is structured instead.
+		expect(document.body.textContent).not.toContain(
+			t("agents.botEngineConfirmModel").split("{model}")[0] + "mock/alpha",
+		);
+	});
+
+	it("cancelling the engine switch dialog writes nothing and closes without an upsert or part roll", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const builtinModel = "magpie/group/deepseek-v4.1-flash-1214";
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot, model: builtinModel, engine: undefined };
+				if (method === "models.listAvailable")
+					return [{ id: "magpie/group/deepseek-v4.1-flash-1214", provider: "magpie", isDefault: true }];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list" || method === "localAgents.refresh") return [opencodeRow];
+				if (method === "models.detail") return { efforts: ["low", "high", "max"] };
+				if (method === "bot.upsert") return { ok: true };
+				if (method === "bot.newPart") return { ok: true };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={{ ...bot, model: builtinModel, engine: undefined }} />
+			</PromptProvider>,
+		);
+		await until(
+			() =>
+				container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.textContent?.includes("Magpie") ===
+					true ||
+				container
+					.querySelector<HTMLElement>('[data-bot-picker="model"]')
+					?.textContent?.includes("deepseek-v4.1-flash-1214") === true,
+			"built-in model trigger",
+		);
+		await act(async () => container.querySelector<HTMLElement>('[data-bot-picker="model"]')?.click());
+		await until(() => document.querySelector(".gui-bot-picker-tabs") !== null, "engine tabs");
+		const localTab = [...document.querySelectorAll<HTMLElement>(".gui-bot-picker-tabs .gui-seg-item")].find(node =>
+			node.textContent?.includes(t("agents.botEngineTabLocal")),
+		);
+		await act(async () => localTab!.click());
+		await flush(4);
+		const group = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="group"]')].find(
+			node => node.dataset.botPickerValue === "opencode",
+		);
+		await act(async () => group!.click());
+		await flush(4);
+		const child = [...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="child"]')].find(
+			node => node.dataset.botPickerValue === `local:opencode/${builtinModel}`,
+		);
+		await act(async () => child!.click());
+		await flush(6);
+		const dialog = document.querySelector<HTMLElement>("[data-engine-switch]");
+		expect(dialog !== null).toBe(true);
+		const cancel = [...(dialog?.querySelectorAll<HTMLElement>("button") ?? [])].find(
+			button => button.textContent?.trim() === t("settings.cancel"),
+		);
+		expect(cancel).toBeTruthy();
+		await act(async () => cancel!.click());
+		await act(async () => {
+			await Bun.sleep(260);
+		});
+		await flush(6);
+		expect(document.querySelector("[data-engine-switch]") === null).toBe(true);
+		expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+		expect(calls.some(call => call.method === "bot.newPart")).toBe(false);
 	});
 });

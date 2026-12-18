@@ -323,6 +323,13 @@ export const agents = {
 	"agents.botEngineManageLocal": "Local Agent settings",
 	"agents.botEngineSignIn": "Sign in",
 	"agents.botEngineConfirmTitle": "Switch {name}'s engine?",
+	"agents.botEngineConfirmLede":
+		"Only the engine driving this bot changes; the effects below start with the next part.",
+	"agents.botEngineConfirmTarget": "New engine",
+	"agents.botEngineConfirmKept": "Stays the same",
+	"agents.botEngineConfirmChanges": "What changes",
+	"agents.botEngineConfirmCare": "Heads-up",
+	"agents.botEngineConfirmBuiltin": "Built-in engine",
 	"agents.botEngineConfirmHistory": "Existing conversations keep the engine they started with.",
 	"agents.botEngineConfirmMemory": "memory and persona notes are unchanged.",
 	"agents.botEngineConfirmLocalMcp": "Local engines can't reach shared MCP servers or skills.",

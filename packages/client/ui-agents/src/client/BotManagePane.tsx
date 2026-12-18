@@ -49,12 +49,14 @@ import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { BotLookTabs } from "./bot-look-tabs";
 import { type BotThinkingSuffix, joinBotModel, splitBotModel } from "./bot-model-level";
+import { useEngineSwitchDialog } from "./EngineSwitchDialog";
 import {
 	type BotChoiceOption,
 	BotChoicePicker,
 	BotThinkingRow,
 	EngineTabs,
-	engineSwitchNotes,
+	engineSwitchLocaleLabels,
+	engineSwitchSummary,
 	inheritLabel,
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
@@ -278,6 +280,7 @@ export function BotManagePane({
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, true);
 	const [engineTab, setEngineTab] = useState<"model" | "local">(() => (bot.engine ? "local" : "model"));
 	const { confirm } = useConfirm();
+	const engineSwitch = useEngineSwitchDialog();
 	const snapshot = useRef<{ avatar: string; color: string }>({ avatar: bot.avatar ?? "", color: bot.color ?? "" });
 	const face = useMemo(() => botFace(bot, FACE_IDS), [bot]);
 	const photoSrc = useBotPhoto(rpc, bot.id, face.preset === "photo");
@@ -1155,29 +1158,14 @@ export function BotManagePane({
 		nextEffort?: string,
 	): Promise<void> => {
 		if (busy) return;
-		const notes = engineSwitchNotes(
-			{
-				history: t("agents.botEngineConfirmHistory"),
-				memory: t("agents.botEngineConfirmMemory"),
-				rooms: t("agents.botEngineConfirmRooms"),
-				localMcp: t("agents.botEngineConfirmLocalMcp"),
-				signIn: t("agents.botEngineConfirmSignIn"),
-				privateSide: t("agents.botEngineConfirmPrivate"),
-				// Shared formatter names the target engine/model (local keeps
-				// slashy ids and shows the target effort; built-in shows the
-				// chosen built-in selector).
-				model: t("agents.botEngineConfirmModel"),
-				localDefault: t("agents.botEngineCliDefault"),
-			},
+		const summary = engineSwitchSummary(
+			engineSwitchLocaleLabels(),
 			localEngineRows,
 			nextRoute,
 			nextModel ?? resolvedDefault?.value,
 			nextEffort,
-		).join("\n");
-		const ok = await confirm(
-			`${t("agents.botEngineConfirmTitle", { name: bot.name })}\n\n${notes}`,
-			t("agents.botEngineConfirmOk"),
 		);
+		const ok = await engineSwitch.requestEngineSwitch(bot.name, summary);
 		if (!ok) return;
 		setBusy(true);
 		try {
@@ -1598,6 +1586,7 @@ export function BotManagePane({
 				sessionId={sessionId}
 				name={bot.name}
 			/>
+			{engineSwitch.dialog}
 		</div>
 	);
 }

@@ -6241,3 +6241,253 @@ button.gui-group-detail-member:hover {
 	min-height: 0;
 	overflow: auto;
 }
+
+/* ── Engine switch confirmation (W530) ──────────────────────────────────
+ * A structured replacement for the old text-blob confirm: target block first
+ * (engine · model · effort), then kept / changes groups and a warning callout
+ * for local-engine caveats. Sized to its content, narrow-safe at 360px. */
+.gui-dialog.gui-dialog--engine-switch {
+	width: min(420px, calc(100vw - 24px));
+	max-width: none;
+	height: auto;
+	max-height: min(86vh, 680px);
+	padding: 0;
+	border-radius: var(--radius-2xl);
+	overflow: hidden;
+}
+
+.gui-dialog--engine-switch .gui-dialog-morph {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.gui-engine-switch {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 18px 18px 16px;
+	min-height: 0;
+	overflow-x: clip;
+	overflow-y: auto;
+	color: var(--color-text);
+}
+
+.gui-engine-switch-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 11px;
+	min-width: 0;
+}
+
+.gui-engine-switch-tile {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-xl);
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 24%, transparent);
+}
+
+.gui-engine-switch-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-engine-switch-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+	overflow-wrap: anywhere;
+}
+
+.gui-engine-switch-lede {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-engine-switch-target {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 11px 12px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+	min-width: 0;
+}
+
+.gui-engine-switch-overline {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--color-text-faint);
+}
+
+.gui-engine-switch-engine {
+	font-size: 15.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+
+.gui-engine-switch-target-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-engine-switch-model {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-engine-switch-model--default {
+	font-family: inherit;
+	font-style: italic;
+}
+
+.gui-engine-switch-effort {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 8px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, transparent);
+	border-radius: var(--radius-full, 999px);
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+
+.gui-engine-switch-groups {
+	display: flex;
+	flex-direction: column;
+	gap: 11px;
+	min-width: 0;
+}
+
+.gui-engine-switch-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-engine-switch-group-title {
+	margin: 0;
+	font-size: 11.5px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	color: var(--color-text-muted);
+}
+
+.gui-engine-switch-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-engine-switch-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-engine-switch-item-icon {
+	flex: none;
+	margin-top: 2px;
+	color: var(--color-text-faint);
+}
+
+.gui-engine-switch-item--change {
+	color: var(--color-text);
+}
+
+.gui-engine-switch-item--change .gui-engine-switch-item-icon {
+	color: var(--color-accent);
+}
+
+.gui-engine-switch-warnings {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 10px 11px;
+	border: 1px solid color-mix(in oklab, var(--color-warning, var(--color-accent)) 30%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-warning, var(--color-accent)) 9%, transparent);
+	min-width: 0;
+}
+
+.gui-engine-switch-warnings .gui-engine-switch-group-title {
+	color: color-mix(in oklab, var(--color-warning, var(--color-accent)) 78%, var(--color-text));
+}
+
+.gui-engine-switch-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-engine-switch-warning-icon {
+	flex: none;
+	margin-top: 2px;
+	color: var(--color-warning, var(--color-accent));
+}
+
+.gui-engine-switch-actions {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.gui-engine-switch-actions .gui-btn {
+	min-height: 32px;
+	font-size: 12.5px;
+}
+
+@media (max-width: 420px) {
+	.gui-engine-switch {
+		padding: 16px 14px 14px;
+		gap: 12px;
+	}
+
+	.gui-engine-switch-actions {
+		flex-direction: column-reverse;
+	}
+
+	.gui-engine-switch-actions .gui-btn {
+		width: 100%;
+	}
+}
