@@ -105,7 +105,7 @@ describe("chat preset tool narrowing", () => {
 		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_card");
 		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_contact");
 		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_one_time_code");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(21);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(22);
 	});
 
 	it("upgrades an unedited revision-20 chat file and denies the leaked card/handoff tools", () => {

@@ -19,9 +19,8 @@ import { directToolNamesForMode } from "../../src/tools/run-code";
  * inventory around it. The keep-set is the persistent terminal family,
  * bash, and the image reader — everything else in the builtin slate is
  * denied through the settings override, the same denylist mechanics chat
- * uses. Also pinned here: the ptc mechanism gap (a preset cannot switch
- * code mode on — `bots.codeMode` is read from identity/global settings at
- * session creation, never from a template's settings override).
+ * uses. Also pinned here: the `ptc` template switches code mode on through
+ * its `bots.codeMode` settings fragment (identity pin > template > global).
  */
 
 const KEEP = [
@@ -40,7 +39,7 @@ const KEEP = [
 describe("builtin template inventory", () => {
 	it("carries work/chat/ptc/minimal/design/creator in seat order", () => {
 		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design", "creator"]);
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(20);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(22);
 	});
 
 	it("minimal is a complete-persona, no-runtime-context preset", () => {
@@ -59,6 +58,10 @@ describe("minimal preset tool narrowing", () => {
 			if (!(KEEP as readonly string[]).includes(name)) expect(denylist).toContain(name);
 		}
 		for (const name of KEEP) expect(denylist).not.toContain(name);
+		// The same four tools that had leaked past the chat denylist stay out here.
+		for (const name of ["browser_handoff", "request_card", "request_contact", "request_one_time_code"]) {
+			expect(denylist).toContain(name);
+		}
 		// The file trio dsh minimal turns off, and the search pair it omits.
 		for (const name of ["read", "write", "edit", "glob", "grep"]) expect(denylist).toContain(name);
 	});
@@ -119,6 +122,32 @@ describe("template seeding upgrades", () => {
 			};
 			expect(ptc.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
 			expect(ptc.settings["bots.codeMode"]).toBe("code-only");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("upgrades an unedited revision-21 minimal file and denies the four leaked tools", () => {
+		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-minimal-upgrade-"));
+		try {
+			const rev21Minimal = LEGACY_TEMPLATES[21]?.minimal;
+			if (!rev21Minimal) throw new Error("revision 21 minimal snapshot is missing");
+			writeFileSync(
+				modeFilePath(dir, "minimal"),
+				`${JSON.stringify({ ...rev21Minimal, builtinRevision: 21 }, null, 2)}\n`,
+				"utf8",
+			);
+			ensureModeTemplates(dir);
+			const upgraded = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
+			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			const denied = upgraded.settings["tools.disabled"] as string[];
+			expect(denied).toContain("browser_handoff");
+			expect(denied).toContain("request_card");
+			expect(denied).toContain("request_contact");
+			expect(denied).toContain("request_one_time_code");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
