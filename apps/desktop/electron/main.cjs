@@ -41,7 +41,7 @@ const { probe, probeWeb, restart, start, kill, portOpen, reapOrphanedDaemons, fi
 const { createTrayController } = require("./tray.cjs");
 const { GlobalDictation } = require("./global-dictation.cjs");
 const { trayMenuPosition } = require("./tray-position.cjs");
-const { anchoredPetFrame } = require("./pet-frame.cjs");
+const { anchoredPetFrame, createPetFrameAnchor } = require("./pet-frame.cjs");
 const {
 	checkForUpdates,
 	downloadUpdate,
@@ -486,6 +486,11 @@ const PET_WINDOW_SIZE = { width: 320, height: 290 };
 const PET_TOPMOST_LEVEL = process.platform === "win32" ? "pop-up-menu" : "floating";
 
 let petWindow = null;
+/** Floating bottom-centre anchor (W550): reused across capsule shrink-wrap /
+ *  expand resizes so odd/even width rounding cannot accumulate drift; reset
+ *  only on real window moves, display reconciliation and window recreation.
+ *  A clamped resize does not overwrite it. */
+const petFrameAnchor = createPetFrameAnchor();
 /** Desired pet window size: the fixed classic box, or the capsule content
  *  size reported by the renderer (W526 shrink-wraps the transparent window to
  *  the pill so no panel-sized blank hangs above it). */
@@ -595,6 +600,7 @@ function createPetWindow() {
 			backgroundThrottling: false,
 		},
 	});
+	petFrameAnchor.capture(petWindow.getBounds());
 	petWindow.setAlwaysOnTop(true, PET_TOPMOST_LEVEL);
 	petWindow.loadFile(path.join(DIST_DIR, "pet.html"));
 	// Any renderer navigation (reload, crash-reload) resets the drag
@@ -644,6 +650,7 @@ function createPetWindow() {
 	}
 	petWindow.on("closed", () => {
 		petWindow = null;
+		petFrameAnchor.clear();
 		petVisible = false;
 		petDragLast = null;
 		petDragArmed = false;
@@ -1060,12 +1067,18 @@ function setPetBounds(win, rect) {
  *  frame makes the drag self-healing instead. */
 function setPetPosition(x, y) {
 	if (!petWindow || petWindow.isDestroyed()) return false;
-	return setPetBounds(petWindow, {
+	const moved = setPetBounds(petWindow, {
 		x,
 		y,
 		width: petWindowDesiredSize.width,
 		height: petWindowDesiredSize.height,
 	});
+	// A real move (drag, settle, dock) re-anchors the capsule's bottom-centre
+	// from the live rect; resize-only changes keep the existing anchor.
+	if (moved || petFrameAnchor.current() === null) {
+		if (petWindow && !petWindow.isDestroyed()) petFrameAnchor.capture(petWindow.getBounds());
+	}
+	return moved;
 }
 
 /** Resize the live pet window to `size`, keeping its bottom-center anchored
@@ -1083,7 +1096,7 @@ function resizePetWindowTo(size) {
 		}
 	}
 	if (!workArea) return false;
-	const frame = anchoredPetFrame({ current: petWindow.getBounds(), size, workArea });
+	const frame = petFrameAnchor.resize({ current: petWindow.getBounds(), size, workArea });
 	return setPetBounds(petWindow, frame);
 }
 
@@ -1371,6 +1384,7 @@ function reconcilePetWindow(reason) {
 	// source of truth for the window size.
 	const desired = petWindowDesiredSize;
 	const needsSize = b.width !== desired.width || b.height !== desired.height;
+	if (petFrameAnchor.current() === null) petFrameAnchor.capture(b);
 
 	if (!reachable) {
 		const wa = petNearestWorkArea(
@@ -1382,6 +1396,7 @@ function reconcilePetWindow(reason) {
 			const y = wa.y + Math.max(0, Math.round((wa.height - desired.height) / 2));
 			console.log(`[pet] reconcile (${reason}): rect unreachable, recentering`);
 			setPetBounds(petWindow, { x, y, width: desired.width, height: desired.height });
+			petFrameAnchor.capture(petWindow.getBounds());
 			petPosDirty = true;
 		}
 	} else if (needsSize) {
@@ -1390,7 +1405,12 @@ function reconcilePetWindow(reason) {
 		const y = b.y + b.height - desired.height;
 		console.log(`[pet] reconcile (${reason}): size ${b.width}x${b.height} → ${desired.width}x${desired.height}`);
 		setPetBounds(petWindow, { x: b.x, y, width: desired.width, height: desired.height });
+		petFrameAnchor.capture(petWindow.getBounds());
 		petPosDirty = true;
+	} else {
+		// Display topology / DPI settled without a resize: resync the saved
+		// anchor with the rect the OS actually reports.
+		petFrameAnchor.capture(b);
 	}
 	reassertPetTopmost();
 }
@@ -3264,6 +3284,7 @@ ipcMain.handle("pet-set-content-size", (_event, size) => {
 		y = wa.y;
 	}
 	petWindow.setBounds({ x: wx, y, width: PET_WINDOW_SIZE.width, height: h });
+	petFrameAnchor.capture(petWindow.getBounds());
 	return { ok: true };
 });
 

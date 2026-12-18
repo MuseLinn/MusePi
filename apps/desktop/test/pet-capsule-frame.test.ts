@@ -1,14 +1,37 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { capsuleWindowSize, PET_CAPSULE_WINDOW_PAD } from "../src/lib/pet-capsule-frame";
 
 const require = createRequire(import.meta.url);
-const { anchoredPetFrame } = require("../electron/pet-frame.cjs") as {
+interface PetBounds {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+interface PetAnchor {
+	centerX: number;
+	bottom: number;
+}
+const { anchoredPetFrame, createPetFrameAnchor, petAnchorFromBounds } = require("../electron/pet-frame.cjs") as {
 	anchoredPetFrame(input: {
-		current: { x: number; y: number; width: number; height: number };
+		current: PetBounds;
 		size: { width: number; height: number };
 		workArea: { x: number; y: number; width: number; height: number };
-	}): { x: number; y: number; width: number; height: number };
+		anchor?: PetAnchor;
+	}): PetBounds;
+	petAnchorFromBounds(bounds: PetBounds): PetAnchor;
+	createPetFrameAnchor(): {
+		current(): PetAnchor | null;
+		capture(bounds: PetBounds): PetAnchor | null;
+		clear(): void;
+		resize(input: {
+			current: PetBounds;
+			size: { width: number; height: number };
+			workArea: { x: number; y: number; width: number; height: number };
+		}): PetBounds;
+	};
 };
 
 function box(left: number, top: number, width: number, height: number) {
@@ -99,5 +122,131 @@ describe("W526 pet window anchoring", () => {
 			workArea,
 		});
 		expect(capped).toEqual({ x: 0, y: 0, width: 1920, height: 1040 });
+	});
+});
+
+describe("W550 capsule anchor stability across morphs", () => {
+	const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+	const rest = { width: 173, height: 58 };
+	const expanded = { width: 190, height: 90 };
+
+	test("repeated hover expand/rest with odd/even widths never accumulates centre or bottom drift", () => {
+		const initial = { x: 1584, y: 774, ...rest };
+		const initialCenter = initial.x + initial.width / 2;
+		const initialBottom = initial.y + initial.height;
+
+		// Stateless callers that only carry integer bounds must also be safe.
+		let current = initial;
+		for (let cycle = 0; cycle < 100; cycle++) {
+			current = anchoredPetFrame({ current, size: expanded, workArea });
+			expect(Math.abs(current.x + current.width / 2 - initialCenter)).toBeLessThanOrEqual(0.5);
+			expect(current.y + current.height).toBe(initialBottom);
+			current = anchoredPetFrame({ current, size: rest, workArea });
+			expect(current).toEqual(initial);
+		}
+
+		// Main-process state: the floating anchor stays exact while bounds round.
+		const tracker = createPetFrameAnchor();
+		expect(tracker.capture(initial)).toEqual({ centerX: initialCenter, bottom: initialBottom });
+		let framed = initial;
+		for (let cycle = 0; cycle < 100; cycle++) {
+			framed = tracker.resize({ current: framed, size: expanded, workArea });
+			expect(Math.abs(framed.x + framed.width / 2 - initialCenter)).toBeLessThanOrEqual(0.5);
+			expect(framed.y + framed.height).toBe(initialBottom);
+			framed = tracker.resize({ current: framed, size: rest, workArea });
+			expect(framed).toEqual(initial);
+			expect(tracker.current()).toEqual({ centerX: initialCenter, bottom: initialBottom });
+		}
+	});
+
+	test("intermediate animation sizes reported every frame remain stable and return to rest", () => {
+		const initial = { x: 1584, y: 774, ...rest };
+		const initialCenter = initial.x + initial.width / 2;
+		const initialBottom = initial.y + initial.height;
+		const tracker = createPetFrameAnchor();
+		tracker.capture(initial);
+		const sequence = [
+			{ width: 176, height: 62 },
+			{ width: 179, height: 70 },
+			{ width: 183, height: 78 },
+			{ width: 186, height: 84 },
+			{ width: 189, height: 89 },
+			expanded,
+			{ width: 187, height: 86 },
+			{ width: 184, height: 80 },
+			{ width: 180, height: 72 },
+			{ width: 177, height: 65 },
+			rest,
+		];
+		let framed = initial;
+		for (let cycle = 0; cycle < 20; cycle++) {
+			for (const size of sequence) {
+				framed = tracker.resize({ current: framed, size, workArea });
+				expect(Math.abs(framed.x + framed.width / 2 - initialCenter)).toBeLessThanOrEqual(0.5);
+				expect(framed.y + framed.height).toBe(initialBottom);
+				expect(tracker.current()).toEqual({ centerX: initialCenter, bottom: initialBottom });
+			}
+			expect(framed).toEqual(initial);
+		}
+	});
+
+	test("dragging re-anchors the capsule at the new bottom-centre", () => {
+		const tracker = createPetFrameAnchor();
+		tracker.capture({ x: 1584, y: 774, ...rest });
+		let framed = tracker.resize({ current: { x: 1584, y: 774, ...rest }, size: expanded, workArea });
+		// User drags the expanded window to a new spot; main captures live bounds.
+		const dragged = { ...framed, x: 400, y: 500 };
+		expect(tracker.capture(dragged)).toEqual({ centerX: 495, bottom: 500 + dragged.height });
+		framed = tracker.resize({ current: dragged, size: rest, workArea });
+		expect(Math.abs(framed.x + framed.width / 2 - 495)).toBeLessThanOrEqual(0.5);
+		expect(framed.y + framed.height).toBe(500 + dragged.height);
+		framed = tracker.resize({ current: framed, size: expanded, workArea });
+		expect(framed.x).toBe(400);
+		expect(framed.y).toBe(500);
+	});
+
+	test("clamping against work-area edges never overwrites the stored anchor", () => {
+		// Right edge: expanded 240px-wide frame cannot fit at the stored centre,
+		// but shrinking back to rest must return to the original rect.
+		const rightRest = { x: 1740, y: 900, width: 173, height: 58 };
+		const rightAnchor = petAnchorFromBounds(rightRest);
+		const right = createPetFrameAnchor();
+		right.capture(rightRest);
+		const clampedRight = right.resize({
+			current: rightRest,
+			size: { width: 240, height: 120 },
+			workArea,
+		});
+		expect(clampedRight.x).toBe(1920 - 240);
+		expect(clampedRight.x + clampedRight.width).toBe(1920);
+		expect(right.current()).toEqual(rightAnchor);
+		expect(right.resize({ current: clampedRight, size: { width: 173, height: 58 }, workArea })).toEqual(rightRest);
+
+		// Top edge: a tall expansion clamps y to 0; shrinking restores the anchor.
+		const topRest = { x: 414, y: 2, width: 172, height: 58 };
+		const top = createPetFrameAnchor();
+		top.capture(topRest);
+		const clampedTop = top.resize({ current: topRest, size: { width: 172, height: 120 }, workArea });
+		expect(clampedTop.y).toBe(0);
+		expect(top.current()).toEqual(petAnchorFromBounds(topRest));
+		expect(top.resize({ current: clampedTop, size: { width: 172, height: 58 }, workArea })).toEqual(topRest);
+	});
+
+	test("main process wires the persistent anchor across resize and re-captures only on moves/reconcile", () => {
+		const main = readFileSync(new URL("../electron/main.cjs", import.meta.url), "utf8");
+		expect(main).toContain("const petFrameAnchor = createPetFrameAnchor();");
+		expect(main).toContain(
+			"const frame = petFrameAnchor.resize({ current: petWindow.getBounds(), size, workArea });",
+		);
+		expect(main).not.toContain("anchoredPetFrame({ current: petWindow.getBounds()");
+		const setPositionStart = main.indexOf("function setPetPosition(x, y)");
+		expect(setPositionStart).toBeGreaterThanOrEqual(0);
+		const setPosition = main.slice(setPositionStart, main.indexOf("\n}", setPositionStart));
+		expect(setPosition).toContain("petFrameAnchor.capture(petWindow.getBounds())");
+		const reconcileStart = main.indexOf("function reconcilePetWindow(reason)");
+		expect(reconcileStart).toBeGreaterThanOrEqual(0);
+		const reconcile = main.slice(reconcileStart, main.indexOf("\n}\n", reconcileStart));
+		expect(reconcile).toContain("petFrameAnchor.capture(");
+		expect(main).toContain("petFrameAnchor.clear();");
 	});
 });
