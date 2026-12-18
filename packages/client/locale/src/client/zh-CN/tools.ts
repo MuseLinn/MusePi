@@ -2451,6 +2451,32 @@ export const tools = {
 	"tools.secretAllowing": "允许中…",
 	"tools.secretSavedLine": "已保存 · {name}",
 	"tools.secretAllowedLine": "已允许 · {name}",
+	// 一次性验证码卡（code-request）：只收 4–12 位数字或字母，值不回显
+	"tools.codeTitle": "需要一次性验证码",
+	"tools.codeInputLabel": "一次性验证码",
+	"tools.codePlaceholder": "输入验证码",
+	"tools.codeFormatError": "验证码应为 4–12 位数字或字母。",
+	"tools.codeSubmit": "填入并继续",
+	"tools.codeSubmitting": "提交中…",
+	"tools.codePrivacyNote": "验证码只交给本机，不会出现在对话或日志里。",
+	"tools.codeReceivedLine": "已收到验证码 · 将填入 {host}",
+	// 浏览器接管卡（browser-handoff）：待接管 → 已接管 → 交还/跳过
+	"tools.handoffTitle": "需要接管浏览器",
+	"tools.handoffTakenTitle": "已接管浏览器",
+	"tools.handoffStateWaiting": "待接管",
+	"tools.handoffStateTaken": "已接管",
+	"tools.handoffTakeOver": "接管浏览器",
+	"tools.handoffTakingOver": "正在接管…",
+	"tools.handoffSkip": "跳过",
+	"tools.handoffSkipThis": "跳过这次",
+	"tools.handoffDeclining": "正在跳过…",
+	"tools.handoffDone": "处理完了，交还",
+	"tools.handoffReturning": "正在交还…",
+	"tools.handoffPendingNote": "接管后浏览器会交给你，Agent 会暂停操作。",
+	"tools.handoffTakenNote": "请在浏览器面板完成操作，处理完后回来交还。",
+	"tools.handoffReturnNote": "交还后 Agent 会从交接处继续，并先核对页面状态。",
+	"tools.handoffSettledDone": "已交还控制 · Agent 会继续",
+	"tools.handoffSettledSkip": "已跳过这次",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

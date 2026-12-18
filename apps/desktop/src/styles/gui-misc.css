@@ -4171,3 +4171,209 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 		opacity: 1;
 	}
 }
+
+/* ── Credential cards: one-time code & browser handoff (W505) ─────────────
+ * Same family as the secret request card after W499: 16px-radius glass sheet,
+ * 36px tinted tile, 15.5px title, a mono identity line, readable 13px copy and
+ * one primary/weak action pair. Both cards settle into the same one-line
+ * status bar once answered. */
+.gui-cred-card {
+	gap: 12px;
+	padding: 16px;
+	border-radius: var(--radius-2xl);
+}
+.gui-cred-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.gui-cred-tile {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 22%, var(--border));
+	background:
+		radial-gradient(
+			120% 90% at 28% 18%,
+			color-mix(in oklab, var(--color-accent) 20%, transparent),
+			transparent 68%
+		),
+		color-mix(in oklab, var(--color-accent) 9%, var(--color-surface-raised));
+	color: var(--color-accent);
+}
+.gui-cred-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-cred-title {
+	font-size: 15.5px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.005em;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.gui-cred-identity {
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-cred-chip {
+	flex: none;
+	align-self: flex-start;
+	margin-top: 1px;
+	padding: 2px 8px;
+	border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 1.45;
+	white-space: nowrap;
+}
+.gui-cred-chip--active {
+	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	color: var(--color-accent);
+}
+.gui-cred-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+.gui-cred-purpose {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--color-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.gui-cred-instruction {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 9%, transparent);
+	color: var(--color-text);
+	font-size: 12.5px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.gui-cred-instruction > svg {
+	flex: none;
+	margin-top: 2px;
+	color: var(--color-accent);
+}
+.gui-cred-card .gui-cred-error {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.gui-cred-inputrow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.gui-cred-inputrow .gui-cred-code-input {
+	flex: 1 1 200px;
+	min-width: 0;
+	letter-spacing: 0.04em;
+}
+.gui-cred-inputactions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	margin-left: auto;
+}
+.gui-cred-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 8px;
+}
+.gui-cred-actions .gui-cred-skip {
+	margin-right: auto;
+}
+.gui-cred-actions .gui-btn-primary,
+.gui-cred-inputactions .gui-btn-primary {
+	justify-content: center;
+	min-width: 68px;
+}
+.gui-cred-card .gui-cred-cancel {
+	background: transparent;
+	box-shadow: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	color: var(--color-text-muted);
+	padding-inline: 10px;
+	font-weight: 500;
+}
+.gui-cred-card .gui-cred-cancel:hover:not(:disabled),
+.gui-cred-card .gui-cred-cancel:focus-visible {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+.gui-cred-note {
+	display: flex;
+	align-items: flex-start;
+	gap: 5px;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-cred-note > svg {
+	flex: none;
+	margin-top: 2px;
+	opacity: 0.6;
+}
+/* Answered: one compact status row instead of a lingering form. */
+.gui-cred-card--settled {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	min-height: 42px;
+	padding: 8px 12px;
+	border-radius: var(--radius-xl);
+}
+.gui-cred-status-icon {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+.gui-cred-status-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
