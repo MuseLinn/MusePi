@@ -22,6 +22,8 @@ import type {
 	ConnectorRequestEndPayload,
 	ConnectorRequestPayload,
 	HelperCardPayload,
+	SecretProxyApprovalEndPayload,
+	SecretProxyApprovalPayload,
 	SecretRequestEndPayload,
 	SecretRequestPayload,
 	SessionEntry,
@@ -71,6 +73,8 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("ask-request"),
 		Type.Literal("secret-request"),
 		Type.Literal("secret-request-end"),
+		Type.Literal("secret-proxy-approval"),
+		Type.Literal("secret-proxy-approval-end"),
 		Type.Literal("connector-request"),
 		Type.Literal("connector-request-end"),
 		Type.Literal("mail-send-request"),
@@ -155,6 +159,10 @@ export type SessionStreamEvent =
 	| { kind: "secret-request"; seq: number; payload: SecretRequestPayload }
 	// Settlement broadcast for a secret card (including timeout/cancel).
 	| { kind: "secret-request-end"; seq: number; payload: SecretRequestEndPayload }
+	// Local credential proxy asks whether a request outside an entry's allowlist
+	// may use the real value (once / add rule / deny). Carries no secret values.
+	| { kind: "secret-proxy-approval"; seq: number; payload: SecretProxyApprovalPayload }
+	| { kind: "secret-proxy-approval-end"; seq: number; payload: SecretProxyApprovalEndPayload }
 	// The agent asked for a connector it is not connected to. The card decides
 	// whether to connect; enabling runs the same `connectors.connect` the
 	// settings page uses, inside the parked tool call.

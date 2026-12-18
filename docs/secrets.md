@@ -146,15 +146,17 @@ the name but never the value.
 | `request_contact` | `name`, `purpose` | Name and whether an address/phone/email exists; never the field values |
 | `request_one_time_code` | `origin`, `purpose` | `status` (`received`/`cancelled`), canonical `origin`, optional `expiresAt`; never the code |
 | `browser_handoff` | `reason`, `url?` | `handedBack` (`true`/`false`), optional `origin` and guidance; never pretends a skipped step ran |
-| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant, source/read-only marker, availability and non-sensitive summaries (never number/CVC or contact field values) |
+| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, proxy rules, bot grant, source/read-only marker, availability and non-sensitive summaries (never number/CVC or contact field values) |
 
 `name` must match `/^[A-Z][A-Z0-9_]{0,63}$/`. A stored value answers immediately
 only when it is readable and its scope covers the session's working directory. A
 value stored for other workspaces opens a `kind:"allow"` card: the answer extends
 the scope to that workspace without retyping the value. A missing or unreadable
 value opens `kind:"fill"`. `delivery` is `"env"` by default; `"file"` is for a
-command that takes a path (a certificate, kubeconfig, service-account JSON), and
-`"http"` keeps the value for `secret_request` header injection only (see below).
+command that takes a path (a certificate, kubeconfig, service-account JSON),
+`"http"` keeps the value for `secret_request` header injection only (see below),
+and `"proxy"` keeps it for the local credential proxy (a per-grant fake
+placeholder in bash; see below).
 A stored entry keeps the delivery it was saved with. A card times out as a cancel
 after ten minutes. Interactive collection requires a host that implements the
 `requestSecret` UI channel (the daemon approval bridge); a headless/TUI host
@@ -258,15 +260,130 @@ disables the writers. `secret.set` accepts the same `delivery: "http"` +
 scheme/header/username/origins, never the value); `secret.answer` carries the
 same optional configuration when a card saves an HTTP entry.
 
-### Local credential proxy (UI contract, W537)
+### Local credential proxy (`proxy` delivery)
 
-The Vault offers **Local proxy** as a delivery for locally stored secret-kind entries only — logins, cards, contacts and read-only external-provider rows never show it. Configuration: authentication `Bearer`, custom `Header` (valid non-hop-by-hop, non-`Proxy-*` header name) or `Basic` (non-empty username), plus 1–20 rules of exact public DNS `host` (lower-cased; no wildcard, IP literal, `localhost`, scheme, port or path), optional `pathPrefix` (leading `/`, normalized, boundary-matched, no query/fragment, `..` or encoded slashes) and an explicit subset of `GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS`. Invalid fields show inline row errors and block submission; duplicate host + pathPrefix rules, missing methods, more than 20 rules and connection/proxy header names are rejected. The add/replace form validates to `secret.set { delivery: "proxy", proxy }`; the Edit/authorize panel sends `secret.update { name, bots?, proxy }` without the value. Rows show delivery **Local proxy** plus `Rules: host /v1/* · GET,POST +N` and never a value. Backend wiring (W536) must accept `proxy` on set/update/list and add it to `SecretEntryView`; until the wire package gains `proxy`, the desktop UI keeps these types local (`apps/desktop/src/plugins/ui-secrets/proxy.ts`).
+`proxy` is an explicit opt-in delivery for **local `kind:"secret"` entries only**
+(login/card/contact and external-provider projections are refused; `env` stays
+the default, so existing entries never migrate automatically). The value stays
+in the encrypted vault envelope; a bash child gets only a random per-grant fake
+`mspp_…` as `$MUSEPI_SECRET_<NAME>` plus the grant's local proxy/CA env. The
+daemon-held real value is substituted into the configured auth header only when
+an HTTPS request matches that entry's allowlist, or after the person approves a
+card.
 
-The form states the delivery contract: bash only receives a fake value, commands go through `HTTPS_PROXY` to the local proxy, and only allowlisted matching HTTPS requests have the configured auth header swapped before leaving the machine. Denied, timed-out or unanswered requests never inject the real value and never fall back to the real env value. It does not change the system trust store (the one-shot CA is injected for that command only), and it does not cover body/query, plain HTTP, HTTP/2, gRPC, compressed responses or mTLS; HTTPS on the default port 443 only, exact hosts, up to 20 rules.
+Metadata is `SecretProxyConfig { scheme: "bearer" | "header" | "basic",
+header?, username?, rules }` on `SecretEntryView.proxy` (only for
+`delivery: "proxy"`), stored as non-secret rules in `proxy?` beside `http?`.
+Each `SecretProxyRule` is `{ host, pathPrefix?, methods }`: exact lowercase
+punycode host (no wildcard/IP/local name/userinfo/port/path/query), default
+`pathPrefix "/"` matched on segment boundaries (`/v1` matches `/v1` and
+`/v1/x`, not `/v10`/`/v1x`), explicit `GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS`
+and 1–20 unique rules. Paths reject `..`, backslashes, control characters and
+encoded separators/dots; header schemes reject hop-by-hop/proxy/framing headers.
+The same normalizer validates `secret.set`, `secret.update`, `secret.answer`,
+approval-proposed rules and stored metadata (malformed stored config is dropped
+without crashing the vault). `secret.set` requires `proxy` with
+`delivery:"proxy"` (or keeps an existing proxy entry's config when only its
+value is replaced); `secret.update` edits `proxy` rules/scheme without touching
+the value; `secret.answer` accepts the same pair when a card saves a proxy
+entry. `request_secret` reports an existing proxy entry's env placeholder and
+never its value; `list_secrets` includes the non-secret rules; provider entries
+never support `proxy`.
 
-**Proxy uses (read-only)** — when `secret.proxyUses { limit: 50 }` returns `{ uses }`, the Vault shows the read-only usage list: time, credential name, `host`, method, outcome and a Bot/session/actor summary. The adapter keeps only those columns; value, query, header and body fields never reach the component (extra payload keys are dropped), and the panel stays hidden when a daemon does not return a `uses` array or while a form is open.
+The proxy server starts lazily only when a bash call includes an allowed proxy
+entry (never for env/file/http-only calls), listens on `127.0.0.1:0`, and stores
+only the SHA-256 of each random 32-byte grant token. A per-bash-call / per-async
+job grant carries one unique fake per included entry and is released in the
+tool's `finally` (foreground, auto-background, async job completion), removing
+its temporary `.curlrc` directory and invalidating the token (expired/unknown
+grants get 407). Child env is host-controlled and merged **last** after
+model-supplied env, secret env and GitHub env: `HTTPS_PROXY`/`https_proxy` with
+the grant token as userinfo, fixed `NO_PROXY`/`no_proxy`
+`localhost,127.0.0.1,::1`, `NODE_USE_ENV_PROXY=1`, CA variables (`NODE_EXTRA_CA_CERTS`,
+`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`,
+`PIP_CERT`, `DENO_CERT`, `AWS_CA_BUNDLE`), and `CURL_HOME` pointing at a 0700
+per-grant dir whose `.curlrc` names the public CA (Windows Schannel builds also
+get `ssl-no-revoke`, since an ephemeral local CA has no CRL; upstream
+verification stays strict). `HTTP_PROXY`/`ALL_PROXY` are not set, `process.env`
+is unchanged, and system trust stores are never modified. A server/grant start
+failure raises a `ToolError` and never falls back to a real env/file value;
+`bashInjection:"referenced"` starts a proxy only when the command names a proxy
+entry's variable. Output scrubbing covers the real value, fakes and the grant
+token (`[secret:<NAME>]` / `[secret:PROXY_GRANT]`).
 
-**Collision approval card** — `ProxyApprovalCard` (`packages/client-core/src/components/ProxyApprovalCard.tsx`) reuses the ask/secret card family (`gui-approval-wrap` / `gui-ask-card` / `FoldHead`): the title names the Bot (or user), credential and host; the body shows credential name + purpose, `{METHOD} https://{host}{path}` with any query stripped, the exact rule `Add to allowlist writes` (host + pathPrefix + methods), existing rules, the "real value never shown or sent" explanation and the deny/timeout note. Exactly three actions: **Just this once**, **Add to allowlist**, **Deny**; a live countdown defaults to 120 s (`Auto-deny in mm:ss`), and a past-due/expired card renders a timed-out status with no actions. `secretProxyApprovalFromPayload` strips query/fragment and untrusted fields; `onAnswer(decision)` reports `once | add | deny`, and `onTimeout` fires once on live expiry. Wiring point for the daemon's pending approval channel (`approval-bridge`, `purpose/kind: "proxy-access"`): push the pending request, render this card in the dock, answer `secret.proxyApprovalAnswer { requestId, decision }`; the daemon owns the 120 s timeout (`secrets.proxyApprovalTimeoutMs`). Until the W536 bridge lands the card is fixture-driven (probe `w537-secret-proxy-ui.tsx`); ChatView/SideSessionView wiring is pending. Default, timeout and no-UI remain deny: the request continues with the fake value only and never receives the real value.
+For each `CONNECT host:443` the server validates the Basic proxy token and a
+public DNS host, replies 200, terminates TLS with a per-host leaf signed for
+exactly that host by an in-memory one-time ECDSA P-256 CA (private key never on
+disk; public PEM is owner-only under `<agentDir>/secrets/proxy/ca.pem`), accepts
+only HTTP/1.1 origin-form requests whose Host and SNI equal the tunnel host, and
+rejects other ports/plain HTTP/ambiguous credentials. It identifies at most one
+entry from the fake in that entry's configured auth header (`Bearer <fake>`,
+exact custom header, or `Basic base64(username:fake)`), then re-reads current
+metadata on every request: allowlisted host/443/path/method → decrypt that one
+entry and replace only its configured auth header (bearer/header/basic), never
+another entry's value or rule. Redirects are never followed (the client's next
+request is evaluated afresh); private/loopback/link-local/CGNAT/reserved DNS
+answers, mixed public+private answers, IP literals, non-443 targets and upstream
+certificate failures fail closed (`403`/`502`); the connection is pinned to the
+validated globally-routable address with SNI/certificate verification for the
+hostname. Injected requests force `Accept-Encoding: identity`, drop
+`Range`/`If-Range`, strip hop-by-hop headers, never forward proxy auth headers,
+and never modify the body. An injected response removes `Content-Length` and
+`Content-Encoding`, returns 502 if an upstream ignores identity and sends a
+compressed encoding, and streams response bytes through a byte-safe redactor
+(real value forms plus Basic auth encodings, cross-chunk prefixes, UTF-8
+boundaries, SSE chunks emitted without extra buffering) with no buffering of
+non-injected responses. HTTP/2, gRPC, WebSocket upgrade, mTLS, QUIC, body/query
+substitution and decompress/recompress are not supported (fail closed).
+
+A fake matching an entry outside its allowlist triggers
+`secret-proxy-approval` (payload `SecretProxyApprovalPayload { requestId,
+grantId, sessionId, botId?, botName?, entryName, purpose?, method, host, path,
+proposedRule, timeoutMs, createdAt }`; no value/fake/token/body/query) with
+`secret-proxy-approval-end` on settlement. The card has three actions answered
+through `secret.proxyApprovalAnswer { requestId, decision: "once" | "add" |
+"deny", sessionId? }`: `once` injects this one request only (the first requester
+if concurrent requests were deduplicated; other waiters are denied), `add`
+atomically appends `proposedRule` to that entry's `rules` before injecting
+(write failure resolves deny and never injects), `deny`/timeout/cancellation
+never injects. The default approval budget is 120 s (setting
+`secrets.proxyApprovalTimeoutMs`), absent UI/capability denies immediately, and
+`secrets.proxyDenyMode` chooses `"forward"` (default: keep forwarding the fake;
+no real value) or `"reject"` (return 403 without contacting upstream). Pending
+cards are deduplicated by grant/entry/host/method/path, capped at 3 per grant
+and 16 per process, broadcast/replayed in session snapshots/subscriptions and
+cancelled when the request aborts. Rule edits/removals in the Vault apply on the
+next request of an existing grant.
+
+Every recognized fake pre-writes an `attempt` row and updates it to a terminal
+outcome (`injected`, `allowed_once`, `rule_added`, `denied`, `timeout`,
+`no_rule_forward_fake`, `unavailable`, `forbidden_destination`,
+`response_blocked`, `upstream_error`, `ambiguous`) in the WAL SQLite ledger
+`getProxyAuditPath(agentDir)` (default `proxy-audit.db`, 90-day prune, 0600
+where supported). Rows contain grant id, session/bot/tool-call context, entry
+name, scheme, host, port, method, pathname without query, outcome, approval id,
+rule index, status, duration and byte counts — never a value, fake, grant token,
+header, body, Cookie or query. If the audit pre-write fails the request is
+refused (`503`) and no real value is injected. `secret.proxyUses { entry?, limit? }`
+returns `{ uses: SecretProxyUseView[] }` read-only without creating the ledger;
+a successful injection best-effort touches the entry's `lastUsedAt`.
+
+Limits/privacy: within an allowed host/path/method the credential can still be
+used for any action that API permits; the proxy does not prevent malicious
+commands from misusing an allowed API, same-OS-user local processes reading the
+agent dir/master key or daemon memory, or users writing real values into
+commands/files directly. Because out-of-allowlist requests must be inspected, an
+authenticated grant's HTTPS traffic to any host is decrypted in daemon memory
+(never logged or written); clients must honour `HTTPS_PROXY` + the injected CA
+(or `.curlrc`) and support HTTP/1.1 + CONNECT — on this Windows 11 test host
+curl 8.23 (Schannel) works through `CURL_HOME/.curlrc` with `ssl-no-revoke`,
+while Node 24.21 `--use-env-proxy`/`NODE_USE_ENV_PROXY=1` was observed to send
+CONNECT without the proxy URL's userinfo credentials (407) instead of
+authenticating, so such Node fetch clients need a client that sends
+`Proxy-Authorization` or curl; Python/Go/Rust/WSL/git with a local CA are not
+claimed as verified here. Compressed injected responses are rejected (502) rather
+than decompressed; SSE and uncompressed responses are supported; the proxy is
+not a substitute for short-lived tokens or HTTP/app-specific tools.
 
 ### Saved logins
 
@@ -446,7 +563,7 @@ or a missing card/contact field is refused clearly. Events are
 ```
 <agentDir>/agent-secrets/
   secrets.json          # AES-256-GCM envelope per name (values only)
-  metadata.json         # name, purpose, scope, delivery, http?, timestamps (0600, atomic write)
+  metadata.json         # name, purpose, scope, delivery, http?, proxy?, timestamps (0600, atomic write)
   .master.key           # per-profile master key (0600) — plain form
   .master.key.wrapped   # same key wrapped by a passphrase (0600) — protected form
   mcp-grants.json       # server + endpoint → allowed names (0600)
@@ -505,7 +622,10 @@ Every bash child process receives `MUSEPI_SECRET_<NAME>`, for every decryptable
 entry is never exported to the environment: it is written to
 `agent-secrets/files/<NAME>` (directory 0700, file 0600 where the platform has
 POSIX modes) and the tool result names that path. An `http` entry is exported
-to neither: the value is only used inside a local `secret_request` header. The
+to neither: the value is only used inside a local `secret_request` header. A
+`proxy` entry exports only a per-grant random `mspp_…` fake plus the grant's
+proxy/CA env (see the proxy section); its real value never enters the child, and
+an `http` or `proxy` value stays inside the daemon. The
 value is only in that child's environment:
 
 - `process.env` is never modified.
@@ -577,10 +697,12 @@ use would otherwise wait for a future same-named entry to inherit it.
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value?, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login" \| "card" \| "contact", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] }, card?: { number, expMonth, expYear, cvc?, name?, billing? }, contact?: { name?, line1?, line2?, city?, region?, postalCode?, country?, phone?, email? } }` | `{ entry }`       |
-| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? }, card?: { expMonth?, expYear?, name?, billing? }, contact?: { name? \| "", line1? \| "", … } }` | `{ entry }`                                |
+| `secret.set`     | `{ name, value?, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http" \| "proxy", http?: { scheme, header?, username?, origins }, proxy?: { scheme, header?, username?, rules }, bots?: "all" \| string[], kind?: "secret" \| "login" \| "card" \| "contact", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] }, card?: { number, expMonth, expYear, cvc?, name?, billing? }, contact?: { name?, line1?, line2?, city?, region?, postalCode?, country?, phone?, email? } }` | `{ entry }`       |
+| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? }, card?: { expMonth?, expYear?, name?, billing? }, contact?: { name? \| "", line1? \| "", … }, proxy?: { scheme, header?, username?, rules } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http" \| "proxy", http?: { scheme, header?, username?, origins }, proxy?: { scheme, header?, username?, rules }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `secret.proxyApprovalAnswer` | `{ requestId, decision: "once" \| "add" \| "deny", sessionId? }` | `{ ok: true }` (settles a proxy access card; `add` persists its rule first) |
+| `secret.proxyUses` | `{ entry?, limit? }` | `{ uses: SecretProxyUseView[] }` (read-only proxy audit ledger; no values/tokens/query) |
 | `credential.useAnswer` | `{ requestId, decision: "allow" \| "deny", sessionId? }` | `{ ok: true }` (settles one per-use card/contact confirmation) |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }` (saves only in daemon memory; invalid codes keep the card open) |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
@@ -595,10 +717,11 @@ Timestamps in `SecretEntryView` are epoch milliseconds. `secret.answer` saves
 the value in the daemon before resolving the tool's promise, so the tool only
 sees which action won. `"workspace"` resolves to the pending request's session
 directory; `secret.set` refuses it because the settings page has no session
-context. `secret.update` needs at least one of `scope`, `bots`, `login`, `card`
-or `contact`: it widens a narrowed scope to `"all"`, sets the bot grant (`"all"`
-or a non-empty, deduplicated list of at most 100 bot ids), edits a login's
-non-secret half, a card's expiry/holder/billing contact, or a contact's fields.
+context. `secret.update` needs at least one of `scope`, `bots`, `login`, `card`,
+`contact` or `proxy`: it widens a narrowed scope to `"all"`, sets the bot grant
+(`"all"` or a non-empty, deduplicated list of at most 100 bot ids), edits a
+login's non-secret half, a card's expiry/holder/billing contact, a contact's
+fields or a proxy entry's routing rules (without changing its value).
 `secret.set` and `secret.update` validate `bots` the same way; a card answer
 defaults a new entry in a bot session to that bot, keeps a stored entry's bots
 when the answer omits them, and `allow` adds the asking bot to a restricted

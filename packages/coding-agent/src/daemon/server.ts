@@ -59,6 +59,8 @@ import type {
 	SecretProviderDisconnectParams,
 	SecretProviderRefreshParams,
 	SecretProviderSetBotsParams,
+	SecretProxyApprovalAnswerParams,
+	SecretProxyUsesParams,
 	SecretRephraseParams,
 	SecretSetMcpGrantParams,
 	SecretSetParams,
@@ -7627,6 +7629,14 @@ export class DaemonServer {
 			}
 			case "secret.answer": {
 				return this.#services.get<SecretService>("secrets").answer((params ?? {}) as SecretAnswerParams);
+			}
+			case "secret.proxyApprovalAnswer": {
+				return this.#services
+					.get<SecretService>("secrets")
+					.proxyApprovalAnswer((params ?? {}) as SecretProxyApprovalAnswerParams);
+			}
+			case "secret.proxyUses": {
+				return this.#services.get<SecretService>("secrets").proxyUses((params ?? {}) as SecretProxyUsesParams);
 			}
 			case "credential.useAnswer": {
 				return this.#services

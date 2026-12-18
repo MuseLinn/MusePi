@@ -124,6 +124,18 @@ export const settings = {
 	"Compatible with scripts that read the variables themselves": "适用于自己读取这些变量的脚本",
 	"Only named secrets": "只注入点名的密钥",
 	"Inject only $MUSEPI_SECRET_<NAME> names present in the command": "只注入命令里出现的 $MUSEPI_SECRET_<NAME>",
+	"Local proxy approval timeout": "本地代理审批超时",
+	"Milliseconds to wait for a proxy access card before denying real-value injection":
+		"等待代理访问审批卡的毫秒数；超时后不注入真值",
+	"Local proxy deny behavior": "本地代理拒绝行为",
+	"What a denied or timed-out request does: keep forwarding the fake value or reject with 403":
+		"被拒绝或超时的请求如何处理：继续转发假值，或直接返回 403",
+	"Forward fake": "继续转发假值",
+	"The request continues with the useless fake value": "请求继续携带无用的假值",
+	"Reject locally": "本地拒绝",
+	"Return 403 without forwarding the request": "不转发请求，直接返回 403",
+	"Local proxy audit retention": "本地代理审计保留天数",
+	"Days to keep proxy usage ledger rows before pruning": "代理使用记录裁剪前保留的天数",
 	"Relay a share connects through (wss://host[:port]). Empty by default: this build ships no relay. Point it at a self-hosted relay, a LAN address, or a tunnel origin you control":
 		"分享连接所用的中继（wss://host[:port]）。默认为空：本构建不附带中继。可以指向自建中继、局域网地址，或你自己控制的隧道域名",
 	"Share viewer/upload base used by /share (encrypted blob upload + viewer; links are <base>/<id>#<key>). Empty by default: this build ships no share server, so set your own or use the gist store":

@@ -19,6 +19,10 @@ import type {
 	SecretProviderSetBotsParams,
 	SecretProviderSetBotsResult,
 	SecretProvidersResult,
+	SecretProxyApprovalAnswerParams,
+	SecretProxyApprovalAnswerResult,
+	SecretProxyUsesParams,
+	SecretProxyUsesResult,
 	SecretRephraseParams,
 	SecretScope,
 	SecretScopeChoice,
@@ -48,6 +52,7 @@ import { disposeSecretDirectory, getSecretDirectory, type SecretDirectory } from
 import { listMcpGrants, setMcpGrant, validateMcpServerName } from "../../secrets/mcp-grants";
 import { isProviderKind } from "../../secrets/providers/store";
 import type { ProviderCredentials, ProviderKind } from "../../secrets/providers/types";
+import { readSecretProxyUses } from "../../secrets/proxy";
 import type { ApprovalBridge, PendingSecret } from "../approval-bridge";
 import type { DaemonService } from "./types";
 
@@ -136,6 +141,8 @@ export class SecretService implements DaemonService {
 		"secret.update": "update",
 		"secret.delete": "delete",
 		"secret.answer": "answer",
+		"secret.proxyApprovalAnswer": "proxyApprovalAnswer",
+		"secret.proxyUses": "proxyUses",
 		"secret.unlock": "unlock",
 		"secret.encrypt": "encrypt",
 		"secret.decrypt": "decrypt",
@@ -302,6 +309,7 @@ export class SecretService implements DaemonService {
 		const bots = p.bots !== undefined ? validateSecretBots(p.bots) : undefined;
 		const store = getAgentSecretStore(this.#deps.agentDir());
 		if (p.kind === "card") {
+			if (p.proxy !== undefined) throw new Error("Proxy delivery is only available for plain secret entries.");
 			// A card's number and CVC stay in the encrypted envelope; nothing here
 			// reaches bash, a file or the provider-boundary registration.
 			if (!p.card) throw new Error("A card entry needs card details");
@@ -309,6 +317,7 @@ export class SecretService implements DaemonService {
 			return { entry };
 		}
 		if (p.kind === "contact") {
+			if (p.proxy !== undefined) throw new Error("Proxy delivery is only available for plain secret entries.");
 			if (!p.contact) throw new Error("A contact entry needs contact fields");
 			const entry = await store.setContact(name, p.contact, p.purpose, p.scope === "all" ? "all" : undefined, bots);
 			return { entry };
@@ -317,6 +326,9 @@ export class SecretService implements DaemonService {
 		if (p.kind === "login") {
 			if (p.http !== undefined) {
 				throw new Error('http configuration is only valid for delivery "http"');
+			}
+			if (p.delivery === "proxy" || p.proxy !== undefined) {
+				throw new Error("Proxy delivery is only available for plain secret entries.");
 			}
 			// A login saved from Settings → Vault: same rules as the request card —
 			// the password passes the shared value floor, site/username are trimmed
@@ -342,6 +354,25 @@ export class SecretService implements DaemonService {
 			});
 			return { entry };
 		}
+		if (p.proxy !== undefined && p.delivery !== "proxy") {
+			throw new Error('proxy configuration is only valid for delivery "proxy"');
+		}
+		if (p.delivery === "proxy" && p.proxy === undefined) {
+			// Replacing an existing proxy entry's value may omit metadata, but a
+			// brand-new proxy entry must carry its rules.
+			const existing = await store.getEntry(name);
+			if (!(existing?.delivery === "proxy" && existing.proxy)) {
+				throw new Error("Proxy delivery requires a proxy configuration with scheme and rules");
+			}
+		}
+		if (p.delivery === "proxy") {
+			const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, p.delivery, {
+				...(bots !== undefined ? { bots } : {}),
+				...(p.proxy !== undefined ? { proxy: p.proxy } : {}),
+			});
+			notifyAgentSecretSaved(this.#deps.agentDir(), name, value);
+			return { entry };
+		}
 		const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, p.delivery, {
 			...(bots !== undefined ? { bots } : {}),
 			...(p.http !== undefined ? { http: p.http } : {}),
@@ -365,8 +396,9 @@ export class SecretService implements DaemonService {
 		const hasLogin = p.login !== undefined;
 		const hasCard = p.card !== undefined;
 		const hasContact = p.contact !== undefined;
-		if (!hasScope && !hasBots && !hasLogin && !hasCard && !hasContact) {
-			throw new Error("secret.update needs scope, bots, login, card or contact metadata to change.");
+		const hasProxy = p.proxy !== undefined;
+		if (!hasScope && !hasBots && !hasLogin && !hasCard && !hasContact && !hasProxy) {
+			throw new Error("secret.update needs scope, bots, login, card, contact or proxy metadata to change.");
 		}
 		if (hasScope && p.scope !== "all") {
 			throw new Error("Only widening to every session is supported here.");
@@ -380,6 +412,7 @@ export class SecretService implements DaemonService {
 		if (hasLogin) entry = await store.updateLogin(name, p.login!);
 		if (hasCard) entry = await store.updateCard(name, p.card!);
 		if (hasContact) entry = await store.updateContact(name, p.contact!);
+		if (hasProxy) entry = await store.updateProxy(name, p.proxy);
 		if (hasBots && bots !== undefined) entry = await store.setBots(name, bots);
 		if (hasScope) entry = await store.setScope(name, "all");
 		const result = entry ?? (await store.getEntry(name));
@@ -420,6 +453,9 @@ export class SecretService implements DaemonService {
 						: pending.botId
 							? [pending.botId]
 							: "all";
+			if (pending.kind !== "fill" && (p.proxy !== undefined || p.delivery === "proxy")) {
+				throw new Error("Proxy delivery is only available for plain secret entries.");
+			}
 			if (pending.kind === "card") {
 				if (!p.card) throw new Error("A card answer needs card details");
 				await store.setCard(pending.name, p.card, pending.purpose, scope, bots);
@@ -452,16 +488,22 @@ export class SecretService implements DaemonService {
 					},
 				});
 			} else {
-				if (p.http !== undefined && (p.delivery ?? pending.delivery) !== "http") {
+				const resolvedDelivery = p.delivery ?? pending.delivery;
+				if (p.http !== undefined && resolvedDelivery !== "http") {
 					throw new Error('http configuration is only valid for delivery "http"');
 				}
+				if (p.proxy !== undefined && resolvedDelivery !== "proxy") {
+					throw new Error('proxy configuration is only valid for delivery "proxy"');
+				}
 				const http = p.http ?? pending.http;
+				const proxy = p.proxy ?? pending.proxy;
 				const value = validateSecretValue(p.value);
 				// `undefined` keeps what the entry already had; a new entry defaults to
 				// every session, which is the pre-scope behaviour.
-				await store.set(pending.name, value, pending.purpose, scope, p.delivery ?? pending.delivery, {
+				await store.set(pending.name, value, pending.purpose, scope, resolvedDelivery, {
 					...(bots !== undefined ? { bots } : {}),
 					...(http ? { http } : {}),
+					...(proxy ? { proxy } : {}),
 				});
 				notifyAgentSecretSaved(this.#deps.agentDir(), pending.name, value);
 			}
@@ -517,6 +559,41 @@ export class SecretService implements DaemonService {
 			throw new Error(`Unknown secret request: ${pending.requestId}`);
 		}
 		return { ok: true };
+	}
+
+	/** Answer a local-proxy out-of-allowlist approval card. */
+	async proxyApprovalAnswer(params: SecretProxyApprovalAnswerParams): Promise<SecretProxyApprovalAnswerResult> {
+		const p = (params ?? {}) as Partial<SecretProxyApprovalAnswerParams>;
+		if (typeof p.requestId !== "string" || p.requestId === "") throw new Error("Missing proxy requestId");
+		const decision = p.decision;
+		if (decision !== "once" && decision !== "add" && decision !== "deny") {
+			throw new Error("Invalid proxy approval decision: must be once, add or deny");
+		}
+		const { live, pending } = this.#findPendingProxyApproval(p.requestId, p.sessionId);
+		if (decision === "add") {
+			try {
+				await getAgentSecretStore(this.#deps.agentDir()).addProxyRule(pending.entryName, pending.proposedRule);
+			} catch (error) {
+				// Persisting the rule is part of `add`; a failure must never inject.
+				live.approvals.resolveProxyApproval(p.requestId, "deny");
+				throw error;
+			}
+		}
+		if (!live.approvals.resolveProxyApproval(p.requestId, decision)) {
+			throw new Error(`Unknown proxy approval: ${p.requestId}`);
+		}
+		return { ok: true };
+	}
+
+	/** Read-only proxy usage ledger query (no values, headers, bodies or queries). */
+	async proxyUses(params: SecretProxyUsesParams): Promise<SecretProxyUsesResult> {
+		const p = (params ?? {}) as Partial<SecretProxyUsesParams>;
+		const entry = typeof p.entry === "string" && p.entry.trim() !== "" ? p.entry.trim() : undefined;
+		const limit =
+			typeof p.limit === "number" && Number.isFinite(p.limit)
+				? Math.min(500, Math.max(1, Math.floor(p.limit)))
+				: 100;
+		return { uses: readSecretProxyUses(this.#deps.agentDir(), { ...(entry ? { entry } : {}), limit }) };
 	}
 
 	/** Unlock a passphrase-protected store for this process; nothing is written. */
@@ -586,6 +663,27 @@ export class SecretService implements DaemonService {
 		}
 		await setMcpGrant(this.#deps.agentDir(), server, target, keys);
 		return { servers: await listMcpGrants(this.#deps.agentDir()) };
+	}
+
+	#findPendingProxyApproval(
+		requestId: string | undefined,
+		sessionId: string | undefined,
+	): { live: SecretLiveSession; pending: import("../approval-bridge").PendingProxyApproval } {
+		if (typeof requestId !== "string" || requestId.length === 0) {
+			throw new Error("Missing proxy approval requestId");
+		}
+		if (typeof sessionId === "string" && sessionId.length > 0) {
+			const live = this.#deps.get(sessionId);
+			if (!live) throw new Error(`Unknown session: ${sessionId}`);
+			const pending = live.approvals.pendingProxyApprovals.get(requestId);
+			if (!pending) throw new Error(`Unknown proxy approval: ${requestId}`);
+			return { live, pending };
+		}
+		for (const live of this.#deps.allSessions()) {
+			const pending = live.approvals.pendingProxyApprovals.get(requestId);
+			if (pending) return { live, pending };
+		}
+		throw new Error(`Unknown proxy approval: ${requestId}`);
 	}
 
 	#findPending(

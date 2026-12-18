@@ -49,9 +49,19 @@ import type {
 	AgentSecretUIContext,
 	SecretDelivery,
 	SecretHttpConfig,
+	SecretProxyConfig,
 } from "../secrets/agent-store";
 import type { OneTimeCodeAskResult, OneTimeCodeUIContext } from "../secrets/one-time-code-ui";
 import { getOneTimeCodeVault } from "../secrets/one-time-code-vault";
+import type {
+	AgentSecretProxyApprovalUIContext,
+	SecretProxyApprovalDecision,
+	SecretProxyApprovalPayload,
+	SecretProxyApprovalRequest,
+	SecretProxyApprovalResult,
+	SecretProxyMethod,
+	SecretProxyProposedRule,
+} from "../secrets/proxy/types";
 import type {
 	CredentialUseAsk,
 	CredentialUseDecision,
@@ -142,6 +152,8 @@ export interface PendingSecret {
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration when `delivery` is `http`. */
 	http?: SecretHttpConfig;
+	/** Proxy routing metadata when `delivery` is `proxy`. */
+	proxy?: SecretProxyConfig;
 	/** For `login`: the site the agent is on. */
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
@@ -181,6 +193,7 @@ export function secretRequestPayload(record: PendingSecret): {
 	kind: "fill" | "allow" | "login" | "card" | "contact";
 	delivery: SecretDelivery;
 	http?: SecretHttpConfig;
+	proxy?: SecretProxyConfig;
 	site?: string;
 	helpUrl?: string;
 	extraFields?: Array<{ label: string; hidden?: boolean }>;
@@ -206,6 +219,7 @@ export function secretRequestPayload(record: PendingSecret): {
 		kind: record.kind,
 		delivery: record.delivery,
 		...(record.http ? { http: record.http } : {}),
+		...(record.proxy ? { proxy: record.proxy } : {}),
 		...(record.site ? { site: record.site } : {}),
 		...(record.helpUrl ? { helpUrl: record.helpUrl } : {}),
 		...(record.extraFields?.length ? { extraFields: record.extraFields } : {}),
@@ -216,6 +230,47 @@ export function secretRequestPayload(record: PendingSecret): {
 		...(record.botName ? { botName: record.botName } : {}),
 		...(record.providerHint ? { providerHint: record.providerHint } : {}),
 		...(record.alternatives?.length ? { alternatives: record.alternatives } : {}),
+	};
+}
+
+/** One out-of-allowlist proxy request parked on a person's decision card. */
+export interface PendingProxyApproval {
+	requestId: string;
+	grantId: string;
+	sessionId: string;
+	botId?: string;
+	botName?: string;
+	entryName: string;
+	purpose?: string;
+	method: SecretProxyMethod;
+	host: string;
+	path: string;
+	proposedRule: SecretProxyProposedRule;
+	timeoutMs: number;
+	createdAt: number;
+	resolve(decision: SecretProxyApprovalDecision): void;
+}
+
+/** Wire payload for a `secret-proxy-approval` push; shared by live broadcast and replay. */
+export function secretProxyApprovalPayload(record: PendingProxyApproval): SecretProxyApprovalPayload {
+	return {
+		requestId: record.requestId,
+		grantId: record.grantId,
+		sessionId: record.sessionId,
+		...(record.botId ? { botId: record.botId } : {}),
+		...(record.botName ? { botName: record.botName } : {}),
+		entryName: record.entryName,
+		...(record.purpose ? { purpose: record.purpose } : {}),
+		method: record.method,
+		host: record.host,
+		path: record.path,
+		proposedRule: {
+			host: record.proposedRule.host,
+			pathPrefix: record.proposedRule.pathPrefix,
+			methods: [...record.proposedRule.methods],
+		},
+		timeoutMs: record.timeoutMs,
+		createdAt: record.createdAt,
 	};
 }
 
@@ -565,9 +620,13 @@ export interface ApprovalBridge {
 	resolveAsk(requestId: string, answer: string | ExtensionAskDialogResult | null): boolean;
 	/** Active secret requests keyed by requestId. */
 	pendingSecrets: Map<string, PendingSecret>;
+	/** Active credential-proxy out-of-allowlist approvals keyed by requestId. */
+	pendingProxyApprovals: Map<string, PendingProxyApproval>;
 	/** Answer a pending secret request. Persistence happens in SecretService
 	 *  before this settlement; the tool only learns which action won. */
 	resolveSecret(requestId: string, action: AgentSecretAnswer["action"], picked?: string): boolean;
+	/** Answer a pending proxy approval. `add` rules are persisted by SecretService before this. */
+	resolveProxyApproval(requestId: string, decision: "once" | "add" | "deny"): boolean;
 	/** Active connector requests keyed by requestId. */
 	pendingConnectors: Map<string, PendingConnectorRequest>;
 	/** Answer a pending connector request. The card decides connect-or-decline;
@@ -608,6 +667,7 @@ export interface ApprovalBridge {
 		approvals: RecentApprovalResolution[];
 		asks: string[];
 		secrets: string[];
+		proxyApprovals: string[];
 		connectors: string[];
 		mailSends: string[];
 		computerHandoffs: string[];
@@ -634,6 +694,10 @@ export interface ApprovalBridgeOptions {
 	onSecretRequest?: (record: PendingSecret) => void;
 	/** Called after a secret request settles, including the timeout cancel. */
 	onSecretResolved?: (requestId: string) => void;
+	/** Push a newly parked proxy access approval to subscribers. */
+	onProxyApprovalRequest?: (record: PendingProxyApproval) => void;
+	/** Called after a proxy approval settles, including timeout/cancel. */
+	onProxyApprovalResolved?: (requestId: string) => void;
 	/** Push a newly parked connector request to subscribers. */
 	onConnectorRequest?: (record: PendingConnectorRequest) => void;
 	/** Called after a connector request settles, including the timeout decline. */
@@ -731,6 +795,7 @@ export function createApprovalBridge(
 	const allowedTools = new Set<string>();
 	const pendingAsks = new Map<string, PendingAsk>();
 	const pendingSecrets = new Map<string, PendingSecret>();
+	const pendingProxyApprovals = new Map<string, PendingProxyApproval>();
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
 	const pendingMailSends = new Map<string, PendingMailSend>();
 	const pendingComputerHandoffs = new Map<string, PendingComputerHandoff>();
@@ -745,6 +810,7 @@ export function createApprovalBridge(
 	const recentApprovals = new Map<string, RecentApprovalResolution>();
 	const recentAsks = new Map<string, number>();
 	const recentSecrets = new Map<string, number>();
+	const recentProxyApprovals = new Map<string, number>();
 	const recentConnectors = new Map<string, number>();
 	const recentMailSends = new Map<string, number>();
 	const recentComputerHandoffs = new Map<string, number>();
@@ -764,6 +830,9 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentSecrets) {
 			if (at < cutoff) recentSecrets.delete(requestId);
+		}
+		for (const [requestId, at] of recentProxyApprovals) {
+			if (at < cutoff) recentProxyApprovals.delete(requestId);
 		}
 		for (const [requestId, at] of recentConnectors) {
 			if (at < cutoff) recentConnectors.delete(requestId);
@@ -800,6 +869,11 @@ export function createApprovalBridge(
 			const oldest = recentSecrets.keys().next().value;
 			if (oldest === undefined) break;
 			recentSecrets.delete(oldest);
+		}
+		while (recentProxyApprovals.size > RECENT_MAX) {
+			const oldest = recentProxyApprovals.keys().next().value;
+			if (oldest === undefined) break;
+			recentProxyApprovals.delete(oldest);
 		}
 		while (recentConnectors.size > RECENT_MAX) {
 			const oldest = recentConnectors.keys().next().value;
@@ -847,6 +921,10 @@ export function createApprovalBridge(
 	};
 	const rememberSecret = (requestId: string): void => {
 		recentSecrets.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberProxyApproval = (requestId: string): void => {
+		recentProxyApprovals.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const rememberConnector = (requestId: string): void => {
@@ -937,6 +1015,7 @@ export function createApprovalBridge(
 
 	const uiContext: ExtensionUIContext &
 		AgentSecretUIContext &
+		AgentSecretProxyApprovalUIContext &
 		ConnectorRequestUIContext &
 		AgentMailUIContext &
 		ComputerHandoffUIContext &
@@ -1263,6 +1342,7 @@ export function createApprovalBridge(
 				kind: request.kind,
 				delivery: request.delivery ?? "env",
 				...(request.http ? { http: request.http } : {}),
+				...(request.proxy ? { proxy: request.proxy } : {}),
 				...(request.site ? { site: request.site } : {}),
 				...(request.helpUrl ? { helpUrl: request.helpUrl } : {}),
 				...(request.extraFields?.length ? { extraFields: request.extraFields } : {}),
@@ -1290,6 +1370,62 @@ export function createApprovalBridge(
 				rememberSecret(requestId);
 			});
 			options.onSecretRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
+		async requestSecretProxyApproval(request: SecretProxyApprovalRequest) {
+			const requestId = `daemon-proxy-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<SecretProxyApprovalResult>();
+			let settled = false;
+			const onAbort = (): void => settle("cancelled");
+			const settle = (decision: SecretProxyApprovalDecision): void => {
+				if (settled) return;
+				settled = true;
+				clearTimer(requestId);
+				if (pendingProxyApprovals.has(requestId)) {
+					pendingProxyApprovals.delete(requestId);
+				}
+				request.signal?.removeEventListener("abort", onAbort);
+				notifyApprovals();
+				options.onProxyApprovalResolved?.(requestId);
+				rememberProxyApproval(requestId);
+				resolve({ decision, approvalId: requestId });
+			};
+			const record: PendingProxyApproval = {
+				requestId,
+				grantId: request.grantId,
+				sessionId: request.sessionId,
+				...(request.botId ? { botId: request.botId } : {}),
+				...(request.botName ? { botName: request.botName } : {}),
+				entryName: request.entryName,
+				...(request.purpose ? { purpose: request.purpose } : {}),
+				method: request.method,
+				host: request.host,
+				path: request.path,
+				proposedRule: {
+					host: request.proposedRule.host,
+					pathPrefix: request.proposedRule.pathPrefix,
+					methods: [...request.proposedRule.methods],
+				},
+				timeoutMs: request.timeoutMs,
+				createdAt: Date.now(),
+				resolve: decision => settle(decision),
+			};
+			pendingProxyApprovals.set(requestId, record);
+			armTimeout(
+				requestId,
+				() => {
+					if (!pendingProxyApprovals.has(requestId)) return;
+					settle("timeout");
+				},
+				Math.max(1, Math.floor(request.timeoutMs > 0 ? request.timeoutMs : 120_000)),
+			);
+			if (request.signal?.aborted) {
+				settle("cancelled");
+			} else {
+				request.signal?.addEventListener("abort", onAbort, { once: true });
+			}
+			options.onProxyApprovalRequest?.(record);
 			notifyApprovals();
 			return await promise;
 		},
@@ -1602,6 +1738,7 @@ export function createApprovalBridge(
 			return true;
 		},
 		pendingSecrets,
+		pendingProxyApprovals,
 		resolveSecret(requestId, action, picked) {
 			const record = pendingSecrets.get(requestId);
 			if (!record) return false;
@@ -1609,6 +1746,12 @@ export function createApprovalBridge(
 			record.resolve({ action, ...(picked ? { picked } : {}) });
 			options.onSecretResolved?.(requestId);
 			rememberSecret(requestId);
+			return true;
+		},
+		resolveProxyApproval(requestId, decision) {
+			const record = pendingProxyApprovals.get(requestId);
+			if (!record) return false;
+			record.resolve(decision);
 			return true;
 		},
 		pendingConnectors,
@@ -1687,6 +1830,7 @@ export function createApprovalBridge(
 				approvals: [...recentApprovals.values()],
 				asks: [...recentAsks.keys()],
 				secrets: [...recentSecrets.keys()],
+				proxyApprovals: [...recentProxyApprovals.keys()],
 				connectors: [...recentConnectors.keys()],
 				mailSends: [...recentMailSends.keys()],
 				computerHandoffs: [...recentComputerHandoffs.keys()],

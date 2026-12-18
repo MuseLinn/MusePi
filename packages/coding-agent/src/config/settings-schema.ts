@@ -6282,6 +6282,48 @@ export const SETTINGS_SCHEMA = {
 		},
 	},
 
+	"secrets.proxyApprovalTimeoutMs": {
+		type: "number",
+		default: 120000,
+		ui: {
+			tab: "providers",
+			group: "Privacy",
+			label: "Local proxy approval timeout",
+			description: "Milliseconds to wait for a proxy access card before denying real-value injection",
+		},
+	},
+
+	"secrets.proxyDenyMode": {
+		type: "enum",
+		values: ["forward", "reject"] as const,
+		default: "forward",
+		ui: {
+			tab: "providers",
+			group: "Privacy",
+			label: "Local proxy deny behavior",
+			description: "What a denied or timed-out request does: keep forwarding the fake value or reject with 403",
+			options: [
+				{
+					value: "forward",
+					label: "Forward fake",
+					description: "The request continues with the useless fake value",
+				},
+				{ value: "reject", label: "Reject locally", description: "Return 403 without forwarding the request" },
+			],
+		},
+	},
+
+	"secrets.proxyAuditRetentionDays": {
+		type: "number",
+		default: 90,
+		ui: {
+			tab: "providers",
+			group: "Privacy",
+			label: "Local proxy audit retention",
+			description: "Days to keep proxy usage ledger rows before pruning",
+		},
+	},
+
 	// Provider selection
 	"providers.ollama-cloud.maxConcurrency": {
 		type: "number",

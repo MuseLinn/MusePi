@@ -10,6 +10,7 @@ import type {
 import type { Component } from "@musepi/pi-tui";
 import { ImageProtocol, TERMINAL } from "@musepi/pi-tui";
 import { getProjectDir, isEnoent, logger, prompt } from "@musepi/pi-utils";
+import { botNameForListing } from "../bots/store";
 import type { Settings } from "../config/settings";
 import { applyDirenvPreflight, type BashMinimization, type BashResult, executeBash } from "../exec/bash-executor";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
@@ -27,6 +28,12 @@ import { highlightCode, type Theme } from "../render/theme/theme";
 import { truncateToVisualLines } from "../render/visual-truncate";
 import { type AgentSecretSnapshot, agentSecretSnapshot } from "../secrets/agent-runtime";
 import { ProviderError } from "../secrets/providers/types";
+import {
+	type AgentSecretProxyApprovalUIContext,
+	type SecretProxyApprovalRequest,
+	type SecretProxyApprovalResult,
+	SecretProxyError,
+} from "../secrets/proxy/types";
 import type {
 	ClientBridgeTerminalExitStatus,
 	ClientBridgeTerminalHandle,
@@ -844,6 +851,8 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 		resolvedEnv?: Record<string, string>;
 		/** Scrubs agent-secret values from streamed and final job output. */
 		redact?: (text: string) => string;
+		/** Release a per-job proxy grant when the background command finishes. */
+		dispose?: () => void;
 		onUpdate?: AgentToolUpdateCallback<BashToolDetails>;
 		forwardUpdates: boolean;
 	}): ManagedBashJobHandle {
@@ -908,6 +917,8 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 					completion.resolve({ kind: "failed", error });
 					await reportProgress(message, { async: { state: "failed", jobId, type: "bash" } });
 					throw error;
+				} finally {
+					options.dispose?.();
 				}
 			},
 			{
@@ -989,7 +1000,7 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 	}
 
 	async execute(
-		_toolCallId: string,
+		toolCallId: string,
 		{
 			command: rawCommand,
 			env: rawEnv,
@@ -1065,370 +1076,326 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 		// the caller env keeps a model-supplied `MUSEPI_SECRET_*` from shadowing
 		// the stored value; `process.env` is never touched. The snapshot's
 		// synchronous redactor scrubs the same values from every output path.
-		const secretSnapshot: AgentSecretSnapshot = await agentSecretSnapshot(
-			this.session.settings.getAgentDir(),
-			this.session.cwd,
-			{
-				command,
-				referencedOnly: this.session.settings.get("secrets.bashInjection") === "referenced",
-				// A bot session's bash only receives secrets granted to that bot; a
-				// subagent inherits the same botId so it cannot widen the grant.
-				...(this.session.botId ? { botId: this.session.botId } : {}),
-			},
-		).catch(error => {
+		const agentDir = this.session.settings.getAgentDir();
+		const approvalUi = this.session.uiContext as AgentSecretProxyApprovalUIContext | undefined;
+		const requestProxyApproval = approvalUi?.requestSecretProxyApproval
+			? (request: SecretProxyApprovalRequest): Promise<SecretProxyApprovalResult> =>
+					approvalUi.requestSecretProxyApproval!(request)
+			: undefined;
+		const secretSnapshot: AgentSecretSnapshot = await agentSecretSnapshot(agentDir, this.session.cwd, {
+			command,
+			referencedOnly: this.session.settings.get("secrets.bashInjection") === "referenced",
+			// A bot session's bash only receives secrets granted to that bot; a
+			// subagent inherits the same botId so it cannot widen the grant.
+			...(this.session.botId ? { botId: this.session.botId } : {}),
+			...(this.session.botId ? { botName: botNameForListing(this.session.botId, agentDir) ?? undefined } : {}),
+			sessionId: this.session.getSessionId?.() ?? "unknown",
+			toolCallId,
+			...(requestProxyApproval ? { requestProxyApproval } : {}),
+			proxyApprovalTimeoutMs: this.session.settings.get("secrets.proxyApprovalTimeoutMs"),
+			proxyDenyMode: this.session.settings.get("secrets.proxyDenyMode"),
+			proxyAuditRetentionDays: this.session.settings.get("secrets.proxyAuditRetentionDays"),
+		}).catch(error => {
 			// A referenced external provider that is locked/unreachable must fail
 			// the call before a child process runs without the credential; its
 			// message is the provider's fixed user-facing text (never stderr).
 			if (error instanceof ProviderError) {
 				throw new ToolError(error.message);
 			}
+			// The proxy must fail closed: starting it or minting its grant failed,
+			// so never degrade to a raw env value or a silently unusable fake.
+			if (error instanceof SecretProxyError) {
+				throw new ToolError(error.message);
+			}
 			// Losing the snapshot also loses injection AND `[secret:NAME]`
 			// scrubbing for this call. Keep the command runnable, but make the
 			// security degradation observable instead of silent.
 			logger.warn("Agent secret snapshot failed; running without injection or output scrubbing", {
-				agentDir: this.session.settings.getAgentDir(),
+				agentDir,
 				error: error instanceof Error ? error.message : String(error),
 			});
 			return { env: {}, redact: (text: string) => text };
 		});
 		// Active GitHub account for this workspace's origin host: token and
 		// git HTTPS header ride only this child's env, never disk/process.env.
-		const agentDir = this.session.settings.getAgentDir();
 		const githubAuth = await resolveAgentGithubAuth(this.session.cwd, agentDir);
 		if (githubAuth) registerGithubAuthSecret(agentDir, githubAuth);
+		const proxyEnv = secretSnapshot.proxyEnv ?? {};
 		const baseEnv = { ...process.env, ...(resolvedEnv ?? {}), ...secretSnapshot.env };
 		const githubEnv = githubAuthEnvDelta(githubAuth, baseEnv);
-		const mergedEnv = { ...(resolvedEnv ?? {}), ...secretSnapshot.env, ...githubEnv };
+		// Proxy env comes last so a model-supplied HTTPS_PROXY/NO_PROXY/CA entry
+		// can never override the grant's routing/trust variables.
+		const mergedEnv = {
+			...(resolvedEnv ?? {}),
+			...secretSnapshot.env,
+			...githubEnv,
+			...proxyEnv,
+		};
 		const childEnv = Object.keys(mergedEnv).length > 0 ? mergedEnv : undefined;
 		const redactOutput = (text: string): string => secretSnapshot.redact(redactGithubAuthText(text, githubAuth));
-
-		// Resolve protocol URLs (skill://, agent://, etc.) in extracted cwd.
-		if (cwd?.includes("://") || cwd?.includes("local:/")) {
-			cwd = await expandInternalUrls(cwd, { ...internalUrlOptions, noEscape: true });
-		}
-
-		// Best-effort cache invalidation: drop github-cache rows for any issue/PR
-		// number touched by a mutating `gh` subcommand inside this bash call so
-		// subsequent issue:// / pr:// reads pick up the post-mutation state
-		// instead of the cached pre-mutation snapshot.
-		invalidateGithubCacheForBashCommand(command);
-
-		const commandCwd = cwd ? resolveToCwd(cwd, this.session.cwd) : this.session.cwd;
-		let cwdStat: fs.Stats;
+		let grantOwnedByJob = false;
+		const disposeProxyGrant = (): void => {
+			secretSnapshot.dispose?.();
+		};
 		try {
-			cwdStat = await fs.promises.stat(commandCwd);
-		} catch (err) {
-			if (isEnoent(err)) {
-				throw new ToolError(`Working directory does not exist: ${commandCwd}`);
+			// Resolve protocol URLs (skill://, agent://, etc.) in extracted cwd.
+			if (cwd?.includes("://") || cwd?.includes("local:/")) {
+				cwd = await expandInternalUrls(cwd, { ...internalUrlOptions, noEscape: true });
 			}
-			throw err;
-		}
-		if (!cwdStat.isDirectory()) {
-			throw new ToolError(`Working directory is not a directory: ${commandCwd}`);
-		}
 
-		// A timeout of 0 is an explicit long-running-command contract: the user
-		// must still cancel the call or job, but MusePi does not impose a deadline.
-		const requestedTimeoutSec = rawTimeout;
-		const timeoutDisabled = requestedTimeoutSec === 0;
-		const maxTimeout = this.session.settings.get("tools.maxTimeout");
-		const timeoutSec = timeoutDisabled ? undefined : clampTimeout("bash", requestedTimeoutSec, maxTimeout);
-		const timeoutMs = timeoutSec === undefined ? undefined : timeoutSec * 1000;
-		const pendingNotices: string[] = [];
-		if (timeoutSec !== undefined) {
-			const timeoutClampNotice = formatTimeoutClampNotice(requestedTimeoutSec, timeoutSec, maxTimeout);
-			if (timeoutClampNotice) pendingNotices.push(timeoutClampNotice);
-		}
+			// Best-effort cache invalidation: drop github-cache rows for any issue/PR
+			// number touched by a mutating `gh` subcommand inside this bash call so
+			// subsequent issue:// / pr:// reads pick up the post-mutation state
+			// instead of the cached pre-mutation snapshot.
+			invalidateGithubCacheForBashCommand(command);
 
-		if (asyncRequested) {
-			if (!this.session.asyncJobManager) {
-				throw new ToolError("Async job manager unavailable for this session.");
+			const commandCwd = cwd ? resolveToCwd(cwd, this.session.cwd) : this.session.cwd;
+			let cwdStat: fs.Stats;
+			try {
+				cwdStat = await fs.promises.stat(commandCwd);
+			} catch (err) {
+				if (isEnoent(err)) {
+					throw new ToolError(`Working directory does not exist: ${commandCwd}`);
+				}
+				throw err;
 			}
-			const job = this.#startManagedBashJob({
-				command,
-				commandCwd,
-				timeoutMs,
-				timeoutSec,
-				requestedTimeoutSec,
-				notices: pendingNotices,
+			if (!cwdStat.isDirectory()) {
+				throw new ToolError(`Working directory is not a directory: ${commandCwd}`);
+			}
 
-				resolvedEnv: childEnv,
-				redact: redactOutput,
-				onUpdate,
-				forwardUpdates: false,
-			});
-			return this.#buildBackgroundStartResult(job.jobId, "", timeoutSec, {
-				requestedTimeoutSec,
-				notices: pendingNotices,
-			});
-		}
+			// A timeout of 0 is an explicit long-running-command contract: the user
+			// must still cancel the call or job, but MusePi does not impose a deadline.
+			const requestedTimeoutSec = rawTimeout;
+			const timeoutDisabled = requestedTimeoutSec === 0;
+			const maxTimeout = this.session.settings.get("tools.maxTimeout");
+			const timeoutSec = timeoutDisabled ? undefined : clampTimeout("bash", requestedTimeoutSec, maxTimeout);
+			const timeoutMs = timeoutSec === undefined ? undefined : timeoutSec * 1000;
+			const pendingNotices: string[] = [];
+			if (timeoutSec !== undefined) {
+				const timeoutClampNotice = formatTimeoutClampNotice(requestedTimeoutSec, timeoutSec, maxTimeout);
+				if (timeoutClampNotice) pendingNotices.push(timeoutClampNotice);
+			}
 
-		// The client-bridge terminal provides a live terminal card in the editor;
-		// when available it wins over auto-backgrounding (both are opt-in, and
-		// auto-background would otherwise silently disable the terminal route).
-		const clientBridge = this.session.getClientBridge?.();
-		const bridgeTerminalAvailable = Boolean(
-			clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty,
-		);
+			if (asyncRequested) {
+				if (!this.session.asyncJobManager) {
+					throw new ToolError("Async job manager unavailable for this session.");
+				}
+				const job = this.#startManagedBashJob({
+					command,
+					commandCwd,
+					timeoutMs,
+					timeoutSec,
+					requestedTimeoutSec,
+					notices: pendingNotices,
 
-		const autoBgManager = this.session.asyncJobManager;
-		// At the running-job cap, fall through to direct foreground execution
-		// instead of failing every bash call until a slot frees up.
-		if (
-			this.#autoBackgroundEnabled &&
-			!pty &&
-			!bridgeTerminalAvailable &&
-			autoBgManager &&
-			!autoBgManager.atCapacity
-		) {
-			const autoBackgroundWaitMs = this.#resolveAutoBackgroundWaitMs(timeoutMs);
-			const startBackgrounded = autoBackgroundWaitMs === 0;
-			const job = this.#startManagedBashJob({
-				command,
-				commandCwd,
-				timeoutMs,
-				timeoutSec,
-				requestedTimeoutSec,
-				notices: pendingNotices,
-
-				resolvedEnv: childEnv,
-				redact: redactOutput,
-				onUpdate,
-				forwardUpdates: !startBackgrounded,
-			});
-			if (startBackgrounded) {
+					resolvedEnv: childEnv,
+					redact: redactOutput,
+					dispose: disposeProxyGrant,
+					onUpdate,
+					forwardUpdates: false,
+				});
+				grantOwnedByJob = true;
 				return this.#buildBackgroundStartResult(job.jobId, "", timeoutSec, {
 					requestedTimeoutSec,
 					notices: pendingNotices,
 				});
 			}
-			// Suppress the completion delivery up front so a job finishing while we
-			// foreground-wait cannot also be injected by the delivery loop. Lifted
-			// via resumeDeliveries() if we end up backgrounding after all.
-			autoBgManager.acknowledgeDeliveries([job.jobId]);
-			const waitResult = await this.#waitForManagedBashJob(
-				job,
-				autoBackgroundWaitMs,
-				signal,
-				ctx?.toolCall?.steeringSignal,
+
+			// The client-bridge terminal provides a live terminal card in the editor;
+			// when available it wins over auto-backgrounding (both are opt-in, and
+			// auto-background would otherwise silently disable the terminal route).
+			const clientBridge = this.session.getClientBridge?.();
+			const bridgeTerminalAvailable = Boolean(
+				clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty,
 			);
-			if (waitResult.kind === "completed") {
-				return waitResult.result;
-			}
-			if (waitResult.kind === "failed") {
-				throw waitResult.error;
-			}
-			if (waitResult.kind === "aborted") {
-				autoBgManager.cancel(job.jobId);
-				throw new ToolAbortError(job.getLatestText() || "Command aborted");
-			}
-			job.stopUpdates();
-			autoBgManager.resumeDeliveries([job.jobId]);
-			// "steer": a queued user/peer message arrived mid-wait — background
-			// the command (it keeps running) so the message injects promptly.
-			const notices =
-				waitResult.kind === "steer"
-					? [...pendingNotices, "Backgrounded early to handle an incoming message; the command keeps running."]
-					: pendingNotices;
-			return this.#buildBackgroundStartResult(job.jobId, job.getLatestText(), timeoutSec, {
-				requestedTimeoutSec,
-				notices,
-			});
-		}
 
-		// Fold direnv/devenv env into (command, env) ONCE for the two backends
-		// that bypass `executeBash` — the ACP client terminal and the PTY. The
-		// `executeBash` branch below is intentionally excluded: it runs its own
-		// preflight internally, so routing the pre-applied command there too
-		// would double-apply the unset prefix and re-merge the env. No
-		// `commandPrefix` here: ACP applies the shell prefix via
-		// `wrapShellLineForClientTerminal`, and the PTY path never wrapped one.
-		// `callerTimeoutMs` clamps the direnv load to a positive command timeout
-		// (the backend's own timeout is installed only after this await), matching
-		// the executeBash branch so a cold `.envrc` can't outlast a short call.
-		const backendPreflight =
-			(clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty) ||
-			canUseInteractiveBashPty(pty, ctx)
-				? await applyDirenvPreflight(command, commandCwd, {
-						callerEnv: childEnv,
-						signal,
-						timeoutMs: this.session.settings.get("bash.direnvLoadTimeoutMs"),
-						callerTimeoutMs: timeoutMs,
-						direnvSetting: this.session.settings.get("bash.direnv"),
-					})
-				: undefined;
+			const autoBgManager = this.session.asyncJobManager;
+			// At the running-job cap, fall through to direct foreground execution
+			// instead of failing every bash call until a slot frees up.
+			if (
+				this.#autoBackgroundEnabled &&
+				!pty &&
+				!bridgeTerminalAvailable &&
+				autoBgManager &&
+				!autoBgManager.atCapacity
+			) {
+				const autoBackgroundWaitMs = this.#resolveAutoBackgroundWaitMs(timeoutMs);
+				const startBackgrounded = autoBackgroundWaitMs === 0;
+				const job = this.#startManagedBashJob({
+					command,
+					commandCwd,
+					timeoutMs,
+					timeoutSec,
+					requestedTimeoutSec,
+					notices: pendingNotices,
 
-		// Route through the client terminal when the client advertises the terminal capability.
-		// Skip when pty=true (PTY needs the local terminal UI).
-		if (clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty) {
-			// Invariant (ACP terminal bridge): createTerminal has no signal in its
-			// contract; allocation cannot be cancelled retroactively. Guard before
-			// allocation. Shared timeout helper / pure AbortSignal fusion rejected:
-			// we need explicit kill-before-read ordering and distinct abort vs
-			// timeout result shapes. Per-route race retained for testability.
-			if (signal?.aborted) {
-				throw new ToolAbortError("Command aborted");
-			}
-
-			const bridgeWallTimeStart = performance.now();
-			const killGraceMs = 1000;
-			const outputSnapshotGraceMs = 2000;
-			// Cancellable timeout: a bare Bun.sleep(timeoutMs) would leave a live,
-			// ref'd timer for the full command timeout after fast completions —
-			// accumulating timers and delaying process shutdown in SDK/headless use.
-			// `timeoutMs` is optional (#4642): without one, no timer is armed and
-			// the promise simply never resolves.
-			const { promise: timeoutPromise, resolve: resolveTimeout } = Promise.withResolvers<{
-				kind: "timeout";
-			}>();
-			const timeoutTimer = timeoutMs ? setTimeout(() => resolveTimeout({ kind: "timeout" }), timeoutMs) : undefined;
-			const { promise: abortedP, resolve: resolveAborted } = Promise.withResolvers<void>();
-			let handle: ClientBridgeTerminalHandle | undefined;
-			let killStarted = false;
-			const fireKill = (): Promise<void> => {
-				if (killStarted) return Promise.resolve();
-				const currentHandle = handle;
-				if (!currentHandle) return Promise.resolve();
-				killStarted = true;
-				return currentHandle.kill().catch((error: unknown) => {
-					logger.warn("ACP terminal kill failed", { terminalId: currentHandle.terminalId, error });
+					resolvedEnv: childEnv,
+					redact: redactOutput,
+					dispose: disposeProxyGrant,
+					onUpdate,
+					forwardUpdates: !startBackgrounded,
 				});
-			};
-			const cleanupLateCreate = (createP: Promise<ClientBridgeTerminalHandle>): void => {
-				void createP
-					.then(async lateHandle => {
-						try {
-							await lateHandle.kill();
-						} catch (error) {
-							logger.warn("ACP terminal kill failed", { terminalId: lateHandle.terminalId, error });
-						}
-						try {
-							await lateHandle.release();
-						} catch (error) {
-							logger.warn("ACP terminal release failed", { terminalId: lateHandle.terminalId, error });
-						}
-					})
-					.catch((error: unknown) => {
-						logger.warn("ACP terminal create failed after cancellation", { error });
+				grantOwnedByJob = true;
+				if (startBackgrounded) {
+					return this.#buildBackgroundStartResult(job.jobId, "", timeoutSec, {
+						requestedTimeoutSec,
+						notices: pendingNotices,
 					});
-			};
-			const onAbortSignal = () => {
-				resolveAborted();
-				void fireKill();
-			};
-			signal?.addEventListener("abort", onAbortSignal, { once: true });
-
-			try {
-				// direnv-transformed command (carries any `unset -v` prefix) + merged
-				// env; falls back to the raw command/env when direnv is off/absent.
-				const bridgeCommand = backendPreflight?.command ?? command;
-				const bridgeEnv = backendPreflight?.env ?? childEnv;
-				const shellSpawn = wrapShellLineForClientTerminal(bridgeCommand, this.session.settings.getShellConfig());
-				const createP = clientBridge.createTerminal({
-					command: shellSpawn.command,
-					args: shellSpawn.args,
-					cwd: commandCwd,
-					env: bridgeEnv
-						? Object.entries(bridgeEnv).map(([name, value]) => ({ name, value: value as string }))
-						: undefined,
-					outputByteLimit: DEFAULT_MAX_BYTES,
+				}
+				// Suppress the completion delivery up front so a job finishing while we
+				// foreground-wait cannot also be injected by the delivery loop. Lifted
+				// via resumeDeliveries() if we end up backgrounding after all.
+				autoBgManager.acknowledgeDeliveries([job.jobId]);
+				const waitResult = await this.#waitForManagedBashJob(
+					job,
+					autoBackgroundWaitMs,
+					signal,
+					ctx?.toolCall?.steeringSignal,
+				);
+				if (waitResult.kind === "completed") {
+					return waitResult.result;
+				}
+				if (waitResult.kind === "failed") {
+					throw waitResult.error;
+				}
+				if (waitResult.kind === "aborted") {
+					autoBgManager.cancel(job.jobId);
+					throw new ToolAbortError(job.getLatestText() || "Command aborted");
+				}
+				job.stopUpdates();
+				autoBgManager.resumeDeliveries([job.jobId]);
+				// "steer": a queued user/peer message arrived mid-wait — background
+				// the command (it keeps running) so the message injects promptly.
+				const notices =
+					waitResult.kind === "steer"
+						? [...pendingNotices, "Backgrounded early to handle an incoming message; the command keeps running."]
+						: pendingNotices;
+				return this.#buildBackgroundStartResult(job.jobId, job.getLatestText(), timeoutSec, {
+					requestedTimeoutSec,
+					notices,
 				});
-				const createRaced = await Promise.race([
-					createP.then(createdHandle => ({ kind: "created" as const, handle: createdHandle })),
-					timeoutPromise,
-					abortedP.then(() => ({ kind: "aborted" as const })),
-				]);
-				if (createRaced.kind === "aborted" || signal?.aborted) {
-					cleanupLateCreate(createP);
+			}
+
+			// Fold direnv/devenv env into (command, env) ONCE for the two backends
+			// that bypass `executeBash` — the ACP client terminal and the PTY. The
+			// `executeBash` branch below is intentionally excluded: it runs its own
+			// preflight internally, so routing the pre-applied command there too
+			// would double-apply the unset prefix and re-merge the env. No
+			// `commandPrefix` here: ACP applies the shell prefix via
+			// `wrapShellLineForClientTerminal`, and the PTY path never wrapped one.
+			// `callerTimeoutMs` clamps the direnv load to a positive command timeout
+			// (the backend's own timeout is installed only after this await), matching
+			// the executeBash branch so a cold `.envrc` can't outlast a short call.
+			const backendPreflight =
+				(clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty) ||
+				canUseInteractiveBashPty(pty, ctx)
+					? await applyDirenvPreflight(command, commandCwd, {
+							callerEnv: childEnv,
+							signal,
+							timeoutMs: this.session.settings.get("bash.direnvLoadTimeoutMs"),
+							callerTimeoutMs: timeoutMs,
+							direnvSetting: this.session.settings.get("bash.direnv"),
+						})
+					: undefined;
+
+			// Route through the client terminal when the client advertises the terminal capability.
+			// Skip when pty=true (PTY needs the local terminal UI).
+			if (clientBridge?.capabilities.terminal && clientBridge.createTerminal && !pty) {
+				// Invariant (ACP terminal bridge): createTerminal has no signal in its
+				// contract; allocation cannot be cancelled retroactively. Guard before
+				// allocation. Shared timeout helper / pure AbortSignal fusion rejected:
+				// we need explicit kill-before-read ordering and distinct abort vs
+				// timeout result shapes. Per-route race retained for testability.
+				if (signal?.aborted) {
 					throw new ToolAbortError("Command aborted");
 				}
-				if (createRaced.kind === "timeout") {
-					cleanupLateCreate(createP);
-					const timedOutResult: BashInteractiveResult = {
-						output: "",
-						exitCode: undefined,
-						cancelled: false,
-						timedOut: true,
-						truncated: false,
-						totalLines: 0,
-						totalBytes: 0,
-						outputLines: 0,
-						outputBytes: 0,
-					};
-					this.#throwIfUnfinished(
-						timedOutResult,
-						timeoutSec,
-						this.#formatResultOutput(timedOutResult, redactOutput),
-						redactOutput,
-					);
-					throw new ToolError("Command timed out");
-				}
 
-				handle = createRaced.handle;
+				const bridgeWallTimeStart = performance.now();
+				const killGraceMs = 1000;
+				const outputSnapshotGraceMs = 2000;
+				// Cancellable timeout: a bare Bun.sleep(timeoutMs) would leave a live,
+				// ref'd timer for the full command timeout after fast completions —
+				// accumulating timers and delaying process shutdown in SDK/headless use.
+				// `timeoutMs` is optional (#4642): without one, no timer is armed and
+				// the promise simply never resolves.
+				const { promise: timeoutPromise, resolve: resolveTimeout } = Promise.withResolvers<{
+					kind: "timeout";
+				}>();
+				const timeoutTimer = timeoutMs
+					? setTimeout(() => resolveTimeout({ kind: "timeout" }), timeoutMs)
+					: undefined;
+				const { promise: abortedP, resolve: resolveAborted } = Promise.withResolvers<void>();
+				let handle: ClientBridgeTerminalHandle | undefined;
+				let killStarted = false;
+				const fireKill = (): Promise<void> => {
+					if (killStarted) return Promise.resolve();
+					const currentHandle = handle;
+					if (!currentHandle) return Promise.resolve();
+					killStarted = true;
+					return currentHandle.kill().catch((error: unknown) => {
+						logger.warn("ACP terminal kill failed", { terminalId: currentHandle.terminalId, error });
+					});
+				};
+				const cleanupLateCreate = (createP: Promise<ClientBridgeTerminalHandle>): void => {
+					void createP
+						.then(async lateHandle => {
+							try {
+								await lateHandle.kill();
+							} catch (error) {
+								logger.warn("ACP terminal kill failed", { terminalId: lateHandle.terminalId, error });
+							}
+							try {
+								await lateHandle.release();
+							} catch (error) {
+								logger.warn("ACP terminal release failed", { terminalId: lateHandle.terminalId, error });
+							}
+						})
+						.catch((error: unknown) => {
+							logger.warn("ACP terminal create failed after cancellation", { error });
+						});
+				};
+				const onAbortSignal = () => {
+					resolveAborted();
+					void fireKill();
+				};
+				signal?.addEventListener("abort", onAbortSignal, { once: true });
 
-				// Emit partial update so the editor can embed the live terminal card.
-				onUpdate?.({ content: [], details: { terminalId: handle.terminalId } });
-
-				const exitPromise = handle.waitForExit();
-				let exitStatus!: ClientBridgeTerminalExitStatus;
-
-				type BridgeRaceResult =
-					| { kind: "exit"; status: ClientBridgeTerminalExitStatus }
-					| { kind: "poll" }
-					| { kind: "timeout" }
-					| { kind: "aborted" };
-
-				const exitRacer = exitPromise.then(status => ({ kind: "exit" as const, status }));
-				const abortRacer = abortedP.then(() => ({ kind: "aborted" as const }));
-				const abortPollRacer = abortedP.then(() => undefined as ClientBridgeTerminalOutput | undefined);
-				const timeoutPollRacer = timeoutPromise.then(() => undefined as ClientBridgeTerminalOutput | undefined);
-				let lastPolledOutput: ClientBridgeTerminalOutput = { output: "", truncated: false };
-
-				// Poll until the process exits, times out, or the caller aborts.
-				for (;;) {
-					const racers: Array<Promise<BridgeRaceResult>> = [
-						exitRacer,
+				try {
+					// direnv-transformed command (carries any `unset -v` prefix) + merged
+					// env; falls back to the raw command/env when direnv is off/absent.
+					const bridgeCommand = backendPreflight?.command ?? command;
+					const bridgeEnv = backendPreflight?.env ?? childEnv;
+					const shellSpawn = wrapShellLineForClientTerminal(bridgeCommand, this.session.settings.getShellConfig());
+					const createP = clientBridge.createTerminal({
+						command: shellSpawn.command,
+						args: shellSpawn.args,
+						cwd: commandCwd,
+						env: bridgeEnv
+							? Object.entries(bridgeEnv).map(([name, value]) => ({ name, value: value as string }))
+							: undefined,
+						outputByteLimit: DEFAULT_MAX_BYTES,
+					});
+					const createRaced = await Promise.race([
+						createP.then(createdHandle => ({ kind: "created" as const, handle: createdHandle })),
 						timeoutPromise,
-						Bun.sleep(250).then(() => ({ kind: "poll" as const })),
-					];
-					if (signal) {
-						racers.push(abortRacer);
-					}
-					const raced = await Promise.race(racers);
-
-					if (raced.kind === "aborted" || signal?.aborted) {
-						await Promise.race([fireKill(), Bun.sleep(killGraceMs)]);
+						abortedP.then(() => ({ kind: "aborted" as const })),
+					]);
+					if (createRaced.kind === "aborted" || signal?.aborted) {
+						cleanupLateCreate(createP);
 						throw new ToolAbortError("Command aborted");
 					}
-
-					if (raced.kind === "timeout") {
-						// Kill before reading final output so a slow `terminal/output`
-						// RPC cannot let a timed-out command keep running past the
-						// enforced timeout. The handle stays valid post-kill so the
-						// buffered output is still readable.
-						await Promise.race([fireKill(), Bun.sleep(killGraceMs)]);
-						let current = lastPolledOutput;
-						try {
-							current = await Promise.race([
-								handle.currentOutput(),
-								Bun.sleep(outputSnapshotGraceMs).then(() => lastPolledOutput),
-							]);
-						} catch (error) {
-							logger.warn("ACP terminal final output read failed", {
-								terminalId: handle.terminalId,
-								error,
-							});
-						}
+					if (createRaced.kind === "timeout") {
+						cleanupLateCreate(createP);
 						const timedOutResult: BashInteractiveResult = {
-							output: current.output,
+							output: "",
 							exitCode: undefined,
 							cancelled: false,
 							timedOut: true,
-							truncated: current.truncated,
-							totalLines: current.output.length > 0 ? current.output.split("\n").length : 0,
-							totalBytes: current.output.length,
-							outputLines: current.output.length > 0 ? current.output.split("\n").length : 0,
-							outputBytes: current.output.length,
+							truncated: false,
+							totalLines: 0,
+							totalBytes: 0,
+							outputLines: 0,
+							outputBytes: 0,
 						};
 						this.#throwIfUnfinished(
 							timedOutResult,
@@ -1439,161 +1406,239 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 						throw new ToolError("Command timed out");
 					}
 
-					if (raced.kind === "exit") {
-						exitStatus = raced.status;
-						break;
+					handle = createRaced.handle;
+
+					// Emit partial update so the editor can embed the live terminal card.
+					onUpdate?.({ content: [], details: { terminalId: handle.terminalId } });
+
+					const exitPromise = handle.waitForExit();
+					let exitStatus!: ClientBridgeTerminalExitStatus;
+
+					type BridgeRaceResult =
+						| { kind: "exit"; status: ClientBridgeTerminalExitStatus }
+						| { kind: "poll" }
+						| { kind: "timeout" }
+						| { kind: "aborted" };
+
+					const exitRacer = exitPromise.then(status => ({ kind: "exit" as const, status }));
+					const abortRacer = abortedP.then(() => ({ kind: "aborted" as const }));
+					const abortPollRacer = abortedP.then(() => undefined as ClientBridgeTerminalOutput | undefined);
+					const timeoutPollRacer = timeoutPromise.then(() => undefined as ClientBridgeTerminalOutput | undefined);
+					let lastPolledOutput: ClientBridgeTerminalOutput = { output: "", truncated: false };
+
+					// Poll until the process exits, times out, or the caller aborts.
+					for (;;) {
+						const racers: Array<Promise<BridgeRaceResult>> = [
+							exitRacer,
+							timeoutPromise,
+							Bun.sleep(250).then(() => ({ kind: "poll" as const })),
+						];
+						if (signal) {
+							racers.push(abortRacer);
+						}
+						const raced = await Promise.race(racers);
+
+						if (raced.kind === "aborted" || signal?.aborted) {
+							await Promise.race([fireKill(), Bun.sleep(killGraceMs)]);
+							throw new ToolAbortError("Command aborted");
+						}
+
+						if (raced.kind === "timeout") {
+							// Kill before reading final output so a slow `terminal/output`
+							// RPC cannot let a timed-out command keep running past the
+							// enforced timeout. The handle stays valid post-kill so the
+							// buffered output is still readable.
+							await Promise.race([fireKill(), Bun.sleep(killGraceMs)]);
+							let current = lastPolledOutput;
+							try {
+								current = await Promise.race([
+									handle.currentOutput(),
+									Bun.sleep(outputSnapshotGraceMs).then(() => lastPolledOutput),
+								]);
+							} catch (error) {
+								logger.warn("ACP terminal final output read failed", {
+									terminalId: handle.terminalId,
+									error,
+								});
+							}
+							const timedOutResult: BashInteractiveResult = {
+								output: current.output,
+								exitCode: undefined,
+								cancelled: false,
+								timedOut: true,
+								truncated: current.truncated,
+								totalLines: current.output.length > 0 ? current.output.split("\n").length : 0,
+								totalBytes: current.output.length,
+								outputLines: current.output.length > 0 ? current.output.split("\n").length : 0,
+								outputBytes: current.output.length,
+							};
+							this.#throwIfUnfinished(
+								timedOutResult,
+								timeoutSec,
+								this.#formatResultOutput(timedOutResult, redactOutput),
+								redactOutput,
+							);
+							throw new ToolError("Command timed out");
+						}
+
+						if (raced.kind === "exit") {
+							exitStatus = raced.status;
+							break;
+						}
+
+						// Poll tick: push current output so agent-loop transcript stays consistent.
+						// Race the read against abort/timeout so a stuck `terminal/output` RPC does
+						// not delay cancellation or let the command outlive its deadline.
+						const pollOutput = await Promise.race([handle.currentOutput(), abortPollRacer, timeoutPollRacer]);
+						if (pollOutput === undefined) {
+							// Abort or timeout fired during the poll-tick read; let the next loop
+							// iteration exit via the matching abort/timeout branch.
+							continue;
+						}
+						lastPolledOutput = pollOutput;
+						onUpdate?.({
+							content: [{ type: "text", text: redactOutput(pollOutput.output) }],
+							details: { terminalId: handle.terminalId },
+						});
 					}
 
-					// Poll tick: push current output so agent-loop transcript stays consistent.
-					// Race the read against abort/timeout so a stuck `terminal/output` RPC does
-					// not delay cancellation or let the command outlive its deadline.
-					const pollOutput = await Promise.race([handle.currentOutput(), abortPollRacer, timeoutPollRacer]);
-					if (pollOutput === undefined) {
-						// Abort or timeout fired during the poll-tick read; let the next loop
-						// iteration exit via the matching abort/timeout branch.
-						continue;
+					// Fetch final output; the terminal is released in the outer finally.
+					let finalOutput = lastPolledOutput;
+					try {
+						finalOutput = await Promise.race([
+							handle.currentOutput(),
+							Bun.sleep(outputSnapshotGraceMs).then(() => lastPolledOutput),
+						]);
+					} catch (error) {
+						logger.warn("ACP terminal final output read failed", {
+							terminalId: handle.terminalId,
+							error,
+						});
 					}
-					lastPolledOutput = pollOutput;
-					onUpdate?.({
-						content: [{ type: "text", text: redactOutput(pollOutput.output) }],
-						details: { terminalId: handle.terminalId },
-					});
-				}
 
-				// Fetch final output; the terminal is released in the outer finally.
-				let finalOutput = lastPolledOutput;
-				try {
-					finalOutput = await Promise.race([
-						handle.currentOutput(),
-						Bun.sleep(outputSnapshotGraceMs).then(() => lastPolledOutput),
-					]);
-				} catch (error) {
-					logger.warn("ACP terminal final output read failed", {
+					// Map exit status: null exitCode with a signal → treat as signal kill (137).
+					const rawExitCode = exitStatus.exitCode;
+					const exitCode: number | undefined =
+						rawExitCode != null ? rawExitCode : exitStatus.signal ? 137 : undefined;
+
+					const outputText = finalOutput.output;
+					const outputByteLen = outputText.length;
+					const outputLineCount = outputText.length > 0 ? outputText.split("\n").length : 0;
+
+					const bridgeResult: BashResult = {
+						output: outputText,
+						exitCode,
+						cancelled: false,
+						truncated: finalOutput.truncated,
+						totalLines: outputLineCount,
+						totalBytes: outputByteLen,
+						outputLines: outputLineCount,
+						outputBytes: outputByteLen,
+					};
+
+					const bridgeNotices: string[] = [];
+					if (finalOutput.truncated) bridgeNotices.push("(output truncated)");
+					for (const notice of pendingNotices) bridgeNotices.push(notice);
+
+					return this.#buildCompletedResult(bridgeResult, timeoutSec, {
+						requestedTimeoutSec,
+						notices: bridgeNotices,
 						terminalId: handle.terminalId,
-						error,
+						wallTimeMs: performance.now() - bridgeWallTimeStart,
+						redact: redactOutput,
 					});
+				} finally {
+					clearTimeout(timeoutTimer);
+					signal?.removeEventListener("abort", onAbortSignal);
+					if (handle) {
+						const releaseHandle = handle;
+						// Bound release like kill/output: a hung `terminal/release` RPC must not
+						// keep the tool pending after the result is already decided.
+						await Promise.race([
+							releaseHandle.release().catch((error: unknown) => {
+								logger.warn("ACP terminal release failed", { terminalId: releaseHandle.terminalId, error });
+							}),
+							Bun.sleep(killGraceMs),
+						]);
+					}
 				}
+			}
 
-				// Map exit status: null exitCode with a signal → treat as signal kill (137).
-				const rawExitCode = exitStatus.exitCode;
-				const exitCode: number | undefined =
-					rawExitCode != null ? rawExitCode : exitStatus.signal ? 137 : undefined;
+			// Track output for streaming updates (tail only)
+			const tailBuffer = new TailBuffer(DEFAULT_MAX_BYTES);
 
-				const outputText = finalOutput.output;
-				const outputByteLen = outputText.length;
-				const outputLineCount = outputText.length > 0 ? outputText.split("\n").length : 0;
+			// Allocate artifact for truncated output storage
+			const { path: artifactPath, id: artifactId } = (await this.session.allocateOutputArtifact?.("bash")) ?? {};
 
-				const bridgeResult: BashResult = {
-					output: outputText,
-					exitCode,
-					cancelled: false,
-					truncated: finalOutput.truncated,
-					totalLines: outputLineCount,
-					totalBytes: outputByteLen,
-					outputLines: outputLineCount,
-					outputBytes: outputByteLen,
-				};
-
-				const bridgeNotices: string[] = [];
-				if (finalOutput.truncated) bridgeNotices.push("(output truncated)");
-				for (const notice of pendingNotices) bridgeNotices.push(notice);
-
-				return this.#buildCompletedResult(bridgeResult, timeoutSec, {
-					requestedTimeoutSec,
-					notices: bridgeNotices,
-					terminalId: handle.terminalId,
-					wallTimeMs: performance.now() - bridgeWallTimeStart,
-					redact: redactOutput,
-				});
-			} finally {
-				clearTimeout(timeoutTimer);
-				signal?.removeEventListener("abort", onAbortSignal);
-				if (handle) {
-					const releaseHandle = handle;
-					// Bound release like kill/output: a hung `terminal/release` RPC must not
-					// keep the tool pending after the result is already decided.
-					await Promise.race([
-						releaseHandle.release().catch((error: unknown) => {
-							logger.warn("ACP terminal release failed", { terminalId: releaseHandle.terminalId, error });
+			const interactiveUi = canUseInteractiveBashPty(pty, ctx) ? ctx?.ui : undefined;
+			if (pty && !interactiveUi) {
+				pendingNotices.push("pty requested but unavailable in this environment; ran without a terminal");
+			}
+			const wallTimeStart = performance.now();
+			const result: BashResult | BashInteractiveResult = interactiveUi
+				? await runInteractiveBashPty(interactiveUi, {
+						// PTY bypasses executeBash, so feed it the direnv-transformed
+						// command + merged env (backendPreflight is defined whenever this
+						// branch runs, since both gate on canUseInteractiveBashPty).
+						command: backendPreflight?.command ?? command,
+						cwd: commandCwd,
+						timeoutMs,
+						signal,
+						env: backendPreflight?.env ?? childEnv,
+						artifactPath,
+						artifactId,
+					})
+				: // executeBash runs its OWN direnv preflight internally — pass the RAW
+					// command + resolvedEnv here so the unset prefix / env merge is not
+					// applied twice.
+					await executeBash(command, {
+						cwd: commandCwd,
+						sessionKey: this.session.getSessionId?.() ?? undefined,
+						additionalWritableRoots: this.session.additionalDirectories,
+						timeout: timeoutMs ?? 0,
+						signal,
+						env: childEnv,
+						artifactPath,
+						artifactId,
+						onChunk: createRedactedTailStreamer(tailBuffer, redactOutput, text => {
+							onUpdate?.({ content: [{ type: "text", text }], details: {} as BashToolDetails });
 						}),
-						Bun.sleep(killGraceMs),
-					]);
+						sandbox: this.sandbox,
+						onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
+					});
+			const wallTimeMs = performance.now() - wallTimeStart;
+			if (result.cancelled) {
+				// A cancelled result is either a timeout (the command's deadline fired)
+				// or a user/system abort. Timeouts are handled by #buildCompletedResult
+				// which returns a non-throwing error result with details.timedOut=true
+				// so the renderer can show a warning border instead of error red.
+				// Both interactive and non-interactive results carry an explicit
+				// `timedOut` field from the executor/PTY layer.
+				const isTimeout = result.timedOut === true;
+				if (!isTimeout) {
+					const out = redactOutput(normalizeResultOutput(result));
+					// The local executor already prepends `[Command cancelled]`; PTY
+					// output does not, so preserve one cancellation notice in either case.
+					const message = out.startsWith("[Command cancelled]")
+						? out
+						: out
+							? `${out}\n\n[Command aborted]`
+							: "Command aborted";
+					if (signal?.aborted) {
+						throw new ToolAbortError(message);
+					}
+					throw new ToolError(message);
 				}
 			}
+			return this.#buildCompletedResult(result, timeoutSec, {
+				requestedTimeoutSec,
+				notices: pendingNotices,
+				wallTimeMs,
+				redact: redactOutput,
+			});
+		} finally {
+			if (!grantOwnedByJob) disposeProxyGrant();
 		}
-
-		// Track output for streaming updates (tail only)
-		const tailBuffer = new TailBuffer(DEFAULT_MAX_BYTES);
-
-		// Allocate artifact for truncated output storage
-		const { path: artifactPath, id: artifactId } = (await this.session.allocateOutputArtifact?.("bash")) ?? {};
-
-		const interactiveUi = canUseInteractiveBashPty(pty, ctx) ? ctx?.ui : undefined;
-		if (pty && !interactiveUi) {
-			pendingNotices.push("pty requested but unavailable in this environment; ran without a terminal");
-		}
-		const wallTimeStart = performance.now();
-		const result: BashResult | BashInteractiveResult = interactiveUi
-			? await runInteractiveBashPty(interactiveUi, {
-					// PTY bypasses executeBash, so feed it the direnv-transformed
-					// command + merged env (backendPreflight is defined whenever this
-					// branch runs, since both gate on canUseInteractiveBashPty).
-					command: backendPreflight?.command ?? command,
-					cwd: commandCwd,
-					timeoutMs,
-					signal,
-					env: backendPreflight?.env ?? childEnv,
-					artifactPath,
-					artifactId,
-				})
-			: // executeBash runs its OWN direnv preflight internally — pass the RAW
-				// command + resolvedEnv here so the unset prefix / env merge is not
-				// applied twice.
-				await executeBash(command, {
-					cwd: commandCwd,
-					sessionKey: this.session.getSessionId?.() ?? undefined,
-					additionalWritableRoots: this.session.additionalDirectories,
-					timeout: timeoutMs ?? 0,
-					signal,
-					env: childEnv,
-					artifactPath,
-					artifactId,
-					onChunk: createRedactedTailStreamer(tailBuffer, redactOutput, text => {
-						onUpdate?.({ content: [{ type: "text", text }], details: {} as BashToolDetails });
-					}),
-					sandbox: this.sandbox,
-					onMinimizedSave: originalText => saveBashOriginalArtifact(this.session, originalText),
-				});
-		const wallTimeMs = performance.now() - wallTimeStart;
-		if (result.cancelled) {
-			// A cancelled result is either a timeout (the command's deadline fired)
-			// or a user/system abort. Timeouts are handled by #buildCompletedResult
-			// which returns a non-throwing error result with details.timedOut=true
-			// so the renderer can show a warning border instead of error red.
-			// Both interactive and non-interactive results carry an explicit
-			// `timedOut` field from the executor/PTY layer.
-			const isTimeout = result.timedOut === true;
-			if (!isTimeout) {
-				const out = redactOutput(normalizeResultOutput(result));
-				// The local executor already prepends `[Command cancelled]`; PTY
-				// output does not, so preserve one cancellation notice in either case.
-				const message = out.startsWith("[Command cancelled]")
-					? out
-					: out
-						? `${out}\n\n[Command aborted]`
-						: "Command aborted";
-				if (signal?.aborted) {
-					throw new ToolAbortError(message);
-				}
-				throw new ToolError(message);
-			}
-		}
-		return this.#buildCompletedResult(result, timeoutSec, {
-			requestedTimeoutSec,
-			notices: pendingNotices,
-			wallTimeMs,
-			redact: redactOutput,
-		});
 	}
 }
 

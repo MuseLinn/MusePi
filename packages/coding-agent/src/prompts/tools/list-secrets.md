@@ -6,7 +6,11 @@ workspaces it covers) and whether it is usable here. Values are never included.
 - A `secret` reaches the model only as `$MUSEPI_SECRET_<NAME>` inside a bash
   child process, as a private `file` path, or — for delivery `http` — never
   directly: it is used only by `secret_request` for an allow-listed exact HTTPS
-  origin, which injects the configured request header locally.
+  origin, which injects the configured request header locally. For delivery
+  `proxy`, the bash variable is a per-command fake placeholder; the local
+  credential proxy substitutes the real value only for that entry's allowlisted
+  HTTPS host/path/method (or after a person approves a card), and never exposes
+  the real value to the shell, file or model.
 - A `login` is a website sign-in. It lists its site, username and whether a 2FA
   key is stored, and no value ever reaches you: sign in with the browser tool's
   `action:"fill_login"` and its name.

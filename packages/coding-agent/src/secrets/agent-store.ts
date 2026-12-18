@@ -34,6 +34,8 @@ import type {
 	SecretLoginUpdate,
 	SecretLoginView,
 	SecretProviderSource,
+	SecretProxyConfig,
+	SecretProxyRule,
 	SecretScope,
 	SecretStatus,
 } from "@musepi/pi-wire";
@@ -51,6 +53,7 @@ import {
 	unlockMasterKey,
 } from "./encrypted-store";
 import { normalizeSecretHttpConfig } from "./http-injection";
+import { normalizeProposedProxyRule, normalizeSecretProxyConfig } from "./proxy/config";
 import { parseTotpKey, totpCode } from "./totp";
 
 export type {
@@ -64,6 +67,7 @@ export type {
 	SecretHttpConfig,
 	SecretKind,
 	SecretLoginView,
+	SecretProxyConfig,
 	SecretScope,
 	SecretStatus,
 };
@@ -552,6 +556,8 @@ interface SecretMetadata {
 			delivery: SecretDelivery;
 			/** Present exactly when `delivery` is `http`; non-secret metadata. */
 			http?: SecretHttpConfig;
+			/** Present exactly when `delivery` is `proxy`; non-secret routing rules. */
+			proxy?: SecretProxyConfig;
 			createdAt: number;
 			updatedAt: number;
 			lastUsedAt?: number;
@@ -578,11 +584,24 @@ export function validateSecretValue(value: unknown): string {
 
 /** Delivery from a card/page value. Omitted keeps the previous delivery. */
 export function normalizeSecretDelivery(delivery: unknown, fallback: SecretDelivery = "env"): SecretDelivery {
-	if (delivery === "env" || delivery === "file" || delivery === "http") return delivery;
+	if (delivery === "env" || delivery === "file" || delivery === "http" || delivery === "proxy") return delivery;
 	if (delivery !== undefined && delivery !== null) {
 		logger.warn("Unknown agent secret delivery; keeping the previous value", { delivery: String(delivery) });
 	}
 	return fallback;
+}
+
+/** Stored proxy metadata: malformed records drop the config instead of crashing the vault. */
+function parseStoredProxy(raw: unknown): SecretProxyConfig | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	try {
+		return normalizeSecretProxyConfig(raw);
+	} catch (error) {
+		logger.warn("Stored proxy secret metadata is invalid; ignoring it", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+		return undefined;
+	}
 }
 
 /** Stored HTTP metadata: malformed records drop the config instead of crashing the vault. */
@@ -786,6 +805,7 @@ export class AgentSecretStore {
 								: "secret";
 				const delivery = normalizeSecretDelivery(value.delivery, "env");
 				const http = kind === "secret" && delivery === "http" ? parseStoredHttp(value.http) : undefined;
+				const proxy = kind === "secret" && delivery === "proxy" ? parseStoredProxy(value.proxy) : undefined;
 				entries[name] = {
 					purpose: typeof value.purpose === "string" ? value.purpose : "",
 					scope: parseStoredSecretScope(value.scope),
@@ -796,6 +816,7 @@ export class AgentSecretStore {
 					...(kind === "contact" ? { contact: parseStoredContact(value.contact) } : {}),
 					delivery,
 					...(http ? { http } : {}),
+					...(proxy ? { proxy } : {}),
 					createdAt: value.createdAt,
 					updatedAt: value.updatedAt,
 					...(typeof value.lastUsedAt === "number" ? { lastUsedAt: value.lastUsedAt } : {}),
@@ -876,7 +897,13 @@ export class AgentSecretStore {
 		purpose?: string,
 		scope?: unknown,
 		delivery?: unknown,
-		identity?: { kind?: SecretKind; login?: SecretLoginInput; bots?: SecretBots; http?: SecretHttpConfig },
+		identity?: {
+			kind?: SecretKind;
+			login?: SecretLoginInput;
+			bots?: SecretBots;
+			http?: SecretHttpConfig;
+			proxy?: SecretProxyConfig;
+		},
 	): Promise<SecretEntryView> {
 		validateSecretName(name);
 		validateSecretValue(value);
@@ -897,6 +924,9 @@ export class AgentSecretStore {
 			const login = normalized?.login;
 			const resolvedDelivery: SecretDelivery =
 				kind === "login" ? "env" : normalizeSecretDelivery(delivery, previous?.delivery ?? "env");
+			if (kind === "login" && (delivery === "proxy" || identity?.proxy !== undefined)) {
+				throw new Error("Proxy delivery is only available for plain secret entries.");
+			}
 			let http: SecretHttpConfig | undefined;
 			if (resolvedDelivery === "http" && kind !== "login") {
 				if (identity?.http !== undefined) {
@@ -910,6 +940,18 @@ export class AgentSecretStore {
 			} else if (identity?.http !== undefined) {
 				throw new Error('http configuration is only valid for delivery "http"');
 			}
+			let proxy: SecretProxyConfig | undefined;
+			if (resolvedDelivery === "proxy") {
+				if (identity?.proxy !== undefined) {
+					proxy = normalizeSecretProxyConfig(identity.proxy);
+				} else if (previous?.delivery === "proxy" && previous.proxy) {
+					proxy = normalizeSecretProxyConfig(previous.proxy);
+				} else {
+					throw new Error("Proxy delivery requires a proxy configuration with scheme and rules");
+				}
+			} else if (identity?.proxy !== undefined) {
+				throw new Error('proxy configuration is only valid for delivery "proxy"');
+			}
 			const next = {
 				purpose: typeof purpose === "string" ? purpose : (previous?.purpose ?? ""),
 				// Replacing a value must not widen an entry the user narrowed.
@@ -920,6 +962,7 @@ export class AgentSecretStore {
 				...(login ? { login } : {}),
 				delivery: resolvedDelivery,
 				...(http ? { http } : {}),
+				...(proxy ? { proxy } : {}),
 				createdAt: previous?.createdAt ?? now,
 				updatedAt: now,
 				...(previous?.lastUsedAt !== undefined ? { lastUsedAt: previous.lastUsedAt } : {}),
@@ -953,12 +996,53 @@ export class AgentSecretStore {
 			}
 			metadata.entries[name] = next;
 			await this.#writeMetadata(metadata);
-			// Only `file` materializes a working copy; http values must never
+			// Only `file` materializes a working copy; http/proxy values must never
 			// exist as plaintext files or child-process environment entries.
-			if (next.kind === "login" || next.delivery === "http") await this.removeDeliveryFile(name);
-			else if (next.delivery === "file") await this.#writeDeliveryFile(name, value);
+			if (next.kind === "login" || next.delivery === "http" || next.delivery === "proxy") {
+				await this.removeDeliveryFile(name);
+			} else if (next.delivery === "file") await this.#writeDeliveryFile(name, value);
 			else await this.removeDeliveryFile(name);
 			return this.#toView(name, next);
+		});
+	}
+
+	/** Replace proxy routing metadata without touching the encrypted value. */
+	async updateProxy(name: string, proxy: unknown): Promise<SecretEntryView> {
+		validateSecretName(name);
+		const normalized = normalizeSecretProxyConfig(proxy);
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			if (entry.kind !== "secret" || entry.delivery !== "proxy") {
+				throw new Error(`Secret ${name} is not a proxy-delivery entry`);
+			}
+			entry.proxy = normalized;
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
+		});
+	}
+
+	/** Atomically append one allowlist rule to a proxy entry (approval card `add`). */
+	async addProxyRule(name: string, rule: SecretProxyRule): Promise<SecretEntryView> {
+		validateSecretName(name);
+		const proposed = normalizeProposedProxyRule(rule);
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			if (entry.kind !== "secret" || entry.delivery !== "proxy" || !entry.proxy) {
+				throw new Error(`Secret ${name} is not a proxy-delivery entry`);
+			}
+			const next = normalizeSecretProxyConfig({
+				...entry.proxy,
+				rules: [...entry.proxy.rules, proposed],
+			});
+			entry.proxy = next;
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
 		});
 	}
 
@@ -1628,6 +1712,20 @@ export class AgentSecretStore {
 			...(entry.contact ? { contact: { ...entry.contact } } : {}),
 			delivery: entry.delivery,
 			...(entry.http ? { http: { ...entry.http, origins: [...entry.http.origins] } } : {}),
+			...(entry.proxy
+				? {
+						proxy: {
+							scheme: entry.proxy.scheme,
+							...(entry.proxy.header ? { header: entry.proxy.header } : {}),
+							...(entry.proxy.username ? { username: entry.proxy.username } : {}),
+							rules: entry.proxy.rules.map(rule => ({
+								host: rule.host,
+								...(rule.pathPrefix ? { pathPrefix: rule.pathPrefix } : {}),
+								methods: [...rule.methods],
+							})),
+						},
+					}
+				: {}),
 			createdAt: entry.createdAt,
 			updatedAt: entry.updatedAt,
 			...(entry.lastUsedAt !== undefined ? { lastUsedAt: entry.lastUsedAt } : {}),
@@ -1684,6 +1782,8 @@ export interface AgentSecretRequest {
 	delivery?: SecretDelivery;
 	/** HTTP-injection configuration when the proposed delivery is `http`. */
 	http?: SecretHttpConfig;
+	/** Proxy routing metadata when the proposed delivery is `proxy`. */
+	proxy?: SecretProxyConfig;
 	/** The asking session's working directory; `allow` extends the scope to it. */
 	workspace?: string;
 	/**

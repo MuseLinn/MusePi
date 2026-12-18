@@ -166,6 +166,9 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			if (existing.delivery === "http" && !existing.http) {
 				throw new ToolError(`Secret ${name} is stored for HTTP injection but has no valid http configuration.`);
 			}
+			if (existing.delivery === "proxy" && !existing.proxy) {
+				throw new ToolError(`Secret ${name} is stored for the local proxy but has no valid proxy configuration.`);
+			}
 			return this.#success(
 				name,
 				purpose,
@@ -384,6 +387,9 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		if (saved.delivery === "http" && !saved.http) {
 			throw new ToolError(`Secret ${effective} is stored for HTTP injection but has no valid http configuration.`);
 		}
+		if (saved.delivery === "proxy" && !saved.proxy) {
+			throw new ToolError(`Secret ${effective} is stored for the local proxy but has no valid proxy configuration.`);
+		}
 		return this.#success(
 			effective,
 			purpose,
@@ -490,14 +496,22 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			scope,
 			delivery,
 			status,
-			...(delivery === "env" ? { envName } : delivery === "file" ? { filePath } : http ? { http } : {}),
+			...(delivery === "env" || delivery === "proxy"
+				? { envName }
+				: delivery === "file"
+					? { filePath }
+					: http
+						? { http }
+						: {}),
 		};
 		const text =
 			delivery === "env"
 				? `Secret ${name} is available to bash as $${envName}${where}. The value stays on this machine and is never returned to the model.`
-				: delivery === "file"
-					? `Secret ${name} is available as a file at ${filePath}${where}. Give that path to any command that reads one; the value stays on this machine and is never returned to the model.`
-					: `Secret ${name} is available only through secret_request for ${(http?.origins ?? []).join(", ")}${where}. Call secret_request with name "${name}" and an https URL on one of those origins; only the local tool adds the value to the request header and the value is never returned to the model.`;
+				: delivery === "proxy"
+					? `Secret ${name} is available to bash through the local credential proxy as $${envName}${where}. The env value is a per-command placeholder; put it in the auth header as usual and the proxy substitutes the real value only for allowlisted HTTPS host/path/method requests. The real value never reaches the shell or the model.`
+					: delivery === "file"
+						? `Secret ${name} is available as a file at ${filePath}${where}. Give that path to any command that reads one; the value stays on this machine and is never returned to the model.`
+						: `Secret ${name} is available only through secret_request for ${(http?.origins ?? []).join(", ")}${where}. Call secret_request with name "${name}" and an https URL on one of those origins; only the local tool adds the value to the request header and the value is never returned to the model.`;
 		return toolResult<RequestSecretDetails>(details).text(text).done();
 	}
 }

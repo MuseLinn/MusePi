@@ -13,6 +13,8 @@ export type SessionStreamEnvelope = {
 		| "ask-request"
 		| "secret-request"
 		| "secret-request-end"
+		| "secret-proxy-approval"
+		| "secret-proxy-approval-end"
 		| "connector-request"
 		| "connector-request-end"
 		| "mail-send-request"

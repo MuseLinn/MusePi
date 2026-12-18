@@ -155,9 +155,9 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 | `request_contact` | `name`、`purpose` | 姓名与是否有地址/电话/邮箱；永不包含字段值 |
 | `request_one_time_code` | `origin`、`purpose` | `status`（`received`/`cancelled`）、规范化 `origin`、可选 `expiresAt`；永不包含验证码 |
 | `browser_handoff` | `reason`、`url?` | `handedBack`（`true`/`false`）、可选 `origin` 与指引；跳过的步骤绝不假装完成 |
-| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权、来源/只读标识、可用性与非敏感摘要（永不含卡号/CVC 或联系人字段值） |
+| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、proxy 规则、Bot 授权、来源/只读标识、可用性与非敏感摘要（永不含卡号/CVC 或联系人字段值） |
 
-`name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）；`"http"` 只把值留给 `secret_request` 注入请求头（见下）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
+`name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）；`"http"` 只把值留给 `secret_request` 注入请求头（见下）；`"proxy"` 留给本地凭证代理（bash 只拿每 grant 假值占位符，见下）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
 
 `delivery: "http"` 时必须同时传 `http: { scheme: "bearer" | "header" | "basic", header?, username?, origins }`：`header` 方案要求合法 HTTP header 名，`basic` 方案要求非空 `username`，`origins` 为 1–10 个去重后的精确 `https://` origin（scheme + host + port；拒绝凭据、路径、查询、片段、子域通配符与 `http://`）。任何非 `http` 交付传 `http` 都会被拒绝。卡面 HTTP 脚注列出允许的 origins；替换值保留已存 HTTP 条目的交付方式与配置；后续 `request_secret` 不传 `delivery`/`http` 时会报告它已可通过 `secret_request` 使用。
 
@@ -181,7 +181,7 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 ### HTTP 注入（`secret_request`）
 
-`http` 条目的值**不会**进入 bash 环境、子进程或文件（`materializeFile` 会忽略它）：只有本机 `secret_request` 工具在一次请求里解密它。`values()` 不返回 HTTP 条目；独立的脱敏读取仍覆盖所有可读值，所以输出与 provider 请求不会携带它。工具接收 `{ name, url, method?, headers?, body? }`：
+`http` 条目的值**不会**进入 bash 环境、子进程或文件（`materializeFile` 会忽略它）：只有本机 `secret_request` 工具在一次请求里解密它。`values()` 不返回 HTTP 条目；独立的脱敏读取仍覆盖所有可读值，所以输出与 provider 请求不会携带它。`proxy` 条目也只给子进程每 grant 假值与代理/CA 环境变量（见下节），真值不进入 shell、文件或模型。工具接收 `{ name, url, method?, headers?, body? }`：
 
 - `url` 必须是 `https://`，且精确 origin 在该条目的 `http.origins` 内；拒绝子域、其他端口与 `http://`。该条目同样受工作区 scope 与 Bot 授权约束。
 - 本机工具注入 `Authorization: Bearer <值>`（`bearer`）、配置的 header 名 + 原始值（`header`），或 `Authorization: Basic base64(username:value)`（`basic`）。调用方的 `headers` 照常发送，但不得以任何大小写覆盖该认证头。
@@ -190,15 +190,21 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 「设置 → 智能体 → 保险库」的添加表单提供「HTTP 注入」交付方式及 scheme、header 名、username、origins 配置；行元信息显示 `HTTP 注入（Bearer/Header/Basic）` 与 origins，锁定态禁用写入。`secret.set` 接受同一套 `delivery: "http"` + `http: SecretHttpConfig`；元数据 sidecar 只保存非机密的 scheme/header/username/origins，从不保存值；卡片保存经由 `secret.answer` 时也携带同一可选配置。
 
-### 本地代理交付（UI 约定，W537）
+### 本地凭证代理（`proxy` 交付）
 
-Vault 只对**本地保存的密钥类条目**提供「本地代理」交付——登录、支付卡、联系人以及只读的外部来源条目从不显示该选项。配置：认证方式 `Bearer`、自定义 `Header`（合法且非连接层 / `Proxy-*` 头名）或 `Basic`（非空用户名），以及 1–20 条规则：精确公共 DNS 主机（小写；无通配符、IP、`localhost`、协议、端口或路径）、可选路径前缀（以 `/` 开头、规范化、按路径边界匹配，不含 query/fragment、`..` 或编码斜杠）和显式勾选的方法子集 `GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS`。校验失败会在对应字段/规则行内报错并阻止提交；同一主机 + 路径前缀重复、未选方法、超过 20 条、使用连接层/代理专用头名都会被拒绝。添加/替换表单校验后提交 `secret.set { delivery: "proxy", proxy }`；「编辑/授权」面板提交 `secret.update { name, bots?, proxy }`，不携带值。Vault 行显示交付方式「本地代理」与「规则：主机 /v1/* · GET,POST +N」，不显示值。后端（W536）需在 set/update/list 接受 `proxy` 并在 `SecretEntryView` 增加该字段；wire 未合入前，桌面 UI 在 `apps/desktop/src/plugins/ui-secrets/proxy.ts` 保留本地类型。
+`proxy` 是面向**本地 `kind:"secret"` 条目**的显式可选交付（login/card/contact 与外部来源投影都会拒绝；`env` 仍是默认，已有条目不会自动迁移）。值保留在加密保险库信封中；bash 子进程只拿到每 grant 随机的 `mspp_…` 假值作为 `$MUSEPI_SECRET_<NAME>`，以及该 grant 的本地代理/CA 环境变量。daemon 持有的真值只在 HTTPS 请求命中该条目的白名单、或用户通过卡片批准后才注入配置的认证头。
 
-表单说明交付语义：bash 只拿到假值，命令经 `HTTPS_PROXY` 走本机代理，只有白名单内且匹配的 HTTPS 请求会在发往上游前替换配置的认证头；拒绝、超时或无人处理时绝不注入真值，也不回落到 env 真值。它不改系统信任库（一次性 CA 只注入本次命令），不适用于 body/query、明文 HTTP、HTTP/2、gRPC、压缩响应或 mTLS；只覆盖 HTTPS 默认端口 443、精确域名，最多 20 条规则。
+元数据为 `SecretEntryView.proxy` 上的 `SecretProxyConfig { scheme: "bearer" | "header" | "basic", header?, username?, rules }`（仅 `delivery: "proxy"` 时存在），以非机密规则存放在 `proxy?`（与 `http?` 对称）。每条 `SecretProxyRule` 为 `{ host, pathPrefix?, methods }`：精确小写 punycode 主机（无通配、IP、本地名、userinfo、端口、路径或 query），默认 `pathPrefix "/"` 按路径段边界匹配（`/v1` 匹配 `/v1` 和 `/v1/x`，不匹配 `/v10`、`/v1x`），显式 `GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS` 且 1–20 条唯一规则。路径拒绝 `..`、反斜杠、控制字符与编码的分隔符/点；header 方案拒绝 hop-by-hop、代理头与帧头。同一 normalizer 校验 `secret.set`、`secret.update`、`secret.answer`、审批提议规则与已存元数据（存坏的配置被丢弃而不让保险库崩溃）。`secret.set` 要求 `delivery:"proxy"` 与 `proxy` 成对给出（给已有 proxy 条目只替换值时保留原配置）；`secret.update` 可改 `proxy` 规则/scheme 而不动值；`secret.answer` 在卡片保存 proxy 条目时接受同一对字段。`request_secret` 对已有 proxy 条目返回环境变量占位符说明而非值；`list_secrets` 带出非机密规则；外部来源条目永不支持 `proxy`。
 
-**代理使用记录（只读）**：当 `secret.proxyUses { limit: 50 }` 返回 `{ uses }` 时，Vault 显示只读使用列表：时间、凭证名、`host`、方法、结果与 Bot/会话/来源摘要。适配层只保留这些列；值、query、请求头与正文永远不会进入组件（额外 payload 字段会被丢弃）；后端不返回 `uses` 数组时该面板隐藏，打开表单时也不显示。
+代理服务只在某次 bash 调用确实包含允许的 proxy 条目时懒启动（只有 env/file/http 条目的命令不会监听端口），监听 `127.0.0.1:0`，只存每个随机 32 字节 grant token 的 SHA-256。每次 bash 调用/每个异步 job 的 grant 为每个包含的条目生成一个唯一假值，并在工具的 `finally`（前台、自动后台、async job 结束）释放，删除其临时 `.curlrc` 目录并使 token 失效（过期/未知 grant 返回 407）。子进程环境由宿主控制并**最后**合并（在模型 env、密钥 env、GitHub env 之后）：`HTTPS_PROXY`/`https_proxy`（userinfo 为 grant token）、固定 `NO_PROXY`/`no_proxy` `localhost,127.0.0.1,::1`、`NODE_USE_ENV_PROXY=1`、CA 变量（`NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`、`CURL_CA_BUNDLE`、`GIT_SSL_CAINFO`、`PIP_CERT`、`DENO_CERT`、`AWS_CA_BUNDLE`），以及指向每 grant 0700 临时目录的 `CURL_HOME`；其中 `.curlrc` 只指定公开 CA（Windows Schannel 构建另加 `ssl-no-revoke`，因为临时本地 CA 没有 CRL；上游校验仍严格）。不设置 `HTTP_PROXY`/`ALL_PROXY`，不修改 `process.env`，也不改系统信任库。代理服务或 grant 启动失败会抛 `ToolError`，绝不降级为真值 env/file；`bashInjection:"referenced"` 只在命令点名 proxy 条目的变量时才启动代理。输出脱敏同时覆盖真值、假值与 grant token（`[secret:<NAME>]` / `[secret:PROXY_GRANT]`）。
 
-**撞白名单审批卡**：`ProxyApprovalCard`（`packages/client-core/src/components/ProxyApprovalCard.tsx`）复用问答/凭据卡家族（`gui-approval-wrap` / `gui-ask-card` / `FoldHead`）：标题写明 Bot（或用户）、凭证与主机；正文显示凭证名 + 用途、去掉 query 的 `{METHOD} https://{host}{path}`、`加入白名单将写入` 的确切规则（host + pathPrefix + methods）、已有规则摘要、「不显示或发送真实值」的说明与拒绝/超时说明。只有三个动作：**仅本次**、**加入白名单**、**拒绝**；默认 120 秒实时倒计时（`mm:ss 后自动拒绝`），过期/超时后只显示超时状态、不给动作。`secretProxyApprovalFromPayload` 会去掉 query/fragment 与不可信字段；`onAnswer(decision)` 回传 `once | add | deny`，`onTimeout` 在实时倒计时归零时触发一次。和 daemon 待审批通道的接线点（`approval-bridge`，`purpose/kind: "proxy-access"`）：推送待审批请求、在 dock 渲染本卡并应答 `secret.proxyApprovalAnswer { requestId, decision }`；120 秒超时由 daemon 拥有（`secrets.proxyApprovalTimeoutMs`）。W536 桥接合入前卡片由 fixture 驱动（探针 `w537-secret-proxy-ui.tsx`），ChatView/SideSessionView 接线待接。默认、超时与无 UI 均为拒绝：请求只携带假值继续，绝不注入真值。
+每个 `CONNECT host:443` 校验 Basic 代理 token 与公共 DNS 主机后回 200，用内存中一次性 ECDSA P-256 CA 按 SNI/域名动态签发只覆盖该主机名的 leaf 终止 TLS（CA 私钥不落盘；公开 PEM 以仅当前用户可读方式放在 `<agentDir>/secrets/proxy/ca.pem`），只接受 HTTP/1.1 origin-form 且 `Host`、SNI 与隧道主机一致的请求，拒绝其他端口、明文 HTTP、重复/歧义头。它通过条目配置的认证头中的假值至多识别一个条目（`Bearer <fake>`、精确自定义头或 `Basic base64(username:fake)`），并在**每个**请求重新读取当前元数据：命中白名单 host/443/path/method → 只解密该条目、只替换它配置的认证头（bearer/header/basic），绝不使用其他条目的值或规则。从不跟随 3xx（客户端下一次请求重新判定）；私有/回环/link-local/CGNAT/保留 DNS 结果、公私混合结果、IP 字面量、非 443 目标与上游证书失败均 fail closed（403/502）；连接钉住已校验的全局单播地址，同时按主机名做 SNI/证书校验。注入请求强制 `Accept-Encoding: identity`、去掉 `Range`/`If-Range`、剥除 hop-by-hop 头、不转发代理认证头、不改 body。注入响应移除 `Content-Length`/`Content-Encoding`；上游无视 identity 仍返回压缩编码时回 502；响应字节流经字节级脱敏器（真值原始/JSON/URL 形态及 Basic 认证编码、跨 chunk 前缀、UTF-8 边界；SSE 块不额外缓冲即时写出），未注入的响应不缓冲。不支持 HTTP/2、gRPC、WebSocket upgrade、mTLS、QUIC、body/query 替换与解压重压（fail closed）。
+
+假值命中条目但目标不在白名单时推送 `secret-proxy-approval`（载荷 `SecretProxyApprovalPayload { requestId, grantId, sessionId, botId?, botName?, entryName, purpose?, method, host, path, proposedRule, timeoutMs, createdAt }`；不含值/假值/token/body/query），落定时推送 `secret-proxy-approval-end`。卡片三个动作经 `secret.proxyApprovalAnswer { requestId, decision: "once" | "add" | "deny", sessionId? }` 应答：`once` 只注入当前一个请求（并发合并时只有最先发起者生效，其他等待者按拒绝处理）；`add` 先把 `proposedRule` 原子追加到该条目 `rules` 再注入（写失败落定拒绝且绝不注入）；`deny`/超时/取消绝不注入。默认审批预算 120 秒（设置 `secrets.proxyApprovalTimeoutMs`）；无 UI/缺少能力时立即拒绝；`secrets.proxyDenyMode` 选择 `"forward"`（默认：继续以假值转发，不给真值）或 `"reject"`（直接回 403，不联系上游）。pending 卡按 grant/条目/host/method/path 去重，每 grant 最多 3 张、每进程最多 16 张，随会话快照/订阅广播重放，并在请求取消时撤回。Vault 改/删规则对已有 grant 的下一次请求即时生效。
+
+每个被识别的假值先写一行 `attempt`，再更新为终态（`injected`、`allowed_once`、`rule_added`、`denied`、`timeout`、`no_rule_forward_fake`、`unavailable`、`forbidden_destination`、`response_blocked`、`upstream_error`、`ambiguous`）到 WAL SQLite 账本 `getProxyAuditPath(agentDir)`（默认 `proxy-audit.db`，保留 90 天，平台支持时 0600）。行内只有 grant id、会话/Bot/工具调用上下文、条目名、scheme、host、端口、方法、去 query 的 pathname、outcome、审批 id、规则索引、状态码、耗时与字节计数——绝无值、假值、grant token、请求/响应头、body、Cookie 或 query。审计预写失败时拒绝请求（503）且不注入真值。`secret.proxyUses { entry?, limit? }` 只读返回 `{ uses: SecretProxyUseView[] }` 且不创建账本；成功注入会尽力更新条目的 `lastUsedAt`。
+
+边界/隐私：在白名单 host/path/method 内，凭证仍可能被用于该 API 允许的任何操作；代理不防恶意命令滥用允许的 API、不防同 OS 用户本地进程读取 agent 目录/主密钥/daemon 内存，也不防用户自己把真值写进命令/文件。由于白名单外请求也要检查，已认证 grant 发往任意主机的 HTTPS 流量都会在 daemon 内存中解密（不记录、不落盘）；客户端必须支持 `HTTPS_PROXY` + 注入的 CA（或 `.curlrc`）、HTTP/1.1 与 CONNECT——本机 Windows 11 实测 curl 8.23（Schannel）凭 `CURL_HOME/.curlrc` + `ssl-no-revoke` 可用，而 Node 24.21 `--use-env-proxy`/`NODE_USE_ENV_PROXY=1` 实测发送 CONNECT 时不带代理 URL 的 userinfo 凭据（407），因此这类 Node fetch 客户端需要能主动发送 `Proxy-Authorization` 的客户端或改用 curl；Python/Go/Rust/WSL/git 配合本地 CA 的链路在此环境未宣称验证。压缩的注入响应直接拒绝（502）而不解压重压；支持 SSE 与未压缩响应；代理不能替代短期 token 或 HTTP/专用工具。
 
 ### 保存的登录信息
 
@@ -241,7 +247,7 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
 ```
 <agentDir>/agent-secrets/
   secrets.json          # 每个名字一个 AES-256-GCM 信封（仅值）
-  metadata.json         # name、purpose、scope、delivery、http?、时间戳（0600，原子写）
+  metadata.json         # name、purpose、scope、delivery、http?、proxy?、时间戳（0600，原子写）
   .master.key           # 每 profile 主密钥（0600）——明文形态
   .master.key.wrapped   # 同一把主密钥、由口令包裹（0600）——受保护形态
   mcp-grants.json       # server + 端点 → 允许的密钥名（0600）
@@ -268,7 +274,7 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
 
 ### Bash 注入
 
-每个可解密、交付方式为 **`env`** 且 scope 覆盖当前会话工作目录的条目，都会以 `MUSEPI_SECRET_<NAME>` 进入每个 bash 子进程。`file` 条目**不会**进入环境变量：值写到 `agent-secrets/files/<NAME>`（目录 0700、文件 0600，适用于有 POSIX 权限的平台），工具结果给出该路径。`http` 条目两者都不进：值只在本机 `secret_request` 注入请求头时使用。值只存在于该子进程的环境里：
+每个可解密、交付方式为 **`env`** 且 scope 覆盖当前会话工作目录的条目，都会以 `MUSEPI_SECRET_<NAME>` 进入每个 bash 子进程。`file` 条目**不会**进入环境变量：值写到 `agent-secrets/files/<NAME>`（目录 0700、文件 0600，适用于有 POSIX 权限的平台），工具结果给出该路径。`http` 条目两者都不进：值只在本机 `secret_request` 注入请求头时使用。`proxy` 条目只导出每 grant 随机的 `mspp_…` 假值与代理/CA 环境变量（见本地凭证代理一节）；真值永不进入子进程，`http`/`proxy` 值都留在 daemon 内。值只存在于该子进程的环境里：
 
 - 从不修改 `process.env`。
 - 模型通过 `env` 参数传入同名变量时，已存储的值会覆盖它。
@@ -301,7 +307,9 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | `secret.set`     | `{ name, value?, purpose?, scope?: "all", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], kind?: "secret" \| "login" \| "card" \| "contact", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] }, card?: { number, expMonth, expYear, cvc?, name?, billing? }, contact?: { name?, line1?, line2?, city?, region?, postalCode?, country?, phone?, email? } }` | `{ entry }`  |
 | `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? }, card?: { expMonth?, expYear?, name?, billing? }, contact?: { name? \| "", line1? \| "", … } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http", http?: { scheme, header?, username?, origins }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" \| "http" \| "proxy", http?: { scheme, header?, username?, origins }, proxy?: { scheme, header?, username?, rules }, bots?: "all" \| string[], login?: SecretLoginInput, card?: SecretCardInput, contact?: SecretContactFields }` | `{ ok: true }` |
+| `secret.proxyApprovalAnswer` | `{ requestId, decision: "once" \| "add" \| "deny", sessionId? }` | `{ ok: true }`（落定代理放行卡；`add` 先持久化规则） |
+| `secret.proxyUses` | `{ entry?, limit? }` | `{ uses: SecretProxyUseView[] }`（只读代理审计账本；无值/token/query） |
 | `credential.useAnswer` | `{ requestId, decision: "allow" \| "deny", sessionId? }` | `{ ok: true }`（结算一次支付卡/联系人使用确认） |
 | `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }`（只存 daemon 内存；无效验证码会保留卡片） |
 | `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
@@ -312,7 +320,7 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | `secret.mcpGrants` | `{}`                                           | `{ servers: McpGrantView[] }`               |
 | `secret.setMcpGrant` | `{ server, target, keys: string[] }`         | `{ servers: McpGrantView[] }`               |
 
-`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文）。`secret.update` 至少要给 `scope`、`bots`、`login`、`card`、`contact` 之一：把收窄的 scope 放宽为 `"all"`、设置 Bot 授权（`"all"` 或非空去重、最多 100 个 Bot id 的列表）、编辑登录的非密码元数据、支付卡的有效期/持卡人/账单联系人，或联系人的字段。`secret.set` 与 `secret.update` 用同一套 `bots` 校验；卡片应答在 Bot 会话里保存新条目时默认授权给该 Bot，替换已有条目且未给 `bots` 时保留原授权，`allow` 把发起 Bot 加入受限条目。支付卡/联系人的 `action:"save"` 应答带 `card` / `contact`，走与 `secret.set` 相同的校验并落盘；支付卡或联系人只能通过自己的 kind 替换，不能当作普通密钥保存。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
+`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文）。`secret.update` 至少要给 `scope`、`bots`、`login`、`card`、`contact`、`proxy` 之一：把收窄的 scope 放宽为 `"all"`、设置 Bot 授权（`"all"` 或非空去重、最多 100 个 Bot id 的列表）、编辑登录的非密码元数据、支付卡的有效期/持卡人/账单联系人、联系人的字段，或 proxy 条目的路由规则（不改值）。`secret.set` 与 `secret.update` 用同一套 `bots` 校验；卡片应答在 Bot 会话里保存新条目时默认授权给该 Bot，替换已有条目且未给 `bots` 时保留原授权，`allow` 把发起 Bot 加入受限条目。支付卡/联系人的 `action:"save"` 应答带 `card` / `contact`，走与 `secret.set` 相同的校验并落盘；支付卡或联系人只能通过自己的 kind 替换，不能当作普通密钥保存。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
 
 ### 已知限制
 

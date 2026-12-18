@@ -902,6 +902,15 @@ export function getApprovalAuditPath(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "approval-audit.db", "data");
 }
 
+/**
+ * Get the local credential proxy usage ledger path (~/.musepi/agent/proxy-audit.db).
+ * Kept separate from the approval ledger so high-volume HTTP uses never drown
+ * out approval decisions; rows contain no values, headers, bodies or queries.
+ */
+export function getProxyAuditPath(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "proxy-audit.db", "data");
+}
+
 /** Get the tiny title model cache directory (~/.musepi/agent/cache/tiny-models). */
 export function getTinyModelsCacheDir(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, path.join("cache", "tiny-models"), "cache");

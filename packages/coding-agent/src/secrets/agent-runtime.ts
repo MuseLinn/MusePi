@@ -28,6 +28,8 @@ import { registerExactSecret } from "./exact-guard";
 import { secretForms } from "./forms";
 import type { SecretEntry, SecretObfuscator } from "./obfuscator";
 import { ProviderError } from "./providers/types";
+import { createSecretProxyGrant } from "./proxy";
+import { type SecretProxyApprovalRequest, type SecretProxyApprovalResult, SecretProxyError } from "./proxy/types";
 
 /** A live obfuscator per session, weakly held so a disposed session is collectable. */
 const obfuscators = new Map<string, Set<WeakRef<SecretObfuscator>>>();
@@ -117,6 +119,10 @@ export function notifyOneTimeCodeSaved(value: string): void {
 export interface AgentSecretSnapshot {
 	/** Only values that reached the child environment. */
 	env: Record<string, string>;
+	/** Proxy routing env (HTTPS_PROXY/CA/curlrc) for this grant, if a proxy entry was included. */
+	proxyEnv?: Record<string, string>;
+	/** Release the proxy grant (called once the command/async job ends). */
+	dispose?: () => void;
 	/** Synchronous scrubber for this call's output paths. */
 	redact(text: string): string;
 }
@@ -173,7 +179,19 @@ export async function redactAgentSecretText(agentDir: string, text: string): Pro
 export async function agentSecretSnapshot(
 	agentDir: string,
 	cwd: string,
-	options: { command?: string; referencedOnly?: boolean; botId?: string; secretDirectory?: SecretDirectory } = {},
+	options: {
+		command?: string;
+		referencedOnly?: boolean;
+		botId?: string;
+		botName?: string;
+		sessionId?: string;
+		toolCallId?: string;
+		secretDirectory?: SecretDirectory;
+		requestProxyApproval?: (request: SecretProxyApprovalRequest) => Promise<SecretProxyApprovalResult>;
+		proxyApprovalTimeoutMs?: number;
+		proxyDenyMode?: "forward" | "reject";
+		proxyAuditRetentionDays?: number;
+	} = {},
 ): Promise<AgentSecretSnapshot> {
 	const store = getAgentSecretStore(agentDir);
 	// Redaction covers every readable value (including file/http) regardless of
@@ -235,9 +253,72 @@ export async function agentSecretSnapshot(
 			notifyAgentSecretSaved(agentDir, entry.name, value);
 		}
 	}
+
+	// `proxy` entries never reach the child as real values: each included entry
+	// gets a random per-grant fake plus the grant's HTTPS_PROXY/CA env. Starting
+	// the server/grant is fail-closed — a typed SecretProxyError becomes a
+	// ToolError in bash instead of degrading to env or a raw value.
+	const proxyNames = allowed
+		.filter(
+			({ name, delivery }) => delivery === "proxy" && !(options.referencedOnly === true && !referenced.has(name)),
+		)
+		.map(({ name }) => name);
+	let proxyGrant: Awaited<ReturnType<typeof createSecretProxyGrant>> | undefined;
+	const fakeValues: Array<{ name: string; value: string }> = [];
+	let proxyCleanup: (() => void) | undefined;
+	if (proxyNames.length > 0) {
+		try {
+			proxyGrant = await createSecretProxyGrant(agentDir, {
+				cwd,
+				sessionId: options.sessionId ?? "unknown",
+				...(options.botId ? { botId: options.botId } : {}),
+				...(options.botName ? { botName: options.botName } : {}),
+				...(options.toolCallId ? { toolCallId: options.toolCallId } : {}),
+				entryNames: proxyNames,
+				...(options.requestProxyApproval ? { requestApproval: options.requestProxyApproval } : {}),
+				...(options.proxyApprovalTimeoutMs !== undefined
+					? { approvalTimeoutMs: options.proxyApprovalTimeoutMs }
+					: {}),
+				...(options.proxyDenyMode ? { denyMode: options.proxyDenyMode } : {}),
+				...(options.proxyAuditRetentionDays !== undefined
+					? { auditRetentionDays: options.proxyAuditRetentionDays }
+					: {}),
+			});
+		} catch (error) {
+			if (error instanceof SecretProxyError) throw error;
+			throw new SecretProxyError(
+				"unavailable",
+				`The local credential proxy could not prepare this command: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+		proxyCleanup = proxyGrant.dispose;
+		for (const name of proxyNames) {
+			const fake = proxyGrant.env[agentSecretEnvName(name)];
+			if (fake === undefined) continue;
+			env[agentSecretEnvName(name)] = fake;
+			fakeValues.push({ name, value: fake });
+		}
+		// The grant token is a capability too: scrub it from outputs if a command
+		// echoes HTTPS_PROXY. It is never persisted or audited.
+		try {
+			const token = new URL(proxyGrant.proxyEnv.HTTPS_PROXY ?? "").username;
+			if (token) fakeValues.push({ name: "PROXY_GRANT", value: token });
+		} catch {
+			// malformed URL impossible here; fake values remain covered
+		}
+	}
 	return {
 		env,
-		redact: buildSecretRedactor([...sorted, ...providerValues]),
+		...(proxyGrant
+			? {
+					proxyEnv: proxyGrant.proxyEnv,
+					dispose: () => {
+						proxyCleanup?.();
+						proxyCleanup = undefined;
+					},
+				}
+			: {}),
+		redact: buildSecretRedactor([...sorted, ...providerValues, ...fakeValues]),
 	};
 }
 

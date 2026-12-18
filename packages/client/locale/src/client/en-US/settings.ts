@@ -133,6 +133,18 @@ export const settings = {
 	"Only named secrets": "Only named secrets",
 	"Inject only $MUSEPI_SECRET_<NAME> names present in the command":
 		"Inject only $MUSEPI_SECRET_<NAME> names present in the command",
+	"Local proxy approval timeout": "Local proxy approval timeout",
+	"Milliseconds to wait for a proxy access card before denying real-value injection":
+		"Milliseconds to wait for a proxy access card before denying real-value injection",
+	"Local proxy deny behavior": "Local proxy deny behavior",
+	"What a denied or timed-out request does: keep forwarding the fake value or reject with 403":
+		"What a denied or timed-out request does: keep forwarding the fake value or reject with 403",
+	"Forward fake": "Forward fake",
+	"The request continues with the useless fake value": "The request continues with the useless fake value",
+	"Reject locally": "Reject locally",
+	"Return 403 without forwarding the request": "Return 403 without forwarding the request",
+	"Local proxy audit retention": "Local proxy audit retention",
+	"Days to keep proxy usage ledger rows before pruning": "Days to keep proxy usage ledger rows before pruning",
 	"Relay a share connects through (wss://host[:port]). Empty by default: this build ships no relay. Point it at a self-hosted relay, a LAN address, or a tunnel origin you control":
 		"Relay a share connects through (wss://host[:port]). Empty by default: this build ships no relay. Point it at a self-hosted relay, a LAN address, or a tunnel origin you control",
 	"Share viewer/upload base used by /share (encrypted blob upload + viewer; links are <base>/<id>#<key>). Empty by default: this build ships no share server, so set your own or use the gist store":

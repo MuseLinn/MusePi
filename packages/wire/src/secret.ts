@@ -22,10 +22,45 @@ export type SecretScope = "all" | string[];
 export type SecretBots = "all" | string[];
 
 /** How a saved value reaches the agent: a bash environment variable, a
- *  private file whose path it is told, or an HTTP header injected by the local
- *  tool (`secret_request`). `file` values are never exported; `http` values
- *  never leave the store except into a request header made by the daemon. */
-export type SecretDelivery = "env" | "file" | "http";
+ *  private file whose path it is told, an HTTP header injected by the local
+ *  tool (`secret_request`), or a local HTTPS credential proxy that gives the
+ *  child only a per-grant fake value. `file` values are never exported; `http`
+ *  values never leave the store except into a request header made by the
+ *  daemon; `proxy` values never leave the daemon proxy and never enter a
+ *  child env/file. */
+export type SecretDelivery = "env" | "file" | "http" | "proxy";
+
+/** Methods a proxy rule may allow. CONNECT/TRACE are intentionally absent. */
+export type SecretProxyMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+
+/** One exact host + optional path prefix + explicit methods rule. */
+export interface SecretProxyRule {
+	/** Exact lowercase DNS host: no wildcard, userinfo, port, path or IP literal. */
+	host: string;
+	/** Optional path prefix, default "/"; starts with "/", no query/fragment. */
+	pathPrefix?: string;
+	/** At least one allowed HTTP method. */
+	methods: SecretProxyMethod[];
+}
+
+/** Non-secret proxy-routing metadata for a `proxy` delivery entry. */
+export interface SecretProxyConfig {
+	/** Which authentication header shape the proxy injects. */
+	scheme: "bearer" | "header" | "basic";
+	/** Required for `header`: the exact header name to inject. */
+	header?: string;
+	/** Required for `basic`: the username half of the Basic credential. */
+	username?: string;
+	/** Exact HTTPS host/443/path/method allowlist, 1..20 rules. */
+	rules: SecretProxyRule[];
+}
+
+/** The exact rule a proxy approval card proposes to save for one request. */
+export interface SecretProxyProposedRule {
+	host: string;
+	pathPrefix: string;
+	methods: SecretProxyMethod[];
+}
 
 /** Non-secret HTTP-injection metadata for an `http` delivery entry. */
 export interface SecretHttpConfig {
@@ -175,6 +210,8 @@ export interface SecretEntryView {
 	delivery: SecretDelivery;
 	/** Present exactly when `delivery` is `http` (never for a login). */
 	http?: SecretHttpConfig;
+	/** Present exactly when `delivery` is `proxy`; non-secret routing rules. */
+	proxy?: SecretProxyConfig;
 	/** Epoch ms. */
 	createdAt: number;
 	/** Epoch ms. */
@@ -354,6 +391,8 @@ export interface SecretSetParams {
 	bots?: SecretBots;
 	/** Required for a new `http` delivery; only valid with `delivery: "http"`. */
 	http?: SecretHttpConfig;
+	/** Required for a new `proxy` delivery; only valid with `delivery: "proxy"`. */
+	proxy?: SecretProxyConfig;
 	/** `login` / `card` / `contact` entries carry their own payload and ignore `delivery`. */
 	kind?: SecretKind;
 	login?: SecretLoginInput;
@@ -378,6 +417,8 @@ export interface SecretUpdateParams {
 	login?: SecretLoginUpdate;
 	card?: SecretCardUpdate;
 	contact?: SecretContactUpdate;
+	/** Replace proxy routing metadata without touching the stored value. */
+	proxy?: SecretProxyConfig;
 }
 
 export interface SecretUpdateResult {
@@ -402,6 +443,8 @@ export interface SecretRequestPayload {
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration for an `http` request (origins shown on the card). */
 	http?: SecretHttpConfig;
+	/** Proxy routing metadata for a `proxy` request proposal. */
+	proxy?: SecretProxyConfig;
 	/** For `login`: the site the agent is on, so the card can prefill it. */
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
@@ -451,6 +494,8 @@ export interface SecretAnswerParams {
 	delivery?: SecretDelivery;
 	/** HTTP-injection configuration for an `http` save; omitted keeps the pending request's. */
 	http?: SecretHttpConfig;
+	/** Proxy configuration for a `proxy` save; only valid with delivery `proxy`. */
+	proxy?: SecretProxyConfig;
 	/** For a login card: the sign-in the form collected. */
 	login?: SecretLoginInput;
 	/** For a card card: the payment card the form collected. */
@@ -467,6 +512,81 @@ export interface SecretAnswerParams {
 
 export interface SecretAnswerResult {
 	ok: true;
+}
+
+/**
+ * Push while a local credential proxy is about to forward a request whose
+ * configured auth header carries one grant's fake value to a destination
+ * outside that entry's allowlist. Answer via `secret.proxyApprovalAnswer`.
+ * Carries no secret value, fake value, grant token or request body.
+ */
+export interface SecretProxyApprovalPayload {
+	requestId: string;
+	grantId: string;
+	sessionId: string;
+	botId?: string;
+	botName?: string;
+	entryName: string;
+	/** Non-sensitive purpose summary of the entry, for the card. */
+	purpose?: string;
+	method: SecretProxyMethod;
+	host: string;
+	/** Pathname without query or fragment, at most 2048 chars. */
+	path: string;
+	proposedRule: SecretProxyProposedRule;
+	timeoutMs: number;
+	createdAt: number;
+}
+
+/** Settlement broadcast so other proxy approval cards clear after one answer. */
+export interface SecretProxyApprovalEndPayload {
+	requestId: string;
+}
+
+export interface SecretProxyApprovalAnswerParams {
+	requestId: string;
+	decision: "once" | "add" | "deny";
+	/** Optional when request ids are already unique across live sessions. */
+	sessionId?: string;
+}
+
+export interface SecretProxyApprovalAnswerResult {
+	ok: true;
+}
+
+/** One row of the read-only proxy usage ledger (`secret.proxyUses`). */
+export interface SecretProxyUseView {
+	id: number;
+	ts: number;
+	grantId: string;
+	sessionId?: string;
+	botId?: string;
+	botName?: string;
+	toolCallId?: string;
+	actorKind: "user" | "bot" | "subagent" | "unknown";
+	entryName: string;
+	scheme?: string;
+	host?: string;
+	port?: number;
+	method?: string;
+	/** Pathname only: never a query, fragment or secret value. */
+	path?: string;
+	outcome: string;
+	approvalId?: string;
+	ruleIndex?: number;
+	statusCode?: number;
+	durationMs?: number;
+	bytesOut?: number;
+	bytesIn?: number;
+}
+
+export interface SecretProxyUsesParams {
+	entry?: string;
+	limit?: number;
+}
+
+export interface SecretProxyUsesResult {
+	uses: SecretProxyUseView[];
 }
 
 /**

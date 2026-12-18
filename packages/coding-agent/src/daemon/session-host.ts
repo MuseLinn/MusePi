@@ -623,6 +623,7 @@ import {
 	mailSendRequestPayload,
 	oneTimeCodeRequestPayload,
 	type PendingApproval,
+	secretProxyApprovalPayload,
 	secretRequestPayload,
 } from "./approval-bridge";
 import { addApprovalGrant, readApprovalGrants } from "./approval-grants-store";
@@ -3981,6 +3982,7 @@ export class DaemonSessionHost {
 			approvals.pending.size > 0 ||
 			approvals.pendingAsks.size > 0 ||
 			approvals.pendingSecrets.size > 0 ||
+			approvals.pendingProxyApprovals.size > 0 ||
 			approvals.pendingConnectors.size > 0 ||
 			approvals.pendingMailSends.size > 0 ||
 			approvals.pendingComputerHandoffs.size > 0 ||
@@ -6106,6 +6108,28 @@ export class DaemonSessionHost {
 					for (const send of live.subscribers.values()) {
 						try {
 							send({ kind: "secret-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onProxyApprovalRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({
+								kind: "secret-proxy-approval",
+								seq: 0,
+								payload: secretProxyApprovalPayload(record),
+							});
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onProxyApprovalResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "secret-proxy-approval-end", seq: 0, payload: { requestId } });
 						} catch {
 							// subscriber socket died; removed on close
 						}
@@ -8521,6 +8545,7 @@ export class DaemonSessionHost {
 				pendingApprovals?: ReturnType<typeof approvalRequestPayload>[];
 				pendingAsks?: ReturnType<typeof askRequestPayload>[];
 				pendingSecrets?: ReturnType<typeof secretRequestPayload>[];
+				pendingProxyApprovals?: ReturnType<typeof secretProxyApprovalPayload>[];
 				pendingConnectors?: ReturnType<typeof connectorRequestPayload>[];
 				pendingMailSends?: ReturnType<typeof mailSendRequestPayload>[];
 				pendingComputerHandoffs?: ReturnType<typeof computerHandoffRequestPayload>[];
@@ -8577,6 +8602,9 @@ export class DaemonSessionHost {
 			snap.pendingApprovals = [...live.approvals.pending.values()].map(approvalRequestPayload);
 			snap.pendingAsks = [...live.approvals.pendingAsks.values()].map(askRequestPayload);
 			snap.pendingSecrets = [...live.approvals.pendingSecrets.values()].map(secretRequestPayload);
+			snap.pendingProxyApprovals = [...live.approvals.pendingProxyApprovals.values()].map(
+				secretProxyApprovalPayload,
+			);
 			snap.pendingConnectors = [...live.approvals.pendingConnectors.values()].map(connectorRequestPayload);
 			snap.pendingMailSends = [...live.approvals.pendingMailSends.values()].map(mailSendRequestPayload);
 			snap.pendingComputerHandoffs = [...live.approvals.pendingComputerHandoffs.values()].map(
@@ -9270,7 +9298,7 @@ export class DaemonSessionHost {
 	replayRecentResolutions(sessionId: string, conn: DaemonConnection): void {
 		const live = this.#sessions.get(sessionId);
 		if (!live) return;
-		const { approvals, asks, secrets, oneTimeCodes, browserHandoffs, credentialUses } =
+		const { approvals, asks, secrets, proxyApprovals, oneTimeCodes, browserHandoffs, credentialUses } =
 			live.approvals.recentResolutions();
 		for (const resolution of approvals) {
 			this.emitEvent(conn, {
@@ -9289,6 +9317,9 @@ export class DaemonSessionHost {
 		}
 		for (const requestId of secrets) {
 			this.emitEvent(conn, { kind: "secret-request-end", seq: 0, sessionId, payload: { requestId } });
+		}
+		for (const requestId of proxyApprovals ?? []) {
+			this.emitEvent(conn, { kind: "secret-proxy-approval-end", seq: 0, sessionId, payload: { requestId } });
 		}
 		for (const requestId of oneTimeCodes ?? []) {
 			this.emitEvent(conn, { kind: "code-request-end", seq: 0, sessionId, payload: { requestId } });
@@ -9338,6 +9369,14 @@ export class DaemonSessionHost {
 		}
 		for (const record of live.approvals.pendingSecrets.values()) {
 			this.emitEvent(conn, { kind: "secret-request", seq: 0, sessionId, payload: secretRequestPayload(record) });
+		}
+		for (const record of live.approvals.pendingProxyApprovals.values()) {
+			this.emitEvent(conn, {
+				kind: "secret-proxy-approval",
+				seq: 0,
+				sessionId,
+				payload: secretProxyApprovalPayload(record),
+			});
 		}
 		for (const record of live.approvals.pendingConnectors.values()) {
 			this.emitEvent(conn, {

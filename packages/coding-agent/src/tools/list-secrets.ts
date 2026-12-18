@@ -18,6 +18,7 @@ import {
 	type SecretDelivery,
 	type SecretHttpConfig,
 	type SecretKind,
+	type SecretProxyConfig,
 	type SecretScope,
 } from "../secrets/agent-store";
 import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
@@ -35,6 +36,8 @@ export interface ListedSecret {
 	delivery: SecretDelivery;
 	/** HTTP-injection configuration for `delivery: "http"` (origins shown; no value). */
 	http?: SecretHttpConfig;
+	/** Proxy routing metadata for `delivery: "proxy"` (rules only; no value/fake). */
+	proxy?: SecretProxyConfig;
 	available: boolean;
 	usable: boolean;
 	/** Present for a read-only entry projected from an external provider. */
@@ -86,6 +89,7 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 				scope: entry.scope,
 				delivery: entry.delivery,
 				...(entry.http ? { http: entry.http } : {}),
+				...(entry.proxy ? { proxy: entry.proxy } : {}),
 				available,
 				usable,
 				...(entry.source ? { source: entry.source } : {}),
@@ -169,7 +173,9 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 						? `available as a file at ${store.filePath(entry.name)}`
 						: entry.delivery === "http"
 							? `available for HTTP via secret_request (${(entry.http?.origins ?? []).join(", ")})`
-							: `available as $${agentSecretEnvName(entry.name)}`
+							: entry.delivery === "proxy"
+								? `available through the local credential proxy as $${agentSecretEnvName(entry.name)} (a per-call fake; real value only for allowlisted requests: ${(entry.proxy?.rules ?? []).map(rule => `${rule.host}${rule.pathPrefix ?? "/"}`).join(", ")})`
+								: `available as $${agentSecretEnvName(entry.name)}`
 					: "stored, but not usable in this workspace or for this bot; ask with request_secret";
 			return `- ${entry.name} — ${entry.purpose || "(no purpose recorded)"} [scope: ${scope}; ${reach}]`;
 		});
