@@ -169,6 +169,8 @@ export interface SecretRequestPayload {
 	delivery: SecretDelivery;
 	/** For `login`: the site the agent is on, so the card can prefill it. */
 	site?: string;
+	/** Optional https:// page where the user can obtain the credential. */
+	helpUrl?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: SecretAlternativeView[];
 }

@@ -18,6 +18,7 @@ import {
 import { SecretObfuscator } from "../src/secrets/obfuscator";
 import type { ToolSession } from "../src/tools";
 import { ListSecretsTool } from "../src/tools/list-secrets";
+import { RequestLoginTool } from "../src/tools/request-login";
 import { RequestSecretTool } from "../src/tools/request-secret";
 import { ToolError } from "../src/tools/tool-errors";
 
@@ -203,6 +204,157 @@ describe("request_secret tool", () => {
 		await expect(tool.execute("call-no-ui", { name: "API_TOKEN", purpose: "curl" })).rejects.toBeInstanceOf(
 			ToolError,
 		);
+	});
+
+	it("passes a valid https helpUrl through to the secret request", async () => {
+		const dir = makeDir();
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+			),
+		);
+		await tool.execute("call-help", {
+			name: "API_TOKEN",
+			purpose: "curl the API",
+			helpUrl: "  https://example.com/account/tokens  ",
+		});
+		expect(asked?.helpUrl).toBe("https://example.com/account/tokens");
+
+		// The 500-character ceiling is inclusive.
+		const longest = `https://example.com/${"a".repeat(500 - "https://example.com/".length)}`;
+		expect(longest).toHaveLength(500);
+		await tool.execute("call-help-max", { name: "API_TOKEN", purpose: "curl", helpUrl: longest });
+		expect(asked?.helpUrl).toBe(longest);
+	});
+
+	it("rejects non-https, malformed and overlong helpUrl values without opening a card", async () => {
+		const dir = makeDir();
+		for (const helpUrl of [
+			"http://example.com/tokens",
+			"javascript:alert(1)",
+			"not a url",
+			"",
+			`https://example.com/${"a".repeat(500)}`,
+		]) {
+			let opened = false;
+			const tool = new RequestSecretTool(
+				makeSession(
+					dir,
+					secretUi(async () => {
+						opened = true;
+						return { action: "cancel" };
+					}),
+				),
+			);
+			await expect(
+				tool.execute("call-bad-help", { name: "API_TOKEN", purpose: "curl", helpUrl }),
+			).rejects.toBeInstanceOf(ToolError);
+			expect(opened).toBe(false);
+		}
+	});
+
+	it("ranks saved alternatives by name relevance before purpose, ties by name ascending", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("STRIPE_WEBHOOK_SECRET", "whsec-1234", "sign webhooks");
+		await store.set("GITHUB_TOKEN", "ghp-123456", "stripe billing automation");
+		await store.set("PAYMENTS_API_KEY", "pk-123456", "stripe payouts");
+		await store.set("ALPHA_STRIPE_KEY", "alpha-1234", "ledger sync");
+		await store.set("ZETA_STRIPE_KEY", "zeta-1234", "ledger sync");
+		// Ten more matching candidates prove the cap stays at eight.
+		for (let i = 0; i < 10; i++) {
+			await store.set(`STRIPE_EXTRA_${String(i).padStart(2, "0")}_KEY`, `extra-${i}-1234`, "ledger");
+		}
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+			),
+		);
+		await tool.execute("call-ranked", { name: "STRIPE_BILLING_KEY", purpose: "charge subscriptions" });
+
+		const alternatives = asked?.alternatives ?? [];
+		expect(alternatives).toHaveLength(8);
+		expect(alternatives.slice(0, 3).map(item => item.name)).toEqual([
+			"ALPHA_STRIPE_KEY",
+			"STRIPE_EXTRA_00_KEY",
+			"STRIPE_EXTRA_01_KEY",
+		]);
+		// Every returned alternative is a workspace-usable secret with a reason.
+		expect(alternatives.every(item => item.reason === "available")).toBe(true);
+	});
+
+	it("keeps purpose-only matches behind name hits and sorts same-score names ascending", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("ZETA_LEDGER_KEY", "zeta-1234", "stripe billing automation");
+		await store.set("ALPHA_LEDGER_KEY", "alpha-1234", "stripe billing automation");
+		await store.set("BILLING_API_KEY", "billing-1234", "ledger helper");
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+			),
+		);
+		// Query tokens: billing; name hits (BILLING_API_KEY) outrank purpose hits;
+		// among purpose-only matches the score ties and names sort ascending.
+		await tool.execute("call-purpose", { name: "BILLING_KEY", purpose: "charge" });
+		expect(asked?.alternatives?.map(item => item.name)).toEqual([
+			"BILLING_API_KEY",
+			"ALPHA_LEDGER_KEY",
+			"ZETA_LEDGER_KEY",
+		]);
+	});
+});
+
+describe("request_login tool alternatives", () => {
+	it("ranks same-site logins by name and username relevance", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("PORTAL", "portal-pass-1234", "team portal", "all", undefined, {
+			kind: "login",
+			login: { site: "example.com", username: "acme@example.com" },
+		});
+		await store.set("ACME_BILLING", "billing-pass-1234", "finance", "all", undefined, {
+			kind: "login",
+			login: { site: "example.com", username: "billing@example.com" },
+		});
+		await store.set("OTHER_SITE", "other-pass-1234", "other", "all", undefined, {
+			kind: "login",
+			login: { site: "other.test", username: "acme@other.test" },
+		});
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestLoginTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+			),
+		);
+		await tool.execute("call-login", { name: "ACME_LOGIN", site: "example.com", purpose: "sign in" });
+		expect(asked?.kind).toBe("login");
+		// ACME_BILLING matches the requested name and the site words; PORTAL
+		// matches through its username; the unrelated site is not offered.
+		expect(asked?.alternatives?.map(item => item.name)).toEqual(["ACME_BILLING", "PORTAL"]);
+		expect(asked?.alternatives?.every(item => item.reason === "same-site")).toBe(true);
 	});
 });
 

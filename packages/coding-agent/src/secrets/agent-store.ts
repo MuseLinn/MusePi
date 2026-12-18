@@ -629,6 +629,8 @@ export interface AgentSecretRequest {
 	site?: string;
 	/** For `login`: the asking session's current URL, shown as the form it saves. */
 	url?: string;
+	/** Optional https:// page where the user can obtain the credential. */
+	helpUrl?: string;
 	kind: AgentSecretRequestKind;
 	/** Proposed delivery for a new save; a stored entry keeps its own. */
 	delivery?: SecretDelivery;

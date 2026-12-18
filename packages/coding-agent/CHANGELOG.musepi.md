@@ -4,6 +4,16 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **保险库可以直接添加登录，也能按类型筛选和搜索**：设置 → 智能体 → 保险库新增「添加登录」表单（站点、用户名、遮罩密码、可选的两步验证设置密钥、用途与「仅限这个确切地址」；登录值与密码只写不读，保存后随表单丢弃），`secret.set` 现在接受 `kind:"login"` 保存登录项；登录值永不进环境变量、文件或脱敏列表，只供登录填表。列表新增「全部 / 登录 / 密钥」类型筛选与搜索；登录行显示站点·用户名与 `2FA` 标签，密钥行始终以交付方式（环境变量或文件）开头。
+  - EN: The Vault can add logins directly and filter/search entries by kind: Settings → Agent → Vault gains an Add login form (site, username, masked password, optional masked 2FA setup key, purpose and a this-exact-host-only checkbox; login values are write-only and dropped with the form after saving) and `secret.set` now accepts `kind:"login"` to store login entries; login values never enter environment variables, files or redaction lists and only feed login filling. The list gains All / Logins / Secrets type filters and search; login rows show site · username and a `2FA` tag, and secret rows always lead with their delivery (environment variable or file).
+
+### 改进
+
+- **密钥请求卡换了一套更清晰的信息层级**：圆角图标块（登录卡用站点字母组合）、标题下方单独一行等宽身份码、可读的用途正文；填写卡把遮罩输入、「取消」与唯一主按钮放在同一行，范围改用共享 `Segmented`，登录卡的字段分组更清楚并复用共享 `Checkbox`；「替换值」沿用同一层级。成功后整卡收成一行状态条，不再长期占住聊天。另支持可选的「去哪里获取？」`helpUrl`（只接受 https）与按请求名和用途相关性排序的已保存密钥候选。
+  - EN: Secret request cards get a clearer hierarchy: a rounded icon tile (a site monogram for logins), the credential identity on its own mono line under the title, and the purpose as readable body text; the fill card puts the masked input, Cancel and the single primary button on one row, uses the shared Segmented control for scope, and groups the login fields more clearly with the shared Checkbox; Replace value follows the same hierarchy. A saved or allowed card collapses to a one-line status bar instead of holding the chat. Optional "Where to get it?" `helpUrl` links (https only) and saved-secret alternatives ranked by relevance to the requested name and purpose are supported too.
+
 ### 修复
 
 - **MCP 服务器在重连途中关闭时，不再被误报为已连接并漏记熔断次数**：重连尝试尚未结束（例如服务器刚答完 `tools/list` 就断开流）时到来的关闭事件不再被在途的重连 Promise 吞掉；管理器会等这次尝试落定，若留下的连接已经关闭就摘除并按崩溃次数重新评估熔断器，自动重连该停就停、该继续就继续，状态查询与等待连接也不会再拿到已经关闭的连接。

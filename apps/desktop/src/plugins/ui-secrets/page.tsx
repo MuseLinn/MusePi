@@ -18,12 +18,12 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { SearchField, Segmented, type SegmentedOption, t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { HeightMorph } from "@musepi/client-ui-primitives";
-import { KeyRound, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Checkbox, HeightMorph } from "@musepi/client-ui-primitives";
+import { KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -36,15 +36,33 @@ interface SlotProps {
 /** Wire contract for the daemon's `secret.*` methods. Timestamps are epoch ms. */
 type SecretScope = "all" | string[];
 type SecretDelivery = "env" | "file";
+type SecretKind = "secret" | "login";
+
+interface SecretLoginView {
+	site: string;
+	hosts: string[];
+	exactHost: boolean;
+	username: string;
+	hasTotp: boolean;
+}
 
 interface SecretEntryView {
 	name: string;
 	purpose: string;
 	scope: SecretScope;
+	/** `secret` for a value the agent uses; `login` for a sign-in it only fills.
+	 *  Absent on older daemons reads as `secret`. */
+	kind?: SecretKind;
+	/** Present exactly when `kind` is `login`. */
+	login?: SecretLoginView;
 	delivery: SecretDelivery;
 	createdAt: number;
 	updatedAt: number;
 	lastUsedAt?: number;
+}
+
+function entryKind(entry: SecretEntryView): SecretKind {
+	return entry.kind === "login" ? "login" : "secret";
 }
 
 interface SecretStatusResult {
@@ -105,6 +123,28 @@ interface SecretFormState {
 	purpose: string;
 	value: string;
 	delivery: SecretDelivery;
+}
+
+/** Add-login form: the password and optional TOTP key stay in masked inputs
+ *  owned by this state and are dropped with the form on success/close. */
+interface LoginFormState {
+	name: string;
+	site: string;
+	username: string;
+	password: string;
+	totp: string;
+	purpose: string;
+	exactHost: boolean;
+}
+
+type KindFilter = "all" | "login" | "secret";
+
+function filterOptions(counts: { all: number; login: number; secret: number }): readonly SegmentedOption<KindFilter>[] {
+	return [
+		{ value: "all", label: t("settings.secretsFilterAll", { count: counts.all }) },
+		{ value: "login", label: t("settings.secretsFilterLogins", { count: counts.login }) },
+		{ value: "secret", label: t("settings.secretsFilterSecrets", { count: counts.secret }) },
+	];
 }
 
 /** `unlock` opens a locked store; `protect`, `change` and `remove` change how the key is stored. */
@@ -294,6 +334,177 @@ function SecretForm({
 	);
 }
 
+/** Add a login directly from Settings → Vault. Mirrors the request card's
+ *  login fields (site, username, password, optional TOTP key, exact-host) and
+ *  the add-secret form's row syntax; the password and TOTP key are masked and
+ *  never rendered as text. */
+function SecretLoginForm({
+	form,
+	busy,
+	locked,
+	error,
+	onChange,
+	onCancel,
+	onSubmit,
+}: {
+	form: LoginFormState;
+	busy: boolean;
+	locked: boolean;
+	error: string | null;
+	onChange(patch: Partial<LoginFormState>): void;
+	onCancel(): void;
+	onSubmit(): void;
+}): ReactNode {
+	return (
+		<form
+			className="gui-agent-card gui-secret-form"
+			data-secret-form="login"
+			aria-busy={busy}
+			onSubmit={event => {
+				event.preventDefault();
+				onSubmit();
+			}}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || busy) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<div className="gui-secret-form-head">
+				<span className="gui-secret-form-title">{t("settings.secretsAddLogin")}</span>
+			</div>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsName")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginNameHint")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field="login-name"
+						value={form.name}
+						placeholder={t("settings.secretsNamePlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						autoFocus
+						disabled={busy}
+						onChange={event => onChange({ name: event.target.value.toUpperCase() })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginSite")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginSiteHint")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="login-site"
+						value={form.site}
+						placeholder={t("settings.secretsLoginSitePlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange({ site: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginUsername")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="login-username"
+						value={form.username}
+						placeholder={t("settings.secretsLoginUsernamePlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange({ username: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginPassword")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsValueHint")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						// Masked control; no reveal affordance on this page.
+						type="password"
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field="login-password"
+						value={form.password}
+						placeholder={t("settings.secretsLoginPasswordPlaceholder")}
+						spellCheck={false}
+						autoComplete="new-password"
+						disabled={busy}
+						onChange={event => onChange({ password: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginTotp")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginTotpHint")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						type="password"
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field="login-totp"
+						value={form.totp}
+						placeholder={t("settings.secretsLoginTotpPlaceholder")}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange({ totp: event.target.value })}
+					/>
+				</span>
+			</label>
+			<label className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsPurpose")}</span>
+				<span className="gui-settings-field-control">
+					<input
+						className="gui-secret-input"
+						data-secret-field="login-purpose"
+						value={form.purpose}
+						placeholder={t("settings.secretsPurposePlaceholder")}
+						disabled={busy}
+						onChange={event => onChange({ purpose: event.target.value })}
+					/>
+				</span>
+			</label>
+			{/* Settings page has no asking-session workspace, so every entry it
+			 *  saves is usable by all sessions (same fact as the add-secret form). */}
+			<div className="gui-settings-field">
+				<span className="gui-settings-field-label">{t("settings.secretsScope")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsScopeAllHint")}</span>
+			</div>
+			<div className="gui-secret-login-exact">
+				<Checkbox
+					checked={form.exactHost}
+					onChange={next => onChange({ exactHost: next })}
+					disabled={busy}
+					label={t("settings.secretsLoginExactHost")}
+					dataAttrs={{ "data-secret-field": "exact-host" }}
+				/>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginExactHostHint")}</span>
+			</div>
+			<div className="gui-secret-form-foot">
+				<div className="gui-secret-form-actions">
+					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+						{t("settings.cancel")}
+					</button>
+					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+						{busy ? t("settings.secretsSaving") : t("general.save")}
+					</button>
+				</div>
+			</div>
+			{error && (
+				<div className="gui-secret-form-error" role="alert">
+					{error}
+				</div>
+			)}
+		</form>
+	);
+}
+
 export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const { confirm } = useConfirm();
 	const [entries, setEntries] = useState<SecretEntryView[]>([]);
@@ -307,6 +518,9 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [protectionError, setProtectionError] = useState<string | null>(null);
 	const [form, setForm] = useState<SecretFormState | null>(null);
 	const [formError, setFormError] = useState<string | null>(null);
+	const [loginForm, setLoginForm] = useState<LoginFormState | null>(null);
+	const [loginFormError, setLoginFormError] = useState<string | null>(null);
+	const [kindFilter, setKindFilter] = useState<KindFilter>("all");
 	const [busy, setBusy] = useState(false);
 	const [deleting, setDeleting] = useState<string | null>(null);
 	const [widening, setWidening] = useState<string | null>(null);
@@ -523,6 +737,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		tapFeedback();
 		setFormError(null);
 		setActionError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
 		setForm({ mode: "add", name: "", purpose: "", value: "", delivery: "env" });
 	};
 
@@ -530,6 +746,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		tapFeedback();
 		setFormError(null);
 		setActionError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
 		setForm({
 			mode: "replace",
 			name: entry.name,
@@ -543,6 +761,99 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		// Drop the value with the form; nothing keeps it in component state.
 		setForm(null);
 		setFormError(null);
+	};
+
+	const openAddLogin = (): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setActionError(null);
+		setLoginFormError(null);
+		setLoginForm({
+			name: "",
+			site: "",
+			username: "",
+			password: "",
+			totp: "",
+			purpose: "",
+			exactHost: false,
+		});
+	};
+
+	const closeLoginForm = (): void => {
+		// Drop the password and TOTP key with the form; nothing keeps them in state.
+		setLoginForm(null);
+		setLoginFormError(null);
+	};
+
+	/** Save a login from Settings. Same validation floor as the request card:
+	 *  name shape, password >= 4, plus site/username (the store keys login
+	 *  matching on them); the password never enters env/file delivery. */
+	const submitLoginForm = async (): Promise<void> => {
+		if (!rpc || !loginForm || busy || status?.locked === true) return;
+		const name = loginForm.name.trim();
+		const site = loginForm.site.trim().toLowerCase();
+		const username = loginForm.username.trim();
+		const password = loginForm.password;
+		const totp = loginForm.totp.trim();
+		if (!SECRET_NAME_PATTERN.test(name)) {
+			setLoginFormError(t("settings.secretsInvalidName"));
+			return;
+		}
+		if (site === "") {
+			setLoginFormError(t("settings.secretsLoginSiteRequired"));
+			return;
+		}
+		if (username === "") {
+			setLoginFormError(t("settings.secretsLoginUsernameRequired"));
+			return;
+		}
+		if (!password) {
+			setLoginFormError(t("settings.secretsValueRequired"));
+			return;
+		}
+		if (password.length < MIN_SECRET_VALUE_LENGTH) {
+			setLoginFormError(t("settings.secretsValueTooShort"));
+			return;
+		}
+		if (entries.some(entry => entry.name === name)) {
+			setLoginFormError(t("settings.secretsNameExists"));
+			return;
+		}
+		setBusy(true);
+		setLoginFormError(null);
+		try {
+			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.set", {
+				name,
+				value: password,
+				...(loginForm.purpose.trim() ? { purpose: loginForm.purpose.trim() } : {}),
+				kind: "login",
+				login: {
+					site,
+					username,
+					...(loginForm.exactHost ? { exactHost: true, hosts: [site] } : {}),
+					...(totp ? { totp } : {}),
+				},
+			});
+			if (result?.entry) {
+				const entry = result.entry;
+				setEntries(current =>
+					current.some(item => item.name === entry.name)
+						? current.map(item => (item.name === entry.name ? entry : item))
+						: [...current, entry],
+				);
+			}
+			// Drop the typed password/TOTP with the form, then refresh the list
+			// from the daemon so counts, filters and metadata agree.
+			setLoginForm(null);
+			reload();
+		} catch (error) {
+			// The daemon's own reason stays in the form; the password remains in
+			// the masked input so a retry does not force retyping.
+			setLoginFormError(t("settings.secretsLoginSaveFailed", { error: errorText(error) }));
+		} finally {
+			setBusy(false);
+		}
 	};
 
 	const closeImport = (): void => {
@@ -696,22 +1007,38 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	// contradict the offline/read-failure warning above them.
 	const listKnown = rpc !== null && !loading && !listError;
 	const normalizedQuery = query.trim().toLowerCase();
-	const visible = normalizedQuery
-		? entries.filter(entry => `${entry.name} ${entry.purpose}`.toLowerCase().includes(normalizedQuery))
-		: entries;
-	const bodyOpen = form !== null || importing || grantForm !== null;
+	const loginCount = entries.filter(entry => entryKind(entry) === "login").length;
+	const secretCount = entries.length - loginCount;
+	const kindCounts = { all: entries.length, login: loginCount, secret: secretCount };
+	const visible = entries.filter(entry => {
+		if (kindFilter !== "all" && entryKind(entry) !== kindFilter) return false;
+		if (!normalizedQuery) return true;
+		const haystack = [
+			entry.name,
+			entry.purpose,
+			entry.login?.site ?? "",
+			entry.login?.username ?? "",
+			...(entry.login?.hosts ?? []),
+		]
+			.join(" ")
+			.toLowerCase();
+		return haystack.includes(normalizedQuery);
+	});
+	const bodyOpen = form !== null || loginForm !== null || importing || grantForm !== null;
 	// Which body is on screen. The rows and the empty state share one key because
 	// they are the same "list" state as far as the motion is concerned; the count
 	// or filter changing is not a shape change.
 	const bodyState = loading
 		? "loading"
-		: form
-			? `form:${form.mode}`
-			: importing
-				? "import"
-				: grantForm
-					? "grant"
-					: "list";
+		: loginForm
+			? "login-form"
+			: form
+				? `form:${form.mode}`
+				: importing
+					? "import"
+					: grantForm
+						? "grant"
+						: "list";
 	const locked = status?.locked === true;
 	const passphraseProtected = status?.protectedBy === "passphrase";
 	const protectionAction = locked
@@ -928,17 +1255,16 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			{listKnown && (
 				<div className="gui-secret-listhead">
 					<span className="gui-secret-count">{t("settings.secretsStoredCount", { count: entries.length })}</span>
-					{entries.length > 0 && (
-						<input
-							className="gui-input gui-secret-search"
-							value={query}
-							placeholder={t("settings.secretsSearch")}
-							aria-label={t("settings.secretsSearch")}
-							spellCheck={false}
-							onChange={event => setQuery(event.target.value)}
-						/>
-					)}
 					<div className="gui-secret-listhead-actions">
+						<button
+							type="button"
+							className="gui-btn"
+							data-secret-action="add-login"
+							disabled={bodyOpen || locked}
+							onClick={openAddLogin}
+						>
+							<LogIn size={13} aria-hidden="true" /> {t("settings.secretsAddLogin")}
+						</button>
 						<button
 							type="button"
 							className="gui-btn gui-btn-primary"
@@ -954,6 +1280,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							onClick={() => {
 								setForm(null);
 								setFormError(null);
+								setLoginForm(null);
+								setLoginFormError(null);
 								setImporting(true);
 								setEnvError(null);
 								setEnvDone(null);
@@ -962,6 +1290,27 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							{t("settings.secretsImport")}
 						</button>
 					</div>
+				</div>
+			)}
+
+			{listKnown && entries.length > 0 && (
+				<div className="gui-secret-filters" data-secret-filters>
+					<Segmented<KindFilter>
+						className="gui-seg--compact gui-secret-filter"
+						ariaLabel={t("settings.secretsFilterLabel")}
+						value={kindFilter}
+						options={filterOptions(kindCounts)}
+						onChange={next => setKindFilter(next)}
+					/>
+					<SearchField
+						size="compact"
+						className="gui-secret-search"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("settings.secretsSearch")}
+						ariaLabel={t("settings.secretsSearch")}
+						spellCheck={false}
+					/>
 				</div>
 			)}
 
@@ -977,6 +1326,19 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			<HeightMorph morphKey={bodyState}>
 				{loading ? (
 					<div className="gui-secret-loading">{t("settings.loading")}</div>
+				) : loginForm ? (
+					<SecretLoginForm
+						form={loginForm}
+						busy={busy}
+						locked={locked}
+						error={loginFormError}
+						onChange={patch => {
+							setLoginFormError(null);
+							setLoginForm(current => (current ? { ...current, ...patch } : current));
+						}}
+						onCancel={closeLoginForm}
+						onSubmit={() => void submitLoginForm()}
+					/>
 				) : form ? (
 					<SecretForm
 						form={form}
@@ -1137,29 +1499,56 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				) : (
 					<ul className="gui-secret-list">
 						{visible.map(entry => {
-							// `file` delivery is the unusual shape, so it earns a word; "env"
-							// is the default and stays silent. Purpose, scope and last use
-							// follow, and the servers that may read the key close the line:
-							// "who can use this" was the one fact the row did not answer.
+							// Login rows say where they sign in (site · username) and
+							// whether a 2FA code can be typed; secret rows say how the
+							// agent receives the value (env var / file). Scope, purpose
+							// and last use stay as a quiet trailing meta line; the
+							// servers that may read the key close it.
+							const kind = entryKind(entry);
+							const login = kind === "login" ? entry.login : undefined;
 							const grantedTo = grants
 								.filter(grant => grant.keys.includes(entry.name))
 								.map(grant => grant.server);
-							const meta = [
-								entry.delivery === "file" ? t("settings.secretsDeliveryFile") : null,
-								entry.scope === "all" ? null : scopeLabel(entry.scope),
-								entry.purpose || null,
-								entry.lastUsedAt ? lastUsedText(entry) : null,
-							]
-								.filter(Boolean)
-								.join(" · ");
+							const metaParts =
+								kind === "login"
+									? [
+											login?.site || null,
+											login?.username || null,
+											entry.scope === "all" ? null : scopeLabel(entry.scope),
+											entry.purpose || null,
+											entry.lastUsedAt ? lastUsedText(entry) : null,
+										]
+									: [
+											entry.delivery === "file"
+												? t("settings.secretsDeliveryFile")
+												: t("settings.secretsDeliveryEnv"),
+											entry.scope === "all" ? null : scopeLabel(entry.scope),
+											entry.purpose || null,
+											entry.lastUsedAt ? lastUsedText(entry) : null,
+										];
+							const meta = metaParts.filter(Boolean).join(" · ");
 							return (
-								<li key={entry.name} className="gui-agent-card gui-secret-row" data-secret-name={entry.name}>
+								<li
+									key={entry.name}
+									className="gui-agent-card gui-secret-row"
+									data-secret-name={entry.name}
+									data-secret-kind={kind}
+								>
 									<span className="gui-secret-row-icon">
-										<KeyRound size={13} aria-hidden="true" />
+										{kind === "login" ? (
+											<LogIn size={13} aria-hidden="true" />
+										) : (
+											<KeyRound size={13} aria-hidden="true" />
+										)}
 									</span>
 									<div className="gui-secret-row-main">
 										<div className="gui-secret-row-head">
 											<span className="gui-secret-name">{entry.name}</span>
+											{kind === "login" && login?.hasTotp ? (
+												<span className="gui-secret-tag" data-secret-2fa="true">
+													{t("settings.secretsLogin2fa")}
+												</span>
+											) : null}
 										</div>
 										{meta !== "" && <div className="gui-secret-row-meta-line">{meta}</div>}
 										{grantedTo.length > 0 && (

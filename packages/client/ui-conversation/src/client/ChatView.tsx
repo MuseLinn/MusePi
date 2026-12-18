@@ -687,7 +687,7 @@ export function ChatView({
 			// chat's request, and a foreign session gets its own card.
 			if (!sessionId || event.sessionId !== sessionId) return;
 			if (event.kind === "secret-request") {
-				const payload = event.payload as Partial<SecretRequest> | undefined;
+				const payload = event.payload as (Partial<SecretRequest> & { helpUrl?: unknown }) | undefined;
 				if (
 					!payload ||
 					typeof payload.requestId !== "string" ||
@@ -697,13 +697,17 @@ export function ChatView({
 				) {
 					return;
 				}
-				const next: SecretRequest = {
+				// `helpUrl` rides on the wire payload and is rendered by SecretCard
+				// (its type owns the card contract); keep the field on the object
+				// without widening SecretCard here.
+				const next: SecretRequest & { helpUrl?: string } = {
 					requestId: payload.requestId,
 					name: payload.name,
 					purpose: payload.purpose,
 					kind: payload.kind,
 					delivery: payload.delivery === "file" ? "file" : "env",
 					...(typeof payload.site === "string" ? { site: payload.site } : {}),
+					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
 					...(Array.isArray(payload.alternatives) && payload.alternatives.length > 0
 						? { alternatives: payload.alternatives }
 						: {}),

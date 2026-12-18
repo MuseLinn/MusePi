@@ -127,6 +127,8 @@ export interface PendingSecret {
 	delivery: "env" | "file";
 	/** For `login`: the site the agent is on. */
 	site?: string;
+	/** Optional https:// page where the user can obtain the credential. */
+	helpUrl?: string;
 	/** Entries the user may reuse instead of retyping a value. */
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
 	/** Asking session's working directory, in the tool's own form. */
@@ -142,6 +144,7 @@ export function secretRequestPayload(record: PendingSecret): {
 	kind: "fill" | "allow" | "login";
 	delivery: "env" | "file";
 	site?: string;
+	helpUrl?: string;
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
 } {
 	return {
@@ -151,6 +154,7 @@ export function secretRequestPayload(record: PendingSecret): {
 		kind: record.kind,
 		delivery: record.delivery,
 		...(record.site ? { site: record.site } : {}),
+		...(record.helpUrl ? { helpUrl: record.helpUrl } : {}),
 		...(record.alternatives?.length ? { alternatives: record.alternatives } : {}),
 	};
 }
@@ -1037,6 +1041,7 @@ export function createApprovalBridge(
 				kind: request.kind,
 				delivery: request.delivery ?? "env",
 				...(request.site ? { site: request.site } : {}),
+				...(request.helpUrl ? { helpUrl: request.helpUrl } : {}),
 				...(request.alternatives?.length ? { alternatives: request.alternatives } : {}),
 				...(request.workspace ? { workspace: request.workspace } : {}),
 				resolve: answer => {

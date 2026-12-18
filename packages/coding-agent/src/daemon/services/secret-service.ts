@@ -5,6 +5,7 @@ import type {
 	SecretDeleteParams,
 	SecretDeleteResult,
 	SecretListResult,
+	SecretLoginInput,
 	SecretMcpGrantsResult,
 	SecretPassphraseParams,
 	SecretRephraseParams,
@@ -121,13 +122,30 @@ export class SecretService implements DaemonService {
 		if (p.scope === "workspace") {
 			throw new Error("Workspace scope can only be chosen from a secret request card.");
 		}
-		const entry = await getAgentSecretStore(this.#deps.agentDir()).set(
-			name,
-			value,
-			p.purpose,
-			p.scope === "all" ? "all" : undefined,
-			p.delivery,
-		);
+		const store = getAgentSecretStore(this.#deps.agentDir());
+		if (p.kind === "login") {
+			// A login saved from Settings → Vault: same rules as the request card —
+			// the password passes the shared value floor, site/username are trimmed
+			// (site lower-cased by the store), and the password never reaches bash
+			// env, the redaction list or provider-boundary registration.
+			const login: Partial<SecretLoginInput> = p.login ?? {};
+			const site = typeof login.site === "string" ? login.site.trim().toLowerCase() : "";
+			if (site === "") throw new Error("Login site must not be empty");
+			const username = typeof login.username === "string" ? login.username.trim() : "";
+			if (username === "") throw new Error("Login username must not be empty");
+			const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, "env", {
+				kind: "login",
+				login: {
+					site,
+					...(Array.isArray(login.hosts) ? { hosts: login.hosts } : {}),
+					...(login.exactHost !== undefined ? { exactHost: login.exactHost } : {}),
+					username,
+					...(typeof login.totp === "string" && login.totp.trim() !== "" ? { totp: login.totp.trim() } : {}),
+				},
+			});
+			return { entry };
+		}
+		const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, p.delivery);
 		// Immediate provider-boundary coverage for every live session.
 		notifyAgentSecretSaved(this.#deps.agentDir(), name, value);
 		return { entry };

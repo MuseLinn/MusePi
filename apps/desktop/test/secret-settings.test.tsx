@@ -642,3 +642,285 @@ describe("保险库静态加密", () => {
 		expect(scope.textContent).not.toContain("wrong passphrase!");
 	});
 });
+
+function loginEntry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		name: "ACME_PORTAL",
+		purpose: "团队门户",
+		scope: "all",
+		kind: "login",
+		login: {
+			site: "example.com",
+			hosts: [],
+			exactHost: false,
+			username: "me@example.com",
+			hasTotp: false,
+		},
+		delivery: "env",
+		createdAt: 1,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+describe("保险库：添加登录与类型筛选（W500）", () => {
+	test("添加登录：站点/用户名/遮罩密码/可选 2FA/可用范围/仅限确切地址，提交 kind:login 并刷新列表", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", {
+			mode: "encrypted",
+			count: 1,
+			protectedBy: "key-file",
+			locked: false,
+		});
+		fake.responses.set("secret.list", { entries: [secretEntry({ kind: "secret" })], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", {
+			entry: loginEntry({
+				login: {
+					site: "example.com",
+					hosts: ["example.com"],
+					exactHost: true,
+					username: "me@example.com",
+					hasTotp: true,
+				},
+			}),
+		});
+
+		const scope = await mount(fake);
+		const addLogin = scope.querySelector<HTMLButtonElement>('[data-secret-action="add-login"]');
+		expect(addLogin?.textContent).toContain("添加登录");
+		await act(async () => addLogin?.click());
+
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="login"]');
+		expect(form !== null).toBe(true);
+		// 表单打开时独占正文，列表行不渲染。
+		expect(scope.querySelectorAll("[data-secret-name]")).toHaveLength(0);
+		expect(buttonByText(scope, "添加登录").disabled).toBe(true);
+		expect(scope.textContent).toContain("对所有会话生效");
+		expect(form?.textContent).toContain("仅限这个确切地址");
+
+		const name = form!.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!;
+		const site = form!.querySelector<HTMLInputElement>('[data-secret-field="login-site"]')!;
+		const username = form!.querySelector<HTMLInputElement>('[data-secret-field="login-username"]')!;
+		const password = form!.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!;
+		const totp = form!.querySelector<HTMLInputElement>('[data-secret-field="login-totp"]')!;
+		const purpose = form!.querySelector<HTMLInputElement>('[data-secret-field="login-purpose"]')!;
+		const exactHost = form!.querySelector<HTMLButtonElement>('[data-secret-field="exact-host"]')!;
+		expect(password.type).toBe("password");
+		expect(totp.type).toBe("password");
+		expect(exactHost.getAttribute("role")).toBe("checkbox");
+		expect(exactHost.getAttribute("aria-checked")).toBe("false");
+
+		setInput(name, "ACME_PORTAL");
+		setInput(site, "Example.com");
+		setInput(username, "me@example.com");
+		setInput(password, "hunter2-long");
+		setInput(totp, "JBSWY3DPEHPK3PXP");
+		setInput(purpose, "团队门户");
+		await act(async () => exactHost.click());
+		expect(exactHost.getAttribute("aria-checked")).toBe("true");
+
+		// The reload after saving reads the fresh list from the daemon.
+		fake.responses.set("secret.list", {
+			entries: [secretEntry({ kind: "secret" }), loginEntry()],
+			count: 2,
+		});
+		await act(async () => form!.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set login");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "ACME_PORTAL",
+				value: "hunter2-long",
+				purpose: "团队门户",
+				kind: "login",
+				login: {
+					site: "example.com",
+					username: "me@example.com",
+					exactHost: true,
+					hosts: ["example.com"],
+					totp: "JBSWY3DPEHPK3PXP",
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="login"]') === null, "login form closed");
+		await waitFor(() => fake.calls("secret.list").length >= 2, "list refreshed");
+		await waitFor(() => scope.querySelector('[data-secret-name="ACME_PORTAL"]') !== null, "login row");
+		// The password and TOTP key are not retained in DOM or text after saving.
+		expect(scope.innerHTML).not.toContain("hunter2-long");
+		expect(scope.innerHTML).not.toContain("JBSWY3DPEHPK3PXP");
+		expect(scope.textContent).toContain("已保存 · 2");
+	});
+
+	test("添加登录本地校验：名称/站点/用户名/密码/重名，取消与失败不残留明文", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [secretEntry({ name: "GITHUB_TOKEN", kind: "secret" })],
+			count: 1,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加登录").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="login"]')!;
+
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("名称需以字母开头"), "invalid name");
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!, "ACME_PORTAL");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请输入站点。"), "site required");
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-site"]')!, "example.com");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请输入用户名。"), "username required");
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-username"]')!, "me@example.com");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请输入值。"), "password required");
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!, "abc");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("至少 4 个字符。"), "password floor");
+
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!, "GITHUB_TOKEN");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!, "hunter2-long");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("同名密钥已存在"), "duplicate name");
+		expect(fake.calls("secret.set")).toEqual([]);
+
+		// Cancel drops the masked password and the form from the DOM.
+		await act(async () => buttonByText(form, "取消").click());
+		expect(scope.querySelector('form[data-secret-form="login"]') === null).toBe(true);
+		expect(scope.innerHTML).not.toContain("hunter2-long");
+		expect(scope.textContent).not.toContain("hunter2-long");
+
+		// A daemon refusal keeps the form open with its reason; the password
+		// stays only in the masked control.
+		fake.failures.set("secret.set", new Error("secret master key is invalid"));
+		await act(async () => buttonByText(scope, "添加登录").click());
+		const failing = scope.querySelector<HTMLFormElement>('form[data-secret-form="login"]')!;
+		setInput(failing.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!, "ACME_PORTAL");
+		setInput(failing.querySelector<HTMLInputElement>('[data-secret-field="login-site"]')!, "example.com");
+		setInput(failing.querySelector<HTMLInputElement>('[data-secret-field="login-username"]')!, "me@example.com");
+		setInput(failing.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!, "hunter2-long");
+		await act(async () => failing.requestSubmit());
+		await waitFor(
+			() => (scope.textContent ?? "").includes("保存登录失败：secret master key is invalid"),
+			"login failure",
+		);
+		expect(scope.querySelector('form[data-secret-form="login"]') !== null).toBe(true);
+		expect(scope.textContent).not.toContain("hunter2-long");
+		// The password stays only in the masked control for retry.
+		const failingPassword = scope.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!;
+		expect(failingPassword.type).toBe("password");
+	});
+
+	test("类型筛选与搜索：全部/登录/密钥计数，搜索匹配名称/站点/用户名/用途，行 meta 克制清楚", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 4, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({ name: "GITHUB_TOKEN", purpose: "拉取私有仓库", kind: "secret", delivery: "env" }),
+				secretEntry({ name: "STRIPE_KEY", purpose: "收款", kind: "secret", delivery: "file", scope: ["D:\\work"] }),
+				loginEntry({
+					name: "ACME_PORTAL",
+					purpose: "团队门户",
+					login: { site: "example.com", hosts: [], exactHost: false, username: "me@example.com", hasTotp: true },
+				}),
+				loginEntry({
+					name: "GITLAB_LOGIN",
+					purpose: "代码托管",
+					login: { site: "gitlab.com", hosts: [], exactHost: true, username: "octo", hasTotp: false },
+				}),
+			],
+			count: 4,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+
+		const scope = await mount(fake);
+		const radios = [...scope.querySelectorAll<HTMLButtonElement>('.gui-secret-filter [role="radio"]')];
+		expect(radios.map(radio => radio.textContent?.trim())).toEqual(["全部 · 4", "登录 · 2", "密钥 · 2"]);
+		const names = (): Array<string | undefined> =>
+			[...scope.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName);
+		expect(names()).toEqual(["GITHUB_TOKEN", "STRIPE_KEY", "ACME_PORTAL", "GITLAB_LOGIN"]);
+
+		await act(async () => radios[1]?.click());
+		expect(names()).toEqual(["ACME_PORTAL", "GITLAB_LOGIN"]);
+		await act(async () => radios[2]?.click());
+		expect(names()).toEqual(["GITHUB_TOKEN", "STRIPE_KEY"]);
+		await act(async () => radios[0]?.click());
+		expect(names()).toHaveLength(4);
+
+		// Row metadata: login says site · username + 2FA; secret says delivery.
+		const acme = scope.querySelector<HTMLElement>('[data-secret-name="ACME_PORTAL"]')!;
+		expect(acme.dataset.secretKind).toBe("login");
+		expect(acme.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("example.com · me@example.com");
+		expect(acme.querySelector('[data-secret-2fa="true"]')?.textContent).toBe("2FA");
+		const gitlab = scope.querySelector<HTMLElement>('[data-secret-name="GITLAB_LOGIN"]')!;
+		expect(gitlab.querySelector("[data-secret-2fa]") === null).toBe(true);
+		const github = scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')!;
+		expect(github.dataset.secretKind).toBe("secret");
+		expect(github.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("环境变量");
+		expect(github.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("拉取私有仓库");
+		const stripe = scope.querySelector<HTMLElement>('[data-secret-name="STRIPE_KEY"]')!;
+		expect(stripe.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("文件");
+		expect(stripe.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("仅 1 个工作区");
+		// All-session scope stays silent in the row metadata (the narrowed row's
+		// "允许所有会话" action is a different fact and stays visible).
+		expect(github.querySelector(".gui-secret-row-meta-line")?.textContent).not.toContain("所有会话");
+		expect(acme.querySelector(".gui-secret-row-meta-line")?.textContent).not.toContain("所有会话");
+
+		const search = scope.querySelector<HTMLInputElement>(".gui-search-input")!;
+		await act(async () => setInput(search, "gitlab"));
+		expect(names()).toEqual(["GITLAB_LOGIN"]);
+		await act(async () => setInput(search, "me@example"));
+		expect(names()).toEqual(["ACME_PORTAL"]);
+		await act(async () => setInput(search, "收款"));
+		expect(names()).toEqual(["STRIPE_KEY"]);
+		await act(async () => setInput(search, "GITHUB_TOKEN"));
+		expect(names()).toEqual(["GITHUB_TOKEN"]);
+		await act(async () => setInput(search, "no-such-entry"));
+		expect(names()).toEqual([]);
+		expect(scope.textContent).toContain("没有匹配的条目。");
+		await act(async () => setInput(search, ""));
+		expect(names()).toHaveLength(4);
+	});
+
+	test("锁定态添加登录与添加密钥同样禁用，解锁后恢复", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", {
+			mode: "encrypted",
+			count: 2,
+			protectedBy: "passphrase",
+			locked: true,
+			reason: "missing-passphrase",
+		});
+		fake.responses.set("secret.list", {
+			entries: [loginEntry(), secretEntry({ kind: "secret" })],
+			count: 2,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.unlock", {
+			mode: "encrypted",
+			count: 2,
+			protectedBy: "passphrase",
+			locked: false,
+		});
+
+		const scope = await mount(fake);
+		expect(buttonByText(scope, "添加登录").disabled).toBe(true);
+		expect(buttonByText(scope, "添加密钥").disabled).toBe(true);
+		expect(scope.textContent).toContain("保险库已锁定");
+
+		await act(async () => buttonByText(scope, "解锁").click());
+		const form = scope.querySelector<HTMLFormElement>("[data-secret-protection-form]")!;
+		setInput(scope.querySelector<HTMLInputElement>('[data-secret-field="passphrase"]')!, "correct horse battery");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => !(scope.textContent ?? "").includes("保险库已锁定"), "unlocked");
+		expect(buttonByText(scope, "添加登录").disabled).toBe(false);
+		await act(async () => buttonByText(scope, "添加登录").click());
+		expect(scope.querySelector('form[data-secret-form="login"]') !== null).toBe(true);
+		expect(scope.innerHTML).not.toContain("correct horse battery");
+	});
+});

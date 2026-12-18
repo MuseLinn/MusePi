@@ -148,15 +148,21 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 | 工具             | 输入                       | 返回                                                     |
 | ---------------- | -------------------------- | -------------------------------------------------------- |
-| `request_secret` | `name`、`purpose`、`delivery?` | 环境变量名或私有文件路径，以及状态；永不包含值        |
+| `request_secret` | `name`、`purpose`、`delivery?`、`helpUrl?` | 环境变量名或私有文件路径，以及状态；永不包含值        |
 | `request_login`  | `name`、`site`、`purpose`  | 登录名与状态；永不包含用户名或密码                       |
 | `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式与可用性；永不包含值    |
 
 `name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
 
+`helpUrl` 可选，在卡片上给出「去哪里获取」链接：只接受 `https://` URL，去掉首尾空白后长度不超过 500 字符；`http://`、`javascript:` 等其他协议、畸形地址与超长值都以 `ToolError` 拒绝，且不会打开卡片。
+
+卡片上的「使用已保存的」替代项（最多 8 个，仍限同 kind、当前工作区可用，永不包含值）按词面相关性排序：请求名与候选名/用途统一小写、按下划线/连字符/空白/驼峰切词，并过滤 `token`、`key`、`secret`、`api`、`my`、`the`、`for` 等泛词；候选名命中权重高于用途命中，分数相同按名称升序稳定排序。`request_login` 的同站点替代项同样按名称、用户名、站点与用途的相关性排序。
+
 ### 保存的登录信息
 
 `kind:"login"` 条目保存一份网站登录：站点、用户名、密码，以及可选的两步验证设置密钥。它刻意**不是**密钥：`getValue` 会拒绝它，`values()` 会跳过它，所以密码永远不会出现在 `$MUSEPI_SECRET_*`、私有文件或脱敏列表里。唯一的读取方是填表路径。
+
+「设置 → 智能体 → 保险库」可以直接**添加登录**：名称、站点、用户名、遮罩保存的密码、可选两步验证设置密钥、用途与「仅限这个确切地址」（`exactHost`）。设置页保存的条目对所有会话生效（与添加密钥相同）；名称形状、站点与用户名非空、密码至少 4 个字符在界面与 daemon 两侧校验，保存后刷新列表并保持锁定态处理。密码与设置密钥只存在于遮罩输入与加密信封中，保存或取消后随表单丢弃，不显示、不残留；保存失败时表单保留 daemon 的原因供重试。`secret.set` 也接受 `kind: "login"` 与 `login: { site, username, hosts?, exactHost?, totp? }`。保险库列表可按「全部 / 登录 / 密钥」筛选（带计数），搜索同时匹配名称、站点、用户名与用途；登录行显示站点·用户名与 `2FA` 标记，密钥行显示交付方式（环境变量／文件）。
 
 `request_login` 推送一张 `kind:"login"` 卡片，预填智能体当前所在的站点。如果该站点在本工作区已有可用登录，则不出卡直接返回。之后智能体用 browser 工具的 `fill_login` 动作登录：
 
@@ -224,7 +230,7 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ entry }`  |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp? } }` | `{ entry }`  |
 | `secret.update`  | `{ name, scope: "all" }`                         | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
 | `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ ok: true }` |

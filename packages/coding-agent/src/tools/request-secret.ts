@@ -21,6 +21,7 @@ import {
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
+import { rankByRelevance } from "../secrets/relevance";
 import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
@@ -31,14 +32,35 @@ const requestSecretSchema = arkType({
 	delivery: arkType("string")
 		.describe('"env" (default) to receive $MUSEPI_SECRET_<NAME>, or "file" for a private path')
 		.optional(),
+	helpUrl: arkType("string")
+		.describe("optional https:// URL where the user can obtain the credential (at most 500 characters)")
+		.optional(),
 });
 
 type RequestSecretParams = typeof requestSecretSchema.infer;
+
+const MAX_HELP_URL_LENGTH = 500;
+const HELP_URL_ERROR = "helpUrl must be an https:// URL of at most 500 characters";
 
 function requestedDelivery(raw: unknown): SecretDelivery {
 	if (raw === undefined || raw === null || raw === "") return "env";
 	if (raw === "env" || raw === "file") return raw;
 	throw new ToolError('delivery must be "env" or "file"');
+}
+
+function requestedHelpUrl(raw: unknown): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== "string") throw new ToolError(HELP_URL_ERROR);
+	const trimmed = raw.trim();
+	if (trimmed.length === 0 || trimmed.length > MAX_HELP_URL_LENGTH) throw new ToolError(HELP_URL_ERROR);
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		throw new ToolError(HELP_URL_ERROR);
+	}
+	if (parsed.protocol !== "https:") throw new ToolError(HELP_URL_ERROR);
+	return trimmed;
 }
 
 export interface RequestSecretDetails {
@@ -68,6 +90,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		const purpose = params.purpose.trim();
 		if (purpose.length === 0) throw new ToolError("Purpose must not be empty");
 		const delivery = requestedDelivery(params.delivery);
+		const helpUrl = requestedHelpUrl(params.helpUrl);
 
 		const agentDir = this.session.settings.getAgentDir();
 		const store = getAgentSecretStore(agentDir);
@@ -107,6 +130,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			kind: existing && readable ? "allow" : "fill",
 			delivery: requestDelivery,
 			workspace: cwd,
+			...(helpUrl ? { helpUrl } : {}),
 			...(alternatives.length > 0 ? { alternatives } : {}),
 		};
 		const answer: AgentSecretAnswer | undefined = await ui.requestSecret(request);
@@ -145,6 +169,9 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 	 * Same-kind only, this workspace only, and never the name being requested:
 	 * offering a credential the tool cannot use here would only send the user to
 	 * a dead end. Values are never read — the list carries names and purposes.
+	 * Candidates are ranked by name relevance first (name hits outweigh purpose
+	 * hits, generic words like TOKEN/KEY/SECRET/API are ignored), ties by name
+	 * ascending, then capped at eight.
 	 */
 	async #alternatives(name: string): Promise<AgentSecretAlternative[]> {
 		const store = getAgentSecretStore(this.session.settings.getAgentDir());
@@ -157,9 +184,17 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			if (!secretScopeIncludes(entry.scope, cwd)) continue;
 			if (!(await store.available(entry.name))) continue;
 			offered.push({ name: entry.name, purpose: entry.purpose, reason: "available" });
-			if (offered.length >= 8) break;
 		}
-		return offered;
+		const ranked = rankByRelevance(
+			offered,
+			name,
+			candidate => [
+				{ text: candidate.name, weight: 4 },
+				{ text: candidate.purpose, weight: 1 },
+			],
+			candidate => candidate.name,
+		);
+		return ranked.slice(0, 8);
 	}
 
 	#success(

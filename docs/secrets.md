@@ -139,7 +139,7 @@ the name but never the value.
 
 | Tool             | Input                     | Result                                             |
 | ---------------- | ------------------------- | -------------------------------------------------- |
-| `request_secret` | `name`, `purpose`, `delivery?` | Environment variable name or private file path, and a status; never the value |
+| `request_secret` | `name`, `purpose`, `delivery?`, `helpUrl?` | Environment variable name or private file path, and a status; never the value |
 | `request_login`  | `name`, `site`, `purpose` | The login name and a status; never the username or password |
 | `list_secrets`   | none                      | Name, purpose, kind, scope, delivery and availability; never the value |
 
@@ -154,12 +154,40 @@ after ten minutes. Interactive collection requires a host that implements the
 `requestSecret` UI channel (the daemon approval bridge); a headless/TUI host
 returns an error telling the user to add the secret from Settings → Vault.
 
+`helpUrl` is optional and becomes a "where to get it" link on the card: only an
+`https://` URL of at most 500 characters (after trimming) is accepted; `http://`,
+other schemes such as `javascript:`, malformed URLs and longer values are
+rejected with a `ToolError` before any card opens.
+
+The "use a saved one" alternatives (at most eight, still same kind, usable in
+this workspace, never carrying values) are ranked by lexical relevance: the
+requested name and each candidate's name/purpose are lower-cased and split on
+underscores, hyphens, whitespace and camelCase boundaries, generic words (`token`,
+`key`, `secret`, `api`, `my`, `the`, `for` and similar) are dropped, name hits
+outweigh purpose hits, and ties sort by name ascending. `request_login`'s
+same-site alternatives are ranked the same way over name, username, site and
+purpose.
+
 ### Saved logins
 
 A `kind:"login"` entry holds a website sign-in — site, username, password and an
 optional 2FA setup key — and is deliberately not a secret: `getValue` refuses it
 and `values()` skips it, so the password never reaches `$MUSEPI_SECRET_*`, a
 private file, or the redaction list. The only reader is the fill path.
+
+Settings → Vault can **add a login** directly: name, site, username, a masked
+password, an optional 2FA setup key, an optional purpose and "only this exact
+address" (`exactHost`). Entries saved from Settings apply to every session (same
+as adding a secret); name shape, non-empty site/username and the 4-character
+password floor are validated in the page and the daemon, the list refreshes after
+saving, and the locked state disables the action like the other writers. The
+password and setup key live only in masked inputs and the encrypted envelope and
+are dropped with the form on save or cancel — never shown, never retained; a
+failed save keeps the daemon's reason for retry. `secret.set` also accepts
+`kind: "login"` with `login: { site, username, hosts?, exactHost?, totp? }`. The
+Vault list filters by All / Logins / Secrets with counts, and search matches
+name, site, username and purpose; login rows show site · username plus a `2FA`
+mark, while secret rows show their delivery (environment variable / file).
 
 `request_login` opens a `kind:"login"` card, prefilling the site the agent is on.
 A login for that site and this workspace already existing answers without a card.
@@ -307,7 +335,7 @@ use would otherwise wait for a future same-named entry to inherit it.
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ entry }`       |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp? } }` | `{ entry }`       |
 | `secret.update`  | `{ name, scope: "all" }`                         | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
 | `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ ok: true }` |

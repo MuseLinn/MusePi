@@ -20,6 +20,7 @@ import {
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
+import { rankByRelevance } from "../secrets/relevance";
 import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
@@ -81,17 +82,30 @@ export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, Re
 		}
 
 		// Other logins for this site are offered too: a person with two accounts
-		// there can pick the right one on the card instead of retyping it.
-		const alternatives = (await store.loginsForHost(site))
-			.filter(candidate => candidate.name !== name && secretScopeIncludes(candidate.scope, cwd) && candidate.login)
-			.slice(0, 8)
-			.map(candidate => ({
-				name: candidate.name,
-				purpose: candidate.purpose,
-				site: candidate.login?.site,
-				username: candidate.login?.username,
-				reason: "same-site" as const,
-			}));
+		// there can pick the right one on the card instead of retyping it. Rank
+		// them by relevance (requested name/site against name, username, site and
+		// purpose — name and username hits outweigh prose), ties by name ascending.
+		const alternatives = rankByRelevance(
+			(await store.loginsForHost(site))
+				.filter(
+					candidate => candidate.name !== name && secretScopeIncludes(candidate.scope, cwd) && candidate.login,
+				)
+				.map(candidate => ({
+					name: candidate.name,
+					purpose: candidate.purpose,
+					site: candidate.login?.site,
+					username: candidate.login?.username,
+					reason: "same-site" as const,
+				})),
+			`${name} ${site}`,
+			candidate => [
+				{ text: candidate.name, weight: 4 },
+				{ text: candidate.username, weight: 2 },
+				{ text: candidate.site, weight: 1 },
+				{ text: candidate.purpose, weight: 1 },
+			],
+			candidate => candidate.name,
+		).slice(0, 8);
 		const request: AgentSecretRequest = {
 			name,
 			purpose,

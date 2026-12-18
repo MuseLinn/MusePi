@@ -10,3 +10,7 @@ The tool takes only a NAME and a PURPOSE. It never accepts or returns the secret
 - If a command prints that variable, the output contains `[secret:<NAME>]` instead of the value. That marker is expected redaction, not an error; do not retry or report a failure because of it.
 
 Use this instead of asking the user to paste a key into chat. Names use A-Z, 0-9 and _ and start with a letter. Values need at least 4 characters; a value of 4-7 characters is redacted only where it stands alone in text.
+
+When there is a real page where the user can create or find the credential (for example a provider's API tokens page), pass `helpUrl` as an `https://` URL of at most 500 characters; the card shows it as a "where to get it" link. `http://`, other schemes, malformed URLs and longer values are rejected; omit the field when there is no such page.
+
+Saved credentials that fit the request are offered as alternatives, ranked by name relevance first (the requested name's words are matched against the saved name, then its purpose).

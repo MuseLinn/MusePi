@@ -101,6 +101,94 @@ describe("SecretService RPC", () => {
 		expect(JSON.stringify(replay)).not.toContain(VALUE);
 	});
 
+	it("replays a pending secret card with helpUrl", async () => {
+		const { bridge } = setup();
+		const ui = bridge.uiContext as unknown as AgentSecretUIContext;
+		const pending = ui.requestSecret!({
+			name: "API_TOKEN",
+			purpose: "curl the API",
+			kind: "fill",
+			helpUrl: "https://example.com/account/tokens",
+		});
+		const requestId = [...bridge.pendingSecrets.keys()][0]!;
+		const replay = [...bridge.pendingSecrets.values()].map(secretRequestPayload);
+		expect(replay).toEqual([
+			{
+				requestId: expect.any(String),
+				name: "API_TOKEN",
+				purpose: "curl the API",
+				kind: "fill",
+				delivery: "env",
+				helpUrl: "https://example.com/account/tokens",
+			},
+		]);
+		expect(JSON.stringify(replay)).not.toContain(VALUE);
+		expect(bridge.resolveSecret(requestId, "cancel")).toBe(true);
+		expect(await pending).toEqual({ action: "cancel" });
+	});
+
+	it("sets a login from settings with login metadata and keeps its password out of values", async () => {
+		const { service, store } = setup();
+		const totp = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+		const result = await service.set({
+			name: "ACME_PORTAL",
+			value: "hunter2-long",
+			purpose: "team portal",
+			kind: "login",
+			login: {
+				site: "Example.com",
+				username: "me@example.com",
+				exactHost: true,
+				hosts: ["accounts.example.com"],
+				totp,
+			},
+		});
+		expect(result.entry).toMatchObject({
+			name: "ACME_PORTAL",
+			purpose: "team portal",
+			scope: "all",
+			kind: "login",
+			login: {
+				site: "example.com",
+				hosts: ["accounts.example.com"],
+				exactHost: true,
+				username: "me@example.com",
+				hasTotp: true,
+			},
+		});
+		expect(JSON.stringify(result)).not.toContain("hunter2-long");
+		expect(JSON.stringify(result)).not.toContain(totp);
+		expect(await store.getValue("ACME_PORTAL")).toBeUndefined();
+		expect(await store.loginCredentials("ACME_PORTAL")).toEqual({ password: "hunter2-long", totp });
+		const list = await service.list();
+		expect(list.entries[0]).toMatchObject({ kind: "login", login: { site: "example.com", hasTotp: true } });
+		expect(JSON.stringify(list)).not.toContain("hunter2-long");
+	});
+
+	it("rejects a login without a site or username and a password under the value floor", async () => {
+		const { service } = setup();
+		await expect(
+			service.set({ name: "ACME_PORTAL", value: VALUE, kind: "login", login: { site: "  ", username: "me" } }),
+		).rejects.toThrow(/site must not be empty/u);
+		await expect(
+			service.set({
+				name: "ACME_PORTAL",
+				value: VALUE,
+				kind: "login",
+				login: { site: "example.com", username: " " },
+			}),
+		).rejects.toThrow(/username must not be empty/u);
+		await expect(
+			service.set({
+				name: "ACME_PORTAL",
+				value: "abc",
+				kind: "login",
+				login: { site: "example.com", username: "me" },
+			}),
+		).rejects.toThrow(/at least 4/u);
+		expect(await service.list()).toEqual({ entries: [], count: 0 });
+	});
+
 	it("answer save persists before settling the tool promise", async () => {
 		const { bridge, service, store } = setup();
 		const { requestId, pending } = await startRequest(bridge);

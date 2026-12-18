@@ -11242,38 +11242,48 @@ body.gui-resizing {
 	color: var(--color-text);
 }
 
-/* 保险库页的操作行：计数在左，搜索与两个动作作为一组贴右。搜索自己不再
- * 带 `margin-left: auto`——两个 auto 会把它推到两股弹性空间的正中间，读起来
- * 像一条悬空的控制条，而不是「这一组动作」。
- *
- * 搜索是这一行里的次级控件：它排在计数旁边时曾用 `gui-input` 的完整字段面
- * （34px、边框、内阴影），在 12px 的计数旁读成一个输入表单。收成与动作按钮
- * 同高的小尺寸，只保留 hover/focus 的边框提示。 */
-.gui-secret-listhead .gui-secret-search {
-	flex: 0 1 220px;
-	height: var(--control-height-sm);
+/* 第二行筛选条：类型 Segmented 在左，共享 SearchField 在右；窄设置列下换行，
+ * 不把搜索框或计数挤出可视区。 */
+.gui-secret-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	margin-bottom: var(--space-3);
+}
+
+.gui-secret-filters .gui-secret-filter {
+	flex: 0 1 auto;
 	min-width: 0;
-	margin-left: var(--space-3);
-	padding: 0 8px;
-	border-radius: var(--radius-md);
-	border: 1px solid transparent;
-	background: transparent;
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text);
-	transition:
-		border-color 140ms ease,
-		background-color 140ms ease;
 }
 
-.gui-secret-listhead .gui-secret-search:hover {
-	border-color: var(--control-hairline);
-	background: var(--control-fill);
+.gui-secret-filters .gui-secret-search {
+	flex: 0 1 240px;
+	min-width: 150px;
+	margin-left: auto;
 }
 
-.gui-secret-listhead .gui-secret-search:focus-visible {
-	outline: none;
-	border-color: var(--control-focus-border);
-	box-shadow: var(--control-focus-ring);
+/* 登录行的「仅限这个确切地址」：共享 Checkbox + 一行说明。 */
+.gui-secret-login-exact {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+/* 行内状态小标签（登录行的 2FA）：比主体弱一档，只作标记。 */
+.gui-secret-tag {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	height: 18px;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
 }
 
 .gui-secret-listhead-actions {

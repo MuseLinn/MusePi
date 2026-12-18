@@ -170,7 +170,7 @@ function SideSessionBody({
 		return rpc.addEventListener(event => {
 			if (event.sessionId !== sessionId) return;
 			if (event.kind === "secret-request") {
-				const payload = event.payload as Partial<SecretRequest> | undefined;
+				const payload = event.payload as (Partial<SecretRequest> & { helpUrl?: unknown }) | undefined;
 				if (
 					!payload ||
 					typeof payload.requestId !== "string" ||
@@ -180,11 +180,12 @@ function SideSessionBody({
 				) {
 					return;
 				}
-				const next: SecretRequest = {
+				const next: SecretRequest & { helpUrl?: string } = {
 					requestId: payload.requestId,
 					name: payload.name,
 					purpose: payload.purpose,
 					kind: payload.kind,
+					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
 				};
 				setSecretRequests(current =>
 					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
