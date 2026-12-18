@@ -6,6 +6,7 @@ import type {
 	SecretDeleteResult,
 	SecretEntryView,
 	SecretListResult,
+	SecretLoginFieldInput,
 	SecretLoginInput,
 	SecretMcpGrantsResult,
 	SecretPassphraseParams,
@@ -88,6 +89,42 @@ export interface SecretServiceHostAccess {
 	 * directory keyed by agent dir (which shares its ProviderManager with tools).
 	 */
 	secretDirectory?(agentDir: string): SecretDirectory;
+}
+
+/**
+ * A login card answer must cover every extra field the request card collected.
+ * Missing or empty values are refused instead of silently dropping the field;
+ * a matched field without an explicit `hidden` inherits the request's choice.
+ */
+function resolvePendingLoginExtraFields(
+	pendingFields: PendingSecret["extraFields"],
+	answerFields: SecretLoginInput["extraFields"],
+): SecretLoginInput["extraFields"] {
+	if (!pendingFields || pendingFields.length === 0) return answerFields;
+	const rows = Array.isArray(answerFields) ? answerFields : [];
+	const keyOf = (label: unknown): string =>
+		typeof label === "string" ? label.trim().replace(/\s+/g, " ").toLowerCase() : "";
+	const byKey = new Map<string, SecretLoginFieldInput>();
+	for (const row of rows) {
+		if (typeof row !== "object" || row === null) continue;
+		const key = keyOf(row.label);
+		if (key !== "" && !byKey.has(key)) byKey.set(key, row);
+	}
+	const missing: string[] = [];
+	const pendingByKey = new Map<string, { label: string; hidden?: boolean }>();
+	for (const field of pendingFields) {
+		const key = keyOf(field.label);
+		pendingByKey.set(key, field);
+		const row = byKey.get(key);
+		if (!row || typeof row.value !== "string" || row.value.trim() === "") missing.push(field.label);
+	}
+	if (missing.length > 0) throw new Error(`The login needs values for: ${missing.join(", ")}`);
+	return rows.map(row => {
+		if (typeof row !== "object" || row === null) return row;
+		const expected = pendingByKey.get(keyOf(row.label));
+		if (!expected || typeof row.hidden === "boolean") return row;
+		return { ...row, hidden: expected.hidden ?? true };
+	});
 }
 
 export class SecretService implements DaemonService {
@@ -370,12 +407,16 @@ export class SecretService implements DaemonService {
 			// Grant rule: an explicit answer wins; otherwise a stored entry keeps
 			// its existing bots, and a brand-new entry saved from a bot session is
 			// granted to that bot only (a user's own session defaults to "all").
+			// Replacing the value of an entry granted only to other bots also adds
+			// the asking bot, so the value the user just supplied is usable here.
 			const existing = await store.getEntry(pending.name);
 			const bots =
 				p.bots !== undefined
 					? validateSecretBots(p.bots)
 					: existing
-						? undefined
+						? pending.botId && existing.bots !== "all" && !existing.bots.includes(pending.botId)
+							? [...existing.bots, pending.botId]
+							: undefined
 						: pending.botId
 							? [pending.botId]
 							: "all";
@@ -392,6 +433,11 @@ export class SecretService implements DaemonService {
 				const value = validateSecretValue(p.value);
 				// A login's password stays in the vault and is only ever typed into a
 				// form; it must never reach the obfuscator's bash env or a file.
+				// A brand-new login inherits the request's alsoOn; replacing an existing
+				// login without alsoOn keeps its stored origins.
+				const alsoOn =
+					p.login?.alsoOn !== undefined ? p.login.alsoOn : existing?.kind === "login" ? undefined : pending.alsoOn;
+				const extraFields = resolvePendingLoginExtraFields(pending.extraFields, p.login?.extraFields);
 				await store.set(pending.name, value, pending.purpose, scope, "env", {
 					kind: "login",
 					...(bots !== undefined ? { bots } : {}),
@@ -401,8 +447,8 @@ export class SecretService implements DaemonService {
 						...(p.login?.exactHost !== undefined ? { exactHost: p.login.exactHost } : {}),
 						username: p.login?.username ?? "",
 						...(p.login?.totp ? { totp: p.login.totp } : {}),
-						...(p.login?.alsoOn !== undefined ? { alsoOn: p.login.alsoOn } : {}),
-						...(p.login?.extraFields !== undefined ? { extraFields: p.login.extraFields } : {}),
+						...(alsoOn !== undefined ? { alsoOn } : {}),
+						...(extraFields !== undefined ? { extraFields } : {}),
 					},
 				});
 			} else {

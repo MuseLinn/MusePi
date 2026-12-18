@@ -590,7 +590,8 @@ describe("SecretService W501: bots, login extensions and update", () => {
 		await service.answer({ requestId: explicitReq.requestId, action: "save", value: VALUE, bots: "all" });
 		expect((await store.getEntry("ALL_BOTS"))?.bots).toBe("all");
 
-		// Replacing an existing restricted entry without bots keeps its grant.
+		// Replacing an existing restricted entry without bots keeps its grantees
+		// and adds the asking bot, so the value just supplied is usable here.
 		await store.set("RESTRICTED", VALUE, "x", "all", "env", { bots: ["bot-b"] });
 		const replaceReq = await ask(bridge, {
 			name: "RESTRICTED",
@@ -599,7 +600,7 @@ describe("SecretService W501: bots, login extensions and update", () => {
 			botId: "bot-a",
 		});
 		await service.answer({ requestId: replaceReq.requestId, action: "save", value: "replacement-123" });
-		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-b"]);
+		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-b", "bot-a"]);
 		expect(await store.getValue("RESTRICTED")).toBe("replacement-123");
 		// An explicit bots answer can widen it.
 		const widenReq = await ask(bridge, { name: "RESTRICTED", purpose: "x", kind: "fill", botId: "bot-a" });
@@ -707,5 +708,277 @@ describe("SecretService W501: bots, login extensions and update", () => {
 				alsoOn: ["https://accounts.example.com"],
 			},
 		]);
+	});
+});
+
+describe("SecretService W519: save-path grant and login request fields", () => {
+	async function ask(
+		bridge: ApprovalBridge,
+		request: Record<string, unknown>,
+	): Promise<{ requestId: string; pending: Promise<{ action: string; picked?: string } | undefined> }> {
+		const ui = bridge.uiContext as unknown as AgentSecretUIContext;
+		const pending = ui.requestSecret!(request as never) as Promise<{ action: string; picked?: string } | undefined>;
+		const requestId = [...bridge.pendingSecrets.keys()][0]!;
+		return { requestId, pending };
+	}
+
+	it("replace from an allow card adds the asking bot and keeps the other grantees", async () => {
+		const { bridge, service, store } = setup();
+		await store.set("RESTRICTED", VALUE, "x", "all", "env", { bots: ["bot-b", "bot-c"] });
+		const replaceReq = await ask(bridge, {
+			name: "RESTRICTED",
+			purpose: "x",
+			kind: "allow",
+			botId: "bot-a",
+		});
+		await service.answer({ requestId: replaceReq.requestId, action: "save", value: "replacement-123" });
+		expect(await replaceReq.pending).toEqual({ action: "save" });
+		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-b", "bot-c", "bot-a"]);
+		expect(await store.getValue("RESTRICTED")).toBe("replacement-123");
+
+		// Replacing again as the same (now granted) bot neither duplicates nor drops grantees.
+		const againReq = await ask(bridge, { name: "RESTRICTED", purpose: "x", kind: "allow", botId: "bot-a" });
+		await service.answer({ requestId: againReq.requestId, action: "save", value: "replacement-456" });
+		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-b", "bot-c", "bot-a"]);
+	});
+
+	it("explicit bots wins, all stays all, and a user session keeps the stored grant", async () => {
+		const { bridge, service, store } = setup();
+		await store.set("EXPLICIT", VALUE, "x", "all", "env", { bots: ["bot-b"] });
+		const explicit = await ask(bridge, { name: "EXPLICIT", purpose: "x", kind: "fill", botId: "bot-a" });
+		await service.answer({
+			requestId: explicit.requestId,
+			action: "save",
+			value: "replacement-123",
+			bots: ["bot-c"],
+		});
+		expect((await store.getEntry("EXPLICIT"))?.bots).toEqual(["bot-c"]);
+
+		await store.set("ALL", VALUE, "x", "all", "env", { bots: "all" });
+		const all = await ask(bridge, { name: "ALL", purpose: "x", kind: "fill", botId: "bot-a" });
+		await service.answer({ requestId: all.requestId, action: "save", value: "replacement-123" });
+		expect((await store.getEntry("ALL"))?.bots).toBe("all");
+
+		await store.set("USER_KEEPS", VALUE, "x", "all", "env", { bots: ["bot-b"] });
+		const user = await ask(bridge, { name: "USER_KEEPS", purpose: "x", kind: "fill" });
+		await service.answer({ requestId: user.requestId, action: "save", value: "replacement-123" });
+		expect((await store.getEntry("USER_KEEPS"))?.bots).toEqual(["bot-b"]);
+	});
+
+	it("replacing a restricted login adds the asking bot too", async () => {
+		const { bridge, service, store } = setup();
+		await store.set("ACME", "old-password-123", "portal", "all", "env", {
+			kind: "login",
+			bots: ["bot-b"],
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		const req = await ask(bridge, {
+			name: "ACME",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+		});
+		await service.answer({
+			requestId: req.requestId,
+			action: "save",
+			value: "new-password-456",
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		const entry = await store.getEntry("ACME");
+		expect(entry?.bots).toEqual(["bot-b", "bot-a"]);
+		expect((await store.loginFill("ACME"))?.password).toBe("new-password-456");
+
+		// Explicit bots still wins for a login, and "all" stays "all".
+		await store.set("SHARED_LOGIN", "old-password-123", "portal", "all", "env", {
+			kind: "login",
+			bots: ["bot-b"],
+			login: { site: "shared.example.com", username: "me@example.com" },
+		});
+		const explicit = await ask(bridge, {
+			name: "SHARED_LOGIN",
+			purpose: "portal",
+			kind: "login",
+			site: "shared.example.com",
+			botId: "bot-a",
+		});
+		await service.answer({
+			requestId: explicit.requestId,
+			action: "save",
+			value: "new-password-456",
+			bots: "all",
+			login: { site: "shared.example.com", username: "me@example.com" },
+		});
+		expect((await store.getEntry("SHARED_LOGIN"))?.bots).toBe("all");
+	});
+
+	it("new login inherits pending alsoOn when the answer omits it; existing login keeps its own", async () => {
+		const { bridge, service, store } = setup();
+		const created = await ask(bridge, {
+			name: "PORTAL",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+			alsoOn: ["https://accounts.example.com"],
+		});
+		await service.answer({
+			requestId: created.requestId,
+			action: "save",
+			value: "hunter2-long",
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		expect((await store.getEntry("PORTAL"))?.login?.alsoOn).toEqual(["https://accounts.example.com"]);
+
+		// Replacing an existing login without alsoOn in the answer keeps the stored
+		// origins, even when the new request carried different ones.
+		const existingReq = await ask(bridge, {
+			name: "PORTAL",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+			alsoOn: ["https://other.example.org"],
+		});
+		await service.answer({
+			requestId: existingReq.requestId,
+			action: "save",
+			value: "hunter3-long",
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		expect((await store.getEntry("PORTAL"))?.login?.alsoOn).toEqual(["https://accounts.example.com"]);
+
+		// An explicit answer alsoOn replaces the stored origins.
+		const explicitReq = await ask(bridge, {
+			name: "PORTAL",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+			alsoOn: ["https://other.example.org"],
+		});
+		await service.answer({
+			requestId: explicitReq.requestId,
+			action: "save",
+			value: "hunter4-long",
+			login: { site: "example.com", username: "me@example.com", alsoOn: ["https://other.example.org"] },
+		});
+		expect((await store.getEntry("PORTAL"))?.login?.alsoOn).toEqual(["https://other.example.org"]);
+	});
+
+	it("login save refuses missing or empty values for labels the card collected", async () => {
+		const { bridge, service, store } = setup();
+		const req = await ask(bridge, {
+			name: "ACME",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			extraFields: [
+				{ label: "Account ID", hidden: true },
+				{ label: "PIN", hidden: false },
+			],
+		});
+		const { requestId, pending } = req;
+		// Missing fields are refused and nothing is written.
+		await expect(
+			service.answer({
+				requestId,
+				action: "save",
+				value: "hunter2-long",
+				login: { site: "example.com", username: "me@example.com" },
+			}),
+		).rejects.toThrow("The login needs values for: Account ID, PIN");
+		expect(await store.getEntry("ACME")).toBeUndefined();
+		// One empty value also refuses with the missing labels.
+		await expect(
+			service.answer({
+				requestId,
+				action: "save",
+				value: "hunter2-long",
+				login: {
+					site: "example.com",
+					username: "me@example.com",
+					extraFields: [
+						{ label: "Account ID", value: "acct-42" },
+						{ label: "PIN", value: "" },
+					],
+				},
+			}),
+		).rejects.toThrow("The login needs values for: PIN");
+		// Whitespace-only counts as empty too.
+		await expect(
+			service.answer({
+				requestId,
+				action: "save",
+				value: "hunter2-long",
+				login: {
+					site: "example.com",
+					username: "me@example.com",
+					extraFields: [
+						{ label: "Account ID", value: "   " },
+						{ label: "PIN", value: "4321" },
+					],
+				},
+			}),
+		).rejects.toThrow("The login needs values for: Account ID");
+		// The same pending card still accepts a complete answer; labels match
+		// case-insensitively and hidden inherits the pending choice when omitted.
+		await service.answer({
+			requestId,
+			action: "save",
+			value: "hunter2-long",
+			login: {
+				site: "example.com",
+				username: "me@example.com",
+				extraFields: [
+					{ label: "account id", value: "acct-42" },
+					{ label: "PIN", value: "4321" },
+				],
+			},
+		});
+		expect(await pending).toEqual({ action: "save" });
+		const entry = await store.getEntry("ACME");
+		expect(entry?.login?.extraFields).toEqual([
+			{ label: "account id", hidden: true },
+			{ label: "PIN", hidden: false },
+		]);
+		expect(JSON.stringify(entry)).not.toContain("acct-42");
+		expect(JSON.stringify(entry)).not.toContain("4321");
+		expect((await store.loginFill("ACME"))?.extraFields).toEqual([
+			{ label: "account id", value: "acct-42", hidden: true },
+			{ label: "PIN", value: "4321", hidden: false },
+		]);
+	});
+
+	it("login save accepts extra fields beyond the requested labels and does not validate other kinds", async () => {
+		const { bridge, service, store } = setup();
+		const req = await ask(bridge, {
+			name: "ACME",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			extraFields: [{ label: "Account ID" }],
+		});
+		await service.answer({
+			requestId: req.requestId,
+			action: "save",
+			value: "hunter2-long",
+			login: {
+				site: "example.com",
+				username: "me@example.com",
+				extraFields: [
+					{ label: "Account ID", value: "acct-42" },
+					{ label: "Region", value: "eu-west" },
+				],
+			},
+		});
+		expect((await store.getEntry("ACME"))?.login?.extraFields).toEqual([
+			{ label: "Account ID", hidden: true },
+			{ label: "Region", hidden: true },
+		]);
+		// A non-login fill save is unaffected by login extra-field validation.
+		const fill = await ask(bridge, { name: "TOKEN", purpose: "curl", kind: "fill" });
+		await service.answer({ requestId: fill.requestId, action: "save", value: VALUE });
+		expect(await store.getValue("TOKEN")).toBe(VALUE);
 	});
 });
