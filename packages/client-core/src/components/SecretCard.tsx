@@ -49,6 +49,13 @@ export interface SecretRequest {
 	providerHint?: string;
 	/** Optional HTTPS/HTTP page explaining where the value can be obtained. */
 	helpUrl?: string;
+	/** Asking session's bot, when it is a bot: the card defaults the grant to this bot. */
+	botId?: string;
+	botName?: string;
+	/** For `login`: extra field labels the form should collect (labels only, no values). */
+	extraFields?: Array<{ label: string; hidden?: boolean }>;
+	/** For `login`: extra exact origins this login also fills on (read-only on the card). */
+	alsoOn?: string[];
 }
 
 export type SecretHttpDelivery = NonNullable<SecretRequest["http"]>;
@@ -101,11 +108,19 @@ export interface SecretAnswer {
 	value?: string;
 	/** Chosen scope for `save`; `allow` uses the request's own workspace. */
 	scope?: SecretScopeChoice;
+	/** For a bot-originated new fill/login entry: `[botId]` or every bot. */
+	bots?: "all" | string[];
 	/** For a login card: the sign-in the form collected. */
 	login?: {
 		site: string;
 		username: string;
 		totp?: string;
+		exactHost?: boolean;
+		hosts?: string[];
+		/** Extra login fields collected by the card, in request order. */
+		extraFields?: Array<{ label: string; value: string; hidden: boolean }>;
+		/** Extra origins from the request, returned unchanged so the entry keeps them. */
+		alsoOn?: string[];
 	};
 	/** For a card card: the payment card the form collected. */
 	card?: SecretCardAnswer;
@@ -278,6 +293,82 @@ function isInsecurePage(): boolean {
 	return !/^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(location.hostname);
 }
 
+/** Short human label for the HTTP header scheme shown in the delivery note. */
+export function secretHttpSchemeLabel(http: SecretHttpDelivery): string {
+	if (http.scheme === "bearer") return t("tools.secretHttpSchemeBearer");
+	if (http.scheme === "basic") {
+		return http.username
+			? t("tools.secretHttpSchemeBasicUser", { user: http.username })
+			: t("tools.secretHttpSchemeBasic");
+	}
+	return http.header?.trim() || t("tools.secretHttpHeaderFallback");
+}
+
+/**
+ * One extra login field (`extraFields`). It owns its reveal hook so masked
+ * extras keep the same hold-to-reveal behaviour regardless of how many fields
+ * the request carries; the value itself stays in the parent's state.
+ */
+function LoginExtraField({
+	index,
+	id,
+	label,
+	value,
+	hidden,
+	busy,
+	placeholder,
+	onChange,
+	onKeyDown,
+}: {
+	index: number;
+	id: string;
+	label: string;
+	value: string;
+	hidden: boolean;
+	busy: boolean;
+	placeholder: string;
+	onChange(value: string): void;
+	onKeyDown(e: KeyboardEvent<HTMLInputElement>): void;
+}): ReactNode {
+	const reveal = useRevealOnHold(busy);
+	const input = (
+		<input
+			id={id}
+			ref={hidden ? maskStyle(!reveal.revealed) : undefined}
+			className="gui-input w-full"
+			type={hidden ? (reveal.revealed ? "text" : "password") : "text"}
+			data-secret-field={`extra-${index}`}
+			value={value}
+			placeholder={placeholder}
+			autoComplete="off"
+			autoCorrect="off"
+			autoCapitalize="off"
+			spellCheck={false}
+			disabled={busy}
+			onChange={e => onChange(e.target.value)}
+			onKeyDown={onKeyDown}
+			{...(hidden ? { "data-1p-ignore": "", "data-lpignore": "true", "data-bwignore": "true" } : {})}
+		/>
+	);
+	if (!hidden) return input;
+	return (
+		<span className="gui-secret-masked">
+			{input}
+			<button
+				type="button"
+				className="gui-secret-reveal"
+				aria-label={t("tools.secretRevealHold")}
+				title={t("tools.secretRevealHold")}
+				aria-pressed={reveal.revealed}
+				disabled={busy}
+				{...reveal.handlers}
+			>
+				<Icon name={reveal.revealed ? "eye" : "eye-off"} className="h-3.5 w-3.5" />
+			</button>
+		</span>
+	);
+}
+
 /**
  * Credential request card, hosted beside the ask/approval cards above the
  * composer. One hierarchy for every shape:
@@ -328,6 +419,17 @@ export function SecretCard({
 	const [loginSite, setLoginSite] = useState(request.site ?? "");
 	const [loginUsername, setLoginUsername] = useState("");
 	const [loginTotp, setLoginTotp] = useState("");
+	// Extra login fields collected in payload order; like the password they stay
+	// in component state only until the daemon accepts the answer.
+	const [extraValues, setExtraValues] = useState<string[]>(() => (request.extraFields ?? []).map(() => ""));
+	// Which bots may use a new entry saved from a bot session: only this bot by
+	// default, or every bot.
+	const [botScope, setBotScope] = useState<"bot" | "all">("bot");
+	const extraFields = request.extraFields ?? [];
+	const extraFieldCount = extraFields.length;
+	const extraFieldKey = extraFields
+		.map(field => `${field.label}\u0000${field.hidden === false ? "plain" : "hidden"}`)
+		.join("\u0001");
 	// Off by default, like the site-wide match it opts out of: a login fills on
 	// the site's sign-in hosts unless the user names exactly one.
 	const [loginExactHost, setLoginExactHost] = useState(false);
@@ -367,6 +469,8 @@ export function SecretCard({
 		setLoginUsername("");
 		setLoginTotp("");
 		setLoginExactHost(false);
+		setExtraValues(Array.from({ length: extraFieldCount }, () => ""));
+		setBotScope("bot");
 		setCard(emptyCardForm(request.billing ?? ""));
 		setContact(EMPTY_CONTACT);
 		setPicked(null);
@@ -374,7 +478,7 @@ export function SecretCard({
 		setError("");
 		setSettled(null);
 		setReplacing(false);
-	}, [request.requestId, request.site, request.billing]);
+	}, [request.requestId, request.site, request.billing, extraFieldCount, extraFieldKey]);
 
 	const submit = async (action: SecretAction, pick?: string): Promise<void> => {
 		if (busyRef.current) return;
@@ -434,6 +538,15 @@ export function SecretCard({
 				// reader granted it, which this card never asked them about.
 				if (!replacing) answer.scope = scope;
 				if (request.kind === "login") {
+					const fields = request.extraFields ?? [];
+					const collected = fields.map((field, index) => ({
+						label: field.label,
+						value: extraValues[index] ?? "",
+						hidden: field.hidden !== false,
+					}));
+					// Every requested extra field is required before the login is saved.
+					if (collected.some(field => field.value.trim() === "")) return;
+					const alsoOn = request.alsoOn ?? [];
 					answer.login = {
 						site: loginSite.trim(),
 						username: loginUsername.trim(),
@@ -441,8 +554,18 @@ export function SecretCard({
 						// list is what the store compares against.
 						...(loginExactHost ? { exactHost: true, hosts: [loginSite.trim().toLowerCase()] } : {}),
 						...(loginTotp.trim() ? { totp: loginTotp.trim() } : {}),
+						...(fields.length > 0 ? { extraFields: collected } : {}),
+						...(alsoOn.length > 0 ? { alsoOn: [...alsoOn] } : {}),
 					};
 				}
+			}
+			// A bot-originated new fill/login entry defaults to granting only that
+			// bot; "all" is the reader's explicit choice. An allow card never
+			// offers the choice and a replace from allow never sends `bots` (the
+			// daemon keeps the existing grantees and adds the asking bot).
+			const botId = request.botId?.trim() ?? "";
+			if (!replacing && botId !== "" && (request.kind === "fill" || request.kind === "login")) {
+				answer.bots = botScope === "all" ? "all" : [botId];
 			}
 		}
 		busyRef.current = true;
@@ -515,14 +638,28 @@ export function SecretCard({
 	}
 
 	const isLogin = request.kind === "login";
-	const isHttp = !isLogin && request.delivery === "http";
 	const isCard = request.kind === "card";
 	const isContact = request.kind === "contact";
+	// An `allow` request for a saved login carries its site (a secret allow never
+	// does); that is the signal used to give the card login language instead of
+	// the "saved secret" wording.
+	const isAllowLogin = request.kind === "allow" && typeof request.site === "string" && request.site.trim() !== "";
+	const isLoginContext = isLogin || isAllowLogin;
+	const isHttp = !isLogin && request.delivery === "http";
+	const httpConfig =
+		isHttp && request.http && Array.isArray(request.http.origins) && request.http.origins.length > 0
+			? request.http
+			: undefined;
 	// Login, card and contact are fill cards: they collect fields rather than
 	// confirming an existing entry.
 	const isFill = request.kind === "fill" || isLogin || isCard || isContact || replacing;
 	const insecurePage = isInsecurePage();
 	const envVar = envVarName(request.name);
+	const botId = request.botId?.trim() ?? "";
+	const botName = request.botName?.trim() || botId || t("tools.secretThisBot");
+	// The bot-grant choice belongs to new fill/login entries only; an allow card
+	// (and a replace started from it) must never offer or send it.
+	const showBotControl = botId !== "" && !replacing && (request.kind === "fill" || request.kind === "login");
 	const title = replacing
 		? t("tools.secretReplaceTitle")
 		: isFill
@@ -535,22 +672,26 @@ export function SecretCard({
 								? "tools.contactTitle"
 								: "tools.secretTitle",
 				)
-			: t("tools.secretAllowTitle");
+			: isAllowLogin
+				? t("tools.loginAllowTitle")
+				: t("tools.secretAllowTitle");
 	// The second header line: the env var this credential reaches the agent as,
 	// the login site host, or — for a card / contact — a short identity phrase.
 	// It stays visible when the card is folded.
 	const siteHost = secretSiteHost(loginSite) || secretSiteHost(request.site);
-	const identity = isLogin
+	const identity = isLoginContext
 		? siteHost || "—"
 		: isCard
 			? t("tools.cardIdentity")
 			: isContact
 				? t("tools.contactIdentity")
 				: isHttp
-					? (request.http?.origins.join("、") ?? request.name)
+					? httpConfig
+						? httpConfig.origins.join("、")
+						: request.name
 					: envVar;
 	const monogram = secretSiteMonogram(loginSite || request.site);
-	// One bottom lock line carries the facts a scope pick cannot: env/file
+	// One bottom lock line carries the facts a scope pick cannot: env/file/http
 	// delivery, where allowing extends to, or that the daemon fills the page
 	// itself. On a replace it says the grant is unchanged.
 	const lockNote = isLogin
@@ -565,9 +706,19 @@ export function SecretCard({
 						? request.delivery === "file"
 							? t("tools.secretFileReachNote")
 							: isHttp
-								? t("tools.secretHttpReachNote", { origins: request.http?.origins.join("、") ?? "" })
+								? httpConfig
+									? t("tools.secretHttpReachNote", {
+											origins: httpConfig.origins.join("、"),
+											scheme: secretHttpSchemeLabel(httpConfig),
+										})
+									: t("tools.secretHttpGenericNote")
 								: t("tools.secretHiddenNote", { env: envVar })
-						: t("tools.secretAllowWorkspace");
+						: isAllowLogin
+							? t("tools.loginAllowScopeNote")
+							: t("tools.secretAllowWorkspace");
+	const alsoOnOrigins = isLogin ? (request.alsoOn ?? []).filter(origin => origin.trim() !== "") : [];
+	const alsoOnHosts = alsoOnOrigins.map(origin => secretSiteHost(origin) || origin.trim());
+	const extraComplete = extraFields.every((_, index) => (extraValues[index] ?? "").trim() !== "");
 	const tooShort = value.length > 0 && value.length < MIN_SECRET_VALUE_LENGTH;
 	const cardDigitsOnly = cardDigits(card.number);
 	const cardExpMonth = Number(card.expMonth);
@@ -590,7 +741,7 @@ export function SecretCard({
 			? cardFormValid
 			: isContact
 				? contactAny
-				: !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH;
+				: !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH && (!isLogin || extraComplete);
 	const helpHref = isFill && !isCard && !isContact ? secretHelpUrl(request.helpUrl) : undefined;
 	const cardBrand = cardBrandPreview(card.number);
 	const contactRows: ReadonlyArray<{
@@ -713,6 +864,24 @@ export function SecretCard({
 		</div>
 	);
 
+	const botScopeRow = showBotControl ? (
+		<div className="gui-secret-botrow" data-secret-bot-row>
+			<span className="gui-secret-scope-label">{t("tools.secretBotScope")}</span>
+			<div className="gui-secret-bot">
+				<Segmented<"bot" | "all">
+					value={botScope}
+					options={[
+						{ value: "bot", label: t("tools.secretBotOnly", { bot: botName }) },
+						{ value: "all", label: t("tools.secretBotAll") },
+					]}
+					onChange={setBotScope}
+					ariaLabel={t("tools.secretBotScope")}
+					disabled={busy}
+				/>
+			</div>
+		</div>
+	) : null;
+
 	const errorLine = error ? (
 		<p className="gui-error gui-secret-error" role="alert">
 			{error}
@@ -752,8 +921,11 @@ export function SecretCard({
 					onToggleCollapsed={onToggleCollapsed}
 					badge={badge}
 					leading={
-						<span className={`gui-secret-tile${isLogin ? " gui-secret-tile--site" : ""}`} aria-hidden="true">
-							{isLogin ? (
+						<span
+							className={`gui-secret-tile${isLoginContext ? " gui-secret-tile--site" : ""}`}
+							aria-hidden="true"
+						>
+							{isLoginContext ? (
 								<span className="gui-secret-monogram">{monogram}</span>
 							) : isCard ? (
 								<Icon name="briefcase" className="h-4 w-4" />
@@ -790,7 +962,7 @@ export function SecretCard({
 						{alternatives.length > 0 && !picked ? (
 							<div className="gui-secret-alts">
 								<span className="gui-secret-alts-label">
-									{t(isLogin ? "tools.secretUseSavedLogin" : "tools.secretUseSaved")}
+									{t(isLoginContext ? "tools.secretUseSavedLogin" : "tools.secretUseSaved")}
 								</span>
 								{/* Chips, not a list: picking one IS the answer, exactly as the
 								 *  reference does it. A selected row plus a second confirm button
@@ -816,7 +988,10 @@ export function SecretCard({
 												void submit("allow", option.name);
 											}}
 										>
-											<Icon name={isLogin ? "user" : "key"} className="h-3 w-3 flex-none opacity-70" />
+											<Icon
+												name={isLoginContext ? "user" : "key"}
+												className="h-3 w-3 flex-none opacity-70"
+											/>
 											<span className="gui-secret-alt-name">{option.name}</span>
 											{option.site ? <span className="gui-secret-alt-provider">· {option.site}</span> : null}
 											{option.source ? (
@@ -1130,8 +1305,52 @@ export function SecretCard({
 										</span>
 										<span className="gui-secret-field-hint">{t("tools.loginTotpHint")}</span>
 									</div>
+									{extraFields.map((field, index) => {
+										const id = `${fieldId}-extra-${index}`;
+										return (
+											<div
+												className="gui-secret-field"
+												key={`${index}-${field.label}`}
+												data-secret-extra-field={field.label}
+											>
+												<label className="gui-secret-field-label" htmlFor={id}>
+													{field.label}
+												</label>
+												<LoginExtraField
+													index={index}
+													id={id}
+													label={field.label}
+													value={extraValues[index] ?? ""}
+													hidden={field.hidden !== false}
+													busy={busy}
+													placeholder={t("tools.loginExtraPlaceholder", { label: field.label })}
+													onChange={next =>
+														setExtraValues(current => {
+															const updated = [...current];
+															updated[index] = next;
+															return updated;
+														})
+													}
+													onKeyDown={onKeyDown}
+												/>
+											</div>
+										);
+									})}
 								</div>
+								{alsoOnHosts.length > 0 ? (
+									<div className="gui-secret-alsoon" data-secret-also-on>
+										<span className="gui-secret-alsoon-label">{t("tools.loginAlsoOn")}</span>
+										<span className="gui-secret-alsoon-hosts">
+											{alsoOnHosts.map((host, index) => (
+												<span className="gui-secret-alsoon-chip" key={`${index}-${host}`}>
+													{host}
+												</span>
+											))}
+										</span>
+									</div>
+								) : null}
 								{scopeRow}
+								{botScopeRow}
 								{insecurePage ? (
 									<p className="gui-secret-insecure" role="note">
 										<Icon name="alert" className="h-3 w-3 flex-none" />
@@ -1204,6 +1423,12 @@ export function SecretCard({
 								</div>
 								{errorLine}
 								{replacing ? null : scopeRow}
+								{botScopeRow}
+								{replacing && botId !== "" ? (
+									<p className="gui-secret-replacebot" data-secret-replace-bot>
+										{t("tools.secretReplaceBotNote", { bot: botName })}
+									</p>
+								) : null}
 								{insecurePage ? (
 									<p className="gui-secret-insecure" role="note">
 										<Icon name="alert" className="h-3 w-3 flex-none" />
@@ -1214,18 +1439,29 @@ export function SecretCard({
 							</>
 						) : (
 							<>
-								<p className="gui-secret-alreadysaved">{t("tools.secretAlreadySaved")}</p>
+								<p className="gui-secret-alreadysaved">
+									{t(isAllowLogin ? "tools.loginAlreadySaved" : "tools.secretAlreadySaved")}
+								</p>
+								{request.botName?.trim() ? (
+									<p className="gui-secret-allowbot" data-secret-allow-bot>
+										{t(isAllowLogin ? "tools.loginAllowBotNote" : "tools.secretAllowBotNote", {
+											bot: request.botName.trim(),
+										})}
+									</p>
+								) : null}
 								{foot}
 								{errorLine}
 								<div className="gui-ask-summary-actions gui-secret-actions">
-									<button
-										type="button"
-										className="gui-btn gui-btn-quiet gui-secret-replace"
-										disabled={busy}
-										onClick={() => setReplacing(true)}
-									>
-										{t("tools.secretReplaceValue")}
-									</button>
+									{isAllowLogin ? null : (
+										<button
+											type="button"
+											className="gui-btn gui-btn-quiet gui-secret-replace"
+											disabled={busy}
+											onClick={() => setReplacing(true)}
+										>
+											{t("tools.secretReplaceValue")}
+										</button>
+									)}
 									<button
 										type="button"
 										className="gui-btn gui-btn-quiet gui-secret-cancel"

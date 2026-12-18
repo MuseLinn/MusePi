@@ -1177,6 +1177,16 @@
 	line-height: 1.45;
 	color: var(--color-text-muted);
 }
+/* The allow card says which bot gains access; the replace state says who will
+ * be able to use the new value after saving. Quiet one-liners. */
+.gui-secret-allowbot,
+.gui-secret-replacebot {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
 
 /* Reusable entries offered on a card: chips in a row, picking one answers the
  * request, plus one sentence saying the agent may reuse the pick later. */
@@ -1363,6 +1373,57 @@
 }
 .gui-secret-scope .gui-seg {
 	max-width: none;
+}
+/* Bot grant pick: only for new fill/login entries created from a bot session.
+ * Same row grammar as the scope pick; the Segmented may shrink its labels
+ * rather than overflow a long bot name. */
+.gui-secret-botrow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	min-width: 0;
+}
+.gui-secret-bot {
+	flex: 1 1 210px;
+	min-width: 0;
+	max-width: 320px;
+}
+.gui-secret-bot .gui-seg {
+	max-width: none;
+	min-width: 0;
+}
+/* Read-only extra origins for a login: label followed by host pills that wrap. */
+.gui-secret-alsoon {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px 8px;
+	min-width: 0;
+}
+.gui-secret-alsoon-label {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+}
+.gui-secret-alsoon-hosts {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px 6px;
+	min-width: 0;
+}
+.gui-secret-alsoon-chip {
+	max-width: 100%;
+	padding: 1px 7px;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11.5px;
+	line-height: 1.45;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 /* A masked field and its hold-to-reveal button share one box: the input keeps
@@ -4590,5 +4651,60 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 @media (prefers-reduced-motion: reduce) {
 	.gui-helper-status--running .gui-helper-status-icon {
 		animation: none;
+	}
+}
+
+/* ── Extreme-narrow credential cards (W518) ──────────────────────────────
+ * In a ~222px chat column the .gui-cred-wrap inside the composer is ~194px
+ * wide. The ordinary 460px card and the 320px narrow column (a 292px wrapper)
+ * stay untouched; below a 250px wrapper the header trades padding and tile
+ * size for room: titles drop to 14px and keep Chinese words whole, the host
+ * wraps in full instead of ellipsizing, the handoff state chip moves to its
+ * own line under the heading, and action rows right-align a wrapped primary. */
+.gui-cred-wrap {
+	container-type: inline-size;
+	container-name: gui-cred-wrap;
+}
+@container gui-cred-wrap (max-width: 250px) {
+	.gui-cred-wrap .gui-cred-card:not(.gui-cred-card--settled) {
+		gap: 10px;
+		padding: 12px;
+	}
+	.gui-cred-wrap .gui-cred-head {
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 6px 8px;
+	}
+	.gui-cred-wrap .gui-cred-tile {
+		width: 32px;
+		height: 32px;
+		border-radius: var(--radius-lg);
+	}
+	.gui-cred-wrap .gui-cred-heading {
+		flex: 1 1 calc(100% - 40px);
+		gap: 1px;
+	}
+	.gui-cred-wrap .gui-cred-title {
+		font-size: 14px;
+		line-height: 1.35;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.gui-cred-wrap .gui-cred-identity {
+		font-size: 11.5px;
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+		overflow-wrap: anywhere;
+	}
+	.gui-cred-wrap .gui-cred-chip {
+		margin-left: 40px;
+		margin-top: 0;
+	}
+	.gui-cred-wrap .gui-cred-body {
+		gap: 10px;
+	}
+	.gui-cred-wrap .gui-cred-actions .gui-btn-primary {
+		margin-left: auto;
 	}
 }

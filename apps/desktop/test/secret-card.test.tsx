@@ -516,8 +516,10 @@ describe("SecretCard HTTP 注入（W503）", () => {
 			"https://api.example.com、https://admin.example.com",
 		);
 		const note = host.querySelector(".gui-secret-private-note")?.textContent ?? "";
-		expect(note).toContain("值只由本机在请求 https://api.example.com、https://admin.example.com 时放进请求头");
-		expect(note).toContain("Agent 看不到");
+		expect(note).toContain(
+			"值只由这台电脑在请求 https://api.example.com、https://admin.example.com 时放进请求头（Bearer）",
+		);
+		expect(note).toContain("Agent 看不到它");
 		expect(host.textContent).not.toContain("$MUSEPI_SECRET_HTTP_API");
 		// Minimal change: still the same fill body and one masked input/primary action.
 		expect(host.querySelectorAll(".gui-secret-card input").length).toBe(1);

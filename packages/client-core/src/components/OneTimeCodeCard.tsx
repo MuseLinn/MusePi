@@ -146,7 +146,7 @@ export function OneTimeCodeCard({
 
 	if (settled === "received") {
 		return (
-			<div className="gui-approval-wrap">
+			<div className="gui-approval-wrap gui-cred-wrap">
 				<div
 					className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--settled"
 					style={CREDENTIAL_CARD_STYLE}
@@ -163,7 +163,7 @@ export function OneTimeCodeCard({
 	}
 
 	return (
-		<div className="gui-approval-wrap">
+		<div className="gui-approval-wrap gui-cred-wrap">
 			<div
 				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--code"
 				style={CREDENTIAL_CARD_STYLE}

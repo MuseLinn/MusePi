@@ -111,7 +111,7 @@ export function BrowserHandoffCard({
 
 	if (phase === "settled" && decision) {
 		return (
-			<div className="gui-approval-wrap">
+			<div className="gui-approval-wrap gui-cred-wrap">
 				<div
 					className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--settled"
 					style={CREDENTIAL_CARD_STYLE}
@@ -134,7 +134,7 @@ export function BrowserHandoffCard({
 	const title = takenOver ? t("tools.handoffTakenTitle") : t("tools.handoffTitle");
 
 	return (
-		<div className="gui-approval-wrap">
+		<div className="gui-approval-wrap gui-cred-wrap">
 			<div
 				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--handoff"
 				style={CREDENTIAL_CARD_STYLE}

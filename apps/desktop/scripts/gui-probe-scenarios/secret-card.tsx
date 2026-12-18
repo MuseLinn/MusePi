@@ -86,6 +86,47 @@ function texts(body: ParentNode): {
 	};
 }
 
+/** W518 additions: extra login fields, alsoOn, bot grant pick, allow wording, HTTP and provider hint. */
+function w518Snap(body: ParentNode): Record<string, unknown> {
+	const extraKinds = [...body.querySelectorAll<HTMLElement>("[data-secret-extra-field]")].map(el => {
+		const field = el.querySelector<HTMLInputElement>("input");
+		const masked = (field?.getAttribute("style") ?? "").includes("-webkit-text-security");
+		return `${el.getAttribute("data-secret-extra-field")}:${field?.getAttribute("type") ?? "?"}:${
+			masked ? "masked" : "plain"
+		}:${el.querySelector(".gui-secret-reveal") ? "reveal" : "no-reveal"}`;
+	});
+	const botOptions = [...body.querySelectorAll("[data-secret-bot-row] .gui-seg-item")].map(
+		el => `${el.textContent?.trim()}:${el.getAttribute("aria-checked")}`,
+	);
+	const alsoOn = body.querySelector("[data-secret-also-on]");
+	const hint = body.querySelector("[data-secret-provider-hint]");
+	return {
+		extraKinds,
+		extraCount: extraKinds.length,
+		alsoOnText: alsoOn?.querySelector(".gui-secret-alsoon-label")?.textContent ?? null,
+		alsoOnChips: [...body.querySelectorAll(".gui-secret-alsoon-chip")].map(el => el.textContent),
+		botRowPresent: body.querySelector("[data-secret-bot-row]") !== null,
+		botOptions,
+		allowBotText: body.querySelector("[data-secret-allow-bot]")?.textContent ?? null,
+		replaceBotText: body.querySelector("[data-secret-replace-bot]")?.textContent ?? null,
+		replaceButtonPresent: [...body.querySelectorAll("button")].some(
+			item => item.textContent?.trim() === "替换值",
+		),
+		primaryText: body.querySelector(".gui-btn-primary")?.textContent ?? null,
+		primaryDisabled: body.querySelector<HTMLButtonElement>(".gui-btn-primary")?.disabled ?? false,
+		fieldLabels: [...body.querySelectorAll(".gui-secret-field-label")].map(el => el.textContent),
+		monogramText: body.querySelector(".gui-secret-monogram")?.textContent ?? null,
+		lockText: body.querySelector(".gui-secret-private-note")?.textContent?.trim() ?? null,
+		hintText: hint?.textContent ?? null,
+		hintClass: hint?.className ?? null,
+		inputCount: countAll(body, "input"),
+		segTotal: countAll(body, ".gui-seg-item"),
+		notes: countAll(body, ".gui-note"),
+		errorCount: countAll(body, "[role='alert']"),
+		overflowPx: cardOverflow(body),
+	};
+}
+
 export default {
 	"secret-card-fill": {
 		async render(root) {
@@ -593,6 +634,237 @@ export default {
 			bodyPresent: false,
 			scopePresent: false,
 			actionsPresent: false,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-login-extra": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s12",
+						name: "IEEE_ACCOUNT",
+						purpose: "Sign in to check the submission status.",
+						kind: "login",
+						site: "author.ieee.org",
+						extraFields: [{ label: "PIN" }, { label: "会员号", hidden: false }],
+						alsoOn: ["https://pay.example.org:8443/login", "https://billing.example.net/portal"],
+						botId: "nova",
+						botName: "Nova",
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+			const inputs = [...root.querySelectorAll<HTMLInputElement>("input")];
+			await typeInto(inputs[1]!, "linm@example.com");
+			await typeInto(inputs[2]!, "p@ssword-value");
+			await typeInto(inputs[4]!, "4821");
+			await typeInto(inputs[5]!, "MEM-8842");
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			titleText: "需要登录",
+			identityText: "author.ieee.org",
+			fieldLabels: ["登录页地址", "用户名或邮箱", "密码", "两步验证设置密钥（可选）", "PIN", "会员号"],
+			extraCount: 2,
+			extraKinds: ["PIN:password:masked:reveal", "会员号:text:plain:no-reveal"],
+			alsoOnText: "也会在这些站点填入：",
+			alsoOnChips: ["pay.example.org:8443", "billing.example.net"],
+			botRowPresent: true,
+			botOptions: ["仅 Nova:true", "所有 Bot:false"],
+			primaryText: "保存登录",
+			primaryDisabled: false,
+			segTotal: 4,
+			notes: 0,
+			errorCount: 0,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-fill-bot": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s13",
+						name: "ACME_TOKEN",
+						purpose: "Read the ticket that reported this failure.",
+						kind: "fill",
+						delivery: "env",
+						botId: "nova",
+						botName: "Nova",
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			titleText: "需要一个密钥",
+			identityText: "$MUSEPI_SECRET_ACME_TOKEN",
+			botRowPresent: true,
+			botOptions: ["仅 Nova:true", "所有 Bot:false"],
+			segTotal: 4,
+			primaryText: "保存",
+			primaryDisabled: true,
+			errorCount: 0,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-allow-bot": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s14",
+						name: "ACME_TOKEN",
+						purpose: "Read the issue.",
+						kind: "allow",
+						botId: "nova",
+						botName: "Nova",
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			titleText: "允许使用这个密钥",
+			allowBotText: "允许后 Nova 也可以使用它。",
+			botRowPresent: false,
+			replaceButtonPresent: true,
+			primaryText: "允许",
+			segTotal: 0,
+			errorCount: 0,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-allow-login": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s15",
+						name: "IEEE_ACCOUNT",
+						purpose: "Sign in to check the submission status.",
+						kind: "allow",
+						site: "author.ieee.org",
+						botId: "nova",
+						botName: "Nova",
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			titleText: "允许使用这个已保存的登录",
+			identityText: "author.ieee.org",
+			monogramText: "IE",
+			allowBotText: "允许后 Nova 也可以使用这个登录。",
+			lockText: "允许后仅对当前工作目录及其子目录生效；Agent 会自行填入登录页，仍看不到密码或验证码。",
+			botRowPresent: false,
+			replaceButtonPresent: false,
+			primaryText: "允许",
+			inputCount: 0,
+			segTotal: 0,
+			errorCount: 0,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-http-header": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s16",
+						name: "HTTP_API",
+						purpose: "Call the deployment API.",
+						kind: "fill",
+						delivery: "http",
+						http: {
+							scheme: "header",
+							header: "X-API-Key",
+							origins: ["https://api.example.com", "https://admin.example.com"],
+						},
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			titleText: "需要一个密钥",
+			identityText: "https://api.example.com、https://admin.example.com",
+			lockText:
+				"值只由这台电脑在请求 https://api.example.com、https://admin.example.com 时放进请求头（X-API-Key），Agent 看不到它。",
+			inputCount: 1,
+			primaryText: "保存",
+			primaryDisabled: true,
+			notes: 0,
+			errorCount: 0,
+			overflowPx: 0,
+		},
+	},
+
+	"secret-card-provider-hint": {
+		async render(root) {
+			await mount(
+				<SecretCard
+					request={{
+						requestId: "s17",
+						name: "ACME_TOKEN",
+						purpose: "Read the ticket that reported this failure.",
+						kind: "fill",
+						delivery: "env",
+						providerHint: "还没有保存的密钥。可在 设置 → 智能体 → 保险库 添加。",
+						alternatives: [{ name: "OLD_KEY", purpose: "older key" }],
+					}}
+					onAnswer={noop}
+					onSettled={noop}
+				/>,
+				root,
+			);
+		},
+		async measure(body) {
+			return { elements: measure(body, SELECTORS), ...texts(body), ...w518Snap(body) };
+		},
+		expect: {
+			card: CARD_BOUND,
+			hintText: "还没有保存的密钥。可在 设置 → 智能体 → 保险库 添加。",
+			hintClass: "gui-secret-alts-hint",
+			alts: { display: "flex" },
+			botRowPresent: false,
+			segTotal: 2,
 			overflowPx: 0,
 		},
 	},

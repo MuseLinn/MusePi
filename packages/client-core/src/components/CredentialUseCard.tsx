@@ -110,7 +110,7 @@ export function CredentialUseCard({
 	if (settled) {
 		const allowed = settled === "allow";
 		return (
-			<div className="gui-approval-wrap">
+			<div className="gui-approval-wrap gui-cred-wrap">
 				<div
 					className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--settled"
 					style={CREDENTIAL_CARD_STYLE}
@@ -137,7 +137,7 @@ export function CredentialUseCard({
 		.join(" · ");
 
 	return (
-		<div className="gui-approval-wrap">
+		<div className="gui-approval-wrap gui-cred-wrap">
 			<div
 				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-cred-card gui-cred-card--use"
 				style={CREDENTIAL_CARD_STYLE}
