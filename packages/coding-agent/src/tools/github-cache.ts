@@ -22,7 +22,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getGithubCacheDbPath, logger } from "@musepi/pi-utils";
 import type { Settings } from "../config/settings";
-import { activeTokenForHost } from "../daemon/git-accounts";
+import { activeTokenForHost, normalizeGitHost } from "../daemon/git-accounts";
+import { resolveRepoAccount } from "../utils/github-agent-auth";
 import { ToolAbortError } from "./tool-errors";
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -204,17 +205,33 @@ const authKeyMemo = new Map<string, AuthKeyMemoEntry>();
  * The DB stores only a hash, never the token or hosts.yml contents. If no
  * credential source is visible, callers should pass `null` to bypass caching.
  */
-export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || "github.com"): string | undefined {
+export function resolveGithubCacheAuthKey(host?: string, cwd?: string): string | undefined {
+	let resolvedHost: string | undefined;
+	if (host?.trim()) resolvedHost = normalizeGitHost(host);
+	let accountToken = "";
+	// A workspace cwd selects the same account `github.run` injects: a repo
+	// binding wins over the host's active account. Without a cwd (legacy
+	// callers/tests) the host's active account is the cache identity.
+	if (cwd) {
+		const resolved = resolveRepoAccount(cwd);
+		if (resolved && (!resolvedHost || resolvedHost === resolved.host)) {
+			resolvedHost = resolvedHost ?? resolved.host;
+			accountToken = resolved.account.token;
+		}
+	}
+	resolvedHost = (resolvedHost ?? normalizeGitHost(process.env.GH_HOST || "github.com")) || "github.com";
+	if (!accountToken) accountToken = activeTokenForHost(resolvedHost)?.token ?? "";
 	const hostsPath = path.join(getGhConfigDir(), "hosts.yml");
 	let envSig = "";
 	for (const name of AUTH_KEY_TOKEN_ENV_VARS) {
 		const value = process.env[name];
 		if (value) envSig += `${name}=${value.length}:${value}\0`;
 	}
-	// The daemon's active account token is what `github.run` actually sends
+	// The resolved account token is what `github.run` actually sends
 	// (`GH_TOKEN` injected per child process, not in `process.env`); include it
-	// so switching the active account cannot reuse another account's cache.
-	const activeToken = activeTokenForHost(host)?.token ?? "";
+	// so switching the active account or the repo binding cannot reuse another
+	// account's cache.
+	const activeToken = accountToken;
 	const activeSig = activeToken ? Bun.hash(activeToken).toString(36) : "";
 	let hostsMtimeMs = -1;
 	try {
@@ -222,7 +239,7 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 	} catch (err) {
 		logger.debug("github cache: failed to stat gh hosts config for cache identity", { err: String(err) });
 	}
-	const memo = authKeyMemo.get(host);
+	const memo = authKeyMemo.get(resolvedHost);
 	if (
 		memo &&
 		memo.envSig === envSig &&
@@ -233,7 +250,7 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 		return memo.value;
 	}
 
-	const parts: string[] = [`host:${host}`];
+	const parts: string[] = [`host:${resolvedHost}`];
 	let hasCredentialMaterial = false;
 	for (const name of AUTH_KEY_TOKEN_ENV_VARS) {
 		const value = process.env[name];
@@ -254,8 +271,8 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 			logger.debug("github cache: failed to read gh hosts config for cache identity", { err: String(err) });
 		}
 	}
-	const value = hasCredentialMaterial ? `${host}:${hashCacheIdentity(parts)}` : undefined;
-	authKeyMemo.set(host, { envSig, hostsPath, hostsMtimeMs, activeSig, value });
+	const value = hasCredentialMaterial ? `${resolvedHost}:${hashCacheIdentity(parts)}` : undefined;
+	authKeyMemo.set(resolvedHost, { envSig, hostsPath, hostsMtimeMs, activeSig, value });
 	return value;
 }
 

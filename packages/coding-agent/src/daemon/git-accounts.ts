@@ -65,11 +65,41 @@ export interface GitAccountPublic {
 	invalidReason?: string;
 }
 
+/** Persisted repo → account binding. Only the account id is stored — the
+ *  token stays on the account record and is never copied into a binding. */
+export interface GitRepoBindingRecord {
+	host: string;
+	accountId: string;
+	createdAt: string;
+}
+
+/** What the binding list endpoint returns: the key plus resolved account
+ *  metadata (never a token). */
+export interface GitRepoBindingView {
+	/** `remote:<host>/<owner>/<repo>` (lowercase) or `path:<repo root>`. */
+	key: string;
+	kind: "remote" | "path";
+	host: string;
+	accountId: string;
+	accountLogin?: string;
+	/** true when the bound account is also the host's active account. */
+	accountActive: boolean;
+	createdAt: string;
+}
+
+export interface GitRepoBindingInput {
+	key: string;
+	host: string;
+	accountId: string;
+}
+
 interface GitAccountsFile {
 	version: 1;
 	/** Account id carrying RPCs for each host. */
 	activeByHost: Record<string, string>;
 	accounts: GitAccountRecord[];
+	/** Per-repo identity overrides; unbound repos fall back to activeByHost. */
+	repoBindings: Record<string, GitRepoBindingRecord>;
 }
 
 const DEFAULT_API_BASE: Record<GitAccountKind, string | null> = {
@@ -99,7 +129,7 @@ function maskTail(token: string): string {
 }
 
 function emptyFile(): GitAccountsFile {
-	return { version: 1, activeByHost: {}, accounts: [] };
+	return { version: 1, activeByHost: {}, accounts: [], repoBindings: {} };
 }
 
 function newestAccountForHost(accounts: readonly GitAccountRecord[], host: string): GitAccountRecord | undefined {
@@ -168,7 +198,41 @@ function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; chang
 		}
 		if (current !== activeByHost[host]) changed = true;
 	}
-	const normalized: GitAccountsFile = { version: 1, activeByHost, accounts };
+	const normalized: GitAccountsFile = { version: 1, activeByHost, accounts, repoBindings: {} };
+	// Repo bindings are cleaned alongside accounts: remap ids renamed during
+	// normalization, drop malformed keys and bindings whose account vanished
+	// or changed host, so an unbound repo falls back to the host active
+	// account instead of pointing at a nonexistent credential.
+	for (const [rawKey, rawBinding] of Object.entries(store.repoBindings ?? {})) {
+		if (!rawBinding || typeof rawBinding !== "object") {
+			changed = true;
+			continue;
+		}
+		const key = typeof rawKey === "string" ? rawKey : "";
+		if (!key.startsWith("remote:") && !key.startsWith("path:")) {
+			changed = true;
+			continue;
+		}
+		const accountIdRaw = typeof rawBinding.accountId === "string" ? rawBinding.accountId : "";
+		const accountId = oldToNew.get(accountIdRaw) ?? accountIdRaw;
+		const account = byId.get(accountId);
+		const host = typeof rawBinding.host === "string" ? rawBinding.host : "";
+		if (!account || account.host !== host) {
+			changed = true;
+			continue;
+		}
+		const createdAt =
+			typeof rawBinding.createdAt === "string" && rawBinding.createdAt !== ""
+				? rawBinding.createdAt
+				: new Date().toISOString();
+		const next: GitRepoBindingRecord = { host, accountId, createdAt };
+		const prev = store.repoBindings?.[rawKey];
+		if (!prev || prev.host !== next.host || prev.accountId !== next.accountId || prev.createdAt !== next.createdAt) {
+			changed = true;
+		}
+		normalized.repoBindings[key] = next;
+	}
+	if (Object.keys(store.repoBindings ?? {}).length !== Object.keys(normalized.repoBindings).length) changed = true;
 	if (JSON.stringify(normalized) !== JSON.stringify(store)) changed = true;
 	return { store: normalized, changed };
 }
@@ -187,6 +251,10 @@ function readStore(agentDir?: string): GitAccountsFile {
 					(a): a is GitAccountRecord =>
 						typeof a?.id === "string" && typeof a?.host === "string" && typeof a?.token === "string",
 				),
+				repoBindings:
+					parsed.repoBindings && typeof parsed.repoBindings === "object" && !Array.isArray(parsed.repoBindings)
+						? (parsed.repoBindings as Record<string, GitRepoBindingRecord>)
+						: {},
 			});
 			if (normalized.changed) writeStore(normalized.store, agentDir);
 			return normalized.store;
@@ -212,6 +280,7 @@ function readStore(agentDir?: string): GitAccountsFile {
 				version: 1,
 				activeByHost: { "github.com": account.id },
 				accounts: [account],
+				repoBindings: {},
 			};
 			writeStore(migrated, agentDir);
 			try {
@@ -282,6 +351,81 @@ export function listGitAccounts(agentDir?: string): GitAccountPublic[] {
 		}));
 }
 
+function toRepoBindingView(key: string, binding: GitRepoBindingRecord, store: GitAccountsFile): GitRepoBindingView {
+	const account = store.accounts.find(a => a.id === binding.accountId);
+	return {
+		key,
+		kind: key.startsWith("remote:") ? "remote" : "path",
+		host: binding.host,
+		accountId: binding.accountId,
+		...(account?.login ? { accountLogin: account.login } : {}),
+		accountActive: store.activeByHost[binding.host] === binding.accountId,
+		createdAt: binding.createdAt,
+	};
+}
+
+/** All repo → account bindings, sorted by key, with resolved account metadata. */
+export function listRepoBindings(agentDir?: string): GitRepoBindingView[] {
+	const store = readStore(agentDir);
+	return Object.keys(store.repoBindings)
+		.sort((a, b) => a.localeCompare(b))
+		.map(key => toRepoBindingView(key, store.repoBindings[key]!, store));
+}
+
+/** Bind a canonical repo key to a same-host account. Returns the view, or
+ *  null when the account does not exist / belongs to another host / the key
+ *  is malformed. Never copies the token into the binding. */
+export function setRepoBinding(input: GitRepoBindingInput, agentDir?: string): GitRepoBindingView | null {
+	const key = input.key.trim();
+	if (!key.startsWith("remote:") && !key.startsWith("path:")) return null;
+	const host = normalizeGitHost(input.host);
+	if (!host) return null;
+	if (key.startsWith("remote:")) {
+		const rest = key.slice("remote:".length);
+		const slash = rest.indexOf("/");
+		const keyHost = slash > 0 ? normalizeGitHost(rest.slice(0, slash)) : "";
+		if (!keyHost || keyHost !== host) return null;
+	}
+	const store = readStore(agentDir);
+	const account = store.accounts.find(a => a.id === input.accountId);
+	if (!account || account.host !== host) return null;
+	const existing = store.repoBindings[key];
+	const binding: GitRepoBindingRecord = {
+		host,
+		accountId: account.id,
+		createdAt: existing?.createdAt ?? new Date().toISOString(),
+	};
+	store.repoBindings[key] = binding;
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// same tolerance as the account writers: the live store may be unavailable
+	}
+	return toRepoBindingView(key, binding, store);
+}
+
+/** Remove one repo binding. Returns whether it existed. */
+export function clearRepoBinding(key: string, agentDir?: string): boolean {
+	const store = readStore(agentDir);
+	if (!(key in store.repoBindings)) return false;
+	delete store.repoBindings[key];
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// best effort
+	}
+	return true;
+}
+
+/** The account bound to a canonical repo key, with its token (for credential
+ *  injection only). Returns null when the key is unbound. */
+export function repoBindingAccount(key: string, agentDir?: string): GitAccountRecord | null {
+	const store = readStore(agentDir);
+	const binding = store.repoBindings[key];
+	if (!binding) return null;
+	return store.accounts.find(a => a.id === binding.accountId && a.host === binding.host) ?? null;
+}
+
 /**
  * The credential RPC handlers spawn with (GH_TOKEN). One account per host
  * is active; adding an account makes it active (it was just validated, the
@@ -327,16 +471,25 @@ export function upsertGitAccount(
 	const store = readStore(agentDir);
 	const account = buildAccount({ ...input, apiBase: input.apiBase ?? null });
 	// A zombie `host/pat` entry carrying the same login is superseded by the
-	// canonical login id; drop it so a re-login never leaves two accounts.
+	// canonical login id; drop it so a re-login never leaves two accounts and
+	// move any repo bindings pointing at the zombie to the surviving account.
 	if (account.login) {
-		store.accounts = store.accounts.filter(
-			a =>
-				!(
+		const superseded = store.accounts
+			.filter(
+				a =>
 					a.host === account.host &&
 					a.login?.toLowerCase() === account.login!.toLowerCase() &&
-					a.id === `${a.host}/pat`
-				),
-		);
+					a.id === `${a.host}/pat`,
+			)
+			.map(a => a.id);
+		if (superseded.length > 0) {
+			store.accounts = store.accounts.filter(a => !superseded.includes(a.id));
+			for (const [key, binding] of Object.entries(store.repoBindings)) {
+				if (superseded.includes(binding.accountId)) {
+					store.repoBindings[key] = { ...binding, accountId: account.id, host: account.host };
+				}
+			}
+		}
 	}
 	// Same account (same id) is replaced in place; everything else keeps
 	// its slot so list ordering stays stable across a re-login.
@@ -372,6 +525,7 @@ export function updateGitAccountIdentity(
 	const login = identity.login?.trim();
 	if (login) {
 		const canonical = `${normalizedHost}/${login}`;
+		const previousId = account.id;
 		if (account.id !== canonical) {
 			// Merge into an existing canonical account if one exists (e.g. a
 			// previous identity refresh already created it), keeping this
@@ -379,6 +533,11 @@ export function updateGitAccountIdentity(
 			store.accounts = store.accounts.filter(a => a.id !== canonical || a.id === account.id);
 			account.id = canonical;
 			store.activeByHost[normalizedHost] = canonical;
+			for (const [key, binding] of Object.entries(store.repoBindings)) {
+				if (binding.accountId === previousId) {
+					store.repoBindings[key] = { ...binding, accountId: canonical, host: account.host };
+				}
+			}
 		}
 		account.login = login;
 	}
@@ -436,6 +595,9 @@ export function removeGitAccount(id: string, agentDir?: string): boolean {
 	const target = store.accounts.find(a => a.id === id);
 	if (!target) return false;
 	store.accounts = store.accounts.filter(a => a.id !== id);
+	for (const [key, binding] of Object.entries(store.repoBindings)) {
+		if (binding.accountId === id) delete store.repoBindings[key];
+	}
 	if (store.activeByHost[target.host] === id) {
 		const next = newestAccountForHost(store.accounts, target.host);
 		if (next) store.activeByHost[target.host] = next.id;
@@ -458,6 +620,7 @@ export function removeAllGitAccounts(agentDir?: string): { removed: number; host
 	if (removed === 0) return { removed: 0, hosts: [] };
 	store.accounts = [];
 	store.activeByHost = {};
+	store.repoBindings = {};
 	try {
 		writeStore(store, agentDir);
 	} catch {

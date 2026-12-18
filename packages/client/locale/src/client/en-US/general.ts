@@ -87,6 +87,17 @@ export const general = {
 	"general.removeGitAccount": "Remove",
 	"general.confirmRemoveGitAccount":
 		"Remove this account? If it is the active account, the host's most recently used remaining account becomes active; only an empty host falls back to the gh CLI login.",
+	"general.gitRepoBindings": "Repository identity bindings",
+	"general.gitRepoBindingsDescription":
+		"Pin a repository to an account on the same host (takes precedence over the host's active account); enter a repository URL (HTTPS or SSH) or a local path. Bound repositories commit with that account's noreply identity by default, while an explicit identity or the repository's local user.name/email still wins.",
+	"general.noGitRepoBindings": "No repository bindings yet — unbound repositories use the host's active account.",
+	"general.gitRepoBindingFallback": "Unbound repositories fall back to the host's active account: {accounts}",
+	"general.gitRepoBindingRepoPlaceholder": "Repository URL (https://… or git@…) or local path",
+	"general.gitRepoBindingSet": "Bind repository",
+	"general.gitRepoBindingClear": "Clear binding",
+	"general.gitRepoBindingActiveOverride": "Overrides host active @{login}",
+	"general.gitRepoBindingAccountPlaceholder": "Select an account on the same host",
+	"general.gitRepoBindingUnknownAccount": "Account no longer exists",
 	"general.patConnect": "Connect with an access token",
 	"general.patConnectDescription":
 		"Enter a personal access token (PAT); for the host use github.com or an enterprise/self-hosted domain (e.g. ghe.example.com).",

@@ -1,5 +1,5 @@
 # Consistency record for environment-variables.md / environment-variables.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/environment-variables
-environment-variables.md: 4b6350a820e4656649e38e4bbb564713c7180f43
-environment-variables.zh-CN.md: c5bec0ea070342e0842408d9142311ad896c3247
+environment-variables.md: 55d2796978971f0987025def3fe11fd1c9534bac
+environment-variables.zh-CN.md: f4d907da0eebb9d03d940690299cadf48a326ab6

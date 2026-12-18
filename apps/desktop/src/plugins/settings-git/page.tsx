@@ -74,6 +74,16 @@ interface GitIdentity {
 	email: string;
 }
 
+interface GitRepoBindingRow {
+	key: string;
+	kind: "remote" | "path";
+	host: string;
+	accountId: string;
+	accountLogin?: string;
+	accountActive: boolean;
+	createdAt: string;
+}
+
 /** Git settings (openchamber GitPage parity): GitHub OAuth via the gh CLI
  *  (device flow → gh auth login --with-token, so all gh RPCs pick it up)
  *  plus named commit identities. Identities are stored client-side
@@ -197,7 +207,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		try {
 			await rpc.request("github.authLogout", {});
 		} finally {
-			await Promise.all([refreshAuth(), refreshAccounts()]);
+			await Promise.all([refreshAuth(), refreshAccounts(), refreshBindings()]);
 		}
 	};
 
@@ -236,9 +246,97 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		}
 	}, [rpc]);
 
+	// ── Per-repo identity bindings（repo → same-host account）────────────
+	// 旧守护进程没有这些 RPC 时整块隐藏（与账号列表同策略）。
+	const [bindings, setBindings] = useState<GitRepoBindingRow[] | null>(null);
+	const [bindingRepo, setBindingRepo] = useState("");
+	const [bindingAccountId, setBindingAccountId] = useState("");
+	const [bindingBusy, setBindingBusy] = useState(false);
+	const [bindingError, setBindingError] = useState<string | null>(null);
+
+	const refreshBindings = useCallback(async (): Promise<void> => {
+		if (!rpc) return;
+		try {
+			const res = await rpc.request<{ bindings?: GitRepoBindingRow[] }>("github.repoBindingList", {});
+			setBindings(Array.isArray(res?.bindings) ? res.bindings : []);
+		} catch {
+			setBindings(null);
+		}
+	}, [rpc]);
+
 	useEffect(() => {
 		void refreshAccounts();
-	}, [refreshAccounts]);
+		void refreshBindings();
+	}, [refreshAccounts, refreshBindings]);
+
+	useEffect(() => {
+		if (!accounts || accounts.length === 0) return;
+		setBindingAccountId(previous =>
+			accounts.some(account => account.id === previous)
+				? previous
+				: (accounts.find(account => account.active)?.id ?? accounts[0]!.id),
+		);
+	}, [accounts]);
+
+	const bindRepository = async (): Promise<void> => {
+		if (!rpc || bindingBusy) return;
+		const repo = bindingRepo.trim();
+		const accountId = bindingAccountId;
+		if (!repo || !accountId) return;
+		setBindingBusy(true);
+		setBindingError(null);
+		try {
+			const res: { ok?: boolean; error?: string; bindings?: GitRepoBindingRow[] } = await rpc
+				.request<{ ok?: boolean; error?: string; bindings?: GitRepoBindingRow[] }>("github.repoBindingSet", {
+					repo,
+					accountId,
+				})
+				.catch(error => ({ error: error instanceof Error ? error.message : String(error) }));
+			if (res?.error) {
+				setBindingError(res.error);
+				return;
+			}
+			if (Array.isArray(res?.bindings)) setBindings(res.bindings);
+			else await refreshBindings();
+			setBindingRepo("");
+		} finally {
+			setBindingBusy(false);
+		}
+	};
+
+	const clearRepositoryBinding = async (key: string): Promise<void> => {
+		if (!rpc || bindingBusy) return;
+		setBindingBusy(true);
+		setBindingError(null);
+		try {
+			const res: { ok?: boolean; error?: string; bindings?: GitRepoBindingRow[] } = await rpc
+				.request<{ ok?: boolean; error?: string; bindings?: GitRepoBindingRow[] }>("github.repoBindingClear", {
+					key,
+				})
+				.catch(error => ({ error: error instanceof Error ? error.message : String(error) }));
+			if (res?.error) {
+				setBindingError(res.error);
+				return;
+			}
+			if (Array.isArray(res?.bindings)) setBindings(res.bindings);
+			else await refreshBindings();
+		} finally {
+			setBindingBusy(false);
+		}
+	};
+
+	const repoBindingLabel = (key: string): string =>
+		key.startsWith("remote:")
+			? key.slice("remote:".length)
+			: key.startsWith("path:")
+				? key.slice("path:".length)
+				: key;
+
+	const activeAccountsText =
+		(accounts ?? [])
+			.filter(account => account.active)
+			.map(account => `${account.host} → @${account.login ?? t("transcript.unknown")}`)
+			.join(" · ") || "—";
 
 	const removeAccount = async (id: string): Promise<void> => {
 		if (!rpc || accountBusy) return;
@@ -247,7 +345,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		setAccountBusy(id);
 		try {
 			await rpc.request("github.accountRemove", { id }).catch(() => null);
-			await Promise.all([refreshAccounts(), refreshAuth()]);
+			await Promise.all([refreshAccounts(), refreshAuth(), refreshBindings()]);
 		} finally {
 			setAccountBusy(null);
 		}
@@ -267,7 +365,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			}
 			if (Array.isArray(res?.accounts)) setAccounts(res.accounts);
 			else await refreshAccounts();
-			await refreshAuth();
+			await Promise.all([refreshAuth(), refreshBindings()]);
 		} finally {
 			setAccountBusy(null);
 		}
@@ -287,7 +385,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			if (res?.connected) {
 				setPatToken("");
 				setPatHost("");
-				await Promise.all([refreshAccounts(), refreshAuth()]);
+				await Promise.all([refreshAccounts(), refreshAuth(), refreshBindings()]);
 			} else {
 				setPatError(res?.error ?? t("general.patConnectFailed"));
 			}
@@ -597,6 +695,114 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</button>
 					</div>
 					{patError && <div className="mt-2 text-[12.5px] text-[var(--color-danger)]">{patError}</div>}
+				</div>
+			)}
+
+			{bindings !== null && (
+				<div className="gui-settings-section">
+					<div className="gui-settings-section-title">{t("general.gitRepoBindings")}</div>
+					<div className="gui-settings-section-desc">{t("general.gitRepoBindingsDescription")}</div>
+					{bindings.length === 0 ? (
+						<div className="gui-settings-row">
+							<div className="gui-settings-row-desc">{t("general.noGitRepoBindings")}</div>
+						</div>
+					) : (
+						bindings.map(binding => {
+							const bound = accounts?.find(account => account.id === binding.accountId);
+							const active = accounts?.find(account => account.host === binding.host && account.active);
+							const login = binding.accountLogin ?? bound?.login;
+							const noreply = bound ? githubCommitIdentity(bound)?.email : undefined;
+							return (
+								<div
+									key={binding.key}
+									className="gui-github-card"
+									data-git-repo-binding={binding.key}
+									data-git-repo-binding-kind={binding.kind}
+								>
+									<div className="min-w-0 flex-1">
+										<div className="flex items-center gap-1.5">
+											<Icon name="github" className="h-3.5 w-3.5 shrink-0" />
+											<span className="break-all font-medium">{repoBindingLabel(binding.key)}</span>
+											<span className="shrink-0 text-[12px] text-[var(--color-text-muted)]">
+												→ @{login ?? t("general.gitRepoBindingUnknownAccount")}
+											</span>
+											{bound?.active && <span className="gui-badge">{t("general.gitAccountActive")}</span>}
+											{(!bound || bound.invalidReason) && (
+												<span className="gui-badge" data-git-repo-binding-invalid="">
+													{t("general.gitAccountInvalid")}
+												</span>
+											)}
+										</div>
+										<div className="text-[12px] text-[var(--color-text-muted)]">
+											{!bound?.active && active
+												? t("general.gitRepoBindingActiveOverride", {
+														login: active.login ?? t("transcript.unknown"),
+													})
+												: null}
+											{noreply ? `${!bound?.active && active ? " · " : ""}${noreply}` : null}
+										</div>
+									</div>
+									<div className="flex shrink-0 items-center justify-end gap-1.5">
+										<button
+											type="button"
+											className="gui-btn"
+											data-git-repo-binding-clear={binding.key}
+											disabled={bindingBusy}
+											onClick={() => void clearRepositoryBinding(binding.key)}
+										>
+											{t("general.gitRepoBindingClear")}
+										</button>
+									</div>
+								</div>
+							);
+						})
+					)}
+					<div className="gui-settings-row">
+						<div className="gui-settings-row-desc">
+							{t("general.gitRepoBindingFallback", { accounts: activeAccountsText })}
+						</div>
+					</div>
+					<div className="mt-2 flex flex-wrap items-center gap-2">
+						<input
+							type="text"
+							className="gui-input gui-git-repo-binding-repo"
+							data-git-repo-binding-repo=""
+							placeholder={t("general.gitRepoBindingRepoPlaceholder")}
+							value={bindingRepo}
+							onChange={e => setBindingRepo(e.target.value)}
+							spellCheck={false}
+						/>
+						<select
+							className="gui-input gui-git-repo-binding-account"
+							data-git-repo-binding-account=""
+							aria-label={t("general.gitRepoBindingAccountPlaceholder")}
+							value={bindingAccountId}
+							onChange={e => setBindingAccountId(e.target.value)}
+						>
+							{(!accounts || accounts.length === 0) && (
+								<option value="">{t("general.gitRepoBindingAccountPlaceholder")}</option>
+							)}
+							{(accounts ?? []).map(account => (
+								<option key={account.id} value={account.id}>
+									{`${account.login ?? t("transcript.unknown")} · ${account.host}`}
+								</option>
+							))}
+						</select>
+						<button
+							type="button"
+							className="gui-btn gui-btn-primary"
+							data-git-repo-binding-set=""
+							disabled={bindingBusy || bindingRepo.trim().length === 0 || !bindingAccountId}
+							onClick={() => void bindRepository()}
+						>
+							{bindingBusy ? t("settings.loading") : t("general.gitRepoBindingSet")}
+						</button>
+					</div>
+					{bindingError && (
+						<div className="mt-2 text-[12.5px] text-[var(--color-danger)]" role="alert">
+							{bindingError}
+						</div>
+					)}
 				</div>
 			)}
 

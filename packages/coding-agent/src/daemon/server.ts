@@ -4643,6 +4643,15 @@ export class DaemonServer {
 			case "github.accountSetActive": {
 				return this.#services.get<GitHubService>("github").accountSetActive(params ?? {});
 			}
+			case "github.repoBindingList": {
+				return this.#services.get<GitHubService>("github").repoBindingList(params ?? {});
+			}
+			case "github.repoBindingSet": {
+				return this.#services.get<GitHubService>("github").repoBindingSet(params ?? {});
+			}
+			case "github.repoBindingClear": {
+				return this.#services.get<GitHubService>("github").repoBindingClear(params ?? {});
+			}
 			case "github.patConnect": {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").patConnect(params ?? {});

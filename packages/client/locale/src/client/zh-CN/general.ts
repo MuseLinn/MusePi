@@ -85,6 +85,17 @@ export const general = {
 	"general.removeGitAccount": "移除",
 	"general.confirmRemoveGitAccount":
 		"移除该账号？若它是当前活跃账号，会自动切换到该主机最近使用的其他账号；没有其他账号时才回落到 gh CLI 登录状态。",
+	"general.gitRepoBindings": "仓库身份绑定",
+	"general.gitRepoBindingsDescription":
+		"把指定仓库固定绑定到同主机的账号（优先于主机当前账号）；可填仓库地址（HTTPS/SSH）或本地路径。绑定仓库提交时默认使用该账号的 noreply 身份，但调用方显式身份或仓库本地 user.name/email 优先。",
+	"general.noGitRepoBindings": "还没有仓库绑定——未绑定的仓库沿用主机当前账号。",
+	"general.gitRepoBindingFallback": "未绑定的仓库回退到主机当前账号：{accounts}",
+	"general.gitRepoBindingRepoPlaceholder": "仓库地址（https://… / git@…）或本地仓库路径",
+	"general.gitRepoBindingSet": "绑定仓库",
+	"general.gitRepoBindingClear": "清除绑定",
+	"general.gitRepoBindingActiveOverride": "覆盖主机当前账号 @{login}",
+	"general.gitRepoBindingAccountPlaceholder": "选择同主机账号",
+	"general.gitRepoBindingUnknownAccount": "账号已不存在",
 	"general.patConnect": "使用访问令牌接入",
 	"general.patConnectDescription":
 		"填入个人访问令牌（PAT）；主机填 github.com 或企业版/自托管域名（如 ghe.example.com）。",

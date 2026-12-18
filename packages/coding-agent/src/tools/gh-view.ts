@@ -539,7 +539,10 @@ export async function getOrFetchIssue(options: IssueViewLookupOptions): Promise<
 		throw new ToolError(`invalid issue identifier: ${identifier}. Pass an issue number or URL.`);
 	}
 	const includeComments = options.includeComments ?? true;
-	const authKey = options.cacheAuthKey === undefined ? (resolveGithubCacheAuthKey() ?? null) : options.cacheAuthKey;
+	const authKey =
+		options.cacheAuthKey === undefined
+			? (resolveGithubCacheAuthKey(undefined, options.cwd) ?? null)
+			: options.cacheAuthKey;
 	const urlParse = parseIssueUrl(identifier);
 	// Prefer the URL's repo when the identifier is a full URL; fall back to the
 	// explicit `repo` option, then to the cwd's default repo.
@@ -591,7 +594,10 @@ export async function getOrFetchIssue(options: IssueViewLookupOptions): Promise<
  */
 export async function getOrFetchPr(options: PrViewLookupOptions): Promise<ViewLookupResult<GhPrViewData>> {
 	const includeComments = options.includeComments ?? true;
-	const authKey = options.cacheAuthKey === undefined ? (resolveGithubCacheAuthKey() ?? null) : options.cacheAuthKey;
+	const authKey =
+		options.cacheAuthKey === undefined
+			? (resolveGithubCacheAuthKey(undefined, options.cwd) ?? null)
+			: options.cacheAuthKey;
 	const doFetch = () => fetchPrViewFresh(options.cwd, options.repo, options.number, includeComments, options.signal);
 	const lookup = await getOrFetchView<GhPrViewData>({
 		repo: options.repo,

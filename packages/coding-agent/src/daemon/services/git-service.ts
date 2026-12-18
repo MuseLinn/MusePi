@@ -12,7 +12,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { getAgentDir } from "@musepi/pi-utils";
+import { getAgentDir, githubCommitIdentity } from "@musepi/pi-utils";
 import {
 	diff as gitDiff,
 	readBlob as gitReadBlob,
@@ -24,6 +24,7 @@ import {
 	redactGithubAuthText,
 	registerGithubAuthSecret,
 	resolveAgentGithubAuth,
+	resolveBoundGithubAccount,
 } from "../../utils/github-agent-auth";
 import { runGit, runGitRead, runGitWrite } from "../git-runner";
 import type { DaemonService } from "./types";
@@ -601,9 +602,37 @@ export class GitService implements DaemonService {
 		const cwd = path.resolve(
 			typeof p.cwd === "string" && (p.cwd as string).length > 0 ? (p.cwd as string) : this.cwd(),
 		);
+		// Commit identity precedence: explicit per-commit identity (caller /
+		// GUI selection) > repo-local `user.*` config > repo binding's account
+		// noreply > git's own global/system fallback. The bound account is
+		// injected with `-c` only — the repo's `.git/config` is never rewritten.
+		let name = identity.name;
+		let email = identity.email;
+		if (!name || !email) {
+			const readLocal = (key: string): string | undefined => {
+				const res = Bun.spawnSync({
+					cmd: ["git", "config", "--local", "--get", key],
+					cwd,
+					stdout: "pipe",
+					stderr: "pipe",
+					windowsHide: true,
+				});
+				if (res.exitCode !== 0) return undefined;
+				const value = res.stdout.toString().trim();
+				return value === "" ? undefined : value;
+			};
+			name ??= readLocal("user.name");
+			email ??= readLocal("user.email");
+			if (!name || !email) {
+				const bound = resolveBoundGithubAccount(cwd, getAgentDir());
+				const boundIdentity = bound ? githubCommitIdentity(bound.account) : null;
+				name ??= boundIdentity?.name;
+				email ??= boundIdentity?.email;
+			}
+		}
 		const args: string[] = [];
-		if (identity.name) args.push("-c", `user.name=${identity.name}`);
-		if (identity.email) args.push("-c", `user.email=${identity.email}`);
+		if (name) args.push("-c", `user.name=${name}`);
+		if (email) args.push("-c", `user.email=${email}`);
 		const [subject, ...body] = message.trim().split("\n");
 		const proc = Bun.spawn({
 			cmd: ["git", ...args, "commit", "-m", subject, ...(body.length ? ["-m", body.join("\n").trim()] : [])],
@@ -692,7 +721,27 @@ export class GitService implements DaemonService {
 				: localEmail.exitCode === 0 && localEmail.stdout
 					? ("local" as const)
 					: ("global" as const);
-		return { name, email, source };
+		// Report the repo-bound account identity that `git.commit` will use
+		// when no explicit/local identity overrides it (informational; token
+		// is never included).
+		const bound = resolveBoundGithubAccount(cwd, getAgentDir());
+		const boundIdentity = bound ? githubCommitIdentity(bound.account) : null;
+		return {
+			name,
+			email,
+			source,
+			...(bound && boundIdentity
+				? {
+						bound: {
+							accountId: bound.account.id,
+							host: bound.host,
+							...(bound.account.login ? { login: bound.account.login } : {}),
+							name: boundIdentity.name,
+							email: boundIdentity.email,
+						},
+					}
+				: {}),
+		};
 	}
 
 	async push(params: unknown): Promise<unknown> {

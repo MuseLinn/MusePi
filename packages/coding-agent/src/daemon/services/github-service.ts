@@ -12,22 +12,28 @@
  *   not in this service.
  */
 
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { type Api, completeSimple, type Model } from "@musepi/pi-ai";
 import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } from "../../config/model-resolver";
 import { resolveSessionSummaryModel } from "../../session/summary-model";
+import { probeRepoOrigin } from "../../utils/github-agent-auth";
 import {
+	clearRepoBinding,
 	listGitAccounts,
+	listRepoBindings,
 	markGitAccountInvalid,
 	markGitAccountValid,
 	normalizeGitHost,
 	removeAllGitAccounts,
 	removeGitAccount,
 	setActiveGitAccount,
+	setRepoBinding,
 	updateGitAccountIdentity,
 	upsertGitAccount,
 	validateGitHubToken,
 } from "../git-accounts";
+import { canonicalRepoRemoteKey, isRemoteUrl, parseRemoteOrigin, parseRepoRemoteKey } from "../git-origin";
 import {
 	classifyNetworkError,
 	friendlyNetworkError,
@@ -101,6 +107,55 @@ export function ghRepoFlag(params: { repo?: unknown }): string[] {
 
 export { validRepoSlug } from "../github-cli";
 
+type RepoBindingTarget = { key: string; host: string; kind: "remote" | "path" };
+type RepoBindingTargetError = { error: string };
+
+function hostMismatch(accountHost: string, repoHost: string): RepoBindingTargetError {
+	return { error: `account host ${accountHost} does not match repository host ${repoHost}` };
+}
+
+function repoTargetFromKey(key: string, accountHost: string): RepoBindingTarget | RepoBindingTargetError {
+	if (key.startsWith("remote:")) {
+		const parsed = parseRepoRemoteKey(key);
+		if (!parsed) return { error: "invalid repository key" };
+		if (parsed.host !== accountHost) return hostMismatch(accountHost, parsed.host);
+		return { key: canonicalRepoRemoteKey(parsed.host, parsed.slug), host: parsed.host, kind: "remote" };
+	}
+	if (key.startsWith("path:")) {
+		const rest = key.slice("path:".length);
+		if (!rest) return { error: "invalid repository key" };
+		return { key: `path:${rest}`, host: accountHost, kind: "path" };
+	}
+	return { error: "invalid repository key" };
+}
+
+function repoTargetFromPath(dir: string, accountHost: string): RepoBindingTarget | RepoBindingTargetError {
+	const abs = path.resolve(dir);
+	if (!fs.existsSync(abs)) return { error: "repository path not found" };
+	const origin = probeRepoOrigin(abs);
+	if (origin.remoteKey && origin.host) {
+		if (origin.host !== accountHost) return hostMismatch(accountHost, origin.host);
+		return { key: origin.remoteKey, host: origin.host, kind: "remote" };
+	}
+	return { key: origin.pathKey, host: accountHost, kind: "path" };
+}
+
+/** Resolve a repo binding target from a URL, canonical key or local path.
+ *  Remote origins are canonicalized (HTTPS/SSH → one key) and must match the
+ *  account's host; local paths without a parseable origin fall back to a path key. */
+function repoTargetFromRepoInput(value: string, accountHost: string): RepoBindingTarget | RepoBindingTargetError {
+	const trimmed = value.trim();
+	if (!trimmed) return { error: "repo required" };
+	if (trimmed.startsWith("remote:") || trimmed.startsWith("path:")) return repoTargetFromKey(trimmed, accountHost);
+	if (isRemoteUrl(trimmed)) {
+		const parsed = parseRemoteOrigin(trimmed);
+		if (!parsed.slug) return { error: "invalid repository URL" };
+		if (parsed.host !== accountHost) return hostMismatch(accountHost, parsed.host);
+		return { key: canonicalRepoRemoteKey(parsed.host, parsed.slug), host: parsed.host, kind: "remote" };
+	}
+	return repoTargetFromPath(trimmed, accountHost);
+}
+
 /** `repoList` cache lifetime (see GitHubService.#repoListCache). */
 const REPO_LIST_TTL_MS = 5 * 60_000;
 
@@ -127,6 +182,9 @@ export class GitHubService implements DaemonService {
 		"github.authPoll": "authPoll",
 		"github.accountList": "accountList",
 		"github.accountSetActive": "accountSetActive",
+		"github.repoBindingList": "repoBindingList",
+		"github.repoBindingSet": "repoBindingSet",
+		"github.repoBindingClear": "repoBindingClear",
 		"github.patConnect": "patConnect",
 		"github.accountRemove": "accountRemove",
 		"github.authLogout": "authLogout",
@@ -879,6 +937,77 @@ export class GitHubService implements DaemonService {
 		const account = setActiveGitAccount(p.id);
 		if (!account) return { error: "unknown account" };
 		return { ok: true, id: account.id, accounts: listGitAccounts() };
+	}
+
+	async repoBindingList(params: unknown): Promise<unknown> {
+		return { bindings: listRepoBindings() };
+	}
+
+	async repoBindingSet(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { accountId?: unknown; repo?: unknown; cwd?: unknown };
+		const accountId = typeof p.accountId === "string" ? p.accountId.trim() : "";
+		if (!accountId) return { error: "accountId required" };
+		const account = listGitAccounts().find(a => a.id === accountId);
+		if (!account) return { error: "unknown account" };
+		const repo = typeof p.repo === "string" ? p.repo.trim() : "";
+		const cwd = typeof p.cwd === "string" ? p.cwd.trim() : "";
+		if (!repo && !cwd) return { error: "repo or cwd required" };
+		const target = repo ? repoTargetFromRepoInput(repo, account.host) : repoTargetFromPath(cwd, account.host);
+		if ("error" in target) return target;
+		const binding = setRepoBinding({ key: target.key, host: target.host, accountId: account.id });
+		if (!binding) return { error: "cannot bind repository" };
+		return { ok: true, binding, bindings: listRepoBindings() };
+	}
+
+	async repoBindingClear(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { key?: unknown; repo?: unknown; cwd?: unknown };
+		const keys: string[] = [];
+		let primary: string | null = null;
+		const explicitKey = typeof p.key === "string" ? p.key.trim() : "";
+		const repo = typeof p.repo === "string" ? p.repo.trim() : "";
+		const cwd = typeof p.cwd === "string" ? p.cwd.trim() : "";
+		if (explicitKey) {
+			keys.push(explicitKey);
+			primary = explicitKey;
+		} else if (repo || cwd) {
+			const value = repo || cwd;
+			if (value.startsWith("remote:") || value.startsWith("path:")) {
+				keys.push(value);
+				primary = value;
+			} else if (isRemoteUrl(value)) {
+				const parsed = parseRemoteOrigin(value);
+				if (parsed.slug) {
+					const key = canonicalRepoRemoteKey(parsed.host, parsed.slug);
+					keys.push(key);
+					primary = key;
+				}
+			} else {
+				const abs = path.resolve(value);
+				if (!fs.existsSync(abs)) return { error: "repository path not found" };
+				const origin = probeRepoOrigin(abs);
+				if (origin.remoteKey) {
+					keys.push(origin.remoteKey);
+					primary = origin.remoteKey;
+				}
+				if (origin.pathKey) {
+					keys.push(origin.pathKey);
+					primary ??= origin.pathKey;
+				}
+			}
+		} else {
+			return { error: "key, repo or cwd required" };
+		}
+		if (keys.length === 0) return { error: "invalid repository" };
+		let cleared = false;
+		let clearedKey: string | null = null;
+		for (const key of new Set(keys)) {
+			if (clearRepoBinding(key)) {
+				cleared = true;
+				clearedKey ??= key;
+			}
+		}
+		if (!clearedKey) clearedKey = primary;
+		return { ok: true, cleared, key: clearedKey, bindings: listRepoBindings() };
 	}
 
 	async patConnect(params: unknown): Promise<unknown> {

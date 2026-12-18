@@ -451,7 +451,10 @@ export async function fetchPrDiffFresh(
  * invocation.
  */
 export async function getOrFetchPrDiff(options: PrDiffLookupOptions): Promise<ViewLookupResult<PrDiffPayload>> {
-	const authKey = options.cacheAuthKey === undefined ? (resolveGithubCacheAuthKey() ?? null) : options.cacheAuthKey;
+	const authKey =
+		options.cacheAuthKey === undefined
+			? (resolveGithubCacheAuthKey(undefined, options.cwd) ?? null)
+			: options.cacheAuthKey;
 	const doFetch = () => fetchPrDiffFresh(options.cwd, options.repo, options.number, options.signal);
 	const lookup = await getOrFetchView<PrDiffPayload>({
 		repo: options.repo,

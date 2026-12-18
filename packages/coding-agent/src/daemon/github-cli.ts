@@ -15,14 +15,12 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import {
-	activeTokenForHost,
-	normalizeGitHost,
-	removeGitAccount,
-	updateGitAccountIdentity,
-	upsertGitAccount,
-} from "./git-accounts";
+import { resolveRepoAccount } from "../utils/github-agent-auth";
+import { activeTokenForHost, removeGitAccount, updateGitAccountIdentity, upsertGitAccount } from "./git-accounts";
+import { parseRemoteOrigin, type RemoteOrigin } from "./git-origin";
 import { runGit } from "./git-runner";
+
+export { parseRemoteOrigin, type RemoteOrigin } from "./git-origin";
 
 /**
  * gh CLI path: PATH first, then common install locations. Daemons launched
@@ -87,30 +85,6 @@ export function readGhToken(agentDir?: string): {
  * no origin (or a non-URL remote) behaves exactly as before the host-aware
  * token existed, and the board picker falls back to the directory name.
  */
-export interface RemoteOrigin {
-	host: string;
-	/** `owner/repo` from the origin URL, or null when unparseable. */
-	slug: string | null;
-}
-
-/** Parse an origin URL into host + `owner/repo` slug (pure; unit-tested). */
-export function parseRemoteOrigin(url: string): RemoteOrigin {
-	const trimmed = url.trim();
-	const m =
-		/^https?:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/.exec(trimmed) ??
-		/^ssh:\/\/(?:[^@/]+@)?([^/]+)\/(.+)$/.exec(trimmed) ??
-		/^git@([^:]+):(.+)$/.exec(trimmed);
-	if (!m) return { host: "github.com", slug: null };
-	const host = normalizeGitHost(m[1] as string) || "github.com";
-	const segments = (m[2] as string)
-		.split("/")
-		.map(s => s.trim())
-		.filter(s => s !== "");
-	const owner = segments[0];
-	const repo = segments[1]?.replace(/\.git$/, "");
-	return { host, slug: owner && repo ? `${owner}/${repo}` : null };
-}
-
 const REMOTE_ORIGIN_CACHE = new Map<string, RemoteOrigin>();
 export async function remoteOriginFor(cwd: string): Promise<RemoteOrigin> {
 	const key = path.resolve(cwd);
@@ -175,8 +149,9 @@ export function parseRepoList(stdout: string): RepoListRow[] {
 	return rows;
 }
 
-/** Spawn `gh` with the account token chosen for the repo's remote host.
- *  `exitCode` is null only when the CLI itself is missing. */
+/** Spawn `gh` with the account chosen for the workspace repo: an explicit
+ *  repo binding wins over the host's active account (same resolution agent
+ *  tools and `runGh` use). `exitCode` is null only when the CLI is missing. */
 export async function runGh(
 	cwd: string,
 	args: string[],
@@ -184,8 +159,10 @@ export async function runGh(
 ): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
 	const gh = ghPath();
 	if (gh === null) return { exitCode: null, stdout: "", stderr: "gh CLI not installed" };
-	const host = await remoteHostFor(cwd);
-	const account = activeTokenForHost(host);
+	const resolved = resolveRepoAccount(cwd);
+	const fallbackHost = resolved ? resolved.host : await remoteHostFor(cwd);
+	const account = resolved?.account ?? activeTokenForHost(fallbackHost);
+	const host = resolved?.host ?? account?.host ?? fallbackHost;
 	const proc = Bun.spawn({
 		cmd: [gh, ...args],
 		cwd,

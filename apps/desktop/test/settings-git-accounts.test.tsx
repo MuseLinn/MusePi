@@ -54,11 +54,49 @@ interface Account {
 	tokenTail: string;
 }
 
-function makeRpc(initial: Account[]) {
+interface RepoBinding {
+	key: string;
+	kind: "remote" | "path";
+	host: string;
+	accountId: string;
+	accountLogin?: string;
+	accountActive: boolean;
+	createdAt: string;
+}
+
+function setSelectValue(select: HTMLSelectElement, value: string): void {
+	const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+	setter?.call(select, value);
+	select.dispatchEvent(new window.Event("change", { bubbles: true }));
+}
+
+function makeRpc(initial: Account[], initialBindings: RepoBinding[] = []) {
 	let accounts = initial.map(a => ({ ...a }));
+	let bindings = initialBindings.map(b => ({ ...b }));
 	let activeId = initial.find(a => a.active)?.id ?? null;
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
 	const list = () => accounts.map(a => ({ ...a, active: a.id === activeId }));
+	const bindingList = () =>
+		bindings.map(b => {
+			const account = accounts.find(a => a.id === b.accountId);
+			return {
+				...b,
+				accountLogin: account?.login ?? b.accountLogin,
+				accountActive: account?.id !== undefined && account.id === activeId,
+			};
+		});
+	const canonicalKey = (repo: string): string => {
+		const withoutScheme = repo
+			.trim()
+			.replace(/^(?:https?:\/\/|ssh:\/\/|git:\/\/|git@)/i, "")
+			.replace(/^[^@/]+@/, "")
+			.replace(/^([^/:]+):\d*/, "$1:");
+		const [host, ...rest] = withoutScheme.split("/");
+		return `remote:${(host ?? "github.com").replace(/:$/, "").toLowerCase()}/${rest
+			.join("/")
+			.replace(/\.git$/i, "")
+			.toLowerCase()}`;
+	};
 	const rpc = {
 		request: async (method: string, params: Record<string, unknown> = {}) => {
 			calls.push({ method, params });
@@ -83,13 +121,43 @@ function makeRpc(initial: Account[]) {
 			}
 			if (method === "github.accountRemove") {
 				accounts = accounts.filter(a => a.id !== params.id);
+				bindings = bindings.filter(b => b.accountId !== params.id);
 				if (activeId === params.id) activeId = accounts[0]?.id ?? null;
 				return { ok: true };
 			}
 			if (method === "github.authLogout") {
 				accounts = [];
+				bindings = [];
 				activeId = null;
 				return { ok: true, removed: initial.length, hosts: ["github.com"] };
+			}
+			if (method === "github.repoBindingList") return { bindings: bindingList() };
+			if (method === "github.repoBindingSet") {
+				const account = accounts.find(a => a.id === params.accountId);
+				if (!account) return { error: "unknown account" };
+				const repo = String(params.repo ?? "");
+				const hostMatch = /^(?:https?:\/\/|ssh:\/\/|git:\/\/|git@)?(?:[^@/]+@)?([^/:]+)/i.exec(repo);
+				const repoHost = (hostMatch?.[1] ?? "github.com").toLowerCase();
+				if (account.host !== repoHost) {
+					return { error: `account host ${account.host} does not match repository host ${repoHost}` };
+				}
+				const key = canonicalKey(repo);
+				if (!bindings.some(b => b.key === key)) {
+					bindings.push({
+						key,
+						kind: "remote",
+						host: account.host,
+						accountId: account.id,
+						createdAt: "2026-01-03T00:00:00.000Z",
+						accountActive: account.id === activeId,
+					});
+				}
+				return { ok: true, binding: bindingList().find(b => b.key === key), bindings: bindingList() };
+			}
+			if (method === "github.repoBindingClear") {
+				const before = bindings.length;
+				bindings = bindings.filter(b => b.key !== params.key);
+				return { ok: true, cleared: bindings.length !== before, key: params.key, bindings: bindingList() };
 			}
 			if (method === "git.identity") return { name: "Alice", email: "alice@example.com", source: "local" };
 			return { ok: true };
@@ -268,5 +336,88 @@ describe("Settings → Git GitHub accounts (W528)", () => {
 		expect(container.textContent).toContain(t("general.noGitAccounts"));
 		const authCalls = calls.filter(call => call.method === "github.authStatus").length;
 		expect(authCalls).toBeGreaterThanOrEqual(2);
+	});
+});
+
+describe("Settings → Git repository identity bindings (W543)", () => {
+	const BINDINGS: RepoBinding[] = [
+		{
+			key: "remote:github.com/acme/repo",
+			kind: "remote",
+			host: "github.com",
+			accountId: "github.com/human",
+			accountLogin: "human",
+			accountActive: false,
+			createdAt: "2026-01-03T00:00:00.000Z",
+		},
+	];
+
+	it("lists bindings with bound account, active override and fallback, and clears by key", async () => {
+		const { rpc, calls } = makeRpc(ACCOUNTS, BINDINGS);
+		const container = await mountSection(rpc);
+		await until(
+			() => container.querySelector('[data-git-repo-binding="remote:github.com/acme/repo"]') !== null,
+			"binding row",
+		);
+		const row = container.querySelector('[data-git-repo-binding="remote:github.com/acme/repo"]')!;
+		expect(row.textContent).toContain("github.com/acme/repo");
+		expect(row.textContent).toContain("@human");
+		expect(row.textContent).toContain(t("general.gitRepoBindingActiveOverride", { login: "bot" }));
+		expect(row.textContent).toContain("human@users.noreply.github.com");
+		expect(container.textContent).toContain(t("general.gitRepoBindingFallback", { accounts: "github.com → @bot" }));
+		const clear = container.querySelector<HTMLButtonElement>(
+			'[data-git-repo-binding-clear="remote:github.com/acme/repo"]',
+		)!;
+		expect(clear).toBeTruthy();
+		await act(async () => clear.click());
+		await flush(12);
+		expect(calls).toContainEqual({
+			method: "github.repoBindingClear",
+			params: { key: "remote:github.com/acme/repo" },
+		});
+		await until(
+			() => container.querySelector('[data-git-repo-binding="remote:github.com/acme/repo"]') === null,
+			"binding cleared",
+		);
+		expect(container.textContent).toContain(t("general.noGitRepoBindings"));
+	});
+
+	it("binds a repository URL to the selected account and shows the new binding", async () => {
+		const { rpc, calls } = makeRpc(ACCOUNTS);
+		const container = await mountSection(rpc);
+		await until(() => container.querySelector("[data-git-repo-binding-repo]") !== null, "binding form");
+		const input = container.querySelector<HTMLInputElement>("[data-git-repo-binding-repo]")!;
+		const select = container.querySelector<HTMLSelectElement>("[data-git-repo-binding-account]")!;
+		expect([...select.options].map(option => option.value)).toContain("github.com/human");
+		await act(async () => setNativeValue(input, "https://github.com/acme/new.git"));
+		await act(async () => setSelectValue(select, "github.com/human"));
+		const button = container.querySelector<HTMLButtonElement>("[data-git-repo-binding-set]")!;
+		expect(button.disabled).toBe(false);
+		await act(async () => button.click());
+		await flush(12);
+		expect(calls).toContainEqual({
+			method: "github.repoBindingSet",
+			params: { repo: "https://github.com/acme/new.git", accountId: "github.com/human" },
+		});
+		await until(
+			() => container.querySelector('[data-git-repo-binding="remote:github.com/acme/new"]') !== null,
+			"new binding row",
+		);
+		const row = container.querySelector('[data-git-repo-binding="remote:github.com/acme/new"]')!;
+		expect(row.textContent).toContain("@human");
+		expect(row.textContent).toContain(t("general.gitRepoBindingActiveOverride", { login: "bot" }));
+		expect(input.value).toBe("");
+	});
+
+	it("shows the host-mismatch error returned by repoBindingSet", async () => {
+		const { rpc } = makeRpc(ACCOUNTS);
+		const container = await mountSection(rpc);
+		await until(() => container.querySelector("[data-git-repo-binding-repo]") !== null, "binding form");
+		const input = container.querySelector<HTMLInputElement>("[data-git-repo-binding-repo]")!;
+		await act(async () => setNativeValue(input, "https://ghe.example.com/org/repo.git"));
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-git-repo-binding-set]")!.click());
+		await flush(12);
+		expect(container.querySelector('[role="alert"]')?.textContent).toContain("does not match repository host");
+		expect(container.querySelector('[data-git-repo-binding="remote:ghe.example.com/org/repo"]') === null).toBe(true);
 	});
 });
