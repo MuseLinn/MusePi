@@ -450,20 +450,46 @@ export const commands: TranslationMap = {
 	"commands.pm": "pm",
 	"commands.preparing": "Preparing",
 	"commands.preparingWith0": "Preparing {0}...",
-	"commands.presetChatDescription": "preset chat description",
-	"commands.presetChatName": "preset chat name",
-	"commands.presetCreatorDescription": "preset creator description",
-	"commands.presetCreatorName": "preset creator name",
-	"commands.presetDesignDescription": "preset design description",
-	"commands.presetDesignName": "preset design name",
+	"commands.presetChatDescription": "Chat mode: bash/ask + web search + fixed prompt + date reminder + compaction",
+	"commands.presetChatName": "Chat mode",
+	"commands.presetCreatorDescription":
+		"Creator mode: assistant for authoring presets/extensions (full tools + self-bootstrapping tool ring auto-activated + creator persona)",
+	"commands.presetCreatorName": "Creator mode",
+	"commands.presetDesignDescription":
+		"Design mode: visual proposal first — brief → structure assessment → visual proposal → previewable artifact → delivery (switch back to work mode for implementation)",
+	"commands.presetDesignName": "Design mode",
 	"commands.presetListEmpty": "preset list empty",
+	"commands.presetMinimalDescription":
+		"Minimal mode: one-line persona + read-only image viewing + persistent terminal + compaction (no runtime context)",
+	"commands.presetMinimalName": "Minimal mode",
+	"commands.presetPtcDescription":
+		"PTC mode: every tool is called only through the run_code script entrypoint (full tool surface)",
+	"commands.presetPtcName": "PTC mode",
 	"commands.presetSlashCurrent": "preset slash current",
 	"commands.presetSlashNone": "preset slash none",
 	"commands.presetUseFail": "preset use fail",
 	"commands.presetUseOk": "preset use ok",
 	"commands.presetUseUsage": "preset use usage",
-	"commands.presetWorkDescription": "preset work description",
-	"commands.presetWorkName": "preset work name",
+	"commands.presetWorkDescription":
+		"Default work preset: full toolset, no prompt override (behavior when no preset is enabled)",
+	"commands.presetWorkName": "Work mode",
+	"preset work name": "Work mode",
+	"preset work description":
+		"Default work preset: full toolset, no prompt override (behavior when no preset is enabled)",
+	"preset chat name": "Chat mode",
+	"preset chat description": "Chat mode: bash/ask + web search + fixed prompt + date reminder + compaction",
+	"preset ptc name": "PTC mode",
+	"preset ptc description":
+		"PTC mode: every tool is called only through the run_code script entrypoint (full tool surface)",
+	"preset minimal name": "Minimal mode",
+	"preset minimal description":
+		"Minimal mode: one-line persona + read-only image viewing + persistent terminal + compaction (no runtime context)",
+	"preset design name": "Design mode",
+	"preset design description":
+		"Design mode: visual proposal first — brief → structure assessment → visual proposal → previewable artifact → delivery (switch back to work mode for implementation)",
+	"preset creator name": "Creator mode",
+	"preset creator description":
+		"Creator mode: assistant for authoring presets/extensions (full tools + self-bootstrapping tool ring auto-activated + creator persona)",
 	"commands.pressEnterSkip": "press enter to skip",
 	"commands.pressEnterSkipContinue": "[Press Enter to skip or continue]",
 	"commands.pressEscGoBack": "[Press Esc to go back]",

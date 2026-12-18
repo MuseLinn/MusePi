@@ -166,7 +166,26 @@ export function validateMode(def: ModeDefinition, opts: ValidateOptions = {}): s
 			if (!opts.knownExtensions.includes(ext)) errors.push(`扩展 "${ext}" 未找到`);
 		}
 	}
+	errors.push(...toolsAllowSettingProblems(def));
 	errors.push(...pluginRowProblems(def.plugins ?? [], def.id));
+	return errors;
+}
+
+/** Validate a preset's `tools.allow` setting shape when it declares one. */
+function toolsAllowSettingProblems(def: ModeDefinition): string[] {
+	const raw = def.settings?.["tools.allow"];
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw)) return ['settings["tools.allow"] 必须是工具名数组'];
+	const errors: string[] = [];
+	const seen = new Set<string>();
+	for (const [index, value] of raw.entries()) {
+		if (typeof value !== "string" || value.length === 0 || /\s/.test(value)) {
+			errors.push(`settings["tools.allow"][${index}] 必须是非空且不含空白的工具名`);
+			continue;
+		}
+		if (seen.has(value)) errors.push(`settings["tools.allow"] 中的工具名 "${value}" 重复`);
+		seen.add(value);
+	}
 	return errors;
 }
 
@@ -361,90 +380,20 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 	chat: {
 		id: "chat",
 		label: "Chat",
-		description: "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
+		description: "对话模式:bash/ask + 联网搜索 + 固定 prompt + 日期提醒 + 压缩",
 		modelRole: "fast",
 		extensions: [],
 		promptComplete: true,
 		runtimeContext: false,
 		plugins: [{ name: "musepi-preset-chat" }],
 		settings: {
-			// Chat preset contract: a chat is
-			// defined by what it removes from the workspace slate, but it keeps
-			// the web and compaction a long conversation needs. The keep-set is
-			// the shell, the one tool a heads-down conversation can need (ask)
-			// and web_search; everything else in the builtin slate is denied
-			// through the per-tool denylist, which the mode-settings override
-			// reaches before createTools builds the slate. The date line itself
+			// Chat preset allowlist: the keep-set is the shell (bash), the one
+			// tool a heads-down conversation can need (ask) and web_search;
+			// compaction stays on for long conversations. Everything else in
+			// the builtin slate — including builtins added later — is absent
+			// because `tools.allow` is a true allowlist. The date line itself
 			// is the preset-chat plugin's per-turn reminder, not a setting.
-			"tools.disabled": [
-				"read",
-				"edit",
-				"ast_grep",
-				"ast_edit",
-				"debug",
-				"eval",
-				"run_code",
-				"github",
-				"glob",
-				"grep",
-				"lsp",
-				"inspect_image",
-				"browser",
-				"browser_handoff",
-				"computer",
-				"computer_handoff",
-				"checkpoint",
-				"rewind",
-				"security_scan",
-				"task",
-				"process",
-				"job_list",
-				"job_kill",
-				"job_output",
-				"terminal_open",
-				"terminal_send",
-				"terminal_read",
-				"terminal_list",
-				"terminal_close",
-				"terminal_signal",
-				"user_terminal_list",
-				"user_terminal_read",
-				"send_message",
-				"list_agents",
-				"check_inbox",
-				"knowledge",
-				"library",
-				"notify_user",
-				"todo",
-				"write",
-				"board",
-				"widget",
-				"memory_edit",
-				"retain",
-				"recall",
-				"reflect",
-				"learn",
-				"manage_skill",
-				"connector_catalog",
-				"request_secret",
-				"list_secrets",
-				"secret_request",
-				"present",
-				"office_render",
-				"office_convert",
-				"office_recalculate",
-				"request_login",
-				"request_card",
-				"request_contact",
-				"request_one_time_code",
-				"settings",
-				"mail_list",
-				"mail_search",
-				"mail_read",
-				"mail_draft",
-				"mail_send",
-				"mail_connect",
-			],
+			"tools.allow": ["bash", "ask", "web_search"],
 		},
 	},
 	ptc: {
@@ -466,80 +415,25 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		id: "minimal",
 		label: "Minimal",
 		description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
-		// Minimal contract: a
-		// complete one-line persona, no runtime context, tool-fs narrowed to
-		// readImage only (read/write/edit off), compaction on, and the
-		// persistent terminal group as the only shell surface. The narrowing
-		// rides the same tools.disabled denylist override chat uses, with a
-		// SMALLER keep-set: the image reader and the terminal family survive
-		// (bash included — the persistent shell's non-PTY sibling); glob/grep
-		// (fs-search) are absent from the minimal slate and stay denied here too.
 		promptComplete: true,
 		runtimeContext: false,
 		plugins: [{ name: "musepi-preset-minimal" }],
 		settings: {
 			"compaction.enabled": true,
-			"tools.disabled": [
-				"read",
-				"ask",
-				"edit",
-				"ast_grep",
-				"ast_edit",
-				"debug",
-				"eval",
-				"run_code",
-				"github",
-				"glob",
-				"grep",
-				"lsp",
-				"browser",
-				"browser_handoff",
-				"computer",
-				"computer_handoff",
-				"checkpoint",
-				"rewind",
-				"security_scan",
-				"task",
-				"process",
-				"send_message",
-				"list_agents",
-				"check_inbox",
-				"knowledge",
-				"library",
-				"notify_user",
-				"todo",
-				"write",
-				"board",
-				"widget",
-				"memory_edit",
-				"retain",
-				"recall",
-				"reflect",
-				"learn",
-				"manage_skill",
-				"connector_catalog",
-				"request_secret",
-				"list_secrets",
-				"secret_request",
-				"present",
-				"office_render",
-				"office_convert",
-				"office_recalculate",
-				"request_card",
-				"request_contact",
-				"request_one_time_code",
-				"request_login",
-				"settings",
-				"web_search",
-				"job_list",
-				"job_kill",
-				"job_output",
-				"mail_list",
-				"mail_search",
-				"mail_read",
-				"mail_draft",
-				"mail_send",
-				"mail_connect",
+			// Minimal preset allowlist: the image reader, bash (the persistent
+			// shell's non-PTY sibling) and the persistent terminal family; every
+			// other builtin slate entry — including future additions — is absent.
+			"tools.allow": [
+				"inspect_image",
+				"bash",
+				"terminal_open",
+				"terminal_send",
+				"terminal_read",
+				"terminal_list",
+				"terminal_close",
+				"terminal_signal",
+				"user_terminal_list",
+				"user_terminal_read",
 			],
 		},
 	},
@@ -560,7 +454,7 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 };
 
 /** 内置模板修订号:内置模板内容变更后递增(见 ensureModeTemplates 的升级规则)。 */
-export const BUILTIN_TEMPLATE_REVISION = 23;
+export const BUILTIN_TEMPLATE_REVISION = 24;
 
 /**
  * 历史修订的形状 —— 升级比对链。ensureModeTemplates 只在"文件内容仍等于
@@ -1651,92 +1545,6 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 	},
 	// v21 存档:minimal 尚未拒绝 browser_handoff 与 request_card/contact/one_time_code。
 	21: {
-		chat: {
-			id: "chat",
-			label: "Chat",
-			description: "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
-			modelRole: "fast",
-			extensions: [],
-			promptComplete: true,
-			runtimeContext: false,
-			plugins: [
-				{
-					name: "musepi-preset-chat",
-				},
-			],
-			settings: {
-				"tools.disabled": [
-					"read",
-					"edit",
-					"ast_grep",
-					"ast_edit",
-					"debug",
-					"eval",
-					"run_code",
-					"github",
-					"glob",
-					"grep",
-					"lsp",
-					"inspect_image",
-					"browser",
-					"browser_handoff",
-					"computer",
-					"computer_handoff",
-					"checkpoint",
-					"rewind",
-					"security_scan",
-					"task",
-					"process",
-					"job_list",
-					"job_kill",
-					"job_output",
-					"terminal_open",
-					"terminal_send",
-					"terminal_read",
-					"terminal_list",
-					"terminal_close",
-					"terminal_signal",
-					"user_terminal_list",
-					"user_terminal_read",
-					"send_message",
-					"list_agents",
-					"check_inbox",
-					"knowledge",
-					"library",
-					"notify_user",
-					"todo",
-					"write",
-					"board",
-					"widget",
-					"memory_edit",
-					"retain",
-					"recall",
-					"reflect",
-					"learn",
-					"manage_skill",
-					"connector_catalog",
-					"request_secret",
-					"list_secrets",
-					"secret_request",
-					"present",
-					"office_render",
-					"office_convert",
-					"office_recalculate",
-					"workflow",
-					"request_login",
-					"request_card",
-					"request_contact",
-					"request_one_time_code",
-					"settings",
-					"mail_list",
-					"mail_search",
-					"mail_read",
-					"mail_draft",
-					"mail_send",
-					"mail_connect",
-				],
-			},
-		},
 		minimal: {
 			id: "minimal",
 			label: "Minimal",
@@ -1808,7 +1616,7 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 			},
 		},
 	},
-	// v22 存档: chat 与 rev21 相同，minimal 已补齐 browser_handoff 与 request_* 工具。
+	// v22 存档:chat/minimal 仍用 tools.disabled denylist。
 	22: {
 		chat: {
 			id: "chat",
@@ -1818,12 +1626,16 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 			extensions: [],
 			promptComplete: true,
 			runtimeContext: false,
-			plugins: [
-				{
-					name: "musepi-preset-chat",
-				},
-			],
+			plugins: [{ name: "musepi-preset-chat" }],
 			settings: {
+				// Chat preset contract: a chat is
+				// defined by what it removes from the workspace slate, but it keeps
+				// the web and compaction a long conversation needs. The keep-set is
+				// the shell, the one tool a heads-down conversation can need (ask)
+				// and web_search; everything else in the builtin slate is denied
+				// through the per-tool denylist, which the mode-settings override
+				// reaches before createTools builds the slate. The date line itself
+				// is the preset-chat plugin's per-turn reminder, not a setting.
 				"tools.disabled": [
 					"read",
 					"edit",
@@ -1900,13 +1712,17 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 			id: "minimal",
 			label: "Minimal",
 			description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
+			// Minimal contract: a
+			// complete one-line persona, no runtime context, tool-fs narrowed to
+			// readImage only (read/write/edit off), compaction on, and the
+			// persistent terminal group as the only shell surface. The narrowing
+			// rides the same tools.disabled denylist override chat uses, with a
+			// SMALLER keep-set: the image reader and the terminal family survive
+			// (bash included — the persistent shell's non-PTY sibling); glob/grep
+			// (fs-search) are absent from the minimal slate and stay denied here too.
 			promptComplete: true,
 			runtimeContext: false,
-			plugins: [
-				{
-					name: "musepi-preset-minimal",
-				},
-			],
+			plugins: [{ name: "musepi-preset-minimal" }],
 			settings: {
 				"compaction.enabled": true,
 				"tools.disabled": [
@@ -1956,6 +1772,163 @@ export const LEGACY_TEMPLATES: Record<number, Record<string, ModeDefinition>> = 
 					"office_convert",
 					"office_recalculate",
 					"workflow",
+					"request_card",
+					"request_contact",
+					"request_one_time_code",
+					"request_login",
+					"settings",
+					"web_search",
+					"job_list",
+					"job_kill",
+					"job_output",
+					"mail_list",
+					"mail_search",
+					"mail_read",
+					"mail_draft",
+					"mail_send",
+					"mail_connect",
+				],
+			},
+		},
+	},
+	// v23 存档:workflow 已从内置工具与拒绝表移除，chat/minimal 仍为 denylist 形态。
+	23: {
+		chat: {
+			id: "chat",
+			label: "Chat",
+			description: "对话模式:联网搜索 + 固定 prompt + 日期提醒 + 压缩",
+			modelRole: "fast",
+			extensions: [],
+			promptComplete: true,
+			runtimeContext: false,
+			plugins: [{ name: "musepi-preset-chat" }],
+			settings: {
+				"tools.disabled": [
+					"read",
+					"edit",
+					"ast_grep",
+					"ast_edit",
+					"debug",
+					"eval",
+					"run_code",
+					"github",
+					"glob",
+					"grep",
+					"lsp",
+					"inspect_image",
+					"browser",
+					"browser_handoff",
+					"computer",
+					"computer_handoff",
+					"checkpoint",
+					"rewind",
+					"security_scan",
+					"task",
+					"process",
+					"job_list",
+					"job_kill",
+					"job_output",
+					"terminal_open",
+					"terminal_send",
+					"terminal_read",
+					"terminal_list",
+					"terminal_close",
+					"terminal_signal",
+					"user_terminal_list",
+					"user_terminal_read",
+					"send_message",
+					"list_agents",
+					"check_inbox",
+					"knowledge",
+					"library",
+					"notify_user",
+					"todo",
+					"write",
+					"board",
+					"widget",
+					"memory_edit",
+					"retain",
+					"recall",
+					"reflect",
+					"learn",
+					"manage_skill",
+					"connector_catalog",
+					"request_secret",
+					"list_secrets",
+					"secret_request",
+					"present",
+					"office_render",
+					"office_convert",
+					"office_recalculate",
+					"request_login",
+					"request_card",
+					"request_contact",
+					"request_one_time_code",
+					"settings",
+					"mail_list",
+					"mail_search",
+					"mail_read",
+					"mail_draft",
+					"mail_send",
+					"mail_connect",
+				],
+			},
+		},
+		minimal: {
+			id: "minimal",
+			label: "Minimal",
+			description: "极简模式:一句话 persona + 只读看图 + 持久终端 + 压缩(无运行时上下文)",
+			promptComplete: true,
+			runtimeContext: false,
+			plugins: [{ name: "musepi-preset-minimal" }],
+			settings: {
+				"compaction.enabled": true,
+				"tools.disabled": [
+					"read",
+					"ask",
+					"edit",
+					"ast_grep",
+					"ast_edit",
+					"debug",
+					"eval",
+					"run_code",
+					"github",
+					"glob",
+					"grep",
+					"lsp",
+					"browser",
+					"browser_handoff",
+					"computer",
+					"computer_handoff",
+					"checkpoint",
+					"rewind",
+					"security_scan",
+					"task",
+					"process",
+					"send_message",
+					"list_agents",
+					"check_inbox",
+					"knowledge",
+					"library",
+					"notify_user",
+					"todo",
+					"write",
+					"board",
+					"widget",
+					"memory_edit",
+					"retain",
+					"recall",
+					"reflect",
+					"learn",
+					"manage_skill",
+					"connector_catalog",
+					"request_secret",
+					"list_secrets",
+					"secret_request",
+					"present",
+					"office_render",
+					"office_convert",
+					"office_recalculate",
 					"request_card",
 					"request_contact",
 					"request_one_time_code",

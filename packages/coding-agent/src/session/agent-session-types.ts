@@ -174,6 +174,10 @@ export interface AgentSessionConfig {
 	/** Full tool names enabled before code-mode direct filtering; seeds
 	 *  run_code's signature declaration and later selection changes. */
 	initialEnabledToolNames?: Iterable<string>;
+	/** Enabled tool names hidden by a preset `tools.allow` allowlist at
+	 *  startup; remembered so a later switch to a broader preset can restore
+	 *  tools that remain registered. */
+	initialAllowlistedOut?: Iterable<string>;
 	/** Custom TypeScript slash commands. */
 	customCommands?: LoadedCustomCommand[];
 	skillsSettings?: SkillsSettings;

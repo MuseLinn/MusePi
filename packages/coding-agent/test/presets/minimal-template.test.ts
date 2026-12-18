@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { BUILTIN_TOOLS, createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";
+import { createTools, type ToolSession } from "@musepi/pi-coding-agent/tools";
 import { resolveBotCodeMode } from "../../src/bots/lane-policy";
 import {
 	BUILTIN_MODE_TEMPLATES,
@@ -17,13 +17,14 @@ import { directToolNamesForMode } from "../../src/tools/run-code";
 /**
  * The `minimal` builtin (dsh `minimal` preset parity) and the template
  * inventory around it. The keep-set is the persistent terminal family,
- * bash, and the image reader — everything else in the builtin slate is
- * denied through the settings override, the same denylist mechanics chat
- * uses. Also pinned here: the `ptc` template switches code mode on through
- * its `bots.codeMode` settings fragment (identity pin > template > global).
+ * bash, and the image reader; revision 24 turns that keep-set into a true
+ * `tools.allow` allowlist, so anything else (including built-ins added
+ * later) stays out without a denylist. Also pinned here: the `ptc` template
+ * switches code mode on through its `bots.codeMode` settings fragment
+ * (identity pin > template > global).
  */
 
-const KEEP = [
+const KEEP: readonly string[] = [
 	"inspect_image",
 	"bash",
 	"terminal_open",
@@ -34,12 +35,12 @@ const KEEP = [
 	"terminal_signal",
 	"user_terminal_list",
 	"user_terminal_read",
-] as const;
+];
 
 describe("builtin template inventory", () => {
 	it("carries work/chat/ptc/minimal/design/creator in seat order", () => {
 		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design", "creator"]);
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(23);
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(24);
 	});
 
 	it("minimal is a complete-persona, no-runtime-context preset", () => {
@@ -51,26 +52,23 @@ describe("builtin template inventory", () => {
 	});
 });
 
-describe("minimal preset tool narrowing", () => {
-	it("denies every builtin outside the keep-set, explicitly", () => {
-		const denylist = BUILTIN_MODE_TEMPLATES.minimal?.settings?.["tools.disabled"] as string[];
-		for (const name of Object.keys(BUILTIN_TOOLS)) {
-			if (!(KEEP as readonly string[]).includes(name)) expect(denylist).toContain(name);
+describe("minimal preset tool narrowing (allowlist)", () => {
+	it("declares the keep-set as tools.allow, not a denylist", () => {
+		const minimal = BUILTIN_MODE_TEMPLATES.minimal;
+		expect(minimal?.settings?.["tools.allow"]).toEqual(KEEP);
+		expect(minimal?.settings?.["tools.disabled"]).toBeUndefined();
+		// The file trio dsh minimal turns off, and the search pair it omits,
+		// are not allowlisted.
+		for (const name of ["read", "write", "edit", "glob", "grep", "ask", "web_search"]) {
+			expect(minimal?.settings?.["tools.allow"]).not.toContain(name);
 		}
-		for (const name of KEEP) expect(denylist).not.toContain(name);
-		// The same four tools that had leaked past the chat denylist stay out here.
-		for (const name of ["browser_handoff", "request_card", "request_contact", "request_one_time_code"]) {
-			expect(denylist).toContain(name);
-		}
-		// The file trio dsh minimal turns off, and the search pair it omits.
-		for (const name of ["read", "write", "edit", "glob", "grep"]) expect(denylist).toContain(name);
 	});
 
-	it("createTools honours the minimal denylist (only the keep-set survives)", async () => {
-		const denylist = BUILTIN_MODE_TEMPLATES.minimal?.settings?.["tools.disabled"] as string[];
+	it("createTools honours the minimal allowlist (only the keep-set survives)", async () => {
+		const allowlist = BUILTIN_MODE_TEMPLATES.minimal?.settings?.["tools.allow"] as string[];
 		const settings = Settings.isolated({
 			"compaction.enabled": true,
-			"tools.disabled": denylist,
+			"tools.allow": allowlist,
 		} as never);
 		const session = {
 			cwd: os.tmpdir(),
@@ -82,6 +80,7 @@ describe("minimal preset tool narrowing", () => {
 			expect(tools).not.toContain(name);
 		}
 		expect(tools).toContain("bash");
+		for (const name of tools) expect(KEEP).toContain(name);
 	});
 });
 
@@ -93,15 +92,18 @@ describe("template seeding upgrades", () => {
 			const seeded = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as {
 				builtinRevision: number;
 				id: string;
+				settings: Record<string, unknown>;
 			};
 			expect(seeded.id).toBe("minimal");
 			expect(seeded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			expect(seeded.settings["tools.allow"]).toEqual(KEEP);
+			expect(seeded.settings["tools.disabled"]).toBeUndefined();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
-	it("seeds ptc at revision 19 and upgrades a stock rev18 minimal file", () => {
+	it("seeds ptc and upgrades a stock rev18 minimal file to the allowlist", () => {
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-ptc-seed-"));
 		try {
 			const rev18Minimal = LEGACY_TEMPLATES[18]?.minimal;
@@ -114,24 +116,31 @@ describe("template seeding upgrades", () => {
 
 			ensureModeTemplates(dir);
 
-			const minimal = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as { builtinRevision: number };
+			const minimal = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
 			expect(minimal.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			expect(minimal.settings["tools.allow"]).toEqual(KEEP);
+			expect(minimal.settings["tools.disabled"]).toBeUndefined();
 			const ptc = JSON.parse(readFileSync(modeFilePath(dir, "ptc"), "utf8")) as {
 				builtinRevision: number;
 				settings: Record<string, unknown>;
 			};
 			expect(ptc.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
 			expect(ptc.settings["bots.codeMode"]).toBe("code-only");
+			expect(ptc.settings["tools.allow"]).toBeUndefined();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
-	it("upgrades an unedited revision-21 minimal file and denies the four leaked tools", () => {
+	it("upgrades an unedited revision-21 minimal file to the allowlist", () => {
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-minimal-upgrade-"));
 		try {
 			const rev21Minimal = LEGACY_TEMPLATES[21]?.minimal;
 			if (!rev21Minimal) throw new Error("revision 21 minimal snapshot is missing");
+			expect(rev21Minimal.settings?.["tools.disabled"]).not.toContain("browser_handoff");
 			writeFileSync(
 				modeFilePath(dir, "minimal"),
 				`${JSON.stringify({ ...rev21Minimal, builtinRevision: 21 }, null, 2)}\n`,
@@ -143,20 +152,62 @@ describe("template seeding upgrades", () => {
 				settings: Record<string, unknown>;
 			};
 			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
-			const denied = upgraded.settings["tools.disabled"] as string[];
-			expect(denied).toContain("browser_handoff");
-			expect(denied).toContain("request_card");
-			expect(denied).toContain("request_contact");
-			expect(denied).toContain("request_one_time_code");
+			expect(upgraded.settings["tools.allow"]).toEqual(KEEP);
+			expect(upgraded.settings["tools.disabled"]).toBeUndefined();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 
-	it("upgrades an unedited rev17 chat file but never overwrites a user-edited one", () => {
+	it("upgrades an unedited rev22 minimal file to the allowlist and never overwrites edited files", () => {
+		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-minimal-upgrade-22-"));
+		try {
+			const rev22Minimal = LEGACY_TEMPLATES[22]?.minimal;
+			if (!rev22Minimal) throw new Error("revision 22 minimal snapshot is missing");
+			expect(rev22Minimal.settings?.["tools.disabled"]).toContain("request_card");
+			writeFileSync(
+				modeFilePath(dir, "minimal"),
+				`${JSON.stringify({ ...rev22Minimal, builtinRevision: 22 }, null, 2)}\n`,
+				"utf8",
+			);
+			ensureModeTemplates(dir);
+			const upgraded = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
+			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			expect(upgraded.settings["tools.allow"]).toEqual(KEEP);
+			expect(upgraded.settings["tools.disabled"]).toBeUndefined();
+
+			const edited = {
+				...rev22Minimal,
+				builtinRevision: 22,
+				label: "Mine",
+				settings: {
+					...rev22Minimal.settings,
+					"tools.disabled": [...((rev22Minimal.settings?.["tools.disabled"] as string[]) ?? []), "custom"],
+				},
+			};
+			writeFileSync(modeFilePath(dir, "minimal"), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
+			ensureModeTemplates(dir);
+			const kept = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as {
+				builtinRevision: number;
+				label: string;
+				settings: Record<string, unknown>;
+			};
+			expect(kept.builtinRevision).toBe(22);
+			expect(kept.label).toBe("Mine");
+			expect(kept.settings["tools.allow"]).toBeUndefined();
+			expect(kept.settings["tools.disabled"]).toContain("custom");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("upgrades an unedited rev17 chat file to the allowlist but never overwrites a user-edited one", () => {
 		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-minimal-upgrade-"));
 		try {
-			// Unedited rev17 chat: upgraded to 18 on seed.
+			// Unedited rev17 chat: upgraded to the current allowlist on seed.
 			const rev17 = LEGACY_TEMPLATES[17]?.chat;
 			if (!rev17) throw new Error("revision 17 chat snapshot is missing");
 			writeFileSync(
@@ -171,8 +222,12 @@ describe("template seeding upgrades", () => {
 
 			ensureModeTemplates(dir);
 
-			const chat = JSON.parse(readFileSync(modeFilePath(dir, "chat"), "utf8")) as { builtinRevision: number };
+			const chat = JSON.parse(readFileSync(modeFilePath(dir, "chat"), "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
 			expect(chat.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			expect(chat.settings["tools.allow"]).toEqual(["bash", "ask", "web_search"]);
 			const minimal = JSON.parse(readFileSync(modeFilePath(dir, "minimal"), "utf8")) as { label: string };
 			expect(minimal.label).toBe("Mine");
 		} finally {
@@ -184,8 +239,9 @@ describe("template seeding upgrades", () => {
 describe("ptc template + code-mode bridge", () => {
 	it("ptc pins bots.codeMode=code-only in its settings fragment", () => {
 		expect(BUILTIN_MODE_TEMPLATES.ptc?.settings?.["bots.codeMode"]).toBe("code-only");
-		// Full slate: ptc carries no denylist of its own.
+		// Full slate: ptc carries no denylist or allowlist of its own.
 		expect(BUILTIN_MODE_TEMPLATES.ptc?.settings?.["tools.disabled"]).toBeUndefined();
+		expect(BUILTIN_MODE_TEMPLATES.ptc?.settings?.["tools.allow"]).toBeUndefined();
 	});
 
 	it("bridge priority: identity pin > template > global, each cell", () => {

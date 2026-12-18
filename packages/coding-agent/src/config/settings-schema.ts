@@ -884,6 +884,10 @@ export const SETTINGS_SCHEMA = {
 	/** Individual tools excluded from the agent tool set. This tool-level
 	 *  filter is separate from Cordis package/component lifecycle. */
 	"tools.disabled": { type: "array", default: EMPTY_STRING_ARRAY },
+	/** Preset-level hard allowlist: when set, only these tool names are
+	 *  exposed to the model, mountable under `xd://`, and callable from
+	 *  `run_code` scripts. Absent = no allowlist. */
+	"tools.allow": { type: "array", default: undefined },
 
 	/** Cordis component enablement for bundled and external plugins. Each
 	 *  entry is `<package>/<component>`; the runtime unloads matching entry
@@ -7162,11 +7166,13 @@ export type SettingValue<P extends SettingPath> = Schema[P] extends { type: "boo
 						? V extends readonly string[]
 							? V[number]
 							: never
-						: Schema[P] extends { type: "array"; default: infer D }
-							? D
-							: Schema[P] extends { type: "record"; default: infer D }
+						: Schema[P] extends { type: "array"; default: undefined }
+							? string[] | undefined
+							: Schema[P] extends { type: "array"; default: infer D }
 								? D
-								: never;
+								: Schema[P] extends { type: "record"; default: infer D }
+									? D
+									: never;
 
 /** Get the default value for a setting path */
 export function getDefault<P extends SettingPath>(path: P | string): SettingValue<P> {

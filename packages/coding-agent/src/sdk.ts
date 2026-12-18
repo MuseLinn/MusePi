@@ -285,6 +285,7 @@ import { isRegisteredToolEnabled } from "./tools/registered-tool-gate";
 import { queueResolveHandler } from "./tools/resolve";
 import { directToolNamesForMode } from "./tools/run-code-callable";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "./tools/todo";
+import { getToolsAllowlist, isToolAllowedByAllowlist } from "./tools/tool-allowlist";
 import { ttsTool } from "./tools/tts";
 import { resolveActiveRepoContext } from "./utils/active-repo-context";
 import { EventBus } from "./utils/event-bus";
@@ -2724,13 +2725,17 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// rebuild their own session-scoped extensions.
 		toolSession.extensionPaths = extensionPaths;
 		/** Drop every built tool the live settings deny from the registry and the
-		 *  xdev slate, so a denylist applied or changed after `createTools`
-		 *  still reaches the next turn. Both the preset's and the lane's
-		 *  denylists take this path. */
+		 *  xdev slate, so a denylist or preset allowlist applied or changed after
+		 *  `createTools` still reaches the next turn. Both the preset's and the
+		 *  lane's `tools.disabled` take this path; a preset `tools.allow`
+		 *  allowlist also drops tools it does not name. */
 		const pruneDisabledToolsFromSlate = (): void => {
 			const denylist = settings.get("tools.disabled");
-			if (!Array.isArray(denylist)) return;
-			for (const name of denylist) {
+			const allowlist = getToolsAllowlist(settings);
+			if (!Array.isArray(denylist) && allowlist === undefined) return;
+			for (const name of [...toolRegistry.keys()]) {
+				const denied = Array.isArray(denylist) && (denylist as string[]).includes(name);
+				if (!denied && isToolAllowedByAllowlist(allowlist, name)) continue;
 				toolRegistry.delete(name);
 				toolSession.xdev?.builtInNames.delete(name);
 				toolSession.xdev?.mountedNames.delete(name);
@@ -4115,6 +4120,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			}
 		}
 
+		// Preset-level tool allowlist: keep every enabled name for a later
+		// broader-preset restore, but only allowlisted names enter the active
+		// slate, xd:// mounts, and run_code's callable set.
+		const toolsAllowlist = getToolsAllowlist(settings);
+		const initialAllowlistedOut = toolsAllowlist ? initialToolNames.filter(name => !toolsAllowlist.has(name)) : [];
+		if (toolsAllowlist) initialToolNames = initialToolNames.filter(name => toolsAllowlist.has(name));
+
 		// Code-mode tier assembly at startup, mirroring SessionTools'
 		// applyActiveToolsByName: script removes program tools from the direct
 		// set (they stay callable in scripts), code-only keeps run_code alone.
@@ -4598,7 +4610,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// 2) settings:清旧 mode 的运行时覆盖 → 应用新 mode 的(用户全局显式值
 			//    最后生效,§4.3;override/clearOverride 非持久,不污染会话配置)。
 			const toolSettingsSnapshot = (): string =>
-				JSON.stringify([settings.get("tools.disabled"), settings.get("tools.extensionMetaTools")]);
+				JSON.stringify([
+					settings.get("tools.disabled"),
+					settings.get("tools.allow"),
+					settings.get("tools.extensionMetaTools"),
+				]);
 			const toolSettingsBefore = toolSettingsSnapshot();
 			for (const key of appliedModeSettingsKeys) {
 				(settings as Settings).clearOverride(key as never);
@@ -4800,6 +4816,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillsReloadable: options.skills === undefined,
 			codeMode: options.codeMode,
 			initialEnabledToolNames,
+			initialAllowlistedOut,
 			toolEnablement,
 			skillsSettings: settings.getGroup("skills"),
 			modelRegistry,

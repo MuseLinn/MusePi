@@ -357,6 +357,7 @@ import {
 import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
+import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
 import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
@@ -454,16 +455,6 @@ const fmtError = (op: string, err: unknown): string => {
 	const msg = err instanceof Error ? err.message : String(err);
 	return /Unknown session/.test(msg) ? `${op}: ${t("settings.sessionUnavailable")}` : `${op}: ${msg}`;
 };
-
-/** Builtin mode presets used to seed the welcome preset chip when the daemon
- *  modes.list RPC fails/returns empty — the chip must never vanish. Real
- *  localized labels come from the daemon when it responds. */
-const WELCOME_MODES_FALLBACK: { id: string; label: string }[] = [
-	{ id: "work", label: "Work" },
-	{ id: "chat", label: "Chat" },
-	{ id: "creator", label: "Creator" },
-	{ id: "design", label: "Design" },
-];
 
 /** Electron shell environment (has electronAPI daemon bridge). */
 function isElectron(): boolean {

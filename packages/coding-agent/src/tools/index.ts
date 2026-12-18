@@ -72,6 +72,7 @@ import {
 } from "./terminal";
 import { supportsExternalThinking, ThinkTool } from "./think";
 import { TodoTool } from "./todo";
+import { getToolsAllowlist, isToolAllowedByAllowlist } from "./tool-allowlist";
 import { isToolOwnerActive, pluginProvidesTool, resolveToolImplementation } from "./tool-ownership";
 import { WriteTool } from "./write";
 import { isMountableUnderXdev } from "./xdev";
@@ -351,7 +352,11 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		}
 	}
 	const allTools: Record<string, ToolFactory> = { ...BUILTIN_TOOLS, ...HIDDEN_TOOLS };
+	const toolsAllowlist = getToolsAllowlist(session.settings);
 	const isToolAllowed = (name: string) => {
+		// Preset-level allowlist: anything not named in `tools.allow` stays out
+		// of the slate, including newly added built-ins and force-included tools.
+		if (!isToolAllowedByAllowlist(toolsAllowlist, name)) return false;
 		// Per-tool denylist (plugin component toggles): a tool on
 		// `tools.disabled` never enters the slate, regardless of its own
 		// enabled gate or force-inclusion paths below.
@@ -443,7 +448,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 	}
 
 	const filteredRequestedTools = requestedTools?.filter(name => name in allTools && isToolAllowed(name));
-	const baseEntries =
+	const rawBaseEntries =
 		filteredRequestedTools !== undefined
 			? filteredRequestedTools.map(name => [name, allTools[name]] as const)
 			: [
@@ -454,6 +459,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 					...(includeYield ? ([["yield", HIDDEN_TOOLS.yield]] as const) : []),
 					...(goalModeActive ? ([["goal", HIDDEN_TOOLS.goal]] as const) : []),
 				];
+	const baseEntries = rawBaseEntries.filter(([name]) => isToolAllowed(name));
 
 	const activeToolNames = new Set(baseEntries.map(([name]) => name));
 	if (session.setActiveToolNames) {

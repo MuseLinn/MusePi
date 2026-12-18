@@ -24,6 +24,7 @@ import { computerExposureMode } from "../tools/computer/exposure";
 import { wrapToolWithMetaNotice } from "../tools/output-meta";
 import { directToolNamesForMode } from "../tools/run-code-callable";
 import { supportsExternalThinking } from "../tools/think";
+import { getToolsAllowlist, isToolAllowedByAllowlist } from "../tools/tool-allowlist";
 import { ToolAbortError, ToolError } from "../tools/tool-errors";
 import { isMountableUnderXdev, listXdevTools, type XdevState, xdevDocsFor, xdevEntries } from "../tools/xdev";
 import { type EditMode, resolveEditMode } from "../utils/edit-mode";
@@ -110,6 +111,8 @@ interface SessionToolsOptions {
 	/** Full tool names enabled before code-mode direct filtering; seeds the
 	 *  run_code signature declaration and survives script/code-only slimming. */
 	initialEnabledToolNames?: Iterable<string>;
+	/** Enabled tool names hidden by a preset `tools.allow` allowlist at startup. */
+	initialAllowlistedOut?: Iterable<string>;
 }
 
 export interface MountedMCPToolRouteSource {
@@ -299,6 +302,9 @@ export class SessionTools {
 	/** Enabled tools before code-mode direct filtering (includes xd:// mounts
 	 *  and script-only program tools); undefined keeps legacy active-based view. */
 	#enabledToolNames: Set<string> | undefined;
+	/** Enabled tools currently hidden by the preset `tools.allow` allowlist;
+	 *  kept across a preset switch so a broader preset can restore them. */
+	#allowlistedOut: Set<string>;
 	#acpPermissionDecisions = new Map<string, "allow_always" | "reject_always">();
 
 	constructor(host: SessionToolsHost, options: SessionToolsOptions) {
@@ -340,6 +346,7 @@ export class SessionTools {
 		this.#skillsReloadable = options.skillsReloadable ?? true;
 		this.#codeMode = options.codeMode;
 		this.#enabledToolNames = options.initialEnabledToolNames ? new Set(options.initialEnabledToolNames) : undefined;
+		this.#allowlistedOut = new Set(options.initialAllowlistedOut ?? []);
 		this.#promptModelKey = this.#currentPromptModelKey();
 	}
 
@@ -430,11 +437,18 @@ export class SessionTools {
 	/** Enabled top-level and discoverable tool names (before code-mode direct
 	 *  filtering, so script/code-only tiers keep program and mounted tools). */
 	getEnabledToolNames(): string[] {
+		const allowlist = getToolsAllowlist(this.#host.settings);
 		if (this.#enabledToolNames) {
-			const names = [...this.#enabledToolNames].filter(name => this.#toolRegistry.has(name));
+			const names = [...this.#enabledToolNames].filter(
+				name => this.#toolRegistry.has(name) && isToolAllowedByAllowlist(allowlist, name),
+			);
 			const known = new Set(names);
 			for (const mounted of this.#xdev?.mountedNames ?? []) {
-				if (this.#toolRegistry.has(mounted) && !known.has(mounted)) {
+				if (
+					this.#toolRegistry.has(mounted) &&
+					isToolAllowedByAllowlist(allowlist, mounted) &&
+					!known.has(mounted)
+				) {
 					names.push(mounted);
 					known.add(mounted);
 				}
@@ -442,8 +456,9 @@ export class SessionTools {
 			return names;
 		}
 		const mountedNames = this.#xdev?.mountedNames;
-		if (!mountedNames || mountedNames.size === 0) return this.getActiveToolNames();
-		return [...this.getActiveToolNames(), ...mountedNames];
+		const active = this.getActiveToolNames().filter(name => isToolAllowedByAllowlist(allowlist, name));
+		if (!mountedNames || mountedNames.size === 0) return active;
+		return [...active, ...[...mountedNames].filter(name => isToolAllowedByAllowlist(allowlist, name))];
 	}
 
 	/** Names currently presented as `xd://` devices. */
@@ -456,8 +471,9 @@ export class SessionTools {
 		return this.#toolRegistry.has("edit");
 	}
 
-	/** Looks up a registered tool by name. */
+	/** Looks up a registered tool by name (hidden when a preset allowlist excludes it). */
 	getToolByName(name: string): AgentTool | undefined {
+		if (!isToolAllowedByAllowlist(getToolsAllowlist(this.#host.settings), name)) return undefined;
 		return this.#toolRegistry.get(name);
 	}
 
@@ -557,9 +573,10 @@ export class SessionTools {
 		return operation;
 	}
 
-	/** Names of every registered tool. */
+	/** Names of every registered tool visible under the current preset allowlist. */
 	getAllToolNames(): string[] {
-		return Array.from(this.#toolRegistry.keys());
+		const allowlist = getToolsAllowlist(this.#host.settings);
+		return [...this.#toolRegistry.keys()].filter(name => isToolAllowedByAllowlist(allowlist, name));
 	}
 
 	/**
@@ -571,22 +588,25 @@ export class SessionTools {
 	 * `sourceInfo.source` unchanged.
 	 */
 	getAllToolInfos(): ToolInfo[] {
-		return Array.from(this.#toolRegistry, ([name, tool]) => {
-			const source = this.#builtInToolNames.has(name)
-				? "builtin"
-				: isMCPToolName(name)
-					? "mcp"
-					: this.#rpcHostToolNames.has(name)
-						? "sdk"
-						: "extension";
-			const sourceInfo: SourceInfo = {
-				path: `<${source}:${name}>`,
-				source,
-				scope: "temporary",
-				origin: "top-level",
-			};
-			return { name, description: tool.description, parameters: tool.parameters, sourceInfo };
-		});
+		const allowlist = getToolsAllowlist(this.#host.settings);
+		return Array.from(this.#toolRegistry)
+			.filter(([name]) => isToolAllowedByAllowlist(allowlist, name))
+			.map(([name, tool]) => {
+				const source = this.#builtInToolNames.has(name)
+					? "builtin"
+					: isMCPToolName(name)
+						? "mcp"
+						: this.#rpcHostToolNames.has(name)
+							? "sdk"
+							: "extension";
+				const sourceInfo: SourceInfo = {
+					path: `<${source}:${name}>`,
+					source,
+					scope: "temporary",
+					origin: "top-level",
+				};
+				return { name, description: tool.description, parameters: tool.parameters, sourceInfo };
+			});
 	}
 
 	#wrapRuntimeTool(tool: AgentTool): AgentTool {
@@ -896,10 +916,33 @@ export class SessionTools {
 			builtInWriteAvailable = writeRegistration ? (await untilAborted(signal, writeRegistration)) === true : false;
 			if (builtInWriteAvailable) this.#builtInToolNames.add("write");
 		}
-		const selectedToolsAll = toolNames.flatMap(name => {
+		const selectedMap = new Map<string, { name: string; tool: AgentTool }>();
+		for (const name of toolNames) {
 			const tool = this.#toolRegistry.get(name);
-			return tool ? [{ name, tool }] : [];
-		});
+			if (tool) selectedMap.set(name, { name, tool });
+		}
+		const allowlist = getToolsAllowlist(this.#host.settings);
+		// Restore tools a previous preset's allowlist hid; they stayed in the
+		// registry so a broader preset can bring them back without a reload.
+		for (const name of this.#allowlistedOut) {
+			if (!isToolAllowedByAllowlist(allowlist, name)) continue;
+			const tool = this.#toolRegistry.get(name);
+			if (tool && !selectedMap.has(name)) selectedMap.set(name, { name, tool });
+		}
+		const requestedToolsAll = [...selectedMap.values()];
+		const selectedToolsAll = requestedToolsAll.filter(({ name }) => isToolAllowedByAllowlist(allowlist, name));
+		if (allowlist) {
+			const hidden = new Set<string>();
+			for (const { name } of requestedToolsAll) {
+				if (!allowlist.has(name)) hidden.add(name);
+			}
+			for (const name of this.#allowlistedOut) {
+				if (!allowlist.has(name) && this.#toolRegistry.has(name) && !selectedMap.has(name)) hidden.add(name);
+			}
+			this.#allowlistedOut = hidden;
+		} else {
+			this.#allowlistedOut = new Set();
+		}
 		// Track the full enabled set before code-mode slimming: run_code's
 		// signature declaration and later selection changes (goal/plan/skill
 		// activations) must keep program and mounted tools enabled.
