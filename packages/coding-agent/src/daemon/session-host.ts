@@ -568,11 +568,13 @@ import {
 	type ApprovalBridge,
 	approvalRequestPayload,
 	askRequestPayload,
+	browserHandoffRequestPayload,
 	computerHandoffRequestPayload,
 	connectorRequestPayload,
 	createApprovalBridge,
 	mailConnectRequestPayload,
 	mailSendRequestPayload,
+	oneTimeCodeRequestPayload,
 	type PendingApproval,
 	secretRequestPayload,
 } from "./approval-bridge";
@@ -5930,6 +5932,42 @@ export class DaemonSessionHost {
 						}
 					}
 				},
+				onOneTimeCodeRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "code-request", seq: 0, payload: oneTimeCodeRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onOneTimeCodeResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "code-request-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onBrowserHandoffRequest: record => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "browser-handoff", seq: 0, payload: browserHandoffRequestPayload(record) });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
+				onBrowserHandoffResolved: requestId => {
+					for (const send of live.subscribers.values()) {
+						try {
+							send({ kind: "browser-handoff-end", seq: 0, payload: { requestId } });
+						} catch {
+							// subscriber socket died; removed on close
+						}
+					}
+				},
 				onMailConnectRequest: record => {
 					for (const send of live.subscribers.values()) {
 						try {
@@ -7562,6 +7600,8 @@ export class DaemonSessionHost {
 				pendingConnectors?: ReturnType<typeof connectorRequestPayload>[];
 				pendingMailSends?: ReturnType<typeof mailSendRequestPayload>[];
 				pendingComputerHandoffs?: ReturnType<typeof computerHandoffRequestPayload>[];
+				pendingOneTimeCodes?: ReturnType<typeof oneTimeCodeRequestPayload>[];
+				pendingBrowserHandoffs?: ReturnType<typeof browserHandoffRequestPayload>[];
 				pendingMailConnects?: ReturnType<typeof mailConnectRequestPayload>[];
 				pendingMcpAuth?: McpAuthRequest[];
 				state: {
@@ -7615,6 +7655,12 @@ export class DaemonSessionHost {
 			snap.pendingMailSends = [...live.approvals.pendingMailSends.values()].map(mailSendRequestPayload);
 			snap.pendingComputerHandoffs = [...live.approvals.pendingComputerHandoffs.values()].map(
 				computerHandoffRequestPayload,
+			);
+			snap.pendingOneTimeCodes = [...(live.approvals.pendingOneTimeCodes?.values() ?? [])].map(
+				oneTimeCodeRequestPayload,
+			);
+			snap.pendingBrowserHandoffs = [...(live.approvals.pendingBrowserHandoffs?.values() ?? [])].map(
+				browserHandoffRequestPayload,
 			);
 			snap.pendingMailConnects = [...live.approvals.pendingMailConnects.values()].map(mailConnectRequestPayload);
 			snap.pendingMcpAuth = [...live.pendingMcpAuth.values()];
@@ -8279,7 +8325,7 @@ export class DaemonSessionHost {
 	replayRecentResolutions(sessionId: string, conn: DaemonConnection): void {
 		const live = this.#sessions.get(sessionId);
 		if (!live) return;
-		const { approvals, asks, secrets } = live.approvals.recentResolutions();
+		const { approvals, asks, secrets, oneTimeCodes, browserHandoffs } = live.approvals.recentResolutions();
 		for (const resolution of approvals) {
 			this.emitEvent(conn, {
 				kind: "approval-request-end",
@@ -8297,6 +8343,12 @@ export class DaemonSessionHost {
 		}
 		for (const requestId of secrets) {
 			this.emitEvent(conn, { kind: "secret-request-end", seq: 0, sessionId, payload: { requestId } });
+		}
+		for (const requestId of oneTimeCodes ?? []) {
+			this.emitEvent(conn, { kind: "code-request-end", seq: 0, sessionId, payload: { requestId } });
+		}
+		for (const requestId of browserHandoffs ?? []) {
+			this.emitEvent(conn, { kind: "browser-handoff-end", seq: 0, sessionId, payload: { requestId } });
 		}
 	}
 
@@ -8360,6 +8412,22 @@ export class DaemonSessionHost {
 				seq: 0,
 				sessionId,
 				payload: computerHandoffRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingOneTimeCodes?.values() ?? []) {
+			this.emitEvent(conn, {
+				kind: "code-request",
+				seq: 0,
+				sessionId,
+				payload: oneTimeCodeRequestPayload(record),
+			});
+		}
+		for (const record of live.approvals.pendingBrowserHandoffs?.values() ?? []) {
+			this.emitEvent(conn, {
+				kind: "browser-handoff",
+				seq: 0,
+				sessionId,
+				payload: browserHandoffRequestPayload(record),
 			});
 		}
 		for (const record of live.approvals.pendingMailConnects.values()) {

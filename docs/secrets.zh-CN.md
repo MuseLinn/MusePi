@@ -150,6 +150,8 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 | ---------------- | -------------------------- | -------------------------------------------------------- |
 | `request_secret` | `name`、`purpose`、`delivery?`、`helpUrl?` | 环境变量名或私有文件路径，以及状态；永不包含值        |
 | `request_login`  | `name`、`site`、`purpose`、`extraFields?`、`alsoOn?` | 登录名与状态；永不包含用户名或密码                       |
+| `request_one_time_code` | `origin`、`purpose` | `status`（`received`/`cancelled`）、规范化 `origin`、可选 `expiresAt`；永不包含验证码 |
+| `browser_handoff` | `reason`、`url?` | `handedBack`（`true`/`false`）、可选 `origin` 与指引；跳过的步骤绝不假装完成 |
 | `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权与可用性；永不包含值    |
 
 `name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
@@ -183,6 +185,12 @@ browser { action: "fill_login", name: "main", login: "ACME_PORTAL" }
 ```
 
 daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然后通过**自己的 CDP 连接**把用户名、密码、验证码以及每个能按标签匹配到的额外字段打进页面——不走 `run`，因为那段代码由模型编写、可以打印任何它读到的东西。字段角色来自 `autocomplete` 提示与字段名；额外字段按其标签在可见输入框的 label、aria-label、aria-labelledby、name、id、placeholder 中做词面匹配。没有密码框的页面会如实报告，而不是把密码打进搜索框；匹配不到的额外标签以备注列出。返回结果只说明填了哪些字段（额外字段为 `extra:<label>`），永不含值。
+
+### 一次性验证码与浏览器接管
+
+`request_one_time_code({ origin, purpose })` 向用户索取一次性验证码（4–12 位 ASCII 字母或数字；去掉空白，字母数字段之间允许单个连字符，如 `12-34 56`；存下与填入时去掉连字符）。`origin` 必须是严格的 `https` URL，并规范成 `URL.origin`；明文 `http`（即使 localhost）与 URL 里的凭据都会被拒绝。工具阻塞在 approval bridge 上并推送 `code-request`；卡片通过 `code.answer { requestId, action: "save" | "cancel", value? }` 应答。保存后的验证码**只存在于 daemon 内存**十分钟，绑定发起 owner（botId，否则会话 id）与该确切 origin，且只能使用一次。从存下那一刻起，它的字节形式会加入活跃会话的输出混淆器与精确值脱敏，所以工具结果、对话记录或本地 sink 里的回显会被抹掉（已消费的码仍保持登记）。同一 owner 的新请求会取消旧请求并替换其验证码，取消或超时会清除。值永远不会出现在工具结果、对话记录、日志、保险库或任何文件里。`browser` 的 `fill_code` 动作（可选标签名 `name`，默认 `main`）要求当前标签是 https 且确切 origin 等于绑定 origin；它经 daemon 自己的 CDP 连接填入页面的一次性验证码框并提交。领取验证码是原子单胜：两个并发填入只有其中一个成功；页面脚本在真正键入前还会再次校验当前页面的 https origin。成功后验证码标记为已消费；无码、过期、origin 不符或页面没有验证码输入框都会给出明确错误。能证明页面未执行的失败（没有匹配页面、origin 变化、没有输入框）会把领取退回待用供重试；结果不确定的失败（CDP 在调用中途断开）保持已用，绝不重放。事件为 `code-request` / `code-request-end`，卡片为 `OneTimeCodeCard`。
+
+`browser_handoff({ reason, url? })` 阻塞当前回合，直到用户接管这个 bot 的浏览器标签并交还。卡片上的接管按钮会调用真实受管标签接管（不只改卡片状态）并把浏览器面板带到前台；应答走 `browser.handoffAnswer { requestId, decision: "done" | "decline" }`。事件为 `browser-handoff` / `browser-handoff-end`，卡片为 `BrowserHandoffCard`。`origin` 优先取当前会话拥有／正在操作的活跃标签，否则取 `url` 的 origin，都没有则省略。`done` 时工具返回 `handedBack: true`，提示模型从交接处继续并先核对页面状态；`decline` 或十分钟超时返回 `handedBack: false`，明确告诉模型该步**未完成**——绕过它或如实报告卡点。
 
 ### 存储
 
@@ -246,6 +254,8 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
 | `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }`（只存 daemon 内存；无效验证码会保留卡片） |
+| `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.encrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.decrypt` | `{ passphrase }`                                 | `SecretStatus`                             |

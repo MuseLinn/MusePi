@@ -22,6 +22,11 @@ import {
 } from "@musepi/client-core";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import {
+	BrowserHandoffCard,
+	type BrowserHandoffDecision,
+	type BrowserHandoffRequest,
+} from "@musepi/client-core/src/components/BrowserHandoffCard";
+import {
 	ComputerHandoffCard,
 	type ComputerHandoffDecision,
 	type ComputerHandoffRequest,
@@ -44,6 +49,11 @@ import {
 	type McpAuthCardState,
 	type McpAuthRequest,
 } from "@musepi/client-core/src/components/McpAuthCard";
+import {
+	type OneTimeCodeAnswer,
+	OneTimeCodeCard,
+	type OneTimeCodeRequest,
+} from "@musepi/client-core/src/components/OneTimeCodeCard";
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
@@ -88,6 +98,7 @@ import { HISTORY_PAGE_MESSAGES } from "@musepi/client-core/src/lib/history-batch
 import { useIslandNotice } from "@musepi/client-core/src/lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
+import * as managedBrowser from "@musepi/client-core/src/lib/managed-browser-host";
 import { findNotificationHistoryBySource } from "@musepi/client-core/src/lib/notification-history";
 import {
 	computerHandoffs as computerHandoffRegistry,
@@ -954,6 +965,119 @@ export function ChatView({
 			computerHandoffRegistry.unregister(request.requestId);
 		},
 		[rpc, store?.sessionId],
+	);
+	// One-time verification codes: the daemon holds the value; the card sends
+	// it straight to `code.answer`, never into the session store/transcript.
+	const [oneTimeCodeRequests, setOneTimeCodeRequests] = useState<readonly OneTimeCodeRequest[]>([]);
+	const answeredOneTimeCodeRequestsRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "code-request") {
+				const payload = event.payload as Partial<OneTimeCodeRequest> | undefined;
+				if (
+					!payload ||
+					typeof payload.requestId !== "string" ||
+					typeof payload.purpose !== "string" ||
+					typeof payload.origin !== "string"
+				) {
+					return;
+				}
+				const next: OneTimeCodeRequest = {
+					requestId: payload.requestId,
+					purpose: payload.purpose,
+					origin: payload.origin,
+				};
+				setOneTimeCodeRequests(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				return;
+			}
+			if (event.kind === "code-request-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId === "string" && !answeredOneTimeCodeRequestsRef.current.has(requestId)) {
+					setOneTimeCodeRequests(current => current.filter(item => item.requestId !== requestId));
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerOneTimeCode = useCallback(
+		async (requestId: string, answer: OneTimeCodeAnswer): Promise<void> => {
+			answeredOneTimeCodeRequestsRef.current.add(requestId);
+			try {
+				await rpc.request("code.answer", {
+					requestId,
+					action: answer.action,
+					...(answer.action === "save" ? { value: answer.value } : {}),
+				});
+			} catch (err) {
+				answeredOneTimeCodeRequestsRef.current.delete(requestId);
+				throw err;
+			}
+		},
+		[rpc],
+	);
+	// Browser hand-off: same per-session lifecycle as the computer hand-off;
+	// taking over is a real managed-browser ownership handoff (see below).
+	const [browserHandoffsState, setBrowserHandoffsState] = useState<readonly BrowserHandoffRequest[]>([]);
+	const answeredBrowserHandoffsRef = useRef<Set<string>>(new Set());
+	const takenOverTabsRef = useRef<Map<string, string>>(new Map());
+	useEffect(() => {
+		const sessionId = store?.sessionId;
+		return rpc.addEventListener(event => {
+			if (!sessionId || event.sessionId !== sessionId) return;
+			if (event.kind === "browser-handoff") {
+				const payload = event.payload as Partial<BrowserHandoffRequest> | undefined;
+				if (!payload || typeof payload.requestId !== "string" || typeof payload.reason !== "string") return;
+				const next: BrowserHandoffRequest = {
+					requestId: payload.requestId,
+					reason: payload.reason,
+					...(typeof payload.origin === "string" ? { origin: payload.origin } : {}),
+					...(typeof payload.botId === "string" ? { botId: payload.botId } : {}),
+				};
+				setBrowserHandoffsState(current =>
+					current.some(item => item.requestId === next.requestId) ? current : [...current, next],
+				);
+				return;
+			}
+			if (event.kind === "browser-handoff-end") {
+				const requestId = (event.payload as { requestId?: unknown } | undefined)?.requestId;
+				if (typeof requestId !== "string") return;
+				const tabId = takenOverTabsRef.current.get(requestId);
+				if (tabId) {
+					takenOverTabsRef.current.delete(requestId);
+					// The request ended (timeout / another device): release user control
+					// so the agent can drive its tab again when the tool resumes.
+					void managedBrowser.handBackAgentTab(tabId).catch(() => {});
+				}
+				if (!answeredBrowserHandoffsRef.current.has(requestId)) {
+					setBrowserHandoffsState(current => current.filter(item => item.requestId !== requestId));
+				}
+			}
+		});
+	}, [rpc, store?.sessionId]);
+	const answerBrowserHandoff = useCallback(
+		async (request: BrowserHandoffRequest, decision: BrowserHandoffDecision): Promise<void> => {
+			answeredBrowserHandoffsRef.current.add(request.requestId);
+			const tabId = takenOverTabsRef.current.get(request.requestId);
+			try {
+				// Done or "skip this time": give the tab back to the agent first, so
+				// the resumed tool never operates a user-owned tab.
+				if (tabId) {
+					await managedBrowser.handBackAgentTab(tabId);
+					takenOverTabsRef.current.delete(request.requestId);
+				}
+				await rpc.request("browser.handoffAnswer", {
+					requestId: request.requestId,
+					decision,
+				});
+			} catch (err) {
+				answeredBrowserHandoffsRef.current.delete(request.requestId);
+				throw err;
+			}
+		},
+		[rpc],
 	);
 	// Conversational mail connect: the bot parks on this card while the
 	// person signs in (browser) or types credentials (password card).
@@ -1827,6 +1951,10 @@ export function ChatView({
 		// session drops the card; the daemon replays it on return.
 		setSecretRequests([]);
 		answeredSecretRequestsRef.current.clear();
+		setOneTimeCodeRequests([]);
+		answeredOneTimeCodeRequestsRef.current.clear();
+		setBrowserHandoffsState([]);
+		answeredBrowserHandoffsRef.current.clear();
 		const timer = setTimeout(() => {
 			if (el) delete el.dataset.switched;
 		}, 700);
@@ -1947,6 +2075,52 @@ export function ChatView({
 	const openBrowserPanel = useCallback(
 		(forceNew = false): void => openChatViewBrowserPanel(panelTabs, store?.sessionId ?? null, forceNew),
 		[panelTabs, store?.sessionId],
+	);
+	/** Real takeover for a browser hand-off card: claim the bot's managed tab
+	 *  through the same ownership handoff the browser overlay uses, then bring
+	 *  the browser panel to the front. Throws on failure so the card stays in
+	 *  its pending state with an alert instead of faking control. */
+	const takeOverBrowserHandoff = useCallback(
+		async (request: BrowserHandoffRequest): Promise<void> => {
+			const sessionId = store?.sessionId ?? null;
+			managedBrowser.setBrowserSession(sessionId);
+			let host = managedBrowser.getHostState();
+			let scoped = managedBrowser.browserTabsForSession(sessionId, host);
+			if (scoped.length === 0) {
+				// No tab yet: open the panel once (it publishes a session tab), then
+				// take that managed tab over like any other.
+				openBrowserPanel();
+				host = managedBrowser.getHostState();
+				scoped = managedBrowser.browserTabsForSession(sessionId, host);
+			}
+			if (scoped.length === 0) throw new Error(t("tools.handoffNoTab"));
+			let pool = [...scoped];
+			if (request.origin) {
+				const matching = pool.filter(tab => {
+					try {
+						return new URL(tab.url).origin === request.origin;
+					} catch {
+						return false;
+					}
+				});
+				if (matching.length > 0) pool = matching;
+			}
+			const target =
+				pool.find(tab => tab.id === host.activeId) ??
+				pool.find(tab => tab.agent || tab.agentId !== null) ??
+				pool[pool.length - 1];
+			if (!target) throw new Error(t("tools.handoffNoTab"));
+			try {
+				await managedBrowser.takeoverAgentOp(target.id);
+			} catch (error) {
+				throw new Error(error instanceof Error && error.message ? error.message : t("tools.handoffTakeoverFailed"));
+			}
+			takenOverTabsRef.current.set(request.requestId, target.id);
+			managedBrowser.selectTab(target.id);
+			openBrowserPanel();
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		},
+		[openBrowserPanel, store?.sessionId, rightPanelOpen, focusMode, onExpandRightPanel],
 	);
 	// Session-list "Open to the Side": the row cannot reach the chat surface's
 	// panel-tab state, so it posts an address and this surface owns the tab.
@@ -6863,6 +7037,34 @@ export function ChatView({
 										onSettled={requestId => {
 											answeredComputerHandoffsRef.current.delete(requestId);
 											setComputerHandoffsState(current =>
+												current.filter(item => item.requestId !== requestId),
+											);
+										}}
+									/>
+								))}
+								{oneTimeCodeRequests.map(request => (
+									<OneTimeCodeCard
+										key={request.requestId}
+										request={request}
+										onAnswer={answer => answerOneTimeCode(request.requestId, answer)}
+										onSettled={requestId => {
+											answeredOneTimeCodeRequestsRef.current.delete(requestId);
+											setOneTimeCodeRequests(current =>
+												current.filter(item => item.requestId !== requestId),
+											);
+										}}
+									/>
+								))}
+								{browserHandoffsState.map(request => (
+									<BrowserHandoffCard
+										key={request.requestId}
+										request={request}
+										onTakeOver={() => takeOverBrowserHandoff(request)}
+										onAnswer={decision => answerBrowserHandoff(request, decision)}
+										onSettled={requestId => {
+											answeredBrowserHandoffsRef.current.delete(requestId);
+											takenOverTabsRef.current.delete(requestId);
+											setBrowserHandoffsState(current =>
 												current.filter(item => item.requestId !== requestId),
 											);
 										}}

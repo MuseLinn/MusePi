@@ -7649,6 +7649,16 @@ export class DaemonServer {
 			case "secret.answer": {
 				return this.#services.get<SecretService>("secrets").answer((params ?? {}) as SecretAnswerParams);
 			}
+			case "code.answer": {
+				return this.#services.get<ApprovalService>("approvals").codeAnswer(
+					(params ?? {}) as {
+						requestId: string;
+						action: "save" | "cancel";
+						value?: string;
+						sessionId?: string;
+					},
+				);
+			}
 			case "connector.request.answer": {
 				return this.#services
 					.get<ConnectorRequestService>("connectorRequests")
@@ -8119,6 +8129,13 @@ export class DaemonServer {
 				return this.#services
 					.get<ApprovalService>("approvals")
 					.handoffAnswer((params ?? {}) as { requestId: string; decision?: string; sessionId?: string });
+			}
+			case "browser.handoffAnswer": {
+				return this.#services
+					.get<ApprovalService>("approvals")
+					.browserHandoffAnswer(
+						(params ?? {}) as { requestId: string; decision?: "done" | "decline"; sessionId?: string },
+					);
 			}
 			case "bot.learningDecide": {
 				return this.#services

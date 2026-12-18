@@ -16,6 +16,7 @@ import { AstEditTool } from "./ast-edit";
 import { AstGrepTool } from "./ast-grep";
 import { BashTool } from "./bash";
 import { BrowserTool } from "./browser";
+import { BrowserHandoffTool } from "./browser-handoff";
 import { type BuiltinToolName, type HiddenToolName, normalizeToolNames } from "./builtin-names";
 import { CheckpointTool, RewindTool } from "./checkpoint";
 import { ComputerTool } from "./computer";
@@ -51,6 +52,7 @@ import { wrapToolWithMetaNotice } from "./output-meta";
 import { PresentTool } from "./present";
 import { ReadTool } from "./read";
 import { RequestLoginTool } from "./request-login";
+import { RequestOneTimeCodeTool } from "./request-one-time-code";
 import { RequestSecretTool } from "./request-secret";
 import { RunCodeTool } from "./run-code";
 import { SecurityScanTool } from "./security-scan";
@@ -150,6 +152,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	browser: s => new BrowserTool(s),
 	computer: s => new ComputerTool(s),
 	computer_handoff: s => new ComputerHandoffTool(s),
+	browser_handoff: s => new BrowserHandoffTool(s),
 	checkpoint: CheckpointTool.createIf,
 	rewind: RewindTool.createIf,
 	task: s => TaskTool.create(s),
@@ -177,6 +180,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	office_recalculate: s => new OfficeRecalculateTool(s),
 	workflow: s => new WorkflowTool(s),
 	request_login: s => new RequestLoginTool(s),
+	request_one_time_code: s => new RequestOneTimeCodeTool(s),
 	request_secret: s => new RequestSecretTool(s),
 	list_secrets: s => new ListSecretsTool(s),
 	// Session-creation gate: the prompt and tool schema are fixed once a
@@ -392,6 +396,8 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		if (name === "think") return externalThinkingActive;
 		if (name === "ask") return session.settings.get("ask.enabled");
 		if (name === "browser") return session.settings.get("browser.enabled");
+		if (name === "browser_handoff" || name === "request_one_time_code")
+			return session.settings.get("browser.enabled");
 		if (name === "computer" || name === "computer_handoff")
 			return (
 				(isCapabilityActive("tool", "computer") || pluginProvidesTool("computer", session.pluginScope)) &&

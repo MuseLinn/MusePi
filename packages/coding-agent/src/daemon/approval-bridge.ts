@@ -43,6 +43,9 @@ import type {
 import type { AgentMailUIContext } from "../mail/ui-context";
 import type { Theme } from "../render/theme/theme";
 import type { AgentSecretAnswer, AgentSecretRequest, AgentSecretUIContext } from "../secrets/agent-store";
+import type { OneTimeCodeAskResult, OneTimeCodeUIContext } from "../secrets/one-time-code-ui";
+import { getOneTimeCodeVault } from "../secrets/one-time-code-vault";
+import type { BrowserHandoffUIContext } from "../tools/browser/handoff-ui";
 
 export interface PendingApproval {
 	requestId: string;
@@ -302,6 +305,58 @@ export function computerHandoffRequestPayload(record: PendingComputerHandoff): {
 	};
 }
 
+/** One parked one-time-code request. The code itself is never stored here —
+ *  the bridge only carries the wait; the in-memory vault holds the value after
+ *  `code.answer` validated it. */
+export interface PendingOneTimeCode {
+	requestId: string;
+	purpose: string;
+	origin: string;
+	botId?: string;
+	/** Internal routing key (`bot:<id>` / `session:<id>`); never on the wire. */
+	ownerKey: string;
+	resolve(result: OneTimeCodeAskResult): void;
+}
+
+/** Wire payload for a `code-request` push. */
+export function oneTimeCodeRequestPayload(record: PendingOneTimeCode): {
+	requestId: string;
+	purpose: string;
+	origin: string;
+	botId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		purpose: record.purpose,
+		origin: record.origin,
+		...(record.botId ? { botId: record.botId } : {}),
+	};
+}
+
+/** One parked browser hand-off, waiting for the person to take over a tab. */
+export interface PendingBrowserHandoff {
+	requestId: string;
+	reason: string;
+	origin?: string;
+	botId?: string;
+	resolve(decision: "done" | "decline"): void;
+}
+
+/** Wire payload for a `browser-handoff` push. */
+export function browserHandoffRequestPayload(record: PendingBrowserHandoff): {
+	requestId: string;
+	reason: string;
+	origin?: string;
+	botId?: string;
+} {
+	return {
+		requestId: record.requestId,
+		reason: record.reason,
+		...(record.origin ? { origin: record.origin } : {}),
+		...(record.botId ? { botId: record.botId } : {}),
+	};
+}
+
 /** Outcome of a parked mail-connect request, settled by the card/centre. */
 export type MailConnectResult = { status: "connected"; accountId: string; address: string } | { status: "cancelled" };
 
@@ -448,6 +503,14 @@ export interface ApprovalBridge {
 	/** Answer a pending computer hand-off. The person finishing the step in
 	 *  the computer pane settles "done"; the parked tool call then resumes. */
 	resolveComputerHandoff(requestId: string, decision: "done" | "decline"): boolean;
+	/** Active one-time-code requests keyed by requestId. */
+	pendingOneTimeCodes?: Map<string, PendingOneTimeCode>;
+	/** Settle a one-time-code wait. The vault write/clear already happened in
+	 *  the answering service; this only wakes the parked tool. */
+	resolveOneTimeCode?(requestId: string, result: OneTimeCodeAskResult): boolean;
+	/** Active browser hand-off requests keyed by requestId. */
+	pendingBrowserHandoffs?: Map<string, PendingBrowserHandoff>;
+	resolveBrowserHandoff?(requestId: string, decision: "done" | "decline"): boolean;
 	/** Active mail-connect requests keyed by requestId. */
 	pendingMailConnects: Map<string, PendingMailConnect>;
 	/** Settle a mail-connect wait. The account write already happened
@@ -464,6 +527,8 @@ export interface ApprovalBridge {
 		connectors: string[];
 		mailSends: string[];
 		computerHandoffs: string[];
+		oneTimeCodes: string[];
+		browserHandoffs: string[];
 		mailConnects: string[];
 	};
 }
@@ -496,6 +561,14 @@ export interface ApprovalBridgeOptions {
 	onComputerHandoffRequest?: (record: PendingComputerHandoff) => void;
 	/** Called after a computer hand-off settles, including the timeout decline. */
 	onComputerHandoffResolved?: (requestId: string) => void;
+	/** Push a newly parked one-time-code request to subscribers. */
+	onOneTimeCodeRequest?: (record: PendingOneTimeCode) => void;
+	/** Called after a one-time-code request settles, including timeout cancel. */
+	onOneTimeCodeResolved?: (requestId: string) => void;
+	/** Push a newly parked browser hand-off to subscribers. */
+	onBrowserHandoffRequest?: (record: PendingBrowserHandoff) => void;
+	/** Called after a browser hand-off settles, including timeout decline. */
+	onBrowserHandoffResolved?: (requestId: string) => void;
 	/** Push a newly parked mail-connect request to subscribers. */
 	onMailConnectRequest?: (record: PendingMailConnect) => void;
 	/** Called after a mail-connect request settles, including the timeout cancel. */
@@ -572,6 +645,8 @@ export function createApprovalBridge(
 	const pendingConnectors = new Map<string, PendingConnectorRequest>();
 	const pendingMailSends = new Map<string, PendingMailSend>();
 	const pendingComputerHandoffs = new Map<string, PendingComputerHandoff>();
+	const pendingOneTimeCodes = new Map<string, PendingOneTimeCode>();
+	const pendingBrowserHandoffs = new Map<string, PendingBrowserHandoff>();
 	const pendingMailConnects = new Map<string, PendingMailConnect>();
 	const listeners = new Set<() => void>();
 	const timeoutMs = options.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
@@ -583,6 +658,8 @@ export function createApprovalBridge(
 	const recentConnectors = new Map<string, number>();
 	const recentMailSends = new Map<string, number>();
 	const recentComputerHandoffs = new Map<string, number>();
+	const recentOneTimeCodes = new Map<string, number>();
+	const recentBrowserHandoffs = new Map<string, number>();
 	const recentMailConnects = new Map<string, number>();
 	const RECENT_TTL_MS = 60_000;
 	const RECENT_MAX = 64;
@@ -605,6 +682,12 @@ export function createApprovalBridge(
 		}
 		for (const [requestId, at] of recentComputerHandoffs) {
 			if (at < cutoff) recentComputerHandoffs.delete(requestId);
+		}
+		for (const [requestId, at] of recentOneTimeCodes) {
+			if (at < cutoff) recentOneTimeCodes.delete(requestId);
+		}
+		for (const [requestId, at] of recentBrowserHandoffs) {
+			if (at < cutoff) recentBrowserHandoffs.delete(requestId);
 		}
 		for (const [requestId, at] of recentMailConnects) {
 			if (at < cutoff) recentMailConnects.delete(requestId);
@@ -639,6 +722,16 @@ export function createApprovalBridge(
 			if (oldest === undefined) break;
 			recentComputerHandoffs.delete(oldest);
 		}
+		while (recentOneTimeCodes.size > RECENT_MAX) {
+			const oldest = recentOneTimeCodes.keys().next().value;
+			if (oldest === undefined) break;
+			recentOneTimeCodes.delete(oldest);
+		}
+		while (recentBrowserHandoffs.size > RECENT_MAX) {
+			const oldest = recentBrowserHandoffs.keys().next().value;
+			if (oldest === undefined) break;
+			recentBrowserHandoffs.delete(oldest);
+		}
 		while (recentMailConnects.size > RECENT_MAX) {
 			const oldest = recentMailConnects.keys().next().value;
 			if (oldest === undefined) break;
@@ -667,6 +760,14 @@ export function createApprovalBridge(
 	};
 	const rememberComputerHandoff = (requestId: string): void => {
 		recentComputerHandoffs.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberOneTimeCode = (requestId: string): void => {
+		recentOneTimeCodes.set(requestId, Date.now());
+		pruneRecent();
+	};
+	const rememberBrowserHandoff = (requestId: string): void => {
+		recentBrowserHandoffs.set(requestId, Date.now());
 		pruneRecent();
 	};
 	const rememberMailConnect = (requestId: string): void => {
@@ -735,7 +836,9 @@ export function createApprovalBridge(
 		AgentSecretUIContext &
 		ConnectorRequestUIContext &
 		AgentMailUIContext &
-		ComputerHandoffUIContext = {
+		ComputerHandoffUIContext &
+		OneTimeCodeUIContext &
+		BrowserHandoffUIContext = {
 		// A page that holds the turn is answered through the GUI's widget card.
 		widgetAnswers: true,
 		// The approval gate awaits this exact select; any OTHER select (ask
@@ -1169,6 +1272,71 @@ export function createApprovalBridge(
 			notifyApprovals();
 			return await promise;
 		},
+		async requestOneTimeCode(ask) {
+			// A new request replaces any held code or pending request for the same owner.
+			getOneTimeCodeVault().clear(ask.ownerKey);
+			for (const [oldId, old] of [...pendingOneTimeCodes]) {
+				if (old.ownerKey !== ask.ownerKey) continue;
+				clearTimer(oldId);
+				// record.resolve removes itself from the map; deleting first would
+				// make its has() guard return early and strand the parked tool.
+				old.resolve({ status: "cancelled" });
+				options.onOneTimeCodeResolved?.(oldId);
+				rememberOneTimeCode(oldId);
+			}
+			const requestId = `daemon-code-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<OneTimeCodeAskResult>();
+			const record: PendingOneTimeCode = {
+				requestId,
+				purpose: ask.purpose,
+				origin: ask.origin,
+				ownerKey: ask.ownerKey,
+				...(ask.botId ? { botId: ask.botId } : {}),
+				resolve: result => {
+					if (!pendingOneTimeCodes.has(requestId)) return;
+					pendingOneTimeCodes.delete(requestId);
+					notifyApprovals();
+					resolve(result);
+				},
+			};
+			pendingOneTimeCodes.set(requestId, record);
+			armTimeout(requestId, () => {
+				if (!pendingOneTimeCodes.has(requestId)) return;
+				record.resolve({ status: "cancelled" });
+				options.onOneTimeCodeResolved?.(requestId);
+				rememberOneTimeCode(requestId);
+			});
+			options.onOneTimeCodeRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
+		async requestBrowserHandoff(ask) {
+			const requestId = `daemon-browser-handoff-${Date.now()}-${++counter}`;
+			const { promise, resolve } = Promise.withResolvers<"done" | "decline">();
+			const record: PendingBrowserHandoff = {
+				requestId,
+				reason: ask.reason,
+				...(ask.origin ? { origin: ask.origin } : {}),
+				...(ask.botId ? { botId: ask.botId } : {}),
+				resolve: decision => {
+					if (!pendingBrowserHandoffs.has(requestId)) return;
+					pendingBrowserHandoffs.delete(requestId);
+					notifyApprovals();
+					resolve(decision);
+				},
+			};
+			pendingBrowserHandoffs.set(requestId, record);
+			armTimeout(requestId, () => {
+				// Walking away leaves the step undone: decline, never an implicit done.
+				if (!pendingBrowserHandoffs.has(requestId)) return;
+				record.resolve("decline");
+				options.onBrowserHandoffResolved?.(requestId);
+				rememberBrowserHandoff(requestId);
+			});
+			options.onBrowserHandoffRequest?.(record);
+			notifyApprovals();
+			return await promise;
+		},
 		async requestMailConnect(request) {
 			const requestId = `daemon-mail-connect-${Date.now()}-${++counter}`;
 			const { promise, resolve } = Promise.withResolvers<MailConnectResult>();
@@ -1333,6 +1501,26 @@ export function createApprovalBridge(
 			rememberComputerHandoff(requestId);
 			return true;
 		},
+		pendingOneTimeCodes,
+		resolveOneTimeCode(requestId, result) {
+			const record = pendingOneTimeCodes.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(result);
+			options.onOneTimeCodeResolved?.(requestId);
+			rememberOneTimeCode(requestId);
+			return true;
+		},
+		pendingBrowserHandoffs,
+		resolveBrowserHandoff(requestId, decision) {
+			const record = pendingBrowserHandoffs.get(requestId);
+			if (!record) return false;
+			clearTimer(requestId);
+			record.resolve(decision);
+			options.onBrowserHandoffResolved?.(requestId);
+			rememberBrowserHandoff(requestId);
+			return true;
+		},
 		pendingMailConnects,
 		resolveMailConnect(requestId, result) {
 			const record = pendingMailConnects.get(requestId);
@@ -1352,6 +1540,8 @@ export function createApprovalBridge(
 				connectors: [...recentConnectors.keys()],
 				mailSends: [...recentMailSends.keys()],
 				computerHandoffs: [...recentComputerHandoffs.keys()],
+				oneTimeCodes: [...recentOneTimeCodes.keys()],
+				browserHandoffs: [...recentBrowserHandoffs.keys()],
 				mailConnects: [...recentMailConnects.keys()],
 			};
 		},

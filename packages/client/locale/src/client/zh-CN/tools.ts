@@ -2488,6 +2488,8 @@ export const tools = {
 	"tools.credUseWorking": "处理中…",
 	"tools.credUseAllowedLine": "已允许 · 仅填入当前页面",
 	"tools.credUseDeniedLine": "已拒绝 · 不会写入页面",
+	"tools.handoffNoTab": "没有可接管的浏览器标签页。",
+	"tools.handoffTakeoverFailed": "接管浏览器标签失败，请重试。",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

@@ -78,6 +78,10 @@ export const sessionStreamEnvelope = Type.Object({
 		Type.Literal("mail-connect-request-end"),
 		Type.Literal("computer-handoff-request"),
 		Type.Literal("computer-handoff-request-end"),
+		Type.Literal("code-request"),
+		Type.Literal("code-request-end"),
+		Type.Literal("browser-handoff"),
+		Type.Literal("browser-handoff-end"),
 		Type.Literal("mcp-auth-request"),
 		Type.Literal("mcp-auth-request-end"),
 		Type.Literal("agent-lifecycle"),
@@ -197,6 +201,24 @@ export type SessionStreamEvent =
 	  }
 	// Settlement broadcast for a computer hand-off (including timeout).
 	| { kind: "computer-handoff-request-end"; seq: number; payload: { requestId: string } }
+	// One-time verification code (`request_one_time_code`): the tool is parked
+	// until the person types the code in the card or cancels/times out. The
+	// value never travels on this event — it goes GUI → daemon via code.answer
+	// and lives only in daemon memory.
+	| {
+			kind: "code-request";
+			seq: number;
+			payload: { requestId: string; purpose: string; origin: string; botId?: string };
+	  }
+	| { kind: "code-request-end"; seq: number; payload: { requestId: string } }
+	// Browser hand-off (`browser_handoff`): the person takes over the bot's
+	// tab and answers via browser.handoffAnswer.
+	| {
+			kind: "browser-handoff";
+			seq: number;
+			payload: { requestId: string; reason: string; origin?: string; botId?: string };
+	  }
+	| { kind: "browser-handoff-end"; seq: number; payload: { requestId: string } }
 	// A tool call hit an MCP server's 401 challenge and is parked on a browser
 	// grant. The URL carries the CSRF state and PKCE challenge, so it rides only
 	// this session's stream — never a broadcast, a log, or the transcript. The

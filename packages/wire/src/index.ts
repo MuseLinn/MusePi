@@ -1537,6 +1537,7 @@ export type RelayControlToPeer = { t: "room-closed" };
 export type RelayControlMessage = RelayControlToHost | RelayControlToPeer;
 
 export * from "./agent-lineage";
+export * from "./credential-requests";
 /** 插件声明式配置契约(§4 管理页 schema 驱动表单,daemon/GUI 共用)。 */
 export * from "./plugin-config";
 /** 反应 emoji 结构校验(daemon store / react 工具 / transcript 共用单源,#W373)。 */

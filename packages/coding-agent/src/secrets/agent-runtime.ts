@@ -93,6 +93,24 @@ export function notifyAgentSecretSaved(agentDir: string, name: string, value: st
 	}
 }
 
+/**
+ * One-time code saved for a browser fill: register its byte forms into every
+ * live session's obfuscator and the exact-value guard from the moment it is
+ * stored, so a leaked echo in a tool result, transcript or memory sink is
+ * redacted. Spent codes stay registered for the process/session lifetime.
+ */
+export function notifyOneTimeCodeSaved(value: string): void {
+	if (!value) return;
+	registerExactSecret(value);
+	const forms = secretForms(value);
+	for (const set of obfuscators.values()) {
+		for (const ref of [...set]) {
+			const obfuscator = ref.deref();
+			if (obfuscator) for (const form of forms) obfuscator.addSecret(form, "ONE_TIME_CODE");
+		}
+	}
+}
+
 /** Child-process environment for a bash call: `MUSEPI_SECRET_<NAME>` → value. */
 export interface AgentSecretSnapshot {
 	/** Only values that reached the child environment. */

@@ -1,0 +1,3 @@
+Hand the browser step to the person and park here until they take over the tab and hand it back. Use it only when the step genuinely needs a human in the page — a captcha, a login you cannot fill, a payment or judgement call on screen — not for anything you can do yourself. State exactly what to do in `reason`; pass `url` when no browser tab is open yet or its origin matters for the card.
+
+While parked you do nothing. The card's takeover button hands this bot's tab to the person; they finish the step and hand back (done), or skip/let it time out (decline). On `done`, continue from where you handed off — re-check the page state first. On `decline`/timeout the step was NOT done: work around it or report the blocker; never pretend it happened.

@@ -1,4 +1,7 @@
-import type { ApprovalBridge } from "../approval-bridge";
+import type { OneTimeCodeAnswerParams } from "@musepi/pi-wire";
+import { notifyOneTimeCodeSaved } from "../../secrets/agent-runtime";
+import { getOneTimeCodeVault, normalizeOneTimeCode } from "../../secrets/one-time-code-vault";
+import type { ApprovalBridge, PendingOneTimeCode } from "../approval-bridge";
 import type { DaemonService } from "./types";
 
 /**
@@ -54,6 +57,8 @@ export class ApprovalService implements DaemonService {
 		"approval.audit": "audit",
 		"approval.summary": "summary",
 		"computer.handoffAnswer": "handoffAnswer",
+		"browser.handoffAnswer": "browserHandoffAnswer",
+		"code.answer": "codeAnswer",
 	} as const;
 
 	readonly #deps: ApprovalServiceHostAccess;
@@ -132,6 +137,86 @@ export class ApprovalService implements DaemonService {
 			if (live.approvals.resolveComputerHandoff(p.requestId, decision)) return { ok: true };
 		}
 		throw new Error(`Unknown computer hand-off request: ${p.requestId}`);
+	}
+
+	/**
+	 * RPC code.answer：一次性验证码卡的应答。`save` 在 daemon 内存里绑定
+	 * owner+origin 存好（值不入日志/结果/盘），`cancel` 清空；随后唤醒
+	 * `request_one_time_code`。未知请求或无效验证码都明确报错，卡片保留。
+	 */
+	codeAnswer(params: OneTimeCodeAnswerParams): { ok: true } {
+		const p = (params ?? {}) as Partial<OneTimeCodeAnswerParams>;
+		if (typeof p.requestId !== "string" || !p.requestId) throw new Error("code.answer: requestId is required");
+		if (p.action !== "save" && p.action !== "cancel")
+			throw new Error('code.answer: action must be "save" or "cancel"');
+		let live: ApprovalLiveSession | undefined;
+		let record: PendingOneTimeCode | undefined;
+		if (typeof p.sessionId === "string" && p.sessionId) {
+			live = this.#deps.get(p.sessionId);
+			if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+			record = live.approvals.pendingOneTimeCodes?.get(p.requestId);
+		} else {
+			for (const candidate of this.#deps.allSessions?.() ?? []) {
+				const found = candidate.approvals.pendingOneTimeCodes?.get(p.requestId);
+				if (found) {
+					live = candidate;
+					record = found;
+					break;
+				}
+			}
+		}
+		if (!live || !record) throw new Error(`Unknown one-time-code request: ${p.requestId}`);
+		const vault = getOneTimeCodeVault();
+		if (p.action === "cancel") {
+			vault.clear(record.ownerKey);
+			if (live.approvals.resolveOneTimeCode?.(p.requestId, { status: "cancelled" }) !== true) {
+				throw new Error(`Unknown one-time-code request: ${p.requestId}`);
+			}
+			return { ok: true };
+		}
+		let code: string;
+		try {
+			code = normalizeOneTimeCode(p.value);
+		} catch (error) {
+			throw new Error(error instanceof Error ? error.message : String(error));
+		}
+		let expiresAt: number;
+		try {
+			expiresAt = vault.issue(record.ownerKey, record.origin, code);
+		} catch (error) {
+			throw new Error(error instanceof Error ? error.message : String(error));
+		}
+		// Register the code for session output redaction from the moment it is stored.
+		notifyOneTimeCodeSaved(code);
+		if (live.approvals.resolveOneTimeCode?.(p.requestId, { status: "received", expiresAt }) !== true) {
+			vault.clear(record.ownerKey);
+			throw new Error(`Unknown one-time-code request: ${p.requestId}`);
+		}
+		return { ok: true };
+	}
+
+	/**
+	 * RPC browser.handoffAnswer：浏览器接管卡的决定。done 是用户处理完并交还，
+	 * decline（含超时）是跳过；会话回合在这之后继续。
+	 */
+	browserHandoffAnswer(params: { requestId: string; decision?: "done" | "decline"; sessionId?: string }): {
+		ok: true;
+	} {
+		const p = (params ?? {}) as { requestId?: unknown; decision?: unknown; sessionId?: unknown };
+		if (typeof p.requestId !== "string" || !p.requestId)
+			throw new Error("browser.handoffAnswer: requestId is required");
+		const decision = p.decision === "done" ? "done" : "decline";
+		if (typeof p.sessionId === "string" && p.sessionId) {
+			const live = this.#deps.get(p.sessionId);
+			if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+			if (live.approvals.resolveBrowserHandoff?.(p.requestId, decision) !== true)
+				throw new Error(`Unknown browser hand-off request: ${p.requestId}`);
+			return { ok: true };
+		}
+		for (const live of this.#deps.allSessions?.() ?? []) {
+			if (live.approvals.resolveBrowserHandoff?.(p.requestId, decision) === true) return { ok: true };
+		}
+		throw new Error(`Unknown browser hand-off request: ${p.requestId}`);
 	}
 
 	/** RPC tool.deny：拒绝待审批工具调用，note 成为 agent 看到的拒绝理由。 */

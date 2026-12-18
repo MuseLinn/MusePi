@@ -2554,4 +2554,6 @@ export const tools = {
 	"tools.credUseWorking": "Working…",
 	"tools.credUseAllowedLine": "Allowed · fills the current page only",
 	"tools.credUseDeniedLine": "Denied · nothing will be written",
+	"tools.handoffNoTab": "No browser tab is available to take over.",
+	"tools.handoffTakeoverFailed": "Could not take over the browser tab. Try again.",
 } as const satisfies Record<ToolsKey, string>;

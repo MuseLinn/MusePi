@@ -8,6 +8,7 @@ import { isCapabilityActive } from "../extensibility/capability-activation";
 import browserDescription from "../prompts/tools/browser.md" with { type: "text" };
 import { resolveToCwd } from "../render/path-utils";
 import { getAgentSecretStore, secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
+import { getOneTimeCodeVault, OneTimeCodeError, oneTimeCodeOwnerKey } from "../secrets/one-time-code-vault";
 import { enforceInlineByteCap } from "../session/streaming-output";
 import { truncateForPrompt } from "./approval";
 import { resolveCmuxKind } from "./browser/cmux/rpc";
@@ -15,6 +16,7 @@ import { BROWSER_DEVICE_PROFILES, type BrowserDeviceConfiguration, deviceActionC
 import { fillLoginIntoPage } from "./browser/login-fill";
 import { managedBrowserBridgeUrl, managedBrowserEnabled } from "./browser/managed-bridge";
 import { type BrowserNavigationResult, navigationActionCode } from "./browser/navigation";
+import * as oneTimeCodeFill from "./browser/one-time-code-fill";
 import { type PageTextSnapshot, pageTextCode } from "./browser/page-text";
 import { assertSafeBrowserDestination } from "./browser/policy";
 import {
@@ -97,7 +99,7 @@ const appSchema = type({
 
 const browserSchema = type({
 	action: type(
-		"'open' | 'close' | 'run' | 'status' | 'read' | 'screenshot' | 'elements' | 'visual' | 'visual_crop' | 'click' | 'double_click' | 'right_click' | 'click_if_interactive' | 'visual_type' | 'fill' | 'type' | 'press' | 'hover' | 'scroll' | 'drag' | 'drag_path' | 'select_option' | 'set_checked' | 'scroll_into_view' | 'dialog' | 'dialog_respond' | 'activate' | 'activate_panel' | 'switch' | 'release' | 'device_profiles' | 'set_device' | 'history' | 'downloads' | 'navigate' | 'search' | 'back' | 'forward' | 'reload' | 'stop' | 'wait_load' | 'wait_for' | 'fill_login'",
+		"'open' | 'close' | 'run' | 'status' | 'read' | 'screenshot' | 'elements' | 'visual' | 'visual_crop' | 'click' | 'double_click' | 'right_click' | 'click_if_interactive' | 'visual_type' | 'fill' | 'type' | 'press' | 'hover' | 'scroll' | 'drag' | 'drag_path' | 'select_option' | 'set_checked' | 'scroll_into_view' | 'dialog' | 'dialog_respond' | 'activate' | 'activate_panel' | 'switch' | 'release' | 'device_profiles' | 'set_device' | 'history' | 'downloads' | 'navigate' | 'search' | 'back' | 'forward' | 'reload' | 'stop' | 'wait_load' | 'wait_for' | 'fill_login' | 'fill_code'",
 	).describe("operation"),
 	"name?": type("string").describe("tab id (default 'main')"),
 	"url?": type("string").describe("url to open"),
@@ -655,6 +657,8 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 					return await this.#waitFor(name, params, details, timeoutMs, signal, _onUpdate);
 				case "fill_login":
 					return await this.#fillLogin(name, params, details);
+				case "fill_code":
+					return await this.#fillCode(name, details);
 				default:
 					throw new ToolError(`Unsupported action: ${(params as BrowserParams).action}`);
 			}
@@ -1314,6 +1318,76 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 			report.submitted ? "Submitted the form." : "The form was not submitted; submit it yourself if needed.",
 			...(report.problem ? [`Note: ${report.problem}`] : []),
 			"You did not see the password or any one-time code, and neither was stored in this transcript.",
+		];
+		return toolResult(details).text(lines.join("\n")).done();
+	}
+
+	/**
+	 * Fill the daemon-held one-time code into the page at its exact bound
+	 * origin. The value never enters run code, the result or the transcript;
+	 * a successful fill consumes it, while any failure leaves it retryable
+	 * until expiry.
+	 */
+	async #fillCode(name: string, details: BrowserToolDetails): Promise<AgentToolResult<BrowserToolDetails>> {
+		const tab = getTab(name);
+		if (!tab || tab.state === "dead") {
+			throw new ToolError(`Tab ${JSON.stringify(name)} is not alive. Open it first with action:"open".`);
+		}
+		const pageUrl = tab.info.url;
+		let origin: string;
+		try {
+			const parsed = new URL(pageUrl);
+			if (parsed.protocol !== "https:") throw new Error("unsupported scheme");
+			origin = parsed.origin;
+		} catch {
+			throw new ToolError(
+				`Tab ${JSON.stringify(name)} is not on an https page; the one-time code is bound to an exact https origin.`,
+			);
+		}
+		const kind = tab.browser.kind;
+		const cdpUrl = "cdpUrl" in kind ? kind.cdpUrl : undefined;
+		if (!cdpUrl) {
+			throw new ToolError(
+				"This browser does not take a CDP connection, so a one-time code cannot be filled into it.",
+			);
+		}
+		const vault = getOneTimeCodeVault();
+		const ownerKey = oneTimeCodeOwnerKey(this.session);
+		let claim: ReturnType<typeof vault.claim>;
+		try {
+			// Atomic single-winner claim; validates missing/expired/origin-mismatch/already-used.
+			claim = vault.claim(ownerKey, origin);
+		} catch (error) {
+			if (error instanceof OneTimeCodeError) throw new ToolError(error.message);
+			throw error;
+		}
+		let report: { filled: boolean; submitted: boolean };
+		try {
+			report = await oneTimeCodeFill.fillOneTimeCodeIntoPage(cdpUrl, origin, claim.code);
+		} catch (error) {
+			if (error instanceof oneTimeCodeFill.OneTimeCodeFillError && error.retryable) {
+				// The page explicitly did not execute the fill: return the claim to held.
+				vault.restore(ownerKey, origin, claim.claimId);
+				throw new ToolError(error.message);
+			}
+			// Uncertain outcome (CDP dropped mid-call): keep the code used, never replay.
+			vault.finish(ownerKey, claim.claimId);
+			throw new ToolError(
+				error instanceof Error
+					? error.message
+					: "Filling the one-time code failed; the code was kept used and will not be replayed.",
+			);
+		}
+		// Success consumes the code; a page-level failure above stays retryable.
+		vault.finish(ownerKey, claim.claimId);
+		details.url = pageUrl;
+		details.result = report.submitted
+			? "Code filled and submitted"
+			: "Code filled; submit the form yourself if needed";
+		const lines = [
+			`Filled the one-time code on ${origin}.`,
+			report.submitted ? "Submitted the form." : "The form was not submitted; submit it yourself if needed.",
+			"The code was consumed and did not appear in this result or transcript.",
 		];
 		return toolResult(details).text(lines.join("\n")).done();
 	}

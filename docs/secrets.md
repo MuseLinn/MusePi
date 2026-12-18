@@ -141,6 +141,8 @@ the name but never the value.
 | ---------------- | ------------------------- | -------------------------------------------------- |
 | `request_secret` | `name`, `purpose`, `delivery?`, `helpUrl?` | Environment variable name or private file path, and a status; never the value |
 | `request_login`  | `name`, `site`, `purpose`, `extraFields?`, `alsoOn?` | The login name and a status; never the username or password |
+| `request_one_time_code` | `origin`, `purpose` | `status` (`received`/`cancelled`), canonical `origin`, optional `expiresAt`; never the code |
+| `browser_handoff` | `reason`, `url?` | `handedBack` (`true`/`false`), optional `origin` and guidance; never pretends a skipped step ran |
 | `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant and availability; never the value |
 
 `name` must match `/^[A-Z][A-Z0-9_]{0,63}$/`. A stored value answers immediately
@@ -260,6 +262,47 @@ input's label, aria-label, aria-labelledby, name, id or placeholder. A page with
 no password field is reported instead of having a password typed into it, and
 an unmatched extra label is reported as a note. The result names which fields
 were filled (`extra:<label>` for extra fields), never a value.
+
+### One-time codes and browser hand-off
+
+`request_one_time_code({ origin, purpose })` asks the person for a one-time
+verification code (4–12 ASCII letters/digits; whitespace is removed and
+alphanumeric segments may be joined by single hyphens, e.g. `12-34 56`;
+hyphens are stripped from the stored/filled value). `origin` must be a strict
+`https` URL and is normalized to `URL.origin`; plain `http` (even localhost) and
+credentials in the URL are refused. The tool parks on the approval bridge and
+pushes `code-request`; the card answers with `code.answer { requestId, action:
+"save" | "cancel", value? }`. A saved code is held **only in daemon memory**
+for ten minutes, bound to the asking owner (bot id, else session id) and that
+exact origin, and is single-use. From the moment it is stored its byte forms are
+registered with the live sessions' output obfuscator and exact-value redaction,
+so an echo in a tool result, transcript or local sink is scrubbed (spent codes
+stay registered). A new request from the same owner cancels any pending request
+and replaces its held code; cancel/timeout clears it. The value is never in the
+tool result, transcript, logs, vault or any file. `browser` action `fill_code`
+(optional tab `name`, default `main`) requires an `https` tab whose exact origin
+equals the bound origin; it reads the page's one-time-code input over the
+daemon's own CDP connection and submits it. Fill claiming is atomic: concurrent
+fills have exactly one winner, and the in-page script re-checks the page's
+`https` origin immediately before typing. Success marks the code spent, while
+missing/expired/mismatched code, wrong origin or a page with no code field
+returns a clear error; a failure that proves the page did not execute (no
+matching page, origin changed, no input field) restores the claim for retry,
+whereas an uncertain failure (CDP dropped mid-call) keeps the code used and is
+never replayed. Events are `code-request` / `code-request-end`; the card is
+`OneTimeCodeCard`.
+
+`browser_handoff({ reason, url? })` parks the turn until the person takes over
+this bot's browser tab and hands back. The card's takeover action calls the
+real managed-tab takeover (not a card-only state change) and focuses the
+browser panel; the answer goes through `browser.handoffAnswer { requestId,
+decision: "done" | "decline" }`. Events are `browser-handoff` /
+`browser-handoff-end`; the card is `BrowserHandoffCard`. `origin` is taken
+from an active tab owned/driven by this session when available, else from
+`url`'s origin, else omitted. On `done` the tool returns `handedBack: true`
+with guidance to continue from the hand-off point and re-check the page first;
+on `decline` or the ten-minute timeout it returns `handedBack: false` and tells
+the model the step was NOT done — work around it or report the blocker.
 
 ### Storage
 
@@ -396,6 +439,8 @@ use would otherwise wait for a future same-named entry to inherit it.
 | `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
 | `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
+| `code.answer`    | `{ requestId, action: "save" \| "cancel", value?, sessionId? }` | `{ ok: true }` (saves only in daemon memory; invalid codes keep the card open) |
+| `browser.handoffAnswer` | `{ requestId, decision: "done" \| "decline", sessionId? }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.encrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.decrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
