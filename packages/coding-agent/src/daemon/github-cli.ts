@@ -60,8 +60,25 @@ export function ghPath(): string | null {
  * which also migrates the legacy github-token.json. This module only reads
  * the active account and writes re-login results back.
  */
-export function readGhToken(): { token: string; login?: string; email?: string; updatedAt: string } | null {
-	return activeTokenForHost("github.com");
+export function readGhToken(agentDir?: string): {
+	token: string;
+	login?: string;
+	userId?: number;
+	email?: string;
+	updatedAt: string;
+	invalidReason?: string;
+} | null {
+	const account = activeTokenForHost("github.com", agentDir);
+	return account
+		? {
+				token: account.token,
+				login: account.login,
+				userId: account.userId,
+				email: account.email,
+				updatedAt: account.updatedAt,
+				invalidReason: account.invalidReason,
+			}
+		: null;
 }
 
 /**
@@ -199,29 +216,80 @@ export async function runGh(
 	return { exitCode, stdout, stderr };
 }
 
-export function writeGhToken(token: string, identity?: { login?: string; email?: string }): void {
-	if (identity?.login?.trim() || identity?.email?.trim()) {
-		updateGitAccountIdentity("github.com", identity);
-		// Identity-only refresh assumes an account already exists (the device
-		// flow wrote it first); a standalone identity write with no account
-		// falls through to the upsert below, same as the legacy prev-merge.
-		if (readGhToken()) return;
+export function writeGhToken(
+	token: string,
+	identity?: { login?: string; email?: string; userId?: number },
+	agentDir?: string,
+): void {
+	if (identity?.login?.trim() || identity?.email?.trim() || identity?.userId !== undefined) {
+		const existing = readGhToken(agentDir);
+		if (existing) {
+			updateGitAccountIdentity("github.com", identity, agentDir);
+			return;
+		}
 	}
 	// Merge the previous identity when the caller only passes a token — a
 	// re-login without an api.github.com round trip keeps the known login.
-	const prev = readGhToken();
-	upsertGitAccount({
-		host: "github.com",
-		kind: "github",
-		token,
-		login: identity?.login ?? prev?.login,
-		email: identity?.email ?? prev?.email,
-	});
+	const prev = readGhToken(agentDir);
+	upsertGitAccount(
+		{
+			host: "github.com",
+			kind: "github",
+			token,
+			login: identity?.login ?? prev?.login,
+			email: identity?.email ?? prev?.email,
+			userId: identity?.userId ?? prev?.userId,
+		},
+		agentDir,
+	);
 }
 
-export function clearGhToken(): void {
-	const active = activeTokenForHost("github.com");
-	if (active) removeGitAccount(active.id);
+/** Remove the active github.com account (used by legacy helpers/tests). */
+export function clearGhToken(agentDir?: string): void {
+	const active = activeTokenForHost("github.com", agentDir);
+	if (active) removeGitAccount(active.id, agentDir);
+}
+
+const GH_USER_JQ = '[(.id|tostring), .login, (.email // "")] | join("\\u0000")';
+
+/** Parse the NUL-separated output of `.id / .login / .email` (`gh api user`).
+ *  Tolerates the older two-field output by falling back to login/email. */
+export function parseGhUserOutput(stdout: string): { login?: string; email?: string; userId?: number } | null {
+	const trimmed = stdout.trim();
+	if (!trimmed) return null;
+	const parts = trimmed.split("\u0000");
+	let userId: number | undefined;
+	let login: string | undefined;
+	let email: string | undefined;
+	if (parts.length >= 3) {
+		const id = Number(parts[0]);
+		if (Number.isFinite(id) && id > 0) userId = id;
+		login = parts[1]?.trim() || undefined;
+		email = parts[2]?.trim() || undefined;
+	} else {
+		login = parts[0]?.trim() || undefined;
+		email = parts[1]?.trim() || undefined;
+	}
+	if (!login && !email && userId === undefined) return null;
+	return { ...(login ? { login } : {}), ...(email ? { email } : {}), ...(userId !== undefined ? { userId } : {}) };
+}
+
+/** Best-effort `gh api user` identity lookup with a token (no keyring). */
+export function lookupGithubIdentityWithGh(
+	token: string,
+	deps: { ghPath?: () => string | null } = {},
+): { login?: string; email?: string; userId?: number } | null {
+	const gh = (deps.ghPath ?? ghPath)();
+	if (gh === null) return null;
+	const who = Bun.spawnSync({
+		cmd: [gh, "api", "user", "--jq", GH_USER_JQ],
+		stdout: "pipe",
+		stderr: "pipe",
+		env: { ...process.env, GH_TOKEN: token },
+		windowsHide: true,
+	});
+	if (who.exitCode !== 0) return null;
+	return parseGhUserOutput(who.stdout.toString());
 }
 
 /**

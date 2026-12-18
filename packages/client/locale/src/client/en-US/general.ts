@@ -66,7 +66,9 @@ export const general = {
 	"general.authenticatedViaDeviceFlow": "Connected via GitHub device authorization",
 	"general.notAuthenticatedViaGh": "Not authenticated via gh CLI",
 	"general.ghCliNotInstalled": "gh CLI not detected — install the GitHub CLI and log in first",
-	"general.confirmDisableGithubAuth": "Disable GitHub authentication? This will log out the gh CLI account.",
+	"general.confirmDisableGithubAuth":
+		"Disconnect all GitHub accounts? This removes every saved account on this machine (including enterprise hosts) and best-effort logs out the gh CLI.",
+	"general.disconnectAllGithub": "Disconnect all",
 	"general.addAccount": "Add account",
 	"general.githubDeviceFlowHint": "Enter the following code on GitHub to authorize this device:",
 	"general.authorizeDevice": "Authorize MusePi",
@@ -77,12 +79,14 @@ export const general = {
 	"general.githubAuthFailed": "GitHub authentication failed",
 	"general.gitAccounts": "Connected accounts",
 	"general.gitAccountsDescription":
-		"Credentials per hosting host; the active account is the one pull requests, issues and other operations use on that host.",
+		"Credentials per hosting host; the active account is the one pull requests, issues, git push and agent sessions use on that host.",
 	"general.noGitAccounts": "No saved accounts yet — use the device flow above or a token below.",
 	"general.gitAccountActive": "Active",
+	"general.gitAccountInvalid": "Token rejected",
+	"general.setActiveGitAccount": "Set active",
 	"general.removeGitAccount": "Remove",
 	"general.confirmRemoveGitAccount":
-		"Remove this account? Operations on that host will fall back to the gh CLI login.",
+		"Remove this account? If it is the active account, the host's most recently used remaining account becomes active; only an empty host falls back to the gh CLI login.",
 	"general.patConnect": "Connect with an access token",
 	"general.patConnectDescription":
 		"Enter a personal access token (PAT); for the host use github.com or an enterprise/self-hosted domain (e.g. ghe.example.com).",
@@ -91,10 +95,14 @@ export const general = {
 	"general.patConnectAction": "Connect",
 	"general.patConnectFailed": "Connection failed — check the host address and the token's permissions.",
 	"general.identities": "Identities",
-	"general.identitiesDescription": "List of commit identities (for future git commits)",
+	"general.identitiesDescription":
+		"Commit identities injected as user.name/email on commit. A connected GitHub account can generate a noreply-email identity; manual entries must use a valid email (GitHub attribution works best with <id>+<login>@users.noreply.github.com).",
+	"general.useGithubIdentity": "Use for commits",
+	"general.invalidIdentityEmail": "That commit identity email is not valid — check the address and try again.",
 	"general.newIdentity": "New",
 	"general.newIdentityName": "New identity name",
 	"general.newIdentityEmail": "New identity email",
+	"general.identityEmailPlaceholder": "123456+login@users.noreply.github.com",
 	"general.identityName": "Identity name",
 	"general.identityEmail": "Identity email",
 	"general.noIdentitiesYet": "No identities yet — click “New” to add one",

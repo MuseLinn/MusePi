@@ -6807,6 +6807,13 @@ body.gui-resizing .gui-pane-right {
 	border-bottom: none;
 }
 
+/* `.gui-view-opt` is a full-width menu-row control; inside an identity row
+ * the trailing set-default/delete icon buttons must stay content-sized. */
+.gui-identity-row .gui-view-opt {
+	width: auto;
+	flex: 0 0 auto;
+}
+
 /* Identity rows inside the shared group card: card padding + inset
  * hairline rhythm (the standalone border-bottom above is for uncarded
  * mounts). */

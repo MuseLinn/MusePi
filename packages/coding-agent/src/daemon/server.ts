@@ -4638,6 +4638,9 @@ export class DaemonServer {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").accountList(params ?? {});
 			}
+			case "github.accountSetActive": {
+				return this.#services.get<GitHubService>("github").accountSetActive(params ?? {});
+			}
 			case "github.patConnect": {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").patConnect(params ?? {});

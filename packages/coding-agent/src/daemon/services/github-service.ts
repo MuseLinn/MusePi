@@ -18,16 +18,21 @@ import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } fr
 import { resolveSessionSummaryModel } from "../../session/summary-model";
 import {
 	listGitAccounts,
+	markGitAccountInvalid,
+	markGitAccountValid,
 	normalizeGitHost,
+	removeAllGitAccounts,
 	removeGitAccount,
+	setActiveGitAccount,
+	updateGitAccountIdentity,
 	upsertGitAccount,
 	validateGitHubToken,
 } from "../git-accounts";
 import {
 	classifyNetworkError,
-	clearGhToken,
 	friendlyNetworkError,
 	ghPath,
+	lookupGithubIdentityWithGh,
 	parseRepoList,
 	type RepoListRow,
 	readGhToken,
@@ -121,6 +126,7 @@ export class GitHubService implements DaemonService {
 		"github.authStart": "authStart",
 		"github.authPoll": "authPoll",
 		"github.accountList": "accountList",
+		"github.accountSetActive": "accountSetActive",
 		"github.patConnect": "patConnect",
 		"github.accountRemove": "accountRemove",
 		"github.authLogout": "authLogout",
@@ -133,7 +139,25 @@ export class GitHubService implements DaemonService {
 		// works host-less, and only `summary` needs a model. Optional keeps
 		// the route-coverage fake (cwd only) compiling.
 		private readonly host: Pick<DaemonSessionHost, "cwd"> & Partial<Pick<DaemonSessionHost, "registry" | "settings">>,
+		private readonly deps: {
+			fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+			ghPath?: () => string | null;
+			lookupIdentity?: (token: string) => Promise<{ login?: string; email?: string; userId?: number } | null>;
+		} = {},
 	) {}
+
+	#fetch(): (url: string, init?: RequestInit) => Promise<Response> {
+		return this.deps.fetch ?? fetch;
+	}
+
+	#gh(): string | null {
+		return (this.deps.ghPath ?? ghPath)();
+	}
+
+	async #lookupIdentity(token: string): Promise<{ login?: string; email?: string; userId?: number } | null> {
+		if (this.deps.lookupIdentity) return this.deps.lookupIdentity(token);
+		return lookupGithubIdentityWithGh(token, { ghPath: this.deps.ghPath ?? ghPath });
+	}
 
 	/** `repoList` process cache (keyed by limit): the picker remounts often
 	 *  and `gh repo list` is a network call; the list itself changes rarely.
@@ -629,7 +653,7 @@ export class GitHubService implements DaemonService {
 			args: string[],
 			env?: Record<string, string>,
 		): Promise<{ exit: number; out: string; err: string }> => {
-			const gh = ghPath();
+			const gh = this.#gh();
 			if (gh === null) return { exit: -1, out: "", err: "gh CLI not installed" };
 			const proc = Bun.spawn({ cmd: [gh, ...args], stdout: "pipe", stderr: "pipe", env, windowsHide: true });
 			setTimeout(() => {
@@ -646,41 +670,88 @@ export class GitHubService implements DaemonService {
 			]);
 			return { exit: exit ?? -1, out, err };
 		};
-		// Daemon-owned token wins: it was saved
-		// by the device flow and needs no api.github.com round-trip to
-		// be trusted. The keyring (gh CLI manual login) is the
-		// fallback path below.
+		// Daemon-owned active account wins over the gh keyring. Validate it
+		// with a bounded `/user` probe: a 401/403 downgrades the card to
+		// "reconnect" instead of claiming a revoked token is still signed in;
+		// network-only failures keep the cached identity so flaky networks do
+		// not log the user out.
 		const stored = readGhToken();
 		if (stored) {
-			// No blocking network: the device flow already stored
-			// login/email (this machine can reach github.com but
-			// api.github.com is flaky). Refresh identity in the
-			// background; the GUI is not kept waiting.
-			void (async () => {
-				const who = await run(["api", "user", "--jq", '.login + "\\u0000" + (.email // "")'], {
-					...process.env,
-					GH_TOKEN: stored.token,
+			const avatarUrl = stored.login ? `https://github.com/${stored.login}.png` : undefined;
+			if (stored.invalidReason) {
+				return {
+					installed: true,
+					authenticated: false,
+					login: stored.login,
+					avatarUrl,
+					active: false,
+					source: "oauth",
+					updatedAt: stored.updatedAt,
+					invalid: true,
+					detail: stored.invalidReason,
+				};
+			}
+			const probe = await validateGitHubToken("github.com", stored.token, this.#fetch(), 5_000);
+			if ("error" in probe) {
+				if (/rejected|401|403/i.test(probe.error)) {
+					const reason = "Stored GitHub token was rejected (401) — reconnect GitHub.";
+					markGitAccountInvalid("github.com", reason);
+					return {
+						installed: true,
+						authenticated: false,
+						login: stored.login,
+						avatarUrl,
+						active: false,
+						source: "oauth",
+						updatedAt: stored.updatedAt,
+						invalid: true,
+						detail: reason,
+					};
+				}
+				// Network-only failure: preserve the cached identity without
+				// pretending we validated it right now.
+				return {
+					installed: true,
+					authenticated: true,
+					login: stored.login,
+					email: stored.email || undefined,
+					avatarUrl,
+					active: true,
+					source: "oauth",
+					updatedAt: stored.updatedAt,
+					detail: probe.error,
+				};
+			}
+			const changed =
+				(probe.login && probe.login !== stored.login) ||
+				(probe.email && probe.email !== stored.email) ||
+				(probe.userId !== undefined && probe.userId !== stored.userId);
+			if (changed) {
+				updateGitAccountIdentity("github.com", {
+					login: probe.login,
+					email: probe.email,
+					userId: probe.userId,
 				});
-				if (who.exit !== 0) return;
-				const [apiLogin, mail] = who.out.trim().split("\0");
-				if (!apiLogin) return;
-				writeGhToken(stored.token, { login: apiLogin, email: mail || undefined });
-			})();
+			}
+			markGitAccountValid("github.com");
+			const login = probe.login ?? stored.login;
 			return {
 				installed: true,
 				authenticated: true,
-				login: stored.login,
-				email: stored.email || undefined,
-				// Avatar is derived from the login (github.com/<login>.png),
-				// not fetched — api.github.com may be unreachable but
-				// github.com itself works (device flow proves it).
-				avatarUrl: stored.login ? `https://github.com/${stored.login}.png` : undefined,
+				login,
+				email: probe.email || stored.email || undefined,
+				...(probe.userId !== undefined
+					? { userId: probe.userId }
+					: stored.userId !== undefined
+						? { userId: stored.userId }
+						: {}),
+				avatarUrl: login ? `https://github.com/${login}.png` : undefined,
 				active: true,
 				source: "oauth",
 				updatedAt: stored.updatedAt,
 			};
 		}
-		if (ghPath() === null) return { installed: false };
+		if (this.#gh() === null) return { installed: false };
 		const status = await run(["auth", "status"]);
 		if (status.exit !== 0) {
 			return { installed: true, authenticated: false, detail: status.err.trim() || status.out.trim() };
@@ -691,9 +762,9 @@ export class GitHubService implements DaemonService {
 		let login = loginMatch?.[1];
 		let email = "";
 		if (who.exit === 0) {
-			const [apiLogin, mail] = who.out.trim().split("\0");
+			const [apiLogin, mail] = who.out.trim().split("\u0000");
 			if (apiLogin) login = apiLogin;
-			email = mail;
+			email = mail ?? "";
 		}
 		return {
 			installed: true,
@@ -712,7 +783,7 @@ export class GitHubService implements DaemonService {
 		// then polls github.authPoll until the user authorizes.
 		let resp: Response;
 		try {
-			resp = await fetch("https://github.com/login/device/code", {
+			resp = await this.#fetch()("https://github.com/login/device/code", {
 				method: "POST",
 				headers: { Accept: "application/json" },
 				body: new URLSearchParams({
@@ -744,13 +815,13 @@ export class GitHubService implements DaemonService {
 
 	async authPoll(params: unknown): Promise<unknown> {
 		// Poll the device-flow authorization; on success the token is
-		// imported into the gh keyring (gh auth login --with-token) so
-		// every existing gh-based RPC picks it up.
+		// resolved to its account identity BEFORE the single upsert so a first
+		// login never leaves a placeholder `github.com/pat` zombie behind.
 		const p = (params ?? {}) as { deviceCode?: string; interval?: number };
 		if (!p.deviceCode) throw new Error("deviceCode required");
 		let poll: Response;
 		try {
-			poll = await fetch("https://github.com/login/oauth/access_token", {
+			poll = await this.#fetch()("https://github.com/login/oauth/access_token", {
 				method: "POST",
 				headers: { Accept: "application/json" },
 				body: new URLSearchParams({
@@ -776,30 +847,22 @@ export class GitHubService implements DaemonService {
 		}
 		if (body.error) return { error: body.error_description ?? body.error };
 		if (!body.access_token) return { error: "no access token" };
-		// Persist the token daemon-side instead
-		// of `gh auth login --with-token` (whose validation requests
-		// api.github.com and fails the whole flow on flaky networks).
-		// gh RPCs receive it via GH_TOKEN env.
-		writeGhToken(body.access_token);
-		// Best-effort identity for the UI; unreachable api.github.com
-		// is tolerated — the token itself is already valid.
-		const gh = ghPath();
-		if (gh !== null) {
-			const who = Bun.spawnSync({
-				cmd: [gh, "api", "user", "--jq", '.login + "\\u0000" + (.email // "")'],
-				stdout: "pipe",
-				stderr: "pipe",
-				env: { ...process.env, GH_TOKEN: body.access_token },
-				windowsHide: true,
+		// Resolve the identity first; the token is written exactly once below.
+		// gh lookup is best-effort (unreachable api.github.com is tolerated);
+		// a later identity refresh migrates a token-only account's id.
+		const identity = await this.#lookupIdentity(body.access_token).catch(() => null);
+		if (identity?.login) {
+			upsertGitAccount({
+				host: "github.com",
+				kind: "github",
+				token: body.access_token,
+				login: identity.login,
+				email: identity.email,
+				userId: identity.userId,
 			});
-			if (who.exitCode === 0) {
-				const [login, email] = who.stdout.toString().trim().split("\0");
-				// Attach the identity to the account the basic write just
-				// created; a failed write here keeps the token-only account.
-				writeGhToken(body.access_token, { login, email: email || undefined });
-				return { connected: true, login: login || undefined };
-			}
+			return { connected: true, login: identity.login };
 		}
+		writeGhToken(body.access_token);
 		return { connected: true };
 	}
 
@@ -810,6 +873,14 @@ export class GitHubService implements DaemonService {
 		return { accounts: listGitAccounts() };
 	}
 
+	async accountSetActive(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { id?: string };
+		if (typeof p.id !== "string" || !p.id) return { error: "id required" };
+		const account = setActiveGitAccount(p.id);
+		if (!account) return { error: "unknown account" };
+		return { ok: true, id: account.id, accounts: listGitAccounts() };
+	}
+
 	async patConnect(params: unknown): Promise<unknown> {
 		// PAT 直接接入（GitHub Enterprise / 自托管兼容主机）：校验
 		// 通过才落库，新账号成为该主机的活跃凭据。
@@ -817,7 +888,7 @@ export class GitHubService implements DaemonService {
 		const token = typeof p.token === "string" ? p.token.trim() : "";
 		if (!token) return { error: "token required" };
 		const host = normalizeGitHost(p.host ?? "github.com") || "github.com";
-		const validated = await validateGitHubToken(host, token);
+		const validated = await validateGitHubToken(host, token, this.#fetch());
 		if ("error" in validated) return { error: validated.error };
 		const account = upsertGitAccount({
 			host,
@@ -825,6 +896,7 @@ export class GitHubService implements DaemonService {
 			token,
 			login: validated.login,
 			email: validated.email,
+			userId: validated.userId,
 		});
 		return { connected: true, id: account.id, login: account.login };
 	}
@@ -832,30 +904,56 @@ export class GitHubService implements DaemonService {
 	async accountRemove(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { id?: string };
 		if (typeof p.id !== "string" || !p.id) return { error: "id required" };
-		return { ok: removeGitAccount(p.id) };
+		const target = listGitAccounts().find(a => a.id === p.id);
+		const ok = removeGitAccount(p.id);
+		// Removing the active account promotes the host's newest remaining
+		// account; report which one so the UI can say so instead of implying
+		// a silent fallback to the gh CLI keyring.
+		const promoted =
+			ok && target?.active
+				? listGitAccounts().find(a => a.host === target.host && a.active && a.id !== p.id)
+				: undefined;
+		return {
+			ok,
+			...(promoted ? { promoted: { id: promoted.id, host: promoted.host, login: promoted.login } } : {}),
+		};
 	}
 
 	async authLogout(params: unknown): Promise<unknown> {
-		// Drop the daemon-owned token; also
-		// best-effort `gh auth logout --yes` for a keyring login the
-		// user made via the gh CLI directly. 10s cap on the gh spawn.
-		clearGhToken();
-		const gh = ghPath();
-		if (gh === null) return { ok: true };
-		const proc = Bun.spawn({
-			cmd: [gh, "auth", "logout", "--hostname", "github.com", "--yes"],
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		setTimeout(() => {
-			try {
-				proc.kill();
-			} catch {
-				// already exited
+		// "Disconnect all": remove every daemon-stored account (all hosts),
+		// then best-effort `gh auth logout` for those hosts so the UI cannot
+		// silently fall through to a different keyring identity.
+		const cleared = removeAllGitAccounts();
+		const gh = this.#gh();
+		if (gh === null) return { ok: true, ...cleared };
+		const hosts = cleared.hosts.length > 0 ? cleared.hosts : ["github.com"];
+		const details: string[] = [];
+		let allExited = true;
+		for (const host of hosts) {
+			const proc = Bun.spawn({
+				cmd: [gh, "auth", "logout", "--hostname", host, "--yes"],
+				stdout: "pipe",
+				stderr: "pipe",
+				windowsHide: true,
+			});
+			setTimeout(() => {
+				try {
+					proc.kill();
+				} catch {
+					// already exited
+				}
+			}, 10_000);
+			const [exit, err] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
+			if (exit !== 0) {
+				allExited = false;
+				const detail = err.trim();
+				if (detail) details.push(detail);
 			}
-		}, 10_000);
-		const [exit, err] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
-		return { ok: exit === 0, detail: exit === 0 ? undefined : err.trim() };
+		}
+		return {
+			ok: true,
+			...cleared,
+			...(allExited ? {} : { detail: details.join("\n").slice(0, 500) || "gh auth logout failed" }),
+		};
 	}
 }

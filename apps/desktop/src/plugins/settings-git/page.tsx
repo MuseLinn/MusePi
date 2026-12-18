@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { githubCommitIdentity, isValidGitEmail } from "@musepi/client-core/src/lib/git-identity";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	onUserAvatarChanged,
@@ -196,7 +197,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		try {
 			await rpc.request("github.authLogout", {});
 		} finally {
-			await refreshAuth();
+			await Promise.all([refreshAuth(), refreshAccounts()]);
 		}
 	};
 
@@ -209,16 +210,20 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		kind: string;
 		apiBase: string | null;
 		login?: string;
+		userId?: number;
 		email?: string;
 		updatedAt: string;
 		active: boolean;
 		tokenTail: string;
+		invalidReason?: string;
 	}
 	const [accounts, setAccounts] = useState<GitAccountRow[] | null>(null);
 	const [patHost, setPatHost] = useState("");
 	const [patToken, setPatToken] = useState("");
 	const [patBusy, setPatBusy] = useState(false);
 	const [patError, setPatError] = useState<string | null>(null);
+	const [accountBusy, setAccountBusy] = useState<string | null>(null);
+	const [accountError, setAccountError] = useState<string | null>(null);
 
 	const refreshAccounts = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -236,11 +241,36 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	}, [refreshAccounts]);
 
 	const removeAccount = async (id: string): Promise<void> => {
-		if (!rpc) return;
+		if (!rpc || accountBusy) return;
 		const ok = await confirm(t("general.confirmRemoveGitAccount"), undefined, { destructive: true });
 		if (!ok) return;
-		await rpc.request("github.accountRemove", { id }).catch(() => null);
-		await Promise.all([refreshAccounts(), refreshAuth()]);
+		setAccountBusy(id);
+		try {
+			await rpc.request("github.accountRemove", { id }).catch(() => null);
+			await Promise.all([refreshAccounts(), refreshAuth()]);
+		} finally {
+			setAccountBusy(null);
+		}
+	};
+
+	const setActiveAccount = async (id: string): Promise<void> => {
+		if (!rpc || accountBusy) return;
+		setAccountBusy(id);
+		setAccountError(null);
+		try {
+			const res: { ok?: boolean; error?: string; accounts?: GitAccountRow[] } = await rpc
+				.request<{ ok?: boolean; error?: string; accounts?: GitAccountRow[] }>("github.accountSetActive", { id })
+				.catch(error => ({ error: error instanceof Error ? error.message : String(error) }));
+			if (res?.error) {
+				setAccountError(res.error);
+				return;
+			}
+			if (Array.isArray(res?.accounts)) setAccounts(res.accounts);
+			else await refreshAccounts();
+			await refreshAuth();
+		} finally {
+			setAccountBusy(null);
+		}
 	};
 
 	const connectPat = async (): Promise<void> => {
@@ -304,6 +334,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			return null;
 		}
 	});
+	const [identityError, setIdentityError] = useState<string | null>(null);
 	const saveIdentities = (next: GitIdentity[]): void => {
 		setIdentities(next);
 		try {
@@ -312,21 +343,39 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			// storage unavailable
 		}
 	};
-	const addIdentity = async (): Promise<void> => {
-		const name = await prompt({ title: t("general.newIdentityName"), placeholder: t("general.identityName") });
-		if (!name) return;
-		const email = await prompt({ title: t("general.newIdentityEmail"), placeholder: t("general.identityEmail") });
-		if (!email) return;
-		const id = crypto.randomUUID();
-		saveIdentities([...identities, { id, name, email }]);
-		if (!defaultIdentity) {
-			setDefaultIdentity(id);
-			try {
-				localStorage.setItem("musepi-gui-git-default-identity", id);
-			} catch {
-				// storage unavailable
-			}
+	const makeDefaultIdentity = (id: string): void => {
+		setDefaultIdentity(id);
+		try {
+			localStorage.setItem("musepi-gui-git-default-identity", id);
+		} catch {
+			// storage unavailable
 		}
+	};
+	const addIdentity = async (): Promise<void> => {
+		setIdentityError(null);
+		const name = await prompt({ title: t("general.newIdentityName"), placeholder: t("general.identityName") });
+		if (!name?.trim()) return;
+		const email = await prompt({
+			title: t("general.newIdentityEmail"),
+			placeholder: t("general.identityEmailPlaceholder"),
+		});
+		if (!email?.trim()) return;
+		if (!isValidGitEmail(email)) {
+			setIdentityError(t("general.invalidIdentityEmail"));
+			return;
+		}
+		const id = crypto.randomUUID();
+		saveIdentities([...identities, { id, name: name.trim(), email: email.trim() }]);
+		if (!defaultIdentity) makeDefaultIdentity(id);
+	};
+	const addIdentityFromAccount = (account: GitAccountRow): void => {
+		setIdentityError(null);
+		const next = githubCommitIdentity(account);
+		if (!next) return;
+		const existing = identities.find(identity => identity.name === next.name && identity.email === next.email);
+		const id = existing?.id ?? crypto.randomUUID();
+		if (!existing) saveIdentities([...identities, { id, ...next }]);
+		if (!defaultIdentity) makeDefaultIdentity(id);
 	};
 	const removeIdentity = async (id: string): Promise<void> => {
 		const ok = await confirm(t("general.confirmDeleteIdentity"), undefined, { destructive: true });
@@ -393,7 +442,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							</div>
 						</div>
 						<button type="button" className="gui-btn" disabled={authLoading} onClick={() => void disableAuth()}>
-							{t("transcript.disable")}
+							{t("general.disconnectAllGithub")}
 						</button>
 					</div>
 				) : (
@@ -448,7 +497,12 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</div>
 					) : (
 						accounts.map(account => (
-							<div key={account.id} className="gui-github-card">
+							<div
+								key={account.id}
+								className="gui-github-card"
+								data-git-account={account.id}
+								data-git-account-active={account.active ? "true" : "false"}
+							>
 								<div className="gui-github-avatar">{account.login?.slice(0, 1).toUpperCase() ?? "?"}</div>
 								<div className="min-w-0 flex-1">
 									<div className="flex items-center gap-1.5">
@@ -457,17 +511,61 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 										<span className="text-[12px] text-[var(--color-text-muted)]">
 											{account.host} · {account.tokenTail}
 										</span>
-										{account.active && <span className="gui-badge">{t("general.gitAccountActive")}</span>}
+										{account.active && (
+											<span className="gui-badge" data-git-account-active-badge="">
+												{t("general.gitAccountActive")}
+											</span>
+										)}
+										{account.invalidReason && (
+											<span className="gui-badge" data-git-account-invalid="">
+												{t("general.gitAccountInvalid")}
+											</span>
+										)}
 									</div>
 									<div className="text-[12px] text-[var(--color-text-muted)]">
 										{new Date(account.updatedAt).toLocaleDateString()}
 									</div>
 								</div>
-								<button type="button" className="gui-btn" onClick={() => void removeAccount(account.id)}>
-									{t("general.removeGitAccount")}
-								</button>
+								<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+									{!account.active && (
+										<button
+											type="button"
+											className="gui-btn"
+											data-git-account-set-active={account.id}
+											disabled={accountBusy !== null}
+											onClick={() => void setActiveAccount(account.id)}
+										>
+											{t("general.setActiveGitAccount")}
+										</button>
+									)}
+									{account.login && (
+										<button
+											type="button"
+											className="gui-btn"
+											data-git-account-use-identity={account.id}
+											disabled={accountBusy !== null}
+											onClick={() => addIdentityFromAccount(account)}
+										>
+											{t("general.useGithubIdentity")}
+										</button>
+									)}
+									<button
+										type="button"
+										className="gui-btn"
+										data-git-account-remove={account.id}
+										disabled={accountBusy !== null}
+										onClick={() => void removeAccount(account.id)}
+									>
+										{t("general.removeGitAccount")}
+									</button>
+								</div>
 							</div>
 						))
+					)}
+					{accountError && (
+						<div className="mt-2 text-[12.5px] text-[var(--color-danger)]" role="alert">
+							{accountError}
+						</div>
 					)}
 
 					<div className="gui-settings-section-title mt-4">{t("general.patConnect")}</div>
@@ -524,17 +622,22 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			</div>
 
 			<div className="gui-settings-section">
-				<div className="flex items-center justify-between">
-					<div>
+				<div className="flex items-center justify-between gap-3">
+					<div className="min-w-0">
 						<div className="gui-settings-section-title">{t("general.identities")}</div>
 						<div className="gui-settings-section-desc">{t("general.identitiesDescription")}</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={() => void addIdentity()}>
+					<button type="button" className="gui-btn shrink-0 whitespace-nowrap" onClick={() => void addIdentity()}>
 						<Icon name="add" className="h-3.5 w-3.5" />
 						{t("general.newIdentity")}
 					</button>
 				</div>
 				<div className="gui-settings-group-card">
+					{identityError && (
+						<div className="gui-settings-row" role="alert" data-git-identity-error="">
+							<div className="text-[12.5px] text-[var(--color-danger)]">{identityError}</div>
+						</div>
+					)}
 					{systemIdentity && (systemIdentity.name || systemIdentity.email) && (
 						<div className="gui-identity-row" title={t("general.systemIdentityDescription")}>
 							<Icon name="key" className="h-4 w-4 text-[var(--color-text-faint)]" />
@@ -573,7 +676,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								</div>
 								<button
 									type="button"
-									className="gui-view-opt"
+									className="gui-view-opt w-auto shrink-0"
 									title={t("general.setDefault")}
 									aria-label={t("general.setDefault")}
 									disabled={defaultIdentity === idt.id}
@@ -590,7 +693,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								</button>
 								<button
 									type="button"
-									className="gui-view-opt gui-view-opt--danger"
+									className="gui-view-opt gui-view-opt--danger w-auto shrink-0"
 									title={t("settings.delete")}
 									aria-label={t("settings.delete")}
 									onClick={() => void removeIdentity(idt.id)}

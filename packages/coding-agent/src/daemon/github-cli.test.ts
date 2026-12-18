@@ -1,5 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import { parseRemoteOrigin, parseRepoList } from "./github-cli";
+import { parseGhUserOutput, parseRemoteOrigin, parseRepoList } from "./github-cli";
+
+describe("parseGhUserOutput (W528)", () => {
+	test("reads id, login and email from the three-field NUL output", () => {
+		expect(parseGhUserOutput("42\u0000bot\u0000bot@example.com\n")).toEqual({
+			userId: 42,
+			login: "bot",
+			email: "bot@example.com",
+		});
+	});
+
+	test("keeps login/email when the id is missing or the legacy two-field shape arrives", () => {
+		expect(parseGhUserOutput("bot\u0000bot@example.com")).toEqual({
+			login: "bot",
+			email: "bot@example.com",
+		});
+		expect(parseGhUserOutput("0\u0000bot\u0000")).toEqual({ login: "bot" });
+		expect(parseGhUserOutput("")).toBeNull();
+	});
+});
 
 describe("parseRemoteOrigin", () => {
 	test("https URL with .git suffix", () => {

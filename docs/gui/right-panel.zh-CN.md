@@ -123,7 +123,7 @@ lang: zh-CN
 - **同步行**（`GitSyncControls`，挂在子页签栏上，三个 git 页签都够得到）：获取/拉取/推送图标钮 + 上游 `↑n ↓m` 计数（每次操作后重读 `git.status`；错误截断显示在按钮旁）。拉取**永远走变基**（`git pull --rebase --no-autostash`）——不产生合并提交，脏树大声报错而不是静默 autostash。
 - **daemon RPC**（模块级 `runGit(cwd, args, timeoutMs)` 助手，与 `runGh` 同构）：`git.fetch`（`fetch --all`）、`git.pull`、`git.stashList`、`git.stashPush`、`git.stashPop`、`git.stashDrop`；`github.prs` 新增透传 `state` 参数（`open|closed|merged|all`）。`legacy-routes.ts` 白名单顺带补了之前漏掉的 `git.push` / `git.identity`（漂移修复——列表落后于处理器）。
 - **看板状态过滤**：`PrPane` 按选中状态拉取（`PR_STATE_SEGMENTS` 在打开/已关闭/全部之外加了 已合并/`merged`）——gh 原生支持 `merged`，无需客户端过滤。详情里的标签/审查者变成可移除芯片（`gui-chip-x` 上的 × → `github.prEdit removeLabels/removeReviewers`，仅限打开的 PR）。
-- **设置 Git 页账号卡**：`github.authStatus` 现在返回 `source: "oauth" | "gh-cli"` 和 `updatedAt`；卡片区分 设备授权 / gh CLI 两种来源（以前两种都写 gh CLI——是实打实的显示错误），设备授权连接的还显示连接日期。
+- **设置 Git 页账号卡**：`github.authStatus` 返回 `source: "oauth" | "gh-cli"`、`updatedAt`，并对被拒绝的已存 token 做 401/403 降级（`authenticated:false`、`invalid:true` + 重新连接提示）；卡片区分设备授权 / gh CLI 两种来源并显示连接日期；账号行可经 `github.accountSetActive` 切换该主机活跃账号；移除活跃账号会提升同主机最近使用的剩余账号；顶部操作改为明确的「断开全部」（`github.authLogout` 清除所有主机上的 daemon 账号，并同时刷新认证状态与账号列表）。已连接账号行可一键生成 noreply 提交身份（`<userId>+<login>@users.noreply.github.com`，无 id 时回落 `<login>@users.noreply.github.com`）。
 
-本轮明确的非目标：hunk 级暂存/丢弃（需要字节级补丁校验）、历史里的合并/变基/cherry-pick、分支删除/重命名、GitHub 多账号（daemon 单 token）、GitLab/Linear 供应商。
+本轮明确的非目标：hunk 级暂存/丢弃（需要字节级补丁校验）、历史里的合并/变基/cherry-pick、分支删除/重命名、per-repo GitHub 身份绑定、OS keyring/DPAPI 令牌存储与更窄的设备流 scope、GitLab/Linear 供应商。
 

@@ -1,16 +1,18 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setActiveGitAccount, upsertGitAccount } from "../src/daemon/git-accounts";
 import { AgentSecretStore } from "../src/secrets/agent-store";
 import type { ToolSession } from "../src/tools";
 import { BashTool } from "../src/tools/bash";
 
 const VALUE = "sk-super-secret-123";
 
-function makeSession(agentDir: string): ToolSession {
+function makeSession(agentDir: string, cwd: string = agentDir): ToolSession {
 	return {
-		cwd: agentDir,
+		cwd,
 		hasUI: false,
 		skills: [],
 		getSessionFile: () => null,
@@ -74,5 +76,48 @@ describe("bash agent-secret injection", () => {
 		expect(text).toContain("[secret:API_TOKEN]");
 		expect(text).not.toContain("caller-supplied-value");
 		expect(text).not.toContain(VALUE);
+	});
+
+	it("injects the active GitHub account for the origin host into bash without leaking it (W528)", async () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "musepi-agent-bash-gh-"));
+		const repo = mkdtempSync(join(tmpdir(), "musepi-agent-bash-repo-"));
+		spawnSync("git", ["init", "-q"], { cwd: repo });
+		spawnSync("git", ["remote", "add", "origin", "https://github.com/acme/repo.git"], { cwd: repo });
+		const activeToken = "ghp_active_bot_token_1234567890";
+		const otherToken = "ghp_other_human_token_999999";
+		const bot = upsertGitAccount(
+			{ host: "github.com", kind: "github", token: activeToken, login: "bot", userId: 42 },
+			agentDir,
+		);
+		upsertGitAccount({ host: "github.com", kind: "github", token: otherToken, login: "human" }, agentDir);
+		setActiveGitAccount(bot.id, agentDir);
+
+		const envBefore = process.env.GH_TOKEN;
+		const tool = new BashTool(makeSession(agentDir, repo));
+		const result = await tool.execute("call-gh-env", { command: `printf '%s' "$GH_TOKEN"` });
+		const text = textOf(result);
+		expect(text).toContain("[secret:GITHUB_TOKEN]");
+		expect(text).not.toContain(activeToken);
+		expect(text).not.toContain(otherToken);
+		// The value never enters the daemon process environment.
+		expect(process.env.GH_TOKEN).toBe(envBefore);
+
+		// Active account wins over a model-supplied GH_TOKEN, and only the
+		// active token's length is visible.
+		const lenResult = await tool.execute("call-gh-env-len", {
+			command: `printf 'len=%s' "\${#GH_TOKEN}"`,
+			env: { GH_TOKEN: "caller-wrong-token-123" },
+		});
+		expect(textOf(lenResult)).toContain(`len=${activeToken.length}`);
+
+		// git HTTPS auth rides GIT_CONFIG_* in the same child env, and its
+		// base64 value is redacted from output too.
+		const gitResult = await tool.execute("call-gh-git-env", {
+			command: `printf '%s|%s' "$GIT_CONFIG_KEY_0" "$GIT_CONFIG_VALUE_0"`,
+		});
+		const gitText = textOf(gitResult);
+		expect(gitText).toContain("http.https://github.com/.extraheader");
+		expect(gitText).toContain("[secret:GITHUB_TOKEN]");
+		expect(gitText).not.toContain(Buffer.from(`x-access-token:${activeToken}`, "utf8").toString("base64"));
 	});
 });

@@ -35,6 +35,12 @@ import type {
 import { DEFAULT_MAX_BYTES, enforceInlineByteCap, TailBuffer } from "../session/streaming-output";
 import { renderStatusLine } from "../tui";
 import { CachedOutputBlock, markFramedBlockComponent, outputBlockContentWidth } from "../tui/output-block";
+import {
+	githubAuthEnvDelta,
+	redactGithubAuthText,
+	registerGithubAuthSecret,
+	resolveAgentGithubAuth,
+} from "../utils/github-agent-auth";
 import { getSixelLineMask } from "../utils/sixel";
 import type { ToolSession } from ".";
 import { truncateForPrompt } from "./approval";
@@ -1085,9 +1091,16 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 			});
 			return { env: {}, redact: (text: string) => text };
 		});
-		const childEnv =
-			Object.keys(secretSnapshot.env).length > 0 ? { ...(resolvedEnv ?? {}), ...secretSnapshot.env } : resolvedEnv;
-		const redactOutput = (text: string): string => secretSnapshot.redact(text);
+		// Active GitHub account for this workspace's origin host: token and
+		// git HTTPS header ride only this child's env, never disk/process.env.
+		const agentDir = this.session.settings.getAgentDir();
+		const githubAuth = await resolveAgentGithubAuth(this.session.cwd, agentDir);
+		if (githubAuth) registerGithubAuthSecret(agentDir, githubAuth);
+		const baseEnv = { ...process.env, ...(resolvedEnv ?? {}), ...secretSnapshot.env };
+		const githubEnv = githubAuthEnvDelta(githubAuth, baseEnv);
+		const mergedEnv = { ...(resolvedEnv ?? {}), ...secretSnapshot.env, ...githubEnv };
+		const childEnv = Object.keys(mergedEnv).length > 0 ? mergedEnv : undefined;
+		const redactOutput = (text: string): string => secretSnapshot.redact(redactGithubAuthText(text, githubAuth));
 
 		// Resolve protocol URLs (skill://, agent://, etc.) in extracted cwd.
 		if (cwd?.includes("://") || cwd?.includes("local:/")) {

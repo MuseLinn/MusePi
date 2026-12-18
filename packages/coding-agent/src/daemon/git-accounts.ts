@@ -38,8 +38,13 @@ export interface GitAccountRecord {
 	/** Raw credential. Never leaves this module except via activeTokenForHost. */
 	token: string;
 	login?: string;
+	/** Numeric GitHub user id — lets the UI generate `<id>+<login>@users.noreply.github.com`. */
+	userId?: number;
 	email?: string;
 	updatedAt: string;
+	/** Last identity/credential validation failure (e.g. 401). Cleared on a new token or success. */
+	invalidReason?: string;
+	invalidAt?: string;
 }
 
 /** What list endpoints return: everything except the raw token. */
@@ -49,12 +54,15 @@ export interface GitAccountPublic {
 	kind: GitAccountKind;
 	apiBase: string | null;
 	login?: string;
+	userId?: number;
 	email?: string;
 	updatedAt: string;
 	/** true when this account is the host's active credential. */
 	active: boolean;
 	/** Token suffix for display (`…abcd`), 4 chars max. */
 	tokenTail: string;
+	/** Set when the stored credential was rejected by the host and needs reconnecting. */
+	invalidReason?: string;
 }
 
 interface GitAccountsFile {
@@ -68,12 +76,12 @@ const DEFAULT_API_BASE: Record<GitAccountKind, string | null> = {
 	github: "https://api.github.com",
 };
 
-function accountsPath(): string {
-	return path.join(getAgentDir(), "git-accounts.json");
+function accountsPath(agentDir?: string): string {
+	return path.join(agentDir ?? getAgentDir(), "git-accounts.json");
 }
 
-function legacyTokenPath(): string {
-	return path.join(getAgentDir(), "github-token.json");
+function legacyTokenPath(agentDir?: string): string {
+	return path.join(agentDir ?? getAgentDir(), "github-token.json");
 }
 
 /** Strip scheme/port/trailing slash; lowercase. A PAT form may hand us a
@@ -94,28 +102,101 @@ function emptyFile(): GitAccountsFile {
 	return { version: 1, activeByHost: {}, accounts: [] };
 }
 
+function newestAccountForHost(accounts: readonly GitAccountRecord[], host: string): GitAccountRecord | undefined {
+	return accounts.filter(a => a.host === host).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
+/**
+ * Repair legacy/duplicate document shapes on load: an account whose id still
+ * says `github.com/pat` but now carries a login is migrated to the canonical
+ * `host/login` id; a same-login zombie is dropped (preferring the newer token);
+ * `activeByHost` pointers always point at a surviving account (promoting the
+ * newest same-host account when the old pointer dangled).
+ */
+function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; changed: boolean } {
+	let changed = false;
+	const oldToNew = new Map<string, string>();
+	const byId = new Map<string, GitAccountRecord>();
+	for (const source of store.accounts) {
+		const account = { ...source };
+		const login = account.login?.trim() || undefined;
+		const targetId = login ? `${account.host}/${login}` : account.id;
+		if (targetId !== account.id) {
+			account.id = targetId;
+			changed = true;
+		}
+		if (typeof source.login === "string" && source.login !== (login ?? "")) {
+			if (login) account.login = login;
+			else delete account.login;
+		}
+		oldToNew.set(source.id, account.id);
+		const existing = byId.get(account.id);
+		if (!existing) {
+			byId.set(account.id, account);
+			continue;
+		}
+		const existingCanonical = existing.id === source.id;
+		const candidateCanonical = account.id === source.id;
+		const preferCandidate =
+			existingCanonical !== candidateCanonical
+				? candidateCanonical
+				: account.updatedAt.localeCompare(existing.updatedAt) > 0;
+		if (preferCandidate) {
+			if (existing.email && !account.email) account.email = existing.email;
+			byId.set(account.id, account);
+		} else if (account.email && !existing.email) {
+			existing.email = account.email;
+		}
+		changed = true;
+	}
+	const accounts = [...byId.values()];
+	if (accounts.length !== store.accounts.length) changed = true;
+	const activeByHost: Record<string, string> = { ...store.activeByHost };
+	const seenHosts = new Set([...accounts.map(a => a.host), ...Object.keys(activeByHost)]);
+	for (const host of seenHosts) {
+		const current = activeByHost[host];
+		const mapped = current ? (oldToNew.get(current) ?? current) : undefined;
+		let next = mapped;
+		if (!next || !byId.has(next)) {
+			const promote = newestAccountForHost(accounts, host);
+			next = promote?.id;
+		}
+		if (next) {
+			if (activeByHost[host] !== next) activeByHost[host] = next;
+		} else if (host in activeByHost) {
+			delete activeByHost[host];
+		}
+		if (current !== activeByHost[host]) changed = true;
+	}
+	const normalized: GitAccountsFile = { version: 1, activeByHost, accounts };
+	if (JSON.stringify(normalized) !== JSON.stringify(store)) changed = true;
+	return { store: normalized, changed };
+}
+
 /** Read the store, migrating the legacy single-token file on first use. */
-function readStore(): GitAccountsFile {
-	const file = accountsPath();
+function readStore(agentDir?: string): GitAccountsFile {
+	const file = accountsPath(agentDir);
 	try {
 		const raw = fs.readFileSync(file, "utf8");
 		const parsed = JSON.parse(raw) as Partial<GitAccountsFile>;
 		if (Array.isArray(parsed.accounts)) {
-			return {
+			const normalized = normalizeStore({
 				version: 1,
 				activeByHost: parsed.activeByHost && typeof parsed.activeByHost === "object" ? parsed.activeByHost : {},
 				accounts: parsed.accounts.filter(
 					(a): a is GitAccountRecord =>
 						typeof a?.id === "string" && typeof a?.host === "string" && typeof a?.token === "string",
 				),
-			};
+			});
+			if (normalized.changed) writeStore(normalized.store, agentDir);
+			return normalized.store;
 		}
 	} catch {
 		// missing or corrupt → fall through to legacy/migration
 	}
 	// First run on an upgraded install: adopt the old github-token.json.
 	try {
-		const raw = fs.readFileSync(legacyTokenPath(), "utf8");
+		const raw = fs.readFileSync(legacyTokenPath(agentDir), "utf8");
 		const parsed = JSON.parse(raw) as { token?: string; login?: string; email?: string; updatedAt?: string };
 		if (typeof parsed.token === "string" && parsed.token.length > 0) {
 			const account = buildAccount({
@@ -132,9 +213,9 @@ function readStore(): GitAccountsFile {
 				activeByHost: { "github.com": account.id },
 				accounts: [account],
 			};
-			writeStore(migrated);
+			writeStore(migrated, agentDir);
 			try {
-				fs.unlinkSync(legacyTokenPath());
+				fs.unlinkSync(legacyTokenPath(agentDir));
 			} catch {
 				// leave the orphan — the new file is authoritative from here
 			}
@@ -144,15 +225,15 @@ function readStore(): GitAccountsFile {
 		// no legacy file — fresh install
 	}
 	try {
-		fs.unlinkSync(legacyTokenPath());
+		fs.unlinkSync(legacyTokenPath(agentDir));
 	} catch {
 		// already gone / not ours to delete
 	}
 	return emptyFile();
 }
 
-function writeStore(store: GitAccountsFile): void {
-	fs.writeFileSync(accountsPath(), JSON.stringify(store, null, 2), { mode: 0o600 });
+function writeStore(store: GitAccountsFile, agentDir?: string): void {
+	fs.writeFileSync(accountsPath(agentDir), JSON.stringify(store, null, 2), { mode: 0o600 });
 }
 
 function buildAccount(input: {
@@ -161,6 +242,7 @@ function buildAccount(input: {
 	apiBase: string | null;
 	token: string;
 	login?: string;
+	userId?: number;
 	email?: string;
 	updatedAt?: string;
 }): GitAccountRecord {
@@ -173,14 +255,15 @@ function buildAccount(input: {
 		apiBase: input.apiBase ?? DEFAULT_API_BASE[input.kind] ?? null,
 		token: input.token,
 		login,
+		...(typeof input.userId === "number" && Number.isFinite(input.userId) ? { userId: input.userId } : {}),
 		email: input.email?.trim() ? input.email.trim() : undefined,
 		updatedAt: input.updatedAt ?? new Date().toISOString(),
 	};
 }
 
 /** All accounts, newest first per host, with the raw token masked out. */
-export function listGitAccounts(): GitAccountPublic[] {
-	const store = readStore();
+export function listGitAccounts(agentDir?: string): GitAccountPublic[] {
+	const store = readStore(agentDir);
 	const active = store.activeByHost;
 	return [...store.accounts]
 		.sort((a, b) => (a.host === b.host ? b.updatedAt.localeCompare(a.updatedAt) : a.host.localeCompare(b.host)))
@@ -190,10 +273,12 @@ export function listGitAccounts(): GitAccountPublic[] {
 			kind: a.kind,
 			apiBase: a.apiBase,
 			login: a.login,
+			...(a.userId !== undefined ? { userId: a.userId } : {}),
 			email: a.email,
 			updatedAt: a.updatedAt,
 			active: active[a.host] === a.id,
 			tokenTail: maskTail(a.token),
+			...(a.invalidReason ? { invalidReason: a.invalidReason } : {}),
 		}));
 }
 
@@ -202,26 +287,57 @@ export function listGitAccounts(): GitAccountPublic[] {
  * is active; adding an account makes it active (it was just validated, the
  * stale one was not).
  */
-export function activeTokenForHost(host: string): GitAccountRecord | null {
-	const store = readStore();
+export function activeTokenForHost(host: string, agentDir?: string): GitAccountRecord | null {
+	const store = readStore(agentDir);
 	const id = store.activeByHost[normalizeGitHost(host)];
 	if (!id) return null;
 	return store.accounts.find(a => a.id === id) ?? null;
 }
 
+/** Make an existing account the active credential for its host. Returns the
+ *  record or null when the id is unknown; never touches any gh keyring. */
+export function setActiveGitAccount(id: string, agentDir?: string): GitAccountRecord | null {
+	const store = readStore(agentDir);
+	const account = store.accounts.find(a => a.id === id);
+	if (!account) return null;
+	store.activeByHost[account.host] = account.id;
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// same tolerance as upsert: the live store may be unavailable
+	}
+	return account;
+}
+
 /** Insert or replace an account for (host, login) — same login re-login
  *  replaces the token, a different login adds a second account. Makes the
  *  account active for its host. Returns the stored record. */
-export function upsertGitAccount(input: {
-	host: string;
-	kind: GitAccountKind;
-	apiBase?: string | null;
-	token: string;
-	login?: string;
-	email?: string;
-}): GitAccountRecord {
-	const store = readStore();
+export function upsertGitAccount(
+	input: {
+		host: string;
+		kind: GitAccountKind;
+		apiBase?: string | null;
+		token: string;
+		login?: string;
+		userId?: number;
+		email?: string;
+	},
+	agentDir?: string,
+): GitAccountRecord {
+	const store = readStore(agentDir);
 	const account = buildAccount({ ...input, apiBase: input.apiBase ?? null });
+	// A zombie `host/pat` entry carrying the same login is superseded by the
+	// canonical login id; drop it so a re-login never leaves two accounts.
+	if (account.login) {
+		store.accounts = store.accounts.filter(
+			a =>
+				!(
+					a.host === account.host &&
+					a.login?.toLowerCase() === account.login!.toLowerCase() &&
+					a.id === `${a.host}/pat`
+				),
+		);
+	}
 	// Same account (same id) is replaced in place; everything else keeps
 	// its slot so list ordering stays stable across a re-login.
 	const idx = store.accounts.findIndex(a => a.id === account.id);
@@ -229,7 +345,7 @@ export function upsertGitAccount(input: {
 	else store.accounts.push(account);
 	store.activeByHost[account.host] = account.id;
 	try {
-		writeStore(store);
+		writeStore(store, agentDir);
 	} catch {
 		// agent dir unavailable — account lost on restart, same tolerance
 		// the legacy file had
@@ -239,39 +355,115 @@ export function upsertGitAccount(input: {
 
 /** Merge a fresh identity lookup into the active account of a host —
  *  the background `gh api user` refresh must not clobber a concurrent
- *  re-login's newer token, so only identity fields move. */
-export function updateGitAccountIdentity(host: string, identity: { login?: string; email?: string }): void {
-	const store = readStore();
-	const id = store.activeByHost[normalizeGitHost(host)];
+ *  re-login's newer token, so only identity fields move. A first device-flow
+ *  login that wrote the placeholder `host/pat` account migrates its id to the
+ *  canonical `host/login` and repairs the host pointer. */
+export function updateGitAccountIdentity(
+	host: string,
+	identity: { login?: string; email?: string; userId?: number },
+	agentDir?: string,
+): void {
+	const store = readStore(agentDir);
+	const normalizedHost = normalizeGitHost(host);
+	const id = store.activeByHost[normalizedHost];
 	if (!id) return;
 	const account = store.accounts.find(a => a.id === id);
 	if (!account) return;
-	if (identity.login?.trim()) account.login = identity.login.trim();
+	const login = identity.login?.trim();
+	if (login) {
+		const canonical = `${normalizedHost}/${login}`;
+		if (account.id !== canonical) {
+			// Merge into an existing canonical account if one exists (e.g. a
+			// previous identity refresh already created it), keeping this
+			// active account's token as the current credential.
+			store.accounts = store.accounts.filter(a => a.id !== canonical || a.id === account.id);
+			account.id = canonical;
+			store.activeByHost[normalizedHost] = canonical;
+		}
+		account.login = login;
+	}
 	if (identity.email?.trim()) account.email = identity.email.trim();
+	if (typeof identity.userId === "number" && Number.isFinite(identity.userId)) account.userId = identity.userId;
+	if (login || identity.email?.trim() || identity.userId !== undefined) {
+		delete account.invalidReason;
+		delete account.invalidAt;
+	}
 	account.updatedAt = new Date().toISOString();
 	try {
-		writeStore(store);
+		writeStore(store, agentDir);
 	} catch {
 		// same tolerance as the legacy write
 	}
 }
 
-/** Remove one account; clears the host's active pointer when it pointed
- *  there (the host's RPCs fall back to the gh CLI keyring). */
-export function removeGitAccount(id: string): boolean {
-	const store = readStore();
-	const before = store.accounts.length;
+/** Mark an account's stored credential rejected (e.g. 401) until reconnected. */
+export function markGitAccountInvalid(host: string, reason: string, agentDir?: string): void {
+	const store = readStore(agentDir);
+	const id = store.activeByHost[normalizeGitHost(host)];
+	if (!id) return;
+	const account = store.accounts.find(a => a.id === id);
+	if (!account || account.invalidReason === reason) return;
+	account.invalidReason = reason;
+	account.invalidAt = new Date().toISOString();
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// best effort: a rejected token still fails at call time
+	}
+}
+
+/** Clear a previously-recorded invalidation after a successful validation. */
+export function markGitAccountValid(host: string, agentDir?: string): void {
+	const store = readStore(agentDir);
+	const id = store.activeByHost[normalizeGitHost(host)];
+	if (!id) return;
+	const account = store.accounts.find(a => a.id === id);
+	if (!account || (!account.invalidReason && !account.invalidAt)) return;
+	delete account.invalidReason;
+	delete account.invalidAt;
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// best effort
+	}
+}
+
+/** Remove one account. When it was the host's active credential, promote the
+ *  host's most recently updated remaining account; only an empty host falls
+ *  back to the gh CLI keyring (and that pointer is cleared explicitly). */
+export function removeGitAccount(id: string, agentDir?: string): boolean {
+	const store = readStore(agentDir);
+	const target = store.accounts.find(a => a.id === id);
+	if (!target) return false;
 	store.accounts = store.accounts.filter(a => a.id !== id);
-	if (store.accounts.length === before) return false;
-	for (const [host, activeId] of Object.entries(store.activeByHost)) {
-		if (activeId === id) delete store.activeByHost[host];
+	if (store.activeByHost[target.host] === id) {
+		const next = newestAccountForHost(store.accounts, target.host);
+		if (next) store.activeByHost[target.host] = next.id;
+		else delete store.activeByHost[target.host];
 	}
 	try {
-		writeStore(store);
+		writeStore(store, agentDir);
 	} catch {
 		// removal stays in-memory for this process — same tolerance as above
 	}
 	return true;
+}
+
+/** Remove every stored git account (explicit "disconnect all"). Returns the
+ *  host list that was cleared so callers can decide what gh keyring to drop. */
+export function removeAllGitAccounts(agentDir?: string): { removed: number; hosts: string[] } {
+	const store = readStore(agentDir);
+	const hosts = [...new Set(store.accounts.map(a => a.host))];
+	const removed = store.accounts.length;
+	if (removed === 0) return { removed: 0, hosts: [] };
+	store.accounts = [];
+	store.activeByHost = {};
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// best effort
+	}
+	return { removed, hosts };
 }
 
 /**
@@ -293,7 +485,8 @@ export async function validateGitHubToken(
 	host: string,
 	token: string,
 	fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch,
-): Promise<{ login?: string; email?: string } | { error: string }> {
+	timeoutMs: number = 10_000,
+): Promise<{ login?: string; email?: string; userId?: number } | { error: string }> {
 	const apiBase = gitApiBaseForHost(host);
 	let resp: Response;
 	try {
@@ -303,7 +496,7 @@ export async function validateGitHubToken(
 				Accept: "application/vnd.github+json",
 				"X-GitHub-Api-Version": "2022-11-28",
 			},
-			signal: AbortSignal.timeout(10_000),
+			signal: AbortSignal.timeout(timeoutMs),
 		});
 	} catch (err) {
 		return {
@@ -315,9 +508,10 @@ export async function validateGitHubToken(
 	}
 	if (resp.status === 401 || resp.status === 403) return { error: "token rejected by the host (401)" };
 	if (!resp.ok) return { error: `host answered ${resp.status}` };
-	const body = (await resp.json().catch(() => ({}))) as { login?: unknown; email?: unknown };
+	const body = (await resp.json().catch(() => ({}))) as { login?: unknown; email?: unknown; id?: unknown };
 	return {
 		login: typeof body.login === "string" ? body.login : undefined,
 		email: typeof body.email === "string" ? body.email : undefined,
+		userId: typeof body.id === "number" && Number.isFinite(body.id) ? body.id : undefined,
 	};
 }

@@ -19,10 +19,12 @@ export async function runGit(
 	cwd: string,
 	args: string[],
 	timeoutMs = 30_000,
+	env?: Record<string, string | undefined>,
 ): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
 	const proc = Bun.spawn({
 		cmd: ["git", ...args],
 		cwd,
+		...(env ? { env } : {}),
 		stdout: "pipe",
 		stderr: "pipe",
 		windowsHide: true,

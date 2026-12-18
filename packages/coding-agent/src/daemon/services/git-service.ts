@@ -12,12 +12,19 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { getAgentDir } from "@musepi/pi-utils";
 import {
 	diff as gitDiff,
 	readBlob as gitReadBlob,
 	restore as gitRestore,
 	worktree as gitWorktrees,
 } from "../../utils/git";
+import {
+	githubAuthEnvDelta,
+	redactGithubAuthText,
+	registerGithubAuthSecret,
+	resolveAgentGithubAuth,
+} from "../../utils/github-agent-auth";
 import { runGit, runGitRead, runGitWrite } from "../git-runner";
 import type { DaemonService } from "./types";
 
@@ -52,6 +59,19 @@ export class GitService implements DaemonService {
 
 	private cwd(): string {
 		return this.deps.cwd();
+	}
+
+	/** Child env carrying the workspace origin host's active GitHub account
+	 *  (if any) without touching the daemon process env or disk. */
+	private async gitAuthEnv(cwd: string): Promise<{
+		env: Record<string, string | undefined> | undefined;
+		auth: Awaited<ReturnType<typeof resolveAgentGithubAuth>>;
+	}> {
+		const auth = await resolveAgentGithubAuth(cwd);
+		if (!auth) return { env: undefined, auth };
+		registerGithubAuthSecret(getAgentDir(), auth);
+		const delta = githubAuthEnvDelta(auth, process.env);
+		return { env: { ...process.env, ...delta }, auth };
 	}
 
 	async log(params: unknown): Promise<unknown> {
@@ -682,10 +702,12 @@ export class GitService implements DaemonService {
 		// cap: the first push of a branch can be slow.
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
+		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
 		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> => {
 			const proc = Bun.spawn({
 				cmd: ["git", ...args],
 				cwd,
+				...(authEnv ? { env: authEnv } : {}),
 				stdout: "pipe",
 				stderr: "pipe",
 				windowsHide: true,
@@ -701,7 +723,11 @@ export class GitService implements DaemonService {
 				proc.exited.catch(() => null),
 				new Response(proc.stdout).text(),
 				new Response(proc.stderr).text(),
-			]).then(([exitCode, stdout, stderr]) => ({ exitCode, stdout, stderr }));
+			]).then(([exitCode, stdout, stderr]) => ({
+				exitCode,
+				stdout: redactGithubAuthText(stdout, auth),
+				stderr: redactGithubAuthText(stderr, auth),
+			}));
 		};
 		let res = await run(["push"]);
 		if (
@@ -721,11 +747,15 @@ export class GitService implements DaemonService {
 		// needed for a panel-sized sync control. 30s cap: network.
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const res = await runGit(cwd, ["fetch", "--all"]);
+		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
+		const res = await runGit(cwd, ["fetch", "--all"], 30_000, authEnv);
 		if (res.exitCode !== 0) {
 			return {
 				ok: false,
-				error: (res.stderr.trim() || res.stdout.trim() || "git fetch failed").slice(0, 500),
+				error: redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git fetch failed", auth).slice(
+					0,
+					500,
+				),
 			};
 		}
 		return { ok: true };
@@ -738,9 +768,16 @@ export class GitService implements DaemonService {
 		// autostash.
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const res = await runGit(cwd, ["pull", "--rebase", "--no-autostash"]);
+		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
+		const res = await runGit(cwd, ["pull", "--rebase", "--no-autostash"], 30_000, authEnv);
 		if (res.exitCode !== 0) {
-			return { ok: false, error: (res.stderr.trim() || res.stdout.trim() || "git pull failed").slice(0, 500) };
+			return {
+				ok: false,
+				error: redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git pull failed", auth).slice(
+					0,
+					500,
+				),
+			};
 		}
 		return { ok: true };
 	}

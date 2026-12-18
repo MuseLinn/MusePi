@@ -22,6 +22,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getGithubCacheDbPath, logger } from "@musepi/pi-utils";
 import type { Settings } from "../config/settings";
+import { activeTokenForHost } from "../daemon/git-accounts";
 import { ToolAbortError } from "./tool-errors";
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -187,6 +188,7 @@ interface AuthKeyMemoEntry {
 	envSig: string;
 	hostsPath: string;
 	hostsMtimeMs: number;
+	activeSig: string;
 	value: string | undefined;
 }
 const AUTH_KEY_TOKEN_ENV_VARS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
@@ -209,6 +211,11 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 		const value = process.env[name];
 		if (value) envSig += `${name}=${value.length}:${value}\0`;
 	}
+	// The daemon's active account token is what `github.run` actually sends
+	// (`GH_TOKEN` injected per child process, not in `process.env`); include it
+	// so switching the active account cannot reuse another account's cache.
+	const activeToken = activeTokenForHost(host)?.token ?? "";
+	const activeSig = activeToken ? Bun.hash(activeToken).toString(36) : "";
 	let hostsMtimeMs = -1;
 	try {
 		hostsMtimeMs = fs.statSync(hostsPath, { throwIfNoEntry: false })?.mtimeMs ?? -1;
@@ -216,7 +223,13 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 		logger.debug("github cache: failed to stat gh hosts config for cache identity", { err: String(err) });
 	}
 	const memo = authKeyMemo.get(host);
-	if (memo && memo.envSig === envSig && memo.hostsPath === hostsPath && memo.hostsMtimeMs === hostsMtimeMs) {
+	if (
+		memo &&
+		memo.envSig === envSig &&
+		memo.hostsPath === hostsPath &&
+		memo.hostsMtimeMs === hostsMtimeMs &&
+		memo.activeSig === activeSig
+	) {
 		return memo.value;
 	}
 
@@ -228,6 +241,10 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 		hasCredentialMaterial = true;
 		parts.push(`${name}:${value}`);
 	}
+	if (activeToken) {
+		hasCredentialMaterial = true;
+		parts.push(`active:${activeToken}`);
+	}
 	try {
 		const hosts = fs.readFileSync(hostsPath, "utf8");
 		hasCredentialMaterial = true;
@@ -238,7 +255,7 @@ export function resolveGithubCacheAuthKey(host: string = process.env.GH_HOST || 
 		}
 	}
 	const value = hasCredentialMaterial ? `${host}:${hashCacheIdentity(parts)}` : undefined;
-	authKeyMemo.set(host, { envSig, hostsPath, hostsMtimeMs, value });
+	authKeyMemo.set(host, { envSig, hostsPath, hostsMtimeMs, activeSig, value });
 	return value;
 }
 

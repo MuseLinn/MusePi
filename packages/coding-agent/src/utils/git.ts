@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { $which, hasFsCode, isEacces, isEisdir, isEnoent, isEnotdir, Snowflake } from "@musepi/pi-utils";
+import { $which, getAgentDir, hasFsCode, isEacces, isEisdir, isEnoent, isEnotdir, Snowflake } from "@musepi/pi-utils";
 import type { Subprocess } from "bun";
 import {
 	parseDiffHunks as parseCommitDiffHunks,
@@ -12,6 +12,12 @@ import {
 import type { FileDiff, FileHunks, NumstatEntry } from "../commit/types";
 import { REJECT_PROMPT_COMMAND } from "../exec/non-interactive-env";
 import { ToolAbortError, ToolError, throwIfAborted } from "../tools/tool-errors";
+import {
+	githubAuthEnvDelta,
+	redactGithubAuthText,
+	registerGithubAuthSecret,
+	resolveAgentGithubAuth,
+} from "./github-agent-auth";
 
 // ════════════════════════════════════════════════════════════════════════════
 // Types
@@ -478,13 +484,35 @@ function formatCommandFailure(
 	return `git ${args.join(" ")} failed with exit code ${result.exitCode}`;
 }
 
+const GITHUB_AUTH_GIT_COMMANDS = new Set(["push", "fetch", "pull", "clone", "ls-remote", "submodule"]);
+
+/** Whether the git invocation may talk to a remote (only these receive the
+ *  workspace's active GitHub credential; local status/diff/commit spawn
+ *  exactly as before and never probe the origin). */
+function gitNeedsGithubAuth(args: readonly string[]): boolean {
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]!;
+		if (arg === "-C" || arg === "-c" || arg === "--git-dir" || arg === "--work-tree" || arg === "--config-env") {
+			i++;
+			continue;
+		}
+		if (arg.startsWith("-")) continue;
+		return GITHUB_AUTH_GIT_COMMANDS.has(arg);
+	}
+	return false;
+}
+
 async function git(cwd: string, args: readonly string[], options: CommandOptions = {}): Promise<GitCommandResult> {
 	const commandArgs = withShortLivedGitConfig(options.readOnly ? withNoOptionalLocks(args) : [...args]);
 	let child: Subprocess;
+	const auth = gitNeedsGithubAuth(commandArgs) ? await resolveAgentGithubAuth(cwd) : null;
+	if (auth) registerGithubAuthSecret(getAgentDir(), auth);
+	const mergedEnv = { ...(options.env ?? {}) };
+	const authDelta = githubAuthEnvDelta(auth, { ...process.env, ...mergedEnv });
 	try {
 		child = Bun.spawn(["git", ...commandArgs], {
 			cwd,
-			env: buildGitEnv(options.env),
+			env: buildGitEnv({ ...mergedEnv, ...authDelta }),
 			signal: options.signal,
 			stdin: normalizeStdin(options.stdin),
 			stdout: "pipe",
@@ -501,7 +529,13 @@ async function git(cwd: string, args: readonly string[], options: CommandOptions
 		throw err;
 	}
 
-	return await collectSubprocessResult("git", commandArgs, child, options);
+	const result = await collectSubprocessResult("git", commandArgs, child, options);
+	if (!auth) return result;
+	return {
+		exitCode: result.exitCode,
+		stdout: redactGithubAuthText(result.stdout, auth),
+		stderr: redactGithubAuthText(result.stderr, auth),
+	};
 }
 
 function withNoOptionalLocks(args: readonly string[]): string[] {
@@ -2533,10 +2567,14 @@ export const github = {
 		if (!$which("gh")) {
 			throw new ToolError("GitHub CLI (gh) is not installed. Install it from https://cli.github.com/.");
 		}
+		const auth = await resolveAgentGithubAuth(cwd);
+		if (auth) registerGithubAuthSecret(getAgentDir(), auth);
+		const baseEnv = buildGhEnv();
+		const env = { ...baseEnv, ...githubAuthEnvDelta(auth, baseEnv) };
 		try {
 			const child = Bun.spawn(["gh", ...args], {
 				cwd,
-				env: buildGhEnv(),
+				env,
 				stdin: "ignore",
 				stdout: "pipe",
 				stderr: "pipe",
@@ -2546,10 +2584,12 @@ export const github = {
 			const { stdout, stderr, exitCode } = await collectSubprocessResult("gh", args, child, {});
 			throwIfAborted(signal);
 			const trim = options?.trimOutput !== false;
+			const out = trim ? stdout.trim() : stdout;
+			const err = trim ? stderr.trim() : stderr;
 			return {
 				exitCode: exitCode ?? 0,
-				stdout: trim ? stdout.trim() : stdout,
-				stderr: trim ? stderr.trim() : stderr,
+				stdout: redactGithubAuthText(out, auth),
+				stderr: redactGithubAuthText(err, auth),
 			};
 		} catch (error) {
 			if (signal?.aborted) throw new ToolAbortError();

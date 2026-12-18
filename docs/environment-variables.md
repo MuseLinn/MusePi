@@ -99,6 +99,8 @@ These are consumed via `getEnvApiKey()` (`packages/ai/src/stream.ts`) unless not
 | `GH_TOKEN`             | GitHub API auth in web scraper                   | Web scraper fallback after `GITHUB_TOKEN`  |
 | `GITHUB_TOKEN`         | GitHub API auth in web scraper                   | Web scraper checks this before `GH_TOKEN`  |
 
+Agent sessions also receive the active GitHub account only in tool subprocesses, never in the daemon process env: when the session cwd's git `origin` is a parseable URL and the daemon has an active, non-invalid account for that host, `github`/`git`/bash (and `git.push`/`fetch`/`pull`) children get `GH_TOKEN` (github.com) or `GH_ENTERPRISE_TOKEN` + `GH_HOST` (enterprise), plus an appended `GIT_CONFIG_COUNT/KEY_n/VALUE_n` pair carrying an `http.https://<host>/.extraheader` Basic auth header for HTTPS remotes. No origin, an unparseable origin, or no active account for that host leaves the environment unchanged; SSH remotes still use SSH. Values are redacted from tool results and registered with the session obfuscator. The existing tool approval policy gates command execution for every approval tier (including yolo), so this injection does not widen permissions.
+
 ### Auth broker / auth gateway (remote credential vault)
 
 When the broker is enabled, the local SQLite credential store is bypassed and all OAuth refresh / access tokens live on the broker host. See [`auth-broker-gateway.md`](./auth-broker-gateway.html) for the full protocol, CLI surface, and 5-min/15-s usage cache layering.

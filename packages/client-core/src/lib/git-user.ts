@@ -1,11 +1,12 @@
 /**
  * Best-effort git identity for the user gutter avatar, read through the
- * daemon's `fs.read` RPC (no shell access in the renderer).
+ * daemon's `git.identity` RPC (no shell access and no path guessing in the
+ * renderer).
  *
- * Resolution order: the workspace's own `.git/config` `[user]` section,
- * then the user's global `~/.gitconfig` (home derived from the workspace
- * path — the macOS convention `/Users/<name>/…`). Missing repo configs
- * are cached as null so we don't re-query on every message.
+ * The daemon runs `git config user.name/user.email` in the workspace cwd, so
+ * local `.git/config`, the user's global config and Windows path conventions
+ * all resolve on the machine where git actually runs. Missing configs are
+ * cached as null so we don't re-query on every message.
  */
 
 import type { RpcClient } from "@musepi/client-core";
@@ -15,7 +16,8 @@ export interface GitUser {
 	email: string;
 }
 
-/** Parse a git config file's `[user]` section (name/email keys). */
+/** Parse a git config file's `[user]` section (name/email keys). Kept as a
+ *  pure helper for callers/tests; `readGitUser` itself uses `git.identity`. */
 export function parseGitConfig(content: string): GitUser | null {
 	const lines = content.split(/\r?\n/);
 	let inUser = false;
@@ -41,35 +43,29 @@ export function parseGitConfig(content: string): GitUser | null {
 
 const cache = new Map<string, GitUser | null>();
 
-/** Resolve the git identity for a workspace via the daemon's fs.read. */
+/** Resolve the git identity for a workspace via the daemon's `git.identity` RPC. */
 export async function readGitUser(rpc: RpcClient, cwd: string): Promise<GitUser | null> {
 	if (!cwd) return null;
 	const hit = cache.get(cwd);
 	if (hit !== undefined) return hit;
-
-	const readConfig = async (path: string): Promise<GitUser | null> => {
-		try {
-			const res = await rpc.request<{ content: string | null }>("fs.read", { path });
-			return res?.content ? parseGitConfig(res.content) : null;
-		} catch {
-			return null;
-		}
-	};
-
-	// Walk up from the workspace to the filesystem root: the repo's .git
-	// dir may sit at musepi-omp/.git while the session cwd is a package
-	// subdirectory (openchamber gets the same identity from git config).
 	let user: GitUser | null = null;
-	const parts = cwd.split("/").filter(Boolean);
-	for (let i = parts.length; i >= 1 && !user; i--) {
-		user = await readConfig(`/${parts.slice(0, i).join("/")}/.git/config`);
-	}
-	if (!user) {
-		// Global fallback: ~/.gitconfig, home derived from the macOS path
-		// convention /Users/<name>/… (no env access in the renderer).
-		const home = /^\/Users\/[^/]+/.exec(cwd)?.[0];
-		if (home) user = await readConfig(`${home}/.gitconfig`);
+	try {
+		const res = await rpc.request<{
+			name?: string | null;
+			email?: string | null;
+			source?: "local" | "global";
+		} | null>("git.identity", { cwd });
+		const name = typeof res?.name === "string" ? res.name.trim() : "";
+		const email = typeof res?.email === "string" ? res.email.trim() : "";
+		if (name || email) user = { name, email };
+	} catch {
+		user = null;
 	}
 	cache.set(cwd, user);
 	return user;
+}
+
+/** Clear the per-cwd memo (tests / after changing git config). */
+export function clearGitUserCacheForTests(): void {
+	cache.clear();
 }

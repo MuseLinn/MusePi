@@ -100,6 +100,8 @@
 | `GH_TOKEN`              | Web scraper 中的 GitHub API 认证           | Web scraper 在 `GITHUB_TOKEN` 之后的回退      |
 | `GITHUB_TOKEN`          | Web scraper 中的 GitHub API 认证           | Web scraper 先检查此变量再检查 `GH_TOKEN`     |
 
+Agent 会话也会拿到活跃 GitHub 账号，但只注入工具子进程，不进入 daemon 进程环境变量：当会话 cwd 的 git `origin` 是能解析的 URL、且该主机在 daemon 里有一份活跃且未失效的账号时，`github`/`git`/bash（以及 `git.push`/`fetch`/`pull`）子进程会得到 `GH_TOKEN`（github.com）或 `GH_ENTERPRISE_TOKEN` + `GH_HOST`（企业版），并通过追加的 `GIT_CONFIG_COUNT/KEY_n/VALUE_n` 携带 HTTPS remote 用的 `http.https://<host>/.extraheader` Basic 认证头。无 origin、origin 不可解析或该主机无活跃账号时环境保持不变；SSH remote 仍走 SSH。token 派生值会从工具结果中脱敏并注册到会话 obfuscator。所有审批档位（含 yolo）仍受既有工具审批策略约束，注入不会扩大权限。
+
 ### Auth broker / auth gateway（远程凭据库）
 
 启用 broker 后，本地 SQLite 凭据存储被绕过，所有 OAuth refresh / access token 都存放在 broker 主机上。关于完整协议、CLI 表面以及 5 分钟/15 秒的使用缓存分层，见 [`auth-broker-gateway.md`](./auth-broker-gateway.html)。
