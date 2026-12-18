@@ -1,0 +1,5 @@
+# Consistency record for autoresearch.md / autoresearch.zh-CN.md
+# Blob hashes at last confirmed-consistent state. Edit one side -> update the other
+# in the same PR, then re-record: bun run verify-translation-pairing --write docs/autoresearch
+autoresearch.md: 84bbb29c6ae668e3c193518ef461b6817d38609e
+autoresearch.zh-CN.md: f81a4e2a29c0aa3b803db8e55ee392d00c42e736

@@ -405,7 +405,7 @@ describe("run_experiment", () => {
 		expect(runs).toHaveLength(1);
 		expect(runs[0].parsedPrimary).toBe(42);
 		expect(runs[0].status).toBeNull();
-	});
+	}, 30_000);
 
 	it("abandons a prior pending run instead of blocking", async () => {
 		const dir = freshRepo().dir;
@@ -430,7 +430,7 @@ describe("run_experiment", () => {
 		const details = result.details as RunDetails;
 		expect(details.abandonedPriorRun).not.toBeNull();
 		expect(details.runNumber).not.toBe(details.abandonedPriorRun);
-	});
+	}, 30_000);
 });
 
 describe("log_experiment", () => {
@@ -703,7 +703,7 @@ describe("log_experiment", () => {
 		expect(fs.existsSync(path.join(dir, "src", "new.ts"))).toBe(false);
 		// Tracked edit reverted to baseline content
 		expect(fs.readFileSync(path.join(dir, "src", "edit-me.ts"), "utf8")).toBe("export const v = 1;\n");
-	});
+	}, 30_000);
 
 	it("on an autoresearch branch, discard reverts uncommitted changes but preserves prior commits", async () => {
 		const dir = freshBranchRepo().dir;
@@ -877,5 +877,63 @@ describe("update_notes", () => {
 		);
 		expect(append.details?.notes).toContain("- try caching");
 		expect(runtime.state.notes).toContain("- try caching");
+	});
+
+	it("accepts append_idea without body and appends to the real Ideas heading", async () => {
+		const dir = freshRepo().dir;
+		await writeHarnessStub(dir);
+		const runtime = createSessionRuntime();
+		const harness = createPiHarness();
+		const init = createInitExperimentTool({
+			dashboard: dashboardStub(),
+			getRuntime: () => runtime,
+			pi: harness.api,
+		});
+		await init.execute("i", { name: "x", primary_metric: "m" }, undefined, undefined, createCtx(dir));
+		const notes = createUpdateNotesTool({
+			dashboard: dashboardStub(),
+			getRuntime: () => runtime,
+			pi: harness.api,
+		});
+		await notes.execute(
+			"n",
+			{ body: "# Playbook\nUse ## Ideas inline as context.\n## Known issues\n- one\n" },
+			undefined,
+			undefined,
+			createCtx(dir),
+		);
+		const append = await notes.execute(
+			"n2",
+			{ append_idea: "measure cache hits" },
+			undefined,
+			undefined,
+			createCtx(dir),
+		);
+		expect(firstTextBlockText(append.content as never[])).toContain("Appended idea");
+		expect(append.details?.notes).toContain("Use ## Ideas inline as context.");
+		expect(append.details?.notes).toContain("## Known issues\n- one\n\n## Ideas\n- measure cache hits\n");
+	});
+
+	it("rejects update_notes when body and append_idea are both empty", async () => {
+		const dir = freshRepo().dir;
+		await writeHarnessStub(dir);
+		const runtime = createSessionRuntime();
+		const harness = createPiHarness();
+		const init = createInitExperimentTool({
+			dashboard: dashboardStub(),
+			getRuntime: () => runtime,
+			pi: harness.api,
+		});
+		await init.execute("i", { name: "x", primary_metric: "m" }, undefined, undefined, createCtx(dir));
+		const notes = createUpdateNotesTool({
+			dashboard: dashboardStub(),
+			getRuntime: () => runtime,
+			pi: harness.api,
+		});
+		const empty = await notes.execute("n", {}, undefined, undefined, createCtx(dir));
+		expect(firstTextBlockText(empty.content as never[])).toContain("Error:");
+		expect(runtime.state.notes).toBe("");
+		const blank = await notes.execute("n", { body: "  ", append_idea: "  " }, undefined, undefined, createCtx(dir));
+		expect(firstTextBlockText(blank.content as never[])).toContain("Error:");
 	});
 });

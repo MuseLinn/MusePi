@@ -27,7 +27,7 @@ describe("botLaneSettings", () => {
 		// The peer verbs are denied because they describe subagents inside the
 		// conversation — a bot spawns none, so their roster is empty by
 		// construction and read as "no teammates" when a bot asked about its team.
-		for (const name of ["goal", "task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+		for (const name of ["goal", "task", "send_message", "list_agents", "check_inbox"]) {
 			expect(disabled).toContain(name);
 		}
 		// The person's own denylist survives the union.

@@ -73,7 +73,6 @@ import {
 import { supportsExternalThinking, ThinkTool } from "./think";
 import { TodoTool } from "./todo";
 import { isToolOwnerActive, pluginProvidesTool, resolveToolImplementation } from "./tool-ownership";
-import { WorkflowTool } from "./workflow";
 import { WriteTool } from "./write";
 import { isMountableUnderXdev } from "./xdev";
 import { YieldTool } from "./yield";
@@ -125,7 +124,6 @@ export * from "./todo";
 export * from "./tool-ownership";
 export * from "./tts";
 export * from "./vibe";
-export * from "./workflow";
 export * from "./write";
 export * from "./xdev";
 export * from "./yield";
@@ -182,7 +180,6 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	office_render: s => new OfficeRenderTool(s),
 	office_convert: s => new OfficeConvertTool(s),
 	office_recalculate: s => new OfficeRecalculateTool(s),
-	workflow: s => new WorkflowTool(s),
 	request_card: s => new RequestCardTool(s),
 	request_login: s => new RequestLoginTool(s),
 	request_contact: s => new RequestContactTool(s),

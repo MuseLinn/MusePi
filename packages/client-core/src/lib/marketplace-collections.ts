@@ -73,7 +73,7 @@ export const MARKETPLACE_COLLECTIONS: readonly MarketplaceCollection[] = [
 		id: "task-flow",
 		title: "任务与流程",
 		blurb: "任务、待办、流程编排与检查点回滚，长任务有头有尾、能回头。",
-		appRefs: ["tool-task", "tool-todo", "tool-workflow", "tool-checkpoint", "tool-rewind"],
+		appRefs: ["tool-task", "tool-todo", "tool-checkpoint", "tool-rewind"],
 	},
 	{
 		id: "desktop-as-workspace",

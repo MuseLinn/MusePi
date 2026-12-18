@@ -15,7 +15,7 @@ import { registerComputerPrompts } from "../src/plugins/io/computer/prompts";
 import { PromptHost } from "../src/prompts/host";
 import { buildSystemPrompt } from "../src/system-prompt";
 
-const WORKBENCH_TOOLS = ["read", "bash", "edit", "write", "grep", "glob", "task", "workflow", "computer"];
+const WORKBENCH_TOOLS = ["read", "bash", "edit", "write", "grep", "glob", "task", "computer"];
 const BOT_TOOLS = WORKBENCH_TOOLS.filter(tool => !BOT_DENIED_TOOL_NAMES.includes(tool));
 
 function assembleHostSectionNames(activeTools: string[]): string[] {

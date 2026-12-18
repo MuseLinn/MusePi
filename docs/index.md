@@ -76,7 +76,7 @@ Installer defaults to the prebuilt release binary (`musepi-<os>-<arch>` + `SHA25
 
 ## Board & Automation
 
-- [board-dashboard-intro.md](board-dashboard-intro.html) · [advisor-watchdog.md](advisor-watchdog.html)
+- [board-dashboard-intro.md](board-dashboard-intro.html) · [advisor-watchdog.md](advisor-watchdog.html) · [autoresearch.md](autoresearch.html)
 
 ## TUI
 

@@ -392,6 +392,8 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 					has_goal: goal.trim().length > 0,
 					goal,
 					working_dir: ctx.cwd,
+					has_constraints: state.constraints.length > 0,
+					constraints: state.constraints,
 					default_metric_name: state.metricName,
 					metric_name: state.metricName,
 					has_branch: Boolean(state.branch),
@@ -432,11 +434,15 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 		opts: { keepTree: boolean; resetTreeForce: boolean },
 	): Promise<void> {
 		const storage = await openAutoresearchStorage(ctx.cwd);
-		const session = storage.getActiveSession();
 		const branchName = await tryReadBranch(ctx.cwd);
+		const session = storage.getActiveSessionForBranch(branchName);
+		if (!session) {
+			ctx.ui.notify("No active autoresearch session for the current branch; nothing was cleared.", "warning");
+			return;
+		}
 		const onAutoresearchBranch = branchName?.startsWith("autoresearch/") ?? false;
 		const shouldResetTree = !opts.keepTree && (onAutoresearchBranch || opts.resetTreeForce);
-		if (shouldResetTree && session?.baselineCommit) {
+		if (shouldResetTree && session.baselineCommit) {
 			try {
 				await git.reset(ctx.cwd, { hard: true, target: session.baselineCommit });
 				await git.clean(ctx.cwd);
@@ -453,9 +459,7 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 
 		removeLegacyArtifacts(ctx.cwd);
 
-		if (session) {
-			storage.closeSession(session.id);
-		}
+		storage.closeSession(session.id);
 		runtime.state = createExperimentState();
 		runtime.goal = null;
 		runtime.lastRunDuration = null;

@@ -8,7 +8,11 @@ import {
 	findBestKeptMetric,
 	reconstructControlState,
 } from "@musepi/pi-coding-agent/autoresearch/state";
-import { AutoresearchStorage, closeAllAutoresearchStorages } from "@musepi/pi-coding-agent/autoresearch/storage";
+import {
+	AutoresearchStorage,
+	closeAllAutoresearchStorages,
+	openAutoresearchStorage,
+} from "@musepi/pi-coding-agent/autoresearch/storage";
 import type { ExperimentResult } from "@musepi/pi-coding-agent/autoresearch/types";
 import type {
 	ExtensionCommandContext,
@@ -585,6 +589,97 @@ describe("autoresearch slash command", () => {
 		expect(harness.notifications.some(n => n.message.includes("Autoresearch enabled"))).toBe(false);
 		expect(harness.execCalls.find(c => c.command === "git" && c.args[0] === "checkout")).toBeUndefined();
 		expect(harness.sentMessages).toEqual([]);
+	});
+
+	it("clears only the active session on the current branch, never another branch's baseline", async () => {
+		const dir = makeTempDir().path();
+		const currentBranch = "autoresearch/a-20261219";
+		const harness = createCommandHarness(dir, async (_command, args) => {
+			if (args[0] === "rev-parse") return { code: 0, stderr: "", stdout: `${dir}\n` };
+			if (args[0] === "branch" && args[1] === "--show-current") {
+				return { code: 0, stderr: "", stdout: `${currentBranch}\n` };
+			}
+			return { code: 0, stderr: "", stdout: "" };
+		});
+		const resetTargets: Array<string | undefined> = [];
+		vi.spyOn(git, "reset").mockImplementation(async (_cwd, options) => {
+			resetTargets.push(options?.target);
+		});
+		vi.spyOn(git, "clean").mockResolvedValue();
+		const storage = await openAutoresearchStorage(dir);
+		const sessionA = storage.openSession({
+			name: "branch a",
+			goal: "a",
+			primaryMetric: "m",
+			metricUnit: "ms",
+			direction: "lower",
+			preferredCommand: "bash autoresearch.sh",
+			branch: currentBranch,
+			baselineCommit: "aaaaaaaaaaaa",
+			maxIterations: null,
+			scopePaths: [],
+			offLimits: [],
+			constraints: [],
+			secondaryMetrics: [],
+		});
+		const sessionB = storage.openSession({
+			name: "branch b",
+			goal: "b",
+			primaryMetric: "m",
+			metricUnit: "ms",
+			direction: "lower",
+			preferredCommand: "bash autoresearch.sh",
+			branch: "autoresearch/b-20261219",
+			baselineCommit: "bbbbbbbbbbbb",
+			maxIterations: null,
+			scopePaths: [],
+			offLimits: [],
+			constraints: [],
+			secondaryMetrics: [],
+		});
+
+		await harness.command.handler("clear", harness.ctx);
+
+		expect(resetTargets).toEqual(["aaaaaaaaaaaa"]);
+		expect(storage.getSessionById(sessionA.id)?.closedAt).not.toBeNull();
+		expect(storage.getSessionById(sessionB.id)?.closedAt).toBeNull();
+		expect(harness.notifications.some(n => n.message.includes("cleared"))).toBe(true);
+	});
+
+	it("refuses to clear when the current branch has no active session", async () => {
+		const dir = makeTempDir().path();
+		const harness = createCommandHarness(dir, async (_command, args) => {
+			if (args[0] === "rev-parse") return { code: 0, stderr: "", stdout: `${dir}\n` };
+			if (args[0] === "branch" && args[1] === "--show-current") {
+				return { code: 0, stderr: "", stdout: "main\n" };
+			}
+			return { code: 0, stderr: "", stdout: "" };
+		});
+		const reset = vi.spyOn(git, "reset");
+		const storage = await openAutoresearchStorage(dir);
+		const other = storage.openSession({
+			name: "other branch",
+			goal: "x",
+			primaryMetric: "m",
+			metricUnit: "ms",
+			direction: "lower",
+			preferredCommand: "bash autoresearch.sh",
+			branch: "autoresearch/other-20261219",
+			baselineCommit: "cccccccccccc",
+			maxIterations: null,
+			scopePaths: [],
+			offLimits: [],
+			constraints: [],
+			secondaryMetrics: [],
+		});
+
+		await harness.command.handler("clear", harness.ctx);
+
+		expect(reset).not.toHaveBeenCalled();
+		expect(storage.getSessionById(other.id)?.closedAt).toBeNull();
+		expect(
+			harness.notifications.some(n => n.type === "warning" && n.message.includes("No active autoresearch session")),
+		).toBe(true);
 	});
 });
 

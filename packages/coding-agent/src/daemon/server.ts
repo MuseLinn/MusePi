@@ -6755,41 +6755,8 @@ export class DaemonServer {
 				const p = (params ?? {}) as { cwd?: string };
 				const arCwd = p.cwd ?? this.#host.cwd();
 				try {
-					const { openAutoresearchStorageIfExists } = await import("../autoresearch/storage");
-					const storage = await openAutoresearchStorageIfExists(arCwd);
-					if (!storage) return { active: null, runs: [] };
-					// Branch is intentionally null here: matching any active
-					// session is the desktop-parity behavior (the TUI resolves
-					// the branch from git; the GUI panel shows the branch the
-					// storage recorded on the session row).
-					const session = storage.getActiveSessionForBranch(null);
-					if (!session) return { active: null, runs: [] };
-					const runs = storage.listRuns(session.id);
-					return {
-						active: {
-							branch: session.branch,
-							goal: session.goal,
-							primaryMetric: session.primaryMetric,
-							metricUnit: session.metricUnit,
-							direction: session.direction,
-							preferredCommand: session.preferredCommand,
-							currentSegment: session.currentSegment,
-							maxIterations: session.maxIterations,
-							notes: session.notes,
-							createdAt: session.createdAt,
-						},
-						runs: runs.map(r => ({
-							segment: r.segment,
-							command: r.command,
-							status: r.status ?? null,
-							startedAt: r.startedAt,
-							durationMs: r.durationMs,
-							exitCode: r.exitCode,
-							timedOut: r.timedOut,
-							metric: r.parsedPrimary,
-							metrics: r.parsedMetrics,
-						})),
-					};
+					const { readAutoresearchStatus } = await import("../autoresearch/status");
+					return await readAutoresearchStatus(arCwd);
 				} catch {
 					return { active: null, runs: [] };
 				}

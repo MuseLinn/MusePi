@@ -35,11 +35,10 @@ interface PollEscalationState {
 export type AsyncJobType = "bash" | "task" | "agnes-video";
 /**
  * Refined kind of a job whose `type` cannot express it. Background questions
- * and workflows run as `task` jobs so every existing job surface keeps
- * working, but the job row still records which it is (with
- * `questionCount`/`toolCallId`).
+ * run as `task` jobs so every existing job surface keeps working, but the job
+ * row still records which it is (with `questionCount`/`toolCallId`).
  */
-export type AsyncJobKind = "question" | "workflow";
+export type AsyncJobKind = "question";
 
 export interface AsyncJob {
 	id: string;

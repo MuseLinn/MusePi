@@ -526,7 +526,7 @@ describe("bot lane policy", () => {
 				throw new Error("bot session did not boot");
 			})();
 		const botTools = new Set(bot.agentSession.getEnabledToolNames());
-		for (const name of ["goal", "task", "workflow"]) {
+		for (const name of ["goal", "task"]) {
 			expect(botTools.has(name)).toBe(false);
 		}
 		// The workbench peer verbs describe subagents inside this conversation;
@@ -568,7 +568,7 @@ describe("bot lane policy", () => {
 
 		const bench = await workbench(host, root);
 		const benchTools = new Set(bench.agentSession.getEnabledToolNames());
-		for (const name of ["ask", "task", "workflow"]) {
+		for (const name of ["ask", "task"]) {
 			expect(benchTools.has(name)).toBe(true);
 		}
 	}, 30000);
@@ -590,7 +590,7 @@ describe("bot lane policy", () => {
 
 		for (const id of ["codemode", "codeonly", "plain"]) {
 			const tools = await bootTools(id);
-			for (const name of ["task", "workflow", "send_message", "list_agents", "check_inbox"]) {
+			for (const name of ["task", "send_message", "list_agents", "check_inbox"]) {
 				expect(tools.has(name)).toBe(false);
 			}
 			expect(tools.has("delegate_bot")).toBe(true);

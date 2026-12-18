@@ -44,7 +44,6 @@ export const BUILTIN_TOOL_NAMES = [
 	"office_render",
 	"office_convert",
 	"office_recalculate",
-	"workflow",
 	"request_card",
 	"request_contact",
 	"request_login",

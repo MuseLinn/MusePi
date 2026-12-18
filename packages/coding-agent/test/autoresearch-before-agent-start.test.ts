@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { createAutoresearchExtension } from "@musepi/pi-coding-agent/autoresearch";
-import { closeAllAutoresearchStorages } from "@musepi/pi-coding-agent/autoresearch/storage";
+import { closeAllAutoresearchStorages, openAutoresearchStorage } from "@musepi/pi-coding-agent/autoresearch/storage";
 import type {
 	BeforeAgentStartEvent,
 	BeforeAgentStartEventResult,
@@ -143,5 +143,40 @@ describe("autoresearch before_agent_start handler", () => {
 		expect(result).toBeDefined();
 		const rendered = (result.systemPrompt as string[])[0];
 		expect(rendered.startsWith("alpha block\n\nbeta block")).toBe(true);
+	});
+
+	it("renders recorded session constraints into the injected prompt", async () => {
+		const storage = await openAutoresearchStorage(cwdDir.path());
+		storage.openSession({
+			name: "constrained probe",
+			goal: "speed up",
+			primaryMetric: "ms",
+			metricUnit: "ms",
+			direction: "lower",
+			preferredCommand: "bash autoresearch.sh",
+			branch: "autoresearch/test",
+			baselineCommit: "abc123",
+			maxIterations: null,
+			scopePaths: [],
+			offLimits: [],
+			constraints: ["no public api change", "keep dependencies pinned"],
+			secondaryMetrics: [],
+		});
+		const { handlers } = buildHarness();
+		if (!handlers.session_start || !handlers.before_agent_start) {
+			throw new Error("Autoresearch extension should register both session_start and before_agent_start");
+		}
+		const ctx = makeCtx(cwdDir.path());
+		await handlers.session_start({ type: "session_start" } as SessionStartEvent, ctx);
+		const event: BeforeAgentStartEvent = {
+			type: "before_agent_start",
+			prompt: "kick off",
+			systemPrompt: ["base"],
+		};
+		const result = (await handlers.before_agent_start(event, ctx)) as BeforeAgentStartEventResult;
+		const rendered = (result.systemPrompt as string[])[0];
+		expect(rendered).toContain("Recorded constraints");
+		expect(rendered).toContain("- no public api change");
+		expect(rendered).toContain("- keep dependencies pinned");
 	});
 });

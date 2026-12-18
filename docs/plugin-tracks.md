@@ -75,7 +75,7 @@ row — the bundle selection is the narrower fact, and only a composition row ca
 prompt and declares no preset rows; its capability comes from three parts — the base prompt in
 `system-prompt.md`, the top-level tools declared explicitly in `STANDARD_TOP_LEVEL_TOOL_NAMES`
 (read/write/bash/edit/glob/grep/computer/eval/task/process/send_message/list_agents/check_inbox/
-learn/manage_skill/todo/ask/present/workflow/office_render/office_convert/office_recalculate/
+learn/manage_skill/todo/ask/present/office_render/office_convert/office_recalculate/
 web_search, locked against essentials + `XDEV_KEEP_TOP_LEVEL` by a drift test), and the
 remaining tools discovered on demand through the `xd://` catalogue. Capability packs (file
 tools, delegation, LSP, compaction and so on) are supplied by automatic environment discovery
@@ -106,7 +106,7 @@ owner decides whether a tool **may exist**, the provider decides **what runs**.
 
 **Against dsh's `standard`**: what dsh has and MusePi has aligned — `tool-bash`, `tool-fs`,
 `tool-fs-search`, `tool-todo`, `tool-ask-user`, `tool-web`, `tool-skill`, `tool-goal`,
-`tool-jobs`, `tool-schedule`, `tool-subagent`, `tool-cordis`, `tool-present`, `tool-workflow`,
+`tool-jobs`, `tool-schedule`, `tool-subagent`, `tool-cordis`, `tool-present`,
 `tool-plugin-manager` / `tool-plugin-market` (MusePi's `plugin_manager` / `plugin_market`).
 What MusePi has and dsh does not — `notify_user` (progress updates), `knowledge` (project
 knowledge base), `checkpoint` / `rewind` (session checkpoints), `security_scan`,

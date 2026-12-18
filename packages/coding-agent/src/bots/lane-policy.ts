@@ -7,7 +7,7 @@
  * `standard` and removes exactly the goal tool and delegation:
  *
  * - the goal tool: a bot does not run the workbench's persistent objective;
- * - delegation (`subagent`, `subagent_fork`, `workflow`): a subagent runs where
+ * - delegation (`subagent`, `subagent_fork`): a subagent runs where
  *   the user cannot see or stop it and is cancelled when the conversation moves
  *   on, so its conclusion is lost. A bot that needs parallel work hands it to
  *   another bot.
@@ -59,15 +59,13 @@ import {
  * Built-in tools a bot session never offers.
  *
  * Names are MusePi's own: `task` is the subagent spawner (its
- * `subagent`/`subagent_fork` counterpart), and `workflow` is the scripted
- * fan-out across those subagents. `goal` is hidden in ordinary sessions too;
+ * `subagent`/`subagent_fork` counterpart). `goal` is hidden in ordinary sessions too;
  * denying it here keeps a bot from acquiring it through a preset or goal mode
  * that would otherwise force the tool back in.
  */
 export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
 	"goal",
 	"task",
-	"workflow",
 	"send_message",
 	"list_agents",
 	"check_inbox",

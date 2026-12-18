@@ -252,7 +252,6 @@ export const TOOL_OWNERS: Readonly<Record<string, ToolOwner>> = {
 	office_render: { domain: "tool", id: "office" },
 	office_convert: { domain: "tool", id: "office" },
 	office_recalculate: { domain: "tool", id: "office" },
-	workflow: { domain: "tool", id: "workflow" },
 	// Skill authoring and image inspection.
 	manage_skill: { domain: "tool", id: "manage_skill" },
 	inspect_image: { domain: "tool", id: "inspect_image" },

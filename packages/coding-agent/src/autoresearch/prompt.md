@@ -43,6 +43,12 @@ You are running an autonomous experiment loop. You MUST keep iterating until the
 - `log_experiment` records the modified paths. Files outside `scope_paths` or inside `off_limits` are recorded as `scope_deviations` on the run.
 - If you keep a run with deviations, pass `justification` explaining why. Without it, the run logs but is flagged in the next iteration's prompt as unjustified.
 - If a previous run looks reward-hacked or otherwise wrong, pass `flag_runs: [{ run_id, reason }]` on the next `log_experiment` to exclude it from baseline and best-metric calculations.
+{{#if has_constraints}}
+### Recorded constraints
+{{#each constraints}}
+- {{this}}
+{{/each}}
+{{/if}}
 
 {{#if has_notes}}
 ### Your notes (use `update_notes` to edit)

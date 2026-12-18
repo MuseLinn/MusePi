@@ -9,7 +9,7 @@ import { openAutoresearchStorageIfExists } from "../storage";
 import type { AutoresearchToolFactoryOptions } from "../types";
 
 const updateNotesSchema = type({
-	body: type("string").describe("replacement notes body"),
+	"body?": type("string").describe("replacement notes body"),
 	"append_idea?": type("string").describe("append as bullet under Ideas instead of replacing body"),
 });
 
@@ -42,10 +42,19 @@ export function createUpdateNotesTool(
 				};
 			}
 
-			const nextNotes =
-				params.append_idea !== undefined && params.append_idea.trim().length > 0
-					? appendIdea(session.notes, params.append_idea.trim())
-					: params.body;
+			const trimmedIdea = params.append_idea?.trim() ?? "";
+			const body = typeof params.body === "string" ? params.body : undefined;
+			if (trimmedIdea.length === 0 && (body === undefined || body.trim().length === 0)) {
+				return {
+					content: [
+						{
+							type: "text",
+							text: "Error: provide a non-empty `body` to replace notes or a non-empty `append_idea` to add an idea.",
+						},
+					],
+				};
+			}
+			const nextNotes = trimmedIdea.length > 0 ? appendIdea(session.notes, trimmedIdea) : body!;
 
 			storage.updateSession(session.id, { notes: nextNotes });
 			const refreshed = storage.getSessionById(session.id);
@@ -61,7 +70,7 @@ export function createUpdateNotesTool(
 					{
 						type: "text",
 						text:
-							params.append_idea !== undefined
+							trimmedIdea.length > 0
 								? `Appended idea (${nextNotes.length} chars total).`
 								: `Notes updated (${nextNotes.length} chars).`,
 					},
@@ -70,7 +79,7 @@ export function createUpdateNotesTool(
 			};
 		},
 		renderCall(args, _options, theme): Text {
-			const preview = args.append_idea ?? args.body.slice(0, 100);
+			const preview = (args.append_idea ?? args.body ?? "").slice(0, 100);
 			return new Text(
 				`${theme.fg("toolTitle", theme.bold("update_notes"))} ${theme.fg("muted", truncateToWidth(replaceTabs(preview), 100))}`,
 				0,
@@ -91,9 +100,9 @@ function appendIdea(currentNotes: string, idea: string): string {
 	if (trimmed.length === 0) {
 		return `${IDEAS_HEADING}\n- ${idea}\n`;
 	}
-	if (trimmed.includes(IDEAS_HEADING)) {
-		const lines = trimmed.split("\n");
-		const ideasIndex = lines.findIndex(line => line.trim() === IDEAS_HEADING);
+	const lines = trimmed.split("\n");
+	const ideasIndex = lines.findIndex(line => line.trim() === IDEAS_HEADING);
+	if (ideasIndex >= 0) {
 		// find end of ideas section (next heading or end of file)
 		let insertAt = lines.length;
 		for (let i = ideasIndex + 1; i < lines.length; i += 1) {
