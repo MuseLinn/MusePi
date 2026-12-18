@@ -511,6 +511,27 @@ export function BotManagePane({
 		}
 	};
 
+	/**
+	 * Stop the current turn (same `session.abort` as the top computer capsule's
+	 * Stop) without disabling the computer tool for the next turn. Takeover
+	 * also aborts the running agent before the user drives the machine.
+	 */
+	const abortComputerRun = async (): Promise<void> => {
+		if (!sessionId || busy) return;
+		setBusy(true);
+		try {
+			await rpc.request("session.abort", { sessionId, clearQueue: true });
+		} catch (error) {
+			pushActionToast({
+				kind: "error",
+				message: t("agents.botComputerAbortFailed"),
+				details: errorText(error),
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	/** The workplace and the tool's availability are one decision, not two:
 	 *  `off` really turns the tool off, and any other choice needs it on.
 	 *  Leaving them able to disagree is how a bar says "off" while the agent
@@ -1458,6 +1479,7 @@ export function BotManagePane({
 									setComputerWindowOpen(true);
 								}}
 								onToggle={next => void setComputer(next)}
+								onStopRun={() => void abortComputerRun()}
 							/>
 						</>
 					) : (
@@ -1559,7 +1581,8 @@ export function BotManagePane({
 						place={computerPlace}
 						busy={busy}
 						onPlaceChange={changeComputerPlace}
-						onStop={() => void setComputer(false)}
+						onStop={() => void abortComputerRun()}
+						onTakeOver={() => void abortComputerRun()}
 						onClose={() => setComputerWindowOpen(false)}
 					/>
 				</div>

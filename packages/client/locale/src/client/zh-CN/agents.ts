@@ -413,6 +413,7 @@ export const agents = {
 	"agents.botComputerEntryRunning": "使用中",
 	"agents.botComputerEntryOff": "已关闭",
 	"agents.botComputerToggleFailed": "无法切换电脑操作",
+	"agents.botComputerAbortFailed": "无法停止本轮",
 	"agents.botLibrarySearch": "搜索资料库",
 	"agents.botLibraryAll": "全部",
 	"agents.botLibraryFiles": "文件",

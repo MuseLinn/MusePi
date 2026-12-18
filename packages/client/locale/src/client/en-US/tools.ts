@@ -307,6 +307,7 @@ export const tools = {
 	"tools.computerHandBack": "Hand back",
 	"tools.computerLetContinue": "Let it continue",
 	"tools.computerStop": "Stop",
+	"tools.computerStopRun": "Stop this run",
 	"tools.computerRecentSteps": "Recent steps",
 	"tools.computerStepFailed": "failed",
 	"tools.computerWorkplace": "Where it works",

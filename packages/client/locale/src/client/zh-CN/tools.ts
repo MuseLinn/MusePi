@@ -296,6 +296,7 @@ export const tools = {
 	"tools.computerHandBack": "交还",
 	"tools.computerLetContinue": "放它继续",
 	"tools.computerStop": "停下",
+	"tools.computerStopRun": "停止本轮",
 	"tools.computerRecentSteps": "最近的动作",
 	"tools.computerStepFailed": "失败",
 	"tools.computerWorkplace": "工作位置",

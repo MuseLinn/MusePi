@@ -96,7 +96,72 @@ describe("chat preset tool narrowing", () => {
 		expect(rev18).toBeDefined();
 		expect(rev18?.settings?.["tools.disabled"]).toContain("run_code");
 		expect(LEGACY_TEMPLATES[18]?.minimal?.id).toBe("minimal");
-		expect(BUILTIN_TEMPLATE_REVISION).toBe(20);
+		const rev20 = LEGACY_TEMPLATES[20]?.chat;
+		expect(rev20).toBeDefined();
+		expect(rev20?.settings?.["tools.disabled"]).toContain("library");
+		expect(rev20?.settings?.["tools.disabled"]).not.toContain("browser_handoff");
+		expect(rev20?.settings?.["tools.disabled"]).not.toContain("request_card");
+		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("browser_handoff");
+		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_card");
+		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_contact");
+		expect(BUILTIN_MODE_TEMPLATES.chat?.settings?.["tools.disabled"]).toContain("request_one_time_code");
+		expect(BUILTIN_TEMPLATE_REVISION).toBe(21);
+	});
+
+	it("upgrades an unedited revision-20 chat file and denies the leaked card/handoff tools", () => {
+		const rev20 = LEGACY_TEMPLATES[20]?.chat;
+		if (!rev20) throw new Error("revision 20 chat snapshot is missing");
+		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-chat-preset-"));
+		try {
+			const file = modeFilePath(dir, "chat");
+			writeFileSync(file, `${JSON.stringify({ ...rev20, builtinRevision: 20 }, null, 2)}\n`, "utf8");
+
+			ensureModeTemplates(dir);
+
+			const upgraded = JSON.parse(readFileSync(file, "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
+			expect(upgraded.builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+			const denied = upgraded.settings["tools.disabled"] as string[];
+			expect(denied).toContain("browser_handoff");
+			expect(denied).toContain("request_card");
+			expect(denied).toContain("request_contact");
+			expect(denied).toContain("request_one_time_code");
+			expect(denied).not.toContain("bash");
+			expect(denied).not.toContain("ask");
+			expect(denied).not.toContain("web_search");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("does not overwrite a user-edited chat preset when the template revision advances", () => {
+		const rev20 = LEGACY_TEMPLATES[20]?.chat;
+		if (!rev20) throw new Error("revision 20 chat snapshot is missing");
+		const dir = mkdtempSync(path.join(os.tmpdir(), "musepi-chat-preset-edited-"));
+		try {
+			const file = modeFilePath(dir, "chat");
+			const edited = {
+				...rev20,
+				builtinRevision: 20,
+				settings: {
+					...rev20.settings,
+					"tools.disabled": [...((rev20.settings?.["tools.disabled"] as string[]) ?? []), "custom"],
+				},
+			};
+			writeFileSync(file, `${JSON.stringify(edited, null, 2)}\n`, "utf8");
+			ensureModeTemplates(dir);
+			const kept = JSON.parse(readFileSync(file, "utf8")) as {
+				builtinRevision: number;
+				settings: Record<string, unknown>;
+			};
+			expect(kept.builtinRevision).toBe(20);
+			expect(kept.settings["tools.disabled"]).toContain("custom");
+			expect(kept.settings["tools.disabled"]).not.toContain("request_card");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("upgrades an unedited revision-14 chat file and denies the terminal tools", () => {

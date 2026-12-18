@@ -69,6 +69,8 @@ interface BotComputerPaneProps {
 	/** 这个会话的工具开关状态（`computer` 在不在工具表里）。 */
 	enabled?: boolean;
 	onToggle?(next: boolean): void;
+	/** 只中止当前进行中的 computer 轮次；与开关工具分开。 */
+	onStopRun?(): void;
 	busy?: boolean;
 	/** 运行中的工具表（会话快照的 `activeTools`）：实时帧从这里读。 */
 	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
@@ -111,6 +113,7 @@ export function BotComputerPane({
 	sessionId,
 	enabled,
 	onToggle,
+	onStopRun,
 	busy = false,
 	activeTools,
 	onOpenWindow,
@@ -254,18 +257,15 @@ export function BotComputerPane({
 							? t("agents.botComputerEntryIdle")
 							: t("agents.botComputerEntryOff")}
 				</span>
-				{effective === true && onToggle ? (
+				{running && onStopRun ? (
 					<button
 						type="button"
 						className="gui-btn gui-btn--sm bm-computer-stop"
 						data-bot-computer-stop=""
 						disabled={busy}
-						onClick={() => {
-							onToggle(false);
-							setSessionEnabled(false);
-						}}
+						onClick={() => onStopRun()}
 					>
-						{t("tools.computerStop")}
+						{t("tools.computerStopRun")}
 					</button>
 				) : null}
 			</div>

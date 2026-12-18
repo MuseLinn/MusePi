@@ -49,6 +49,47 @@ function windowsRoots(roots: AppRoots): string[] {
 	return list;
 }
 
+async function listWindowsAliases(roots: AppRoots): Promise<DesktopApp[]> {
+	const localAppData = roots.env.LOCALAPPDATA ?? roots.env.LocalAppData;
+	if (!localAppData) return [];
+	const root = path.join(localAppData, "Microsoft", "WindowsApps");
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(root, { withFileTypes: true });
+	} catch {
+		return [];
+	}
+	const found: DesktopApp[] = [];
+	for (const entry of entries) {
+		if (!/\.exe$/i.test(entry.name) || entry.isDirectory()) continue;
+		const id = path.join(root, entry.name);
+		found.push({ name: entry.name.replace(/\.exe$/i, ""), id, path: id, kind: "shortcut" });
+	}
+	return found;
+}
+
+const WINDOWS_SYSTEM_FALLBACKS = [
+	{ name: "Notepad", relative: ["System32", "notepad.exe"] },
+	{ name: "Paint", relative: ["System32", "mspaint.exe"] },
+	{ name: "Calculator", relative: ["System32", "calc.exe"] },
+] as const;
+
+async function listWindowsSystemFallbacks(roots: AppRoots): Promise<DesktopApp[]> {
+	const systemRoot = roots.env.SystemRoot ?? roots.env.SYSTEMROOT ?? roots.env.WINDIR;
+	if (!systemRoot) return [];
+	const found: DesktopApp[] = [];
+	for (const candidate of WINDOWS_SYSTEM_FALLBACKS) {
+		const id = path.join(systemRoot, ...candidate.relative);
+		try {
+			if (!(await fs.stat(id)).isFile()) continue;
+		} catch {
+			continue;
+		}
+		found.push({ name: candidate.name, id, path: id, kind: "shortcut" });
+	}
+	return found;
+}
+
 async function walkShortcuts(root: string, depth = 0): Promise<DesktopApp[]> {
 	if (depth > MAX_DEPTH) return [];
 	let entries: Dirent[];
@@ -130,14 +171,28 @@ async function linuxApps(roots: AppRoots): Promise<DesktopApp[]> {
 /** Every launch target the platform advertises, deduplicated by path and
  *  sorted by name. Missing roots are normal (a machine may have none). */
 export async function listInstalledApps(roots: AppRoots): Promise<DesktopApp[]> {
-	const apps =
-		roots.platform === "win32"
-			? (await Promise.all(windowsRoots(roots).map(root => walkShortcuts(root)))).flat()
-			: roots.platform === "darwin"
-				? await macApps(roots)
-				: roots.platform === "linux"
-					? await linuxApps(roots)
-					: [];
+	let apps: DesktopApp[];
+	if (roots.platform === "win32") {
+		const shortcuts = (await Promise.all(windowsRoots(roots).map(root => walkShortcuts(root)))).flat();
+		const extras = (await Promise.all([listWindowsAliases(roots), listWindowsSystemFallbacks(roots)])).flat();
+		apps = [...shortcuts];
+		// Store/UWP execution aliases and system fallbacks must not create a
+		// duplicate name beside an existing Start Menu shortcut (that would turn
+		// a unique launch into an ambiguity error).
+		const seenNames = new Set(apps.map(app => app.name.toLocaleLowerCase()));
+		for (const extra of extras) {
+			const key = extra.name.toLocaleLowerCase();
+			if (seenNames.has(key)) continue;
+			seenNames.add(key);
+			apps.push(extra);
+		}
+	} else if (roots.platform === "darwin") {
+		apps = await macApps(roots);
+	} else if (roots.platform === "linux") {
+		apps = await linuxApps(roots);
+	} else {
+		apps = [];
+	}
 	const seen = new Set<string>();
 	const unique: DesktopApp[] = [];
 	for (const app of apps) {
@@ -177,6 +232,52 @@ export function resolveApp(apps: readonly DesktopApp[], query: string): DesktopA
 	throw new Error(
 		`multiple apps match ${JSON.stringify(wanted)}:\n${matches.map(app => `${app.name} — ${app.id}`).join("\n")}`,
 	);
+}
+
+/** True when the launch target looks like a filesystem path rather than a catalogue name/id. */
+export function isPathLikeLaunchTarget(query: string): boolean {
+	const target = query.trim();
+	if (target.length === 0) return false;
+	return (
+		/^[a-zA-Z]:[\\/]/.test(target) ||
+		target.startsWith("\\\\") ||
+		target.startsWith("/") ||
+		target.startsWith("./") ||
+		target.startsWith("../") ||
+		target.includes("\\") ||
+		target.includes("/")
+	);
+}
+
+/**
+ * Resolve a direct launch path without a catalogue. Only an existing regular
+ * file with a safe executable/shortcut extension is accepted (on macOS an
+ * `.app` bundle directory); scripts, command lines and arbitrary documents
+ * return null so `desktop.launch` refuses them instead of becoming a shell.
+ */
+export async function resolveDirectLaunchTarget(
+	query: string,
+	platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+	const target = query.trim();
+	if (!isPathLikeLaunchTarget(target)) return null;
+	let stats: import("node:fs").Stats;
+	try {
+		stats = await fs.stat(target);
+	} catch {
+		return null;
+	}
+	if (platform === "win32") {
+		const allowed = /\.(exe|lnk|url|msc|appref-ms)$/i.test(target);
+		return stats.isFile() && allowed ? target : null;
+	}
+	if (platform === "darwin") {
+		return stats.isDirectory() && /\.app$/i.test(target) ? target : null;
+	}
+	if (platform === "linux") {
+		return stats.isFile() && /\.desktop$/i.test(target) ? target : null;
+	}
+	return null;
 }
 
 export function launchCommand(platform: NodeJS.Platform, target: string): string[] {

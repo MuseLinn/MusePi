@@ -9,6 +9,7 @@ import {
 	launchCommand,
 	listInstalledApps,
 	resolveApp,
+	resolveDirectLaunchTarget,
 } from "../../src/tools/computer/apps";
 
 const app = (name: string, id = `/apps/${name}`): DesktopApp => ({ name, id, path: id, kind: "shortcut" });
@@ -33,6 +34,47 @@ describe("installed app discovery", () => {
 			home: root,
 		});
 		expect(missing).toEqual([]);
+	});
+
+	it("discovers WindowsApps execution aliases and system tools without duplicating names", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-apps-aliases-"));
+		const local = path.join(root, "Local");
+		const windowsApps = path.join(local, "Microsoft", "WindowsApps");
+		const programs = path.join(root, "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs");
+		const systemRoot = path.join(root, "Windows");
+		await fs.mkdir(path.join(windowsApps, "SomePackage_123", "Nested"), { recursive: true });
+		await fs.mkdir(programs, { recursive: true });
+		await fs.mkdir(path.join(systemRoot, "System32"), { recursive: true });
+		await fs.writeFile(path.join(windowsApps, "notepad.exe"), "");
+		await fs.writeFile(path.join(windowsApps, "paint.exe"), "");
+		await fs.writeFile(path.join(systemRoot, "System32", "notepad.exe"), "");
+		await fs.writeFile(path.join(systemRoot, "System32", "calc.exe"), "");
+		await fs.writeFile(path.join(programs, "Notepad.lnk"), "");
+		const apps = await listInstalledApps({
+			platform: "win32",
+			env: { LOCALAPPDATA: local, ProgramData: path.join(root, "ProgramData"), SystemRoot: systemRoot },
+			home: root,
+		});
+		// Notepad.lnk keeps the name; aliases/system fallback must not create an ambiguity.
+		expect(apps.filter(entry => entry.name.toLowerCase() === "notepad")).toHaveLength(1);
+		expect(apps.some(entry => entry.path.toLowerCase().endsWith("paint.exe"))).toBe(true);
+		// A system fallback appears when no alias or shortcut carries that name.
+		expect(apps.some(entry => entry.name === "Calculator" && entry.path.endsWith("calc.exe"))).toBe(true);
+	});
+
+	it("resolves only existing whitelisted direct launch paths", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-apps-direct-"));
+		const exe = path.join(root, "Notepad.exe");
+		const bat = path.join(root, "script.bat");
+		const txt = path.join(root, "note.txt");
+		await fs.writeFile(exe, "");
+		await fs.writeFile(bat, "");
+		await fs.writeFile(txt, "");
+		expect(await resolveDirectLaunchTarget(exe, "win32")).toBe(exe);
+		expect(await resolveDirectLaunchTarget(bat, "win32")).toBeNull();
+		expect(await resolveDirectLaunchTarget(txt, "win32")).toBeNull();
+		expect(await resolveDirectLaunchTarget(path.join(root, "missing.exe"), "win32")).toBeNull();
+		expect(await resolveDirectLaunchTarget("notepad", "win32")).toBeNull();
 	});
 
 	it("prefers the unlocalized Name= in a freedesktop entry", () => {

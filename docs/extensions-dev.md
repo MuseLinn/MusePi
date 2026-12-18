@@ -850,6 +850,8 @@ Preset 组合同一套规则：同一 runtime 上同一 preset 只挂载一次�
 
 选择的 dsh 形状 API：`agentPresets.list` 合并三处声明——文件 preset、profile preset、扩展贡献的 mode（宿主级注册表：任何一次装载都会登记；daemon 启动时按 cwd 与工作区注册表中的所有根目录预加载，并复用会话插件缓存，所以无需活跃会话即可列出；同 id 时文件优先），每项带 `source: file | profile | extension`；`agentPresets.read` 对文件 preset 返回磁盘 YAML 原文，对 profile/extension 返回序列化文档（动态 prompt 文本显示为 `<dynamic>`）；`agentPresets.select` 切换并把选择写入会话头，历史会话直接持久化。选择成功后在会话的 Cordis 总线派发 `agent-preset/selected`（`{ sessionId, agentPreset }`，清除时为 `null`），preset scope 与会话级监听都能收到。会话头字段沿用 `modeId`（resume 已经读它）；`AgentSession.getAgentPreset()` / `selectAgentPreset()` 是 dsh 命名的访问器。解析同样走宿主注册表兜底：即使当前会话的发现没有装载声明该 preset 的扩展，创建会话或 `setMode` 也能解析到它——与 dsh 的全局注册表一致，列表里出现的 preset 不会因为换了工作区就选不了。
 
+**Chat preset tool contract (template revision 21):** the built-in `chat` preset keeps only `bash`, `ask` and `web_search` (plus compaction) from the top-level workspace slate; every other current `BUILTIN_TOOLS` entry is named in its `tools.disabled` denylist. Revision 21 adds the previously leaked `browser_handoff`, `request_card`, `request_contact` and `request_one_time_code`. Unedited revision-20 preset files upgrade automatically via the literal `LEGACY_TEMPLATES[20].chat` snapshot; user-edited files keep their contents. The denylist remains a compatibility-layer pattern: dsh's root tool-registry allowlist is the cleaner long-term direction, but MusePi's built-in tool slate still filters through `settings["tools.disabled"]` before `createTools` builds it.
+
 `state` 没有同步放宽，最终被删除：它要求一个卸载即清空的作用域，而 legacy 扩展按模块级变量写，拿到一个“看起来能用”的 state 只会让两份实例各自持有一半状态。`ExtensionAPI` 上不再有 `state`（`4ae10a9`）。
 
 ### 写插件时怎么选

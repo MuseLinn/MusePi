@@ -2733,9 +2733,13 @@ ipcMain.handle("pet-context-menu", () => {
 // display so the user can see the AI is operating the screen. Pure
 // visual layer — mouse events are forwarded to the windows below, so
 // the agent's own background input keeps working.
-let glowWindows = new Set();
+// Transparent overlay windows are created lazily once and reused across
+// computer runs. Ends fade out and hide the windows; a new input hides the
+// fade timer and restarts the same windows instead of creating/destroying
+// Electron windows (which also kept changing the OS window list).
+let glowWindows = [];
 let glowActive = false;
-/** Pending delayed destroy while the ending fade (1000ms) plays. */
+/** Pending hide timer while the ending fade (1000ms) plays. */
 let glowDestroyTimer = null;
 /** Accent passed by the renderer; the overlay falls back to its own green. */
 let glowAccent = null;
@@ -2745,6 +2749,51 @@ let glowLabel = null;
 function sendGlowTheme(win) {
 	if ((!glowAccent && !glowLabel) || win.isDestroyed()) return;
 	win.webContents.send("glow:theme", { accent: glowAccent, label: glowLabel });
+}
+
+function createGlowWindow(display) {
+	const { x, y, width, height } = display.bounds;
+	const w = new BrowserWindow({
+		x,
+		y,
+		width,
+		height,
+		frame: false,
+		transparent: true,
+		backgroundColor: "#00000000",
+		alwaysOnTop: true,
+		skipTaskbar: true,
+		focusable: false,
+		resizable: false,
+		movable: false,
+		minimizable: false,
+		maximizable: false,
+		closable: false,
+		fullscreenable: false,
+		hasShadow: false,
+		show: false,
+		webPreferences: {
+			preload: path.join(__dirname, "glow-preload.cjs"),
+			contextIsolation: true,
+			nodeIntegration: false,
+			sandbox: true,
+		},
+	});
+	w.setAlwaysOnTop(true, "screen-saver");
+	w.setIgnoreMouseEvents(true, { forward: true });
+	// Keep the overlay out of every screen capture. The agent screenshots
+	// the desktop with the same OS path a recorder uses, so an
+	// unprotected overlay would paint frames, labels and the virtual
+	// cursor into the model's own observations. Windows maps this to
+	// WDA_EXCLUDEFROMCAPTURE, macOS to NSWindowSharingNone.
+	w.setContentProtection(true);
+	w.loadFile(path.join(__dirname, "glow.html"));
+	w.webContents.once("did-finish-load", () => sendGlowTheme(w));
+	w.on("closed", () => {
+		glowWindows = glowWindows.filter(item => item !== w);
+	});
+	glowWindows.push(w);
+	return w;
 }
 
 function setComputerGlow(on, accent, label) {
@@ -2757,13 +2806,14 @@ function setComputerGlow(on, accent, label) {
 	if (label !== undefined) glowLabel = typeof label === "string" && label.trim() ? label.trim() : null;
 	if (on) {
 		if (glowDestroyTimer) {
-			// Re-enabled inside the fade window: keep the same overlay windows
-			// and abort their fade instead of stacking a second set.
+			// Re-enabled inside the fade window: reuse the same overlay windows
+			// and abort their hide instead of creating a second set.
 			clearTimeout(glowDestroyTimer);
 			glowDestroyTimer = null;
 			glowActive = true;
 			for (const w of glowWindows) {
 				if (w.isDestroyed()) continue;
+				w.showInactive();
 				w.webContents.send("glow:restart");
 				sendGlowTheme(w);
 			}
@@ -2774,63 +2824,40 @@ function setComputerGlow(on, accent, label) {
 			return;
 		}
 		glowActive = true;
-		for (const d of screen.getAllDisplays()) {
-			const { x, y, width, height } = d.bounds;
-			const w = new BrowserWindow({
-				x,
-				y,
-				width,
-				height,
-				frame: false,
-				transparent: true,
-				backgroundColor: "#00000000",
-				alwaysOnTop: true,
-				skipTaskbar: true,
-				focusable: false,
-				resizable: false,
-				movable: false,
-				minimizable: false,
-				maximizable: false,
-				closable: false,
-				fullscreenable: false,
-				hasShadow: false,
-				show: false,
-				webPreferences: {
-					preload: path.join(__dirname, "glow-preload.cjs"),
-					contextIsolation: true,
-					nodeIntegration: false,
-					sandbox: true,
-				},
-			});
-			w.setAlwaysOnTop(true, "screen-saver");
-			w.setIgnoreMouseEvents(true, { forward: true });
-			// Keep the overlay out of every screen capture. The agent screenshots
-			// the desktop with the same OS path a recorder uses, so an
-			// unprotected overlay would paint frames, labels and the virtual
-			// cursor into the model's own observations. Windows maps this to
-			// WDA_EXCLUDEFROMCAPTURE, macOS to NSWindowSharingNone.
-			w.setContentProtection(true);
-			w.loadFile(path.join(__dirname, "glow.html"));
-			w.webContents.once("did-finish-load", () => sendGlowTheme(w));
-			w.showInactive();
-			glowWindows.add(w);
-			w.on("closed", () => glowWindows.delete(w));
+		for (const display of screen.getAllDisplays()) {
+			const { x, y, width, height } = display.bounds;
+			const reusable = glowWindows.find(
+				w =>
+					!w.isDestroyed() &&
+					w.getBounds().x === x &&
+					w.getBounds().y === y &&
+					w.getBounds().width === width &&
+					w.getBounds().height === height,
+			);
+			const w = reusable ?? createGlowWindow(display);
+			if (reusable) {
+				reusable.setBounds(display.bounds);
+				reusable.showInactive();
+				reusable.webContents.send("glow:restart");
+			} else {
+				w.showInactive();
+			}
+			sendGlowTheme(w);
 		}
 		return;
 	}
 	// Off: fade the outline and pointer out over 1000ms (dsh Presence FadeMs)
-	// before destroying the windows, so a finished run leaves no hard cut.
+	// before hiding the windows; the next run reuses them after showInactive.
 	// A re-enable inside the window aborts via the restart path above.
 	if (!glowActive) return;
 	glowActive = false;
-	if (glowWindows.size === 0) return;
+	if (glowWindows.length === 0) return;
 	for (const w of glowWindows) {
 		if (!w.isDestroyed()) w.webContents.send("glow:ending");
 	}
 	glowDestroyTimer = setTimeout(() => {
 		glowDestroyTimer = null;
-		for (const w of glowWindows) if (!w.isDestroyed()) w.destroy();
-		glowWindows.clear();
+		for (const w of glowWindows) if (!w.isDestroyed()) w.hide();
 	}, 1050);
 	glowDestroyTimer.unref?.();
 }
@@ -2892,7 +2919,7 @@ ipcMain.handle("computer-glow", async (event, on, accent, label) => {
 // Computer input action → the overlay window covering the target display,
 // with coordinates rebased from global screen space to that window's viewport.
 ipcMain.handle("glow-target", (_event, input) => {
-	if (!input || glowWindows.size === 0) return { ok: true };
+	if (!input || glowWindows.length === 0) return { ok: true };
 	// Route by the action anchor: the rect center for framed actions, else
 	// the action point — a pointer-only event (click with no resolved
 	// element frame) must still reach the overlay so the virtual pointer
@@ -5279,7 +5306,7 @@ app.whenReady().then(async () => {
 	app.on("activate", () => {
 		// Glow overlays are transparent chrome, not app windows — they
 		// must not count toward "a window is open" on re-activate.
-		const real = BrowserWindow.getAllWindows().filter(w => !glowWindows.has(w));
+		const real = BrowserWindow.getAllWindows().filter(w => !glowWindows.includes(w));
 		if (real.length === 0) void createWindow();
 	});
 });

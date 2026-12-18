@@ -424,6 +424,7 @@ export const agents = {
 	"agents.botComputerEntryRunning": "In use",
 	"agents.botComputerEntryOff": "Off",
 	"agents.botComputerToggleFailed": "Could not switch computer use",
+	"agents.botComputerAbortFailed": "Could not stop this run",
 	"agents.botLibrarySearch": "Search library",
 	"agents.botLibraryAll": "All",
 	"agents.botLibraryFiles": "Files",

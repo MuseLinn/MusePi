@@ -93,6 +93,8 @@ Codex 订阅端点以及自定义或代理路由不会从 model ID 推断原生�
 
 输入默认使用 `delivery: "background"`，这避免改变用户的焦点、指针或窗口顺序。如果 OS 或应用无法安全地定位该事件，调用会抛出 `BackgroundUnavailable`。在 macOS 上，使用 AX 或显式重试 `delivery: "foreground"`，这会短暂激活目标并在之后恢复焦点。
 
+Windows 的 WinUI 3、UWP、Chromium、Electron 窗口可能静默丢弃后台窗口消息：后台 `win.type` 可以返回成功而字段仍为空。`desktop.windows()` 与 `desktop.window()` 会排除 MusePi 内部辅助窗口（Pet、Glow、气泡、指示器）。`desktop.window(selector)` 是异步的，接受窗口 id（字符串，或按精确字符串匹配的安全整数）或非空 `{app?, title?}` 过滤器；空过滤器与非法 selector 会直接报错，不再匹配全部窗口。后台 `win.type` 命中已知会丢弃输入的可执行文件时返回警告；优先使用 AX 角色（`textarea` / `edit`，再 `setValue` / `perform`）并读回验证。`win.find` 会重试 `editable text` 等常见别名，零命中时报告深度 2 可见的角色。`desktop.launch` 接受目录名称/id 或已存在的直接可执行文件/快捷方式路径（Windows 的 `.exe`/`.lnk`/`.url`/`.msc`/`.appref-ms`，macOS 的 `.app`，Linux 的 `.desktop`；脚本与不存在的路径被拒绝）；Windows 发现还在开始菜单未命中时扫描 `%LOCALAPPDATA%\Microsoft\WindowsApps` 执行别名与常见系统工具。系统 Glow 只在真实输入后亮起（只读查询与截图保持安静），并复用隐藏的覆盖窗口而不是每次运行新建/销毁。Bot 电脑面板的「停止」与「接管」中止当前回合（`session.abort`），工具开关（`session.setComputerEnabled`）仍是独立动作。
+
 ### 接管提示与派发契约
 
 Windows 的前台或桌面全局输入会先在穿透 overlay 上画出 agent 的第二光标并弹出简短接管横幅，然后才动你的鼠标键盘；每次动作后 overlay 自动隐藏。另一个 desktop session 正占用真实输入时，新的前台输入以 `DESKTOP_INPUT_BUSY` 失败，而不会争抢指针。一次成功的输入调用只表示事件已派发，不代表应用已接受；重要结果先重新观察再继续。

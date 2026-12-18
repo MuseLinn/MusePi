@@ -289,6 +289,7 @@ import {
 	selectionLaneSync,
 	tabEligibleForRole,
 } from "./lib/bot-lane-open";
+import { hasComputerGlowActivity } from "./lib/computer-glow";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
@@ -6249,7 +6250,9 @@ function AppInner(): ReactNode {
 					pushState();
 					const snap = store?.getSnapshot();
 					const tools = [...(snap?.activeTools?.values() ?? [])];
-					const hasComputer = tools.some(t => t.toolName === "computer");
+					// Only real input lights the overlay: a read-only run (windows,
+					// screenshots, AX reads) emits no inputEvents and stays quiet.
+					const hasComputer = hasComputerGlowActivity(tools);
 					// Fetch the glow setting once the rpc is up; keep the
 					// latch from showing the overlay when it's disabled.
 					if (!glowFetched) {

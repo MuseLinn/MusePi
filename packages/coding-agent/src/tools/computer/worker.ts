@@ -30,7 +30,15 @@ import {
 } from "../run-scope";
 import { ToolAbortError, ToolError, throwIfAborted } from "../tool-errors";
 import type { ApplicationEntry } from "./app-provider";
-import { annotateRunning, type DesktopApp, hostInstalledApps, launchCommand, resolveApp } from "./apps";
+import {
+	annotateRunning,
+	type DesktopApp,
+	hostInstalledApps,
+	isPathLikeLaunchTarget,
+	launchCommand,
+	resolveApp,
+	resolveDirectLaunchTarget,
+} from "./apps";
 import { DesktopToolError, desktopErrorFrom } from "./errors";
 import {
 	type ComputerInputEvent,
@@ -359,14 +367,100 @@ function chordKeys(chord: string | string[]): string[] {
 		: chord;
 }
 
+/** Internal MusePi Electron windows must not be offered as desktop targets. */
+export function isInternalMusePiWindow(window: Pick<DesktopWindow, "app" | "title">): boolean {
+	const title = window.title.trim();
+	if (/^MusePi (Pet Bubbles|Pet|Glow|Computer Indicator|Control)\b/i.test(title)) return true;
+	return window.app.toLowerCase() === "electron" && (title === "" || /^MusePi\b/i.test(title));
+}
+
+export function visibleDesktopWindows(windows: readonly DesktopWindow[]): DesktopWindow[] {
+	return windows.filter(window => !isInternalMusePiWindow(window));
+}
+
+async function listVisibleWindows(session: NativeDesktopSession, signal: AbortSignal): Promise<DesktopWindow[]> {
+	return visibleDesktopWindows(await nativeCall(signal, () => session.listWindows()));
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeWindowFilter(filter: unknown): WindowFilter {
+	if (!isPlainRecord(filter)) {
+		throw new ToolError(
+			'window filter must be an object with a non-empty "app" or "title" string (for example {app:"Notepad"}); use await desktop.window("id") for a window id.',
+		);
+	}
+	const app = typeof filter.app === "string" ? filter.app.trim() : "";
+	const title = typeof filter.title === "string" ? filter.title.trim() : "";
+	if (filter.app !== undefined && typeof filter.app !== "string") {
+		throw new ToolError('window filter "app" must be a string');
+	}
+	if (filter.title !== undefined && typeof filter.title !== "string") {
+		throw new ToolError('window filter "title" must be a string');
+	}
+	if (app === "" && title === "") {
+		throw new ToolError(
+			'window filter needs a non-empty "app" or "title"; an empty filter never matches every window',
+		);
+	}
+	return { ...(app !== "" ? { app } : {}), ...(title !== "" ? { title } : {}) };
+}
+
 function matchesFilter(window: DesktopWindow, filter?: WindowFilter): boolean {
-	if (!filter) return true;
-	const app = filter.app?.toLocaleLowerCase();
-	const title = filter.title?.toLocaleLowerCase();
+	if (!filter) return false;
+	const app = filter.app?.trim().toLocaleLowerCase();
+	const title = filter.title?.trim().toLocaleLowerCase();
+	if (!app && !title) return false;
 	return (
 		(!app || window.app.toLocaleLowerCase().includes(app)) &&
 		(!title || window.title.toLocaleLowerCase().includes(title))
 	);
+}
+
+/**
+ * Windows applications whose background window messages are known to be
+ * dropped by the framework (WinUI 3 / UWP / Chromium / Electron). A warning
+ * here is advisory: AX setValue/invoke remains the reliable path.
+ */
+export function backgroundInputWarning(app: string): string | undefined {
+	const normalized = app.replace(/\\/g, "/").toLowerCase();
+	const executable = normalized.slice(normalized.lastIndexOf("/") + 1);
+	const dropping =
+		normalized.includes("/windowsapps/") ||
+		normalized.includes("/microsoft/windowsapps/") ||
+		/^(notepad|calculator|settings|photos|paint|windowsterminal|msedge|chrome|chromium|electron|code|slack|discord|teams|whatsapp)\.exe$/.test(
+			executable,
+		);
+	if (!dropping) return undefined;
+	return `warning: background keyboard input may be silently dropped by ${app || "this window"} (WinUI 3/UWP/Chromium/Electron). Verify the field changed or prefer AX: win.find({role:"textarea"|"edit"}) then el.setValue(...) / el.perform(...).`;
+}
+
+const AX_ROLE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+	"editable text": ["edit", "textarea"],
+	"text field": ["edit", "textarea"],
+	"text input": ["edit", "textarea"],
+	textfield: ["edit", "textarea"],
+	textbox: ["edit", "textarea"],
+	"text box": ["edit", "textarea"],
+	"combo box": ["combobox"],
+	"check box": ["checkbox"],
+	"radio button": ["radiobutton"],
+	"menu item": ["menuitem"],
+	"tab item": ["tabitem"],
+	"list item": ["listitem"],
+	"tree item": ["treeitem"],
+	"push button": ["button"],
+};
+
+function axDiagnosticRoles(snapshotText: string): string[] {
+	const roles: string[] = [];
+	for (const line of snapshotText.split(/\r?\n/)) {
+		const match = /^\s*-\s+([A-Za-z][\w-]*)\b/.exec(line);
+		if (match && !roles.includes(match[1]!)) roles.push(match[1]!);
+	}
+	return roles;
 }
 
 function guardRun(context: ComputerRunContext, method: string): void {
@@ -722,6 +816,10 @@ class Win {
 			options,
 			this.id,
 		);
+		if (options?.delivery !== "foreground") {
+			const warning = backgroundInputWarning(this.app);
+			if (warning) context.output.push({ type: "text", text: warning });
+		}
 	}
 
 	async press(chord: string | string[], options?: DeliveryOptions): Promise<void> {
@@ -840,10 +938,44 @@ class Win {
 	}
 
 	async find(query: AxQuery): Promise<El[]> {
-		const { signal } = this.#getContext();
-		return (await nativeCall(signal, () => this.#session.axQuery(this.id, query))).map(
-			node => new El(this.#session, this.#getContext, node, this.id),
-		);
+		const context = this.#getContext();
+		const { signal } = context;
+		const raw = await nativeCall(signal, () => this.#session.axQuery(this.id, query));
+		const role = typeof query.role === "string" ? query.role.trim() : "";
+		const aliases = role !== "" ? AX_ROLE_ALIASES[role.toLowerCase()] : undefined;
+		if (raw.length === 0 && aliases) {
+			const seen = new Set(raw.map(node => node.ref));
+			for (const alias of aliases) {
+				const next = await nativeCall(signal, () => this.#session.axQuery(this.id, { ...query, role: alias }));
+				for (const node of next) {
+					if (seen.has(node.ref)) continue;
+					seen.add(node.ref);
+					raw.push(node);
+				}
+			}
+		}
+		if (raw.length === 0) {
+			let roleHint = "";
+			try {
+				const snapshot = await nativeCall(signal, () => this.#session.axSnapshot(this.id, { maxDepth: 2 }));
+				const available = axDiagnosticRoles(snapshot.text);
+				roleHint =
+					available.length > 0
+						? ` Roles visible at depth 2: ${available.slice(0, 12).join(", ")}.`
+						: " Call win.ax({maxDepth:2}) to inspect the tree and its real role names.";
+			} catch {
+				roleHint = " Call win.ax({maxDepth:2}) to inspect the tree and its real role names.";
+			}
+			const aliasHint = aliases
+				? ` Tried role aliases: ${aliases.join(", ")}.`
+				: " Common roles: textarea, edit, button, menuitem, tabitem, listitem, checkbox, combobox, text, window, group.";
+			const requested = role !== "" ? `role ${JSON.stringify(role)}` : `query ${JSON.stringify(query)}`;
+			context.output.push({
+				type: "text",
+				text: `No AX element matched ${requested}.${roleHint}${aliasHint} Prefer "textarea" or "edit" for editable fields.`,
+			});
+		}
+		return raw.map(node => new El(this.#session, this.#getContext, node, this.id));
 	}
 
 	async ref(ref: string): Promise<El> {
@@ -907,7 +1039,7 @@ class FollowController {
 		this.#inFlight = true;
 		try {
 			const windowId = this.#windowId;
-			const windows = await nativeCall(this.#signal, () => this.#session.listWindows());
+			const windows = await listVisibleWindows(this.#session, this.#signal);
 			if (this.#windowId !== windowId) return; // retargeted mid-poll
 			const current = windows.find(candidate => candidate.id === windowId);
 			if (!current) {
@@ -1359,20 +1491,40 @@ export class ComputerWorkerCore {
 				const { signal } = getContext();
 				return await nativeCall(signal, () => session.listDisplays());
 			},
-			windows: async (filter?: WindowFilter): Promise<DesktopWindow[]> => {
+			windows: async (filter?: { app?: string; title?: string }): Promise<DesktopWindow[]> => {
 				const { signal } = getContext();
-				return (await nativeCall(signal, () => session.listWindows())).filter(window =>
-					matchesFilter(window, filter),
-				);
+				const windows = await listVisibleWindows(session, signal);
+				if (filter === undefined) return windows;
+				const normalized = normalizeWindowFilter(filter);
+				return windows.filter(window => matchesFilter(window, normalized));
 			},
-			window: async (selector: string | WindowFilter): Promise<Win> => {
+			window: async (selector: string | number | { app?: string; title?: string }): Promise<Win> => {
 				const { signal } = getContext();
-				const windows = await nativeCall(signal, () => session.listWindows());
-				const matches =
-					typeof selector === "string"
-						? windows.filter(window => window.id === selector)
-						: windows.filter(window => matchesFilter(window, selector));
-				if (matches.length === 0) throw new ToolError(`no window matches ${JSON.stringify(selector)}`);
+				const windows = await listVisibleWindows(session, signal);
+				let matches: DesktopWindow[];
+				if (typeof selector === "number") {
+					if (!Number.isSafeInteger(selector) || selector < 0) {
+						throw new ToolError(
+							"window id must be a non-negative safe integer; for larger handles pass the string id from desktop.windows()",
+						);
+					}
+					matches = windows.filter(window => window.id === String(selector));
+				} else if (typeof selector === "string") {
+					if (selector.trim() === "") throw new ToolError("window id must not be empty");
+					matches = windows.filter(window => window.id === selector);
+				} else if (isPlainRecord(selector)) {
+					const normalized = normalizeWindowFilter(selector);
+					matches = windows.filter(window => matchesFilter(window, normalized));
+				} else {
+					throw new ToolError(
+						"desktop.window(selector) expects a window id (string or safe integer) or a filter {app?, title?} with a non-empty field; remember to await desktop.window(...).",
+					);
+				}
+				if (matches.length === 0) {
+					throw new ToolError(
+						`no window matches ${JSON.stringify(selector)}; use await desktop.windows() to inspect the visible ids, apps and titles`,
+					);
+				}
 				if (matches.length > 1) {
 					const candidates = matches
 						.map(window => `${window.id} ${window.app} ${JSON.stringify(window.title)}`)
@@ -1383,7 +1535,7 @@ export class ComputerWorkerCore {
 			},
 			focusedWindow: async (): Promise<Win | null> => {
 				const { signal } = getContext();
-				const window = (await nativeCall(signal, () => session.listWindows())).find(candidate => candidate.focused);
+				const window = (await listVisibleWindows(session, signal)).find(candidate => candidate.focused);
 				return window ? makeWin(window) : null;
 			},
 			screenshot: (options?: ScreenshotOptions) => captureScreenshot(session, getContext, "desktop", options),
@@ -1435,39 +1587,46 @@ export class ComputerWorkerCore {
 						} satisfies DesktopApp;
 					});
 				}
+				const fromFilesystem = async (): Promise<DesktopApp[]> => {
+					const installed = await hostInstalledApps();
+					throwIfAborted(signal);
+					// Running state comes from the windows the OS reports, not from a
+					// process scan: an app with no window is not something the agent can
+					// drive yet.
+					let running: Array<{ app: string; pid?: number }> = [];
+					try {
+						running = (await listVisibleWindows(session, signal)).map(window => ({
+							app: window.app,
+							...(window.pid !== undefined ? { pid: window.pid } : {}),
+						}));
+					} catch {
+						// Catalogue still answers without window attribution.
+					}
+					const annotated = annotateRunning(installed, running);
+					const named = name ? annotated.filter(app => app.name.toLowerCase().includes(name)) : annotated;
+					return runningOnly ? named.filter(app => app.running === true) : named;
+				};
 				// Native catalogue first: it owns the platform's own app list and its
-				// running state. Older addons and other platforms fall back to the
-				// filesystem catalogue below.
+				// running state. When it has no answer for a name (Start Menu-only
+				// Windows catalogue misses Store/UWP aliases and direct tools), fall
+				// back to the filesystem catalogue instead of refusing.
 				if (session.listApplications) {
 					const native = await nativeCall(signal, () =>
 						session.listApplications!(name && name.length > 0 ? { query: name } : {}),
 					);
-					return native.map(app => ({
-						id: app.id,
-						name: app.name,
-						path: app.path,
-						kind: "shortcut" as const,
-						running: app.running,
-						...(app.pid !== undefined ? { pid: app.pid } : {}),
-					}));
+					if (native.length > 0) {
+						return native.map(app => ({
+							id: app.id,
+							name: app.name,
+							path: app.path,
+							kind: "shortcut" as const,
+							running: app.running,
+							...(app.pid !== undefined ? { pid: app.pid } : {}),
+						}));
+					}
+					return await fromFilesystem();
 				}
-				const installed = await hostInstalledApps();
-				throwIfAborted(signal);
-				// Running state comes from the windows the OS reports, not from a
-				// process scan: an app with no window is not something the agent can
-				// drive yet.
-				let running: Array<{ app: string; pid?: number }> = [];
-				try {
-					running = (await nativeCall(signal, () => session.listWindows())).map(window => ({
-						app: window.app,
-						...(window.pid !== undefined ? { pid: window.pid } : {}),
-					}));
-				} catch {
-					// Catalogue still answers without window attribution.
-				}
-				const annotated = annotateRunning(installed, running);
-				const named = name ? annotated.filter(app => app.name.toLowerCase().includes(name)) : annotated;
-				return runningOnly ? named.filter(app => app.running === true) : named;
+				return await fromFilesystem();
 			},
 			launch: async (
 				target: string,
@@ -1487,6 +1646,16 @@ export class ComputerWorkerCore {
 						target,
 					);
 				}
+				const launchPath = (resolved: string): { pid?: number; path: string } => {
+					const [command, ...rest] = launchCommand(process.platform, resolved);
+					const child = Bun.spawn([command!, ...rest, ...(options?.args ?? [])], {
+						detached: true,
+						stdio: ["ignore", "ignore", "ignore"],
+					});
+					child.unref();
+					throwIfAborted(context.signal);
+					return { ...(child.pid !== undefined ? { pid: child.pid } : {}), path: resolved };
+				};
 				if (context.snapshot.applicationProvider && this.#active) {
 					const opened = (await this.#callHostProvider(this.#active, "open", {
 						target,
@@ -1500,21 +1669,36 @@ export class ComputerWorkerCore {
 					}
 					return { ...(opened.pid !== undefined ? { pid: opened.pid } : {}), path: opened.path };
 				}
+				// Direct executable/shortcut path (e.g. a Store app's Notepad.exe):
+				// allowed only for an existing regular file with a safe executable
+				// extension — never scripts or arbitrary command lines.
+				if (isPathLikeLaunchTarget(target)) {
+					const direct = await resolveDirectLaunchTarget(target);
+					if (direct === null) {
+						throw new ToolError(
+							`desktop.launch cannot launch path ${JSON.stringify(target)}: it must exist and be an allowed target (.exe/.lnk/.url/.msc/.appref-ms on Windows, .app on macOS, .desktop on Linux); scripts and command lines are not launched this way.`,
+						);
+					}
+					return launchPath(direct);
+				}
 				if (session.openApplication) {
-					const opened = await nativeCall(context.signal, () =>
-						session.openApplication!(target, activate ? { activate } : undefined),
-					);
-					return { ...(opened.pid !== undefined ? { pid: opened.pid } : {}), path: opened.path };
+					try {
+						const opened = await nativeCall(context.signal, () =>
+							session.openApplication!(target, activate ? { activate } : undefined),
+						);
+						return { ...(opened.pid !== undefined ? { pid: opened.pid } : {}), path: opened.path };
+					} catch (error) {
+						// The Windows native catalogue only crawls Start Menu .lnk
+						// files. On an unknown target, retry the filesystem catalogue
+						// (Start Menu + WindowsApps execution aliases + system tools)
+						// before giving up; genuine launch failures still propagate.
+						if (!(error instanceof DesktopToolError) || error.code !== "InvalidTarget") throw error;
+						const app = resolveApp(await hostInstalledApps(), target);
+						return launchPath(app.id);
+					}
 				}
 				const app = resolveApp(await hostInstalledApps(), target);
-				const [command, ...rest] = launchCommand(process.platform, app.id);
-				const child = Bun.spawn([command!, ...rest, ...(options?.args ?? [])], {
-					detached: true,
-					stdio: ["ignore", "ignore", "ignore"],
-				});
-				child.unref();
-				throwIfAborted(context.signal);
-				return { pid: child.pid, path: app.id };
+				return launchPath(app.id);
 			},
 			clipboard: {
 				read: async (): Promise<string> => {

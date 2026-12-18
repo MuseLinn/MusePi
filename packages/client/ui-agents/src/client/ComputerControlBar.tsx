@@ -51,21 +51,45 @@ export function ControlBar({
 				{control.app ? <span className="cw-control-app">{control.app}</span> : null}
 			</div>
 			<div className="cw-control-actions">
-				{action === "takeover" && canTakeOver(control.state) ? (
-					<button type="button" className="cw-btn cw-btn--primary" disabled={busy} onClick={onTakeOver}>
+				{action === "takeover" && canTakeOver(control.state) && onTakeOver ? (
+					<button
+						type="button"
+						className="cw-btn cw-btn--primary"
+						data-computer-control-action="takeover"
+						disabled={busy}
+						onClick={onTakeOver}
+					>
 						{t("tools.computerTakeOver")}
 					</button>
-				) : action === "handback" ? (
-					<button type="button" className="cw-btn cw-btn--primary" disabled={busy} onClick={onHandBack}>
+				) : action === "handback" && onHandBack ? (
+					<button
+						type="button"
+						className="cw-btn cw-btn--primary"
+						data-computer-control-action="handback"
+						disabled={busy}
+						onClick={onHandBack}
+					>
 						{t("tools.computerHandBack")}
 					</button>
-				) : action === "continue" ? (
-					<button type="button" className="cw-btn cw-btn--primary" disabled={busy} onClick={onContinue}>
+				) : action === "continue" && onContinue ? (
+					<button
+						type="button"
+						className="cw-btn cw-btn--primary"
+						data-computer-control-action="continue"
+						disabled={busy}
+						onClick={onContinue}
+					>
 						{t("tools.computerLetContinue")}
 					</button>
 				) : null}
 				{onStop ? (
-					<button type="button" className="cw-btn" disabled={busy} onClick={onStop}>
+					<button
+						type="button"
+						className="cw-btn"
+						data-computer-control-action="stop"
+						disabled={busy}
+						onClick={onStop}
+					>
 						{t("tools.computerStop")}
 					</button>
 				) : null}
