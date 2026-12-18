@@ -77,7 +77,7 @@ describe("DockedSecretCard", () => {
 		const head = node.querySelector<HTMLElement>(".gui-ask-card-head")!;
 		await act(async () => head.click());
 		expect(node.querySelector(".gui-secret-scope") === null).toBe(true);
-		expect(node.querySelector(".gui-secret-name-chip")?.textContent).toBe("EXAMPLE_KEY");
+		expect(node.querySelector(".gui-secret-identity")?.textContent).toBe("$MUSEPI_SECRET_EXAMPLE_KEY");
 		expect(node.querySelector(".gui-ask-card-badge")?.textContent).toBe("1 / 2");
 	});
 });

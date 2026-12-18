@@ -1089,41 +1089,107 @@
 	pointer-events: none;
 }
 
-/* Secret card scope pick: every session or just the asking workspace. */
-.gui-secret-scope {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 6px;
+/* ── Credential request card (W499) ────────────────────────────────────────
+ * One card family for fill / allow / replace / login and one compact status
+ * bar once answered. Header: a rounded tile (key glyph, or the login site's
+ * monogram), a 15.5px title and the credential identity on its own mono line
+ * beneath it — the name never competes with the title or close button again. */
+.gui-secret-card {
+	gap: 12px;
+	padding: 16px;
+	border-radius: var(--radius-2xl);
 }
-.gui-secret-scope .gui-btn {
-	justify-content: center;
+.gui-secret-card .gui-ask-card-head {
+	align-items: center;
+	gap: 10px;
 }
-
-/* The requested name beside the title: the user must know which credential is
- * being asked for, and it is the model's choice, not theirs. It rides the
- * header so a folded card still names its secret (the only row a folded card
- * keeps). */
-.gui-secret-name-chip {
-	flex: 0 1 auto;
-	font-size: 11.5px;
-	line-height: 1.3;
-	padding: 1px 6px;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--border);
-	background: var(--color-surface);
+.gui-secret-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.gui-secret-title {
+	font-size: 15.5px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.005em;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.gui-secret-identity {
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 12px;
+	line-height: 1.4;
 	color: var(--color-text-muted);
-	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	max-width: 45%;
+	white-space: nowrap;
+}
+.gui-secret-tile {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 22%, var(--border));
+	background:
+		radial-gradient(120% 90% at 28% 18%, color-mix(in oklab, var(--color-accent) 20%, transparent), transparent 68%),
+		color-mix(in oklab, var(--color-accent) 9%, var(--color-surface-raised));
+	color: var(--color-accent);
+}
+.gui-secret-tile--site {
+	background:
+		linear-gradient(160deg, color-mix(in oklab, var(--color-accent) 24%, var(--color-surface-raised)), color-mix(in oklab, var(--color-accent) 7%, var(--color-surface)));
+	color: color-mix(in oklab, var(--color-accent) 76%, var(--color-text));
+}
+.gui-secret-monogram {
+	font-size: 12.5px;
+	font-weight: 700;
+	line-height: 1;
+	letter-spacing: 0.03em;
+	user-select: none;
+}
+.gui-secret-card .gui-ask-card-x {
+	width: 26px;
+	height: 26px;
+	overflow: hidden;
+	border-radius: var(--radius-lg);
+}
+.gui-secret-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+.gui-secret-purpose {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+.gui-secret-alreadysaved {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
 }
 
-/* Reusable entries offered on a card: chips in a row, exactly the reference's
- * shape. Picking one answers the request, so there is no second confirm. */
+/* Reusable entries offered on a card: chips in a row, picking one answers the
+ * request, plus one sentence saying the agent may reuse the pick later. */
 .gui-secret-alts {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
+	gap: 7px;
+}
+.gui-secret-alts-label {
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text-muted);
 }
 .gui-secret-alt-chips {
 	display: flex;
@@ -1133,24 +1199,31 @@
 .gui-secret-alt-chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	gap: 6px;
 	max-width: 100%;
-	padding: 4px 9px;
-	border: 1px solid var(--border);
+	padding: 5px 10px;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
 	border-radius: var(--radius-full);
-	background: var(--color-surface);
+	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
 	color: var(--color-text);
 	font-size: 12px;
 	line-height: 1.35;
 	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		background-color 120ms ease-out;
 }
 .gui-secret-alt-chip:hover:not(:disabled),
 .gui-secret-alt-chip:focus-visible {
-	border-color: var(--color-accent);
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
 	background: var(--color-surface-raised);
 }
+.gui-secret-alt-chip:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
 .gui-secret-alt-chip:disabled {
-	opacity: 0.6;
+	opacity: 0.55;
 	cursor: default;
 }
 .gui-secret-alt-name {
@@ -1160,35 +1233,129 @@
 	white-space: nowrap;
 }
 .gui-secret-alt-provider {
-	font-size: 11px;
+	font-size: 11.5px;
 	color: var(--color-text-muted);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-
-/* A value crossing plain HTTP: a warning, not an error — it still saves. */
-.gui-secret-insecure {
-	display: flex;
-	align-items: flex-start;
-	gap: 4px;
-	margin: 0;
-	font-size: 11.5px;
-	line-height: 1.4;
-	color: var(--color-warning, #9a6700);
+.gui-secret-alts-hint {
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
 }
 
-/* The privacy note above the actions: one line with a lock, the reference's
- * shape. It replaces a paragraph that grew to three lines and pushed the
- * buttons away from the fields they belong to. */
-.gui-secret-private-note {
+/* Login form: labelled fields, the exact-host opt-out directly under the site
+ * input, then username, password and the optional 2FA setup key. */
+.gui-secret-fields {
 	display: flex;
-	align-items: flex-start;
-	gap: 4px;
-	margin: 0;
+	flex-direction: column;
+	gap: 11px;
+	min-width: 0;
+}
+.gui-secret-field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+.gui-secret-field-label {
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--color-text);
+}
+.gui-secret-field-hint {
 	font-size: 11.5px;
 	line-height: 1.4;
 	color: var(--color-text-muted);
+}
+.gui-secret-exact {
+	margin: -1px 0 0 -2px;
+}
+.gui-secret-exact .gui-checkbox {
+	min-height: 24px;
+	padding: 2px 4px 2px 2px;
+	gap: 7px;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--color-text-muted);
+	border-radius: var(--radius-md);
+}
+.gui-secret-exact .gui-checkbox:hover:not(:disabled) {
+	color: var(--color-text);
+}
+
+/* Primary single-value row: the masked input grows, Cancel + Save stay
+ * together on its trailing edge and wrap as one group on narrow columns. */
+.gui-secret-inputrow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.gui-secret-inputrow .gui-secret-masked {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+.gui-secret-inputactions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	margin-left: auto;
+}
+.gui-secret-actions {
+	margin-top: 0;
+	align-items: center;
+	gap: 6px 8px;
+	flex-wrap: wrap;
+}
+.gui-secret-actions .gui-secret-replace {
+	margin-right: auto;
+}
+.gui-secret-actions .gui-btn-primary,
+.gui-secret-inputactions .gui-btn-primary {
+	justify-content: center;
+	min-width: 68px;
+}
+.gui-secret-card .gui-secret-cancel {
+	background: transparent;
+	box-shadow: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	color: var(--color-text-muted);
+	padding-inline: 10px;
+	font-weight: 500;
+}
+.gui-secret-card .gui-secret-cancel:hover:not(:disabled),
+.gui-secret-card .gui-secret-cancel:focus-visible {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
+	color: var(--color-text);
+}
+
+/* Scope pick uses the shared Segmented control: label at the leading edge,
+ * the pill beside it and shrinking before it could ever overflow. */
+.gui-secret-scope-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+.gui-secret-scope-label {
+	flex: none;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--color-text);
+}
+.gui-secret-scope {
+	flex: 1 1 210px;
+	min-width: 0;
+	max-width: 260px;
+}
+.gui-secret-scope .gui-seg {
+	max-width: none;
 }
 
 /* A masked field and its hold-to-reveal button share one box: the input keeps
@@ -1198,7 +1365,7 @@
 	display: block;
 }
 .gui-secret-masked .gui-input {
-	padding-right: 30px;
+	padding-right: 32px;
 }
 .gui-secret-reveal {
 	position: absolute;
@@ -1208,11 +1375,12 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 22px;
-	height: 22px;
+	width: 24px;
+	height: 24px;
 	padding: 0;
+	overflow: hidden;
 	border: 0;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
@@ -1228,49 +1396,128 @@
 	cursor: default;
 }
 
-/* One labelled field of the login card: label, control, hint. The login form
- * has four of them, so the label carries the identity and the placeholder only
- * shows an example — a placeholder alone disappears the moment typing starts. */
-.gui-secret-field {
+/* Footer: one lock line (delivery / scope / replace / login facts, with the
+ * short-value complaint folded in) and the optional quiet help link. */
+.gui-secret-foot {
 	display: flex;
-	flex-direction: column;
-	gap: 4px;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 4px 12px;
 }
-.gui-secret-field-label {
-	font-size: 12.5px;
-	font-weight: 500;
-	line-height: 1.3;
-	color: var(--color-text);
-}
-.gui-secret-field-hint {
-	font-size: 11.5px;
-	line-height: 1.35;
-	color: var(--color-text-muted);
-}
-/* An opt-out that narrows matching, sitting right under the field it modifies:
- * a checkbox on its own line reads as a separate decision. */
-.gui-secret-check {
+.gui-secret-private-note {
 	display: flex;
 	align-items: flex-start;
-	gap: 6px;
+	gap: 5px;
+	flex: 1 1 220px;
+	margin: 0;
 	font-size: 12px;
-	line-height: 1.35;
+	line-height: 1.45;
 	color: var(--color-text-muted);
-	cursor: pointer;
 }
-.gui-secret-check input {
-	margin: 2px 0 0;
-	flex: none;
-}
-/* The scope pick reads as one labelled row, not a bare pair of buttons. */
-.gui-secret-scope-label {
-	font-size: 12.5px;
-	font-weight: 500;
-	line-height: 1.3;
-	color: var(--color-text);
+.gui-secret-private-note > svg {
 	margin-top: 2px;
+	opacity: 0.6;
+}
+.gui-secret-private-note .gui-error {
+	font-size: inherit;
+	line-height: inherit;
+	white-space: nowrap;
+}
+.gui-secret-help {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	text-decoration: none;
+	border-radius: var(--radius-sm);
+}
+.gui-secret-help:hover {
+	color: var(--color-text);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.gui-secret-help:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 
+/* A value crossing plain HTTP: a warning, not an error — it still saves. */
+.gui-secret-insecure {
+	display: flex;
+	align-items: flex-start;
+	gap: 5px;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-warning, #9a6700);
+}
+.gui-secret-insecure > svg {
+	margin-top: 2px;
+}
+.gui-secret-card .gui-secret-error {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+/* Answered: one compact status row instead of a lingering form. */
+.gui-secret-card--settled {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	min-height: 42px;
+	padding: 8px 8px 8px 12px;
+	border-radius: var(--radius-xl);
+}
+.gui-secret-settled-icon {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+.gui-secret-settled-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-secret-settled-link {
+	flex: none;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-accent);
+	font: inherit;
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.gui-secret-settled-link:hover {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.gui-secret-settled-link:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+.gui-secret-card .gui-secret-settled-close {
+	width: 24px;
+	height: 24px;
+}
 @keyframes gui-ask-pop-out {
 	from {
 		opacity: 1;
@@ -1842,12 +2089,6 @@
 	justify-content: flex-end;
 	gap: 8px;
 	margin-top: 6px;
-}
-
-/* A third answer on the same row: replacing is an alternative to allowing, not
- * a secondary action, so it keeps the quiet weight and pushes the rest right. */
-.gui-secret-replace {
-	margin-right: auto;
 }
 
 /* Computer-use glow preview (settings 桌面操作提示): a miniature desktop

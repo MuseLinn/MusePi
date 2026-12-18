@@ -198,8 +198,8 @@ describe("SecretCard host 并发请求", () => {
 			{ requestId: "r1", action: "allow" },
 			{ requestId: "r2", action: "allow" },
 		]);
-		expect(host.textContent).toContain("已允许 FIRST_KEY");
-		expect(host.textContent).toContain("已允许 SECOND_KEY");
+		expect(host.textContent).toContain("已允许 · FIRST_KEY");
+		expect(host.textContent).toContain("已允许 · SECOND_KEY");
 	});
 });
 
@@ -217,20 +217,20 @@ describe("SecretCard host 本地作答与 end 广播", () => {
 		await emit(emitEvent, requestEvent("session-a", "r2", "SECOND_KEY"));
 		await act(async () => buttonIn(cards(host)[0]!, "允许").click());
 		await flush();
-		expect(host.textContent).toContain("已允许 FIRST_KEY");
+		expect(host.textContent).toContain("已允许 · FIRST_KEY");
 
 		// 作答连接也会收到自己的 end（RPC 结果后一个 batcher 窗口）：
 		// 不能把刚出现的确认行按 id 删掉。
 		await emit(emitEvent, endEvent("session-a", "r1"));
 		expect(cards(host)).toHaveLength(2);
-		expect(host.textContent).toContain("已允许 FIRST_KEY");
+		expect(host.textContent).toContain("已允许 · FIRST_KEY");
 		expect(host.textContent).toContain("SECOND_KEY");
 
 		// 没有本地作答的 r2：别的设备已答/超时仍要立刻消失。
 		await emit(emitEvent, endEvent("session-a", "r2"));
 		expect(cards(host)).toHaveLength(1);
 		expect(host.textContent).not.toContain("SECOND_KEY");
-		expect(host.textContent).toContain("已允许 FIRST_KEY");
+		expect(host.textContent).toContain("已允许 · FIRST_KEY");
 	});
 
 	test("作答失败回滚本地标记，随后的 end 仍会清卡", async () => {

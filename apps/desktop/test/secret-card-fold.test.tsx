@@ -34,17 +34,17 @@ describe("SecretCard folding", () => {
 	it("renders its form when expanded and only the header when folded", () => {
 		const expanded = renderToStaticMarkup(card());
 		expect(expanded).toContain("gui-secret-scope");
-		expect(expanded).toContain("gui-ask-summary-actions");
+		expect(expanded).toContain("gui-secret-inputrow");
 		expect(expanded).toContain("EXAMPLE_KEY");
 
 		const folded = renderToStaticMarkup(card({ collapsed: true, onToggleCollapsed: () => {} }));
-		// The header keeps the title, the credential name and the fold mark; the
-		// form, its scope pick and its actions are gone.
+		// The header keeps the tile, title, the credential identity and the fold
+		// mark; the form, its scope pick and its actions are gone.
 		expect(folded).toContain("gui-ask-card-head--toggle");
 		expect(folded).toContain("需要一个密钥");
-		expect(folded).toContain("EXAMPLE_KEY");
+		expect(folded).toContain("$MUSEPI_SECRET_EXAMPLE_KEY");
 		expect(folded).not.toContain("gui-secret-scope");
-		expect(folded).not.toContain("gui-ask-summary-actions");
+		expect(folded).not.toContain("gui-secret-inputrow");
 	});
 
 	it("shows the queue position so a second waiting secret is visible", () => {

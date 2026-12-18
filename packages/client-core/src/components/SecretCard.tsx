@@ -1,9 +1,10 @@
 import { t } from "@musepi/client-core";
 import { FoldHead } from "@musepi/client-core/src/components/DockFold";
 import { useRevealOnHold } from "@musepi/client-core/src/lib/use-reveal-on-hold";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Checkbox, Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Segmented } from "./shell/Segmented";
 
 /**
  * Secret request contract (tower-pinned for M35; M34 implements the daemon
@@ -28,6 +29,8 @@ export interface SecretRequest {
 	site?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
+	/** Optional HTTPS/HTTP page explaining where the value can be obtained. */
+	helpUrl?: string;
 }
 
 type SecretAction = "save" | "allow" | "cancel";
@@ -58,10 +61,6 @@ const MIN_SECRET_VALUE_LENGTH = 4;
 /** Flush-left with the composer column: overrides the ask card's inset. */
 const CARD_STYLE: CSSProperties = { width: "100%", maxWidth: 460, marginLeft: 0 };
 
-/** Hide the glyphs in WebKit through the vendor property. Written as a style
- *  attribute because CSS declaration objects may drop the vendor property;
- *  the field is also a real password input so engines without it still mask.
- *  Autofill opt-outs below keep password managers from offering it. */
 /**
  * Mask the field through `-webkit-text-security` so a browser that does not
  * honour `type=password`'s masking on a text input still hides it. The caller
@@ -81,6 +80,59 @@ function envVarName(name: string): string {
 }
 
 /**
+ * The host a login card is for. Accepts a bare host (`author.ieee.org`), a
+ * full page URL or text with a scheme, and returns the lowercased host without
+ * a leading `www.` so the identity line and tile monogram agree.
+ */
+export function secretSiteHost(site?: string): string {
+	const raw = (site ?? "").trim();
+	if (!raw) return "";
+	const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+	try {
+		return new URL(candidate).host.toLowerCase().replace(/^www\./, "");
+	} catch {
+		return raw
+			.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+			.split(/[/?#]/)[0]!
+			.toLowerCase()
+			.replace(/^www\./, "");
+	}
+}
+
+/**
+ * A short monogram for a login tile, derived only from the site the request
+ * names (never fetched from the network). The registrable label — the one
+ * before the TLD — supplies the first two letters: `author.ieee.org` → `IE`,
+ * `github.com` → `GI`. A bare host or an IP falls back to its first label.
+ */
+export function secretSiteMonogram(site?: string): string {
+	const host = secretSiteHost(site);
+	if (!host) return "?";
+	const labels = host.split(".").filter(Boolean);
+	const numeric = labels.length > 0 && labels.every(label => /^\d+$/.test(label));
+	const brand = labels.length >= 2 && !numeric ? labels[labels.length - 2]! : (labels[0] ?? "");
+	const cleaned = Array.from(brand.replace(/[^\p{L}\p{N}]/gu, ""));
+	return cleaned.slice(0, 2).join("").toUpperCase() || "?";
+}
+
+/**
+ * Only a web link is rendered for "where to get it": anything else (including
+ * `javascript:` URLs from a malformed request) is dropped rather than shown as
+ * an anchor. The caller maps `helpUrl` through the wire; this is the local
+ * safety net so the card can never become an injection point.
+ */
+export function secretHelpUrl(raw?: string): string | undefined {
+	const candidate = (raw ?? "").trim();
+	if (!candidate) return undefined;
+	try {
+		const parsed = new URL(candidate);
+		return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * A page served over plain HTTP off this machine sends the value in clear.
  *
  * Loopback is exempt: a local host does not cross a network. Desktop builds run
@@ -94,14 +146,23 @@ function isInsecurePage(): boolean {
 }
 
 /**
- * Secret request card, hosted beside the ask/approval cards above the
- * composer. Two shapes:
- * - fill: masked value input, scope note, save/cancel.
- * - allow: the name is already stored; allow/cancel only, no input.
+ * Credential request card, hosted beside the ask/approval cards above the
+ * composer. One hierarchy for every shape:
+ * - a header tile (key glyph, or the login site's monogram), a 15.5px title,
+ *   and the credential identity on its own mono line beneath the title;
+ * - the model's purpose as 13px body text;
+ * - the shape body: one masked input with inline Save/Cancel for `fill`, the
+ *   grouped sign-in fields for `login`, the already-saved line and actions for
+ *   `allow`, and the same fill body after `Replace value`;
+ * - shared `Segmented` for scope, one lock-note footer (delivery facts, scope
+ *   note or login privacy note, with the short-value complaint folded in), and
+ *   the optional "where to get it" link;
+ * - one primary button per state.
  *
- * The resolved state collapses to one line ("saved"/"allowed"/"cancelled")
- * and the host clears the request after a short linger. Failures show only
- * the daemon's message and keep the input masked for a retry.
+ * Success collapses the whole card into a single compact status bar
+ * ("Saved · NAME" / "Allowed · NAME" + Vault link + close). Cancel clears at
+ * once. A failed answer keeps the full card, shows the daemon's message in
+ * `role="alert"`, and the still-masked input for a retry.
  */
 export function SecretCard({
 	request,
@@ -147,6 +208,7 @@ export function SecretCard({
 	// An `allow` card can turn into a fill card: the reader may replace the saved
 	// value instead of only permitting it. Nothing is sent until they save.
 	const [replacing, setReplacing] = useState(false);
+	const fieldId = useId();
 	// onSettled identity changes every parent render; bind once via ref so
 	// the linger timer never fires a stale callback.
 	const onSettledRef = useRef(onSettled);
@@ -170,11 +232,8 @@ export function SecretCard({
 		setBusy(false);
 		setError("");
 		setSettled(null);
+		setReplacing(false);
 	}, [request.requestId, request.site]);
-
-	// A settled card stays until the user dismisses it: the saved entry is
-	// something to look up later, and a line that vanishes on a timer cannot be
-	// the way back to it. Cancel still clears on its own — nothing was saved.
 
 	const submit = async (action: SecretAction, pick?: string): Promise<void> => {
 		if (busyRef.current) return;
@@ -210,10 +269,12 @@ export function SecretCard({
 			// accepted it — the transcript, stores and logs never see it.
 			setValue("");
 			setSettled(action);
-			// Nothing was saved on a cancel, so its line has no destination to
-			// offer and clears itself.
+			// Nothing was saved on a cancel, so it leaves no status bar behind and
+			// clears at once; the host is told to drop the request too.
 			if (action === "cancel") onSettledRef.current?.(request.requestId);
 		} catch (err) {
+			// A failed pick restores the chips so another saved entry can be tried.
+			setPicked(null);
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			busyRef.current = false;
@@ -226,12 +287,13 @@ export function SecretCard({
 	};
 
 	if (settled) {
+		// A cancelled request is gone the moment the daemon accepts it — no
+		// lingering status bar for something that was never saved.
+		if (settled === "cancel") return null;
 		const line =
 			settled === "save"
 				? t("tools.secretSavedLine", { name: request.name })
-				: settled === "allow"
-					? t("tools.secretAllowedLine", { name: request.name })
-					: t("tools.secretCancelledLine");
+				: t("tools.secretAllowedLine", { name: request.name });
 		return (
 			<div className="gui-approval-wrap">
 				<div
@@ -240,30 +302,26 @@ export function SecretCard({
 					role="status"
 					aria-live="polite"
 				>
-					<div className="gui-ask-card-head">
-						<Icon
-							name={settled === "cancel" ? "close" : settled === "save" ? "lock" : "key"}
-							className="h-3.5 w-3.5 flex-none opacity-70"
-						/>
-						<span className="gui-ask-card-title">{line}</span>
-					</div>
-					{/* The card stays until the user acts on it: a saved credential is
-					 *  something to look up later, and a line that vanishes in two
-					 *  seconds cannot be the way back to it. */}
-					{settled !== "cancel" && onOpenVault ? (
-						<div className="gui-ask-summary-actions">
-							<button type="button" className="gui-btn" onClick={() => onOpenVault()}>
-								{t("tools.secretHoverOpen")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary"
-								onClick={() => onSettledRef.current?.(request.requestId)}
-							>
-								{t("tools.secretDismiss")}
-							</button>
-						</div>
+					<span className="gui-secret-settled-icon" aria-hidden="true">
+						<Icon name="check" className="h-3.5 w-3.5" />
+					</span>
+					<span className="gui-secret-settled-text" title={line}>
+						{line}
+					</span>
+					{onOpenVault ? (
+						<button type="button" className="gui-secret-settled-link" onClick={() => onOpenVault()}>
+							{t("tools.secretHoverOpen")}
+						</button>
 					) : null}
+					<button
+						type="button"
+						className="gui-ask-card-x gui-secret-settled-close"
+						aria-label={t("tools.secretDismiss")}
+						title={t("tools.secretDismiss")}
+						onClick={() => onSettledRef.current?.(request.requestId)}
+					>
+						<Icon name="close" className="h-3 w-3" />
+					</button>
 				</div>
 			</div>
 		);
@@ -271,23 +329,36 @@ export function SecretCard({
 
 	const isLogin = request.kind === "login";
 	// A login is a fill card: it collects fields rather than confirming an
-	// existing entry. Without this the whole login branch fell through to the
-	// `allow` card, which even named an environment variable it has no use for.
+	// existing entry.
 	const isFill = request.kind === "fill" || isLogin || replacing;
 	const insecurePage = isInsecurePage();
 	const envVar = envVarName(request.name);
-	// The scope buttons name the scope; a sentence repeating the choice they just
-	// made adds a line without adding a fact. Only the facts the buttons cannot
-	// carry — where the value lives, what allowing extends — get a note.
-	const scopeNote = !isFill
-		? t("tools.secretAllowWorkspace")
+	const title = replacing
+		? t("tools.secretReplaceTitle")
+		: isFill
+			? t(request.kind === "login" ? "tools.loginTitle" : "tools.secretTitle")
+			: t("tools.secretAllowTitle");
+	// The second header line: the env var this credential reaches the agent as,
+	// or — for a login — the site host the entry is for. It stays visible when
+	// the card is folded, so the reader always knows which credential waits.
+	const siteHost = secretSiteHost(loginSite) || secretSiteHost(request.site);
+	const identity = isLogin ? siteHost || "—" : envVar;
+	const monogram = secretSiteMonogram(loginSite || request.site);
+	// One bottom lock line carries the facts a scope pick cannot: env/file
+	// delivery, where allowing extends to, or that the daemon fills the page
+	// itself. On a replace it says the grant is unchanged.
+	const lockNote = isLogin
+		? t("tools.loginScopeNote")
 		: replacing
 			? t("tools.secretReplaceScopeNote")
-			: isLogin
-				? t("tools.loginScopeNote")
-				: null;
+			: isFill
+				? request.delivery === "file"
+					? t("tools.secretFileReachNote")
+					: t("tools.secretHiddenNote", { env: envVar })
+				: t("tools.secretAllowWorkspace");
 	const tooShort = value.length > 0 && value.length < MIN_SECRET_VALUE_LENGTH;
 	const canSave = !tooShort && value.length >= MIN_SECRET_VALUE_LENGTH && !busy;
+	const helpHref = isFill ? secretHelpUrl(request.helpUrl) : undefined;
 
 	const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
 		// Escape pressed inside the value field cancels the card and keeps the
@@ -305,25 +376,85 @@ export function SecretCard({
 		}
 	};
 
+	const revealButton = (revealed: boolean, reveal: ReturnType<typeof useRevealOnHold>): ReactNode => (
+		<button
+			type="button"
+			className="gui-secret-reveal"
+			aria-label={t("tools.secretRevealHold")}
+			title={t("tools.secretRevealHold")}
+			aria-pressed={revealed}
+			disabled={busy}
+			{...reveal.handlers}
+		>
+			<Icon name={revealed ? "eye" : "eye-off"} className="h-3.5 w-3.5" />
+		</button>
+	);
+
+	const scopeRow = (
+		<div className="gui-secret-scope-row">
+			<span className="gui-secret-scope-label">{t(isLogin ? "tools.loginScope" : "tools.secretScope")}</span>
+			<div className="gui-secret-scope">
+				<Segmented<SecretScopeChoice>
+					value={scope}
+					options={[
+						{ value: "workspace", label: t("tools.secretScopeWorkspace") },
+						{ value: "all", label: t("tools.secretScopeAllSessions") },
+					]}
+					onChange={setScope}
+					ariaLabel={t(isLogin ? "tools.loginScope" : "tools.secretScope")}
+					disabled={busy}
+				/>
+			</div>
+		</div>
+	);
+
+	const errorLine = error ? (
+		<p className="gui-error gui-secret-error" role="alert">
+			{error}
+		</p>
+	) : null;
+
+	const foot = (
+		<div className="gui-secret-foot">
+			<p className="gui-secret-private-note">
+				<Icon name="lock" className="h-3 w-3 flex-none" />
+				<span>
+					{lockNote}
+					{tooShort ? (
+						<span className="gui-error"> · {t("tools.secretMinLength", { count: MIN_SECRET_VALUE_LENGTH })}</span>
+					) : null}
+				</span>
+			</p>
+			{helpHref ? (
+				<a className="gui-secret-help" href={helpHref} target="_blank" rel="noopener noreferrer">
+					{t("tools.secretHelpLink")}
+					<Icon name="external-link" className="h-3 w-3 flex-none" />
+				</a>
+			) : null}
+		</div>
+	);
+
 	return (
 		<div className="gui-approval-wrap">
 			<div
 				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-secret-card"
 				style={CARD_STYLE}
 				role="group"
-				aria-label={
-					replacing
-						? t("tools.secretReplaceTitle")
-						: isFill
-							? t(request.kind === "login" ? "tools.loginTitle" : "tools.secretTitle")
-							: t("tools.secretAllowTitle")
-				}
+				aria-label={title}
 			>
 				<FoldHead
 					collapsed={collapsed}
 					onToggleCollapsed={onToggleCollapsed}
 					badge={badge}
-					leading={<Icon name="key" className="h-3.5 w-3.5 flex-none opacity-70" />}
+					leading={
+						<span className={`gui-secret-tile${isLogin ? " gui-secret-tile--site" : ""}`} aria-hidden="true">
+							{isLogin ? (
+								<span className="gui-secret-monogram">{monogram}</span>
+							) : (
+								<Icon name="key" className="h-4 w-4" />
+							)}
+						</span>
+					}
 					trailing={
 						<button
 							type="button"
@@ -337,27 +468,19 @@ export function SecretCard({
 						</button>
 					}
 				>
-					<span className="gui-ask-card-title">
-						{replacing
-							? t("tools.secretReplaceTitle")
-							: isFill
-								? t(request.kind === "login" ? "tools.loginTitle" : "tools.secretTitle")
-								: t("tools.secretAllowTitle")}
+					<span className="gui-secret-head">
+						<span className="gui-secret-title">{title}</span>
+						<span className="gui-secret-identity" title={identity}>
+							{identity}
+						</span>
 					</span>
-					{/* The name is the model's request, not a user choice, so it is a
-					 *  readout, not an editable field. It rides the header because a
-					 *  folded card keeps only this row: without it the person cannot
-					 *  tell which credential is waiting. A login names the entry it
-					 *  will be saved as; the site lives in the form below, so putting
-					 *  it here too would show one value twice. */}
-					<span className="gui-secret-name-chip">{request.name}</span>
 				</FoldHead>
 				{collapsed ? null : (
-					<>
-						<p className="gui-note">{request.purpose}</p>
+					<div className="gui-secret-body">
+						<p className="gui-secret-purpose">{request.purpose}</p>
 						{alternatives.length > 0 && !picked ? (
 							<div className="gui-secret-alts">
-								<span className="gui-secret-field-label">
+								<span className="gui-secret-alts-label">
 									{t(isLogin ? "tools.secretUseSavedLogin" : "tools.secretUseSaved")}
 								</span>
 								{/* Chips, not a list: picking one IS the answer, exactly as the
@@ -382,57 +505,142 @@ export function SecretCard({
 												void submit("allow", option.name);
 											}}
 										>
-											<Icon name="key" className="h-3 w-3 flex-none opacity-70" />
+											<Icon name={isLogin ? "user" : "key"} className="h-3 w-3 flex-none opacity-70" />
 											<span className="gui-secret-alt-name">{option.name}</span>
 											{option.site ? <span className="gui-secret-alt-provider">· {option.site}</span> : null}
 										</button>
 									))}
 								</div>
+								<span className="gui-secret-alts-hint">{t("tools.secretUseSavedHint")}</span>
 							</div>
 						) : null}
 						{isLogin ? (
 							<>
-								<label className="gui-secret-field">
-									<span className="gui-secret-field-label">{t("tools.loginSite")}</span>
-									<input
-										className="gui-input w-full"
-										value={loginSite}
-										placeholder={t("tools.loginSitePlaceholder")}
-										spellCheck={false}
+								<div className="gui-secret-fields">
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-site`}>
+											{t("tools.loginSite")}
+										</label>
+										<input
+											id={`${fieldId}-site`}
+											className="gui-input w-full"
+											value={loginSite}
+											placeholder={t("tools.loginSitePlaceholder")}
+											spellCheck={false}
+											autoComplete="off"
+											disabled={busy}
+											onChange={e => setLoginSite(e.target.value)}
+										/>
+										<div className="gui-secret-exact">
+											<Checkbox
+												checked={loginExactHost}
+												onChange={setLoginExactHost}
+												disabled={busy}
+												label={t("tools.loginExactHost")}
+											/>
+										</div>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-username`}>
+											{t("tools.loginUsername")}
+										</label>
+										<input
+											id={`${fieldId}-username`}
+											className="gui-input w-full"
+											value={loginUsername}
+											placeholder={t("tools.loginUsernamePlaceholder")}
+											autoComplete="off"
+											disabled={busy}
+											onChange={e => setLoginUsername(e.target.value)}
+										/>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-password`}>
+											{t("tools.loginPassword")}
+										</label>
+										<span className="gui-secret-masked">
+											<input
+												id={`${fieldId}-password`}
+												ref={maskStyle(!revealPw.revealed)}
+												className="gui-input w-full"
+												type={revealPw.revealed ? "text" : "password"}
+												value={value}
+												placeholder={t("tools.loginPasswordPlaceholder")}
+												autoComplete="off"
+												autoCorrect="off"
+												autoCapitalize="off"
+												spellCheck={false}
+												data-1p-ignore=""
+												data-lpignore="true"
+												data-bwignore="true"
+												disabled={busy}
+												onChange={e => setValue(e.target.value)}
+												onKeyDown={onKeyDown}
+											/>
+											{revealButton(revealPw.revealed, revealPw)}
+										</span>
+									</div>
+									<div className="gui-secret-field">
+										<label className="gui-secret-field-label" htmlFor={`${fieldId}-totp`}>
+											{t("tools.loginTotp")}
+										</label>
+										<span className="gui-secret-masked">
+											<input
+												id={`${fieldId}-totp`}
+												ref={maskStyle(!revealTotp.revealed)}
+												className="gui-input w-full"
+												type={revealTotp.revealed ? "text" : "password"}
+												value={loginTotp}
+												placeholder={t("tools.loginTotpPlaceholder")}
+												autoComplete="off"
+												spellCheck={false}
+												disabled={busy}
+												onChange={e => setLoginTotp(e.target.value)}
+											/>
+											{revealButton(revealTotp.revealed, revealTotp)}
+										</span>
+										<span className="gui-secret-field-hint">{t("tools.loginTotpHint")}</span>
+									</div>
+								</div>
+								{scopeRow}
+								{insecurePage ? (
+									<p className="gui-secret-insecure" role="note">
+										<Icon name="alert" className="h-3 w-3 flex-none" />
+										<span>{t("tools.secretInsecureWarn")}</span>
+									</p>
+								) : null}
+								{foot}
+								{errorLine}
+								<div className="gui-ask-summary-actions gui-secret-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet gui-secret-cancel"
 										disabled={busy}
-										onChange={e => setLoginSite(e.target.value)}
-									/>
-									<span className="gui-secret-field-hint">{t("tools.loginSiteHint")}</span>{" "}
-								</label>
-								<label className="gui-secret-check">
-									<input
-										type="checkbox"
-										checked={loginExactHost}
-										disabled={busy}
-										onChange={e => setLoginExactHost(e.target.checked)}
-									/>
-									<span>{t("tools.loginExactHost")}</span>
-								</label>
-								<label className="gui-secret-field">
-									<span className="gui-secret-field-label">{t("tools.loginUsername")}</span>
-									<input
-										className="gui-input w-full"
-										value={loginUsername}
-										placeholder={t("tools.loginUsernamePlaceholder")}
-										autoComplete="off"
-										disabled={busy}
-										onChange={e => setLoginUsername(e.target.value)}
-									/>
-								</label>
-								<label className="gui-secret-field">
-									<span className="gui-secret-field-label">{t("tools.loginPassword")}</span>
+										onClick={cancel}
+									>
+										{t("settings.cancel")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={!canSave}
+										onClick={() => void submit("save")}
+									>
+										{busy ? t("tools.secretSaving") : t("tools.loginSave")}
+									</button>
+								</div>
+							</>
+						) : isFill ? (
+							<>
+								<div className="gui-secret-inputrow">
 									<span className="gui-secret-masked">
 										<input
 											ref={maskStyle(!revealPw.revealed)}
 											className="gui-input w-full"
 											type={revealPw.revealed ? "text" : "password"}
 											value={value}
-											placeholder={t("tools.loginPasswordPlaceholder")}
+											placeholder={t("tools.secretValuePlaceholder")}
+											aria-label={t("tools.secretValuePlaceholder")}
 											autoComplete="off"
 											autoCorrect="off"
 											autoCapitalize="off"
@@ -444,194 +652,71 @@ export function SecretCard({
 											onChange={e => setValue(e.target.value)}
 											onKeyDown={onKeyDown}
 										/>
+										{revealButton(revealPw.revealed, revealPw)}
+									</span>
+									<div className="gui-secret-inputactions">
 										<button
 											type="button"
-											className="gui-secret-reveal"
-											aria-label={t("tools.secretRevealHold")}
-											title={t("tools.secretRevealHold")}
-											aria-pressed={revealPw.revealed}
+											className="gui-btn gui-btn-quiet gui-secret-cancel"
 											disabled={busy}
-											{...revealPw.handlers}
+											onClick={cancel}
 										>
-											<Icon name={revealPw.revealed ? "eye" : "eye-off"} className="h-3.5 w-3.5" />
+											{t("settings.cancel")}
 										</button>
-									</span>
-									{/* Only when the typed value is short: a permanent "at least N
-									 *  characters" hint is a rule stated before it applies. */}
-									{tooShort ? (
-										<span className="gui-error">
-											{t("tools.secretMinLength", { count: MIN_SECRET_VALUE_LENGTH })}
-										</span>
-									) : null}
-								</label>
-								<label className="gui-secret-field">
-									<span className="gui-secret-field-label">{t("tools.loginTotp")}</span>
-									<span className="gui-secret-masked">
-										<input
-											ref={maskStyle(!revealTotp.revealed)}
-											className="gui-input w-full"
-											type={revealTotp.revealed ? "text" : "password"}
-											value={loginTotp}
-											placeholder={t("tools.loginTotpPlaceholder")}
-											autoComplete="off"
-											spellCheck={false}
-											disabled={busy}
-											onChange={e => setLoginTotp(e.target.value)}
-										/>
 										<button
 											type="button"
-											className="gui-secret-reveal"
-											aria-label={t("tools.secretRevealHold")}
-											title={t("tools.secretRevealHold")}
-											aria-pressed={revealTotp.revealed}
-											disabled={busy}
-											{...revealTotp.handlers}
+											className="gui-btn gui-btn-primary gui-secret-save"
+											disabled={!canSave}
+											onClick={() => void submit("save")}
 										>
-											<Icon name={revealTotp.revealed ? "eye" : "eye-off"} className="h-3.5 w-3.5" />
+											{busy ? t("tools.secretSaving") : t("tools.secretSave")}
 										</button>
-									</span>
-									<span className="gui-secret-field-hint">{t("tools.loginTotpHint")}</span>
-								</label>
+									</div>
+								</div>
+								{errorLine}
+								{replacing ? null : scopeRow}
+								{insecurePage ? (
+									<p className="gui-secret-insecure" role="note">
+										<Icon name="alert" className="h-3 w-3 flex-none" />
+										<span>{t("tools.secretInsecureWarn")}</span>
+									</p>
+								) : null}
+								{foot}
 							</>
-						) : null}
-						{isFill && !isLogin ? (
+						) : (
 							<>
-								<span className="gui-secret-masked">
-									<input
-										ref={maskStyle(!revealPw.revealed)}
-										className="gui-input w-full"
-										type={revealPw.revealed ? "text" : "password"}
-										value={value}
-										placeholder={t("tools.secretValuePlaceholder")}
-										aria-label={t("tools.secretValuePlaceholder")}
-										autoComplete="off"
-										autoCorrect="off"
-										autoCapitalize="off"
-										spellCheck={false}
-										data-1p-ignore=""
-										data-lpignore="true"
-										data-bwignore="true"
-										disabled={busy}
-										onChange={e => setValue(e.target.value)}
-										onKeyDown={onKeyDown}
-									/>
+								<p className="gui-secret-alreadysaved">{t("tools.secretAlreadySaved")}</p>
+								{foot}
+								{errorLine}
+								<div className="gui-ask-summary-actions gui-secret-actions">
 									<button
 										type="button"
-										className="gui-secret-reveal"
-										aria-label={t("tools.secretRevealHold")}
-										title={t("tools.secretRevealHold")}
-										aria-pressed={revealPw.revealed}
+										className="gui-btn gui-btn-quiet gui-secret-replace"
 										disabled={busy}
-										{...revealPw.handlers}
+										onClick={() => setReplacing(true)}
 									>
-										<Icon name={revealPw.revealed ? "eye" : "eye-off"} className="h-3.5 w-3.5" />
-									</button>
-								</span>
-								<p className="gui-note">
-									{request.delivery === "file"
-										? t("tools.secretFileReachNote")
-										: t("tools.secretHiddenNote", { env: envVar })}
-									{tooShort ? (
-										<span className="gui-error">
-											{" "}
-											{t("tools.secretMinLength", { count: MIN_SECRET_VALUE_LENGTH })}
-										</span>
-									) : null}
-								</p>
-							</>
-						) : isLogin || replacing ? null : (
-							<p className="gui-note">{t("tools.secretAlreadySaved")}</p>
-						)}
-						{/* Replacing changes the value only, so it offers no scope pick:
-						 *  the entry keeps the grant it already has. */}
-						{isFill && !replacing ? (
-							<>
-								<span className="gui-secret-scope-label">
-									{isLogin ? t("tools.loginScope") : t("tools.secretScope")}
-								</span>
-								<div
-									className="gui-secret-scope"
-									role="radiogroup"
-									aria-label={isLogin ? t("tools.loginScope") : t("tools.secretScope")}
-								>
-									<button
-										type="button"
-										role="radio"
-										aria-checked={scope === "workspace"}
-										className={`gui-btn${scope === "workspace" ? " gui-btn-primary" : ""}`}
-										disabled={busy}
-										onClick={() => setScope("workspace")}
-									>
-										{t("tools.secretScopeWorkspace")}
+										{t("tools.secretReplaceValue")}
 									</button>
 									<button
 										type="button"
-										role="radio"
-										aria-checked={scope === "all"}
-										className={`gui-btn${scope === "all" ? " gui-btn-primary" : ""}`}
+										className="gui-btn gui-btn-quiet gui-secret-cancel"
 										disabled={busy}
-										onClick={() => setScope("all")}
+										onClick={cancel}
 									>
-										{t("tools.secretScopeAllSessions")}
+										{t("settings.cancel")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										disabled={busy}
+										onClick={() => void submit("allow")}
+									>
+										{busy ? t("tools.secretAllowing") : t("tools.secretAllow")}
 									</button>
 								</div>
 							</>
-						) : null}
-						{scopeNote ? (
-							<p className="gui-secret-private-note">
-								<Icon name="lock" className="h-3 w-3 flex-none opacity-60" />
-								<span>{scopeNote}</span>
-							</p>
-						) : null}
-						{isFill && insecurePage ? (
-							<p className="gui-secret-insecure" role="note">
-								<Icon name="alert" className="h-3 w-3 flex-none" />
-								<span>{t("tools.secretInsecureWarn")}</span>
-							</p>
-						) : null}
-						{error ? (
-							<p className="gui-error" role="alert">
-								{error}
-							</p>
-						) : null}
-						<div className="gui-ask-summary-actions">
-							{/* Replacing is the third answer to the same request, so it sits
-							 *  with the other two rather than on a row of its own — the
-							 *  reference card puts it in exactly this place. */}
-							{!isFill ? (
-								<button
-									type="button"
-									className="gui-btn gui-secret-replace"
-									disabled={busy}
-									onClick={() => setReplacing(true)}
-								>
-									{t("tools.secretReplaceValue")}
-								</button>
-							) : null}
-							<button type="button" className="gui-btn" disabled={busy} onClick={cancel}>
-								{t("settings.cancel")}
-							</button>
-							{isFill ? (
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
-									disabled={!canSave}
-									onClick={() => void submit("save")}
-								>
-									{busy ? t("tools.secretSaving") : isLogin ? t("tools.loginSave") : t("tools.secretSave")}
-								</button>
-							) : (
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
-									disabled={busy}
-									onClick={() => void submit("allow")}
-								>
-									{busy ? t("tools.secretAllowing") : t("tools.secretAllow")}
-								</button>
-							)}
-						</div>
-					</>
+						)}
+					</div>
 				)}
 			</div>
 		</div>
