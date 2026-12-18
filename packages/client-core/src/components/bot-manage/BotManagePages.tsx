@@ -32,6 +32,10 @@ export type BotManageIdentity = {
 	color?: string;
 	avatar?: string;
 	model?: string;
+	/** Local-agent binding (`local:<engineId>`): wins over `model`; absent = built-in engine. */
+	engine?: string;
+	/** Thinking effort for a local-agent binding. */
+	effort?: string;
 	preset?: string;
 	workspace?: string;
 	extraWorkspaces?: string[];
@@ -227,7 +231,16 @@ export function BotManagePages({
 	const [presets, setPresets] = useState<BotChoice[] | null>(null);
 	const [choiceQuery, setChoiceQuery] = useState("");
 	const [choiceFailed, setChoiceFailed] = useState(false);
+	/** A model pick on a local-engine bot: confirm the engine switch first
+	 *  (same copy the desktop confirmation uses), because saving the model
+	 *  without clearing `engine` left the binding in charge and the pick
+	 *  silently had no effect. */
+	const [engineSwitch, setEngineSwitch] = useState<{ value: string; label: string } | null>(null);
 	const [routineBusy, setRoutineBusy] = useState(false);
+
+	useEffect(() => {
+		setEngineSwitch(null);
+	}, [page.id, bot.id]);
 
 	useEffect(() => {
 		setNameDraft(bot.name);
@@ -402,7 +415,12 @@ export function BotManagePages({
 	const memoryFiles = memory?.files ?? [];
 	const knowledgeReady = Boolean(bot.workspace?.trim());
 	const openNote = page.id === "note" ? (notes ?? []).find(note => note.id === page.noteId) : undefined;
-	const model = bot.model?.trim() ? bot.model : t("agents.botsModelInherit");
+	const engineBound = bot.engine?.trim() ?? "";
+	const model = engineBound
+		? `${t("agents.botEngineTabLocal")} · ${engineBound.replace(/^local:/, "")}`
+		: bot.model?.trim()
+			? bot.model
+			: t("agents.botsModelInherit");
 	const preset = bot.preset?.trim() ? bot.preset : t("agents.botsPresetInherit");
 	const folder = bot.workspace?.trim() ? bot.workspace : t("agents.botManageOwnFolder");
 	const tint = bot.color?.trim() || undefined;
@@ -813,9 +831,27 @@ export function BotManagePages({
 			row => !query || row.label.toLowerCase().includes(query) || row.value.toLowerCase().includes(query),
 		);
 		const choose = (value: string): void => {
+			if (kind === "model" && engineBound) {
+				const picked = value ? (rows ?? []).find(row => row.value === value) : undefined;
+				setEngineSwitch({ value, label: value ? (picked?.label ?? value) : inheritLabel });
+				return;
+			}
 			const patch = kind === "model" ? { model: value || undefined } : { preset: value || undefined };
 			void writeIdentity(patch).then(ok => {
 				if (ok) onNavigate({ id: "home" });
+			});
+		};
+		const confirmEngineSwitch = (): void => {
+			if (!engineSwitch) return;
+			const chosen = engineSwitch.value;
+			// The desktop flow writes the same triple: the new model, and the
+			// local-engine binding (plus its effort ladder) cleared so the
+			// built-in model is what actually runs from the next part.
+			void writeIdentity({ model: chosen || undefined, engine: undefined, effort: undefined }).then(ok => {
+				if (ok) {
+					setEngineSwitch(null);
+					onNavigate({ id: "home" });
+				}
 			});
 		};
 		const option = (value: string, label: string, detail?: string): ReactNode => (
@@ -838,6 +874,47 @@ export function BotManagePages({
 				</span>
 			</button>
 		);
+		if (engineSwitch) {
+			return (
+				<div className="bm-page" data-bot-manage-page={kind} data-engine-switch-confirm="">
+					<div className="bm-section-label">{t("agents.botEngineConfirmTitle", { name: bot.name })}</div>
+					<div className="bm-card bm-card--padded">
+						<p className="bm-hint">{t("agents.botEngineConfirmLede")}</p>
+						<div className="bm-field">
+							<span className="bm-field-label">{t("agents.botEngineConfirmTarget")}</span>
+							<span className="bm-select-value" data-engine-switch-target="">
+								{t("agents.botEngineTabModel")} · {engineSwitch.label}
+							</span>
+						</div>
+						<div className="bm-field">
+							<span className="bm-field-label">{t("agents.botEngineConfirmKept")}</span>
+							<span className="bm-hint">{t("agents.botEngineConfirmHistory")}</span>
+							<span className="bm-hint">{t("agents.botEngineConfirmMemory")}</span>
+						</div>
+					</div>
+					<div className="bm-actions" style={{ gap: 8 }}>
+						<button
+							type="button"
+							className="bm-action"
+							data-engine-switch-cancel=""
+							disabled={busy}
+							onClick={() => setEngineSwitch(null)}
+						>
+							{t("settings.cancel")}
+						</button>
+						<button
+							type="button"
+							className="bm-action bm-action--primary"
+							data-engine-switch-ok=""
+							disabled={busy}
+							onClick={confirmEngineSwitch}
+						>
+							{t("agents.botEngineConfirmOk")}
+						</button>
+					</div>
+				</div>
+			);
+		}
 		return (
 			<div className="bm-page" data-bot-manage-page={kind}>
 				<label className="bm-field">

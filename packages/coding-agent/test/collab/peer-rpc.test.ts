@@ -366,6 +366,45 @@ describe("collab peer rpc: the bot lane", () => {
 });
 
 /**
+ * The manage sheet's catalog pickers (W547): the phone's model and preset
+ * pages read the same service rows the desktop pane does. Without these
+ * routes over the peer lane the pickers showed "load failed" on every remote
+ * link (HarmonyOS/Android always connect as peers).
+ */
+describe("collab peer rpc: manage sheet catalogs", () => {
+	it("forwards presets.list and models.listAvailable from the workspace provider", async () => {
+		const ctx = makeHostContext() as unknown as { workspace?: Record<string, unknown> };
+		ctx.workspace = {
+			listWorkspaceSessions: async () => [],
+			subscribeWorkspace: () => () => {},
+			switchWorkspaceSession: async () => true,
+			listPresets: async () => ({ modes: [{ id: "ptc", label: "PTC 模式" }], modesDir: "/tmp/modes" }),
+			listModels: async () => [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock" }],
+		};
+		const catalogHost = new CollabHost(ctx as unknown as InteractiveModeContext);
+		await catalogHost.start("ws://localhost:8787");
+		try {
+			const peer = await joinAsPeer(catalogHost.link, "rpc-test");
+			peerCleanups.push(() => peer.close());
+			const presets = await peer.rpc("presets.list");
+			expect(presets.ok).toBe(true);
+			expect((presets.data as { modes: Array<{ id: string; label: string }> }).modes[0]).toMatchObject({
+				id: "ptc",
+				label: "PTC 模式",
+			});
+			const models = await peer.rpc("models.listAvailable");
+			expect(models.ok).toBe(true);
+			expect((models.data as Array<{ id: string; provider: string }>)[0]).toMatchObject({
+				id: "alpha",
+				provider: "mock",
+			});
+		} finally {
+			await catalogHost.stop("catalog test done");
+		}
+	});
+});
+
+/**
  * Making a bot from a phone.
  *
  * The reference's app can create a bot; without this route a peer could only

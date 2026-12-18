@@ -5673,6 +5673,19 @@ export class DaemonServer {
 							if (!service) throw new Error("cron.runNow: schedule service unavailable");
 							return service.runNow({ id: taskId });
 						},
+						// The manage sheet's catalog pickers (presets + models): the
+						// same service rows the desktop pane reads, so a remote phone
+						// gets the localized preset labels and the model catalog too.
+						listPresets: async () => {
+							const service = this.#services.get<PresetsService>("presets");
+							if (!service) throw new Error("presets.list: preset service unavailable");
+							return service.list({});
+						},
+						listModels: async () => {
+							const service = this.#services.get<ModelsService>("models");
+							if (!service) throw new Error("models.listAvailable: models service unavailable");
+							return service.listAvailable({});
+						},
 						// Host extension distribution for hybrid-mode peers: the same
 						// ExtensionService.List/Slots the daemon RPC serves, so a peer
 						// mounts exactly what the desktop renders. Read-only — the

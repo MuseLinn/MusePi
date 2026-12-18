@@ -228,6 +228,61 @@ describe("bot manage model/preset pickers", () => {
 		}
 	});
 
+	it("asks before a built-in model replaces a local-engine binding, then clears it", async () => {
+		const calls: RecordedCall[] = [];
+		const engineBot = { ...bot, model: undefined, engine: "local:claude", effort: "high" };
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () => {
+				root.render(
+					<BotManageSheet
+						client={recordingClient(calls, { "bot.list": () => [engineBot] })}
+						bot={engineBot}
+						open
+						onClose={() => {}}
+					/>,
+				);
+			});
+			await flush();
+			// The home row names the binding instead of claiming "inherit".
+			expect(document.querySelector("[data-bot-manage-catalog='model']")?.textContent).toContain("claude");
+			await act(async () => document.querySelector<HTMLButtonElement>("[data-bot-manage-catalog='model']")?.click());
+			await flush();
+			// First pick opens the confirmation; nothing is written yet.
+			await act(async () =>
+				document.querySelector<HTMLButtonElement>("[data-bot-picker-value='mock/beta']")?.click(),
+			);
+			await flush();
+			expect(document.querySelector("[data-engine-switch-confirm]")).not.toBeNull();
+			expect(document.querySelector("[data-engine-switch-target]")?.textContent).toContain("Beta");
+			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+			// Cancel returns to the picker without writing.
+			await act(async () => document.querySelector<HTMLButtonElement>("[data-engine-switch-cancel]")?.click());
+			await flush();
+			expect(document.querySelector("[data-bot-manage-page='model']")).not.toBeNull();
+			expect(calls.some(call => call.method === "bot.upsert")).toBe(false);
+			// Confirm writes the model and clears the engine binding + effort.
+			await act(async () =>
+				document.querySelector<HTMLButtonElement>("[data-bot-picker-value='mock/beta']")?.click(),
+			);
+			await flush();
+			await act(async () => document.querySelector<HTMLButtonElement>("[data-engine-switch-ok]")?.click());
+			await flush();
+			const upsert = calls.find(call => call.method === "bot.upsert");
+			expect(upsert?.params?.model).toBe("mock/beta");
+			expect(upsert?.params && "engine" in upsert.params).toBe(true);
+			expect(upsert?.params?.engine).toBeUndefined();
+			expect(upsert?.params && "effort" in upsert.params).toBe(true);
+			expect(upsert?.params?.effort).toBeUndefined();
+			expect(document.querySelector("[data-bot-manage-page='home']")).not.toBeNull();
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+		}
+	});
+
 	it("says why a refused save did not apply, and stays on the picker", async () => {
 		for (const toast of getToasts()) dismissActionToast(toast.id);
 		const calls: RecordedCall[] = [];

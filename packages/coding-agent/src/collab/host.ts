@@ -199,6 +199,13 @@ export interface CollabWorkspaceContext {
 	readPersona?(botId: string): Promise<{ identity: string; soul: string; user: string }>;
 	writePersona?(botId: string, part: string, text: string): Promise<{ ok: true }>;
 	setBotFlags?(params: Record<string, unknown>): Promise<unknown>;
+	/**
+	 * The bot manage sheet's catalog pages (`presets.list` / `models.listAvailable`):
+	 * the phone's pickers read the same service rows the desktop pane does, so
+	 * the i18n preset labels and the available-model list reach a peer too.
+	 */
+	listPresets?(): Promise<unknown>;
+	listModels?(): Promise<unknown>;
 	/** Run one cron task now (the manage sheet's routines page). */
 	runCronNow?(taskId: string): Promise<unknown>;
 	/**
@@ -1513,6 +1520,14 @@ export class CollabHost {
 			}
 			// The manage sheet's library and settings: same methods the desktop
 			// pane already uses, so a phone and the desktop cannot disagree.
+			case "presets.list": {
+				if (!this.#ctx.workspace?.listPresets) throw new Error("presets.list: workspace mode required");
+				return this.#ctx.workspace.listPresets();
+			}
+			case "models.listAvailable": {
+				if (!this.#ctx.workspace?.listModels) throw new Error("models.listAvailable: workspace mode required");
+				return this.#ctx.workspace.listModels();
+			}
 			case "memory.workspace": {
 				if (!this.#ctx.workspace?.listMemory) throw new Error("memory.workspace: workspace mode required");
 				return this.#ctx.workspace.listMemory(p);

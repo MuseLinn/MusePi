@@ -10720,6 +10720,18 @@ button.bm-row:focus-visible {
 	cursor: pointer;
 }
 
+/* The affirmative action in the engine-switch confirmation (W547): the same
+ * accent fill as the shell's primary buttons, so the two answers read apart. */
+.bm-action--primary {
+	background: var(--accent);
+	color: var(--accent-fg);
+	box-shadow: none;
+}
+
+.bm-action:disabled {
+	opacity: 0.5;
+}
+
 .bm-field {
 	display: flex;
 	flex-direction: column;
