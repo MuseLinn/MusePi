@@ -2477,6 +2477,17 @@ export const tools = {
 	"tools.handoffReturnNote": "交还后 Agent 会从交接处继续，并先核对页面状态。",
 	"tools.handoffSettledDone": "已交还控制 · Agent 会继续",
 	"tools.handoffSettledSkip": "已跳过这次",
+	// 每次使用确认卡（card / contact 填表前）：只允许这一次或拒绝
+	"tools.credUseCardTitle": "使用这张卡？",
+	"tools.credUseContactTitle": "使用联系人信息？",
+	"tools.credUseFieldsLabel": "将填入：",
+	"tools.credUseNote": "只填入当前浏览器页面，不会自动提交或支付。",
+	"tools.credUseNoteContact": "只填入当前浏览器页面，不会自动提交。",
+	"tools.credUseAllow": "允许这次使用",
+	"tools.credUseDeny": "不用了",
+	"tools.credUseWorking": "处理中…",
+	"tools.credUseAllowedLine": "已允许 · 仅填入当前页面",
+	"tools.credUseDeniedLine": "已拒绝 · 不会写入页面",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

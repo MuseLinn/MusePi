@@ -2543,4 +2543,15 @@ export const tools = {
 	"tools.handoffReturnNote": "After you hand it back, the agent resumes from here and checks the page first.",
 	"tools.handoffSettledDone": "Handed back · the agent continues",
 	"tools.handoffSettledSkip": "Skipped this time",
+	// Per-use confirmation card (before a card/contact fill): allow once or deny
+	"tools.credUseCardTitle": "Use this card?",
+	"tools.credUseContactTitle": "Use contact info?",
+	"tools.credUseFieldsLabel": "Will fill in:",
+	"tools.credUseNote": "Fills only this browser page — nothing is submitted or paid automatically.",
+	"tools.credUseNoteContact": "Fills only this browser page — nothing is submitted automatically.",
+	"tools.credUseAllow": "Allow this use",
+	"tools.credUseDeny": "Not now",
+	"tools.credUseWorking": "Working…",
+	"tools.credUseAllowedLine": "Allowed · fills the current page only",
+	"tools.credUseDeniedLine": "Denied · nothing will be written",
 } as const satisfies Record<ToolsKey, string>;
