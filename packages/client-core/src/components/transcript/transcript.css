@@ -2803,6 +2803,15 @@ button.tr-display-context-source:hover {
 	outline: 2px solid color-mix(in oklab, var(--color-accent, var(--fg)) 65%, transparent);
 	outline-offset: 1px;
 }
+/* Touch: the footer is the only way into the per-turn breakdown. Its two-line
+ * box measured 42px at 390px (below the 44px floor); grow the target, not the
+ * text, and leave the fine-pointer density unchanged. */
+@media (pointer: coarse) {
+	.tr-usage {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
 .tr-usage-lead {
 	display: inline-flex;
 	flex: none;

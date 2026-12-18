@@ -170,6 +170,13 @@ function line(entries: SessionEntry[], opts: { hideTools: boolean; working?: boo
 	);
 }
 
+/** Touch layouts (the probe's phone emulation) must clear the 44px floor. */
+function usageTouchExpect(): { usageHeight: { min: number } } | Record<string, never> {
+	return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches
+		? { usageHeight: { min: 44 } }
+		: {};
+}
+
 async function openFold(root: HTMLElement): Promise<void> {
 	const header = root.querySelector<HTMLButtonElement>(".tr-round-fold");
 	if (header?.getAttribute("aria-expanded") !== "true") {
@@ -218,6 +225,7 @@ function rowMetrics(body: ParentNode) {
 		return kids.length === 0;
 	});
 	const usage = body.querySelector<HTMLElement>(".tr-usage");
+	const usageRect = usage?.getBoundingClientRect();
 	const usageText = (usage?.textContent ?? "").trim();
 	const thinkGroupExpanded = thinkRow !== null;
 	return {
@@ -254,6 +262,10 @@ function rowMetrics(body: ParentNode) {
 			leftOf(runHead) !== null && leftOf(replyBubble) !== null ? leftOf(runHead)! - leftOf(replyBubble)! : null,
 		foldText: foldHeader?.textContent?.trim() ?? null,
 		usagePresent: usage !== null,
+		usageBox: usageRect
+			? { w: Math.round(usageRect.width), h: Math.round(usageRect.height), top: Math.round(usageRect.top) }
+			: null,
+		usageHeight: usageRect ? Math.round(usageRect.height) : 0,
 		usageValueWeight: usage
 			? (getComputedStyle(usage.querySelector('.tr-usage-item[data-usage-item="input"] .tr-usage-value') ?? usage).fontWeight ?? null)
 			: null,
@@ -374,6 +386,7 @@ export default {
 			usageLabelWeight: "500",
 			replyHasBotTime: true,
 			overflowX: 0,
+			...usageTouchExpect(),
 		},
 	},
 	"w525-chat-tools-visible": {
@@ -401,6 +414,7 @@ export default {
 			usageHasClock: false,
 			replyHasBotTime: true,
 			overflowX: 0,
+			...usageTouchExpect(),
 		},
 	},
 	"w525-chat-usage-open": {
@@ -442,6 +456,7 @@ export default {
 			popHasProviderModel: true,
 			popHasCacheHit: true,
 			popHasSpeed: true,
+			...usageTouchExpect(),
 		},
 	},
 	"w525-preview-hero": {

@@ -4,6 +4,8 @@
  * and the grouped usage popover.
  */
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { AssistantMessage, SessionEntry } from "@musepi/pi-wire";
 import { act, createElement, type ReactNode } from "react";
@@ -579,5 +581,19 @@ describe("W533 local engine usage footer", () => {
 			duration: 500,
 		} as unknown as AssistantMessage;
 		expect(showsTurnUsage(zero)).toBe(false);
+	});
+});
+
+describe("W525 usage footer touch target", () => {
+	it("gives the clickable footer a 44px floor on coarse pointers only", () => {
+		const css = fs
+			.readFileSync(path.resolve(import.meta.dir, "../src/components/transcript/transcript.css"), "utf8")
+			.replace(/\/\*[\s\S]*?\*\//g, "");
+		const coarse = /@media \(pointer: coarse\)\s*\{\s*\.tr-usage\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+		expect(coarse).toContain("min-width: 44px");
+		expect(coarse).toContain("min-height: 44px");
+		// The fine-pointer base rule stays dense; the touch floor is an override.
+		const base = /\.tr-usage \{([^}]*)\}/.exec(css)?.[1] ?? "";
+		expect(base).not.toContain("min-height: 44px");
 	});
 });
