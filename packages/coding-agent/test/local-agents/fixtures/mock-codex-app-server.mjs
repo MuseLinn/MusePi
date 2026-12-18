@@ -82,12 +82,57 @@ createInterface({ input: process.stdin }).on("line", line => {
 					},
 				},
 			});
+			const usageMode = process.env.MOCK_CODEX_USAGE;
+			if (usageMode === "1" || usageMode === "total") {
+				const last = {
+					inputTokens: 1000,
+					cachedInputTokens: 400,
+					outputTokens: 120,
+					reasoningOutputTokens: 60,
+					totalTokens: 1120,
+				};
+				const total =
+					usageMode === "total"
+						? turnSeq === 1
+							? last
+							: {
+									inputTokens: 1000 + 1000,
+									cachedInputTokens: 400 + 500,
+									outputTokens: 120 + 100,
+									reasoningOutputTokens: 60 + 20,
+									totalTokens: 1120 + 1100,
+								}
+						: { inputTokens: 2000, cachedInputTokens: 900, outputTokens: 220, totalTokens: 2220 };
+				const tokenUsage =
+					usageMode === "total"
+						? { total, modelContextWindow: 128000 }
+						: { total, last, modelContextWindow: 128000 };
+				emit({
+					jsonrpc: "2.0",
+					method: "thread/tokenUsage/updated",
+					params: { threadId, turnId, tokenUsage },
+				});
+			}
+			const turnUsage =
+				usageMode === "turn"
+					? {
+							inputTokens: 800,
+							cachedInputTokens: 300,
+							outputTokens: 90,
+							reasoningOutputTokens: 20,
+							totalTokens: 890,
+						}
+					: undefined;
 			emit({
 				jsonrpc: "2.0",
 				method: "turn/completed",
 				params: {
 					threadId,
-					turn: { id: turnId, status: mode === "cancel" ? "interrupted" : "completed" },
+					turn: {
+						id: turnId,
+						status: mode === "cancel" ? "interrupted" : "completed",
+						...(turnUsage ? { usage: turnUsage } : {}),
+					},
 				},
 			});
 		}, 30);

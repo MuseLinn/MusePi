@@ -53,6 +53,7 @@ import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
+import { type ClaudeResultMetrics, type LocalTurnUsage, normalizeClaudeResult } from "./usage";
 
 export interface ClaudeDriverHooks {
 	/** ACP-shaped session updates (translated wire events). */
@@ -93,6 +94,8 @@ export class ClaudeDriver {
 	#cancelled = false;
 	#cancelTimer: ReturnType<typeof setTimeout> | undefined;
 	#closed = false;
+	/** Usage/timing carried by the turn's terminal `result` event. */
+	#turnMetrics: ClaudeResultMetrics | undefined;
 	/** Text/thinking already streamed per content-block index this turn. */
 	readonly #streamed = new Map<number, { text: number; thinking: number }>();
 
@@ -239,7 +242,7 @@ export class ClaudeDriver {
 	}
 
 	/** Run one turn; resolves when its `result` event lands. */
-	async prompt(text: string): Promise<{ stopReason: string }> {
+	async prompt(text: string): Promise<{ stopReason: string; usage?: LocalTurnUsage | null; durationMs?: number }> {
 		if (this.exited || !this.#proc) {
 			// A killed/restarted process starts a fresh Claude session.
 			await this.start();
@@ -247,6 +250,7 @@ export class ClaudeDriver {
 		this.#assertAlive();
 		this.#cancelled = false;
 		this.#streamed.clear();
+		this.#turnMetrics = undefined;
 		const done = new Promise<Record<string, unknown>>((resolve, reject) => {
 			this.#turn = { resolve, reject };
 		});
@@ -267,9 +271,14 @@ export class ClaudeDriver {
 		}
 		try {
 			const result = await done;
-			if (this.#cancelled) return { stopReason: "cancelled" };
+			const metrics = this.#takeTurnMetrics();
+			const extra = {
+				...(metrics?.usage ? { usage: metrics.usage } : {}),
+				...(metrics?.durationMs !== undefined ? { durationMs: metrics.durationMs } : {}),
+			};
+			if (this.#cancelled) return { stopReason: "cancelled", ...extra };
 			const subtype = typeof result.subtype === "string" ? result.subtype : "";
-			if (subtype === "success" && result.is_error !== true) return { stopReason: "stop" };
+			if (subtype === "success" && result.is_error !== true) return { stopReason: "stop", ...extra };
 			const detail =
 				typeof result.result === "string" && result.result.trim()
 					? `: ${result.result.trim().slice(0, 300)}`
@@ -284,9 +293,17 @@ export class ClaudeDriver {
 			throw error;
 		} finally {
 			this.#turn = undefined;
+			this.#turnMetrics = undefined;
 			if (this.#cancelTimer) clearTimeout(this.#cancelTimer);
 			this.#cancelTimer = undefined;
 		}
+	}
+
+	/** Read and clear the metrics captured by the terminal `result` frame. */
+	#takeTurnMetrics(): ClaudeResultMetrics | undefined {
+		const metrics = this.#turnMetrics;
+		this.#turnMetrics = undefined;
+		return metrics;
 	}
 
 	/** Interrupt the in-flight turn; kills the process after a grace window
@@ -372,6 +389,7 @@ export class ClaudeDriver {
 			return;
 		}
 		if (type === "result") {
+			this.#turnMetrics = normalizeClaudeResult(frame);
 			if (this.#turn) {
 				const turn = this.#turn;
 				this.#turn = undefined;

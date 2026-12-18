@@ -421,6 +421,22 @@ function fmtCompact(n: number): string {
 	return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
 
+/** Whether a turn carries billable token usage worth showing. A measured
+ *  duration alone (a local engine that reports no usage) or a context report
+ *  alone must not render a zeroed usage footer. */
+export function hasReportedTurnUsage(usage: AssistantMessage["usage"] | null | undefined): boolean {
+	if (!usage) return false;
+	return (
+		(usage.input ?? 0) + (usage.output ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0) > 0 ||
+		(usage.totalTokens ?? 0) > 0
+	);
+}
+
+/** Gate shared by the usage footer and the work-row visibility rule. */
+export function showsTurnUsage(message: Pick<AssistantMessage, "usage" | "duration">): boolean {
+	return message.duration !== undefined && hasReportedTurnUsage(message.usage);
+}
+
 /**
  * Compact per-turn usage line (W525). The row carries the turn's token usage
  * as labelled values — input (uncached + cache writes), output, and the cache
@@ -2050,7 +2066,7 @@ export function AssistantBody({
 			{!pending && roundDuration !== undefined && (
 				<WorkingLine start={0} freezeMs={roundDuration} meta={modelLevelMeta(message.model, thinkingLevel)} />
 			)}
-			{showTokenUsage && usageHere && !pending && !failed && message.duration !== undefined && (
+			{showTokenUsage && usageHere && !pending && !failed && showsTurnUsage(message) && (
 				<TurnUsage message={message} botTime={botTime} />
 			)}
 		</>
@@ -2125,7 +2141,7 @@ export function hasVisibleAssistantBody(
 		if (opts.presented !== undefined && opts.presented.length > 0) return true;
 		if (opts.sources !== undefined) return true;
 		if (opts.roundDuration !== undefined) return true;
-		if (opts.showTokenUsage && opts.usageHere && message.duration !== undefined) return true;
+		if (opts.showTokenUsage && opts.usageHere && showsTurnUsage(message)) return true;
 	}
 	return false;
 }

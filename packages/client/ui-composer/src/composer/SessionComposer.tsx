@@ -2567,6 +2567,7 @@ export function SessionComposer({
 								compactFailed={compactFailed}
 								snapcompact={usageDetails?.snapcompact ?? null}
 								usage={usageDetails?.usage ?? contextUsage.usage}
+								anchored={usageDetails?.breakdown?.anchored ?? null}
 								onOpenChange={handleRingOpen}
 								fetchQuota={fetchUsageQuota}
 							/>

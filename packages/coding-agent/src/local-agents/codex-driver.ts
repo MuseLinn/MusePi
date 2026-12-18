@@ -54,6 +54,7 @@ import type { ClientBridge } from "../session/client-bridge";
 import { type AcpAgentSpec, AcpDriverError } from "./acp-driver";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
+import { type LocalTurnUsage, readCodexTokenUsage, subtractCodexUsage } from "./usage";
 
 export interface CodexDriverHooks {
 	/** ACP-shaped session updates (translated wire notifications). */
@@ -104,6 +105,12 @@ export class CodexDriver {
 	#turnDone: { resolve(v: Record<string, unknown>): void; reject(e: unknown): void } | undefined;
 	#reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 	#closed = false;
+	/** Per-turn usage/timing collected from app-server notifications. */
+	#turnUsage: LocalTurnUsage | undefined;
+	#turnTotalUsage: LocalTurnUsage | undefined;
+	#turnBaselineTotal: LocalTurnUsage | undefined;
+	#latestTotalUsage: LocalTurnUsage | undefined;
+	#turnContextWindow: number | undefined;
 
 	constructor(spec: AcpAgentSpec, hooks: CodexDriverHooks = {}) {
 		this.#spec = spec;
@@ -253,11 +260,16 @@ export class CodexDriver {
 		}
 	}
 
-	/** Run one turn; resolves with the terminal stop reason. Agent text
-	 *  streams through the onUpdate hook as ACP-shaped updates. */
-	async prompt(text: string): Promise<{ stopReason: string }> {
+	/** Run one turn; resolves with the terminal stop reason and any reported
+	 *  usage. Agent text streams through the onUpdate hook as ACP-shaped
+	 *  updates. */
+	async prompt(text: string): Promise<{ stopReason: string; usage?: LocalTurnUsage | null }> {
 		if (!this.#threadId) throw this.#fail("unavailable", "codex driver is not started");
 		this.#assertAlive();
+		this.#turnUsage = undefined;
+		this.#turnTotalUsage = undefined;
+		this.#turnContextWindow = undefined;
+		this.#turnBaselineTotal = this.#latestTotalUsage;
 		const done = new Promise<Record<string, unknown>>((resolve, reject) => {
 			this.#turnDone = { resolve, reject };
 		});
@@ -292,8 +304,13 @@ export class CodexDriver {
 		try {
 			const terminal = await done;
 			const status = typeof terminal.status === "string" ? terminal.status : "failed";
-			if (status === "completed") return { stopReason: "stop" };
-			if (status === "interrupted") return { stopReason: "cancelled" };
+			const usage = this.#resolvedTurnUsage();
+			if (status === "completed") {
+				return { stopReason: "stop", ...(usage ? { usage } : {}) };
+			}
+			if (status === "interrupted") {
+				return { stopReason: "cancelled", ...(usage ? { usage } : {}) };
+			}
 			const detail = typeof terminal.error === "string" ? `: ${terminal.error}` : "";
 			throw this.#fail("protocol", `turn ended with status ${status}${detail}`);
 		} catch (error) {
@@ -304,6 +321,38 @@ export class CodexDriver {
 			this.#turnDone = undefined;
 			this.#turnId = undefined;
 			this.#pendingTurnId = undefined;
+			this.#turnUsage = undefined;
+			this.#turnTotalUsage = undefined;
+			this.#turnBaselineTotal = undefined;
+			this.#turnContextWindow = undefined;
+		}
+	}
+
+	/** The current turn's reported usage: prefer `last`, otherwise the delta
+	 *  of the thread total against the snapshot taken when the turn began. */
+	#resolvedTurnUsage(): LocalTurnUsage | undefined {
+		let usage = this.#turnUsage;
+		if (!usage && this.#turnTotalUsage) {
+			usage = subtractCodexUsage(this.#turnTotalUsage, this.#turnBaselineTotal);
+		}
+		if (!usage || usage.totalTokens <= 0) return undefined;
+		if (this.#turnContextWindow !== undefined) return { ...usage, contextWindow: this.#turnContextWindow };
+		return usage;
+	}
+
+	/** Fold a token-usage notification (or turn payload) into the turn state. */
+	#ingestCodexUsage(record: Record<string, unknown> | undefined, turnId?: string): void {
+		if (!record) return;
+		const activeTurn = this.#turnId ?? this.#pendingTurnId;
+		if (turnId && activeTurn && turnId !== activeTurn) return;
+		const parsed = readCodexTokenUsage(record);
+		if (!parsed) return;
+		if (parsed.contextWindow !== undefined) this.#turnContextWindow = parsed.contextWindow;
+		if (parsed.total) this.#latestTotalUsage = parsed.total;
+		if (parsed.last) {
+			this.#turnUsage = parsed.last;
+		} else if (parsed.total) {
+			this.#turnTotalUsage = parsed.total;
 		}
 	}
 
@@ -497,11 +546,34 @@ export class CodexDriver {
 			this.#handleItem(item);
 			return;
 		}
+		if (method === "thread/tokenUsage/updated") {
+			const raw = params.tokenUsage ?? params.token_usage ?? params.usage;
+			const record = asRecord(raw) ?? params;
+			const turnId =
+				typeof params.turnId === "string"
+					? params.turnId
+					: typeof params.turn_id === "string"
+						? params.turn_id
+						: undefined;
+			this.#ingestCodexUsage(record, turnId);
+			return;
+		}
 		if (method === "turn/completed") {
 			const turn = asRecord(params.turn);
 			if (!turn) return;
 			const id = typeof turn.id === "string" ? turn.id : undefined;
 			if (this.#turnId !== undefined && id !== this.#turnId) return;
+			if (!this.#turnUsage) {
+				const raw =
+					turn.usage ??
+					turn.tokenUsage ??
+					turn.token_usage ??
+					params.usage ??
+					params.tokenUsage ??
+					params.token_usage;
+				const record = asRecord(raw);
+				if (record) this.#ingestCodexUsage(record);
+			}
 			if (this.#turnDone) {
 				const done = this.#turnDone;
 				this.#turnDone = undefined;

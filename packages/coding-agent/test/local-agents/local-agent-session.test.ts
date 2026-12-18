@@ -203,4 +203,100 @@ describe("local agent runtime wiring", () => {
 		await withTimeout(live.agentSession.prompt("two"), 30_000, "prompt two");
 		expect(assistantTexts(live)).toContain("effort:low");
 	}, 120_000);
+
+	test("a local ACP turn reports usage, timing, context window and cache/cost into session.contextUsage (W533)", async () => {
+		const { host } = await setup(
+			{
+				"localAgents.custom": [
+					{
+						id: "custom-fake",
+						name: "Fake ACP",
+						command: "bun",
+						args: ["run", FIXTURE],
+						kind: "acp",
+						env: { FAKE_ACP_SCENARIO: "usage" },
+					},
+				],
+			},
+			[{ id: "usagebot", name: "Usage Bot", engine: "local:custom-fake", permission: "yolo" }],
+		);
+		const { sessionId } = await host.createSession({ botId: "usagebot" });
+		const live = host.get(sessionId);
+		if (!live) throw new Error("bound session did not stay live");
+		await withTimeout(live.agentSession.prompt("hello"), 30_000, "prompt");
+		expect(assistantTexts(live)).toContain("echo:hello");
+
+		const branch = live.agentSession.sessionManager.getBranch() as Array<{
+			type?: string;
+			message?: Record<string, unknown>;
+		}>;
+		const lastAssistant = [...branch]
+			.reverse()
+			.find(entry => entry.type === "message" && entry.message?.role === "assistant")?.message as
+			| {
+					usage?: Record<string, unknown> & { cost?: { total?: number } };
+					duration?: number;
+					ttft?: number;
+					contextWindow?: number;
+					contextSnapshot?: { promptTokens?: number };
+			  }
+			| undefined;
+		expect(lastAssistant?.usage?.input).toBe(1000);
+		expect(lastAssistant?.usage?.output).toBe(300);
+		expect(lastAssistant?.usage?.cacheRead).toBe(200);
+		expect(lastAssistant?.usage?.cacheWrite).toBe(50);
+		expect(lastAssistant?.usage?.contextTokens).toBe(9000);
+		// The anchored prompt base is `usage_update.used`, not the prompt buckets.
+		expect(lastAssistant?.contextSnapshot?.promptTokens).toBe(9000);
+		expect(lastAssistant?.usage?.cost?.total).toBeCloseTo(0.0123, 6);
+		expect(lastAssistant?.contextWindow).toBe(128000);
+		expect(typeof lastAssistant?.duration).toBe("number");
+		expect(typeof lastAssistant?.ttft).toBe("number");
+		expect(live.agentSession.model?.contextWindow).toBe(128000);
+
+		const stats = live.agentSession.getSessionStats();
+		expect(stats.tokens).toMatchObject({ input: 1000, output: 300, cacheRead: 200, cacheWrite: 50, total: 1550 });
+		expect(stats.cost).toBeCloseTo(0.0123, 6);
+		expect(stats.contextUsage?.tokens).toBeGreaterThanOrEqual(9000);
+		expect(stats.contextUsage?.tokens).toBeLessThanOrEqual(128000);
+		expect(stats.contextUsage?.contextWindow).toBe(128000);
+		expect(stats.contextUsage?.percent).toBeCloseTo(((stats.contextUsage?.tokens ?? 0) / 128000) * 100, 5);
+
+		const breakdown = live.agentSession.getContextBreakdown();
+		expect(breakdown?.anchored).toBe(true);
+		expect(breakdown?.usedTokens).toBe(stats.contextUsage?.tokens);
+		expect(breakdown?.usedTokens).toBeGreaterThanOrEqual(9000);
+		expect(breakdown?.contextWindow).toBe(128000);
+
+		const { SessionInspectionService } = await import("../../src/daemon/services/session-inspection-service");
+		const svc = new SessionInspectionService(host as never);
+		const cu = (await svc.contextUsage({ sessionId })) as {
+			tokens?: number;
+			contextWindow?: number;
+			model?: string;
+			usage?: { input?: number; output?: number; cacheRead?: number; cost?: number; cacheHitRate?: number | null };
+			windowStats?: {
+				llmMs?: number;
+				ttftMs?: number;
+				ttftSteps?: number;
+				decodeMs?: number;
+				decodeTokens?: number;
+				steps?: number;
+			};
+		};
+		expect(cu.tokens).toBe(stats.contextUsage?.tokens);
+		expect(cu.tokens).toBeGreaterThanOrEqual(9000);
+		expect(cu.contextWindow).toBe(128000);
+		expect(cu.model).toBe("local/custom-fake");
+		expect(cu.usage?.input).toBe(1000);
+		expect(cu.usage?.output).toBe(300);
+		expect(cu.usage?.cacheRead).toBe(200);
+		expect(cu.usage?.cacheHitRate).toBeCloseTo((200 / (200 + 50 + 1000)) * 100, 5);
+		expect(cu.usage?.cost).toBeCloseTo(0.0123, 6);
+		expect(cu.windowStats?.steps).toBe(1);
+		expect(cu.windowStats?.ttftSteps).toBe(1);
+		expect(cu.windowStats?.llmMs).toBeGreaterThanOrEqual(40);
+		expect(cu.windowStats?.decodeTokens).toBe(300);
+		expect(cu.windowStats?.decodeMs).toBeGreaterThan(0);
+	}, 90_000);
 });

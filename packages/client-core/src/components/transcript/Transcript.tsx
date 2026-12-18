@@ -102,6 +102,7 @@ import {
 	quietSince,
 	RoundFoldHeader,
 	readLiveCustomMessage,
+	showsTurnUsage,
 	ThinkingGroup,
 	type ThinkingGroupData,
 	type ThinkingGroupItem,
@@ -2180,7 +2181,7 @@ const EntryRow = memo(function EntryRow({
 						// orb is not lost in hosts that paint per-row avatars.
 						const failedHere = !streamingLast && (msg.stopReason === "error" || msg.stopReason === "aborted");
 						const usageRowVisible =
-							showTokenUsage && usageHere && !streamingLast && !failedHere && msg.duration !== undefined;
+							showTokenUsage && usageHere && !streamingLast && !failedHere && showsTurnUsage(msg);
 						const visibleBody = hasVisibleAssistantBody(msg, {
 							results,
 							textOnly,

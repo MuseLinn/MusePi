@@ -220,6 +220,11 @@ export function ContextUsageCard({
 							})}
 						</span>
 					</div>
+					{data.breakdown && data.breakdown.anchored === false && (
+						<div className="gui-quota-note" data-context-estimated="true">
+							{t("general.contextEstimated")}
+						</div>
+					)}
 					{data.breakdown && renderContextGrid(data.breakdown, data.autoCompactBufferTokens ?? 0)}
 					{data.usage && (data.usage.cacheHitRate != null || data.usage.cost > 0) && (
 						<div className="gui-context-snap">

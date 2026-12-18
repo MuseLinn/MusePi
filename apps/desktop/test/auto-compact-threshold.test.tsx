@@ -208,3 +208,141 @@ describe("AutoCompactThresholdControl", () => {
 		expect(threshold.parentElement?.lastElementChild).toBe(threshold);
 	});
 });
+
+describe("W533 local engine context readings", () => {
+	const localUsage = {
+		input: 1000,
+		output: 300,
+		cacheRead: 200,
+		cacheWrite: 50,
+		totalTokens: 1550,
+		cost: 0.0123,
+		cacheHitRate: (200 / (200 + 50 + 1000)) * 100,
+	};
+	const localBreakdown = {
+		contextWindow: 128000,
+		usedTokens: 9000,
+		systemPromptTokens: 2000,
+		systemToolsTokens: 1000,
+		systemContextTokens: 0,
+		skillsTokens: 0,
+		messagesTokens: 6000,
+	};
+
+	it("ContextRing popover shows the engine-reported window, cache hit rate and spend", async () => {
+		const host = await mount(
+			<ContextRing
+				percent={(9000 / 128000) * 100}
+				tokens={9000}
+				contextWindow={128000}
+				usage={localUsage}
+				snapcompact={null}
+			/>,
+		);
+		fire(host.querySelector("button")!, "onClick", {});
+		const pop = document.querySelector<HTMLElement>(".gui-context-pop")!;
+		expect(pop === null).toBe(false);
+		const text = pop.textContent ?? "";
+		expect(text).toContain("9K");
+		expect(text).toContain("128K");
+		expect(text).toContain("16.0%");
+		expect(text).toContain("$0.012");
+	});
+
+	it("ContextUsageCard shows the local model, real window, cache hit rate and spend", async () => {
+		await mount(
+			<ContextUsageCard
+				loading={false}
+				onClose={() => {}}
+				data={{
+					...base,
+					tokens: 9000,
+					contextWindow: 128000,
+					percent: (9000 / 128000) * 100,
+					model: "local/custom-fake",
+					breakdown: localBreakdown,
+					usage: localUsage,
+				}}
+			/>,
+		);
+		const panel = document.querySelector<HTMLElement>(".gui-quota-panel")!;
+		const text = panel.textContent ?? "";
+		expect(text).toContain("local/custom-fake");
+		expect(text).toContain("128K");
+		expect(text).toContain("16.0%");
+		expect(text).toContain("$0.012");
+	});
+
+	it("marks an unanchored (estimated) context breakdown in the ring popover and /context card", async () => {
+		const host = await mount(
+			<ContextRing
+				percent={5}
+				tokens={6400}
+				contextWindow={128000}
+				usage={localUsage}
+				anchored={false}
+				snapcompact={null}
+			/>,
+		);
+		fire(host.querySelector("button")!, "onClick", {});
+		const ringPop = document.querySelector<HTMLElement>(".gui-context-pop")!;
+		const ringNote = ringPop.querySelector<HTMLElement>("[data-context-estimated]");
+		expect(ringNote === null).toBe(false);
+		expect((ringNote?.textContent ?? "").length).toBeGreaterThan(0);
+
+		await mount(
+			<ContextUsageCard
+				loading={false}
+				onClose={() => {}}
+				data={{
+					...base,
+					tokens: 6400,
+					contextWindow: 128000,
+					percent: 5,
+					model: "local/custom-fake",
+					breakdown: { ...localBreakdown, usedTokens: 6400, anchored: false },
+					usage: localUsage,
+				}}
+			/>,
+		);
+		const cards = [...document.querySelectorAll<HTMLElement>(".gui-quota-panel")];
+		const card = cards.at(-1)!;
+		const cardNote = card.querySelector<HTMLElement>("[data-context-estimated]");
+		expect(cardNote === null).toBe(false);
+		expect((cardNote?.textContent ?? "").length).toBeGreaterThan(0);
+	});
+
+	it("does not show the estimated marker when the breakdown is anchored (or not provided)", async () => {
+		const host = await mount(
+			<ContextRing
+				percent={5}
+				tokens={9000}
+				contextWindow={128000}
+				usage={localUsage}
+				anchored={true}
+				snapcompact={null}
+			/>,
+		);
+		fire(host.querySelector("button")!, "onClick", {});
+		const ringPop = document.querySelector<HTMLElement>(".gui-context-pop")!;
+		expect(ringPop.querySelector("[data-context-estimated]") === null).toBe(true);
+
+		await mount(
+			<ContextUsageCard
+				loading={false}
+				onClose={() => {}}
+				data={{
+					...base,
+					tokens: 9000,
+					contextWindow: 128000,
+					percent: (9000 / 128000) * 100,
+					model: "local/custom-fake",
+					breakdown: { ...localBreakdown, anchored: true },
+					usage: localUsage,
+				}}
+			/>,
+		);
+		const cards = [...document.querySelectorAll<HTMLElement>(".gui-quota-panel")];
+		expect(cards.at(-1)?.querySelector("[data-context-estimated]") === null).toBe(true);
+	});
+});

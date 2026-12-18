@@ -136,3 +136,66 @@ describe("codex binding gate", () => {
 		expect(() => validateEngineBinding("local:kimi", engines)).toThrow(/not detected/);
 	});
 });
+
+describe("CodexDriver usage reporting (W533)", () => {
+	it("maps thread/tokenUsage/updated last usage and modelContextWindow", async () => {
+		driver = makeDriver({ MOCK_CODEX_USAGE: "1" });
+		await driver.start();
+		const result = await driver.prompt("hello");
+		expect(result.usage).toEqual({
+			input: 600,
+			cacheRead: 400,
+			cacheWrite: 0,
+			output: 120,
+			reasoningTokens: 60,
+			totalTokens: 1120,
+			contextWindow: 128000,
+		});
+	});
+
+	it("derives the turn usage from the thread total delta when only total is sent", async () => {
+		driver = makeDriver({ MOCK_CODEX_USAGE: "total" });
+		await driver.start();
+		const first = await driver.prompt("one");
+		expect(first.usage).toEqual({
+			input: 600,
+			cacheRead: 400,
+			cacheWrite: 0,
+			output: 120,
+			reasoningTokens: 60,
+			totalTokens: 1120,
+			contextWindow: 128000,
+		});
+		const second = await driver.prompt("two");
+		expect(second.usage).toEqual({
+			input: 500,
+			cacheRead: 500,
+			cacheWrite: 0,
+			output: 100,
+			reasoningTokens: 20,
+			totalTokens: 1100,
+			contextWindow: 128000,
+		});
+	});
+
+	it("reads turn usage carried by turn/completed when no usage notification arrives", async () => {
+		driver = makeDriver({ MOCK_CODEX_USAGE: "turn" });
+		await driver.start();
+		const result = await driver.prompt("hello");
+		expect(result.usage).toEqual({
+			input: 500,
+			cacheRead: 300,
+			cacheWrite: 0,
+			output: 90,
+			reasoningTokens: 20,
+			totalTokens: 890,
+		});
+	});
+
+	it("omits usage when the app-server reports none", async () => {
+		driver = makeDriver();
+		await driver.start();
+		const result = await driver.prompt("hello");
+		expect(result.usage).toBeUndefined();
+	});
+});

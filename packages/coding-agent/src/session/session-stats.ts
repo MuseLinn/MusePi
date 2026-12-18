@@ -151,8 +151,6 @@ export class SessionStatsTracker {
 		contextWindow?: number;
 		pendingMessages?: AgentMessage[];
 	}): ContextUsageBreakdown | undefined {
-		const rawContextWindow = options?.contextWindow ?? this.#host.model()?.contextWindow ?? 0;
-		const contextWindow = Number.isFinite(rawContextWindow) && rawContextWindow > 0 ? rawContextWindow : 0;
 		const { skillsTokens, toolsTokens, systemContextTokens, systemPromptTokens } = computeNonMessageBreakdown(
 			this.#host.session,
 			this.#tokenizer,
@@ -252,6 +250,16 @@ export class SessionStatsTracker {
 		const countedTotal = Object.values(counted).reduce((sum, value) => sum + value, 0);
 		const messagesBySource =
 			countedTotal <= 0 ? undefined : scaleMessageSourceTokens(counted, messagesTokens / countedTotal);
+		// Local coding engines report their own context window on the turn
+		// message (`contextWindow`); prefer that over the synthetic model's
+		// default when the caller passed no explicit window.
+		const reportedWindow = anchorAssistant?.contextWindow;
+		const rawContextWindow =
+			options?.contextWindow ??
+			(typeof reportedWindow === "number" && Number.isFinite(reportedWindow) && reportedWindow > 0
+				? reportedWindow
+				: (this.#host.model()?.contextWindow ?? 0));
+		const contextWindow = Number.isFinite(rawContextWindow) && rawContextWindow > 0 ? rawContextWindow : 0;
 		return {
 			contextWindow,
 			anchored,

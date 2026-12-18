@@ -227,3 +227,46 @@ describe("probeAcpCatalog", () => {
 		expect(probe).toBeNull();
 	});
 });
+
+describe("AcpDriver usage reporting (W533)", () => {
+	it("returns PromptResponse usage and forwards usage_update notifications", async () => {
+		const updates: SessionNotification[] = [];
+		const driver = new AcpDriver(fakeSpec("usage"), { onUpdate: update => updates.push(update) });
+		try {
+			await driver.start();
+			const result = await driver.prompt("hello");
+			expect(result.stopReason).toBe("end_turn");
+			expect(result.usage).toEqual({
+				input: 1000,
+				output: 300,
+				cacheRead: 200,
+				cacheWrite: 50,
+				reasoningTokens: 40,
+				totalTokens: 1550,
+			});
+			const usageUpdate = updates.find(
+				update => (update.update as { sessionUpdate?: string }).sessionUpdate === "usage_update",
+			);
+			expect(usageUpdate).toBeDefined();
+			expect(usageUpdate?.update).toMatchObject({
+				sessionUpdate: "usage_update",
+				size: 128000,
+				used: 9000,
+				cost: { amount: 0.0123, currency: "USD" },
+			});
+		} finally {
+			await driver.dispose();
+		}
+	});
+
+	it("omits usage when the engine reports none (no fabricated zeros)", async () => {
+		const driver = new AcpDriver(fakeSpec("ok"), {});
+		try {
+			await driver.start();
+			const result = await driver.prompt("hello");
+			expect(result.usage).toBeUndefined();
+		} finally {
+			await driver.dispose();
+		}
+	});
+});

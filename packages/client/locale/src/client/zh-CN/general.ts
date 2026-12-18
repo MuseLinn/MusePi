@@ -349,6 +349,7 @@ export const general = {
 	"general.contextOverWindow": "上下文超出窗口",
 	"general.overWindowCompact.info": "已超出窗口：请压缩上下文，或切换到上下文更大的模型",
 	"general.contextWindowWithTokensWithPercent": "上下文窗口 {tokens}（已用 {percent}）",
+	"general.contextEstimated": "估算",
 	"general.used": "已用",
 	"general.window": "窗口",
 	"general.utilization": "占比",

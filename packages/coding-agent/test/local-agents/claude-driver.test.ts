@@ -109,3 +109,30 @@ describe("claude binding gate", () => {
 		expect(validateEngineBinding("local:claude", engines)).toEqual({ engineId: "claude", kind: "claude" });
 	});
 });
+
+describe("ClaudeDriver usage reporting (W533)", () => {
+	it("maps result usage, total_cost_usd, duration_ms and modelUsage contextWindow", async () => {
+		driver = makeDriver({ MOCK_CLAUDE_USAGE: "1" });
+		await driver.start();
+		const result = await driver.prompt("usage");
+		expect(result.stopReason).toBe("stop");
+		expect(result.durationMs).toBe(950);
+		expect(result.usage).toEqual({
+			input: 500,
+			output: 180,
+			cacheRead: 1200,
+			cacheWrite: 100,
+			totalTokens: 1980,
+			costUsd: 0.0234,
+			contextWindow: 200000,
+		});
+	});
+
+	it("omits usage when the result carries none", async () => {
+		driver = makeDriver();
+		await driver.start();
+		const result = await driver.prompt("plain");
+		expect(result.usage).toBeUndefined();
+		expect(result.durationMs).toBeUndefined();
+	});
+});

@@ -363,6 +363,7 @@ export const general = {
 	"general.contextOverWindow": "Context over window",
 	"general.overWindowCompact.info": "Over window: compact the context or switch to a larger-context model",
 	"general.contextWindowWithTokensWithPercent": "Context window: {tokens} ({percent} used)",
+	"general.contextEstimated": "Estimated",
 	"general.used": "Used",
 	"general.window": "Window",
 	"general.utilization": "Utilization",

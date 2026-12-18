@@ -104,6 +104,7 @@ export function ContextRing({
 	compactFailed = false,
 	snapcompact = null,
 	usage = null,
+	anchored = null,
 	onOpenChange,
 	fetchQuota,
 }: {
@@ -129,6 +130,9 @@ export function ContextRing({
 	snapcompact?: SnapcompactSavingsView | null;
 	/** Session tokens + cost + cache hit rate; null/undefined hides the block. */
 	usage?: UsageSummaryView | null;
+	/** False when the context breakdown is a local estimate (no engine or
+	 *  provider usage anchor yet) — the popover then notes it is estimated. */
+	anchored?: boolean | null;
 	/** Provider subscription quota (TUI /usage parity) — fetched lazily
 	 *  when the popover opens; null/undefined hides the block. */
 	fetchQuota?: () => Promise<UsageQuotaView | null>;
@@ -258,6 +262,11 @@ export function ContextRing({
 							<SlidingNumber value={Math.round(effPct)} />%
 						</span>
 					</div>
+					{anchored === false && (
+						<div className="gui-context-pop-note" data-context-estimated="true">
+							{t("general.contextEstimated")}
+						</div>
+					)}
 					{/* Prompt-cache hit rate + session spend (issue #8, TUI
 					 *  `cache_hit` status-line parity). A silent cache miss
 					 *  otherwise just reads as "the model got slower and more

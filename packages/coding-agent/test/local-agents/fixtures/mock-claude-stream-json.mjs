@@ -72,7 +72,36 @@ async function runTurn() {
 			},
 		});
 	}
-	emit({ type: "result", subtype: "success", session_id: sessionId, result: "mock answer", is_error: false });
+	const usageExtra =
+		process.env.MOCK_CLAUDE_USAGE === "1"
+			? {
+					duration_ms: 950,
+					total_cost_usd: 0.0234,
+					usage: {
+						input_tokens: 500,
+						cache_read_input_tokens: 1200,
+						cache_creation_input_tokens: 100,
+						output_tokens: 180,
+					},
+					modelUsage: {
+						"mock-model": {
+							inputTokens: 500,
+							outputTokens: 180,
+							cacheReadInputTokens: 1200,
+							cacheCreationInputTokens: 100,
+							contextWindow: 200000,
+						},
+					},
+				}
+			: {};
+	emit({
+		type: "result",
+		subtype: "success",
+		session_id: sessionId,
+		result: "mock answer",
+		is_error: false,
+		...usageExtra,
+	});
 }
 
 createInterface({ input: process.stdin }).on("line", line => {

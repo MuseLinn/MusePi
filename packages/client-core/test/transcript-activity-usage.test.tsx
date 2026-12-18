@@ -10,7 +10,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Transcript } from "../src/components/transcript/Transcript";
 import { toolActivityPolicy } from "../src/components/transcript/tool-activity-policy";
-import { hasVisibleAssistantBody } from "../src/components/transcript/transcript-content";
+import { hasVisibleAssistantBody, showsTurnUsage } from "../src/components/transcript/transcript-content";
 import { getLocaleSnapshot, setLocale } from "../src/i18n/index.js";
 
 GlobalRegistrator.register();
@@ -507,5 +507,77 @@ describe("hasVisibleAssistantBody predicate", () => {
 		expect(hasVisibleAssistantBody(botEvent, { results, toolPolicy: hiddenPolicy, suppressThinking: true })).toBe(
 			true,
 		);
+	});
+});
+
+describe("W533 local engine usage footer", () => {
+	it("renders the local turn's real usage buckets, timing, provider and model", async () => {
+		setLocale("zh-CN");
+		const localReply = replyEntry({ provider: "local", model: "custom-fake" });
+		const { container } = await mount(
+			createElement(Tx, transcriptProps([userEntry(), localReply], { showTokenUsage: true })),
+		);
+		const usageEl = container.querySelector<HTMLButtonElement>(".tr-usage");
+		if (!usageEl) throw new Error("local usage row missing");
+		const text = usageEl.textContent ?? "";
+		expect(text).toContain("本轮用量");
+		expect(text).toContain("输入");
+		expect(text).toContain("2.6K");
+		expect(text).toContain("输出");
+		expect(text).toContain("341");
+		expect(text).toContain("缓存");
+		expect(text).toContain("98%");
+		expect(text).toContain("4.6s");
+		expect(text).toContain("74.1 tok/s");
+		expect(/\d{1,2}:\d{2}/.test(text)).toBe(false);
+		// The bot-chat clock still rides the same footer line only.
+		const replyRow = usageEl.closest<HTMLElement>(".tr-row")!;
+		expect(replyRow.querySelectorAll(".tr-bot-time")).toHaveLength(1);
+		expect(replyRow.querySelector(".tr-usage-wrap > .tr-bot-time")).not.toBeNull();
+
+		await act(async () => {
+			usageEl.click();
+		});
+		const pop = document.body.querySelector<HTMLElement>(".tr-usage-pop");
+		if (!pop) throw new Error("local usage popover missing");
+		const rows = [...pop.querySelectorAll<HTMLElement>(".tr-usage-pop-row")].map(row => [
+			row.querySelector(".tr-usage-pop-label")?.textContent,
+			row.querySelector(".tr-usage-pop-value")?.textContent,
+		]);
+		expect(rows).toContainEqual(["提供方", "local"]);
+		expect(rows).toContainEqual(["模型", "custom-fake"]);
+		expect(pop.textContent).toContain("总用量");
+		expect(pop.textContent).toContain("85,641 tok");
+	});
+
+	it("hides the usage footer when a local turn reports duration but no token usage, keeping the clock line", async () => {
+		setLocale("zh-CN");
+		const noUsage = replyEntry({
+			provider: "local",
+			model: "custom-fake",
+			duration: 500,
+			ttft: undefined,
+			usage: usage({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }),
+		});
+		const { container } = await mount(
+			createElement(Tx, transcriptProps([userEntry(), noUsage], { showTokenUsage: true })),
+		);
+		expect(container.querySelector(".tr-usage")).toBeNull();
+		const replyRow = [...container.querySelectorAll<HTMLElement>(".tr-row--assistant")].at(-1)!;
+		const rowClock = replyRow.querySelector<HTMLElement>(".tr-body > .tr-bot-time");
+		expect(rowClock).not.toBeNull();
+		expect(rowClock?.textContent ?? "").toMatch(/^\d{2}:\d{2}$/);
+
+		// The visibility predicate mirrors the same rule.
+		const zero = {
+			role: "assistant",
+			content: [{ type: "text", text: "answer" }],
+			model: "custom-fake",
+			usage: usage({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }),
+			stopReason: "stop",
+			timestamp: T,
+			duration: 500,
+		} as unknown as AssistantMessage;
+		expect(showsTurnUsage(zero)).toBe(false);
 	});
 });

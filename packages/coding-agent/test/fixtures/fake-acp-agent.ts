@@ -132,6 +132,11 @@ class FakeAgent implements Agent {
 		// Optional test labels (default empty → existing `echo:<text>` contract).
 		const label = process.env.FAKE_ACP_LABEL ? `${process.env.FAKE_ACP_LABEL}:` : "";
 		const pidNote = process.env.FAKE_ACP_REPORT_PID === "1" ? ` pid:${process.pid}` : "";
+		// Usage scenarios (W533): "usage" reports both a usage_update notification
+		// and PromptResponse.usage; "usage-update-only" reports only the notification.
+		if (scenario === "usage" || scenario === "usage-update-only") {
+			await Bun.sleep(25);
+		}
 		await notify({
 			sessionUpdate: "agent_message_chunk",
 			content: { type: "text", text: `echo:${label}${userText}${pidNote} ` },
@@ -187,6 +192,28 @@ class FakeAgent implements Agent {
 				sessionUpdate: "agent_message_chunk",
 				content: { type: "text", text: `effort:${this.#selectedEffort ?? "default"}` },
 			} as never);
+		}
+		if (scenario === "usage" || scenario === "usage-update-only") {
+			await notify({
+				sessionUpdate: "usage_update",
+				size: 128000,
+				used: 9000,
+				cost: { amount: 0.0123, currency: "USD" },
+			} as never);
+			await Bun.sleep(25);
+		}
+		if (scenario === "usage") {
+			return {
+				stopReason: "end_turn" as const,
+				usage: {
+					inputTokens: 1000,
+					outputTokens: 300,
+					cachedReadTokens: 200,
+					cachedWriteTokens: 50,
+					thoughtTokens: 40,
+					totalTokens: 1550,
+				},
+			};
 		}
 		return { stopReason: "end_turn" as const };
 	}

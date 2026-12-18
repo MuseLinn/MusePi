@@ -31,6 +31,7 @@ import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
 import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
+import { type LocalPromptOutcome, parseUsageUpdate } from "./usage";
 
 export { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID };
 
@@ -110,7 +111,7 @@ export interface LocalDriverDeps {
 export interface LocalSessionDriver {
 	readonly sessionId: string | undefined;
 	start(): Promise<{ sessionId: string }>;
-	prompt(text: string): Promise<{ stopReason: string }>;
+	prompt(text: string): Promise<LocalPromptOutcome>;
 	cancel(): Promise<void>;
 	dispose(): Promise<void>;
 	/** ACP engines let a started session change its thinking effort live. */
@@ -318,10 +319,23 @@ function streamLocalAcp(
 				void live?.driver.cancel();
 			};
 			options?.signal?.addEventListener("abort", onAbort, { once: true });
-			live.setSink?.(update => applyUpdate(assistant, stream, update));
+			const accounting: { firstContentAt?: number } = {};
+			const startedAt = performance.now();
+			live.setSink?.(update => applyUpdate(assistant, stream, update, accounting, model));
 			try {
 				const text = lastUserText(context);
 				const result = await live.driver.prompt(text);
+				const finishedAt = performance.now();
+				applyPromptOutcome(assistant, result, model);
+				const measuredMs = Math.max(0, Math.round(finishedAt - startedAt));
+				const durationMs =
+					typeof result.durationMs === "number" && Number.isFinite(result.durationMs) && result.durationMs >= 0
+						? Math.round(result.durationMs)
+						: measuredMs;
+				assistant.duration = durationMs;
+				if (accounting.firstContentAt !== undefined) {
+					assistant.ttft = Math.max(0, Math.min(durationMs, Math.round(accounting.firstContentAt - startedAt)));
+				}
 				stream.push({
 					type: "done",
 					reason: result.stopReason === "cancelled" ? "error" : "stop",
@@ -350,16 +364,42 @@ function streamLocalAcp(
 	return stream;
 }
 
+interface TurnAccounting {
+	/** `performance.now()` when the first content-bearing update arrived. */
+	firstContentAt?: number;
+}
+
 /** Fold one ACP sessionUpdate into the assistant message + stream events. */
 function applyUpdate(
 	assistant: AssistantMessage,
 	stream: ReturnType<typeof createAssistantMessageEventStream>,
 	update: SessionNotification,
+	accounting: TurnAccounting = {},
+	model?: Model<string>,
 ): void {
-	const value = update.update as { sessionUpdate?: string; content?: { text?: string } } | undefined;
+	const value = update.update as
+		| {
+				sessionUpdate?: string;
+				content?: { text?: string };
+				size?: unknown;
+				used?: unknown;
+				cost?: unknown;
+		  }
+		| undefined;
 	const kind = value?.sessionUpdate;
+	if (kind === "usage_update") {
+		applyUsageUpdate(assistant, value ?? {}, model);
+		return;
+	}
+	if (kind === "tool_call" || kind === "tool_call_update") {
+		if (accounting.firstContentAt === undefined) accounting.firstContentAt = performance.now();
+		return;
+	}
 	if (kind === "agent_message_chunk" && typeof value?.content?.text === "string") {
 		const delta = value.content.text;
+		if (delta.length > 0 && accounting.firstContentAt === undefined) {
+			accounting.firstContentAt = performance.now();
+		}
 		let block = assistant.content[assistant.content.length - 1];
 		if (block?.type !== "text") {
 			block = { type: "text", text: "" };
@@ -380,6 +420,9 @@ function applyUpdate(
 	}
 	if (kind === "agent_thought_chunk" && typeof value?.content?.text === "string") {
 		const delta = value.content.text;
+		if (delta.length > 0 && accounting.firstContentAt === undefined) {
+			accounting.firstContentAt = performance.now();
+		}
 		let block = assistant.content[assistant.content.length - 1];
 		if (block?.type !== "thinking") {
 			block = { type: "thinking", thinking: "" };
@@ -397,6 +440,45 @@ function applyUpdate(
 			delta,
 			partial: assistant,
 		} as AssistantMessageEvent);
+	}
+}
+
+/** Fold one ACP `usage_update` notification into the turn's accounting. */
+function applyUsageUpdate(
+	assistant: AssistantMessage,
+	value: { size?: unknown; used?: unknown; cost?: unknown },
+	model?: Model<string>,
+): void {
+	const update = parseUsageUpdate(value);
+	if (!update) return;
+	// Occupied context tokens are authoritative for the context anchor
+	// (`calculatePromptTokens` prefers `usage.contextTokens`).
+	if (update.used !== undefined) assistant.usage.contextTokens = Math.round(update.used);
+	if (update.size !== undefined) {
+		assistant.contextWindow = update.size;
+		if (model && model.provider === LOCAL_PROVIDER_ID && model.api === LOCAL_ACP_API) {
+			model.contextWindow = update.size;
+		}
+	}
+	if (update.costUsd !== undefined) assistant.usage.cost.total = update.costUsd;
+}
+
+/** Apply the driver's terminal prompt outcome (engine-reported usage). */
+function applyPromptOutcome(assistant: AssistantMessage, outcome: LocalPromptOutcome, model?: Model<string>): void {
+	const usage = outcome.usage;
+	if (!usage) return;
+	assistant.usage.input = usage.input;
+	assistant.usage.output = usage.output;
+	assistant.usage.cacheRead = usage.cacheRead;
+	assistant.usage.cacheWrite = usage.cacheWrite;
+	assistant.usage.totalTokens = usage.totalTokens;
+	if (usage.reasoningTokens !== undefined) assistant.usage.reasoningTokens = usage.reasoningTokens;
+	if (usage.costUsd !== undefined) assistant.usage.cost.total = usage.costUsd;
+	if (usage.contextWindow !== undefined && usage.contextWindow > 0) {
+		assistant.contextWindow = usage.contextWindow;
+		if (model && model.provider === LOCAL_PROVIDER_ID && model.api === LOCAL_ACP_API) {
+			model.contextWindow = usage.contextWindow;
+		}
 	}
 }
 

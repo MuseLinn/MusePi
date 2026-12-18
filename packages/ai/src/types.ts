@@ -1005,6 +1005,12 @@ export interface AssistantMessage {
 	timestamp: number; // Unix timestamp in milliseconds
 	duration?: number; // Request duration in milliseconds
 	ttft?: number; // Time to first token in milliseconds
+	/**
+	 * Context-window size (tokens) the engine reported for this turn, when it
+	 * differs from the catalog model (local coding engines report their own
+	 * window). Absent for providers backed by a catalog model.
+	 */
+	contextWindow?: number;
 }
 
 export interface ToolResultMessage<TDetails = unknown> {

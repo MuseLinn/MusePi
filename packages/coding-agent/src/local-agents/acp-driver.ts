@@ -32,6 +32,7 @@ import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
+import { type LocalTurnUsage, normalizeAcpPromptUsage } from "./usage";
 
 export interface AcpAgentSpec {
 	/** Engine id (registry id or custom entry id). */
@@ -398,9 +399,10 @@ export class AcpDriver {
 		}
 	}
 
-	/** Send one prompt; resolves with the stop reason. Updates stream via
-	 *  the hooks. A dead process mid-prompt rejects with code "exited". */
-	async prompt(text: string): Promise<{ stopReason: string }> {
+	/** Send one prompt; resolves with the stop reason and any reported usage.
+	 *  Updates stream via the hooks. A dead process mid-prompt rejects with
+	 *  code "exited". */
+	async prompt(text: string): Promise<{ stopReason: string; usage?: LocalTurnUsage | null }> {
 		const connection = this.#requireConnection();
 		const sessionId = this.#sessionId ?? "";
 		this.#assertAlive();
@@ -409,7 +411,8 @@ export class AcpDriver {
 				sessionId,
 				prompt: [{ type: "text", text }],
 			} as never);
-			return { stopReason: response.stopReason };
+			const usage = normalizeAcpPromptUsage(response.usage);
+			return { stopReason: response.stopReason, ...(usage ? { usage } : {}) };
 		} catch (error) {
 			// A dead process surfaces as the transport's "Connection closed"
 			// rejection, often a beat before exitCode is observable — treat

@@ -37,4 +37,7 @@ export interface ContextBreakdownView {
 	autoCompactBufferTokens?: number;
 	/** Window left after used + autocompact buffer. */
 	freeTokens?: number;
+	/** True when the daemon anchored the total on a provider/engine usage
+	 *  report; false means the figures are a local estimate (the card notes it). */
+	anchored?: boolean;
 }
