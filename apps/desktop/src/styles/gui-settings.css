@@ -11286,6 +11286,89 @@ body.gui-resizing {
 	letter-spacing: 0.02em;
 }
 
+/* 登录扩展与授权面板的字段块：标题 + 一行说明，再跟可增删的行。行用可换行的
+ * flex，窄列下输入框自然折到下一行，不把遮罩勾选或移除按钮挤出可视区。 */
+.gui-secret-extra-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-secret-extra-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-secret-extra-row,
+.gui-secret-also-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-secret-extra-row > input {
+	flex: 1 1 140px;
+	min-width: 0;
+}
+
+.gui-secret-also-row > input {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+.gui-secret-extra-add {
+	display: flex;
+}
+
+/* 授权面板里的 Bot 多选：共享 Checkbox 一行一个，名字后跟淡色 id。 */
+.gui-secret-bot-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 2px 0;
+}
+
+.gui-secret-bot-label {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-secret-bot-name {
+	color: var(--color-text);
+}
+
+.gui-secret-bot-id {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+/* 登录行的第二行淡色事实（alsoOn 与额外字段标签）：比 meta 再弱一档，最多两行，
+ * 让额外字段标签在桌面宽度下也读得到，而不是被省略号整段吞掉。 */
+.gui-secret-row-detail {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-text-faint);
+	overflow-wrap: anywhere;
+}
+
+/* 窄窗口下动作行折到名称/元信息下方：四个行内动作 + 多个标签并排会把等宽
+ * 名称挤成「A…」。行允许换行，主列保留 220px 的基准宽度，放不下时动作整组
+ * 折到下一行并靠右，名字与 alsoOn/字段标签都读得到。 */
+.gui-secret-section .gui-secret-row {
+	flex-wrap: wrap;
+}
+
 .gui-secret-listhead-actions {
 	display: flex;
 	flex: none;
@@ -11471,7 +11554,7 @@ body.gui-resizing {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	flex: 1 1 auto;
+	flex: 1 1 220px;
 	min-width: 0;
 }
 
@@ -11508,6 +11591,7 @@ body.gui-resizing {
 	align-items: center;
 	gap: var(--space-1);
 	flex: none;
+	margin-left: auto;
 }
 
 /* 图标按钮：正方形触达区，与同行的文本按钮共享高度。只在本页收窄——全局

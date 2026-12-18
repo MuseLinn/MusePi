@@ -7,7 +7,7 @@ import { prompt, Snowflake, untilAborted } from "@musepi/pi-utils";
 import { isCapabilityActive } from "../extensibility/capability-activation";
 import browserDescription from "../prompts/tools/browser.md" with { type: "text" };
 import { resolveToCwd } from "../render/path-utils";
-import { getAgentSecretStore, secretScopeIncludes } from "../secrets/agent-store";
+import { getAgentSecretStore, secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
 import { enforceInlineByteCap } from "../session/streaming-output";
 import { truncateForPrompt } from "./approval";
 import { resolveCmuxKind } from "./browser/cmux/rpc";
@@ -1291,6 +1291,9 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 		if (!secretScopeIncludes(entry.scope, this.session.cwd)) {
 			throw new ToolError(`${loginName} is not allowed in this workspace.`);
 		}
+		if (!secretBotIncludes(entry.bots, this.session.botId)) {
+			throw new ToolError(`${loginName} is not granted to this bot.`);
+		}
 		const values = await store.loginFill(loginName);
 		if (!values) throw new ToolError(`${loginName} could not be read; the vault may be locked.`);
 		const kind = tab.browser.kind;
@@ -1298,7 +1301,12 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 		if (!cdpUrl) {
 			throw new ToolError("This browser does not take a CDP connection, so a saved login cannot be filled into it.");
 		}
-		const report = await fillLoginIntoPage(cdpUrl, values);
+		const report = await fillLoginIntoPage(cdpUrl, {
+			username: values.username,
+			password: values.password,
+			...(values.code ? { code: values.code } : {}),
+			...(values.extraFields.length > 0 ? { extraFields: values.extraFields } : {}),
+		});
 		details.url = tab.info.url;
 		details.result = report.problem ?? `Filled ${report.filled.join(", ") || "nothing"}`;
 		const lines = [

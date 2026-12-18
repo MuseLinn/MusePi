@@ -7,6 +7,7 @@
 
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestSecretDescription from "../prompts/tools/request-secret.md" with { type: "text" };
 import {
@@ -18,6 +19,7 @@ import {
 	getAgentSecretStore,
 	type SecretDelivery,
 	type SecretScope,
+	secretBotIncludes,
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
@@ -96,14 +98,20 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		const store = getAgentSecretStore(agentDir);
 		const envName = agentSecretEnvName(name);
 		const cwd = this.session.cwd;
+		// The bot this session acts for, if any. A user's own session has none
+		// and is never restricted by the per-bot grant; a subagent inherits its
+		// parent's botId so it cannot sidestep the grant.
+		const botId = this.session.botId?.trim() || undefined;
+		const botName = botId ? (botNameForListing(botId, agentDir) ?? undefined) : undefined;
 
-		// A saved, decryptable value this workspace may use is immediately usable:
-		// the user's save WAS the consent, and bash injection does not gate on a
-		// second per-session grant. A value saved for another workspace still
-		// needs the user's permission here, so it gets the `allow` card instead.
+		// A saved, decryptable value this workspace and this bot may use is
+		// immediately usable: the user's save WAS the consent, and bash injection
+		// does not gate on a second per-session grant. A value saved for another
+		// workspace, or granted to other bots only, still needs the user's
+		// permission here, so it gets the `allow` card instead of a fresh fill.
 		const existing = await store.getEntry(name);
 		const readable = existing !== undefined && (await store.available(name));
-		if (existing && readable && secretScopeIncludes(existing.scope, cwd)) {
+		if (existing && readable && secretScopeIncludes(existing.scope, cwd) && secretBotIncludes(existing.bots, botId)) {
 			// A file delivery's working copy can be removed outside the store; the
 			// path the model is about to receive must exist.
 			if (existing.delivery === "file") await store.materializeFile(name);
@@ -120,17 +128,20 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		const requestDelivery = existing?.delivery ?? delivery;
 		// Offer what is already here so a person who saved this credential under
 		// another name can pick it instead of retyping the value.
-		const alternatives = await this.#alternatives(name);
+		const alternatives = await this.#alternatives(name, botId);
 		const request: AgentSecretRequest = {
 			name,
 			purpose,
-			// A readable value outside this workspace asks to extend its scope; a
-			// missing or unreadable one needs a fresh fill. A stored value keeps the
-			// delivery it was saved with; this request only proposes one for a new save.
+			// A readable value outside this workspace or bot grant asks to extend
+			// it; a missing or unreadable one needs a fresh fill. A stored value
+			// keeps the delivery it was saved with; this request only proposes one
+			// for a new save.
 			kind: existing && readable ? "allow" : "fill",
 			delivery: requestDelivery,
 			workspace: cwd,
 			...(helpUrl ? { helpUrl } : {}),
+			...(botId ? { botId } : {}),
+			...(botName ? { botName } : {}),
 			...(alternatives.length > 0 ? { alternatives } : {}),
 		};
 		const answer: AgentSecretAnswer | undefined = await ui.requestSecret(request);
@@ -160,6 +171,9 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		if (!secretScopeIncludes(saved.scope, cwd)) {
 			throw new ToolError(`The secret ${effective} is not allowed in this workspace.`);
 		}
+		if (!secretBotIncludes(saved.bots, botId)) {
+			throw new ToolError(`The secret ${effective} is not granted to this bot.`);
+		}
 		return this.#success(effective, purpose, saved.scope, saved.delivery, "saved", store.filePath(effective));
 	}
 
@@ -173,7 +187,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 	 * hits, generic words like TOKEN/KEY/SECRET/API are ignored), ties by name
 	 * ascending, then capped at eight.
 	 */
-	async #alternatives(name: string): Promise<AgentSecretAlternative[]> {
+	async #alternatives(name: string, botId?: string): Promise<AgentSecretAlternative[]> {
 		const store = getAgentSecretStore(this.session.settings.getAgentDir());
 		const cwd = this.session.cwd;
 		const entries = await store.list();
@@ -182,6 +196,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			if (entry.name === name) continue;
 			if (entry.kind !== "secret") continue;
 			if (!secretScopeIncludes(entry.scope, cwd)) continue;
+			if (!secretBotIncludes(entry.bots, botId)) continue;
 			if (!(await store.available(entry.name))) continue;
 			offered.push({ name: entry.name, purpose: entry.purpose, reason: "available" });
 		}

@@ -1,9 +1,10 @@
 Ask the user for a secret the agent needs inside a bash command.
 
 The tool takes only a NAME and a PURPOSE. It never accepts or returns the secret value:
-- If NAME is stored, readable and allowed in this workspace, it returns the environment variable name immediately; saving already granted it, so there is no second consent card.
-- If NAME is stored but scoped to other workspaces, it opens an "allow" card so the user can extend the scope here without retyping the value.
+- If NAME is stored, readable, allowed in this workspace and granted to the bot you act for, it returns the environment variable name immediately; saving already granted it, so there is no second consent card.
+- If NAME is stored but scoped to other workspaces or granted only to other bots, it opens an "allow" card so the user can extend the scope or the bot grant here without retyping the value.
 - Otherwise it opens a card for the user. Saving stores the value locally (encrypted); cancelling saves nothing.
+- When this session belongs to a bot, a new save is granted to that bot only by default (the user may choose all bots); a saved entry keeps the bots it already has unless the user changes them. A subagent inherits its parent's bot identity, so it cannot use secrets the bot was not granted. Sessions without a bot identity are the user's own and are never restricted.
 - The user may scope a saved value to every session or just the asking workspace, and a new save may use `delivery: "file"` instead of the default `"env"`. `list_secrets` reports both.
 - On success, an `env` value reaches only bash child processes as `$MUSEPI_SECRET_<NAME>`; a `file` value is written to a private owner-only file under the agent directory and the result names that path (it is never exported to the environment).
 - The model never sees the value in this tool's result, in bash output, or in a provider request.

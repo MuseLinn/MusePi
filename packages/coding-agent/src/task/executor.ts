@@ -357,6 +357,13 @@ export interface ExecutorOptions {
 	 * Absent ⇒ the child falls back to yolo.
 	 */
 	parentUIContext?: ExtensionUIContext;
+	/**
+	 * Bot id of the spawning session, when it is a bot's conversation. Forwarded
+	 * so the subagent's tool sessions carry the same bot identity: credential
+	 * grants and bash injection are scoped to it, so a subagent cannot use
+	 * secrets its parent bot was not granted.
+	 */
+	parentBotId?: string;
 	worktree?: string;
 	agent: AgentDefinition;
 	task: string;
@@ -3241,6 +3248,7 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 				// Register UI-only tools (ask) up front; the parent UI context that
 				// answers them is attached right after session creation.
 				toolSessionHasUI: options.parentUIContext !== undefined,
+				parentBotId: options.parentBotId,
 				prewalk,
 				spawns: spawnsEnv,
 				taskDepth: childDepth,

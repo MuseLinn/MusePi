@@ -924,3 +924,465 @@ describe("保险库：添加登录与类型筛选（W500）", () => {
 		expect(scope.innerHTML).not.toContain("correct horse battery");
 	});
 });
+
+describe("保险库：Bot 授权与登录扩展（W501）", () => {
+	test("添加登录：更多字段（标签/遮罩值/隐藏）与其他站点随 secret.set 提交", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", [
+			{ id: "bot-a", name: "鲸娘" },
+			{ id: "bot-b", name: "画师" },
+		]);
+		fake.responses.set("secret.set", {
+			entry: loginEntry({
+				login: {
+					site: "example.com",
+					hosts: [],
+					exactHost: false,
+					username: "me@example.com",
+					hasTotp: false,
+					alsoOn: ["https://accounts.example.com"],
+					extraFields: [
+						{ label: "Account ID", hidden: false },
+						{ label: "PIN", hidden: true },
+					],
+				},
+			}),
+		});
+
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加登录").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="login"]')!;
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!, "ACME_PORTAL");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-site"]')!, "example.com");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-username"]')!, "me@example.com");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!, "hunter2-long");
+
+		// Extra fields: two rows; the first value is unmasked, the second stays masked.
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-add"]')?.click());
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-add"]')?.click());
+		let rows = [...form.querySelectorAll<HTMLElement>("[data-secret-extra-row]")];
+		expect(rows).toHaveLength(2);
+		setInput(rows[0]!.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]')!, "Account ID");
+		const firstValue = rows[0]!.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]')!;
+		expect(firstValue.type).toBe("password");
+		setInput(firstValue, "acct-42");
+		await act(async () =>
+			rows[0]!.querySelector<HTMLButtonElement>('[data-secret-field="login-extra-hidden"]')?.click(),
+		);
+		expect(
+			rows[0]!
+				.querySelector<HTMLButtonElement>('[data-secret-field="login-extra-hidden"]')
+				?.getAttribute("aria-checked"),
+		).toBe("false");
+		setInput(rows[1]!.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]')!, "PIN");
+		setInput(rows[1]!.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]')!, "4321");
+		expect(
+			rows[1]!
+				.querySelector<HTMLButtonElement>('[data-secret-field="login-extra-hidden"]')
+				?.getAttribute("aria-checked"),
+		).toBe("true");
+
+		// Also on: one origin; the daemon normalises it to its origin.
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-also-on-add"]')?.click());
+		rows = [...form.querySelectorAll<HTMLElement>("[data-secret-extra-row]")];
+		const alsoInput = form.querySelector<HTMLInputElement>('[data-secret-field="login-also-on"]')!;
+		setInput(alsoInput, "https://accounts.example.com/login?next=x");
+
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set login extras");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "ACME_PORTAL",
+				value: "hunter2-long",
+				kind: "login",
+				login: {
+					site: "example.com",
+					username: "me@example.com",
+					alsoOn: ["https://accounts.example.com"],
+					extraFields: [
+						{ label: "Account ID", value: "acct-42", hidden: false },
+						{ label: "PIN", value: "4321", hidden: true },
+					],
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="login"]') === null, "login form closed");
+		// Typed extra values are not left behind in text.
+		expect(scope.textContent).not.toContain("acct-42");
+		expect(scope.textContent).not.toContain("4321");
+	});
+
+	test("添加登录本地校验：额外字段缺值/重名与非法其他站点都不发 secret.set", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加登录").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="login"]')!;
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-name"]')!, "ACME_PORTAL");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-site"]')!, "example.com");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-username"]')!, "me@example.com");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="login-password"]')!, "hunter2-long");
+
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-add"]')?.click());
+		const row = form.querySelector<HTMLElement>("[data-secret-extra-row]")!;
+		setInput(row.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]')!, "Account ID");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请填写「Account ID」的值。"), "extra value required");
+		expect(fake.calls("secret.set")).toEqual([]);
+
+		setInput(row.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]')!, "acct-42");
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-add"]')?.click());
+		const second = [...form.querySelectorAll<HTMLElement>("[data-secret-extra-row]")][1]!;
+		setInput(second.querySelector<HTMLInputElement>('[data-secret-field="login-extra-label"]')!, "account id");
+		setInput(second.querySelector<HTMLInputElement>('[data-secret-field="login-extra-value"]')!, "dup");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("重复了"), "duplicate extra label");
+		expect(fake.calls("secret.set")).toEqual([]);
+		await act(async () =>
+			second.querySelector<HTMLButtonElement>('[data-secret-action="login-extra-remove"]')?.click(),
+		);
+		expect(form.querySelectorAll("[data-secret-extra-row]")).toHaveLength(1);
+
+		await act(async () => form.querySelector<HTMLButtonElement>('[data-secret-action="login-also-on-add"]')?.click());
+		setInput(
+			form.querySelector<HTMLInputElement>('[data-secret-field="login-also-on"]')!,
+			"http://accounts.example.com",
+		);
+		await act(async () => form.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("不是有效的 https 地址"), "alsoOn validation");
+		expect(fake.calls("secret.set")).toEqual([]);
+		// Correcting the origin lets the same form submit.
+		setInput(
+			form.querySelector<HTMLInputElement>('[data-secret-field="login-also-on"]')!,
+			"https://accounts.example.com",
+		);
+		fake.responses.set("secret.set", { entry: loginEntry() });
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set after fix");
+		const payload = fake.calls("secret.set")[0] as { login?: { alsoOn?: string[]; extraFields?: unknown[] } };
+		expect(payload.login?.alsoOn).toEqual(["https://accounts.example.com"]);
+		expect(payload.login?.extraFields).toEqual([{ label: "Account ID", value: "acct-42", hidden: true }]);
+	});
+
+	test("行 meta：受限 Bot 显示标签，登录行展示其他站点与额外字段标签", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 3, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({ name: "BOT_SECRET", kind: "secret", bots: ["bot-a"] }),
+				loginEntry({
+					name: "ACME_PORTAL",
+					bots: ["bot-a", "bot-b"],
+					login: {
+						site: "example.com",
+						hosts: [],
+						exactHost: false,
+						username: "me@example.com",
+						hasTotp: false,
+						alsoOn: ["https://accounts.example.com", "https://sso.example.org:8443"],
+						extraFields: [
+							{ label: "Account ID", hidden: true },
+							{ label: "PIN", hidden: true },
+						],
+					},
+				}),
+				loginEntry({
+					name: "OPEN_LOGIN",
+					bots: "all",
+					login: {
+						site: "open.example.com",
+						hosts: [],
+						exactHost: false,
+						username: "u",
+						hasTotp: false,
+						alsoOn: [],
+						extraFields: [],
+					},
+				}),
+			],
+			count: 3,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", [
+			{ id: "bot-a", name: "鲸娘" },
+			{ id: "bot-b", name: "画师" },
+		]);
+
+		const scope = await mount(fake);
+		const botSecret = scope.querySelector<HTMLElement>('[data-secret-name="BOT_SECRET"]')!;
+		expect(botSecret.dataset.secretBots).toBe("bot-a");
+		expect(botSecret.querySelector("[data-secret-bots-tag]")?.textContent).toBe("仅 鲸娘");
+		expect(botSecret.querySelector(".gui-secret-row-meta-line")?.textContent).toContain("仅 鲸娘");
+
+		const acme = scope.querySelector<HTMLElement>('[data-secret-name="ACME_PORTAL"]')!;
+		expect(acme.dataset.secretBots).toBe("bot-a,bot-b");
+		expect(acme.querySelector("[data-secret-bots-tag]")?.textContent).toBe("仅 2 个 Bot");
+		const detail = acme.querySelector<HTMLElement>("[data-secret-login-detail]")?.textContent ?? "";
+		expect(detail).toContain("另在 https://accounts.example.com、https://sso.example.org:8443");
+		expect(detail).toContain("额外字段：Account ID、PIN");
+
+		const open = scope.querySelector<HTMLElement>('[data-secret-name="OPEN_LOGIN"]')!;
+		expect(open.dataset.secretBots).toBe("all");
+		expect(open.querySelector("[data-secret-bots-tag]") === null).toBe(true);
+		expect(open.querySelector("[data-secret-login-detail]") === null).toBe(true);
+		expect(open.querySelector(".gui-secret-row-meta-line")?.textContent).not.toContain("Bot");
+
+		// Search also finds a login by its extra origin and extra-field label.
+		const search = scope.querySelector<HTMLInputElement>(".gui-search-input")!;
+		await act(async () => setInput(search, "sso.example.org"));
+		expect(
+			[...scope.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName),
+		).toEqual(["ACME_PORTAL"]);
+		await act(async () => setInput(search, "PIN"));
+		expect(
+			[...scope.querySelectorAll<HTMLElement>("[data-secret-name]")].map(node => node.dataset.secretName),
+		).toEqual(["ACME_PORTAL"]);
+	});
+
+	test("编辑/授权面板：改 Bot 授权与登录元数据，旧字段留空保留值、新字段要值、删字段即删", async () => {
+		const fake = new FakeRpc();
+		const original = loginEntry({
+			name: "ACME_PORTAL",
+			bots: ["bot-b"],
+			login: {
+				site: "example.com",
+				hosts: [],
+				exactHost: false,
+				username: "me@example.com",
+				hasTotp: true,
+				alsoOn: ["https://accounts.example.com"],
+				extraFields: [
+					{ label: "Account ID", hidden: false },
+					{ label: "PIN", hidden: true },
+				],
+			},
+		});
+		const updated = loginEntry({
+			name: "ACME_PORTAL",
+			bots: ["bot-a"],
+			login: {
+				site: "example.org",
+				hosts: [],
+				exactHost: true,
+				username: "ops@example.org",
+				hasTotp: true,
+				alsoOn: ["https://login.example.org"],
+				extraFields: [
+					{ label: "Account ID", hidden: false },
+					{ label: "Region", hidden: true },
+				],
+			},
+		});
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [original], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", [
+			{ id: "bot-a", name: "鲸娘" },
+			{ id: "bot-b", name: "画师" },
+		]);
+		fake.responses.set("secret.update", { entry: updated });
+
+		const scope = await mount(fake);
+		const row = scope.querySelector<HTMLElement>('[data-secret-name="ACME_PORTAL"]')!;
+		await act(async () => row.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')?.click());
+		const panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="ACME_PORTAL"]')!;
+		expect(panel !== null).toBe(true);
+		// One body: the list rows are replaced by the panel.
+		expect(scope.querySelectorAll("[data-secret-name]")).toHaveLength(0);
+		// The panel never offers a password field; the password stays on Replace value.
+		expect(panel.querySelector('[data-secret-field="login-password"]') === null).toBe(true);
+		expect(panel.textContent).toContain("密码不在这里修改");
+
+		// Bots: currently restricted to bot-b -> "指定 Bot" with bot-b checked.
+		const modeRadios = [...panel.querySelectorAll<HTMLButtonElement>('[data-secret-bots-block] [role="radio"]')];
+		expect(modeRadios.map(radio => radio.textContent?.trim())).toEqual(["所有 Bot", "指定 Bot"]);
+		expect(modeRadios[1]?.getAttribute("aria-checked")).toBe("true");
+		const botA = panel.querySelector<HTMLButtonElement>('[data-secret-bot="bot-a"]')!;
+		const botB = panel.querySelector<HTMLButtonElement>('[data-secret-bot="bot-b"]')!;
+		expect(botA.textContent).toContain("鲸娘");
+		expect(botA.getAttribute("aria-checked")).toBe("false");
+		expect(botB.getAttribute("aria-checked")).toBe("true");
+		await act(async () => botA.click());
+		await act(async () => botB.click());
+
+		// Login metadata.
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-site"]')!, "Example.org");
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-username"]')!, "ops@example.org");
+		await act(async () => panel.querySelector<HTMLButtonElement>('[data-secret-field="edit-exact-host"]')?.click());
+		expect(
+			panel.querySelector<HTMLButtonElement>('[data-secret-field="edit-exact-host"]')?.getAttribute("aria-checked"),
+		).toBe("true");
+		setInput(
+			panel.querySelector<HTMLInputElement>('[data-secret-field="edit-also-on"]')!,
+			"https://login.example.org",
+		);
+		// Existing extra row 0: leave its value blank -> keeps the stored value.
+		const editRows = () => [...panel.querySelectorAll<HTMLElement>("[data-secret-extra-row]")];
+		expect(editRows()).toHaveLength(2);
+		expect(
+			editRows()[0]!.querySelector<HTMLInputElement>('[data-secret-field="edit-extra-value"]')?.placeholder,
+		).toBe("留空保留原值");
+		// Remove PIN (row 1) and add a new field "Region" with a value.
+		await act(async () =>
+			editRows()[1]!.querySelector<HTMLButtonElement>('[data-secret-action="edit-extra-remove"]')?.click(),
+		);
+		await act(async () => panel.querySelector<HTMLButtonElement>('[data-secret-action="edit-extra-add"]')?.click());
+		const newRow = editRows()[1]!;
+		setInput(newRow.querySelector<HTMLInputElement>('[data-secret-field="edit-extra-label"]')!, "Region");
+		setInput(newRow.querySelector<HTMLInputElement>('[data-secret-field="edit-extra-value"]')!, "eu-west");
+
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => fake.calls("secret.update").length === 1, "secret.update");
+		expect(fake.calls("secret.update")).toEqual([
+			{
+				name: "ACME_PORTAL",
+				bots: ["bot-a"],
+				login: {
+					site: "example.org",
+					username: "ops@example.org",
+					exactHost: true,
+					alsoOn: ["https://login.example.org"],
+					extraFields: [
+						// Existing label without a value keeps the stored value.
+						{ label: "Account ID", hidden: false },
+						// New label carries its value; PIN was dropped from the list.
+						{ label: "Region", hidden: true, value: "eu-west" },
+					],
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector("[data-secret-edit-form]") === null, "panel closed");
+		const updatedRow = scope.querySelector<HTMLElement>('[data-secret-name="ACME_PORTAL"]')!;
+		expect(updatedRow.dataset.secretBots).toBe("bot-a");
+		expect(updatedRow.querySelector("[data-secret-bots-tag]")?.textContent).toBe("仅 鲸娘");
+		expect(updatedRow.querySelector("[data-secret-login-detail]")?.textContent).toContain(
+			"另在 https://login.example.org",
+		);
+		expect(updatedRow.querySelector("[data-secret-login-detail]")?.textContent).toContain(
+			"额外字段：Account ID、Region",
+		);
+		expect(scope.textContent).not.toContain("eu-west");
+	});
+
+	test("编辑/授权面板：普通密钥只改 Bot 授权；校验与失败保留面板", async () => {
+		const fake = new FakeRpc();
+		const secret = secretEntry({ name: "GITHUB_TOKEN", kind: "secret", bots: "all" });
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [secret], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", [{ id: "bot-a", name: "鲸娘" }]);
+
+		const scope = await mount(fake);
+		await act(async () =>
+			scope
+				.querySelector<HTMLButtonElement>('[data-secret-name="GITHUB_TOKEN"] [data-secret-action="edit"]')
+				?.click(),
+		);
+		let panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="GITHUB_TOKEN"]')!;
+		// A plain secret has no login metadata fields, only the bot grant.
+		expect(panel.querySelector('[data-secret-field="edit-site"]') === null).toBe(true);
+		const radios = [...panel.querySelectorAll<HTMLButtonElement>('[data-secret-bots-block] [role="radio"]')];
+		expect(radios[0]?.getAttribute("aria-checked")).toBe("true");
+		// Switch to specific bots with none selected: refused locally.
+		await act(async () => radios[1]?.click());
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("至少选择一个 Bot。"), "bots required");
+		expect(fake.calls("secret.update")).toEqual([]);
+		// Check bot-a; a daemon refusal keeps the panel open with the reason.
+		await act(async () => panel.querySelector<HTMLButtonElement>('[data-secret-bot="bot-a"]')?.click());
+		fake.failures.set("secret.update", new Error("secret master key is invalid"));
+		await act(async () => panel.requestSubmit());
+		await waitFor(
+			() => (scope.textContent ?? "").includes("保存修改失败：secret master key is invalid"),
+			"update failure",
+		);
+		expect(scope.querySelector('form[data-secret-edit-form="GITHUB_TOKEN"]') !== null).toBe(true);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-bot="bot-a"]')?.getAttribute("aria-checked")).toBe(
+			"true",
+		);
+
+		// Retry succeeds: payload carries bots only (no login key).
+		fake.failures.delete("secret.update");
+		fake.responses.set("secret.update", {
+			entry: secretEntry({ name: "GITHUB_TOKEN", kind: "secret", bots: ["bot-a"] }),
+		});
+		panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="GITHUB_TOKEN"]')!;
+		await act(async () => panel.requestSubmit());
+		// One failed attempt plus the successful retry.
+		await waitFor(() => fake.calls("secret.update").length === 2, "secret.update bots only");
+		expect(fake.calls("secret.update").at(-1)).toEqual({ name: "GITHUB_TOKEN", bots: ["bot-a"] });
+		await waitFor(() => scope.querySelector("[data-secret-edit-form]") === null, "panel closed");
+		expect(scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')?.dataset.secretBots).toBe("bot-a");
+	});
+
+	test("编辑/授权面板：新增字段缺值与非法其他站点被本地拦截", async () => {
+		const fake = new FakeRpc();
+		const original = loginEntry({
+			bots: "all",
+			login: {
+				site: "example.com",
+				hosts: [],
+				exactHost: false,
+				username: "me@example.com",
+				hasTotp: false,
+				alsoOn: [],
+				extraFields: [{ label: "Account ID", hidden: true }],
+			},
+		});
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [original], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", []);
+
+		const scope = await mount(fake);
+		await act(async () => scope.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')?.click());
+		const panel = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="ACME_PORTAL"]')!;
+		// A new field without a value is refused.
+		await act(async () => panel.querySelector<HTMLButtonElement>('[data-secret-action="edit-extra-add"]')?.click());
+		const newRow = [...panel.querySelectorAll<HTMLElement>("[data-secret-extra-row]")][1]!;
+		setInput(newRow.querySelector<HTMLInputElement>('[data-secret-field="edit-extra-label"]')!, "Region");
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("请填写「Region」的值。"), "new extra value required");
+		expect(fake.calls("secret.update")).toEqual([]);
+		setInput(newRow.querySelector<HTMLInputElement>('[data-secret-field="edit-extra-value"]')!, "eu-west");
+		// Invalid alsoOn is refused.
+		await act(async () => panel.querySelector<HTMLButtonElement>('[data-secret-action="edit-also-on-add"]')?.click());
+		setInput(panel.querySelector<HTMLInputElement>('[data-secret-field="edit-also-on"]')!, "ftp://bad.example");
+		await act(async () => panel.requestSubmit());
+		await waitFor(() => (scope.textContent ?? "").includes("不是有效的 https 地址"), "edit alsoOn validation");
+		expect(fake.calls("secret.update")).toEqual([]);
+		// Cancel closes the panel and drops typed values.
+		await act(async () => buttonByText(panel, "取消").click());
+		expect(scope.querySelector("[data-secret-edit-form]") === null).toBe(true);
+		expect(scope.textContent).not.toContain("eu-west");
+	});
+
+	test("锁定态：编辑/授权按钮禁用，解锁后可用", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", {
+			mode: "encrypted",
+			count: 1,
+			protectedBy: "passphrase",
+			locked: true,
+			reason: "missing-passphrase",
+		});
+		fake.responses.set("secret.list", { entries: [loginEntry({ bots: "all" })], count: 1 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.unlock", { mode: "encrypted", count: 1, protectedBy: "passphrase", locked: false });
+
+		const scope = await mount(fake);
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')?.disabled).toBe(true);
+		await act(async () => buttonByText(scope, "解锁").click());
+		const form = scope.querySelector<HTMLFormElement>("[data-secret-protection-form]")!;
+		setInput(scope.querySelector<HTMLInputElement>('[data-secret-field="passphrase"]')!, "correct horse battery");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => !(scope.textContent ?? "").includes("保险库已锁定"), "unlocked");
+		expect(scope.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')?.disabled).toBe(false);
+	});
+});

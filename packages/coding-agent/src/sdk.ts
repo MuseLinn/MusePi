@@ -670,6 +670,12 @@ export interface CreateAgentSessionOptions {
 	botLane?: boolean;
 	/** The bot id when `botLane` is set (per-bot learnings capture). */
 	botId?: string;
+	/**
+	 * The bot this session's spawned subagent inherits from its parent. It
+	 * carries only the credential grant identity (so a subagent cannot sidestep
+	 * a bot's secret grants), not the bot-lane behaviour `botId` implies.
+	 */
+	parentBotId?: string;
 	/** Code-mode tier for bot sessions: installs `run_code` and tiers the
 	 *  direct tool set (see session/session-tools.ts). Set by the daemon
 	 *  host from the bot's resolved `bots.codeMode`. Call-shape only —
@@ -1575,6 +1581,17 @@ export function ensureBundledSkills(agentDir = getAgentDir()): void {
 	if (migratePluginOwnedBundledSkills(skillsDir, manifest)) writeBundledManifest(skillsDir, manifest);
 }
 
+/**
+ * Tool-session bot identity: a bot's own session uses `botId`; a spawned
+ * subagent inherits `parentBotId` so credential grants and bash secret
+ * injection stay scoped to the bot it acts for.
+ */
+export function toolSessionBotId(
+	options: Pick<CreateAgentSessionOptions, "botId" | "parentBotId">,
+): string | undefined {
+	return options.botId ?? options.parentBotId;
+}
+
 export async function createAgentSession(options: CreateAgentSessionOptions = {}): Promise<CreateAgentSessionResult> {
 	const rootMode = options.disableExtensionDiscovery ? "explicit-only" : "merge";
 	return await withOmpExtensionRootScope(options.additionalExtensionPaths ?? [], rootMode, () =>
@@ -2372,7 +2389,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// instead of silently routing into the owning session (issue #1923).
 			asyncJobManager: scopedAsyncJobManager,
 			...(options.botLane ? { botLane: true } : {}),
-			...(options.botId ? { botId: options.botId } : {}),
+			...(toolSessionBotId(options) ? { botId: toolSessionBotId(options) } : {}),
 			...(options.codeMode ? { codeMode: options.codeMode } : {}),
 		};
 

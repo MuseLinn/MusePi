@@ -10,6 +10,7 @@
 
 import { type as arkType } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestLoginDescription from "../prompts/tools/request-login.md" with { type: "text" };
 import {
@@ -17,7 +18,11 @@ import {
 	type AgentSecretRequest,
 	type AgentSecretUIContext,
 	getAgentSecretStore,
+	MAX_LOGIN_EXTRA_FIELDS,
+	normalizeLoginAlsoOn,
+	secretBotIncludes,
 	secretScopeIncludes,
+	validateLoginFieldLabel,
 	validateSecretName,
 } from "../secrets/agent-store";
 import { rankByRelevance } from "../secrets/relevance";
@@ -29,6 +34,14 @@ const requestLoginSchema = arkType({
 	name: arkType("string").describe("name for this login in A-Z, 0-9 and _, e.g. ACME_PORTAL"),
 	site: arkType("string").describe("the site to sign in to, e.g. example.com"),
 	purpose: arkType("string").describe("one line explaining what you are doing on that site"),
+	extraFields: arkType("string[]")
+		.describe('optional extra form fields the login should collect, by label (at most 6), e.g. ["Account ID"]')
+		.optional(),
+	alsoOn: arkType("string[]")
+		.describe(
+			'optional extra exact https origins this login also fills on (at most 10), e.g. ["https://accounts.example.com"]',
+		)
+		.optional(),
 });
 
 type RequestLoginParams = typeof requestLoginSchema.infer;
@@ -40,6 +53,40 @@ export interface RequestLoginDetails {
 	/** The tool that will use it; the agent never receives a password. */
 	fillWith: "browser";
 	meta?: import("./output-meta").OutputMeta;
+}
+
+/** Validate the requested extra-field labels: trimmed, unique, not a built-in field. */
+function requestedExtraFields(raw: unknown): Array<{ label: string; hidden: boolean }> {
+	if (raw === undefined || raw === null) return [];
+	if (!Array.isArray(raw)) throw new ToolError("extraFields must be a list of field labels");
+	if (raw.length > MAX_LOGIN_EXTRA_FIELDS) {
+		throw new ToolError(`extraFields accepts at most ${MAX_LOGIN_EXTRA_FIELDS} labels`);
+	}
+	const out: Array<{ label: string; hidden: boolean }> = [];
+	const seen = new Set<string>();
+	for (const item of raw) {
+		let label: string;
+		try {
+			label = validateLoginFieldLabel(item);
+		} catch (error) {
+			throw new ToolError(error instanceof Error ? error.message : String(error));
+		}
+		const key = label.toLowerCase();
+		if (seen.has(key)) throw new ToolError(`Duplicate extra field label "${label}"`);
+		seen.add(key);
+		out.push({ label, hidden: true });
+	}
+	return out;
+}
+
+/** Validate the extra origins: https only, normalised to exact origins, at most 10. */
+function requestedAlsoOn(raw: unknown, site: string): string[] {
+	if (raw === undefined || raw === null) return [];
+	try {
+		return normalizeLoginAlsoOn(raw, site);
+	} catch (error) {
+		throw new ToolError(error instanceof Error ? error.message : String(error));
+	}
 }
 
 export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, RequestLoginDetails> {
@@ -59,19 +106,30 @@ export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, Re
 		if (purpose.length === 0) throw new ToolError("Purpose must not be empty");
 		const site = params.site.trim().toLowerCase();
 		if (site === "") throw new ToolError("site must not be empty");
+		const extraFields = requestedExtraFields(params.extraFields);
+		const alsoOn = requestedAlsoOn(params.alsoOn, site);
 
-		const store = getAgentSecretStore(this.session.settings.getAgentDir());
+		const agentDir = this.session.settings.getAgentDir();
+		const store = getAgentSecretStore(agentDir);
 		const cwd = this.session.cwd;
+		// The bot this session acts for, if any; subagents inherit it from their
+		// parent. A user's own session has none and is never restricted.
+		const botId = this.session.botId?.trim() || undefined;
+		const botName = botId ? (botNameForListing(botId, agentDir) ?? undefined) : undefined;
 
-		// A login that already covers this site and workspace answers without a
-		// card, whatever name it carries: the name the agent picked is a label,
-		// not the identity of the credential. Filling is not a second use of the
-		// value either, so the earlier save stands as consent.
-		for (const candidate of await store.loginsForHost(site)) {
+		// A login that already covers this site and workspace and is granted to
+		// this bot answers without a card, whatever name it carries: the name the
+		// agent picked is a label, not the identity of the credential. Filling is
+		// not a second use of the value either, so the earlier save stands.
+		const candidates = await store.loginsForHost(site);
+		const readable = [];
+		for (const candidate of candidates) {
+			if (await store.available(candidate.name)) readable.push(candidate);
+		}
+		for (const candidate of readable) {
 			if (!secretScopeIncludes(candidate.scope, cwd)) continue;
-			if (await store.available(candidate.name)) {
-				return this.#done(candidate.name, candidate.login?.site ?? site, "available");
-			}
+			if (!secretBotIncludes(candidate.bots, botId)) continue;
+			return this.#done(candidate.name, candidate.login?.site ?? site, "available");
 		}
 
 		const ui = this.session.uiContext as (ExtensionUIContext & AgentSecretUIContext) | undefined;
@@ -81,14 +139,77 @@ export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, Re
 			);
 		}
 
+		// A readable login for this site that is only blocked by workspace scope
+		// or the bot grant gets the allow card — the user grants it instead of
+		// retyping a password the vault already holds.
+		if (readable.length > 0) {
+			const target = readable[0]!;
+			const alternatives = rankByRelevance(
+				readable
+					.filter(candidate => candidate.name !== target.name)
+					.map(candidate => ({
+						name: candidate.name,
+						purpose: candidate.purpose,
+						site: candidate.login?.site,
+						username: candidate.login?.username,
+						reason: "same-site" as const,
+					})),
+				`${name} ${site}`,
+				candidate => [
+					{ text: candidate.name, weight: 4 },
+					{ text: candidate.username, weight: 2 },
+					{ text: candidate.site, weight: 1 },
+					{ text: candidate.purpose, weight: 1 },
+				],
+				candidate => candidate.name,
+			).slice(0, 8);
+			const request: AgentSecretRequest = {
+				name: target.name,
+				purpose,
+				kind: "allow",
+				site: target.login?.site ?? site,
+				workspace: cwd,
+				...(botId ? { botId } : {}),
+				...(botName ? { botName } : {}),
+				...(alternatives.length > 0 ? { alternatives } : {}),
+			};
+			const answer: AgentSecretAnswer | undefined = await ui.requestSecret(request);
+			if (!answer || answer.action === "cancel") {
+				return toolResult<RequestLoginDetails>({
+					name: target.name,
+					site: target.login?.site ?? site,
+					status: "cancelled",
+					fillWith: "browser",
+				})
+					.text(`The user did not allow the saved login ${target.name} for ${site}. Nothing was changed.`)
+					.done();
+			}
+			const effective = answer.picked && answer.picked !== "" ? answer.picked : target.name;
+			const entry = await store.getEntry(effective);
+			if (!entry || !(await store.available(effective))) {
+				throw new ToolError(`The login ${effective} was not saved or is unreadable; the vault may be locked.`);
+			}
+			if (!secretScopeIncludes(entry.scope, cwd)) {
+				throw new ToolError(`The login ${effective} is not allowed in this workspace.`);
+			}
+			if (!secretBotIncludes(entry.bots, botId)) {
+				throw new ToolError(`The login ${effective} is not granted to this bot.`);
+			}
+			return this.#done(effective, entry.login?.site ?? site, "available");
+		}
+
 		// Other logins for this site are offered too: a person with two accounts
 		// there can pick the right one on the card instead of retyping it. Rank
 		// them by relevance (requested name/site against name, username, site and
 		// purpose — name and username hits outweigh prose), ties by name ascending.
 		const alternatives = rankByRelevance(
-			(await store.loginsForHost(site))
+			candidates
 				.filter(
-					candidate => candidate.name !== name && secretScopeIncludes(candidate.scope, cwd) && candidate.login,
+					candidate =>
+						candidate.name !== name &&
+						secretScopeIncludes(candidate.scope, cwd) &&
+						secretBotIncludes(candidate.bots, botId) &&
+						candidate.login,
 				)
 				.map(candidate => ({
 					name: candidate.name,
@@ -112,6 +233,10 @@ export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, Re
 			kind: "login",
 			site,
 			workspace: cwd,
+			...(botId ? { botId } : {}),
+			...(botName ? { botName } : {}),
+			...(extraFields.length > 0 ? { extraFields } : {}),
+			...(alsoOn.length > 0 ? { alsoOn } : {}),
 			...(alternatives.length > 0 ? { alternatives } : {}),
 		};
 		const answer: AgentSecretAnswer | undefined = await ui.requestSecret(request);
@@ -133,7 +258,11 @@ export class RequestLoginTool implements AgentTool<typeof requestLoginSchema, Re
 		if (answer.action === "allow") {
 			// The card extended this workspace's access to an existing entry.
 			const entry = await store.getEntry(name);
-			return this.#done(name, site, "available");
+			return this.#done(name, entry?.login?.site ?? site, "available");
+		}
+		const savedEntry = await store.getEntry(name);
+		if (savedEntry && !secretBotIncludes(savedEntry.bots, botId)) {
+			throw new ToolError(`The login ${name} is not granted to this bot.`);
 		}
 		return this.#done(name, site, "saved");
 	}

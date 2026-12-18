@@ -407,7 +407,11 @@ function resolveAutoloadSkills(session: ToolSession, agent: AgentDefinition) {
 	return { skills, autoloadSkills };
 }
 
-function buildExecutorOptions(
+/**
+ * Translate one structured spawn into the executor options. Exported so a test
+ * can pin the parent → child forwards (bot identity, UI context, prompt cache).
+ */
+export function buildExecutorOptions(
 	request: StructuredSubagentRequest,
 	policy: EffectiveSubagentPolicy,
 	lease: ArtifactLease,
@@ -486,6 +490,9 @@ function buildExecutorOptions(
 		parentServiceTier: session.getServiceTierByFamily ? (session.getServiceTierByFamily() ?? null) : undefined,
 		parentPromptCacheKey: resolveParentPromptCacheKey(session),
 		parentUIContext: session.uiContext,
+		// The subagent acts for the same bot as its parent: credential grants
+		// (and bash secret injection) must not widen just because a task spawned.
+		...(session.botId ? { parentBotId: session.botId } : {}),
 	};
 }
 

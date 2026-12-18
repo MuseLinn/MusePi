@@ -16,10 +16,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { isEnoent, logger } from "@musepi/pi-utils";
 import type {
+	SecretBots,
 	SecretDelivery,
 	SecretEntryView,
 	SecretKind,
+	SecretLoginFieldInput,
+	SecretLoginFieldView,
 	SecretLoginInput,
+	SecretLoginUpdate,
 	SecretLoginView,
 	SecretScope,
 	SecretStatus,
@@ -34,11 +38,12 @@ import {
 	mergeSecret,
 	readSecret,
 	rephraseMasterKey,
+	replaceSecret,
 	unlockMasterKey,
 } from "./encrypted-store";
 import { parseTotpKey, totpCode } from "./totp";
 
-export type { SecretDelivery, SecretEntryView, SecretKind, SecretLoginView, SecretScope, SecretStatus };
+export type { SecretBots, SecretDelivery, SecretEntryView, SecretKind, SecretLoginView, SecretScope, SecretStatus };
 
 export const AGENT_SECRET_DIR = "agent-secrets";
 export const AGENT_SECRET_FILES_DIR = "files";
@@ -48,18 +53,220 @@ export const AGENT_SECRET_ENV_PREFIX = "MUSEPI_SECRET_";
  *  where they stand alone, so a PIN is usable without redacting inside words. */
 export const MIN_AGENT_SECRET_VALUE_LENGTH = 4;
 
+/** Upper bound on bot ids one entry may name. */
+export const MAX_SECRET_BOTS = 100;
+/** Extra login-form fields beyond username/password/code. */
+export const MAX_LOGIN_EXTRA_FIELDS = 6;
+/** Username + password + optional one-time code + extra fields. */
+export const MAX_LOGIN_TOTAL_FIELDS = 8;
+/** Extra exact origins a login may also fill on. */
+export const MAX_LOGIN_ALSO_ON = 10;
+export const MAX_LOGIN_FIELD_LABEL_LENGTH = 40;
+
 const METADATA_FILE = "metadata.json";
 const METADATA_VERSION = 1;
 const VALUE_KEY = "value";
 /** A login's TOTP setup key, in the same envelope as its password. */
 const TOTP_KEY = "totp";
+/** Envelope key prefix for a login's extra fields; the index matches metadata order. */
+const EXTRA_KEY_PREFIX = "extra:";
+
+/**
+ * `"all"` or a non-empty, deduplicated list of bot ids. Throws on anything
+ * else so a malformed grant can never silently widen to every bot.
+ */
+export function validateSecretBots(input: unknown): SecretBots {
+	if (input === "all") return "all";
+	if (!Array.isArray(input)) {
+		throw new Error('Invalid secret bots: must be "all" or a non-empty list of bot ids');
+	}
+	const ids: string[] = [];
+	for (const raw of input) {
+		if (typeof raw !== "string") throw new Error("Invalid secret bots: every bot id must be a string");
+		const id = raw.trim();
+		if (id === "") throw new Error("Invalid secret bots: bot ids must not be empty");
+		if (!ids.includes(id)) ids.push(id);
+	}
+	if (ids.length === 0) throw new Error("Invalid secret bots: the list must not be empty");
+	if (ids.length > MAX_SECRET_BOTS) throw new Error(`Invalid secret bots: at most ${MAX_SECRET_BOTS} bot ids`);
+	return ids;
+}
+
+/** Stored bots: missing reads as `"all"` (legacy data); a malformed value narrows to nobody. */
+export function parseStoredSecretBots(value: unknown): SecretBots {
+	if (value === undefined || value === null) return "all";
+	if (value === "all") return "all";
+	if (Array.isArray(value)) {
+		const ids: string[] = [];
+		for (const raw of value) {
+			if (typeof raw !== "string") continue;
+			const id = raw.trim();
+			if (id !== "" && !ids.includes(id)) ids.push(id);
+		}
+		return ids.slice(0, MAX_SECRET_BOTS);
+	}
+	logger.warn("Unrecognized stored agent secret bots; treating it as nobody", { bots: String(value) });
+	return [];
+}
+
+/**
+ * Whether a session acting as `botId` may use an entry granted to `bots`.
+ *
+ * `"all"` allows every bot; a session with no bot identity is the user's own
+ * workbench session and is never restricted by this list. A bot is allowed
+ * only when it is named explicitly.
+ */
+export function secretBotIncludes(bots: SecretBots, botId?: string | null): boolean {
+	if (bots === "all") return true;
+	if (typeof botId !== "string" || botId.trim() === "") return true;
+	return bots.includes(botId.trim());
+}
+
+/** Labels the built-in fill heuristic already owns; an extra field may not reuse one. */
+const RESERVED_LOGIN_LABELS: ReadonlySet<string> = new Set([
+	"username",
+	"user name",
+	"password",
+	"passcode",
+	"code",
+	"otp",
+	"totp",
+	"2fa",
+	"mfa",
+	"one time code",
+	"one time password",
+	"用户名",
+	"密码",
+	"验证码",
+	"一次性验证码",
+	"动态码",
+]);
+
+function normalizedLabelKey(label: string): string {
+	return label
+		.trim()
+		.toLowerCase()
+		.replace(/[\s_-]+/g, " ")
+		.trim();
+}
+
+/** Validate and normalise one extra-field label (trimmed, collapsed spaces). */
+export function validateLoginFieldLabel(raw: unknown): string {
+	if (typeof raw !== "string") throw new Error("Login extra field label must be a string");
+	const label = raw.trim().replace(/\s+/g, " ");
+	if (label === "") throw new Error("Login extra field label must not be empty");
+	if (label.length > MAX_LOGIN_FIELD_LABEL_LENGTH) {
+		throw new Error(`Login extra field label must be at most ${MAX_LOGIN_FIELD_LABEL_LENGTH} characters`);
+	}
+	if (RESERVED_LOGIN_LABELS.has(normalizedLabelKey(label))) {
+		throw new Error(`Login extra field label "${label}" is reserved for a built-in field`);
+	}
+	return label;
+}
+
+/** The host half of a site value (a bare host or a full URL). */
+function siteHostOf(site: string): string {
+	const trimmed = site.trim().toLowerCase();
+	if (trimmed === "") return "";
+	if (trimmed.includes("://")) {
+		try {
+			return new URL(trimmed).hostname.toLowerCase();
+		} catch {
+			return "";
+		}
+	}
+	return trimmed.split("/")[0] ?? trimmed;
+}
+
+/**
+ * Normalise `alsoOn` to exact https origins: at most 10, scheme https,
+ * no credentials, deduplicated, and never the entry's own main site.
+ */
+export function normalizeLoginAlsoOn(input: unknown, site = ""): string[] {
+	if (input === undefined || input === null) return [];
+	if (!Array.isArray(input)) throw new Error("alsoOn must be a list of https origins");
+	const origins: string[] = [];
+	const siteHost = siteHostOf(site);
+	for (const raw of input) {
+		if (typeof raw !== "string") throw new Error("alsoOn entries must be strings");
+		const trimmed = raw.trim();
+		if (trimmed === "") continue;
+		let parsed: URL;
+		try {
+			parsed = new URL(trimmed);
+		} catch {
+			throw new Error(`alsoOn entry "${trimmed}" is not a valid URL`);
+		}
+		if (parsed.protocol !== "https:") throw new Error(`alsoOn entry "${trimmed}" must use https`);
+		if (parsed.username !== "" || parsed.password !== "") {
+			throw new Error(`alsoOn entry "${trimmed}" must not carry credentials`);
+		}
+		const origin = parsed.origin;
+		if (siteHost !== "" && parsed.hostname.toLowerCase() === siteHost) continue;
+		if (!origins.includes(origin)) origins.push(origin);
+	}
+	if (origins.length > MAX_LOGIN_ALSO_ON) {
+		throw new Error(`alsoOn accepts at most ${MAX_LOGIN_ALSO_ON} origins`);
+	}
+	return origins;
+}
+
+/** Validate a login's extra fields; returns the metadata view and the per-field values to store. */
+function normalizeLoginExtraFields(
+	input: unknown,
+	previous: readonly SecretLoginFieldView[] | undefined,
+	previousValues: Readonly<Record<string, string>> | undefined,
+	hasTotp: boolean,
+	mode: "set" | "update",
+): { view: SecretLoginFieldView[]; values: Array<string | null> } {
+	if (!Array.isArray(input)) throw new Error("Login extraFields must be a list");
+	const prev = previous ?? [];
+	const seen = new Set<string>();
+	const view: SecretLoginFieldView[] = [];
+	const values: Array<string | null> = [];
+	for (const raw of input) {
+		if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+			throw new Error("Each login extra field must be an object with a label");
+		}
+		const item = raw as Partial<SecretLoginFieldInput>;
+		const label = validateLoginFieldLabel(item.label);
+		const key = label.toLowerCase();
+		if (seen.has(key)) throw new Error(`Duplicate login extra field label "${label}"`);
+		seen.add(key);
+		const hidden = typeof item.hidden === "boolean" ? item.hidden : true;
+		let value: string | null;
+		if (item.value !== undefined && item.value !== null) {
+			if (typeof item.value !== "string" || item.value === "") {
+				throw new Error(`Login extra field "${label}" needs a non-empty value`);
+			}
+			value = item.value;
+		} else if (mode === "set") {
+			throw new Error(`Login extra field "${label}" needs a value`);
+		} else {
+			const index = prev.findIndex(field => field.label.toLowerCase() === key);
+			const kept = index >= 0 ? previousValues?.[`${EXTRA_KEY_PREFIX}${index}`] : undefined;
+			if (kept === undefined) throw new Error(`New login extra field "${label}" needs a value`);
+			// Null means "keep the stored value for this label".
+			value = null;
+		}
+		view.push({ label, hidden });
+		values.push(value);
+	}
+	if (view.length > MAX_LOGIN_EXTRA_FIELDS) {
+		throw new Error(`A login accepts at most ${MAX_LOGIN_EXTRA_FIELDS} extra fields`);
+	}
+	if (2 + (hasTotp ? 1 : 0) + view.length > MAX_LOGIN_TOTAL_FIELDS) {
+		throw new Error(`A login accepts at most ${MAX_LOGIN_TOTAL_FIELDS} fields in total`);
+	}
+	return { view, values };
+}
 
 /** Merge a login's non-secret half, keeping what the form left blank. */
 function normalizeLogin(
-	input: { site?: string; hosts?: string[]; exactHost?: boolean; username?: string } | undefined,
+	input: SecretLoginInput | undefined,
 	previous: SecretLoginView | undefined,
 	hasTotp: string | undefined,
-): SecretLoginView {
+): { login: SecretLoginView; extraValues: string[] | null } {
 	const site =
 		typeof input?.site === "string" && input.site.trim() !== ""
 			? input.site.trim().toLowerCase()
@@ -73,15 +280,35 @@ function normalizeLogin(
 				),
 			]
 		: (previous?.hosts ?? []);
+	const alsoOn = input?.alsoOn !== undefined ? normalizeLoginAlsoOn(input.alsoOn, site) : (previous?.alsoOn ?? []);
+	const hasTotpNow = typeof hasTotp === "string" && hasTotp.trim() !== "" ? true : (previous?.hasTotp ?? false);
+	let extraFields: SecretLoginFieldView[] = previous?.extraFields ?? [];
+	let extraValues: string[] | null = null;
+	if (input?.extraFields !== undefined) {
+		const normalized = normalizeLoginExtraFields(
+			input.extraFields,
+			previous?.extraFields,
+			undefined,
+			hasTotpNow,
+			"set",
+		);
+		extraFields = normalized.view;
+		extraValues = normalized.values as string[];
+	}
 	return {
-		site,
-		hosts,
-		exactHost: typeof input?.exactHost === "boolean" ? input.exactHost : (previous?.exactHost ?? false),
-		username:
-			typeof input?.username === "string" && input.username !== "" ? input.username : (previous?.username ?? ""),
-		// A blank TOTP field keeps the stored key: the form cannot show what it
-		// already holds, and clearing it would silently stop codes working.
-		hasTotp: typeof hasTotp === "string" && hasTotp.trim() !== "" ? true : (previous?.hasTotp ?? false),
+		login: {
+			site,
+			hosts,
+			exactHost: typeof input?.exactHost === "boolean" ? input.exactHost : (previous?.exactHost ?? false),
+			username:
+				typeof input?.username === "string" && input.username !== "" ? input.username : (previous?.username ?? ""),
+			// A blank TOTP field keeps the stored key: the form cannot show what it
+			// already holds, and clearing it would silently stop codes working.
+			hasTotp: hasTotpNow,
+			alsoOn,
+			extraFields,
+		},
+		extraValues,
 	};
 }
 
@@ -93,6 +320,8 @@ interface SecretMetadata {
 			purpose: string;
 			scope: SecretScope;
 			kind: SecretKind;
+			/** Which bots may use the entry; old metadata without it reads as `"all"`. */
+			bots: SecretBots;
 			/** Present exactly when `kind` is `login`; the password stays in the envelope. */
 			login?: SecretLoginView;
 			delivery: SecretDelivery;
@@ -174,11 +403,32 @@ export function parseStoredSecretScope(scope: unknown): SecretScope {
 
 /** A stored login's non-secret half; a malformed record yields a fillable empty site. */
 function parseStoredLogin(login: unknown): SecretLoginView {
-	if (!isRecord(login)) return { site: "", hosts: [], exactHost: false, username: "", hasTotp: false };
+	if (!isRecord(login)) {
+		return { site: "", hosts: [], exactHost: false, username: "", hasTotp: false, alsoOn: [], extraFields: [] };
+	}
 	const hosts = Array.isArray(login.hosts)
 		? login.hosts
 				.filter((host): host is string => typeof host === "string" && host.trim() !== "")
 				.map(host => host.trim())
+		: [];
+	const alsoOn = Array.isArray(login.alsoOn)
+		? [
+				...new Set(
+					login.alsoOn
+						.filter((origin): origin is string => typeof origin === "string" && origin.trim() !== "")
+						.map(origin => origin.trim()),
+				),
+			].slice(0, MAX_LOGIN_ALSO_ON)
+		: [];
+	const extraFields: SecretLoginFieldView[] = Array.isArray(login.extraFields)
+		? login.extraFields
+				.filter((field): field is Record<string, unknown> => isRecord(field) && typeof field.label === "string")
+				.map(field => ({
+					label: (field.label as string).trim(),
+					hidden: field.hidden !== false,
+				}))
+				.filter(field => field.label !== "")
+				.slice(0, MAX_LOGIN_EXTRA_FIELDS)
 		: [];
 	return {
 		site: typeof login.site === "string" ? login.site.trim().toLowerCase() : "",
@@ -186,6 +436,8 @@ function parseStoredLogin(login: unknown): SecretLoginView {
 		exactHost: login.exactHost === true,
 		username: typeof login.username === "string" ? login.username : "",
 		hasTotp: login.hasTotp === true,
+		alsoOn,
+		extraFields,
 	};
 }
 
@@ -289,6 +541,7 @@ export class AgentSecretStore {
 					purpose: typeof value.purpose === "string" ? value.purpose : "",
 					scope: parseStoredSecretScope(value.scope),
 					kind,
+					bots: parseStoredSecretBots(value.bots),
 					...(kind === "login" ? { login: parseStoredLogin(value.login) } : {}),
 					delivery: normalizeSecretDelivery(value.delivery, "env"),
 					createdAt: value.createdAt,
@@ -371,10 +624,11 @@ export class AgentSecretStore {
 		purpose?: string,
 		scope?: unknown,
 		delivery?: unknown,
-		identity?: { kind?: SecretKind; login?: SecretLoginInput },
+		identity?: { kind?: SecretKind; login?: SecretLoginInput; bots?: SecretBots },
 	): Promise<SecretEntryView> {
 		validateSecretName(name);
 		validateSecretValue(value);
+		const requestedBots = identity?.bots !== undefined ? validateSecretBots(identity.bots) : undefined;
 		return await withWriteLock(this.metadataFile, async () => {
 			const metadata = await this.#readMetadata();
 			const previous = metadata.entries[name];
@@ -383,13 +637,16 @@ export class AgentSecretStore {
 			// A login never leaves the store as a value: no env var, no file. Its
 			// delivery is normalized to `env` only to keep one field non-optional;
 			// `getValue` refuses to hand a login out, which is what enforces it.
-			const login =
+			const normalized =
 				kind === "login" ? normalizeLogin(identity?.login, previous?.login, identity?.login?.totp) : undefined;
+			const login = normalized?.login;
 			const next = {
 				purpose: typeof purpose === "string" ? purpose : (previous?.purpose ?? ""),
 				// Replacing a value must not widen an entry the user narrowed.
 				scope: normalizeSecretScope(scope, previous?.scope ?? "all"),
 				kind,
+				// Omitting bots keeps the stored grant (or `"all"` for a new entry).
+				bots: requestedBots ?? previous?.bots ?? "all",
 				...(login ? { login } : {}),
 				delivery: kind === "login" ? "env" : normalizeSecretDelivery(delivery, previous?.delivery ?? "env"),
 				createdAt: previous?.createdAt ?? now,
@@ -398,11 +655,31 @@ export class AgentSecretStore {
 			};
 			// A login's password and its TOTP key ride in the same envelope, so a
 			// single read gets both and the whole record is one atomic write.
-			const entryValues: Record<string, string> = { [VALUE_KEY]: value };
-			if (kind === "login" && typeof identity?.login?.totp === "string" && identity.login.totp.trim() !== "") {
-				entryValues[TOTP_KEY] = identity.login.totp.trim();
+			const totp = kind === "login" && typeof identity?.login?.totp === "string" ? identity.login.totp.trim() : "";
+			if (kind === "login" && normalized?.extraValues !== null && normalized?.extraValues !== undefined) {
+				// Extra fields were given: the list replaces the old one, so removed
+				// fields must leave no ciphertext behind — rewrite the whole record.
+				const existing = await readSecret(this.#values, name);
+				// A brand-new login has no envelope yet; an existing entry that cannot
+				// be read means the vault is locked or the record is corrupt, and
+				// overwriting it would silently drop the stored TOTP key.
+				if (existing === undefined && previous !== undefined) {
+					throw new Error("The saved login could not be read; unlock the vault and try again.");
+				}
+				const record: Record<string, string> = { ...(existing ?? {}), [VALUE_KEY]: value };
+				for (const key of Object.keys(record)) {
+					if (key.startsWith(EXTRA_KEY_PREFIX)) delete record[key];
+				}
+				if (totp !== "") record[TOTP_KEY] = totp;
+				normalized.extraValues.forEach((extra, index) => {
+					record[`${EXTRA_KEY_PREFIX}${index}`] = extra;
+				});
+				await replaceSecret(this.#values, name, record);
+			} else {
+				const entryValues: Record<string, string> = { [VALUE_KEY]: value };
+				if (totp !== "") entryValues[TOTP_KEY] = totp;
+				await mergeSecret(this.#values, name, entryValues);
 			}
-			await mergeSecret(this.#values, name, entryValues);
 			metadata.entries[name] = next;
 			await this.#writeMetadata(metadata);
 			if (next.kind === "login") await this.removeDeliveryFile(name);
@@ -441,15 +718,29 @@ export class AgentSecretStore {
 	async loginFill(
 		name: string,
 		now: number = Date.now(),
-	): Promise<{ username: string; password: string; code?: string } | undefined> {
+	): Promise<
+		| {
+				username: string;
+				password: string;
+				code?: string;
+				extraFields: Array<{ label: string; value: string; hidden: boolean }>;
+				site: string;
+				alsoOn: string[];
+				hosts: string[];
+				exactHost: boolean;
+		  }
+		| undefined
+	> {
 		const entry = await this.getEntry(name);
 		if (entry?.kind !== "login") return undefined;
-		const credentials = await this.loginCredentials(name);
-		if (!credentials) return undefined;
+		const record = await readSecret(this.#values, name);
+		const password = record?.[VALUE_KEY];
+		if (password === undefined) return undefined;
+		const totp = record?.[TOTP_KEY];
 		let code: string | undefined;
-		if (credentials.totp) {
+		if (totp) {
 			try {
-				code = totpCode(parseTotpKey(credentials.totp), now);
+				code = totpCode(parseTotpKey(totp), now);
 			} catch (error) {
 				// A malformed setup key means no code, not a failed sign-in: the form
 				// can still take the password and the person finishes the step.
@@ -459,26 +750,60 @@ export class AgentSecretStore {
 				});
 			}
 		}
+		const extraFields = (entry.login?.extraFields ?? []).flatMap((field, index) => {
+			const value = record?.[`${EXTRA_KEY_PREFIX}${index}`];
+			return value === undefined ? [] : [{ label: field.label, value, hidden: field.hidden }];
+		});
 		return {
 			username: entry.login?.username ?? "",
-			password: credentials.password,
+			password,
 			...(code ? { code } : {}),
+			extraFields,
+			site: entry.login?.site ?? "",
+			alsoOn: entry.login?.alsoOn ?? [],
+			hosts: entry.login?.hosts ?? [],
+			exactHost: entry.login?.exactHost ?? false,
 		};
 	}
 
-	/** Saved logins whose site or host matches `host`, narrowest-first. */ async loginsForHost(
-		host: string,
-	): Promise<SecretEntryView[]> {
-		const target = host.trim().toLowerCase();
-		if (target === "") return [];
+	/**
+	 * Saved logins whose site or host matches `host`, narrowest-first.
+	 *
+	 * `host` may be a bare host (`example.com` — treated as the default https
+	 * origin) or a full page URL. `alsoOn` only matches an exact origin: scheme,
+	 * host and port must all be equal, and a subdomain never matches.
+	 */
+	async loginsForHost(host: string): Promise<SecretEntryView[]> {
+		const raw = host.trim().toLowerCase();
+		if (raw === "") return [];
+		let targetHost = raw;
+		let pageOrigin: string | undefined;
+		if (raw.includes("://")) {
+			let parsed: URL;
+			try {
+				parsed = new URL(raw);
+			} catch {
+				return [];
+			}
+			if (parsed.username !== "" || parsed.password !== "") return [];
+			targetHost = parsed.hostname.toLowerCase();
+			pageOrigin = parsed.protocol === "https:" ? parsed.origin : undefined;
+		} else {
+			targetHost = raw.split("/")[0] ?? raw;
+			pageOrigin = `https://${targetHost}`;
+		}
+		if (targetHost === "") return [];
 		const entries = await this.list();
 		const matches = entries.filter(entry => {
 			if (entry.kind !== "login" || !entry.login) return false;
-			const { site, hosts, exactHost } = entry.login;
+			const { site, hosts, exactHost, alsoOn } = entry.login;
 			// `exactHost` is the user saying "only on these hosts": a bare site
 			// match must not widen it back to the whole site.
-			if (hosts.includes(target)) return true;
-			return !exactHost && site !== "" && (target === site || target.endsWith(`.${site}`));
+			if (hosts.includes(targetHost)) return true;
+			if (!exactHost && site !== "" && (targetHost === site || targetHost.endsWith(`.${site}`))) return true;
+			// An extra origin answers only on that exact origin, never a subdomain.
+			if (pageOrigin !== undefined && alsoOn.includes(pageOrigin)) return true;
+			return false;
 		});
 		return matches;
 	}
@@ -522,6 +847,125 @@ export class AgentSecretStore {
 		});
 	}
 
+	/** Change which bots may use a stored entry; the value and scope are untouched. */
+	async setBots(name: string, bots: SecretBots): Promise<SecretEntryView> {
+		validateSecretName(name);
+		const next = validateSecretBots(bots);
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			entry.bots = next;
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
+		});
+	}
+
+	/**
+	 * Edit a saved login's non-secret half and extra-field list without
+	 * touching its password. Omitted fields keep their stored value. Extra
+	 * fields are a full replacement list: an existing label may omit its value
+	 * (the stored one is kept), a new label must carry one, and a label left
+	 * out is removed from metadata and from the encrypted envelope.
+	 */
+	async updateLogin(name: string, update: SecretLoginUpdate): Promise<SecretEntryView> {
+		validateSecretName(name);
+		if (typeof update !== "object" || update === null) throw new Error("Login update must be an object");
+		return await withWriteLock(this.metadataFile, async () => {
+			const metadata = await this.#readMetadata();
+			const entry = metadata.entries[name];
+			if (!entry) throw new Error(`Secret ${name} is not stored`);
+			if (entry.kind !== "login" || !entry.login) throw new Error(`Secret ${name} is not a saved login`);
+			const previous = entry.login;
+			const site =
+				update.site !== undefined
+					? typeof update.site === "string"
+						? update.site.trim().toLowerCase()
+						: ""
+					: previous.site;
+			if (site === "") throw new Error("Login site must not be empty");
+			let username = previous.username;
+			if (update.username !== undefined) {
+				username = typeof update.username === "string" ? update.username.trim() : "";
+				if (username === "") throw new Error("Login username must not be empty");
+			}
+			const hosts = Array.isArray(update.hosts)
+				? [
+						...new Set(
+							update.hosts
+								.filter(host => typeof host === "string" && host.trim() !== "")
+								.map(host => host.trim().toLowerCase()),
+						),
+					]
+				: previous.hosts;
+			const exactHost = typeof update.exactHost === "boolean" ? update.exactHost : previous.exactHost;
+			const alsoOn = update.alsoOn !== undefined ? normalizeLoginAlsoOn(update.alsoOn, site) : previous.alsoOn;
+			if (update.totp !== undefined && update.clearTotp === true) {
+				throw new Error("Give either totp or clearTotp, not both");
+			}
+			const newTotp = typeof update.totp === "string" ? update.totp.trim() : "";
+			if (update.totp !== undefined && typeof update.totp !== "string") {
+				throw new Error("Login totp must be a string");
+			}
+			const touchesEnvelope = update.extraFields !== undefined || newTotp !== "" || update.clearTotp === true;
+			let record: Record<string, string> | undefined;
+			if (touchesEnvelope) {
+				record = await readSecret(this.#values, name);
+				if (record === undefined) {
+					throw new Error("The saved login could not be read; unlock the vault and try again.");
+				}
+			}
+			let extraFields = previous.extraFields;
+			if (update.extraFields !== undefined) {
+				const hasTotpNow = newTotp !== "" ? true : update.clearTotp === true ? false : previous.hasTotp;
+				const normalized = normalizeLoginExtraFields(
+					update.extraFields,
+					previous.extraFields,
+					record,
+					hasTotpNow,
+					"update",
+				);
+				extraFields = normalized.view;
+				const oldRecord = record ?? {};
+				const nextRecord: Record<string, string> = { ...oldRecord };
+				for (const key of Object.keys(nextRecord)) {
+					if (key.startsWith(EXTRA_KEY_PREFIX)) delete nextRecord[key];
+				}
+				normalized.values.forEach((value, index) => {
+					if (value !== null) {
+						nextRecord[`${EXTRA_KEY_PREFIX}${index}`] = value;
+						return;
+					}
+					// Null means "keep the stored value" for this label: find its old
+					// slot in the previous field order and carry the ciphertext over.
+					const label = normalized.view[index]?.label.toLowerCase() ?? "";
+					const oldIndex = previous.extraFields.findIndex(field => field.label.toLowerCase() === label);
+					const kept = oldIndex >= 0 ? oldRecord[`${EXTRA_KEY_PREFIX}${oldIndex}`] : undefined;
+					if (kept !== undefined) nextRecord[`${EXTRA_KEY_PREFIX}${index}`] = kept;
+				});
+				record = nextRecord;
+			}
+			if (touchesEnvelope && record !== undefined) {
+				if (newTotp !== "") record[TOTP_KEY] = newTotp;
+				else if (update.clearTotp === true) delete record[TOTP_KEY];
+				await replaceSecret(this.#values, name, record);
+			}
+			entry.login = {
+				site,
+				hosts,
+				exactHost,
+				username,
+				hasTotp: newTotp !== "" ? true : update.clearTotp === true ? false : previous.hasTotp,
+				alsoOn,
+				extraFields,
+			};
+			entry.updatedAt = Date.now();
+			await this.#writeMetadata(metadata);
+			return this.#toView(name, entry);
+		});
+	}
+
 	/** Idempotent: an unknown name is already deleted. */
 	async delete(name: string): Promise<void> {
 		validateSecretName(name);
@@ -555,11 +999,24 @@ export class AgentSecretStore {
 
 	/** Every decryptable entry, for bash child environments and redaction. */
 	async values(): Promise<
-		Array<{ name: string; purpose: string; scope: SecretScope; delivery: SecretDelivery; value: string }>
+		Array<{
+			name: string;
+			purpose: string;
+			scope: SecretScope;
+			bots: SecretBots;
+			delivery: SecretDelivery;
+			value: string;
+		}>
 	> {
 		const metadata = await this.#readMetadata();
-		const out: Array<{ name: string; purpose: string; scope: SecretScope; delivery: SecretDelivery; value: string }> =
-			[];
+		const out: Array<{
+			name: string;
+			purpose: string;
+			scope: SecretScope;
+			bots: SecretBots;
+			delivery: SecretDelivery;
+			value: string;
+		}> = [];
 		for (const [name, entry] of Object.entries(metadata.entries)) {
 			// A login has no value to export; skipping it here keeps passwords out
 			// of every bash environment and every redaction list.
@@ -573,6 +1030,7 @@ export class AgentSecretStore {
 				name,
 				purpose: entry.purpose,
 				scope: entry.scope,
+				bots: entry.bots,
 				delivery: entry.delivery,
 				value,
 			});
@@ -580,8 +1038,11 @@ export class AgentSecretStore {
 		return out.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
-	/** Availability without exposing the value to the caller. */
+	/** Availability without exposing the value to the caller. A login is available
+	 *  when its password can be decrypted, even though `getValue` never returns it. */
 	async available(name: string): Promise<boolean> {
+		const entry = await this.getEntry(name);
+		if (entry?.kind === "login") return (await this.loginCredentials(name)) !== undefined;
 		return (await this.getValue(name)) !== undefined;
 	}
 
@@ -591,7 +1052,16 @@ export class AgentSecretStore {
 			purpose: entry.purpose,
 			scope: entry.scope,
 			kind: entry.kind,
-			...(entry.login ? { login: { ...entry.login } } : {}),
+			bots: entry.bots,
+			...(entry.login
+				? {
+						login: {
+							...entry.login,
+							alsoOn: [...entry.login.alsoOn],
+							extraFields: entry.login.extraFields.map(field => ({ ...field })),
+						},
+					}
+				: {}),
 			delivery: entry.delivery,
 			createdAt: entry.createdAt,
 			updatedAt: entry.updatedAt,
@@ -631,6 +1101,13 @@ export interface AgentSecretRequest {
 	url?: string;
 	/** Optional https:// page where the user can obtain the credential. */
 	helpUrl?: string;
+	/** For `login`: extra field labels the card should collect (labels only, never values). */
+	extraFields?: Array<{ label: string; hidden?: boolean }>;
+	/** For `login`: extra exact origins this login also fills on. */
+	alsoOn?: string[];
+	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
+	botId?: string;
+	botName?: string;
 	kind: AgentSecretRequestKind;
 	/** Proposed delivery for a new save; a stored entry keeps its own. */
 	delivery?: SecretDelivery;

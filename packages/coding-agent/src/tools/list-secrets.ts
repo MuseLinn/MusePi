@@ -48,7 +48,10 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 	async execute(): Promise<AgentToolResult<ListSecretsDetails>> {
 		const agentDir = this.session.settings.getAgentDir();
 		const store = getAgentSecretStore(agentDir);
-		const entries = (await listAvailableAgentSecrets(agentDir, this.session.cwd)).map(
+		// The bot this session acts for (subagents inherit it): an entry granted
+		// only to other bots stays listed, but reads as not usable here.
+		const botId = this.session.botId?.trim() || undefined;
+		const entries = (await listAvailableAgentSecrets(agentDir, this.session.cwd, botId)).map(
 			({ entry, available, usable }) => ({
 				name: entry.name,
 				purpose: entry.purpose,
@@ -82,7 +85,7 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 					? "unavailable: vault locked or unreadable"
 					: entry.usable
 						? `fill with browser action "fill_login", login "${entry.name}"`
-						: "stored, but not usable in this workspace; ask with request_login";
+						: "stored, but not usable in this workspace or for this bot; ask with request_login";
 				return `- ${entry.name} — login${who} on ${entry.site || "(no site)"}${totp} [scope: ${scope}; ${reach}]`;
 			}
 			const reach = !entry.available
@@ -91,7 +94,7 @@ export class ListSecretsTool implements AgentTool<typeof listSecretsSchema, List
 					? entry.delivery === "file"
 						? `available as a file at ${store.filePath(entry.name)}`
 						: `available as $${agentSecretEnvName(entry.name)}`
-					: "stored, but not usable in this workspace; ask with request_secret";
+					: "stored, but not usable in this workspace or for this bot; ask with request_secret";
 			return `- ${entry.name} — ${entry.purpose || "(no purpose recorded)"} [scope: ${scope}; ${reach}]`;
 		});
 		return toolResult<ListSecretsDetails>({ entries })

@@ -20,6 +20,7 @@ import {
 	getAgentSecretStore,
 	type SecretEntryView,
 	type SecretScope,
+	secretBotIncludes,
 	secretScopeIncludes,
 } from "./agent-store";
 import { registerExactSecret } from "./exact-guard";
@@ -145,7 +146,7 @@ function buildSecretRedactor(entries: ReadonlyArray<{ name: string; value: strin
 export async function agentSecretSnapshot(
 	agentDir: string,
 	cwd: string,
-	options: { command?: string; referencedOnly?: boolean } = {},
+	options: { command?: string; referencedOnly?: boolean; botId?: string } = {},
 ): Promise<AgentSecretSnapshot> {
 	const store = getAgentSecretStore(agentDir);
 	const values = await store.values();
@@ -156,19 +157,22 @@ export async function agentSecretSnapshot(
 		touched.set(key, touchedNames);
 	}
 	const env: Record<string, string> = {};
-	// The scope filter is the single seam that decides which entries this session
-	// may use. A `file` entry is redacted but never exported: its consumer reads
-	// the private path, so it must not also sit in every child's environment.
-	const sorted = values
-		.filter(({ scope }) => scopeMatches(scope, cwd))
-		.sort((a, b) => b.value.length - a.value.length);
+	// Two filters decide what this session may use: the workspace scope and the
+	// per-bot grant. A `file` entry is never exported: its consumer reads the
+	// private path, so it must not also sit in every child's environment. The
+	// redactor still covers every readable value, so output can never echo a
+	// credential this session was not granted.
+	const sorted = values.sort((a, b) => b.value.length - a.value.length);
+	const allowed = sorted.filter(
+		({ scope, bots }) => scopeMatches(scope, cwd) && secretBotIncludes(bots, options.botId),
+	);
 	const referenced = new Set<string>();
 	if (options.referencedOnly === true && options.command !== undefined) {
 		for (const match of options.command.matchAll(/MUSEPI_SECRET_([A-Z][A-Z0-9_]{0,63})/gu)) {
 			referenced.add(match[1]!);
 		}
 	}
-	for (const { name, value, delivery } of sorted) {
+	for (const { name, value, delivery } of allowed) {
 		if (delivery !== "env") continue;
 		// Narrowed injection: a name the command does not mention never enters the
 		// child environment. The redactor below still covers every stored value.
@@ -183,17 +187,25 @@ export async function agentSecretSnapshot(
 	};
 }
 
-/** Names that are available right now (decryptable), for `list_secrets`. */
+/**
+ * Names that are available right now (decryptable), for `list_secrets`.
+ * `usable` also requires the workspace scope and the bot grant to cover this
+ * session; the entry itself is still listed so the agent knows it exists.
+ */
 export async function listAvailableAgentSecrets(
 	agentDir: string,
 	cwd?: string,
+	botId?: string,
 ): Promise<Array<{ entry: SecretEntryView; available: boolean; usable: boolean }>> {
 	const store = getAgentSecretStore(agentDir);
 	const entries = await store.list();
 	const out: Array<{ entry: SecretEntryView; available: boolean; usable: boolean }> = [];
 	for (const entry of entries) {
 		const available = await store.available(entry.name);
-		const usable = available && (cwd === undefined || secretScopeIncludes(entry.scope, cwd));
+		const usable =
+			available &&
+			(cwd === undefined || secretScopeIncludes(entry.scope, cwd)) &&
+			secretBotIncludes(entry.bots, botId);
 		out.push({ entry, available, usable });
 	}
 	return out;

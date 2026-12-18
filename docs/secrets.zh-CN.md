@@ -149,28 +149,40 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 | 工具             | 输入                       | 返回                                                     |
 | ---------------- | -------------------------- | -------------------------------------------------------- |
 | `request_secret` | `name`、`purpose`、`delivery?`、`helpUrl?` | 环境变量名或私有文件路径，以及状态；永不包含值        |
-| `request_login`  | `name`、`site`、`purpose`  | 登录名与状态；永不包含用户名或密码                       |
-| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式与可用性；永不包含值    |
+| `request_login`  | `name`、`site`、`purpose`、`extraFields?`、`alsoOn?` | 登录名与状态；永不包含用户名或密码                       |
+| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权与可用性；永不包含值    |
 
 `name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
 
 `helpUrl` 可选，在卡片上给出「去哪里获取」链接：只接受 `https://` URL，去掉首尾空白后长度不超过 500 字符；`http://`、`javascript:` 等其他协议、畸形地址与超长值都以 `ToolError` 拒绝，且不会打开卡片。
 
-卡片上的「使用已保存的」替代项（最多 8 个，仍限同 kind、当前工作区可用，永不包含值）按词面相关性排序：请求名与候选名/用途统一小写、按下划线/连字符/空白/驼峰切词，并过滤 `token`、`key`、`secret`、`api`、`my`、`the`、`for` 等泛词；候选名命中权重高于用途命中，分数相同按名称升序稳定排序。`request_login` 的同站点替代项同样按名称、用户名、站点与用途的相关性排序。
+卡片上的「使用已保存的」替代项（最多 8 个，仍限同 kind、当前工作区可用、已授权给发起 Bot，永不包含值）按词面相关性排序：请求名与候选名/用途统一小写、按下划线/连字符/空白/驼峰切词，并过滤 `token`、`key`、`secret`、`api`、`my`、`the`、`for` 等泛词；候选名命中权重高于用途命中，分数相同按名称升序稳定排序。`request_login` 的同站点替代项同样按名称、用户名、站点与用途的相关性排序。
+
+### 按 Bot 授权
+
+`SecretEntryView.bots`（`SecretBots`）为 `"all"` 或一组 Bot id，决定哪些 Bot 可以使用该条目。`"all"` 允许所有 Bot；没有 Bot 身份的用户自己的会话（工作台等）不受这个列表限制；Bot 会话只有 id 在列表里才被允许。子代理继承父会话的 Bot id，所以派生任务不能绕过授权。
+
+授权在每条使用凭据的路径上生效：`request_secret`、`request_login`、`list_secrets`（`usable`）、`fill_login`、替代项、`agentSecretSnapshot`（bash 环境注入）与 `listAvailableAgentSecrets`。输出脱敏仍覆盖所有可读值、不按授权裁剪，因此未获授权的会话也无法把凭据打印出来。
+
+可读但仅被工作区 scope 或 Bot 授权挡住的条目会打开 `allow` 卡而不是要求重新输入值；允许后把发起 Bot 加入该条目并扩展工作区 scope。Bot 会话的卡片保存新条目时默认只授权给该 Bot（`[botId]`），用户可在卡上选择所有 Bot；设置页保存的条目默认 `"all"`。替换已有条目且未显式给 `bots` 时保留原有授权——不悄悄丢失也不扩大。卡片负载带 `botId` 与 `botName` 供展示。
 
 ### 保存的登录信息
 
 `kind:"login"` 条目保存一份网站登录：站点、用户名、密码，以及可选的两步验证设置密钥。它刻意**不是**密钥：`getValue` 会拒绝它，`values()` 会跳过它，所以密码永远不会出现在 `$MUSEPI_SECRET_*`、私有文件或脱敏列表里。唯一的读取方是填表路径。
 
-「设置 → 智能体 → 保险库」可以直接**添加登录**：名称、站点、用户名、遮罩保存的密码、可选两步验证设置密钥、用途与「仅限这个确切地址」（`exactHost`）。设置页保存的条目对所有会话生效（与添加密钥相同）；名称形状、站点与用户名非空、密码至少 4 个字符在界面与 daemon 两侧校验，保存后刷新列表并保持锁定态处理。密码与设置密钥只存在于遮罩输入与加密信封中，保存或取消后随表单丢弃，不显示、不残留；保存失败时表单保留 daemon 的原因供重试。`secret.set` 也接受 `kind: "login"` 与 `login: { site, username, hosts?, exactHost?, totp? }`。保险库列表可按「全部 / 登录 / 密钥」筛选（带计数），搜索同时匹配名称、站点、用户名与用途；登录行显示站点·用户名与 `2FA` 标记，密钥行显示交付方式（环境变量／文件）。
+「设置 → 智能体 → 保险库」可以直接**添加登录**：名称、站点、用户名、遮罩保存的密码、可选两步验证设置密钥、用途与「仅限这个确切地址」（`exactHost`），以及可选的**更多字段**与**其他站点**。设置页保存的条目对所有会话生效（与添加密钥相同），默认对所有 Bot 开放；名称形状、站点与用户名非空、密码至少 4 个字符在界面与 daemon 两侧校验，保存后刷新列表并保持锁定态处理。密码与设置密钥只存在于遮罩输入与加密信封中，保存或取消后随表单丢弃，不显示、不残留；保存失败时表单保留 daemon 的原因供重试。`secret.set` 也接受 `kind: "login"` 与 `login: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields? }`。保险库列表可按「全部 / 登录 / 密钥」筛选（带计数），搜索同时匹配名称、站点、用户名、用途、其他站点与额外字段标签；登录行显示站点·用户名与 `2FA` 标记，存在时追加一行「另在 … / 额外字段：…」，受限授权时带 Bot 标签；密钥行显示交付方式（环境变量／文件）。
 
-`request_login` 推送一张 `kind:"login"` 卡片，预填智能体当前所在的站点。如果该站点在本工作区已有可用登录，则不出卡直接返回。之后智能体用 browser 工具的 `fill_login` 动作登录：
+登录可以带**更多字段**（`extraFields`，最多 6 个；连同用户名、密码与可选验证码，总字段数不超过 8）与**其他站点**（`alsoOn`，最多 10 个）。额外字段含标签（trim 后非空、最多 40 字符、大小写不敏感唯一、不得是 username / password / one-time code）、非空值以及 `hidden`（默认 true）。值保存在与密码相同的加密信封里（`extra:0`…），元数据 sidecar 与 `SecretEntryView.login.extraFields` 只含 `{ label, hidden }`。之后 `set` 省略 `extraFields` 保留已存字段与值；给出则整体替换（每项都要有值，删掉的字段不会留下密文）。`alsoOn` 每项必须是 `https://` origin，规范为 `URL.origin`，去重，不含主站点的 host，且只在**确切 origin** 相同时命中——协议、主机、端口必须全等，不走子域名。省略 `alsoOn` 保留已存列表。添加登录表单与条目「编辑/授权」面板都可增删这些行。
+
+条目的**编辑/授权**面板可改 Bot 授权（所有 Bot / 指定 Bot 多选，名字来自 `bot.list`）以及登录的非密码元数据：站点、用户名、仅限确切地址、其他站点、额外字段。已存字段留空值即保留原值；新增字段必须有值；从列表删掉的标签连同其值一起删除。密码不在这里修改（仍用「替换值」）。锁定时该面板与添加登录入口与其他写入动作一样禁用。
+
+`request_login` 推送一张 `kind:"login"` 卡片，预填智能体当前所在的站点。如果该站点在本工作区已有可用登录且已授权给发起 Bot，则不出卡直接返回；可读但仅被 scope 或 Bot 授权挡住时改开 allow 卡。`request_login` 还接受 `extraFields`（卡片要收集的额外字段标签，校验同上）与 `alsoOn`（额外确切 https origin，卡面只读展示）。之后智能体用 browser 工具的 `fill_login` 动作登录：
 
 ```
 browser { action: "fill_login", name: "main", login: "ACME_PORTAL" }
 ```
 
-daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然后通过**自己的 CDP 连接**把三项打进页面——不走 `run`，因为那段代码由模型编写、可以打印任何它读到的东西。字段角色来自 `autocomplete` 提示与字段名；没有密码框的页面会如实报告，而不是把密码打进搜索框。返回结果只说明填了哪些字段，永不含值。
+daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然后通过**自己的 CDP 连接**把用户名、密码、验证码以及每个能按标签匹配到的额外字段打进页面——不走 `run`，因为那段代码由模型编写、可以打印任何它读到的东西。字段角色来自 `autocomplete` 提示与字段名；额外字段按其标签在可见输入框的 label、aria-label、aria-labelledby、name、id、placeholder 中做词面匹配。没有密码框的页面会如实报告，而不是把密码打进搜索框；匹配不到的额外标签以备注列出。返回结果只说明填了哪些字段（额外字段为 `extra:<label>`），永不含值。
 
 ### 存储
 
@@ -230,10 +242,10 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp? } }` | `{ entry }`  |
-| `secret.update`  | `{ name, scope: "all" }`                         | `{ entry }`                                |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`  |
+| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }`（幂等）                     |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.encrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.decrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -241,12 +253,15 @@ MCP server 的 `env` 或 `headers` 值可以整个写成 `${vault:NAME}`。连�
 | `secret.mcpGrants` | `{}`                                           | `{ servers: McpGrantView[] }`               |
 | `secret.setMcpGrant` | `{ server, target, keys: string[] }`         | `{ servers: McpGrantView[] }`               |
 
-`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文），`secret.update` 只把收窄的条目放宽为 `"all"`。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
+`SecretEntryView` 中的时间戳是 epoch 毫秒。`secret.answer` 在 daemon 内先落盘再落定工具的 promise，因此工具只看得到最终动作。`"workspace"` 会解析为待决请求所属会话的工作目录；`secret.set` 不接受它（设置页没有会话上下文）。`secret.update` 至少要给 `scope`、`bots`、`login` 之一：把收窄的 scope 放宽为 `"all"`、设置 Bot 授权（`"all"` 或非空去重、最多 100 个 Bot id 的列表），或编辑登录的非密码元数据。`secret.set` 与 `secret.update` 用同一套 `bots` 校验；卡片应答在 Bot 会话里保存新条目时默认授权给该 Bot，替换已有条目且未给 `bots` 时保留原授权，`allow` 把发起 Bot 加入受限条目。未知或已过期的 request id 会报 `Unknown secret request: <id>`。任何响应、推送、日志或 transcript 都不包含值。口令同样不会出现在结果与错误里：口令错误与包裹文件损坏时 `secret.unlock` 返回同一句话，长度限定 8–1024 个字符。
 
 ### 已知限制
 
 - 值至少 4 个字符。短于 8 个字符的值使用单向 marker，且只在独立出现时替换（两侧没有字母或数字）：它在显示上下文里不会被还原，出现在更长单词内部时会有意保留。低于 4 个字符会被拒绝。
 - scope 为 `"all"` 或工作目录。任何不在已覆盖根之内的会话都会收到 allow 卡片；若要再次收窄，只能以「仅本工作区」重新保存，因为设置页只提供放宽。
+- Bot 授权按条目记录 Bot id。被删除的 Bot 的 id 会留在条目的列表里直到有人编辑该条目（保险库会显示这个失效 id 以便移除）。Bot 名字来自 `bot.list`；读取失败或 Bot 已不存在时显示原始 id。
+- `alsoOn` 按确切 origin 匹配。裸主机参数按 `https://<host>`（默认端口）处理，非默认端口必须给完整 URL；`http://` 页面永远不会命中 `https://` 的其他站点。
+- `fill_login` 的额外字段匹配是词面的（label、aria-label、name、id、placeholder），不是语义的；页面字段措辞不同时会报告为未匹配，而不是猜测填入。
 - `file` 交付的工作副本会一直保留到条目被删除或替换；暂无按文件计的 TTL。它是普通的「仅本人可读」文件，管理员或同一用户下的其他进程可以读取。值按 UTF-8 文本写入，证书与 JSON 可用，二进制内容不支持。
 - 保险库不参与会话导出与工作区文件操作，但 profile 备份或目录同步会把 `agent-secrets/` 连同 `.master.key` 或 `.master.key.wrapped` 原样复制。包裹文件离开口令不可用，因此请把 profile 与口令分开备份。目前没有主密钥轮换：更换口令只是重新包裹同一把密钥，可能已经外泄的密钥仍在使用；忘记口令则无法恢复。
 - 解锁是按进程、只在内存中生效的。同一 agent 目录上的另一个进程（第二个 daemon、一次 TUI 运行）会重新处于锁定；应用重启也会再次询问口令，除非口令来自环境变量。该进程一旦解锁，bash 注入立即可用，不需要重启。

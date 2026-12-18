@@ -412,3 +412,252 @@ describe("SecretService RPC", () => {
 		await expect(service.set({ name: "lower", value: VALUE })).rejects.toThrow(/Invalid secret name/u);
 	});
 });
+
+describe("SecretService W501: bots, login extensions and update", () => {
+	async function ask(
+		bridge: ApprovalBridge,
+		request: Record<string, unknown>,
+	): Promise<{ requestId: string; pending: Promise<{ action: string; picked?: string } | undefined> }> {
+		const ui = bridge.uiContext as unknown as AgentSecretUIContext;
+		const pending = ui.requestSecret!(request as never) as Promise<{ action: string; picked?: string } | undefined>;
+		const requestId = [...bridge.pendingSecrets.keys()][0]!;
+		return { requestId, pending };
+	}
+
+	it("set stores bots for secrets and logins, and update changes bots alone or with scope", async () => {
+		const { service, store } = setup();
+		const secret = await service.set({ name: "API_TOKEN", value: VALUE, bots: ["bot-a", " bot-b ", "bot-a"] });
+		expect(secret.entry.bots).toEqual(["bot-a", "bot-b"]);
+		const login = await service.set({
+			name: "ACME",
+			value: "hunter2-long",
+			kind: "login",
+			bots: "all",
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		expect(login.entry.bots).toBe("all");
+		expect(JSON.stringify(login)).not.toContain("hunter2-long");
+
+		// update: bots only
+		const narrowed = await service.update({ name: "API_TOKEN", bots: ["bot-a"] });
+		expect(narrowed.entry.bots).toEqual(["bot-a"]);
+		expect(narrowed.entry.scope).toBe("all");
+		expect(await store.getValue("API_TOKEN")).toBe(VALUE);
+		// update: scope + bots together
+		await store.setScope("API_TOKEN", ["/elsewhere"]);
+		const widened = await service.update({ name: "API_TOKEN", scope: "all", bots: "all" });
+		expect(widened.entry).toMatchObject({ scope: "all", bots: "all" });
+		// update: nothing to change is refused, and bad bots never widen
+		await expect(service.update({ name: "API_TOKEN" })).rejects.toThrow(/needs scope, bots or login/u);
+		await expect(service.update({ name: "API_TOKEN", bots: [] })).rejects.toThrow(/must not be empty/u);
+		await expect(service.update({ name: "API_TOKEN", scope: "all", bots: [""] })).rejects.toThrow(
+			/must not be empty/u,
+		);
+		await expect(service.set({ name: "OTHER", value: VALUE, bots: [] })).rejects.toThrow(/must not be empty/u);
+		expect(await store.getEntry("OTHER")).toBeUndefined();
+		expect((await store.getEntry("API_TOKEN"))?.bots).toBe("all");
+	});
+
+	it("update edits login metadata: keeps untouched extra values, adds new ones, drops removed ones", async () => {
+		const { service, store } = setup();
+		await service.set({
+			name: "ACME",
+			value: "hunter2-long",
+			purpose: "portal",
+			kind: "login",
+			bots: ["bot-a"],
+			login: {
+				site: "example.com",
+				username: "me@example.com",
+				alsoOn: ["https://accounts.example.com"],
+				extraFields: [
+					{ label: "Account ID", value: "acct-42", hidden: false },
+					{ label: "PIN", value: "4321" },
+				],
+			},
+		});
+		const updated = await service.update({
+			name: "ACME",
+			bots: "all",
+			login: {
+				site: "example.org",
+				username: "ops@example.org",
+				exactHost: true,
+				alsoOn: ["https://login.example.org"],
+				extraFields: [
+					// Untouched stored label without a value keeps acct-42.
+					{ label: "Account ID", hidden: true },
+					{ label: "Region", value: "eu-west" },
+				],
+			},
+		});
+		expect(updated.entry).toMatchObject({
+			bots: "all",
+			login: {
+				site: "example.org",
+				username: "ops@example.org",
+				exactHost: true,
+				alsoOn: ["https://login.example.org"],
+				extraFields: [
+					{ label: "Account ID", hidden: true },
+					{ label: "Region", hidden: true },
+				],
+			},
+		});
+		expect(JSON.stringify(updated)).not.toContain("acct-42");
+		expect(JSON.stringify(updated)).not.toContain("eu-west");
+		const fill = await store.loginFill("ACME");
+		expect(fill?.password).toBe("hunter2-long");
+		expect(fill?.extraFields).toEqual([
+			{ label: "Account ID", value: "acct-42", hidden: true },
+			{ label: "Region", value: "eu-west", hidden: true },
+		]);
+		expect(JSON.stringify(fill)).not.toContain("4321");
+		// A new field without a value is refused and changes nothing.
+		await expect(service.update({ name: "ACME", login: { extraFields: [{ label: "Brand New" }] } })).rejects.toThrow(
+			/needs a value/u,
+		);
+		expect((await store.getEntry("ACME"))?.login?.extraFields?.length).toBe(2);
+	});
+
+	it("answer save in a bot session defaults a new entry to that bot; user sessions default to all", async () => {
+		const { bridge, service, store } = setup();
+		const botReq = await ask(bridge, {
+			name: "BOT_TOKEN",
+			purpose: "curl",
+			kind: "fill",
+			botId: "bot-a",
+			botName: "鲸娘",
+		});
+		await service.answer({ requestId: botReq.requestId, action: "save", value: VALUE });
+		expect(await botReq.pending).toEqual({ action: "save" });
+		expect((await store.getEntry("BOT_TOKEN"))?.bots).toEqual(["bot-a"]);
+
+		const userReq = await ask(bridge, { name: "USER_TOKEN", purpose: "curl", kind: "fill" });
+		await service.answer({ requestId: userReq.requestId, action: "save", value: VALUE });
+		expect((await store.getEntry("USER_TOKEN"))?.bots).toBe("all");
+
+		// Explicit answer.bots wins over the default.
+		const explicitReq = await ask(bridge, { name: "ALL_BOTS", purpose: "curl", kind: "fill", botId: "bot-a" });
+		await service.answer({ requestId: explicitReq.requestId, action: "save", value: VALUE, bots: "all" });
+		expect((await store.getEntry("ALL_BOTS"))?.bots).toBe("all");
+
+		// Replacing an existing restricted entry without bots keeps its grant.
+		await store.set("RESTRICTED", VALUE, "x", "all", "env", { bots: ["bot-b"] });
+		const replaceReq = await ask(bridge, {
+			name: "RESTRICTED",
+			purpose: "x",
+			kind: "fill",
+			botId: "bot-a",
+		});
+		await service.answer({ requestId: replaceReq.requestId, action: "save", value: "replacement-123" });
+		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-b"]);
+		expect(await store.getValue("RESTRICTED")).toBe("replacement-123");
+		// An explicit bots answer can widen it.
+		const widenReq = await ask(bridge, { name: "RESTRICTED", purpose: "x", kind: "fill", botId: "bot-a" });
+		await service.answer({
+			requestId: widenReq.requestId,
+			action: "save",
+			value: "replacement-456",
+			bots: ["bot-a", "bot-b"],
+		});
+		expect((await store.getEntry("RESTRICTED"))?.bots).toEqual(["bot-a", "bot-b"]);
+	});
+
+	it("answer save of a login keeps extra fields sealed and defaults its bot grant", async () => {
+		const { bridge, service, store } = setup();
+		const req = await ask(bridge, {
+			name: "ACME",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+			extraFields: [{ label: "Account ID", hidden: true }],
+		});
+		await service.answer({
+			requestId: req.requestId,
+			action: "save",
+			value: "hunter2-long",
+			scope: "all",
+			login: {
+				site: "example.com",
+				username: "me@example.com",
+				alsoOn: ["https://accounts.example.com"],
+				extraFields: [{ label: "Account ID", value: "acct-42" }],
+			},
+		});
+		const entry = await store.getEntry("ACME");
+		expect(entry).toMatchObject({
+			kind: "login",
+			bots: ["bot-a"],
+			login: {
+				site: "example.com",
+				username: "me@example.com",
+				alsoOn: ["https://accounts.example.com"],
+				extraFields: [{ label: "Account ID", hidden: true }],
+			},
+		});
+		expect(JSON.stringify(entry)).not.toContain("acct-42");
+		expect(JSON.stringify(entry)).not.toContain("hunter2-long");
+		const fill = await store.loginFill("ACME");
+		expect(fill?.extraFields).toEqual([{ label: "Account ID", value: "acct-42", hidden: true }]);
+		// The stored login answers request_login for this bot's host matching.
+		expect((await store.loginsForHost("https://accounts.example.com/sign-in")).map(e => e.name)).toEqual(["ACME"]);
+	});
+
+	it("answer allow extends workspace scope and adds the asking bot to a restricted entry", async () => {
+		const { bridge, service, store } = setup();
+		await store.set("API_TOKEN", VALUE, "curl", ["/other/workspace"], "env", { bots: ["bot-b"] });
+		const req = await ask(bridge, {
+			name: "API_TOKEN",
+			purpose: "curl",
+			kind: "allow",
+			workspace: "/work/here",
+			botId: "bot-a",
+		});
+		await service.answer({ requestId: req.requestId, action: "allow" });
+		const entry = await store.getEntry("API_TOKEN");
+		expect(entry?.scope).toEqual([resolve("/other/workspace"), resolve("/work/here")]);
+		expect(entry?.bots).toEqual(["bot-b", "bot-a"]);
+		// Allowing again is idempotent: the bot is not duplicated.
+		await store.setScope("API_TOKEN", ["/other/workspace"]);
+		const again = await ask(bridge, {
+			name: "API_TOKEN",
+			purpose: "curl",
+			kind: "allow",
+			workspace: "/work/here",
+			botId: "bot-a",
+		});
+		await service.answer({ requestId: again.requestId, action: "allow" });
+		expect((await store.getEntry("API_TOKEN"))?.bots).toEqual(["bot-b", "bot-a"]);
+	});
+
+	it("replays pending cards with botId, botName, extraFields and alsoOn", async () => {
+		const { bridge } = setup();
+		await ask(bridge, {
+			name: "ACME",
+			purpose: "portal",
+			kind: "login",
+			site: "example.com",
+			botId: "bot-a",
+			botName: "鲸娘",
+			extraFields: [{ label: "Account ID", hidden: true }],
+			alsoOn: ["https://accounts.example.com"],
+		});
+		const replay = [...bridge.pendingSecrets.values()].map(secretRequestPayload);
+		expect(replay).toEqual([
+			{
+				requestId: expect.any(String),
+				name: "ACME",
+				purpose: "portal",
+				kind: "login",
+				delivery: "env",
+				site: "example.com",
+				botId: "bot-a",
+				botName: "鲸娘",
+				extraFields: [{ label: "Account ID", hidden: true }],
+				alsoOn: ["https://accounts.example.com"],
+			},
+		]);
+	});
+});

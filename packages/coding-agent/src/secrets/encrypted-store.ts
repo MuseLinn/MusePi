@@ -642,6 +642,23 @@ export async function mergeSecret(store: EncryptedStore, id: string, values: Rec
 	});
 }
 
+/**
+ * Replace an entry's whole decrypted record. Keys not present in `values` are
+ * dropped, so a caller that removes fields leaves no ciphertext behind.
+ */
+export async function replaceSecret(store: EncryptedStore, id: string, values: Record<string, string>): Promise<void> {
+	await withLock(store.file, async () => {
+		const filtered: Record<string, string> = {};
+		for (const [key, value] of Object.entries(values)) {
+			if (value.length > 0) filtered[key] = value;
+		}
+		const masterKey = await readOrCreateMasterKey(store);
+		const file = await readFile(store);
+		file.entries[id] = encryptValue(JSON.stringify(filtered), deriveKey(masterKey, id), id);
+		await writeFile(store, file);
+	});
+}
+
 /** Remove one entry. */
 export async function deleteSecret(store: EncryptedStore, id: string): Promise<void> {
 	await withLock(store.file, async () => {

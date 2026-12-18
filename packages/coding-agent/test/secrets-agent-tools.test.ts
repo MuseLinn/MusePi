@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ExtensionUIContext } from "../src/extensibility/extensions/types";
@@ -15,6 +15,7 @@ import {
 	AgentSecretStore,
 	type AgentSecretUIContext,
 } from "../src/secrets/agent-store";
+import { clearUnlockedMasterKeysForTests } from "../src/secrets/encrypted-store";
 import { SecretObfuscator } from "../src/secrets/obfuscator";
 import type { ToolSession } from "../src/tools";
 import { ListSecretsTool } from "../src/tools/list-secrets";
@@ -28,11 +29,16 @@ function makeDir(): string {
 	return mkdtempSync(join(tmpdir(), "musepi-agent-tools-"));
 }
 
-function makeSession(agentDir: string, uiContext?: ExtensionUIContext & AgentSecretUIContext): ToolSession {
+function makeSession(
+	agentDir: string,
+	uiContext?: ExtensionUIContext & AgentSecretUIContext,
+	extra: { botId?: string } = {},
+): ToolSession {
 	return {
 		cwd: agentDir,
 		hasUI: uiContext !== undefined,
 		uiContext,
+		...(extra.botId ? { botId: extra.botId } : {}),
 		getSessionId: () => "session-1",
 		getSessionFile: () => null,
 		settings: {
@@ -41,6 +47,12 @@ function makeSession(agentDir: string, uiContext?: ExtensionUIContext & AgentSec
 			getBashInterceptorRules: () => [],
 		},
 	} as unknown as ToolSession;
+}
+
+/** Write a bot identity into the temp agent dir so `botNameForListing` resolves a name. */
+function writeBot(agentDir: string, id: string, name: string): void {
+	mkdirSync(join(agentDir, "bots", id), { recursive: true });
+	writeFileSync(join(agentDir, "bots", id, "bot.json"), JSON.stringify({ id, name }));
 }
 
 function secretUi(handler: (request: AgentSecretRequest) => Promise<AgentSecretAnswer | undefined>) {
@@ -323,7 +335,7 @@ describe("request_secret tool", () => {
 });
 
 describe("request_login tool alternatives", () => {
-	it("ranks same-site logins by name and username relevance", async () => {
+	it("ranks same-site logins by name and username relevance when no stored login is readable", async () => {
 		const dir = makeDir();
 		const store = new AgentSecretStore(dir);
 		await store.set("PORTAL", "portal-pass-1234", "team portal", "all", undefined, {
@@ -338,6 +350,10 @@ describe("request_login tool alternatives", () => {
 			kind: "login",
 			login: { site: "other.test", username: "acme@other.test" },
 		});
+		// A locked vault cannot read any of them: the card opens for a fresh fill
+		// and still offers the same-site logins as ranked alternatives.
+		await store.encrypt("correct horse battery");
+		clearUnlockedMasterKeysForTests();
 
 		let asked: AgentSecretRequest | undefined;
 		const tool = new RequestLoginTool(
@@ -488,5 +504,280 @@ describe("dynamic obfuscator registration", () => {
 		const obfuscated = obfuscator.obfuscate(`token=${VALUE}`);
 		expect(obfuscated).not.toContain(VALUE);
 		expect(obfuscated).toContain("APITOKEN");
+	});
+});
+
+describe("per-bot secret grants (tools)", () => {
+	it("request_secret returns immediately when the entry is granted to this bot", async () => {
+		const dir = makeDir();
+		writeBot(dir, "bot-a", "鲸娘");
+		const store = new AgentSecretStore(dir);
+		await store.set("API_TOKEN", VALUE, "curl", "all", "env", { bots: ["bot-a"] });
+
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				{
+					requestSecret: () => {
+						throw new Error("card must not open for a granted bot");
+					},
+				} as unknown as ExtensionUIContext & AgentSecretUIContext,
+				{ botId: "bot-a" },
+			),
+		);
+		const result = await tool.execute("call-bot-ok", { name: "API_TOKEN", purpose: "curl" });
+		expect(result.details?.status).toBe("available");
+		expect(textOf(result)).toContain("$MUSEPI_SECRET_API_TOKEN");
+		expect(textOf(result)).not.toContain(VALUE);
+	});
+
+	it("request_secret opens an allow card when only the bot grant blocks a readable entry", async () => {
+		const dir = makeDir();
+		writeBot(dir, "bot-a", "鲸娘");
+		const store = new AgentSecretStore(dir);
+		await store.set("API_TOKEN", VALUE, "curl", "all", "env", { bots: ["bot-b"] });
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					// What secret-service does on `allow`: add the asking bot.
+					const entry = await store.getEntry(request.name);
+					if (request.botId && entry?.bots !== "all") {
+						await store.setBots(request.name, [...entry!.bots, request.botId]);
+					}
+					return { action: "allow" };
+				}),
+				{ botId: "bot-a" },
+			),
+		);
+		const result = await tool.execute("call-bot-allow", { name: "API_TOKEN", purpose: "curl" });
+		expect(asked?.kind).toBe("allow");
+		expect(asked?.botId).toBe("bot-a");
+		expect(asked?.botName).toBe("鲸娘");
+		// The entry exists and is readable, so it must not ask for the value again.
+		expect(asked?.delivery).toBe("env");
+		expect(result.details?.status).toBe("saved");
+		expect((await store.getEntry("API_TOKEN"))?.bots).toEqual(["bot-b", "bot-a"]);
+	});
+
+	it("request_secret refuses to finish when the saved entry is still not granted to this bot", async () => {
+		const dir = makeDir();
+		writeBot(dir, "bot-a", "鲸娘");
+		const store = new AgentSecretStore(dir);
+		await store.set("API_TOKEN", VALUE, "curl", "all", "env", { bots: ["bot-b"] });
+
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async () => ({ action: "allow" })),
+				{ botId: "bot-a" },
+			),
+		);
+		await expect(tool.execute("call-bot-denied", { name: "API_TOKEN", purpose: "curl" })).rejects.toThrow(
+			/not granted to this bot/u,
+		);
+	});
+
+	it("request_secret alternatives only offer entries granted to this bot (or all)", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("ALPHA_STRIPE_KEY", "alpha-1234", "ledger", "all", "env", { bots: ["bot-b"] });
+		await store.set("BETA_STRIPE_KEY", "beta-1234", "ledger", "all", "env", { bots: "all" });
+		await store.set("GAMMA_STRIPE_KEY", "gamma-1234", "ledger", "all", "env", { bots: ["bot-a"] });
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestSecretTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+				{ botId: "bot-a" },
+			),
+		);
+		await tool.execute("call-alts", { name: "STRIPE_KEY", purpose: "ledger" });
+		expect(asked?.kind).toBe("fill");
+		expect(asked?.alternatives?.map(item => item.name).sort()).toEqual(["BETA_STRIPE_KEY", "GAMMA_STRIPE_KEY"]);
+	});
+
+	it("a session with no bot identity is never restricted by the bot grant", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("API_TOKEN", VALUE, "curl", "all", "env", { bots: ["bot-b"] });
+		const tool = new RequestSecretTool(
+			makeSession(dir, {
+				requestSecret: () => {
+					throw new Error("user session must not be restricted by bot grants");
+				},
+			} as unknown as ExtensionUIContext & AgentSecretUIContext),
+		);
+		const result = await tool.execute("call-user", { name: "API_TOKEN", purpose: "curl" });
+		expect(result.details?.status).toBe("available");
+	});
+
+	it("request_login opens an allow card for a readable login granted only to another bot", async () => {
+		const dir = makeDir();
+		writeBot(dir, "bot-a", "鲸娘");
+		const store = new AgentSecretStore(dir);
+		await store.set("ACME", "hunter2-long", "portal", "all", "env", {
+			kind: "login",
+			bots: ["bot-b"],
+			login: { site: "example.com", username: "me@example.com" },
+		});
+
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestLoginTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					const entry = await store.getEntry(request.name);
+					if (request.botId && entry?.bots !== "all") {
+						await store.setBots(request.name, [...entry!.bots, request.botId]);
+					}
+					return { action: "allow" };
+				}),
+				{ botId: "bot-a" },
+			),
+		);
+		const result = await tool.execute("call-login-allow", {
+			name: "ACME_NEW",
+			site: "example.com",
+			purpose: "sign in",
+		});
+		expect(asked?.kind).toBe("allow");
+		expect(asked?.name).toBe("ACME");
+		expect(asked?.botId).toBe("bot-a");
+		expect(asked?.botName).toBe("鲸娘");
+		expect(result.details).toMatchObject({ name: "ACME", status: "available" });
+		expect((await store.getEntry("ACME"))?.bots).toEqual(["bot-b", "bot-a"]);
+	});
+
+	it("request_login answers without a card for a readable login granted to this bot", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("ACME", "hunter2-long", "portal", "all", "env", {
+			kind: "login",
+			bots: ["bot-a"],
+			login: { site: "example.com", username: "me@example.com" },
+		});
+		const tool = new RequestLoginTool(
+			makeSession(
+				dir,
+				{
+					requestSecret: () => {
+						throw new Error("card must not open for a granted login");
+					},
+				} as unknown as ExtensionUIContext & AgentSecretUIContext,
+				{ botId: "bot-a" },
+			),
+		);
+		const result = await tool.execute("call-login-granted", {
+			name: "ACME_2",
+			site: "example.com",
+			purpose: "sign in",
+		});
+		expect(result.details).toMatchObject({ name: "ACME", status: "available" });
+		expect(textOf(result)).not.toContain("hunter2-long");
+	});
+
+	it("request_login validates and passes extraFields and alsoOn", async () => {
+		const dir = makeDir();
+		writeBot(dir, "bot-a", "鲸娘");
+		const store = new AgentSecretStore(dir);
+		await store.set("OTHER", "hunter2-long", "portal", "all", "env", {
+			kind: "login",
+			login: { site: "other.test", username: "x" },
+		});
+		let asked: AgentSecretRequest | undefined;
+		const tool = new RequestLoginTool(
+			makeSession(
+				dir,
+				secretUi(async request => {
+					asked = request;
+					return { action: "cancel" };
+				}),
+				{ botId: "bot-a" },
+			),
+		);
+		await tool.execute("call-login-extras", {
+			name: "ACME",
+			site: "example.com",
+			purpose: "sign in",
+			extraFields: [" Account ID ", "PIN"],
+			alsoOn: ["https://accounts.example.com/login", "https://accounts.example.com", "https://example.com"],
+		});
+		expect(asked?.kind).toBe("login");
+		expect(asked?.extraFields).toEqual([
+			{ label: "Account ID", hidden: true },
+			{ label: "PIN", hidden: true },
+		]);
+		// Normalised to origins; the main site's own origin is dropped.
+		expect(asked?.alsoOn).toEqual(["https://accounts.example.com"]);
+		expect(asked?.botId).toBe("bot-a");
+		expect(asked?.botName).toBe("鲸娘");
+
+		for (const bad of [
+			{ extraFields: ["password"] },
+			{ extraFields: ["PIN", "pin"] },
+			{ extraFields: Array.from({ length: 7 }, (_, i) => `F${i}`) },
+			{ alsoOn: ["http://accounts.example.com"] },
+			{ alsoOn: ["not a url"] },
+			{ alsoOn: Array.from({ length: 11 }, (_, i) => `https://s${i}.example.org`) },
+		]) {
+			await expect(
+				tool.execute("call-login-bad", { name: "ACME", site: "example.com", purpose: "sign in", ...bad }),
+			).rejects.toBeInstanceOf(ToolError);
+		}
+	});
+
+	it("list_secrets marks an entry granted to another bot as available but not usable here", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("OTHER_BOT", VALUE, "only for b", "all", "env", { bots: ["bot-b"] });
+		await store.set("MINE", VALUE, "for a", "all", "env", { bots: ["bot-a"] });
+		await store.set("SHARED", VALUE, "for all", "all", "env", { bots: "all" });
+
+		const asBotA = await new ListSecretsTool(makeSession(dir, undefined, { botId: "bot-a" })).execute();
+		const entries = asBotA.details?.entries ?? [];
+		expect(entries.find(entry => entry.name === "OTHER_BOT")).toMatchObject({ available: true, usable: false });
+		expect(entries.find(entry => entry.name === "MINE")).toMatchObject({ available: true, usable: true });
+		expect(entries.find(entry => entry.name === "SHARED")).toMatchObject({ available: true, usable: true });
+		expect(textOf(asBotA)).toContain("not usable in this workspace or for this bot");
+		expect(textOf(asBotA)).not.toContain(VALUE);
+
+		// The user's own session (no bot identity) can use every readable entry.
+		const asUser = await new ListSecretsTool(makeSession(dir)).execute();
+		expect((asUser.details?.entries ?? []).every(entry => entry.usable)).toBe(true);
+	});
+
+	it("bash snapshot injects only secrets granted to the bot, while redaction covers every value", async () => {
+		const dir = makeDir();
+		const store = new AgentSecretStore(dir);
+		await store.set("FOR_B", "value-for-b-123", "b only", "all", "env", { bots: ["bot-b"] });
+		await store.set("FOR_A", "value-for-a-123", "a only", "all", "env", { bots: ["bot-a"] });
+		await store.set("FOR_ALL", "value-for-all-123", "all", "all", "env", { bots: "all" });
+
+		const snapshotA = await agentSecretSnapshot(dir, dir, { botId: "bot-a" });
+		expect(snapshotA.env.MUSEPI_SECRET_FOR_A).toBe("value-for-a-123");
+		expect(snapshotA.env.MUSEPI_SECRET_FOR_ALL).toBe("value-for-all-123");
+		expect(snapshotA.env.MUSEPI_SECRET_FOR_B).toBeUndefined();
+		// Even a value this bot was not granted is scrubbed from its output.
+		expect(snapshotA.redact("leaked value-for-b-123 here")).toContain("[secret:FOR_B]");
+
+		const snapshotB = await agentSecretSnapshot(dir, dir, { botId: "bot-b" });
+		expect(snapshotB.env.MUSEPI_SECRET_FOR_B).toBe("value-for-b-123");
+		expect(snapshotB.env.MUSEPI_SECRET_FOR_A).toBeUndefined();
+
+		const snapshotUser = await agentSecretSnapshot(dir, dir);
+		expect(Object.keys(snapshotUser.env).sort()).toEqual([
+			"MUSEPI_SECRET_FOR_A",
+			"MUSEPI_SECRET_FOR_ALL",
+			"MUSEPI_SECRET_FOR_B",
+		]);
 	});
 });

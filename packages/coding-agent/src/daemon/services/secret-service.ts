@@ -4,6 +4,7 @@ import type {
 	SecretAnswerResult,
 	SecretDeleteParams,
 	SecretDeleteResult,
+	SecretEntryView,
 	SecretListResult,
 	SecretLoginInput,
 	SecretMcpGrantsResult,
@@ -29,6 +30,7 @@ import { notifyAgentSecretSaved } from "../../secrets/agent-runtime";
 import {
 	getAgentSecretStore,
 	normalizeSecretScope,
+	validateSecretBots,
 	validateSecretName,
 	validateSecretValue,
 } from "../../secrets/agent-store";
@@ -122,6 +124,7 @@ export class SecretService implements DaemonService {
 		if (p.scope === "workspace") {
 			throw new Error("Workspace scope can only be chosen from a secret request card.");
 		}
+		const bots = p.bots !== undefined ? validateSecretBots(p.bots) : undefined;
 		const store = getAgentSecretStore(this.#deps.agentDir());
 		if (p.kind === "login") {
 			// A login saved from Settings → Vault: same rules as the request card —
@@ -135,28 +138,62 @@ export class SecretService implements DaemonService {
 			if (username === "") throw new Error("Login username must not be empty");
 			const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, "env", {
 				kind: "login",
+				...(bots !== undefined ? { bots } : {}),
 				login: {
 					site,
 					...(Array.isArray(login.hosts) ? { hosts: login.hosts } : {}),
 					...(login.exactHost !== undefined ? { exactHost: login.exactHost } : {}),
 					username,
 					...(typeof login.totp === "string" && login.totp.trim() !== "" ? { totp: login.totp.trim() } : {}),
+					...(login.alsoOn !== undefined ? { alsoOn: login.alsoOn } : {}),
+					...(login.extraFields !== undefined ? { extraFields: login.extraFields } : {}),
 				},
 			});
 			return { entry };
 		}
-		const entry = await store.set(name, value, p.purpose, p.scope === "all" ? "all" : undefined, p.delivery);
+		const entry = await store.set(
+			name,
+			value,
+			p.purpose,
+			p.scope === "all" ? "all" : undefined,
+			p.delivery,
+			bots !== undefined ? { bots } : undefined,
+		);
 		// Immediate provider-boundary coverage for every live session.
 		notifyAgentSecretSaved(this.#deps.agentDir(), name, value);
 		return { entry };
 	}
 
+	/**
+	 * Edit authorization or a login's non-secret half without touching its
+	 * password: widen `scope` to every session, set `bots`, or update login
+	 * metadata (site, username, exactHost, alsoOn, extra fields, TOTP key).
+	 * At least one change is required; an unknown entry is an error.
+	 */
 	async update(params: SecretUpdateParams): Promise<SecretUpdateResult> {
 		const p = (params ?? {}) as Partial<SecretUpdateParams>;
 		const name = validateSecretName(p.name);
-		if (p.scope !== "all") throw new Error("Only widening to every session is supported here.");
-		const entry = await getAgentSecretStore(this.#deps.agentDir()).setScope(name, "all");
-		return { entry };
+		const hasScope = p.scope !== undefined;
+		const hasBots = p.bots !== undefined;
+		const hasLogin = p.login !== undefined;
+		if (!hasScope && !hasBots && !hasLogin) {
+			throw new Error("secret.update needs scope, bots or login metadata to change.");
+		}
+		if (hasScope && p.scope !== "all") {
+			throw new Error("Only widening to every session is supported here.");
+		}
+		const bots = hasBots ? validateSecretBots(p.bots) : undefined;
+		const store = getAgentSecretStore(this.#deps.agentDir());
+		let entry: SecretEntryView | undefined;
+		// Login metadata is the step that can fail on validation after the entry
+		// exists, so it runs first; bots were validated above, and scope widening
+		// only fails on a missing entry (which login/bots would have caught).
+		if (hasLogin) entry = await store.updateLogin(name, p.login!);
+		if (hasBots && bots !== undefined) entry = await store.setBots(name, bots);
+		if (hasScope) entry = await store.setScope(name, "all");
+		const result = entry ?? (await store.getEntry(name));
+		if (!result) throw new Error(`Secret ${name} is not stored`);
+		return { entry: result };
 	}
 
 	async delete(params: SecretDeleteParams): Promise<SecretDeleteResult> {
@@ -177,23 +214,45 @@ export class SecretService implements DaemonService {
 		if (action === "save") {
 			const value = validateSecretValue(p.value);
 			const scope = resolveScopeChoice(p.scope, pending.workspace);
+			// Grant rule: an explicit answer wins; otherwise a stored entry keeps
+			// its existing bots, and a brand-new entry saved from a bot session is
+			// granted to that bot only (a user's own session defaults to "all").
+			const existing = await store.getEntry(pending.name);
+			const bots =
+				p.bots !== undefined
+					? validateSecretBots(p.bots)
+					: existing
+						? undefined
+						: pending.botId
+							? [pending.botId]
+							: "all";
 			if (pending.kind === "login") {
 				// A login's password stays in the vault and is only ever typed into a
 				// form; it must never reach the obfuscator's bash env or a file.
 				await store.set(pending.name, value, pending.purpose, scope, "env", {
 					kind: "login",
+					...(bots !== undefined ? { bots } : {}),
 					login: {
 						site: p.login?.site ?? pending.site ?? "",
 						...(p.login?.hosts ? { hosts: p.login.hosts } : {}),
 						...(p.login?.exactHost !== undefined ? { exactHost: p.login.exactHost } : {}),
 						username: p.login?.username ?? "",
 						...(p.login?.totp ? { totp: p.login.totp } : {}),
+						...(p.login?.alsoOn !== undefined ? { alsoOn: p.login.alsoOn } : {}),
+						...(p.login?.extraFields !== undefined ? { extraFields: p.login.extraFields } : {}),
 					},
 				});
 			} else {
 				// `undefined` keeps what the entry already had; a new entry defaults to
 				// every session, which is the pre-scope behaviour.
-				await store.set(pending.name, value, pending.purpose, scope, p.delivery ?? pending.delivery);
+				await store.set(
+					pending.name,
+					value,
+					pending.purpose,
+					scope,
+					p.delivery ?? pending.delivery,
+					bots !== undefined ? { bots } : undefined,
+				);
 				notifyAgentSecretSaved(this.#deps.agentDir(), pending.name, value);
 			}
 		} else if (action === "allow") {
@@ -209,6 +268,10 @@ export class SecretService implements DaemonService {
 			if (entry.scope !== "all") {
 				if (!pending.workspace) throw new Error("This secret request has no workspace to allow.");
 				await store.setScope(target, normalizeSecretScope([...entry.scope, pending.workspace]));
+			}
+			// Granting a restricted entry to the asking bot is part of allowing it.
+			if (pending.botId && entry.bots !== "all" && !entry.bots.includes(pending.botId)) {
+				await store.setBots(target, [...entry.bots, pending.botId]);
 			}
 			if (entry.kind === "secret" && entry.delivery === "file") await store.materializeFile(target);
 			await store.touch(target);

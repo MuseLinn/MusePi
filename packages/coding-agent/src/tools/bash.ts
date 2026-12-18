@@ -1064,6 +1064,9 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 			{
 				command,
 				referencedOnly: this.session.settings.get("secrets.bashInjection") === "referenced",
+				// A bot session's bash only receives secrets granted to that bot; a
+				// subagent inherits the same botId so it cannot widen the grant.
+				...(this.session.botId ? { botId: this.session.botId } : {}),
 			},
 		).catch(error => {
 			// Losing the snapshot also loses injection AND `[secret:NAME]`

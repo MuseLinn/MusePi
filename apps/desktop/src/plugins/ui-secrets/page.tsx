@@ -23,7 +23,7 @@ import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { Checkbox, HeightMorph } from "@musepi/client-ui-primitives";
-import { KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -37,6 +37,13 @@ interface SlotProps {
 type SecretScope = "all" | string[];
 type SecretDelivery = "env" | "file";
 type SecretKind = "secret" | "login";
+/** `"all"` or the bot ids an entry is granted to; a user session is never restricted. */
+type SecretBots = "all" | string[];
+
+interface SecretLoginFieldView {
+	label: string;
+	hidden: boolean;
+}
 
 interface SecretLoginView {
 	site: string;
@@ -44,6 +51,10 @@ interface SecretLoginView {
 	exactHost: boolean;
 	username: string;
 	hasTotp: boolean;
+	/** Extra exact origins this login also fills on (older daemons omit it). */
+	alsoOn?: string[];
+	/** Extra field labels and masking (older daemons omit it). */
+	extraFields?: SecretLoginFieldView[];
 }
 
 interface SecretEntryView {
@@ -53,6 +64,8 @@ interface SecretEntryView {
 	/** `secret` for a value the agent uses; `login` for a sign-in it only fills.
 	 *  Absent on older daemons reads as `secret`. */
 	kind?: SecretKind;
+	/** Which bots may use this entry; absent on older daemons reads as `"all"`. */
+	bots?: SecretBots;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
@@ -63,6 +76,24 @@ interface SecretEntryView {
 
 function entryKind(entry: SecretEntryView): SecretKind {
 	return entry.kind === "login" ? "login" : "secret";
+}
+
+function entryBots(entry: SecretEntryView): SecretBots {
+	return entry.bots === undefined ? "all" : entry.bots;
+}
+
+function loginAlsoOn(login: SecretLoginView | undefined): string[] {
+	return Array.isArray(login?.alsoOn) ? login.alsoOn : [];
+}
+
+function loginExtraFields(login: SecretLoginView | undefined): SecretLoginFieldView[] {
+	return Array.isArray(login?.extraFields) ? login.extraFields : [];
+}
+
+/** A bot as the page needs it: an id to grant and a name to show. */
+interface BotOption {
+	id: string;
+	name: string;
 }
 
 interface SecretStatusResult {
@@ -106,6 +137,20 @@ interface GrantFormState {
 const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const MIN_SECRET_VALUE_LENGTH = 4;
 const MIN_PASSPHRASE_LENGTH = 8;
+const MAX_LOGIN_EXTRA_FIELDS = 6;
+const MAX_LOGIN_TOTAL_FIELDS = 8;
+const MAX_LOGIN_ALSO_ON = 10;
+const MAX_LOGIN_FIELD_LABEL_LENGTH = 40;
+
+/** One extra-field row being typed in the add-login or edit panel. */
+interface LoginExtraRow {
+	label: string;
+	/** Masked or plain input value; empty means "keep the stored one" for an existing field on edit. */
+	value: string;
+	hidden: boolean;
+	/** Edit panel only: the stored label this row came from, so an untouched blank value keeps it. */
+	originalLabel?: string;
+}
 
 /** Built per render, not at module scope: a module-level `t()` freezes the
  *  locale the page was first imported under, so switching language would leave
@@ -135,6 +180,26 @@ interface LoginFormState {
 	totp: string;
 	purpose: string;
 	exactHost: boolean;
+	/** Extra fields the login should collect (label + value + masking). */
+	extraFields: LoginExtraRow[];
+	/** Extra exact https origins this login also fills on. */
+	alsoOn: string[];
+}
+
+/** Edit/authorize panel state: the bots grant plus a login's non-secret half. */
+interface EditFormState {
+	entry: SecretEntryView;
+	botsMode: "all" | "some";
+	/** Checked bot ids when `botsMode === "some"`. */
+	botIds: string[];
+	/** Login metadata; empty for a plain secret. */
+	site: string;
+	username: string;
+	exactHost: boolean;
+	alsoOn: string[];
+	extraFields: LoginExtraRow[];
+	/** Remove the stored TOTP setup key (edit panel never shows the key itself). */
+	clearTotp: boolean;
 }
 
 type KindFilter = "all" | "login" | "secret";
@@ -184,6 +249,62 @@ function lockedReasonText(reason: SecretStatusResult["reason"]): string {
 		default:
 			return t("settings.secretsLockedMissing");
 	}
+}
+
+/**
+ * Validate the extra-field rows of the add-login form or edit panel.
+ * Untouched blank rows are ignored; in edit mode a stored label with a blank
+ * value means "keep the stored value". Returns a user-facing message or null.
+ */
+function validateExtraRows(rows: LoginExtraRow[], mode: "add" | "edit", hasTotp: boolean): string | null {
+	const seen = new Set<string>();
+	let count = 0;
+	for (const row of rows) {
+		const label = row.label.trim();
+		const value = row.value;
+		if (label === "" && value === "") continue;
+		if (label === "") return t("settings.secretsLoginExtraLabelRequired");
+		if (label.length > MAX_LOGIN_FIELD_LABEL_LENGTH) {
+			return t("settings.secretsLoginExtraLabelTooLong", { max: MAX_LOGIN_FIELD_LABEL_LENGTH });
+		}
+		const key = label.toLowerCase();
+		if (seen.has(key)) return t("settings.secretsLoginExtraDuplicate", { label });
+		seen.add(key);
+		const keepsStored = mode === "edit" && row.originalLabel !== undefined && row.originalLabel.toLowerCase() === key;
+		if (value === "" && !keepsStored) return t("settings.secretsLoginExtraValueRequired", { label });
+		count++;
+	}
+	if (count > MAX_LOGIN_EXTRA_FIELDS) {
+		return t("settings.secretsLoginExtraTooMany", { max: MAX_LOGIN_EXTRA_FIELDS });
+	}
+	if (2 + (hasTotp ? 1 : 0) + count > MAX_LOGIN_TOTAL_FIELDS) {
+		return t("settings.secretsLoginExtraTotal", { max: MAX_LOGIN_TOTAL_FIELDS });
+	}
+	return null;
+}
+
+/** Validate and normalise the alsoOn inputs to exact https origins. */
+function normalizeAlsoOnInput(origins: string[]): { value: string[]; error: string | null } {
+	const out: string[] = [];
+	for (const raw of origins) {
+		const trimmed = raw.trim();
+		if (trimmed === "") continue;
+		let url: URL;
+		try {
+			url = new URL(trimmed);
+		} catch {
+			return { value: [], error: t("settings.secretsLoginAlsoOnInvalid", { value: trimmed }) };
+		}
+		if (url.protocol !== "https:") {
+			return { value: [], error: t("settings.secretsLoginAlsoOnInvalid", { value: trimmed }) };
+		}
+		const origin = url.origin;
+		if (!out.includes(origin)) out.push(origin);
+	}
+	if (out.length > MAX_LOGIN_ALSO_ON) {
+		return { value: [], error: t("settings.secretsLoginAlsoOnTooMany", { max: MAX_LOGIN_ALSO_ON }) };
+	}
+	return { value: out, error: null };
 }
 
 function WarningLine({ message, onRetry }: { message: string; onRetry?: () => void }): ReactNode {
@@ -331,6 +452,149 @@ function SecretForm({
 				</div>
 			)}
 		</form>
+	);
+}
+
+/** Extra login-form fields: label + value (masked unless unchecked) + hidden. */
+function LoginExtrasEditor({
+	idPrefix,
+	rows,
+	busy,
+	onChange,
+}: {
+	/** `login` in the add form, `edit` in the edit panel: drives data attributes. */
+	idPrefix: "login" | "edit";
+	rows: LoginExtraRow[];
+	busy: boolean;
+	onChange(next: LoginExtraRow[]): void;
+}): ReactNode {
+	const update = (index: number, patch: Partial<LoginExtraRow>): void => {
+		onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+	};
+	return (
+		<div className="gui-secret-extra-block" data-secret-extra-block={idPrefix}>
+			<div className="gui-secret-extra-head">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginExtraFields")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginExtraFieldsHint")}</span>
+			</div>
+			{rows.map((row, index) => (
+				<div className="gui-secret-extra-row" key={index} data-secret-extra-row={`${idPrefix}:${index}`}>
+					<input
+						className="gui-secret-input"
+						data-secret-field={`${idPrefix}-extra-label`}
+						aria-label={t("settings.secretsLoginExtraLabel")}
+						placeholder={t("settings.secretsLoginExtraLabelPlaceholder")}
+						value={row.label}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => update(index, { label: event.target.value })}
+					/>
+					<input
+						className="gui-secret-input gui-secret-input--mono"
+						type={row.hidden ? "password" : "text"}
+						data-secret-field={`${idPrefix}-extra-value`}
+						aria-label={t("settings.secretsLoginExtraValue")}
+						placeholder={
+							idPrefix === "edit" && row.originalLabel !== undefined
+								? t("settings.secretsLoginExtraKeepPlaceholder")
+								: t("settings.secretsLoginExtraValuePlaceholder")
+						}
+						value={row.value}
+						spellCheck={false}
+						autoComplete={row.hidden ? "new-password" : "off"}
+						disabled={busy}
+						onChange={event => update(index, { value: event.target.value })}
+					/>
+					<Checkbox
+						checked={row.hidden}
+						onChange={next => update(index, { hidden: next })}
+						disabled={busy}
+						label={t("settings.secretsLoginExtraHidden")}
+						dataAttrs={{ "data-secret-field": `${idPrefix}-extra-hidden` }}
+					/>
+					<button
+						type="button"
+						className="gui-btn gui-btn-ghost gui-btn-icon"
+						data-secret-action={`${idPrefix}-extra-remove`}
+						aria-label={`${t("settings.secretsLoginExtraRemove")} ${row.label || index + 1}`}
+						disabled={busy}
+						onClick={() => onChange(rows.filter((_, i) => i !== index))}
+					>
+						<X size={13} aria-hidden="true" />
+					</button>
+				</div>
+			))}
+			<div className="gui-secret-extra-add">
+				<button
+					type="button"
+					className="gui-btn"
+					data-secret-action={`${idPrefix}-extra-add`}
+					disabled={busy || rows.length >= MAX_LOGIN_EXTRA_FIELDS}
+					onClick={() => onChange([...rows, { label: "", value: "", hidden: true }])}
+				>
+					<Plus size={13} aria-hidden="true" /> {t("settings.secretsLoginExtraAdd")}
+				</button>
+			</div>
+		</div>
+	);
+}
+
+/** Extra exact origins a login also fills on (never subdomains). */
+function AlsoOnEditor({
+	idPrefix,
+	origins,
+	busy,
+	onChange,
+}: {
+	idPrefix: "login" | "edit";
+	origins: string[];
+	busy: boolean;
+	onChange(next: string[]): void;
+}): ReactNode {
+	return (
+		<div className="gui-secret-extra-block" data-secret-also-on-block={idPrefix}>
+			<div className="gui-secret-extra-head">
+				<span className="gui-settings-field-label">{t("settings.secretsLoginAlsoOn")}</span>
+				<span className="gui-settings-field-hint">{t("settings.secretsLoginAlsoOnHint")}</span>
+			</div>
+			{origins.map((origin, index) => (
+				<div className="gui-secret-also-row" key={index} data-secret-also-row={`${idPrefix}:${index}`}>
+					<input
+						className="gui-secret-input gui-secret-input--mono"
+						data-secret-field={`${idPrefix}-also-on`}
+						aria-label={t("settings.secretsLoginAlsoOn")}
+						placeholder={t("settings.secretsLoginAlsoOnPlaceholder")}
+						value={origin}
+						spellCheck={false}
+						autoComplete="off"
+						disabled={busy}
+						onChange={event => onChange(origins.map((item, i) => (i === index ? event.target.value : item)))}
+					/>
+					<button
+						type="button"
+						className="gui-btn gui-btn-ghost gui-btn-icon"
+						data-secret-action={`${idPrefix}-also-on-remove`}
+						aria-label={`${t("settings.secretsLoginAlsoOnRemove")} ${index + 1}`}
+						disabled={busy}
+						onClick={() => onChange(origins.filter((_, i) => i !== index))}
+					>
+						<X size={13} aria-hidden="true" />
+					</button>
+				</div>
+			))}
+			<div className="gui-secret-extra-add">
+				<button
+					type="button"
+					className="gui-btn"
+					data-secret-action={`${idPrefix}-also-on-add`}
+					disabled={busy || origins.length >= MAX_LOGIN_ALSO_ON}
+					onClick={() => onChange([...origins, ""])}
+				>
+					<Plus size={13} aria-hidden="true" /> {t("settings.secretsLoginAlsoOnAdd")}
+				</button>
+			</div>
+		</div>
 	);
 }
 
@@ -486,12 +750,197 @@ function SecretLoginForm({
 				/>
 				<span className="gui-settings-field-hint">{t("settings.secretsLoginExactHostHint")}</span>
 			</div>
+			<LoginExtrasEditor
+				idPrefix="login"
+				rows={form.extraFields}
+				busy={busy}
+				onChange={extraFields => onChange({ extraFields })}
+			/>
+			<AlsoOnEditor idPrefix="login" origins={form.alsoOn} busy={busy} onChange={alsoOn => onChange({ alsoOn })} />
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
 					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
 					</button>
 					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+						{busy ? t("settings.secretsSaving") : t("general.save")}
+					</button>
+				</div>
+			</div>
+			{error && (
+				<div className="gui-secret-form-error" role="alert">
+					{error}
+				</div>
+			)}
+		</form>
+	);
+}
+
+function botsModeOptions(): readonly SegmentedOption<"all" | "some">[] {
+	return [
+		{ value: "all", label: t("settings.secretsBotsAll") },
+		{ value: "some", label: t("settings.secretsBotsSome") },
+	];
+}
+
+/** Edit/authorize panel: which bots may use the entry, plus (for a login) its
+ *  non-secret metadata and extra-field list. The password is never here. */
+function SecretEditPanel({
+	form,
+	botOptions,
+	busy,
+	error,
+	onChange,
+	onCancel,
+	onSubmit,
+}: {
+	form: EditFormState;
+	botOptions: BotOption[];
+	busy: boolean;
+	error: string | null;
+	onChange(patch: Partial<EditFormState>): void;
+	onCancel(): void;
+	onSubmit(): void;
+}): ReactNode {
+	const isLogin = entryKind(form.entry) === "login";
+	// Known bots plus any stored id the roster no longer has (a deleted bot), so
+	// an existing grant stays visible and can be removed.
+	const choices: BotOption[] = [...botOptions];
+	for (const id of form.botIds) {
+		if (!choices.some(bot => bot.id === id)) choices.push({ id, name: id });
+	}
+	const toggleBot = (id: string, allowed: boolean): void => {
+		onChange({
+			botIds: allowed ? [...form.botIds.filter(item => item !== id), id] : form.botIds.filter(item => item !== id),
+		});
+	};
+	return (
+		<form
+			className="gui-agent-card gui-secret-form"
+			data-secret-edit-form={form.entry.name}
+			aria-busy={busy}
+			onSubmit={event => {
+				event.preventDefault();
+				onSubmit();
+			}}
+			onKeyDown={event => {
+				if (event.key !== "Escape" || busy) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<div className="gui-secret-form-head">
+				<span className="gui-secret-form-title">{t("settings.secretsEditTitle", { name: form.entry.name })}</span>
+			</div>
+			<div className="gui-secret-extra-block" data-secret-bots-block>
+				<div className="gui-secret-extra-head">
+					<span className="gui-settings-field-label">{t("settings.secretsBotsLabel")}</span>
+					<span className="gui-settings-field-hint">{t("settings.secretsBotsHint")}</span>
+				</div>
+				<Segmented<"all" | "some">
+					className="gui-seg--compact"
+					ariaLabel={t("settings.secretsBotsLabel")}
+					value={form.botsMode}
+					options={botsModeOptions()}
+					disabled={busy}
+					onChange={next => onChange({ botsMode: next })}
+				/>
+				{form.botsMode === "some" &&
+					(choices.length === 0 ? (
+						<p className="gui-note">{t("settings.secretsBotsEmpty")}</p>
+					) : (
+						<div className="gui-secret-bot-list">
+							{choices.map(bot => (
+								<Checkbox
+									key={bot.id}
+									checked={form.botIds.includes(bot.id)}
+									onChange={next => toggleBot(bot.id, next)}
+									disabled={busy}
+									label={
+										<span className="gui-secret-bot-label">
+											<span className="gui-secret-bot-name">{bot.name}</span>
+											<span className="gui-secret-bot-id">{bot.id}</span>
+										</span>
+									}
+									dataAttrs={{ "data-secret-bot": bot.id }}
+								/>
+							))}
+						</div>
+					))}
+			</div>
+			{isLogin && (
+				<>
+					<label className="gui-settings-field">
+						<span className="gui-settings-field-label">{t("settings.secretsLoginSite")}</span>
+						<span className="gui-settings-field-control">
+							<input
+								className="gui-secret-input"
+								data-secret-field="edit-site"
+								value={form.site}
+								placeholder={t("settings.secretsLoginSitePlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+								disabled={busy}
+								onChange={event => onChange({ site: event.target.value })}
+							/>
+						</span>
+					</label>
+					<label className="gui-settings-field">
+						<span className="gui-settings-field-label">{t("settings.secretsLoginUsername")}</span>
+						<span className="gui-settings-field-control">
+							<input
+								className="gui-secret-input"
+								data-secret-field="edit-username"
+								value={form.username}
+								placeholder={t("settings.secretsLoginUsernamePlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+								disabled={busy}
+								onChange={event => onChange({ username: event.target.value })}
+							/>
+						</span>
+					</label>
+					<div className="gui-secret-login-exact">
+						<Checkbox
+							checked={form.exactHost}
+							onChange={next => onChange({ exactHost: next })}
+							disabled={busy}
+							label={t("settings.secretsLoginExactHost")}
+							dataAttrs={{ "data-secret-field": "edit-exact-host" }}
+						/>
+						<span className="gui-settings-field-hint">{t("settings.secretsLoginExactHostHint")}</span>
+					</div>
+					<LoginExtrasEditor
+						idPrefix="edit"
+						rows={form.extraFields}
+						busy={busy}
+						onChange={extraFields => onChange({ extraFields })}
+					/>
+					<AlsoOnEditor
+						idPrefix="edit"
+						origins={form.alsoOn}
+						busy={busy}
+						onChange={alsoOn => onChange({ alsoOn })}
+					/>
+					{form.entry.login?.hasTotp === true && (
+						<Checkbox
+							checked={form.clearTotp}
+							onChange={next => onChange({ clearTotp: next })}
+							disabled={busy}
+							label={t("settings.secretsLoginClearTotp")}
+							dataAttrs={{ "data-secret-field": "edit-clear-totp" }}
+						/>
+					)}
+					<p className="gui-note">{t("settings.secretsEditPasswordNote")}</p>
+				</>
+			)}
+			<div className="gui-secret-form-foot">
+				<div className="gui-secret-form-actions">
+					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+						{t("settings.cancel")}
+					</button>
+					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
 					</button>
 				</div>
@@ -529,6 +978,11 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [grantForm, setGrantForm] = useState<GrantFormState | null>(null);
 	const [grantBusy, setGrantBusy] = useState(false);
 	const [grantError, setGrantError] = useState<string | null>(null);
+	const [editForm, setEditForm] = useState<EditFormState | null>(null);
+	const [editBusy, setEditBusy] = useState(false);
+	const [editError, setEditError] = useState<string | null>(null);
+	/** Known bots for the authorize panel; empty when the daemon has none or the read failed. */
+	const [bots, setBots] = useState<BotOption[]>([]);
 	/** Recorded grants, so a row can say which servers may read its key. The
 	 *  grant form reloads this too; the list read alone could not answer it. */
 	const [grants, setGrants] = useState<McpGrant[]>([]);
@@ -546,6 +1000,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			setEntries([]);
 			setStatus(null);
 			setGrants([]);
+			setBots([]);
 			setLoading(false);
 			setStatusError(null);
 			setListError(null);
@@ -561,7 +1016,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			// A row says which MCP servers may read its key, so the grants are part
 			// of the page's own read rather than something only the grant form loads.
 			rpc.request<{ servers?: McpGrant[] }>("secret.mcpGrants", {}),
-		]).then(([statusResult, listResult, grantResult]) => {
+			// Bot names for the authorize panel; a failed read only loses the names
+			// (ids still show), never the list itself.
+			rpc.request<unknown[]>("bot.list", {}),
+		]).then(([statusResult, listResult, grantResult, botResult]) => {
 			if (!alive) return;
 			if (statusResult.status === "fulfilled") {
 				setStatus(statusResult.value ?? null);
@@ -581,6 +1039,15 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				grantResult.status === "fulfilled" && Array.isArray(grantResult.value?.servers)
 					? grantResult.value.servers
 					: [],
+			);
+			const rawBots = botResult.status === "fulfilled" && Array.isArray(botResult.value) ? botResult.value : [];
+			setBots(
+				rawBots.flatMap(item => {
+					const row = item as { id?: unknown; name?: unknown };
+					return typeof row?.id === "string" && row.id !== ""
+						? [{ id: row.id, name: typeof row.name === "string" && row.name !== "" ? row.name : row.id }]
+						: [];
+				}),
 			);
 			setLoading(false);
 		});
@@ -610,6 +1077,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		tapFeedback();
 		setActionError(null);
 		setGrantError(null);
+		setEditForm(null);
+		setEditError(null);
 		setGrantBusy(true);
 		try {
 			const [configured, recorded] = await Promise.all([
@@ -739,6 +1208,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setActionError(null);
 		setLoginForm(null);
 		setLoginFormError(null);
+		setEditForm(null);
+		setEditError(null);
 		setForm({ mode: "add", name: "", purpose: "", value: "", delivery: "env" });
 	};
 
@@ -748,6 +1219,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setActionError(null);
 		setLoginForm(null);
 		setLoginFormError(null);
+		setEditForm(null);
+		setEditError(null);
 		setForm({
 			mode: "replace",
 			name: entry.name,
@@ -769,6 +1242,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setFormError(null);
 		setActionError(null);
 		setLoginFormError(null);
+		setEditForm(null);
+		setEditError(null);
 		setLoginForm({
 			name: "",
 			site: "",
@@ -777,6 +1252,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			totp: "",
 			purpose: "",
 			exactHost: false,
+			extraFields: [],
+			alsoOn: [],
 		});
 	};
 
@@ -784,6 +1261,118 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		// Drop the password and TOTP key with the form; nothing keeps them in state.
 		setLoginForm(null);
 		setLoginFormError(null);
+	};
+
+	const openEdit = (entry: SecretEntryView): void => {
+		tapFeedback();
+		setForm(null);
+		setFormError(null);
+		setLoginForm(null);
+		setLoginFormError(null);
+		setActionError(null);
+		setEditError(null);
+		const botsValue = entryBots(entry);
+		const login = entryKind(entry) === "login" ? entry.login : undefined;
+		setEditForm({
+			entry,
+			botsMode: botsValue === "all" ? "all" : "some",
+			botIds: botsValue === "all" ? [] : [...botsValue],
+			site: login?.site ?? "",
+			username: login?.username ?? "",
+			exactHost: login?.exactHost === true,
+			alsoOn: loginAlsoOn(login).slice(),
+			extraFields: loginExtraFields(login).map(field => ({
+				label: field.label,
+				value: "",
+				hidden: field.hidden,
+				originalLabel: field.label,
+			})),
+			clearTotp: false,
+		});
+	};
+
+	const closeEdit = (): void => {
+		setEditForm(null);
+		setEditError(null);
+	};
+
+	/** Save the bots grant and, for a login, its edited metadata. The password
+	 *  is never part of this call; replacing it stays the replace-value form. */
+	const submitEdit = async (): Promise<void> => {
+		if (!rpc || !editForm || editBusy || locked) return;
+		const entry = editForm.entry;
+		const kind = entryKind(entry);
+		let loginPayload: Record<string, unknown> | undefined;
+		if (kind === "login") {
+			const site = editForm.site.trim().toLowerCase();
+			const username = editForm.username.trim();
+			if (site === "") {
+				setEditError(t("settings.secretsLoginSiteRequired"));
+				return;
+			}
+			if (username === "") {
+				setEditError(t("settings.secretsLoginUsernameRequired"));
+				return;
+			}
+			const alsoOnResult = normalizeAlsoOnInput(editForm.alsoOn);
+			if (alsoOnResult.error) {
+				setEditError(alsoOnResult.error);
+				return;
+			}
+			const hasTotpAfter = entry.login?.hasTotp === true && !editForm.clearTotp;
+			const extrasError = validateExtraRows(editForm.extraFields, "edit", hasTotpAfter);
+			if (extrasError) {
+				setEditError(extrasError);
+				return;
+			}
+			const extraFields = editForm.extraFields
+				.filter(row => row.label.trim() !== "" || row.value !== "")
+				.map(row => ({
+					label: row.label.trim(),
+					hidden: row.hidden,
+					// A blank value on an untouched stored label keeps the stored value.
+					...(row.value !== "" ? { value: row.value } : {}),
+				}));
+			loginPayload = {
+				site,
+				username,
+				exactHost: editForm.exactHost,
+				alsoOn: alsoOnResult.value,
+				extraFields,
+				...(editForm.clearTotp ? { clearTotp: true } : {}),
+			};
+		}
+		let botsPayload: SecretBots;
+		if (editForm.botsMode === "all") {
+			botsPayload = "all";
+		} else {
+			const ids = [...new Set(editForm.botIds.map(id => id.trim()).filter(id => id !== ""))];
+			if (ids.length === 0) {
+				setEditError(t("settings.secretsBotsRequired"));
+				return;
+			}
+			botsPayload = ids;
+		}
+		setEditBusy(true);
+		setEditError(null);
+		try {
+			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.update", {
+				name: entry.name,
+				bots: botsPayload,
+				...(loginPayload ? { login: loginPayload } : {}),
+			});
+			if (result?.entry) {
+				const updated = result.entry;
+				setEntries(current => current.map(item => (item.name === updated.name ? updated : item)));
+			} else {
+				reload();
+			}
+			setEditForm(null);
+		} catch (error) {
+			setEditError(t("settings.secretsEditSaveFailed", { error: errorText(error) }));
+		} finally {
+			setEditBusy(false);
+		}
 	};
 
 	/** Save a login from Settings. Same validation floor as the request card:
@@ -820,6 +1409,19 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			setLoginFormError(t("settings.secretsNameExists"));
 			return;
 		}
+		const alsoOnResult = normalizeAlsoOnInput(loginForm.alsoOn);
+		if (alsoOnResult.error) {
+			setLoginFormError(alsoOnResult.error);
+			return;
+		}
+		const extrasError = validateExtraRows(loginForm.extraFields, "add", totp !== "");
+		if (extrasError) {
+			setLoginFormError(extrasError);
+			return;
+		}
+		const extraFields = loginForm.extraFields
+			.filter(row => row.label.trim() !== "" || row.value !== "")
+			.map(row => ({ label: row.label.trim(), value: row.value, hidden: row.hidden }));
 		setBusy(true);
 		setLoginFormError(null);
 		try {
@@ -833,6 +1435,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 					username,
 					...(loginForm.exactHost ? { exactHost: true, hosts: [site] } : {}),
 					...(totp ? { totp } : {}),
+					...(alsoOnResult.value.length > 0 ? { alsoOn: alsoOnResult.value } : {}),
+					...(extraFields.length > 0 ? { extraFields } : {}),
 				},
 			});
 			if (result?.entry) {
@@ -1019,12 +1623,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			entry.login?.site ?? "",
 			entry.login?.username ?? "",
 			...(entry.login?.hosts ?? []),
+			...(entry.login?.alsoOn ?? []),
+			...(entry.login?.extraFields ?? []).map(field => field.label),
 		]
 			.join(" ")
 			.toLowerCase();
 		return haystack.includes(normalizedQuery);
 	});
-	const bodyOpen = form !== null || loginForm !== null || importing || grantForm !== null;
+	const bodyOpen = form !== null || loginForm !== null || importing || grantForm !== null || editForm !== null;
 	// Which body is on screen. The rows and the empty state share one key because
 	// they are the same "list" state as far as the motion is concerned; the count
 	// or filter changing is not a shape change.
@@ -1032,14 +1638,26 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		? "loading"
 		: loginForm
 			? "login-form"
-			: form
-				? `form:${form.mode}`
-				: importing
-					? "import"
-					: grantForm
-						? "grant"
-						: "list";
+			: editForm
+				? "edit"
+				: form
+					? `form:${form.mode}`
+					: importing
+						? "import"
+						: grantForm
+							? "grant"
+							: "list";
 	const locked = status?.locked === true;
+	/** Bot id → display name, for row meta and the authorize panel. */
+	const botNameById = new Map(bots.map(bot => [bot.id, bot.name]));
+	const botLabel = (id: string): string => botNameById.get(id) ?? id;
+	/** A row's bot grant as one short phrase; "all" is the default and stays silent. */
+	const botsSummary = (value: SecretBots): string | null => {
+		if (value === "all") return null;
+		if (value.length === 0) return t("settings.secretsBotsNone");
+		if (value.length === 1) return t("settings.secretsBotsOnlyOne", { bot: botLabel(value[0]!) });
+		return t("settings.secretsBotsOnlyMany", { count: value.length });
+	};
 	const passphraseProtected = status?.protectedBy === "passphrase";
 	const protectionAction = locked
 		? t("settings.secretsUnlock")
@@ -1282,6 +1900,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 								setFormError(null);
 								setLoginForm(null);
 								setLoginFormError(null);
+								setEditForm(null);
+								setEditError(null);
 								setImporting(true);
 								setEnvError(null);
 								setEnvDone(null);
@@ -1338,6 +1958,19 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						}}
 						onCancel={closeLoginForm}
 						onSubmit={() => void submitLoginForm()}
+					/>
+				) : editForm ? (
+					<SecretEditPanel
+						form={editForm}
+						botOptions={bots}
+						busy={editBusy}
+						error={editError}
+						onChange={patch => {
+							setEditError(null);
+							setEditForm(current => (current ? { ...current, ...patch } : current));
+						}}
+						onCancel={closeEdit}
+						onSubmit={() => void submitEdit()}
 					/>
 				) : form ? (
 					<SecretForm
@@ -1506,6 +2139,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							// servers that may read the key close it.
 							const kind = entryKind(entry);
 							const login = kind === "login" ? entry.login : undefined;
+							const botsValue = entryBots(entry);
+							const botsText = botsSummary(botsValue);
+							const alsoOn = loginAlsoOn(login);
+							const extraFields = loginExtraFields(login);
 							const grantedTo = grants
 								.filter(grant => grant.keys.includes(entry.name))
 								.map(grant => grant.server);
@@ -1515,6 +2152,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 											login?.site || null,
 											login?.username || null,
 											entry.scope === "all" ? null : scopeLabel(entry.scope),
+											botsText,
 											entry.purpose || null,
 											entry.lastUsedAt ? lastUsedText(entry) : null,
 										]
@@ -1523,16 +2161,33 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 												? t("settings.secretsDeliveryFile")
 												: t("settings.secretsDeliveryEnv"),
 											entry.scope === "all" ? null : scopeLabel(entry.scope),
+											botsText,
 											entry.purpose || null,
 											entry.lastUsedAt ? lastUsedText(entry) : null,
 										];
 							const meta = metaParts.filter(Boolean).join(" · ");
+							// A login's extra origins and extra-field labels are facts about
+							// where it fills and what it asks for; the one-line meta above
+							// would ellipsize them away, so they get their own quiet line.
+							const loginDetailParts: string[] = [];
+							if (alsoOn.length > 0) {
+								loginDetailParts.push(t("settings.secretsLoginAlsoOnLine", { origins: alsoOn.join("、") }));
+							}
+							if (extraFields.length > 0) {
+								loginDetailParts.push(
+									t("settings.secretsLoginFieldsLine", {
+										fields: extraFields.map(field => field.label).join("、"),
+									}),
+								);
+							}
+							const loginDetail = loginDetailParts.join(" · ");
 							return (
 								<li
 									key={entry.name}
 									className="gui-agent-card gui-secret-row"
 									data-secret-name={entry.name}
 									data-secret-kind={kind}
+									data-secret-bots={botsValue === "all" ? "all" : botsValue.join(",")}
 								>
 									<span className="gui-secret-row-icon">
 										{kind === "login" ? (
@@ -1549,8 +2204,18 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 													{t("settings.secretsLogin2fa")}
 												</span>
 											) : null}
+											{botsValue !== "all" ? (
+												<span className="gui-secret-tag" data-secret-bots-tag={botsValue.length}>
+													{botsText}
+												</span>
+											) : null}
 										</div>
 										{meta !== "" && <div className="gui-secret-row-meta-line">{meta}</div>}
+										{loginDetail !== "" && (
+											<div className="gui-secret-row-detail" data-secret-login-detail>
+												{loginDetail}
+											</div>
+										)}
 										{grantedTo.length > 0 && (
 											<div className="gui-secret-row-grants" data-secret-granted={grantedTo.join(",")}>
 												{t("settings.secretsMcpGrantedTo", { servers: grantedTo.join("、") })}
@@ -1569,6 +2234,16 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 												{t("settings.secretsAllowAll")}
 											</button>
 										)}
+										<button
+											type="button"
+											className="gui-btn gui-btn-ghost"
+											data-secret-action="edit"
+											aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
+											disabled={locked || editBusy}
+											onClick={() => openEdit(entry)}
+										>
+											{t("settings.secretsEdit")}
+										</button>
 										<button
 											type="button"
 											className="gui-btn gui-btn-ghost"

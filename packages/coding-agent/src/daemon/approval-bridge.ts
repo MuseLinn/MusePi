@@ -129,6 +129,13 @@ export interface PendingSecret {
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
 	helpUrl?: string;
+	/** For `login`: extra field labels the card should collect (labels only, never values). */
+	extraFields?: Array<{ label: string; hidden?: boolean }>;
+	/** For `login`: extra exact origins this login also fills on. */
+	alsoOn?: string[];
+	/** The asking session's bot, when it is a bot (shown on the card, default grant). */
+	botId?: string;
+	botName?: string;
 	/** Entries the user may reuse instead of retyping a value. */
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
 	/** Asking session's working directory, in the tool's own form. */
@@ -145,6 +152,10 @@ export function secretRequestPayload(record: PendingSecret): {
 	delivery: "env" | "file";
 	site?: string;
 	helpUrl?: string;
+	extraFields?: Array<{ label: string; hidden?: boolean }>;
+	alsoOn?: string[];
+	botId?: string;
+	botName?: string;
 	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
 } {
 	return {
@@ -155,6 +166,10 @@ export function secretRequestPayload(record: PendingSecret): {
 		delivery: record.delivery,
 		...(record.site ? { site: record.site } : {}),
 		...(record.helpUrl ? { helpUrl: record.helpUrl } : {}),
+		...(record.extraFields?.length ? { extraFields: record.extraFields } : {}),
+		...(record.alsoOn?.length ? { alsoOn: record.alsoOn } : {}),
+		...(record.botId ? { botId: record.botId } : {}),
+		...(record.botName ? { botName: record.botName } : {}),
 		...(record.alternatives?.length ? { alternatives: record.alternatives } : {}),
 	};
 }
@@ -1042,6 +1057,10 @@ export function createApprovalBridge(
 				delivery: request.delivery ?? "env",
 				...(request.site ? { site: request.site } : {}),
 				...(request.helpUrl ? { helpUrl: request.helpUrl } : {}),
+				...(request.extraFields?.length ? { extraFields: request.extraFields } : {}),
+				...(request.alsoOn?.length ? { alsoOn: request.alsoOn } : {}),
+				...(request.botId ? { botId: request.botId } : {}),
+				...(request.botName ? { botName: request.botName } : {}),
 				...(request.alternatives?.length ? { alternatives: request.alternatives } : {}),
 				...(request.workspace ? { workspace: request.workspace } : {}),
 				resolve: answer => {

@@ -140,8 +140,8 @@ the name but never the value.
 | Tool             | Input                     | Result                                             |
 | ---------------- | ------------------------- | -------------------------------------------------- |
 | `request_secret` | `name`, `purpose`, `delivery?`, `helpUrl?` | Environment variable name or private file path, and a status; never the value |
-| `request_login`  | `name`, `site`, `purpose` | The login name and a status; never the username or password |
-| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery and availability; never the value |
+| `request_login`  | `name`, `site`, `purpose`, `extraFields?`, `alsoOn?` | The login name and a status; never the username or password |
+| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant and availability; never the value |
 
 `name` must match `/^[A-Z][A-Z0-9_]{0,63}$/`. A stored value answers immediately
 only when it is readable and its scope covers the session's working directory. A
@@ -168,6 +168,30 @@ outweigh purpose hits, and ties sort by name ascending. `request_login`'s
 same-site alternatives are ranked the same way over name, username, site and
 purpose.
 
+### Per-bot grants
+
+`SecretEntryView.bots` is `SecretBots`: `"all"` or a list of bot ids. It decides
+which bots may use an entry. `"all"` allows every bot; a session with no bot
+identity (the user's own workbench session) is never restricted by this list; a
+bot session is allowed only when its id is listed. Subagents inherit their
+parent's bot id, so spawning a task cannot widen the grant.
+
+The grant is enforced wherever a credential is used: `request_secret`,
+`request_login`, `list_secrets` (`usable`), `fill_login`, the saved-entry
+alternatives, `agentSecretSnapshot` (bash environment injection) and
+`listAvailableAgentSecrets`. Output redaction still covers every readable value
+regardless of grant, so a session can never echo a credential it was not
+granted.
+
+A readable entry blocked only by workspace scope or the bot grant opens an
+`allow` card instead of asking for the value again; allowing it adds the asking
+bot to the entry and extends the scope to the asking workspace. A new entry
+saved from a bot session's card defaults to that bot (`[botId]`); the user may
+choose all bots on the card. Entries saved from Settings default to `"all"`.
+Replacing an existing entry without an explicit `bots` keeps its stored grant —
+never silently dropping or widening it. The card payload carries `botId` and
+`botName` for display.
+
 ### Saved logins
 
 A `kind:"login"` entry holds a website sign-in — site, username, password and an
@@ -184,25 +208,58 @@ saving, and the locked state disables the action like the other writers. The
 password and setup key live only in masked inputs and the encrypted envelope and
 are dropped with the form on save or cancel — never shown, never retained; a
 failed save keeps the daemon's reason for retry. `secret.set` also accepts
-`kind: "login"` with `login: { site, username, hosts?, exactHost?, totp? }`. The
+`kind: "login"` with `login: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields? }`. The
 Vault list filters by All / Logins / Secrets with counts, and search matches
-name, site, username and purpose; login rows show site · username plus a `2FA`
-mark, while secret rows show their delivery (environment variable / file).
+name, site, username, purpose, extra origins and extra-field labels; login rows
+show site · username plus a `2FA` mark, a `Also on …` / `Extra fields: …` line
+when present, and a bot tag when the grant is restricted, while secret rows
+show their delivery (environment variable / file).
+
+A login may also carry **extra fields** (`extraFields`, at most 6; together with
+username, password and the optional one-time code at most 8) and **extra
+origins** (`alsoOn`, at most 10). An extra field has a label (trimmed,
+non-empty, at most 40 characters, unique ignoring case, not username, password
+or one-time code), a non-empty value and `hidden` (default true). Values live in
+the same encrypted envelope as the password (`extra:0`…), while the metadata
+sidecar and `SecretEntryView.login.extraFields` carry only `{ label, hidden }`.
+Omitting `extraFields` on a later `set` keeps the stored fields and values;
+giving it replaces the list (every item needs a value, and a removed field
+leaves no ciphertext behind). `alsoOn` entries must be `https://` origins,
+are normalised to `URL.origin`, deduplicated, never include the main site's
+host, and match only on the exact origin — scheme, host and port must all be
+equal, and a subdomain never matches. Omitting `alsoOn` keeps the stored list.
+The add-login form edits both (add/remove rows); the add form and the Edit
+access panel are the only writers of this metadata.
+
+The **Edit access** panel on a row sets the bot grant (All bots or Selected
+bots, listed from `bot.list`) and, for a login, edits site, username,
+exact-host, extra origins and extra fields. An existing extra field may leave
+its value blank to keep the stored one; a new field needs a value; a label left
+out of the list is deleted together with its value. The password is never
+edited there — replacing it stays Replace value. Locked vaults disable the
+panel and the add-login entry like every other writer.
 
 `request_login` opens a `kind:"login"` card, prefilling the site the agent is on.
-A login for that site and this workspace already existing answers without a card.
-Afterwards the agent signs in with the browser tool's `fill_login` action:
+A login for that site, this workspace and the asking bot already existing answers
+without a card; a readable login blocked only by scope or the bot grant opens an
+allow card instead. `request_login` also takes `extraFields` (labels the card
+should collect, same validation as above) and `alsoOn` (extra exact https
+origins, shown read-only on the card). Afterwards the agent signs in with the
+browser tool's `fill_login` action:
 
 ```
 browser { action: "fill_login", name: "main", login: "ACME_PORTAL" }
 ```
 
 The daemon reads the entry, computes a current TOTP code when a setup key is
-stored (RFC 6238), and types all three into the page over its own CDP
-connection — not through `run`, whose code the model authors and could print.
-Field roles come from `autocomplete` hints and field names; a page with no
-password field is reported instead of having a password typed into it. The
-result names which fields were filled, never a value.
+stored (RFC 6238), and types username, password, code and each extra field it
+can match into the page over its own CDP connection — not through `run`, whose
+code the model authors and could print. Field roles come from `autocomplete`
+hints and field names; an extra field is matched by its label against a visible
+input's label, aria-label, aria-labelledby, name, id or placeholder. A page with
+no password field is reported instead of having a password typed into it, and
+an unmatched extra label is reported as a note. The result names which fields
+were filled (`extra:<label>` for extra fields), never a value.
 
 ### Storage
 
@@ -335,10 +392,10 @@ use would otherwise wait for a future same-named entry to inherit it.
 | ---------------- | ------------------------------------------------ | ------------------------------------------ |
 | `secret.status`  | `{}`                                             | `{ mode, count, protectedBy?, locked?, reason? }` |
 | `secret.list`    | `{}`                                             | `{ entries: SecretEntryView[], count }`    |
-| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp? } }` | `{ entry }`       |
-| `secret.update`  | `{ name, scope: "all" }`                         | `{ entry }`                                |
+| `secret.set`     | `{ name, value, purpose?, scope?: "all", delivery?: "env" \| "file", bots?: "all" \| string[], kind?: "secret" \| "login", login?: { site, username, hosts?, exactHost?, totp?, alsoOn?, extraFields?: { label, value, hidden? }[] } }` | `{ entry }`       |
+| `secret.update`  | `{ name, scope?: "all", bots?: "all" \| string[], login?: { site?, username?, hosts?, exactHost?, alsoOn?, extraFields?: { label, value?, hidden? }[], totp?, clearTotp? } }` | `{ entry }`                                |
 | `secret.delete`  | `{ name }`                                       | `{ ok: true }` (idempotent)                |
-| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file" }` | `{ ok: true }` |
+| `secret.answer`  | `{ requestId, action, value?, scope?: "all" \| "workspace", delivery?: "env" \| "file", bots?: "all" \| string[], login?: SecretLoginInput }` | `{ ok: true }` |
 | `secret.unlock`  | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.encrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
 | `secret.decrypt` | `{ passphrase }`                                 | `SecretStatus`                             |
@@ -350,11 +407,16 @@ Timestamps in `SecretEntryView` are epoch milliseconds. `secret.answer` saves
 the value in the daemon before resolving the tool's promise, so the tool only
 sees which action won. `"workspace"` resolves to the pending request's session
 directory; `secret.set` refuses it because the settings page has no session
-context, and `secret.update` only widens a narrowed entry to `"all"`. Unknown
-or expired request ids fail with `Unknown secret request: <id>`. No response,
-push, log or transcript contains a value. The passphrase is equally absent from
-results and errors: `secret.unlock` reports the same text for a wrong passphrase
-and a damaged wrapped key, and requires 8–1024 characters.
+context. `secret.update` needs at least one of `scope`, `bots` or `login`: it
+widens a narrowed scope to `"all"`, sets the bot grant (`"all"` or a non-empty,
+deduplicated list of at most 100 bot ids), and edits a login's non-secret half.
+`secret.set` and `secret.update` validate `bots` the same way; a card answer
+defaults a new entry in a bot session to that bot, keeps a stored entry's bots
+when the answer omits them, and `allow` adds the asking bot to a restricted
+entry. Unknown or expired request ids fail with `Unknown secret request: <id>`.
+No response, push, log or transcript contains a value. The passphrase is
+equally absent from results and errors: `secret.unlock` reports the same text
+for a wrong passphrase and a damaged wrapped key, and requires 8–1024 characters.
 
 ### Known limitations
 
@@ -365,6 +427,16 @@ and a damaged wrapped key, and requires 8–1024 characters.
 - Scope is `"all"` or workspace directories. A session outside every scoped
   root gets the allow card; narrowing an entry again needs saving it with the
   "this workspace" choice, because the settings page only widens.
+- Bot grants are per entry and list bot ids. A deleted bot's id stays in an
+  entry's list until someone edits the entry (the Vault shows the stale id so it
+  can be removed). Bot names come from `bot.list`; when that read fails or the
+  bot is gone, the raw id is shown.
+- `alsoOn` matches an exact origin. A bare host argument is treated as
+  `https://<host>` (default port), so a non-default port must be given as a
+  full URL; an `http://` page never matches an `https://` extra origin.
+- `fill_login`'s extra-field matching is lexical (label, aria-label, name, id,
+  placeholder), not semantic; a page whose field is worded differently is
+  reported as unmatched rather than guessed.
 - A `file` delivery's working copy persists until the entry is deleted or
   replaced; there is no per-file TTL yet. It is a plain owner-only file, so an
   administrator or another process running as the same user can read it. Binary

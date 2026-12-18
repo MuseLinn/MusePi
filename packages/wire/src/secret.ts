@@ -12,6 +12,15 @@
 
 export type SecretScope = "all" | string[];
 
+/**
+ * Which bots a credential is granted to.
+ *
+ * `"all"` means every bot (and every user session); a list of bot ids means
+ * only those bots. A session with no bot identity (the user's own workbench
+ * session) may always use the entry — this restricts bots, not the owner.
+ */
+export type SecretBots = "all" | string[];
+
 /** How a saved value reaches the agent: a bash environment variable, or a
  *  private file whose path it is told. `file` values are never exported. */
 export type SecretDelivery = "env" | "file";
@@ -29,6 +38,13 @@ export type SecretScopeChoice = "all" | "workspace";
  */
 export type SecretKind = "secret" | "login";
 
+/** One extra field a login form collects besides username/password/code. */
+export interface SecretLoginFieldView {
+	label: string;
+	/** Masked in the vault UI; the value is never in this view. */
+	hidden: boolean;
+}
+
 /** The non-secret half of a saved login, shown in lists and on cards. */
 export interface SecretLoginView {
 	/** Registrable site, e.g. `example.com`. */
@@ -40,6 +56,10 @@ export interface SecretLoginView {
 	username: string;
 	/** A TOTP setup key is stored, so the one-time code can be typed too. */
 	hasTotp: boolean;
+	/** Extra exact https origins this login also fills on (never subdomains). */
+	alsoOn: string[];
+	/** Extra fields the login form collects; labels and masking only, never values. */
+	extraFields: SecretLoginFieldView[];
 }
 
 /** Metadata the settings page and `secret.list` can show. */
@@ -49,6 +69,8 @@ export interface SecretEntryView {
 	scope: SecretScope;
 	/** `secret` for a value the agent uses; `login` for a sign-in it only fills. */
 	kind: SecretKind;
+	/** Which bots may use this entry; missing on old data reads as `"all"`. */
+	bots: SecretBots;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
@@ -114,6 +136,15 @@ export interface SecretSetMcpGrantParams {
 	keys: string[];
 }
 
+/** One extra login-form field on its way in; `value` stays in the vault. */
+export interface SecretLoginFieldInput {
+	label: string;
+	/** Required on `secret.set`; on `secret.update` omit to keep the stored value of an existing label. */
+	value?: string;
+	/** Masked in the vault UI; defaults to true. */
+	hidden?: boolean;
+}
+
 /** The fields a saved login stores besides its password. */
 export interface SecretLoginInput {
 	site: string;
@@ -122,6 +153,31 @@ export interface SecretLoginInput {
 	username: string;
 	/** A `otpauth://` URI or a bare base32 setup key. Its code is typed, never returned. */
 	totp?: string;
+	/** Extra exact https origins this login also fills on (at most 10, never subdomains). */
+	alsoOn?: string[];
+	/** Extra fields the form collects (at most 6); omitted keeps the stored ones, given replaces them. */
+	extraFields?: SecretLoginFieldInput[];
+}
+
+/**
+ * Metadata-only edit of a saved login (`secret.update`).
+ *
+ * Omitted fields keep their stored value. `extraFields` is a full replacement
+ * list: an existing label may omit `value` to keep the stored one, a new label
+ * must carry a value, and a label left out is deleted together with its value.
+ * The password is never changed here — that stays `secret.set`.
+ */
+export interface SecretLoginUpdate {
+	site?: string;
+	username?: string;
+	hosts?: string[];
+	exactHost?: boolean;
+	alsoOn?: string[];
+	extraFields?: SecretLoginFieldInput[];
+	/** Replace the stored TOTP setup key. */
+	totp?: string;
+	/** Remove the stored TOTP setup key. */
+	clearTotp?: boolean;
 }
 
 export interface SecretSetParams {
@@ -132,6 +188,8 @@ export interface SecretSetParams {
 	scope?: SecretScopeChoice;
 	/** Omitted keeps the stored delivery (or `"env"` for a new entry). */
 	delivery?: SecretDelivery;
+	/** Omitted keeps the stored bots (or `"all"` for a new entry). */
+	bots?: SecretBots;
 	/** `login` entries carry `login` and ignore `delivery`. */
 	kind?: SecretKind;
 	login?: SecretLoginInput;
@@ -141,10 +199,16 @@ export interface SecretSetResult {
 	entry: SecretEntryView;
 }
 
-/** Widen a stored secret to every session; the only scope edit the page makes. */
+/**
+ * Change an entry's authorization or login metadata without touching its
+ * password: widen `scope` to every session, set `bots`, or edit a login's
+ * non-secret half. At least one of `scope`, `bots`, `login` is required.
+ */
 export interface SecretUpdateParams {
 	name: string;
-	scope: "all";
+	scope?: "all";
+	bots?: SecretBots;
+	login?: SecretLoginUpdate;
 }
 
 export interface SecretUpdateResult {
@@ -171,6 +235,13 @@ export interface SecretRequestPayload {
 	site?: string;
 	/** Optional https:// page where the user can obtain the credential. */
 	helpUrl?: string;
+	/** For `login`: extra field labels the form should collect (labels only, no values). */
+	extraFields?: Array<{ label: string; hidden?: boolean }>;
+	/** For `login`: extra exact origins this login also fills on (shown read-only on the card). */
+	alsoOn?: string[];
+	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
+	botId?: string;
+	botName?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: SecretAlternativeView[];
 }
@@ -200,6 +271,8 @@ export interface SecretAnswerParams {
 	delivery?: SecretDelivery;
 	/** For a login card: the sign-in the form collected. */
 	login?: SecretLoginInput;
+	/** `save` records this grant; omitted keeps a stored entry's bots, or defaults a bot session's new entry to that bot. */
+	bots?: SecretBots;
 	/** With `allow`: the saved entry the user picked instead of typing a value. */
 	picked?: string;
 	/** Optional when request ids are already unique across live sessions. */
