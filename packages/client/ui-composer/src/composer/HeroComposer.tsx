@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
+import { companionPlacementShowsComposer } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
@@ -1650,7 +1651,7 @@ export function HeroComposer({
 						onEditTextAttachment={onEditPaste}
 						shellHeader={projectChipsRow}
 						pet={
-							pet.enabled && pet.mode === "input"
+							pet.enabled && companionPlacementShowsComposer(pet.mode)
 								? ({ hovered, hopping }) => (
 										<CompanionArt
 											mood={hopping ? "dragging" : hovered ? "hover" : "rest"}

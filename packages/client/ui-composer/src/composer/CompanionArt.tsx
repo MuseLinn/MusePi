@@ -17,8 +17,8 @@ import {
 	type CompanionPlacement,
 	type CompanionState,
 	companionEnabled,
-	companionPlacement,
 	companionScale,
+	effectiveCompanionPlacement,
 	migrateSpritePackageContent,
 	resolveSpriteAnimation,
 	SPRITE_CONTENT_TARGET_H,
@@ -111,7 +111,7 @@ export function useCompanionArt(): {
 } {
 	const [state, setState] = useState(() => ({
 		enabled: companionEnabled(),
-		mode: companionPlacement(),
+		mode: effectiveCompanionPlacement(),
 		art: activeCompanionArt(),
 		decor: companionDecor(),
 	}));
@@ -122,7 +122,7 @@ export function useCompanionArt(): {
 		const refresh = (): void =>
 			setState({
 				enabled: companionEnabled(),
-				mode: companionPlacement(),
+				mode: effectiveCompanionPlacement(),
 				art: activeCompanionArt(),
 				decor: companionDecor(),
 			});

@@ -26,6 +26,7 @@ import {
 	companionCapsuleStyle,
 	companionEnabled,
 	companionPlacement,
+	companionPlacementShowsDesktop,
 	companionScale,
 	loadSpritePackages,
 	measureSpriteAtlas,
@@ -432,6 +433,7 @@ export function CompanionMarket({
 export default function PetSettingsPage(): ReactNode {
 	const [enabled, setEnabled] = useState<boolean>(() => companionEnabled());
 	const [mode, setMode] = useState<CompanionPlacement>(() => companionPlacement());
+	const showsDesktop = companionPlacementShowsDesktop(mode);
 	const [selectedArtId, setSelectedPetId] = useState<string>(() => companionArtId());
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
@@ -763,10 +765,11 @@ export default function PetSettingsPage(): ReactNode {
 									options={[
 										{ value: "input", label: t("settings.petDisplayInput") },
 										{ value: "desktop", label: t("settings.petDisplayDesktop") },
+										{ value: "both", label: t("settings.petDisplayBoth") },
 									]}
 								/>
 							</div>
-							{mode === "desktop" && (
+							{showsDesktop && (
 								<>
 									<div className="gui-settings-row gui-pet-capsule-row" data-pet-capsule-setting>
 										<div>
@@ -808,7 +811,7 @@ export default function PetSettingsPage(): ReactNode {
 						</>
 					)}
 				</div>
-				{enabled && mode === "desktop" && (
+				{enabled && showsDesktop && (
 					<div
 						className={`gui-pet-capsule-preview gui-pet-capsule-preview--${capsuleStyle}`}
 						data-pet-capsule-preview

@@ -74,6 +74,38 @@ function clickByText(page: HTMLElement, text: string): void {
 	});
 }
 
+function modeTrigger(page: HTMLElement): HTMLButtonElement {
+	const trigger = page.querySelector<HTMLButtonElement>(".gui-pet-mode-select");
+	if (!trigger) throw new Error("mode select trigger not found");
+	return trigger;
+}
+
+function openModeOptions(page: HTMLElement): string[] {
+	act(() => {
+		modeTrigger(page).click();
+	});
+	return [...document.querySelectorAll<HTMLButtonElement>(".gui-select-opt")].map(button =>
+		(button.textContent ?? "").trim(),
+	);
+}
+
+function chooseOpenMode(label: string): void {
+	const option = [...document.querySelectorAll<HTMLButtonElement>(".gui-select-opt")].find(
+		button => (button.textContent ?? "").trim() === label,
+	);
+	if (!option) throw new Error(`mode option not found: ${label}`);
+	act(() => {
+		option.click();
+	});
+}
+
+function chooseMode(page: HTMLElement, label: string): void {
+	act(() => {
+		modeTrigger(page).click();
+	});
+	chooseOpenMode(label);
+}
+
 describe("settings page: desktop capsule style row + preview", () => {
 	test("desktop mode shows the three-way style row, defaults to classic and previews the classic body", () => {
 		const page = mountPage();
@@ -96,6 +128,56 @@ describe("settings page: desktop capsule style row + preview", () => {
 		expect(preview?.querySelector(".gui-pet-capsule") === null).toBe(true);
 		// The old dock setting stays (now grouped under the same desktop block).
 		expect(page.textContent).toContain(t("settings.dockScreenEdge"));
+		// Three display positions, including the new simultaneous placement.
+		expect(openModeOptions(page)).toEqual([
+			t("settings.petDisplayInput"),
+			t("settings.petDisplayDesktop"),
+			t("settings.petDisplayBoth"),
+		]);
+		chooseOpenMode(t("settings.petDisplayDesktop"));
+		expect(modeTrigger(page).textContent?.trim()).toBe(t("settings.petDisplayDesktop"));
+		// The renamed drawing-format row and options are on this same page.
+		expect(page.textContent).toContain("形象类型");
+		expect(page.textContent).toContain("矢量形象");
+		expect(page.textContent).toContain("雪碧图");
+		expect(page.textContent).toContain("矢量形象由代码绘制，雪碧图按行帧播放。");
+	});
+
+	test("choosing both persists the mode and keeps desktop style, dock switch and preview", () => {
+		const page = mountPage();
+		let changed = 0;
+		const onChange = (): void => {
+			changed += 1;
+		};
+		window.addEventListener("musepi-pet-changed", onChange);
+		try {
+			chooseMode(page, t("settings.petDisplayBoth"));
+			expect(localStorage.getItem("musepi-gui-pet-mode")).toBe("both");
+			expect(changed).toBeGreaterThanOrEqual(1);
+			expect(modeTrigger(page).textContent?.trim()).toBe(t("settings.petDisplayBoth"));
+			expect(page.querySelector("[data-pet-capsule-setting]") !== null).toBe(true);
+			expect(page.querySelector("[data-pet-capsule-preview]") !== null).toBe(true);
+			expect(page.textContent).toContain(t("settings.dockScreenEdge"));
+
+			clickByText(page, t("settings.petCapsuleMuse"));
+			expect(localStorage.getItem("musepi-gui-pet-capsule-style")).toBe("muse");
+			expect(page.querySelector<HTMLElement>("[data-pet-capsule-preview]")?.getAttribute("data-capsule-style")).toBe(
+				"muse",
+			);
+			expect(localStorage.getItem("musepi-gui-pet-mode")).toBe("both");
+		} finally {
+			window.removeEventListener("musepi-pet-changed", onChange);
+		}
+	});
+
+	test("a stored both placement mounts with the desktop style row and preview", () => {
+		localStorage.setItem("musepi-gui-pet-mode", "both");
+		const page = mountPage();
+		expect(modeTrigger(page).textContent?.trim()).toBe(t("settings.petDisplayBoth"));
+		expect(page.querySelector("[data-pet-capsule-setting]") !== null).toBe(true);
+		expect(page.querySelector("[data-pet-capsule-preview]") !== null).toBe(true);
+		expect(page.textContent).toContain(t("settings.dockScreenEdge"));
+		expect(page.textContent).not.toContain(t("settings.desktopPetNeedsDesktop"));
 	});
 
 	test("choosing Muse writes the pref, dispatches pet-changed and swaps the preview to the shared pill", () => {
@@ -176,6 +258,23 @@ describe("new page name localization", () => {
 		expect(tLoose("迷你界面和伙伴")).toBe("Mini interface & companions");
 		expect(t("settings.agentCompanion")).toBe("Mini interface & companions");
 		expect(t("settings.petCapsuleMuse")).toBe("Muse capsule");
+		setLocale("zh-CN");
+	});
+
+	test("renamed companion format and simultaneous placement copy resolve in both locales", () => {
+		setLocale("zh-CN");
+		expect(t("settings.petDisplayBoth")).toBe("同时显示");
+		expect(t("settings.petStyle")).toBe("形象类型");
+		expect(t("settings.petStyleVector")).toBe("矢量形象");
+		expect(t("settings.petStyleSprite")).toBe("雪碧图");
+		expect(t("settings.petStyleDescription")).toContain("矢量形象");
+		expect(t("settings.petStyleDescription")).not.toContain("矢量球体");
+		setLocale("en-US");
+		expect(t("settings.petDisplayBoth")).toBe("Show both");
+		expect(t("settings.petStyle")).toBe("Companion format");
+		expect(t("settings.petStyleVector")).toBe("Vector companion");
+		expect(t("settings.petStyleSprite")).toBe("Spritesheet");
+		expect(t("settings.petStyleDescription")).toContain("Vector companions");
 		setLocale("zh-CN");
 	});
 });

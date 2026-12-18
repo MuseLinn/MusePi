@@ -4175,6 +4175,13 @@ textarea.gui-input,
 	overflow: hidden;
 }
 
+/* The docked companion perches above the frame's top edge; the spotlight
+ * card's clip must not cut its face off (the frame's own content and glow
+ * still stay within the radius). */
+.gui-composer-frame.gui-composer-spotlight[data-pet] {
+	overflow: visible;
+}
+
 /* Dual input form (composer-input-style preference): the frame morphs
  * between the radius-xl frame and the radius-full capsule on the same
  * beat as the autosize height spring. In pill form the attachment/quote/

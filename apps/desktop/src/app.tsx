@@ -36,10 +36,11 @@ import {
 	companionCapsuleStyle,
 	companionEnabled,
 	companionMoodOfState,
-	companionPlacement,
+	companionPlacementShowsDesktop,
 	companionScale,
 	companionStateFromPresence,
 	companionStateFromSignals,
+	effectiveCompanionPlacement,
 } from "@musepi/client-core/src/lib/companion";
 import {
 	dispatchPetChanged,
@@ -2851,7 +2852,7 @@ function AppInner(): ReactNode {
 						electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
 					}
 				).electronAPI;
-				if (companionEnabled() && companionPlacement() === "desktop") {
+				if (companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement())) {
 					void api?.petActivity?.({ dismissSessions: ids });
 				}
 			} catch {
@@ -4491,7 +4492,7 @@ function AppInner(): ReactNode {
 							electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
 						}
 					).electronAPI;
-					if (companionEnabled() && companionPlacement() === "desktop") {
+					if (companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement())) {
 						void api?.petActivity?.({ dismissSessions: [sessionId] });
 					}
 				} catch {
@@ -6159,7 +6160,7 @@ function AppInner(): ReactNode {
 			return cards.slice(0, 6);
 		};
 		const pushState = (force = false): void => {
-			if (!companionEnabled() || companionPlacement() !== "desktop") return;
+			if (!companionEnabled() || !companionPlacementShowsDesktop(effectiveCompanionPlacement())) return;
 			const snap = store?.getSnapshot();
 			if (!snap) return;
 			const now = Date.now();
@@ -6203,7 +6204,7 @@ function AppInner(): ReactNode {
 			pushPetChrome();
 		};
 		const pushMood = (): void => {
-			if (!companionEnabled() || companionPlacement() !== "desktop") return;
+			if (!companionEnabled() || !companionPlacementShowsDesktop(effectiveCompanionPlacement())) return;
 			const snap = store?.getSnapshot();
 			if (!snap) return;
 			const cards = buildSessionCards(null, null, snap.working, snap);
@@ -6290,7 +6291,7 @@ function AppInner(): ReactNode {
 		};
 		attach();
 		const onBubble = (e: Event): void => {
-			if (!companionEnabled() || companionPlacement() !== "desktop") return;
+			if (!companionEnabled() || !companionPlacementShowsDesktop(effectiveCompanionPlacement())) return;
 			const detail = (
 				e as CustomEvent<{
 					kind: CompanionBubbleKind;
@@ -6336,7 +6337,7 @@ function AppInner(): ReactNode {
 			}
 		};
 		const onPetChanged = (): void => {
-			const want = companionEnabled() && companionPlacement() === "desktop";
+			const want = companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement());
 			void electronAPI.setPetVisible?.(want);
 			if (!want) {
 				lastMood = null;
@@ -6363,7 +6364,7 @@ function AppInner(): ReactNode {
 		// always-on 15s interval would wake the renderer even on machines
 		// that never enable the pet.
 		const pushRecent = (): void => {
-			if (!companionEnabled() || companionPlacement() !== "desktop") return;
+			if (!companionEnabled() || !companionPlacementShowsDesktop(effectiveCompanionPlacement())) return;
 			const walk = (nodes: SessionListNode[]): { id: string; label: string; timestamp: number }[] => {
 				const rows: { id: string; label: string; timestamp: number }[] = [];
 				for (const n of nodes) {
@@ -6393,7 +6394,7 @@ function AppInner(): ReactNode {
 		};
 		let recentTimer: ReturnType<typeof setInterval> | null = null;
 		const syncRecentPoll = (): void => {
-			const want = companionEnabled() && companionPlacement() === "desktop";
+			const want = companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement());
 			if (want && recentTimer === null) {
 				pushRecent();
 				recentTimer = setInterval(pushRecent, 15_000);

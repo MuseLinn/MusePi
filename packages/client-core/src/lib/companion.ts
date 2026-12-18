@@ -4,7 +4,7 @@
  * Three settings (all renderer-local, localStorage — same pattern as the
  * sound/motion prefs):
  *   - musepi-gui-pet        "0" | "1"            master switch (default on)
- *   - musepi-gui-pet-mode   "input" | "desktop"  where the pet lives
+ *   - musepi-gui-pet-mode   "input" | "desktop" | "both"  where the companion lives
  *   - musepi-gui-pet-id     pet id (builtin or imported petdex id)
  *   - musepi-gui-petdex     JSON list of imported petdex packages
  *
@@ -154,7 +154,7 @@ export function spriteMoodOfState(state: string | null | undefined): SpriteMood 
  *  (the data lives there; this barrel is what components import). */
 export type { CompanionInteraction } from "./companion-face";
 export { COMPANION_INTERACTIONS, INTERACTION_HOLD_MS, randomCompanionInteraction } from "./companion-face";
-export type CompanionPlacement = "input" | "desktop";
+export type CompanionPlacement = "input" | "desktop" | "both";
 
 /** How the companion is drawn. Derived from the selection's shape — see
  *  {@link artFormatForPackage} and {@link companionArtForId}; never a stored pref. */
@@ -397,7 +397,7 @@ export interface CompanionActivity {
 
 export const COMPANION_MOODS: readonly CompanionMood[] = ["rest", "working", "waiting", "analyzing", "error"];
 
-export const COMPANION_PLACEMENTS: readonly CompanionPlacement[] = ["input", "desktop"];
+export const COMPANION_PLACEMENTS: readonly CompanionPlacement[] = ["input", "desktop", "both"];
 
 export const BUILTIN_SPRITE_ART_ID = "musepi";
 
@@ -806,10 +806,47 @@ export function companionEnabled(): boolean {
 
 export function companionPlacement(): CompanionPlacement {
 	try {
-		return localStorage.getItem("musepi-gui-pet-mode") === "desktop" ? "desktop" : "input";
+		const raw = localStorage.getItem("musepi-gui-pet-mode");
+		return raw === "desktop" || raw === "both" ? raw : "input";
 	} catch {
 		return "input";
 	}
+}
+
+/** The composer-docked companion shows for `input` and `both`. */
+export function companionPlacementShowsComposer(mode: CompanionPlacement): boolean {
+	return mode === "input" || mode === "both";
+}
+
+/** The floating desktop window shows for `desktop` and `both`. */
+export function companionPlacementShowsDesktop(mode: CompanionPlacement): boolean {
+	return mode === "desktop" || mode === "both";
+}
+
+/** Whether the current shell has the Electron desktop pet bridge (pet window). */
+export function companionDesktopWindowAvailable(): boolean {
+	try {
+		if (typeof window === "undefined") return false;
+		const api = (window as { electronAPI?: { setPetVisible?: unknown; petActivity?: unknown } }).electronAPI;
+		return typeof api?.setPetVisible === "function" || typeof api?.petActivity === "function";
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Resolve a stored placement for a shell. `both` needs the desktop pet window:
+ * without it (web/mobile shells) it degrades to the composer pet (`input`).
+ * `desktop` keeps its legacy value; shells without the bridge simply have no
+ * pet window to show.
+ */
+export function resolveCompanionPlacement(mode: CompanionPlacement, desktopAvailable: boolean): CompanionPlacement {
+	return mode === "both" && !desktopAvailable ? "input" : mode;
+}
+
+/** Live effective placement for this renderer (degrades `both` without the pet window). */
+export function effectiveCompanionPlacement(): CompanionPlacement {
+	return resolveCompanionPlacement(companionPlacement(), companionDesktopWindowAvailable());
 }
 
 /**
@@ -820,8 +857,8 @@ export function companionPlacement(): CompanionPlacement {
  *     the pointer/focus expands the controls;
  *   - `muse`    — a pill with the circular companion face + the associated
  *     bot name (or the preset name / generic fallback) until expanded.
- * Only meaningful while `companionPlacement()` is `desktop`; the composer-
- * docked pet ignores it.
+ * Only meaningful while `companionPlacementShowsDesktop(companionPlacement())`;
+ * the composer-docked pet ignores it.
  */
 export type CompanionCapsuleStyle = "classic" | "pure" | "muse";
 export const COMPANION_CAPSULE_STYLES: readonly CompanionCapsuleStyle[] = ["classic", "pure", "muse"];

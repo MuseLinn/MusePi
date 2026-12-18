@@ -106,11 +106,13 @@ The avatar picker's own card language (`.gui-avatar-grid` / `.gui-avatar-card`) 
 
 ## 9. First-run personalization
 
-Onboarding lists the vector orb first, then built-in Petdex presets, then imported packages, and each option renders its real `CompanionArt`; gloss and accessory controls apply only to the vector orb. The right-hand preview follows the selected companion and decoration. Input mode shows the docked composer companion; desktop mode shows the independent companion with a glass bubble.
+Onboarding lists the vector companion first, then built-in Petdex presets, then imported packages, and each option renders its real `CompanionArt`; gloss and accessory controls apply only to the vector companion. The right-hand preview follows the selected companion and decoration. Input mode shows the docked composer companion; desktop mode shows the independent companion with a glass bubble.
 
 ## 10. The docked composer pet
 
 The orb perched on the composer is `.gui-composer-pet`, sized by the container clamp above. It is interactive: the slot was historically a `pointer-events: none` ornament, and the current contract gives it a hit area, hover and press reactions, and the poke axis in §12.
+
+**Placement (W551).** `musepi-gui-pet-mode` stores `input`, `desktop`, or `both` (composer and floating companion together; old values keep meaning, unknown falls back to `input`). Composer visibility follows `companionPlacementShowsComposer` (`input` | `both`); desktop window, activity/dismissal, drag/dock, capsule style and preview follow `companionPlacementShowsDesktop` (`desktop` | `both`). Without the Electron pet bridge, `both` degrades to `input` (`resolveCompanionPlacement`); `desktop` stays legacy. Settings offers all three; its style row is `Companion format` (`Vector companion` / `Spritesheet`).
 
 ## 11. The desktop pet window
 

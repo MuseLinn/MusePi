@@ -1,6 +1,6 @@
 /**
- * Companion drawing-style labels (vector orb / spritesheet), shared by the
- * companion settings page and onboarding personalization. The core
+ * Companion drawing-style labels (vector companion / spritesheet), shared by
+ * the companion settings page and onboarding personalization. The core
  * translation map is a frozen client-core dependency, so shell-owned strings
  * register here through the same runtime seam plugins use.
  *
@@ -9,17 +9,17 @@
 import { registerTranslations } from "@musepi/client-core";
 
 const zhPetStyle = {
-	"settings.petStyle": "桌宠形态",
-	"settings.petStyleDescription": "矢量球体由代码绘制，雪碧图按行帧播放。",
-	"settings.petStyleVector": "矢量球体",
+	"settings.petStyle": "形象类型",
+	"settings.petStyleDescription": "矢量形象由代码绘制，雪碧图按行帧播放。",
+	"settings.petStyleVector": "矢量形象",
 	"settings.petStyleSprite": "雪碧图",
 } as const;
 
 registerTranslations("zh-CN", zhPetStyle);
 
 registerTranslations("en-US", {
-	"settings.petStyle": "Companion style",
+	"settings.petStyle": "Companion format",
 	"settings.petStyleDescription": "Vector companions are drawn in code; spritesheets play frame rows.",
-	"settings.petStyleVector": "Vector orb",
+	"settings.petStyleVector": "Vector companion",
 	"settings.petStyleSprite": "Spritesheet",
 } as const satisfies Record<keyof typeof zhPetStyle, string>);

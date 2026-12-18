@@ -11,6 +11,7 @@ import * as React from "react";
 import { useEffect } from "react";
 import { t, getLocaleSnapshot, setLocale } from "@musepi/client-core";
 import type { CompanionActivity, CompanionArtDescriptor } from "@musepi/client-core/src/lib/companion";
+import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import PetSettingsPage from "../../src/plugins/ui-companion/page";
 import * as companionPlugin from "../../src/plugins/ui-companion/index";
@@ -206,12 +207,14 @@ type SettingsOpts = {
 	capsule?: "classic" | "pure" | "muse";
 	/** Click this segmented option label after mount. */
 	click?: string;
-	mode?: "desktop" | "input";
+	mode?: "desktop" | "input" | "both";
+	/** Open the display-position dropdown so all three options are visible. */
+	openMode?: boolean;
 };
 
 async function renderSettings(root: HTMLElement, opts: SettingsOpts = {}): Promise<void> {
 	resetPetPrefs();
-	if (opts.mode === "input") localStorage.setItem(PREFS.mode, "input");
+	if (opts.mode) localStorage.setItem(PREFS.mode, opts.mode);
 	if (opts.capsule) localStorage.setItem(PREFS.capsule, opts.capsule);
 	// The probe's body is a flex container with 20px padding; measurements
 	// and frames use the full --width × --height stage like the app window.
@@ -232,6 +235,10 @@ async function renderSettings(root: HTMLElement, opts: SettingsOpts = {}): Promi
 		target?.click();
 		await sleep(260);
 	}
+	if (opts.openMode) {
+		root.querySelector<HTMLButtonElement>(".gui-pet-mode-select")?.click();
+		await sleep(220);
+	}
 }
 
 function textOf(node: ParentNode | null | undefined, selector: string): string {
@@ -250,6 +257,12 @@ function measureSettings(body: ParentNode) {
 	const preview = root?.querySelector<HTMLElement>("[data-pet-capsule-preview]");
 	const previewPill = preview?.querySelector<HTMLElement>(".gui-pet-capsule");
 	const previewPillStyle = previewPill ? getComputedStyle(previewPill) : null;
+	const modeTrigger = root?.querySelector<HTMLButtonElement>(".gui-pet-mode-select");
+	const modeOptions = [...document.querySelectorAll<HTMLButtonElement>(".gui-select-opt")].map(button =>
+		(button.textContent ?? "").trim(),
+	);
+	const modeRow = rows.find(row => row.querySelector(".gui-pet-mode-select"));
+	const displayDescription = modeRow?.querySelector<HTMLElement>(".gui-settings-row-desc")?.textContent?.trim() ?? "";
 	const contentRect = content?.getBoundingClientRect();
 	const overflowingRows: string[] = [];
 	if (root) {
@@ -266,6 +279,10 @@ function measureSettings(body: ParentNode) {
 		sectionTitles: root ? [...root.querySelectorAll<HTMLElement>(".gui-settings-section-title")].map(n => n.textContent?.trim() ?? "") : [],
 		rowLabels: rows.map(row => textOf(row, ".gui-settings-row-label")),
 		rowCount: rows.length,
+		modeTriggerText: modeTrigger?.textContent?.trim() ?? "",
+		modeOptions,
+		displayDescription,
+		hasDockRow: rows.some(row => (row.textContent ?? "").includes(t("settings.dockScreenEdge"))),
 		capsuleRowCount: root ? countAll(root, "[data-pet-capsule-setting]") : 0,
 		segmentLabels: segments.map(button => button.textContent?.trim() ?? ""),
 		selectedSegment: selected?.textContent?.trim() ?? "",
@@ -288,6 +305,86 @@ function measureSettings(body: ParentNode) {
 				?.textContent?.replace(/\s+/g, " ")
 				.trim()
 				.slice(0, 240) ?? "",
+	};
+}
+
+/* ── W551: composer companion under the both placement ──────────────────── */
+
+const COMPOSER_RPC = {
+	request: async (method: string, params?: unknown) => {
+		if (method === "models.listAvailable") {
+			return [{ id: "alpha", name: "Alpha", provider: "mock", providerLabel: "Mock", efforts: ["low", "high"] }];
+		}
+		if (method === "models.detail") {
+			const id = (params as { id?: string } | undefined)?.id ?? "";
+			return { id, efforts: ["low", "high", "max"], defaultLevel: "high" };
+		}
+		if (method === "models.list") return [];
+		if (method === "git.branches") return { error: "not a repository" };
+		return null;
+	},
+	addEventListener: () => () => {},
+} as never;
+
+async function renderComposer(root: HTMLElement, mode: "both" | "input" | "desktop"): Promise<void> {
+	resetPetPrefs();
+	localStorage.setItem(PREFS.mode, mode);
+	// Electron-like bridge so `both` stays both in the effective placement.
+	(window as unknown as { electronAPI: Record<string, unknown> }).electronAPI = {
+		setPetVisible: () => Promise.resolve({ ok: true }),
+	};
+	document.body.style.margin = "0";
+	document.body.style.padding = "0";
+	const maxWidth = getComputedStyle(root).maxWidth;
+	root.style.width = maxWidth;
+	root.style.maxWidth = "none";
+	root.style.height = "100vh";
+	await mount(
+		<div style={{ width: "100%", maxWidth: 1000, height: 620, background: "var(--color-surface)" }}>
+			<HeroComposer onSubmit={() => {}} rpc={COMPOSER_RPC} presetModelId="mock/alpha" />
+		</div>,
+		root,
+	);
+	await sleep(420);
+}
+
+function measureComposer(body: ParentNode) {
+	const welcome = body.querySelector<HTMLElement>(".gui-welcome");
+	const frame = body.querySelector<HTMLElement>(".gui-composer-frame");
+	const pet = body.querySelector<HTMLElement>(".gui-composer-pet");
+	const petBox = pet?.getBoundingClientRect();
+	const svg = pet?.querySelector("svg");
+	const svgBox = svg?.getBoundingClientRect();
+	const petStyle = pet ? getComputedStyle(pet) : null;
+	const welcomeStyle = welcome ? getComputedStyle(welcome) : null;
+	const frameStyle = frame ? getComputedStyle(frame) : null;
+	const welcomeBox = welcome?.getBoundingClientRect();
+	const petInsideWelcome =
+		petBox !== undefined && welcomeBox !== undefined
+			? petBox.top >= welcomeBox.top &&
+				petBox.bottom <= welcomeBox.bottom &&
+				petBox.left >= welcomeBox.left &&
+				petBox.right <= welcomeBox.right
+			: false;
+	return {
+		modePref: localStorage.getItem(PREFS.mode) ?? "",
+		hasWelcome: welcome !== null,
+		hasInputFrame: frame !== null,
+		hasComposerPet: pet !== null,
+		hasComposerPetArt: pet?.querySelector(".gui-pet") !== null,
+		hasComposerPetSvg: svg !== null,
+		petInsideWelcome,
+		frameOverflow: frameStyle?.overflow ?? "",
+		petWidth: Math.round(petBox?.width ?? 0),
+		petHeight: Math.round(petBox?.height ?? 0),
+		petRect: petBox ? { x: Math.round(petBox.x), y: Math.round(petBox.y), width: Math.round(petBox.width), height: Math.round(petBox.height) } : null,
+		petSvgRect: svgBox ? { x: Math.round(svgBox.x), y: Math.round(svgBox.y), width: Math.round(svgBox.width), height: Math.round(svgBox.height) } : null,
+		petOpacity: petStyle?.opacity ?? "",
+		petDisplay: petStyle?.display ?? "",
+		petZIndex: petStyle?.zIndex ?? "",
+		petParentClass: pet?.parentElement?.className ?? "",
+		welcomeOverflow: welcomeStyle ? `${welcomeStyle.overflowX}/${welcomeStyle.overflowY}` : "",
+		welcomeWidth: Math.round(welcome?.getBoundingClientRect().width ?? 0),
 	};
 }
 
@@ -622,6 +719,52 @@ function petScenario(style: "classic" | "pure" | "muse", opts: Omit<PetWindowOpt
 }
 
 export default {
+	"w551-settings-three-options": {
+		capture: "viewport",
+		render: (root: HTMLElement) => renderSettings(root, { openMode: true }),
+		measure: measureSettings,
+		expect: {
+			pageTitle: "迷你界面和伙伴",
+			modeTriggerText: "悬浮桌面宠物",
+			modeOptions: ["输入框上方右上角", "悬浮桌面宠物", "同时显示"],
+			displayDescription: "输入框上方、悬浮桌面，或同时显示",
+			overflowingRows: [],
+			noHorizontalOverflow: true,
+		},
+	},
+	"w551-settings-both": {
+		capture: "[data-w480-settings]",
+		render: (root: HTMLElement) => renderSettings(root, { mode: "both", capsule: "muse" }),
+		measure: measureSettings,
+		expect: {
+			modeTriggerText: "同时显示",
+			capsuleRowCount: 1,
+			hasDockRow: true,
+			selectedSegment: "Muse 胶囊",
+			previewStyle: "muse",
+			previewName: "MusePi 音符机器人",
+			previewHasAvatar: true,
+			previewFits: true,
+			overflowingRows: [],
+			noHorizontalOverflow: true,
+		},
+	},
+	"w551-composer-both": {
+		capture: ".gui-welcome",
+		render: (root: HTMLElement) => renderComposer(root, "both"),
+		measure: measureComposer,
+		expect: {
+			modePref: "both",
+			hasWelcome: true,
+			hasInputFrame: true,
+			hasComposerPet: true,
+			hasComposerPetArt: true,
+			hasComposerPetSvg: true,
+			petInsideWelcome: true,
+			frameOverflow: "visible",
+			petWidth: { min: 20 },
+		},
+	},
 	"w480-settings-default": {
 		capture: "[data-w480-settings]",
 		rootClasses: [],

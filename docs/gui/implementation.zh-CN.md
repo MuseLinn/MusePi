@@ -24,13 +24,13 @@ lang: zh-CN
 | 概念 | 规范名 | 是什么 |
 | --- | --- | --- |
 | 会话头像 | `AgentAvatar` | 聊天 gutter、顶栏、工具栏中每条消息/每个 agent 的头像。 |
-| 桌面伙伴 | `Companion`（UI 文案仍可叫“桌宠”） | 唯一的悬浮/挂靠伙伴窗口。 |
+| 桌面伙伴 | `Companion`（UI 文案统一称“伙伴”） | 唯一的悬浮/挂靠伙伴窗口。 |
 | 伙伴状态 | `CompanionState` | 内置矢量伙伴的完整动画状态机（脸、motion、effects）。 |
 | 雪碧图 mood | `SpriteMood` | 7 行雪碧图契约（rest/hover/dragging/error/waiting/working/analyzing）。 |
 | 会话事实 | `AgentSignals` | 来自 session/daemon 流的事实；所有 renderer 共同投影的唯一上游。 |
 | 美术格式 | `CompanionArtFormat` | `vector` 或 `sprite`，由解析出的 art 推导，不单独存储。 |
 | 美术描述符 | `CompanionArtDescriptor` | 解析后的可渲染 art：内置矢量或雪碧图包。 |
-| 放置位置 | `CompanionPlacement` | `input`（挂靠输入框）或 `desktop`（悬浮窗口）。 |
+| 放置位置 | `CompanionPlacement` | `input`（挂靠输入框）、`desktop`（悬浮窗口）或 `both`（同时显示；无桌面伙伴窗口时退化为 `input`）。`companionPlacementShowsComposer` / `companionPlacementShowsDesktop` 分别约束两个表面，旧值语义不变。 |
 
 命名规则：
 
@@ -283,7 +283,7 @@ daemon RPC:
 - **pet-pos.json 校验**:加载时若持久化位置不完整落在任一 display workArea 内则拒绝回默认位(macOS 会把越界 frame 钳回,导致存储与实际脱钩、click-through 翻转时跳回旧帧)。
 - **气泡测量与材质**：气泡窗口在所有平台均为透明窗口（`transparent: true`、`hasShadow: false`）。`bubbles-main.tsx` 除 `pet-window.css` 和 `gui.css` 外，还必须导入共享 `tokens.css` 与 `overlay-fallback.css`；否则 `--glass-*` 声明会静默丢失边框、光泽和阴影。卡片、背卡、清除胶囊和控件将共享 token 与桌宠表面底色组合，而不是通过 `backdrop-filter` 采样操作系统桌面。`.pet-bubbles` 在全局 token 加载后将共享 `--radius-xl` 重设为 20px，使气泡几何不受全局圆角值影响。`ResizeObserver`、`MutationObserver`、动画结束回调和延迟重报只让 `setBubblesContentSize` 持续对齐 `.pet-bubbles`；不存在独立 fab、badge、展开头部或 body 的 60px 阴影留白。`setBubblesHitbox` 报告卡片、外伸关闭按钮和清除胶囊的并集，使透明留白仍可点击穿透。
 - **气泡栈几何与减少动态效果**：独立窗口中的 `.pet-bubbles` 使用 `position: relative` 留在文档流中，使绝对定位的近层／远层背卡和计数标记以优先卡片所在气泡栈为包含块，而不是以整个窗口为包含块。背卡与卡片具有相同的 offset 宽高，且不接收输入。344px 外框在 320px 卡片两侧各预留 12px。320ms 宽高形变读取 `--spring-liquid`；减少动态效果或应用关闭动画时，移除形变、入场和控件过渡，并立即补全打字机文字。
-- **引导页个性化预览连接**：`PersonalizeSetup` 将 `BUILTIN_VECTOR_ART_ID`、`BUILTIN_SPRITE_PRESETS` 和导入包依次组成支持键盘操作的 radiogroup，每个选项都是真实 `CompanionArt` 卡片。选择结果写入与设置页相同的桌宠和装饰存储。`OnboardingOverlay` 监听 `musepi-pet-changed`，通过 `companionArtForId(companionArtId())` 解析桌宠，并用 `useCompanionDecor()` 读取装饰。桌面分支渲染所选桌宠和玻璃气泡；输入框分支在 composer 中渲染同一桌宠与配饰。
+- **引导页个性化预览连接**：`PersonalizeSetup` 将 `BUILTIN_VECTOR_ART_ID`、`BUILTIN_SPRITE_PRESETS` 和导入包依次组成支持键盘操作的 radiogroup，每个选项都是真实 `CompanionArt` 卡片。选择结果写入与设置页相同的伙伴和装饰存储。`OnboardingOverlay` 监听 `musepi-pet-changed`，通过 `companionArtForId(companionArtId())` 解析伙伴，并用 `useCompanionDecor()` 读取装饰。桌面分支渲染所选伙伴和玻璃气泡；输入框分支在 composer 中渲染同一伙伴与配饰。引导页保留两值放置位置预览（已存储的 `both` 映射到输入框分支，用户未选择放置位置前不改写存储）；设置页提供全部三值（`input` / `desktop` / `both`），并在 `both` 下继续显示桌面样式行、挂靠开关与预览。
 - **挂靠态可交互(2026-09-19,`.gui-composer-pet` 五处缺陷)**:该槽长期是 `pointer-events:none` 的纯装饰,且尺寸写死 `size={30}`。以 **CDP 对真实 React 组件**逐项实测(自建 DOM 与 `element.click()` 都看不见 blur,只有真实事件源有效),修掉:①**尺寸低于可辨识度下限**——嘴 stroke 仅 0.80px,改为容器查询定尺寸 `width: var(--gui-composer-pet-size, clamp(44px, 4.6cqw + 26px, 60px))`(`.gui-composer-frame` 已带 `container-type: inline-size`),配 46px 地板 `--micro` 降级(mouth/eye-filter/antenna 全 `display:none`,只留两个眼灯);实测 320px 视口 stroke 1.13px、980px 下 1.70px。②**天线 mast 亚像素**(`stroke-width:4` face 单位 → 0.58px)挂靠态隐藏,接地感交给 wrapper 的 drop-shadow。③**viewBox 底部死区**浮空约 6px——`margin-bottom: calc(var(--gui-composer-pet-size) * -40/298.5)` 按 `FLOOR/VIEW_H` 折算收回。④**点击夺焦**——mousedown 在任何不可聚焦元素上都会 blur 当前焦点,点桌宠会把光标踢出输入框(实测 `activeElement` 从 `#ta` → `body`);`onPointerDown` 里 `e.preventDefault()` 抑制由 pointerdown 派生的**兼容鼠标事件**,blur 不再发生而 `click` 仍照常触发。⑤**金色污渍**(截图才发现)——`ground`/`thrust`/`bounce` 三个地面层锚在轮廓**下方**(`bounce` 在 `cy=ORB_C+78`),溢出球底约 4.7px,挂靠成一团金污;挂靠态三者全隐藏。**验证纪律**:①必须对真实组件 + 真实指针事件测,`element.click()` 不产生兼容鼠标事件序列,blur 永不触发;②必须 1:1 像素截图判可辨识度——6× CSS zoom 会重新光栅化 SVG,必然好看,会掩盖亚像素失败;③每次修复都做**撤回验证**(移除修复→变红→恢复→绿),本轮撤回 ④ 时实测 `FAIL caret preserved through the click (activeElement=#)`。
 - **折叠↔展开宽高双轴 morph**(2026-08-11,修复"宽度跳变"):`stackMorph = { from: {width,height} }`；`switchMode` 捕获旧矩形，渲染分支通过 inline 样式锁定旧尺寸，effect 解除锁定、测量目标、恢复旧矩形，再用 320ms overshoot 同时过渡宽高。**关键坑**：测量时必须用 `el.style.width = ""`（清除 inline，恢复 CSS `max-content`）；**`"auto"` 对块级元素表示撑满包含块**，会覆盖 max-content，使目标宽度退化为窗口宽并静默跳过宽度过渡。卡片内容宽度固定为 320px，不得从 `vw` 推导，否则会在内容定宽窗口中形成收缩振荡。
 - **动画中的尺寸报告**：内容尺寸报告对正在播放 CSS 动画的元素使用 `offsetWidth/offsetHeight`（布局盒，不含 transform）。`getBoundingClientRect` 包含动画值，若用它上报，窗口会在 `animationend` 后再次跳变。通过 `el.getAnimations().some(a => a.playState === "running")` 检测动画。堆叠↔展开尺寸形变期间，同一上报函数还会逐动画帧运行，并在清除 inline 尺寸锁定后立即补报一次。`layoutBubblesWindow()` 因此在整个过渡中持续重钉原生窗口底边，而不是等待观察器或延迟上报，使 sprite 上方的 8px 间距在最终内容尺寸到达前也保持稳定。
@@ -354,7 +354,7 @@ daemon RPC:
 - 布局/动画断言:采样 getBoundingClientRect/background-position/getAnimations 帧轨迹;动画平滑度受窗口遮挡影响(后台窗口 rAF 节流),对比要同条件。
 - 视觉确认:`tab.screenshot({selector})` + 视觉模型检查;重建用 `bun run build`(`desktop:run` 不重建,吃旧 dist)。
 - 宠物验证:设置页 CDP attach 断言 10 卡 + 选中态 + 图标 14px;帧循环用 100ms 采样 `backgroundPosition` 枚举所见列(必须 ⊆ 有效列);真实光标用 Swift `CGEvent(mouseMoved/leftMouseDown/leftMouseUp).post(.cghidEventTap)`(AppleScript `set mouse position` 在 macOS 26 报 -2740);`screencapture -l <windowID>` 偶发全空帧是捕获伪影,验证闪烁用 `-R` 区域截图。
-- **桌宠手势与气泡验证**：在隔离的真实 Electron 实例中调用 `window.electronAPI.setPetVisible(true)`，推送内置桌宠活动，再推送会话与审批卡片。分别附加到 `pet.html` 和 `bubbles.html` target。对桌宠输入指针事件，断言连续带符号旋转，且无 Petdex 拖拽类、镜像或外层 squash；释放后断言手势 transform 清空。在气泡 target 中断言 20px 圆角、玻璃填充／边框／阴影已解析、近层与远层背卡不参与交互且与优先卡片 offset 尺寸相同，以及正文使用共享 liquid spring 切换 `stacked`／`expanded`。验证 ↗ 独立打开会话、回复操作保持展开，以及审批和 dismiss 不触发正文。减少动态效果时，断言完整文字立即出现，且无入场或残余尺寸形变动画。相对 `innerWidth`／`innerHeight` 测量气泡栈、fab 和可见控件；原生窗口截图用于视觉检查。驱动引导页个性化分支，并截图核对所选矢量球体与桌面玻璃气泡预览。CDP 输入验证的是渲染器与 Electron 窗口路径，不能证明原生 OS 指针投递。
+- **桌宠手势与气泡验证**：在隔离的真实 Electron 实例中调用 `window.electronAPI.setPetVisible(true)`，推送内置桌宠活动，再推送会话与审批卡片。分别附加到 `pet.html` 和 `bubbles.html` target。对桌宠输入指针事件，断言连续带符号旋转，且无 Petdex 拖拽类、镜像或外层 squash；释放后断言手势 transform 清空。在气泡 target 中断言 20px 圆角、玻璃填充／边框／阴影已解析、近层与远层背卡不参与交互且与优先卡片 offset 尺寸相同，以及正文使用共享 liquid spring 切换 `stacked`／`expanded`。验证 ↗ 独立打开会话、回复操作保持展开，以及审批和 dismiss 不触发正文。减少动态效果时，断言完整文字立即出现，且无入场或残余尺寸形变动画。相对 `innerWidth`／`innerHeight` 测量气泡栈、fab 和可见控件；原生窗口截图用于视觉检查。驱动引导页个性化分支，并截图核对所选矢量形象与桌面玻璃气泡预览。CDP 输入验证的是渲染器与 Electron 窗口路径，不能证明原生 OS 指针投递。
 - 注意:CDP 附加实例偶发 React onClick 委托失效(按钮无响应、键盘/直接 fiber 调用正常)——判定为环境产物,换键盘路径验证,勿当应用 bug。
 
 ### Esc 归属与中断回合（2026-09-12）

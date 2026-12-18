@@ -2,7 +2,11 @@ import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import { t } from "@musepi/client-core/src/i18n/index.js";
-import type { CompanionMood, CompanionState } from "@musepi/client-core/src/lib/companion";
+import {
+	type CompanionMood,
+	type CompanionState,
+	companionPlacementShowsComposer,
+} from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
@@ -2296,7 +2300,7 @@ export function SessionComposer({
 				// what is being typed).
 				chatInput
 				pet={
-					pet.enabled && pet.mode === "input"
+					pet.enabled && companionPlacementShowsComposer(pet.mode)
 						? ({ hovered, reaction }) => (
 								// Poking the pet is a local, momentary override of the
 								// agent-derived mood: it never touches the session state,

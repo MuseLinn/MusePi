@@ -91,7 +91,7 @@ describe("onboarding pet personalization", () => {
 			expect(control.disabled).toBe(true);
 		}
 
-		act(() => button("Vector orb").click());
+		act(() => button("Vector companion").click());
 		act(() => companionOptions()[0]?.click());
 		act(() => button("Music note").click());
 		expect(JSON.parse(localStorage.getItem(COMPANION_DECOR_KEY) ?? "{}")).toMatchObject({ accessory: "note" });
