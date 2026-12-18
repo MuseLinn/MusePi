@@ -7,6 +7,8 @@ import { AgentStorage } from "@musepi/pi-coding-agent/session/agent-storage";
 import { HistoryStorage } from "@musepi/pi-coding-agent/session/history-storage";
 import { resetSessionTitleIndexForTests } from "@musepi/pi-coding-agent/session/title-index";
 import { __resetDirsFromEnvForTests, getConfigRootDir, setAgentDir } from "@musepi/pi-utils";
+import { setGitTokenVaultForTests } from "../../src/daemon/git-token-vault";
+import { createMemoryGitTokenVault } from "./memory-git-token-vault";
 
 export function resetAgentStoresForTest(): void {
 	AgentStorage.resetInstance();
@@ -101,6 +103,9 @@ export async function isolateAgentDirForTest(prefix: string): Promise<string> {
 	}
 	const dir = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
 	setAgentDir(dir);
+	// Keep git-account tokens on the isolated in-memory OS-vault seam so tests
+	// never touch the developer's real keychain/DPAPI or depend on libsecret.
+	setGitTokenVaultForTests(createMemoryGitTokenVault());
 	// Drop the cached Settings singleton: it froze the PREVIOUS agent dir at
 	// construction, and `Settings.init` hands the same instance to the next
 	// daemon in this process. Without this, a suite whose second case isolates a
@@ -112,6 +117,7 @@ export async function isolateAgentDirForTest(prefix: string): Promise<string> {
 /** Restore the agent directory captured by the first isolate call and remove the temp dir. */
 export async function restoreAgentDirForTest(isolatedDir: string): Promise<void> {
 	resetAgentStoresForTest();
+	setGitTokenVaultForTests(null);
 	if (originalAgentDir) {
 		setAgentDir(originalAgentDir);
 	} else {

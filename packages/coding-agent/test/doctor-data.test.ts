@@ -133,6 +133,7 @@ describe("data doctor classification", () => {
 		expect(classifyDataEntry("models.yml")).toBe("config");
 		expect(classifyDataEntry(".master.key")).toBe("credential");
 		expect(classifyDataEntry("connectors")).toBe("credential");
+		expect(classifyDataEntry("git-tokens.dpapi")).toBe("credential");
 		expect(classifyDataEntry(".env.local")).toBe("credential");
 		expect(classifyDataEntry("sessions")).toBe("data");
 		expect(classifyDataEntry("blobs")).toBe("data");

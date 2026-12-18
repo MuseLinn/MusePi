@@ -108,6 +108,7 @@ const CREDENTIAL_NAMES = new Set([
 	"oauth.json",
 	"secrets.json",
 	"github-token.json",
+	"git-tokens.dpapi",
 ]);
 const CONFIG_NAMES = new Set([
 	"config.yml",

@@ -16,7 +16,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveRepoAccount } from "../utils/github-agent-auth";
-import { activeTokenForHost, removeGitAccount, updateGitAccountIdentity, upsertGitAccount } from "./git-accounts";
+import {
+	activeTokenForHost,
+	listGitAccounts,
+	removeGitAccount,
+	updateGitAccountIdentity,
+	upsertGitAccount,
+} from "./git-accounts";
 import { parseRemoteOrigin, type RemoteOrigin } from "./git-origin";
 import { runGit } from "./git-runner";
 
@@ -223,7 +229,7 @@ export function writeGhToken(
 
 /** Remove the active github.com account (used by legacy helpers/tests). */
 export function clearGhToken(agentDir?: string): void {
-	const active = activeTokenForHost("github.com", agentDir);
+	const active = listGitAccounts(agentDir).find(a => a.host === "github.com" && a.active);
 	if (active) removeGitAccount(active.id, agentDir);
 }
 

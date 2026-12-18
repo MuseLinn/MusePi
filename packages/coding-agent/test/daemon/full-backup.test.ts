@@ -75,6 +75,7 @@ describe("full backup exclusions", () => {
 			".env",
 			".env.local",
 			"auth/token.json",
+			"git-tokens.dpapi/abc.dpapi",
 			"node_modules/dep/index.js",
 			".backups/exports/x.musebackup",
 			"file-index.db",

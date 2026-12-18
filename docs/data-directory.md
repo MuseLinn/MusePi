@@ -54,8 +54,8 @@ Every item gets a lifecycle `category`:
 - `data`: `sessions`, `blobs`, `bots`, `groups`, `memories`, `notes`, `voice`, `workspace`, `agent.db`, `approval-audit.db`, and the planned `data/` container.
 - `state`: `history.db`, `usage.db`, `terminal-sessions`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox`, `logs` and diagnostic logs, plus the planned `state/` container.
 - `cache`: `cache`, `file-index.db`, `models.db`, `attachment-uploads`.
-- `config`: `config.yml`/`config.yaml`, `models.yml`/`models.yaml`, `bot-sections.json`, `ssh.json`, `reactions*.json`, `kimi-device-id`, `mcp.json`.
-- `credential`: `.master.key`, `mcp-oauth.key`, `.env*`, `connectors`, `credentials`, `secrets.json`, `auth.json`, `oauth.json`, `github-token.json`.
+- `config`: `config.yml`/`config.yaml`, `models.yml`/`models.yaml`, `bot-sections.json`, `ssh.json`, `reactions*.json`, `kimi-device-id`, `mcp.json`, `git-accounts.json` (account metadata and repo bindings only; never a raw token).
+- `credential`: `.master.key`, `mcp-oauth.key`, `.env*`, `connectors`, `credentials`, `secrets.json`, `auth.json`, `oauth.json`, `github-token.json`, `git-tokens.dpapi` (Windows DPAPI ciphertext; macOS Keychain and Linux Secret Service entries live outside the data directory).
 - `unknown`: anything else (the report keeps it visible instead of guessing).
 
 Anomaly codes in `entries[].anomalies` (also flattened into `anomalies[]` with the owning `entry`):

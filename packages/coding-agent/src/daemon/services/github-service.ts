@@ -20,6 +20,8 @@ import { resolveSessionSummaryModel } from "../../session/summary-model";
 import { probeRepoOrigin } from "../../utils/github-agent-auth";
 import {
 	clearRepoBinding,
+	getGitTokenStorageBackend,
+	getGitTokenStorageIssue,
 	listGitAccounts,
 	listRepoBindings,
 	markGitAccountInvalid,
@@ -34,6 +36,7 @@ import {
 	validateGitHubToken,
 } from "../git-accounts";
 import { canonicalRepoRemoteKey, isRemoteUrl, parseRemoteOrigin, parseRepoRemoteKey } from "../git-origin";
+import { gitTokenVaultErrorText } from "../git-token-vault";
 import {
 	classifyNetworkError,
 	friendlyNetworkError,
@@ -809,7 +812,25 @@ export class GitHubService implements DaemonService {
 				updatedAt: stored.updatedAt,
 			};
 		}
-		if (this.#gh() === null) return { installed: false };
+		const accounts = listGitAccounts();
+		const hasStoredGithubAccount = accounts.some(a => a.host === "github.com");
+		const storageIssue = getGitTokenStorageIssue();
+		if (!stored && hasStoredGithubAccount) {
+			return {
+				installed: true,
+				authenticated: false,
+				active: false,
+				source: "oauth",
+				storageError: true,
+				detail: storageIssue?.message ?? "Stored GitHub token is missing from secure storage — reconnect GitHub.",
+			};
+		}
+		if (this.#gh() === null) {
+			return {
+				installed: false,
+				...(storageIssue ? { storageError: true, detail: storageIssue.message } : {}),
+			};
+		}
 		const status = await run(["auth", "status"]);
 		if (status.exit !== 0) {
 			return { installed: true, authenticated: false, detail: status.err.trim() || status.out.trim() };
@@ -910,31 +931,53 @@ export class GitHubService implements DaemonService {
 		// a later identity refresh migrates a token-only account's id.
 		const identity = await this.#lookupIdentity(body.access_token).catch(() => null);
 		if (identity?.login) {
-			upsertGitAccount({
-				host: "github.com",
-				kind: "github",
-				token: body.access_token,
-				login: identity.login,
-				email: identity.email,
-				userId: identity.userId,
-			});
+			try {
+				upsertGitAccount({
+					host: "github.com",
+					kind: "github",
+					token: body.access_token,
+					login: identity.login,
+					email: identity.email,
+					userId: identity.userId,
+				});
+			} catch (err) {
+				return { error: gitTokenVaultErrorText(err) };
+			}
 			return { connected: true, login: identity.login };
 		}
-		writeGhToken(body.access_token);
+		try {
+			writeGhToken(body.access_token);
+		} catch (err) {
+			return { error: gitTokenVaultErrorText(err) };
+		}
 		return { connected: true };
 	}
 
 	async accountList(params: unknown): Promise<unknown> {
 		// Connected git-host accounts for the settings UI — tokens
-		// are masked (…last4); the raw credential never leaves
-		// git-accounts.ts except via GH_TOKEN-spawning RPCs.
-		return { accounts: listGitAccounts() };
+		// are masked (…last4); the raw credential never leaves secure storage
+		// except via GH_TOKEN-spawning RPCs.
+		const accounts = listGitAccounts();
+		const issue = getGitTokenStorageIssue();
+		return {
+			accounts,
+			storage: {
+				backend: getGitTokenStorageBackend(),
+				...(issue ? { issue } : {}),
+			},
+			...(issue ? { warning: issue.message } : {}),
+		};
 	}
 
 	async accountSetActive(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { id?: string };
 		if (typeof p.id !== "string" || !p.id) return { error: "id required" };
-		const account = setActiveGitAccount(p.id);
+		let account: ReturnType<typeof setActiveGitAccount>;
+		try {
+			account = setActiveGitAccount(p.id);
+		} catch (err) {
+			return { error: gitTokenVaultErrorText(err) };
+		}
 		if (!account) return { error: "unknown account" };
 		return { ok: true, id: account.id, accounts: listGitAccounts() };
 	}
@@ -1019,14 +1062,19 @@ export class GitHubService implements DaemonService {
 		const host = normalizeGitHost(p.host ?? "github.com") || "github.com";
 		const validated = await validateGitHubToken(host, token, this.#fetch());
 		if ("error" in validated) return { error: validated.error };
-		const account = upsertGitAccount({
-			host,
-			kind: "github",
-			token,
-			login: validated.login,
-			email: validated.email,
-			userId: validated.userId,
-		});
+		let account: ReturnType<typeof upsertGitAccount>;
+		try {
+			account = upsertGitAccount({
+				host,
+				kind: "github",
+				token,
+				login: validated.login,
+				email: validated.email,
+				userId: validated.userId,
+			});
+		} catch (err) {
+			return { error: gitTokenVaultErrorText(err) };
+		}
 		return { connected: true, id: account.id, login: account.login };
 	}
 
@@ -1034,7 +1082,12 @@ export class GitHubService implements DaemonService {
 		const p = (params ?? {}) as { id?: string };
 		if (typeof p.id !== "string" || !p.id) return { error: "id required" };
 		const target = listGitAccounts().find(a => a.id === p.id);
-		const ok = removeGitAccount(p.id);
+		let ok: boolean;
+		try {
+			ok = removeGitAccount(p.id);
+		} catch (err) {
+			return { ok: false, error: gitTokenVaultErrorText(err) };
+		}
 		// Removing the active account promotes the host's newest remaining
 		// account; report which one so the UI can say so instead of implying
 		// a silent fallback to the gh CLI keyring.
@@ -1052,7 +1105,12 @@ export class GitHubService implements DaemonService {
 		// "Disconnect all": remove every daemon-stored account (all hosts),
 		// then best-effort `gh auth logout` for those hosts so the UI cannot
 		// silently fall through to a different keyring identity.
-		const cleared = removeAllGitAccounts();
+		let cleared: ReturnType<typeof removeAllGitAccounts>;
+		try {
+			cleared = removeAllGitAccounts();
+		} catch (err) {
+			return { ok: false, error: gitTokenVaultErrorText(err) };
+		}
 		const gh = this.#gh();
 		if (gh === null) return { ok: true, ...cleared };
 		const hosts = cleared.hosts.length > 0 ? cleared.hosts : ["github.com"];

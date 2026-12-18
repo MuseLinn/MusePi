@@ -167,7 +167,7 @@ export function resolveRepoAccount(cwd: string, agentDir?: string): ResolvedGitA
  *  the resolved (bound or active) account is marked invalid. */
 export function resolveAgentGithubAuthSync(cwd: string, agentDir?: string): AgentGithubAuth | null {
 	const resolved = resolveRepoAccount(cwd, agentDir);
-	if (!resolved || resolved.account.invalidReason) return null;
+	if (!resolved || resolved.account.invalidReason || !resolved.account.token) return null;
 	return {
 		host: resolved.host,
 		accountId: resolved.account.id,

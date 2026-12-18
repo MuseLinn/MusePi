@@ -96,8 +96,9 @@ const AUTH_BASENAMES = new Set([
 	"mcp-token",
 	"webhook-secret",
 	"github-token.json",
+	"git-tokens.dpapi",
 ]);
-const AUTH_SEGMENTS = new Set(["auth", "credentials", "secrets", "oauth"]);
+const AUTH_SEGMENTS = new Set(["auth", "credentials", "secrets", "oauth", "git-tokens.dpapi"]);
 /** Derived caches that must stay out of a backup wherever they live (their
  *  canonical home is `cache/`, already excluded by segment, but legacy root
  *  copies and pre-migration installs still exist). */

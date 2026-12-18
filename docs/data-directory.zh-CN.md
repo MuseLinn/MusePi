@@ -55,8 +55,8 @@ MusePi 把当前档案的代理数据放在 agent 目录下：默认档案是 `~
 - `data`：`sessions`、`blobs`、`bots`、`groups`、`memories`、`notes`、`voice`、`workspace`、`agent.db`、`approval-audit.db`，以及规划中的 `data/` 容器。
 - `state`：`history.db`、`usage.db`、`terminal-sessions`、`last-changelog-version`、`stt-history.jsonl`、`hindsight-outbox`、`logs` 与诊断日志，以及规划中的 `state/` 容器。
 - `cache`：`cache`、`file-index.db`、`models.db`、`attachment-uploads`。
-- `config`：`config.yml`/`config.yaml`、`models.yml`/`models.yaml`、`bot-sections.json`、`ssh.json`、`reactions*.json`、`kimi-device-id`、`mcp.json`。
-- `credential`：`.master.key`、`mcp-oauth.key`、`.env*`、`connectors`、`credentials`、`secrets.json`、`auth.json`、`oauth.json`、`github-token.json`。
+- `config`：`config.yml`/`config.yaml`、`models.yml`/`models.yaml`、`bot-sections.json`、`ssh.json`、`reactions*.json`、`kimi-device-id`、`mcp.json`、`git-accounts.json`（仅账号元数据与仓库绑定，绝不包含原始 token）。
+- `credential`：`.master.key`、`mcp-oauth.key`、`.env*`、`connectors`、`credentials`、`secrets.json`、`auth.json`、`oauth.json`、`github-token.json`、`git-tokens.dpapi`（Windows DPAPI 密文；macOS Keychain 与 Linux Secret Service 条目位于数据目录之外）。
 - `unknown`：其它名称（报告保持可见，不猜测归类）。
 
 `entries[].anomalies` 中的异常码（同时平铺进带 `entry` 的 `anomalies[]`）：

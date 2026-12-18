@@ -1,12 +1,22 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setActiveGitAccount, upsertGitAccount } from "../src/daemon/git-accounts";
+import { setGitTokenVaultForTests } from "../src/daemon/git-token-vault";
 import { AgentSecretStore } from "../src/secrets/agent-store";
 import type { ToolSession } from "../src/tools";
 import { BashTool } from "../src/tools/bash";
+import { createMemoryGitTokenVault } from "./helpers/memory-git-token-vault";
+
+beforeAll(() => {
+	setGitTokenVaultForTests(createMemoryGitTokenVault());
+});
+
+afterAll(() => {
+	setGitTokenVaultForTests(null);
+});
 
 const VALUE = "sk-super-secret-123";
 

@@ -47,6 +47,9 @@ function userAvatarSegments(): SegmentedOption<UserAvatarMode>[] {
 	];
 }
 
+/** Simple ok/error acknowledgement returned by account mutation RPCs. */
+type GitRpcAck = { ok?: boolean; error?: string };
+
 /** `github.authStatus` payload (gh CLI or device-flow login). */
 interface GitAuthState {
 	installed?: boolean;
@@ -205,7 +208,11 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		if (!ok) return;
 		setAuthLoading(true);
 		try {
-			await rpc.request("github.authLogout", {});
+			const res = await rpc
+				.request<GitRpcAck>("github.authLogout", {})
+				.catch(err => ({ error: err instanceof Error ? err.message : String(err) }));
+			if (res?.error) setFlowError(res.error);
+			else setFlowError(null);
 		} finally {
 			await Promise.all([refreshAuth(), refreshAccounts(), refreshBindings()]);
 		}
@@ -227,6 +234,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		tokenTail: string;
 		invalidReason?: string;
 	}
+	// Named response types keep the literal RPC method readable to the client
+	// method-name gate (it does not parse semicolons inside inline generics).
+	type GitAccountListResult = { accounts?: GitAccountRow[]; warning?: string };
 	const [accounts, setAccounts] = useState<GitAccountRow[] | null>(null);
 	const [patHost, setPatHost] = useState("");
 	const [patToken, setPatToken] = useState("");
@@ -234,15 +244,18 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [patError, setPatError] = useState<string | null>(null);
 	const [accountBusy, setAccountBusy] = useState<string | null>(null);
 	const [accountError, setAccountError] = useState<string | null>(null);
+	const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
 	const refreshAccounts = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
-			const res = await rpc.request<{ accounts?: GitAccountRow[] }>("github.accountList", {});
+			const res = await rpc.request<GitAccountListResult>("github.accountList", {});
 			setAccounts(Array.isArray(res?.accounts) ? res.accounts : []);
+			setStorageWarning(typeof res?.warning === "string" && res.warning ? res.warning : null);
 		} catch {
 			// daemon predates github.accountList — keep the section hidden
 			setAccounts(null);
+			setStorageWarning(null);
 		}
 	}, [rpc]);
 
@@ -343,8 +356,12 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		const ok = await confirm(t("general.confirmRemoveGitAccount"), undefined, { destructive: true });
 		if (!ok) return;
 		setAccountBusy(id);
+		setAccountError(null);
 		try {
-			await rpc.request("github.accountRemove", { id }).catch(() => null);
+			const res = await rpc
+				.request<GitRpcAck>("github.accountRemove", { id })
+				.catch(err => ({ error: err instanceof Error ? err.message : String(err) }));
+			if (res?.error) setAccountError(res.error);
 			await Promise.all([refreshAccounts(), refreshAuth(), refreshBindings()]);
 		} finally {
 			setAccountBusy(null);
@@ -589,6 +606,15 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				<div className="gui-settings-section">
 					<div className="gui-settings-section-title">{t("general.gitAccounts")}</div>
 					<div className="gui-settings-section-desc">{t("general.gitAccountsDescription")}</div>
+					{storageWarning && (
+						<div
+							className="mb-2 text-[12.5px] text-[var(--color-warning)]"
+							role="status"
+							data-git-storage-warning=""
+						>
+							{storageWarning}
+						</div>
+					)}
 					{accounts.length === 0 ? (
 						<div className="gui-settings-row">
 							<div className="gui-settings-row-desc">{t("general.noGitAccounts")}</div>

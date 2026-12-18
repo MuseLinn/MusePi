@@ -70,7 +70,7 @@ function setSelectValue(select: HTMLSelectElement, value: string): void {
 	select.dispatchEvent(new window.Event("change", { bubbles: true }));
 }
 
-function makeRpc(initial: Account[], initialBindings: RepoBinding[] = []) {
+function makeRpc(initial: Account[], initialBindings: RepoBinding[] = [], accountWarning?: string) {
 	let accounts = initial.map(a => ({ ...a }));
 	let bindings = initialBindings.map(b => ({ ...b }));
 	let activeId = initial.find(a => a.active)?.id ?? null;
@@ -113,7 +113,9 @@ function makeRpc(initial: Account[], initialBindings: RepoBinding[] = []) {
 						}
 					: { installed: true, authenticated: false };
 			}
-			if (method === "github.accountList") return { accounts: list() };
+			if (method === "github.accountList") {
+				return { accounts: list(), ...(accountWarning ? { warning: accountWarning } : {}) };
+			}
 			if (method === "github.accountSetActive") {
 				if (!accounts.some(a => a.id === params.id)) return { error: "unknown account" };
 				activeId = String(params.id);
@@ -207,6 +209,16 @@ async function mountSection(rpc: never): Promise<HTMLElement> {
 }
 
 describe("Settings → Git GitHub accounts (W528)", () => {
+	it("shows the daemon's secure-storage warning beside the account list", async () => {
+		const warning =
+			"GitHub token secure storage (Windows DPAPI) is unavailable: keychain locked. No plaintext token was saved.";
+		const { rpc } = makeRpc(ACCOUNTS, [], warning);
+		const container = await mountSection(rpc);
+		await until(() => container.querySelector("[data-git-storage-warning]") !== null, "storage warning");
+		expect(container.querySelector("[data-git-storage-warning]")?.textContent).toBe(warning);
+		expect(container.querySelector('[data-git-account="github.com/bot"]') !== null).toBe(true);
+	});
+
 	it("switches active account, refreshes auth and exposes the active marker", async () => {
 		const { rpc, calls } = makeRpc(ACCOUNTS);
 		const container = await mountSection(rpc);

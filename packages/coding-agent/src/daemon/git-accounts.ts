@@ -1,27 +1,42 @@
 /**
  * Git host accounts — the daemon's one store for source-control credentials.
  *
- * One JSON document per agent dir (`git-accounts.json`, mode 0600) holds
- * every connected account keyed by host, with one ACTIVE account per host.
- * The GUI lists accounts with masked tokens; RPC handlers receive the raw
- * token only through `activeTokenForHost`.
+ * `git-accounts.json` (mode 0600) holds only non-secret metadata keyed by host:
+ * account ids, identity fields, the active pointer, masked token tails and
+ * `repoBindings`. Raw tokens live in the OS-backed secure storage (`git-token-vault.ts`,
+ * keyed by each account's stable `credentialRef`):
+ *   - Windows DPAPI ciphertext under `<agentDir>/git-tokens.dpapi/`
+ *   - macOS Keychain generic passwords
+ *   - Linux Secret Service entries via `secret-tool`
+ * Tokens are never serialized into this JSON file, logs or diagnostics. Reads
+ * hydrate them only where a credential is actually needed (`activeTokenForHost`,
+ * `repoBindingAccount`); list views use the stored masked tail.
  *
- * Why a store instead of the old single `github-token.json`: the previous
- * shape held exactly one token for exactly github.com — no second account,
- * no enterprise host, no notion of which login a token belongs to. The
- * host-keyed shape is the persistence half of the provider-descriptor git
- * model (GitHub / GitHub Enterprise / GitLab / Gitea / Forgejo all reduce
- * to host + apiBase + token); hosts this build cannot drive yet simply
- * never get an account.
+ * Legacy migrations (idempotent, atomic):
+ *   - `git-accounts.json` written by older builds with inline `token` fields:
+ *     each token is copied to secure storage first, then the metadata file is
+ *     rewritten atomically without tokens; the old file stays untouched if
+ *     secure storage is unavailable.
+ *   - `github-token.json` (single token/login/email/updatedAt): token moves to
+ *     secure storage; metadata is written; only then is the legacy file removed.
  *
- * Legacy migration: `github-token.json` (token/login/email/updatedAt)
- * imports as the active `github.com` account on first read, then the old
- * file is removed — one source of truth from then on.
+ * If secure storage is unavailable or an entry is corrupted, credentials fail
+ * closed (no token is returned, no plaintext fallback is written) and the
+ * issue is exposed through `getGitTokenStorageIssue` so RPCs can surface a
+ * clear user-visible diagnostic.
  */
 
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
+import {
+	currentGitTokenVaultBackend,
+	GitTokenVaultError,
+	type GitTokenVaultErrorCode,
+	getGitTokenVault,
+	gitTokenVaultErrorText,
+} from "./git-token-vault";
 
 /** Source-control hosts this build can authenticate. More hosts extend
  *  this union as their RPC surface lands — the store is host-agnostic. */
@@ -35,7 +50,7 @@ export interface GitAccountRecord {
 	kind: GitAccountKind;
 	/** REST API origin for the host; null = the host's default. */
 	apiBase: string | null;
-	/** Raw credential. Never leaves this module except via activeTokenForHost. */
+	/** Raw credential, hydrated from secure storage on demand. Never serialized. */
 	token: string;
 	login?: string;
 	/** Numeric GitHub user id — lets the UI generate `<id>+<login>@users.noreply.github.com`. */
@@ -45,6 +60,10 @@ export interface GitAccountRecord {
 	/** Last identity/credential validation failure (e.g. 401). Cleared on a new token or success. */
 	invalidReason?: string;
 	invalidAt?: string;
+	/** Stable opaque ref for this account's secure-store entry (not a secret). */
+	credentialRef?: string;
+	/** Masked token suffix persisted for list views (`…abcd`). */
+	tokenTail?: string;
 }
 
 /** What list endpoints return: everything except the raw token. */
@@ -93,18 +112,140 @@ export interface GitRepoBindingInput {
 	accountId: string;
 }
 
+/** User-visible secure-storage diagnostic (never contains a token). */
+export interface GitTokenStorageIssue {
+	code: GitTokenVaultErrorCode | "store_corrupt";
+	backend: string;
+	message: string;
+}
+
+interface StoredGitAccountRecord {
+	id: string;
+	host: string;
+	kind: GitAccountKind;
+	apiBase: string | null;
+	credentialRef: string;
+	tokenTail?: string;
+	login?: string;
+	userId?: number;
+	email?: string;
+	updatedAt: string;
+	invalidReason?: string;
+	invalidAt?: string;
+}
+
 interface GitAccountsFile {
 	version: 1;
 	/** Account id carrying RPCs for each host. */
 	activeByHost: Record<string, string>;
-	accounts: GitAccountRecord[];
+	accounts: StoredGitAccountRecord[];
 	/** Per-repo identity overrides; unbound repos fall back to activeByHost. */
 	repoBindings: Record<string, GitRepoBindingRecord>;
+}
+
+type RawAccountInput = Partial<StoredGitAccountRecord> & {
+	id?: unknown;
+	host?: unknown;
+	kind?: unknown;
+	apiBase?: unknown;
+	credentialRef?: unknown;
+	tokenTail?: unknown;
+	token?: unknown;
+	login?: unknown;
+	userId?: unknown;
+	email?: unknown;
+	updatedAt?: unknown;
+	invalidReason?: unknown;
+	invalidAt?: unknown;
+};
+
+interface WorkingAccount extends StoredGitAccountRecord {
+	token?: string;
+	login?: string;
+	userId?: number;
+	email?: string;
+	updatedAt: string;
+	invalidReason?: string;
+	invalidAt?: string;
+	kind: GitAccountKind;
+	apiBase: string | null;
+}
+
+interface NormalizeResult {
+	store: GitAccountsFile;
+	pendingTokens: Map<string, string>;
+	droppedRefs: string[];
+	changed: boolean;
 }
 
 const DEFAULT_API_BASE: Record<GitAccountKind, string | null> = {
 	github: "https://api.github.com",
 };
+
+const storageIssues = new Map<string, GitTokenStorageIssue>();
+const blockedMigrations = new Set<string>();
+
+function resolveAgentDir(agentDir?: string): string {
+	return path.resolve(agentDir ?? getAgentDir());
+}
+
+export function getGitTokenStorageIssue(agentDir?: string): GitTokenStorageIssue | null {
+	return storageIssues.get(resolveAgentDir(agentDir)) ?? null;
+}
+
+export function getGitTokenStorageBackend(): string {
+	return currentGitTokenVaultBackend();
+}
+
+function recordVaultIssue(
+	agentDir: string,
+	error: unknown,
+	fallbackCode: GitTokenVaultErrorCode,
+): GitTokenStorageIssue {
+	const issue: GitTokenStorageIssue =
+		error instanceof GitTokenVaultError
+			? { code: error.code, backend: error.backend, message: error.message }
+			: {
+					code: fallbackCode,
+					backend: currentGitTokenVaultBackend(),
+					message: `GitHub token secure storage (${currentGitTokenVaultBackend()}) failed (${fallbackCode}); no plaintext token was saved.`,
+				};
+	storageIssues.set(resolveAgentDir(agentDir), issue);
+	return issue;
+}
+
+function recordStoreIssue(agentDir: string | undefined, message: string): void {
+	storageIssues.set(resolveAgentDir(agentDir), {
+		code: "store_corrupt",
+		backend: currentGitTokenVaultBackend(),
+		message,
+	});
+}
+
+function clearIssue(agentDir?: string): void {
+	const dir = resolveAgentDir(agentDir);
+	storageIssues.delete(dir);
+	blockedMigrations.delete(dir);
+}
+
+function issueVaultCode(issue: GitTokenStorageIssue): GitTokenVaultErrorCode {
+	return issue.code === "unavailable" ||
+		issue.code === "corrupted" ||
+		issue.code === "write_failed" ||
+		issue.code === "delete_failed"
+		? issue.code
+		: "unavailable";
+}
+
+function migrationBlockedError(agentDir?: string): GitTokenVaultError {
+	const dir = resolveAgentDir(agentDir);
+	const issue = storageIssues.get(dir);
+	return new GitTokenVaultError(
+		issue ? issueVaultCode(issue) : "unavailable",
+		issue?.backend ?? currentGitTokenVaultBackend(),
+		"plaintext token migration is pending; restore the OS credential store and retry",
+	);
+}
 
 function accountsPath(agentDir?: string): string {
 	return path.join(agentDir ?? getAgentDir(), "git-accounts.json");
@@ -132,23 +273,52 @@ function emptyFile(): GitAccountsFile {
 	return { version: 1, activeByHost: {}, accounts: [], repoBindings: {} };
 }
 
-function newestAccountForHost(accounts: readonly GitAccountRecord[], host: string): GitAccountRecord | undefined {
+function newestAccountForHost(
+	accounts: readonly StoredGitAccountRecord[],
+	host: string,
+): StoredGitAccountRecord | undefined {
 	return accounts.filter(a => a.host === host).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 }
 
-/**
- * Repair legacy/duplicate document shapes on load: an account whose id still
- * says `github.com/pat` but now carries a login is migrated to the canonical
- * `host/login` id; a same-login zombie is dropped (preferring the newer token);
- * `activeByHost` pointers always point at a surviving account (promoting the
- * newest same-host account when the old pointer dangled).
- */
-function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; changed: boolean } {
+function isRawAccount(value: unknown): value is RawAccountInput {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+	const a = value as RawAccountInput;
+	if (typeof a.id !== "string" || typeof a.host !== "string") return false;
+	return typeof a.token === "string" || (typeof a.credentialRef === "string" && a.credentialRef.trim().length > 0);
+}
+
+function asString(value: unknown): string | undefined {
+	return typeof value === "string" ? value : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function normalizeStore(store: GitAccountsFile): NormalizeResult {
 	let changed = false;
 	const oldToNew = new Map<string, string>();
-	const byId = new Map<string, GitAccountRecord>();
-	for (const source of store.accounts) {
-		const account = { ...source };
+	const byId = new Map<string, WorkingAccount>();
+	const droppedRefs = new Set<string>();
+	for (const rawSource of store.accounts as unknown as RawAccountInput[]) {
+		const source = rawSource as RawAccountInput & { id: string; host: string };
+		const originalId = source.id;
+		const account: WorkingAccount = {
+			id: originalId,
+			host: source.host,
+			kind: source.kind === "github" || source.kind === undefined ? "github" : "github",
+			apiBase: source.apiBase ?? null,
+			credentialRef: typeof source.credentialRef === "string" ? source.credentialRef.trim() : "",
+			...(typeof source.tokenTail === "string" ? { tokenTail: source.tokenTail } : {}),
+			...(typeof source.login === "string" ? { login: source.login } : {}),
+			...(asNumber(source.userId) !== undefined ? { userId: asNumber(source.userId) } : {}),
+			...(typeof source.email === "string" ? { email: source.email } : {}),
+			updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : new Date(0).toISOString(),
+			...(typeof source.invalidReason === "string" ? { invalidReason: source.invalidReason } : {}),
+			...(typeof source.invalidAt === "string" ? { invalidAt: source.invalidAt } : {}),
+			...(typeof source.token === "string" ? { token: source.token } : {}),
+		};
+		if (typeof source.token === "string") changed = true;
 		const login = account.login?.trim() || undefined;
 		const targetId = login ? `${account.host}/${login}` : account.id;
 		if (targetId !== account.id) {
@@ -158,29 +328,41 @@ function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; chang
 		if (typeof source.login === "string" && source.login !== (login ?? "")) {
 			if (login) account.login = login;
 			else delete account.login;
+			changed = true;
 		}
-		oldToNew.set(source.id, account.id);
+		if (!account.credentialRef) {
+			account.credentialRef = targetId;
+			changed = true;
+		}
+		if (typeof source.token === "string" && source.token.length > 0 && !account.tokenTail) {
+			account.tokenTail = maskTail(source.token);
+			changed = true;
+		}
+		oldToNew.set(originalId, account.id);
 		const existing = byId.get(account.id);
 		if (!existing) {
 			byId.set(account.id, account);
 			continue;
 		}
-		const existingCanonical = existing.id === source.id;
-		const candidateCanonical = account.id === source.id;
+		const existingCanonical = existing.id === originalId;
+		const candidateCanonical = account.id === originalId;
 		const preferCandidate =
 			existingCanonical !== candidateCanonical
 				? candidateCanonical
 				: account.updatedAt.localeCompare(existing.updatedAt) > 0;
 		if (preferCandidate) {
 			if (existing.email && !account.email) account.email = existing.email;
+			if (existing.credentialRef) droppedRefs.add(existing.credentialRef);
 			byId.set(account.id, account);
-		} else if (account.email && !existing.email) {
-			existing.email = account.email;
+		} else {
+			if (account.email && !existing.email) existing.email = account.email;
+			if (account.credentialRef) droppedRefs.add(account.credentialRef);
 		}
 		changed = true;
 	}
 	const accounts = [...byId.values()];
 	if (accounts.length !== store.accounts.length) changed = true;
+	if (accounts.length !== byId.size) changed = true;
 	const activeByHost: Record<string, string> = { ...store.activeByHost };
 	const seenHosts = new Set([...accounts.map(a => a.host), ...Object.keys(activeByHost)]);
 	for (const host of seenHosts) {
@@ -188,8 +370,7 @@ function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; chang
 		const mapped = current ? (oldToNew.get(current) ?? current) : undefined;
 		let next = mapped;
 		if (!next || !byId.has(next)) {
-			const promote = newestAccountForHost(accounts, host);
-			next = promote?.id;
+			next = newestAccountForHost(accounts, host)?.id;
 		}
 		if (next) {
 			if (activeByHost[host] !== next) activeByHost[host] = next;
@@ -198,11 +379,7 @@ function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; chang
 		}
 		if (current !== activeByHost[host]) changed = true;
 	}
-	const normalized: GitAccountsFile = { version: 1, activeByHost, accounts, repoBindings: {} };
-	// Repo bindings are cleaned alongside accounts: remap ids renamed during
-	// normalization, drop malformed keys and bindings whose account vanished
-	// or changed host, so an unbound repo falls back to the host active
-	// account instead of pointing at a nonexistent credential.
+	const repoBindings: Record<string, GitRepoBindingRecord> = {};
 	for (const [rawKey, rawBinding] of Object.entries(store.repoBindings ?? {})) {
 		if (!rawBinding || typeof rawBinding !== "object") {
 			changed = true;
@@ -230,82 +407,206 @@ function normalizeStore(store: GitAccountsFile): { store: GitAccountsFile; chang
 		if (!prev || prev.host !== next.host || prev.accountId !== next.accountId || prev.createdAt !== next.createdAt) {
 			changed = true;
 		}
-		normalized.repoBindings[key] = next;
+		repoBindings[key] = next;
 	}
-	if (Object.keys(store.repoBindings ?? {}).length !== Object.keys(normalized.repoBindings).length) changed = true;
-	if (JSON.stringify(normalized) !== JSON.stringify(store)) changed = true;
-	return { store: normalized, changed };
+	if (Object.keys(store.repoBindings ?? {}).length !== Object.keys(repoBindings).length) changed = true;
+
+	const storedAccounts: StoredGitAccountRecord[] = [];
+	const pendingTokens = new Map<string, string>();
+	for (const account of accounts) {
+		const token = account.token;
+		if (typeof token === "string" && token.length > 0) pendingTokens.set(account.credentialRef, token);
+		const stored: StoredGitAccountRecord = {
+			id: account.id,
+			host: account.host,
+			kind: account.kind,
+			apiBase: account.apiBase,
+			credentialRef: account.credentialRef,
+			...(account.tokenTail !== undefined ? { tokenTail: account.tokenTail } : {}),
+			...(account.login !== undefined ? { login: account.login } : {}),
+			...(account.userId !== undefined ? { userId: account.userId } : {}),
+			...(account.email !== undefined ? { email: account.email } : {}),
+			updatedAt: account.updatedAt,
+			...(account.invalidReason !== undefined ? { invalidReason: account.invalidReason } : {}),
+			...(account.invalidAt !== undefined ? { invalidAt: account.invalidAt } : {}),
+		};
+		storedAccounts.push(stored);
+	}
+	const survivingRefs = new Set(storedAccounts.map(a => a.credentialRef));
+	return {
+		store: { version: 1, activeByHost, accounts: storedAccounts, repoBindings },
+		pendingTokens,
+		droppedRefs: [...droppedRefs].filter(ref => !survivingRefs.has(ref)),
+		changed,
+	};
 }
 
-/** Read the store, migrating the legacy single-token file on first use. */
-function readStore(agentDir?: string): GitAccountsFile {
+function writeStore(store: GitAccountsFile, agentDir?: string): void {
+	const dir = resolveAgentDir(agentDir);
+	if (blockedMigrations.has(dir)) throw migrationBlockedError(agentDir);
 	const file = accountsPath(agentDir);
+	const tmp = `${file}.${process.pid}.${Date.now()}.${randomUUID().slice(0, 8)}.tmp`;
 	try {
-		const raw = fs.readFileSync(file, "utf8");
-		const parsed = JSON.parse(raw) as Partial<GitAccountsFile>;
-		if (Array.isArray(parsed.accounts)) {
-			const normalized = normalizeStore({
-				version: 1,
-				activeByHost: parsed.activeByHost && typeof parsed.activeByHost === "object" ? parsed.activeByHost : {},
-				accounts: parsed.accounts.filter(
-					(a): a is GitAccountRecord =>
-						typeof a?.id === "string" && typeof a?.host === "string" && typeof a?.token === "string",
-				),
-				repoBindings:
-					parsed.repoBindings && typeof parsed.repoBindings === "object" && !Array.isArray(parsed.repoBindings)
-						? (parsed.repoBindings as Record<string, GitRepoBindingRecord>)
-						: {},
-			});
-			if (normalized.changed) writeStore(normalized.store, agentDir);
-			return normalized.store;
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
+		fs.renameSync(tmp, file);
+	} catch (err) {
+		try {
+			fs.unlinkSync(tmp);
+		} catch {
+			// best effort
 		}
+		throw err;
+	}
+}
+
+function commitMigration(
+	normalized: NormalizeResult,
+	agentDir?: string,
+	opts: { legacy?: boolean; forceWrite?: boolean } = {},
+): GitAccountsFile {
+	const dir = resolveAgentDir(agentDir);
+	const store = normalized.store;
+	if (normalized.pendingTokens.size > 0) {
+		try {
+			const vault = getGitTokenVault();
+			for (const [ref, token] of normalized.pendingTokens) {
+				vault.set(dir, ref, token);
+			}
+			// Tokens are now in the secure store, so the metadata rewrite is
+			// allowed even when an earlier attempt had blocked migration.
+			blockedMigrations.delete(dir);
+		} catch (err) {
+			recordVaultIssue(dir, err, "unavailable");
+			blockedMigrations.add(dir);
+			return store;
+		}
+	}
+	for (const ref of normalized.droppedRefs) {
+		try {
+			getGitTokenVault().delete(dir, ref);
+		} catch (err) {
+			recordVaultIssue(dir, err, "delete_failed");
+		}
+	}
+	if (normalized.changed || opts.forceWrite) {
+		try {
+			writeStore(store, agentDir);
+		} catch (err) {
+			if (err instanceof GitTokenVaultError && blockedMigrations.has(dir)) {
+				return store;
+			}
+			const issue = recordVaultIssue(dir, err, "write_failed");
+			if (normalized.pendingTokens.size > 0) blockedMigrations.add(dir);
+			if (opts.legacy) {
+				storageIssues.set(dir, issue);
+			}
+			return store;
+		}
+	}
+	if (opts.legacy) {
+		try {
+			fs.unlinkSync(legacyTokenPath(agentDir));
+		} catch {
+			// already gone / not ours to delete
+		}
+	}
+	if (normalized.pendingTokens.size > 0) clearIssue(agentDir);
+	else if (storageIssues.get(dir)?.code === "store_corrupt") clearIssue(agentDir);
+	return store;
+}
+
+/** Read metadata, migrating inline plaintext tokens / legacy single-token file. */
+function readStore(agentDir?: string): GitAccountsFile {
+	const dir = resolveAgentDir(agentDir);
+	const file = accountsPath(agentDir);
+	let rawText: string | null = null;
+	try {
+		rawText = fs.readFileSync(file, "utf8");
 	} catch {
-		// missing or corrupt → fall through to legacy/migration
+		// missing — try legacy
+	}
+	if (rawText !== null) {
+		try {
+			const parsed = JSON.parse(rawText) as Partial<GitAccountsFile> & { accounts?: unknown };
+			if (Array.isArray(parsed.accounts)) {
+				const rawAccounts = parsed.accounts.filter(isRawAccount);
+				const normalized = normalizeStore({
+					version: 1,
+					activeByHost:
+						parsed.activeByHost && typeof parsed.activeByHost === "object" && !Array.isArray(parsed.activeByHost)
+							? (parsed.activeByHost as Record<string, string>)
+							: {},
+					accounts: rawAccounts as unknown as StoredGitAccountRecord[],
+					repoBindings:
+						parsed.repoBindings && typeof parsed.repoBindings === "object" && !Array.isArray(parsed.repoBindings)
+							? (parsed.repoBindings as Record<string, GitRepoBindingRecord>)
+							: {},
+				});
+				return commitMigration(normalized, agentDir);
+			}
+		} catch {
+			// missing or corrupt → fall through to legacy/migration
+		}
 	}
 	// First run on an upgraded install: adopt the old github-token.json.
+	let legacyRaw: string | null = null;
 	try {
-		const raw = fs.readFileSync(legacyTokenPath(agentDir), "utf8");
-		const parsed = JSON.parse(raw) as { token?: string; login?: string; email?: string; updatedAt?: string };
-		if (typeof parsed.token === "string" && parsed.token.length > 0) {
-			const account = buildAccount({
-				host: "github.com",
-				kind: "github",
-				apiBase: null,
-				token: parsed.token,
-				login: typeof parsed.login === "string" ? parsed.login : undefined,
-				email: typeof parsed.email === "string" ? parsed.email : undefined,
-				updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : undefined,
-			});
-			const migrated: GitAccountsFile = {
-				version: 1,
-				activeByHost: { "github.com": account.id },
-				accounts: [account],
-				repoBindings: {},
-			};
-			writeStore(migrated, agentDir);
-			try {
-				fs.unlinkSync(legacyTokenPath(agentDir));
-			} catch {
-				// leave the orphan — the new file is authoritative from here
-			}
-			return migrated;
-		}
+		legacyRaw = fs.readFileSync(legacyTokenPath(agentDir), "utf8");
 	} catch {
 		// no legacy file — fresh install
 	}
-	try {
-		fs.unlinkSync(legacyTokenPath(agentDir));
-	} catch {
-		// already gone / not ours to delete
+	if (legacyRaw !== null) {
+		try {
+			const parsed = JSON.parse(legacyRaw) as {
+				token?: string;
+				login?: string;
+				email?: string;
+				updatedAt?: string;
+			};
+			if (typeof parsed.token === "string" && parsed.token.length > 0) {
+				const working = buildWorkingAccount({
+					host: "github.com",
+					kind: "github",
+					apiBase: null,
+					token: parsed.token,
+					login: typeof parsed.login === "string" ? parsed.login : undefined,
+					email: typeof parsed.email === "string" ? parsed.email : undefined,
+					updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : undefined,
+				});
+				const stored = toStored(working);
+				const migrated: NormalizeResult = {
+					store: {
+						version: 1,
+						activeByHost: { [stored.host]: stored.id },
+						accounts: [stored],
+						repoBindings: {},
+					},
+					pendingTokens: new Map([[stored.credentialRef, parsed.token]]),
+					droppedRefs: [],
+					changed: true,
+				};
+				return commitMigration(migrated, agentDir, { legacy: true });
+			}
+		} catch {
+			// corrupt legacy file — fall through to empty store
+		}
+		try {
+			fs.unlinkSync(legacyTokenPath(agentDir));
+		} catch {
+			// best effort
+		}
+	}
+	if (rawText !== null) {
+		recordStoreIssue(
+			agentDir,
+			"Git account metadata file (git-accounts.json) is unreadable; account list fell back to the legacy source or empty state.",
+		);
 	}
 	return emptyFile();
 }
 
-function writeStore(store: GitAccountsFile, agentDir?: string): void {
-	fs.writeFileSync(accountsPath(agentDir), JSON.stringify(store, null, 2), { mode: 0o600 });
-}
-
-function buildAccount(input: {
+function buildWorkingAccount(input: {
 	host: string;
 	kind: GitAccountKind;
 	apiBase: string | null;
@@ -314,19 +615,84 @@ function buildAccount(input: {
 	userId?: number;
 	email?: string;
 	updatedAt?: string;
-}): GitAccountRecord {
+	credentialRef?: string;
+}): WorkingAccount {
 	const host = normalizeGitHost(input.host);
 	const login = input.login?.trim() ? input.login.trim() : undefined;
+	const id = `${host}/${login ?? "pat"}`;
+	const credentialRef = input.credentialRef?.trim() || id;
 	return {
-		id: `${host}/${login ?? "pat"}`,
+		id,
 		host,
 		kind: input.kind,
 		apiBase: input.apiBase ?? DEFAULT_API_BASE[input.kind] ?? null,
+		credentialRef,
+		tokenTail: maskTail(input.token),
 		token: input.token,
 		login,
 		...(typeof input.userId === "number" && Number.isFinite(input.userId) ? { userId: input.userId } : {}),
 		email: input.email?.trim() ? input.email.trim() : undefined,
 		updatedAt: input.updatedAt ?? new Date().toISOString(),
+	};
+}
+
+function toStored(account: WorkingAccount): StoredGitAccountRecord {
+	return {
+		id: account.id,
+		host: account.host,
+		kind: account.kind,
+		apiBase: account.apiBase,
+		credentialRef: account.credentialRef,
+		...(account.tokenTail !== undefined ? { tokenTail: account.tokenTail } : {}),
+		...(account.login !== undefined ? { login: account.login } : {}),
+		...(account.userId !== undefined ? { userId: account.userId } : {}),
+		...(account.email !== undefined ? { email: account.email } : {}),
+		updatedAt: account.updatedAt,
+		...(account.invalidReason !== undefined ? { invalidReason: account.invalidReason } : {}),
+		...(account.invalidAt !== undefined ? { invalidAt: account.invalidAt } : {}),
+	};
+}
+
+function toPublic(stored: StoredGitAccountRecord, activeByHost: Record<string, string>): GitAccountPublic {
+	return {
+		id: stored.id,
+		host: stored.host,
+		kind: stored.kind,
+		apiBase: stored.apiBase,
+		login: stored.login,
+		...(stored.userId !== undefined ? { userId: stored.userId } : {}),
+		email: stored.email,
+		updatedAt: stored.updatedAt,
+		active: activeByHost[stored.host] === stored.id,
+		tokenTail: stored.tokenTail ?? "",
+		...(stored.invalidReason ? { invalidReason: stored.invalidReason } : {}),
+	};
+}
+
+function hydrateStoredAccount(agentDir: string | undefined, stored: StoredGitAccountRecord): GitAccountRecord | null {
+	let token: string | null;
+	try {
+		token = getGitTokenVault().get(resolveAgentDir(agentDir), stored.credentialRef);
+	} catch (err) {
+		recordVaultIssue(resolveAgentDir(agentDir), err, "unavailable");
+		return null;
+	}
+	if (token === null || token === "") {
+		recordVaultIssue(
+			resolveAgentDir(agentDir),
+			new GitTokenVaultError(
+				"corrupted",
+				currentGitTokenVaultBackend(),
+				"the token entry is missing from secure storage",
+			),
+			"corrupted",
+		);
+		return null;
+	}
+	return {
+		...stored,
+		token,
+		tokenTail: stored.tokenTail ?? maskTail(token),
 	};
 }
 
@@ -336,19 +702,17 @@ export function listGitAccounts(agentDir?: string): GitAccountPublic[] {
 	const active = store.activeByHost;
 	return [...store.accounts]
 		.sort((a, b) => (a.host === b.host ? b.updatedAt.localeCompare(a.updatedAt) : a.host.localeCompare(b.host)))
-		.map(a => ({
-			id: a.id,
-			host: a.host,
-			kind: a.kind,
-			apiBase: a.apiBase,
-			login: a.login,
-			...(a.userId !== undefined ? { userId: a.userId } : {}),
-			email: a.email,
-			updatedAt: a.updatedAt,
-			active: active[a.host] === a.id,
-			tokenTail: maskTail(a.token),
-			...(a.invalidReason ? { invalidReason: a.invalidReason } : {}),
-		}));
+		.map(stored => {
+			if (stored.tokenTail === undefined) {
+				try {
+					const token = getGitTokenVault().get(resolveAgentDir(agentDir), stored.credentialRef);
+					if (token) stored.tokenTail = maskTail(token);
+				} catch (err) {
+					recordVaultIssue(resolveAgentDir(agentDir), err, "unavailable");
+				}
+			}
+			return toPublic(stored, active);
+		});
 }
 
 function toRepoBindingView(key: string, binding: GitRepoBindingRecord, store: GitAccountsFile): GitRepoBindingView {
@@ -418,24 +782,35 @@ export function clearRepoBinding(key: string, agentDir?: string): boolean {
 }
 
 /** The account bound to a canonical repo key, with its token (for credential
- *  injection only). Returns null when the key is unbound. */
+ *  injection only). Returns null when the key is unbound or the token cannot
+ *  be read from secure storage. */
 export function repoBindingAccount(key: string, agentDir?: string): GitAccountRecord | null {
 	const store = readStore(agentDir);
 	const binding = store.repoBindings[key];
 	if (!binding) return null;
-	return store.accounts.find(a => a.id === binding.accountId && a.host === binding.host) ?? null;
+	const stored = store.accounts.find(a => a.id === binding.accountId && a.host === binding.host);
+	if (!stored) return null;
+	return (
+		hydrateStoredAccount(agentDir, stored) ?? {
+			...stored,
+			token: "",
+			tokenTail: stored.tokenTail ?? "",
+		}
+	);
 }
 
 /**
  * The credential RPC handlers spawn with (GH_TOKEN). One account per host
  * is active; adding an account makes it active (it was just validated, the
- * stale one was not).
+ * stale one was not). Fails closed to null when secure storage cannot read it.
  */
 export function activeTokenForHost(host: string, agentDir?: string): GitAccountRecord | null {
 	const store = readStore(agentDir);
 	const id = store.activeByHost[normalizeGitHost(host)];
 	if (!id) return null;
-	return store.accounts.find(a => a.id === id) ?? null;
+	const stored = store.accounts.find(a => a.id === id);
+	if (!stored) return null;
+	return hydrateStoredAccount(agentDir, stored);
 }
 
 /** Make an existing account the active credential for its host. Returns the
@@ -447,15 +822,17 @@ export function setActiveGitAccount(id: string, agentDir?: string): GitAccountRe
 	store.activeByHost[account.host] = account.id;
 	try {
 		writeStore(store, agentDir);
-	} catch {
+	} catch (err) {
+		if (err instanceof GitTokenVaultError) throw err;
 		// same tolerance as upsert: the live store may be unavailable
 	}
-	return account;
+	return { ...account, token: "" };
 }
 
 /** Insert or replace an account for (host, login) — same login re-login
  *  replaces the token, a different login adds a second account. Makes the
- *  account active for its host. Returns the stored record. */
+ *  account active for its host. Returns the stored record. Throws when secure
+ *  storage cannot persist the token (no plaintext fallback). */
 export function upsertGitAccount(
 	input: {
 		host: string;
@@ -468,11 +845,18 @@ export function upsertGitAccount(
 	},
 	agentDir?: string,
 ): GitAccountRecord {
+	const dir = resolveAgentDir(agentDir);
 	const store = readStore(agentDir);
-	const account = buildAccount({ ...input, apiBase: input.apiBase ?? null });
+	if (blockedMigrations.has(dir)) throw migrationBlockedError(agentDir);
+	const account = buildWorkingAccount({
+		...input,
+		apiBase: input.apiBase ?? null,
+	});
+	const sameId = store.accounts.find(a => a.id === account.id);
 	// A zombie `host/pat` entry carrying the same login is superseded by the
 	// canonical login id; drop it so a re-login never leaves two accounts and
 	// move any repo bindings pointing at the zombie to the surviving account.
+	const supersededRefs: string[] = [];
 	if (account.login) {
 		const superseded = store.accounts
 			.filter(
@@ -483,6 +867,11 @@ export function upsertGitAccount(
 			)
 			.map(a => a.id);
 		if (superseded.length > 0) {
+			for (const removed of store.accounts.filter(a => superseded.includes(a.id))) {
+				if (removed.credentialRef && removed.credentialRef !== sameId?.credentialRef) {
+					supersededRefs.push(removed.credentialRef);
+				}
+			}
 			store.accounts = store.accounts.filter(a => !superseded.includes(a.id));
 			for (const [key, binding] of Object.entries(store.repoBindings)) {
 				if (superseded.includes(binding.accountId)) {
@@ -491,19 +880,48 @@ export function upsertGitAccount(
 			}
 		}
 	}
-	// Same account (same id) is replaced in place; everything else keeps
-	// its slot so list ordering stays stable across a re-login.
+	account.credentialRef = sameId?.credentialRef ?? account.id;
+	if (store.accounts.some(a => a.id !== account.id && a.credentialRef === account.credentialRef)) {
+		account.credentialRef = `${account.id}#${randomUUID().slice(0, 8)}`;
+	}
+	try {
+		getGitTokenVault().set(dir, account.credentialRef, input.token);
+	} catch (err) {
+		recordVaultIssue(dir, err, "unavailable");
+		if (err instanceof GitTokenVaultError) throw err;
+		const rawMessage = gitTokenVaultErrorText(err);
+		const safeMessage = rawMessage
+			.split(input.token)
+			.join("[secret]")
+			.split(Buffer.from(input.token, "utf8").toString("base64"))
+			.join("[secret]");
+		throw new GitTokenVaultError("write_failed", currentGitTokenVaultBackend(), safeMessage);
+	}
+	const stored = toStored(account);
 	const idx = store.accounts.findIndex(a => a.id === account.id);
-	if (idx >= 0) store.accounts[idx] = account;
-	else store.accounts.push(account);
+	if (idx >= 0) store.accounts[idx] = stored;
+	else store.accounts.push(stored);
 	store.activeByHost[account.host] = account.id;
 	try {
 		writeStore(store, agentDir);
-	} catch {
-		// agent dir unavailable — account lost on restart, same tolerance
-		// the legacy file had
+	} catch (err) {
+		const issue = recordVaultIssue(dir, err, "write_failed");
+		throw new GitTokenVaultError(
+			issue.code === "write_failed" ? "write_failed" : "unavailable",
+			issue.backend,
+			issue.message,
+		);
 	}
-	return account;
+	clearIssue(agentDir);
+	for (const ref of supersededRefs) {
+		if (ref === account.credentialRef) continue;
+		try {
+			getGitTokenVault().delete(dir, ref);
+		} catch (err) {
+			recordVaultIssue(dir, err, "delete_failed");
+		}
+	}
+	return { ...stored, token: input.token, tokenTail: maskTail(input.token) };
 }
 
 /** Merge a fresh identity lookup into the active account of a host —
@@ -589,11 +1007,23 @@ export function markGitAccountValid(host: string, agentDir?: string): void {
 
 /** Remove one account. When it was the host's active credential, promote the
  *  host's most recently updated remaining account; only an empty host falls
- *  back to the gh CLI keyring (and that pointer is cleared explicitly). */
+ *  back to the gh CLI keyring (and that pointer is cleared explicitly). The
+ *  secure-storage entry must be deleted first; a failure throws and leaves the
+ *  metadata intact for a retry. */
 export function removeGitAccount(id: string, agentDir?: string): boolean {
+	const dir = resolveAgentDir(agentDir);
 	const store = readStore(agentDir);
+	if (blockedMigrations.has(dir)) throw migrationBlockedError(agentDir);
 	const target = store.accounts.find(a => a.id === id);
 	if (!target) return false;
+	try {
+		getGitTokenVault().delete(dir, target.credentialRef);
+	} catch (err) {
+		recordVaultIssue(dir, err, "delete_failed");
+		throw err instanceof GitTokenVaultError
+			? err
+			: new GitTokenVaultError("delete_failed", currentGitTokenVaultBackend(), gitTokenVaultErrorText(err));
+	}
 	store.accounts = store.accounts.filter(a => a.id !== id);
 	for (const [key, binding] of Object.entries(store.repoBindings)) {
 		if (binding.accountId === id) delete store.repoBindings[key];
@@ -605,27 +1035,47 @@ export function removeGitAccount(id: string, agentDir?: string): boolean {
 	}
 	try {
 		writeStore(store, agentDir);
-	} catch {
-		// removal stays in-memory for this process — same tolerance as above
+	} catch (err) {
+		const issue = recordVaultIssue(dir, err, "write_failed");
+		if (issue.code !== "write_failed")
+			throw new GitTokenVaultError(issueVaultCode(issue), issue.backend, issue.message);
 	}
+	clearIssue(agentDir);
 	return true;
 }
 
 /** Remove every stored git account (explicit "disconnect all"). Returns the
- *  host list that was cleared so callers can decide what gh keyring to drop. */
+ *  host list that was cleared so callers can decide what gh keyring to drop.
+ *  Secure-storage entries are cleared first; failure throws without rewriting
+ *  metadata so the operation can be retried. */
 export function removeAllGitAccounts(agentDir?: string): { removed: number; hosts: string[] } {
+	const dir = resolveAgentDir(agentDir);
 	const store = readStore(agentDir);
+	if (blockedMigrations.has(dir)) throw migrationBlockedError(agentDir);
 	const hosts = [...new Set(store.accounts.map(a => a.host))];
 	const removed = store.accounts.length;
 	if (removed === 0) return { removed: 0, hosts: [] };
+	for (const ref of new Set(store.accounts.map(a => a.credentialRef))) {
+		try {
+			getGitTokenVault().delete(dir, ref);
+		} catch (err) {
+			recordVaultIssue(dir, err, "delete_failed");
+			throw err instanceof GitTokenVaultError
+				? err
+				: new GitTokenVaultError("delete_failed", currentGitTokenVaultBackend(), gitTokenVaultErrorText(err));
+		}
+	}
 	store.accounts = [];
 	store.activeByHost = {};
 	store.repoBindings = {};
 	try {
 		writeStore(store, agentDir);
-	} catch {
-		// best effort
+	} catch (err) {
+		const issue = recordVaultIssue(dir, err, "write_failed");
+		if (issue.code !== "write_failed")
+			throw new GitTokenVaultError(issueVaultCode(issue), issue.backend, issue.message);
 	}
+	clearIssue(agentDir);
 	return { removed, hosts };
 }
 
