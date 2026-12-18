@@ -1,5 +1,5 @@
 # Consistency record for models.md / models.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/models
-models.md: 74845bad9ab370c876e9e567a57e317e43b15c2a
-models.zh-CN.md: 42cd98c39f12f8bc123ee567ecc67db300f0603b
+models.md: 082f531ee1e059d16ec82481165567eaee0d690e
+models.zh-CN.md: 2db9281e7af1ddc2718e77c1d205dc5ad9fc0314

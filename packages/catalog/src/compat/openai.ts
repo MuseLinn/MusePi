@@ -147,14 +147,20 @@ function supportsOfficialOpenAIPromptCacheBreakpoints(provider: string, modelId:
 }
 
 /**
- * GPT-6 Astra accepts `configuration_update` input items to change reasoning
- * effort mid-conversation (the wire contract every other SKU 400s on). Match
- * the bare model slug so the plain Codex route and any `-wm` worker sibling
- * both enable it while proxies keep their per-model compat.
+ * GPT-6 family accepts `configuration_update` input items to change reasoning
+ * effort mid-conversation. Only official first-party OpenAI/Codex hosts get
+ * this on by default; other gateways (OpenRouter, Factory Droid, custom
+ * proxies) keep it off and may opt in through `compat.supportsConfigurationUpdate`.
  */
-function isGpt6AstraModelId(modelId: string): boolean {
-	const bare = bareModelId(modelId);
-	return bare === "gpt-6-astra" || bare === "gpt-6-astra-wm";
+function isGpt6FamilyModelId(modelId: string): boolean {
+	const model = parseOpenAIModel(bareModelId(modelId));
+	return model?.family === "openai" && model.version.major === 6;
+}
+
+/** GPT-6.2+ Responses requests do not prompt-cache top-level instructions. */
+function usesUncachedInstructions(modelId: string): boolean {
+	const model = parseOpenAIModel(bareModelId(modelId));
+	return model?.family === "openai" && semverGte(model.version, "6.2");
 }
 
 /**
@@ -760,13 +766,16 @@ export function buildOpenAIResponsesCompat(spec: OpenAIResponsesSpecLike): Resol
 			!isXaiHost && !modelMatchesHost({ provider: spec.provider, baseUrl }, "githubCopilot"),
 		// api.x.ai rejects `reasoning.summary` (SuperGrok and paid key alike).
 		supportsReasoningSummary: !isXaiHost,
-		// GPT-6 Astra changes reasoning effort mid-conversation through a
-		// `configuration_update` input item so the request-level effort (and
-		// the cached prompt prefix) stays put; every other SKU 400s on the
-		// item type. First-party Codex backend only.
+		// The GPT-6 family changes reasoning effort mid-conversation through a
+		// `configuration_update` input item while the request-level effort stays
+		// pinned for prompt caching. First-party OpenAI and Codex routes only by
+		// default; proxies can opt in or out via compat.supportsConfigurationUpdate.
 		supportsConfigurationUpdate:
 			(spec.provider === "openai-codex" || isOfficialOpenAIEndpoint(spec.provider, baseUrl)) &&
-			isGpt6AstraModelId(id),
+			isGpt6FamilyModelId(id),
+		// GPT-6.2+ Responses never prompt-cache top-level `instructions`, so send
+		// system prompts as leading developer items unless a proxy opts out.
+		uncachedInstructions: usesUncachedInstructions(id),
 		reasoningEffortMap: isXaiHost ? { ...xaiResponsesReasoningEffortMap(id) } : {},
 		supportsReasoningParams: true,
 		// OpenAI proprietary reasoning models (o-series, gpt-5+) reject explicit
@@ -873,6 +882,7 @@ function pickResponsesOnly(compat: ResolvedOpenAIResponsesCompat): ResponsesOnly
 		supportsObfuscationOptOut: compat.supportsObfuscationOptOut,
 		supportsReasoningSummary: compat.supportsReasoningSummary,
 		supportsConfigurationUpdate: compat.supportsConfigurationUpdate,
+		uncachedInstructions: compat.uncachedInstructions,
 		isVercelGatewayHost: compat.isVercelGatewayHost,
 	} satisfies ResponsesOnlyCompat;
 }

@@ -80,9 +80,9 @@ import {
 } from "./openai-codex/request-transformer";
 import { CodexApiError } from "./openai-codex/response-handler";
 import {
-	getOpenAIEffortControlState,
 	type OpenAIEffortControlState,
 	planStableOpenAIEffort,
+	resolveOpenAIEffortControlState,
 } from "./openai-configuration-update";
 import type {
 	ResponseComputerToolCall,
@@ -1080,15 +1080,30 @@ function isCodexProviderSessionState(state: ProviderSessionState | undefined): s
 	);
 }
 
-function getCodexProviderSessionState(
+function peekCodexProviderSessionState(
 	providerSessionState: Map<string, ProviderSessionState> | undefined,
 ): CodexProviderSessionState | undefined {
 	if (!providerSessionState) return undefined;
 	const existing = providerSessionState.get(CODEX_PROVIDER_SESSION_STATE_KEY);
-	if (isCodexProviderSessionState(existing)) return existing;
+	return isCodexProviderSessionState(existing) ? existing : undefined;
+}
+
+function getCodexProviderSessionState(
+	providerSessionState: Map<string, ProviderSessionState> | undefined,
+): CodexProviderSessionState | undefined {
+	if (!providerSessionState) return undefined;
+	const existing = peekCodexProviderSessionState(providerSessionState);
+	if (existing) return existing;
 	const created = createCodexProviderSessionState();
 	providerSessionState.set(CODEX_PROVIDER_SESSION_STATE_KEY, created);
 	return created;
+}
+
+/** Existing Codex effort-control map for a parent session, without creating provider state. */
+export function peekCodexEffortControls(
+	providerSessionState: Map<string, ProviderSessionState> | undefined,
+): Map<string, OpenAIEffortControlState<ReasoningConfig["effort"]>> | undefined {
+	return peekCodexProviderSessionState(providerSessionState)?.effortControls;
 }
 
 function isCodexWebSocketRetryableStreamError(error: unknown): boolean {
@@ -1593,7 +1608,7 @@ export async function buildTransformedCodexRequestBody(
 
 /**
  * Keep the request-level effort byte-stable across a conversation and carry
- * later changes as `configuration_update` items (GPT-6 Astra). Requires a
+ * later changes as `configuration_update` items (GPT-6 family). Requires a
  * session id and provider session state to remember the baseline; without
  * them every request stands alone and sends its own effort.
  */
@@ -1602,13 +1617,24 @@ function applyCodexStableEffort(
 	body: RequestBody,
 	options: OpenAICodexResponsesOptions | undefined,
 ): void {
-	if (!model.compat.supportsConfigurationUpdate || options?.codexCompaction) return;
+	// Compaction requests skip the V1 planner (which rejects the items) unless
+	// they re-issue the turn and fork its controls (V2).
+	if (!model.compat.supportsConfigurationUpdate || (options?.codexCompaction && !options.forkEffortControls)) return;
 	const effort = body.reasoning?.effort;
 	if (effort === undefined || effort === "none" || !body.input) return;
 	const providerState = getCodexProviderSessionState(options?.providerSessionState);
 	const sessionId = normalizeOpenAIPromptCacheKey(options?.sessionId);
 	if (!providerState || !sessionId) return;
-	const state = getOpenAIEffortControlState(providerState.effortControls, `${model.id}\u0000${sessionId}`);
+	const state = resolveOpenAIEffortControlState(
+		providerState.effortControls,
+		id => `${model.id}\u0000${id}`,
+		sessionId,
+		normalizeOpenAIPromptCacheKey(options?.parentSessionId),
+		options?.forkEffortControls,
+		options?.parentProviderSessionState
+			? peekCodexEffortControls(options.parentProviderSessionState)
+			: providerState.effortControls,
+	);
 	body.reasoning = { ...body.reasoning, effort: planStableOpenAIEffort(state, body.input, effort) };
 }
 

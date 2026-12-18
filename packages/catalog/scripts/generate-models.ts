@@ -46,6 +46,7 @@ import {
 	META_MUSE_STATIC_MODELS,
 	MODELS_DEV_PROVIDER_DESCRIPTORS,
 	mapModelsDevToModels,
+	OPENAI_CODEX_GPT_6_CURATED_FALLBACK_MODELS,
 	OPENAI_DAYBREAK_CURATED_FALLBACK_MODELS,
 	projectOpenAIProReasoningAliases,
 	SAKANA_FUGU_STATIC_MODELS,
@@ -714,6 +715,10 @@ async function generateModels() {
 			}
 		}
 	}
+	// Curated fallback rows appended after live Codex discovery so a discovered
+	// row wins by id; still before previous-snapshot merge so regen without
+	// credentials keeps subscription-only SKUs in the bundle.
+	allModels.push(...OPENAI_CODEX_GPT_6_CURATED_FALLBACK_MODELS);
 
 	const modelsDevSnapshotExcludedProviders = new Set<string>();
 	for (const model of modelsDevModels) {

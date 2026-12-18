@@ -160,6 +160,76 @@ describe("openai-responses system prompt routing", () => {
 		});
 	});
 
+	describe("GPT-6.2+ uncached instructions on custom proxies", () => {
+		function makeGpt63Proxy(compat?: ModelSpec<"openai-responses">["compat"]): Model<"openai-responses"> {
+			return buildModel({
+				id: "gpt-6.3-astra",
+				name: "GPT-6.3 Astra",
+				api: "openai-responses",
+				provider: "custom-proxy",
+				baseUrl: "https://proxy.example.com/v1",
+				reasoning: true,
+				input: ["text", "image"],
+				cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+				contextWindow: 272_000,
+				maxTokens: 128_000,
+				compat,
+			} as ModelSpec<"openai-responses">);
+		}
+
+		it("defaults GPT-6.2+ to leading developer input items even when the proxy lacks developer-role support", async () => {
+			const proxyModel = makeGpt63Proxy();
+			expect(proxyModel.compat.uncachedInstructions).toBe(true);
+			const context: GenerateContext = {
+				systemPrompt: ["Proxy system prompt."],
+				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
+			};
+			const body = await captureRequestBody(proxyModel, context);
+
+			expect(body.instructions).toBeUndefined();
+			const input = body.input as Array<{ role: string; content: unknown }>;
+			expect(input[0]).toEqual({ role: "developer", content: "Proxy system prompt." });
+			expect(input[1]?.role).toBe("user");
+		});
+
+		it("lets a proxy opt out with compat.uncachedInstructions: false and receive instructions", async () => {
+			const proxyModel = makeGpt63Proxy({ uncachedInstructions: false });
+			expect(proxyModel.compat.uncachedInstructions).toBe(false);
+			const context: GenerateContext = {
+				systemPrompt: ["Proxy system prompt."],
+				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
+			};
+			const body = await captureRequestBody(proxyModel, context);
+
+			expect(body.instructions).toBe("Proxy system prompt.");
+			const input = body.input as Array<{ role: string }>;
+			expect(input.some(item => item.role === "developer")).toBe(false);
+			expect(input[0]?.role).toBe("user");
+		});
+
+		it("keeps GPT-6.1 and earlier on instructions for proxies by default", async () => {
+			const proxy61 = buildModel({
+				id: "gpt-6.1-sol",
+				name: "GPT-6.1 Sol",
+				api: "openai-responses",
+				provider: "custom-proxy",
+				baseUrl: "https://proxy.example.com/v1",
+				reasoning: true,
+				input: ["text", "image"],
+				cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+				contextWindow: 272_000,
+				maxTokens: 128_000,
+			} as ModelSpec<"openai-responses">);
+			expect(proxy61.compat.uncachedInstructions).toBe(false);
+			const body = await captureRequestBody(proxy61, {
+				systemPrompt: ["Older proxy prompt."],
+				messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
+			});
+			expect(body.instructions).toBe("Older proxy prompt.");
+			expect((body.input as Array<{ role: string }>).some(item => item.role === "developer")).toBe(false);
+		});
+	});
+
 	describe("reasoning model on custom proxy (instructions path)", () => {
 		it("uses instructions for reasoning model on non-official endpoint", async () => {
 			const proxyModel: Model<"openai-responses"> = buildModel({

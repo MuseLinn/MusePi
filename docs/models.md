@@ -652,6 +652,8 @@ Request shaping:
 
 - `supportsStore` — emit `store: false` on requests. Default: auto (off for non-standard endpoints).
 - `supportsDeveloperRole` — use the `developer` system role for reasoning models instead of `system`. Default: auto.
+- `supportsConfigurationUpdate` — let responses change `reasoning.effort` mid-conversation with `configuration_update` input items while the request-level effort stays pinned for prompt caching. Default: auto (`true` for the GPT-6 family on official OpenAI and Codex endpoints, `false` elsewhere, including OpenRouter and other proxies). Set `false` for a proxy that rejects the item type, or `true` to opt a custom proxy in; standard reasoning mode only (not `reasoning.mode: "pro"`), and requires a session id plus provider session state. Side requests, forks and native V2 compaction replay updates from a copied state and never write the parent session.
+- `uncachedInstructions` — send Responses system prompts as leading `developer` input items instead of the top-level `instructions` field, which GPT-6.2+ does not prompt-cache. Default: auto (`true` for GPT-6.2+, `false` otherwise). Set `false` for a proxy that rejects developer items; unless `supportsDeveloperRole` is on, system prompts then use `instructions`.
 - `supportsMultipleSystemMessages` — preserve separate leading system/developer messages instead of coalescing them. Default: auto (known OpenAI-compatible hosted APIs preserve; strict-template/local hosts coalesce).
 - `supportsUsageInStreaming` — send `stream_options: { include_usage: true }` to receive token usage on streaming responses. Default: `true`.
 - `maxTokensField` — `"max_completion_tokens"` or `"max_tokens"`. Default: auto.

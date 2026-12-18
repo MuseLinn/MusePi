@@ -554,6 +554,7 @@ describe("ModelRegistry", () => {
 		let customAnthropicCompat: ModelRegistry;
 		let customModelCompat: ModelRegistry;
 		let customResponsesCompat: ModelRegistry;
+		let customGpt6Compat: ModelRegistry;
 		beforeAll(() => {
 			providerCompat = readonlyRegistry({
 				providers: {
@@ -678,6 +679,29 @@ describe("ModelRegistry", () => {
 					},
 				},
 			});
+			customGpt6Compat = readonlyRegistry({
+				providers: {
+					"gpt6-proxy": {
+						baseUrl: "https://proxy.example.com/v1",
+						apiKey: "PROXY_KEY",
+						api: "openai-responses",
+						compat: {
+							supportsConfigurationUpdate: false,
+							uncachedInstructions: false,
+						},
+						models: [
+							{
+								id: "gpt-6.3-astra",
+								reasoning: true,
+								input: ["text", "image"],
+								cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+								contextWindow: 272_000,
+								maxTokens: 128_000,
+							},
+						],
+					},
+				},
+			});
 		});
 
 		test("provider-level compat applies to built-in models", () => {
@@ -759,6 +783,25 @@ describe("ModelRegistry", () => {
 			const compat = getOpenAICompat(model);
 			expect(compat?.supportsUsageInStreaming).toBe(true);
 			expect(compat?.maxTokensField).toBe("max_completion_tokens");
+		});
+
+		test("models.yml compat can opt GPT-6 proxies out of configuration_update and developer instructions", () => {
+			const proxied = customGpt6Compat.find("gpt6-proxy", "gpt-6.3-astra");
+			expect(proxied?.compat).toMatchObject({
+				supportsConfigurationUpdate: false,
+				uncachedInstructions: false,
+			});
+
+			const official = customGpt6Compat.find("openai", "gpt-6.3-astra");
+			expect(official?.compat).toMatchObject({
+				supportsConfigurationUpdate: true,
+				uncachedInstructions: true,
+			});
+			const codex = customGpt6Compat.find("openai-codex", "gpt-6.3-astra");
+			expect(codex?.compat).toMatchObject({
+				supportsConfigurationUpdate: true,
+				uncachedInstructions: true,
+			});
 		});
 	});
 
@@ -2415,7 +2458,7 @@ describe("ModelRegistry", () => {
 			// the user's own statement of intent, so that model gets its maximum.
 			settings.override("compaction.modelThresholds", { "openai-codex/gpt-6-astra": "f500000" } as never);
 			await registry.reapplyModelPolicies();
-			expect(registry.find("openai-codex", "gpt-6-astra")?.contextWindow).toBe(1_050_000);
+			expect(registry.find("openai-codex", "gpt-6-astra")?.contextWindow).toBe(922_000);
 
 			// A percentage entry scales with the window and never opts in.
 			settings.override("compaction.modelThresholds", { "openai-codex/gpt-6-astra": "80%" } as never);
@@ -2438,13 +2481,36 @@ describe("ModelRegistry", () => {
 
 			settings.override("extendedContext", true);
 			await registry.reapplyModelPolicies();
-			expect(registry.find("openai-codex", "gpt-6-astra")?.contextWindow).toBe(1_050_000);
+			expect(registry.find("openai-codex", "gpt-6-astra")?.contextWindow).toBe(922_000);
 			// Sibling Codex models without a max-context-window are untouched.
 			expect(registry.find("openai-codex", "gpt-5.5")?.contextWindow).toBe(272_000);
 
 			settings.override("extendedContext", false);
 			await registry.reapplyModelPolicies();
 			expect(registry.find("openai-codex", "gpt-6-astra")?.contextWindow).toBe(272_000);
+		});
+
+		test("toggles GPT-6.3 between the 272K standard and 922K extended windows", async () => {
+			await Settings.init({ inMemory: true, overrides: { extendedContext: false } });
+			const registry = new ModelRegistry(authStorage, modelsJsonPath);
+			expect(registry.find("openai-codex", "gpt-6.3-astra")?.contextWindow).toBe(272_000);
+			expect(registry.find("openai", "gpt-6.3-astra")?.contextWindow).toBe(272_000);
+			expect(registry.find("openai", "gpt-6.3-astra")?.cost.longContext?.inputThreshold).toBe(272_000);
+			expect(registry.find("openai-codex", "gpt-6.3-astra")?.cost.longContext).toBeUndefined();
+
+			settings.override("extendedContext", true);
+			await registry.reapplyModelPolicies();
+			expect(registry.find("openai-codex", "gpt-6.3-astra")?.contextWindow).toBe(922_000);
+			expect(registry.find("openai", "gpt-6.3-astra")?.contextWindow).toBe(922_000);
+
+			settings.override("extendedContext", false);
+			await registry.reapplyModelPolicies();
+			expect(registry.find("openai-codex", "gpt-6.3-astra")?.contextWindow).toBe(272_000);
+			expect(registry.find("openai", "gpt-6.3-astra")?.contextWindow).toBe(272_000);
+
+			settings.override("compaction.modelThresholds", { "openai-codex/gpt-6.3-astra": "f500000" } as never);
+			await registry.reapplyModelPolicies();
+			expect(registry.find("openai-codex", "gpt-6.3-astra")?.contextWindow).toBe(922_000);
 		});
 	});
 });

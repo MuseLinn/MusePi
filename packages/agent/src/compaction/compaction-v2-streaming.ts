@@ -16,10 +16,17 @@ import {
 	type OpenAICodexCompactionBody,
 	type OpenAICodexCompatibilityMetadata,
 	openCodexCompactionEventStream,
+	peekCodexEffortControls,
 } from "@musepi/pi-ai/providers/openai-codex-responses";
+import {
+	planStableOpenAIEffort,
+	resolveOpenAIEffortControlState,
+} from "@musepi/pi-ai/providers/openai-configuration-update";
+import { peekOpenAIResponsesEffortControls } from "@musepi/pi-ai/providers/openai-responses";
 import {
 	getOpenAIPromptCacheKey,
 	getOpenAIResponsesRoutingSessionId,
+	normalizeOpenAIPromptCacheKey,
 	parseAzureDeploymentNameMap,
 	resolveOpenAIRequestSetup,
 } from "@musepi/pi-ai/providers/openai-shared";
@@ -317,7 +324,7 @@ async function attemptCompactionV2Streaming(
 	const promptCacheKey = getOpenAIPromptCacheKey(cacheOptions);
 	const body: OpenAICodexCompactionBody = {
 		model: request.model,
-		input: [...request.input, COMPACTION_TRIGGER_ITEM],
+		input: [...request.input],
 		instructions: request.instructions,
 		stream: true,
 		store: false,
@@ -342,6 +349,8 @@ async function attemptCompactionV2Streaming(
 	if (model.useResponsesLite) {
 		applyCodexResponsesLiteShape(body);
 	}
+	applyCompactionV2EffortPlan(model, body, request, options.providerSessionState);
+	body.input = [...(Array.isArray(body.input) ? body.input : []), COMPACTION_TRIGGER_ITEM];
 
 	if (shouldUseCodexProviderTransport(model)) {
 		const eventStream = await openCodexCompactionEventStream(model, body, {
@@ -386,6 +395,44 @@ async function attemptCompactionV2Streaming(
 	}
 
 	return collectCompactionV2Output(response, request);
+}
+
+/**
+ * Replay the session's `configuration_update` effort items into a V2 compaction
+ * body from a forked copy of the live provider state, so compaction shares the
+ * turn's cached prefix without recording its own effort in the parent session.
+ */
+function applyCompactionV2EffortPlan(
+	model: Model,
+	body: OpenAICodexCompactionBody,
+	request: CompactionV2Request,
+	providerSessionState: Map<string, ProviderSessionState> | undefined,
+): void {
+	const compat = model.compat as { supportsConfigurationUpdate?: boolean } | undefined;
+	if (!compat?.supportsConfigurationUpdate || model.reasoningMode === "pro") return;
+	if (!Array.isArray(body.input)) return;
+	const reasoning =
+		body.reasoning && typeof body.reasoning === "object" ? (body.reasoning as Record<string, unknown>) : undefined;
+	const effort = reasoning && typeof reasoning.effort === "string" ? reasoning.effort : undefined;
+	if (!effort || effort === "none") return;
+	const sessionId = normalizeOpenAIPromptCacheKey(request.sessionId);
+	if (!sessionId) return;
+	const api = compactionV2Api(model);
+	const isCodex = api === "openai-codex-responses" || model.provider === "openai-codex";
+	const controls = isCodex
+		? peekCodexEffortControls(providerSessionState)
+		: peekOpenAIResponsesEffortControls(model as Model<"openai-responses">, providerSessionState);
+	if (!controls) return;
+	const state = resolveOpenAIEffortControlState(
+		controls,
+		isCodex ? id => `${model.id}\u0000${id}` : id => `${model.baseUrl ?? ""}\u0000${model.id}\u0000${id}`,
+		sessionId,
+		undefined,
+		true,
+		controls,
+	);
+	const wireEffort = planStableOpenAIEffort(state, body.input as Array<Record<string, unknown>>, effort);
+	body.reasoning = { ...reasoning, effort: wireEffort };
 }
 
 function buildCompactionV2Headers(

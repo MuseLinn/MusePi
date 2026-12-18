@@ -497,6 +497,26 @@ export interface StreamOptions {
 	 * Providers can use this to persist transport/session state between turns.
 	 */
 	providerSessionState?: Map<string, ProviderSessionState>;
+	/**
+	 * Session a side request branches from, so it can read the parent's cached
+	 * prefix. Providers that keep per-conversation request controls (OpenAI
+	 * `configuration_update` effort baselines) plan the request against a copy
+	 * of that session's controls, never changing the parent's state.
+	 */
+	parentSessionId?: string;
+	/**
+	 * Provider state of the {@link parentSessionId} session, for a side request
+	 * that keeps its own `providerSessionState` map. The parent's per-conversation
+	 * request controls are read from here, never written.
+	 */
+	parentProviderSessionState?: Map<string, ProviderSessionState>;
+	/**
+	 * Plan OpenAI `configuration_update` effort against a copy of this
+	 * session's controls: the request replays the conversation's recorded
+	 * updates so it shares the turn's cached prefix, and its own effort never
+	 * reaches the session. Provider-native compaction re-issuing a turn sets it.
+	 */
+	forkEffortControls?: boolean;
 	/** Canonical Codex compaction classification; ignored by other providers. */
 	codexCompaction?: CodexCompactionRequestContext;
 	/**

@@ -1421,6 +1421,8 @@ export function createAutoLearnCaptureRunner(
 		if (!captureModel) return;
 
 		const captureSessionId = options.createSessionId?.() ?? Bun.randomUUIDv7();
+		const capturePromptCacheKey =
+			options.sourceAgent.promptCacheKey ?? options.sourceAgent.sessionId ?? captureSessionId;
 		const captureProviderSessionState = new Map<string, ProviderSessionState>();
 		const captureMessages = options.sourceAgent.state.messages.map((message): AgentMessage => {
 			if (message.role === "assistant") {
@@ -1441,7 +1443,7 @@ export function createAutoLearnCaptureRunner(
 				messages: captureMessages,
 			},
 			sessionId: captureSessionId,
-			promptCacheKey: captureSessionId,
+			promptCacheKey: capturePromptCacheKey,
 			providerSessionState: captureProviderSessionState,
 			getApiKey: requestModel => options.sourceAgent.getApiKey?.(requestModel),
 			onPayload: options.onPayload,
@@ -5256,7 +5258,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					kimiApiFormat,
 					preferWebsockets: preferOpenAICodexWebsockets,
 					getToolContext: toolCall => toolContextStore.getContext(toolCall),
-					streamFn: settingsAwareStreamFn,
+					// The capture replays the primary's prefix under its own transport
+					// session: point effort controls at the primary lineage so it shares
+					// cached updates without mutating the primary's provider state.
+					streamFn: (streamModel, context, streamOptions) =>
+						settingsAwareStreamFn(streamModel, context, {
+							...streamOptions,
+							parentSessionId: session.sessionId,
+							parentProviderSessionState: session.providerSessionState,
+						}),
 					transformToolCallArguments,
 					resolveFallbackTool: resolveDeviceTool,
 					intentTracing: !!intentField,

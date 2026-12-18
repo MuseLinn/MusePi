@@ -23,7 +23,11 @@ import {
 } from "@musepi/pi-agent-core/compaction/openai";
 import * as ai from "@musepi/pi-ai";
 import * as AIError from "@musepi/pi-ai/error";
-import { getOpenAICodexTransportDetails } from "@musepi/pi-ai/providers/openai-codex-responses";
+import {
+	buildTransformedCodexRequestBody,
+	getOpenAICodexTransportDetails,
+} from "@musepi/pi-ai/providers/openai-codex-responses";
+import { buildParams, getOpenAIResponsesProviderSessionState } from "@musepi/pi-ai/providers/openai-responses";
 import type {
 	AssistantMessage,
 	CodexCompactionContext,
@@ -842,6 +846,100 @@ describe("requestCompactionV2Streaming", () => {
 		expect(result.usage?.reasoningOutputTokens).toBe(1);
 	});
 
+	test("replays Responses configuration_update items in V2 compaction without mutating the parent session", async () => {
+		const model = makeOpenAiModel({
+			id: "gpt-6.3-astra",
+			name: "GPT-6.3 Astra",
+			contextWindow: 272_000,
+			maxContextWindow: 922_000,
+			cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+			remoteCompaction: {
+				enabled: true,
+				v2StreamingEnabled: true,
+				v2Endpoint: "https://compact.example/v1/responses",
+			},
+		});
+		expect(model.compat.supportsConfigurationUpdate).toBe(true);
+		const providerSessionState = new Map<string, ProviderSessionState>();
+		const state = getOpenAIResponsesProviderSessionState(model, providerSessionState);
+		if (!state) throw new Error("Expected Responses provider state");
+		const sessionId = "responses-compaction-effort";
+		const options = { sessionId, promptCacheKey: sessionId, providerSessionState };
+		const systemPrompt = ["base instructions"];
+		const users = [
+			{ role: "user" as const, content: "one", timestamp: 1 },
+			{ role: "user" as const, content: "two", timestamp: 2 },
+		];
+		buildParams(model, { systemPrompt, messages: users.slice(0, 1) }, { ...options, reasoning: "low" }, state);
+		const { params: switched } = buildParams(
+			model,
+			{ systemPrompt, messages: users },
+			{ ...options, reasoning: "high" },
+			state,
+		);
+		expect(
+			(switched.input ?? []).some(
+				item =>
+					isRecord(item) &&
+					item.type === "configuration_update" &&
+					isRecord(item.reasoning) &&
+					item.reasoning.effort === "high",
+			),
+		).toBe(true);
+		const baseInput = (switched.input ?? []).filter(item => !isRecord(item) || item.type !== "configuration_update");
+		const request = buildCompactionV2Request(model, baseInput, "instructions", {
+			sessionId,
+			promptCacheKey: sessionId,
+			reasoning: { effort: "medium", summary: "auto" },
+		});
+		let captured: { reasoning?: Record<string, unknown>; input?: Array<Record<string, unknown>> } | undefined;
+		const fetchMock: FetchImpl = async (_input, init) => {
+			captured = JSON.parse(String(init?.body)) as typeof captured;
+			return sseResponse([
+				{
+					type: "response.output_item.done",
+					output_index: 0,
+					item: { type: "compaction", encrypted_content: "enc_effort" },
+				},
+				{
+					type: "response.completed",
+					response: { usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } },
+				},
+			]);
+		};
+
+		await requestCompactionV2Streaming(model, "test-key", request, undefined, {
+			fetch: fetchMock,
+			providerSessionState,
+		});
+
+		expect(captured?.reasoning?.effort).toBe(switched.reasoning?.effort);
+		expect(captured?.input).toEqual([
+			{ role: "developer", content: "base instructions" },
+			{ role: "user", content: [{ type: "input_text", text: "one" }] },
+			{ type: "configuration_update", reasoning: { effort: "medium" } },
+			{ role: "user", content: [{ type: "input_text", text: "two" }] },
+			{ type: "compaction_trigger" },
+		]);
+
+		// The parent never recorded compaction's effort change: its next turn
+		// still pins the original baseline and only records its own transition.
+		const { params: parentNext } = buildParams(
+			model,
+			{ systemPrompt, messages: [...users, { role: "user", content: "three", timestamp: 3 }] },
+			{ ...options, reasoning: "medium" },
+			state,
+		);
+		expect(parentNext.reasoning?.effort).toBe(switched.reasoning?.effort);
+		const parentUpdates = (parentNext.input ?? []).filter(
+			item => isRecord(item) && item.type === "configuration_update",
+		);
+		expect(parentUpdates).toEqual([
+			{ type: "configuration_update", reasoning: { effort: "high" } },
+			{ type: "configuration_update", reasoning: { effort: "medium" } },
+		]);
+	});
+
 	test("negotiates Codex V2 compaction for an explicit Responses endpoint", async () => {
 		const model = buildModel({
 			id: "gpt-5",
@@ -1127,6 +1225,88 @@ describe("Responses Lite remote compaction", () => {
 			content: [{ type: "input_text", text: "compact instructions" }],
 		});
 		expect(captured?.body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
+	});
+
+	test("Codex V2 compaction replays configuration_update from a forked state without mutating the parent", async () => {
+		const model = makeCodexLiteModel({
+			id: "gpt-6.3-astra",
+			name: "GPT-6.3 Astra",
+			useResponsesLite: false,
+		});
+		expect(model.compat.supportsConfigurationUpdate).toBe(true);
+		const providerSessionState = new Map<string, ProviderSessionState>();
+		const sessionId = "codex-compaction-effort";
+		const options = { apiKey: "token", sessionId, providerSessionState };
+		const systemPrompt = ["base instructions"];
+		const users = [
+			{ role: "user" as const, content: "one", timestamp: 1 },
+			{ role: "user" as const, content: "two", timestamp: 2 },
+		];
+		await buildTransformedCodexRequestBody(
+			model,
+			{ systemPrompt, messages: users.slice(0, 1) },
+			{
+				...options,
+				reasoning: "low",
+			},
+		);
+		const switched = await buildTransformedCodexRequestBody(
+			model,
+			{ systemPrompt, messages: users },
+			{
+				...options,
+				reasoning: "high",
+			},
+		);
+		expect(
+			(switched.input ?? []).some(
+				item =>
+					isRecord(item) &&
+					item.type === "configuration_update" &&
+					isRecord(item.reasoning) &&
+					item.reasoning.effort === "high",
+			),
+		).toBe(true);
+		const baseInput = (switched.input ?? []).filter(item => !isRecord(item) || item.type !== "configuration_update");
+		const request = buildCompactionV2Request(model, baseInput, "compact instructions", {
+			sessionId,
+			promptCacheKey: sessionId,
+			reasoning: { effort: "medium", summary: "auto" },
+		});
+		let captured: { input?: Array<Record<string, unknown>>; reasoning?: Record<string, unknown> } | undefined;
+		const fetchMock: FetchImpl = async (_input, init) => {
+			captured = JSON.parse(String(init?.body)) as typeof captured;
+			return sseResponse(compactionV2Events("enc_codex_effort"));
+		};
+
+		await requestCompactionV2Streaming(model, "test-key", request, undefined, {
+			fetch: fetchMock,
+			providerSessionState,
+			preferWebsockets: false,
+			codexCompaction: TEST_CODEX_COMPACTION,
+		});
+
+		expect(captured?.reasoning?.effort).toBe(switched.reasoning?.effort);
+		const capturedInput = captured?.input ?? [];
+		expect(capturedInput.filter(item => item.type === "configuration_update")).toEqual([
+			{ type: "configuration_update", reasoning: { effort: "medium" } },
+		]);
+		expect(capturedInput.at(-1)).toEqual({ type: "compaction_trigger" });
+		expect(capturedInput.length).toBe((switched.input?.length ?? 0) + 1);
+
+		const next = await buildTransformedCodexRequestBody(
+			model,
+			{ systemPrompt, messages: [...users, { role: "user", content: "three", timestamp: 3 }] },
+			{ ...options, reasoning: "medium" },
+		);
+		expect(next.reasoning?.effort).toBe(switched.reasoning?.effort);
+		const updates = (next.input ?? []).filter(
+			(item): item is Record<string, unknown> => isRecord(item) && item.type === "configuration_update",
+		);
+		expect(updates).toEqual([
+			{ type: "configuration_update", reasoning: { effort: "high" } },
+			{ type: "configuration_update", reasoning: { effort: "medium" } },
+		]);
 	});
 
 	test("V2 compaction reuses the live Codex WebSocket transport when preferred", async () => {
@@ -1839,6 +2019,32 @@ describe("compact() remote compaction failure handling", () => {
 			settings: { ...DEFAULT_COMPACTION_SETTINGS, remoteStreamingV2Enabled: false },
 		};
 	}
+
+	test("local compaction summaries plan effort against a forked control state", async () => {
+		const preparation = makePreparation();
+		preparation.settings = {
+			...preparation.settings,
+			remoteEnabled: false,
+			remoteStreamingV2Enabled: false,
+		};
+		const model = makeOpenAiModel({ id: "gpt-6.3-astra", name: "GPT-6.3 Astra" });
+		const providerSessionState = new Map<string, ProviderSessionState>();
+		const completeSpy = vi.spyOn(ai, "completeSimple").mockResolvedValue(localSummaryMessage("local summary"));
+
+		await compact(preparation, model, "test-key", undefined, undefined, {
+			sessionId: "compaction-effort-session",
+			promptCacheKey: "compaction-effort-session",
+			providerSessionState,
+		});
+
+		expect(completeSpy.mock.calls.length).toBeGreaterThan(0);
+		for (const call of completeSpy.mock.calls) {
+			const options = call[2];
+			expect(options?.forkEffortControls).toBe(true);
+			expect(options?.sessionId).toBe("compaction-effort-session");
+			expect(options?.providerSessionState).toBe(providerSessionState);
+		}
+	});
 
 	test.each(["v1", "v2"])("reports the billed usage of each remote compaction request (%s)", async protocol => {
 		const streaming = protocol === "v2";

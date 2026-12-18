@@ -614,6 +614,8 @@ Provider 或 model 上的 `compat` 块会覆盖 `packages/catalog/src/compat/ope
 
 - `supportsStore` — 在请求上发出 `store: false`。默认：auto（对非标准端点关闭）。
 - `supportsDeveloperRole` — 对 reasoning 模型使用 `developer` 系统角色而非 `system`。默认：auto。
+- `supportsConfigurationUpdate` — 允许会话进行中用 `configuration_update` 输入项切换 `reasoning.effort`，同时保持请求级 effort 不变以复用提示缓存。默认：auto（GPT-6 家族在官方 OpenAI 与 Codex 端点为 `true`，其余主机包括 OpenRouter 等代理为 `false`）。代理拒绝该输入项时设为 `false`，自定义代理也可显式设为 `true`；仅标准 reasoning 模式生效（不含 `reasoning.mode: "pro"`），且需要 session id 与 provider session state。侧请求、fork 与原生 V2 压缩从复制状态重放更新，绝不写回父会话。
+- `uncachedInstructions` — 把 Responses 系统提示作为前置 `developer` 输入项发送，而不用 GPT-6.2+ 不会缓存命中的顶层 `instructions` 字段。默认：auto（GPT-6.2+ 为 `true`，其余为 `false`）。代理拒绝 developer 项时设为 `false`；除非 `supportsDeveloperRole` 已开启，此时系统提示改走 `instructions`。
 - `supportsMultipleSystemMessages` — 保留分开的前导 system/developer 消息而非合并。默认：auto（已知的 OpenAI 兼容托管 API 保留；严格模板/本地主机合并）。
 - `supportsUsageInStreaming` — 发送 `stream_options: { include_usage: true }` 以在流式响应中接收 token 用量。默认：`true`。
 - `maxTokensField` — `"max_completion_tokens"` 或 `"max_tokens"`。默认：auto。

@@ -9,7 +9,7 @@ import {
 	type ThinkingLevel,
 } from "@musepi/pi-agent-core";
 import { generateHandoffFromContext, renderHandoffPrompt } from "@musepi/pi-agent-core/compaction";
-import type { Message, Model, ServiceTier, SimpleStreamOptions } from "@musepi/pi-ai";
+import type { Message, Model, ProviderSessionState, ServiceTier, SimpleStreamOptions } from "@musepi/pi-ai";
 import { logger, Snowflake } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
 import type { Settings } from "../config/settings";
@@ -52,6 +52,7 @@ export interface SessionHandoffHost {
 	extensionRunner: ExtensionRunner | undefined;
 	sideStreamFn: StreamFn;
 	obfuscator: SecretObfuscator | undefined;
+	providerSessionState: Map<string, ProviderSessionState>;
 	model(): Model | undefined;
 	thinkingLevel(): ThinkingLevel | undefined;
 	sessionId(): string;
@@ -196,7 +197,9 @@ export class SessionHandoff {
 				{
 					apiKey: this.#host.modelRegistry.resolver(model, cacheSessionId),
 					sessionId: `${cacheSessionId}:side:${Snowflake.next()}`,
+					parentSessionId: cacheSessionId,
 					promptCacheKey: handoffPromptCacheKey,
+					providerSessionState: this.#host.providerSessionState,
 					preferWebsockets: false,
 					serviceTier: this.#host.effectiveServiceTier(model),
 					hideThinkingSummary: this.#host.agent.hideThinkingSummary,
@@ -359,7 +362,9 @@ export class SessionHandoff {
 				{
 					apiKey: this.#host.modelRegistry.resolver(model, cacheSessionId),
 					sessionId: `${cacheSessionId}:side:${Snowflake.next()}`,
+					parentSessionId: cacheSessionId,
 					promptCacheKey: handoffPromptCacheKey,
+					providerSessionState: this.#host.providerSessionState,
 					preferWebsockets: false,
 					serviceTier: this.#host.effectiveServiceTier(model),
 					hideThinkingSummary: this.#host.agent.hideThinkingSummary,

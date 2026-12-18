@@ -996,6 +996,28 @@ export const OPENAI_DAYBREAK_CURATED_FALLBACK_MODELS: readonly ModelSpec<"openai
 	},
 ];
 
+/**
+ * Curated Codex fallback rows added after the models.dev snapshot because
+ * stencil.so does not bundle subscription-only SKUs. Live Codex discovery runs
+ * first and wins by id; generation policies still pin the documented Codex
+ * windows and subscription credit-equivalent pricing.
+ */
+export const OPENAI_CODEX_GPT_6_CURATED_FALLBACK_MODELS: readonly ModelSpec<"openai-codex-responses">[] = [
+	{
+		id: "gpt-6.3-astra",
+		name: "GPT-6.3 Astra",
+		api: "openai-codex-responses",
+		provider: "openai-codex",
+		baseUrl: "https://chatgpt.com/backend-api",
+		reasoning: true,
+		input: ["text", "image"],
+		cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 0 },
+		contextWindow: 272_000,
+		maxContextWindow: 922_000,
+		maxTokens: 128_000,
+	},
+];
+
 /** First-party gpt-5.6 SKUs that accept `reasoning: { mode: "pro" }` on the Responses APIs. */
 const OPENAI_PRO_REASONING_BASE_IDS: Record<string, true> = {
 	"gpt-5.6-luna": true,

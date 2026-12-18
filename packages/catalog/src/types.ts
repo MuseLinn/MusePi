@@ -300,7 +300,22 @@ export interface OpenAICompat {
 	vercelGatewayRouting?: VercelGatewayRouting;
 	/** Extra fields to include in request body (e.g. gateway routing hints for OpenClaw-style proxies). */
 	extraBody?: Record<string, unknown>;
-	/** Whether CHAT COMPLETIONS payloads carry `prompt_cache_key`. Off by
+	/**
+	 * Whether Responses requests may change reasoning effort mid-conversation
+	 * through `configuration_update` input items while keeping the request-level
+	 * effort pinned for prompt caching. Default: true for the GPT-6 family on
+	 * official OpenAI/Codex endpoints, false elsewhere. Set `false` for a proxy
+	 * that rejects the item type (effort changes then go at the request level).
+	 */
+	supportsConfigurationUpdate?: boolean;
+	/**
+	 * Whether Responses requests send system prompts as leading `developer`
+	 * input items instead of the top-level `instructions` field (which GPT-6.2+
+	 * does not prompt-cache). Default: true for GPT-6.2+, false elsewhere. Set
+	 * `false` for a proxy that rejects developer items.
+	 */
+	uncachedInstructions?: boolean;
+	/** Whether chat payloads carry `prompt_cache_key`. Off by
 	 *  default: a strict proxy can reject the field, so only the providers known
 	 *  to accept it turn it on. The Responses API always carries it — the two
 	 *  surfaces differ by design. */
@@ -718,6 +733,8 @@ export type ResolvedOpenAICompat = ResolvedOpenAISharedCompat &
 			| "thinkingKeep"
 			| "strictResponsesPairing"
 			| "supportsImageDetailOriginal"
+			| "supportsConfigurationUpdate"
+			| "uncachedInstructions"
 			| "whenThinking"
 		>
 	> & {
@@ -749,10 +766,16 @@ export interface ResolvedOpenAIResponsesCompat extends ResolvedOpenAISharedCompa
 	/**
 	 * Whether a `configuration_update` input item may change `reasoning.effort`
 	 * mid-conversation while the request-level effort stays byte-stable for
-	 * prompt caching. GPT-6 Astra only; every other model rejects the item
-	 * type with 400.
+	 * prompt caching. Defaults on for the GPT-6 family on official OpenAI/Codex
+	 * endpoints; override with `compat.supportsConfigurationUpdate`.
 	 */
 	supportsConfigurationUpdate: boolean;
+	/**
+	 * Whether system prompts are sent as leading `developer` input items
+	 * instead of the uncached top-level `instructions` field. Defaults on for
+	 * GPT-6.2+; override with `compat.uncachedInstructions`.
+	 */
+	uncachedInstructions: boolean;
 	streamIdleTimeoutMs?: number;
 	vercelGatewayRouting?: OpenAICompat["vercelGatewayRouting"];
 	/** The model sits behind Vercel AI Gateway's Responses endpoint. */

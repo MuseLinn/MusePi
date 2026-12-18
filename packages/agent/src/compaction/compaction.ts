@@ -1096,6 +1096,7 @@ async function summarizeConversationWindow(
 			sessionId: options?.sessionId,
 			promptCacheKey: options?.promptCacheKey,
 			providerSessionState: options?.providerSessionState,
+			forkEffortControls: true,
 			codexCompaction: localCodexCompaction(options),
 		},
 		{
@@ -1323,6 +1324,7 @@ async function generateShortSummary(
 			sessionId: options?.sessionId,
 			promptCacheKey: options?.promptCacheKey,
 			providerSessionState: options?.providerSessionState,
+			forkEffortControls: true,
 			codexCompaction: localCodexCompaction(options),
 		},
 		{
@@ -2030,6 +2032,7 @@ async function generateTurnPrefixSummary(
 			sessionId: options?.sessionId,
 			promptCacheKey: options?.promptCacheKey,
 			providerSessionState: options?.providerSessionState,
+			forkEffortControls: true,
 			codexCompaction: localCodexCompaction(options),
 		},
 		{

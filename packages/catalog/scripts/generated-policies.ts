@@ -535,6 +535,7 @@ function inferGeneratedApplyPatchToolType(
 }
 
 function applyOpenAICatalogPolicy(model: ModelSpec<Api>, parsedModel: OpenAIModel): void {
+	applyOpenAIGpt6CatalogPolicy(model, parsedModel);
 	const isFirstPartyResponses = model.provider === "openai" && model.api === "openai-responses";
 	if (isFirstPartyResponses && modelOrRequestIdValue(model, OPENAI_NONE_EFFORT_MODEL_IDS)) {
 		model.compat = { ...(model.compat ?? {}), reasoningDisableMode: "none-effort" };
@@ -571,5 +572,49 @@ function applyOpenAICatalogPolicy(model: ModelSpec<Api>, parsedModel: OpenAIMode
 	// reports their true window.
 	if (model.api === "openai-codex-responses" && CODEX_GPT_5_6_1M_MODEL_IDS[model.id]) {
 		model.contextWindow = Math.max(model.contextWindow ?? 0, 1_000_000);
+	}
+}
+
+function scaleCost(value: number, multiplier: number): number {
+	return Math.round(value * multiplier * 1_000_000) / 1_000_000;
+}
+
+/**
+ * Pin the GPT-6 generation's prompt windows and API-route long-context tier.
+ *
+ * - First-party OpenAI Responses (`openai/gpt-6*`): standard pricing window is
+ *   272K; `extendedContext` lifts it to the documented 922K max input (1.05M
+ *   total including output). Inputs over 272K bill at 2x input/cache rates and
+ *   1.5x output rates.
+ * - Codex subscription routes (`openai-codex/gpt-6*`): default window is 272K
+ *   (500K for GPT-6.1 Sol), extended context lifts it to 922K, and the API
+ *   long-context multiplier does not apply to subscription billing.
+ */
+function applyOpenAIGpt6CatalogPolicy(model: ModelSpec<Api>, parsedModel: OpenAIModel): void {
+	if (parsedModel.version.major !== 6) return;
+	if (model.provider === "openai" && model.api === "openai-responses") {
+		const base = model.cost;
+		model.contextWindow = 272_000;
+		model.maxContextWindow = 922_000;
+		model.cost = {
+			...base,
+			longContext: {
+				inputThreshold: 272_000,
+				input: scaleCost(base.input, 2),
+				output: scaleCost(base.output, 1.5),
+				cacheRead: scaleCost(base.cacheRead, 2),
+				cacheWrite: scaleCost(base.cacheWrite, 2),
+			},
+		};
+		return;
+	}
+	if (model.provider === "openai-codex" && model.api === "openai-codex-responses") {
+		const bare = bareModelId(model.id);
+		model.contextWindow = bare === "gpt-6.1-sol" || bare === "gpt-6.1-sol-wm" ? 500_000 : 272_000;
+		model.maxContextWindow = 922_000;
+		if (model.cost.longContext !== undefined) {
+			const { longContext: _longContext, ...base } = model.cost;
+			model.cost = base;
+		}
 	}
 }

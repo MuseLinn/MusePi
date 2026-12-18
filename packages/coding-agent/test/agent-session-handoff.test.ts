@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as path from "node:path";
 import { Agent, type AgentMessage, type StreamFn } from "@musepi/pi-agent-core";
 import * as compactionModule from "@musepi/pi-agent-core/compaction";
-import type { AssistantMessage, Model, ToolCall } from "@musepi/pi-ai";
+import type { AssistantMessage, Model, SimpleStreamOptions, ToolCall } from "@musepi/pi-ai";
 import { createMockModel } from "@musepi/pi-ai/providers/mock";
 import { AssistantMessageEventStream } from "@musepi/pi-ai/utils/event-stream";
 import { getBundledModel } from "@musepi/pi-catalog/models";
@@ -176,9 +176,11 @@ describe("AgentSession handoff", () => {
 		const handoffText = "## Goal\nContinue via side stream";
 		let sideStreamCalls = 0;
 		let capturedSideSessionId: string | undefined;
+		let capturedSideOptions: SimpleStreamOptions | undefined;
 		const sideStreamFn: StreamFn = (requestModel, _context, options) => {
 			sideStreamCalls++;
 			capturedSideSessionId = options?.sessionId;
+			capturedSideOptions = options;
 			const stream = new AssistantMessageEventStream();
 			queueMicrotask(() => {
 				const message: AssistantMessage = {
@@ -245,6 +247,8 @@ describe("AgentSession handoff", () => {
 		expect(result?.document).toBe(handoffText);
 		expect(sideStreamCalls).toBe(1);
 		expect(capturedSideSessionId).toStartWith(`${preHandoffSessionId}:side:`);
+		expect(capturedSideOptions?.parentSessionId).toBe(preHandoffSessionId);
+		expect(capturedSideOptions?.providerSessionState).toBe(session.providerSessionState);
 	});
 
 	it("obfuscates custom instructions before generating a handoff", async () => {

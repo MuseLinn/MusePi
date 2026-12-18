@@ -14,6 +14,7 @@ function createSpec<TApi extends Api>(overrides: {
 	provider: Provider;
 	reasoning?: boolean;
 	contextWindow?: number;
+	maxContextWindow?: number;
 	maxTokens?: number;
 	priority?: number;
 	applyPatchToolType?: "freeform" | "function";
@@ -31,6 +32,7 @@ function createSpec<TApi extends Api>(overrides: {
 		input: ["text"],
 		cost: overrides.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: overrides.contextWindow ?? 200000,
+		...(overrides.maxContextWindow !== undefined && { maxContextWindow: overrides.maxContextWindow }),
 		maxTokens: overrides.maxTokens ?? 32000,
 		priority: overrides.priority,
 		applyPatchToolType: overrides.applyPatchToolType,
@@ -160,6 +162,89 @@ describe("generated model policies", () => {
 		expect(models[2]?.contextWindow).toBe(1_000_000);
 		expect(models[3]?.contextWindow).toBe(1050000);
 		expect(models[4]?.contextWindow).toBe(272000);
+	});
+
+	it("pins GPT-6.2/6.3 windows, extended-context tiers and Codex long-context exemptions", () => {
+		const models: ModelSpec<Api>[] = [
+			createSpec({
+				id: "gpt-6.3-astra",
+				api: "openai-responses",
+				provider: "openai",
+				contextWindow: 1_050_000,
+				cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+			}),
+			createSpec({
+				id: "gpt-6.2-sol",
+				api: "openai-responses",
+				provider: "openai",
+				contextWindow: 1_050_000,
+				cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+			}),
+			createSpec({
+				id: "gpt-6.3-astra",
+				api: "openai-codex-responses",
+				provider: "openai-codex",
+				contextWindow: 1_050_000,
+				maxContextWindow: 1_050_000,
+				cost: {
+					input: 8,
+					output: 40,
+					cacheRead: 0.4,
+					cacheWrite: 0,
+					longContext: { inputThreshold: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 0 },
+				},
+			}),
+			createSpec({
+				id: "gpt-6-astra",
+				api: "openai-codex-responses",
+				provider: "openai-codex",
+				contextWindow: 1_050_000,
+				maxContextWindow: 1_050_000,
+				cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 0 },
+			}),
+			createSpec({
+				id: "gpt-6.1-sol",
+				api: "openai-codex-responses",
+				provider: "openai-codex",
+				contextWindow: 272_000,
+				cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 },
+			}),
+		];
+
+		applyGeneratedModelPolicies(models);
+
+		expect(models[0]).toMatchObject({
+			contextWindow: 272_000,
+			maxContextWindow: 922_000,
+			cost: {
+				input: 8,
+				output: 40,
+				cacheRead: 0.4,
+				cacheWrite: 10,
+				longContext: {
+					inputThreshold: 272_000,
+					input: 16,
+					output: 60,
+					cacheRead: 0.8,
+					cacheWrite: 20,
+				},
+			},
+		});
+		expect(models[1]?.maxContextWindow).toBe(922_000);
+		expect(models[1]?.cost.longContext).toMatchObject({
+			inputThreshold: 272_000,
+			input: 4,
+			output: 15,
+			cacheRead: 0.2,
+			cacheWrite: 5,
+		});
+		for (const codex of models.slice(2)) {
+			expect(codex.maxContextWindow).toBe(922_000);
+			expect(codex.cost.longContext).toBeUndefined();
+		}
+		expect(models[2]?.contextWindow).toBe(272_000);
+		expect(models[3]?.contextWindow).toBe(272_000);
+		expect(models[4]?.contextWindow).toBe(500_000);
 	});
 
 	it("pins Claude Mythos 5 first-party Anthropic catalog metadata", () => {
