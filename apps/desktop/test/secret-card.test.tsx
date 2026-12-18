@@ -126,7 +126,7 @@ describe("SecretCard 头部与视觉层级", () => {
 			site: "author.ieee.org",
 		});
 		expect(host.querySelector(".gui-secret-tile--site .gui-secret-monogram")?.textContent).toBe("IE");
-		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("需要一个登录");
+		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("需要登录");
 		expect(host.querySelector(".gui-secret-identity")?.textContent).toBe("author.ieee.org");
 		expect(secretSiteHost("https://www.Author.ieee.org/login?next=/")).toBe("author.ieee.org");
 		expect(secretSiteMonogram("author.ieee.org")).toBe("IE");
@@ -304,7 +304,7 @@ describe("SecretCard 提交与已决态", () => {
 		});
 		await act(async () => button(host, "替换值").click());
 		await flush();
-		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("替换密钥值");
+		expect(host.querySelector(".gui-secret-title")?.textContent).toBe("替换已保存的密钥");
 		expect(host.querySelector(".gui-secret-identity")?.textContent).toBe("$MUSEPI_SECRET_EXAMPLE_KEY");
 		// Replacing touches the value only: no scope pick appears, so no scope is
 		// sent and the entry keeps the grant it already had.

@@ -255,7 +255,7 @@ export default {
 		expect: {
 			card: CARD_BOUND,
 			tile: { "box.w": { min: 34, max: 38 }, "box.h": { min: 34, max: 38 } },
-			titleText: "需要一个登录",
+			titleText: "需要登录",
 			identityText: "author.ieee.org",
 			monogramText: "IE",
 			fields: 4,
@@ -340,7 +340,7 @@ export default {
 		},
 		expect: {
 			card: CARD_BOUND,
-			titleText: "替换密钥值",
+			titleText: "替换已保存的密钥",
 			identityText: "$MUSEPI_SECRET_ACME_TOKEN",
 			scopePicks: 0,
 			primaryButtons: 1,

@@ -2460,8 +2460,8 @@ export const tools = {
 	// Secret request card (secret-request): the value only travels one way
 	// into the local encrypted store.
 	"tools.secretTitle": "Secret required",
-	"tools.secretAllowTitle": "Secret access",
-	"tools.loginTitle": "Sign-in needed",
+	"tools.secretAllowTitle": "Allow this secret",
+	"tools.loginTitle": "Sign-in required",
 	"tools.loginSite": "Sign-in page",
 	"tools.loginSitePlaceholder": "example.com",
 	"tools.loginExactHost": "Only this exact address (not subdomains)",
@@ -2475,7 +2475,7 @@ export const tools = {
 	"tools.loginScope": "Who can use it",
 	"tools.loginScopeNote":
 		"Stored encrypted on this computer. The agent fills the page itself and never sees the password or a code.",
-	"tools.loginSave": "Save login",
+	"tools.loginSave": "Save sign-in",
 	"tools.secretValuePlaceholder": "Paste the secret value",
 	"tools.secretMinLength": "At least {count} characters",
 	"tools.secretHiddenNote": "The agent cannot see this value — it reaches the agent only as {env}.",
@@ -2502,7 +2502,7 @@ export const tools = {
 	"tools.secretDismiss": "Dismiss",
 	"tools.secretUseSavedLogin": "Saved sign-ins",
 	"tools.secretRevealHold": "Hold to show, release to hide",
-	"tools.secretReplaceTitle": "Replace the saved value",
+	"tools.secretReplaceTitle": "Replace the saved secret",
 	"tools.secretReplaceValue": "Replace value",
 	"tools.secretReplaceScopeNote":
 		"Only the value changes; the scope stays as it is and the entry stays encrypted here.",
