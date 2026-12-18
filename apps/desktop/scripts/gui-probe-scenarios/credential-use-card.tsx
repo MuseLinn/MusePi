@@ -183,7 +183,7 @@ export default {
 			nameText: "HOME_ADDRESS",
 			summaryText: "联系人 · 李雷",
 			fieldsText: "将填入：姓名 · 邮箱 · 电话",
-			noteText: "只填入当前浏览器页面，不会自动提交或支付。",
+			noteText: "只填入当前浏览器页面，不会自动提交。",
 			iconHref: "#oc-user",
 			primaryText: "允许这次使用",
 			skipText: "不用了",
