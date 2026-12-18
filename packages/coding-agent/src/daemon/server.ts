@@ -392,6 +392,7 @@ import { BoardService } from "./services/board-service";
 import { BotService } from "./services/bot-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
+import { CompanionDesignService } from "./services/companion-design-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
 import { ConnectorRequestService } from "./services/connector-request-service";
 import { ConnectorService } from "./services/connector-service";
@@ -1386,6 +1387,8 @@ export class DaemonServer {
 		this.#services.register(new GitService({ cwd: () => this.#host.cwd() }));
 		// GitHub PR/issue center, gh auth, and host accounts.
 		this.#services.register(new GitHubService(this.#host));
+		// Read-only discovery of agent-proposed companion designs (staging dir).
+		this.#services.register(new CompanionDesignService());
 		// Read-only live-session state: context usage and thinking controls.
 		this.#services.register(new SessionInspectionService(this.#host));
 		// Intent summaries: the derived "what is this session doing" artifact.
@@ -4664,6 +4667,12 @@ export class DaemonServer {
 			case "github.authLogout": {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").authLogout(params ?? {});
+			}
+			case "companion.designList": {
+				return this.#services.get<CompanionDesignService>("companion-designs").designList(params ?? {});
+			}
+			case "companion.designRead": {
+				return this.#services.get<CompanionDesignService>("companion-designs").designRead(params ?? {});
 			}
 			case "session.history": {
 				// Bounded paging over the materialized entries

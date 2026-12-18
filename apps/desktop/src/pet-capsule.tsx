@@ -21,6 +21,7 @@ import {
 	type CompanionArtDescriptor,
 	type CompanionCapsuleStyle,
 	type CompanionSessionCard,
+	type CompanionState,
 	companionCapsuleName,
 	type SpriteMood,
 } from "@musepi/client-core/src/lib/companion";
@@ -186,6 +187,9 @@ export interface PetCapsuleProps {
 	hideLabel: string;
 	onHide(): void;
 	mood?: SpriteMood;
+	/** Session state forwarded to the avatar so multi-state SVG packages switch
+	 *  faces inside the capsule as well. */
+	state?: CompanionState | null;
 	gloss?: boolean;
 	accessory?: CompanionAccessory;
 	badge?: PetCapsuleBadge | null;
@@ -211,6 +215,7 @@ export function PetCapsule({
 	hideLabel,
 	onHide,
 	mood = "rest",
+	state,
 	gloss,
 	accessory,
 	badge,
@@ -253,7 +258,15 @@ export function PetCapsule({
 				onLostPointerCapture={onLostPointerCapture}
 				onContextMenu={onContextMenu}
 			>
-				<CompanionCapsule kind={kind} art={art} name={name} mood={mood} gloss={gloss} accessory={accessory}>
+				<CompanionCapsule
+					kind={kind}
+					art={art}
+					name={name}
+					mood={mood}
+					state={state}
+					gloss={gloss}
+					accessory={accessory}
+				>
 					{expanded ? (
 						<button
 							type="button"

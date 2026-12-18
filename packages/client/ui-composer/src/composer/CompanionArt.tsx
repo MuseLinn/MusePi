@@ -21,6 +21,7 @@ import {
 	effectiveCompanionPlacement,
 	migrateSpritePackageContent,
 	resolveSpriteAnimation,
+	resolveSvgSetState,
 	SPRITE_CONTENT_TARGET_H,
 	SPRITE_MOOD_ANIM,
 	type SpriteAtlasGeometry,
@@ -1329,6 +1330,7 @@ export function SpriteSheetArt({
 	rows,
 	atlas,
 	states,
+	svgStates,
 	contentH,
 	scale = 1,
 	frozen = false,
@@ -1343,10 +1345,12 @@ export function SpriteSheetArt({
 	src: string;
 	width: number;
 	height: number;
-	format?: "sheet" | "atlas" | "svg";
+	format?: "sheet" | "atlas" | "svg" | "svgset";
 	rows?: readonly number[];
 	atlas?: SpriteAtlasGeometry;
 	states?: Readonly<Record<string, SpriteAtlasState>>;
+	/** `svgset`: sanitized SVG data URLs per state (idle required). */
+	svgStates?: Readonly<Record<string, string>>;
 	contentH?: number;
 	scale?: number;
 	frozen?: boolean;
@@ -1358,7 +1362,11 @@ export function SpriteSheetArt({
 	onActionEnd?(): void;
 }): ReactNode {
 	const anim = SPRITE_MOOD_ANIM[mood];
-	const isSvg = format === "svg";
+	const isSvg = format === "svg" || format === "svgset";
+	const resolvedSrc =
+		format === "svgset" && svgStates
+			? (resolveSvgSetState(svgStates, mood, state, action?.name, direction)?.src ?? src)
+			: src;
 	const descriptor = resolveSpriteAnimation(
 		{ width, height, format, rows, atlas, states },
 		mood,
@@ -1377,7 +1385,7 @@ export function SpriteSheetArt({
 		return (
 			<SpriteStateStage
 				mood={mood}
-				src={src}
+				src={resolvedSrc}
 				state={state}
 				tier={tier}
 				frozen={frozen}
@@ -1401,7 +1409,7 @@ export function SpriteSheetArt({
 	const style: CSSProperties = {
 		width: `${frameW * k}px`,
 		height: `${frameH * k}px`,
-		backgroundImage: `url("${src}")`,
+		backgroundImage: `url("${resolvedSrc}")`,
 		backgroundSize: `${frameW * columns * k}px ${frameH * rowCount * k}px`,
 		backgroundPosition: isSvg ? "0 0" : `0 ${-(row * frameH * k)}px`,
 		animation: frozen
@@ -1578,6 +1586,7 @@ export function CompanionArt({
 			rows={art.pkg.rows}
 			atlas={art.pkg.atlas}
 			states={art.pkg.states}
+			svgStates={art.pkg.svgStates}
 			contentH={art.pkg.contentH}
 			scale={scale ?? companionScale()}
 			frozen={frozen}

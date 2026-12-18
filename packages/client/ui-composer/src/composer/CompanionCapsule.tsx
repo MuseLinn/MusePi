@@ -13,7 +13,7 @@
  * pill reads light/near-white on light desktops and ink-glass on dark ones.
  */
 
-import type { CompanionArtDescriptor, SpriteMood } from "@musepi/client-core/src/lib/companion";
+import type { CompanionArtDescriptor, CompanionState, SpriteMood } from "@musepi/client-core/src/lib/companion";
 import type { CompanionAccessory } from "@musepi/client-core/src/lib/companion-decor";
 import type { CSSProperties, ReactNode } from "react";
 import { CompanionArt, type CompanionFinish } from "./CompanionArt";
@@ -32,6 +32,7 @@ export function CompanionCapsule({
 	art,
 	name,
 	mood = "rest",
+	state,
 	gloss,
 	finish,
 	accessory,
@@ -44,6 +45,9 @@ export function CompanionCapsule({
 	/** Display name for the Muse style (already resolved + trimmed). */
 	name?: string;
 	mood?: SpriteMood;
+	/** Session state (31-state axis), forwarded so multi-state SVG packages
+	 *  (`svgset`) pick the same working/waiting/failed face as the main pet. */
+	state?: CompanionState | null;
 	gloss?: boolean;
 	finish?: CompanionFinish;
 	accessory?: CompanionAccessory;
@@ -64,6 +68,7 @@ export function CompanionCapsule({
 				<CompanionArt
 					art={art}
 					mood={mood}
+					state={state}
 					tier="micro"
 					size={avatar}
 					scale={avatar / 100}

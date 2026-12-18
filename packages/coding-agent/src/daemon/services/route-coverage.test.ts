@@ -14,6 +14,7 @@ import { BoardService } from "./board-service";
 import { BotService } from "./bot-service";
 import { BrowserService } from "./browser-service";
 import { BundleService } from "./bundle-service";
+import { CompanionDesignService } from "./companion-design-service";
 import { ConnectorCatalogService } from "./connector-catalog-service";
 import { ConnectorRequestService } from "./connector-request-service";
 import { ConnectorService } from "./connector-service";
@@ -239,6 +240,12 @@ function buildRegistry(): HostServices {
 	services.register(new GitService({ cwd: () => "" }));
 	// GitHubService：只认领路由（本测试不调用 gh），cwd 桩化。
 	services.register(new GitHubService({ cwd: () => "" }));
+	// CompanionDesignService：只认领路由；agentDir 指向隔离 temp。
+	services.register(
+		new CompanionDesignService({
+			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-companion-design-")), "agent"),
+		}),
+	);
 	// SessionInspectionService：只读会话状态，宿主会话访问桩化。
 	services.register(
 		new SessionInspectionService({

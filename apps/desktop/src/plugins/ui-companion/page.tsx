@@ -1,4 +1,5 @@
 import {
+	type RpcClient,
 	SearchField,
 	Segmented,
 	type SegmentedOption,
@@ -6,9 +7,23 @@ import {
 	type TranslationKey,
 	t,
 } from "@musepi/client-core";
+import {
+	applyCompanionDesign,
+	buildCompanionDesignPackage,
+	type CompanionDesignCandidate,
+	type CompanionDesignError,
+	type CompanionDesignUndo,
+	companionDesignPackageId,
+	companionDesignPrompt,
+	parseCompanionDesignList,
+	SVG_SET_PREVIEW_STATE,
+	undoCompanionDesignApplication,
+} from "@musepi/client-core/src/lib/companion-designs";
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
+import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
 import {
 	artFormatForPackage,
@@ -17,9 +32,11 @@ import {
 	BUILTIN_VECTOR_ART_ID,
 	COMPANION_SCALE_MAX,
 	COMPANION_SCALE_MIN,
+	type CompanionArtDescriptor,
 	type CompanionArtFormat,
 	type CompanionCapsuleStyle,
 	type CompanionPlacement,
+	type CompanionState,
 	companionArtForId,
 	companionArtId,
 	companionArtIdForFormat,
@@ -35,7 +52,11 @@ import {
 	SPRITE_CONTENT_TARGET_H,
 	type SpriteAtlasGeometry,
 	type SpriteAtlasState,
+	type SpriteMood,
 	type SpritePackage,
+	type SpritePackageProvenance,
+	SVG_SET_STATES,
+	type SvgSetState,
 	saveSpritePackages,
 	setCompanionArtFormat,
 	setCompanionArtId,
@@ -52,19 +73,23 @@ import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 
 /** Style picker: the mode gate that decides which creation paths the
- *  appearance section offers. */
-const COMPANION_STYLE_SEGMENTS: SegmentedOption<CompanionArtFormat>[] = [
-	{ value: "vector", label: t("settings.petStyleVector") },
-	{ value: "sprite", label: t("settings.petStyleSprite") },
-];
+ *  appearance section offers. Built per render so labels follow live locale. */
+function companionStyleSegments(): SegmentedOption<CompanionArtFormat>[] {
+	return [
+		{ value: "vector", label: t("settings.petStyleVector") },
+		{ value: "sprite", label: t("settings.petStyleSprite") },
+	];
+}
 
 /** Desktop display style (W480): classic floating body / face-only capsule /
  *  Muse capsule with the associated bot's name. Only offered in desktop mode. */
-const COMPANION_CAPSULE_SEGMENTS: SegmentedOption<CompanionCapsuleStyle>[] = [
-	{ value: "classic", label: t("settings.petCapsuleClassic") },
-	{ value: "pure", label: t("settings.petCapsulePure") },
-	{ value: "muse", label: t("settings.petCapsuleMuse") },
-];
+function companionCapsuleSegments(): SegmentedOption<CompanionCapsuleStyle>[] {
+	return [
+		{ value: "classic", label: t("settings.petCapsuleClassic") },
+		{ value: "pure", label: t("settings.petCapsulePure") },
+		{ value: "muse", label: t("settings.petCapsuleMuse") },
+	];
+}
 
 const CAPSULE_STYLE_HINT: Record<CompanionCapsuleStyle, TranslationKey> = {
 	classic: "settings.petCapsuleClassicHint",
@@ -85,16 +110,57 @@ interface CompanionGridEntry {
 	src: string;
 	width: number;
 	height: number;
-	format?: "sheet" | "atlas" | "svg";
+	format?: "sheet" | "atlas" | "svg" | "svgset";
 	rows?: readonly number[];
 	atlas?: SpriteAtlasGeometry;
 	states?: Readonly<Record<string, SpriteAtlasState>>;
+	svgStates?: Readonly<Record<string, string>>;
 	contentH?: number;
 	smooth?: boolean;
+	provenance?: SpritePackageProvenance;
 	/** Code-owned renderer instead of a spritesheet — `src`/`width`/`height`
 	 *  are unused for these entries. */
 	renderer?: "note" | "aora";
-	source: "preset" | "user";
+	source: "preset" | "user" | "agent";
+}
+
+const SVG_STATE_LABEL_KEY: Record<SvgSetState, TranslationKey> = {
+	idle: "settings.agentDesignStateIdle",
+	working: "settings.agentDesignStateWorking",
+	waiting: "settings.agentDesignStateWaiting",
+	failed: "settings.agentDesignStateFailed",
+	running_left: "settings.agentDesignStateRunningLeft",
+	running_right: "settings.agentDesignStateRunningRight",
+	idle_random_1: "settings.agentDesignStateIdleRandom1",
+	idle_random_2: "settings.agentDesignStateIdleRandom2",
+};
+
+function svgSetPreviewMood(state: SvgSetState): SpriteMood {
+	if (state === "working") return "working";
+	if (state === "waiting") return "waiting";
+	if (state === "failed") return "error";
+	if (state === "running_left" || state === "running_right") return "dragging";
+	return "rest";
+}
+
+function svgSanitizeErrorMessage(error: SvgSanitizeError): TranslationKey {
+	switch (error) {
+		case "too-large":
+			return "settings.petSvgTooLarge";
+		case "invalid-dimensions":
+			return "settings.petSvgBadDimensions";
+		case "forbidden-element":
+		case "forbidden-attribute":
+		case "external-reference":
+			return "settings.petSvgUnsafe";
+		default:
+			return "settings.petSvgInvalid";
+	}
+}
+
+function isStorageError(error: unknown): boolean {
+	if (!(error instanceof Error)) return false;
+	return /quota|storage|exceeded/i.test(`${error.name} ${error.message}`);
 }
 
 type ImportedSpritePackage = Omit<SpritePackage, "width" | "height" | "rows" | "contentH" | "importedAt"> & {
@@ -178,6 +244,7 @@ export function CompanionCard({
 							rows={entry.rows}
 							atlas={entry.atlas}
 							states={entry.states}
+							svgStates={entry.svgStates}
 							contentH={entry.contentH}
 							smooth={entry.smooth}
 						/>
@@ -186,6 +253,11 @@ export function CompanionCard({
 				<span className="gui-pet-card__body">
 					<span className="gui-pet-card__name">
 						{entry.name}
+						{entry.provenance?.source === "agent" && (
+							<span className="gui-badge" data-pet-agent-source="">
+								{t("settings.agentDesignSource")}
+							</span>
+						)}
 						{selected && <Icon name="check" className="gui-pet-card__check" />}
 					</span>
 					<span className="gui-pet-card__desc">{entry.description}</span>
@@ -430,7 +502,8 @@ export function CompanionMarket({
 /** The ball's gloss / accessory editing lives with the avatar-style cards in
  *  the appearance page (appearance.tsx CompanionDecorSection), where the pet
  *  preset previews it; this page keeps the pick + size + market concerns. */
-export default function PetSettingsPage(): ReactNode {
+export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}): ReactNode {
+	const { confirm } = useConfirm();
 	const [enabled, setEnabled] = useState<boolean>(() => companionEnabled());
 	const [mode, setMode] = useState<CompanionPlacement>(() => companionPlacement());
 	const showsDesktop = companionPlacementShowsDesktop(mode);
@@ -443,6 +516,23 @@ export default function PetSettingsPage(): ReactNode {
 	const [importing, setImporting] = useState(false);
 	const [importError, setImportError] = useState<string | null>(null);
 	const [expanded, setExpanded] = useState(true);
+	// ── Agent design candidates（W556）──────────────────────────────────
+	const [designs, setDesigns] = useState<CompanionDesignCandidate[]>([]);
+	const [designErrors, setDesignErrors] = useState<CompanionDesignError[]>([]);
+	const [designsLoaded, setDesignsLoaded] = useState(false);
+	const [designsUnavailable, setDesignsUnavailable] = useState(false);
+	const [designsLoading, setDesignsLoading] = useState(false);
+	const [trialDesignId, setTrialDesignId] = useState<string | null>(null);
+	const [trialState, setTrialState] = useState<SvgSetState>("idle");
+	const [lastUndo, setLastUndo] = useState<CompanionDesignUndo | null>(null);
+	const [designError, setDesignError] = useState<string | null>(null);
+	const [designBusy, setDesignBusy] = useState<string | null>(null);
+	const [promptOpen, setPromptOpen] = useState(false);
+	const [designBrief, setDesignBrief] = useState("");
+	const [designName, setDesignName] = useState("");
+	const [designStyle, setDesignStyle] = useState("");
+	const [designPalette, setDesignPalette] = useState("");
+	const [promptCopied, setPromptCopied] = useState(false);
 	const commit = (): void => {
 		dispatchPetChanged();
 	};
@@ -453,6 +543,8 @@ export default function PetSettingsPage(): ReactNode {
 	const pickPet = (id: string): void => {
 		setSelectedPetId(id);
 		setCompanionArtId(id);
+		setLastUndo(null);
+		setTrialDesignId(null);
 		commit();
 	};
 	// Derived from the resolved selection, not tracked separately: picking a
@@ -461,12 +553,106 @@ export default function PetSettingsPage(): ReactNode {
 	const pickStyle = (mode: CompanionArtFormat): void => {
 		setCompanionArtFormat(mode);
 		setSelectedPetId(companionArtId());
+		setLastUndo(null);
+		setTrialDesignId(null);
 		commit();
 	};
 	const pickCapsuleStyle = (next: CompanionCapsuleStyle): void => {
 		setCapsuleStyle(next);
 		setCompanionCapsuleStyle(next);
 		commit();
+	};
+
+	const refreshDesigns = useCallback(async (): Promise<void> => {
+		if (!rpc) {
+			setDesignsUnavailable(true);
+			return;
+		}
+		setDesignsLoading(true);
+		try {
+			const raw = await rpc.request<unknown>("companion.designList", {});
+			const parsed = parseCompanionDesignList(raw);
+			setDesigns(parsed.designs);
+			setDesignErrors(parsed.errors ?? []);
+			setDesignsUnavailable(false);
+		} catch (err) {
+			// An older daemon predating companion.designList hides the section
+			// instead of breaking the companion settings page.
+			console.error("[pet] companion.designList failed:", err);
+			setDesignsUnavailable(true);
+			setDesigns([]);
+			setDesignErrors([]);
+		} finally {
+			setDesignsLoaded(true);
+			setDesignsLoading(false);
+		}
+	}, [rpc]);
+
+	useEffect(() => {
+		void refreshDesigns();
+	}, [refreshDesigns]);
+
+	const trialDesign = trialDesignId ? (designs.find(design => design.id === trialDesignId) ?? null) : null;
+	const trialPackage = useMemo(() => (trialDesign ? buildCompanionDesignPackage(trialDesign) : null), [trialDesign]);
+	const previewArt: CompanionArtDescriptor = trialPackage
+		? { mode: "vector", kind: "petdex", pkg: trialPackage }
+		: companionArtForId(selectedArtId);
+	const previewState: CompanionState | null = trialDesign ? SVG_SET_PREVIEW_STATE[trialState] : null;
+	const previewMood: SpriteMood = trialDesign ? svgSetPreviewMood(trialState) : "rest";
+	const designPromptText = companionDesignPrompt({
+		brief: designBrief,
+		name: designName,
+		style: designStyle,
+		palette: designPalette,
+	});
+
+	const applyDesign = async (design: CompanionDesignCandidate): Promise<void> => {
+		if (designBusy) return;
+		setDesignError(null);
+		const pkgId = companionDesignPackageId(design.id);
+		if (selectedArtId !== pkgId) {
+			const ok = await confirm(t("settings.agentDesignConfirmReplace"), undefined, {
+				body: t("settings.agentDesignConfirmReplaceBody", { name: design.name }),
+			});
+			if (!ok) return;
+		}
+		setDesignBusy(design.id);
+		try {
+			const result = applyCompanionDesign(design);
+			setPetdex(result.packages);
+			setSelectedPetId(result.pkg.id);
+			setLastUndo(result.undo);
+			setTrialDesignId(null);
+			setExpanded(true);
+		} catch (err) {
+			console.error("[pet] apply design failed:", err);
+			setDesignError(t(isStorageError(err) ? "settings.petStorageFull" : "settings.agentDesignApplyFailed"));
+		} finally {
+			setDesignBusy(null);
+		}
+	};
+
+	const undoDesignApply = async (): Promise<void> => {
+		if (!lastUndo || designBusy) return;
+		setDesignError(null);
+		try {
+			undoCompanionDesignApplication(lastUndo);
+			setPetdex(loadSpritePackages());
+			setSelectedPetId(companionArtId());
+			setLastUndo(null);
+		} catch (err) {
+			console.error("[pet] undo design apply failed:", err);
+			setDesignError(t(isStorageError(err) ? "settings.petStorageFull" : "settings.agentDesignApplyFailed"));
+		}
+	};
+
+	const copyDesignPrompt = async (): Promise<void> => {
+		try {
+			await navigator.clipboard?.writeText(designPromptText);
+			setPromptCopied(true);
+		} catch {
+			setPromptCopied(false);
+		}
 	};
 	const importPetdex = async (): Promise<void> => {
 		const electronAPI = (
@@ -539,15 +725,29 @@ export default function PetSettingsPage(): ReactNode {
 			return;
 		}
 		const next = [...petdex.filter(p => p.id !== pkg.id), pkg];
-		saveSpritePackages(next);
+		try {
+			saveSpritePackages(next);
+		} catch (err) {
+			console.error("[pet] saving imported package failed:", err);
+			setImportError(t(isStorageError(err) ? "settings.petStorageFull" : "settings.petImportFailed"));
+			return;
+		}
 		setPetdex(next);
+		setLastUndo(null);
 		pickPet(pkg.id);
 		setExpanded(true);
 	};
 	const removePet = (id: string): void => {
 		const next = petdex.filter(p => p.id !== id);
-		saveSpritePackages(next);
+		try {
+			saveSpritePackages(next);
+		} catch (err) {
+			console.error("[pet] removing package failed:", err);
+			setImportError(t("settings.petStorageFull"));
+			return;
+		}
 		setPetdex(next);
+		setLastUndo(null);
 		if (selectedArtId === id) {
 			pickPet(companionArtIdForFormat(style));
 		}
@@ -567,49 +767,35 @@ export default function PetSettingsPage(): ReactNode {
 		input.value = "";
 		input.click();
 	};
-	const importSvgSize = 512 * 1024;
+	const importSvgSize = SVG_MAX_BYTES_SINGLE;
 	const onSvgPicked = async (file: File): Promise<void> => {
 		setImporting(true);
 		setImportError(null);
 		try {
 			if (file.size > importSvgSize) {
 				console.error("[pet] svg too large:", file.size);
-				setImportError(t("settings.petImportFailed"));
+				setImportError(t("settings.petSvgTooLarge"));
 				return;
 			}
 			const text = await file.text();
-			if (!/<svg[\s>]/i.test(text)) {
-				console.error("[pet] not an svg document");
-				setImportError(t("settings.petImportFailed"));
+			// Sanitize through the shared allowlist before the SVG can become a
+			// data URL/package; active content or malformed XML is rejected with
+			// a specific message rather than silently stored.
+			const sanitized = sanitizeSvg(text, { maxBytes: importSvgSize });
+			if (!sanitized.ok) {
+				console.error("[pet] svg rejected:", sanitized.error, sanitized.detail);
+				setImportError(t(svgSanitizeErrorMessage(sanitized.error)));
 				return;
 			}
-			const dataUrl = await new Promise<string>((resolve, reject) => {
-				const reader = new FileReader();
-				reader.onload = () => resolve(String(reader.result));
-				reader.onerror = () => reject(new Error("svg-read-failed"));
-				reader.readAsDataURL(file);
-			});
-			// Intrinsic size: the browser resolves width/height/viewBox on
-			// decode; an SVG with neither falls back to parsing the viewBox
-			// out of the source text (Chromium reports 0×0 for sizeless SVGs).
-			const img = new Image();
-			img.src = dataUrl;
-			const { promise: decoded, resolve: resolveDecoded } = Promise.withResolvers<void>();
-			img.onload = () => resolveDecoded();
-			img.onerror = () => resolveDecoded();
-			await decoded;
-			let width = img.naturalWidth;
-			let height = img.naturalHeight;
-			if (!width || !height) {
-				const vb = text.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)["']/i);
-				if (vb) {
-					width = Number(vb[1]);
-					height = Number(vb[2]);
-				}
-			}
+			const dataUrl = svgDataUrl(sanitized.svg);
+			// The sanitizer already resolved width/height (explicit numeric
+			// attributes or the viewBox fallback) and normalized them onto the
+			// root, so importing does not depend on an asynchronous Image decode.
+			const width = sanitized.width;
+			const height = sanitized.height;
 			if (!width || !height) {
 				console.error("[pet] svg has no resolvable size");
-				setImportError(t("settings.petImportFailed"));
+				setImportError(t("settings.petSvgBadDimensions"));
 				return;
 			}
 			const pkg: SpritePackage = {
@@ -623,10 +809,18 @@ export default function PetSettingsPage(): ReactNode {
 				contentH: height,
 				smooth: true,
 				importedAt: Date.now(),
+				provenance: { source: "user" },
 			};
 			const next = [...petdex.filter(p => p.id !== pkg.id), pkg];
-			saveSpritePackages(next);
+			try {
+				saveSpritePackages(next);
+			} catch (err) {
+				console.error("[pet] saving svg package failed:", err);
+				setImportError(t(isStorageError(err) ? "settings.petStorageFull" : "settings.petImportFailed"));
+				return;
+			}
 			setPetdex(next);
+			setLastUndo(null);
 			pickPet(pkg.id);
 			setExpanded(true);
 		} finally {
@@ -693,8 +887,10 @@ export default function PetSettingsPage(): ReactNode {
 		rows: p.rows,
 		atlas: p.atlas,
 		states: p.states,
+		svgStates: p.svgStates,
 		contentH: p.contentH,
 		smooth: p.smooth,
+		provenance: p.provenance,
 		source: "user",
 	}));
 	const userEntriesForStyle = userEntries.filter(e => e.mode === style);
@@ -780,7 +976,7 @@ export default function PetSettingsPage(): ReactNode {
 											<Segmented
 												ariaLabel={t("settings.petCapsuleStyle")}
 												value={capsuleStyle}
-												options={COMPANION_CAPSULE_SEGMENTS}
+												options={companionCapsuleSegments()}
 												onChange={pickCapsuleStyle}
 											/>
 										</div>
@@ -816,12 +1012,27 @@ export default function PetSettingsPage(): ReactNode {
 						className={`gui-pet-capsule-preview gui-pet-capsule-preview--${capsuleStyle}`}
 						data-pet-capsule-preview
 						data-capsule-style={capsuleStyle}
+						data-agent-design-trial-preview={trialDesign?.id}
+						data-agent-design-trial-state={trialDesign ? trialState : undefined}
 					>
 						<div className="gui-pet-capsule-preview__stage" aria-hidden="true">
 							{capsuleStyle === "classic" ? (
 								<div className="gui-pet-capsule-preview__classic">
 									<span className="gui-pet-capsule-preview__art">
-										{selectedEntry?.renderer === "aora" ? (
+										{trialDesign ? (
+											<SpriteSheetArt
+												mood={previewMood}
+												state={previewState}
+												direction={trialState === "running_right" ? "right" : "left"}
+												src={trialDesign.states.idle!}
+												width={trialDesign.width}
+												height={trialDesign.height}
+												format="svgset"
+												svgStates={trialDesign.states}
+												contentH={trialDesign.height}
+												smooth
+											/>
+										) : selectedEntry?.renderer === "aora" ? (
 											<AoraAvatar size={42} still />
 										) : selectedEntry &&
 											(selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
@@ -834,6 +1045,7 @@ export default function PetSettingsPage(): ReactNode {
 												rows={selectedEntry.rows}
 												atlas={selectedEntry.atlas}
 												states={selectedEntry.states}
+												svgStates={selectedEntry.svgStates}
 												contentH={selectedEntry.contentH}
 												smooth={selectedEntry.smooth}
 											/>
@@ -850,8 +1062,10 @@ export default function PetSettingsPage(): ReactNode {
 							) : (
 								<CompanionCapsule
 									kind={capsuleStyle}
-									art={companionArtForId(selectedArtId)}
-									name={selectedEntry?.name ?? t("settings.builtinPet")}
+									art={previewArt}
+									name={trialDesign?.name ?? selectedEntry?.name ?? t("settings.builtinPet")}
+									mood={previewMood}
+									state={previewState}
 									gloss={decor.gloss}
 									accessory={decor.accessory}
 								/>
@@ -877,7 +1091,7 @@ export default function PetSettingsPage(): ReactNode {
 								<Segmented
 									ariaLabel={t("settings.petStyle")}
 									value={style}
-									options={COMPANION_STYLE_SEGMENTS}
+									options={companionStyleSegments()}
 									onChange={mode => pickStyle(mode)}
 								/>
 							</div>
@@ -987,6 +1201,7 @@ export default function PetSettingsPage(): ReactNode {
 										rows={selectedEntry.rows}
 										atlas={selectedEntry.atlas}
 										states={selectedEntry.states}
+										svgStates={selectedEntry.svgStates}
 										contentH={selectedEntry.contentH}
 										smooth={selectedEntry.smooth}
 									/>
@@ -1032,8 +1247,17 @@ export default function PetSettingsPage(): ReactNode {
 								petdex={petdex}
 								onInstalled={pkg => {
 									const next = [...petdex.filter(p => p.id !== pkg.id), pkg];
+									try {
+										saveSpritePackages(next);
+									} catch (err) {
+										console.error("[pet] saving market package failed:", err);
+										setImportError(
+											t(isStorageError(err) ? "settings.petStorageFull" : "settings.petImportFailed"),
+										);
+										return;
+									}
 									setPetdex(next);
-									saveSpritePackages(next);
+									setLastUndo(null);
 									pickPet(pkg.id);
 								}}
 							/>
@@ -1041,6 +1265,242 @@ export default function PetSettingsPage(): ReactNode {
 					</>
 				)}
 			</div>
+			{enabled && rpc && !designsUnavailable && (
+				<div className="gui-settings-section" data-agent-design-section="">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<div className="min-w-0">
+							<div className="gui-settings-section-title">{t("settings.agentDesignSection")}</div>
+							<div className="gui-settings-section-desc">{t("settings.agentDesignSectionDescription")}</div>
+						</div>
+						<div className="flex items-center gap-2">
+							<button
+								type="button"
+								className="gui-btn gui-btn--icon"
+								aria-label={t("settings.agentDesignRefresh")}
+								title={t("settings.agentDesignRefresh")}
+								data-agent-design-refresh=""
+								disabled={designsLoading}
+								onClick={() => void refreshDesigns()}
+							>
+								<Icon name="refresh" className="h-3.5 w-3.5" />
+							</button>
+							<button
+								type="button"
+								className="gui-btn"
+								data-agent-design-open-prompt=""
+								onClick={() => setPromptOpen(open => !open)}
+							>
+								{t("settings.agentDesignUseAgent")}
+							</button>
+						</div>
+					</div>
+					<div className="gui-settings-row">
+						<div className="gui-settings-row-desc">{t("settings.agentDesignSaveHint")}</div>
+					</div>
+					{lastUndo && (
+						<div className="gui-settings-row" data-agent-design-undo-bar="">
+							<div className="gui-settings-row-desc">
+								{t("settings.agentDesignAppliedNotice", {
+									name:
+										designs.find(design => design.id === lastUndo.appliedDesignId)?.name ??
+										lastUndo.appliedDesignId,
+								})}
+							</div>
+							<button
+								type="button"
+								className="gui-btn"
+								data-agent-design-undo=""
+								disabled={designBusy !== null}
+								onClick={() => void undoDesignApply()}
+							>
+								{t("settings.agentDesignUndo")}
+							</button>
+						</div>
+					)}
+					{designError && (
+						<div
+							className="mt-2 text-[12.5px] text-[var(--color-danger)]"
+							role="alert"
+							data-agent-design-error=""
+						>
+							{designError}
+						</div>
+					)}
+					{designErrors.length > 0 && (
+						<div
+							className="mt-2 text-[12.5px] text-[var(--color-danger)]"
+							role="alert"
+							data-agent-design-errors=""
+						>
+							{t("settings.agentDesignInvalidEntries", {
+								count: designErrors.length,
+								id: designErrors[0]!.id,
+								detail: designErrors[0]!.error,
+							})}
+						</div>
+					)}
+					{promptOpen && (
+						<div className="gui-settings-group-card mt-2" data-agent-design-prompt="">
+							<div className="gui-settings-row">
+								<textarea
+									className="gui-input min-h-[64px] w-full resize-y text-[12.5px]"
+									data-agent-design-brief=""
+									placeholder={t("settings.agentDesignBriefPlaceholder")}
+									aria-label={t("settings.agentDesignBriefLabel")}
+									value={designBrief}
+									onChange={e => setDesignBrief(e.target.value)}
+								/>
+							</div>
+							<div className="flex flex-wrap items-center gap-2">
+								<input
+									type="text"
+									className="gui-input min-w-[120px] flex-1"
+									data-agent-design-name=""
+									placeholder={t("settings.agentDesignNamePlaceholder")}
+									value={designName}
+									onChange={e => setDesignName(e.target.value)}
+								/>
+								<input
+									type="text"
+									className="gui-input min-w-[120px] flex-1"
+									data-agent-design-style=""
+									placeholder={t("settings.agentDesignStylePlaceholder")}
+									value={designStyle}
+									onChange={e => setDesignStyle(e.target.value)}
+								/>
+								<input
+									type="text"
+									className="gui-input min-w-[120px] flex-1"
+									data-agent-design-palette=""
+									placeholder={t("settings.agentDesignPalettePlaceholder")}
+									value={designPalette}
+									onChange={e => setDesignPalette(e.target.value)}
+								/>
+							</div>
+							<textarea
+								className="gui-input mt-2 min-h-[120px] w-full resize-y font-mono text-[11.5px]"
+								data-agent-design-prompt-text=""
+								readOnly
+								value={designPromptText}
+								aria-label={t("settings.agentDesignPromptHint")}
+							/>
+							<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+								<span className="gui-settings-row-desc">{t("settings.agentDesignPromptHint")}</span>
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									data-agent-design-copy=""
+									onClick={() => void copyDesignPrompt()}
+								>
+									{promptCopied ? t("settings.agentDesignPromptCopied") : t("settings.agentDesignCopyPrompt")}
+								</button>
+							</div>
+						</div>
+					)}
+					{designsLoading && designs.length === 0 ? (
+						<div className="gui-settings-row">
+							<div className="gui-settings-row-desc">{t("settings.agentDesignLoading")}</div>
+						</div>
+					) : designs.length === 0 ? (
+						<div className="gui-settings-row">
+							<div className="gui-settings-row-desc" data-agent-design-empty="">
+								{t("settings.agentDesignEmpty")}
+							</div>
+						</div>
+					) : (
+						designs.map(design => {
+							const trialActive = trialDesignId === design.id;
+							const shownState: SvgSetState = trialActive ? trialState : "idle";
+							const applied = selectedArtId === companionDesignPackageId(design.id);
+							return (
+								<div
+									key={design.id}
+									className="gui-github-card flex-wrap"
+									data-agent-design={design.id}
+									data-agent-design-trial={trialActive ? "true" : "false"}
+									data-agent-design-preview-state={shownState}
+								>
+									<div
+										aria-hidden="true"
+										style={{
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "center",
+											width: 72,
+											height: 72,
+											flexShrink: 0,
+											marginRight: 12,
+										}}
+									>
+										<SpriteSheetArt
+											mood={svgSetPreviewMood(shownState)}
+											state={SVG_SET_PREVIEW_STATE[shownState]}
+											direction={shownState === "running_right" ? "right" : "left"}
+											src={design.states.idle!}
+											width={design.width}
+											height={design.height}
+											format="svgset"
+											svgStates={design.states}
+											contentH={design.height}
+											smooth
+										/>
+									</div>
+									<div className="min-w-0 flex-1">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<span className="font-medium">{design.name}</span>
+											<span className="gui-badge" data-agent-design-source="">
+												{t("settings.agentDesignSource")}
+											</span>
+											{applied && (
+												<span className="gui-badge" data-agent-design-applied="">
+													{t("settings.agentDesignApplied")}
+												</span>
+											)}
+										</div>
+										{design.description && (
+											<div className="text-[12px] text-[var(--color-text-muted)]">{design.description}</div>
+										)}
+										<div
+											className="mt-2 flex flex-wrap items-center gap-1"
+											role="group"
+											aria-label={design.name}
+										>
+											{SVG_SET_STATES.filter(state => design.states[state]).map(state => (
+												<button
+													key={state}
+													type="button"
+													className="gui-btn"
+													aria-pressed={trialActive && shownState === state}
+													data-agent-design-state={state}
+													onClick={() => {
+														setTrialDesignId(design.id);
+														setTrialState(state);
+														setDesignError(null);
+													}}
+												>
+													{t(SVG_STATE_LABEL_KEY[state])}
+												</button>
+											))}
+										</div>
+									</div>
+									<div className="flex shrink-0 items-center justify-end gap-1.5">
+										<button
+											type="button"
+											className="gui-btn gui-btn-primary"
+											data-agent-design-apply={design.id}
+											disabled={designBusy !== null}
+											onClick={() => void applyDesign(design)}
+										>
+											{designBusy === design.id ? t("settings.loading") : t("settings.agentDesignApply")}
+										</button>
+									</div>
+								</div>
+							);
+						})
+					)}
+					{designsLoaded && designs.length === 0 && !designsLoading && designErrors.length === 0 && null}
+				</div>
+			)}
 		</>
 	);
 }

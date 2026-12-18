@@ -1657,6 +1657,7 @@ function PetApp(): ReactNode {
 						hideLabel={t("settings.petCapsuleHide")}
 						onHide={hidePet}
 						mood={displayMood}
+						state={displayState}
 						gloss={decor.gloss}
 						accessory={decor.accessory}
 						badge={

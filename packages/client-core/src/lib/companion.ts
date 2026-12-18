@@ -15,6 +15,7 @@
  * id already implies it.
  */
 
+import type { SvgSetState } from "@musepi/pi-utils/svg-sanitize";
 import type { SessionPresence } from "@musepi/pi-wire";
 import { dispatchPetChanged } from "../lib/companion-events";
 import type { OrbState } from "../vendor/thinking-orbs";
@@ -602,22 +603,43 @@ export interface SpriteBubbleTheme {
 	border: string;
 }
 
-/** Imported Petdex, explicit-state atlas, or a user-dropped single SVG. */
+// The multi-state SVG state vocabulary is shared with the daemon scanner
+// (`@musepi/pi-utils/svg-sanitize`) and re-exported here for renderer callers.
+export { SVG_SET_MAX_STATES, SVG_SET_STATES, type SvgSetState } from "@musepi/pi-utils/svg-sanitize";
+
+/** Host-assigned provenance for imported/agent-designed packages. A package
+ *  manifest on disk cannot claim `source: "agent"`; the host stamps it when
+ *  the user applies a candidate. */
+export interface SpritePackageProvenance {
+	source: "agent" | "user";
+	/** Agent design slug the package was built from (when source === "agent"). */
+	id?: string;
+	createdAt?: number;
+}
+
+/** Imported Petdex, explicit-state atlas, a single-frame SVG, or a
+ *  multi-state SVG set (`format:"svgset"` with per-state sanitized data URLs). */
 export interface SpritePackage {
 	id: string;
 	displayName: string;
-	/** Data URL of the spritesheet (kept in localStorage — small webps fit). */
+	/** Data URL of the spritesheet (kept in localStorage — small webps fit).
+	 *  For `svgset`, the idle state's data URL (kept in sync by the builder). */
 	spritesheet: string;
 	/** Natural spritesheet pixel size, resolved at import time. */
 	width: number;
 	height: number;
 	/** `sheet` (default) is the 8×9 Petdex grid. `atlas` uses the manifest's
-	 *  geometry and named states. `svg` is one static vector frame. */
-	format?: "sheet" | "atlas" | "svg";
+	 *  geometry and named states. `svg` is one static vector frame. `svgset`
+	 *  is a multi-state SVG set (`svgStates` maps state name → data URL). */
+	format?: "sheet" | "atlas" | "svg" | "svgset";
 	/** Valid (non-blank) frames per legacy Petdex row, scanned at import. */
 	rows?: readonly number[];
 	atlas?: SpriteAtlasGeometry;
 	states?: Readonly<Record<string, SpriteAtlasState>>;
+	/** `svgset` only: sanitized SVG data URLs per state (always includes idle). */
+	svgStates?: Readonly<Record<string, string>>;
+	/** Host-assigned origin metadata (agent design vs user import). */
+	provenance?: SpritePackageProvenance;
 	theme?: { bubble?: Partial<SpriteBubbleTheme> };
 	/** Rest-row (row 0) opaque content height, scanned at import — the
 	 *  renderer normalizes every pet to SPRITE_CONTENT_TARGET_H so imported
@@ -640,10 +662,47 @@ export type CompanionArtDescriptor =
 	| { mode: "vector"; kind: "petdex"; pkg: SpritePackage }
 	| { mode: "sprite"; kind: "petdex"; pkg: SpritePackage };
 
-/** The mode a package's shape implies. Single-frame SVG packages are vector
- *  art; every frame format (`sheet` default and `atlas`) plays rows. */
+/** The mode a package's shape implies. SVG packages (`svg` single frame and
+ *  `svgset` multi-state) are vector art; every frame format (`sheet` default
+ *  and `atlas`) plays rows. */
 export function artFormatForPackage(pkg: Pick<SpritePackage, "format">): CompanionArtFormat {
-	return pkg.format === "svg" ? "vector" : "sprite";
+	return pkg.format === "svg" || pkg.format === "svgset" ? "vector" : "sprite";
+}
+
+/** Pick the SVG state for the current mood/session-state/action. Mirrors the
+ *  atlas fallback order: action first, then dragging direction, working,
+ *  waiting, failed, and finally idle. `state` (when the host has the 31-state
+ *  axis) collapses through COMPANION_STATE_TO_SPRITE_MOOD and wins over the
+ *  coarse mood, so a capsule/composer passing state picks the same face as the
+ *  desktop pet. */
+export function resolveSvgSetState(
+	states: Readonly<Record<string, string>> | undefined,
+	mood: SpriteMood,
+	state?: CompanionState | null,
+	action?: string | null,
+	direction: "left" | "right" = "left",
+): { name: SvgSetState; src: string } | null {
+	if (!states) return null;
+	const idle = states.idle;
+	if (typeof idle !== "string" || idle === "") return null;
+	const effectiveMood: SpriteMood = state ? (COMPANION_STATE_TO_SPRITE_MOOD[state] ?? mood) : mood;
+	const candidates: string[] = [];
+	if (action) candidates.push(action);
+	if (effectiveMood === "dragging") {
+		candidates.push(direction === "right" ? "running_right" : "running_left", "running_left");
+	} else if (effectiveMood === "working" || effectiveMood === "analyzing") {
+		candidates.push("working");
+	} else if (effectiveMood === "waiting") {
+		candidates.push("waiting");
+	} else if (effectiveMood === "error") {
+		candidates.push("failed");
+	}
+	candidates.push("idle");
+	for (const name of candidates) {
+		const src = states[name];
+		if (typeof src === "string" && src !== "") return { name: name as SvgSetState, src };
+	}
+	return { name: "idle", src: idle };
 }
 
 /** A renderable descriptor from a `petActivity` push.
@@ -714,7 +773,7 @@ export function resolveSpriteAnimation(
 	action?: string | null,
 	direction: "left" | "right" = "left",
 ): SpriteAnimationDescriptor {
-	if (source.format === "svg") {
+	if (source.format === "svg" || source.format === "svgset") {
 		return {
 			frameW: source.width,
 			frameH: source.height,
@@ -766,6 +825,9 @@ export function resolveSpriteAnimation(
 }
 
 export function spriteAmbientActions(pkg: SpritePackage): string[] {
+	if (pkg.format === "svgset" && pkg.svgStates) {
+		return ["idle_random_1", "idle_random_2"].filter(name => pkg.svgStates![name]);
+	}
 	if (pkg.format !== "atlas" || !pkg.states) return [];
 	return ["idle_random_1", "idle_random_2"].filter(name => pkg.states![name]);
 }
@@ -997,12 +1059,10 @@ export function loadSpritePackages(): SpritePackage[] {
 	}
 }
 
+/** Persist imported packages. Storage quota / unavailability errors are
+ *  propagated so the UI can show them and keep the current selection unchanged. */
 export function saveSpritePackages(pets: SpritePackage[]): void {
-	try {
-		localStorage.setItem("musepi-gui-petdex", JSON.stringify(pets));
-	} catch {
-		// storage quota exceeded — the import UI surfaces this
-	}
+	localStorage.setItem("musepi-gui-petdex", JSON.stringify(pets));
 }
 
 /** Resolve any pet id to a renderable descriptor with its drawing mode
@@ -1183,7 +1243,9 @@ export function setCompanionScale(pct: number): void {
  *  uses useCompanionArt (main + pet). Idempotent — skips packages that have it. */
 export function migrateSpritePackageContent(): void {
 	const pets = loadSpritePackages();
-	const stale = pets.filter(p => !p.contentH);
+	// `svgset` packages always carry contentH from their builder; decoding
+	// their idle SVG through the grid scanner would mis-measure them.
+	const stale = pets.filter(p => !p.contentH && p.format !== "svgset");
 	if (stale.length === 0) return;
 	let changed = false;
 	void (async (): Promise<void> => {
@@ -1197,7 +1259,7 @@ export function migrateSpritePackageContent(): void {
 				await promise;
 				if (im.naturalWidth && im.naturalHeight) {
 					const contentH =
-						p.format === "svg"
+						p.format === "svg" || p.format === "svgset"
 							? im.naturalHeight
 							: p.format === "atlas" && p.atlas
 								? measureSpriteAtlas(im, p.atlas).contentH
@@ -1212,8 +1274,13 @@ export function migrateSpritePackageContent(): void {
 			}
 		}
 		if (changed) {
-			saveSpritePackages(pets);
-			dispatchPetChanged();
+			try {
+				saveSpritePackages(pets);
+				dispatchPetChanged();
+			} catch {
+				// Quota exceeded — leave the stored packages untouched; an import
+				// or explicit action surfaces storage errors to the user.
+			}
 		}
 	})();
 }

@@ -51,9 +51,13 @@ lang: zh-CN
 
 导入的 `format:"atlas"` 包声明自己的帧几何与命名行，不再被硬套进旧版 8×9 网格。标准行是 `idle`、`running_left`、`running_right`、`working`、`waiting`、`failed`、`idle_random_1` 与 `idle_random_2`；额外的命名行是桌面双击播放的一次性动作，不替换任何标准状态。拖拽采用包内授权的方向而不是再镜像一次，闲时动作播完回到当前会话行，指针、睡眠与会话状态保持优先。包还可以提供一套低饱和气泡色板；只有在三个六位十六进制颜色、且前景/背景对比度至少 4.5:1 时才使用，而 error 与 question 的语义和默认玻璃几何仍归应用所有。
 
-**用户 SVG 导入就是一个单帧 petdex 包**（`PetdexPackage.format: "svg"`）：渲染端选文件（≤512KB、嗅探 `<svg`、Image 解码并对无 viewBox 的 SVG 回退到文本解析），存为 `format:"svg"`、`rows:[1]`、`contentH = height`，于是预设网格、触发行、输入卡与桌面伙伴都走**既有的** `SpriteSheetArt` 路径，`backgroundPosition` 固定为 `0 0`——行偏移会把整张图移出盒子，在 hover 与 dragging 行上尤其明显。情绪系统降级为单帧上的变换行（摆动/抬升/扭动），与任何缺行的精灵表一致。
+**用户 SVG 导入就是一个单帧 petdex 包**（`PetdexPackage.format: "svg"`）：渲染端选文件（≤512KB）先过共享白名单消毒器（`@musepi/pi-utils/svg-sanitize`：严格 XML；拒绝 script/foreignObject/事件属性/外链 href/url()/style/DOCTYPE；尺寸 1–2048 与元素/路径预算），存为 `format:"svg"`、`rows:[1]`、`contentH = height`（宽高来自属性或 viewBox）；预设网格、触发行、输入卡与桌面伙伴仍走既有 `SpriteSheetArt` 路径，`backgroundPosition` 固定 `0 0`。被拒绝时显示本地化错误且不碰当前伙伴；`saveSpritePackages` 传播配额错误，失败不切换选择。状态轴与形状无关，导入的 SVG 伙伴继承 31 态运动、特效与点阵/字形散形。
 
-**状态轴与形状无关，所以导入的 SVG 伙伴直接继承它。** `format:"svg"` 包走 `SpriteStateStage` 渲染，获得同样的 31 种状态动效、七类特效与点阵/字形散形，并按 face 单位（228.541 盒）归一化，让比例在任何宿主尺寸下都成立。这正是源站自己的契约：上传的 logo 表现与内置圆形完全一致。
+### 5.1 多状态 SVG 集与 Agent 设计（W556）
+
+`format:"svgset"`带消毒后的`svgStates` data URL（`idle`必需；可选`working/waiting/failed/running_left/running_right/idle_random_1/idle_random_2`，最多 8 个）。`resolveSvgSetState`沿用图集回退并让 31 态轴优先于 mood；`CompanionCapsule`/`PetCapsule`透传`state`，让桌面伙伴、胶囊与输入卡选同一张脸。`artFormatForPackage`归为 vector；`spritesheet`存 idle。
+
+Agent 设计是不可信提案：内置`companion-design`技能（`pack-companion-design.mjs`）只把可编辑 SVG 与校验过的`pet.json`写到`<agentDir>/companion-designs/<slug>/`，绝不写 localStorage 或当前伙伴。daemon `CompanionDesignService`（`companion.designList`/`designRead`）拒绝非法 slug/Windows 保留名、符号链接/路径逃逸与超限文件（32KB/256KB/1MB），重新消毒 SVG 并按 slug 报错。设置 → 迷你界面和伙伴 → Agent 设计提供逐状态试穿、可复制提示词、替换前一次确认、可见错误与撤销；应用时宿主写入`provenance.source:"agent"`并保留上一份快照。
 
 **吸收字面值，不靠神似。** 运动表、dash 飞行公式与 settle 时序都携带源站的字面值，逐字对照反解出的引擎（注释完整）核对，并由测试钉住。语义相似的摆动并排比较时就是另一种运动；只有相同的数字才让伙伴属于同一个运动物种。
 
