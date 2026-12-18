@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	claimBotWorkResultDelivery,
 	createBotWork,
 	deleteBotWorks,
 	listBotWorks,
@@ -107,5 +108,37 @@ describe("bot work store", () => {
 		expect(waiting).toEqual([{ workId: second.id, toBotId: "designer", since: 30_000 }]);
 		expect(waitingWorksOf(listBotWorks({}, dir), "designer")).toEqual([]);
 		expect(incoming.status).toBe("running");
+	});
+
+	test("result delivery claim is atomic and one-shot; resume allows a fresh claim", () => {
+		const dir = tempDir();
+		const work = createBotWork(
+			{ fromBotId: "chief", fromSessionId: "sess-chief", toBotId: "writer", task: "画图" },
+			dir,
+			1_000,
+		);
+		expect(readBotWork(work.id, dir)?.fromSessionId).toBe("sess-chief");
+		expect(claimBotWorkResultDelivery(work.id, dir, 2_000).claimed).toBe(false);
+		updateBotWork(work.id, { status: "cancelled" }, dir, 2_500);
+		expect(claimBotWorkResultDelivery(work.id, dir, 2_600).claimed).toBe(false);
+
+		const next = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "画图" }, dir, 3_000);
+		updateBotWork(next.id, { status: "done", reply: "好了" }, dir, 4_000);
+		const first = claimBotWorkResultDelivery(next.id, dir, 5_000);
+		expect(first.claimed).toBe(true);
+		expect(first.work?.resultDeliveredAt).toBe(5_000);
+		expect(claimBotWorkResultDelivery(next.id, dir, 6_000).claimed).toBe(false);
+		expect(readBotWork(next.id, dir)?.resultDeliveredAt).toBe(5_000);
+
+		// Failed and abandoned are terminal-deliverable; resume reopens the claim.
+		const failed = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "别的" }, dir, 7_000);
+		updateBotWork(failed.id, { status: "failed", error: "boom" }, dir, 8_000);
+		updateBotWork(failed.id, { resultDeliveryError: "session missing" }, dir, 8_500);
+		const resumed = resumeBotWork(failed.id, dir, 9_000);
+		expect(resumed?.status).toBe("running");
+		expect(resumed?.resultDeliveredAt).toBeUndefined();
+		expect(resumed?.resultDeliveryError).toBeUndefined();
+		updateBotWork(failed.id, { status: "failed", error: "boom again" }, dir, 10_000);
+		expect(claimBotWorkResultDelivery(failed.id, dir, 11_000).claimed).toBe(true);
 	});
 });

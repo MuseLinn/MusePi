@@ -22,12 +22,22 @@ type BotWorkStatus = "running" | "done" | "failed" | "cancelled" | "abandoned";
 export interface BotWork {
 	id: string;
 	fromBotId: string;
+	/** The delegating bot's conversation part at hand-out time. The automatic
+	 *  result returns only to this same part; missing on legacy records, where
+	 *  delivery falls back to the delegator's current session. */
+	fromSessionId?: string;
 	toBotId: string;
 	task: string;
 	context?: string;
 	status: BotWorkStatus;
 	reply?: string;
 	error?: string;
+	/** Atomic one-shot claim set when the terminal result was accepted for
+	 *  auto-return to the delegator; a second claim never delivers again. */
+	resultDeliveredAt?: number;
+	/** Why the auto-return was skipped or failed (deleted bot/session,
+	 *  archived part, send failure). Diagnostic only; the reply/error stays. */
+	resultDeliveryError?: string;
 	/** A blocking question the receiver asked back, and the delegator's answer. */
 	question?: string;
 	questionAnswer?: string;
@@ -90,13 +100,14 @@ function writeWorkFile(work: BotWork, agentDir: string): void {
 }
 
 export function createBotWork(
-	input: { fromBotId: string; toBotId: string; task: string; context?: string },
+	input: { fromBotId: string; fromSessionId?: string; toBotId: string; task: string; context?: string },
 	agentDir: string = getAgentDir(),
 	now: number = Date.now(),
 ): BotWork {
 	const work: BotWork = {
 		id: mintWorkId(agentDir),
 		fromBotId: input.fromBotId,
+		...(input.fromSessionId ? { fromSessionId: input.fromSessionId } : {}),
 		toBotId: input.toBotId,
 		task: input.task,
 		...(input.context ? { context: input.context } : {}),
@@ -194,13 +205,22 @@ export function resumeBotWork(id: string, agentDir: string = getAgentDir(), now:
 	if (current.status !== "abandoned" && current.status !== "failed") return current;
 	const next: BotWork = { ...current, status: "running", updatedAt: now };
 	delete next.error;
+	// A resumed attempt produces a fresh terminal result, so its auto-return
+	// may be claimed and delivered once more.
+	delete next.resultDeliveredAt;
+	delete next.resultDeliveryError;
 	writeWorkFile(next, agentDir);
 	return next;
 }
 
 export function updateBotWork(
 	id: string,
-	patch: Partial<Pick<BotWork, "status" | "reply" | "error" | "question" | "questionAnswer">>,
+	patch: Partial<
+		Pick<
+			BotWork,
+			"status" | "reply" | "error" | "question" | "questionAnswer" | "resultDeliveredAt" | "resultDeliveryError"
+		>
+	>,
 	agentDir: string = getAgentDir(),
 	now: number = Date.now(),
 ): BotWork | null {
@@ -212,4 +232,29 @@ export function updateBotWork(
 	const next: BotWork = { ...current, ...patch, updatedAt: now };
 	writeWorkFile(next, agentDir);
 	return next;
+}
+
+/**
+ * Atomically claim the one automatic result delivery for a settled work.
+ *
+ * Synchronous read-check-write: two finishing turns (or a resend racing the
+ * first) cannot both pass the claim. Cancelled/running/denied records never
+ * claim; an already-claimed record returns `claimed: false` so the caller
+ * does not enqueue a second turn.
+ */
+export function claimBotWorkResultDelivery(
+	id: string,
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): { claimed: boolean; work: BotWork | null } {
+	const current = readBotWork(id, agentDir);
+	if (!current) return { claimed: false, work: null };
+	if (current.status !== "done" && current.status !== "failed" && current.status !== "abandoned") {
+		return { claimed: false, work: current };
+	}
+	if (current.resultDeliveredAt !== undefined) return { claimed: false, work: current };
+	const next: BotWork = { ...current, resultDeliveredAt: now, updatedAt: now };
+	delete next.resultDeliveryError;
+	writeWorkFile(next, agentDir);
+	return { claimed: true, work: next };
 }

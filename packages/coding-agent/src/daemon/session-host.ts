@@ -92,6 +92,7 @@ import { renderBotTeamSection } from "../bots/team-prompt";
 import { applyBotTemplate, listBotTemplates, readBotTemplate } from "../bots/templates";
 import {
 	type BotWork,
+	claimBotWorkResultDelivery,
 	createBotWork,
 	deleteBotWorks,
 	listBotWorks,
@@ -100,6 +101,7 @@ import {
 	updateBotWork,
 	waitingWorksOf,
 } from "../bots/work";
+import { formatWorkResultMessage, workResultDeliveryLane } from "../bots/work-return";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
 import { findConfigFile } from "../config";
@@ -2814,7 +2816,17 @@ export class DaemonSessionHost {
 				if (receiver && !canBotReachBot(receiver, viewer)) {
 					return { error: `"${receiver.name}" is private; only the main bot and the person can reach it` };
 				}
-				const work: BotWork = createBotWork(input, dir);
+				const fromSessionId = this.findBotSession(input.fromBotId) ?? undefined;
+				const work: BotWork = createBotWork(
+					{
+						fromBotId: input.fromBotId,
+						...(fromSessionId ? { fromSessionId } : {}),
+						toBotId: input.toBotId,
+						task: input.task,
+						...(input.context ? { context: input.context } : {}),
+					},
+					dir,
+				);
 				// The delegator now waits on the receiver: push the new status
 				// instead of letting the panel poll catch up 15 s later.
 				this.#notifyBotsActivity();
@@ -3433,7 +3445,7 @@ export class DaemonSessionHost {
 		}
 
 		const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
-		const baseline = typeof before?.seq === "number" ? before.seq : 0;
+		const baseline = typeof before?.seq === "number" ? before.seq : -1;
 		// Presentation-only provenance (#W213): the body text above is exactly
 		// what the receiver model reads; this record lets the transcript hang
 		// the received marker capsule (sender face/name, click into the DM)
@@ -3891,22 +3903,138 @@ export class DaemonSessionHost {
 		return reply;
 	}
 
+	/** A user-facing card is open in this live session: an approval, ask,
+	 *  secret/login request, connector/mail/computer/browser/one-time-code card,
+	 *  or MCP auth card. A returned work result queues behind it instead of
+	 *  starting a turn that would compete with the person's answer. */
+	#hasPendingUserCard(live: LiveSession): boolean {
+		const approvals = live.approvals;
+		return (
+			approvals.pending.size > 0 ||
+			approvals.pendingAsks.size > 0 ||
+			approvals.pendingSecrets.size > 0 ||
+			approvals.pendingConnectors.size > 0 ||
+			approvals.pendingMailSends.size > 0 ||
+			approvals.pendingComputerHandoffs.size > 0 ||
+			approvals.pendingMailConnects.size > 0 ||
+			(approvals.pendingOneTimeCodes?.size ?? 0) > 0 ||
+			(approvals.pendingBrowserHandoffs?.size ?? 0) > 0 ||
+			live.pendingMcpAuth.size > 0
+		);
+	}
+
+	#recordWorkResultDeliveryError(workId: string, message: string, dir: string): void {
+		try {
+			updateBotWork(workId, { resultDeliveryError: message }, dir);
+		} catch (error) {
+			logger.warn("bot work result: could not record delivery error", {
+				workId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+		this.#notifyBotsActivity();
+	}
+
+	/**
+	 * Return one settled delegation's result to the delegator's own session as
+	 * a fresh turn input, exactly once. Cancelled/deleted/archived delegators
+	 * are skipped and recorded; the claim in the work record is atomic so a
+	 * duplicate settle never enqueues a second turn. A busy or card-waiting
+	 * delegator receives a follow-up queue entry, never a steer.
+	 */
+	async #deliverBotWorkResult(workId: string): Promise<void> {
+		const dir = this.agentDir();
+		const initial = readBotWork(workId, dir);
+		if (!initial || (initial.status !== "done" && initial.status !== "failed" && initial.status !== "abandoned")) {
+			return;
+		}
+		if (initial.resultDeliveredAt !== undefined) return;
+		const senderBot = readBot(initial.fromBotId, dir);
+		if (!senderBot) {
+			this.#recordWorkResultDeliveryError(workId, "delegator bot was deleted", dir);
+			return;
+		}
+		const senderSessionId = this.findBotSession(initial.fromBotId);
+		if (!senderSessionId) {
+			this.#recordWorkResultDeliveryError(workId, "delegator session no longer exists", dir);
+			return;
+		}
+		if (
+			senderBot.parts?.includes(senderSessionId) ||
+			(senderBot.currentSessionId !== undefined && senderBot.currentSessionId !== senderSessionId) ||
+			(initial.fromSessionId !== undefined && initial.fromSessionId !== senderSessionId)
+		) {
+			this.#recordWorkResultDeliveryError(workId, "delegator session was archived or replaced", dir);
+			return;
+		}
+		const claim = claimBotWorkResultDelivery(workId, dir);
+		if (!claim.claimed || !claim.work) return;
+		const work = claim.work;
+		const receiverName = botNameForListing(work.toBotId, dir) ?? work.toBotId;
+		let live: LiveSession | null;
+		try {
+			live = this.get(senderSessionId) ?? (await this.activate(senderSessionId));
+		} catch (error) {
+			this.#recordWorkResultDeliveryError(
+				workId,
+				`delegator session could not be activated: ${error instanceof Error ? error.message : String(error)}`,
+				dir,
+			);
+			return;
+		}
+		if (!live) {
+			this.#recordWorkResultDeliveryError(workId, "delegator session could not be activated", dir);
+			return;
+		}
+		const text = formatWorkResultMessage(work, { toName: receiverName });
+		const lane = workResultDeliveryLane({
+			streaming: live.agentSession.isStreaming === true,
+			awaitingUserCard: this.#hasPendingUserCard(live),
+		});
+		const displayContext = {
+			kind: "bot-message" as const,
+			fromBotId: work.toBotId,
+			fromName: receiverName,
+			context: `work ${work.id}`,
+		};
+		try {
+			if (lane === "followUp") {
+				await live.agentSession.sendUserMessage(text, { deliverAs: "followUp", displayContext });
+			} else {
+				await live.agentSession.sendUserMessage(text, { displayContext });
+			}
+		} catch (error) {
+			this.#recordWorkResultDeliveryError(
+				workId,
+				`could not deliver result to the delegator: ${error instanceof Error ? error.message : String(error)}`,
+				dir,
+			);
+			logger.warn("bot work result: delivery failed", {
+				workId,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
+
 	/** Run one delegated work in the receiver's own session and record the
 	 *  outcome. The turn settles before this resolves (`sendUserMessage`
 	 *  awaits it), so the reply is read back from the receiver's transcript
 	 *  like `message_bot` ask. A work cancelled mid-turn stays cancelled:
-	 *  `updateBotWork` refuses to move it out of `cancelled`. */
+	 *  `updateBotWork` refuses to move it out of `cancelled`. Every terminal
+	 *  outcome (done, failed, empty reply, abandoned) is auto-returned once to
+	 *  the delegator's own session. */
 	async runBotWork(workId: string, opts?: { resumed?: boolean; when?: "queue" }): Promise<void> {
 		const dir = this.agentDir();
 		const work = readBotWork(workId, dir);
 		if (work?.status !== "running") return;
+		let settled: BotWork | null = null;
 		try {
 			const { sessionId } = await this.createSession({ botId: work.toBotId });
 			const live = this.get(sessionId) ?? (await this.activate(sessionId));
 			if (!live) throw new Error(`bot ${work.toBotId} has no session to work in`);
 			const senderName = botNameForListing(work.fromBotId, dir) ?? work.fromBotId;
 			const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
-			const baseline = typeof before?.seq === "number" ? before.seq : 0;
+			const baseline = typeof before?.seq === "number" ? before.seq : -1;
 			const body = [
 				opts?.resumed ? `[Resume ${work.id} from ${senderName}]` : `[Delegate ${work.id} from ${senderName}]`,
 				...(work.context ? [work.context] : []),
@@ -3916,26 +4044,33 @@ export class DaemonSessionHost {
 				work.task,
 				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"；确实做不了时用 abandon_work 放弃并说明，不要硬交一份假成果。）`,
 			].join(String.fromCharCode(10));
+			let reply = "";
 			if (opts?.when === "queue") {
 				// Queue lane (W340): the work becomes the receiver's own next
 				// turn; completion readback waits for that turn like ask.
 				await live.agentSession.sendUserMessage(body, { deliverAs: "followUp" });
-				const reply = await this.#waitForQueuedReply(sessionId, baseline, { message: work.task });
-				updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
-				this.#notifyBotsActivity();
-				return;
+				reply = ((await this.#waitForQueuedReply(sessionId, baseline, { message: work.task })) ?? "").trim();
+			} else {
+				await live.agentSession.sendUserMessage(body);
+				reply = this.#lastAssistantReplyAfter(sessionId, baseline).trim();
 			}
-			await live.agentSession.sendUserMessage(body);
-			const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
-			updateBotWork(work.id, reply ? { status: "done", reply } : { status: "done" }, dir);
-			this.#notifyBotsActivity();
+			settled = reply
+				? updateBotWork(work.id, { status: "done", reply }, dir)
+				: updateBotWork(
+						work.id,
+						{ status: "failed", error: "The receiver finished without a reply or timed out." },
+						dir,
+					);
 		} catch (error) {
-			updateBotWork(
+			settled = updateBotWork(
 				work.id,
 				{ status: "failed", error: error instanceof Error ? error.message : String(error) },
 				dir,
 			);
-			this.#notifyBotsActivity();
+		}
+		this.#notifyBotsActivity();
+		if (settled && settled.status !== "running") {
+			await this.#deliverBotWorkResult(settled.id);
 		}
 	}
 
@@ -4073,6 +4208,7 @@ export class DaemonSessionHost {
 		} catch {
 			// The record already says abandoned; a missed abort changes nothing.
 		}
+		await this.#deliverBotWorkResult(work.id);
 		return { workId: work.id, status: "abandoned" };
 	}
 
@@ -5399,7 +5535,7 @@ export class DaemonSessionHost {
 		for (;;) {
 			await this.#waitForRoomMemberIdle(live, input.botId);
 			const before = this.#store.messagesFor(sessionId, 1, true).at(-1) as { seq?: number } | undefined;
-			const baseline = typeof before?.seq === "number" ? before.seq : 0;
+			const baseline = typeof before?.seq === "number" ? before.seq : -1;
 			try {
 				// Hidden developer turn, not a user prompt: developer messages are
 				// skipped by the transcript, never enter the user queue, and never

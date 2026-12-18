@@ -300,6 +300,7 @@ export interface BotTeamTask {
 export interface BotTeamWork {
 	id: string;
 	fromBotId: string;
+	fromSessionId?: string;
 	toBotId: string;
 	toName?: string;
 	task: string;
@@ -307,6 +308,8 @@ export interface BotTeamWork {
 	status: string;
 	reply?: string;
 	error?: string;
+	resultDeliveredAt?: number;
+	resultDeliveryError?: string;
 	question?: string;
 	questionAnswer?: string;
 	createdAt: number;
@@ -1178,7 +1181,7 @@ const delegateBotSchema = type({
 	"when?": type
 		.enumerated("now", "queue")
 		.describe(
-			"Busy-receiver lane: now (default) starts/steers the receiver's current turn as before; queue makes the work its own turn after the receiver's current one finishes.",
+			"Receiver busy lane: now (default) starts/steers the receiver's current turn; queue makes the work its own turn after the receiver's current one finishes. The result returns automatically in either case.",
 		),
 });
 
@@ -1213,7 +1216,7 @@ export function createDelegateBotTool(handle: BotTeamHandle): CustomTool<typeof 
 			return textResult({
 				ok: true,
 				work: { id: delegated.workId, status: delegated.status, to: target },
-				hint: "the work is running in the receiver's own session; check it later with check_work, or cancel_work to stop it",
+				hint: "the work is running in the receiver's own session; its result will return automatically to this conversation (queued after your current turn if you are busy), so do not poll. cancel_work stops it without a result",
 			});
 		},
 	};
