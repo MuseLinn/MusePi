@@ -727,6 +727,7 @@ export function ChatView({
 					...(httpConfig ? { http: httpConfig } : {}),
 					...(typeof payload.site === "string" ? { site: payload.site } : {}),
 					...(typeof payload.helpUrl === "string" ? { helpUrl: payload.helpUrl } : {}),
+					...(typeof payload.providerHint === "string" ? { providerHint: payload.providerHint } : {}),
 					...(Array.isArray(payload.alternatives) && payload.alternatives.length > 0
 						? { alternatives: payload.alternatives }
 						: {}),

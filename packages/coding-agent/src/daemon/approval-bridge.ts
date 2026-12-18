@@ -17,6 +17,7 @@
 
 import { realpathSync } from "node:fs";
 import * as path from "node:path";
+import type { SecretProviderSource } from "@musepi/pi-wire";
 import {
 	type ApprovalGrant,
 	dirContains,
@@ -147,8 +148,17 @@ export interface PendingSecret {
 	/** The asking session's bot, when it is a bot (shown on the card, default grant). */
 	botId?: string;
 	botName?: string;
+	/** Optional empty-state hint when no external provider entry is available. */
+	providerHint?: string;
 	/** Entries the user may reuse instead of retyping a value. */
-	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
+	alternatives?: Array<{
+		name: string;
+		purpose: string;
+		site?: string;
+		username?: string;
+		source?: SecretProviderSource;
+		readOnly?: boolean;
+	}>;
 	/** Asking session's working directory, in the tool's own form. */
 	workspace?: string;
 	resolve(answer: AgentSecretAnswer): void;
@@ -168,7 +178,15 @@ export function secretRequestPayload(record: PendingSecret): {
 	alsoOn?: string[];
 	botId?: string;
 	botName?: string;
-	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
+	providerHint?: string;
+	alternatives?: Array<{
+		name: string;
+		purpose: string;
+		site?: string;
+		username?: string;
+		source?: SecretProviderSource;
+		readOnly?: boolean;
+	}>;
 } {
 	return {
 		requestId: record.requestId,
@@ -183,6 +201,7 @@ export function secretRequestPayload(record: PendingSecret): {
 		...(record.alsoOn?.length ? { alsoOn: record.alsoOn } : {}),
 		...(record.botId ? { botId: record.botId } : {}),
 		...(record.botName ? { botName: record.botName } : {}),
+		...(record.providerHint ? { providerHint: record.providerHint } : {}),
 		...(record.alternatives?.length ? { alternatives: record.alternatives } : {}),
 	};
 }
@@ -1175,6 +1194,7 @@ export function createApprovalBridge(
 				...(request.alsoOn?.length ? { alsoOn: request.alsoOn } : {}),
 				...(request.botId ? { botId: request.botId } : {}),
 				...(request.botName ? { botName: request.botName } : {}),
+				...(request.providerHint ? { providerHint: request.providerHint } : {}),
 				...(request.alternatives?.length ? { alternatives: request.alternatives } : {}),
 				...(request.workspace ? { workspace: request.workspace } : {}),
 				resolve: answer => {

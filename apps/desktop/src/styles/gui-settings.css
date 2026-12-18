@@ -11384,6 +11384,92 @@ body.gui-resizing {
 	color: var(--color-text-muted);
 }
 
+/* 外部凭据来源：保护卡与列表之间的一条来源区；每张卡是一行状态 + 动作，
+ * 展开连接表单后仍在同一张卡内。全部复用既有 L1 卡、标签与字段语法。 */
+.gui-secret-providers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.gui-secret-providers-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 0 2px;
+}
+
+.gui-secret-providers-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-secret-provider-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-secret-section .gui-secret-provider {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+	margin-bottom: 0;
+	padding: 10px var(--space-4);
+}
+
+.gui-secret-provider-main {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+}
+
+.gui-secret-provider-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-secret-provider-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+.gui-secret-provider-name {
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--color-text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-secret-provider-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	margin-left: auto;
+}
+
+.gui-secret-provider-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-top: var(--space-2);
+	border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
 .gui-secret-footnote {
 	margin-top: var(--space-3);
 }

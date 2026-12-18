@@ -6,7 +6,10 @@
  * to disk by this module. The daemon integrates the contracts in W507-2.
  */
 
+import type { SecretBots } from "@musepi/pi-wire";
 import type { ProcessRunner } from "./process-runner";
+
+export type { SecretBots };
 
 export const PROVIDER_KINDS = ["onepassword", "bitwarden", "bitwarden-secrets"] as const;
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
@@ -40,48 +43,6 @@ export class ProviderError extends Error {
 		this.failure = failure;
 		this.provider = provider;
 	}
-}
-
-/** Local equivalent of W501's wire `SecretBots`; W507-2 replaces this import. */
-export type SecretBots = "all" | string[];
-const MAX_SECRET_BOTS = 100;
-
-/** Validate a caller-supplied bot grant (strict; throws on bad shape). */
-export function validateSecretBots(value: unknown): SecretBots {
-	if (value === "all") return "all";
-	if (!Array.isArray(value)) throw new Error('bots must be "all" or a non-empty list of bot ids');
-	const ids: string[] = [];
-	for (const item of value) {
-		if (typeof item !== "string") throw new Error("every bot id must be a string");
-		const id = item.trim();
-		if (id === "") throw new Error("bot ids must not be empty");
-		if (id.length > 200) throw new Error("bot id is too long");
-		if (!ids.includes(id)) ids.push(id);
-		if (ids.length > MAX_SECRET_BOTS) throw new Error(`at most ${MAX_SECRET_BOTS} bot ids are allowed`);
-	}
-	if (ids.length === 0) throw new Error("bots must not be an empty list");
-	return ids;
-}
-
-/** Read a stored grant tolerantly: missing is `"all"`, malformed narrows to nobody. */
-export function parseStoredSecretBots(value: unknown): SecretBots {
-	if (value === undefined || value === null) return "all";
-	if (value === "all") return "all";
-	if (!Array.isArray(value)) return [];
-	const ids: string[] = [];
-	for (const item of value) {
-		if (typeof item !== "string") continue;
-		const id = item.trim();
-		if (id !== "" && !ids.includes(id)) ids.push(id);
-	}
-	return ids.slice(0, MAX_SECRET_BOTS);
-}
-
-/** W501 contract: `"all"` covers every session; a non-bot session is always covered. */
-export function secretBotIncludes(bots: SecretBots, botId?: string): boolean {
-	if (bots === "all") return true;
-	if (botId === undefined || botId === "") return true;
-	return bots.includes(botId);
 }
 
 export type ProviderState = "disconnected" | "connecting" | "ready" | "locked" | "error";

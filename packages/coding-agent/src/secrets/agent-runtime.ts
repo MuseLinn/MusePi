@@ -23,9 +23,11 @@ import {
 	secretBotIncludes,
 	secretScopeIncludes,
 } from "./agent-store";
+import { getSecretDirectory, type SecretDirectory } from "./directory";
 import { registerExactSecret } from "./exact-guard";
 import { secretForms } from "./forms";
 import type { SecretEntry, SecretObfuscator } from "./obfuscator";
+import { ProviderError } from "./providers/types";
 
 /** A live obfuscator per session, weakly held so a disposed session is collectable. */
 const obfuscators = new Map<string, Set<WeakRef<SecretObfuscator>>>();
@@ -171,7 +173,7 @@ export async function redactAgentSecretText(agentDir: string, text: string): Pro
 export async function agentSecretSnapshot(
 	agentDir: string,
 	cwd: string,
-	options: { command?: string; referencedOnly?: boolean; botId?: string } = {},
+	options: { command?: string; referencedOnly?: boolean; botId?: string; secretDirectory?: SecretDirectory } = {},
 ): Promise<AgentSecretSnapshot> {
 	const store = getAgentSecretStore(agentDir);
 	// Redaction covers every readable value (including file/http) regardless of
@@ -194,7 +196,7 @@ export async function agentSecretSnapshot(
 		({ scope, bots }) => scopeMatches(scope, cwd) && secretBotIncludes(bots, options.botId),
 	);
 	const referenced = new Set<string>();
-	if (options.referencedOnly === true && options.command !== undefined) {
+	if (options.command !== undefined) {
 		for (const match of options.command.matchAll(/MUSEPI_SECRET_([A-Z][A-Z0-9_]{0,63})/gu)) {
 			referenced.add(match[1]!);
 		}
@@ -208,9 +210,34 @@ export async function agentSecretSnapshot(
 		// lastUsedAt is best-effort: a metadata failure must not break the command.
 		void store.touch(name, touchedNames).catch(() => {});
 	}
+
+	// Provider entries are never preloaded: only a name the command actually
+	// references is read from the provider at use time, even when
+	// `bashInjection: "all"` asks for all local env entries. One read per name
+	// per call; a failure propagates (the bash tool turns it into a ToolError)
+	// instead of silently running with a missing credential.
+	const providerValues: Array<{ name: string; value: string }> = [];
+	if (referenced.size > 0) {
+		const directory = options.secretDirectory ?? getSecretDirectory(agentDir);
+		await directory.ensureProviders();
+		for (const entry of await directory.providerEntries()) {
+			if (entry.kind !== "secret" || !referenced.has(entry.name)) continue;
+			if (!secretBotIncludes(entry.bots, options.botId)) continue;
+			const problem = directory.providerEntryProblem(entry);
+			if (problem) throw new ProviderError("unavailable", problem, entry.provider);
+			const value = await directory.readProviderValue(entry.name, {
+				...(options.botId ? { botId: options.botId } : {}),
+			});
+			env[agentSecretEnvName(entry.name)] = value;
+			providerValues.push({ name: entry.name, value });
+			// Register the transient provider value for output/stream scrubbing
+			// without writing it to the vault or any file.
+			notifyAgentSecretSaved(agentDir, entry.name, value);
+		}
+	}
 	return {
 		env,
-		redact: buildSecretRedactor(sorted),
+		redact: buildSecretRedactor([...sorted, ...providerValues]),
 	};
 }
 

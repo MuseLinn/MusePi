@@ -30,7 +30,17 @@ export interface SecretRequest {
 	/** For `login`: the site the agent is on, prefilled in the form. */
 	site?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
-	alternatives?: Array<{ name: string; purpose: string; site?: string; username?: string }>;
+	alternatives?: Array<{
+		name: string;
+		purpose: string;
+		site?: string;
+		username?: string;
+		/** Read-only external provider source shown beside the label. */
+		source?: { provider: string; label: string; vault?: string };
+		readOnly?: boolean;
+	}>;
+	/** Optional/provider-empty hint shown under the card body. */
+	providerHint?: string;
 	/** Optional HTTPS/HTTP page explaining where the value can be obtained. */
 	helpUrl?: string;
 }
@@ -519,7 +529,9 @@ export function SecretCard({
 											title={
 												option.site
 													? `${option.site}${option.username ? ` · ${option.username}` : ""}`
-													: option.purpose
+													: option.source
+														? `${option.purpose}${option.source.label ? ` · ${option.source.label}` : ""}`
+														: option.purpose
 											}
 											onClick={() => {
 												setPicked(option.name);
@@ -531,11 +543,24 @@ export function SecretCard({
 											<Icon name={isLogin ? "user" : "key"} className="h-3 w-3 flex-none opacity-70" />
 											<span className="gui-secret-alt-name">{option.name}</span>
 											{option.site ? <span className="gui-secret-alt-provider">· {option.site}</span> : null}
+											{option.source ? (
+												<span
+													className="gui-secret-alt-provider"
+													data-secret-alt-source={option.source.provider}
+												>
+													· {option.source.label}
+												</span>
+											) : null}
 										</button>
 									))}
 								</div>
 								<span className="gui-secret-alts-hint">{t("tools.secretUseSavedHint")}</span>
 							</div>
+						) : null}
+						{request.providerHint && !picked ? (
+							<p className="gui-secret-alts-hint" data-secret-provider-hint>
+								{request.providerHint}
+							</p>
 						) : null}
 						{isLogin ? (
 							<>

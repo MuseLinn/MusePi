@@ -26,6 +26,7 @@ import type {
 	SecretLoginInput,
 	SecretLoginUpdate,
 	SecretLoginView,
+	SecretProviderSource,
 	SecretScope,
 	SecretStatus,
 } from "@musepi/pi-wire";
@@ -864,6 +865,17 @@ export class AgentSecretStore {
 		if (value !== undefined) await this.#writeDeliveryFile(name, value);
 	}
 
+	/**
+	 * Write a fetched provider value as a `file` delivery working copy under the
+	 * private files dir. The value itself is never stored in the vault; only the
+	 * caller's fetched material lands in this owner-only file, as with a local
+	 * file-delivery entry.
+	 */
+	async writeProviderFile(name: string, value: string): Promise<void> {
+		validateSecretName(name);
+		await this.#writeDeliveryFile(name, value);
+	}
+
 	/** The private working copy's path for a `file` delivery entry. */
 	filePath(name: string): string {
 		return path.join(this.filesDir, validateSecretName(name));
@@ -1181,6 +1193,8 @@ export interface AgentSecretRequest {
 	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
 	botId?: string;
 	botName?: string;
+	/** Optional card hint when no external provider entry is available. */
+	providerHint?: string;
 	kind: AgentSecretRequestKind;
 	/** Proposed delivery for a new save; a stored entry keeps its own. */
 	delivery?: SecretDelivery;
@@ -1208,6 +1222,9 @@ export interface AgentSecretAlternative {
 	username?: string;
 	/** Why it is offered: same value type, or the same site for a login. */
 	reason: "same-site" | "available";
+	/** Present for a read-only external provider entry. */
+	source?: SecretProviderSource;
+	readOnly?: boolean;
 }
 
 /**

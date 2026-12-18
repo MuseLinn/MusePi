@@ -1,8 +1,11 @@
 /**
  * `request_secret` — the agent asks the user for a credential it must use
  * inside a bash command. The tool carries only the name and purpose; the GUI
- * card collects the value, and the daemon persists it directly. The result
- * the model sees names the environment variable and never the value.
+ * card collects the value, and the daemon persists it directly. A read-only
+ * external provider entry can also answer by its projected name (delivery
+ * `env` or `file`); its value is fetched only when a file is materialized or
+ * the bash call actually references it. The result the model sees names the
+ * environment variable / file path and never the value.
  */
 
 import { type as arkType } from "@musepi/musepi-type";
@@ -10,6 +13,7 @@ import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { botNameForListing } from "../bots/store";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import requestSecretDescription from "../prompts/tools/request-secret.md" with { type: "text" };
+import { notifyAgentSecretSaved } from "../secrets/agent-runtime";
 import {
 	type AgentSecretAlternative,
 	type AgentSecretAnswer,
@@ -18,13 +22,16 @@ import {
 	agentSecretEnvName,
 	getAgentSecretStore,
 	type SecretDelivery,
+	type SecretEntryView,
 	type SecretHttpConfig,
 	type SecretScope,
 	secretBotIncludes,
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
+import { getSecretDirectory, providerCardHint, type SecretDirectory } from "../secrets/directory";
 import { normalizeSecretHttpConfig } from "../secrets/http-injection";
+import { ProviderError } from "../secrets/providers/types";
 import { rankByRelevance } from "../secrets/relevance";
 import type { ToolSession } from ".";
 import { ToolError } from "./tool-errors";
@@ -91,6 +98,11 @@ function requestedHelpUrl(raw: unknown): string | undefined {
 	return trimmed;
 }
 
+function asToolError(error: unknown): unknown {
+	if (error instanceof ProviderError) return new ToolError(error.message);
+	return error;
+}
+
 export interface RequestSecretDetails {
 	name: string;
 	purpose: string;
@@ -114,6 +126,13 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 
 	constructor(private readonly session: ToolSession) {}
 
+	#directory(agentDir: string): SecretDirectory {
+		return (
+			(this.session as unknown as { secretDirectory?: SecretDirectory }).secretDirectory ??
+			getSecretDirectory(agentDir)
+		);
+	}
+
 	async execute(_toolCallId: string, params: RequestSecretParams): Promise<AgentToolResult<RequestSecretDetails>> {
 		const name = validateSecretName(params.name);
 		const purpose = params.purpose.trim();
@@ -124,6 +143,7 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 
 		const agentDir = this.session.settings.getAgentDir();
 		const store = getAgentSecretStore(agentDir);
+		const directory = this.#directory(agentDir);
 		const envName = agentSecretEnvName(name);
 		const cwd = this.session.cwd;
 		// The bot this session acts for, if any. A user's own session has none
@@ -157,6 +177,68 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			);
 		}
 
+		// Exact read-only external provider entry: no value is read for env
+		// delivery; file delivery materializes the value into the private file
+		// only at this point. Provider entries never invent HTTP configs.
+		const providerEntry = await directory.providerEntry(name);
+		if (providerEntry) {
+			if (providerEntry.kind !== "secret") {
+				throw new ToolError(
+					`${name} is a read-only external provider login. Use request_login, then browser fill_login.`,
+				);
+			}
+			if (delivery === "http") {
+				throw new ToolError(
+					`Provider entry ${name} cannot be used for HTTP injection. Choose delivery "env" or "file", or save a local HTTP-injection secret with request_secret.`,
+				);
+			}
+			const problem = directory.providerEntryProblem(providerEntry);
+			if (problem) throw new ToolError(problem);
+			if (secretBotIncludes(providerEntry.bots, botId)) {
+				return await this.#providerSuccess(
+					directory,
+					agentDir,
+					providerEntry.name,
+					purpose,
+					delivery,
+					"available",
+					botId,
+				);
+			}
+			// A provider entry granted only to other bots gets the same allow card
+			// as a local restricted entry; accepting adds only this bot's id.
+			const ui = this.session.uiContext as (ExtensionUIContext & AgentSecretUIContext) | undefined;
+			if (!ui?.requestSecret) {
+				throw new ToolError(
+					`The provider entry ${name} is not granted to this bot. Use a host with a secret request card to allow it for this bot.`,
+				);
+			}
+			const alternatives = await this.#alternatives(name, botId, delivery, directory);
+			const request: AgentSecretRequest = {
+				name: providerEntry.name,
+				purpose,
+				kind: "allow",
+				delivery,
+				workspace: cwd,
+				...(botId ? { botId } : {}),
+				...(botName ? { botName } : {}),
+				...(alternatives.length > 0 ? { alternatives } : {}),
+			};
+			const answer = await ui.requestSecret(request);
+			return await this.#finishAnswer(
+				directory,
+				store,
+				agentDir,
+				answer,
+				providerEntry.name,
+				purpose,
+				delivery,
+				undefined,
+				botId,
+				cwd,
+			);
+		}
+
 		const ui = this.session.uiContext as (ExtensionUIContext & AgentSecretUIContext) | undefined;
 		if (!ui?.requestSecret) {
 			throw new ToolError(
@@ -172,8 +254,13 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		}
 		// Offer what is already here so a person who saved this credential under
 		// another name can pick it instead of retyping the value. HTTP entries
-		// are only offered (and accepted) for HTTP requests.
-		const alternatives = await this.#alternatives(name, botId, requestDelivery);
+		// are only offered (and accepted) for HTTP requests; provider entries are
+		// offered only for env/file requests and never for HTTP.
+		const alternatives = await this.#alternatives(name, botId, requestDelivery, directory);
+		const providerHint =
+			requestDelivery === "http" || alternatives.length > 0
+				? undefined
+				: providerCardHint(await directory.providerStatuses(), false);
 		const request: AgentSecretRequest = {
 			name,
 			purpose,
@@ -188,31 +275,96 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			...(helpUrl ? { helpUrl } : {}),
 			...(botId ? { botId } : {}),
 			...(botName ? { botName } : {}),
+			...(providerHint ? { providerHint } : {}),
 			...(alternatives.length > 0 ? { alternatives } : {}),
 		};
 		const answer: AgentSecretAnswer | undefined = await ui.requestSecret(request);
-		if (!answer || answer.action === "cancel") {
-			return toolResult<RequestSecretDetails>({
-				name,
-				purpose,
-				scope: existing?.scope ?? "all",
-				delivery: requestDelivery,
-				...(requestDelivery === "env" ? { envName } : {}),
-				...(requestDelivery === "http" && requestHttp ? { http: requestHttp } : {}),
-				status: "cancelled",
-			})
-				.text(
-					`Secret request for ${name} was cancelled by the user. Nothing was saved or injected for this session.`,
-				)
-				.done();
+		return await this.#finishAnswer(
+			directory,
+			store,
+			agentDir,
+			answer,
+			name,
+			purpose,
+			requestDelivery,
+			requestHttp,
+			botId,
+			cwd,
+			existing,
+		);
+	}
+
+	async #providerSuccess(
+		directory: SecretDirectory,
+		agentDir: string,
+		name: string,
+		purpose: string,
+		delivery: SecretDelivery,
+		status: "available" | "saved",
+		botId: string | undefined,
+	): Promise<AgentToolResult<RequestSecretDetails>> {
+		const store = getAgentSecretStore(agentDir);
+		let filePath = store.filePath(name);
+		if (delivery === "file") {
+			try {
+				const materialized = await directory.materializeProviderFile(name, {
+					...(botId ? { botId } : {}),
+				});
+				filePath = materialized.filePath;
+				// Keep the fetched file value covered by output scrubbing without
+				// writing it to the vault.
+				notifyAgentSecretSaved(agentDir, name, materialized.value);
+			} catch (error) {
+				throw asToolError(error);
+			}
 		}
-		// A pick means the user chose a saved entry: use that name from here on.
-		// Nothing was copied, so the entry keeps its own scope and audit trail.
-		const effective = answer.picked && answer.picked !== "" ? answer.picked : name;
+		return this.#success(name, purpose, "all", delivery, status, filePath, undefined);
+	}
+
+	async #finishAnswer(
+		directory: SecretDirectory,
+		store: ReturnType<typeof getAgentSecretStore>,
+		agentDir: string,
+		answer: AgentSecretAnswer | undefined,
+		requestedName: string,
+		purpose: string,
+		requestDelivery: SecretDelivery,
+		requestHttp: SecretHttpConfig | undefined,
+		botId: string | undefined,
+		cwd: string,
+		existing?: SecretEntryView,
+	): Promise<AgentToolResult<RequestSecretDetails>> {
+		if (!answer || answer.action === "cancel") {
+			return this.#cancelled(requestedName, purpose, existing?.scope ?? "all", requestDelivery, requestHttp);
+		}
+		// A pick means the user chose a saved or provider entry: use that name
+		// from here on. Nothing was copied, so the entry keeps its own source.
+		const effective = answer.picked && answer.picked !== "" ? answer.picked : requestedName;
+		const saved = await directory.getEntry(effective);
+		if (!saved) {
+			throw new ToolError(`The secret ${effective} was not saved; the value is still unavailable.`);
+		}
+		const providerEntry =
+			saved.readOnly === true && saved.source ? await directory.providerEntry(effective) : undefined;
+		if (providerEntry) {
+			if (providerEntry.kind !== "secret") {
+				throw new ToolError(`The secret ${effective} is a login, not a secret.`);
+			}
+			if (requestDelivery === "http") {
+				throw new ToolError(
+					`Provider entry ${effective} cannot be used for HTTP injection. Choose delivery "env" or "file".`,
+				);
+			}
+			const problem = directory.providerEntryProblem(providerEntry);
+			if (problem) throw new ToolError(problem);
+			if (!secretBotIncludes(providerEntry.bots, botId)) {
+				throw new ToolError(`The secret ${effective} is not granted to this bot.`);
+			}
+			return await this.#providerSuccess(directory, agentDir, effective, purpose, requestDelivery, "saved", botId);
+		}
 		// `save`/`allow` are persisted by the host before the answer resolves, so
 		// the tool only verifies reachability — both the value and this workspace.
-		const saved = await store.getEntry(effective);
-		if (!saved || !(await store.available(effective))) {
+		if (!(await store.available(effective))) {
 			throw new ToolError(`The secret ${effective} was not saved; the value is still unavailable.`);
 		}
 		if (!secretScopeIncludes(saved.scope, cwd)) {
@@ -243,20 +395,40 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 		);
 	}
 
+	#cancelled(
+		name: string,
+		purpose: string,
+		scope: SecretScope,
+		delivery: SecretDelivery,
+		http?: SecretHttpConfig,
+	): AgentToolResult<RequestSecretDetails> {
+		const envName = agentSecretEnvName(name);
+		return toolResult<RequestSecretDetails>({
+			name,
+			purpose,
+			scope,
+			delivery,
+			...(delivery === "env" ? { envName } : {}),
+			...(delivery === "http" && http ? { http } : {}),
+			status: "cancelled",
+		})
+			.text(`Secret request for ${name} was cancelled by the user. Nothing was saved or injected for this session.`)
+			.done();
+	}
+
 	/**
-	 * Saved secrets a person might reuse for this request.
+	 * Saved / provider entries a person might reuse for this request.
 	 *
-	 * Same-kind only, this workspace only, and never the name being requested:
-	 * offering a credential the tool cannot use here would only send the user to
-	 * a dead end. Values are never read — the list carries names and purposes.
-	 * Candidates are ranked by name relevance first (name hits outweigh purpose
-	 * hits, generic words like TOKEN/KEY/SECRET/API are ignored), ties by name
-	 * ascending, then capped at eight.
+	 * Local entries keep the W500 filter (same kind, workspace, bot grant,
+	 * readable, delivery family). Provider entries are added when the request is
+	 * not HTTP: readable, granted to this bot and read-only, labelled by source.
+	 * Candidates are ranked by relevance together and capped at eight.
 	 */
 	async #alternatives(
 		name: string,
 		botId: string | undefined,
 		delivery: SecretDelivery,
+		directory: SecretDirectory,
 	): Promise<AgentSecretAlternative[]> {
 		const store = getAgentSecretStore(this.session.settings.getAgentDir());
 		const cwd = this.session.cwd;
@@ -270,6 +442,24 @@ export class RequestSecretTool implements AgentTool<typeof requestSecretSchema, 
 			if (!secretBotIncludes(entry.bots, botId)) continue;
 			if (!(await store.available(entry.name))) continue;
 			offered.push({ name: entry.name, purpose: entry.purpose, reason: "available" });
+		}
+		if (delivery !== "http") {
+			for (const entry of await directory.providerEntries()) {
+				if (entry.name === name) continue;
+				if (entry.kind !== "secret" || !entry.available) continue;
+				if (!secretBotIncludes(entry.bots, botId)) continue;
+				offered.push({
+					name: entry.name,
+					purpose: entry.title,
+					reason: "available",
+					source: {
+						provider: entry.provider,
+						label: entry.providerLabel,
+						...(entry.vault ? { vault: entry.vault } : {}),
+					},
+					readOnly: true,
+				});
+			}
 		}
 		const ranked = rankByRelevance(
 			offered,

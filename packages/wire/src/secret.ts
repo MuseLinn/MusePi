@@ -76,6 +76,16 @@ export interface SecretLoginView {
 	extraFields: SecretLoginFieldView[];
 }
 
+/** External credential providers MusePi can project read-only entries from. */
+export type SecretProviderKind = "onepassword" | "bitwarden" | "bitwarden-secrets";
+
+/** The read-only source attached to a projected provider entry. */
+export interface SecretProviderSource {
+	provider: SecretProviderKind;
+	label: string;
+	vault?: string;
+}
+
 /** Metadata the settings page and `secret.list` can show. */
 export interface SecretEntryView {
 	name: string;
@@ -85,6 +95,11 @@ export interface SecretEntryView {
 	kind: SecretKind;
 	/** Which bots may use this entry; missing on old data reads as `"all"`. */
 	bots: SecretBots;
+	/** Present when this entry is projected read-only from an external provider. */
+	source?: SecretProviderSource;
+	readOnly?: boolean;
+	/** Provider entries: readable in the last snapshot (provider ready and item readable). */
+	readable?: boolean;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
@@ -96,6 +111,66 @@ export interface SecretEntryView {
 	updatedAt: number;
 	/** Epoch ms; absent until the value was first injected into a bash call. */
 	lastUsedAt?: number;
+}
+
+/** One configured external provider connection, as the Vault page reads it. */
+export interface SecretProviderStatusView {
+	kind: SecretProviderKind;
+	label: string;
+	state: "disconnected" | "connecting" | "ready" | "locked" | "error";
+	connected: boolean;
+	error?: string;
+	accountHint?: string;
+	lastSyncAt?: number;
+	itemCount?: number;
+	vaults?: ReadonlyArray<{ id: string; label: string; count?: number }>;
+}
+
+export interface SecretProvidersResult {
+	providers: SecretProviderStatusView[];
+}
+
+/** One-way GUI → daemon connection credentials; never echoed in a result. */
+export type SecretProviderConnectParams =
+	| { kind: "onepassword"; token: string }
+	| {
+			kind: "bitwarden";
+			server: string;
+			email?: string;
+			clientId: string;
+			clientSecret: string;
+			masterPassword: string;
+	  }
+	| { kind: "bitwarden-secrets"; server?: string; accessToken: string };
+
+export interface SecretProviderConnectResult {
+	provider: SecretProviderStatusView;
+}
+
+export interface SecretProviderRefreshParams {
+	kind: SecretProviderKind;
+}
+
+export interface SecretProviderRefreshResult {
+	provider: SecretProviderStatusView;
+}
+
+export interface SecretProviderDisconnectParams {
+	kind: SecretProviderKind;
+}
+
+export interface SecretProviderDisconnectResult {
+	provider: SecretProviderStatusView;
+}
+
+export interface SecretProviderSetBotsParams {
+	/** Projected read-only provider entry name from `secret.list`. */
+	name: string;
+	bots: SecretBots;
+}
+
+export interface SecretProviderSetBotsResult {
+	entry: SecretEntryView;
 }
 
 export interface SecretStatus {
@@ -262,6 +337,8 @@ export interface SecretRequestPayload {
 	/** The asking session's bot, when it is a bot: the card defaults the grant to this bot. */
 	botId?: string;
 	botName?: string;
+	/** Optional empty-state hint when no external provider entry is available. */
+	providerHint?: string;
 	/** Saved entries the user may pick instead of typing a new value. */
 	alternatives?: SecretAlternativeView[];
 }
@@ -273,6 +350,9 @@ export interface SecretAlternativeView {
 	/** For a login: its site. */
 	site?: string;
 	username?: string;
+	/** Present when the alternative is a read-only external provider entry. */
+	source?: SecretProviderSource;
+	readOnly?: boolean;
 }
 
 /** Settlement broadcast so other cards clear after the first answer. */

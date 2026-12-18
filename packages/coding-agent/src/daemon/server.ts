@@ -55,6 +55,10 @@ import type {
 	SecretAnswerParams,
 	SecretDeleteParams,
 	SecretPassphraseParams,
+	SecretProviderConnectParams,
+	SecretProviderDisconnectParams,
+	SecretProviderRefreshParams,
+	SecretProviderSetBotsParams,
 	SecretRephraseParams,
 	SecretSetMcpGrantParams,
 	SecretSetParams,
@@ -7681,6 +7685,29 @@ export class DaemonServer {
 			}
 			case "secret.setMcpGrant": {
 				return this.#services.get<SecretService>("secrets").setMcpGrant((params ?? {}) as SecretSetMcpGrantParams);
+			}
+			case "secret.providers": {
+				return this.#services.get<SecretService>("secrets").providers();
+			}
+			case "secret.provider.connect": {
+				return this.#services
+					.get<SecretService>("secrets")
+					.connectProvider((params ?? {}) as SecretProviderConnectParams);
+			}
+			case "secret.provider.refresh": {
+				return this.#services
+					.get<SecretService>("secrets")
+					.refreshProvider((params ?? {}) as SecretProviderRefreshParams);
+			}
+			case "secret.provider.disconnect": {
+				return this.#services
+					.get<SecretService>("secrets")
+					.disconnectProvider((params ?? {}) as SecretProviderDisconnectParams);
+			}
+			case "secret.provider.setBots": {
+				return this.#services
+					.get<SecretService>("secrets")
+					.setProviderBots((params ?? {}) as SecretProviderSetBotsParams);
 			}
 			case "usage.reports": {
 				// 委托 UsageService（P1 服务抽取；原实现整体搬移至

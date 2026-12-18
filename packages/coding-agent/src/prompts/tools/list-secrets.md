@@ -19,3 +19,14 @@ Use `request_secret` when a needed secret name is missing or not usable here,
 and `request_login` when no login covers the site you are on. Both can ask the
 user to allow a saved entry (extend the workspace scope or add this bot) instead
 of retyping the value.
+
+External credential providers connected in Settings → Vault (1Password,
+Bitwarden, Bitwarden Secrets Manager) appear as read-only entries marked
+`read-only from <provider>` with a projected `OP_`/`BW_`/`BWS_` name. They are
+listed only when granted to the bot this session acts for; an entry whose
+provider is disconnected, locked or failing stays listed as unavailable instead
+of failing this tool. Their values are fetched only when used (`request_secret`
+env output names the variable without reading it; `file` materializes on the
+request; bash reads only names the command actually references; `fill_login`
+reads login material at fill time). Provider entries never support
+`delivery:"http"` or `secret_request`.

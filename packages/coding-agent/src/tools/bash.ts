@@ -26,6 +26,7 @@ import {
 import { highlightCode, type Theme } from "../render/theme/theme";
 import { truncateToVisualLines } from "../render/visual-truncate";
 import { type AgentSecretSnapshot, agentSecretSnapshot } from "../secrets/agent-runtime";
+import { ProviderError } from "../secrets/providers/types";
 import type {
 	ClientBridgeTerminalExitStatus,
 	ClientBridgeTerminalHandle,
@@ -1069,6 +1070,12 @@ export class BashTool implements AgentTool<typeof bashSchemaBase | typeof bashSc
 				...(this.session.botId ? { botId: this.session.botId } : {}),
 			},
 		).catch(error => {
+			// A referenced external provider that is locked/unreachable must fail
+			// the call before a child process runs without the credential; its
+			// message is the provider's fixed user-facing text (never stderr).
+			if (error instanceof ProviderError) {
+				throw new ToolError(error.message);
+			}
 			// Losing the snapshot also loses injection AND `[secret:NAME]`
 			// scrubbing for this call. Keep the command runnable, but make the
 			// security degradation observable instead of silent.

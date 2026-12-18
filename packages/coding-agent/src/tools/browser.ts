@@ -7,8 +7,10 @@ import { prompt, Snowflake, untilAborted } from "@musepi/pi-utils";
 import { isCapabilityActive } from "../extensibility/capability-activation";
 import browserDescription from "../prompts/tools/browser.md" with { type: "text" };
 import { resolveToCwd } from "../render/path-utils";
-import { getAgentSecretStore, secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
+import { secretBotIncludes, secretScopeIncludes } from "../secrets/agent-store";
+import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
 import { getOneTimeCodeVault, OneTimeCodeError, oneTimeCodeOwnerKey } from "../secrets/one-time-code-vault";
+import { ProviderError } from "../secrets/providers/types";
 import { enforceInlineByteCap } from "../session/streaming-output";
 import { truncateForPrompt } from "./approval";
 import { resolveCmuxKind } from "./browser/cmux/rpc";
@@ -1287,18 +1289,34 @@ export class BrowserTool implements AgentTool<typeof browserSchema, BrowserToolD
 		if (!tab || tab.state === "dead") {
 			throw new ToolError(`Tab ${JSON.stringify(name)} is not alive. Open it first with action:"open".`);
 		}
-		const store = getAgentSecretStore(this.session.settings.getAgentDir());
-		const entry = await store.getEntry(loginName);
+		const agentDir = this.session.settings.getAgentDir();
+		const directory =
+			(this.session as unknown as { secretDirectory?: SecretDirectory }).secretDirectory ??
+			getSecretDirectory(agentDir);
+		const entry = await directory.getEntry(loginName);
 		if (entry?.kind !== "login") {
 			throw new ToolError(`${loginName} is not a saved login. Use request_login first.`);
 		}
-		if (!secretScopeIncludes(entry.scope, this.session.cwd)) {
+		const providerEntry =
+			entry.readOnly === true && entry.source ? await directory.providerEntry(loginName) : undefined;
+		if (providerEntry) {
+			const problem = directory.providerEntryProblem(providerEntry);
+			if (problem) throw new ToolError(problem);
+		} else if (!secretScopeIncludes(entry.scope, this.session.cwd)) {
 			throw new ToolError(`${loginName} is not allowed in this workspace.`);
 		}
 		if (!secretBotIncludes(entry.bots, this.session.botId)) {
 			throw new ToolError(`${loginName} is not granted to this bot.`);
 		}
-		const values = await store.loginFill(loginName);
+		let values: Awaited<ReturnType<SecretDirectory["loginFill"]>>;
+		try {
+			values = await directory.loginFill(loginName, {
+				...(this.session.botId ? { botId: this.session.botId } : {}),
+			});
+		} catch (error) {
+			if (error instanceof ProviderError) throw new ToolError(error.message);
+			throw error;
+		}
 		if (!values) throw new ToolError(`${loginName} could not be read; the vault may be locked.`);
 		const kind = tab.browser.kind;
 		const cdpUrl = "cdpUrl" in kind ? kind.cdpUrl : undefined;

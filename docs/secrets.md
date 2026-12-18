@@ -144,7 +144,7 @@ the name but never the value.
 | `request_login`  | `name`, `site`, `purpose`, `extraFields?`, `alsoOn?` | The login name and a status; never the username or password |
 | `request_one_time_code` | `origin`, `purpose` | `status` (`received`/`cancelled`), canonical `origin`, optional `expiresAt`; never the code |
 | `browser_handoff` | `reason`, `url?` | `handedBack` (`true`/`false`), optional `origin` and guidance; never pretends a skipped step ran |
-| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant and availability; never the value |
+| `list_secrets`   | none                      | Name, purpose, kind, scope, delivery, bot grant, source/read-only marker and availability; never the value |
 
 `name` must match `/^[A-Z][A-Z0-9_]{0,63}$/`. A stored value answers immediately
 only when it is readable and its scope covers the session's working directory. A
@@ -206,6 +206,12 @@ choose all bots on the card. Entries saved from Settings default to `"all"`.
 Replacing an existing entry without an explicit `bots` keeps its stored grant —
 never silently dropping or widening it. The card payload carries `botId` and
 `botName` for display.
+
+### External credential providers
+
+Settings → Vault can connect three read-only external sources: 1Password (`op` CLI with a service account token), Bitwarden (`bw` CLI with server, API key client id/secret and master password), and Bitwarden Secrets Manager (server and access token). Connection credentials live only in the vault's encrypted `agent-secrets/providers.json` envelope under the same master key and passphrase lock; no response or log echoes them, and a failed connection writes nothing. Provider catalogs stay in memory only (10-minute TTL, at most 500 items per provider); item values and login material are fetched at use time and are never cached in the vault or written to disk. The daemon RPCs are `secret.providers`, `secret.provider.connect`, `secret.provider.refresh`, `secret.provider.disconnect` and `secret.provider.setBots`. A locked vault refuses connect, refresh, disconnect and setBots while `providers` and `list` remain readable.
+
+Provider items project into tool-facing names `OP_`/`BW_`/`BWS_` plus a slug (≤63 characters; local secret names win; collisions get a stable item-id suffix). `list_secrets` shows provider entries with their source label, read-only marker and availability (provider ready plus item readable). Entries not granted to the asking bot are hidden; an unavailable provider entry stays listed with `available:false` and `usable:false`, and a provider failure never fails the whole list. `request_secret` answers an exact provider secret without reading a value for `env` delivery and materializes a private `file` only for `file` delivery; provider entries never support `delivery:"http"` or `secret_request`. Allow cards add only the asking bot to the item's bot grant. `request_login` and `fill_login` match provider logins by site/host and read username, password and 2FA code only at fill time. Bash resolves only provider names actually referenced by the command (even with `bashInjection:"all"`), at most once per name per call; an unavailable or locked provider fails before spawn with its fixed error and never leaks provider output. Interactive connections require the `op`/`bw` CLIs on the host; Bitwarden Secrets Manager uses its HTTPS API directly.
 
 ### HTTP injection (`secret_request`)
 
@@ -364,6 +370,10 @@ the model the step was NOT done — work around it or report the blocker.
   .master.key           # per-profile master key (0600) — plain form
   .master.key.wrapped   # same key wrapped by a passphrase (0600) — protected form
   mcp-grants.json       # server + endpoint → allowed names (0600)
+  providers.json        # encrypted external-provider connection credentials (same master key)
+  providers.meta.json   # provider account hints / last-sync metadata (no credentials)
+  provider-grants.json  # provider item → bot grants
+  providers/            # isolated provider CLI state per source (removed on disconnect)
   files/                # working copies for `file` delivery (0700; each file 0600)
 ```
 

@@ -9,6 +9,15 @@ import type {
 	SecretLoginInput,
 	SecretMcpGrantsResult,
 	SecretPassphraseParams,
+	SecretProviderConnectParams,
+	SecretProviderConnectResult,
+	SecretProviderDisconnectParams,
+	SecretProviderDisconnectResult,
+	SecretProviderRefreshParams,
+	SecretProviderRefreshResult,
+	SecretProviderSetBotsParams,
+	SecretProviderSetBotsResult,
+	SecretProvidersResult,
 	SecretRephraseParams,
 	SecretScope,
 	SecretScopeChoice,
@@ -34,7 +43,10 @@ import {
 	validateSecretName,
 	validateSecretValue,
 } from "../../secrets/agent-store";
+import { disposeSecretDirectory, getSecretDirectory, type SecretDirectory } from "../../secrets/directory";
 import { listMcpGrants, setMcpGrant, validateMcpServerName } from "../../secrets/mcp-grants";
+import { isProviderKind } from "../../secrets/providers/store";
+import type { ProviderCredentials, ProviderKind } from "../../secrets/providers/types";
 import type { ApprovalBridge, PendingSecret } from "../approval-bridge";
 import type { DaemonService } from "./types";
 
@@ -71,6 +83,11 @@ export interface SecretServiceHostAccess {
 	 * actually exists. Absent (tests, headless hosts) skips that check.
 	 */
 	mcpServers?(): Promise<Array<{ name: string; target: string }>>;
+	/**
+	 * Directory used for provider routes/tests; defaults to the process-wide
+	 * directory keyed by agent dir (which shares its ProviderManager with tools).
+	 */
+	secretDirectory?(agentDir: string): SecretDirectory;
 }
 
 export class SecretService implements DaemonService {
@@ -88,12 +105,57 @@ export class SecretService implements DaemonService {
 		"secret.rephrase": "rephrase",
 		"secret.mcpGrants": "mcpGrants",
 		"secret.setMcpGrant": "setMcpGrant",
+		"secret.providers": "providers",
+		"secret.provider.connect": "connectProvider",
+		"secret.provider.refresh": "refreshProvider",
+		"secret.provider.disconnect": "disconnectProvider",
+		"secret.provider.setBots": "setProviderBots",
 	} as const;
 
 	readonly #deps: SecretServiceHostAccess;
+	readonly #directories = new Map<string, SecretDirectory>();
+	#started = false;
 
 	constructor(deps: SecretServiceHostAccess) {
 		this.#deps = deps;
+	}
+
+	#directory(): SecretDirectory {
+		const agentDir = this.#deps.agentDir();
+		const directory = this.#deps.secretDirectory?.(agentDir) ?? getSecretDirectory(agentDir);
+		this.#directories.set(path.resolve(agentDir), directory);
+		return directory;
+	}
+
+	async #vaultLocked(): Promise<boolean> {
+		return (await getAgentSecretStore(this.#deps.agentDir()).status()).locked === true;
+	}
+
+	async #assertUnlocked(): Promise<void> {
+		if (await this.#vaultLocked()) {
+			throw new Error("The vault is locked. Unlock it before connecting or managing external credential providers.");
+		}
+	}
+
+	/** Restore stored provider connections at daemon mount (non-blocking). */
+	start(): void {
+		this.#started = true;
+		const directory = this.#directory();
+		void directory.ensureProviders().catch(() => {});
+	}
+
+	/** Dispose the provider managers this service restored on daemon teardown. */
+	stop(): void {
+		if (!this.#started) return;
+		this.#started = false;
+		for (const directory of this.#directories.values()) {
+			if (this.#deps.secretDirectory) {
+				directory.providers.dispose();
+			} else {
+				disposeSecretDirectory(directory.agentDir);
+			}
+		}
+		this.#directories.clear();
 	}
 
 	async status(): Promise<SecretStatus> {
@@ -111,8 +173,85 @@ export class SecretService implements DaemonService {
 	}
 
 	async list(): Promise<SecretListResult> {
-		const entries = await getAgentSecretStore(this.#deps.agentDir()).list();
+		const entries = await this.#directory().allEntries();
 		return { entries, count: entries.length };
+	}
+
+	#providerKind(raw: unknown): ProviderKind {
+		if (!isProviderKind(raw)) throw new Error("Unknown external credential provider kind.");
+		return raw;
+	}
+
+	#providerCredentials(params: unknown): ProviderCredentials {
+		const raw = (params ?? {}) as {
+			kind?: unknown;
+			token?: unknown;
+			server?: unknown;
+			email?: unknown;
+			clientId?: unknown;
+			clientSecret?: unknown;
+			masterPassword?: unknown;
+			accessToken?: unknown;
+		};
+		const kind = this.#providerKind(raw.kind);
+		const text = (value: unknown): string => (typeof value === "string" ? value : "");
+		if (kind === "onepassword") return { kind, token: text(raw.token) };
+		if (kind === "bitwarden") {
+			return {
+				kind,
+				server: text(raw.server),
+				...(typeof raw.email === "string" && raw.email.trim() !== "" ? { email: raw.email.trim() } : {}),
+				clientId: text(raw.clientId),
+				clientSecret: text(raw.clientSecret),
+				masterPassword: text(raw.masterPassword),
+			};
+		}
+		return {
+			kind,
+			...(typeof raw.server === "string" && raw.server.trim() !== "" ? { server: raw.server.trim() } : {}),
+			accessToken: text(raw.accessToken),
+		};
+	}
+
+	async providers(): Promise<SecretProvidersResult> {
+		const directory = this.#directory();
+		await directory.ensureProviders();
+		return { providers: directory.providers.statuses() };
+	}
+
+	async connectProvider(params: SecretProviderConnectParams): Promise<SecretProviderConnectResult> {
+		await this.#assertUnlocked();
+		const credentials = this.#providerCredentials(params);
+		const directory = this.#directory();
+		const provider = await directory.connectProvider(credentials.kind, credentials);
+		return { provider };
+	}
+
+	async refreshProvider(params: SecretProviderRefreshParams): Promise<SecretProviderRefreshResult> {
+		const p = (params ?? {}) as { kind?: unknown };
+		const kind = this.#providerKind(p.kind);
+		await this.#assertUnlocked();
+		const directory = this.#directory();
+		const provider = await directory.refreshProvider(kind);
+		return { provider };
+	}
+
+	async disconnectProvider(params: SecretProviderDisconnectParams): Promise<SecretProviderDisconnectResult> {
+		const p = (params ?? {}) as { kind?: unknown };
+		const kind = this.#providerKind(p.kind);
+		await this.#assertUnlocked();
+		const directory = this.#directory();
+		const provider = await directory.disconnectProvider(kind);
+		return { provider };
+	}
+
+	async setProviderBots(params: SecretProviderSetBotsParams): Promise<SecretProviderSetBotsResult> {
+		const p = (params ?? {}) as Partial<SecretProviderSetBotsParams>;
+		const name = validateSecretName(p.name);
+		const bots = validateSecretBots(p.bots);
+		await this.#assertUnlocked();
+		const entry = await this.#directory().setProviderBots(name, bots);
+		return { entry };
 	}
 
 	async set(params: SecretSetParams): Promise<SecretSetResult> {
@@ -264,19 +403,38 @@ export class SecretService implements DaemonService {
 			// then told which name to use, so no value is copied between entries.
 			const target = typeof p.picked === "string" && p.picked !== "" ? p.picked : pending.name;
 			const entry = await store.getEntry(target);
-			if (!entry || !(await store.available(target))) {
-				throw new Error(`No stored value for ${target}; the user must save one first.`);
+			if (entry) {
+				if (!(await store.available(target))) {
+					throw new Error(`No stored value for ${target}; the user must save one first.`);
+				}
+				if (entry.scope !== "all") {
+					if (!pending.workspace) throw new Error("This secret request has no workspace to allow.");
+					await store.setScope(target, normalizeSecretScope([...entry.scope, pending.workspace]));
+				}
+				// Granting a restricted entry to the asking bot is part of allowing it.
+				if (pending.botId && entry.bots !== "all" && !entry.bots.includes(pending.botId)) {
+					await store.setBots(target, [...entry.bots, pending.botId]);
+				}
+				if (entry.kind === "secret" && entry.delivery === "file") await store.materializeFile(target);
+				await store.touch(target);
+			} else {
+				// External provider entries are read-only: allowing one records the
+				// asking bot on that provider item; no local scope/value is copied.
+				const directory = this.#directory();
+				const providerEntry = await directory.providerEntry(target);
+				if (!providerEntry) {
+					throw new Error(`No stored value for ${target}; the user must save one first.`);
+				}
+				const expectedKind = pending.kind === "login" || pending.site !== undefined ? "login" : "secret";
+				if (providerEntry.kind !== expectedKind) {
+					throw new Error(`The provider entry ${target} does not match this credential request.`);
+				}
+				const problem = directory.providerEntryProblem(providerEntry);
+				if (problem) throw new Error(problem);
+				if (pending.botId && providerEntry.bots !== "all" && !providerEntry.bots.includes(pending.botId)) {
+					await directory.setProviderBots(target, [...providerEntry.bots, pending.botId]);
+				}
 			}
-			if (entry.scope !== "all") {
-				if (!pending.workspace) throw new Error("This secret request has no workspace to allow.");
-				await store.setScope(target, normalizeSecretScope([...entry.scope, pending.workspace]));
-			}
-			// Granting a restricted entry to the asking bot is part of allowing it.
-			if (pending.botId && entry.bots !== "all" && !entry.bots.includes(pending.botId)) {
-				await store.setBots(target, [...entry.bots, pending.botId]);
-			}
-			if (entry.kind === "secret" && entry.delivery === "file") await store.materializeFile(target);
-			await store.touch(target);
 		}
 		// Resolve only after a save is durable: the tool verifies the entry on
 		// wake and would otherwise see a race with the write.

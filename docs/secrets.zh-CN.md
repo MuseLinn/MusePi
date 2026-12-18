@@ -153,7 +153,7 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 | `request_login`  | `name`、`site`、`purpose`、`extraFields?`、`alsoOn?` | 登录名与状态；永不包含用户名或密码                       |
 | `request_one_time_code` | `origin`、`purpose` | `status`（`received`/`cancelled`）、规范化 `origin`、可选 `expiresAt`；永不包含验证码 |
 | `browser_handoff` | `reason`、`url?` | `handedBack`（`true`/`false`）、可选 `origin` 与指引；跳过的步骤绝不假装完成 |
-| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权与可用性；永不包含值    |
+| `list_secrets`   | 无                         | 名字、用途、类型、scope、交付方式、Bot 授权、来源/只读标识与可用性；永不包含值 |
 
 `name` 必须匹配 `/^[A-Z][A-Z0-9_]{0,63}$/`。只有值可解密、且 scope 覆盖当前会话的工作目录时，才立即返回。值已保存但只属于其他工作目录时，会推送 `kind:"allow"` 卡片：允许后把当前工作目录加入 scope，不必重新输入值。名字缺失或值不可解密时推送 `kind:"fill"`。`delivery` 默认 `"env"`；`"file"` 用于需要文件路径的命令（证书、kubeconfig、service-account JSON）；`"http"` 只把值留给 `secret_request` 注入请求头（见下）。已存条目保留保存时的交付方式。卡片十分钟无应答按取消处理。交互式收集要求宿主实现 `requestSecret` UI 通道（daemon 的 approval bridge）；无头/TUI 宿主会返回错误，提示用户到「设置 → 智能体 → 保险库」添加。
 
@@ -170,6 +170,12 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 授权在每条使用凭据的路径上生效：`request_secret`、`request_login`、`list_secrets`（`usable`）、`fill_login`、替代项、`agentSecretSnapshot`（bash 环境注入）与 `listAvailableAgentSecrets`。输出脱敏仍覆盖所有可读值、不按授权裁剪，因此未获授权的会话也无法把凭据打印出来。
 
 可读但仅被工作区 scope 或 Bot 授权挡住的条目会打开 `allow` 卡而不是要求重新输入值；允许后把发起 Bot 加入该条目并扩展工作区 scope。Bot 会话的卡片保存新条目时默认只授权给该 Bot（`[botId]`），用户可在卡上选择所有 Bot；设置页保存的条目默认 `"all"`。替换已有条目且未显式给 `bots` 时保留原有授权——不悄悄丢失也不扩大。卡片负载带 `botId` 与 `botName` 供展示。
+
+### 外部凭据来源
+
+「设置 → 智能体 → 保险库」可以连接三种只读外部来源：1Password（`op` CLI + 服务账号 token）、Bitwarden（`bw` CLI + 服务器、API key client id/secret 与主密码）和 Bitwarden Secrets Manager（服务器 + access token）。连接凭据只存在保险库同一主密钥与口令锁定的 `agent-secrets/providers.json` 加密信封里；响应与日志都不回显，连接失败不写盘。来源目录只缓存在内存（10 分钟 TTL、每个来源最多 500 项）；条目值与登录材料只在用时读取，不缓存进保险库，也不写入磁盘。Daemon RPC 为 `secret.providers`、`secret.provider.connect`、`secret.provider.refresh`、`secret.provider.disconnect` 与 `secret.provider.setBots`。保险库锁定时拒绝连接、刷新、断开与 setBots，而 `providers` 与 `list` 仍可读取。
+
+来源条目投影为工具可见名 `OP_`/`BW_`/`BWS_` 加 slug（≤63 字符；本地密钥名优先；冲突时加稳定的 itemId 后缀）。`list_secrets` 列出带来源标签、只读标识与可用性的来源条目（来源 ready 且条目可读才算可用）；未授权给发起 Bot 的条目直接隐藏；来源不可用时条目仍列出并标记 `available:false`、`usable:false`，来源失败不会让整个列表失败。`request_secret` 精确命中来源密钥时，`env` 交付不读值，`file` 交付才在请求时物化私有文件；来源条目不支持 `delivery:"http"` 或 `secret_request`。允许卡只把发起 Bot 追加进该条目的 Bot 授权。`request_login` 与 `fill_login` 按站点/主机匹配来源登录，用户名、密码与 2FA 码只在填表时读取。Bash 只解析命令中实际引用的来源名字（即使 `bashInjection:"all"` 也不预取），每个名字每次调用最多一次；来源不可用或锁定时在启动子进程前以固定文案失败，不回显来源输出。交互式连接要求主机上存在 `op`/`bw` CLI；Bitwarden Secrets Manager 直接走 HTTPS API。
 
 ### HTTP 注入（`secret_request`）
 
@@ -215,6 +221,10 @@ daemon 读取条目，有设置密钥时按 RFC 6238 算出当前验证码，然
   .master.key           # 每 profile 主密钥（0600）——明文形态
   .master.key.wrapped   # 同一把主密钥、由口令包裹（0600）——受保护形态
   mcp-grants.json       # server + 端点 → 允许的密钥名（0600）
+  providers.json        # 外部来源连接凭据加密信封（同一主密钥）
+  providers.meta.json   # 来源账号提示 / 最近同步元数据（无凭据）
+  provider-grants.json  # 来源条目 → Bot 授权
+  providers/            # 每个来源隔离的 CLI 状态（断开时删除）
   files/                # file 交付的工作副本（0700；每个文件 0600）
 ```
 

@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeFileAtomically } from "../../utils/atomic-file";
+import { parseStoredSecretBots, validateSecretBots } from "../agent-store";
 import { deleteSecret, type EncryptedStore, encryptedStore, mergeSecret, readSecret } from "../encrypted-store";
 import { createBitwardenProvider } from "./bitwarden";
 import { createBitwardenSecretsProvider } from "./bitwarden-secrets";
@@ -29,9 +30,7 @@ import {
 	type ProviderKind,
 	type ProviderLoginMaterial,
 	type ProviderStatus,
-	parseStoredSecretBots,
 	type SecretBots,
-	validateSecretBots,
 } from "./types";
 
 export const AGENT_PROVIDER_DIR = "providers";
@@ -420,6 +419,7 @@ export class ProviderManager {
 	readonly #refreshing = new Map<ProviderKind, Promise<ProviderStatus>>();
 	readonly #connecting = new Set<ProviderKind>();
 	readonly #connectErrors = new Map<ProviderKind, string>();
+	#restorePromise: Promise<void> | null = null;
 
 	constructor(options: ProviderManagerOptions) {
 		this.#now = options.now ?? Date.now;
@@ -494,6 +494,27 @@ export class ProviderManager {
 			}
 		}
 		return this.statuses();
+	}
+
+	/**
+	 * Restore stored provider connections once per manager and refresh the
+	 * metadata of every provider that came up ready. Concurrent callers share
+	 * one promise; a failed provider stays in the error state for an explicit
+	 * refresh/retry instead of being retried on every RPC.
+	 */
+	ensureRestored(signal?: AbortSignal): Promise<void> {
+		if (this.#restorePromise) return this.#restorePromise;
+		this.#restorePromise = (async () => {
+			const statuses = await this.restore(signal);
+			for (const status of statuses) {
+				if (status.state !== "ready") continue;
+				await this.refresh(status.kind, {
+					force: true,
+					...(signal ? { signal } : {}),
+				}).catch(() => undefined);
+			}
+		})();
+		return this.#restorePromise;
 	}
 
 	async connect(kind: ProviderKind, credentials: ProviderCredentials, signal?: AbortSignal): Promise<ProviderStatus> {

@@ -17,6 +17,7 @@ import {
 	secretScopeIncludes,
 	validateSecretName,
 } from "../secrets/agent-store";
+import { getSecretDirectory, type SecretDirectory } from "../secrets/directory";
 import {
 	HTTP_REQUEST_TIMEOUT_MS,
 	MAX_HTTP_REDIRECTS,
@@ -78,6 +79,14 @@ export class SecretRequestTool implements AgentTool<typeof secretRequestSchema, 
 		const store = getAgentSecretStore(agentDir);
 		const entry = await store.getEntry(name);
 		if (!entry) {
+			const directory =
+				(this.session as unknown as { secretDirectory?: SecretDirectory }).secretDirectory ??
+				getSecretDirectory(agentDir);
+			if (await directory.isProviderEntry(name)) {
+				throw new ToolError(
+					`${name} is a read-only external provider entry and has no HTTP-injection configuration. Use request_secret with delivery "env" or "file" for provider entries, or save a local HTTP-injection secret.`,
+				);
+			}
 			throw new ToolError(
 				`No stored secret named ${name}. Use request_secret with delivery "http" first, or pick an existing name from list_secrets.`,
 			);

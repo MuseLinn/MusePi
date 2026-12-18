@@ -4,6 +4,7 @@
  * ProviderManager; W507-2 merges this view with the local AgentSecretStore.
  */
 
+import { secretBotIncludes, validateSecretBots } from "../agent-store";
 import { type ProjectedProviderEntry, projectProviderItems } from "./projection";
 import type { ProviderManager } from "./store";
 import {
@@ -13,8 +14,6 @@ import {
 	type ProviderKind,
 	type ProviderLoginMaterial,
 	type SecretBots,
-	secretBotIncludes,
-	validateSecretBots,
 } from "./types";
 
 const UNKNOWN_ENTRY_MESSAGE = "That provider entry is no longer listed. Refresh the provider and try again.";

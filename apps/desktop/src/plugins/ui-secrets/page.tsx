@@ -40,6 +40,49 @@ type SecretKind = "secret" | "login";
 /** `"all"` or the bot ids an entry is granted to; a user session is never restricted. */
 type SecretBots = "all" | string[];
 
+type SecretProviderKind = "onepassword" | "bitwarden" | "bitwarden-secrets";
+
+interface SecretProviderSource {
+	provider: SecretProviderKind;
+	label: string;
+	vault?: string;
+}
+
+interface SecretProviderStatusView {
+	kind: SecretProviderKind;
+	label: string;
+	state: "disconnected" | "connecting" | "ready" | "locked" | "error";
+	connected: boolean;
+	error?: string;
+	accountHint?: string;
+	lastSyncAt?: number;
+	itemCount?: number;
+	vaults?: Array<{ id: string; label: string; count?: number }>;
+}
+
+const PROVIDER_KINDS: readonly SecretProviderKind[] = ["onepassword", "bitwarden", "bitwarden-secrets"];
+
+function providerFallbackLabel(kind: SecretProviderKind): string {
+	switch (kind) {
+		case "onepassword":
+			return t("settings.secretsProviderLabelOnepassword");
+		case "bitwarden":
+			return t("settings.secretsProviderLabelBitwarden");
+		case "bitwarden-secrets":
+			return t("settings.secretsProviderLabelBitwardenSecrets");
+	}
+}
+
+interface ProviderFormState {
+	kind: SecretProviderKind;
+	token: string;
+	server: string;
+	clientId: string;
+	clientSecret: string;
+	masterPassword: string;
+	accessToken: string;
+}
+
 interface SecretLoginFieldView {
 	label: string;
 	hidden: boolean;
@@ -75,6 +118,10 @@ interface SecretEntryView {
 	kind?: SecretKind;
 	/** Which bots may use this entry; absent on older daemons reads as `"all"`. */
 	bots?: SecretBots;
+	/** Present on a read-only entry projected from an external provider. */
+	source?: SecretProviderSource;
+	readOnly?: boolean;
+	readable?: boolean;
 	/** Present exactly when `kind` is `login`. */
 	login?: SecretLoginView;
 	delivery: SecretDelivery;
@@ -246,6 +293,22 @@ interface EditFormState {
 }
 
 type KindFilter = "all" | "login" | "secret";
+
+function providerStatusText(status: SecretProviderStatusView | undefined): string {
+	const state = status?.state ?? "disconnected";
+	switch (state) {
+		case "ready":
+			return t("settings.secretsProviderReady", { count: status?.itemCount ?? 0 });
+		case "connecting":
+			return t("settings.secretsProviderConnecting");
+		case "locked":
+			return t("settings.secretsProviderLocked");
+		case "error":
+			return t("settings.secretsProviderError");
+		default:
+			return t("settings.secretsProviderDisconnected");
+	}
+}
 
 function filterOptions(counts: { all: number; login: number; secret: number }): readonly SegmentedOption<KindFilter>[] {
 	return [
@@ -911,7 +974,8 @@ function SecretEditPanel({
 	onCancel(): void;
 	onSubmit(): void;
 }): ReactNode {
-	const isLogin = entryKind(form.entry) === "login";
+	const isProvider = form.entry.readOnly === true && form.entry.source !== undefined;
+	const isLogin = !isProvider && entryKind(form.entry) === "login";
 	// Known bots plus any stored id the roster no longer has (a deleted bot), so
 	// an existing grant stays visible and can be removed.
 	const choices: BotOption[] = [...botOptions];
@@ -927,6 +991,7 @@ function SecretEditPanel({
 		<form
 			className="gui-agent-card gui-secret-form"
 			data-secret-edit-form={form.entry.name}
+			data-secret-edit-provider={isProvider ? "true" : undefined}
 			aria-busy={busy}
 			onSubmit={event => {
 				event.preventDefault();
@@ -1095,6 +1160,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	/** Recorded grants, so a row can say which servers may read its key. The
 	 *  grant form reloads this too; the list read alone could not answer it. */
 	const [grants, setGrants] = useState<McpGrant[]>([]);
+	const [providers, setProviders] = useState<SecretProviderStatusView[]>([]);
+	const [providersLoadError, setProvidersLoadError] = useState<string | null>(null);
+	const [providerForm, setProviderForm] = useState<ProviderFormState | null>(null);
+	const [providerBusy, setProviderBusy] = useState<{
+		kind: SecretProviderKind;
+		action: "connect" | "refresh" | "disconnect";
+	} | null>(null);
+	const [providerError, setProviderError] = useState<{ kind: SecretProviderKind; message: string } | null>(null);
 	const [envText, setEnvText] = useState("");
 	const [envError, setEnvError] = useState<string | null>(null);
 	const [envDone, setEnvDone] = useState<number | null>(null);
@@ -1110,6 +1183,11 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			setStatus(null);
 			setGrants([]);
 			setBots([]);
+			setProviders([]);
+			setProvidersLoadError(null);
+			setProviderForm(null);
+			setProviderBusy(null);
+			setProviderError(null);
 			setLoading(false);
 			setStatusError(null);
 			setListError(null);
@@ -1119,6 +1197,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setLoading(true);
 		setStatusError(null);
 		setListError(null);
+		setProvidersLoadError(null);
 		void Promise.allSettled([
 			rpc.request<SecretStatusResult>("secret.status", {}),
 			rpc.request<SecretListResult>("secret.list", {}),
@@ -1128,7 +1207,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			// Bot names for the authorize panel; a failed read only loses the names
 			// (ids still show), never the list itself.
 			rpc.request<unknown[]>("bot.list", {}),
-		]).then(([statusResult, listResult, grantResult, botResult]) => {
+			rpc.request<{ providers?: SecretProviderStatusView[] }>("secret.providers", {}),
+		]).then(([statusResult, listResult, grantResult, botResult, providerResult]) => {
 			if (!alive) return;
 			if (statusResult.status === "fulfilled") {
 				setStatus(statusResult.value ?? null);
@@ -1158,6 +1238,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						: [];
 				}),
 			);
+			if (providerResult.status === "fulfilled") {
+				const rawProviders = providerResult.value?.providers;
+				setProviders(Array.isArray(rawProviders) ? rawProviders : []);
+				setProvidersLoadError(null);
+			} else {
+				setProviders([]);
+				setProvidersLoadError(errorText(providerResult.reason));
+			}
 			setLoading(false);
 		});
 		return () => {
@@ -1424,9 +1512,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const submitEdit = async (): Promise<void> => {
 		if (!rpc || !editForm || editBusy || locked) return;
 		const entry = editForm.entry;
+		const isProvider = entry.readOnly === true && entry.source !== undefined;
 		const kind = entryKind(entry);
 		let loginPayload: Record<string, unknown> | undefined;
-		if (kind === "login") {
+		if (!isProvider && kind === "login") {
 			const site = editForm.site.trim().toLowerCase();
 			const username = editForm.username.trim();
 			if (site === "") {
@@ -1479,16 +1568,29 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setEditBusy(true);
 		setEditError(null);
 		try {
-			const result = await rpc.request<{ entry?: SecretEntryView }>("secret.update", {
-				name: entry.name,
-				bots: botsPayload,
-				...(loginPayload ? { login: loginPayload } : {}),
-			});
-			if (result?.entry) {
-				const updated = result.entry;
-				setEntries(current => current.map(item => (item.name === updated.name ? updated : item)));
+			if (isProvider) {
+				const result = await rpc.request<{ entry?: SecretEntryView }>("secret.provider.setBots", {
+					name: entry.name,
+					bots: botsPayload,
+				});
+				if (result?.entry) {
+					const updated = result.entry;
+					setEntries(current => current.map(item => (item.name === updated.name ? updated : item)));
+				} else {
+					reload();
+				}
 			} else {
-				reload();
+				const result = await rpc.request<{ entry?: SecretEntryView }>("secret.update", {
+					name: entry.name,
+					bots: botsPayload,
+					...(loginPayload ? { login: loginPayload } : {}),
+				});
+				if (result?.entry) {
+					const updated = result.entry;
+					setEntries(current => current.map(item => (item.name === updated.name ? updated : item)));
+				} else {
+					reload();
+				}
 			}
 			setEditForm(null);
 		} catch (error) {
@@ -1739,6 +1841,140 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	};
 
+	const providerLabelOf = (kind: SecretProviderKind): string =>
+		providers.find(status => status.kind === kind)?.label ?? providerFallbackLabel(kind);
+
+	const openProviderConnect = (kind: SecretProviderKind): void => {
+		tapFeedback();
+		setProviderError(null);
+		setProviderForm({
+			kind,
+			token: "",
+			server: kind === "onepassword" ? "" : "bitwarden.com",
+			clientId: "",
+			clientSecret: "",
+			masterPassword: "",
+			accessToken: "",
+		});
+	};
+
+	const closeProviderConnect = (): void => {
+		setProviderForm(null);
+		setProviderError(null);
+	};
+
+	const replaceProviderStatus = (next: SecretProviderStatusView | undefined): void => {
+		if (!next) return;
+		setProviders(current => {
+			const exists = current.some(status => status.kind === next.kind);
+			return exists ? current.map(status => (status.kind === next.kind ? next : status)) : [...current, next];
+		});
+	};
+
+	const submitProviderConnect = async (): Promise<void> => {
+		if (!rpc || !providerForm || providerBusy || locked) return;
+		const kind = providerForm.kind;
+		const token = providerForm.token.trim();
+		const server = providerForm.server.trim();
+		const clientId = providerForm.clientId.trim();
+		const clientSecret = providerForm.clientSecret.trim();
+		const masterPassword = providerForm.masterPassword;
+		const accessToken = providerForm.accessToken.trim();
+		const valid =
+			kind === "onepassword"
+				? token !== ""
+				: kind === "bitwarden"
+					? server !== "" && clientId !== "" && clientSecret !== "" && masterPassword !== ""
+					: accessToken !== "";
+		if (!valid) {
+			setProviderError({ kind, message: t("settings.secretsProviderRequired") });
+			return;
+		}
+		const payload =
+			kind === "onepassword"
+				? { kind, token }
+				: kind === "bitwarden"
+					? { kind, server, clientId, clientSecret, masterPassword }
+					: { kind, ...(server !== "" ? { server } : {}), accessToken };
+		setProviderBusy({ kind, action: "connect" });
+		setProviderError(null);
+		try {
+			const result = await rpc.request<{ provider?: SecretProviderStatusView }>("secret.provider.connect", payload);
+			replaceProviderStatus(result?.provider);
+			setProviderForm(null);
+			reload();
+		} catch (error) {
+			setProviderError({
+				kind,
+				message: t("settings.secretsProviderConnectFailed", {
+					provider: providerLabelOf(kind),
+					error: errorText(error),
+				}),
+			});
+			// Do not keep typed credentials after a failed attempt; the form stays
+			// open for a retry with fresh input and the error stays visible.
+			setProviderForm(current =>
+				current && current.kind === kind
+					? { ...current, token: "", clientSecret: "", masterPassword: "", accessToken: "" }
+					: current,
+			);
+		} finally {
+			setProviderBusy(null);
+		}
+	};
+
+	const refreshProvider = async (kind: SecretProviderKind): Promise<void> => {
+		if (!rpc || providerBusy || locked) return;
+		setProviderBusy({ kind, action: "refresh" });
+		setProviderError(null);
+		try {
+			const result = await rpc.request<{ provider?: SecretProviderStatusView }>("secret.provider.refresh", { kind });
+			replaceProviderStatus(result?.provider);
+			reload();
+		} catch (error) {
+			setProviderError({
+				kind,
+				message: t("settings.secretsProviderRefreshFailed", {
+					provider: providerLabelOf(kind),
+					error: errorText(error),
+				}),
+			});
+		} finally {
+			setProviderBusy(null);
+		}
+	};
+
+	const disconnectProvider = async (kind: SecretProviderKind): Promise<void> => {
+		if (!rpc || providerBusy || locked) return;
+		const label = providerLabelOf(kind);
+		const accepted = await confirm(
+			t("settings.secretsProviderDisconnectConfirm", { provider: label }),
+			t("settings.secretsProviderDisconnect"),
+			{ destructive: true },
+		);
+		if (!accepted) return;
+		setProviderBusy({ kind, action: "disconnect" });
+		setProviderError(null);
+		try {
+			const result = await rpc.request<{ provider?: SecretProviderStatusView }>("secret.provider.disconnect", {
+				kind,
+			});
+			replaceProviderStatus(result?.provider);
+			if (providerForm?.kind === kind) setProviderForm(null);
+			reload();
+		} catch (error) {
+			setProviderError({
+				kind,
+				message: t("settings.secretsProviderDisconnectFailed", {
+					provider: label,
+					error: errorText(error),
+				}),
+			});
+		} finally {
+			setProviderBusy(null);
+		}
+	};
+
 	// The count and empty state are facts about the list, not about the
 	// daemon: without a readable list ("0 entries" included) they would
 	// contradict the offline/read-failure warning above them.
@@ -1755,6 +1991,9 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			entry.purpose,
 			entry.login?.site ?? "",
 			entry.login?.username ?? "",
+			entry.source?.provider ?? "",
+			entry.source?.label ?? "",
+			entry.source?.vault ?? "",
 			...(entry.login?.hosts ?? []),
 			...(entry.login?.alsoOn ?? []),
 			...(entry.login?.extraFields ?? []).map(field => field.label),
@@ -2001,6 +2240,307 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						)}
 					</HeightMorph>
 				</div>
+			)}
+
+			{rpc && (
+				<section className="gui-secret-providers" data-secret-providers>
+					<div className="gui-secret-providers-head">
+						<span className="gui-secret-providers-title">{t("settings.secretsProvidersTitle")}</span>
+						<span className="gui-settings-field-hint">{t("settings.secretsProvidersHint")}</span>
+					</div>
+					{providersLoadError && (
+						<WarningLine
+							message={t("settings.secretsProvidersLoadFailed", { error: providersLoadError })}
+							onRetry={reload}
+						/>
+					)}
+					<ul className="gui-secret-provider-list">
+						{PROVIDER_KINDS.map(kind => {
+							const status = providers.find(item => item.kind === kind);
+							const label = status?.label || providerFallbackLabel(kind);
+							const state = status?.state ?? "disconnected";
+							const formOpen = providerForm?.kind === kind;
+							const busy = providerBusy?.kind === kind;
+							const anyBusy = providerBusy !== null;
+							const error = providerError?.kind === kind ? providerError.message : null;
+							const metaParts = [
+								status?.accountHint ?? null,
+								status?.lastSyncAt
+									? t("settings.secretsProviderLastSync", { when: formatWhen(status.lastSyncAt) })
+									: null,
+								status?.error && state !== "ready" ? status.error : null,
+							].filter(Boolean);
+							const meta = metaParts.join(" · ");
+							const disabled = locked || anyBusy;
+							return (
+								<li
+									key={kind}
+									className="gui-agent-card gui-secret-provider"
+									data-secret-provider={kind}
+									data-secret-provider-state={state}
+								>
+									<div className="gui-secret-provider-main">
+										<span className="gui-secret-row-icon">
+											<KeyRound size={13} aria-hidden="true" />
+										</span>
+										<div className="gui-secret-provider-text">
+											<div className="gui-secret-provider-head">
+												<span className="gui-secret-provider-name">{label}</span>
+												<span
+													className="gui-secret-tag"
+													data-secret-provider-state-tag={state}
+													data-secret-provider-busy={busy ? "true" : undefined}
+												>
+													{providerStatusText(status)}
+												</span>
+											</div>
+											{meta !== "" && (
+												<span className="gui-secret-protection-meta" data-secret-provider-meta>
+													{meta}
+												</span>
+											)}
+										</div>
+										{!formOpen && (
+											<div className="gui-secret-provider-actions">
+												{status?.connected ? (
+													<>
+														<button
+															type="button"
+															className="gui-btn gui-btn-ghost"
+															data-secret-provider-action="refresh"
+															disabled={disabled}
+															onClick={() => void refreshProvider(kind)}
+														>
+															<RefreshCw size={13} aria-hidden="true" />{" "}
+															{t("settings.secretsProviderRefresh")}
+														</button>
+														<button
+															type="button"
+															className="gui-btn gui-btn-ghost"
+															data-secret-provider-action="disconnect"
+															disabled={disabled}
+															onClick={() => void disconnectProvider(kind)}
+														>
+															{t("settings.secretsProviderDisconnect")}
+														</button>
+													</>
+												) : (
+													<button
+														type="button"
+														className="gui-btn"
+														data-secret-provider-action="connect"
+														disabled={disabled}
+														onClick={() => openProviderConnect(kind)}
+													>
+														{t("settings.secretsProviderConnect")}
+													</button>
+												)}
+											</div>
+										)}
+									</div>
+									{formOpen && providerForm && (
+										<form
+											className="gui-secret-provider-form"
+											data-secret-provider-form={kind}
+											aria-busy={busy}
+											onSubmit={event => {
+												event.preventDefault();
+												void submitProviderConnect();
+											}}
+											onKeyDown={event => {
+												if (event.key !== "Escape" || busy) return;
+												event.preventDefault();
+												event.stopPropagation();
+												closeProviderConnect();
+											}}
+										>
+											<div className="gui-secret-form-head">
+												<span className="gui-secret-form-title">
+													{t("settings.secretsProviderConnectTitle", { provider: label })}
+												</span>
+											</div>
+											{kind === "onepassword" && (
+												<label className="gui-settings-field">
+													<span className="gui-settings-field-label">
+														{t("settings.secretsProviderFieldToken")}
+													</span>
+													<span className="gui-settings-field-control">
+														<input
+															className="gui-secret-input gui-secret-input--mono"
+															type="password"
+															data-secret-provider-field="token"
+															autoComplete="off"
+															spellCheck={false}
+															placeholder={t("settings.secretsProviderFieldTokenPlaceholder")}
+															value={providerForm.token}
+															disabled={busy || locked}
+															onChange={event => {
+																setProviderError(null);
+																setProviderForm(current =>
+																	current ? { ...current, token: event.target.value } : current,
+																);
+															}}
+														/>
+													</span>
+												</label>
+											)}
+											{(kind === "bitwarden" || kind === "bitwarden-secrets") && (
+												<label className="gui-settings-field">
+													<span className="gui-settings-field-label">
+														{t("settings.secretsProviderFieldServer")}
+													</span>
+													<span className="gui-settings-field-control">
+														<input
+															className="gui-secret-input gui-secret-input--mono"
+															data-secret-provider-field="server"
+															autoComplete="off"
+															spellCheck={false}
+															placeholder={t("settings.secretsProviderFieldServerPlaceholder")}
+															value={providerForm.server}
+															disabled={busy || locked}
+															onChange={event => {
+																setProviderError(null);
+																setProviderForm(current =>
+																	current ? { ...current, server: event.target.value } : current,
+																);
+															}}
+														/>
+													</span>
+												</label>
+											)}
+											{kind === "bitwarden" && (
+												<>
+													<label className="gui-settings-field">
+														<span className="gui-settings-field-label">
+															{t("settings.secretsProviderFieldClientId")}
+														</span>
+														<span className="gui-settings-field-control">
+															<input
+																className="gui-secret-input gui-secret-input--mono"
+																data-secret-provider-field="clientId"
+																autoComplete="off"
+																spellCheck={false}
+																value={providerForm.clientId}
+																disabled={busy || locked}
+																onChange={event => {
+																	setProviderError(null);
+																	setProviderForm(current =>
+																		current ? { ...current, clientId: event.target.value } : current,
+																	);
+																}}
+															/>
+														</span>
+													</label>
+													<label className="gui-settings-field">
+														<span className="gui-settings-field-label">
+															{t("settings.secretsProviderFieldClientSecret")}
+														</span>
+														<span className="gui-settings-field-control">
+															<input
+																className="gui-secret-input gui-secret-input--mono"
+																type="password"
+																data-secret-provider-field="clientSecret"
+																autoComplete="off"
+																spellCheck={false}
+																value={providerForm.clientSecret}
+																disabled={busy || locked}
+																onChange={event => {
+																	setProviderError(null);
+																	setProviderForm(current =>
+																		current
+																			? { ...current, clientSecret: event.target.value }
+																			: current,
+																	);
+																}}
+															/>
+														</span>
+													</label>
+													<label className="gui-settings-field">
+														<span className="gui-settings-field-label">
+															{t("settings.secretsProviderFieldMasterPassword")}
+														</span>
+														<span className="gui-settings-field-control">
+															<input
+																className="gui-secret-input"
+																type="password"
+																data-secret-provider-field="masterPassword"
+																autoComplete="off"
+																spellCheck={false}
+																value={providerForm.masterPassword}
+																disabled={busy || locked}
+																onChange={event => {
+																	setProviderError(null);
+																	setProviderForm(current =>
+																		current
+																			? { ...current, masterPassword: event.target.value }
+																			: current,
+																	);
+																}}
+															/>
+														</span>
+													</label>
+												</>
+											)}
+											{kind === "bitwarden-secrets" && (
+												<label className="gui-settings-field">
+													<span className="gui-settings-field-label">
+														{t("settings.secretsProviderFieldAccessToken")}
+													</span>
+													<span className="gui-settings-field-control">
+														<input
+															className="gui-secret-input gui-secret-input--mono"
+															type="password"
+															data-secret-provider-field="accessToken"
+															autoComplete="off"
+															spellCheck={false}
+															value={providerForm.accessToken}
+															disabled={busy || locked}
+															onChange={event => {
+																setProviderError(null);
+																setProviderForm(current =>
+																	current ? { ...current, accessToken: event.target.value } : current,
+																);
+															}}
+														/>
+													</span>
+												</label>
+											)}
+											{error && (
+												<div className="gui-secret-form-error" role="alert">
+													{error}
+												</div>
+											)}
+											<div className="gui-secret-form-foot">
+												<div className="gui-secret-form-actions">
+													<button
+														type="button"
+														className="gui-btn"
+														onClick={closeProviderConnect}
+														disabled={busy}
+													>
+														{t("settings.cancel")}
+													</button>
+													<button
+														type="submit"
+														className="gui-btn gui-btn-primary"
+														disabled={busy || locked}
+													>
+														{busy ? t("settings.secretsSaving") : t("settings.secretsProviderConnect")}
+													</button>
+												</div>
+											</div>
+										</form>
+									)}
+									{!formOpen && error && (
+										<div className="gui-secret-form-error" role="alert">
+											{error}
+										</div>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				</section>
 			)}
 
 			{listKnown && (
@@ -2272,16 +2812,25 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							// and last use stay as a quiet trailing meta line; the
 							// servers that may read the key close it.
 							const kind = entryKind(entry);
+							const isProvider = entry.readOnly === true && entry.source !== undefined;
 							const login = kind === "login" ? entry.login : undefined;
 							const botsValue = entryBots(entry);
 							const botsText = botsSummary(botsValue);
 							const alsoOn = loginAlsoOn(login);
 							const extraFields = loginExtraFields(login);
-							const grantedTo = grants
-								.filter(grant => grant.keys.includes(entry.name))
-								.map(grant => grant.server);
-							const metaParts =
-								kind === "login"
+							const grantedTo = isProvider
+								? []
+								: grants.filter(grant => grant.keys.includes(entry.name)).map(grant => grant.server);
+							const metaParts = isProvider
+								? [
+										entry.source?.vault
+											? t("settings.secretsProviderVault", { vault: entry.source.vault })
+											: null,
+										entry.purpose || null,
+										botsText,
+										entry.readable === false ? t("settings.secretsProviderUnavailable") : null,
+									]
+								: kind === "login"
 									? [
 											login?.site || null,
 											login?.username || null,
@@ -2332,6 +2881,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									data-secret-delivery={entry.delivery}
 									data-secret-http={entry.delivery === "http" ? "true" : undefined}
 									data-secret-http-origins={entry.http?.origins.join(",")}
+									data-secret-source={entry.source?.provider}
+									data-secret-readonly={isProvider ? "true" : undefined}
 								>
 									<span className="gui-secret-row-icon">
 										{kind === "login" ? (
@@ -2343,6 +2894,16 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									<div className="gui-secret-row-main">
 										<div className="gui-secret-row-head">
 											<span className="gui-secret-name">{entry.name}</span>
+											{isProvider && entry.source ? (
+												<>
+													<span className="gui-secret-tag" data-secret-source-tag={entry.source.provider}>
+														{entry.source.label}
+													</span>
+													<span className="gui-secret-tag" data-secret-readonly-tag="true">
+														{t("settings.secretsProviderSourceReadOnly")}
+													</span>
+												</>
+											) : null}
 											{kind === "login" && login?.hasTotp ? (
 												<span className="gui-secret-tag" data-secret-2fa="true">
 													{t("settings.secretsLogin2fa")}
@@ -2378,55 +2939,70 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 										)}
 									</div>
 									<div className="gui-secret-row-actions">
-										{entry.scope !== "all" && (
+										{isProvider ? (
 											<button
 												type="button"
 												className="gui-btn gui-btn-ghost"
-												data-secret-action="widen"
-												disabled={widening === entry.name || locked}
-												onClick={() => void widen(entry)}
+												data-secret-action="edit"
+												aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
+												disabled={locked || editBusy}
+												onClick={() => openEdit(entry)}
 											>
-												{t("settings.secretsAllowAll")}
+												{t("settings.secretsEdit")}
 											</button>
+										) : (
+											<>
+												{entry.scope !== "all" && (
+													<button
+														type="button"
+														className="gui-btn gui-btn-ghost"
+														data-secret-action="widen"
+														disabled={widening === entry.name || locked}
+														onClick={() => void widen(entry)}
+													>
+														{t("settings.secretsAllowAll")}
+													</button>
+												)}
+												<button
+													type="button"
+													className="gui-btn gui-btn-ghost"
+													data-secret-action="edit"
+													aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
+													disabled={locked || editBusy}
+													onClick={() => openEdit(entry)}
+												>
+													{t("settings.secretsEdit")}
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-ghost"
+													data-secret-action="mcp"
+													disabled={locked || grantBusy}
+													onClick={() => void openGrant(entry)}
+												>
+													{t("settings.secretsMcpAccess")}
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-ghost"
+													data-secret-action="replace"
+													disabled={locked}
+													onClick={() => openReplace(entry)}
+												>
+													{t("settings.secretsReplace")}
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-ghost gui-btn-icon"
+													data-secret-action="delete"
+													aria-label={`${t("settings.secretsDelete")} ${entry.name}`}
+													disabled={deleting === entry.name || locked}
+													onClick={() => void remove(entry)}
+												>
+													<Trash2 size={13} aria-hidden="true" />
+												</button>
+											</>
 										)}
-										<button
-											type="button"
-											className="gui-btn gui-btn-ghost"
-											data-secret-action="edit"
-											aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
-											disabled={locked || editBusy}
-											onClick={() => openEdit(entry)}
-										>
-											{t("settings.secretsEdit")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn-ghost"
-											data-secret-action="mcp"
-											disabled={locked || grantBusy}
-											onClick={() => void openGrant(entry)}
-										>
-											{t("settings.secretsMcpAccess")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn-ghost"
-											data-secret-action="replace"
-											disabled={locked}
-											onClick={() => openReplace(entry)}
-										>
-											{t("settings.secretsReplace")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn-ghost gui-btn-icon"
-											data-secret-action="delete"
-											aria-label={`${t("settings.secretsDelete")} ${entry.name}`}
-											disabled={deleting === entry.name || locked}
-											onClick={() => void remove(entry)}
-										>
-											<Trash2 size={13} aria-hidden="true" />
-										</button>
 									</div>
 								</li>
 							);
