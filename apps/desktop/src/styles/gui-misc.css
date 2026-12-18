@@ -4420,3 +4420,155 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	color: var(--color-text);
 	font-weight: 500;
 }
+
+/* ── Background helper card (W515) ────────────────────────────────────────
+ * An inline card in the parent conversation. It borrows the credential-card
+ * shell (16px padding, radius-2xl, liquid glass), then adds its own toggle
+ * button: robot tile + helper name + status pill + chevron, one truncated
+ * task line folded under it. Opening reveals the full task and bounded
+ * progress / result / error / stopped text; a running helper with a stop
+ * callback carries one quiet Stop button below. */
+.gui-helper-card {
+	gap: 12px;
+	min-width: 0;
+}
+.gui-helper-toggle {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	width: 100%;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.gui-helper-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 3px;
+}
+.gui-helper-toggle:hover:not(:disabled) .gui-ask-card-chevron {
+	opacity: 0.9;
+}
+.gui-helper-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	padding: 2px 9px;
+	border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 1.45;
+	white-space: nowrap;
+}
+.gui-helper-status-icon {
+	flex: none;
+	width: 12px;
+	height: 12px;
+}
+.gui-helper-status--running {
+	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	color: var(--color-accent);
+}
+/* Gentle pulse on the running icon only; text + icon shape carry the state. */
+.gui-helper-status--running .gui-helper-status-icon {
+	animation: gui-helper-pulse 1.8s ease-in-out infinite;
+	transform-origin: center;
+}
+.gui-helper-status--completed {
+	border-color: color-mix(in oklab, var(--color-success) 34%, var(--border));
+	background: color-mix(in oklab, var(--color-success) 12%, transparent);
+	color: color-mix(in oklab, var(--color-success) 82%, var(--color-text));
+}
+.gui-helper-status--failed {
+	border-color: var(--color-danger-bd);
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+.gui-helper-chevron {
+	flex: none;
+}
+.gui-helper-summary {
+	display: block;
+	min-width: 0;
+	margin-top: 8px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.gui-helper-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+.gui-helper-section {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.gui-helper-label {
+	font-size: 11.5px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text-muted);
+}
+/* Full text with preserved line breaks; long blocks stay readable inside a
+ * bounded, vertically scrollable region instead of stretching the chat. */
+.gui-helper-text {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--color-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: calc(1.55em * 12);
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+.gui-helper-fallback,
+.gui-helper-note {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.gui-helper-stoprow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+@keyframes gui-helper-pulse {
+	0%,
+	100% {
+		opacity: 0.5;
+		transform: scale(0.92);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+}
+.gui-motion-off .gui-helper-status--running .gui-helper-status-icon {
+	animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-helper-status--running .gui-helper-status-icon {
+		animation: none;
+	}
+}

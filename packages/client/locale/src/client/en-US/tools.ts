@@ -2558,4 +2558,17 @@ export const tools = {
 	"tools.credUseDeniedLine": "Denied · nothing will be written",
 	"tools.handoffNoTab": "No browser tab is available to take over.",
 	"tools.handoffTakeoverFailed": "Could not take over the browser tab. Try again.",
+	// Background helper card (run_subagent): folded row, expanded task/progress/result/stop
+	"tools.helperRunning": "Running",
+	"tools.helperCompleted": "Completed",
+	"tools.helperFailed": "Failed",
+	"tools.helperStopped": "Stopped",
+	"tools.helperTaskLabel": "Task",
+	"tools.helperProgressLabel": "Progress",
+	"tools.helperResultLabel": "Result",
+	"tools.helperErrorLabel": "Error",
+	"tools.helperStop": "Stop helper",
+	"tools.helperStopping": "Stopping…",
+	"tools.helperStoppedNote": "This helper was stopped before it finished, so it returned no result.",
+	"tools.helperFailedFallback": "The helper failed without more details.",
 } as const satisfies Record<ToolsKey, string>;

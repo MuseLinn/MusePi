@@ -2491,6 +2491,19 @@ export const tools = {
 	"tools.credUseDeniedLine": "已拒绝 · 不会写入页面",
 	"tools.handoffNoTab": "没有可接管的浏览器标签页。",
 	"tools.handoffTakeoverFailed": "接管浏览器标签失败，请重试。",
+	// 后台帮手卡（run_subagent）：折叠一行，展开看任务、进度/结果与停止
+	"tools.helperRunning": "运行中",
+	"tools.helperCompleted": "已完成",
+	"tools.helperFailed": "已失败",
+	"tools.helperStopped": "已停止",
+	"tools.helperTaskLabel": "任务",
+	"tools.helperProgressLabel": "进度",
+	"tools.helperResultLabel": "结果",
+	"tools.helperErrorLabel": "错误信息",
+	"tools.helperStop": "停止帮手",
+	"tools.helperStopping": "停止中…",
+	"tools.helperStoppedNote": "帮手在完成前被停止了，没有返回结果。",
+	"tools.helperFailedFallback": "帮手未能完成，没有更多信息。",
 } as const;
 
 /** Key union for the tools domain (source of truth). */
