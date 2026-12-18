@@ -301,7 +301,8 @@ describe("设置页密钥", () => {
 		expect(scopeField?.querySelector("input, button, [role='radiogroup']") === null).toBe(true);
 		// 交付方式此前只是一行不可编辑的文字，而 daemon 一直支持这个参数。
 		const delivery = scope.querySelector('.gui-secret-form [role="radiogroup"]');
-		expect(delivery?.querySelectorAll('[role="radio"]').length).toBe(3);
+		expect(delivery?.querySelectorAll('[role="radio"]').length).toBe(4);
+		expect(delivery?.textContent).toContain("本地代理");
 		// 页面私有的那套字段类不得再出现（否则就是第二份近似语法）。
 		expect(scope.querySelector(".gui-secret-field") === null).toBe(true);
 		expect(scope.querySelector(".gui-secret-field-label") === null).toBe(true);
@@ -1931,5 +1932,369 @@ describe("保险库：支付卡与联系人（W510）", () => {
 		const editButtons = [...scope.querySelectorAll<HTMLButtonElement>('[data-secret-action="edit"]')];
 		expect(editButtons).toHaveLength(2);
 		expect(editButtons.every(button => button.disabled)).toBe(true);
+	});
+});
+
+describe("保险库：本地代理（W537）", () => {
+	const proxyConfig = {
+		scheme: "bearer" as const,
+		rules: [
+			{ host: "api.github.com", pathPrefix: "/v1", methods: ["GET", "POST"] },
+			{ host: "uploads.example.com", methods: ["PUT"] },
+		],
+	};
+
+	test("行显示本地代理交付、规则摘要，不含值", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({
+					name: "GITHUB_TOKEN",
+					kind: "secret",
+					delivery: "proxy",
+					purpose: "拉取私有仓库",
+					proxy: proxyConfig,
+				}),
+			],
+			count: 1,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		const scope = await mount(fake);
+		const row = scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')!;
+		expect(row.dataset.secretDelivery).toBe("proxy");
+		expect(row.dataset.secretProxy).toBe("true");
+		expect(row.dataset.secretProxyRules).toBe("api.github.com /v1/* · GET,POST +1");
+		const meta = row.querySelector(".gui-secret-row-meta-line")?.textContent ?? "";
+		expect(meta).toContain("本地代理");
+		expect(meta).toContain("拉取私有仓库");
+		expect(row.querySelector("[data-secret-proxy-rules-line]")?.textContent).toBe(
+			"规则：api.github.com /v1/* · GET,POST +1",
+		);
+		expect(scope.innerHTML).not.toContain("ghp_SECRET");
+	});
+
+	test("添加本地代理密钥：规则多选、增删规则、说明文字与完整 proxy 配置提交", async () => {
+		const fake = new FakeRpc();
+		const entry = secretEntry({
+			name: "GITHUB_TOKEN",
+			kind: "secret",
+			delivery: "proxy",
+			proxy: {
+				scheme: "bearer",
+				rules: [
+					{ host: "api.github.com", pathPrefix: "/v1", methods: ["GET", "POST"] },
+					{ host: "uploads.example.com", methods: ["GET"] },
+				],
+			},
+		});
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry });
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加密钥").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="add"]')!;
+		expect(form.querySelector("[data-secret-proxy-editor]") === null).toBe(true);
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="name"]')!, "GITHUB_TOKEN");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="value"]')!, "ghp_proxy_value_1234");
+		await act(async () => buttonByText(form, "本地代理").click());
+		await flush();
+		const editor = form.querySelector<HTMLElement>('[data-secret-proxy-editor="add"]')!;
+		expect(editor !== null).toBe(true);
+		expect(editor.textContent).toContain("HTTPS_PROXY");
+		expect(editor.textContent).toContain("mTLS");
+		expect(editor.querySelector("[data-secret-proxy-note]")?.textContent).toContain("不改系统信任库");
+		// Rule 0: host + path + GET (default) + POST.
+		setInput(
+			editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]')!,
+			"API.GitHub.com.",
+		);
+		setInput(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]')!, "/v1/");
+		await act(async () => editor.querySelector<HTMLButtonElement>('[data-secret-proxy-method="POST"]')!.click());
+		await flush();
+		// Add a second rule, then remove it and add it again to exercise both controls.
+		await act(async () => editor.querySelector<HTMLButtonElement>("[data-secret-proxy-add-rule]")!.click());
+		await flush();
+		expect(editor.querySelectorAll("[data-secret-proxy-rule]").length).toBe(2);
+		await act(async () => editor.querySelector<HTMLButtonElement>('[data-secret-proxy-remove-rule="1"]')!.click());
+		await flush();
+		expect(editor.querySelectorAll("[data-secret-proxy-rule]").length).toBe(1);
+		await act(async () => editor.querySelector<HTMLButtonElement>("[data-secret-proxy-add-rule]")!.click());
+		await flush();
+		setInput(
+			editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-1-host"]')!,
+			"uploads.example.com",
+		);
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set proxy");
+		expect(fake.calls("secret.set")).toEqual([
+			{
+				name: "GITHUB_TOKEN",
+				value: "ghp_proxy_value_1234",
+				delivery: "proxy",
+				proxy: {
+					scheme: "bearer",
+					rules: [
+						{ host: "api.github.com", pathPrefix: "/v1", methods: ["GET", "POST"] },
+						{ host: "uploads.example.com", methods: ["GET"] },
+					],
+				},
+			},
+		]);
+		await waitFor(() => scope.querySelector('form[data-secret-form="add"]') === null, "form closed");
+		expect(scope.innerHTML).not.toContain("ghp_proxy_value_1234");
+		const row = scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')!;
+		expect(row.dataset.secretProxy).toBe("true");
+	});
+
+	test("代理配置本地校验：host/路径/方法/Header 行内报错并阻止提交，修正后提交 Header 方案", async () => {
+		const fake = new FakeRpc();
+		const entry = secretEntry({
+			name: "API_TOKEN",
+			kind: "secret",
+			delivery: "proxy",
+			proxy: { scheme: "header", header: "X-API-Key", rules: [{ host: "api.github.com", methods: ["GET"] }] },
+		});
+		fake.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.set", { entry });
+		const scope = await mount(fake);
+		await act(async () => buttonByText(scope, "添加密钥").click());
+		const form = scope.querySelector<HTMLFormElement>('form[data-secret-form="add"]')!;
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="name"]')!, "API_TOKEN");
+		setInput(form.querySelector<HTMLInputElement>('[data-secret-field="value"]')!, "api_proxy_value_1234");
+		await act(async () => buttonByText(form, "本地代理").click());
+		await flush();
+		const editor = form.querySelector<HTMLElement>('[data-secret-proxy-editor="add"]')!;
+		setInput(
+			editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]')!,
+			"https://api.github.com",
+		);
+		setInput(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]')!, "v1");
+		await act(async () => editor.querySelector<HTMLButtonElement>('[data-secret-proxy-method="GET"]')!.click());
+		await flush();
+		await act(async () => form.requestSubmit());
+		await flush();
+		expect(fake.calls("secret.set").length).toBe(0);
+		const rowError = editor.querySelector("[data-secret-proxy-rule-error='0']")?.textContent ?? "";
+		expect(rowError).toContain("精确的公共域名");
+		expect(rowError).toContain("路径前缀要以 / 开头");
+		expect(rowError).toContain("至少选择一种方法");
+		expect(editor.querySelector('[data-secret-field="add-proxy-rule-0-host"]')?.getAttribute("aria-invalid")).toBe(
+			"true",
+		);
+		expect(form.querySelector(".gui-secret-form-error")?.textContent).not.toBe("");
+
+		// Fix the rule, switch to Header, submit without the header name → inline error.
+		setInput(
+			editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-host"]')!,
+			"api.github.com",
+		);
+		setInput(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-rule-0-path"]')!, "/v1");
+		await act(async () => editor.querySelector<HTMLButtonElement>('[data-secret-proxy-method="GET"]')!.click());
+		await flush();
+		await act(async () => buttonByText(editor, "Header").click());
+		await flush();
+		await act(async () => form.requestSubmit());
+		await flush();
+		expect(fake.calls("secret.set").length).toBe(0);
+		expect(editor.querySelector("[data-secret-proxy-error='header']")?.textContent).toContain("请填写 Header 名");
+		setInput(editor.querySelector<HTMLInputElement>('[data-secret-field="add-proxy-header"]')!, "X-API-Key");
+		await act(async () => form.requestSubmit());
+		await waitFor(() => fake.calls("secret.set").length === 1, "secret.set header proxy");
+		expect(fake.calls("secret.set")[0]).toMatchObject({
+			name: "API_TOKEN",
+			delivery: "proxy",
+			proxy: {
+				scheme: "header",
+				header: "X-API-Key",
+				rules: [{ host: "api.github.com", pathPrefix: "/v1", methods: ["GET"] }],
+			},
+		});
+	});
+
+	test("替换预填与编辑/授权面板改 proxy 配置不改值；登录与外部来源条目不出现代理选项", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", {
+			entries: [
+				secretEntry({ name: "GITHUB_TOKEN", kind: "secret", delivery: "proxy", proxy: proxyConfig }),
+				secretEntry({
+					name: "CORP_SSO",
+					kind: "login",
+					delivery: "env",
+					login: {
+						site: "sso.example.com",
+						hosts: ["sso.example.com"],
+						exactHost: false,
+						username: "alice",
+						hasTotp: false,
+					},
+				}),
+				secretEntry({
+					name: "OP_SECRET",
+					kind: "secret",
+					delivery: "env",
+					readOnly: true,
+					source: { provider: "onepassword", label: "1Password", vault: "Private" },
+				}),
+			],
+			count: 3,
+		});
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("bot.list", [{ id: "hagen", name: "Hagen" }]);
+		const updated = secretEntry({
+			name: "GITHUB_TOKEN",
+			kind: "secret",
+			delivery: "proxy",
+			proxy: {
+				...proxyConfig,
+				rules: [
+					{ host: "api.github.com", pathPrefix: "/v2", methods: ["GET", "POST"] },
+					{ host: "uploads.example.com", methods: ["PUT"] },
+				],
+			},
+		});
+		fake.responses.set("secret.update", { entry: updated });
+		const scope = await mount(fake);
+
+		// Replace form prefilled from the stored proxy config.
+		const row = scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')!;
+		await act(async () => row.querySelector<HTMLButtonElement>('[data-secret-action="replace"]')!.click());
+		await flush();
+		const replaceForm = scope.querySelector<HTMLFormElement>('form[data-secret-form="replace"]')!;
+		expect(
+			replaceForm.querySelector<HTMLInputElement>('[data-secret-field="replace-proxy-rule-0-host"]')?.value,
+		).toBe("api.github.com");
+		expect(
+			replaceForm.querySelector<HTMLInputElement>('[data-secret-field="replace-proxy-rule-0-path"]')?.value,
+		).toBe("/v1");
+		await act(async () => buttonByText(replaceForm, "取消").click());
+		await flush();
+
+		// Edit panel: change path, add POST, save → secret.update carries proxy only (no value).
+		const editRow = scope.querySelector<HTMLElement>('[data-secret-name="GITHUB_TOKEN"]')!;
+		await act(async () => editRow.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')!.click());
+		await flush();
+		const editForm = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="GITHUB_TOKEN"]')!;
+		expect(editForm !== null).toBe(true);
+		const editor = editForm.querySelector<HTMLElement>('[data-secret-proxy-editor="edit"]')!;
+		expect(editor !== null).toBe(true);
+		expect(editor.querySelector<HTMLInputElement>('[data-secret-field="edit-proxy-rule-0-host"]')?.value).toBe(
+			"api.github.com",
+		);
+		setInput(editor.querySelector<HTMLInputElement>('[data-secret-field="edit-proxy-rule-0-path"]')!, "/v2");
+		await flush();
+		await act(async () => editForm.requestSubmit());
+		await waitFor(() => fake.calls("secret.update").length === 1, "secret.update proxy");
+		expect(fake.calls("secret.update")).toEqual([
+			{
+				name: "GITHUB_TOKEN",
+				bots: "all",
+				proxy: {
+					scheme: "bearer",
+					rules: [
+						{ host: "api.github.com", pathPrefix: "/v2", methods: ["GET", "POST"] },
+						{ host: "uploads.example.com", methods: ["PUT"] },
+					],
+				},
+			},
+		]);
+		expect("value" in (fake.calls("secret.update")[0] as Record<string, unknown>)).toBe(false);
+
+		// Login edit and provider edit never grow a proxy editor.
+		const loginRow = scope.querySelector<HTMLElement>('[data-secret-name="CORP_SSO"]')!;
+		await act(async () => loginRow.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')!.click());
+		await flush();
+		const loginEdit = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="CORP_SSO"]')!;
+		expect(loginEdit.querySelector("[data-secret-proxy-editor]") === null).toBe(true);
+		await act(async () => buttonByText(loginEdit, "取消").click());
+		await flush();
+		const providerRow = scope.querySelector<HTMLElement>('[data-secret-name="OP_SECRET"]')!;
+		await act(async () => providerRow.querySelector<HTMLButtonElement>('[data-secret-action="edit"]')!.click());
+		await flush();
+		const providerEdit = scope.querySelector<HTMLFormElement>('form[data-secret-edit-form="OP_SECRET"]')!;
+		expect(providerEdit.querySelector("[data-secret-proxy-editor]") === null).toBe(true);
+		expect(providerEdit.textContent).not.toContain("本地代理配置");
+	});
+
+	test("代理使用记录：调用 secret.proxyUses，仅显示时间/凭证/host/方法/结果/来源摘要，不泄露额外字段", async () => {
+		const fake = new FakeRpc();
+		fake.responses.set("secret.status", { mode: "encrypted", count: 1, protectedBy: "key-file", locked: false });
+		fake.responses.set("secret.list", { entries: [], count: 0 });
+		fake.responses.set("secret.mcpGrants", { servers: [] });
+		fake.responses.set("secret.proxyUses", {
+			uses: [
+				{
+					ts: Date.UTC(2026, 11, 19, 1, 2, 3),
+					entryName: "GITHUB_TOKEN",
+					host: "api.github.com",
+					method: "GET",
+					outcome: "injected",
+					botName: "Hagen",
+					sessionId: "abcdef1234567890",
+					path: "/v1/secret?token=QUERY_LEAK",
+					query: "token=QUERY_LEAK",
+					value: "ghp_VALUE_LEAK",
+					headers: { Authorization: "Bearer HEADER_LEAK" },
+					body: "BODY_LEAK",
+				},
+				{
+					ts: Date.UTC(2026, 11, 19, 1, 3, 4),
+					entryName: "API_TOKEN",
+					host: "uploads.example.com",
+					method: "POST",
+					outcome: "denied",
+					actorKind: "user",
+					sessionId: "sess-99",
+				},
+			],
+		});
+		const scope = await mount(fake);
+		expect(fake.calls("secret.proxyUses")).toEqual([{ limit: 50 }]);
+		const panel = scope.querySelector<HTMLElement>("[data-secret-proxy-uses]")!;
+		expect(panel !== null).toBe(true);
+		expect(panel.textContent).toContain("代理使用记录");
+		expect(panel.textContent).toContain("只读");
+		const rows = [...panel.querySelectorAll<HTMLElement>(".gui-secret-proxy-use")];
+		expect(rows).toHaveLength(2);
+		expect(rows[0]?.dataset.proxyUseEntry).toBe("GITHUB_TOKEN");
+		expect(rows[0]?.dataset.proxyUseHost).toBe("api.github.com");
+		expect(rows[0]?.dataset.proxyUseMethod).toBe("GET");
+		expect(rows[0]?.dataset.proxyUseOutcome).toBe("injected");
+		expect(rows[0]?.textContent).toContain("已注入");
+		expect(rows[0]?.textContent).toContain("Bot Hagen");
+		expect(rows[0]?.textContent).toContain("abcdef12");
+		expect(rows[1]?.textContent).toContain("已拒绝");
+		expect(rows[1]?.textContent).toContain("我的会话");
+		expect(rows[1]?.querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-19T01:03:04.000Z");
+		const all = scope.innerHTML;
+		expect(all).not.toContain("QUERY_LEAK");
+		expect(all).not.toContain("ghp_VALUE_LEAK");
+		expect(all).not.toContain("HEADER_LEAK");
+		expect(all).not.toContain("BODY_LEAK");
+		expect(all).not.toContain("/v1/secret");
+	});
+
+	test("使用记录空态与后端未提供时隐藏；编辑/添加表单打开时不显示使用记录", async () => {
+		const empty = new FakeRpc();
+		empty.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		empty.responses.set("secret.list", { entries: [], count: 0 });
+		empty.responses.set("secret.mcpGrants", { servers: [] });
+		empty.responses.set("secret.proxyUses", { uses: [] });
+		const emptyScope = await mount(empty);
+		expect(emptyScope.querySelector("[data-secret-proxy-uses]")?.textContent).toContain("还没有代理请求记录");
+		await act(async () => buttonByText(emptyScope, "添加密钥").click());
+		await flush();
+		expect(emptyScope.querySelector("[data-secret-proxy-uses]") === null).toBe(true);
+
+		const legacy = new FakeRpc();
+		legacy.responses.set("secret.status", { mode: "encrypted", count: 0, protectedBy: "key-file", locked: false });
+		legacy.responses.set("secret.list", { entries: [], count: 0 });
+		legacy.responses.set("secret.mcpGrants", { servers: [] });
+		const legacyScope = await mount(legacy);
+		expect(legacyScope.querySelector("[data-secret-proxy-uses]") === null).toBe(true);
 	});
 });

@@ -2537,6 +2537,24 @@ export const tools = {
 	"tools.loginAllowScopeNote":
 		"Allowing extends this login to the current working directory and its subdirectories; the agent fills the page itself and never sees the password or codes.",
 	"tools.loginAllowBotNote": "Allowing also lets {bot} use this login.",
+	"tools.proxyApprovalTitleBot": "Allow {bot} to use {entry} for {host}?",
+	"tools.proxyApprovalTitleUser": "Allow {entry} to access {host}?",
+	"tools.proxyApprovalCredential": "Credential",
+	"tools.proxyApprovalNoPurpose": "No purpose recorded",
+	"tools.proxyApprovalProposedRule": "Adding to the allowlist writes",
+	"tools.proxyApprovalExistingRules": "Existing rules: {rules}",
+	"tools.proxyApprovalExplanation":
+		"The real credential value is never shown or sent; this choice only decides whether the local proxy replaces the auth header on this request.",
+	"tools.proxyApprovalChoiceNote":
+		"Just this once swaps the auth header for this request only; Add to allowlist saves this rule so matching requests need no further approval.",
+	"tools.proxyApprovalDenyNote":
+		"Deny, timeout or no answer never injects the real value — the request continues with the fake value only and never falls back to the real env value.",
+	"tools.proxyApprovalOnce": "Just this once",
+	"tools.proxyApprovalAdd": "Add to allowlist",
+	"tools.proxyApprovalDeny": "Deny",
+	"tools.proxyApprovalCountdown": "Auto-deny in {time}",
+	"tools.proxyApprovalTimesUp": "Expired",
+	"tools.proxyApprovalTimeout": "Timed out · no real credential injected",
 	"tools.secretValuePlaceholder": "Paste the secret value",
 	"tools.secretMinLength": "At least {count} characters",
 	"tools.secretHiddenNote": "The agent cannot see this value — it reaches the agent only as {env}.",

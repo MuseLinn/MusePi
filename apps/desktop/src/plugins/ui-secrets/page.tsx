@@ -26,6 +26,20 @@ import { Checkbox, GuiSelect, HeightMorph } from "@musepi/client-ui-primitives";
 import { CreditCard, KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, User, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
+import { proxyFieldErrorSummary, SecretProxyFields } from "./ProxyFields";
+import { SecretProxyUsesPanel } from "./ProxyUsesPanel";
+import {
+	emptyProxyFieldDraft,
+	type ProxyFieldDraft,
+	proxyFieldDraftFromView,
+	proxyRuleSummary,
+	proxyRulesSummary,
+	proxyUsesFromPayload,
+	type SecretProxyConfig,
+	type SecretProxyUse,
+	validateProxyDraft,
+} from "./proxy";
+import { requestProxyUses } from "./proxy-wiring";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -35,7 +49,7 @@ interface SlotProps {
 
 /** Wire contract for the daemon's `secret.*` methods. Timestamps are epoch ms. */
 type SecretScope = "all" | string[];
-type SecretDelivery = "env" | "file" | "http";
+type SecretDelivery = "env" | "file" | "http" | "proxy";
 type SecretKind = "secret" | "login" | "card" | "contact";
 /** `"all"` or the bot ids an entry is granted to; a user session is never restricted. */
 type SecretBots = "all" | string[];
@@ -149,6 +163,8 @@ interface SecretEntryView {
 	delivery: SecretDelivery;
 	/** Present exactly when `delivery` is `http`. */
 	http?: SecretHttpConfig;
+	/** Present exactly when `delivery` is `proxy` (W536 backend contract). */
+	proxy?: SecretProxyConfig;
 	createdAt: number;
 	updatedAt: number;
 	lastUsedAt?: number;
@@ -322,10 +338,14 @@ interface LoginExtraRow {
  *  locale the page was first imported under, so switching language would leave
  *  these two labels in the old one. */
 function deliveryOptions(): readonly SegmentedOption<SecretDelivery>[] {
+	// SecretForm is only mounted for locally saved secret-kind entries
+	// (login/card/contact forms and external provider rows never use it), so
+	// the proxy option is offered here and nowhere else.
 	return [
 		{ value: "env", label: t("settings.secretsDeliveryEnv") },
 		{ value: "file", label: t("settings.secretsDeliveryFile") },
 		{ value: "http", label: t("settings.secretsDeliveryHttp") },
+		{ value: "proxy", label: t("settings.secretsDeliveryProxy") },
 	];
 }
 
@@ -346,6 +366,7 @@ function httpSchemeName(scheme: SecretHttpScheme | undefined): string {
 function deliveryHint(delivery: SecretDelivery): string {
 	if (delivery === "file") return t("settings.secretsDeliveryFileHint");
 	if (delivery === "http") return t("settings.secretsDeliveryHttpHint");
+	if (delivery === "proxy") return t("settings.secretsDeliveryProxyHint");
 	return t("settings.secretsDeliveryEnvHint");
 }
 
@@ -366,6 +387,8 @@ interface SecretFormState {
 	httpHeader: string;
 	httpUsername: string;
 	httpOrigins: string;
+	/** Proxy delivery draft (only rendered when delivery === "proxy"). */
+	proxy: ProxyFieldDraft;
 }
 
 /** Add-login form: the password and optional TOTP key stay in masked inputs
@@ -406,6 +429,8 @@ interface EditFormState {
 	/** Contact fields: blank input = keep, checked clear = delete, text = set. */
 	contactValues: Record<ContactFieldKey, string>;
 	contactClears: Record<ContactFieldKey, boolean>;
+	/** Proxy config/rules draft for a proxy-delivery secret (value untouched). */
+	proxy: ProxyFieldDraft;
 }
 
 /** Add / replace card form state: number and CVC are masked and cleared after save. */
@@ -578,6 +603,7 @@ function SecretForm({
 	busy,
 	locked,
 	error,
+	proxyShowErrors,
 	onChange,
 	onCancel,
 	onSubmit,
@@ -586,6 +612,7 @@ function SecretForm({
 	busy: boolean;
 	locked: boolean;
 	error: string | null;
+	proxyShowErrors: boolean;
 	onChange(patch: Partial<SecretFormState>): void;
 	onCancel(): void;
 	onSubmit(): void;
@@ -752,6 +779,15 @@ function SecretForm({
 						</span>
 					</label>
 				</>
+			)}
+			{form.delivery === "proxy" && (
+				<SecretProxyFields
+					idPrefix={form.mode === "add" ? "add" : "replace"}
+					draft={form.proxy}
+					busy={busy || locked}
+					showErrors={proxyShowErrors}
+					onChange={proxy => onChange({ proxy })}
+				/>
 			)}
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
@@ -1499,6 +1535,7 @@ function SecretEditPanel({
 	contactOptions,
 	busy,
 	error,
+	proxyShowErrors,
 	onChange,
 	onCancel,
 	onSubmit,
@@ -1509,6 +1546,7 @@ function SecretEditPanel({
 	contactOptions: string[];
 	busy: boolean;
 	error: string | null;
+	proxyShowErrors: boolean;
 	onChange(patch: Partial<EditFormState>): void;
 	onCancel(): void;
 	onSubmit(): void;
@@ -1518,6 +1556,8 @@ function SecretEditPanel({
 	const isLogin = !isProvider && kind === "login";
 	const isCard = !isProvider && kind === "card";
 	const isContact = !isProvider && kind === "contact";
+	const isProxyEntry =
+		!isProvider && kind === "secret" && (form.entry.delivery === "proxy" || form.entry.proxy !== undefined);
 	const cardBillingOptions = [
 		{ value: "", label: t("settings.secretsCardBillingNone") },
 		...[...new Set([...contactOptions, ...(form.cardBilling ? [form.cardBilling] : [])])].map(name => ({
@@ -1592,6 +1632,21 @@ function SecretEditPanel({
 						</div>
 					))}
 			</div>
+			{isProxyEntry && (
+				<div className="gui-secret-proxy-block" data-secret-edit-proxy={form.entry.name}>
+					<div className="gui-secret-extra-head">
+						<span className="gui-settings-field-label">{t("settings.secretsProxyEditTitle")}</span>
+						<span className="gui-settings-field-hint">{t("settings.secretsProxyEditHint")}</span>
+					</div>
+					<SecretProxyFields
+						idPrefix="edit"
+						draft={form.proxy}
+						busy={busy}
+						showErrors={proxyShowErrors}
+						onChange={proxy => onChange({ proxy })}
+					/>
+				</div>
+			)}
 			{isCard && (
 				<>
 					<div className="gui-settings-field">
@@ -1816,6 +1871,10 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [editForm, setEditForm] = useState<EditFormState | null>(null);
 	const [editBusy, setEditBusy] = useState(false);
 	const [editError, setEditError] = useState<string | null>(null);
+	/** Reveal proxy validation errors after a submit attempt (draft errors stay live). */
+	const [proxyShowErrors, setProxyShowErrors] = useState(false);
+	/** Read-only proxy usage rows; null when the daemon has no proxyUses surface. */
+	const [proxyUses, setProxyUses] = useState<SecretProxyUse[] | null>(null);
 	/** Known bots for the authorize panel; empty when the daemon has none or the read failed. */
 	const [bots, setBots] = useState<BotOption[]>([]);
 	/** Recorded grants, so a row can say which servers may read its key. The
@@ -1846,6 +1905,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			setBots([]);
 			setProviders([]);
 			setProvidersLoadError(null);
+			setProxyUses(null);
 			setProviderForm(null);
 			setProviderBusy(null);
 			setProviderError(null);
@@ -1869,7 +1929,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			// (ids still show), never the list itself.
 			rpc.request<unknown[]>("bot.list", {}),
 			rpc.request<{ providers?: SecretProviderStatusView[] }>("secret.providers", {}),
-		]).then(([statusResult, listResult, grantResult, botResult, providerResult]) => {
+			requestProxyUses(rpc),
+		]).then(([statusResult, listResult, grantResult, botResult, providerResult, proxyUsesResult]) => {
 			if (!alive) return;
 			if (statusResult.status === "fulfilled") {
 				setStatus(statusResult.value ?? null);
@@ -1906,6 +1967,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			} else {
 				setProviders([]);
 				setProvidersLoadError(errorText(providerResult.reason));
+			}
+			// Older daemons / the pre-backend build have no secret.proxyUses yet:
+			// quietly omit the usage view instead of showing a load warning for a
+			// surface that is not available.
+			if (proxyUsesResult.status === "fulfilled") {
+				setProxyUses(proxyUsesFromPayload(proxyUsesResult.value));
+			} else {
+				setProxyUses(null);
 			}
 			setLoading(false);
 		});
@@ -2072,6 +2141,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setContactFormError(null);
 		setEditForm(null);
 		setEditError(null);
+		setProxyShowErrors(false);
 		setForm({
 			mode: "add",
 			name: "",
@@ -2082,6 +2152,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			httpHeader: "",
 			httpUsername: "",
 			httpOrigins: "",
+			proxy: emptyProxyFieldDraft(),
 		});
 	};
 
@@ -2106,6 +2177,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setContactFormError(null);
 		setEditForm(null);
 		setEditError(null);
+		setProxyShowErrors(false);
 		setForm({
 			mode: "replace",
 			name: entry.name,
@@ -2116,6 +2188,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			httpHeader: entry.http?.header ?? "",
 			httpUsername: entry.http?.username ?? "",
 			httpOrigins: entry.http?.origins.join("\n") ?? "",
+			proxy: proxyFieldDraftFromView(entry.proxy),
 		});
 	};
 
@@ -2123,6 +2196,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		// Drop the value with the form; nothing keeps it in component state.
 		setForm(null);
 		setFormError(null);
+		setProxyShowErrors(false);
 	};
 
 	const openAddLogin = (): void => {
@@ -2271,6 +2345,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 		setContactFormError(null);
 		setActionError(null);
 		setEditError(null);
+		setProxyShowErrors(false);
 		const botsValue = entryBots(entry);
 		const kind = entryKind(entry);
 		const login = kind === "login" ? entry.login : undefined;
@@ -2306,12 +2381,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				phone: false,
 				email: false,
 			},
+			proxy: proxyFieldDraftFromView(entry.proxy),
 		});
 	};
 
 	const closeEdit = (): void => {
 		setEditForm(null);
 		setEditError(null);
+		setProxyShowErrors(false);
 	};
 
 	/** Save the bots grant and, for a login, its edited metadata. The password
@@ -2416,6 +2493,18 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				...(editForm.clearTotp ? { clearTotp: true } : {}),
 			};
 		}
+		let proxyPayload: SecretProxyConfig | undefined;
+		const isProxyEntry =
+			!isProvider && kind === "secret" && (entry.delivery === "proxy" || entry.proxy !== undefined);
+		if (isProxyEntry) {
+			const proxyResult = validateProxyDraft(editForm.proxy);
+			if (!proxyResult.config) {
+				setProxyShowErrors(true);
+				setEditError(proxyFieldErrorSummary(proxyResult.errors) ?? t("settings.secretsProxyInvalid"));
+				return;
+			}
+			proxyPayload = proxyResult.config;
+		}
 		let botsPayload: SecretBots;
 		if (editForm.botsMode === "all") {
 			botsPayload = "all";
@@ -2448,6 +2537,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 					...(loginPayload ? { login: loginPayload } : {}),
 					...(cardPayload ? { card: cardPayload } : {}),
 					...(contactPayload ? { contact: contactPayload } : {}),
+					...(proxyPayload ? { proxy: proxyPayload } : {}),
 				});
 				if (result?.entry) {
 					const updated = result.entry;
@@ -2746,6 +2836,16 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 			setFormError(t("settings.secretsNameExists"));
 			return;
 		}
+		let proxy: SecretProxyConfig | undefined;
+		if (form.delivery === "proxy") {
+			const proxyResult = validateProxyDraft(form.proxy);
+			if (!proxyResult.config) {
+				setProxyShowErrors(true);
+				setFormError(proxyFieldErrorSummary(proxyResult.errors) ?? t("settings.secretsProxyInvalid"));
+				return;
+			}
+			proxy = proxyResult.config;
+		}
 		setBusy(true);
 		setFormError(null);
 		const http: SecretHttpConfig | undefined =
@@ -2767,6 +2867,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				// omitting it would silently create an `env` entry whatever the user picked.
 				delivery: form.delivery,
 				...(http ? { http } : {}),
+				...(proxy ? { proxy } : {}),
 			});
 			if (result?.entry) {
 				const entry = result.entry;
@@ -2779,6 +2880,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				reload();
 			}
 			setForm(null);
+			setProxyShowErrors(false);
 		} catch (error) {
 			// The daemon's own reason stays in the form: it names what was
 			// refused, which a generic "could not save" would drop.
@@ -3710,6 +3812,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						contactOptions={contactNames}
 						busy={editBusy}
 						error={editError}
+						proxyShowErrors={proxyShowErrors}
 						onChange={patch => {
 							setEditError(null);
 							setEditForm(current => (current ? { ...current, ...patch } : current));
@@ -3723,6 +3826,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						busy={busy}
 						locked={locked}
 						error={formError}
+						proxyShowErrors={proxyShowErrors}
 						onChange={patch => {
 							setFormError(null);
 							setForm(current => (current ? { ...current, ...patch } : current));
@@ -3949,7 +4053,9 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 															? t("settings.secretsDeliveryHttpMeta", {
 																	scheme: httpSchemeName(entry.http?.scheme),
 																})
-															: t("settings.secretsDeliveryEnv"),
+															: entry.delivery === "proxy"
+																? t("settings.secretsDeliveryProxy")
+																: t("settings.secretsDeliveryEnv"),
 													...(entry.delivery === "http" && entry.http?.origins.length
 														? [entry.http.origins.join("、")]
 														: []),
@@ -3974,6 +4080,14 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 								);
 							}
 							const loginDetail = loginDetailParts.join(" · ");
+							const proxyRulesText =
+								entry.delivery === "proxy" && entry.proxy?.rules.length
+									? proxyRulesSummary(entry.proxy.rules)
+									: "";
+							const proxyRulesTitle =
+								entry.delivery === "proxy" && entry.proxy?.rules.length
+									? entry.proxy.rules.map(proxyRuleSummary).join("\n")
+									: undefined;
 							return (
 								<li
 									key={entry.name}
@@ -3984,6 +4098,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									data-secret-delivery={entry.delivery}
 									data-secret-http={entry.delivery === "http" ? "true" : undefined}
 									data-secret-http-origins={entry.http?.origins.join(",")}
+									data-secret-proxy={entry.delivery === "proxy" ? "true" : undefined}
+									data-secret-proxy-rules={proxyRulesText || undefined}
 									data-secret-source={entry.source?.provider}
 									data-secret-readonly={isProvider ? "true" : undefined}
 									{...(card ? { "data-secret-brand": card.brand, "data-secret-last4": card.last4 } : {})}
@@ -4038,6 +4154,15 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 										{loginDetail !== "" && (
 											<div className="gui-secret-row-detail" data-secret-login-detail>
 												{loginDetail}
+											</div>
+										)}
+										{proxyRulesText !== "" && (
+											<div
+												className="gui-secret-row-detail gui-secret-row-detail--proxy"
+												data-secret-proxy-rules-line=""
+												title={proxyRulesTitle}
+											>
+												{t("settings.secretsProxyRowRules", { rules: proxyRulesText })}
 											</div>
 										)}
 										{grantedTo.length > 0 && (
@@ -4118,6 +4243,8 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 					</ul>
 				)}
 			</HeightMorph>
+
+			{!bodyOpen && listKnown && proxyUses !== null && <SecretProxyUsesPanel uses={proxyUses} onRetry={reload} />}
 
 			<p className="gui-note gui-secret-footnote">{t("settings.secretsFootnote")}</p>
 		</div>

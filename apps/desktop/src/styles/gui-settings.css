@@ -12246,3 +12246,391 @@ body.gui-resizing {
 		grid-template-columns: 1fr;
 	}
 }
+
+/* ── Vault: local proxy delivery fields, row and usage log (W537) ─────── */
+.gui-secret-proxy-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-block {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rules {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rules-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rules-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 10px 11px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 7%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr) var(--control-height-sm);
+	align-items: end;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule-field {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule-field input {
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-secret-proxy-rule-remove {
+	flex: none;
+	width: var(--control-height-sm);
+	min-width: var(--control-height-sm);
+	height: var(--control-height-sm);
+	padding: 0;
+	justify-content: center;
+	overflow: hidden;
+	margin-bottom: 1px;
+}
+
+.gui-secret-proxy-methods {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 4px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-methods .gui-checkbox {
+	min-height: 28px;
+	padding: 3px 6px 3px 4px;
+	gap: 4px;
+	border-radius: var(--radius-md);
+	font-size: 11.5px;
+}
+
+.gui-secret-proxy-methods .gui-checkbox-box {
+	width: 15px;
+	height: 15px;
+}
+
+.gui-secret-proxy-methods .gui-checkbox-glyph {
+	width: 10px;
+	height: 10px;
+}
+
+.gui-secret-proxy-method-label {
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11px;
+	letter-spacing: 0.01em;
+}
+
+.gui-secret-proxy-rule-errors {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-danger);
+	overflow-wrap: anywhere;
+}
+
+.gui-field-error,
+.gui-secret-proxy-error {
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-danger);
+	overflow-wrap: anywhere;
+}
+
+.gui-secret-proxy-note {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 9px 11px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 7%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+	min-width: 0;
+}
+
+.gui-secret-proxy-note-lead {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-secret-proxy-note-icon {
+	flex: none;
+	margin-top: 2px;
+	color: var(--color-accent);
+}
+
+.gui-secret-proxy-note-limits {
+	margin: 0;
+	padding-left: 21px;
+	font-size: 11.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-secret-row-detail--proxy {
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11.5px;
+	overflow-wrap: anywhere;
+}
+
+/* Proxy usage log: read-only rows (time · credential · host · method ·
+ * outcome · source). Rows are a two-line grid with the outcome pinned right so
+ * long hosts/credential names wrap at narrow widths without sideways scroll. */
+.gui-secret-proxy-uses {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	margin-top: 4px;
+	padding: 12px 13px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 7%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+	min-width: 0;
+}
+
+.gui-secret-proxy-uses-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-secret-proxy-uses-heading {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-uses-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text);
+}
+
+.gui-secret-proxy-uses-empty {
+	margin: 0;
+}
+
+.gui-secret-proxy-use-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-use {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: 10px;
+	row-gap: 3px;
+	align-items: start;
+	padding: 7px 5px;
+	border-radius: var(--radius-lg);
+	min-width: 0;
+}
+
+.gui-secret-proxy-use-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+	min-width: 0;
+}
+
+.gui-secret-proxy-use-method {
+	flex: none;
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.5;
+	padding: 1px 5px;
+	border-radius: var(--radius-sm);
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+
+.gui-secret-proxy-use-host {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-secret-proxy-use-entry {
+	min-width: 0;
+	max-width: 100%;
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-secret-proxy-use-sub {
+	grid-column: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 5px;
+	min-width: 0;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-secret-proxy-use-source {
+	min-width: 0;
+}
+
+.gui-secret-proxy-outcome {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	align-self: start;
+	display: inline-flex;
+	align-items: center;
+	min-height: 22px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full, 999px);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.3;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	max-width: 120px;
+}
+
+.gui-secret-proxy-outcome--ok {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+
+.gui-secret-proxy-outcome--warn {
+	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 11%, transparent);
+}
+
+.gui-secret-proxy-outcome--bad {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+}
+
+.gui-secret-proxy-outcome--quiet {
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+/* Narrow Vault columns: the 4-option delivery control used to carry a JS
+ * measured min-width that overflowed on phones; let the shared Segmented
+ * shrink with slightly tighter item padding instead. Row actions wrap onto
+ * their own line instead of pushing past the card edge. */
+@media (max-width: 560px) {
+	.gui-secret-form .gui-seg--wide {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.gui-secret-form .gui-seg--wide .gui-seg-item {
+		padding: 4px 1px;
+		font-size: 10px;
+		letter-spacing: -0.01em;
+		gap: 1px;
+	}
+
+	.gui-secret-proxy-rule-row {
+		grid-template-columns: minmax(0, 1fr) var(--control-height-sm);
+		row-gap: 7px;
+	}
+
+	.gui-secret-proxy-rule-field--host {
+		grid-column: 1 / -1;
+	}
+
+	.gui-secret-proxy-rule-field--path {
+		grid-column: 1;
+	}
+
+	.gui-secret-proxy-rule-remove {
+		grid-column: 2;
+		grid-row: 2;
+		margin-bottom: 0;
+	}
+
+	.gui-secret-section .gui-secret-row-actions {
+		flex: 1 1 100%;
+		width: 100%;
+		max-width: 100%;
+		margin-left: 0;
+		justify-content: flex-start;
+		flex-wrap: wrap;
+	}
+}

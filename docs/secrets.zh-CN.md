@@ -190,6 +190,16 @@ Agent 密钥是模型在运行时才发现需要的凭据——例如 `curl` 用
 
 「设置 → 智能体 → 保险库」的添加表单提供「HTTP 注入」交付方式及 scheme、header 名、username、origins 配置；行元信息显示 `HTTP 注入（Bearer/Header/Basic）` 与 origins，锁定态禁用写入。`secret.set` 接受同一套 `delivery: "http"` + `http: SecretHttpConfig`；元数据 sidecar 只保存非机密的 scheme/header/username/origins，从不保存值；卡片保存经由 `secret.answer` 时也携带同一可选配置。
 
+### 本地代理交付（UI 约定，W537）
+
+Vault 只对**本地保存的密钥类条目**提供「本地代理」交付——登录、支付卡、联系人以及只读的外部来源条目从不显示该选项。配置：认证方式 `Bearer`、自定义 `Header`（合法且非连接层 / `Proxy-*` 头名）或 `Basic`（非空用户名），以及 1–20 条规则：精确公共 DNS 主机（小写；无通配符、IP、`localhost`、协议、端口或路径）、可选路径前缀（以 `/` 开头、规范化、按路径边界匹配，不含 query/fragment、`..` 或编码斜杠）和显式勾选的方法子集 `GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS`。校验失败会在对应字段/规则行内报错并阻止提交；同一主机 + 路径前缀重复、未选方法、超过 20 条、使用连接层/代理专用头名都会被拒绝。添加/替换表单校验后提交 `secret.set { delivery: "proxy", proxy }`；「编辑/授权」面板提交 `secret.update { name, bots?, proxy }`，不携带值。Vault 行显示交付方式「本地代理」与「规则：主机 /v1/* · GET,POST +N」，不显示值。后端（W536）需在 set/update/list 接受 `proxy` 并在 `SecretEntryView` 增加该字段；wire 未合入前，桌面 UI 在 `apps/desktop/src/plugins/ui-secrets/proxy.ts` 保留本地类型。
+
+表单说明交付语义：bash 只拿到假值，命令经 `HTTPS_PROXY` 走本机代理，只有白名单内且匹配的 HTTPS 请求会在发往上游前替换配置的认证头；拒绝、超时或无人处理时绝不注入真值，也不回落到 env 真值。它不改系统信任库（一次性 CA 只注入本次命令），不适用于 body/query、明文 HTTP、HTTP/2、gRPC、压缩响应或 mTLS；只覆盖 HTTPS 默认端口 443、精确域名，最多 20 条规则。
+
+**代理使用记录（只读）**：当 `secret.proxyUses { limit: 50 }` 返回 `{ uses }` 时，Vault 显示只读使用列表：时间、凭证名、`host`、方法、结果与 Bot/会话/来源摘要。适配层只保留这些列；值、query、请求头与正文永远不会进入组件（额外 payload 字段会被丢弃）；后端不返回 `uses` 数组时该面板隐藏，打开表单时也不显示。
+
+**撞白名单审批卡**：`ProxyApprovalCard`（`packages/client-core/src/components/ProxyApprovalCard.tsx`）复用问答/凭据卡家族（`gui-approval-wrap` / `gui-ask-card` / `FoldHead`）：标题写明 Bot（或用户）、凭证与主机；正文显示凭证名 + 用途、去掉 query 的 `{METHOD} https://{host}{path}`、`加入白名单将写入` 的确切规则（host + pathPrefix + methods）、已有规则摘要、「不显示或发送真实值」的说明与拒绝/超时说明。只有三个动作：**仅本次**、**加入白名单**、**拒绝**；默认 120 秒实时倒计时（`mm:ss 后自动拒绝`），过期/超时后只显示超时状态、不给动作。`secretProxyApprovalFromPayload` 会去掉 query/fragment 与不可信字段；`onAnswer(decision)` 回传 `once | add | deny`，`onTimeout` 在实时倒计时归零时触发一次。和 daemon 待审批通道的接线点（`approval-bridge`，`purpose/kind: "proxy-access"`）：推送待审批请求、在 dock 渲染本卡并应答 `secret.proxyApprovalAnswer { requestId, decision }`；120 秒超时由 daemon 拥有（`secrets.proxyApprovalTimeoutMs`）。W536 桥接合入前卡片由 fixture 驱动（探针 `w537-secret-proxy-ui.tsx`），ChatView/SideSessionView 接线待接。默认、超时与无 UI 均为拒绝：请求只携带假值继续，绝不注入真值。
+
 ### 保存的登录信息
 
 `kind:"login"` 条目保存一份网站登录：站点、用户名、密码，以及可选的两步验证设置密钥。它刻意**不是**密钥：`getValue` 会拒绝它，`values()` 会跳过它，所以密码永远不会出现在 `$MUSEPI_SECRET_*`、私有文件或脱敏列表里。唯一的读取方是填表路径。

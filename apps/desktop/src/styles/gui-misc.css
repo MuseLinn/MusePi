@@ -4708,3 +4708,246 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 		margin-left: auto;
 	}
 }
+
+/* ── Proxy collision approval card (W537 / W535 §3.6) ─────────────────── */
+.gui-proxy-card {
+	gap: 12px;
+}
+
+.gui-proxy-card .gui-ask-card-head {
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.gui-proxy-card .gui-secret-head {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-proxy-countdown {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	min-height: 22px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full, 999px);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.3;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 11%, transparent);
+}
+
+.gui-proxy-countdown--expired {
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+
+.gui-proxy-credential {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 7px;
+	min-width: 0;
+}
+
+.gui-proxy-credential-label {
+	flex: none;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	color: var(--color-text-muted);
+}
+
+.gui-proxy-entry {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	padding: 2px 7px;
+	border-radius: var(--radius-md);
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	overflow-wrap: anywhere;
+}
+
+/* .gui-secret-name is single-line ellipsis; the proxy credential chip must
+ * wrap a long credential name so the card never hides part of it. */
+.gui-proxy-card .gui-secret-name.gui-proxy-entry {
+	max-width: 100%;
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-proxy-purpose {
+	min-width: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-request {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 9px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+	min-width: 0;
+}
+
+.gui-proxy-method {
+	flex: none;
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.6;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+}
+
+.gui-proxy-url {
+	min-width: 0;
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-proxy-rule-block {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.gui-proxy-rule-label {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	color: var(--color-text-muted);
+}
+
+.gui-proxy-rule {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px 6px;
+	min-width: 0;
+}
+
+.gui-proxy-rule code {
+	min-width: 0;
+	max-width: 100%;
+	padding: 2px 6px;
+	border-radius: var(--radius-md);
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-proxy-rule span {
+	font-family: var(--font-mono, ui-monospace, STMono, Menlo, Consolas, monospace);
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-existing {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-explain {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-choice-note {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 7px;
+}
+
+.gui-proxy-actions .gui-btn {
+	min-height: 32px;
+	font-size: 12.5px;
+}
+
+.gui-proxy-timeout {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	overflow-wrap: anywhere;
+}
+
+.gui-proxy-foot {
+	margin-top: 0;
+}
+
+@media (max-width: 440px) {
+	/* Narrow card: give the long title the full header row and drop the
+	 * countdown chip to its own line aligned under the title. */
+	.gui-proxy-card .gui-ask-card-head {
+		flex-wrap: wrap;
+		row-gap: 6px;
+	}
+
+	.gui-proxy-card .gui-secret-head {
+		flex: 1 1 calc(100% - 46px);
+	}
+
+	.gui-proxy-countdown {
+		margin-left: 46px;
+	}
+}
+
+@media (max-width: 420px) {
+	.gui-proxy-card {
+		padding: 14px;
+	}
+
+	.gui-proxy-actions {
+		justify-content: stretch;
+	}
+
+	.gui-proxy-actions .gui-btn {
+		flex: 1 1 auto;
+	}
+}

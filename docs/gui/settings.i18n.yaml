@@ -1,5 +1,5 @@
 # Consistency record for settings.md / settings.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/gui/settings
-settings.md: 300120e00f10d7bcff697d51cf8032a70ea98045
-settings.zh-CN.md: d296352178771cfd90ac9fc174e116eec603c42e
+settings.md: e875a71e515cef59bb382b874d1251064dbbfe34
+settings.zh-CN.md: 35ff8711f961c75360bbe9d96feb878dc9d3a1fe
