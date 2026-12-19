@@ -71,7 +71,7 @@ export interface FullBackupManifest {
 
 export const FULL_BACKUP_EXCLUSIONS: string[] = [
 	"Saved credentials and tokens are never included: auth stores, provider API keys (models.yml), OAuth/login files, per-bot MCP tokens and webhook secrets, and .env files stay behind. Reconnect accounts on the new device.",
-	"Runtime and derived caches (journals, WAL/SHM sidecars, logs, file-index.db, models.db, partial attachment uploads, dependency folders) are not transferred; they are recreated on use.",
+	"Runtime and derived caches (journals, WAL/SHM sidecars, logs, report bundles, file-index.db, models.db, partial attachment uploads, dependency folders) are not transferred; they are recreated on use.",
 	"Routines restore paused (enabled flags and next-run times are cleared); review them before re-enabling.",
 ];
 
@@ -88,6 +88,7 @@ const EXCLUDED_SEGMENTS = new Set([
 	"dist",
 	"build",
 	"logs",
+	"reports",
 ]);
 const AUTH_BASENAMES = new Set([
 	"models.yml",

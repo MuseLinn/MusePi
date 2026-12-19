@@ -105,6 +105,23 @@ function isStale(owner: SessionOwner, staleMs: number): boolean {
 	return owner.hostname === os.hostname() && !isProcessAlive(owner.pid);
 }
 
+/** Whether an owner record still protects a live process (same-host PID or fresh remote heartbeat). */
+export function isSessionOwnerLive(owner: SessionOwner, options: { nowMs?: number; staleMs?: number } = {}): boolean {
+	const nowMs = options.nowMs ?? Date.now();
+	if (owner.hostname === os.hostname()) return isProcessAlive(owner.pid);
+	return nowMs - owner.heartbeatAt <= (options.staleMs ?? DEFAULT_STALE_MS);
+}
+
+/** Read a session's owner lock without acquiring it and report whether its writer is still live. */
+export async function hasLiveSessionOwner(
+	sessionId: string,
+	dir: string,
+	options: { nowMs?: number; staleMs?: number } = {},
+): Promise<boolean> {
+	const owner = await readOwner(lockFile(dir, sessionId));
+	return owner !== null && isSessionOwnerLive(owner, options);
+}
+
 async function readOwner(file: string): Promise<SessionOwner | null> {
 	try {
 		const parsed: unknown = JSON.parse(await fs.readFile(file, "utf8"));

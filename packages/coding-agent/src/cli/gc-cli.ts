@@ -1,22 +1,32 @@
 import { Database } from "bun:sqlite";
+import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { withStatsSyncLock } from "@musepi/musepi-stats/aggregator";
 import {
+	APP_NAME,
 	getAgentDir,
+	getArchivedSessionsDir,
+	getArchivedTmpSessionsDir,
 	getBlobsDir,
+	getDaemonRuntimeDir,
 	getHistoryDbPath,
 	getLegacyModelDbPath,
+	getLogsDir,
 	getModelDbPath,
+	getReportsDir,
 	getSessionsDir,
 	getStatsDbPath,
 	readLines,
 	resolveDerivedCacheDatabase,
+	resolveEquivalentPath,
 } from "@musepi/pi-utils";
 import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
 import { Settings } from "../config/settings";
 import { getDefault } from "../config/settings-schema";
+import { hasLiveSessionOwner, sessionLocksDir } from "../daemon/session-owner-lock";
+import { hasLiveDaemonProjectPresence } from "../launch/presence";
 import { BLOB_HASH_RE } from "../session/blob-store";
 import { listSessionsReadOnly, type SessionInfo, type SessionStatus } from "../session/session-listing";
 import { FileSessionStorage } from "../session/session-storage";
@@ -40,9 +50,15 @@ export interface GcCommandFlags {
 	blobs?: boolean;
 	archive?: boolean;
 	wal?: boolean;
+	reports?: boolean;
+	logs?: boolean;
+	tmpSessions?: boolean;
 	coldArchiveAfterDays?: number;
 	retainNewestGlobal?: number;
 	retainNewestPerCwd?: number;
+	reportRetentionDays?: number;
+	logRetentionDays?: number;
+	tmpSessionRetentionHours?: number;
 }
 
 export interface GcCommandArgs {
@@ -88,12 +104,51 @@ export interface WalGcResult {
 	checkpointed: boolean;
 }
 
+export interface ReportsGcResult {
+	dir: string;
+	retentionDays: number;
+	scanned: number;
+	kept: number;
+	wouldDelete: number;
+	deleted: number;
+	bytes: number;
+	errors: string[];
+}
+
+export interface LogsGcResult {
+	dir: string;
+	retentionDays: number;
+	scanned: number;
+	kept: number;
+	skippedActive: number;
+	wouldDelete: number;
+	deleted: number;
+	bytes: number;
+	errors: string[];
+}
+
+export interface TmpSessionsGcResult {
+	archiveDir: string;
+	retentionHours: number;
+	scanned: number;
+	wouldArchive: number;
+	archived: number;
+	bytes: number;
+	skippedRecent: number;
+	skippedActive: number;
+	skippedUnsafe: number;
+	errors: string[];
+}
+
 export interface GcResult {
 	agentDir: string;
 	apply: boolean;
 	blobs?: BlobGcResult;
 	archive?: ArchiveGcResult;
 	wal?: WalGcResult;
+	reports?: ReportsGcResult;
+	logs?: LogsGcResult;
+	tmpSessions?: TmpSessionsGcResult;
 	lockPath: string;
 }
 
@@ -117,9 +172,15 @@ interface ResolvedGcOptions {
 	runBlobs: boolean;
 	runArchive: boolean;
 	runWal: boolean;
+	runReports: boolean;
+	runLogs: boolean;
+	runTmpSessions: boolean;
 	coldArchiveAfterDays: number;
 	retainNewestGlobal: number;
 	retainNewestPerCwd: number;
+	reportRetentionDays: number;
+	logRetentionDays: number;
+	tmpSessionRetentionHours: number;
 }
 
 interface SqliteRunResult {
@@ -153,22 +214,43 @@ function numberSetting(value: number | undefined, fallback: unknown, defaultValu
 
 async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions> {
 	const agentDir = path.resolve(flags.agentDir ?? getAgentDir());
-	const selected = flags.blobs === true || flags.archive === true || flags.wal === true;
+	const activeAgentDir = path.resolve(getAgentDir());
+	const selected =
+		flags.blobs === true ||
+		flags.archive === true ||
+		flags.wal === true ||
+		flags.reports === true ||
+		flags.logs === true ||
+		flags.tmpSessions === true;
 	const archiveSelected = selected && flags.archive === true;
 	const needsArchiveSettings =
 		archiveSelected &&
 		(flags.coldArchiveAfterDays === undefined ||
 			flags.retainNewestGlobal === undefined ||
 			flags.retainNewestPerCwd === undefined);
+	const needsReportsSettings = selected && flags.reports === true && flags.reportRetentionDays === undefined;
+	const needsLogsSettings = selected && flags.logs === true && flags.logRetentionDays === undefined;
+	const needsTmpSettings = selected && flags.tmpSessions === true && flags.tmpSessionRetentionHours === undefined;
 	const settings =
-		!selected || needsArchiveSettings
+		!selected || needsArchiveSettings || needsReportsSettings || needsLogsSettings || needsTmpSettings
 			? flags.apply === true
 				? await Settings.loadIsolated({ agentDir })
 				: await Settings.loadReadOnly({ agentDir })
 			: undefined;
-	const getBoolean = (pathKey: "gc.blobs" | "gc.archive" | "gc.wal") => settings?.get(pathKey) ?? getDefault(pathKey);
-	const getNumber = (pathKey: "gc.coldArchiveAfterDays" | "gc.retainNewestGlobal" | "gc.retainNewestPerCwd") =>
+	const getBoolean = (pathKey: "gc.blobs" | "gc.archive" | "gc.wal" | "gc.reports" | "gc.logs" | "gc.tmpSessions") =>
 		settings?.get(pathKey) ?? getDefault(pathKey);
+	const getNumber = (
+		pathKey:
+			| "gc.coldArchiveAfterDays"
+			| "gc.retainNewestGlobal"
+			| "gc.retainNewestPerCwd"
+			| "gc.reportRetentionDays"
+			| "gc.logRetentionDays"
+			| "gc.tmpSessionRetentionHours",
+	) => settings?.get(pathKey) ?? getDefault(pathKey);
+	// Reports and process logs live in the active profile's config-root/XDG state
+	// dirs, not under a custom --agent-dir; only clean them for the active profile.
+	const activeProfileDirs = agentDir === activeAgentDir;
 	return {
 		apply: flags.apply === true,
 		json: flags.json === true,
@@ -176,6 +258,9 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 		runBlobs: selected ? flags.blobs === true : getBoolean("gc.blobs"),
 		runArchive: selected ? flags.archive === true : getBoolean("gc.archive"),
 		runWal: selected ? flags.wal === true : getBoolean("gc.wal"),
+		runReports: (selected ? flags.reports === true : getBoolean("gc.reports")) && activeProfileDirs,
+		runLogs: (selected ? flags.logs === true : getBoolean("gc.logs")) && activeProfileDirs,
+		runTmpSessions: selected ? flags.tmpSessions === true : getBoolean("gc.tmpSessions"),
 		coldArchiveAfterDays: numberSetting(
 			flags.coldArchiveAfterDays,
 			getNumber("gc.coldArchiveAfterDays"),
@@ -191,6 +276,21 @@ async function resolveOptions(flags: GcCommandFlags): Promise<ResolvedGcOptions>
 			getNumber("gc.retainNewestPerCwd"),
 			getDefault("gc.retainNewestPerCwd"),
 		),
+		reportRetentionDays: numberSetting(
+			flags.reportRetentionDays,
+			getNumber("gc.reportRetentionDays"),
+			getDefault("gc.reportRetentionDays"),
+		),
+		logRetentionDays: numberSetting(
+			flags.logRetentionDays,
+			getNumber("gc.logRetentionDays"),
+			getDefault("gc.logRetentionDays"),
+		),
+		tmpSessionRetentionHours: numberSetting(
+			flags.tmpSessionRetentionHours,
+			getNumber("gc.tmpSessionRetentionHours"),
+			getDefault("gc.tmpSessionRetentionHours"),
+		),
 	};
 }
 
@@ -198,11 +298,10 @@ export function collectGcErrors(result: GcResult): string[] {
 	return [
 		...(result.blobs?.errors ?? []).map(error => `blobs: ${error}`),
 		...(result.archive?.errors ?? []).map(error => `archive: ${error}`),
+		...(result.reports?.errors ?? []).map(error => `reports: ${error}`),
+		...(result.logs?.errors ?? []).map(error => `logs: ${error}`),
+		...(result.tmpSessions?.errors ?? []).map(error => `tmp-sessions: ${error}`),
 	];
-}
-
-function getArchivedSessionsDir(agentDir: string): string {
-	return path.join(path.dirname(getSessionsDir(agentDir)), "archive", "sessions");
 }
 
 function errorMessage(error: unknown): string {
@@ -328,7 +427,10 @@ async function collectBlobCandidates(blobDir: string): Promise<BlobCandidate[]> 
 async function runBlobGc(options: ResolvedGcOptions, archiveSessionsRoot: string): Promise<BlobGcResult> {
 	const blobDir = getBlobsDir(options.agentDir);
 	const sessionsRoot = getSessionsDir(options.agentDir);
-	const referenced = await collectReferencedBlobHashes([sessionsRoot, archiveSessionsRoot]);
+	const roots = [sessionsRoot, archiveSessionsRoot];
+	const archivedTmpSessionsRoot = getArchivedTmpSessionsDir(options.agentDir);
+	if (await pathExists(archivedTmpSessionsRoot)) roots.push(archivedTmpSessionsRoot);
+	const referenced = await collectReferencedBlobHashes(roots);
 	const candidates = await collectBlobCandidates(blobDir);
 	const result: BlobGcResult = {
 		referenced: referenced.size,
@@ -1367,6 +1469,303 @@ async function runWalGc(options: ResolvedGcOptions): Promise<WalGcResult> {
 	};
 }
 
+const GC_REPORT_FILE_PATTERN = /^omp-report-.*\.tar\.gz$/;
+const GC_LOG_FILE_PATTERN = new RegExp(`^${APP_NAME}\\.(\\d{4}-\\d{2}-\\d{2})\\.(\\d+)\\.log(?:\\.(\\d+))?$`);
+const GC_DAY_MS = 86_400_000;
+const GC_HOUR_MS = 3_600_000;
+const GC_TMP_SESSION_PREFIX = "-tmp-";
+
+async function runReportsGc(options: ResolvedGcOptions): Promise<ReportsGcResult> {
+	const result: ReportsGcResult = {
+		dir: getReportsDir(),
+		retentionDays: options.reportRetentionDays,
+		scanned: 0,
+		kept: 0,
+		wouldDelete: 0,
+		deleted: 0,
+		bytes: 0,
+		errors: [],
+	};
+	if (options.reportRetentionDays <= 0) return result;
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(result.dir, { withFileTypes: true });
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${result.dir}: ${errorMessage(error)}`);
+		return result;
+	}
+	const cutoffMs = Date.now() - options.reportRetentionDays * GC_DAY_MS;
+	for (const entry of entries) {
+		if (!entry.isFile() || !GC_REPORT_FILE_PATTERN.test(entry.name)) continue;
+		const filePath = path.join(result.dir, entry.name);
+		let stat: Stats;
+		try {
+			stat = await fs.stat(filePath);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${filePath}: ${errorMessage(error)}`);
+			continue;
+		}
+		result.scanned += 1;
+		if (stat.mtimeMs > cutoffMs) {
+			result.kept += 1;
+			continue;
+		}
+		result.wouldDelete += 1;
+		result.bytes += stat.size;
+		if (!options.apply) continue;
+		try {
+			await fs.unlink(filePath);
+			result.deleted += 1;
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${filePath}: ${errorMessage(error)}`);
+		}
+	}
+	return result;
+}
+
+async function runLogsGc(options: ResolvedGcOptions): Promise<LogsGcResult> {
+	const result: LogsGcResult = {
+		dir: getLogsDir(),
+		retentionDays: options.logRetentionDays,
+		scanned: 0,
+		kept: 0,
+		skippedActive: 0,
+		wouldDelete: 0,
+		deleted: 0,
+		bytes: 0,
+		errors: [],
+	};
+	if (options.logRetentionDays <= 0) return result;
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(result.dir, { withFileTypes: true });
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${result.dir}: ${errorMessage(error)}`);
+		return result;
+	}
+	const cutoffMs = Date.now() - options.logRetentionDays * GC_DAY_MS;
+	for (const entry of entries) {
+		if (!entry.isFile()) continue;
+		const match = GC_LOG_FILE_PATTERN.exec(entry.name);
+		if (!match) continue;
+		result.scanned += 1;
+		const pid = Number.parseInt(match[2] ?? "", 10);
+		if (pid === process.pid || processExists(pid)) {
+			result.skippedActive += 1;
+			continue;
+		}
+		const filePath = path.join(result.dir, entry.name);
+		let stat: Stats;
+		try {
+			stat = await fs.stat(filePath);
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${filePath}: ${errorMessage(error)}`);
+			continue;
+		}
+		if (stat.mtimeMs > cutoffMs) {
+			result.kept += 1;
+			continue;
+		}
+		result.wouldDelete += 1;
+		result.bytes += stat.size;
+		if (!options.apply) continue;
+		try {
+			await fs.unlink(filePath);
+			result.deleted += 1;
+		} catch (error) {
+			if (codeOf(error) === "ENOENT") continue;
+			result.errors.push(`${filePath}: ${errorMessage(error)}`);
+		}
+	}
+	return result;
+}
+
+interface TmpSessionInspection {
+	sessionIds: Set<string>;
+	cwds: Set<string>;
+	latestMs: number;
+	bytes: number;
+	unsafe: boolean;
+}
+
+function headerFromPrefix(text: string): { id: string; cwd: string } | null {
+	for (const rawLine of text.split(/\r?\n/).slice(0, 8)) {
+		const line = rawLine.trim();
+		if (!line) continue;
+		try {
+			const record = JSON.parse(line) as { type?: unknown; id?: unknown; cwd?: unknown };
+			if (record.type === "title") continue;
+			if (record.type !== "session") return null;
+			if (typeof record.id !== "string" || record.id.length === 0) return null;
+			if (typeof record.cwd !== "string" || record.cwd.length === 0) return null;
+			return { id: record.id, cwd: record.cwd };
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+async function readHeaderPrefix(filePath: string): Promise<string> {
+	const handle = await fs.open(filePath, "r");
+	try {
+		const buffer = Buffer.alloc(8192);
+		const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+		return buffer.subarray(0, bytesRead).toString("utf8");
+	} finally {
+		await handle.close();
+	}
+}
+
+async function inspectTmpSessionDir(dir: string): Promise<TmpSessionInspection> {
+	const inspection: TmpSessionInspection = {
+		sessionIds: new Set(),
+		cwds: new Set(),
+		latestMs: 0,
+		bytes: 0,
+		unsafe: false,
+	};
+	const stack: string[] = [dir];
+	while (stack.length > 0) {
+		const current = stack.pop()!;
+		let entries: Dirent[];
+		try {
+			entries = await fs.readdir(current, { withFileTypes: true });
+		} catch {
+			inspection.unsafe = true;
+			continue;
+		}
+		for (const entry of entries) {
+			const fullPath = path.join(current, entry.name);
+			let stat: Stats;
+			try {
+				stat = await fs.lstat(fullPath);
+			} catch {
+				inspection.unsafe = true;
+				continue;
+			}
+			inspection.latestMs = Math.max(inspection.latestMs, stat.mtimeMs);
+			if (stat.isSymbolicLink()) {
+				inspection.unsafe = true;
+				continue;
+			}
+			if (stat.isDirectory()) {
+				stack.push(fullPath);
+				continue;
+			}
+			if (!stat.isFile()) {
+				inspection.unsafe = true;
+				continue;
+			}
+			inspection.bytes += stat.size;
+			if (!entry.name.endsWith(".jsonl")) continue;
+			try {
+				const header = headerFromPrefix(await readHeaderPrefix(fullPath));
+				if (!header) {
+					inspection.unsafe = true;
+					continue;
+				}
+				inspection.sessionIds.add(header.id);
+				inspection.cwds.add(header.cwd);
+			} catch {
+				inspection.unsafe = true;
+			}
+		}
+	}
+	if (inspection.sessionIds.size === 0) inspection.unsafe = true;
+	return inspection;
+}
+
+async function uniqueArchiveDestination(basePath: string): Promise<string> {
+	let candidate = basePath;
+	for (let suffix = 1; await pathExists(candidate); suffix += 1) {
+		candidate = `${basePath}-${Date.now()}-${suffix}`;
+	}
+	return candidate;
+}
+
+async function runTmpSessionsGc(options: ResolvedGcOptions): Promise<TmpSessionsGcResult> {
+	const archiveDir = getArchivedTmpSessionsDir(options.agentDir);
+	const result: TmpSessionsGcResult = {
+		archiveDir,
+		retentionHours: options.tmpSessionRetentionHours,
+		scanned: 0,
+		wouldArchive: 0,
+		archived: 0,
+		bytes: 0,
+		skippedRecent: 0,
+		skippedActive: 0,
+		skippedUnsafe: 0,
+		errors: [],
+	};
+	if (options.tmpSessionRetentionHours <= 0) return result;
+	const sessionsRoot = getSessionsDir(options.agentDir);
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(sessionsRoot, { withFileTypes: true });
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") result.errors.push(`${sessionsRoot}: ${errorMessage(error)}`);
+		return result;
+	}
+	const cutoffMs = Date.now() - options.tmpSessionRetentionHours * GC_HOUR_MS;
+	const locksDir = sessionLocksDir();
+	for (const entry of entries) {
+		if (!entry.isDirectory() || !entry.name.startsWith(GC_TMP_SESSION_PREFIX)) continue;
+		result.scanned += 1;
+		const sourcePath = path.join(sessionsRoot, entry.name);
+		let inspection: TmpSessionInspection;
+		try {
+			inspection = await inspectTmpSessionDir(sourcePath);
+		} catch (error) {
+			result.errors.push(`${sourcePath}: ${errorMessage(error)}`);
+			continue;
+		}
+		if (inspection.unsafe) {
+			result.skippedUnsafe += 1;
+			continue;
+		}
+		if (inspection.latestMs > cutoffMs) {
+			result.skippedRecent += 1;
+			continue;
+		}
+		let active = false;
+		for (const sessionId of inspection.sessionIds) {
+			if (await hasLiveSessionOwner(sessionId, locksDir)) {
+				active = true;
+				break;
+			}
+		}
+		if (!active) {
+			for (const cwd of inspection.cwds) {
+				const runtimeDir = getDaemonRuntimeDir(resolveEquivalentPath(path.resolve(cwd)));
+				if (await hasLiveDaemonProjectPresence(runtimeDir)) {
+					active = true;
+					break;
+				}
+			}
+		}
+		if (active) {
+			result.skippedActive += 1;
+			continue;
+		}
+		result.wouldArchive += 1;
+		result.bytes += inspection.bytes;
+		if (!options.apply) continue;
+		try {
+			await fs.mkdir(archiveDir, { recursive: true });
+			const destination = await uniqueArchiveDestination(path.join(archiveDir, entry.name));
+			await movePath(sourcePath, destination);
+			result.archived += 1;
+		} catch (error) {
+			result.errors.push(`${sourcePath}: ${errorMessage(error)}`);
+		}
+	}
+	return result;
+}
+
 function gcLockPid(lockText: string): number | undefined {
 	const pid = Number.parseInt(lockText.split(/\r?\n/, 1)[0] ?? "", 10);
 	return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
@@ -1570,6 +1969,24 @@ function renderText(result: GcResult): string {
 		const state = result.wal.checkpointed ? "checkpointed" : "checkpoint dry-run";
 		lines.push(`wal: ${state}, ${formatBytes(result.wal.walBytes)} across ${result.wal.databases.length} dbs`);
 	}
+	if (result.reports) {
+		lines.push(
+			`reports: ${result.reports.deleted}/${result.reports.wouldDelete} deleted, ${formatBytes(result.reports.bytes)}, retention ${result.reports.retentionDays}d`,
+		);
+		if (result.reports.errors.length > 0) lines.push(`report errors: ${result.reports.errors.length}`);
+	}
+	if (result.logs) {
+		lines.push(
+			`logs: ${result.logs.deleted}/${result.logs.wouldDelete} deleted, ${formatBytes(result.logs.bytes)}, ${result.logs.skippedActive} active kept, retention ${result.logs.retentionDays}d`,
+		);
+		if (result.logs.errors.length > 0) lines.push(`log errors: ${result.logs.errors.length}`);
+	}
+	if (result.tmpSessions) {
+		lines.push(
+			`tmp-sessions: ${result.tmpSessions.archived}/${result.tmpSessions.wouldArchive} archived, ${formatBytes(result.tmpSessions.bytes)}, ${result.tmpSessions.skippedActive} active, ${result.tmpSessions.skippedRecent} recent, ${result.tmpSessions.skippedUnsafe} unsafe, retention ${result.tmpSessions.retentionHours}h`,
+		);
+		if (result.tmpSessions.errors.length > 0) lines.push(`tmp-session errors: ${result.tmpSessions.errors.length}`);
+	}
 	return `${lines.join("\n")}\n`;
 }
 
@@ -1579,8 +1996,11 @@ export async function runGcCommand(args: GcCommandArgs): Promise<GcResult> {
 	const result = await withGcLock(options.agentDir, async lockPath => {
 		const next: GcResult = { agentDir: options.agentDir, apply: options.apply, lockPath };
 		if (options.runBlobs) next.blobs = await runBlobGc(options, archiveRoot);
+		if (options.runTmpSessions) next.tmpSessions = await runTmpSessionsGc(options);
 		if (options.runArchive) next.archive = await runArchiveGc(options, archiveRoot);
 		if (options.runWal) next.wal = await runWalGc(options);
+		if (options.runReports) next.reports = await runReportsGc(options);
+		if (options.runLogs) next.logs = await runLogsGc(options);
 		return next;
 	});
 

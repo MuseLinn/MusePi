@@ -137,6 +137,8 @@ describe("data doctor classification", () => {
 		expect(classifyDataEntry(".env.local")).toBe("credential");
 		expect(classifyDataEntry("sessions")).toBe("data");
 		expect(classifyDataEntry("blobs")).toBe("data");
+		expect(classifyDataEntry("archive")).toBe("data");
+		expect(classifyDataEntry("reports")).toBe("state");
 		expect(classifyDataEntry("bot.json")).toBe("unknown");
 		expect(classifyDataEntry("history.db")).toBe("state");
 		expect(classifyDataEntry("history.db-wal")).toBe("unknown");

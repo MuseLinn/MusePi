@@ -136,6 +136,7 @@ const DATA_NAMES = new Set([
 	"workspace",
 	"agent.db",
 	"approval-audit.db",
+	"archive",
 	"data",
 	"skills",
 	"themes",
@@ -157,6 +158,7 @@ const STATE_NAMES = new Set([
 	"stt-history.jsonl",
 	"hindsight-outbox",
 	"logs",
+	"reports",
 	"omp-crash.log",
 	"musepi-debug.log",
 ]);
@@ -374,7 +376,7 @@ function scanSessionsSummary(sessionsDir: string, entries: DataDoctorEntry): voi
 			anomaly(
 				"tmp-session",
 				"warning",
-				`${summary.tmpCount} 个 -tmp-* 会话条目（${formatDoctorBytes(summary.tmpBytes)}）；确认没有活跃测试/会话占用后可清理`,
+				`${summary.tmpCount} 个 -tmp-* 会话条目（${formatDoctorBytes(summary.tmpBytes)}）；可用 musepi gc --tmp-sessions --apply 归档非活跃旧目录`,
 				"sessions",
 			),
 		);

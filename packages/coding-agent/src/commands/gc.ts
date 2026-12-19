@@ -15,9 +15,17 @@ export default class Gc extends Command {
 		blobs: Flags.boolean({ description: "Sweep unreferenced blobs" }),
 		archive: Flags.boolean({ description: "Archive cold sessions" }),
 		wal: Flags.boolean({ description: "Checkpoint history/model database WAL files" }),
+		reports: Flags.boolean({ description: "Delete expired report bundles" }),
+		logs: Flags.boolean({ description: "Delete expired completed-process logs" }),
+		"tmp-sessions": Flags.boolean({ description: "Archive stale -tmp-* session directories" }),
 		"cold-archive-after-days": Flags.integer({ description: "Minimum session age before archiving" }),
 		"retain-newest-global": Flags.integer({ description: "Always keep this many newest sessions active" }),
 		"retain-newest-per-cwd": Flags.integer({ description: "Always keep this many newest sessions per cwd active" }),
+		"report-retention-days": Flags.integer({ description: "Report-bundle retention in days (0 keeps all)" }),
+		"log-retention-days": Flags.integer({ description: "Process-log retention in days (0 keeps all)" }),
+		"tmp-session-retention-hours": Flags.integer({
+			description: "Minimum age of -tmp-* session directories before archiving (0 keeps all)",
+		}),
 	};
 
 	async run(): Promise<void> {
@@ -30,9 +38,15 @@ export default class Gc extends Command {
 				blobs: flags.blobs,
 				archive: flags.archive,
 				wal: flags.wal,
+				reports: flags.reports,
+				logs: flags.logs,
+				tmpSessions: flags["tmp-sessions"],
 				coldArchiveAfterDays: flags["cold-archive-after-days"],
 				retainNewestGlobal: flags["retain-newest-global"],
 				retainNewestPerCwd: flags["retain-newest-per-cwd"],
+				reportRetentionDays: flags["report-retention-days"],
+				logRetentionDays: flags["log-retention-days"],
+				tmpSessionRetentionHours: flags["tmp-session-retention-hours"],
 			},
 		};
 		const result = await runGcCommand(cmd);

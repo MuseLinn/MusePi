@@ -921,9 +921,24 @@ export function getDocumentConversionCacheDir(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, path.join("cache", "document-conversions"), "cache");
 }
 
-/** Get the sessions directory (~/.musepi/agent/sessions). */
+/** Get the sessions directory (`<agentDir>/sessions`). */
 export function getSessionsDir(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "sessions", "data");
+}
+
+/** Get the agent archive directory (`<agentDir>/archive`); sessions and recoverable cleanup live below it. */
+export function getArchiveDir(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "archive", "data");
+}
+
+/** Get the archived sessions directory (`<agentDir>/archive/sessions`). */
+export function getArchivedSessionsDir(agentDir?: string): string {
+	return path.join(getArchiveDir(agentDir), "sessions");
+}
+
+/** Get the recoverable archive for cleaned `sessions/-tmp-*` directories (`<agentDir>/archive/tmp-sessions`). */
+export function getArchivedTmpSessionsDir(agentDir?: string): string {
+	return path.join(getArchiveDir(agentDir), "tmp-sessions");
 }
 
 /** Get the content-addressed blob store directory (~/.musepi/agent/blobs). */

@@ -6,6 +6,7 @@ summary: Where derived caches live under the agent data directory, how legacy ca
 scope:
   - packages/utils/src/dirs.ts
   - packages/coding-agent/src/cli/data-doctor.ts
+  - packages/coding-agent/src/cli/gc-cli.ts
   - packages/coding-agent/src/commands/doctor.ts
   - packages/coding-agent/src/daemon/full-backup.ts
   - packages/coding-agent/src/daemon/services/attachment-service.ts
@@ -18,6 +19,8 @@ scope:
 English | [中文](data-directory.zh-CN.md)
 
 MusePi keeps the active profile's agent data under the agent dir: `~/.musepi/agent` for the default profile, `~/.musepi/profiles/<name>/agent` for a named profile, or the `PI_CODING_AGENT_DIR` override. XDG resolution and the default fallback roots are unchanged by the first data-directory batch: only rebuildable, derived caches moved, while `sessions/`, `blobs/`, `agent.db`, `models.yml`, `memories/`, `bots/`, keys and configuration stay exactly where they were.
+
+Batch 2 adds bounded retention for diagnostic reports and process logs, plus recoverable archival of stale `sessions/-tmp-*` directories through `musepi gc`. State-class relocation remains deferred: active SQLite/WAL files are never hot-moved.
 
 ## Derived cache locations
 
@@ -51,8 +54,8 @@ Top-level `-wal`/`-shm`/`-journal` sidecars are grouped into their main database
 
 Every item gets a lifecycle `category`:
 
-- `data`: `sessions`, `blobs`, `bots`, `groups`, `memories`, `notes`, `voice`, `workspace`, `agent.db`, `approval-audit.db`, and the planned `data/` container.
-- `state`: `history.db`, `usage.db`, `terminal-sessions`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox`, `logs` and diagnostic logs, plus the planned `state/` container.
+- `data`: `sessions`, `blobs`, `bots`, `groups`, `memories`, `notes`, `voice`, `workspace`, `agent.db`, `approval-audit.db`, `archive`, and the planned `data/` container.
+- `state`: `history.db`, `usage.db`, `terminal-sessions`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox`, `logs`, `reports` and diagnostic logs, plus the planned `state/` container.
 - `cache`: `cache`, `file-index.db`, `models.db`, `attachment-uploads`.
 - `config`: `config.yml`/`config.yaml`, `models.yml`/`models.yaml`, `bot-sections.json`, `ssh.json`, `reactions*.json`, `kimi-device-id`, `mcp.json`, `git-accounts.json` (account metadata and repo bindings only; never a raw token).
 - `credential`: `.master.key`, `mcp-oauth.key`, `.env*`, `connectors`, `credentials`, `secrets.json`, `auth.json`, `oauth.json`, `github-token.json`, `git-tokens.dpapi` (Windows DPAPI ciphertext; macOS Keychain and Linux Secret Service entries live outside the data directory).
@@ -76,12 +79,20 @@ JSON shape: `{ format: "musepi.data-doctor", version: 1, generatedAt, readOnly: 
 
 ## Cleanup policy
 
-- `-tmp-*` session directories (`-tmp-daemon-*`, `-tmp-pi-daemon-durable-intent-*`, `-tmp-pi-sdk-move-cwd-*`) are report-only in this batch; no automatic deletion ships. Manual policy: stop the daemon/CLI, confirm no active session or test run uses them (no live process/lock references), then remove only `sessions/-tmp-*` directories. Real session directories are never touched. If automatic cleanup is added later it must prove no active session uses a directory (active session ids / daemon lock) before deleting.
 - Derived caches (`cache/file-index.db*`, `cache/models.db*`, `cache/attachment-uploads/`, legacy root copies after migration) can be deleted and rebuilt. Never delete `agent.db`, `approval-audit.db`, `sessions/`, `blobs/`, `memories/`, `bots/`, configuration or credentials as cleanup.
-- `reports/` and `logs/` retention is not implemented in this batch; they are only visible to `doctor` when present inside the agent dir.
+- `musepi gc` provides bounded retention for diagnostic reports and process logs and recoverable archival for stale `sessions/-tmp-*` directories. It is dry-run unless `--apply` is passed; see the section below for exact eligibility and safety checks.
+- `archive/sessions/` holds archived conversations and `archive/tmp-sessions/` holds recoverable copies of cleaned `-tmp-*` directories. Both are user data and are included in full encrypted backups, while `reports/` and `logs/` are excluded as diagnostic output.
+
+## Retention and recoverable cleanup (`musepi gc`)
+
+`gc` keeps its existing selectors (`gc.blobs`, `gc.archive`, `gc.wal`, with matching CLI flags) and adds `gc.reports`, `gc.logs`, `gc.tmpSessions`, `gc.reportRetentionDays` (default 30), `gc.logRetentionDays` (default 5), and `gc.tmpSessionRetentionHours` (default 168 = 7 days). CLI flags mirror these as `--reports`, `--logs`, `--tmp-sessions`, `--report-retention-days`, `--log-retention-days`, and `--tmp-session-retention-hours`. A retention value of `0` disables age-based cleanup for that class; missing selectors fall back to the other configured defaults. Every run holds the agent-dir `gc.lock` and defaults to dry-run.
+
+- **Reports**: only regular top-level files matching `omp-report-*.tar.gz` in the active profile's reports directory whose mtime is older than the retention window. Subdirectories, symlinks, unrelated files and fresh reports are never touched. Reports and logs live in the active profile's config-root/XDG state dirs, so a custom `--agent-dir` run skips reports/logs cleanup rather than touching another profile's files.
+- **Logs**: only regular top-level `musepi.YYYY-MM-DD.<pid>.log(.N)` files whose mtime is older than the retention window and whose PID is not running (the current process is always protected). Non-log files and logs from live PIDs are kept. The logger's own startup pruning of completed-process log namespaces remains in place; `gc` adds explicit dry-run/apply maintenance for all completed PIDs.
+- **Temporary session directories**: only top-level `sessions/-tmp-*` directories whose entire tree has no symlinks or special files, has at least one readable `.jsonl` session header with `id` and `cwd`, and whose newest entry mtime is older than the retention window. A directory is skipped when any session id inside it has a live session owner lock (same-host live PID or fresh remote heartbeat) or when any header `cwd` has live daemon/CLI project presence. Dry-run counts candidates; `--apply` moves the directory to `<agentDir>/archive/tmp-sessions/<name>` (with a collision suffix if needed) instead of deleting it, so it remains recoverable. Real session directories are never candidates. Blob GC scans `archive/tmp-sessions/` as a reference root so blobs used by archived temporary sessions are not swept.
 
 ## Out of scope / follow-ups
 
 - State-class relocation (`history.db`, `usage.db`, `terminal-sessions/`, `last-changelog-version`, `stt-history.jsonl`, `hindsight-outbox/`) and config/credential relocation stay in a later batch; live SQLite/WAL files are never hot-moved.
 - `sessions/`, `blobs/`, `agent.db`, `models.yml`, `memories/`, `bots/`, keys and configuration are not moved.
-- `reports/`/`logs/` retention, automatic `-tmp-*` cleanup and surfacing the doctor report in the desktop settings UI are follow-ups.
+- Surfacing the doctor report in the desktop settings UI remains a follow-up.

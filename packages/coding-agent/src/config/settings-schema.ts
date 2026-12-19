@@ -7156,11 +7156,23 @@ export const SETTINGS_SCHEMA = {
 
 	"gc.wal": { type: "boolean", default: true },
 
+	"gc.reports": { type: "boolean", default: true },
+
+	"gc.logs": { type: "boolean", default: true },
+
+	"gc.tmpSessions": { type: "boolean", default: true },
+
 	"gc.coldArchiveAfterDays": { type: "number", default: 30 },
 
 	"gc.retainNewestGlobal": { type: "number", default: 20 },
 
 	"gc.retainNewestPerCwd": { type: "number", default: 10 },
+
+	"gc.reportRetentionDays": { type: "number", default: 30 },
+
+	"gc.logRetentionDays": { type: "number", default: 5 },
+
+	"gc.tmpSessionRetentionHours": { type: "number", default: 168 },
 
 	"thinkingBudgets.minimal": { type: "number", default: 1024 },
 

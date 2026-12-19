@@ -1,5 +1,5 @@
 # Consistency record for data-directory.md / data-directory.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/data-directory
-data-directory.md: adf69e5d9bc0d52fcb0bc7617d51cb2c42247edd
-data-directory.zh-CN.md: aea769270ef9f4a2ffcb8565bc424a1af30e1872
+data-directory.md: f70f0d6243d8986dc58ab75b1fc84cce62fbae6e
+data-directory.zh-CN.md: 532eb26989866d94acea5c52180f31083710e882

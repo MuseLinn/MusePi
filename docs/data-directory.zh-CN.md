@@ -6,6 +6,7 @@ summary: 代理数据目录下派生缓存的位置、旧缓存的两阶段迁�
 scope:
   - packages/utils/src/dirs.ts
   - packages/coding-agent/src/cli/data-doctor.ts
+  - packages/coding-agent/src/cli/gc-cli.ts
   - packages/coding-agent/src/commands/doctor.ts
   - packages/coding-agent/src/daemon/full-backup.ts
   - packages/coding-agent/src/daemon/services/attachment-service.ts
@@ -19,6 +20,8 @@ lang: zh-CN
 [English](data-directory.md) | 中文
 
 MusePi 把当前档案的代理数据放在 agent 目录下：默认档案是 `~/.musepi/agent`，命名档案是 `~/.musepi/profiles/<name>/agent`，或由 `PI_CODING_AGENT_DIR` 覆盖。第一批数据目录整理不改 XDG 解析与默认回退根：只迁走可重建的派生缓存，`sessions/`、`blobs/`、`agent.db`、`models.yml`、`memories/`、`bots/`、密钥与配置都留在原处。
+
+第二批通过 `musepi gc` 增加诊断报告与进程日志的定期保留，以及过期 `sessions/-tmp-*` 目录的可恢复归档。状态类归位仍留到后续批次：活动 SQLite/WAL 文件绝不热搬。
 
 ## 派生缓存位置
 
@@ -52,8 +55,8 @@ MusePi 把当前档案的代理数据放在 agent 目录下：默认档案是 `~
 
 每项带生命周期分类 `category`：
 
-- `data`：`sessions`、`blobs`、`bots`、`groups`、`memories`、`notes`、`voice`、`workspace`、`agent.db`、`approval-audit.db`，以及规划中的 `data/` 容器。
-- `state`：`history.db`、`usage.db`、`terminal-sessions`、`last-changelog-version`、`stt-history.jsonl`、`hindsight-outbox`、`logs` 与诊断日志，以及规划中的 `state/` 容器。
+- `data`：`sessions`、`blobs`、`bots`、`groups`、`memories`、`notes`、`voice`、`workspace`、`agent.db`、`approval-audit.db`、`archive`，以及规划中的 `data/` 容器。
+- `state`：`history.db`、`usage.db`、`terminal-sessions`、`last-changelog-version`、`stt-history.jsonl`、`hindsight-outbox`、`logs`、`reports` 与诊断日志，以及规划中的 `state/` 容器。
 - `cache`：`cache`、`file-index.db`、`models.db`、`attachment-uploads`。
 - `config`：`config.yml`/`config.yaml`、`models.yml`/`models.yaml`、`bot-sections.json`、`ssh.json`、`reactions*.json`、`kimi-device-id`、`mcp.json`、`git-accounts.json`（仅账号元数据与仓库绑定，绝不包含原始 token）。
 - `credential`：`.master.key`、`mcp-oauth.key`、`.env*`、`connectors`、`credentials`、`secrets.json`、`auth.json`、`oauth.json`、`github-token.json`、`git-tokens.dpapi`（Windows DPAPI 密文；macOS Keychain 与 Linux Secret Service 条目位于数据目录之外）。
@@ -77,12 +80,20 @@ JSON 形状：`{ format: "musepi.data-doctor", version: 1, generatedAt, readOnly
 
 ## 清理策略
 
-- `-tmp-*` 会话目录（`-tmp-daemon-*`、`-tmp-pi-daemon-durable-intent-*`、`-tmp-pi-sdk-move-cwd-*`）在第一批只报告、不自动删除。人工策略：先停 daemon/CLI，确认没有活跃会话或测试占用（无存活进程/锁引用），然后只删除 `sessions/-tmp-*` 目录；真实会话目录永远不碰。未来若增加自动清理，必须先证明目录没有活跃会话使用（活跃 session id / daemon 锁）才能删。
 - 派生缓存（`cache/file-index.db*`、`cache/models.db*`、`cache/attachment-uploads/`，以及迁移后的旧位置副本）可删可重建。清理时绝不删除 `agent.db`、`approval-audit.db`、`sessions/`、`blobs/`、`memories/`、`bots/`、配置或密钥。
-- `reports/` 与 `logs/` 的保留期不在本批实现；它们位于 agent 目录内时只会出现在 `doctor` 报告里。
+- `musepi gc` 对诊断报告和进程日志施加有界保留期，并对过期 `sessions/-tmp-*` 目录做可恢复归档；未传 `--apply` 时为试运行，具体资格与安全检查见下一节。
+- `archive/sessions/` 保存归档会话，`archive/tmp-sessions/` 保存已清理 `-tmp-*` 目录的可恢复副本；二者属于用户数据，包含在全量加密备份中，而 `reports/` 与 `logs/` 作为诊断输出被排除。
+
+## 保留期与可恢复清理（`musepi gc`）
+
+`gc` 保留既有选择器（`gc.blobs`、`gc.archive`、`gc.wal` 及同名 CLI flag），并新增 `gc.reports`、`gc.logs`、`gc.tmpSessions`、`gc.reportRetentionDays`（默认 30）、`gc.logRetentionDays`（默认 5）与 `gc.tmpSessionRetentionHours`（默认 168 小时，即 7 天）。对应 CLI flag 为 `--reports`、`--logs`、`--tmp-sessions`、`--report-retention-days`、`--log-retention-days`、`--tmp-session-retention-hours`。保留值 `0` 禁用该类按时间清理；未提供选择器时使用配置默认值。每次运行都持有 agent 目录的 `gc.lock`，并默认试运行。
+
+- **报告**：只处理当前档案 reports 目录顶层、常规文件、名称匹配 `omp-report-*.tar.gz` 且 mtime 早于保留期的归档。子目录、符号链接、无关文件与新报告都不动。报告和日志位于当前档案的 config-root/XDG state 目录，因此带自定义 `--agent-dir` 的运行会跳过报告/日志清理，避免碰到其它档案的文件。
+- **日志**：只处理当前档案 logs 目录顶层、名称匹配 `musepi.YYYY-MM-DD.<pid>.log(.N)`、mtime 早于保留期且 PID 不在运行中的常规文件（当前进程始终受保护）。非日志文件与活跃 PID 的日志保留。logger 启动时的已完成进程日志命名空间清理保持不变；`gc` 为全部已完成 PID 增加显式试运行/apply 维护。
+- **临时会话目录**：只处理 `sessions/` 顶层名为 `-tmp-*` 的目录；整棵树不能含符号链接或特殊文件，必须至少有一个可读且含 `id`、`cwd` 的 `.jsonl` 会话头，且最新条目 mtime 早于保留期。目录内任一 session id 持有活跃 session owner lock（同机存活 PID 或新鲜远端心跳），或任一 header `cwd` 有活跃 daemon/CLI 项目 presence 时跳过。试运行只计数；`--apply` 把目录移动到 `<agentDir>/archive/tmp-sessions/<name>`（相撞时加后缀），不删除内容，保持可恢复。真实会话目录永不作为候选。blob GC 将 `archive/tmp-sessions/` 作为引用根，避免归档临时会话引用的 blob 被扫走。
 
 ## 不在本批 / 后续项
 
 - 状态类归位（`history.db`、`usage.db`、`terminal-sessions/`、`last-changelog-version`、`stt-history.jsonl`、`hindsight-outbox/`）以及配置/密钥归位留在后续批次；活动 SQLite/WAL 绝不热搬。
 - 不搬 `sessions/`、`blobs/`、`agent.db`、`models.yml`、`memories/`、`bots/`、密钥与配置。
-- `reports/`/`logs/` 保留期、`-tmp-*` 自动清理、在桌面设置里展示 doctor 报告都列为后续项。
+- 在桌面设置里展示 doctor 报告仍列为后续项。

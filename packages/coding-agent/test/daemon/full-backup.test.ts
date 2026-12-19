@@ -87,6 +87,7 @@ describe("full backup exclusions", () => {
 			"cache/models.db",
 			"attachment-uploads/partial.part",
 			"cache/attachment-uploads/partial.part",
+			"reports/omp-report-old.tar.gz",
 		]) {
 			expect(isFullBackupExcluded(rel), rel).toBe(true);
 		}
@@ -94,6 +95,7 @@ describe("full backup exclusions", () => {
 			"bots/marvin/bot.json",
 			"bots/marvin/IDENTITY.md",
 			"sessions/a.jsonl",
+			"archive/tmp-sessions/old/session.jsonl",
 			"settings.json",
 			"skills/demo/SKILL.md",
 		]) {
