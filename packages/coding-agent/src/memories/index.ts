@@ -185,6 +185,9 @@ interface MemoryToolDeveloperInstructionsSnapshot {
 	 * off or nothing was captured there.
 	 */
 	globalLearned: string;
+	/** Imported profile/preferences from other AI assistants (`_global/imported.md`),
+	 *  user-provided data saved by the person; empty when none / global scope off. */
+	imported?: string;
 }
 
 interface CachedMemoryToolDeveloperInstructions {
@@ -241,13 +244,14 @@ async function readMemoryToolDeveloperInstructionsSnapshot(
 	}
 	const learned = await readLearnedLessons(memoryRoot);
 	const globalLearned = cfg.globalScope ? await readLearnedLessons(getGlobalMemoryRoot(agentDir)) : "";
+	const imported = cfg.globalScope ? await readImportedMemoryLessons(agentDir) : "";
 	// The conversation's own notes load beside the shared summary, and only in
 	// this conversation: a client's terms must not surface in another client's
 	// turns.
 	const thread = await readThreadNote(
 		sessionFile ? threadNotePath(agentDir, memoryDirectory ?? settings.getCwd(), sessionFile) : null,
 	);
-	return { summary, learned, thread, globalLearned };
+	return { summary, learned, thread, globalLearned, ...(imported ? { imported } : {}) };
 }
 
 /**
@@ -269,7 +273,8 @@ export function renderMemoryToolDeveloperInstructionsSnapshot(
 	if (!snapshot) return undefined;
 	const cfg = loadMemoryConfig(settings);
 	if (!cfg.enabled) return undefined;
-	if (!snapshot.summary && !snapshot.learned && !snapshot.thread && !snapshot.globalLearned) return undefined;
+	if (!snapshot.summary && !snapshot.learned && !snapshot.thread && !snapshot.globalLearned && !snapshot.imported)
+		return undefined;
 
 	// The conversation's notes come first: they are about the matter in front of
 	// the reader, and they are the one part that would otherwise never load. The
@@ -302,13 +307,20 @@ export function renderMemoryToolDeveloperInstructionsSnapshot(
 		snapshot.globalLearned && globalBudget > 0
 			? truncateByApproxTokens(snapshot.globalLearned, globalBudget).trim()
 			: "";
-	if (!summaryOut && !learnedOut && !threadOut && !globalLearnedOut) return undefined;
+	const importedBudget = Math.max(
+		0,
+		globalBudget - Math.ceil(globalLearnedOut.length / MEMORY_INSTRUCTIONS_CHARS_PER_TOKEN),
+	);
+	const importedOut =
+		snapshot.imported && importedBudget > 0 ? truncateByApproxTokens(snapshot.imported, importedBudget).trim() : "";
+	if (!summaryOut && !learnedOut && !threadOut && !globalLearnedOut && !importedOut) return undefined;
 
 	return prompt.render(readPathTemplate, {
 		thread: threadOut,
 		memory_summary: summaryOut,
 		learned: learnedOut,
 		global_learned: globalLearnedOut,
+		imported: importedOut,
 	});
 }
 
@@ -393,10 +405,21 @@ export async function refreshMemoryToolDeveloperInstructionsCacheAfterStartup(
 	const cachedGlobal =
 		cached && cached.sessionFile === sessionFile && cached.root === root ? cached.snapshot?.globalLearned : undefined;
 	const globalLearned = cachedGlobal ?? baseline?.globalLearned ?? "";
+	const cachedImported =
+		cached && cached.sessionFile === sessionFile && cached.root === root ? cached.snapshot?.imported : undefined;
+	const imported = cachedImported ?? baseline?.imported ?? current?.imported;
 	// The conversation's notes are per-session, so they are always the CURRENT
 	// read: carrying a previous one forward is exactly the leak this feature
 	// exists to prevent.
-	const snapshot = current ? { summary: current.summary, learned, thread: current.thread, globalLearned } : undefined;
+	const snapshot = current
+		? {
+				summary: current.summary,
+				learned,
+				thread: current.thread,
+				globalLearned,
+				...(imported ? { imported } : {}),
+			}
+		: undefined;
 	cacheMemoryToolDeveloperInstructions(session, sessionFile, snapshot, settings, agentDir);
 }
 
@@ -459,6 +482,14 @@ export async function clearMemoryData(agentDir: string, cwd: string): Promise<vo
  */
 export async function clearGlobalMemoryData(agentDir: string): Promise<void> {
 	await fs.rm(getGlobalMemoryRoot(agentDir), { recursive: true, force: true });
+	memoryToolDeveloperInstructionsByRoot.clear();
+}
+
+/** Drop the per-root memory prompt baselines after a global-memory write
+ *  (import from another AI assistant): every project's next conversation
+ *  re-reads the global files from disk while running sessions keep their
+ *  frozen snapshot, matching the `learn` prompt-cache rule. */
+export function noteGlobalMemoryChanged(): void {
 	memoryToolDeveloperInstructionsByRoot.clear();
 }
 
@@ -1933,6 +1964,8 @@ export function getGlobalMemoryRoot(agentDir: string): string {
  * consolidation pass never clobbers manually captured lessons.
  */
 const LEARNED_LESSONS_FILE = "learned.md";
+/** Imported profile/preferences from other AI assistants (`_global/imported.md`). */
+export const IMPORTED_MEMORIES_FILE = "imported.md";
 
 /**
  * A conversation's own notes: `<memoryRoot>/threads/<sessionFile>.md`.
@@ -2317,6 +2350,26 @@ export async function readLearnedLessons(memoryRoot: string): Promise<string> {
 		.split("\n")
 		.map(line => redactSecrets(neutralizeInjection(line)))
 		.join("\n");
+}
+
+/**
+ * Read the imported external-assistant memories (`_global/imported.md`) as
+ * one neutralized/redacted bullet per line. Headings carry source/date for
+ * humans; the prompt sees only the facts, sanitized exactly like learned.md.
+ */
+export async function readImportedMemoryLessons(agentDir: string): Promise<string> {
+	let raw = "";
+	try {
+		raw = await Bun.file(path.join(getGlobalMemoryRoot(agentDir), IMPORTED_MEMORIES_FILE)).text();
+	} catch {
+		return "";
+	}
+	if (!raw) return "";
+	const lines = raw
+		.split(/\r?\n/)
+		.filter(line => line.trimStart().startsWith("- "))
+		.map(line => redactSecrets(neutralizeInjection(line.trim())));
+	return lines.join("\n");
 }
 
 /**

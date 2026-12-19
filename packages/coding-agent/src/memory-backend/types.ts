@@ -78,6 +78,9 @@ export interface MemoryBackendStatus {
 		clearGlobal?: boolean;
 		/** The memory dialog can list and edit individual saved facts. */
 		entries?: boolean;
+		/** The settings page can import memories from another AI assistant
+		 *  (`memory.importMemories`; file-backed MuseMem only). */
+		import?: boolean;
 	};
 }
 

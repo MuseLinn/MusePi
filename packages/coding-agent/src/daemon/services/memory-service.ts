@@ -42,6 +42,8 @@ export class MemoryService implements DaemonService {
 		// Pending idle-review suggestions (#W360 item 2): list + person-decide.
 		"memory.reviews": "reviews",
 		"memory.reviewDecide": "reviewDecide",
+		// Import profile/preferences from another AI assistant's pasted reply.
+		"memory.importMemories": "importMemories",
 	} as const;
 
 	constructor(private readonly host: Pick<DaemonSessionHost, "cwd" | "settings" | "allSessions">) {}
@@ -86,7 +88,13 @@ export class MemoryService implements DaemonService {
 			: { backend: backend.id, active: false, writable: false, searchable: false };
 		return {
 			id: backend.id,
-			status: { ...status, capabilities: memoryBackendCapabilities(backend) },
+			status: {
+				...status,
+				capabilities: {
+					...memoryBackendCapabilities(backend),
+					import: backend.id === "musemem" || backend.id === "local",
+				},
+			},
 		};
 	}
 
@@ -490,6 +498,35 @@ export class MemoryService implements DaemonService {
 	}
 
 	/** Pending idle-review suggestions for one owner (the island pod reads these). */
+	/** Import memories from another AI assistant's pasted reply into the
+	 *  MuseMem cross-project store (`_global/imported.md`). File-backed backends
+	 *  only: other backends keep opaque stores without a source/date sections
+	 *  file. Validation, parsing, dedupe, locking and atomic write live in
+	 *  `memories/imported.ts`; imported content is sanitized as user data and
+	 *  never interpreted as system instructions. */
+	async importMemories(params: unknown): Promise<unknown> {
+		const settings = this.host.settings();
+		if (!settings) throw new Error("settings unavailable");
+		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
+		const backend = await resolveMemoryBackend(settings);
+		if (backend.id !== "musemem" && backend.id !== "local") {
+			throw new Error(
+				"Importing memories is available with the MuseMem memory backend. Switch memory.backend to musemem first.",
+			);
+		}
+		if (settings.getSettingValue("musemem.globalScope") === false) {
+			throw new Error(
+				"Cross-project memory is disabled (musemem.globalScope). Enable it before importing memories.",
+			);
+		}
+		const p = (params ?? {}) as { provider?: unknown; text?: unknown };
+		const { importMemoriesFromAssistant } = await import("../../memories/imported");
+		const result = await importMemoriesFromAssistant(getAgentDir(), { provider: p.provider, text: p.text });
+		const { noteGlobalMemoryChanged } = await import("../../memories");
+		noteGlobalMemoryChanged();
+		return result;
+	}
+
 	async reviews(params: unknown): Promise<unknown> {
 		const p = (params ?? {}) as { ownerKind?: unknown; ownerId?: unknown };
 		const ownerKind = p.ownerKind === "group" ? "group" : "bot";

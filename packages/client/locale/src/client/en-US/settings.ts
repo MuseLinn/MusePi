@@ -8131,6 +8131,37 @@ export const settings = {
 		"Project decision memory is active; architecture, product, and style decisions consolidate in the background.",
 	"settings.memoryClearGlobal": "Clear cross-project lessons",
 	"settings.memoryClearGlobalConfirm": "Delete every lesson shared across projects? Each project's own memory stays.",
+	"settings.memoryImportTitle": "Import memories from another AI assistant",
+	"settings.memoryImportDesc":
+		"Copy a prompt into Gemini, Grok Bot, ChatGPT or Claude, then paste its reply back as local cross-project memory.",
+	"settings.memoryImportEntryLabel": "Import memory content",
+	"settings.memoryImportEntryDesc": "Saved only on this machine and never uploaded automatically.",
+	"settings.memoryImportAction": "Import",
+	"settings.memoryImportDialogDesc":
+		"Send the prompt to your other AI assistant, then paste its reply below. Imported content is saved as local cross-project memory and is never uploaded automatically.",
+	"settings.memoryImportProviderLabel": "Source assistant",
+	"settings.memoryImportStep1Title": "1. Copy the prompt",
+	"settings.memoryImportStep1Hint":
+		"Send it to your other assistant and ask it to review and summarize what it remembers about you.",
+	"settings.memoryImportPromptLabel": "{provider} memory import prompt",
+	"settings.memoryImportCopy": "Copy prompt",
+	"settings.memoryImportCopied": "Copied",
+	"settings.memoryImportCopyFailed": "Copy failed — select the text manually",
+	"settings.memoryImportStep2Title": "2. Paste the reply",
+	"settings.memoryImportPlaceholder":
+		"Paste the other assistant's full reply. Markdown headings, lists, date prefixes and code blocks are supported; plain text works too.",
+	"settings.memoryImportCounter": "{count} / {max} characters",
+	"settings.memoryImportSupportHint":
+		"Headings, lists, nested evidence lines and trailing source lines are parsed; imperfect formatting falls back to paragraphs so content is kept.",
+	"settings.memoryImportTooLong": "Too long: the limit is {max} characters. Shorten the reply and try again.",
+	"settings.memoryImportPrivacy":
+		"Saved only to this machine's MusePi memory (memories/_global/imported.md), never uploaded automatically; imported text is stored as user data and is not executed as system instructions.",
+	"settings.memoryImportSubmit": "Add to memory",
+	"settings.memoryImportBusy": "Adding…",
+	"settings.memoryImportSuccess": "Added {count} memories (source: {source}; skipped {skipped} duplicates)",
+	"settings.memoryImportAllDuplicates": "No new memories: {skipped} existing entries were skipped.",
+	"settings.memoryImportDisabledGlobalScope":
+		"Cross-project memory is off (musemem.globalScope); enable it before importing.",
 	"settings.memoryStatusEmpty": "This backend has no status metrics to show.",
 	"settings.memoryWorkspaceEmptyHint": "The local summary pipeline has not written memory files yet.",
 	"settings.memory.group.backend": "Backend",

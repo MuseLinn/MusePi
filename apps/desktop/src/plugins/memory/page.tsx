@@ -13,6 +13,7 @@ interface SlotProps {
 }
 
 import { Icon } from "@musepi/client-ui-primitives";
+import { MemoryImportSection } from "./memory-import";
 
 /** memory.status wire contract (daemon MemoryBackendStatus). */
 interface MemoryBackendStatus {
@@ -41,6 +42,7 @@ interface MemoryBackendStatus {
 		diagnose?: boolean;
 		queue?: boolean;
 		clearGlobal?: boolean;
+		import?: boolean;
 	};
 }
 
@@ -136,6 +138,12 @@ export default function MemorySettingsPage({ rpc }: SlotProps): ReactNode {
 					onReload={loadStatus}
 				/>
 			)}
+			<MemoryImportSection
+				rpc={rpc ?? null}
+				available={status?.status?.capabilities?.import === true}
+				globalScope={status?.status?.globalScope !== false}
+				onImported={loadStatus}
+			/>
 			<div className="gui-settings-section gui-memory-backend-page">
 				<SchemaTabSection
 					rpc={rpc ?? null}

@@ -33,6 +33,14 @@ memory:
 
 - `musemem.globalScope`（默认开启）决定这个目标是否存在；它由 `memory-musemem` 插件提供，因此只有选中该后端时才显示这一行。关闭时 `scope: "global"` 会被拒绝，并在结果里点名该设置；不会静默降级为项目级。
 
+### 从其他 AI 助手导入记忆
+
+设置 → 会话与记忆 → 记忆（MuseMem/local）有「从其他 AI 助手导入记忆」入口。打开后是两步弹窗：选择来源（Gemini 用中文提示词；Grok Bot、ChatGPT 与 Claude 共用通用英文提示词），把只读提示词复制到该助手，再粘贴它的回复并点「添加到记忆」。内容不离开本机；弹窗说明导入文本按用户数据保存，不会作为系统指令执行。
+
+- 回复在本机解析：支持代码块（Grok 会把整段导出包在代码块里）、Markdown 标题/类别标题、项目符号/编号列表、嵌套证据行、`[YYYY-MM-DD] - …` 与 `[unknown] - …` 条目、软换行段落以及末尾的 `导入来源：…` / `Import source: …` 句子；结构不完整的纯文本会退回按段落保存，不因格式问题丢内容。
+- 条目经 daemon RPC `memory.importMemories` 写入 `memories/_global/imported.md`，按 `## <来源> · <YYYY-MM-DD>` 分节保存为 `-` 条目（保留来源与导入日期；同日再次导入复用同一节）。回复内重复、`imported.md` 已有或 `_global/learned.md` 已有的内容会被跳过并回报数量。上限：单次回复 100,000 字符、每次最多 200 条、每条 2,000 字符（超长条目拆成多条而不是截断）。写入串行化并使用原子写；失败时原文件保持不变。
+- 导入条目经过与 `learn` 相同的消毒（清除提示词注入分隔符、脱敏密钥），在记忆引导块中以 **Imported memories from other AI assistants** 注入，作为用户提供的数据（优先级低于项目经验与当前用户指令），并共享 `memories.summaryInjectionTokenLimit` 预算。可在 `memory://global/imported.md` 查看，`/memory clear global` 会一并清除。导入要求开启 `musemem.globalScope`；没有 `import` 能力声明的旧 daemon 会隐藏该入口。
+
 ### Bot 记忆（`scope: "bot"`）
 
 bot 所有的会话（记忆作用域 `bot:<id>`）的摘要与经验本来就存于其身份根（`memories/_owners/bot-<id>/`）而非工作区文件夹。`learn` 的 `scope: "bot"` 显式指向该存储：经验随 bot 跨文件夹、跨对话，在下一次会话开始时作为 bot 的常驻记忆注入，并像项目经验一样按回合关键词召回。非 bot 会话使用该作用域会被拒绝并给出提示，绝不静默降级到项目存储。群会话同理存于 `group:<id>`，其默认作用域经验已落入群存储。项目知识「记忆」页签将这些条目归入独立的 Bot / 群组分组显示。
@@ -56,6 +64,7 @@ agent 可以用 `read` 工具直接读取 `memory://` URL：
 | `memory://root/MEMORY.md`              | 完整长期记忆文档                                                                                                  |
 | `memory://root/learned.md`             | `learn` 工具捕获的经验                                                                                            |
 | `memory://global/learned.md`           | 跨项目经验（`scope: "global"`），MuseMem 全局作用域开启时存在                                                      |
+| `memory://global/imported.md`          | 从其他 AI 助手导入的记忆（存在时）                                                                               |
 | `memory://root/skills/<name>/SKILL.md` | 生成的技能手册                                                                                                    |
 | `memory://<memory-id>`                 | 完整 Mnemopi 记忆行（working 或 episodic），带 YAML frontmatter 元数据头；仅 `memory.backend` 为 `mnemopi` 时可用 |
 

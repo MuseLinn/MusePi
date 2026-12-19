@@ -38,6 +38,14 @@ If startup consolidation finishes after the first prompt build, the active sessi
 - `/memory clear` clears the current project only; `/memory clear global` clears the shared file.
 - `memory://global/learned.md` reads the full cross-project file.
 
+### Importing memories from other AI assistants
+
+Settings → 会话与记忆 → 记忆 (MuseMem/local) has an **Import memories from another AI assistant** row. It opens a two-step dialog: choose a provider (Gemini with its Chinese prompt; Grok Bot, ChatGPT and Claude share the generic English prompt), copy the read-only prompt into that assistant, then paste its reply and choose **Add to memory**. Nothing leaves the machine; the dialog states that imported text is stored as user data, not executed as system instructions.
+
+- The reply is parsed locally: fenced code blocks (Grok wraps its whole export), Markdown headings/category headers, bullets/numbered lists, nested evidence lines, `[YYYY-MM-DD] - …` and `[unknown] - …` entries, soft-wrapped paragraphs and a trailing `导入来源：…` / `Import source: …` line are handled; unstructured text falls back to paragraph entries so imperfect formatting never drops content.
+- Entries are written through the daemon RPC `memory.importMemories` to `memories/_global/imported.md` as `-` bullets under `## <Source> · <YYYY-MM-DD>` sections (source and import date retained; repeat imports reuse the same-day section). Duplicates within the reply, already in `imported.md`, or already in `_global/learned.md` are skipped and reported. Limits: 100,000 characters per reply, 200 entries per import, 2,000 characters per entry (longer entries split across bullets rather than truncated). Writes are serialized and atomic; a failed write leaves the file unchanged.
+- Imported bullets pass the same `learn` sanitizer (injection delimiters stripped, secrets redacted) and are injected in the Memory Guidance block under **Imported memories from other AI assistants** as user-provided data (lower priority than project lessons and current user instructions), within the shared `memories.summaryInjectionTokenLimit` budget. Read them at `memory://global/imported.md`; `/memory clear global` clears them. Import requires `musemem.globalScope` on, and the entry hides on daemons without the `import` capability.
+
 ### Bot memory (`scope: "bot"`)
 
 A bot-owned session (memory scope `bot:<id>`) already keeps its summary and lessons under its identity root (`memories/_owners/bot-<id>/`) instead of the workspace folder's. `learn` with `scope: "bot"` addresses that store explicitly: the lesson follows the bot across folders and conversations, is injected as the bot's resident memory at the next session start, and is keyword-recalled per turn like project lessons. Outside a bot-owned conversation the scope is refused with a hint (never silently downgraded to the project store). Group-owned sessions get the same treatment under `group:<id>`; their default-scope lessons already land in the group store. The Project Knowledge Memory tab lists these entries under their own Bot/Group groups.
@@ -58,6 +66,7 @@ The agent can read memory files directly using `memory://` URLs with the `read` 
 | `memory://root/MEMORY.md`              | Full long-term memory document                                                                                                           |
 | `memory://root/learned.md`             | Lessons captured by the `learn` tool                                                                                                     |
 | `memory://global/learned.md`           | Cross-project lessons (`scope: "global"`), when MuseMem global scope is on                                                               |
+| `memory://global/imported.md`          | Memories imported from other AI assistants, when present                                                                                 |
 | `memory://root/skills/<name>/SKILL.md` | A generated skill playbook                                                                                                               |
 | `memory://<memory-id>`                 | Full Mnemopi memory row (working or episodic) with a YAML frontmatter metadata header; only available when `memory.backend` is `mnemopi` |
 

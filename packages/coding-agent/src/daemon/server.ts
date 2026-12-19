@@ -7250,6 +7250,9 @@ export class DaemonServer {
 			case "memory.undoBatch": {
 				return this.#services.get<MemoryService>("memory").undoBatch(params ?? {});
 			}
+			case "memory.importMemories": {
+				return this.#services.get<MemoryService>("memory").importMemories(params ?? {});
+			}
 			case "session.shake": {
 				// TUI /shake parity:剥离工具结果/大块/图片释放上下文。
 				const p = (params ?? {}) as { sessionId: string; mode?: "elide" | "images" };

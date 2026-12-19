@@ -13417,3 +13417,184 @@ body.gui-resizing {
 		padding: 14px;
 	}
 }
+
+/* ── Settings → memory: import from another AI assistant (W575) ───────── */
+.gui-dialog.gui-dialog--memory-import {
+	width: min(640px, 94vw);
+	height: auto;
+	max-height: min(88vh, 820px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	overflow-x: clip;
+	--mp-scrollbar-tint: var(--mp-scrollbar-bg-l2);
+	--mp-scrollbar-tint-hover: var(--mp-scrollbar-hover-l2);
+}
+
+.gui-memory-import-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+	margin: 0;
+	min-width: 0;
+}
+
+.gui-memory-import-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-memory-import-head .gui-settings-page-title {
+	margin: 0;
+}
+
+.gui-memory-import-provider {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-memory-import-field-label {
+	font-size: 11.5px;
+	font-weight: 550;
+	color: var(--color-text-muted);
+}
+
+.gui-memory-import-step {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+}
+
+.gui-memory-import-step-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-memory-import-step-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--color-text);
+}
+
+.gui-memory-import-step-hint {
+	font-size: 11.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-memory-import-prompt-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-memory-import-prompt {
+	width: 100%;
+	height: 170px;
+	padding: 10px;
+	box-sizing: border-box;
+	resize: none;
+	overflow-y: auto;
+	overflow-x: clip;
+	font-size: 12px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+}
+
+.gui-memory-import-copy {
+	align-self: flex-end;
+	min-height: 26px;
+	padding: 4px 9px;
+	font-size: 11.5px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.gui-memory-import-paste {
+	width: 100%;
+	min-height: 112px;
+	max-height: 260px;
+	box-sizing: border-box;
+	resize: vertical;
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+.gui-memory-import-meta {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 12px;
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-memory-import-count {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+}
+
+.gui-memory-import-error,
+.gui-memory-import-success {
+	padding: 8px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-danger) 32%, var(--border));
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-danger) 9%, transparent);
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-danger);
+	overflow-wrap: anywhere;
+}
+
+.gui-memory-import-success {
+	border-color: color-mix(in oklab, var(--color-success, var(--color-accent)) 32%, var(--border));
+	background: color-mix(in oklab, var(--color-success, var(--color-accent)) 9%, transparent);
+	color: color-mix(in oklab, var(--color-success, var(--color-accent)) 76%, var(--color-text));
+}
+
+.gui-memory-import-privacy {
+	margin: 0;
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-memory-import-actions {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+	.gui-memory-import-body {
+		padding: 12px;
+		gap: 10px;
+	}
+
+	.gui-memory-import-step {
+		padding: 10px;
+	}
+
+	.gui-memory-import-actions .gui-btn {
+		flex: 1 1 auto;
+	}
+}
