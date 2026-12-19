@@ -4727,6 +4727,9 @@ export const settings = {
 	"Auto QA": "自动质量检测",
 	"Auto QA Push Endpoint": "自动质量检测推送端点",
 	"Auto Resume": "自动恢复",
+	"Auto Resume (CLI)": "自动恢复（CLI）",
+	"CLI only: reopen the most recent session in the current directory on launch (does not auto-continue interrupted desktop turns)":
+		"仅 CLI：启动时在当前目录重新打开最近的会话（不自动继续桌面端被中断的回合）",
 	"Auto Thinking Ceiling": "自动思考上限",
 	"Auto Thinking Model": "自动思考模型",
 	"Auto-Learn (experimental)": "自动学习（实验性）",
@@ -5402,6 +5405,9 @@ export const settings = {
 		"图片生成的供应商优先级；未列出者跟随当前会话供应商与内置顺序",
 	"Prioritized providers for the web_search tool; unlisted providers retain their default order afterward":
 		"web_search 工具的供应商优先级；未列出的供应商保持默认顺序",
+	"Prioritized providers for video generation; unlisted providers follow the active session provider and the built-in order":
+		"视频生成的供应商优先级；未列出者跟随当前会话供应商与内置顺序",
+	"Video Provider Order": "视频供应商顺序",
 	Priority: "优先级",
 	"Priority serving path: higher reliability, premium per-token pricing": "优先服务路径：可靠性更高，token 单价更高",
 	"Priority: native > trafilatura > lynx > parallel > jina": "优先级：native > trafilatura > lynx > parallel > jina",
