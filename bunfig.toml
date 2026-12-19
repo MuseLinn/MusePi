@@ -1,0 +1,17 @@
+[lint]
+# Ignore generated bundles, temporary verification artifacts, and browser-injected debug snippets.
+ignorePatterns = [
+	".tmp-verify/**",
+	"**/tool-views.generated.js",
+	"packages/coding-agent/src/export/html/template.js",
+	"apps/desktop/scripts/debug-pagination-jitter.*.js",
+]
+
+[[lint.overrides]]
+files = ["packages/browser-relay/extension/**"]
+globals = { chrome = "readonly" }
+
+[[lint.overrides]]
+files = ["packages/musepi-type/test/ark/type.test.ts"]
+# This file uses `expect<T>(value)` for compile-time narrowing checks without runtime matchers.
+rules = { "bun:test/valid-expect" = "off" }

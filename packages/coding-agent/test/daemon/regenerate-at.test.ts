@@ -142,7 +142,7 @@ describe("session.regenerateAt", () => {
 				onPublished: () => {},
 			}),
 		);
-		expect(
+		await expect(
 			server.handle("session.regenerateAt", { sessionId: "s1", messageId: "assistant:999" }, conn()),
 		).rejects.toThrow("Unknown message");
 	});

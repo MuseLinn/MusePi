@@ -707,7 +707,7 @@ export class ViewStore {
 				const content = "content" in msg ? contentToText(msg.content) : "";
 				return [
 					msg.role,
-					"model" in msg ? (String((msg as { model?: unknown }).model ?? "") ?? null) : null,
+					"model" in msg ? String((msg as { model?: unknown }).model ?? "") : null,
 					content,
 					expandForIndex(content),
 					// Mid-stream wire messages carry no timestamp yet; the

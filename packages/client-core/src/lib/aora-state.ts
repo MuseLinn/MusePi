@@ -349,6 +349,7 @@ function gateForSurface(state: AoraState, surface: AoraSurface): AoraState {
 			case "composing":
 			// Several subagents in flight is still work from the avatar's point of
 			// view (a small slot cannot draw an orbit).
+			// falls through
 			case "orbit":
 				return "working";
 			default:

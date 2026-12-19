@@ -70,18 +70,18 @@ describe("LZH/LHA", () => {
 
 	test("reports unsupported dynamic Huffman precisely", async () => {
 		const entries = await readFixture("lzh-unsupported-lh1.lzh", readLzh);
-		expect(extract(entries, "unsupported.txt")).rejects.toThrow("unsupported dynamic-Huffman method -lh1-");
+		await expect(extract(entries, "unsupported.txt")).rejects.toThrow("unsupported dynamic-Huffman method -lh1-");
 	});
 
 	test("rejects truncated headers and corrupt member CRCs", async () => {
 		const original = await fixtureBytes("lzh-level2-stored.lzh");
-		expect(
+		await expect(
 			readLzh(memoryByteSource(original.subarray(0, 12)), { limits: DEFAULT_ARCHIVE_LIMITS }),
 		).rejects.toBeInstanceOf(ArchiveError);
 		const corrupted = original.slice();
 		corrupted[corrupted.length - 2]! ^= 0x80;
 		const entries = await readLzh(memoryByteSource(corrupted), { limits: DEFAULT_ARCHIVE_LIMITS });
-		expect(extract(entries, "nested/repeat.txt")).rejects.toThrow("CRC-16 verification");
+		await expect(extract(entries, "nested/repeat.txt")).rejects.toThrow("CRC-16 verification");
 	});
 });
 
@@ -110,12 +110,12 @@ describe("ARJ", () => {
 		["arj-encrypted.arj", "Encrypted ARJ members are unsupported"],
 		["arj-multivolume.arj", "Multi-volume ARJ members are unsupported"],
 	] as const)("detects unsupported archive features in %s", async (fixture, message) => {
-		expect(readFixture(fixture, readArj)).rejects.toThrow(message);
+		await expect(readFixture(fixture, readArj)).rejects.toThrow(message);
 	});
 
 	test("reports unknown methods when extraction is requested", async () => {
 		const entries = await readFixture("arj-unsupported.arj", readArj);
-		expect(extract(entries, "hello.txt")).rejects.toThrow("unsupported compression method 7");
+		await expect(extract(entries, "hello.txt")).rejects.toThrow("unsupported compression method 7");
 	});
 
 	test("drops traversal paths while retaining safe entries", async () => {
@@ -125,12 +125,12 @@ describe("ARJ", () => {
 
 	test("rejects truncated and header-CRC-corrupt input", async () => {
 		const original = await fixtureBytes("arj-method1.arj");
-		expect(
+		await expect(
 			readArj(memoryByteSource(original.subarray(0, 20)), { limits: DEFAULT_ARCHIVE_LIMITS }),
 		).rejects.toBeInstanceOf(ArchiveError);
 		const corrupted = original.slice();
 		corrupted[12]! ^= 1;
-		expect(readArj(memoryByteSource(corrupted), { limits: DEFAULT_ARCHIVE_LIMITS })).rejects.toThrow(
+		await expect(readArj(memoryByteSource(corrupted), { limits: DEFAULT_ARCHIVE_LIMITS })).rejects.toThrow(
 			"archive header",
 		);
 	});

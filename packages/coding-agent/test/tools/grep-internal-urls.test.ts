@@ -352,7 +352,7 @@ describe("GrepTool internal URL resolution", () => {
 		const session = createSession();
 		const tool = new GrepTool(session);
 
-		expect(tool.execute("test-call", { pattern: "foo", path: "artifact://999" })).rejects.toThrow(
+		await expect(tool.execute("test-call", { pattern: "foo", path: "artifact://999" })).rejects.toThrow(
 			"Artifact 999 not found",
 		);
 	});
@@ -521,7 +521,7 @@ describe("GrepTool internal URL resolution", () => {
 		const session = createSession();
 		const tool = new GrepTool(session);
 
-		expect(tool.execute("test-call", { pattern: "foo", path: "artifact://999" })).rejects.toThrow(
+		await expect(tool.execute("test-call", { pattern: "foo", path: "artifact://999" })).rejects.toThrow(
 			"Artifact 999 not found",
 		);
 	});

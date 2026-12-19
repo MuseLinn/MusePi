@@ -131,12 +131,12 @@ describe("creation template store", () => {
 		expect(await deleteCreationTemplate(t.id, dir)).toBe(true);
 		expect(await deleteCreationTemplate(t.id, dir)).toBe(false);
 		expect(await listCreationTemplates(dir)).toEqual([]);
-		expect(deleteCreationTemplate("../escape", dir)).rejects.toThrow(/invalid creation template id/);
+		await expect(deleteCreationTemplate("../escape", dir)).rejects.toThrow(/invalid creation template id/);
 	});
 
 	it("save re-validates metadata (16 KiB cap holds for templates too)", async () => {
 		const dir = tmpDir();
-		expect(
+		await expect(
 			saveCreationTemplate(
 				{ tab: "prototype", metadata: { version: 1, filler: "x".repeat(PROJECT_METADATA_LIMIT_BYTES + 1) } },
 				dir,

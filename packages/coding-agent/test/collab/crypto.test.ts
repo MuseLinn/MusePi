@@ -23,13 +23,13 @@ describe("collab crypto", () => {
 		const key = await importRoomKey(generateRoomKey());
 		const sealed = await seal(key, { t: "abort" });
 		sealed[sealed.length - 1]! ^= 0xff;
-		expect(open(key, sealed)).rejects.toThrow();
+		await expect(open(key, sealed)).rejects.toThrow();
 	});
 
 	it("rejects frames sealed with a different key", async () => {
 		const sealed = await seal(await importRoomKey(generateRoomKey()), { t: "abort" });
 		const otherKey = await importRoomKey(generateRoomKey());
-		expect(open(otherKey, sealed)).rejects.toThrow();
+		await expect(open(otherKey, sealed)).rejects.toThrow();
 	});
 });
 

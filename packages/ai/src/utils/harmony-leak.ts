@@ -78,6 +78,7 @@ const FENCE_RE = /^\s*(?:```+|~~~+)/;
 // Armenian, Kannada, Telugu, Devanagari, Arabic, Malayalam.
 const SCRIPT_CLASS =
 	"\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u0400-\u04FF\u0E00-\u0E7F\u10A0-\u10FF\u0530-\u058F\u0C80-\u0CFF\u0C00-\u0C7F\u0900-\u097F\u0600-\u06FF\u0D00-\u0D7F";
+// eslint-disable-next-line no-misleading-character-class -- intentional Unicode script-range scan, not grapheme matching
 const SCRIPT_RUN_RE = new RegExp(`[${SCRIPT_CLASS}]{2,}`, "u");
 
 // Recovery registry. Each entry's parser must recognize the configured
@@ -471,6 +472,7 @@ function sha8(text: string): string {
 	return Bun.sha(text, "hex").slice(0, 8);
 }
 
+// eslint-disable-next-line no-misleading-character-class -- intentional Unicode script-range filter, not grapheme matching
 const PREVIEW_KEEP_RE = new RegExp(`[${SCRIPT_CLASS}\\s】【”“…」「、。]`, "u");
 const PREVIEW_TOKEN_RE =
 	/^(?:to=functions\.[A-Za-z_]\w*|analysis|commentary|assistant|user|system|developer|tool|changedFiles|RTLU|Jsii(?:_commentary)?|\x4aapgolly)/;

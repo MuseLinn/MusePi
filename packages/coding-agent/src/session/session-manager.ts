@@ -222,6 +222,7 @@ function isDraftOnlyMetadataEntry(entry: SessionEntry): boolean {
 		case "credential_pin":
 		// A usage record is accounting, not conversation: a session holding only
 		// these still has nothing to resume.
+		// falls through
 		case "model_usage":
 			return true;
 		default:

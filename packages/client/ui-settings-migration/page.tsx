@@ -170,7 +170,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 		}
 	};
 
-	const useDownload = async (filePath: string): Promise<void> => {
+	const selectDownload = async (filePath: string): Promise<void> => {
 		if (!rpc) return;
 		try {
 			const read = await rpc.request<{ content: string | null }>("fs.read", { path: filePath });
@@ -415,7 +415,7 @@ export default function MigrationSettingsPage({ rpc }: MigrationSettingsProps): 
 						<ul className="gui-migration-download-chips" data-grok-downloads="">
 							{downloads.map(file => (
 								<li key={file.path}>
-									<button type="button" className="gui-btn gui-btn--sm" onClick={() => void useDownload(file.path)}>
+									<button type="button" className="gui-btn gui-btn--sm" onClick={() => void selectDownload(file.path)}>
 										{file.name}
 									</button>
 								</li>
