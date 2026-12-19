@@ -33,6 +33,25 @@ export const VIDEO_PROVIDER_CHOICES: readonly VideoProviderChoice[] = [
 	},
 ];
 
+/** Default video model id per provider (single source of truth; user settings override via `providers.videoModels`). */
+export const DEFAULT_VIDEO_MODELS: Readonly<Record<string, string>> = {
+	agnes: "agnes-video-v2.0",
+	"agnes-global": "agnes-video-v2.0",
+};
+
+/** Resolve video model id: explicit tool arg > user `providers.videoModels[provider]` > built-in default. */
+export function resolveVideoModel(
+	provider: VideoProvider,
+	requested?: string,
+	configuredModels?: Readonly<Record<string, string>>,
+): string | undefined {
+	const explicit = requested?.trim();
+	if (explicit) return explicit;
+	const configured = configuredModels?.[provider]?.trim();
+	if (configured) return configured;
+	return DEFAULT_VIDEO_MODELS[provider];
+}
+
 export interface VideoGenerationRequest {
 	readonly prompt: string;
 	readonly image?: string;

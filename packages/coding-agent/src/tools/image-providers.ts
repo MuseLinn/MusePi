@@ -85,6 +85,33 @@ export function isImageProviderId(value: unknown): value is ImageProvider {
 	return typeof value === "string" && AUTO_IMAGE_PROVIDER_ORDER.includes(value as ImageProvider);
 }
 
+/** Default image model id per provider (single source of truth; user settings override via `providers.imageModels`). */
+export const DEFAULT_IMAGE_MODELS: Readonly<Record<string, string>> = {
+	agnes: "agnes-image-2.1-flash",
+	"agnes-global": "agnes-image-2.1-flash",
+	antigravity: "gemini-3-pro-image",
+	gemini: "gemini-3-pro-image-preview",
+	openai: "gpt-image-2",
+	"openai-codex": "gpt-image-2",
+	openrouter: "google/gemini-3-pro-image-preview",
+	xai: "grok-imagine-image",
+	minimax: "image-01",
+	meta: "muse-image-1.0",
+};
+
+/** Resolve image model id: explicit tool arg > user `providers.imageModels[provider]` > built-in default. */
+export function resolveImageModel(
+	provider: ImageProvider,
+	requested?: string,
+	configuredModels?: Readonly<Record<string, string>>,
+): string | undefined {
+	const explicit = requested?.trim();
+	if (explicit) return explicit;
+	const configured = configuredModels?.[provider]?.trim();
+	if (configured) return configured;
+	return DEFAULT_IMAGE_MODELS[provider];
+}
+
 /** Video generation backends surfaced by the daemon `media.providers` RPC.
  *  Agnes runs text/keyframes-to-video on the same credentials as its image
  *  models (`agnes_video_gen` tool); the model id mirrors

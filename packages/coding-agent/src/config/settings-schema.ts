@@ -39,6 +39,7 @@ import {
 	TINY_TITLE_MODEL_VALUES,
 } from "../tiny/models";
 import { IMAGE_PROVIDER_CHOICES, type ImageProvider } from "../tools/image-providers";
+import { VIDEO_PROVIDER_CHOICES, type VideoProvider } from "../tools/video-providers";
 import {
 	DEFAULT_TTS_LOCAL_MODEL_KEY,
 	DEFAULT_TTS_VOICE,
@@ -6432,6 +6433,27 @@ export const SETTINGS_SCHEMA = {
 			options: IMAGE_PROVIDER_CHOICES,
 			ordered: true,
 		},
+	},
+	"providers.imageModels": {
+		type: "record",
+		default: EMPTY_STRING_RECORD,
+	},
+	"providers.videoOrder": {
+		type: "array",
+		default: [] as VideoProvider[],
+		ui: {
+			tab: "providers",
+			group: "Services",
+			label: "Video Provider Order",
+			description:
+				"Prioritized providers for video generation; unlisted providers follow the active session provider and the built-in order",
+			options: VIDEO_PROVIDER_CHOICES,
+			ordered: true,
+		},
+	},
+	"providers.videoModels": {
+		type: "record",
+		default: EMPTY_STRING_RECORD,
 	},
 	"providers.fireworksTier": {
 		type: "enum",

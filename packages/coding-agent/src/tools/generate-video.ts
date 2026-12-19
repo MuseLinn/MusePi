@@ -13,6 +13,7 @@ import { agnesVideoGenTool } from "./agnes-video-gen";
 import {
 	candidateVideoProviders,
 	getVideoProvider,
+	resolveVideoModel,
 	type VideoGenerationDetails,
 	type VideoProvider,
 	type VideoProviderResolveContext,
@@ -57,10 +58,17 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 				getApiKeyForProvider: (provider, sid) => ctx.modelRegistry.getApiKeyForProvider(provider, sid),
 			};
 
+			const configuredOrder = ctx.settings?.get?.("providers.videoOrder") as readonly VideoProvider[] | undefined;
+			const configuredModels = ctx.settings?.get?.("providers.videoModels") as Readonly<Record<string, string>> | undefined;
 			const requested = params.provider?.trim() || undefined;
-			const candidates = candidateVideoProviders(requested, ctx.model?.provider);
+			const candidates = candidateVideoProviders(
+				requested,
+				ctx.model?.provider,
+				configuredOrder && configuredOrder.length > 0 ? configuredOrder : undefined,
+			);
 
 			for (const providerId of candidates) {
+				const resolvedModel = resolveVideoModel(providerId, params.model, configuredModels);
 				const custom = getVideoProvider(providerId);
 				if (custom) {
 					const available = custom.isAvailable ? await custom.isAvailable(resolveCtx) : true;
@@ -79,7 +87,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 							numInferenceSteps: params.num_inference_steps,
 							keyframes: params.keyframes,
 							wait: params.wait,
-							model: params.model,
+							model: resolvedModel,
 							signal,
 							fetchImpl,
 						},
@@ -90,6 +98,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 						details: {
 							...result.details,
 							provider: result.details.provider ?? providerId,
+							...(resolvedModel ? { model: result.details.model ?? resolvedModel } : {}),
 						},
 					};
 				}
@@ -101,6 +110,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 						details: {
 							...agnesResult.details,
 							provider: providerId as VideoProvider,
+							...(resolvedModel ? { model: resolvedModel } : {}),
 						},
 					};
 				}
