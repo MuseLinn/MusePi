@@ -6,7 +6,12 @@ import {
 	type MCPServerConnection,
 	type MCPToolDefinition,
 } from "../../mcp/types";
-import { MCP_APP_MAX_MODEL_CONTEXT_BYTES, MCP_APP_MAX_RESOURCE_BYTES, McpAppsService } from "./mcp-apps-service";
+import {
+	formatMcpAppModelContextBlock,
+	MCP_APP_MAX_MODEL_CONTEXT_BYTES,
+	MCP_APP_MAX_RESOURCE_BYTES,
+	McpAppsService,
+} from "./mcp-apps-service";
 
 function makeFixture(
 	tools: MCPToolDefinition[],
@@ -177,5 +182,25 @@ describe("McpAppsService", () => {
 				structuredContent: { pad: "a".repeat(MCP_APP_MAX_MODEL_CONTEXT_BYTES + 1) },
 			}),
 		).toThrow("exceeds");
+	});
+
+	test("formats consumed silent model context into a compact XML block", () => {
+		expect(formatMcpAppModelContextBlock([])).toBeUndefined();
+		const block = formatMcpAppModelContextBlock([
+			{
+				appKey: "acme/deployments",
+				content: [{ type: "text", text: "Selected region: us-east" }],
+				structuredContent: { env: "prod" },
+				updatedAt: 1,
+			},
+			{
+				appKey: "acme/empty",
+				content: [{ type: "text", text: "   " }],
+				updatedAt: 2,
+			},
+		]);
+		expect(block).toBe(
+			'<mcp-app-context>\n[acme/deployments]\nSelected region: us-east\n{"env":"prod"}\n</mcp-app-context>',
+		);
 	});
 });

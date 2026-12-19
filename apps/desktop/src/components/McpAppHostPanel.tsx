@@ -2,8 +2,10 @@
  * McpAppHostPanel — right-panel (`aux_pane`) host for SEP-1865 MCP Apps.
  *
  * Renders tabs owned by a `McpAppTabStore` (single tab per `(server, tool)`
- * with in-place refresh), loads `ui://` HTML via `mcp.apps.readResource`, and
- * wires `McpAppFrame` callbacks to the daemon `mcp.apps.*` RPC bridge.
+ * with in-place refresh and keep-alive iframes so tab switches never reload or
+ * drop UI state), auto-discovers live `ui://` apps via `mcp.apps.list` when
+ * empty, loads HTML via `mcp.apps.readResource`, and wires `McpAppFrame`
+ * callbacks to the daemon `mcp.apps.*` RPC bridge.
  */
 import { McpAppFrame, type McpAppFrameProps } from "@musepi/client-core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -11,6 +13,8 @@ import {
 	clearMcpAppModelContext,
 	createMcpAppCallbacks,
 	extractMcpAppHtml,
+	listMcpApps,
+	type McpAppDescriptor,
 	type McpAppsRpc,
 	type McpAppTabStore,
 	mcpAppTabStore,
@@ -47,9 +51,30 @@ export function McpAppHostPanel({
 	const tabs = useMemo(() => store.list(), [store, snapshot]);
 	const activeTab = useMemo(() => store.getActive(), [store, snapshot]);
 
+	const [availableApps, setAvailableApps] = useState<readonly McpAppDescriptor[]>([]);
+	const [discovering, setDiscovering] = useState(false);
 	const [loadedHtml, setLoadedHtml] = useState<Record<string, string>>({});
 	const [loadingKey, setLoadingKey] = useState<string | null>(null);
 	const [errorByKey, setErrorByKey] = useState<Record<string, string>>({});
+
+	const refreshDiscovery = useCallback(async () => {
+		if (!rpc) return;
+		setDiscovering(true);
+		try {
+			const res = await listMcpApps(rpc, { sessionId, cwd });
+			setAvailableApps(res.apps.filter(app => typeof app.ui?.resourceUri === "string"));
+		} catch {
+			setAvailableApps([]);
+		} finally {
+			setDiscovering(false);
+		}
+	}, [rpc, sessionId, cwd]);
+
+	useEffect(() => {
+		if (tabs.length === 0) {
+			void refreshDiscovery();
+		}
+	}, [tabs.length, refreshDiscovery]);
 
 	const loadResource = useCallback(
 		async (appKey: string, serverName: string, resourceUri: string, force = false) => {
@@ -109,40 +134,111 @@ export function McpAppHostPanel({
 		[rpc, sessionId, store],
 	);
 
-	const activeCallbacks = useMemo(() => {
-		if (!rpc || !activeTab) return undefined;
-		return createMcpAppCallbacks({
-			rpc,
-			serverName: activeTab.serverName,
-			toolName: activeTab.toolName,
-			sessionId,
-			cwd,
-			onSendMessage,
-			onOpenLink,
-		});
-	}, [rpc, activeTab, sessionId, cwd, onSendMessage, onOpenLink]);
+	const callbacksByKey = useMemo(() => {
+		if (!rpc) return new Map<string, McpAppFrameProps["callbacks"]>();
+		const map = new Map<string, McpAppFrameProps["callbacks"]>();
+		for (const tab of tabs) {
+			map.set(
+				tab.appKey,
+				createMcpAppCallbacks({
+					rpc,
+					serverName: tab.serverName,
+					toolName: tab.toolName,
+					sessionId,
+					cwd,
+					onSendMessage,
+					onOpenLink,
+				}),
+			);
+		}
+		return map;
+	}, [rpc, tabs, sessionId, cwd, onSendMessage, onOpenLink]);
 
 	if (tabs.length === 0 || !activeTab) {
 		return (
 			<div
 				style={{
 					display: "flex",
-					alignItems: "center",
-					justifyContent: "center",
+					flexDirection: "column",
 					height: "100%",
-					padding: "16px",
+					padding: "12px",
+					gap: "10px",
 					fontSize: "13px",
 					color: "var(--color-text-muted, inherit)",
 				}}
 			>
-				暂无打开的 MCP App
+				<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+					<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>MCP Apps</span>
+					{rpc ? (
+						<button
+							type="button"
+							onClick={() => void refreshDiscovery()}
+							style={{
+								background: "transparent",
+								border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
+								borderRadius: "6px",
+								padding: "2px 8px",
+								fontSize: "12px",
+								color: "var(--color-text-muted, inherit)",
+								cursor: "pointer",
+							}}
+						>
+							刷新
+						</button>
+					) : null}
+				</div>
+				{discovering ? (
+					<div style={{ fontSize: "12px" }}>正在发现可用的 MCP Apps…</div>
+				) : availableApps.length === 0 ? (
+					<div style={{ fontSize: "12px", lineHeight: "18px" }}>
+						暂无已连接的 MCP App。连接声明了 <code>ui://</code> 资源的 MCP 服务后会显示在这里。
+					</div>
+				) : (
+					<div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+						{availableApps.map(app => {
+							const uri = app.ui?.resourceUri;
+							if (!uri) return null;
+							const label = `${app.serverName}/${app.toolName}`;
+							return (
+								<button
+									key={label}
+									type="button"
+									onClick={() =>
+										store.openOrRefresh({
+											serverName: app.serverName,
+											toolName: app.toolName,
+											resourceUri: uri,
+											title: app.toolName,
+										})
+									}
+									style={{
+										display: "flex",
+										flexDirection: "column",
+										alignItems: "flex-start",
+										gap: "2px",
+										padding: "8px 10px",
+										borderRadius: "8px",
+										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
+										background: "transparent",
+										color: "var(--color-text, inherit)",
+										cursor: "pointer",
+										textAlign: "left",
+									}}
+								>
+									<span style={{ fontSize: "12px", fontWeight: 500 }}>{label}</span>
+									{app.description ? (
+										<span style={{ fontSize: "11px", color: "var(--color-text-muted, inherit)" }}>
+											{app.description}
+										</span>
+									) : null}
+								</button>
+							);
+						})}
+					</div>
+				)}
 			</div>
 		);
 	}
-
-	const activeHtml = activeTab.html ?? loadedHtml[activeTab.appKey];
-	const activeError = errorByKey[activeTab.appKey];
-	const isLoading = loadingKey === activeTab.appKey && activeHtml === undefined;
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "8px", minHeight: 0 }}>
@@ -216,44 +312,61 @@ export function McpAppHostPanel({
 				})}
 			</div>
 
-			<div style={{ flex: 1, minHeight: 0 }}>
-				{activeError ? (
-					<div
-						style={{
-							padding: "12px",
-							border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-							borderRadius: "8px",
-							fontSize: "12px",
-							color: "var(--color-danger, inherit)",
-						}}
-					>
-						加载失败：{activeError}
-					</div>
-				) : isLoading || activeHtml === undefined ? (
-					<div
-						style={{
-							padding: "12px",
-							fontSize: "12px",
-							color: "var(--color-text-muted, inherit)",
-						}}
-					>
-						正在加载 MCP App…
-					</div>
-				) : (
-					<McpAppFrame
-						serverName={activeTab.serverName}
-						toolName={activeTab.toolName}
-						title={activeTab.title}
-						html={activeHtml}
-						surface="aux_pane"
-						toolInput={activeTab.toolInput}
-						toolResult={activeTab.toolResult}
-						callbacks={activeCallbacks}
-						onRefresh={() =>
-							void loadResource(activeTab.appKey, activeTab.serverName, activeTab.resourceUri, true)
-						}
-					/>
-				)}
+			{/* Keep mounted iframes alive across tab switches for instant, flicker-free UX. */}
+			<div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+				{tabs.map(tab => {
+					const active = tab.appKey === activeTab.appKey;
+					const html = tab.html ?? loadedHtml[tab.appKey];
+					const error = errorByKey[tab.appKey];
+					const isLoading = loadingKey === tab.appKey && html === undefined;
+					return (
+						<div
+							key={tab.appKey}
+							style={{
+								display: active ? "flex" : "none",
+								flexDirection: "column",
+								height: "100%",
+								width: "100%",
+							}}
+						>
+							{error ? (
+								<div
+									style={{
+										padding: "12px",
+										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
+										borderRadius: "8px",
+										fontSize: "12px",
+										color: "var(--color-danger, inherit)",
+									}}
+								>
+									加载失败：{error}
+								</div>
+							) : isLoading || html === undefined ? (
+								<div
+									style={{
+										padding: "12px",
+										fontSize: "12px",
+										color: "var(--color-text-muted, inherit)",
+									}}
+								>
+									正在加载 MCP App…
+								</div>
+							) : (
+								<McpAppFrame
+									serverName={tab.serverName}
+									toolName={tab.toolName}
+									title={tab.title}
+									html={html}
+									surface="aux_pane"
+									toolInput={tab.toolInput}
+									toolResult={tab.toolResult}
+									callbacks={callbacksByKey.get(tab.appKey)}
+									onRefresh={() => void loadResource(tab.appKey, tab.serverName, tab.resourceUri, true)}
+								/>
+							)}
+						</div>
+					);
+				})}
 			</div>
 		</div>
 	);

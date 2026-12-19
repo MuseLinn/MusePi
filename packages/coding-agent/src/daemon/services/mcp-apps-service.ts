@@ -293,3 +293,30 @@ export class McpAppsService implements DaemonService {
 		return { ok: true };
 	}
 }
+
+/**
+ * Format consumed silent MCP App UI context snapshots into a compact text block
+ * appended to the user's next turn so the model sees current UI state without
+ * extra LLM turns triggered by UI interactions.
+ */
+export function formatMcpAppModelContextBlock(entries: readonly McpAppModelContextEntry[]): string | undefined {
+	if (entries.length === 0) return undefined;
+	const sections: string[] = [];
+	for (const entry of entries) {
+		const parts: string[] = [];
+		if (entry.content && entry.content.length > 0) {
+			for (const item of entry.content) {
+				if (item.type === "text" && item.text.trim().length > 0) {
+					parts.push(item.text.trim());
+				}
+			}
+		}
+		if (entry.structuredContent !== undefined) {
+			parts.push(JSON.stringify(entry.structuredContent));
+		}
+		if (parts.length === 0) continue;
+		sections.push(`[${entry.appKey}]\n${parts.join("\n")}`);
+	}
+	if (sections.length === 0) return undefined;
+	return `<mcp-app-context>\n${sections.join("\n\n")}\n</mcp-app-context>`;
+}

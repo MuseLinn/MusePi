@@ -417,7 +417,7 @@ import { type LibraryMemoryFileRead, type LibraryMemoryWorkspace, LibraryService
 import { LivenessService } from "./services/liveness-service";
 import { MailDaemonService } from "./services/mail-service";
 import { MarketplaceService } from "./services/marketplace-service";
-import { McpAppsService } from "./services/mcp-apps-service";
+import { formatMcpAppModelContextBlock, McpAppsService } from "./services/mcp-apps-service";
 import { McpOAuthService } from "./services/mcp-oauth-service";
 import { McpServersService } from "./services/mcp-servers-service";
 import { MemoryService } from "./services/memory-service";
@@ -4982,7 +4982,18 @@ export class DaemonServer {
 				// user's literal "." — same text the TUI input-controller
 				// sends. The GUI passes the raw shortcut and the daemon is the
 				// single authority for the directive text.
-				const sendContent = p.deliverAs === "continue" ? manualContinuePrompt : content;
+				const baseSendContent = p.deliverAs === "continue" ? manualContinuePrompt : content;
+				// Inject silent MCP App UI context (if any) into the next turn without
+				// perturbing the user-facing idempotency fingerprint above.
+				const consumedAppContext = this.#services
+					.get<McpAppsService>("mcpApps")
+					.getModelContext({ sessionId: p.sessionId, consume: true }).entries;
+				const appContextBlock = formatMcpAppModelContextBlock(consumedAppContext);
+				const sendContent = !appContextBlock
+					? baseSendContent
+					: typeof baseSendContent === "string"
+						? `${baseSendContent}\n\n${appContextBlock}`
+						: [...baseSendContent, { type: "text" as const, text: appContextBlock }];
 				// A bot chat runs the identity's CURRENT model: re-apply only for
 				// a send that will actually dispatch — duplicate acks, conflicts
 				// and expired-attachment failures above have already returned or
