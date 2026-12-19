@@ -5082,6 +5082,75 @@
  * provider as a whole settings section — divider plus 26px padding around two
  * short rows — so six providers read as a very long, empty list with the
  * status and the action on different lines. */
+.gui-media-banner {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 16px 18px;
+	margin-top: 6px;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	background:
+		radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent, var(--color-accent)) 14%, transparent), transparent 62%),
+		var(--surface, var(--color-surface));
+}
+
+.gui-media-banner-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--accent, var(--color-accent)) 30%, var(--border));
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 12%, transparent);
+	color: var(--accent, var(--color-accent));
+}
+
+.gui-media-banner-copy {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-media-banner-title {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg, var(--color-text));
+}
+
+.gui-media-banner-sub {
+	margin: 3px 0 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--fg-muted, var(--color-text-muted));
+}
+
+.gui-media-banner-metrics {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.gui-media-banner-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface) 75%, transparent);
+	font-size: 11.5px;
+	color: var(--fg-muted, var(--color-text-muted));
+	white-space: nowrap;
+}
+
+.gui-media-banner-pill strong {
+	color: var(--fg, var(--color-text));
+	font-weight: 600;
+}
+
 .gui-media-group {
 	margin-top: 22px;
 }

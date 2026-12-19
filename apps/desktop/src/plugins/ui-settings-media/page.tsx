@@ -351,9 +351,36 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		pendingLogins,
 	};
 
+	const imageReadyCount = imageProviders.filter(p => p.configured).length;
+	const videoReadyCount = videoProviders.filter(p => p.configured).length;
+
 	return (
 		<>
-			<p className="gui-settings-page-subtitle">{t("settings.imageVideoGenSubtitle")}</p>
+			<div className="gui-media-banner" data-media-banner="">
+				<span className="gui-media-banner-icon" aria-hidden="true">
+					<Icon name="image" size={18} />
+				</span>
+				<div className="gui-media-banner-copy">
+					<div className="gui-media-banner-title">
+						{t("settings.imageGenerationProviders")} · {t("settings.videoGenerationProviders")}
+					</div>
+					<p className="gui-media-banner-sub">{t("settings.imageVideoGenSubtitle")}</p>
+				</div>
+				<div className="gui-media-banner-metrics">
+					<span className="gui-media-banner-pill">
+						<span>{t("settings.imageGenerationProviders")}</span>
+						<strong>
+							{imageReadyCount}/{imageProviders.length}
+						</strong>
+					</span>
+					<span className="gui-media-banner-pill">
+						<span>{t("settings.videoGenerationProviders")}</span>
+						<strong>
+							{videoReadyCount}/{videoProviders.length}
+						</strong>
+					</span>
+				</div>
+			</div>
 
 			<MediaProviderGroup
 				title={t("settings.imageGenerationProviders")}
