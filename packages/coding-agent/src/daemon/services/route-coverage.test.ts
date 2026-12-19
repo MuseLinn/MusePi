@@ -40,6 +40,7 @@ import { LibraryService } from "./library-service";
 import { LivenessService } from "./liveness-service";
 import { MailDaemonService } from "./mail-service";
 import { MarketplaceService } from "./marketplace-service";
+import { McpAppsService } from "./mcp-apps-service";
 import { McpOAuthService } from "./mcp-oauth-service";
 import { McpServersService } from "./mcp-servers-service";
 import { MemoryService } from "./memory-service";
@@ -356,6 +357,13 @@ function buildRegistry(): HostServices {
 	services.register(
 		new McpServersService({
 			userConfigPath: () => join(mkdtempSync(join(tmpdir(), "musepi-mcp-")), "mcp.json"),
+		}),
+	);
+	// McpAppsService：只认领路由（本测试不连接 MCP server），stub 掉宿主访问。
+	services.register(
+		new McpAppsService({
+			resolveCwd: () => "",
+			getManager: () => undefined,
 		}),
 	);
 	// McpOAuthService：只认领路由（本测试不发起登录），宿主访问全部 stub。

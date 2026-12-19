@@ -20,6 +20,7 @@ import { normalizeLocalScheme } from "../render/path-utils";
 import type { Theme } from "../render/theme/theme";
 import type { OutputMeta } from "../tools/output-meta";
 import { ToolAbortError, throwIfAborted } from "../tools/tool-errors";
+import { extractMCPAppMeta, isToolVisibleToModel, type MCPAppMeta } from "./apps";
 import { callTool } from "./client";
 import { renderMCPCall, renderMCPResult } from "./render";
 import type {
@@ -189,8 +190,12 @@ export interface MCPToolDetails {
 	isError?: boolean;
 	/** Raw content from MCP response */
 	rawContent?: MCPContent[];
+	/** Structured output payload from MCP response (SEP-1865 MCP Apps). */
+	structuredContent?: unknown;
 	/** Structured metadata from the MCP response */
 	mcpMeta?: Record<string, unknown>;
+	/** Parsed SEP-1865 MCP App metadata when the tool declares a valid `ui://` view. */
+	ui?: MCPAppMeta;
 	/** Provider ID (e.g., "claude", "mcp-json") */
 	provider?: string;
 	/** Provider display name (e.g., "Claude Code", "MCP Config") */
@@ -232,6 +237,7 @@ function buildResult(
 	mcpToolName: string,
 	provider?: string,
 	providerName?: string,
+	ui?: MCPAppMeta,
 ): CustomToolResult<MCPToolDetails> {
 	const text = formatMCPContent(result.content);
 	const details: MCPToolDetails = {
@@ -239,7 +245,9 @@ function buildResult(
 		mcpToolName,
 		isError: result.isError,
 		rawContent: result.content,
+		...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
 		mcpMeta: result._meta,
+		...(ui !== undefined ? { ui } : {}),
 		provider,
 		providerName,
 	};
@@ -498,9 +506,10 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 	 */
 	readonly strict = false as const;
 
-	/** Create MCPTool instances for all tools from an MCP server connection */
+	/** Create MCPTool instances for all model-visible tools from an MCP server connection */
 	static fromTools(connection: MCPServerConnection, tools: MCPToolDefinition[], reconnect?: MCPReconnect): MCPTool[] {
-		const usable = connection.config.readOnlyTools === true ? filterReadOnlyTools(tools) : tools;
+		const modelVisible = tools.filter(isToolVisibleToModel);
+		const usable = connection.config.readOnlyTools === true ? filterReadOnlyTools(modelVisible) : modelVisible;
 		return usable.map(tool => new MCPTool(connection, tool, reconnect));
 	}
 
@@ -559,12 +568,14 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 				);
 			}
 			this.connection = attempt.connection;
+			const ui = extractMCPAppMeta(this.tool);
 			return buildResult(
 				attempt.result,
 				attempt.connection.name,
 				this.tool.name,
 				attempt.connection._source?.provider ?? provider,
 				attempt.connection._source?.providerName ?? providerName,
+				ui,
 			);
 		} catch (error) {
 			rethrowIfAborted(error, signal);
@@ -575,9 +586,10 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 					this.connection = newConn;
 					const retryProvider = newConn._source?.provider ?? provider;
 					const retryProviderName = newConn._source?.providerName ?? providerName;
+					const ui = extractMCPAppMeta(this.tool);
 					try {
 						const result = await callTool(newConn, this.tool.name, args, { signal });
-						return buildResult(result, newConn.name, this.tool.name, retryProvider, retryProviderName);
+						return buildResult(result, newConn.name, this.tool.name, retryProvider, retryProviderName, ui);
 					} catch (retryError) {
 						rethrowIfAborted(retryError, signal);
 						return buildErrorResult(

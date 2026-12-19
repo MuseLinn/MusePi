@@ -300,6 +300,29 @@ export {
 	useUiThemePreferences,
 } from "./lib/theme";
 export * from "./lib/tooltips";
+export { McpAppFrame, type McpAppFrameProps } from "./mcp-apps/McpAppFrame";
+export {
+	buildMCPAppHostCapabilities,
+	DEFAULT_MCP_APP_CSP,
+	handleMCPAppNotification,
+	handleMCPAppRequest,
+	injectMCPAppCspMeta,
+	isMCPAppNotification,
+	isMCPAppRequest,
+	MCP_APP_INLINE_FALLBACK_HEIGHT_PX,
+	MCP_APP_INLINE_MAX_HEIGHT_PX,
+	MCP_APP_PROTOCOL_VERSION,
+	type MCPAppBridgeCallbacks,
+	type MCPAppDisplayMode,
+	type MCPAppHostCapabilities,
+	type MCPAppHostContext,
+	type MCPAppJsonRpcNotification,
+	type MCPAppJsonRpcRequest,
+	type MCPAppJsonRpcResponse,
+	type MCPAppSurface,
+	readMCPAppHostContext,
+	sanitizeExternalLinkUrl,
+} from "./mcp-apps/protocol";
 export * from "./tool-render";
 export { DiffBlock, type DiffLayout } from "./tool-render/parts";
 export { UI_BLOCK_ANSWER_EVENT, type UiBlockAnswerDetail } from "./ui-blocks/answers";

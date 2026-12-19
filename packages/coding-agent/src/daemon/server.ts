@@ -417,6 +417,7 @@ import { type LibraryMemoryFileRead, type LibraryMemoryWorkspace, LibraryService
 import { LivenessService } from "./services/liveness-service";
 import { MailDaemonService } from "./services/mail-service";
 import { MarketplaceService } from "./services/marketplace-service";
+import { McpAppsService } from "./services/mcp-apps-service";
 import { McpOAuthService } from "./services/mcp-oauth-service";
 import { McpServersService } from "./services/mcp-servers-service";
 import { MemoryService } from "./services/memory-service";
@@ -1243,6 +1244,17 @@ export class DaemonServer {
 					(request.sessionId ? this.#host.get(request.sessionId)?.cwd : undefined) ??
 					this.#host.cwd(),
 				probeManager: cwd => this.#host.mcpManagerForCwd(cwd),
+			}),
+		);
+		// SEP-1865 MCP Apps bridge (`io.modelcontextprotocol/ui`): resource reads,
+		// visibility-gated app tool calls, and silent per-session model context.
+		this.#services.register(
+			new McpAppsService({
+				resolveCwd: request =>
+					request.cwd ??
+					(request.sessionId ? this.#host.get(request.sessionId)?.cwd : undefined) ??
+					this.#host.cwd(),
+				getManager: cwd => this.#host.mcpManagerForCwd(cwd),
 			}),
 		);
 		// Browser OAuth login for one configured http/sse server (settings → MCP
@@ -3371,6 +3383,24 @@ export class DaemonServer {
 				// 并经 live manager 注入凭据；两种都只做一次真实握手后释放，
 				// 不把服务器挂进任何会话。
 				return this.#services.get<McpServersService>("mcpServers").probe(params ?? {});
+			}
+			case "mcp.apps.list": {
+				return this.#services.get<McpAppsService>("mcpApps").list(params ?? {});
+			}
+			case "mcp.apps.readResource": {
+				return this.#services.get<McpAppsService>("mcpApps").readResource(params ?? {});
+			}
+			case "mcp.apps.callTool": {
+				return this.#services.get<McpAppsService>("mcpApps").callTool(params ?? {});
+			}
+			case "mcp.apps.updateModelContext": {
+				return this.#services.get<McpAppsService>("mcpApps").updateModelContext(params ?? {});
+			}
+			case "mcp.apps.getModelContext": {
+				return this.#services.get<McpAppsService>("mcpApps").getModelContext(params ?? {});
+			}
+			case "mcp.apps.clearModelContext": {
+				return this.#services.get<McpAppsService>("mcpApps").clearModelContext(params ?? {});
 			}
 			case "mcp.oauth.start": {
 				// 浏览器授权登录：返回 {flowId, authorizationUrl}，登录在后台完成。

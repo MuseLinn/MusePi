@@ -6,6 +6,7 @@
  */
 
 // Client
+export * from "./apps";
 export * from "./client";
 // Config
 export * from "./config";

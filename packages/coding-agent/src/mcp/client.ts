@@ -6,6 +6,7 @@
 import * as path from "node:path";
 import * as url from "node:url";
 import { getProjectDir, logger, withTimeout } from "@musepi/pi-utils";
+import { buildMCPAppsClientCapability } from "./apps";
 import { validateServerConfig } from "./config";
 import { describeMCPTimeout, isMCPTimeoutEnabled, resolveMCPTimeoutMs } from "./timeout";
 import { createHttpTransport } from "./transports/http";
@@ -38,7 +39,6 @@ import type {
 	MCPToolsListResult,
 	MCPTransport,
 } from "./types";
-
 import { MCP_PROTOCOL_VERSION } from "./types";
 
 /** Client info sent during initialization */
@@ -101,6 +101,7 @@ async function initializeConnection(
 		protocolVersion: MCP_PROTOCOL_VERSION,
 		capabilities: {
 			roots: { listChanged: false },
+			extensions: buildMCPAppsClientCapability(),
 		},
 		clientInfo: CLIENT_INFO,
 	};

@@ -174,6 +174,12 @@ export interface MCPConfigFile {
  */
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
 
+/** Official MCP Apps extension identifier (SEP-1865, spec 2026-01-26). */
+export const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
+
+/** MIME type advertised for interactive MCP App HTML resources. */
+export const MCP_APPS_MIME_TYPE = "text/html;profile=mcp-app";
+
 /** MCP implementation info */
 export interface MCPImplementation {
 	name: string;
@@ -185,6 +191,7 @@ export interface MCPClientCapabilities {
 	roots?: { listChanged?: boolean };
 	sampling?: Record<string, never>;
 	experimental?: Record<string, unknown>;
+	extensions?: Record<string, unknown>;
 }
 
 /** MCP server capabilities */
@@ -194,6 +201,7 @@ export interface MCPServerCapabilities {
 	prompts?: { listChanged?: boolean };
 	logging?: Record<string, never>;
 	experimental?: Record<string, unknown>;
+	extensions?: Record<string, unknown>;
 }
 
 /** Initialize request params */
@@ -235,6 +243,8 @@ export interface MCPToolDefinition {
 	};
 	/** Hints the server publishes about what calling the tool does. */
 	annotations?: MCPToolAnnotations;
+	/** Tool metadata (e.g. SEP-1865 `_meta.ui.resourceUri`, `_meta.ui.visibility`). */
+	_meta?: Record<string, unknown>;
 }
 
 /** Whether a tool may run while the server is mounted read-only. */
@@ -292,6 +302,8 @@ export interface MCPAuthChallenge {
 /** tools/call response */
 export interface MCPToolCallResult {
 	content: MCPContent[];
+	/** Structured output payload defined by MCP 2025-11-25 / SEP-1865 MCP Apps. */
+	structuredContent?: unknown;
 	isError?: boolean;
 	_meta?: Record<string, unknown>;
 }
