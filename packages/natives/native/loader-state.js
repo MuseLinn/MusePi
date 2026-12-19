@@ -59,7 +59,10 @@ function getNativesDir() {
 function resolveLeafPackageDir(platformTag) {
 	try {
 		const require_ = createRequire(import.meta.url);
-		return path.dirname(require_.resolve(`@musepi/pi-natives-${platformTag}/package.json`));
+		// Detach `require_.resolve` and build the specifier indirectly so AOT
+		// static analysis does not try to resolve a partial prefix package.
+		const pkgSpecifier = ["@musepi/pi-natives-", platformTag, "/package.json"].join("");
+		return path.dirname((0, require_.resolve)(pkgSpecifier));
 	} catch {
 		return null;
 	}

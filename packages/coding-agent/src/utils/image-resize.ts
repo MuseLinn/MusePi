@@ -140,10 +140,13 @@ function pickSmallest(...candidates: Array<{ buffer: Uint8Array; mimeType: strin
 	return candidates.reduce((best, c) => (c.buffer.length < best.buffer.length ? c : best));
 }
 
-/** Polyfill for Buffer.toBase64, technically since it derives from Uint8Array it should exist but Bun reasons... */
-Buffer.prototype.toBase64 = function (this: Buffer) {
-	return new Uint8Array(this.buffer, this.byteOffset, this.byteLength).toBase64();
-};
+/** Polyfill for Buffer.toBase64 on runtimes where Buffer does not inherit it.
+ *  Guarded so Bun AOT executables (where built-in prototypes are read-only) do not throw. */
+if (typeof Buffer.prototype.toBase64 !== "function") {
+	Buffer.prototype.toBase64 = function (this: Buffer) {
+		return new Uint8Array(this.buffer, this.byteOffset, this.byteLength).toBase64();
+	};
+}
 
 /**
  * Resize and recompress an image to fit within the specified max dimensions and file size.

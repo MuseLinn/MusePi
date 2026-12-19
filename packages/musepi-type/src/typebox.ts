@@ -437,7 +437,7 @@ function tRecord<K extends AnySchema, V extends AnySchema>(key: K, value: V, opt
 			if (key(name) instanceof type.errors) return ctx.mustBe("an object with valid record keys");
 		return true;
 	});
-	return applyMeta(base, opts) as TRecord<K, V>;
+	return applyMeta(base, opts) as unknown as TRecord<K, V>;
 }
 
 function tOptional<E extends AnySchema>(schema: E, opts?: Meta): TOptional<E> {
@@ -464,7 +464,7 @@ function tPartial<P extends Record<string, AnySchema>>(schema: TObject<P>): TTyp
 	const props: Record<string, AnySchema> = {};
 	for (const key in info.props)
 		props[key] = asRuntime<unknown>(info.props[key])[OPTIONAL_INNER] ? info.props[key] : tOptional(info.props[key]);
-	return tObject(props, { additionalProperties: info.additionalProperties }) as TTyped<Partial<ObjectStatic<P>>>;
+	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TTyped<Partial<ObjectStatic<P>>>;
 }
 
 function tRequired<P extends Record<string, AnySchema>>(schema: TObject<P>): TObject<RequiredProps<P>> {
@@ -473,7 +473,7 @@ function tRequired<P extends Record<string, AnySchema>>(schema: TObject<P>): TOb
 	for (const key in info.props) {
 		props[key] = asRuntime<unknown>(info.props[key])[OPTIONAL_INNER] ?? info.props[key];
 	}
-	return tObject(props, { additionalProperties: info.additionalProperties }) as TObject<RequiredProps<P>>;
+	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TObject<RequiredProps<P>>;
 }
 
 function tPick<P extends Record<string, AnySchema>, const K extends readonly (keyof P)[]>(
@@ -483,7 +483,7 @@ function tPick<P extends Record<string, AnySchema>, const K extends readonly (ke
 	const info = requireObject(schema, "Pick");
 	const props: Record<string, AnySchema> = {};
 	for (const key of keys) if (typeof key === "string" && info.props[key]) props[key] = info.props[key];
-	return tObject(props, { additionalProperties: info.additionalProperties }) as TObject<Pick<P, K[number]>>;
+	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TObject<Pick<P, K[number]>>;
 }
 
 function tOmit<P extends Record<string, AnySchema>, const K extends readonly (keyof P)[]>(
@@ -494,7 +494,7 @@ function tOmit<P extends Record<string, AnySchema>, const K extends readonly (ke
 	const omitted = new Set<PropertyKey>(keys);
 	const props: Record<string, AnySchema> = {};
 	for (const key in info.props) if (!omitted.has(key)) props[key] = info.props[key];
-	return tObject(props, { additionalProperties: info.additionalProperties }) as TObject<Omit<P, K[number]>>;
+	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TObject<Omit<P, K[number]>>;
 }
 
 function tComposite<const E extends readonly TObject<Record<string, AnySchema>>[]>(
