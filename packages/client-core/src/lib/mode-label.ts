@@ -10,7 +10,7 @@ export interface ModeLabelEntry {
  * 会话预设取名链 — ContextPanel 右栏头部、SessionHoverCard 悬浮卡与
  * HeroComposer 预设 chip/菜单三处共用，永远显示同一个名字：
  *
- * 1. 内置预设（work/chat/creator/design）走 i18n `mode {id}` 词表（daemon
+ * 1. 内置预设（work/chat/creator/design/minimal/ptc）走 i18n `mode {id}` 词表（daemon
  *    端已本地化）；
  * 2. `t()` 回显 key 本身 = 词表未收录（用户创建/插件注册的预设）→ 查
  *    `modes.list` catalog：那是用户模式真名的唯一来源；

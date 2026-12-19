@@ -238,6 +238,8 @@ export const general = {
 	"general.modeChat": "Chat mode",
 	"general.modeCreator": "Creator mode",
 	"general.modeDesign": "Design mode",
+	"general.modeMinimal": "Minimal mode",
+	"general.modePtc": "PTC mode",
 	"general.modeWorkDescription": "Coding tasks: edits, runs, and verifies code against engineering conventions.",
 	"general.modeChatDescription":
 		"Talk without touching: questions, discussion, and explanations — no workspace changes.",
@@ -245,6 +247,10 @@ export const general = {
 		"Build assets: create new skills, extensions, and docs — durable, reusable capability.",
 	"general.modeDesignDescription":
 		"Interface design: layout, visual restoration, and design review with renderable output.",
+	"general.modeMinimalDescription":
+		"Lightweight run: a one-line persona, read-only image viewing, and a persistent terminal keep context lean.",
+	"general.modePtcDescription":
+		"Programmatic calls: every tool runs through the run_code script entrypoint, with the full tool surface.",
 	"general.sessionWorkspace": "Workspace",
 	"general.goalStatusActive": "active",
 	"general.goalSurfacePreview": "Where the goal lives — pick a surface:",
@@ -1198,10 +1204,14 @@ export const general = {
 	"mode chat": "mode chat",
 	"mode creator": "mode creator",
 	"mode design": "mode design",
+	"mode minimal": "mode minimal",
+	"mode ptc": "mode ptc",
 	"mode work description": "mode work description",
 	"mode chat description": "mode chat description",
 	"mode creator description": "mode creator description",
 	"mode design description": "mode design description",
+	"mode minimal description": "mode minimal description",
+	"mode ptc description": "mode ptc description",
 	"session workspace": "session workspace",
 	"goal status active": "goal status active",
 	"goal status paused": "goal status paused",

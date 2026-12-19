@@ -124,7 +124,17 @@ import {
 } from "@musepi/client-ui-conversation/client";
 import { HeightMorph, Icon, modLabel, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
-import { Plus as PlusIcon, X as XIcon } from "lucide";
+import {
+	Braces as BracesIconData,
+	Feather as FeatherIconData,
+	Hammer as HammerIconData,
+	Layers as LayersIconData,
+	MessageSquare as MessageSquareIconData,
+	Palette as PaletteIconData,
+	Plus as PlusIcon,
+	WandSparkles as WandSparklesIconData,
+	X as XIcon,
+} from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -190,6 +200,21 @@ type WelcomeAttachment = ComposerAttachment;
  * reduced copy (images only, no file entry, chips that could not be
  * reopened), which read as an unfinished feature rather than a state.
  */
+/** Builtin preset glyphs: the picker rows carry them, and the chip
+ *  morphs between them on switch (memory-mode chip parity). Unknown or
+ *  user-created presets fall back to the stack glyph the chip always wore. */
+const PRESET_MODE_ICONS: Record<string, typeof HammerIconData> = {
+	work: HammerIconData,
+	chat: MessageSquareIconData,
+	creator: WandSparklesIconData,
+	design: PaletteIconData,
+	minimal: FeatherIconData,
+	ptc: BracesIconData,
+};
+
+function presetModeIcon(modeId: string | null | undefined): typeof HammerIconData {
+	return PRESET_MODE_ICONS[(modeId ?? "").trim()] ?? LayersIconData;
+}
 export function HeroComposer({
 	onSubmit,
 	busy,
@@ -1454,7 +1479,13 @@ export function HeroComposer({
 								onClick={() => setPresetOpen(v => !v)}
 								aria-label={t("settings.modesTitle")}
 							>
-								<Icon name="stack" className="h-3.5 w-3.5" />
+								<MorphIcon
+									icon={presetModeIcon(activeModeId)}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
 								<span className="max-w-[160px] truncate">{resolveModeLabel(activeModeId, modes)}</span>
 								<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
 							</button>
@@ -1471,6 +1502,12 @@ export function HeroComposer({
 												setPresetOpen(false);
 											}}
 										>
+											<MorphIcon
+												icon={presetModeIcon(m.id)}
+												size={14}
+												spring="snappy"
+												className="h-3.5 w-3.5 flex-shrink-0"
+											/>
 											<span className="min-w-0 flex-1 truncate">{resolveModeLabel(m.id, modes)}</span>
 											{activeModeId === m.id && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
 											{desc && <span className="gui-view-opt-desc">{desc}</span>}

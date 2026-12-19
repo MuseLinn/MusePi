@@ -1390,6 +1390,12 @@
 	color: var(--color-text-faint);
 }
 
+/* Preset rows lead with a 14px glyph (plus the row's 7px gap): park the
+ * description under the name, not under the glyph. */
+.gui-view-opt--desc .gui-view-opt-desc {
+	padding-left: 21px;
+}
+
 .gui-view-opt--desc:hover .gui-view-opt-desc,
 .gui-view-opt--active .gui-view-opt-desc {
 	color: color-mix(in oklab, currentColor 55%, var(--color-text-faint));

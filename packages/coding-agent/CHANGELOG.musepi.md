@@ -16,6 +16,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Picking a different model keeps the model list open; clicking the current model again closes it. Switching no longer folds the list (opencode parity), so the thinking ladder in the same menu can be adjusted right after the switch without reopening it; a re-click on the current model (or Escape) folds it, and a refused switch's rolled-back check stays visible in place.
 - **修改文件卡只在回合结束后出现**：此前聚合卡挂在最新已结算的步上，回合进行中不断移动和增长；现在单步工具的 diff 仍在回合中实时显示，聚合卡（含来源卡、交付文件卡）在回合结束时出现在最底部。
   - EN: The changed-files card now appears only after the turn ends. Previously the aggregate card hung under the latest settled step, moving and growing while the turn ran; per-tool diffs still show live during the turn, and the aggregate card (with the sources and presented cards) appears at the bottom once the turn settles.
+- **模式菜单补齐说明并显示专属图标**：极简模式与 PTC 模式此前在下拉里只有名字、没有说明行，现在六种内置模式都有各自的说明；每个模式在菜单行里显示专属图标，输入框模式 chip 的图标会随切换在新旧模式间平滑变形，不再恒为同一个堆叠图标。
+  - EN: Every preset now explains itself and carries its own glyph. Minimal and PTC mode previously showed only a name in the picker dropdown; all six builtin modes now have a one-line description, each row shows its own icon, and the composer mode chip morphs its icon between modes on switch instead of always wearing the same stack glyph.
 
 ### 修复
 
