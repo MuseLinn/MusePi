@@ -107,6 +107,24 @@ export class AcpDriverError extends Error {
 }
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
+/** How long dispose() waits for an in-flight prompt to settle after sending
+ *  session/cancel before it kills the child anyway. */
+const PROMPT_CANCEL_GRACE_MS = 1_500;
+
+function waitForSettle(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
+	return new Promise(resolve => {
+		let settled = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const finish = (): void => {
+			if (settled) return;
+			settled = true;
+			if (timer !== undefined) clearTimeout(timer);
+			resolve();
+		};
+		timer = setTimeout(finish, timeoutMs);
+		promise.then(finish, finish);
+	});
+}
 
 /**
  * Spawn-plan argv for an agent spec: resolve the executable (PATH search via
@@ -140,6 +158,9 @@ export class AcpDriver {
 	#sessionId: string | undefined;
 	#configOptions: SessionConfigOption[] = [];
 	#stderrTail = "";
+	/** The raw in-flight prompt request, so dispose() can let an in-flight
+	 *  cancel settle before it kills the child. */
+	#activePrompt: Promise<unknown> | undefined;
 
 	constructor(spec: AcpAgentSpec, hooks: AcpDriverHooks = {}) {
 		this.#spec = spec;
@@ -406,11 +427,13 @@ export class AcpDriver {
 		const connection = this.#requireConnection();
 		const sessionId = this.#sessionId ?? "";
 		this.#assertAlive();
+		const pending = connection.prompt({
+			sessionId,
+			prompt: [{ type: "text", text }],
+		} as never);
+		this.#activePrompt = pending;
 		try {
-			const response = await connection.prompt({
-				sessionId,
-				prompt: [{ type: "text", text }],
-			} as never);
+			const response = await pending;
 			const usage = normalizeAcpPromptUsage(response.usage);
 			return { stopReason: response.stopReason, ...(usage ? { usage } : {}) };
 		} catch (error) {
@@ -425,6 +448,8 @@ export class AcpDriver {
 				);
 			}
 			throw error;
+		} finally {
+			if (this.#activePrompt === pending) this.#activePrompt = undefined;
 		}
 	}
 
@@ -464,11 +489,25 @@ export class AcpDriver {
 	/** Close the session and terminate the process. Never throws. */
 	async dispose(): Promise<void> {
 		const proc = this.#proc;
+		const activePrompt = this.#activePrompt;
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
 		this.#proc = undefined;
 		this.#connection = undefined;
 		this.#sessionId = undefined;
 		this.#configOptions = [];
+		this.#activePrompt = undefined;
 		if (!proc) return;
+		// Abort() settles as soon as the agent loop stops, while the ACP
+		// `session/cancel` notification is written asynchronously. Killing the
+		// child right away could beat the cancel to its handler, losing the
+		// agent's cancellation cleanup (helper stop / session close). If a
+		// prompt is still in flight, send cancel and give it a bounded grace
+		// period to settle before terminating the process.
+		if (activePrompt && connection && sessionId) {
+			await connection.cancel({ sessionId }).catch(() => {});
+			await waitForSettle(activePrompt, PROMPT_CANCEL_GRACE_MS);
+		}
 		try {
 			proc.kill();
 		} catch {

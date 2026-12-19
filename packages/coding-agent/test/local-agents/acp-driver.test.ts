@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import type { SessionNotification } from "@musepi/pi-utils/acp";
 import { AcpDriver, AcpDriverError } from "../../src/local-agents/acp-driver";
@@ -267,6 +269,41 @@ describe("AcpDriver usage reporting (W533)", () => {
 			expect(result.usage).toBeUndefined();
 		} finally {
 			await driver.dispose();
+		}
+	});
+});
+
+describe("AcpDriver dispose drains an in-flight prompt", () => {
+	it("sends session/cancel and lets the prompt settle before killing the child", async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acp-dispose-cancel-"));
+		const startedMarker = path.join(dir, "started.txt");
+		const cancelMarker = path.join(dir, "cancel.txt");
+		const base = fakeSpec("wait");
+		const driver = new AcpDriver(
+			{
+				...base,
+				env: { ...base.env, FAKE_ACP_WAIT_STARTED_FILE: startedMarker, FAKE_ACP_CANCEL_FILE: cancelMarker },
+			},
+			{},
+		);
+		try {
+			await driver.start();
+			const pending = driver.prompt("hold this turn").then(
+				result => result,
+				(error: unknown) => error,
+			);
+			for (let i = 0; i < 300 && !fs.existsSync(startedMarker); i++) await Bun.sleep(10);
+			expect(fs.existsSync(startedMarker)).toBe(true);
+			// Disposing without a prior explicit cancel must still deliver
+			// session/cancel and let the prompt handler write its marker and
+			// answer before the child is terminated — the old dispose killed the
+			// process immediately, racing the async cancel (helper stop in CI).
+			await driver.dispose();
+			expect(fs.existsSync(cancelMarker)).toBe(true);
+			expect(await pending).toMatchObject({ stopReason: "cancelled" });
+		} finally {
+			await driver.dispose().catch(() => {});
+			fs.rmSync(dir, { recursive: true, force: true });
 		}
 	});
 });

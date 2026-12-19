@@ -105,6 +105,9 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **修复停止后台帮手或关闭会话时 ACP 取消通知可能来不及送达**：中断 agent 回合会立刻结束，而 `session/cancel` 是异步写出的；旧实现随即杀掉本地 ACP 子进程，在繁忙机器上可能抢在取消通知送达之前，丢掉引擎的取消清理。`AcpDriver.dispose()` 现在会在仍有进行中回合时先发送 `session/cancel`，并在限定宽限期内等待回合落定后再终止子进程；新增驱动回归测试（禁用该等待即变红）。
+  - EN: Stop losing ACP cancel notifications when a background helper stops or a session closes. Interrupting the agent turn settles immediately while `session/cancel` is written asynchronously; the old teardown killed the local ACP child right away and could beat the cancel to its handler on a busy machine, losing the engine's cancellation cleanup. `AcpDriver.dispose()` now sends `session/cancel` when a prompt is still in flight and waits a bounded grace period for it to settle before terminating the child; a new driver regression test fails if that wait is removed.
+
 - **修复快捷输入胶囊展开动效丢失弹簧过冲**：打开胶囊输入框时，输入框自然高度的亚像素测量会在展开动画中途改变高度目标，令宽度弹簧被重启、从「弹过目标再回落」退化成缓动到目标。现在展开期间保持高度目标稳定，等动画落地后再采纳实测高度（只做 1–2px 的单独弹簧修正），展开/回弹重新带回真实过冲，Electron 冒烟与探针都已验证。
   - EN: Fix the quick composer losing its spring overshoot when the capsule opens. Sub-pixel measurements of the composer's natural height changed the height target mid-morph, which restarted the spring and made the surface ease to its target instead of springing past it. The height target is now held steady while the open morph is in flight; the measured height is adopted once it lands (a tiny 1–2px correction springs on its own), restoring the real overshoot in the Electron smoke and probe checks.
 
