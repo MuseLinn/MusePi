@@ -1,0 +1,6 @@
+{
+	"meta": {
+		"title": "MusePi MCP Apps Panel",
+		"description": "The right-panel MCP Apps surface: discover live ui:// apps and run them in sandboxed keep-alive tabs."
+	}
+}

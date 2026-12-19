@@ -210,7 +210,10 @@ describe("fold toggle local layer", () => {
 		);
 		const m = await metrics();
 		expect(m.keeperIsolation).toBe("isolate");
-		expect(m.keeperZ).toBe("auto");
+		// The docked slot rides at z-index 10 so the left seam resize handle
+		// stays hit-testable over the chat surface margin; it remains far
+		// below the overlay ladder (dialogs/menus/splash), verified below.
+		expect(m.keeperZ).toBe("10");
 		expect(m.toggleZ).toBe("2");
 		expect(m.toggleHit).toBe("toggle");
 		expect(m.head).not.toBeNull();

@@ -146,7 +146,9 @@ describe("session sidebar project registry", () => {
 
 		expect(calls).toContain("workspace.list");
 		expect(container.textContent).toContain("alpha");
-		expect(container.textContent).toContain("beta");
+		// beta is implicit with no sessions under it: hidden by design, but
+		// still mirrored into the legacy key below.
+		expect(container.textContent).not.toContain("beta");
 		expect(container.textContent).toContain("Session one");
 		// A remote mount is an implicit row too, but it belongs to 远程连接.
 		expect(container.textContent).not.toContain("host-a");

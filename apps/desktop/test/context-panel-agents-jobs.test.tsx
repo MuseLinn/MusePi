@@ -128,7 +128,7 @@ afterEach(async () => {
 });
 
 describe("ContextPanel agents 视图的后台作业区块", () => {
-	it("折叠时不请求 session.jobs,展开后才开始并按秒刷新", async () => {
+	it("折叠时不请求 session.jobs,展开后空闲按 10 秒兜底刷新", async () => {
 		vi.useFakeTimers();
 		const calls: string[] = [];
 		const host = await mount("s1", calls);
@@ -145,6 +145,11 @@ describe("ContextPanel agents 视图的后台作业区块", () => {
 
 		await act(async () => {
 			vi.advanceTimersByTime(1000);
+		});
+		// Idle (nothing running): the poll backs off to 10s, so 1s is not due yet.
+		expect(jobRequests(calls)).toBe(1);
+		await act(async () => {
+			vi.advanceTimersByTime(9000);
 		});
 		expect(jobRequests(calls)).toBe(2);
 

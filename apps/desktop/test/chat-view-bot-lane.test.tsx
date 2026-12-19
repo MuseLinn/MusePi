@@ -24,7 +24,7 @@ const TOOL_NAME = "probe_tool";
 const TOOL_LABEL = "Probe tool";
 const TOOL_CALL_ID = "call-1";
 
-function entriesWith(resultIsError: boolean): SessionEntry[] {
+function entriesWith(resultIsError: boolean, assistantStopReason = "toolUse"): SessionEntry[] {
 	return [
 		{
 			type: "message",
@@ -45,7 +45,7 @@ function entriesWith(resultIsError: boolean): SessionEntry[] {
 					{ type: "text", text: "Running it." },
 					{ type: "toolCall", id: TOOL_CALL_ID, name: TOOL_NAME, arguments: { path: "." } },
 				],
-				stopReason: "toolUse",
+				stopReason: assistantStopReason,
 			},
 		},
 		{
@@ -70,6 +70,8 @@ async function render(
 	resultIsError = false,
 	opts: {
 		withMessages?: boolean;
+		/** Assistant fixture stop reason; "stop" for a settled reply (actions shown). */
+		assistantStopReason?: string;
 		avatar?: string;
 		background?: { kind: string; value?: string };
 		settings?: Record<string, unknown>;
@@ -113,7 +115,7 @@ async function render(
 	} as unknown as RpcClient;
 	const store = new GuiSessionStore(
 		"session-1",
-		{ entries: opts.withMessages === false ? [] : entriesWith(resultIsError), cursor: 0 },
+		{ entries: opts.withMessages === false ? [] : entriesWith(resultIsError, opts.assistantStopReason), cursor: 0 },
 		"C:/workspace",
 	);
 	const host = document.createElement("div");
@@ -440,7 +442,9 @@ describe("botChat wiring (all hosts share ChatView)", () => {
 	});
 
 	it("bot lane hides fork/edit/retry/revert and keeps quote primary; workbench keeps them", async () => {
-		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" });
+		// A settled reply (stopReason "stop"): mid-turn toolUse rows hide the
+		// toolbar by design, so lane action rules are asserted on a final reply.
+		const bot = await render({ id: "bot", name: "Kimi", ownerId: "kimi" }, false, { assistantStopReason: "stop" });
 		const titles = bot.assistantActionTitles.join(" | ");
 		expect(titles).toContain(t("settings.botReact"));
 		expect(titles).toContain(t("settings.quoteReply"));
@@ -449,7 +453,7 @@ describe("botChat wiring (all hosts share ChatView)", () => {
 		expect(titles).not.toContain(t("general.forkSessionMessage"));
 		expect(titles).not.toContain(t("general.revertMessage"));
 
-		const coder = await render({ id: "coder" });
+		const coder = await render({ id: "coder" }, false, { assistantStopReason: "stop" });
 		const coderTitles = coder.assistantActionTitles.join(" | ");
 		expect(coderTitles).toContain(t("settings.retry"));
 		expect(coderTitles).toContain(t("general.forkSessionMessage"));
