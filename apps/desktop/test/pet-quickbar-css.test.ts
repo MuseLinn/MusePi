@@ -87,12 +87,13 @@ describe("pet quick-bar composer CSS", () => {
 		expect(name).toContain("white-space: nowrap");
 	});
 
-	test("W580b the open morph holds its height target so in-flight measurements cannot restart the spring", () => {
-		expect(petMain).toContain("const composerOpeningRef = useRef(false);");
-		expect(petMain).toContain("composerOpeningRef.current = true;");
-		expect(petMain).toContain("if (composerOpeningRef.current) return;");
-		expect(petMain).toContain("const measured = measuredComposerHeightRef.current;");
-		expect(petMain).toContain("if (measured !== null) setComposerBoxHeight(measured);");
+	test("W580 the open morph starts its height spring at the empty composer's measured height so no mid-flight target change damps the overshoot", () => {
+		expect(petMain).toContain("const QUICKBAR_EMPTY_COMPOSER_HEIGHT = 36;");
+		expect(petMain).toContain("useState(QUICKBAR_EMPTY_COMPOSER_HEIGHT)");
+		expect(petMain).toContain("setComposerBoxHeight(QUICKBAR_EMPTY_COMPOSER_HEIGHT);");
+		// The old hold-until-onDone variant kept the target frozen for the whole
+		// 4s animation cap, so typing during the morph was ignored.
+		expect(petMain).not.toContain("composerOpeningRef");
 	});
 
 	test("the open field lets popovers escape the pill", () => {
@@ -111,34 +112,34 @@ describe("pet quick-bar composer CSS", () => {
 		expect(petMain).toContain("pet-window__quickbar--composer-rect");
 		// Single-line stays a capsule; the rectangle only arrives with content.
 		const rect =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			css.match(/\.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(rect).toContain("border-radius: var(--radius-2xl)");
 		const grid =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			css.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(grid).toContain("display: grid");
 		expect(grid).toContain('"body body body"');
 		expect(grid).toContain('"lead . send"');
 		const chips =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			css.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(chips).toContain("display: flex");
 		expect(chips).toContain("flex-wrap: wrap");
 		const lead =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			css.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(lead).toContain("grid-area: lead");
 		expect(lead).toContain("justify-self: start");
 		const send =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			css.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(send).toContain("grid-area: send");
 		expect(send).toContain("justify-self: end");
+		// W580: the same card layout also serves the classic floating pet (which
+		// has no capsule/slot); its sprite tucks away and leaves the hitbox.
+		expect(petMain).toContain("pet-window--classic-rect-composer");
+		expect(petMain).toContain("? [quickbar]");
+		const hide =
+			css.match(
+				/\.pet-window--classic-rect-composer \.pet-window__pet,\s*\.pet-window--classic-rect-composer \.pet-window__pet-flip,\s*\.pet-window--classic-rect-composer \.pet-window__badge\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(hide).toContain("opacity: 0");
+		expect(hide).toContain("pointer-events: none");
 	});
 });

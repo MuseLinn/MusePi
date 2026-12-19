@@ -610,7 +610,7 @@
 /* W580: a single-line composer stays a capsule; once its content wraps onto
  * another line or attachments join it, the surface becomes a rounded
  * rectangle like the normal composer. */
-.pet-window--capsule .pet-window__quickbar--composing.pet-window__quickbar--composer-rect {
+.pet-window__quickbar--composing.pet-window__quickbar--composer-rect {
 	border-radius: var(--radius-2xl);
 }
 
@@ -831,17 +831,20 @@
 	display: contents;
 }
 
-/* W573: in the capsule composer the quick bar has only the composer child,
- * and that child is an in-flow flex row (not the classic absolute overlay)
+/* W573/W580: while composing, the quick bar has only the composer child and
+ * that child is an in-flow flow/grid box (not the old absolute overlay), in
+ * both the capsule and the classic floating pet — the classic composer's
+ * natural height likewise drives the quick-bar spring so multiline text
+ * grows the card instead of overflowing a 24px row.
  * so its natural height includes the multiline textarea and wrapped chips.
  * The renderer observes that height and drives the quick-bar height spring
  * to it while the reserved slot above stays fixed. */
-.pet-window--capsule .pet-window__quickbar--composing {
+.pet-window__quickbar--composing {
 	padding: 0;
 	align-items: flex-start;
 }
 
-.pet-window--capsule .pet-window__quickbar--composing .pet-window__quickbar-composer {
+.pet-window__quickbar--composing .pet-window__quickbar-composer {
 	position: relative;
 	inset: auto;
 	flex: 1 1 auto;
@@ -853,7 +856,7 @@
 	align-items: flex-start;
 }
 
-.pet-window--capsule .pet-window__quickbar--composing .pet-window__quickbar-field {
+.pet-window__quickbar--composing .pet-window__quickbar-field {
 	max-height: none;
 	overflow: visible;
 	align-items: flex-start;
@@ -864,7 +867,7 @@
  * flow above the text, all full-width) spans the top; the add button sits at
  * the bottom-left and send at the bottom-right, mirroring the normal client
  * composer instead of stretching the pill around every line. */
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-composer {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-composer {
 	display: grid;
 	grid-template-columns: 24px minmax(0, 1fr) 24px;
 	grid-template-areas:
@@ -876,7 +879,7 @@
 	padding: 8px 8px 6px;
 }
 
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-field {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-field {
 	grid-area: body;
 	flex-direction: column;
 	flex-wrap: nowrap;
@@ -888,7 +891,7 @@
 
 /* Attachments ride the message body: chips wrap in their own row(s) above
  * the text at full inner width instead of sitting in a side column. */
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-attachments {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-attachments {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -896,20 +899,31 @@
 	min-width: 0;
 }
 
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-input {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-input {
 	flex: 0 0 auto;
 	width: 100%;
 	min-width: 0;
 }
 
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-btn--lead {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-btn--lead {
 	grid-area: lead;
 	justify-self: start;
 }
 
-.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-btn--send {
+.pet-window__quickbar--composer-rect .pet-window__quickbar-btn--send {
 	grid-area: send;
 	justify-self: end;
+}
+
+/* W580: on the classic floating pet the quick bar has no reserved slot and
+ * grows upward from its bottom anchor, so a rounded-rectangle composer would
+ * cover the sprite. Tuck the sprite (and its badge) away while the card is
+ * open; single-line pills still float under the sprite as before. */
+.pet-window--classic-rect-composer .pet-window__pet,
+.pet-window--classic-rect-composer .pet-window__pet-flip,
+.pet-window--classic-rect-composer .pet-window__badge {
+	opacity: 0;
+	pointer-events: none;
 }
 
 .pet-window__quickbar-attachment {

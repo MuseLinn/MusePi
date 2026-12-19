@@ -398,13 +398,11 @@ describe("capsule CSS contract", () => {
 		expect(input).toContain("resize: none");
 		expect(input).toContain("overflow-y: hidden");
 		expect(css).toContain("--pet-quickbar-slot-height: 200px;");
-		expect(css).toContain(
-			".pet-window--capsule .pet-window__quickbar--composing {\n\tpadding: 0;\n\talign-items: flex-start;\n}",
-		);
+		expect(css).toContain(".pet-window__quickbar--composing {\n\tpadding: 0;\n\talign-items: flex-start;\n}");
 		const flowComposer =
-			css.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composing \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			[...css.matchAll(/\.pet-window__quickbar--composing \.pet-window__quickbar-composer\s*\{([^}]*)\}/g)]
+				.map(match => match[1] ?? "")
+				.find(block => block.includes("position: relative")) ?? "";
 		expect(flowComposer).toContain("position: relative");
 		expect(flowComposer).toContain("inset: auto");
 		expect(flowComposer).toContain("min-height: 35px");
@@ -420,40 +418,32 @@ describe("capsule CSS contract", () => {
 		expect(src).toContain("pet-window__quickbar--composer-rect");
 		expect(src).toContain("composerOpen && (composerWrapped || attachments.length > 0)");
 		const rect =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/)?.[1] ??
+			"";
 		expect(rect).toContain("border-radius: var(--radius-2xl)");
 		const grid =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(grid).toContain("display: grid");
 		expect(grid).toContain('"body body body"');
 		expect(grid).toContain('"lead . send"');
 		expect(grid).toContain("grid-template-columns: 24px minmax(0, 1fr) 24px");
 		const field =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-field\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-field\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(field).toContain("grid-area: body");
 		expect(field).toContain("flex-direction: column");
 		const chips =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/)?.[1] ??
+			"";
 		expect(chips).toContain("display: flex");
 		expect(chips).toContain("flex-wrap: wrap");
 		const lead =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/)?.[1] ??
+			"";
 		expect(lead).toContain("grid-area: lead");
 		expect(lead).toContain("justify-self: start");
 		const send =
-			petCss.match(
-				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/,
-			)?.[1] ?? "";
+			petCss.match(/\.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/)?.[1] ??
+			"";
 		expect(send).toContain("grid-area: send");
 		expect(send).toContain("justify-self: end");
 	});

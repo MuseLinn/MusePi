@@ -236,6 +236,12 @@ const QUICKBAR_LINE_HEIGHT = 18;
 const QUICKBAR_MIN_TEXT_HEIGHT = 22;
 const QUICKBAR_MAX_LINES = 5;
 const QUICKBAR_MAX_TEXT_HEIGHT = QUICKBAR_MAX_LINES * QUICKBAR_LINE_HEIGHT + 4;
+/** Natural height of the one-line composer (6px padding × 2 + the 24px control
+ *  row). The height spring starts from this measured-truth value so its first
+ *  open target already equals the first layout measurement; otherwise that
+ *  measurement nudges the target mid-flight, restarts the width spring and
+ *  damps the morph's overshoot. */
+const QUICKBAR_EMPTY_COMPOSER_HEIGHT = 36;
 /**
  * W580: the pill composer's field is 191px wide (261px card − 2px border −
  * 12px padding − two 24px buttons − two 4px gaps). A single line wider than
@@ -311,13 +317,7 @@ function PetApp(): ReactNode {
 	const [composerOpen, setComposerOpen] = useState(false);
 	/** Measured natural height of the in-flow composer (W573). Drives the
 	 *  quick-bar height spring while the reserved slot stays fixed. */
-	const [composerBoxHeight, setComposerBoxHeight] = useState(QUICKBAR_EXPANDED.height);
-	/** While the open morph is in flight its height target is held steady:
-	 *  applying sub-pixel measurement drifts mid-flight restarted the width
-	 *  spring and ate its overshoot (the bar then eased to target instead of
-	 *  springing past it). The measured height lands when the morph ends. */
-	const composerOpeningRef = useRef(false);
-	const measuredComposerHeightRef = useRef<number | null>(null);
+	const [composerBoxHeight, setComposerBoxHeight] = useState(QUICKBAR_EMPTY_COMPOSER_HEIGHT);
 	const composerBoxRef = useRef<HTMLDivElement>(null);
 	/** Window-width target held through the composer open/close width spring
 	 *  so the transparent window resizes once instead of per spring frame. */
@@ -630,15 +630,7 @@ function PetApp(): ReactNode {
 		onDone: () => {
 			// Keep the reserved composer width while the close spring is in
 			// flight; once it settles, one final report shrinks the window.
-			if (!composerOpenRef.current) {
-				setComposerSizingWidth(null);
-				return;
-			}
-			// The open morph has landed: adopt the composer's measured natural
-			// height now. A late 1–2px correction springs alone, width untouched.
-			composerOpeningRef.current = false;
-			const measured = measuredComposerHeightRef.current;
-			if (measured !== null) setComposerBoxHeight(measured);
+			if (!composerOpenRef.current) setComposerSizingWidth(null);
 		},
 	});
 	useEffect(() => {
@@ -702,17 +694,14 @@ function PetApp(): ReactNode {
 	// and never resizes the window or lifts the pill.
 	useLayoutEffect(() => {
 		if (!composerOpen) {
-			setComposerBoxHeight(QUICKBAR_EXPANDED.height);
+			setComposerBoxHeight(QUICKBAR_EMPTY_COMPOSER_HEIGHT);
 			return;
 		}
 		const node = composerBoxRef.current;
 		if (!node) return;
 		const sync = (): void => {
 			const next = Math.ceil(node.getBoundingClientRect().height);
-			if (next <= 0) return;
-			measuredComposerHeightRef.current = next;
-			if (composerOpeningRef.current) return;
-			setComposerBoxHeight(next);
+			if (next > 0) setComposerBoxHeight(next);
 		};
 		sync();
 		const ro = new ResizeObserver(sync);
@@ -727,12 +716,10 @@ function PetApp(): ReactNode {
 	// needs the opposite, so the window has to become focusable for as long
 	// as the field is open.
 	const openComposer = useCallback((): void => {
-		composerOpeningRef.current = true;
 		setComposerOpen(true);
 		void bridge?.petComposerFocus?.(true);
 	}, []);
 	const closeComposer = useCallback((): void => {
-		composerOpeningRef.current = false;
 		setComposerOpen(false);
 		setQuickMenuOpen(false);
 		setComposerText("");
@@ -1361,6 +1348,8 @@ function PetApp(): ReactNode {
 	const capsuleKind = petCapsuleKindOf(capsuleStyle);
 	const capsuleExpanded =
 		capsuleKind !== null && petCapsuleExpanded({ hovering, near: petNear, composerOpen, windowFocused, dragging });
+	/** W580: the composer has left the pill for the rounded-rectangle card. */
+	const rectComposer = composerOpen && (composerWrapped || attachments.length > 0);
 
 	// Report the interactive rect (pet or capsule pill + expanded controls)
 	// whenever the layout changes. The MAIN process resizes this window's
@@ -1406,7 +1395,9 @@ function PetApp(): ReactNode {
 			const quickbarMenu = document.querySelector<HTMLElement>(".pet-window__quickbar-menu");
 			const parts: Array<HTMLElement | null> = capsuleMode
 				? [petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]
-				: [petEl, badge, quickbar];
+				: rectComposer
+					? [quickbar]
+					: [petEl, badge, quickbar];
 			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
 			const rect = unionPetRects(rects);
 			void bridge.setPetHitbox?.(rect);
@@ -1510,7 +1501,15 @@ function PetApp(): ReactNode {
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length, quickMenuOpen, composerSizingWidth]);
+	}, [
+		capsuleKind,
+		capsuleExpanded,
+		composerOpen,
+		attachments.length,
+		quickMenuOpen,
+		composerSizingWidth,
+		rectComposer,
+	]);
 
 	// Mood transition micro-bump (BitFun's stage-bump): replay the one-shot
 	// on the wrapper without remounting the sprite (which would restart the
@@ -1810,7 +1809,7 @@ function PetApp(): ReactNode {
 
 	return (
 		<div
-			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}${capsuleKind ? ` pet-window--capsule pet-window--capsule--${capsuleKind}${capsuleExpanded ? " pet-window--capsule-expanded" : ""}` : ""}${capsuleKind && composerOpen && attachments.length > 0 ? " pet-window--capsule-attachments" : ""}`}
+			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}${capsuleKind ? ` pet-window--capsule pet-window--capsule--${capsuleKind}${capsuleExpanded ? " pet-window--capsule-expanded" : ""}` : ""}${capsuleKind && composerOpen && attachments.length > 0 ? " pet-window--capsule-attachments" : ""}${!capsuleKind && rectComposer ? " pet-window--classic-rect-composer" : ""}`}
 			data-pet-transition={petTransition}
 			data-pet-capsule-style={capsuleStyle}
 			data-pet-capsule-expanded={capsuleKind ? (capsuleExpanded ? "true" : "false") : undefined}
