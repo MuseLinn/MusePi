@@ -25,6 +25,7 @@ import { useLocale } from "../../i18n/use-locale.js";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format.js";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
+import type { McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
 import {
 	type DisplayContext,
 	displayContextQuote,
@@ -1859,6 +1860,7 @@ export function AssistantBody({
 	/** Open the transcript full-size image preview (lightbox) for this turn's
 	 *  hoisted tool-result media. */
 	onPreviewImage,
+	renderMcpApp,
 	/** Attempt count for a failed turn, merged in from the transcript-wide error
 	 *  surface plan. This message owns its round's reason, so the count belongs
 	 *  here rather than on a second row repeating the failure. */
@@ -1918,6 +1920,8 @@ export function AssistantBody({
 	/** Open the transcript full-size image preview (lightbox) for this turn's
 	 *  hoisted tool-result media. */
 	onPreviewImage?: (images: { src: string; alt: string }[], index: number, element?: HTMLElement | null) => void;
+	/** Optional host renderer for hoisted MCP App (`ui://`) tool results. */
+	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 	/** Attempt count for a failed turn (see the prop comment above). */
 	errorAttempt?: number;
 	/** Bot-chat clock rendered inline at the end of the usage footer line
@@ -2024,6 +2028,7 @@ export function AssistantBody({
 							host={botMessageEvent ? host : undefined}
 							mediaOnly={resultPicturesOf(produced).length > 0}
 							onPreviewImage={onPreviewImage}
+							renderMcpApp={renderMcpApp}
 						/>
 					);
 				}
@@ -2052,6 +2057,7 @@ export function AssistantBody({
 						partialResult={act?.partialResult}
 						taskCardStyle={taskCardStyle}
 						onPreviewImage={onPreviewImage}
+						renderMcpApp={renderMcpApp}
 					/>
 				);
 			}
