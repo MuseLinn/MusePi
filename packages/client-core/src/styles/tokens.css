@@ -89,6 +89,11 @@
 	 * on device, and the phone settings list mirrors it instead of the
 	 * generic 16px card step (settings-tile-contract guards the parity). */
 	--radius-3xl: 22px;
+	/* Concentric capsule composer radii (inner 26px + 4px tray padding = 30px).
+	 * Height-matched instead of --radius-full (9999px) so morphing to/from the
+	 * rounded rectangle card interpolates visibly across the whole transition. */
+	--radius-composer-pill: 26px;
+	--radius-composer-pill-shell: 30px;
 	--radius-full: 9999px;
 
 	/* spacing — 4px grid steps (docs/gui/dialogs.md). Form-dialog padding/gap

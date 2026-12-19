@@ -1703,7 +1703,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 }
 
 .gui-effect-preview-composer-shell.gui-composer-shell--pill {
-	border-radius: 30px;
+	border-radius: var(--radius-composer-pill-shell);
 }
 
 .gui-effect-preview-composer-shell > .gui-effect-preview-composer.gui-composer-frame--pill {
@@ -1712,7 +1712,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 	align-items: center;
 	gap: 8px;
 	padding: 8px 12px 8px 16px;
-	border-radius: 26px;
+	border-radius: var(--radius-composer-pill);
 }
 
 .gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-inputrow {

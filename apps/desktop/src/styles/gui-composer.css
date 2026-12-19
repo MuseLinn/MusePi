@@ -4236,7 +4236,7 @@ textarea.gui-input,
  * frame + 4px tray padding) so morphing to/from the rounded rectangle card
  * (--radius-2xl / --radius-xl) reads continuously across the whole beat. */
 .gui-composer-shell.gui-composer-shell--pill {
-	border-radius: 30px;
+	border-radius: var(--radius-composer-pill-shell);
 }
 
 .gui-composer-shell > .gui-composer-frame--pill {
@@ -4247,7 +4247,7 @@ textarea.gui-input,
 	column-gap: 8px;
 	row-gap: 0;
 	padding: 6px 10px;
-	border-radius: 26px;
+	border-radius: var(--radius-composer-pill);
 }
 
 /* Keep auxiliary direct children (e.g. empty HeightMorph, slash/magic tips,

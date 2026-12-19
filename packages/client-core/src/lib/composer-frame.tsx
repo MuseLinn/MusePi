@@ -15,7 +15,7 @@ import {
 	useSeasonalTouches,
 	writeSeasonalEnabled,
 } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ComposerFrostCorners, ComposerSnowCap } from "../components/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
@@ -496,6 +496,95 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 	}, [shellRef]);
 }
 
+const COMPOSER_FLIP_SELECTORS = [
+	".gui-composer-left",
+	".gui-composer-right",
+	".musepi-composer-editor",
+	".gui-ta-stack",
+] as const;
+
+/** FLIP-glide the composer's controls and editor smoothly between pill and
+ *  frame layouts using GPU-composited `transform: translate3d(...)`, matching
+ *  the 220ms height/radius spring curve. */
+function useComposerControlsFlip(shellRef: RefObject<HTMLDivElement | null>, form: "pill" | "frame"): void {
+	const lastRectsRef = useRef<Map<string, { left: number; top: number }>>(new Map());
+	const prevFormRef = useRef<"pill" | "frame">(form);
+	const animsRef = useRef<Animation[]>([]);
+
+	const capture = (root: HTMLElement | null): void => {
+		if (!root) return;
+		for (const sel of COMPOSER_FLIP_SELECTORS) {
+			const el = root.querySelector<HTMLElement>(sel);
+			if (!el) continue;
+			const rect = el.getBoundingClientRect();
+			lastRectsRef.current.set(sel, { left: rect.left, top: rect.top });
+		}
+	};
+
+	useEffect(() => {
+		const root = shellRef.current;
+		if (!root || typeof ResizeObserver === "undefined") return;
+		capture(root);
+		const ro = new ResizeObserver(() => {
+			if (animsRef.current.length === 0) capture(root);
+		});
+		ro.observe(root);
+		return () => ro.disconnect();
+	}, [shellRef]);
+
+	useLayoutEffect(() => {
+		const root = shellRef.current;
+		if (!root) return;
+		const formChanged = prevFormRef.current !== form;
+		prevFormRef.current = form;
+
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+		if (!formChanged || reduced) {
+			capture(root);
+			return;
+		}
+
+		for (const anim of animsRef.current) anim.cancel();
+		animsRef.current = [];
+		const nextAnims: Animation[] = [];
+		for (const sel of COMPOSER_FLIP_SELECTORS) {
+			const el = root.querySelector<HTMLElement>(sel);
+			if (!el || typeof el.animate !== "function") continue;
+			const prev = lastRectsRef.current.get(sel);
+			const rect = el.getBoundingClientRect();
+			lastRectsRef.current.set(sel, { left: rect.left, top: rect.top });
+			if (!prev) continue;
+			const dx = prev.left - rect.left;
+			const dy = prev.top - rect.top;
+			if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+			try {
+				const anim = el.animate(
+					[
+						{ transform: `translate3d(${dx}px, ${dy}px, 0)` },
+						{ transform: "translate3d(0, 0, 0)" },
+					],
+					{ duration: 220, easing: COMPOSER_HEIGHT_EASING },
+				);
+				nextAnims.push(anim);
+				anim.onfinish = () => {
+					animsRef.current = animsRef.current.filter(a => a !== anim);
+					if (animsRef.current.length === 0) capture(root);
+				};
+				anim.oncancel = () => {
+					animsRef.current = animsRef.current.filter(a => a !== anim);
+				};
+			} catch {
+				// Ignore WAAPI errors in minimal test environments.
+			}
+		}
+		animsRef.current = nextAnims;
+	}, [shellRef, form]);
+}
+
 export function ComposerFrame({
 	className = "",
 	children,
@@ -602,6 +691,7 @@ export function ComposerFrame({
 	const shellRef = useRef<HTMLDivElement | null>(null);
 	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef);
 	useComposerFrameHeightMorph(shellRef);
+	useComposerControlsFlip(shellRef, form);
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
 	const seasonalActive = snow && seasonal.enabled;
