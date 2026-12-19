@@ -427,6 +427,75 @@ function useComposerForm(
 	return form;
 }
 
+const COMPOSER_HEIGHT_EASING =
+	"linear(0, 0.05322 8.333%, 0.16852 16.667%, 0.30261 25%, 0.43297 33.333%, 0.54919 41.667%, 0.6476 50%, 0.72816 58.333%, 0.79252 66.667%, 0.84303 75%, 0.8821 83.333%, 0.912 91.667%, 1 100%)";
+
+/** Animate `.gui-composer-frame` height smoothly via WAAPI whenever content
+ *  lines are added/removed or when switching between pill and frame forms.
+ *  CSS cannot transition between two different `height: auto` values, so
+ *  we measure before/after deltas via ResizeObserver without leaving stale
+ *  inline heights behind. */
+function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>): void {
+	useEffect(() => {
+		const root = shellRef.current;
+		const frame = root?.querySelector<HTMLElement>(".gui-composer-frame");
+		if (!frame || typeof ResizeObserver === "undefined" || typeof frame.animate !== "function") return;
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (reduced) return;
+
+		let lastHeight = Math.round(frame.getBoundingClientRect().height);
+		let anim: Animation | null = null;
+		let animating = false;
+
+		const ro = new ResizeObserver(() => {
+			if (animating) return;
+			const nextHeight = Math.round(frame.getBoundingClientRect().height);
+			if (nextHeight <= 0) return;
+			if (lastHeight <= 0) {
+				lastHeight = nextHeight;
+				return;
+			}
+			const delta = Math.abs(nextHeight - lastHeight);
+			if (delta < 2) {
+				lastHeight = nextHeight;
+				return;
+			}
+			const fromHeight = lastHeight;
+			lastHeight = nextHeight;
+			anim?.cancel();
+			animating = true;
+			const prevOverflow = frame.style.overflow;
+			const hadPet = frame.dataset.pet === "true";
+			if (!hadPet) frame.style.overflow = "hidden";
+			try {
+				anim = frame.animate([{ height: `${fromHeight}px` }, { height: `${nextHeight}px` }], {
+					duration: 220,
+					easing: COMPOSER_HEIGHT_EASING,
+				});
+				const done = (): void => {
+					animating = false;
+					anim = null;
+					frame.style.overflow = prevOverflow;
+					lastHeight = Math.round(frame.getBoundingClientRect().height);
+				};
+				anim.onfinish = done;
+				anim.oncancel = done;
+			} catch {
+				animating = false;
+				frame.style.overflow = prevOverflow;
+			}
+		});
+		ro.observe(frame);
+		return () => {
+			anim?.cancel();
+			ro.disconnect();
+		};
+	}, [shellRef]);
+}
+
 export function ComposerFrame({
 	className = "",
 	children,
@@ -532,6 +601,7 @@ export function ComposerFrame({
 }): ReactNode {
 	const shellRef = useRef<HTMLDivElement | null>(null);
 	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef);
+	useComposerFrameHeightMorph(shellRef);
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
 	const seasonalActive = snow && seasonal.enabled;

@@ -4244,15 +4244,38 @@ textarea.gui-input,
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-areas: "left input right";
 	align-items: center;
-	gap: 8px;
+	column-gap: 8px;
+	row-gap: 0;
 	padding: 6px 10px;
 	border-radius: 26px;
+}
+
+/* Keep auxiliary direct children (e.g. empty HeightMorph, slash/magic tips,
+ * voice overlays) spanning full width so they never create a stray row gap
+ * below the single-line pill controls or shift the buttons off-center. */
+.gui-composer-frame--pill > :not(.musepi-composer-editor):not(.gui-ta-stack):not(.gui-composer-row):not(.gui-composer-frost):not(.gui-spotlight-glow):not(.gui-composer-pet) {
+	grid-column: 1 / -1;
 }
 
 .gui-composer-frame--pill > .gui-ta-stack,
 .gui-composer-frame--pill > .musepi-composer-editor {
 	grid-area: input;
+	align-self: center;
 	min-width: 0;
+}
+
+.gui-composer-frame--pill > .musepi-composer-editor .cm-content {
+	min-height: 32px;
+	padding: 6px 2px;
+	line-height: 20px;
+}
+
+.gui-composer-frame--pill .musepi-composer-editor__placeholder {
+	display: flex;
+	align-items: center;
+	min-height: 32px;
+	padding: 0 2px;
+	line-height: 20px;
 }
 
 .gui-composer-frame--pill .gui-spotlight-glow {
@@ -4278,12 +4301,19 @@ textarea.gui-input,
 
 .gui-composer-frame--pill .gui-composer-left {
 	grid-area: left;
+	align-self: center;
+	align-items: center;
 	flex-wrap: nowrap;
+	margin: 0;
+	padding: 0;
 }
 
 .gui-composer-frame--pill .gui-composer-right {
 	grid-area: right;
-	margin-left: 0;
+	align-self: center;
+	align-items: center;
+	margin: 0;
+	padding: 0;
 	flex-wrap: nowrap;
 }
 
