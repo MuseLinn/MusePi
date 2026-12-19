@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/client-ui-settings-migration",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Cordis-owned data migration page: import from another install and move existing data.",

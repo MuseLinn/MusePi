@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-motion",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Shared one-take motion: View Transitions morph helpers and motion-preference reads for every client surface.",

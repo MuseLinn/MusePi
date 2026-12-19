@@ -1,6 +1,6 @@
 {
 	"name": "@musepi/sandbox",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"description": "The process-sandbox contract: modes, policy types and the provider seam shared by every enforcing backend.",
 	"license": "Apache-2.0",
 	"homepage": "https://github.com/MuseLinn/MusePi",

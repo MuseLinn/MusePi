@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-conversation",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Conversation surfaces and slot contracts: hero, chat-node, session-info and the turn-map trajectory canvas (composer slots moved to client-ui-composer).",

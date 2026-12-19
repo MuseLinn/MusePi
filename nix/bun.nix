@@ -1363,6 +1363,7 @@
   "@musepi/desktop-app" = copyPathToStore ../apps/desktop;
   "@musepi/harmony" = copyPathToStore ../apps/harmony;
   "@musepi/hashline" = copyPathToStore ../packages/hashline;
+  "@musepi/library" = copyPathToStore ../packages/library;
   "@musepi/mobile" = copyPathToStore ../apps/mobile;
   "@musepi/musepi-stats" = copyPathToStore ../packages/stats;
   "@musepi/musepi-type" = copyPathToStore ../packages/musepi-type;
@@ -5162,12 +5163,12 @@
   "musepi-tool-request-login" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-login;
   "musepi-tool-request-secret" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-secret;
   "musepi-tool-rewind" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-rewind;
+  "musepi-tool-run-subagent" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-run-subagent;
   "musepi-tool-security-scan" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-security-scan;
   "musepi-tool-task" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-task;
   "musepi-tool-terminal" = copyPathToStore ../packages/coding-agent/src/plugins/shell/tool-terminal;
   "musepi-tool-todo" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-todo;
   "musepi-tool-web" = copyPathToStore ../packages/coding-agent/src/plugins/web/tool-web;
-  "musepi-tool-workflow" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-workflow;
   "musepi-tts" = copyPathToStore ../packages/coding-agent/src/plugins/io/tts;
   "musepi-visuals" = copyPathToStore ../packages/coding-agent/src/plugins/media/visuals;
   "mute-stream@3.0.0" = fetchurl {

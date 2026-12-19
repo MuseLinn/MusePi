@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-layout",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Shell layout slot contracts (dsh ui-layout parity): main pages, panels, rail, overlay and browser host; shell chrome surfaces (startup splash, boot placeholder, pause overlay, workspace page header) live alongside the contracts.",

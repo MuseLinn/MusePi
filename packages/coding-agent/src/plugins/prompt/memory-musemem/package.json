@@ -1,6 +1,6 @@
 {
 	"name": "musepi-memory-musemem",
-	"version": "0.8.2",
+	"version": "0.8.3-beta.1",
 	"type": "module",
 	"license": "Apache-2.0",
 	"description": "Host-half adapter that registers the MuseMem rollout-summary backend as a provider.",
