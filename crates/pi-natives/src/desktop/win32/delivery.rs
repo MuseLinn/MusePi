@@ -61,7 +61,7 @@ pub fn is_vcl_class(class: &str) -> bool {
 
 /// Top-level `CoreWindow` handles are transient UWP content windows before
 /// `ApplicationFrameHost` reparents them; they must not be listed as apps.
-pub fn is_excluded_window_class(class: &str) -> bool {
+pub const fn is_excluded_window_class(class: &str) -> bool {
 	class.eq_ignore_ascii_case("Windows.UI.Core.CoreWindow")
 }
 

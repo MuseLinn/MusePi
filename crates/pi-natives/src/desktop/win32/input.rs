@@ -664,20 +664,19 @@ mod background {
 		if down {
 			ensure_delivery(id, hwnd, EventKind::MouseClick)?;
 		}
-		let raw_point = match saved_point {
-			Some((x, y)) => (x, y),
-			None => {
-				let mut cursor = POINT { x: 0, y: 0 };
-				// SAFETY: cursor is writable; GetCursorPos only reads global state.
-				if unsafe { GetCursorPos(&mut cursor) } == 0 {
-					return Err(DesktopError::input_failed("GetCursorPos failed for pointer hold"));
-				}
-				// SAFETY: hwnd was validated and cursor is writable.
-				if unsafe { ScreenToClient(hwnd, &mut cursor) } == 0 {
-					return Err(DesktopError::input_failed("ScreenToClient failed for pointer hold"));
-				}
-				(cursor.x, cursor.y)
-			},
+		let raw_point = if let Some((x, y)) = saved_point {
+			(x, y)
+		} else {
+			let mut cursor = POINT { x: 0, y: 0 };
+			// SAFETY: cursor is writable; GetCursorPos only reads global state.
+			if unsafe { GetCursorPos(&mut cursor) } == 0 {
+				return Err(DesktopError::input_failed("GetCursorPos failed for pointer hold"));
+			}
+			// SAFETY: hwnd was validated and cursor is writable.
+			if unsafe { ScreenToClient(hwnd, &mut cursor) } == 0 {
+				return Err(DesktopError::input_failed("ScreenToClient failed for pointer hold"));
+			}
+			(cursor.x, cursor.y)
 		};
 		let point = packed_point(raw_point.0, raw_point.1)?;
 		let (down_msg, up_msg, _, button_flag) = mouse_messages(button);

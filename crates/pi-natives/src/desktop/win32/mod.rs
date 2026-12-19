@@ -42,7 +42,7 @@ struct HeldRecord {
 }
 
 #[cfg(target_os = "windows")]
-fn held_mode(target: &Target, mode: DeliveryMode) -> &'static str {
+const fn held_mode(target: &Target, mode: DeliveryMode) -> &'static str {
 	if matches!(target, Target::Desktop) {
 		"desktop"
 	} else {
