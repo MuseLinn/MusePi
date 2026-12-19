@@ -59,7 +59,7 @@ export interface McpAppTabEntry {
 	readonly updatedAt: number;
 }
 
-export function makeMcpAppKey(serverName: string, toolName: string): string {
+function makeMcpAppKey(serverName: string, toolName: string): string {
 	return `${serverName}/${toolName}`;
 }
 

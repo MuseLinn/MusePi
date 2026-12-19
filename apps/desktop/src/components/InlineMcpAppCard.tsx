@@ -20,10 +20,6 @@ import {
 /** Lightweight in-memory HTML cache keyed by `${serverName}\0${resourceUri}`. */
 const htmlCache = new Map<string, string>();
 
-export function clearInlineMcpAppCache(): void {
-	htmlCache.clear();
-}
-
 export interface InlineMcpAppCardProps {
 	readonly rpc: McpAppsRpc | null;
 	readonly meta: McpAppToolCardMeta;

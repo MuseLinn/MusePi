@@ -21,7 +21,7 @@ export interface McpAppFileViewerOptions {
 }
 
 /** Build one `FileViewer` backed by a `file`-entrypoint MCP App descriptor. */
-export function createMcpAppFileViewer(
+function createMcpAppFileViewer(
 	app: McpAppDescriptor,
 	rpc: McpAppsRpc,
 	options: McpAppFileViewerOptions = {},
