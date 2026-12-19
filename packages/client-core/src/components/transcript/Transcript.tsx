@@ -3699,8 +3699,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			align === "center"
 				? elRect.top - scrollerRect.top - (scroller.clientHeight - elRect.height) / 2
 				: elRect.top - scrollerRect.top;
-		scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
-		lastObservedScrollTopRef.current = scroller.scrollTop;
+		const targetTop = Math.max(0, scroller.scrollTop + delta);
+		const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+		scroller.scrollTo({ top: targetTop, behavior: reduced ? "auto" : "smooth" });
+		lastObservedScrollTopRef.current = targetTop;
 		return true;
 	}, []);
 	const scrollRowIntoView = useCallback(
@@ -4585,10 +4587,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			data-colorblind={colorBlind ? "true" : undefined}
 			{...layoutData}
 		>
-			{/* Pinned current-turn prompt. A zero-height sticky slot: it takes no
-			 *  flow space, so virtualization measurements and the scrollbar are
-			 *  untouched. The turn's avatar stays with its own row. */}
-			<StickyUserMessage candidate={stickyUser} onJump={jumpToStickyUser} />
+			{/* Top sticky user pill removed — ReplyGuide owns top navigation. */}
 			{entries.length === 0 &&
 				stream === null &&
 				!working &&

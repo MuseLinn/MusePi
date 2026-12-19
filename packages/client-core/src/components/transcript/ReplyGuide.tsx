@@ -296,7 +296,7 @@ export function ReplyGuide({
 	return (
 		<div
 			ref={pillRef}
-			className="gui-reply-guide gui-liquid-glass"
+			className="gui-reply-guide"
 			data-reply-guide=""
 			style={{ top: place.top, left: place.left, maxWidth: place.maxWidth }}
 		>
@@ -340,7 +340,7 @@ export function ReplyGuide({
 			{open && outline.length > 0 ? (
 				<div
 					ref={menuRef}
-					className="gui-reply-guide-menu gui-liquid-glass"
+					className="gui-reply-guide-menu"
 					role="menu"
 					aria-label={t("transcript.replyGuideMenu")}
 				>
