@@ -77,6 +77,10 @@ export const general = {
 	"general.openGithub": "Open GitHub",
 	"general.waitingApproval": "Waiting for approval… (auto-refreshes)",
 	"general.githubAuthFailed": "GitHub authentication failed",
+	"general.githubTokenScopes": "Token scopes: {scopes}",
+	"general.githubReauthorizeScopes": "Re-authorize extra permissions",
+	"general.githubReauthorizeScopesHint":
+		"Only needed for gist sharing or pushing GitHub Actions workflow files; starts a new device login",
 	"general.gitAccounts": "Connected accounts",
 	"general.gitAccountsDescription":
 		"Credentials per hosting host; the active account is the one pull requests, issues, git push and agent sessions use on that host.",

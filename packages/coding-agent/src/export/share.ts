@@ -24,11 +24,18 @@ import type { AssistantMessage, ImageContent, TextContent, VideoContent } from "
 import { $which, logger } from "@musepi/pi-utils";
 import { DEFAULT_SHARE_URL } from "@musepi/pi-wire";
 import { $ } from "bun";
+import { activeTokenForHost } from "../daemon/git-accounts";
 import { obfuscateToolArguments } from "../secrets/message-transform";
 import type { SecretObfuscator } from "../secrets/obfuscator";
 import { type SessionEntry, type SessionHeader, TITLE_CHANGE_ENTRY_TYPE } from "../session/session-entries";
 import type { SessionManager } from "../session/session-manager";
 import type { OutputMeta } from "../tools/output-meta";
+import {
+	formatGistScopeFailure,
+	isGistScopeFailure,
+	missingGithubScopes,
+	parseGhAuthStatusScopes,
+} from "../utils/github-scopes";
 import { buildSessionData, type SessionData, type SubSession } from "./html";
 
 export { DEFAULT_SHARE_URL };
@@ -649,17 +656,20 @@ export async function shareSession(sm: SessionManager, options?: ShareSessionOpt
 
 	if (options?.store === "gist") {
 		const forGist = await sealToFit(key, data, GIST_MAX_SEALED_BYTES);
-		const gist = await tryCreateGist(forGist.sealed);
-		if (gist) {
+		const outcome = await tryCreateGist(forGist.sealed);
+		if ("gist" in outcome) {
 			return {
-				url: `${base}/${gist.id}#${keyText}`,
+				url: `${base}/${outcome.gist.id}#${keyText}`,
 				method: "gist",
-				gistUrl: gist.url,
+				gistUrl: outcome.gist.url,
 				truncated: forGist.truncated,
 				sealedBytes: forGist.sealed.byteLength,
 				strippedAttachments: forGist.strippedAttachments,
 			};
 		}
+		const failure = outcome.error;
+		logger.warn("share: gist creation failed; falling back to share server", { reason: failure });
+		if (!base) throw new Error(failure);
 		// gh unusable or gist creation failed — fall back to the share server.
 		return shareViaServer(key, data, base, keyText, forGist);
 	}
@@ -821,33 +831,64 @@ function capLongStrings(value: unknown, cap: number): void {
 	}
 }
 
-/** Create a secret gist holding base64 of the sealed blob; null when `gh` is unusable. */
-async function tryCreateGist(sealed: Uint8Array): Promise<{ id: string; url: string } | null> {
-	if (!$which("gh")) return null;
-	const auth = await $`gh auth status`.quiet().nothrow();
+type GistOutcome = { gist: { id: string; url: string } } | { error: string };
+
+/** Create a secret gist holding base64 of the sealed blob. Uses the daemon's
+ *  connected github.com account when present (so the explicit gist scope and
+ *  re-auth path apply), otherwise the gh CLI login. */
+async function tryCreateGist(sealed: Uint8Array): Promise<GistOutcome> {
+	if (!$which("gh")) {
+		return {
+			error: "GitHub CLI (gh) is not installed. Install gh and sign in with the gist scope, or configure a share server.",
+		};
+	}
+	let daemonAccount: ReturnType<typeof activeTokenForHost> = null;
+	try {
+		daemonAccount = activeTokenForHost("github.com");
+	} catch {
+		daemonAccount = null;
+	}
+	const useDaemonToken = Boolean(daemonAccount?.token && !daemonAccount.invalidReason);
+	const env = useDaemonToken ? { ...process.env, GH_TOKEN: daemonAccount!.token } : undefined;
+	const run = (command: ReturnType<typeof $>) => (env ? command.env(env) : command);
+	const auth = await run($`gh auth status`.quiet().nothrow());
+	const authText = `${auth.stderr.toString("utf-8")}\n${auth.stdout.toString("utf-8")}`;
 	if (auth.exitCode !== 0) {
 		logger.debug("share: gh present but not authenticated; falling back to share server");
-		return null;
+		if (useDaemonToken) {
+			return {
+				error: 'The stored GitHub account was rejected by gh auth status. Reconnect GitHub in Settings → Git (secret gist sharing needs the "gist" scope) or run `gh auth refresh -s gist` for a GitHub CLI login.',
+			};
+		}
+		return {
+			error: 'GitHub CLI (gh) is not authenticated. Run `gh auth login` and authorize the "gist" scope, or reconnect GitHub in Settings → Git, then share again.',
+		};
+	}
+	const scopes = parseGhAuthStatusScopes(authText) ?? daemonAccount?.scopes;
+	if (scopes && missingGithubScopes(scopes, ["gist"])?.length) {
+		return { error: formatGistScopeFailure({ granted: scopes }) };
 	}
 
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "musepi-share-"));
 	try {
 		const file = path.join(dir, GIST_FILENAME);
 		await Bun.write(file, Buffer.from(sealed).toString("base64"));
-		const result = await $`gh gist create --public=false ${file}`.quiet().nothrow();
+		const result = await run($`gh gist create --public=false ${file}`.quiet().nothrow());
 		if (result.exitCode !== 0) {
-			logger.warn("share: gist creation failed; falling back to share server", {
-				stderr: result.stderr.toString("utf-8").trim().slice(0, 500),
-			});
-			return null;
+			const raw = `${result.stderr.toString("utf-8")}\n${result.stdout.toString("utf-8")}`.trim();
+			if (isGistScopeFailure(raw, scopes)) {
+				return { error: formatGistScopeFailure({ stderr: raw, granted: scopes }) };
+			}
+			return {
+				error: `Creating a secret GitHub gist failed: ${raw.slice(0, 300) || "gh gist create failed"}. ${formatGistScopeFailure({})}`,
+			};
 		}
 		const url = result.text().trim().split("\n").pop()?.trim() ?? "";
 		const id = url.split("/").pop() ?? "";
 		if (!GIST_ID_RE.test(id)) {
-			logger.warn("share: could not parse gist id from gh output", { url });
-			return null;
+			return { error: `gh gist create returned an unexpected gist URL (${url.slice(0, 160) || "empty"}).` };
 		}
-		return { id, url };
+		return { gist: { id, url } };
 	} finally {
 		await fs.rm(dir, { recursive: true, force: true });
 	}

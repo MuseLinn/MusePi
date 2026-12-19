@@ -26,6 +26,7 @@ import {
 	resolveAgentGithubAuth,
 	resolveBoundGithubAccount,
 } from "../../utils/github-agent-auth";
+import { mapGithubScopeErrorText } from "../../utils/github-scopes";
 import { runGit, runGitRead, runGitWrite } from "../git-runner";
 import type { DaemonService } from "./types";
 
@@ -786,7 +787,11 @@ export class GitService implements DaemonService {
 			res = await run(["push", "-u", "origin", "HEAD"]);
 		}
 		if (res.exitCode !== 0) {
-			return { ok: false, error: (res.stderr.trim() || res.stdout.trim() || "git push failed").slice(0, 500) };
+			const raw = (res.stderr.trim() || res.stdout.trim() || "git push failed").slice(0, 500);
+			return {
+				ok: false,
+				error: mapGithubScopeErrorText(raw, { host: auth?.host, granted: auth?.scopes }).slice(0, 500),
+			};
 		}
 		return { ok: true };
 	}
@@ -799,12 +804,13 @@ export class GitService implements DaemonService {
 		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
 		const res = await runGit(cwd, ["fetch", "--all"], 30_000, authEnv);
 		if (res.exitCode !== 0) {
+			const raw = redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git fetch failed", auth).slice(
+				0,
+				500,
+			);
 			return {
 				ok: false,
-				error: redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git fetch failed", auth).slice(
-					0,
-					500,
-				),
+				error: mapGithubScopeErrorText(raw, { host: auth?.host, granted: auth?.scopes }).slice(0, 500),
 			};
 		}
 		return { ok: true };
@@ -820,12 +826,13 @@ export class GitService implements DaemonService {
 		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
 		const res = await runGit(cwd, ["pull", "--rebase", "--no-autostash"], 30_000, authEnv);
 		if (res.exitCode !== 0) {
+			const raw = redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git pull failed", auth).slice(
+				0,
+				500,
+			);
 			return {
 				ok: false,
-				error: redactGithubAuthText(res.stderr.trim() || res.stdout.trim() || "git pull failed", auth).slice(
-					0,
-					500,
-				),
+				error: mapGithubScopeErrorText(raw, { host: auth?.host, granted: auth?.scopes }).slice(0, 500),
 			};
 		}
 		return { ok: true };

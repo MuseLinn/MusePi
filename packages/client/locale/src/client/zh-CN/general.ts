@@ -75,6 +75,10 @@ export const general = {
 	"general.openGithub": "打开 GitHub",
 	"general.waitingApproval": "等待批准…（自动刷新）",
 	"general.githubAuthFailed": "GitHub 认证失败",
+	"general.githubTokenScopes": "令牌权限：{scopes}",
+	"general.githubReauthorizeScopes": "重新授权附加权限",
+	"general.githubReauthorizeScopesHint":
+		"仅分享到 Gist 或推送 GitHub Actions 工作流时需要 gist/workflow 权限；重新授权会开始新的设备登录",
 	"general.gitAccounts": "已连接的账号",
 	"general.gitAccountsDescription":
 		"各托管主机的凭据；活跃账号是该主机上拉取请求、议题、git push 与 Agent 会话使用的凭据。",

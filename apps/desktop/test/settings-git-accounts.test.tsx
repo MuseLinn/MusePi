@@ -52,6 +52,7 @@ interface Account {
 	updatedAt: string;
 	active: boolean;
 	tokenTail: string;
+	scopes?: string[];
 }
 
 interface RepoBinding {
@@ -110,8 +111,18 @@ function makeRpc(initial: Account[], initialBindings: RepoBinding[] = [], accoun
 							avatarUrl: `https://github.com/${active.login}.png`,
 							source: "oauth",
 							updatedAt: active.updatedAt,
+							...(active.scopes ? { scopes: active.scopes } : {}),
 						}
 					: { installed: true, authenticated: false };
+			}
+			if (method === "github.authStart") {
+				return {
+					deviceCode: "dc",
+					userCode: "UC-1234",
+					verificationUri: "https://github.com/login/device",
+					expiresIn: 900,
+					interval: 5,
+				};
 			}
 			if (method === "github.accountList") {
 				return { accounts: list(), ...(accountWarning ? { warning: accountWarning } : {}) };
@@ -348,6 +359,39 @@ describe("Settings → Git GitHub accounts (W528)", () => {
 		expect(container.textContent).toContain(t("general.noGitAccounts"));
 		const authCalls = calls.filter(call => call.method === "github.authStatus").length;
 		expect(authCalls).toBeGreaterThanOrEqual(2);
+	});
+
+	it("shows token scopes and re-authorizes with explicit gist/workflow extra scopes", async () => {
+		const scoped = ACCOUNTS.map(account => ({
+			...account,
+			scopes: account.active ? ["repo", "read:org"] : undefined,
+		}));
+		const { rpc, calls } = makeRpc(scoped);
+		const container = await mountSection(rpc);
+		await until(() => container.querySelector("[data-git-auth-scopes]") !== null, "scope readout");
+		expect(container.querySelector("[data-git-auth-scopes]")?.textContent).toContain("repo, read:org");
+		expect(container.querySelector("[data-git-auth-scope-hint]")).toBeTruthy();
+		const reauth = container.querySelector<HTMLButtonElement>("[data-git-auth-reauthorize]")!;
+		expect(reauth).toBeTruthy();
+		await act(async () => reauth.click());
+		await flush(8);
+		expect(calls).toContainEqual({
+			method: "github.authStart",
+			params: { extraScopes: ["gist", "workflow"] },
+		});
+	});
+
+	it("hides the extra-permissions action when gist and workflow are already granted", async () => {
+		const scoped = ACCOUNTS.map(account => ({
+			...account,
+			scopes: account.active ? ["repo", "read:org", "gist", "workflow"] : undefined,
+		}));
+		const { rpc } = makeRpc(scoped);
+		const container = await mountSection(rpc);
+		await until(() => container.querySelector("[data-git-auth-scopes]") !== null, "scope readout");
+		expect(container.querySelector("[data-git-auth-scopes]")?.textContent).toContain("gist, workflow");
+		expect(container.querySelector("[data-git-auth-reauthorize]") === null).toBe(true);
+		expect(container.querySelector("[data-git-auth-scope-hint]") === null).toBe(true);
 	});
 });
 

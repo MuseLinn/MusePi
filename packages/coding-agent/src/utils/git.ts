@@ -18,6 +18,7 @@ import {
 	registerGithubAuthSecret,
 	resolveAgentGithubAuth,
 } from "./github-agent-auth";
+import { mapGithubScopeErrorText } from "./github-scopes";
 
 // ════════════════════════════════════════════════════════════════════════════
 // Types
@@ -478,9 +479,9 @@ function formatCommandFailure(
 	result: Pick<GitCommandResult, "exitCode" | "stdout" | "stderr">,
 ): string {
 	const stderr = result.stderr.trim();
-	if (stderr) return stderr;
+	if (stderr) return mapGithubScopeErrorText(stderr);
 	const stdout = result.stdout.trim();
-	if (stdout) return stdout;
+	if (stdout) return mapGithubScopeErrorText(stdout);
 	return `git ${args.join(" ")} failed with exit code ${result.exitCode}`;
 }
 
@@ -2539,7 +2540,9 @@ export interface GhCommandOptions {
 }
 
 function formatGhFailure(args: readonly string[], stdout: string, stderr: string, options?: GhCommandOptions): string {
-	const message = (stderr || stdout).trim();
+	const rawMessage = (stderr || stdout).trim();
+	const message = mapGithubScopeErrorText(rawMessage);
+	if (message !== rawMessage) return message;
 	if (message.includes("gh auth login") || message.includes("not logged into any GitHub hosts")) {
 		return "GitHub CLI is not authenticated. Run `gh auth login`.";
 	}

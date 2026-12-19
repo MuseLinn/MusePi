@@ -34,6 +34,8 @@ export interface AgentGithubAuth {
 	accountId: string;
 	login?: string;
 	token: string;
+	/** Observed OAuth scopes; absent when unknown (fine-grained PAT / legacy metadata). */
+	scopes?: string[];
 }
 
 export interface WorkspaceRepoOrigin {
@@ -173,6 +175,7 @@ export function resolveAgentGithubAuthSync(cwd: string, agentDir?: string): Agen
 		accountId: resolved.account.id,
 		login: resolved.account.login,
 		token: resolved.account.token,
+		...(resolved.account.scopes ? { scopes: resolved.account.scopes } : {}),
 	};
 }
 

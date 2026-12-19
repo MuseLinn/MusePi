@@ -19,9 +19,16 @@ import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } fr
 import { resolveSessionSummaryModel } from "../../session/summary-model";
 import { probeRepoOrigin } from "../../utils/github-agent-auth";
 import {
+	parseGhAuthStatusScopes,
+	parseGithubScopesHeader,
+	parseGithubTokenScopes,
+	resolveGithubDeviceFlowScopes,
+} from "../../utils/github-scopes";
+import {
 	clearRepoBinding,
 	getGitTokenStorageBackend,
 	getGitTokenStorageIssue,
+	gitApiBaseForHost,
 	listGitAccounts,
 	listRepoBindings,
 	markGitAccountInvalid,
@@ -32,6 +39,7 @@ import {
 	setActiveGitAccount,
 	setRepoBinding,
 	updateGitAccountIdentity,
+	updateGitAccountScopes,
 	upsertGitAccount,
 	validateGitHubToken,
 } from "../git-accounts";
@@ -218,6 +226,26 @@ export class GitHubService implements DaemonService {
 	async #lookupIdentity(token: string): Promise<{ login?: string; email?: string; userId?: number } | null> {
 		if (this.deps.lookupIdentity) return this.deps.lookupIdentity(token);
 		return lookupGithubIdentityWithGh(token, { ghPath: this.deps.ghPath ?? ghPath });
+	}
+
+	/** Best-effort `X-OAuth-Scopes` probe for a freshly issued device-flow
+	 *  token. Fine-grained PATs/App tokens may omit the header -> undefined
+	 *  (unknown), which never blocks existing behavior. */
+	async #probeTokenScopes(host: string, token: string): Promise<string[] | undefined> {
+		try {
+			const resp = await this.#fetch()(`${gitApiBaseForHost(host)}/user`, {
+				headers: {
+					Authorization: `Bearer ${token}`,
+					Accept: "application/vnd.github+json",
+					"X-GitHub-Api-Version": "2022-11-28",
+				},
+				signal: AbortSignal.timeout(5_000),
+			});
+			if (!resp.ok) return undefined;
+			return parseGithubScopesHeader(resp.headers.get("x-oauth-scopes"));
+		} catch {
+			return undefined;
+		}
 	}
 
 	/** `repoList` process cache (keyed by limit): the picker remounts often
@@ -750,6 +778,7 @@ export class GitHubService implements DaemonService {
 					updatedAt: stored.updatedAt,
 					invalid: true,
 					detail: stored.invalidReason,
+					...(stored.scopes ? { scopes: stored.scopes } : {}),
 				};
 			}
 			const probe = await validateGitHubToken("github.com", stored.token, this.#fetch(), 5_000);
@@ -767,6 +796,7 @@ export class GitHubService implements DaemonService {
 						updatedAt: stored.updatedAt,
 						invalid: true,
 						detail: reason,
+						...(stored.scopes ? { scopes: stored.scopes } : {}),
 					};
 				}
 				// Network-only failure: preserve the cached identity without
@@ -781,8 +811,10 @@ export class GitHubService implements DaemonService {
 					source: "oauth",
 					updatedAt: stored.updatedAt,
 					detail: probe.error,
+					...(stored.scopes ? { scopes: stored.scopes } : {}),
 				};
 			}
+			if (probe.scopes) updateGitAccountScopes("github.com", probe.scopes);
 			const changed =
 				(probe.login && probe.login !== stored.login) ||
 				(probe.email && probe.email !== stored.email) ||
@@ -796,6 +828,7 @@ export class GitHubService implements DaemonService {
 			}
 			markGitAccountValid("github.com");
 			const login = probe.login ?? stored.login;
+			const scopes = probe.scopes ?? stored.scopes;
 			return {
 				installed: true,
 				authenticated: true,
@@ -810,6 +843,7 @@ export class GitHubService implements DaemonService {
 				active: true,
 				source: "oauth",
 				updatedAt: stored.updatedAt,
+				...(scopes ? { scopes } : {}),
 			};
 		}
 		const accounts = listGitAccounts();
@@ -845,6 +879,7 @@ export class GitHubService implements DaemonService {
 			if (apiLogin) login = apiLogin;
 			email = mail ?? "";
 		}
+		const ghScopes = parseGhAuthStatusScopes(`${status.out}\n${status.err}`);
 		return {
 			installed: true,
 			authenticated: true,
@@ -853,13 +888,18 @@ export class GitHubService implements DaemonService {
 			avatarUrl: login ? `https://github.com/${login}.png` : undefined,
 			active: true,
 			source: "gh-cli",
+			...(ghScopes ? { scopes: ghScopes } : {}),
 		};
 	}
 
 	async authStart(params: unknown): Promise<unknown> {
 		// GitHub OAuth device flow (same public client the gh CLI
 		// ships): returns a user code + verification URL the GUI shows,
-		// then polls github.authPoll until the user authorizes.
+		// then polls github.authPoll until the user authorizes. The base
+		// scopes cover repository/PR/issue access plus team reviewer reads;
+		// gist/workflow are requested only when the caller asks for them.
+		const requestedScopes = resolveGithubDeviceFlowScopes(params);
+		if ("error" in requestedScopes) return { error: requestedScopes.error };
 		let resp: Response;
 		try {
 			resp = await this.#fetch()("https://github.com/login/device/code", {
@@ -867,7 +907,7 @@ export class GitHubService implements DaemonService {
 				headers: { Accept: "application/json" },
 				body: new URLSearchParams({
 					client_id: "178c6fc778ccc68e1d6a",
-					scope: "repo read:org gist workflow",
+					scope: requestedScopes.scope,
 				}),
 			});
 		} catch (err) {
@@ -889,6 +929,7 @@ export class GitHubService implements DaemonService {
 			verificationUri: body.verification_uri,
 			expiresIn: body.expires_in ?? 899,
 			interval: body.interval ?? 5,
+			scopes: requestedScopes.scopes,
 		};
 	}
 
@@ -917,7 +958,12 @@ export class GitHubService implements DaemonService {
 			}
 			return { error: friendlyNetworkError(err) };
 		}
-		const body = (await poll.json()) as { access_token?: string; error?: string; error_description?: string };
+		const body = (await poll.json()) as {
+			access_token?: string;
+			error?: string;
+			error_description?: string;
+			scope?: string;
+		};
 		if (body.error === "authorization_pending" || body.error === "slow_down") {
 			return {
 				pending: true,
@@ -926,6 +972,11 @@ export class GitHubService implements DaemonService {
 		}
 		if (body.error) return { error: body.error_description ?? body.error };
 		if (!body.access_token) return { error: "no access token" };
+		// GitHub omits `scope` when the granted scopes match the request (or
+		// for tokens without OAuth scopes), so probe X-OAuth-Scopes before
+		// falling back to unknown metadata.
+		let scopes = parseGithubTokenScopes(body.scope);
+		if (!scopes) scopes = await this.#probeTokenScopes("github.com", body.access_token);
 		// Resolve the identity first; the token is written exactly once below.
 		// gh lookup is best-effort (unreachable api.github.com is tolerated);
 		// a later identity refresh migrates a token-only account's id.
@@ -939,6 +990,7 @@ export class GitHubService implements DaemonService {
 					login: identity.login,
 					email: identity.email,
 					userId: identity.userId,
+					...(scopes ? { scopes } : {}),
 				});
 			} catch (err) {
 				return { error: gitTokenVaultErrorText(err) };
@@ -947,6 +999,7 @@ export class GitHubService implements DaemonService {
 		}
 		try {
 			writeGhToken(body.access_token);
+			if (scopes) updateGitAccountScopes("github.com", scopes);
 		} catch (err) {
 			return { error: gitTokenVaultErrorText(err) };
 		}
@@ -1071,6 +1124,7 @@ export class GitHubService implements DaemonService {
 				login: validated.login,
 				email: validated.email,
 				userId: validated.userId,
+				...(validated.scopes ? { scopes: validated.scopes } : {}),
 			});
 		} catch (err) {
 			return { error: gitTokenVaultErrorText(err) };

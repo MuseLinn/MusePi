@@ -30,6 +30,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
+import { normalizeGithubScopeList, parseGithubScopesHeader } from "../utils/github-scopes";
 import {
 	currentGitTokenVaultBackend,
 	GitTokenVaultError,
@@ -56,6 +57,8 @@ export interface GitAccountRecord {
 	/** Numeric GitHub user id — lets the UI generate `<id>+<login>@users.noreply.github.com`. */
 	userId?: number;
 	email?: string;
+	/** OAuth scopes reported by the host for this credential; absent when unknown. */
+	scopes?: string[];
 	updatedAt: string;
 	/** Last identity/credential validation failure (e.g. 401). Cleared on a new token or success. */
 	invalidReason?: string;
@@ -75,6 +78,8 @@ export interface GitAccountPublic {
 	login?: string;
 	userId?: number;
 	email?: string;
+	/** OAuth scopes reported by the host for this credential; absent when unknown. */
+	scopes?: string[];
 	updatedAt: string;
 	/** true when this account is the host's active credential. */
 	active: boolean;
@@ -129,6 +134,7 @@ interface StoredGitAccountRecord {
 	login?: string;
 	userId?: number;
 	email?: string;
+	scopes?: string[];
 	updatedAt: string;
 	invalidReason?: string;
 	invalidAt?: string;
@@ -154,6 +160,7 @@ type RawAccountInput = Partial<StoredGitAccountRecord> & {
 	login?: unknown;
 	userId?: unknown;
 	email?: unknown;
+	scopes?: unknown;
 	updatedAt?: unknown;
 	invalidReason?: unknown;
 	invalidAt?: unknown;
@@ -303,6 +310,10 @@ function normalizeStore(store: GitAccountsFile): NormalizeResult {
 	for (const rawSource of store.accounts as unknown as RawAccountInput[]) {
 		const source = rawSource as RawAccountInput & { id: string; host: string };
 		const originalId = source.id;
+		const sourceScopes = normalizeGithubScopeList(source.scopes);
+		if (source.scopes !== undefined && JSON.stringify(source.scopes) !== JSON.stringify(sourceScopes ?? null)) {
+			changed = true;
+		}
 		const account: WorkingAccount = {
 			id: originalId,
 			host: source.host,
@@ -313,6 +324,7 @@ function normalizeStore(store: GitAccountsFile): NormalizeResult {
 			...(typeof source.login === "string" ? { login: source.login } : {}),
 			...(asNumber(source.userId) !== undefined ? { userId: asNumber(source.userId) } : {}),
 			...(typeof source.email === "string" ? { email: source.email } : {}),
+			...(sourceScopes ? { scopes: sourceScopes } : {}),
 			updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : new Date(0).toISOString(),
 			...(typeof source.invalidReason === "string" ? { invalidReason: source.invalidReason } : {}),
 			...(typeof source.invalidAt === "string" ? { invalidAt: source.invalidAt } : {}),
@@ -426,6 +438,7 @@ function normalizeStore(store: GitAccountsFile): NormalizeResult {
 			...(account.login !== undefined ? { login: account.login } : {}),
 			...(account.userId !== undefined ? { userId: account.userId } : {}),
 			...(account.email !== undefined ? { email: account.email } : {}),
+			...(account.scopes ? { scopes: account.scopes } : {}),
 			updatedAt: account.updatedAt,
 			...(account.invalidReason !== undefined ? { invalidReason: account.invalidReason } : {}),
 			...(account.invalidAt !== undefined ? { invalidAt: account.invalidAt } : {}),
@@ -614,6 +627,7 @@ function buildWorkingAccount(input: {
 	login?: string;
 	userId?: number;
 	email?: string;
+	scopes?: string[];
 	updatedAt?: string;
 	credentialRef?: string;
 }): WorkingAccount {
@@ -621,6 +635,7 @@ function buildWorkingAccount(input: {
 	const login = input.login?.trim() ? input.login.trim() : undefined;
 	const id = `${host}/${login ?? "pat"}`;
 	const credentialRef = input.credentialRef?.trim() || id;
+	const scopes = normalizeGithubScopeList(input.scopes);
 	return {
 		id,
 		host,
@@ -632,6 +647,7 @@ function buildWorkingAccount(input: {
 		login,
 		...(typeof input.userId === "number" && Number.isFinite(input.userId) ? { userId: input.userId } : {}),
 		email: input.email?.trim() ? input.email.trim() : undefined,
+		...(scopes ? { scopes } : {}),
 		updatedAt: input.updatedAt ?? new Date().toISOString(),
 	};
 }
@@ -647,6 +663,7 @@ function toStored(account: WorkingAccount): StoredGitAccountRecord {
 		...(account.login !== undefined ? { login: account.login } : {}),
 		...(account.userId !== undefined ? { userId: account.userId } : {}),
 		...(account.email !== undefined ? { email: account.email } : {}),
+		...(account.scopes ? { scopes: account.scopes } : {}),
 		updatedAt: account.updatedAt,
 		...(account.invalidReason !== undefined ? { invalidReason: account.invalidReason } : {}),
 		...(account.invalidAt !== undefined ? { invalidAt: account.invalidAt } : {}),
@@ -662,6 +679,7 @@ function toPublic(stored: StoredGitAccountRecord, activeByHost: Record<string, s
 		login: stored.login,
 		...(stored.userId !== undefined ? { userId: stored.userId } : {}),
 		email: stored.email,
+		...(stored.scopes ? { scopes: stored.scopes } : {}),
 		updatedAt: stored.updatedAt,
 		active: activeByHost[stored.host] === stored.id,
 		tokenTail: stored.tokenTail ?? "",
@@ -842,6 +860,7 @@ export function upsertGitAccount(
 		login?: string;
 		userId?: number;
 		email?: string;
+		scopes?: string[];
 	},
 	agentDir?: string,
 ): GitAccountRecord {
@@ -973,6 +992,28 @@ export function updateGitAccountIdentity(
 	}
 }
 
+/** Replace the active account's observed OAuth scope list (from a token
+ *  response or `X-OAuth-Scopes`). Pass undefined when the host reported no
+ *  scope information: the existing metadata is left untouched rather than
+ *  guessed. */
+export function updateGitAccountScopes(host: string, scopes: readonly string[] | undefined, agentDir?: string): void {
+	if (scopes === undefined) return;
+	const store = readStore(agentDir);
+	const id = store.activeByHost[normalizeGitHost(host)];
+	if (!id) return;
+	const account = store.accounts.find(a => a.id === id);
+	if (!account) return;
+	const normalized = normalizeGithubScopeList([...scopes]);
+	if (JSON.stringify(account.scopes ?? null) === JSON.stringify(normalized ?? null)) return;
+	if (normalized) account.scopes = normalized;
+	else delete account.scopes;
+	try {
+		writeStore(store, agentDir);
+	} catch {
+		// best effort: scope metadata only refines diagnostics
+	}
+}
+
 /** Mark an account's stored credential rejected (e.g. 401) until reconnected. */
 export function markGitAccountInvalid(host: string, reason: string, agentDir?: string): void {
 	const store = readStore(agentDir);
@@ -1099,7 +1140,7 @@ export async function validateGitHubToken(
 	token: string,
 	fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch,
 	timeoutMs: number = 10_000,
-): Promise<{ login?: string; email?: string; userId?: number } | { error: string }> {
+): Promise<{ login?: string; email?: string; userId?: number; scopes?: string[] } | { error: string }> {
 	const apiBase = gitApiBaseForHost(host);
 	let resp: Response;
 	try {
@@ -1122,9 +1163,11 @@ export async function validateGitHubToken(
 	if (resp.status === 401 || resp.status === 403) return { error: "token rejected by the host (401)" };
 	if (!resp.ok) return { error: `host answered ${resp.status}` };
 	const body = (await resp.json().catch(() => ({}))) as { login?: unknown; email?: unknown; id?: unknown };
+	const scopes = parseGithubScopesHeader(resp.headers.get("x-oauth-scopes"));
 	return {
 		login: typeof body.login === "string" ? body.login : undefined,
 		email: typeof body.email === "string" ? body.email : undefined,
 		userId: typeof body.id === "number" && Number.isFinite(body.id) ? body.id : undefined,
+		...(scopes ? { scopes } : {}),
 	};
 }

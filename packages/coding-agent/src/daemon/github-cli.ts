@@ -16,6 +16,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveRepoAccount } from "../utils/github-agent-auth";
+import { mapGithubScopeErrorText } from "../utils/github-scopes";
 import {
 	activeTokenForHost,
 	listGitAccounts,
@@ -69,6 +70,7 @@ export function readGhToken(agentDir?: string): {
 	login?: string;
 	userId?: number;
 	email?: string;
+	scopes?: string[];
 	updatedAt: string;
 	invalidReason?: string;
 } | null {
@@ -79,6 +81,7 @@ export function readGhToken(agentDir?: string): {
 				login: account.login,
 				userId: account.userId,
 				email: account.email,
+				...(account.scopes ? { scopes: account.scopes } : {}),
 				updatedAt: account.updatedAt,
 				invalidReason: account.invalidReason,
 			}
@@ -191,12 +194,16 @@ export async function runGh(
 			// already exited
 		}
 	}, timeoutMs);
-	const [exitCode, stdout, stderr] = await Promise.all([
+	const [exitCode, stdout, rawStderr] = await Promise.all([
 		proc.exited.catch(() => null),
 		new Response(proc.stdout).text(),
 		new Response(proc.stderr).text(),
 	]);
-	return { exitCode, stdout, stderr };
+	return {
+		exitCode,
+		stdout,
+		stderr: exitCode === 0 ? rawStderr : mapGithubScopeErrorText(rawStderr, { host, granted: account?.scopes }),
+	};
 }
 
 export function writeGhToken(

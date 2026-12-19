@@ -60,6 +60,8 @@ interface GitAuthState {
 	active?: boolean;
 	source?: "oauth" | "gh-cli";
 	updatedAt?: string;
+	/** Reported OAuth scopes (absent when the host/token does not report them). */
+	scopes?: string[];
 	detail?: string;
 }
 
@@ -184,11 +186,14 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		[rpc, refreshAuth, stopFlow],
 	);
 
-	const startFlow = async (): Promise<void> => {
+	const startFlow = async (extraScopes?: string[]): Promise<void> => {
 		if (!rpc) return;
 		setFlowError(null);
 		try {
-			const res = await rpc.request<GitDeviceFlow | { error?: string }>("github.authStart", {});
+			const res = await rpc.request<GitDeviceFlow | { error?: string }>(
+				"github.authStart",
+				extraScopes && extraScopes.length > 0 ? { extraScopes } : {},
+			);
 			if ("error" in res && res.error) {
 				setFlowError(res.error);
 				return;
@@ -506,6 +511,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		}
 	};
 
+	const authScopes = auth?.scopes;
+	const authHasAllExtraScopes = Boolean(authScopes?.includes("gist") && authScopes.includes("workflow"));
+
 	return (
 		<>
 			<p className="gui-settings-page-desc">{t("general.gitSettingsDescription")}</p>
@@ -555,10 +563,38 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									</span>
 								)}
 							</div>
+							{authScopes && authScopes.length > 0 && (
+								<div className="text-[12px] text-[var(--color-text-muted)]" data-git-auth-scopes="">
+									{t("general.githubTokenScopes", { scopes: authScopes.join(", ") })}
+								</div>
+							)}
+							{!authHasAllExtraScopes && (
+								<div className="text-[12px] text-[var(--color-text-muted)]" data-git-auth-scope-hint="">
+									{t("general.githubReauthorizeScopesHint")}
+								</div>
+							)}
 						</div>
-						<button type="button" className="gui-btn" disabled={authLoading} onClick={() => void disableAuth()}>
-							{t("general.disconnectAllGithub")}
-						</button>
+						<div className="flex shrink-0 flex-col items-end gap-1.5">
+							{!authHasAllExtraScopes && (
+								<button
+									type="button"
+									className="gui-btn"
+									data-git-auth-reauthorize=""
+									disabled={authLoading || flow !== null}
+									onClick={() => void startFlow(["gist", "workflow"])}
+								>
+									{t("general.githubReauthorizeScopes")}
+								</button>
+							)}
+							<button
+								type="button"
+								className="gui-btn"
+								disabled={authLoading}
+								onClick={() => void disableAuth()}
+							>
+								{t("general.disconnectAllGithub")}
+							</button>
+						</div>
 					</div>
 				) : (
 					<div className="gui-settings-row">
