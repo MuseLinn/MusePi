@@ -1,5 +1,3 @@
-import { FILE_WORKSPACE_SLOT } from "@musepi/client-core/src/lib/file-workspace";
-
 /**
  * 能力缝声明（索引：docs/capability-seams.md「Cordis 文件工作区」）：
  * - 名称+ns：`file-workspace` 桌面 Cordis 插件、`panel.tab.files` 动态面板槽位。
@@ -24,7 +22,8 @@ export const provide = [] as const;
 
 export function apply(ctx: FileWorkspacePluginApi): void {
 	ctx.slots.register({
-		slot: FILE_WORKSPACE_SLOT,
+		// Must stay a string literal so build-plugins lifts it into manifest.json.
+		slot: "panel.tab.files",
 		moduleUrl: "./page.tsx",
 		label: "文件",
 		availability: "always",

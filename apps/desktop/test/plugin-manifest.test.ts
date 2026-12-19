@@ -79,6 +79,18 @@ describe("plugin build manifest", () => {
 		expect(merged).toEqual([{ slot: "main", file: "page.js", key: "conversation", entryKinds: ["user"] }]);
 	});
 
+	it("keeps the file-workspace panel tab declared in the build manifest", async () => {
+		const rows = await declare("src/plugins/file-workspace");
+		expect(rows).toEqual([
+			{
+				slot: "panel.tab.files",
+				file: "file-workspace-page.js",
+				label: "文件",
+				availability: "always",
+			},
+		]);
+	});
+
 	it("drops a declaration whose module does not belong to the surface being built", () => {
 		const declared = parseDeclaredSlots(
 			`ctx.slots.register({ slot: "a.one", moduleUrl: "./one.tsx" });\n` +
