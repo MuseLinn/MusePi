@@ -381,9 +381,13 @@ function useComposerForm(
 	textLengthRef.current = textLength;
 	useEffect(() => {
 		if (textLength === 0 && !hasAttachments) {
+			const wasLatched = latchedFrameRef.current;
 			latchedFrameRef.current = false;
+			if (wasLatched && style === "pill" && !frameOnly) {
+				setForm(current => (current === "pill" ? current : "pill"));
+			}
 		}
-	}, [textLength, hasAttachments]);
+	}, [textLength, hasAttachments, style, frameOnly]);
 	useEffect(() => {
 		const root = shellRef.current;
 		if (style !== "pill" || hasAttachments || frameOnly || !root) {
@@ -460,22 +464,21 @@ const COMPOSER_HEIGHT_EASING =
  *  inline heights behind. */
 function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>): void {
 	useEffect(() => {
-		const root = shellRef.current;
-		const frame = root?.querySelector<HTMLElement>(".gui-composer-frame");
-		if (!frame || typeof ResizeObserver === "undefined" || typeof frame.animate !== "function") return;
+		const shell = shellRef.current;
+		if (!shell || typeof ResizeObserver === "undefined" || typeof shell.animate !== "function") return;
 		const reduced =
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		if (reduced) return;
 
-		let lastHeight = Math.round(frame.getBoundingClientRect().height);
+		let lastHeight = Math.round(shell.getBoundingClientRect().height);
 		let anim: Animation | null = null;
 		let animating = false;
 
 		const ro = new ResizeObserver(() => {
 			if (animating) return;
-			const nextHeight = Math.round(frame.getBoundingClientRect().height);
+			const nextHeight = Math.round(shell.getBoundingClientRect().height);
 			if (nextHeight <= 0) return;
 			if (lastHeight <= 0) {
 				lastHeight = nextHeight;
@@ -490,31 +493,30 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 			lastHeight = nextHeight;
 			anim?.cancel();
 			animating = true;
-			const prevJustify = frame.style.justifyContent;
-			// Keep the footer button row anchored firmly to the bottom edge
-			// while the card expands or shrinks above it without clipping buttons.
-			if (frame.dataset.composerForm !== "pill") {
-				frame.style.justifyContent = "flex-end";
-			}
+			const prevJustify = shell.style.justifyContent;
+			// Anchor content to the bottom of the outer shell while its height
+			// morphs, so the footer buttons stay pinned to the bottom edge
+			// instead of drifting down on expand or up on collapse.
+			shell.style.justifyContent = "flex-end";
 			try {
-				anim = frame.animate([{ height: `${fromHeight}px` }, { height: `${nextHeight}px` }], {
+				anim = shell.animate([{ height: `${fromHeight}px` }, { height: `${nextHeight}px` }], {
 					duration: 220,
 					easing: COMPOSER_HEIGHT_EASING,
 				});
 				const done = (): void => {
 					animating = false;
 					anim = null;
-					frame.style.justifyContent = prevJustify;
-					lastHeight = Math.round(frame.getBoundingClientRect().height);
+					shell.style.justifyContent = prevJustify;
+					lastHeight = Math.round(shell.getBoundingClientRect().height);
 				};
 				anim.onfinish = done;
 				anim.oncancel = done;
 			} catch {
 				animating = false;
-				frame.style.justifyContent = prevJustify;
+				shell.style.justifyContent = prevJustify;
 			}
 		});
-		ro.observe(frame);
+		ro.observe(shell);
 		return () => {
 			anim?.cancel();
 			ro.disconnect();
