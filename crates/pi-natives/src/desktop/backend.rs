@@ -29,7 +29,11 @@ impl DeliveryMode {
 	/// do not persist delivery modes across calls.
 	#[cfg_attr(
 		not(target_os = "windows"),
-		allow(dead_code, reason = "Windows held-input bookkeeping only; other backends never persist delivery modes")
+		allow(
+			dead_code,
+			reason = "Windows held-input bookkeeping only; other backends never persist delivery \
+			          modes"
+		)
 	)]
 	pub const fn as_str(self) -> &'static str {
 		match self {
@@ -61,7 +65,11 @@ impl InputDirection {
 	/// other backends still parse the direction for parity/tests.
 	#[cfg_attr(
 		not(target_os = "windows"),
-		allow(dead_code, reason = "Win32 held-input transitions only; direction parsing is shared and tested on every host")
+		allow(
+			dead_code,
+			reason = "Win32 held-input transitions only; direction parsing is shared and tested on \
+			          every host"
+		)
 	)]
 	pub const fn is_down(self) -> bool {
 		matches!(self, Self::Down)
@@ -91,7 +99,10 @@ impl MouseButton {
 	/// `heldInputs()` reports); other platforms keep no cross-call holds.
 	#[cfg_attr(
 		not(target_os = "windows"),
-		allow(dead_code, reason = "Windows held-pointer bookkeeping only; other backends keep no cross-call holds")
+		allow(
+			dead_code,
+			reason = "Windows held-pointer bookkeeping only; other backends keep no cross-call holds"
+		)
 	)]
 	pub const fn as_str(self) -> &'static str {
 		match self {
