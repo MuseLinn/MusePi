@@ -5,6 +5,7 @@ import { ComputerPermissionsDialog } from "@musepi/client-ui-agents/src/client/C
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { ComputerAccessSection } from "./computer-access-section";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -63,6 +64,9 @@ export default function ToolsSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
 			<ComputerPermissionsSection rpc={rpc ?? null} />
+			{/* 按应用保存的始终允许/始终拒绝决定（W571）：与系统权限同属电脑操作的同意层，
+			 *  旧 daemon 没有 computer.accessList 时该组件自行隐藏。 */}
+			<ComputerAccessSection rpc={rpc ?? null} />
 			{/* computer.glow lives in 浏览器与桌面 (its custom row live-applies
 			 * via the omp-glow-setting event) — the schema copy would duplicate
 			 * it here (user: 工具/浏览器与桌面 重合). */}

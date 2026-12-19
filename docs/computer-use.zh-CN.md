@@ -210,7 +210,7 @@ worker 在观察窗口、向窗口发送输入或启动应用之前，宿主会�
 - profile 首次访问应用时会先显示一次性提示，说明 computer use 与同意机制；选择 `知道了` 后会写入 `computer-access.json` 记为已读。有倒计时时使用同样的 30 秒预算，超时回退到 `暂不`，因此未作答或被取消的提示不会保存。被委派的 session 跳过该提示，由根 session 负责引导。
 - 同意卡提供 `仅本次会话允许`、`拒绝`；有持久存储的 Bot 会话额外提供 `始终允许`、`始终拒绝`。工作台 session 只有会话级选项。
 - UI 能显示倒计时时（桌面/Web 询问卡或 TUI 选择器），提示使用 30 秒超时且初始光标停在 `拒绝`，超时按拒绝处理；不能显示倒计时的 UI 会等待明确回答；headless session 或缺少 UI 会以 `ComputerAccessUnavailable` 失败关闭，不发送任何东西。拒绝或超时不会缓存为批准，也不会重放输入。
-- 持久授权保存在 `<agentDir>/computer-access.json`，按 `bot:<id>` 与归一化应用身份分组；仅本次会话的授权只存在内存中。一个 Bot 不会继承另一个 Bot 的决定。后端提供 `computer.accessList` 与 `computer.accessRevoke`（owner，可选应用键）供设置界面列出、撤销已保存决定；活动 session 在结束前保留内存中的授权。
+- 持久授权保存在 `<agentDir>/computer-access.json`，按 `bot:<id>` 与归一化应用身份分组；仅本次会话的授权只存在内存中。一个 Bot 不会继承另一个 Bot 的决定。后端提供 `computer.accessList` 与 `computer.accessRevoke`（owner，可选应用键）；活动 session 在结束前保留内存中的授权。设置 → 工具 → 应用访问授权按 Bot/所有者分组列出已保存的决定（名称取自 `bot.list`，失败时回退 owner 键），显示应用名、归一化键、决定与更新时间；每行的「撤销」会先确认，成功后重新读取列表，失败时提供行内重试，请求进行中会禁用撤销按钮。工作台和仅本次会话的授权不会出现在列表中。旧 daemon 缺少该 RPC 或返回形状异常时整段静默隐藏；`title:` 开头的键不回显窗口标题，响应中的其他字段一律忽略。
 - 桌面级调用（`desktop.screenshot()`、桌面全局输入、`desktop.windows()`、应用/显示器发现、剪贴板）没有单一目标应用，仍由 tool 审批约束；逐窗口的观察、输入、元素动作、菜单与 `desktop.launch` 按应用拦截。按应用同意是独立的一层：它既不放宽 `computer.level`，也不绕过 tool 审批、`computer.blockSystemInput` 或 `computer.backgroundFallback`。
 - 宿主只记录应用身份、决定与时间戳，不记录截图、窗口内容或同意提示之外的窗口标题。
 - 按应用同意与 Bot 的电脑档位相互独立，也不新增面向模型的升档工具：修改 `computer.level` 仍是用户设置动作。窄版一次性请求工具（`request_computer_access`）需要主人回合来源校验、每个 Bot 至多一个待处理请求、带审计的 UI 卡，以及消费单轮前台授权且不写 `bot.json` 的 worker；它属于独立的产品决定，不在本同意层内。

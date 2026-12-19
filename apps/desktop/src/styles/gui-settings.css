@@ -13173,3 +13173,247 @@ body.gui-resizing {
 		flex-wrap: wrap;
 	}
 }
+
+/* ── Settings → Tools: saved per-app computer-use decisions (W571) ───────
+ * Grouped by owner over the shared tan group card. Each grant row stays a
+ * standard .gui-settings-row so it inherits the card padding and inset
+ * hairlines; the trailing control is a quiet ghost button that tints danger
+ * on hover. Empty and alert states keep the same rhythm without nesting
+ * another card. */
+.gui-computer-access-loading {
+	margin: 12px 0 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-computer-access-alert {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: 12px;
+	padding: 10px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--color-danger) 32%, var(--border));
+	background: color-mix(in oklab, var(--color-danger) 9%, transparent);
+	color: var(--color-text);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.gui-computer-access-alert-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.gui-computer-access-alert > .gui-btn {
+	flex: none;
+	min-height: 24px;
+	height: 24px;
+	margin-top: -1px;
+}
+
+.gui-computer-access-empty {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 16px;
+}
+
+.gui-computer-access-empty-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-computer-access-empty-copy {
+	min-width: 0;
+}
+
+.gui-computer-access-empty-title {
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text);
+}
+
+.gui-computer-access-empty-body,
+.gui-computer-access-empty-trigger {
+	margin: 4px 0 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-computer-access-empty-trigger {
+	margin-top: 6px;
+	font-size: 12px;
+	color: var(--color-text-faint);
+}
+
+.gui-computer-access-owner {
+	min-width: 0;
+}
+
+.gui-computer-access-owner + .gui-computer-access-owner {
+	margin-top: 16px;
+}
+
+.gui-computer-access-owner-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 8px;
+	min-width: 0;
+	margin-top: 16px;
+	padding: 0 2px;
+}
+
+.gui-computer-access-owner-name {
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-computer-access-owner-key {
+	min-width: 0;
+	max-width: 100%;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.gui-computer-access-owner-count {
+	flex: none;
+	margin-left: auto;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.gui-settings-group-card.gui-computer-access-card {
+	margin-top: 8px;
+}
+
+.gui-settings-group-card > .gui-computer-access-row {
+	align-items: flex-start;
+	gap: 12px;
+	padding: 11px 16px;
+}
+
+.gui-computer-access-main {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-computer-access-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+.gui-computer-access-app {
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.35;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+}
+
+.gui-computer-access-decision {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.gui-computer-access-decision.is-allow {
+	color: var(--color-success);
+	background: color-mix(in oklab, var(--color-success) 12%, transparent);
+}
+
+.gui-computer-access-decision.is-deny {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 11%, transparent);
+}
+
+.gui-computer-access-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 3px 8px;
+	min-width: 0;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-computer-access-key {
+	min-width: 0;
+	max-width: 100%;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-computer-access-time {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-computer-access-revoke {
+	flex: none;
+	color: var(--color-text-muted);
+}
+
+.gui-computer-access-revoke:hover:not(:disabled) {
+	color: var(--color-danger);
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+}
+
+@media (max-width: 420px) {
+	.gui-settings-group-card > .gui-computer-access-row {
+		padding: 10px 12px;
+		gap: 10px;
+	}
+
+	.gui-computer-access-empty {
+		padding: 14px;
+	}
+}

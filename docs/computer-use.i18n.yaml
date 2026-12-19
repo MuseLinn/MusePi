@@ -1,5 +1,5 @@
 # Consistency record for computer-use.md / computer-use.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/computer-use
-computer-use.md: fadbfb97c9f0fcfcd5b62267690b090d2464f5aa
-computer-use.zh-CN.md: 66a9ffbbdf7d5d733f9b906ff877cdd0d0767f6d
+computer-use.md: a936f8d447a2311282c35c4c251688580e247a2a
+computer-use.zh-CN.md: 69d6d670793837f09d14a451823b0e47e9e1bbf6

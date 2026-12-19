@@ -1163,6 +1163,34 @@ export const tools = {
 	"tools.overlayLater": "Later",
 	"tools.computerPermissionsMissing": "Insufficient permissions — Computer Use is unavailable",
 	"tools.computerPermissionsLaterHint": "You can manage these later in Settings → Tools → Computer Permissions",
+	// ── Settings → Tools: saved per-app access decisions (W571) ──────────
+	"tools.computerAccessTitle": "App access decisions",
+	"tools.computerAccessDescription":
+		"Computer use asks before it touches an app. Saved “Always allow” and “Always deny” decisions are listed by bot below and can be revoked individually.",
+	"tools.computerAccessLoading": "Loading saved app decisions…",
+	"tools.computerAccessLoadFailed": "Could not load saved app decisions: {error}",
+	"tools.computerAccessEmptyTitle": "No saved app decisions yet",
+	"tools.computerAccessEmptyBody":
+		"Computer use shows a consent card the first time it touches an app. Only “Always allow” or “Always deny” decisions are saved here; session-only grants are not persisted, and workbench sessions offer session choices only.",
+	"tools.computerAccessEmptyTrigger":
+		"To add one, let an agent access an app through computer use and answer its consent card.",
+	"tools.computerAccessOwnerCount": "{count} total",
+	"tools.computerAccessAllow": "Always allow",
+	"tools.computerAccessDeny": "Always deny",
+	"tools.computerAccessUpdatedAt": "Updated {time}",
+	"tools.computerAccessTimeUnknown": "Time unknown",
+	"tools.computerAccessRevoke": "Revoke",
+	"tools.computerAccessRevoking": "Revoking…",
+	"tools.computerAccessRevokeAria": "Revoke access for {owner} to {app}",
+	"tools.computerAccessRevokeConfirmTitle": "Revoke access to {app}?",
+	"tools.computerAccessRevokeConfirmBody":
+		"{owner} will be asked again the next time it accesses {app}. Session-only grants are unaffected and last until the current session ends.",
+	"tools.computerAccessRevokeConfirmOk": "Revoke access",
+	"tools.computerAccessRevokeFailed": "Could not revoke access to {app}: {error}",
+	"tools.computerAccessUnknownError": "Unknown error",
+	"tools.computerAccessTitleScoped": "Window-title match",
+	"tools.computerAccessTitleScopedKey": "Window title hidden",
+	"tools.computerAccessWindowScoped": "Window match",
 	// ── Artifacts panel (design-preset product contract viewer) ─────────
 	// ── Library page + shared viewer (W476) ─────────────────────────
 	"tools.library": "Library",

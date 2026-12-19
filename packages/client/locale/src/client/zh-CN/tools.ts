@@ -1118,6 +1118,33 @@ export const tools = {
 	"tools.overlayLater": "稍后再说",
 	"tools.computerPermissionsMissing": "权限不足,Computer 功能不可用",
 	"tools.computerPermissionsLaterHint": "稍后可在「设置 → 工具 → Computer 权限」中操作",
+	// ── 设置 → 工具：已保存的应用访问授权（W571） ────────────────────
+	"tools.computerAccessTitle": "应用访问授权",
+	"tools.computerAccessDescription":
+		"电脑操作访问某个应用前会先请你确认。下面按 Bot 列出已保存的「始终允许 / 始终拒绝」决定，可逐条撤销。",
+	"tools.computerAccessLoading": "正在读取已保存的应用授权…",
+	"tools.computerAccessLoadFailed": "无法读取已保存的应用授权：{error}",
+	"tools.computerAccessEmptyTitle": "尚无已保存的应用授权",
+	"tools.computerAccessEmptyBody":
+		"电脑操作首次访问某个应用时会弹出授权卡。只有选择「始终允许」或「始终拒绝」的决定才会保存在这里；仅本次会话的授权不会落盘，工作台会话也只有会话级选项。",
+	"tools.computerAccessEmptyTrigger": "触发方式：Agent 在电脑操作中访问应用时会先请你确认。",
+	"tools.computerAccessOwnerCount": "{count} 项",
+	"tools.computerAccessAllow": "始终允许",
+	"tools.computerAccessDeny": "始终拒绝",
+	"tools.computerAccessUpdatedAt": "更新于 {time}",
+	"tools.computerAccessTimeUnknown": "时间未知",
+	"tools.computerAccessRevoke": "撤销",
+	"tools.computerAccessRevoking": "撤销中…",
+	"tools.computerAccessRevokeAria": "撤销 {owner} 对 {app} 的访问授权",
+	"tools.computerAccessRevokeConfirmTitle": "撤销对 {app} 的访问授权？",
+	"tools.computerAccessRevokeConfirmBody":
+		"{owner} 下次访问 {app} 时会重新询问。仅本次会话的授权不受影响，会持续到当前会话结束。",
+	"tools.computerAccessRevokeConfirmOk": "撤销授权",
+	"tools.computerAccessRevokeFailed": "撤销对 {app} 的授权失败：{error}",
+	"tools.computerAccessUnknownError": "未知错误",
+	"tools.computerAccessTitleScoped": "按窗口标题匹配的应用",
+	"tools.computerAccessTitleScopedKey": "窗口标题已隐藏",
+	"tools.computerAccessWindowScoped": "按窗口匹配的应用",
 	// ── Artifacts panel (design-preset product contract viewer) ─────────
 	// ── 资料库页 + 共享查看器（W476）─────────────────────────────────
 	"tools.library": "资料库",
