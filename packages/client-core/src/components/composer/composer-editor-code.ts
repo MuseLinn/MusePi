@@ -121,7 +121,12 @@ function clipRange(from: number, to: number, docLength: number): { from: number;
 	return end > start ? { from: start, to: end } : null;
 }
 
-/** EditorMarks -> CodeMirror mark decorations, rebuilt on doc/context change. */
+/** EditorMarks -> CodeMirror mark decorations. A doc change that does not carry
+ *  `refreshMarks` maps the live decorations across the transaction: the host's
+ *  `marksRef` tracks its React state, which lags CodeMirror during a keystroke,
+ *  so rebuilding from it places ranges against a document they were never
+ *  computed for. Hosts rebuild through `refreshMarks` once the recomputed marks
+ *  land. */
 export function marksField(marksRef: { current: readonly EditorMark[] }): Extension {
 	const build = (docLength: number): DecorationSet => {
 		const ranges: Range<Decoration>[] = [];
@@ -140,7 +145,7 @@ export function marksField(marksRef: { current: readonly EditorMark[] }): Extens
 				);
 				continue;
 			}
-			if (mark.mentionName !== undefined && mark.to - mark.from > 1) {
+			if (mark.mentionName !== undefined && to - from > 1) {
 				// The `@` is syntax, not content: the pill shows an icon + label.
 				// Replace the sigil with nothing while the document keeps it — the
 				// send path and the ordinal parser still need `@图片N`.
@@ -155,9 +160,10 @@ export function marksField(marksRef: { current: readonly EditorMark[] }): Extens
 	return StateField.define<DecorationSet>({
 		create: state => build(state.doc.length),
 		update(decorations, transaction) {
-			if (transaction.docChanged || transaction.effects.some(effect => effect.is(refreshMarks))) {
+			if (transaction.effects.some(effect => effect.is(refreshMarks))) {
 				return build(transaction.state.doc.length);
 			}
+			if (transaction.docChanged) return decorations.map(transaction.changes);
 			return decorations;
 		},
 		provide: field => EditorView.decorations.from(field),
@@ -168,12 +174,13 @@ export function marksField(marksRef: { current: readonly EditorMark[] }): Extens
  * Reference chips are atomic: the caret steps over them instead of walking
  * through the raw token the widget hides. Without this the hidden path is
  * still editable one character at a time, which reads as the chip randomly
- * breaking when someone presses ← near it.
+ * breaking when someone presses ← near it. Like the visual decorations, the
+ * atomic ranges map across document changes until `refreshMarks` rebuilds them
+ * from the host's recomputed marks.
  */
 export function referenceAtomicRanges(marksRef: { current: readonly EditorMark[] }): Extension {
-	return EditorView.atomicRanges.of(view => {
+	const build = (docLength: number): DecorationSet => {
 		const ranges: Range<Decoration>[] = [];
-		const docLength = view.state.doc.length;
 		for (const mark of marksRef.current) {
 			if (mark.revealAs === undefined) continue;
 			const clipped = clipRange(mark.from, mark.to, docLength);
@@ -182,7 +189,18 @@ export function referenceAtomicRanges(marksRef: { current: readonly EditorMark[]
 			ranges.push(Decoration.replace({ widget }).range(clipped.from, clipped.to));
 		}
 		return Decoration.set(ranges, true);
+	};
+	const field = StateField.define<DecorationSet>({
+		create: state => build(state.doc.length),
+		update(decorations, transaction) {
+			if (transaction.effects.some(effect => effect.is(refreshMarks))) {
+				return build(transaction.state.doc.length);
+			}
+			if (transaction.docChanged) return decorations.map(transaction.changes);
+			return decorations;
+		},
 	});
+	return [field, EditorView.atomicRanges.of(view => view.state.field(field, false) ?? Decoration.none)];
 }
 
 /** `Prec.highest` keymap so the composer's policy layer wins over defaults. */

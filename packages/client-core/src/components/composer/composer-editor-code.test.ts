@@ -167,6 +167,15 @@ describe("marksField — reference chips", () => {
 		expect(() => v.dispatch({ changes: { from: 10, to: v.state.doc.length } })).not.toThrow();
 		expect(v.state.doc.length).toBe(10);
 	});
+
+	it("maps a live chip through a change while the host marks still lag the document", () => {
+		const doc = "abc @src/app.ts";
+		const v = mount(doc, [{ from: 4, to: 15, className: "gui-ta-ref", revealAs: { label: "app.ts", kind: "file" } }]);
+		// The parent has not re-rendered yet: marksRef still describes the old
+		// offsets, so the decoration must map with the edit instead of jumping.
+		v.dispatch({ changes: { from: 0, to: 0, insert: "XY" } });
+		expect(v.dom.querySelector(".cm-line")?.textContent).toBe("XYabc app.ts");
+	});
 });
 
 describe("dictationField — the dictated range", () => {

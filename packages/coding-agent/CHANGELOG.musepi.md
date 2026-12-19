@@ -4,6 +4,17 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **Bot 聊天中的表情回应真正生效**：此前目标消息还没有任何服务端回应时，点击表情只会写入设备本地存储，界面显示已选中但不会发给 daemon，Bot 也收不到；现在服务端回应模式下空回应同样走 `session.reactionToggle`，Bot 会在下一次上下文里读到用户的表情及被回应的消息。
+  - EN: Reactions in bot chats now reach the bot. When a message had no server-side reactions yet, picking one only updated device-local storage: the UI showed it selected, but nothing reached the daemon or the bot. Server-reaction mode now sends an empty entry through `session.reactionToggle`, so the bot reads the reaction and its quoted message in the next context.
+- **每轮对话底部都显示用量统计**：此前只有最后一轮或带工具折叠的回合才显示用量页脚，纯文本回合没有；现在每轮最后一条回复（包括没有折叠的纯文本回合）都显示用量、耗时与吞吐。
+  - EN: Every turn now shows its usage footer at the bottom. Previously only the latest turn or turns with a round fold carried the per-turn usage footer, leaving text-only turns without one; each turn's final reply now shows its token usage, duration and throughput, including text-only rounds without a fold.
+- **记忆模式按钮显示当前模式并让图标形变切换**：常规模式不再显示占位文案「选择记忆模式」，而是显示「常规」；常规、隐身、临时三种模式通过 MorphIcon 在切换时做图标形变。
+  - EN: The memory-mode button shows the active mode and morphs its icon when switching. Regular mode no longer shows the “Choose memory mode” placeholder and displays “Persistent” instead; the regular, incognito and temporary modes morph their icon through MorphIcon when switched.
+- **输入框引用标签在粘贴与连续编辑时保持对齐**：引用 chip 的装饰与原子范围现在随文档事务映射，并在宿主重新计算标记后刷新，避免粘贴图片后删改相邻文字时装饰错位或触发编辑器渲染异常。
+  - EN: Reference chips in the composer stay aligned through paste and rapid edits. The chip decorations and atomic ranges now map across document transactions and refresh once the host recomputes its marks, preventing misplaced chips or editor update failures when editing next to a pasted image.
+
 ## [0.8.3-beta.1] - 2026-12-19
 
 ### 新功能

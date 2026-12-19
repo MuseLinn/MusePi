@@ -1,10 +1,17 @@
 import { t } from "@musepi/client-core";
 import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { Brain as BrainIconData, EyeOff as EyeOffIconData, History as HistoryIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-
 export type SessionMemoryMode = "persistent" | "incognito" | "temporary";
+
+const MEMORY_MODE_ICONS: Record<SessionMemoryMode, typeof BrainIconData> = {
+	persistent: BrainIconData,
+	incognito: EyeOffIconData,
+	temporary: HistoryIconData,
+};
 
 function copy(mode: SessionMemoryMode): { title: string; hint: string; icon: "brain" | "eye-off" | "history" } {
 	if (mode === "incognito") {
@@ -68,12 +75,19 @@ export function MemoryModeChip({
 				ref={anchorRef}
 				data-memory-mode={value}
 				className="gui-memory-chip"
-				aria-label={t("general.chooseMemoryMode")}
+				aria-label={`${selected.title} · ${t("general.chooseMemoryMode")}`}
+				aria-haspopup="menu"
 				aria-expanded={open}
 				onClick={() => setOpen(current => !current)}
 			>
-				<Icon name={selected.icon} className="h-3.5 w-3.5" />
-				<span>{value === "persistent" ? t("general.chooseMemoryMode") : selected.title}</span>
+				<MorphIcon
+					icon={MEMORY_MODE_ICONS[value]}
+					size={14}
+					spring="snappy"
+					reducedMotion="user"
+					className="h-3.5 w-3.5"
+				/>
+				<span>{selected.title}</span>
 			</button>
 			<MenuPopup
 				open={open}

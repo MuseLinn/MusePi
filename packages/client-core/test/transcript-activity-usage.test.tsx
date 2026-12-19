@@ -597,3 +597,68 @@ describe("W525 usage footer touch target", () => {
 		expect(base).not.toContain("min-height: 44px");
 	});
 });
+
+describe("per-turn usage footer anchors", () => {
+	it("renders under every completed text-only round, not only the newest reply", async () => {
+		setLocale("zh-CN");
+		const first = [
+			{
+				type: "message",
+				id: "u1",
+				parentId: null,
+				timestamp: new Date(T).toISOString(),
+				message: { role: "user", content: "first prompt", timestamp: T },
+			},
+			{
+				type: "message",
+				id: "a1",
+				parentId: null,
+				timestamp: new Date(T + 1000).toISOString(),
+				message: {
+					role: "assistant",
+					provider: "openrouter",
+					model: "test/model",
+					content: [{ type: "text", text: "first answer" }],
+					usage: usage(),
+					stopReason: "stop",
+					timestamp: T + 1000,
+					duration: 900,
+					ttft: 100,
+				},
+			},
+		] as unknown as SessionEntry[];
+		const second = [
+			{
+				type: "message",
+				id: "u2",
+				parentId: null,
+				timestamp: new Date(T + 10000).toISOString(),
+				message: { role: "user", content: "second prompt", timestamp: T + 10000 },
+			},
+			{
+				type: "message",
+				id: "a2",
+				parentId: null,
+				timestamp: new Date(T + 11000).toISOString(),
+				message: {
+					role: "assistant",
+					provider: "openrouter",
+					model: "test/model",
+					content: [{ type: "text", text: "second answer" }],
+					usage: usage(),
+					stopReason: "stop",
+					timestamp: T + 11000,
+					duration: 1100,
+					ttft: 100,
+				},
+			},
+		] as unknown as SessionEntry[];
+		const { container } = await mount(
+			createElement(Tx, transcriptProps([...first, ...second], { showTokenUsage: true })),
+		);
+		expect(container.querySelectorAll(".tr-round-fold")).toHaveLength(0);
+		const rows = [...container.querySelectorAll<HTMLElement>(".tr-row--assistant")];
+		expect(rows).toHaveLength(2);
+		expect(rows.every(row => row.querySelector(".tr-usage") !== null)).toBe(true);
+	});
+});

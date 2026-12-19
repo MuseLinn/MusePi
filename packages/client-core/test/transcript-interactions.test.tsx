@@ -744,6 +744,28 @@ describe("bot-chat server reactions: reactor names on hover/focus (W464)", () =>
 		await act(async () => multi.root.unmount());
 		setLocale(initialLocale);
 	});
+
+	it("routes a first reaction through the host RPC when the entry has no server picks yet", async () => {
+		localStorage.removeItem("musepi.botReactions.v2");
+		const toggles: Array<[string, string, string]> = [];
+		const { container, root } = await mount(
+			transcriptEl([userEntry(1), assistantText(2)], {
+				botChat: true,
+				sessionKey: "session-1",
+				serverReactions: new Map(),
+				onToggleReaction: (sessionId: string, entryId: string, emoji: string) =>
+					toggles.push([sessionId, entryId, emoji]),
+			}),
+		);
+		const quick = container.querySelector<HTMLButtonElement>('.tr-row--assistant [data-bot-reaction-emoji="👍"]');
+		expect(quick).not.toBeNull();
+		await act(async () => quick?.click());
+		expect(toggles).toEqual([["session-1", "assistant-2", "👍"]]);
+		// Server mode must not echo the pick into the legacy device-local store.
+		expect(localStorage.getItem("musepi.botReactions.v2")).toBeNull();
+		expect(container.querySelector("[data-bot-reaction-chip='👍']")).toBeNull();
+		await act(async () => root.unmount());
+	});
 });
 
 describe("bot-chat message toolbar belongs only to real message rows (W444)", () => {

@@ -25,16 +25,20 @@ afterEach(async () => {
 });
 
 describe("MemoryModeChip", () => {
-	test("offers all three modes and reports the selected privacy behavior", async () => {
+	test("shows the active mode, not a placeholder, and switches its mode icon", async () => {
 		await act(async () => root.render(<MemoryModeChip value={value} onChange={mode => (value = mode)} />));
+		const initial = host.querySelector<HTMLButtonElement>(".gui-memory-chip");
+		expect(initial?.textContent).toBe("Persistent");
+		expect(initial?.getAttribute("aria-label")).toContain("Persistent");
+		expect(initial?.querySelector("svg") !== null).toBe(true);
 		await act(async () => {
-			host.querySelector<HTMLButtonElement>(".gui-memory-chip")?.click();
+			initial?.click();
 			await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 		});
 		expect(document.querySelectorAll(".gui-memory-mode-option").length).toBe(3);
 		await act(async () => document.querySelector<HTMLButtonElement>('[data-memory-mode="incognito"]')?.click());
 		expect(value).toBe("incognito");
 		await act(async () => root.render(<MemoryModeChip value={value} onChange={mode => (value = mode)} />));
-		expect(host.querySelector(".gui-memory-chip")?.textContent).toContain("Incognito");
+		expect(host.querySelector(".gui-memory-chip")?.textContent).toBe("Incognito");
 	});
 });

@@ -623,6 +623,9 @@ export function reactionChipSummary(chip: ReactionChipView): string {
 	});
 }
 
+/** Shared empty projection so a server-mode entry with no reactions still
+ *  enters the RPC toggle path instead of the legacy device-local store. */
+const EMPTY_SERVER_REACTIONS: ReactionEntryView[] = [];
 const BOT_REACTIONS_V2_KEY = "musepi.botReactions.v2";
 const BOT_REACTIONS_V1_KEY = "musepi.botReactions.v1";
 
@@ -2945,6 +2948,27 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// key the daemon/GUI recorders freeze the total under (one key space —
 	// daemon-seeded snapshots and live GUI writes hit the same entry).
 	const roundTimerKeys = useMemo(() => roundTimerKeyByRow(entries, turnUnits), [entries, turnUnits]);
+	// Per-turn usage anchors: every round's final reply owns the usage footer,
+	// including text-only rounds whose span produces no fold (foldSpan returns
+	// null without tool/command work). Tool-only rounds fall back to their last
+	// assistant row, matching the round-timer anchor.
+	const usageAnchorRows = useMemo(() => {
+		const rows = new Set<number>();
+		for (const unit of turnUnits) {
+			if (unit.replyIdx >= 0) {
+				rows.add(unit.replyIdx);
+				continue;
+			}
+			for (let i = unit.endIdx; i > unit.startIdx; i--) {
+				const e = entries[i];
+				if (e?.type === "message" && e.message.role === "assistant") {
+					rows.add(i);
+					break;
+				}
+			}
+		}
+		return rows;
+	}, [entries, turnUnits]);
 
 	// Completed-round fold OPEN-state keys are the round's user-message id
 	// (fold.userId), NOT the entry index: history prepends shift absolute
@@ -4070,11 +4094,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const foldClosed = fold !== undefined && !foldOpen;
 		const isHeaderRow = fold !== undefined && absIdx === fold.headerIdx;
 		const isReplyRow = fold !== undefined && absIdx === fold.finalIdx;
-		// The usage row is the ROUND's: only the final reply carries it (every
-		// assistant message in the wire stamps usage — tool-call carriers
-		// included — so a per-message gate drew a raw stat line under each
-		// tool row).
-		const usageHere = isAssistantMessage && (isReplyRow || absIdx === lastAssistantIdx);
+		// The usage row is the ROUND's final reply, whether or not the round has
+		// a fold. Wire messages stamp usage on every assistant row, so the
+		// anchor set keeps tool-call carriers from drawing their own stat line.
+		const usageHere = isAssistantMessage && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
 		// Exempt rows (artifact cards, produced pictures, tail/hook rows — see
 		// round-collapse `exempt`) stay mounted while the fold is closed: they
 		// are the turn's output, not its process noise.
@@ -4239,7 +4262,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							directRoom={directRoom}
 							unread={userUnread}
 							reactionKey={botReactionKey(sessionKey, entry.id)}
-							serverReactions={serverReactions?.get(entry.id)}
+							serverReactions={
+								serverReactions ? (serverReactions.get(entry.id) ?? EMPTY_SERVER_REACTIONS) : undefined
+							}
 							onToggleReaction={
 								onToggleReaction && sessionKey
 									? emoji => onToggleReaction(sessionKey, entry.id, emoji)
