@@ -447,6 +447,11 @@ function summarize(store: Store, root: HTMLElement) {
 			);
 		});
 	const text = textareaEl?.value ?? "";
+	const quickbarEl = q(".pet-window__quickbar");
+	const lead = local(".pet-window__quickbar-btn--lead");
+	const send = local(".pet-window__quickbar-btn--send");
+	const leadBelowText =
+		lead !== null && textarea !== null ? lead.y >= textarea.y + textarea.height - 0.5 : false;
 	return {
 		reports: store.reports.length,
 		reportsDuringSampling,
@@ -479,6 +484,9 @@ function summarize(store: Store, root: HTMLElement) {
 		quickbarWidth: quickbar ? Math.round(quickbar.width * 10) / 10 : 0,
 		quickbarOpacity: quickbarStyle?.opacity ?? "",
 		quickbarVisibility: quickbarStyle?.visibility ?? "",
+		quickbarRadius: quickbarStyle?.borderRadius ?? "",
+		composerRect: quickbarEl?.classList.contains("pet-window__quickbar--composer-rect") ?? false,
+		leadBelowText,
 		composer,
 		composerHeight: composer ? Math.round(composer.height * 10) / 10 : 0,
 		field,
@@ -514,6 +522,7 @@ function summarize(store: Store, root: HTMLElement) {
 type RunOpts =
 	| { kind: "idle" }
 	| { kind: "hover" }
+	| { kind: "single" }
 	| { kind: "multiline"; lines: number }
 	| { kind: "extreme"; lines: number; attachments: number; menu: boolean }
 	| { kind: "keys" };
@@ -530,6 +539,14 @@ async function scenarioRun(root: HTMLElement, opts: RunOpts): Promise<void> {
 		await setCursorOnPill("center");
 		await sleep(650);
 		await sampleFor(1400);
+		return;
+	}
+	if (opts.kind === "single") {
+		await openComposer();
+		const ta = root.querySelector<HTMLTextAreaElement>(".pet-window__quickbar-input");
+		if (ta) setTextareaValue(ta, "单行输入内容");
+		await sleep(500);
+		await sampleFor(1100);
 		return;
 	}
 	if (opts.kind === "multiline" || opts.kind === "extreme") {
@@ -593,9 +610,9 @@ function scenario(opts: RunOpts) {
 
 const STATIC_SAMPLE = {
 	reportsDuringSampling: 0,
-	winHeights: [292],
-	slotHeight: 160,
-	windowHeight: 292,
+	winHeights: [332],
+	slotHeight: 200,
+	windowHeight: 332,
 	maxPillStep: 0,
 	anchorBottomDelta: 0,
 	windowMatchesReport: true,
@@ -625,14 +642,35 @@ export default {
 			maxPillStep: 0,
 			anchorBottomDelta: 0,
 			windowWidth: 198,
-			winHeights: [292],
+			winHeights: [332],
 			capsuleState: "expanded",
 			quickbarOpacity: "1",
 			quickbarVisibility: "visible",
 			quickbarHeight: 24,
 			quickbarWidth: 94,
+			quickbarRadius: "9999px",
+			composerRect: false,
 			hover: true,
 			near: true,
+		},
+	},
+	"w573-composer-single-pill": {
+		...scenario({ kind: "single" }),
+		expect: {
+			...STATIC_SAMPLE,
+			windowWidth: 333,
+			reports: { max: 22 },
+			capsuleState: "expanded",
+			composerOpen: true,
+			composerRect: false,
+			quickbarRadius: "9999px",
+			leadBelowText: false,
+			textareaLineCount: 1,
+			textareaHeight: { min: 20, max: 24 },
+			quickbarHeight: { min: 36, max: 40 },
+			contentFitsSlot: true,
+			fieldInsideWindow: true,
+			quickbarInsideWindow: true,
 		},
 	},
 	"w573-composer-multiline": {
@@ -640,9 +678,13 @@ export default {
 		expect: {
 			...STATIC_SAMPLE,
 			windowWidth: 333,
-			reports: { max: 22 },
+			reports: { max: 24 },
 			capsuleState: "expanded",
 			composerOpen: true,
+			composerRect: true,
+			quickbarRadius: "16px",
+			leadBelowText: true,
+			quickbarHeight: { min: 134, max: 142 },
 			textareaLineCount: 5,
 			textareaHeight: { min: 90, max: 96 },
 			contentFitsSlot: true,
@@ -655,8 +697,11 @@ export default {
 		expect: {
 			...STATIC_SAMPLE,
 			windowWidth: 333,
-			reports: { max: 22 },
+			reports: { max: 24 },
 			composerOpen: true,
+			composerRect: true,
+			quickbarRadius: "16px",
+			leadBelowText: true,
 			textareaLineCount: 8,
 			textareaHeight: { min: 90, max: 96 },
 			textareaOverflowY: "auto",
@@ -671,10 +716,14 @@ export default {
 			maxPillStep: 0,
 			distinctPillTopCount: 1,
 			distinctPillBottomCount: 1,
-			slotHeight: 160,
-			reports: { max: 24 },
+			slotHeight: 200,
+			reports: { max: 26 },
 			windowMatchesReport: true,
 			composerOpen: true,
+			composerRect: true,
+			quickbarRadius: "16px",
+			leadBelowText: true,
+			quickbarHeight: { min: 180, max: 200 },
 			attachmentCount: 4,
 			chipsInsideField: true,
 			menuRows: 5,
@@ -684,13 +733,13 @@ export default {
 			quickbarInsideWindow: true,
 			textareaLineCount: 5,
 			textareaHeight: { min: 90, max: 96 },
-			windowHeight: { min: 292 },
+			windowHeight: { min: 332 },
 		},
 	},
 	"w573-composer-enter-guards": {
 		...scenario({ kind: "keys" }),
 		expect: {
-			slotHeight: 160,
+			slotHeight: 200,
 			reports: { max: 22 },
 			afterShiftSends: 0,
 			afterShiftComposerOpen: true,

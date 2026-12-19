@@ -117,7 +117,7 @@ describe("W526 capsule window sizing", () => {
 		expect(capsule).toContain(`--pet-capsule-pad-x: ${PET_CAPSULE_WINDOW_PAD.x}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-top: ${PET_CAPSULE_WINDOW_PAD.top}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-bottom: ${PET_CAPSULE_WINDOW_PAD.bottom}px;`);
-		expect(capsule).toContain("--pet-quickbar-slot-height: 160px;");
+		expect(capsule).toContain("--pet-quickbar-slot-height: 200px;");
 		const capsuleShadows = [...css.matchAll(/--pet-capsule-shadow:\s*([\s\S]*?);/g)].map(match => match[1]);
 		expect(capsuleShadows.length).toBe(2);
 		for (const token of capsuleShadows) {

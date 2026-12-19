@@ -236,6 +236,25 @@ const QUICKBAR_LINE_HEIGHT = 18;
 const QUICKBAR_MIN_TEXT_HEIGHT = 22;
 const QUICKBAR_MAX_LINES = 5;
 const QUICKBAR_MAX_TEXT_HEIGHT = QUICKBAR_MAX_LINES * QUICKBAR_LINE_HEIGHT + 4;
+/**
+ * W580: the pill composer's field is 191px wide (261px card − 2px border −
+ * 12px padding − two 24px buttons − two 4px gaps). A single line wider than
+ * this switches the composer to the rounded rectangle; the few px of margin
+ * keep a borderline line from wrapping inside the pill.
+ */
+const QUICKBAR_PILL_TEXT_WIDTH = 182;
+let quickbarMeasureCtx: CanvasRenderingContext2D | null = null;
+function measureQuickbarTextWidth(el: HTMLTextAreaElement, text: string): number {
+	const style = getComputedStyle(el);
+	quickbarMeasureCtx ??= document.createElement("canvas").getContext("2d");
+	if (!quickbarMeasureCtx) return 0;
+	quickbarMeasureCtx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+	let widest = 0;
+	for (const line of text.split("\n")) {
+		widest = Math.max(widest, quickbarMeasureCtx.measureText(line).width);
+	}
+	return widest;
+}
 
 function PetApp(): ReactNode {
 	const { enabled, art: localArt } = useCompanionArt();
@@ -320,6 +339,9 @@ function PetApp(): ReactNode {
 	 *  first different snapshot is the answer that closes it. */
 	const dictatePendingFrom = useRef<PetVoiceSnapshot | null>(null);
 	const [composerText, setComposerText] = useState("");
+	/** W580: the textarea content wraps past its first line. Single-line keeps
+	 *  the pill; wrapped content turns the writer into a rounded rectangle. */
+	const [composerWrapped, setComposerWrapped] = useState(false);
 	/** Images riding this message: photos picked here or one screenshot. */
 	const [attachments, setAttachments] = useState<PetAttachment[]>([]);
 	const attachmentsRef = useRef<PetAttachment[]>([]);
@@ -615,6 +637,24 @@ function PetApp(): ReactNode {
 	const autoSizeComposer = useCallback((): void => {
 		const el = composerRef.current;
 		if (!el) return;
+		const text = el.value;
+		// The composer SHAPE is content-decided, never layout-decided. Deciding
+		// "wrapped" from the textarea's live scrollHeight fed back on itself:
+		// while the opening spring was still narrow the text wrapped, the
+		// rounded rectangle widened the textarea so it un-wrapped, the pill
+		// narrowed it and it wrapped again — an endless shape/height flicker.
+		// Measure the unwrapped single-line width against the pill's fixed
+		// field instead, so the decision is the same at every frame.
+		const needsBlock =
+			attachmentsRef.current.length > 0 ||
+			text.includes("\n") ||
+			measureQuickbarTextWidth(el, text) > QUICKBAR_PILL_TEXT_WIDTH;
+		setComposerWrapped(needsBlock);
+		if (!needsBlock) {
+			el.style.height = `${QUICKBAR_MIN_TEXT_HEIGHT}px`;
+			el.style.overflowY = "hidden";
+			return;
+		}
 		el.style.height = "0px";
 		const contentHeight = el.scrollHeight;
 		const height = Math.max(QUICKBAR_MIN_TEXT_HEIGHT, Math.min(contentHeight, QUICKBAR_MAX_TEXT_HEIGHT));
@@ -677,6 +717,7 @@ function PetApp(): ReactNode {
 		setComposerOpen(false);
 		setQuickMenuOpen(false);
 		setComposerText("");
+		setComposerWrapped(false);
 		setAttachments([]);
 		setAttachError(null);
 		setAttachPending(false);
@@ -1906,7 +1947,7 @@ function PetApp(): ReactNode {
 							quickbarRef(element);
 							quickbarNodeRef.current = element;
 						}}
-						className={`pet-window__quickbar pet-window__quickbar--${composerOpen ? "composing" : capsuleKind ? (capsuleExpanded ? "expanded" : "capsule-rest") : petNear ? "expanded" : "collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
+						className={`pet-window__quickbar pet-window__quickbar--${composerOpen ? "composing" : capsuleKind ? (capsuleExpanded ? "expanded" : "capsule-rest") : petNear ? "expanded" : "collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${composerOpen && (composerWrapped || attachments.length > 0) ? " pet-window__quickbar--composer-rect" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
 						role={composerOpen ? undefined : "toolbar"}
 						aria-label={t("settings.petQuickbarLabel")}
 						aria-hidden={quickbarActive ? undefined : true}

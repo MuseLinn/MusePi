@@ -94,4 +94,43 @@ describe("pet quick-bar composer CSS", () => {
 		const block = css.match(/\.pet-window__quickbar--composing\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(block).toMatch(/overflow:\s*visible/);
 	});
+
+	test("W580 wrapped or attachment-carrying composer is a rounded rectangle with body-flow chips and bottom controls", () => {
+		expect(petMain).toContain("const QUICKBAR_PILL_TEXT_WIDTH = 182;");
+		expect(petMain).toContain("measureQuickbarTextWidth(el, text) > QUICKBAR_PILL_TEXT_WIDTH");
+		expect(petMain).not.toContain("setComposerWrapped(contentHeight >");
+		expect(petMain).toContain("composerOpen && (composerWrapped || attachments.length > 0)");
+		expect(petMain).toContain("pet-window__quickbar--composer-rect");
+		// Single-line stays a capsule; the rectangle only arrives with content.
+		const rect =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(rect).toContain("border-radius: var(--radius-2xl)");
+		const grid =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(grid).toContain("display: grid");
+		expect(grid).toContain('"body body body"');
+		expect(grid).toContain('"lead . send"');
+		const chips =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(chips).toContain("display: flex");
+		expect(chips).toContain("flex-wrap: wrap");
+		const lead =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(lead).toContain("grid-area: lead");
+		expect(lead).toContain("justify-self: start");
+		const send =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(send).toContain("grid-area: send");
+		expect(send).toContain("justify-self: end");
+	});
 });

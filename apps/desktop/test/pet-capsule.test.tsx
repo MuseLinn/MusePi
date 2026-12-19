@@ -345,7 +345,7 @@ describe("capsule CSS contract", () => {
 	test("W568/W573 quick bar uses a fixed reserved slot and animates only opacity/transform", () => {
 		const slot = petCss.match(/\.pet-window--capsule \.pet-window__quickbar-slot\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(slot).toContain("display: flex");
-		expect(slot).toMatch(/height:\s*var\(--pet-quickbar-slot-height, 160px\)/);
+		expect(slot).toMatch(/height:\s*var\(--pet-quickbar-slot-height, 200px\)/);
 		expect(slot).toMatch(/min-height:\s*0/);
 		expect(slot).toMatch(/margin-top:\s*8px/);
 		expect(slot).toMatch(/pointer-events:\s*none/);
@@ -397,7 +397,7 @@ describe("capsule CSS contract", () => {
 		expect(input).toContain("padding: 2px 0");
 		expect(input).toContain("resize: none");
 		expect(input).toContain("overflow-y: hidden");
-		expect(css).toContain("--pet-quickbar-slot-height: 160px;");
+		expect(css).toContain("--pet-quickbar-slot-height: 200px;");
 		expect(css).toContain(
 			".pet-window--capsule .pet-window__quickbar--composing {\n\tpadding: 0;\n\talign-items: flex-start;\n}",
 		);
@@ -409,6 +409,53 @@ describe("capsule CSS contract", () => {
 		expect(flowComposer).toContain("inset: auto");
 		expect(flowComposer).toContain("min-height: 35px");
 		expect(flowComposer).toContain("padding: 6px");
+	});
+
+	test("W580 a wrapped or attachment-carrying composer becomes a rounded rectangle with bottom controls and body-flow chips", () => {
+		const src = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
+		expect(src).toContain("const QUICKBAR_PILL_TEXT_WIDTH = 182;");
+		expect(src).toContain("measureQuickbarTextWidth(el, text) > QUICKBAR_PILL_TEXT_WIDTH");
+		expect(src).toContain('text.includes("\\n")');
+		expect(src).not.toContain("setComposerWrapped(contentHeight >");
+		expect(src).toContain("pet-window__quickbar--composer-rect");
+		expect(src).toContain("composerOpen && (composerWrapped || attachments.length > 0)");
+		const rect =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composing\.pet-window__quickbar--composer-rect\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(rect).toContain("border-radius: var(--radius-2xl)");
+		const grid =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(grid).toContain("display: grid");
+		expect(grid).toContain('"body body body"');
+		expect(grid).toContain('"lead . send"');
+		expect(grid).toContain("grid-template-columns: 24px minmax(0, 1fr) 24px");
+		const field =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-field\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(field).toContain("grid-area: body");
+		expect(field).toContain("flex-direction: column");
+		const chips =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-attachments\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(chips).toContain("display: flex");
+		expect(chips).toContain("flex-wrap: wrap");
+		const lead =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--lead\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(lead).toContain("grid-area: lead");
+		expect(lead).toContain("justify-self: start");
+		const send =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composer-rect \.pet-window__quickbar-btn--send\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(send).toContain("grid-area: send");
+		expect(send).toContain("justify-self: end");
 	});
 });
 

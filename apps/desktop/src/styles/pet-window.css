@@ -306,7 +306,7 @@
 	--pet-capsule-pad-x: 36px;
 	--pet-capsule-pad-top: 32px;
 	--pet-capsule-pad-bottom: 44px;
-	--pet-quickbar-slot-height: 160px;
+	--pet-quickbar-slot-height: 200px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -344,10 +344,11 @@
 	overflow: hidden;
 }
 
-/* W573: the slot is reserved at the maximum multiline-composer height
- * (five textarea lines + wrapped attachment chips + composer padding) and
- * has a FIXED height, so the window height/pill never change while typing:
- * the composer grows smoothly inside this slot instead. */
+/* W573/W580: the slot is reserved at the maximum rounded-rectangle composer
+ * height (five textarea lines + two wrapped attachment-chip rows + the bottom
+ * add/send row + composer padding) and has a FIXED height, so the window
+ * height/pill never change while typing: the composer grows smoothly inside
+ * this slot instead. */
 .pet-window--capsule .pet-window__quickbar-slot {
 	position: relative;
 	display: flex;
@@ -357,7 +358,7 @@
 	box-sizing: border-box;
 	width: max-content;
 	max-width: none;
-	height: var(--pet-quickbar-slot-height, 160px);
+	height: var(--pet-quickbar-slot-height, 200px);
 	min-height: 0;
 	margin-top: 8px;
 	pointer-events: none;
@@ -606,6 +607,13 @@
 	overflow: visible;
 }
 
+/* W580: a single-line composer stays a capsule; once its content wraps onto
+ * another line or attachments join it, the surface becomes a rounded
+ * rectangle like the normal composer. */
+.pet-window--capsule .pet-window__quickbar--composing.pet-window__quickbar--composer-rect {
+	border-radius: var(--radius-2xl);
+}
+
 /* Buttons: square at rest of the row, circular, icon-centred. The highlight
  * is a ::before disc, so hover paints inside the button without shifting the
  * icon. */
@@ -850,6 +858,58 @@
 	overflow: visible;
 	align-items: flex-start;
 	align-content: flex-start;
+}
+
+/* W580: rounded-rectangle composer. The message body (attachment chips in
+ * flow above the text, all full-width) spans the top; the add button sits at
+ * the bottom-left and send at the bottom-right, mirroring the normal client
+ * composer instead of stretching the pill around every line. */
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-composer {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr) 24px;
+	grid-template-areas:
+		"body body body"
+		"lead . send";
+	align-items: center;
+	column-gap: 4px;
+	row-gap: 4px;
+	padding: 8px 8px 6px;
+}
+
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-field {
+	grid-area: body;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 4px;
+	width: 100%;
+	min-width: 0;
+}
+
+/* Attachments ride the message body: chips wrap in their own row(s) above
+ * the text at full inner width instead of sitting in a side column. */
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-attachments {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-input {
+	flex: 0 0 auto;
+	width: 100%;
+	min-width: 0;
+}
+
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-btn--lead {
+	grid-area: lead;
+	justify-self: start;
+}
+
+.pet-window--capsule .pet-window__quickbar--composer-rect .pet-window__quickbar-btn--send {
+	grid-area: send;
+	justify-self: end;
 }
 
 .pet-window__quickbar-attachment {
