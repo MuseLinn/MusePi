@@ -19,9 +19,13 @@ describe("runUpdateCommand fetch cancellation", () => {
 		let requestSignal: AbortSignal | undefined;
 		vi.spyOn(console, "log").mockImplementation(() => {});
 		const fetchStub = Object.assign(
-			async (_input: FetchInput, init?: FetchInit) => {
+			async (input: FetchInput, init?: FetchInit) => {
 				requestSignal = init?.signal ?? undefined;
-				return Response.json({ version: "999.0.0" });
+				// The default channel follows the running version (stable builds
+				// read /latest, prerelease builds read /beta), so answer with a
+				// matching manifest for whichever dist-tag the code requested.
+				const url = String(input);
+				return Response.json({ version: url.endsWith("/beta") ? "999.0.0-beta.1" : "999.0.0" });
 			},
 			{ preconnect: globalThis.fetch.preconnect },
 		);
@@ -95,7 +99,7 @@ describe("getLatestRelease rename pointers", () => {
 			},
 		});
 
-		const release = await getLatestRelease();
+		const release = await getLatestRelease({ channel: "stable" });
 
 		expect(release.version).toBe("999.1.0");
 		expect(release.dist).toBe("npm");
@@ -114,7 +118,7 @@ describe("getLatestRelease rename pointers", () => {
 			},
 		});
 
-		const release = await getLatestRelease();
+		const release = await getLatestRelease({ channel: "stable" });
 
 		expect(urls).toHaveLength(1);
 		expect(release.version).toBe("999.0.0");
@@ -139,7 +143,7 @@ describe("getLatestRelease rename pointers", () => {
 		);
 		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
 
-		const release = await getLatestRelease();
+		const release = await getLatestRelease({ channel: "stable" });
 
 		expect(release.version).toBe("0.4.11");
 		expect(release.dist).toBe("binary");
@@ -203,7 +207,9 @@ describe("getLatestRelease rename pointers", () => {
 		);
 		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
 
-		await expect(getLatestRelease()).rejects.toThrow("Failed to fetch release info for @musepi/pi-coding-agent");
+		await expect(getLatestRelease({ channel: "stable" })).rejects.toThrow(
+			"Failed to fetch release info for @musepi/pi-coding-agent",
+		);
 	});
 });
 

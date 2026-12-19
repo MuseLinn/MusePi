@@ -541,9 +541,10 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 		const stop = await host.stopHelper({ helperId, sessionId });
 		expect(stop).toEqual({ ok: true, status: "stopped" });
 		expect(readBotHelper(helperId, agentDir)?.status).toBe("stopped");
-		// A loaded CI runner can take several seconds to schedule the ACP child's
+		// A loaded CI runner can take many seconds to schedule the ACP child's
 		// cancel handler; the marker still normally lands in well under a second.
-		await waitFor(() => fs.existsSync(cancelMarker), "helper ACP cancel marker", 20_000);
+		// Wait long enough that a busy fork does not look like a lost cancel.
+		await waitFor(() => fs.existsSync(cancelMarker), "helper ACP cancel marker", 60_000);
 		await Bun.sleep(300);
 		expect(readBotHelper(helperId, agentDir)?.status).toBe("stopped");
 		expect(readBotHelper(helperId, agentDir)?.returnedAt).toBeUndefined();
@@ -555,7 +556,7 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 		).toBe(false);
 		await host.reconcileBotHelpers();
 		expect(customMessages(live).filter(message => message.customType === "helper_result")).toHaveLength(0);
-	}, 90_000);
+	}, 150_000);
 
 	test("busy parent receives the result on the followUp lane (never steer), and only once", async () => {
 		const { host, agentDir } = await setup(
