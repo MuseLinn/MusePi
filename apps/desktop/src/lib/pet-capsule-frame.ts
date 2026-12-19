@@ -21,6 +21,22 @@
  */
 export const PET_CAPSULE_WINDOW_PAD = { x: 36, top: 32, bottom: 44 } as const;
 
+/**
+ * W573: layout boxes live in a fractional viewport (Windows DPI scaling can
+ * make `100vh` 201.143 for a 200px window). Subtracting two bottom-anchored
+ * edges can then be 123.00000000000003 for an integer 123px stage. A plain
+ * `Math.ceil` turns that noise into +1px, the window resizes, the viewport
+ * rounds to the other side and the next measurement returns the old size —
+ * an endless 1px height/bottom jitter loop. Quantize with a sub-millipixel
+ * tolerance so real fractional extents still round up while float noise does
+ * not.
+ */
+const SIZE_EPSILON = 1e-3;
+
+function ceilSize(value: number): number {
+	return Math.ceil(value - SIZE_EPSILON);
+}
+
 interface CapsuleBox {
 	left: number;
 	top: number;
@@ -71,7 +87,7 @@ export function capsuleWindowSize(measure: CapsuleWindowMeasure): { width: numbe
 	const centerX = pill.left + pill.width / 2;
 	const half = Math.max(centerX - left, right - centerX);
 	return {
-		width: Math.ceil(half * 2 + PET_CAPSULE_WINDOW_PAD.x * 2),
-		height: Math.ceil(bottom - top + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom),
+		width: ceilSize(half * 2 + PET_CAPSULE_WINDOW_PAD.x * 2),
+		height: ceilSize(bottom - top + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom),
 	};
 }

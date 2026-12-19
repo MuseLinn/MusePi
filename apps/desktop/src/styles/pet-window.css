@@ -306,7 +306,7 @@
 	--pet-capsule-pad-x: 36px;
 	--pet-capsule-pad-top: 32px;
 	--pet-capsule-pad-bottom: 44px;
-	--pet-quickbar-slot-height: 67px;
+	--pet-quickbar-slot-height: 160px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -344,11 +344,10 @@
 	overflow: hidden;
 }
 
-/* W568: the quick bar lives in a reserved slot below the pill in capsule
- * styles. The slot is always in layout (67px high — enough for the row, the
- * 37px composer field, and its 30px attachment row), so the pill's position
- * and the window height are identical at rest, hover, composer and max
- * attachments; only opacity/transform animate inside the slot. */
+/* W573: the slot is reserved at the maximum multiline-composer height
+ * (five textarea lines + wrapped attachment chips + composer padding) and
+ * has a FIXED height, so the window height/pill never change while typing:
+ * the composer grows smoothly inside this slot instead. */
 .pet-window--capsule .pet-window__quickbar-slot {
 	position: relative;
 	display: flex;
@@ -358,7 +357,8 @@
 	box-sizing: border-box;
 	width: max-content;
 	max-width: none;
-	min-height: var(--pet-quickbar-slot-height, 67px);
+	height: var(--pet-quickbar-slot-height, 160px);
+	min-height: 0;
 	margin-top: 8px;
 	pointer-events: none;
 }
@@ -413,7 +413,7 @@
 	pointer-events: none;
 }
 
-/* The composer and its attachment row grow inside the reserved 67px slot. */
+/* The composer and its attachment row grow inside the reserved slot. */
 .pet-window--capsule-attachments .pet-window__stage {
 	bottom: auto;
 }
@@ -675,14 +675,20 @@
 	flex: 1 1 48px;
 	min-width: 48px;
 	height: 22px;
-	padding: 0;
+	padding: 2px 0;
 	border: 0;
 	outline: none;
+	resize: none;
 	background: transparent;
 	color: var(--color-text);
 	font: inherit;
 	font-size: 12.5px;
-	line-height: 1.4;
+	line-height: 18px;
+	box-sizing: border-box;
+	display: block;
+	overflow-x: hidden;
+	overflow-y: hidden;
+	scrollbar-width: thin;
 	/* The field arrives with the surface: it fades in on the same curve the
 	 * buttons leave on, so the swap reads as one shape changing. */
 	transition: opacity var(--duration-quick) var(--ease-appear-snappy);
@@ -815,6 +821,35 @@
 
 .pet-window__quickbar-attachments {
 	display: contents;
+}
+
+/* W573: in the capsule composer the quick bar has only the composer child,
+ * and that child is an in-flow flex row (not the classic absolute overlay)
+ * so its natural height includes the multiline textarea and wrapped chips.
+ * The renderer observes that height and drives the quick-bar height spring
+ * to it while the reserved slot above stays fixed. */
+.pet-window--capsule .pet-window__quickbar--composing {
+	padding: 0;
+	align-items: flex-start;
+}
+
+.pet-window--capsule .pet-window__quickbar--composing .pet-window__quickbar-composer {
+	position: relative;
+	inset: auto;
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	min-height: 35px;
+	padding: 6px;
+	align-items: flex-start;
+}
+
+.pet-window--capsule .pet-window__quickbar--composing .pet-window__quickbar-field {
+	max-height: none;
+	overflow: visible;
+	align-items: flex-start;
+	align-content: flex-start;
 }
 
 .pet-window__quickbar-attachment {

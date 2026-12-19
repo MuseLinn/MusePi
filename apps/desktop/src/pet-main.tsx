@@ -72,6 +72,7 @@ import {
 	StrictMode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -228,6 +229,14 @@ function readFileAsBase64(file: File): Promise<string> {
 	});
 }
 
+// W573: compact quick composer surface. Single line rests at 37px; the
+// multiline textarea grows up to five 18px lines before scrolling internally.
+const QUICKBAR_EXPANDED = { width: 261, height: 37 };
+const QUICKBAR_LINE_HEIGHT = 18;
+const QUICKBAR_MIN_TEXT_HEIGHT = 22;
+const QUICKBAR_MAX_LINES = 5;
+const QUICKBAR_MAX_TEXT_HEIGHT = QUICKBAR_MAX_LINES * QUICKBAR_LINE_HEIGHT + 4;
+
 function PetApp(): ReactNode {
 	const { enabled, art: localArt } = useCompanionArt();
 	// The main window owns petdex state (its localStorage is unreachable from
@@ -281,6 +290,13 @@ function PetApp(): ReactNode {
 	// field. Kept separate from `petNear` because the composer survives the
 	// cursor leaving — the field has to stay reachable while the user types.
 	const [composerOpen, setComposerOpen] = useState(false);
+	/** Measured natural height of the in-flow composer (W573). Drives the
+	 *  quick-bar height spring while the reserved slot stays fixed. */
+	const [composerBoxHeight, setComposerBoxHeight] = useState(QUICKBAR_EXPANDED.height);
+	const composerBoxRef = useRef<HTMLDivElement>(null);
+	/** Window-width target held through the composer open/close width spring
+	 *  so the transparent window resizes once instead of per spring frame. */
+	const [composerSizingWidth, setComposerSizingWidth] = useState<number | null>(null);
 	/** The add menu inside the composer. */
 	const [quickMenuOpen, setQuickMenuOpen] = useState(false);
 	/**
@@ -325,7 +341,7 @@ function PetApp(): ReactNode {
 	// no window manager (the Linux smoke's Xvfb) `focus()` can be refused and
 	// the resulting blur must not close the composer the click just opened.
 	const windowFocusedRef = useRef(false);
-	const composerRef = useRef<HTMLInputElement>(null);
+	const composerRef = useRef<HTMLTextAreaElement>(null);
 	// The bar's DOM node, for the focus check that decides whether a blur is
 	// a dismissal or just a move inside the bar. The spring hook has its
 	// own callback ref; this one is read-only.
@@ -379,7 +395,6 @@ function PetApp(): ReactNode {
 	 * surface shrinking before it grows — the spring faithfully animating from
 	 * a start that was never on screen. The numbers are measured at runtime
 	 * from the row's own layout rather than hard-coded, for the same reason. */
-	const QUICKBAR_EXPANDED = { width: 261, height: 37 };
 	const [dragging, setDragging] = useState(false);
 	// Ambient idle choreography: while the pet sits calm at rest, briefly swap
 	// to a livelier idle row (thinking / lingering) so it has a life of its own
@@ -574,14 +589,79 @@ function PetApp(): ReactNode {
 	// bezier fitted by eye. The same parameters are a shared design
 	// resource (client-core/lib/spring-motion) — any surface that changes
 	// shape can adopt them.
+	const composerTargetWidth = QUICKBAR_EXPANDED.width + (attachments.length > 0 ? 100 : 0);
 	const { ref: quickbarRef } = useSpringSize({
 		expanded: composerOpen,
 		// Attachment chips live inside the field: their names need more
 		// horizontal room, and only a third chip forces a second line.
-		expandedWidth: QUICKBAR_EXPANDED.width + (attachments.length > 0 ? 100 : 0),
-		expandedHeight: QUICKBAR_EXPANDED.height + (attachments.length > 2 ? 30 : 0),
+		expandedWidth: composerTargetWidth,
+		expandedHeight: composerOpen
+			? Math.max(QUICKBAR_EXPANDED.height, composerBoxHeight + 2)
+			: QUICKBAR_EXPANDED.height,
 		spring: COMPACT_MORPH_SPRING,
+		onDone: () => {
+			// Keep the reserved composer width while the close spring is in
+			// flight; once it settles, one final report shrinks the window.
+			if (!composerOpenRef.current) setComposerSizingWidth(null);
+		},
 	});
+	useEffect(() => {
+		if (composerOpen) setComposerSizingWidth(composerTargetWidth);
+	}, [composerOpen, composerTargetWidth]);
+
+	/** Auto-size the composer textarea like the client capsule composer:
+	 *  measure its content without transitions, clamp to 5 lines, then let
+	 *  the composer's ResizeObserver drive the quick-bar height spring. */
+	const autoSizeComposer = useCallback((): void => {
+		const el = composerRef.current;
+		if (!el) return;
+		el.style.height = "0px";
+		const contentHeight = el.scrollHeight;
+		const height = Math.max(QUICKBAR_MIN_TEXT_HEIGHT, Math.min(contentHeight, QUICKBAR_MAX_TEXT_HEIGHT));
+		el.style.height = `${height}px`;
+		el.style.overflowY = contentHeight > QUICKBAR_MAX_TEXT_HEIGHT + QUICKBAR_LINE_HEIGHT / 2 ? "auto" : "hidden";
+	}, []);
+
+	useLayoutEffect(() => {
+		if (!composerOpen) return;
+		autoSizeComposer();
+	}, [autoSizeComposer, composerOpen, composerText, attachments.length]);
+
+	// Re-autosize when the quick-bar width spring changes the textarea's
+	// wrapping width (guarding height-induced observer callbacks).
+	useEffect(() => {
+		if (!composerOpen) return;
+		const el = composerRef.current;
+		if (!el) return;
+		let width = el.clientWidth;
+		const ro = new ResizeObserver(() => {
+			if (el.clientWidth === width) return;
+			width = el.clientWidth;
+			autoSizeComposer();
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [autoSizeComposer, composerOpen]);
+
+	// Composer natural height → the quick-bar height target. The reserved
+	// capsule slot is fixed, so this only moves the surface inside the slot
+	// and never resizes the window or lifts the pill.
+	useLayoutEffect(() => {
+		if (!composerOpen) {
+			setComposerBoxHeight(QUICKBAR_EXPANDED.height);
+			return;
+		}
+		const node = composerBoxRef.current;
+		if (!node) return;
+		const sync = (): void => {
+			const next = Math.ceil(node.getBoundingClientRect().height);
+			if (next > 0) setComposerBoxHeight(next);
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(node);
+		return () => ro.disconnect();
+	}, [composerOpen, composerText, attachments.length]);
 
 	// ── Quick-bar composer ────────────────────────────────────────────────
 	// Opening it morphs the bar into a text field (the same surface — see
@@ -1283,12 +1363,43 @@ function PetApp(): ReactNode {
 						: null;
 				const pillBox = petEl?.getBoundingClientRect() ?? null;
 				const pill = toBox(pillBox);
+				const slotBox = toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect());
+				// W573: measure the composer's target width (not the spring's
+				// per-frame inline width) so opening/closing/attachments resize
+				// the transparent window once. Hold the target through the close
+				// spring until onDone, then shrink once to the resting pill.
+				const sizingWidth = composerOpen ? composerTargetWidth : composerSizingWidth;
+				let quickbarBox = slotBox;
+				if (quickbarBox && pill && sizingWidth) {
+					const centerX = pill.left + pill.width / 2;
+					const left = centerX - sizingWidth / 2;
+					quickbarBox = {
+						...quickbarBox,
+						left,
+						right: left + sizingWidth,
+						width: sizingWidth,
+					};
+				}
+				// The popover animation scales/translates the menu; measuring its
+				// transformed rect made the window chase every animation frame.
+				// Read its untransformed layout size and anchor it to the slot.
+				let popoverBox = null;
+				if (composerOpen && quickbarMenu && slotBox) {
+					const width = quickbarMenu.offsetWidth;
+					const height = quickbarMenu.offsetHeight;
+					if (width > 0 && height > 0) {
+						const left = slotBox.left + quickbarMenu.offsetLeft;
+						const bottom = slotBox.top - 6;
+						const top = bottom - height;
+						popoverBox = { left, top, right: left + width, bottom, width, height };
+					}
+				}
 				if (pill) {
 					const size = capsuleWindowSize({
 						pill,
-						quickbar: toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect()),
+						quickbar: quickbarBox,
 						badge: capsuleExpanded ? toBox(badge?.getBoundingClientRect()) : null,
-						popover: composerOpen ? toBox(quickbarMenu?.getBoundingClientRect()) : null,
+						popover: popoverBox,
 					});
 					if (
 						size &&
@@ -1339,7 +1450,7 @@ function PetApp(): ReactNode {
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length, quickMenuOpen]);
+	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length, quickMenuOpen, composerSizingWidth]);
 
 	// Mood transition micro-bump (BitFun's stage-bump): replay the one-shot
 	// on the wrapper without remounting the sprite (which would restart the
@@ -1875,39 +1986,43 @@ function PetApp(): ReactNode {
 								{attachError ?? t("settings.petQuickbarPreparingImages")}
 							</span>
 						) : null}
-						<button
-							type="button"
-							className="pet-window__quickbar-btn"
-							aria-label={t("settings.petQuickbarNewChat")}
-							title={t("settings.petQuickbarNewChat")}
-							tabIndex={quickbarButtonsActive ? 0 : -1}
-							onClick={() => openComposer()}
-						>
-							<MorphIcon icon={SquarePen} size={14} />
-						</button>
-						<span className="pet-window__quickbar-divider" aria-hidden="true" />
-						<button
-							type="button"
-							className={`pet-window__quickbar-btn${voiceBusy ? " pet-window__quickbar-btn--busy" : ""}${voiceFailed ? " pet-window__quickbar-btn--failed" : ""}`}
-							data-voice-state={voiceState}
-							aria-label={voiceLabel}
-							title={voiceLabel}
-							tabIndex={quickbarButtonsActive ? 0 : -1}
-							onClick={requestDictate}
-						>
-							<MorphIcon icon={AudioLines} size={14} />
-						</button>
-						<span className="pet-window__quickbar-divider" aria-hidden="true" />
-						<button
-							type="button"
-							className="pet-window__quickbar-btn"
-							aria-label={t("settings.petQuickbarOpen")}
-							title={t("settings.petQuickbarOpen")}
-							tabIndex={quickbarButtonsActive ? 0 : -1}
-							onClick={() => void bridge?.petQuickCommand?.("open-app")}
-						>
-							<MorphIcon icon={AppWindow} size={14} />
-						</button>
+						{!composerOpen && (
+							<>
+								<button
+									type="button"
+									className="pet-window__quickbar-btn"
+									aria-label={t("settings.petQuickbarNewChat")}
+									title={t("settings.petQuickbarNewChat")}
+									tabIndex={quickbarButtonsActive ? 0 : -1}
+									onClick={() => openComposer()}
+								>
+									<MorphIcon icon={SquarePen} size={14} />
+								</button>
+								<span className="pet-window__quickbar-divider" aria-hidden="true" />
+								<button
+									type="button"
+									className={`pet-window__quickbar-btn${voiceBusy ? " pet-window__quickbar-btn--busy" : ""}${voiceFailed ? " pet-window__quickbar-btn--failed" : ""}`}
+									data-voice-state={voiceState}
+									aria-label={voiceLabel}
+									title={voiceLabel}
+									tabIndex={quickbarButtonsActive ? 0 : -1}
+									onClick={requestDictate}
+								>
+									<MorphIcon icon={AudioLines} size={14} />
+								</button>
+								<span className="pet-window__quickbar-divider" aria-hidden="true" />
+								<button
+									type="button"
+									className="pet-window__quickbar-btn"
+									aria-label={t("settings.petQuickbarOpen")}
+									title={t("settings.petQuickbarOpen")}
+									tabIndex={quickbarButtonsActive ? 0 : -1}
+									onClick={() => void bridge?.petQuickCommand?.("open-app")}
+								>
+									<MorphIcon icon={AppWindow} size={14} />
+								</button>
+							</>
+						)}
 						{/* The composer is the SAME surface as the row — it appears
 						 * where the buttons were, so the pill morphs into a field
 						 * instead of a second panel opening next to it.
@@ -1979,103 +2094,111 @@ function PetApp(): ReactNode {
 								</button>
 							</div>
 						)}
-						<div className="pet-window__quickbar-composer">
-							<button
-								type="button"
-								className="pet-window__quickbar-btn pet-window__quickbar-btn--lead"
-								aria-label={t("settings.petQuickbarAdd")}
-								title={t("settings.petQuickbarAdd")}
-								aria-expanded={quickMenuOpen}
-								aria-busy={attachPending}
-								data-busy={attachPending ? "" : undefined}
-								tabIndex={composerOpen ? 0 : -1}
-								onClick={() => setQuickMenuOpen(open => !open)}
-							>
-								<MorphIcon icon={Plus} size={13} />
-							</button>
-							<div className="pet-window__quickbar-field">
-								{attachments.length > 0 && (
-									<div
-										className="pet-window__quickbar-attachments"
-										role="list"
-										aria-label={t("settings.petQuickbarAttachments")}
-									>
-										{attachments.map(attachment => (
-											<span
-												key={attachment.id}
-												className="pet-window__quickbar-attachment"
-												role="listitem"
-												title={attachment.name}
-											>
-												{attachment.kind === "image" && attachment.dataUrl ? (
-													<img src={attachment.dataUrl} alt="" draggable={false} />
-												) : (
-													<span className="pet-window__quickbar-attachment-file" aria-hidden="true">
-														<MorphIcon icon={FileText} size={11} />
-													</span>
-												)}
-												<span className="pet-window__quickbar-attachment-name">{attachment.name}</span>
-												<button
-													type="button"
-													className="pet-window__quickbar-attachment-remove"
-													aria-label={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-													title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-													tabIndex={composerOpen ? 0 : -1}
-													onClick={() => removeAttachment(attachment.id)}
-												>
-													<MorphIcon icon={X} size={9} />
-												</button>
-											</span>
-										))}
-									</div>
-								)}
-								<input
-									ref={composerRef}
-									className="pet-window__quickbar-input"
-									placeholder={attachments.length > 0 ? "" : t("settings.petQuickbarPlaceholder")}
-									value={composerText}
+						{composerOpen && (
+							<div ref={composerBoxRef} className="pet-window__quickbar-composer">
+								<button
+									type="button"
+									className="pet-window__quickbar-btn pet-window__quickbar-btn--lead"
+									aria-label={t("settings.petQuickbarAdd")}
+									title={t("settings.petQuickbarAdd")}
+									aria-expanded={quickMenuOpen}
+									aria-busy={attachPending}
+									data-busy={attachPending ? "" : undefined}
 									tabIndex={composerOpen ? 0 : -1}
-									aria-label={t("settings.petQuickbarLabel")}
-									onChange={e => setComposerText(e.target.value)}
-									onPaste={e => {
-										// A screenshot lives on the clipboard as an image; a plain
-										// text input would otherwise silently ignore it.
-										const files = Array.from(e.clipboardData?.items ?? [])
-											.filter(item => item.kind === "file" && item.type.startsWith("image/"))
-											.map(item => item.getAsFile())
-											.filter((file): file is File => file !== null);
-										if (files.length === 0) return;
-										e.preventDefault();
-										addImageFiles(files);
-									}}
-									onKeyDown={e => {
-										if (e.key === "Enter") {
-											// IME composition: Enter confirms the candidate —
-											// never submit mid-composition (229 = legacy
-											// IME processing keyCode, still emitted by some IMEs).
-											if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+									onClick={() => setQuickMenuOpen(open => !open)}
+								>
+									<MorphIcon icon={Plus} size={13} />
+								</button>
+								<div className="pet-window__quickbar-field">
+									{attachments.length > 0 && (
+										<div
+											className="pet-window__quickbar-attachments"
+											role="list"
+											aria-label={t("settings.petQuickbarAttachments")}
+										>
+											{attachments.map(attachment => (
+												<span
+													key={attachment.id}
+													className="pet-window__quickbar-attachment"
+													role="listitem"
+													title={attachment.name}
+												>
+													{attachment.kind === "image" && attachment.dataUrl ? (
+														<img src={attachment.dataUrl} alt="" draggable={false} />
+													) : (
+														<span className="pet-window__quickbar-attachment-file" aria-hidden="true">
+															<MorphIcon icon={FileText} size={11} />
+														</span>
+													)}
+													<span className="pet-window__quickbar-attachment-name">{attachment.name}</span>
+													<button
+														type="button"
+														className="pet-window__quickbar-attachment-remove"
+														aria-label={t("settings.petQuickbarRemoveAttachment", {
+															name: attachment.name,
+														})}
+														title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
+														tabIndex={composerOpen ? 0 : -1}
+														onClick={() => removeAttachment(attachment.id)}
+													>
+														<MorphIcon icon={X} size={9} />
+													</button>
+												</span>
+											))}
+										</div>
+									)}
+									<textarea
+										ref={composerRef}
+										className="pet-window__quickbar-input"
+										rows={1}
+										placeholder={attachments.length > 0 ? "" : t("settings.petQuickbarPlaceholder")}
+										value={composerText}
+										tabIndex={composerOpen ? 0 : -1}
+										aria-label={t("settings.petQuickbarLabel")}
+										onChange={e => setComposerText(e.target.value)}
+										onPaste={e => {
+											// A screenshot lives on the clipboard as an image; a plain
+											// text input would otherwise silently ignore it.
+											const files = Array.from(e.clipboardData?.items ?? [])
+												.filter(item => item.kind === "file" && item.type.startsWith("image/"))
+												.map(item => item.getAsFile())
+												.filter((file): file is File => file !== null);
+											if (files.length === 0) return;
 											e.preventDefault();
-											submitComposer();
-										} else if (e.key === "Escape") {
-											e.preventDefault();
-											if (quickMenuOpen) setQuickMenuOpen(false);
-											else closeComposer();
-										}
-									}}
-								/>
+											addImageFiles(files);
+										}}
+										onKeyDown={e => {
+											if (e.key === "Enter") {
+												// IME composition: Enter confirms the candidate —
+												// never submit mid-composition (229 = legacy
+												// IME processing keyCode, still emitted by some IMEs).
+												if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+												// Shift+Enter inserts a newline; the textarea grows
+												// and the quick bar expands inside its reserved slot.
+												if (e.shiftKey) return;
+												e.preventDefault();
+												submitComposer();
+											} else if (e.key === "Escape") {
+												e.preventDefault();
+												if (quickMenuOpen) setQuickMenuOpen(false);
+												else closeComposer();
+											}
+										}}
+									/>
+								</div>
+								<button
+									type="button"
+									className="pet-window__quickbar-btn pet-window__quickbar-btn--send"
+									aria-label={t("settings.petQuickbarSend")}
+									title={t("settings.petQuickbarSend")}
+									tabIndex={composerOpen ? 0 : -1}
+									disabled={!composerText.trim() || attachPending}
+									onClick={() => submitComposer()}
+								>
+									<MorphIcon icon={ArrowUp} size={13} />
+								</button>
 							</div>
-							<button
-								type="button"
-								className="pet-window__quickbar-btn pet-window__quickbar-btn--send"
-								aria-label={t("settings.petQuickbarSend")}
-								title={t("settings.petQuickbarSend")}
-								tabIndex={composerOpen ? 0 : -1}
-								disabled={!composerText.trim() || attachPending}
-								onClick={() => submitComposer()}
-							>
-								<MorphIcon icon={ArrowUp} size={13} />
-							</button>
-						</div>
+						)}
 					</div>
 				</div>
 			</div>

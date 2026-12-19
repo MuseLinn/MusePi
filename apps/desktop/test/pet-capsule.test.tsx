@@ -342,10 +342,11 @@ describe("capsule CSS contract", () => {
 		expect(pill).toContain("var(--radius-full");
 	});
 
-	test("W568 quick bar uses a permanent reserved slot and animates only opacity/transform", () => {
+	test("W568/W573 quick bar uses a fixed reserved slot and animates only opacity/transform", () => {
 		const slot = petCss.match(/\.pet-window--capsule \.pet-window__quickbar-slot\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(slot).toContain("display: flex");
-		expect(slot).toMatch(/min-height:\s*var\(--pet-quickbar-slot-height, 67px\)/);
+		expect(slot).toMatch(/height:\s*var\(--pet-quickbar-slot-height, 160px\)/);
+		expect(slot).toMatch(/min-height:\s*0/);
 		expect(slot).toMatch(/margin-top:\s*8px/);
 		expect(slot).toMatch(/pointer-events:\s*none/);
 		const base = petCss.match(/\.pet-window--capsule \.pet-window__quickbar\s*\{([^}]*)\}/)?.[1] ?? "";
@@ -368,13 +369,46 @@ describe("capsule CSS contract", () => {
 		expect(petCss).toMatch(/\.pet-window__quickbar-slot\s*\{[^}]*display:\s*contents/);
 	});
 
-	test("W568 pet-main sizes the capsule from the reserved slot + popover, and hitbox still excludes rest quick bar", () => {
+	test("W573 pet-main sizes the capsule from the reserved slot + popover, and hitbox still excludes rest quick bar", () => {
 		const src = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
 		expect(src).toContain('className="pet-window__quickbar-slot"');
-		expect(src).toContain("quickbar: toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect())");
-		expect(src).toContain("popover: composerOpen ? toBox(quickbarMenu?.getBoundingClientRect()) : null");
+		expect(src).toContain("const slotBox = toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect());");
+		expect(src).toContain("const left = slotBox.left + quickbarMenu.offsetLeft;");
+		expect(src).toContain("const bottom = slotBox.top - 6;");
 		expect(src).toContain("[petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]");
 		expect(src).toContain(".pet-window__quickbar-slot, .pet-window__quickbar, .pet-window__quickbar-menu");
+	});
+
+	test("W573 composer is a multiline textarea with autosize, a fixed slot and enter guards", () => {
+		const src = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
+		expect(src).toContain("const QUICKBAR_MAX_LINES = 5;");
+		expect(src).toContain("const QUICKBAR_MAX_TEXT_HEIGHT = QUICKBAR_MAX_LINES * QUICKBAR_LINE_HEIGHT + 4;");
+		expect(src).toContain("<textarea");
+		expect(src).toContain('className="pet-window__quickbar-input"');
+		expect(src).toContain("rows={1}");
+		expect(src).toContain("autoSizeComposer");
+		expect(src).toContain("el.style.overflowY = contentHeight > QUICKBAR_MAX_TEXT_HEIGHT");
+		expect(src).toContain("if (e.shiftKey) return;");
+		expect(src).toContain("e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229");
+		expect(src).toContain("composerSizingWidth");
+		const css = petCss;
+		const input = css.match(/\.pet-window__quickbar-input\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(input).toContain("line-height: 18px");
+		expect(input).toContain("padding: 2px 0");
+		expect(input).toContain("resize: none");
+		expect(input).toContain("overflow-y: hidden");
+		expect(css).toContain("--pet-quickbar-slot-height: 160px;");
+		expect(css).toContain(
+			".pet-window--capsule .pet-window__quickbar--composing {\n\tpadding: 0;\n\talign-items: flex-start;\n}",
+		);
+		const flowComposer =
+			css.match(
+				/\.pet-window--capsule \.pet-window__quickbar--composing \.pet-window__quickbar-composer\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(flowComposer).toContain("position: relative");
+		expect(flowComposer).toContain("inset: auto");
+		expect(flowComposer).toContain("min-height: 35px");
+		expect(flowComposer).toContain("padding: 6px");
 	});
 });
 

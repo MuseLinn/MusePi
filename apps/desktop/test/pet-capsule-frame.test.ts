@@ -77,20 +77,38 @@ describe("W526 capsule window sizing", () => {
 		expect(size.height).toBe(48 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
 	});
 
-	test("W568 reserved quickbar slot keeps rest/hover window height identical and measures popovers", () => {
+	test("W568/W573 reserved quickbar slot keeps rest/hover window height identical and measures popovers", () => {
 		const pill = box(100, 40, 148, 48);
-		const slot = box(74, 96, 200, 67); // pill centre 174; pill bottom 88 + 8 gap
+		const slot = box(74, 96, 200, 160); // pill centre 174; pill bottom 88 + 8 gap; fixed slot
 		const rest = capsuleWindowSize({ pill, quickbar: slot })!;
 		const hover = capsuleWindowSize({ pill, quickbar: slot })!;
 		expect(hover).toEqual(rest);
-		expect(rest.height).toBe(96 + 67 - 40 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
+		expect(rest.height).toBe(96 + 160 - 40 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
 		expect(rest.width).toBe(200 + PET_CAPSULE_WINDOW_PAD.x * 2);
 		// An add menu open above the pill grows the window upward; the bottom
 		// extent (slot bottom) is unchanged so the anchored pill stays put.
 		const menu = box(78, 20, 156, 50);
 		const withMenu = capsuleWindowSize({ pill, quickbar: slot, popover: menu })!;
-		expect(withMenu.height).toBe(96 + 67 - 20 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
+		expect(withMenu.height).toBe(96 + 160 - 20 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
 		expect(withMenu.height).toBeGreaterThan(rest.height);
+	});
+
+	test("W573 fractional DPI viewport noise never rounds an integer extent up by one", () => {
+		// Chromium reports float coordinates inside a 1.75-scale transparent
+		// window (stage 201.143 CSS px tall). This pair subtracts to
+		// 292.00000000000006; a plain Math.ceil returned 293, resized the
+		// window, and alternated back forever.
+		const pill = box(36.982, 296.468, 112.321, 48);
+		const bottom = 512.4680000000001;
+		const slot = { left: 50.643, top: 344.468, right: 210.643, bottom, width: 160, height: bottom - 344.468 };
+		const size = capsuleWindowSize({ pill, quickbar: slot })!;
+		const rawHeight = slot.bottom - pill.top + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom;
+		expect(rawHeight).toBeGreaterThan(292);
+		expect(Math.ceil(rawHeight)).toBe(293);
+		expect(size.height).toBe(292);
+		// A genuine non-integer extent still rounds up.
+		const bigger = capsuleWindowSize({ pill, quickbar: slot, popover: box(0, 290, 10, 54.5) })!;
+		expect(bigger.height).toBeGreaterThan(292);
 	});
 
 	test("W568 CSS safe-area vars match the frame pad and cover the full capsule/quickbar shadows", () => {
@@ -99,7 +117,7 @@ describe("W526 capsule window sizing", () => {
 		expect(capsule).toContain(`--pet-capsule-pad-x: ${PET_CAPSULE_WINDOW_PAD.x}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-top: ${PET_CAPSULE_WINDOW_PAD.top}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-bottom: ${PET_CAPSULE_WINDOW_PAD.bottom}px;`);
-		expect(capsule).toContain("--pet-quickbar-slot-height: 67px;");
+		expect(capsule).toContain("--pet-quickbar-slot-height: 160px;");
 		const capsuleShadows = [...css.matchAll(/--pet-capsule-shadow:\s*([\s\S]*?);/g)].map(match => match[1]);
 		expect(capsuleShadows.length).toBe(2);
 		for (const token of capsuleShadows) {
