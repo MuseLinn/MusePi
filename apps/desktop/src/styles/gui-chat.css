@@ -2000,7 +2000,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 	height: 28px;
 	padding: 0;
 	border: 0;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-lg);
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
@@ -2009,9 +2009,20 @@ html.gui-vt-surface-only::view-transition-new(root),
 		color 120ms ease-out;
 }
 
-.gui-header-menu-btn:hover {
+/* Secondary top-bar controls (hamburger, history arrows, instance pill) share
+ * one lightweight recipe: 28px tall, 8px radius, transparent at rest and the
+ * same muted-tint wash on hover. The command capsule keeps the primary
+ * pill-radius liquid-glass outline for the palette entry. */
+.gui-header-menu-btn:hover,
+.gui-instance-btn:hover {
 	background: color-mix(in oklab, var(--color-text-muted) 12%, transparent);
 	color: var(--color-text);
+}
+
+.gui-header-menu-btn:focus-visible,
+.gui-instance-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 /* ── Application menu (header hamburger) ───────────────────────────────
@@ -2085,7 +2096,8 @@ html.gui-vt-surface-only::view-transition-new(root),
 
 /* A menu that is open keeps its button lit, so the control and its popup read
  * as one thing (same rule as the rail's active row). */
-.gui-header-menu-btn[aria-expanded="true"] {
+.gui-header-menu-btn[aria-expanded="true"],
+.gui-instance-btn[aria-expanded="true"] {
 	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
 	color: var(--color-text);
 }
@@ -2643,6 +2655,265 @@ html.gui-vt-surface-only::view-transition-new(root),
 	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
 }
 
+/* Instance menu (this computer summary → remote switch list → process
+ * actions). It carries more than a one-line menu, so its own surface is
+ * deliberately more opaque than the 74% header menus: legibility over a dark
+ * transcript or a bright page is the floor, and the shared liquid-glass rim
+ * still supplies the edge. The floating helper puts a viewport-sized inline
+ * max-height on the popup shell; the inner scroll box keeps the menu itself
+ * bounded on both axes so long host lists scroll inside it instead of running
+ * down the window. */
+.gui-instance-menu {
+	width: min(276px, calc(100vw - 16px));
+	max-width: calc(100vw - 16px);
+	overflow: hidden;
+	background-color: color-mix(in oklab, var(--color-bg) 92%, transparent);
+}
+
+.gui-instance-menu-scroll {
+	max-height: min(552px, calc(100vh - 84px));
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.gui-instance-section-label {
+	padding: 4px 8px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+
+.gui-instance-local {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 8px 6px;
+}
+
+.gui-instance-local-icon {
+	display: inline-flex;
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+}
+
+.gui-instance-local-main {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-instance-local-name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--color-text);
+}
+
+.gui-instance-local-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-instance-local-status {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-instance-current-badge {
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--color-success) 15%, transparent);
+	padding: 0 6px;
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--color-success);
+}
+
+.gui-instance-refresh {
+	display: inline-flex;
+	width: 26px;
+	height: 26px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	transition:
+		background 110ms ease-out,
+		color 110ms ease-out;
+}
+
+.gui-instance-refresh:hover,
+.gui-instance-refresh:focus-visible {
+	background: var(--glass-hover-strong);
+	color: var(--color-text);
+}
+
+.gui-instance-refresh:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+/* Diagnostics disclosure: endpoint / latency / version / browser bridge live
+ * behind one summary row so the first screen keeps the switch task. */
+.gui-instance-diag {
+	margin: 0 8px 2px;
+}
+
+.gui-instance-diag-summary {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 6px;
+	border-radius: var(--radius-md);
+	color: var(--color-text-faint);
+	font-size: 11px;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background 110ms ease-out,
+		color 110ms ease-out;
+}
+
+.gui-instance-diag-summary:hover,
+.gui-instance-diag-summary:focus-visible {
+	background: var(--glass-hover-strong);
+	color: var(--color-text-muted);
+}
+
+.gui-instance-diag-summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-instance-diag-chevron {
+	flex-shrink: 0;
+	transition: transform 140ms ease-out;
+}
+
+.gui-instance-diag[data-open="true"] .gui-instance-diag-chevron {
+	transform: rotate(90deg);
+}
+
+.gui-instance-diag-body {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 4px 6px 6px;
+}
+
+.gui-instance-diag-row {
+	display: flex;
+	min-width: 0;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 11px;
+}
+
+.gui-instance-diag-label {
+	flex-shrink: 0;
+	color: var(--color-text-faint);
+}
+
+.gui-instance-diag-value {
+	min-width: 0;
+	overflow: hidden;
+	text-align: right;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-muted);
+}
+
+.gui-instance-diag-bridge {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-instance-diag-bridge-dot {
+	width: 8px;
+	height: 8px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-text-faint);
+}
+
+.gui-instance-diag-bridge-dot[data-online="true"] {
+	background: var(--color-success);
+}
+
+.gui-instance-diag-bridge-main {
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-instance-diag-bridge-title {
+	font-size: 12px;
+	color: var(--color-text);
+}
+
+.gui-instance-diag-bridge-value {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-instance-diag-error {
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+	padding: 4px 6px;
+	font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
+	font-size: 10.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-danger);
+}
+
+.gui-instance-divider {
+	margin: 5px 8px;
+	border-top: 1px solid var(--border);
+}
+
+/* Process actions sit apart from the switch list: extra breathing room, a
+ * hairline and their own group label so restart/quit cannot be hit while
+ * reaching for a host row. Hover carries the danger tone; at rest the rows
+ * stay quiet like every other menu row. */
+.gui-instance-danger {
+	margin-top: 6px;
+	padding-top: 2px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-instance-danger .gui-view-opt:hover,
+.gui-instance-danger .gui-view-opt:focus-visible {
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-danger) 22%, transparent);
+	color: var(--color-danger);
+}
+
 /* ── Instance info pill (openchamber DesktopServicesMenu) ────────────── */
 .gui-instance-btn {
 	display: inline-flex;
@@ -2653,11 +2924,9 @@ html.gui-vt-surface-only::view-transition-new(root),
 	padding: 0 8px;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
-}
-
-.gui-instance-btn:hover {
-	background: var(--color-hover);
-	color: var(--color-text);
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
 }
 
 /* Disconnected is a danger tint step on the pill (KiroCrew's offline
@@ -2667,8 +2936,10 @@ html.gui-vt-surface-only::view-transition-new(root),
 	background: color-mix(in srgb, var(--color-danger) 12%, transparent);
 	color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text));
 }
-.gui-instance-btn.gui-instance-btn--offline:hover {
+.gui-instance-btn.gui-instance-btn--offline:hover,
+.gui-instance-btn.gui-instance-btn--offline[aria-expanded="true"] {
 	background: color-mix(in srgb, var(--color-danger) 18%, transparent);
+	color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text));
 }
 
 /* The current-instance name on the header pill: one line, ellipsised, so a
@@ -2690,6 +2961,50 @@ html.gui-vt-surface-only::view-transition-new(root),
 	opacity: 0;
 	pointer-events: none;
 	transition: opacity 120ms ease;
+}
+
+/* Keep the row gap concise under the remote label; the add action follows
+ * the list directly so adding a machine is still one click from the menu. */
+.gui-instance-hosts {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-bottom: 2px;
+}
+
+.gui-instance-host {
+	display: flex;
+	align-items: stretch;
+	gap: 4px;
+	margin: 0 8px;
+}
+
+.gui-instance-host-main {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	padding: 6px 8px;
+	text-align: left;
+	color: var(--color-text);
+	cursor: pointer;
+}
+
+.gui-instance-host-main:hover:not(:disabled) {
+	background: var(--glass-hover-strong);
+}
+
+.gui-instance-host-main:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-instance-host-main:disabled {
+	cursor: default;
 }
 .gui-instance-host:hover .gui-instance-host-remove,
 .gui-instance-host-remove:focus-visible {

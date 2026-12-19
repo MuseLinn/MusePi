@@ -83,6 +83,45 @@ describe("header layout contract", () => {
 		expect(read(CHAT_CSS)).toContain('.gui-header-menu-btn[aria-expanded="true"]');
 	});
 
+	test("secondary top-bar controls share one lightweight recipe; the command capsule keeps its pill", () => {
+		const css = read(CHAT_CSS).replace(/\/\*[\s\S]*?\*\//g, "");
+		const rule = (selector: string): string => {
+			const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			return css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+		};
+		const menuBtn = rule(".gui-header-menu-btn");
+		const pill = rule(".gui-instance-btn");
+		const capsule = rule(".gui-header-command");
+		// Same 28px height and 8px radius for the icon buttons and the pill.
+		expect(menuBtn).toContain("height: 28px;");
+		expect(menuBtn).toContain("border-radius: var(--radius-lg);");
+		expect(pill).toContain("height: 28px;");
+		expect(pill).toContain("border-radius: var(--radius-lg);");
+		expect(pill).not.toContain("var(--radius-full)");
+		// Shared hover wash + open-state wash (no per-control one-offs).
+		expect(css).toMatch(/\.gui-header-menu-btn:hover,\s*\.gui-instance-btn:hover\s*\{/);
+		expect(css).toMatch(
+			/\.gui-header-menu-btn\[aria-expanded="true"\],\s*\.gui-instance-btn\[aria-expanded="true"\]\s*\{/,
+		);
+		// The primary palette entry stays the full-pill glass capsule.
+		expect(capsule).toContain("border-radius: var(--radius-full);");
+		expect(capsule).toContain("height: 28px;");
+	});
+
+	test("the instance menu carries an opaque L2 surface and a bounded scroll box", () => {
+		const css = read(CHAT_CSS).replace(/\/\*[\s\S]*?\*\//g, "");
+		const rules = [...css.matchAll(/\.gui-instance-menu \{([^}]*)\}/g)].map(match => match[1] ?? "");
+		const rule = rules.find(body => body.includes("width: min(276px")) ?? "";
+		expect(rule).toContain("background-color: color-mix(in oklab, var(--color-bg) 92%, transparent);");
+		expect(rule).toContain("max-width: calc(100vw - 16px);");
+		const scroll = css.match(/\.gui-instance-menu-scroll \{([^}]*)\}/)?.[1] ?? "";
+		expect(scroll).toContain("max-height: min(552px, calc(100vh - 84px));");
+		expect(scroll).toContain("overflow-y: auto;");
+		expect(scroll).toContain("overflow-x: hidden;");
+		// The legacy 74% opacity remains only on the open-in menu / shared rule.
+		expect(css).toMatch(/\.gui-openin-menu,\s*\.gui-instance-menu \{[^}]*74%/);
+	});
+
 	test("a panel-less page destination reserves the fixed cluster in the same frame", () => {
 		// PR board / board own the whole column with no sidebar panel, so the
 		// header must reserve the window-anchored cluster exactly like a

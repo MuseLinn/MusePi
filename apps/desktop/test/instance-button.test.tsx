@@ -185,7 +185,7 @@ describe("the instance pill names the current instance", () => {
 });
 
 describe("the instance menu", () => {
-	test("opening re-probes system.meta and shows endpoint, version and latency", async () => {
+	test("opening re-probes system.meta and keeps diagnostics behind the disclosure", async () => {
 		const { calls, trigger } = renderPill();
 		expect(calls.meta).toBe(0);
 		const menu = await openMenu(trigger);
@@ -194,16 +194,61 @@ describe("the instance menu", () => {
 		});
 		expect(calls.meta).toBeGreaterThanOrEqual(1);
 		const text = menu.textContent ?? "";
-		// KiroCrew's grouping: this computer first, then the remote section.
+		// The first screen names this computer and the remote section; the
+		// diagnostics (endpoint, latency, version, browser bridge) start folded.
 		expect(text).toContain(t("settings.thisComputer"));
 		expect(text).toContain(t("settings.remoteInstances"));
 		expect(text).toContain(t("settings.localDaemon"));
-		expect(text).toContain("127.0.0.1:8300");
-		expect(text).toContain("已连接");
-		expect(text).toContain(t("tools.browserBridge"));
+		expect(text).toContain(t("transcript.connected"));
+		const toggle = menu.querySelector<HTMLButtonElement>(".gui-instance-diag-summary");
+		expect(toggle === null).toBe(false);
+		expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+		const diag = menu.querySelector<HTMLElement>("[data-instance-diagnostics]");
+		const collapse = diag?.closest(".gui-collapse");
+		expect(collapse?.getAttribute("aria-hidden")).toBe("true");
+		await act(async () => toggle?.click());
+		expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+		expect(collapse?.getAttribute("aria-hidden")).toBe("false");
+		const details = diag?.textContent ?? "";
+		expect(details).toContain("127.0.0.1:8300");
+		expect(details).toContain("1.2.3");
+		expect(details).toContain("ms");
+		expect(details).toContain(t("tools.browserBridge"));
 		// Tokens never render, on any row.
 		expect(text).not.toContain("secret-1");
 		expect(trigger().getAttribute("aria-expanded")).toBe("true");
+	});
+
+	test("switch list stays on the first screen; process actions sit in a separate trailing group", async () => {
+		const { trigger } = renderPill();
+		const menu = await openMenu(trigger);
+		const local = menu.querySelector<HTMLElement>("[data-instance-local]");
+		const diag = menu.querySelector<HTMLElement>(".gui-instance-diag");
+		const hosts = menu.querySelector<HTMLElement>(".gui-instance-hosts");
+		const add = menu.querySelector<HTMLElement>("[data-instance-add]");
+		const danger = menu.querySelector<HTMLElement>("[data-instance-danger]");
+		expect(Boolean(local && diag && hosts && add && danger)).toBe(true);
+		const precedes = (a: Element | null, b: Element | null): boolean =>
+			Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(precedes(local, diag)).toBe(true);
+		expect(precedes(diag, hosts)).toBe(true);
+		expect(precedes(hosts, add)).toBe(true);
+		expect(precedes(add, danger)).toBe(true);
+		expect(add?.textContent).toContain(t("settings.addRemoteInstance"));
+		expect(danger?.textContent).toContain(t("settings.instanceProcessActions"));
+		expect(danger?.querySelectorAll("[data-instance-process-action]")).toHaveLength(2);
+		expect(danger?.querySelector('[data-instance-process-action="restart-daemon"]')?.textContent).toContain(
+			t("general.restartDaemon"),
+		);
+		expect(danger?.querySelector('[data-instance-process-action="quit-app"]')?.textContent).toContain(
+			t("general.quitApp"),
+		);
+		const disclaimer = [...menu.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+			(b.textContent ?? "").includes(t("settings.viewRemoteDisclaimer")),
+		);
+		expect(disclaimer === undefined).toBe(false);
+		expect(hosts?.contains(disclaimer ?? null)).toBe(false);
+		expect(danger?.contains(disclaimer ?? null)).toBe(false);
 	});
 
 	test("an empty host list says so instead of vanishing", async () => {

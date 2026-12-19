@@ -19,7 +19,7 @@ import { checkAppUpdates, getShellVersion, restartDaemon } from "@musepi/client-
 import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
 import { buildWsUrl, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { Icon } from "@musepi/client-ui-primitives";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { Disclosure, MenuPopup } from "@musepi/client-ui-primitives/client";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** One bounded WebSocket handshake against a saved host; true only when the
@@ -139,54 +139,30 @@ export function InstanceButton({
 
 	const instanceMenuBody = (
 		<>
-			{/* 这台电脑: the local machine's daemon — name, live status/latency,
-			 * endpoint and shell version in one block, the facts a switch
-			 * decision needs, and the manual re-probe. One row per instance:
-			 * the old shape repeated the local daemon as a second,
-			 * hoverable-but-inert row below this. */}
-			<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
-				{t("settings.thisComputer")}
-			</div>
-			<div className="flex items-center gap-2 px-2 py-1.5">
-				<span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--color-surface-sunken)]">
+			{/* First screen: where am I, am I connected, switch / add a machine.
+			 * The local row keeps the identity and connection state; endpoint,
+			 * latency, version and the browser bridge are diagnostics that stay
+			 * behind the disclosure below instead of competing with the switch
+			 * list. */}
+			<div className="gui-instance-section-label">{t("settings.thisComputer")}</div>
+			<div className="gui-instance-local" data-instance-local="">
+				<span className="gui-instance-local-icon">
 					<Icon name="stack" className="h-3.5 w-3.5" />
 				</span>
-				<div className="min-w-0 flex-1">
-					<div className="flex items-center gap-1.5 text-[12.5px] font-medium">
-						<span className="truncate">{activeHost?.label ?? t("settings.localDaemon")}</span>
+				<div className="gui-instance-local-main">
+					<div className="gui-instance-local-name">
+						<span className="gui-instance-local-label">{activeHost?.label ?? t("settings.localDaemon")}</span>
 						{connected && (
-							<span className="rounded-full bg-[var(--color-success)]/15 px-1.5 text-[10px] font-semibold text-[var(--color-success)]">
-								{t("settings.currentInstanceBadge")}
-							</span>
+							<span className="gui-instance-current-badge">{t("settings.currentInstanceBadge")}</span>
 						)}
 					</div>
-					<div className="truncate text-[11px] text-[var(--color-text-faint)]">
-						{connected
-							? daemonLatency !== null
-								? t("general.connectedMsWithMs", { ms: String(daemonLatency) })
-								: t("transcript.connected")
-							: t("settings.disconnected")}
-					</div>
-					<div className="truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
-						{stripToken(daemonUrl) || "—"}
+					<div className="gui-instance-local-status">
+						{connected ? t("transcript.connected") : t("settings.disconnected")}
 					</div>
 				</div>
-				<span className="flex shrink-0 flex-col items-end gap-0.5">
-					<span className="text-[10.5px] text-[var(--color-text-faint)]">{displayVersion ?? "—"}</span>
-					{appUpdateAvailable && latestVersion && (
-						<span
-							className="gui-update-badge"
-							title={t("general.updateAvailable", {
-								version: `v${latestVersion}`,
-							})}
-						>
-							{t("general.updateAvailable", { version: `v${latestVersion}` })}
-						</span>
-					)}
-				</span>
 				<button
 					type="button"
-					className="gui-view-opt !w-auto px-1.5"
+					className="gui-instance-refresh"
 					aria-label={t("settings.refresh")}
 					title={t("settings.refresh")}
 					onClick={refreshMeta}
@@ -197,95 +173,131 @@ export function InstanceButton({
 					/>
 				</button>
 			</div>
-			{/* Managed-browser bridge diagnostics: port + tab count + last error. */}
-			<div className="mx-2 mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5">
-				<span
-					className={`h-2 w-2 shrink-0 rounded-full ${browserHost.port ? "bg-[var(--color-success)]" : "bg-[var(--color-text-faint)]"}`}
-				/>
-				<div className="min-w-0 flex-1">
-					<div className="truncate text-[12.5px]">{t("tools.browserBridge")}</div>
-					<div className="truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
-						{browserHost.port
-							? t("tools.browserBridgeInfo", {
-									port: String(browserHost.port),
-									tabs: String(browserHost.tabs.length),
-								})
-							: t("tools.browserBridgeOffline")}
+			<Disclosure
+				className="gui-instance-diag"
+				summaryClassName="gui-instance-diag-summary"
+				summary={
+					<>
+						<Icon name="arrow-right-s" className="gui-instance-diag-chevron h-3 w-3" />
+						<span>{t("settings.instanceDetails")}</span>
+					</>
+				}
+			>
+				<div className="gui-instance-diag-body" data-instance-diagnostics="">
+					<div className="gui-instance-diag-row">
+						<span className="gui-instance-diag-label">{t("settings.instanceUrlLabel")}</span>
+						<span className="gui-instance-diag-value font-mono" title={stripToken(daemonUrl)}>
+							{stripToken(daemonUrl) || "—"}
+						</span>
 					</div>
+					<div className="gui-instance-diag-row">
+						<span className="gui-instance-diag-label">{t("settings.instanceLatency")}</span>
+						<span className="gui-instance-diag-value">
+							{connected && daemonLatency !== null ? `${daemonLatency} ms` : "—"}
+						</span>
+					</div>
+					<div className="gui-instance-diag-row">
+						<span className="gui-instance-diag-label">{t("settings.instanceVersion")}</span>
+						<span className="gui-instance-diag-value">
+							{displayVersion ?? "—"}
+							{appUpdateAvailable && latestVersion && (
+								<span
+									className="gui-update-badge"
+									title={t("general.updateAvailable", {
+										version: `v${latestVersion}`,
+									})}
+								>
+									{t("general.updateAvailable", { version: `v${latestVersion}` })}
+								</span>
+							)}
+						</span>
+					</div>
+					{/* Managed-browser bridge diagnostics: port + tab count + last error. */}
+					<div className="gui-instance-diag-bridge">
+						<span className="gui-instance-diag-bridge-dot" data-online={browserHost.port ? "true" : "false"} />
+						<div className="gui-instance-diag-bridge-main">
+							<div className="gui-instance-diag-bridge-title">{t("tools.browserBridge")}</div>
+							<div className="gui-instance-diag-bridge-value">
+								{browserHost.port
+									? t("tools.browserBridgeInfo", {
+											port: String(browserHost.port),
+											tabs: String(browserHost.tabs.length),
+										})
+									: t("tools.browserBridgeOffline")}
+							</div>
+						</div>
+					</div>
+					{browserHost.error && (
+						<div className="gui-instance-diag-error" title={browserHost.error}>
+							{browserHost.error}
+						</div>
+					)}
 				</div>
-			</div>
-			{browserHost.error && (
-				<div
-					className="mx-2 mb-1 truncate rounded-lg bg-[var(--color-danger)]/10 px-2 py-1 font-mono text-[10.5px] text-[var(--color-danger)]"
-					title={browserHost.error}
-				>
-					{browserHost.error}
-				</div>
-			)}
-			<div className="my-1 border-t border-[var(--border)]" />
-			<div className="px-2 py-1 text-[10.5px] uppercase tracking-wider text-[var(--color-text-faint)]">
-				{t("settings.remoteInstances")}
-			</div>
+			</Disclosure>
+			<div className="gui-instance-divider" />
+			<div className="gui-instance-section-label">{t("settings.remoteInstances")}</div>
 			{hosts.length === 0 ? (
 				<div className="px-2 pb-1 text-[11px] text-[var(--color-text-faint)]">
 					{t("settings.instanceListEmpty")}
 				</div>
 			) : (
-				hosts.map(h => {
-					const active = h.id === activeHost?.id;
-					return (
-						<div key={h.id} className="gui-instance-host group mx-2 mb-1 flex items-stretch gap-1">
-							{/* The row box itself is the target (M86): a real button —
-							 * keyboard Space included — carrying the wash, with the
-							 * destructive remove as its SIBLING, never nested inside
-							 * the control it deletes. The active row is disabled: it
-							 * names where you already are. */}
-							<button
-								type="button"
-								data-instance-host={h.id}
-								disabled={active}
-								aria-current={active || undefined}
-								className="gui-instance-host-main flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--color-surface-sunken)]"
-								onClick={() => {
-									setOpen(false);
-									onSwitchHost(h);
-								}}
-							>
-								<span
-									className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
-								/>
-								<span className="min-w-0 flex-1">
-									<span className="flex items-center gap-1.5">
-										<span className="truncate text-[12.5px]">{h.label}</span>
-										{active && (
-											<span className="rounded-full bg-[var(--color-success)]/15 px-1.5 text-[10px] font-semibold text-[var(--color-success)]">
-												{t("settings.currentInstanceBadge")}
-											</span>
-										)}
+				<div className="gui-instance-hosts">
+					{hosts.map(h => {
+						const active = h.id === activeHost?.id;
+						return (
+							<div key={h.id} className="gui-instance-host group">
+								{/* The row box itself is the target (M86): a real button —
+								 * keyboard Space included — carrying the wash, with the
+								 * destructive remove as its SIBLING, never nested inside
+								 * the control it deletes. The active row is disabled: it
+								 * names where you already are. */}
+								<button
+									type="button"
+									data-instance-host={h.id}
+									disabled={active}
+									aria-current={active || undefined}
+									className="gui-instance-host-main"
+									onClick={() => {
+										setOpen(false);
+										onSwitchHost(h);
+									}}
+								>
+									<span
+										className={`h-2 w-2 shrink-0 rounded-full ${active ? "bg-[var(--color-success)]" : hostReach[h.id] === true ? "bg-[var(--color-warning)]" : "bg-[var(--color-text-faint)]"}`}
+									/>
+									<span className="min-w-0 flex-1">
+										<span className="flex items-center gap-1.5">
+											<span className="truncate text-[12.5px]">{h.label}</span>
+											{active && (
+												<span className="gui-instance-current-badge">
+													{t("settings.currentInstanceBadge")}
+												</span>
+											)}
+										</span>
+										<span className="block truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
+											{stripToken(h.url)}
+										</span>
 									</span>
-									<span className="block truncate font-mono text-[10.5px] text-[var(--color-text-faint)]">
-										{stripToken(h.url)}
-									</span>
-								</span>
-							</button>
-							<button
-								type="button"
-								data-instance-remove={h.id}
-								className="gui-view-opt gui-instance-host-remove !w-auto px-1.5"
-								aria-label={t("general.remove")}
-								title={t("general.remove")}
-								onClick={() => onRemoveHost(h.id)}
-							>
-								<Icon name="close" className="h-3 w-3" />
-							</button>
-						</div>
-					);
-				})
+								</button>
+								<button
+									type="button"
+									data-instance-remove={h.id}
+									className="gui-view-opt gui-instance-host-remove !w-auto self-center px-1.5"
+									aria-label={t("general.remove")}
+									title={t("general.remove")}
+									onClick={() => onRemoveHost(h.id)}
+								>
+									<Icon name="close" className="h-3 w-3" />
+								</button>
+							</div>
+						);
+					})}
+				</div>
 			)}
-			<div className="my-1 border-t border-[var(--border)]" />
 			<button
 				type="button"
 				className="gui-view-opt"
+				data-instance-add=""
 				onClick={() => {
 					// Open from the header pill, not from this row. Naming a row
 					// inside a popover as the old snapshot made the *popover* the
@@ -316,7 +328,7 @@ export function InstanceButton({
 					<span>{t("settings.settings")}</span>
 				</button>
 			)}
-			<div className="my-1 border-t border-[var(--border)]" />
+			<div className="gui-instance-divider" />
 			<button
 				type="button"
 				className="gui-view-opt"
@@ -339,35 +351,42 @@ export function InstanceButton({
 				<Icon name="restart" className="h-3.5 w-3.5" />
 				<span>{t("general.reconnect")}</span>
 			</button>
-			<button
-				type="button"
-				className="gui-view-opt"
-				title={t("general.restartDaemonDescription")}
-				onClick={() => {
-					setOpen(false);
-					// Kill + respawn the daemon on the same port: sessions persist
-					// and reconnect. Recovery affordance when the daemon is stuck
-					// or predates this GUI — the version gate only fires at boot.
-					const port = Number.parseInt(new URL(daemonUrl).port, 10);
-					if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
-				}}
-			>
-				<Icon name="refresh" className="h-3.5 w-3.5" />
-				<span>{t("general.restartDaemon")}</span>
-			</button>
-			<div className="my-1 border-t border-[var(--border)]" />
-			<button
-				type="button"
-				className="gui-view-opt"
-				onClick={() => {
-					setOpen(false);
-					// Electron: closing the only window quits the app.
-					window.close();
-				}}
-			>
-				<Icon name="close" className="h-3.5 w-3.5" />
-				<span>{t("general.quitApp")}</span>
-			</button>
+			{/* Process-level actions are isolated from the switch list by a
+			 * hairline, extra space and their own label: restarting the daemon
+			 * or quitting the app must never sit one slip away from a host row. */}
+			<div className="gui-instance-danger" data-instance-danger="">
+				<div className="gui-instance-section-label">{t("settings.instanceProcessActions")}</div>
+				<button
+					type="button"
+					className="gui-view-opt"
+					data-instance-process-action="restart-daemon"
+					title={t("general.restartDaemonDescription")}
+					onClick={() => {
+						setOpen(false);
+						// Kill + respawn the daemon on the same port: sessions persist
+						// and reconnect. Recovery affordance when the daemon is stuck
+						// or predates this GUI — the version gate only fires at boot.
+						const port = Number.parseInt(new URL(daemonUrl).port, 10);
+						if (Number.isFinite(port) && port > 0) void restartDaemon(port).catch(() => {});
+					}}
+				>
+					<Icon name="refresh" className="h-3.5 w-3.5" />
+					<span>{t("general.restartDaemon")}</span>
+				</button>
+				<button
+					type="button"
+					className="gui-view-opt"
+					data-instance-process-action="quit-app"
+					onClick={() => {
+						setOpen(false);
+						// Electron: closing the only window quits the app.
+						window.close();
+					}}
+				>
+					<Icon name="close" className="h-3.5 w-3.5" />
+					<span>{t("general.quitApp")}</span>
+				</button>
+			</div>
 		</>
 	);
 
@@ -403,7 +422,7 @@ export function InstanceButton({
 				align="left"
 				onOpenChange={setOpen}
 			>
-				{instanceMenuBody}
+				<div className="gui-instance-menu-scroll">{instanceMenuBody}</div>
 			</MenuPopup>
 		</div>
 	);

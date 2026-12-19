@@ -199,6 +199,10 @@ export const settings = {
 	"settings.workspaceAxisHint":
 		"本机文件直接打开；与实例同一台机器时随实例一起用；只有文件在远端时，才在这里挂载目录。",
 	"settings.instanceListEmpty": "目前只有本机。添加一台后，会话可以交给那台机器运行。",
+	"settings.instanceDetails": "连接详情",
+	"settings.instanceLatency": "延迟",
+	"settings.instanceVersion": "版本",
+	"settings.instanceProcessActions": "进程操作",
 	"settings.connectionWhereSsh": "ssh {host}",
 	"settings.connectionWhereForwarded": "经隧道转发",
 	"settings.connectionLocations": "实例管理",
