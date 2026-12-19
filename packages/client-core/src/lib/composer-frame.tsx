@@ -372,12 +372,22 @@ function useComposerForm(
 	hasAttachments: boolean,
 	frameOnly: boolean,
 	shellRef: { current: HTMLDivElement | null },
+	textLength: number,
 ): "pill" | "frame" {
 	const style = useComposerInputStyle();
 	const [form, setForm] = useState<"pill" | "frame">("frame");
+	const latchedFrameRef = useRef(false);
+	const textLengthRef = useRef(textLength);
+	textLengthRef.current = textLength;
+	useEffect(() => {
+		if (textLength === 0 && !hasAttachments) {
+			latchedFrameRef.current = false;
+		}
+	}, [textLength, hasAttachments]);
 	useEffect(() => {
 		const root = shellRef.current;
 		if (style !== "pill" || hasAttachments || frameOnly || !root) {
+			latchedFrameRef.current = false;
 			setForm("frame");
 			return;
 		}
@@ -388,21 +398,34 @@ function useComposerForm(
 			if (!probe) return;
 			const hint = probe.dataset[COMPOSER_FORM_KEY];
 			if (hint === "frame") {
+				if (textLengthRef.current > 0) {
+					latchedFrameRef.current = true;
+				}
 				setForm(current => (current === "frame" ? current : "frame"));
 				return;
 			}
 			if (hint === "pill") {
+				// Hysteresis (GrokBot parity): once content wraps/expands into frame
+				// mode, keep frame until the input is cleared so widening the editor
+				// cannot un-wrap the same text and oscillate back into pill mode.
+				if (latchedFrameRef.current && textLengthRef.current > 0) {
+					return;
+				}
 				// Collapse direction: re-verify next frame
 				// so a probe read mid-shrink can't fake the pill.
 				cancelAnimationFrame(raf);
 				raf = requestAnimationFrame(() => {
 					if (cancelled) return;
+					if (latchedFrameRef.current && textLengthRef.current > 0) return;
 					const live = findFormProbe(root) ?? probe;
 					const again = live.dataset[COMPOSER_FORM_KEY];
 					const h = Number(live.dataset[COMPOSER_CONTENT_HEIGHT_KEY]);
 					const threshold = Number(live.dataset[COMPOSER_FORM_THRESHOLD_KEY]);
 					const limit = Number.isFinite(threshold) && threshold > 0 ? threshold : FORM_THRESHOLD_PX;
 					if (again === "frame" || (Number.isFinite(h) && h > limit)) {
+						if (textLengthRef.current > 0) {
+							latchedFrameRef.current = true;
+						}
 						setForm("frame");
 						return;
 					}
@@ -467,12 +490,9 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 			lastHeight = nextHeight;
 			anim?.cancel();
 			animating = true;
-			const prevOverflow = frame.style.overflow;
 			const prevJustify = frame.style.justifyContent;
-			const hadPet = frame.dataset.pet === "true";
-			if (!hadPet) frame.style.overflow = "hidden";
 			// Keep the footer button row anchored firmly to the bottom edge
-			// while the card expands or shrinks above it (never clipping buttons).
+			// while the card expands or shrinks above it without clipping buttons.
 			if (frame.dataset.composerForm !== "pill") {
 				frame.style.justifyContent = "flex-end";
 			}
@@ -484,7 +504,6 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 				const done = (): void => {
 					animating = false;
 					anim = null;
-					frame.style.overflow = prevOverflow;
 					frame.style.justifyContent = prevJustify;
 					lastHeight = Math.round(frame.getBoundingClientRect().height);
 				};
@@ -492,7 +511,6 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 				anim.oncancel = done;
 			} catch {
 				animating = false;
-				frame.style.overflow = prevOverflow;
 				frame.style.justifyContent = prevJustify;
 			}
 		});
@@ -608,7 +626,7 @@ export function ComposerFrame({
 	frameOnly?: boolean;
 }): ReactNode {
 	const shellRef = useRef<HTMLDivElement | null>(null);
-	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef);
+	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef, textLength);
 	useComposerFrameHeightMorph(shellRef);
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
@@ -804,7 +822,7 @@ export function ComposerFrame({
 					)}
 				</div>
 			)}
-			<div className="gui-composer-row px-4 pb-3">
+			<div className="gui-composer-row">
 				<div className="gui-composer-left">{footerLeft}</div>
 				<div className="gui-composer-right">{footerRight}</div>
 			</div>
