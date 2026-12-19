@@ -78,8 +78,9 @@ function requestComposerFormProbe(view: EditorView, host: HTMLElement): void {
 			const style = getComputedStyle(live.contentDOM);
 			const lineHeight = Number.parseFloat(style.lineHeight);
 			const paddingY = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+			const domHeight = Math.ceil(live.contentDOM.getBoundingClientRect().height);
 			return {
-				contentHeight: live.contentHeight,
+				contentHeight: Math.max(live.contentHeight, domHeight),
 				lineHeight: Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : 20,
 				paddingY: Number.isFinite(paddingY) && paddingY >= 0 ? paddingY : 12,
 			};
@@ -218,6 +219,9 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 										inUpdateRef.current = false;
 									}
 								}
+							}
+							if (update.docChanged || update.geometryChanged) {
+								requestComposerFormProbe(update.view, host);
 							}
 						}),
 						EditorView.contentAttributes.of({
