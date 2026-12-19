@@ -6083,14 +6083,11 @@ body.gui-resizing .gui-pane-right {
 	min-width: 0;
 }
 
-/* Toolbar band: fixed-height single line, pinned to the card's bottom
- * edge (margin-top:auto) so stretch space lands between it and the
- * fallback list — every card in a row keeps its controls on one baseline.
- * Thinking select + fallback + cycle sit left; clear/remove are pushed
- * to the far right via the trailing spacer. Every control gets the SAME
- * height so the row never shows mismatched button sizes across cards
- * (a thinking select at 4px padding next to default-padding gui-btns
- * rendered visibly shorter). */
+/* Toolbar band: fixed-height single line, pinned to the card's bottom edge
+ * (margin-top:auto) so stretch space lands between it and the fallback list —
+ * every card in a row keeps its controls on one baseline. Custom roles carry
+ * one trailing Remove role button; built-in roles carry no toolbar. The
+ * button keeps the same 26px row rhythm the old toolbar used. */
 .gui-role-actions {
 	display: flex;
 	align-items: center;
@@ -6104,8 +6101,7 @@ body.gui-resizing .gui-pane-right {
 	gap: 6px;
 	min-width: 0;
 }
-.gui-role-card > .gui-role-actions > .gui-btn,
-.gui-role-card > .gui-role-actions > .gui-select-trigger.gui-role-thinking {
+.gui-role-card > .gui-role-actions > .gui-btn {
 	height: 26px;
 	/* .gui-btn's 32px floor would win over `height` and put the toolbar
 	 * back at mismatched heights. */
@@ -6114,16 +6110,10 @@ body.gui-resizing .gui-pane-right {
 	padding-bottom: 0;
 }
 
-/* The toolbar must stay on one line inside a ~250px card. The thinking
- * select absorbs the free width and truncates; icon buttons keep a fixed
- * 26px box so four controls and their gaps always fit. */
-.gui-role-card > .gui-role-actions > .gui-select-trigger.gui-role-thinking {
-	flex: 1 1 auto;
-	width: auto;
-	min-width: 0;
-	max-width: none;
-}
-
+/* Removable-role action: one compact button staying on the card's bottom
+ * edge; the model/thinking controls live in the field band above (the old
+ * icon-only fallback/cycle buttons that once overflowed a 255px card are
+ * gone). Narrow cards keep min-width:0 through .gui-role-card's grid floor. */
 .gui-role-card > .gui-role-actions > .gui-btn {
 	flex: none;
 	min-width: 26px;
@@ -6271,19 +6261,9 @@ body.gui-resizing .gui-pane-right {
 	flex-shrink: 0;
 }
 
-.gui-select-trigger.gui-role-thinking {
-	width: auto;
-	min-width: 96px;
-	padding: 4px 6px;
-	font-size: var(--ui-font-size-xs);
-}
-
-.gui-select-trigger.gui-role-fallback-thinking {
-	flex: none;
-	min-width: 84px;
-	padding: 2px 5px;
-	font-size: var(--ui-font-size-xs);
-}
+/* Thinking selects inside the roles rail are sized by that rail's own field
+ * rules (`.gui-role-field-level` / fallback grid in gui-settings.css); there
+ * are no standalone role-thinking trigger overrides here. */
 
 .gui-role-fallbacks {
 	width: 100%;

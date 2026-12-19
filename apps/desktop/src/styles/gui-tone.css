@@ -18,9 +18,8 @@
  * Everything downstream reads those, so a board card, a collection preview and
  * a pinned card cannot drift apart: they all resolve the same custom property.
  *
- * The tint is a single accent-driven hue rather than a per-tone literal, so the
- * whole set follows the user's accent (the brand axis) instead of freezing the
- * palette that happened to ship.
+ * Surfaces derive from the active theme tokens and accent rather than per-tone
+ * literals, so the whole set follows the user's palette and scheme.
  */
 
 :root {
@@ -36,22 +35,23 @@
 	 * literal was invisible on the deepest step and doubled up on the shallowest. */
 	--gui-tone-separator: color-mix(in oklab, var(--fg) 14%, transparent);
 
-	/* A card's own tint. Accent-driven so the palette tracks the brand axis,
-	 * and cleared to fully transparent for `default`/`plain` tones. */
-	--gui-tone-tint: transparent;
-
 	/* The direction "deeper into this card" moves. Derived steps (`sunken`,
 	 * `hover`) mix toward this, not toward `--fg`: on a card whose labels are
 	 * pinned dark (the `light` tone) mixing toward the app's light-theme `--fg`
 	 * lightened the recesses instead of deepening them. */
 	--gui-tone-ink: var(--fg);
 
-	/* Text ramp: derived from the card's own surface rather than from --fg, so
-	 * a tinted card keeps readable text instead of inheriting the app's. */
-	--gui-tone-label-1: color-mix(in oklab, var(--fg) 94%, var(--gui-tone-tint));
-	--gui-tone-label-2: color-mix(in oklab, var(--fg) 70%, var(--gui-tone-tint));
-	--gui-tone-label-3: color-mix(in oklab, var(--fg) 52%, var(--gui-tone-tint));
-	--gui-tone-label-4: color-mix(in oklab, var(--fg) 38%, var(--gui-tone-tint));
+	/* Text ramp. A card carries real reading content (fallback status, clock
+	 * state, todo rows, metric ticks), so all four steps clear WCAG AA on the
+	 * card surface — label-4 is a readable quiet step, not a decorative hex.
+	 * The dark-scheme steps are fixed inks: deriving them from the theme's
+	 * own --fg through alpha/oklab color-mix lost contrast on low-contrast
+	 * presets (and the tone step itself already mixes 8% fg toward the text).
+	 * The light-scheme inks live at the bottom of this file. */
+	--gui-tone-label-1: #f5f5f7;
+	--gui-tone-label-2: #e6e6eb;
+	--gui-tone-label-3: #dadadf;
+	--gui-tone-label-4: #d0d0d6;
 }
 
 /* Tones are ONE switch: they choose a step on the same ramp, not a separate
@@ -63,27 +63,30 @@
 [data-tone="default"],
 [data-tone="plain"] {
 	--gui-tone-step: var(--gui-tone-step-1);
-	--gui-tone-tint: transparent;
 }
 
 [data-tone="blue"] {
 	/* Accent at a readable strength — the "tinted card" people reach for when a
 	 * card should feel related to the current work without claiming attention. */
 	--gui-tone-step: color-mix(in oklab, var(--color-accent) 22%, var(--color-surface-raised));
-	--gui-tone-tint: color-mix(in oklab, var(--color-accent) 30%, transparent);
+	/* The 22% accent step can lift a dark card (mono accent) or lower a light
+	 * one; blue pins its own ink ramp so step + derived sunken/hover stay AA. */
+	--gui-tone-label-1: #ffffff;
+	--gui-tone-label-2: #f8f8fa;
+	--gui-tone-label-3: #f1f1f5;
+	--gui-tone-label-4: #e9e9ee;
 }
 
 [data-tone="light"] {
 	/* Away from the app surface in the OPPOSITE direction, so a light card on a
 	 * dark board reads as paper rather than as another dark card. */
 	--gui-tone-step: color-mix(in oklab, #f5f5f2 90%, var(--color-surface-raised));
-	--gui-tone-tint: color-mix(in oklab, #d8d8d2 40%, transparent);
 	/* On a near-white card the app's own text is unreadable, so the ramp runs
 	 * dark. This is the one tone that flips the label axis. */
 	--gui-tone-label-1: #1f1f24;
-	--gui-tone-label-2: #6b6b74;
-	--gui-tone-label-3: #8b8b94;
-	--gui-tone-label-4: #a6a6ae;
+	--gui-tone-label-2: #34343d;
+	--gui-tone-label-3: #3f3f49;
+	--gui-tone-label-4: #464650;
 	--gui-tone-ink: #1f1f24;
 }
 
@@ -91,13 +94,59 @@
 	/* The immersive face: a fixed deep surface rather than a mix, because the
 	 * widgets painted on it (vinyl player, clock) carry their own lighting. */
 	--gui-tone-step: #1b1b20;
-	--gui-tone-tint: transparent;
-	--gui-tone-label-1: #e8e8ea;
-	--gui-tone-label-2: #9c9ca4;
-	--gui-tone-label-3: #7a7a82;
-	--gui-tone-label-4: #5c5c64;
+	--gui-tone-label-1: #f0f0f2;
+	--gui-tone-label-2: #d4d4dc;
+	--gui-tone-label-3: #c0c0c8;
+	--gui-tone-label-4: #b2b2ba;
 	--gui-tone-separator: #2c2c34;
 	--gui-tone-ink: #e8e8ea;
+}
+
+/* Light-scheme generic tones (`default` / `plain` / `blue`): fixed dark inks
+ * keep every step AA on the light card surfaces (whose tone steps are near
+ * white) regardless of a preset's own contrast budget. The light/dark tone
+ * blocks above pin their own labels and are intentionally not matched here. */
+[data-theme="light"] [data-tone="default"],
+[data-theme="light"] [data-tone="plain"],
+[data-theme="light"] [data-tone="blue"],
+[data-color-scheme="light"] [data-tone="default"],
+[data-color-scheme="light"] [data-tone="plain"],
+[data-color-scheme="light"] [data-tone="blue"] {
+	--gui-tone-label-1: #1b1b20;
+	--gui-tone-label-2: #2f2f37;
+	--gui-tone-label-3: #3c3c45;
+	--gui-tone-label-4: #44444c;
+	--gui-tone-ink: #1b1b20;
+}
+
+/* A light-scheme blue card mixes 22% of the user's accent into its surface;
+ * with a dark accent (mono) that surface drops to a mid-light grey, so blue
+ * keeps a darker ink ramp of its own instead of sharing the near-white ramp. */
+[data-theme="light"] [data-tone="blue"],
+[data-color-scheme="light"] [data-tone="blue"] {
+	--gui-tone-label-1: #131318;
+	--gui-tone-label-2: #202028;
+	--gui-tone-label-3: #292932;
+	--gui-tone-label-4: #2f2f38;
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) [data-tone="default"],
+	:root:not([data-theme]):not([data-color-scheme]) [data-tone="plain"],
+	:root:not([data-theme]):not([data-color-scheme]) [data-tone="blue"] {
+		--gui-tone-label-1: #1b1b20;
+		--gui-tone-label-2: #2f2f37;
+		--gui-tone-label-3: #3c3c45;
+		--gui-tone-label-4: #44444c;
+		--gui-tone-ink: #1b1b20;
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) [data-tone="blue"] {
+		--gui-tone-label-1: #131318;
+		--gui-tone-label-2: #202028;
+		--gui-tone-label-3: #292932;
+		--gui-tone-label-4: #2f2f38;
+	}
 }
 
 /* The card surface contract: the four widgets-visible tokens every tone must

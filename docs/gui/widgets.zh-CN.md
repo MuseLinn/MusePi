@@ -104,6 +104,8 @@ widget 保持 `transparent` / `inherit`，宿主背景透出。禁止装饰性�
 
 卡片底色归 `tone`：外壳画 `--gui-tone-step`（`gui-tone.css`），文字读 `--gui-tone-label-*`，所以 widget 只画内容，不刷卡面。**自带光照的面是例外而不是默认**（时钟、黑胶这类），且必须同时固定 `--color-text*` —— 底色写字面值、文字色读 tone，深色主题下就是浅底配亮字，浅色主题下是深底配深字，两种错位都只在主题切换后才暴露。
 
+tone 文字色按 tone 与明暗固定，不再从 `--fg` 混透明度：`--gui-tone-label-1..4` 四档在卡片底色及其 sunken/hover 派生面上、跨主题预设与强调色都达到 WCAG AA（≥ 4.5:1）。`label-4` 承载真实的弱信息（时钟状态、待办行、指标刻度、标签），是可读的弱档，不是纯装饰。回归锁：`apps/desktop/test/tone-contrast.test.ts` 与 `w577-tone-contrast` 探针。
+
 ### accent 用 tint，不用实色
 
 状态背景走 10–25% tint：

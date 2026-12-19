@@ -103,6 +103,8 @@ A widget stays `transparent` / `inherit` so the host background shows through. D
 
 A card's fill belongs to `tone`: the shell paints `--gui-tone-step` (`gui-tone.css`) and text reads `--gui-tone-label-*`, so a widget draws content only and never paints its own face. **A face with its own lighting is the exception, not the default** (a clock, a vinyl record), and it must pin `--color-text*` at the same time — a literal fill with tone-driven text is light-on-dark in the dark theme and dark-on-light in the light theme, and both mismatches only surface after a theme switch.
 
+Tone inks are fixed per tone and scheme rather than alpha-derived from `--fg`: all four `--gui-tone-label-1..4` steps clear WCAG AA (≥ 4.5:1) on the card step and its derived sunken/hover surfaces across theme presets and accents. `label-4` carries real quiet information (clock state, todo rows, metric ticks, labels), so it is a readable step, not decoration-only. Regression lock: `apps/desktop/test/tone-contrast.test.ts` and the `w577-tone-contrast` probe.
+
 ### Accent as a tint, never a solid fill
 
 A state background is a 10–25% tint:
