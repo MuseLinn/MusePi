@@ -43,6 +43,7 @@ import { useEffect, useRef, useState } from "react";
 import "./preview";
 import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "@musepi/client-core/src/lib/agent-role";
+import type { ComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
 
@@ -182,6 +183,7 @@ export function MockComposer({
 	mic,
 	input,
 	overlays,
+	inputStyle = "frame",
 }: {
 	mic?: ReactNode;
 	/** Input-area override; defaults to the localized placeholder. */
@@ -190,18 +192,28 @@ export function MockComposer({
 	 *  VoiceOverlays slot), so a live preview shows the same strip the
 	 *  real composer shows instead of painting status into the input. */
 	overlays?: ReactNode;
+	/** Render the mock in the chosen composer form. The appearance hero passes
+	 *  the live `composerInputStyle` preference; other hosts (the voice-test
+	 *  live-mic composer) keep the default frame so their controls stay put. */
+	inputStyle?: ComposerInputStyle;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
+	const pill = inputStyle === "pill";
 	return (
 		<div
 			// The tray is the floating pane, exactly as in the real ComposerFrame:
 			// the inner card is an opaque concentric hairline.
-			className="gui-composer-shell gui-liquid-glass gui-effect-preview-composer-shell"
+			className={`gui-composer-shell gui-liquid-glass gui-effect-preview-composer-shell${
+				pill ? " gui-composer-shell--pill" : ""
+			}`}
 			data-snow={seasonal.enabled ? "true" : undefined}
 			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
 		>
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
-			<div className="gui-effect-preview-composer gui-composer-frame">
+			<div
+				className={`gui-effect-preview-composer gui-composer-frame${pill ? " gui-composer-frame--pill" : ""}`}
+				data-composer-form={pill ? "pill" : "frame"}
+			>
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
 				{overlays}
 				<div className="gui-effect-preview-inputrow">
@@ -239,6 +251,7 @@ export function MockConversationPreview({
 	composer,
 	framed = false,
 	activity = "expanded",
+	inputStyle = "frame",
 }: {
 	/** 显示头像 toggle — drives the island's orb (rows carry no avatars). */
 	showAvatars?: boolean;
@@ -260,6 +273,9 @@ export function MockConversationPreview({
 	/** 活动 fold state. The resting chat shows the collapsed summary, so the
 	 *  hero uses it; the opened form demonstrates the revealed process rows. */
 	activity?: "collapsed" | "expanded";
+	/** Composer form shown by the mock composer (appearance hero passes the
+	 *  live input-style preference; voice-test's live-mic mock keeps frame). */
+	inputStyle?: ComposerInputStyle;
 }): ReactNode {
 	return (
 		<div className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}`}>
@@ -277,7 +293,7 @@ export function MockConversationPreview({
 				/>
 				{extraMessages}
 			</div>
-			{composer ?? <MockComposer />}
+			{composer ?? <MockComposer inputStyle={inputStyle} />}
 		</div>
 	);
 }

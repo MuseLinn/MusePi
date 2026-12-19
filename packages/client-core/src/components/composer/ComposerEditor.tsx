@@ -2,6 +2,7 @@ import { history, historyKeymap, standardKeymap } from "@codemirror/commands";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { writeComposerFormProbe } from "../../lib/composer-form";
 import {
 	dictationField,
 	dictationWrite as dictationWriteAnnotation,
@@ -63,6 +64,31 @@ export interface ComposerEditorProps {
 }
 
 const editableCompartment = new Compartment();
+
+/** Coalesced CodeMirror measure request that publishes the composer form probe
+ *  on the editor host, the same dataset a textarea probe carries. Reading
+ *  inside `requestMeasure.read` runs after CodeMirror's own geometry measure,
+ *  so `contentHeight` reflects the latest text pasted/typed (not the stale
+ *  previous layout). */
+const FORM_PROBE_REQUEST_KEY = "musepi-composer-form-probe";
+function requestComposerFormProbe(view: EditorView, host: HTMLElement): void {
+	view.requestMeasure({
+		key: FORM_PROBE_REQUEST_KEY,
+		read: live => {
+			const style = getComputedStyle(live.contentDOM);
+			const lineHeight = Number.parseFloat(style.lineHeight);
+			const paddingY = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+			return {
+				contentHeight: live.contentHeight,
+				lineHeight: Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : 20,
+				paddingY: Number.isFinite(paddingY) && paddingY >= 0 ? paddingY : 12,
+			};
+		},
+		write: measured => {
+			writeComposerFormProbe(host, measured);
+		},
+	});
+}
 
 /** The dictation range currently decorated, if any. */
 function dictationFieldRange(view: EditorView): { from: number; to: number } | null {
@@ -276,7 +302,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 				parent: host,
 			});
 			viewRef.current = view;
-			view.requestMeasure();
+			requestComposerFormProbe(view, host);
 			if (autoFocus) view.focus();
 			return () => {
 				viewRef.current = null;
@@ -517,7 +543,9 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 					const style = getComputedStyle(view.contentDOM);
 					const lineHeight = Number.parseFloat(style.lineHeight) || 20;
 					const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
-					const rows = variant === "welcome" ? 3 : variant === "compact" ? 1 : 2;
+					// One-row resting floor for both input forms (frame default and
+					// capsule pill); the welcome hero keeps its larger three-row box.
+					const rows = variant === "welcome" ? 3 : 1;
 					host.style.minHeight = `${rows * lineHeight + padding}px`;
 					const bound = host.closest<HTMLElement>(".gui-chat-body");
 					const lineCap = 8 * lineHeight + padding;
@@ -533,7 +561,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 							)
 						: lineCap;
 					host.style.maxHeight = host.getAttribute("data-focused") === "1" ? "none" : `${cap}px`;
-					view.requestMeasure();
+					requestComposerFormProbe(view, host);
 				},
 				setFocused(focused) {
 					hostRef.current?.setAttribute("data-focused", focused ? "1" : "0");

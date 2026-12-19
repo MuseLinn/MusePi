@@ -1695,6 +1695,30 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text-faint);
 }
 
+/* Capsule form in the appearance preview: mirrors the real pill frame — the
+ * footer tools fold away and the resting row tightens to one line. */
+.gui-effect-preview-composer-shell > .gui-effect-preview-composer.gui-composer-frame--pill {
+	gap: 0;
+	padding: 9px 16px;
+}
+
+.gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-inputrow {
+	min-height: 22px;
+	padding: 0 2px;
+}
+
+/* One-line capsule: a long placeholder ellipsizes instead of wrapping the
+ * preview into a tall oval at narrow widths. */
+.gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-input {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-tools {
+	display: none;
+}
+
 /* Footer of the mock composer: the real card carries the mode agent, the
  * model and the send target on its own line; a single placeholder line read
  * like a search box instead of the chat input. */

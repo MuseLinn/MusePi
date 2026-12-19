@@ -1646,6 +1646,7 @@ export function HeroComposer({
 						className="gui-welcome-input"
 						hero
 						heroActive={beamOn}
+						frameOnly
 						chatInput
 						textLength={text.length}
 						onEditTextAttachment={onEditPaste}

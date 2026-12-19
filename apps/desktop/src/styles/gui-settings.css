@@ -13598,3 +13598,23 @@ body.gui-resizing {
 		flex: 1 1 auto;
 	}
 }
+
+/* Appearance → composer input style (W574): below ~600px the 224px label
+ * column plus the two-option Segmented cannot share one row without
+ * overflowing the settings card, so this row stacks label, hint, control. */
+@media (max-width: 600px) {
+	.gui-settings-field[data-settings-key="composerInputStyle"] {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"label"
+			"hint"
+			"control";
+		row-gap: 6px;
+		column-gap: 0;
+	}
+
+	.gui-settings-field[data-settings-key="composerInputStyle"] .gui-settings-field-control {
+		justify-content: flex-start;
+		min-width: 0;
+	}
+}

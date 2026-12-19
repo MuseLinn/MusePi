@@ -1071,7 +1071,7 @@ export const settings = {
 	"settings.composerInputStyleFrame": "方框式",
 	"settings.composerInputStylePill": "胶囊式",
 	"settings.composerInputStyleDesc":
-		"方框式始终为方框（默认高度一行）；胶囊式单行时为圆角胶囊，多行时自动展开为方框。工作台与 bot 共用同一设置。",
+		"方框式始终为方框（默认高度一行）；胶囊式单行时为圆角胶囊，多行或带附件时自动展开为方框。工作台会话与 bot 会话共用同一设置。",
 	"settings.interfaceTheme": "界面主题",
 	"settings.lightTheme": "浅色主题",
 	"settings.lightThemeDescription": "浅色模式下使用的界面配色主题。",

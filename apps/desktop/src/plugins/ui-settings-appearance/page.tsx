@@ -141,10 +141,14 @@ const THEME_MODE_SEGMENTS: SegmentedOption<"separate" | "unified">[] = [
 	{ value: "unified", label: t("settings.themeModeUnified") },
 ];
 
-const COMPOSER_INPUT_STYLE_SEGMENTS: SegmentedOption<ComposerInputStyle>[] = [
-	{ value: "frame", label: t("settings.composerInputStyleFrame") },
-	{ value: "pill", label: t("settings.composerInputStylePill") },
-];
+/** Read at render time (not module init) so a language switch re-labels the
+ *  control immediately — module-level t() freezes the import-time locale. */
+function composerInputStyleSegments(): SegmentedOption<ComposerInputStyle>[] {
+	return [
+		{ value: "frame", label: t("settings.composerInputStyleFrame") },
+		{ value: "pill", label: t("settings.composerInputStylePill") },
+	];
+}
 
 /** Follow-system / light / dark with per-mode icons (monitor / sun / moon) —
  * the theme flip overlay morphs between these same icons. */
@@ -371,7 +375,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				 * being clicked or tabbed into. */}
 				<div className="gui-appearance-hero-window" inert>
 					<AppRail destinations={HERO_RAIL} panelAvailable onTogglePanel={noop} />
-					<MockConversationPreview showAvatars={showAvatars} framed activity="collapsed" />
+					<MockConversationPreview
+						showAvatars={showAvatars}
+						framed
+						activity="collapsed"
+						inputStyle={composerInputStyle}
+					/>
 					<RightRail rpc={null} rightPanelOpen={false} terminalOpen={false} onSelect={noop} />
 				</div>
 			</div>
@@ -551,14 +560,16 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							</button>
 						</div>
 					</div>
-					<div className="gui-settings-field">
+					<div className="gui-settings-field" data-settings-key="composerInputStyle">
 						<div className="gui-settings-field-label">{t("settings.composerInputStyle")}</div>
-						<Segmented
-							value={composerInputStyle}
-							options={COMPOSER_INPUT_STYLE_SEGMENTS}
-							onChange={writeComposerInputStyle}
-							ariaLabel={t("settings.composerInputStyle")}
-						/>
+						<div className="gui-settings-field-control">
+							<Segmented
+								value={composerInputStyle}
+								options={composerInputStyleSegments()}
+								onChange={writeComposerInputStyle}
+								ariaLabel={t("settings.composerInputStyle")}
+							/>
+						</div>
 						<div className="gui-settings-field-hint">{t("settings.composerInputStyleDesc")}</div>
 					</div>
 					<div className="gui-settings-field">

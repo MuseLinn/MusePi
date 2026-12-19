@@ -1,30 +1,27 @@
 import type { ComposerEditorHandle } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import {
+	COMPOSER_CONTENT_HEIGHT_KEY,
+	COMPOSER_FORM_KEY,
+	COMPOSER_FORM_THRESHOLD_KEY,
+	COMPOSER_LINE_PX,
+	COMPOSER_PAD_Y,
+	composerFormForContentHeight,
+	writeComposerFormProbe,
+} from "@musepi/client-core/src/lib/composer-form";
+import {
 	getComposerHeightLimit,
 	isComposerContentCapped,
 } from "@musepi/client-ui-composer/src/composer/composer-height-limit";
 
-const LINE_PX = 20;
-const PAD_Y = 16;
+const LINE_PX = COMPOSER_LINE_PX;
+const PAD_Y = COMPOSER_PAD_Y;
 /** Resting rows for the frame form (the frame default floor). The capsule
  *  form rests at this same one row: one floor for both shapes. */
 export const MIN_ROWS = 1;
 const MAX_ROWS = 8;
 
-/** Dataset key on the textarea carrying the measured content height (px)
- *  from the probe, for the composer shell's form decision. */
-export const COMPOSER_CONTENT_HEIGHT_KEY = "composerContentHeight";
-/** Dataset key on the textarea carrying the measured form hint:
- *  `"pill"` when the content is a single line, `"frame"` otherwise. The
- *  shell only honors it under the pill input-style preference. */
-export const COMPOSER_FORM_KEY = "composerForm";
-
-/** The pill↔frame flip threshold: padding block + 1.5 lines — the
- *  midpoint between one and two lines, so wrap jitter around the second
- *  line cannot oscillate the form. Below it the content is one line. */
-export function composerFormForContentHeight(contentHeightPx: number): "pill" | "frame" {
-	return contentHeightPx <= PAD_Y + LINE_PX * 1.5 ? "pill" : "frame";
-}
+/** Re-exported for callers/tests that imported the probe contract from here. */
+export { COMPOSER_CONTENT_HEIGHT_KEY, COMPOSER_FORM_KEY, COMPOSER_FORM_THRESHOLD_KEY, composerFormForContentHeight };
 
 /**
  * Breathing room between the composer's top edge and the surface it floats
@@ -61,7 +58,8 @@ function heightCap(el: HTMLTextAreaElement): number {
 export function autosize(el: HTMLTextAreaElement | ComposerEditorHandle | null): void {
 	if (!el) return;
 	// CodeMirror owns the text, caret and height: re-measure instead of
-	// writing inline heights into a mirror element.
+	// writing inline heights into a mirror element. ComposerEditor.autosize
+	// publishes the same form probe on its host element.
 	if ("autosize" in el) {
 		el.autosize();
 		return;
@@ -84,10 +82,18 @@ export function autosize(el: HTMLTextAreaElement | ComposerEditorHandle | null):
 	el.style.height = "0px";
 	void el.offsetHeight;
 	const contentHeight = el.scrollHeight;
-	// Form hint for the shell (see COMPOSER_FORM_KEY): measured here, at
-	// the probe, where the content height is transition-free truth.
-	el.dataset[COMPOSER_CONTENT_HEIGHT_KEY] = String(Math.round(contentHeight));
-	el.dataset[COMPOSER_FORM_KEY] = composerFormForContentHeight(contentHeight);
+	// Form hint for the shell (see composer-form.ts): measured here, at
+	// the probe, where the content height is transition-free truth. The
+	// 1.5-line threshold uses this element's own line-height/padding so a
+	// different type scale (welcome/compact) still classifies one line as pill.
+	const computed = getComputedStyle(el);
+	const measuredLine = Number.parseFloat(computed.lineHeight);
+	const measuredPadY = Number.parseFloat(computed.paddingTop) + Number.parseFloat(computed.paddingBottom);
+	writeComposerFormProbe(el, {
+		contentHeight,
+		lineHeight: Number.isFinite(measuredLine) && measuredLine > 0 ? measuredLine : LINE_PX,
+		paddingY: Number.isFinite(measuredPadY) && measuredPadY > 0 ? measuredPadY : PAD_Y,
+	});
 	const target = Math.max(MIN_ROWS * LINE_PX + PAD_Y, Math.min(contentHeight, max));
 	// A scrollbar only when the content genuinely overflows: content that exactly
 	// fits still reports a pixel or two (the drawn caret, font metrics,

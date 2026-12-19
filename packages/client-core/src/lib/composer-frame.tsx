@@ -15,11 +15,19 @@ import {
 	useSeasonalTouches,
 	writeSeasonalEnabled,
 } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ComposerFrostCorners, ComposerSnowCap } from "../components/ComposerSnowOverlay";
 import { BorderBeam } from "../vendor/border-beam";
 import { type CompanionInteraction, randomCompanionInteraction } from "./companion";
-import { type ComposerInputStyle, readComposerInputStyle, subscribeComposerInputStyle } from "./composer-input-style";
+import {
+	COMPOSER_CONTENT_HEIGHT_KEY,
+	COMPOSER_FORM_KEY,
+	COMPOSER_FORM_THRESHOLD_KEY,
+	COMPOSER_LINE_PX,
+	COMPOSER_PAD_Y,
+	composerFormThreshold,
+} from "./composer-form";
+import { useComposerInputStyle } from "./composer-input-style";
 
 /**
  * Shared composer container (welcome + in-session parity): one frame shell
@@ -334,40 +342,51 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 	);
 }
 
-/** Dataset key the autosize probe writes the measured form hint onto the
- *  textarea (`"pill"` | `"frame"`); mirrored here so the frame never
- *  imports the composer's autosize module for one string rule. */
-const COMPOSER_FORM_KEY = "composerForm";
-const COMPOSER_CONTENT_HEIGHT_KEY = "composerContentHeight";
-const FORM_THRESHOLD_PX = 16 + 20 * 1.5;
+const FORM_THRESHOLD_PX = composerFormThreshold(COMPOSER_LINE_PX, COMPOSER_PAD_Y);
+/** Editor probes carry a measured height; the frame's own `data-composer-form`
+ *  state does not, so it can never be mistaken for a probe. */
+const FORM_PROBE_SELECTOR = "[data-composer-form][data-composer-content-height]";
+
+/** The probe element inside THIS composer's own shell (never a document-wide
+ *  query: several composers — and other textareas — can be mounted at once).
+ *  When more than one element inside one shell carries a probe (an auxiliary
+ *  hidden editor), the last one wins. */
+function findFormProbe(root: HTMLElement | null): HTMLElement | null {
+	if (!root) return null;
+	const probes = root.querySelectorAll<HTMLElement>(FORM_PROBE_SELECTOR);
+	return probes.length > 0 ? (probes[probes.length - 1] ?? null) : null;
+}
 
 /**
  * The frame's resting form under the input-style preference:
  *  - `"frame"` setting: always the frame (hero included untouched).
  *  - `"pill"` setting: capsule while the probed content is one line,
  *    frame once it crosses the 1.5-line threshold; collapsing back
- *    re-verifies on the next frame so a stale probe height (mid-shrink
- *    transition) cannot fake a collapse.
+ *    re-verifies on the next frame so a stale probe height cannot fake it.
  *  Attachments force the frame: the chip row must stay reachable.
+ *  Both textarea and CodeMirror editors publish the same dataset on their own
+ *  element; the observer watches this shell's subtree so each composer reads
+ *  only its own editor and reacts the moment the probe is written.
  */
-function useComposerForm(hasAttachments: boolean): "pill" | "frame" {
-	const style: ComposerInputStyle = useSyncExternalStore(
-		subscribeComposerInputStyle,
-		readComposerInputStyle,
-		readComposerInputStyle,
-	);
+function useComposerForm(
+	hasAttachments: boolean,
+	frameOnly: boolean,
+	shellRef: { current: HTMLDivElement | null },
+): "pill" | "frame" {
+	const style = useComposerInputStyle();
 	const [form, setForm] = useState<"pill" | "frame">("frame");
 	useEffect(() => {
-		if (style !== "pill" || hasAttachments) {
+		const root = shellRef.current;
+		if (style !== "pill" || hasAttachments || frameOnly || !root) {
 			setForm("frame");
 			return;
 		}
 		let raf = 0;
 		let cancelled = false;
 		const read = (): void => {
-			const ta = document.querySelector<HTMLTextAreaElement>("[data-composer-form-root] textarea");
-			if (!ta) return;
-			const hint = ta.dataset[COMPOSER_FORM_KEY];
+			const probe = findFormProbe(root);
+			if (!probe) return;
+			const hint = probe.dataset[COMPOSER_FORM_KEY];
 			if (hint === "frame") {
 				setForm(current => (current === "frame" ? current : "frame"));
 				return;
@@ -375,33 +394,36 @@ function useComposerForm(hasAttachments: boolean): "pill" | "frame" {
 			if (hint === "pill") {
 				// Collapse direction: re-verify next frame
 				// so a probe read mid-shrink can't fake the pill.
-				const verify = (): void => {
+				cancelAnimationFrame(raf);
+				raf = requestAnimationFrame(() => {
 					if (cancelled) return;
-					const again = ta.dataset[COMPOSER_FORM_KEY];
-					const h = Number(ta.dataset[COMPOSER_CONTENT_HEIGHT_KEY]);
-					if (again === "frame" || (Number.isFinite(h) && h > FORM_THRESHOLD_PX)) {
+					const live = findFormProbe(root) ?? probe;
+					const again = live.dataset[COMPOSER_FORM_KEY];
+					const h = Number(live.dataset[COMPOSER_CONTENT_HEIGHT_KEY]);
+					const threshold = Number(live.dataset[COMPOSER_FORM_THRESHOLD_KEY]);
+					const limit = Number.isFinite(threshold) && threshold > 0 ? threshold : FORM_THRESHOLD_PX;
+					if (again === "frame" || (Number.isFinite(h) && h > limit)) {
 						setForm("frame");
 						return;
 					}
 					setForm(current => (current === "pill" ? current : "pill"));
-				};
-				raf = requestAnimationFrame(verify);
-				return;
+				});
 			}
-			// No probe yet: stay frame until the first autosize lands.
+			// No probe yet: stay frame until the editor's first measure lands.
 		};
 		read();
 		const mo = new MutationObserver(read);
-		const ta = document.querySelector<HTMLTextAreaElement>("[data-composer-form-root] textarea");
-		if (ta) {
-			mo.observe(ta, { attributes: true, attributeFilter: ["data-composer-form", "data-composer-content-height"] });
-		}
+		mo.observe(root, {
+			attributes: true,
+			attributeFilter: ["data-composer-form", "data-composer-content-height", "data-composer-form-threshold"],
+			subtree: true,
+		});
 		return () => {
 			cancelled = true;
 			cancelAnimationFrame(raf);
 			mo.disconnect();
 		};
-	}, [style, hasAttachments]);
+	}, [style, hasAttachments, frameOnly, shellRef]);
 	return form;
 }
 
@@ -429,6 +451,7 @@ export function ComposerFrame({
 	snow = true,
 	textLength = 0,
 	shellHeader = null,
+	frameOnly = false,
 }: {
 	className?: string;
 	/** Textarea + any floating menus the composer needs (absolute). */
@@ -502,8 +525,13 @@ export function ComposerFrame({
 	textLength?: number;
 	/** Optional header row seated inside the outer shell above the inner card. */
 	shellHeader?: ReactNode;
+	/** Keep the frame form even under the pill preference (the welcome hero
+	 *  composer keeps its three-row frame and BorderBeam geometry). Session
+	 *  composers — shared by workbench and bot lanes — honor the preference. */
+	frameOnly?: boolean;
 }): ReactNode {
-	const form = useComposerForm(attachments.length > 0);
+	const shellRef = useRef<HTMLDivElement | null>(null);
+	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef);
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
 	const seasonalActive = snow && seasonal.enabled;
@@ -711,7 +739,8 @@ export function ComposerFrame({
 			// transcript behind it. The inner card repeats the material's 1px
 			// edge — a child of the pane cannot refract, so the material itself
 			// must live here, not one level down.
-			className="gui-composer-shell gui-liquid-glass"
+			ref={shellRef}
+			className={`gui-composer-shell gui-liquid-glass${form === "pill" ? " gui-composer-shell--pill" : ""}`}
 			data-composer-form-root=""
 			data-snow={seasonalActive ? "true" : undefined}
 			data-season={seasonalActive ? activeSeason : undefined}

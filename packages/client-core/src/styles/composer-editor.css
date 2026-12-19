@@ -69,7 +69,9 @@
 }
 
 .musepi-composer-editor .cm-content {
-	min-height: calc(2 * 20px + 12px);
+	/* One-row resting floor: both dual forms share it (the frame default and
+	 * the single-line capsule); two wrapped lines grow past it via autosize. */
+	min-height: calc(20px + 12px);
 	padding: 6px 2px;
 	font-family: inherit;
 	font-size: var(--ui-font-size-sm);

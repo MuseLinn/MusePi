@@ -4217,8 +4217,31 @@ textarea.gui-input,
 			);
 }
 
-.gui-composer-shell > .gui-composer-frame--pill {
+/* Capsule form: the tray and the inner frame share the full pill radius so the
+ * whole composer reads as one capsule (the 4px tray padding stays concentric),
+ * with a little more horizontal breathing room for its single text row. The
+ * frame gap closes too: SessionComposer keeps zero-height overlay wrappers as
+ * flex children, and with the footer hidden their gaps would pad the capsule. */
+.gui-composer-shell.gui-composer-shell--pill {
 	border-radius: var(--radius-full);
+}
+
+.gui-composer-shell > .gui-composer-frame--pill {
+	gap: 0;
+	padding-inline: 18px;
+	border-radius: var(--radius-full);
+}
+
+.gui-composer-frame--pill .gui-spotlight-glow {
+	display: none;
+}
+
+/* While the editor is empty the placeholder is not content: keep it on one
+ * ellipsized line so a long hint never paints a second line inside a capsule
+ * whose measured form is still single-line. */
+.gui-composer-frame--pill .musepi-composer-editor__placeholder {
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 .gui-composer-frame--pill .gui-attach-row,

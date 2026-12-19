@@ -1137,7 +1137,7 @@ export const settings = {
 	"settings.composerInputStyleFrame": "Frame",
 	"settings.composerInputStylePill": "Capsule",
 	"settings.composerInputStyleDesc":
-		"Frame always shows the rounded frame (one resting row); Capsule shows a pill on one line and expands to the frame across lines. One setting drives workbench and bot composers alike.",
+		"Frame always shows the rounded frame (one resting row); Capsule shows a pill on one line and expands to the frame across lines or when attachments are present. One setting drives workbench-session and bot-session composers alike.",
 	"settings.interfaceTheme": "Interface theme",
 	"settings.lightTheme": "Light theme",
 	"settings.lightThemeDescription": "Color theme used in light mode.",
