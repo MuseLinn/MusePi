@@ -1,0 +1,13 @@
+{
+	"name": "musepi-panel-side-question",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Side question right-panel surface: ask quick questions without interrupting the main conversation.",
+	"type": "module",
+	"musepi": {
+		"icon": "💬",
+		"label": "MusePi Side Question Panel",
+		"description": "Ask quick side questions via /btw inside a dedicated right-panel tab.",
+		"extensions": ["./index.ts"]
+	}
+}
