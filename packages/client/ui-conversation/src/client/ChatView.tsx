@@ -1,4 +1,4 @@
-import type { RpcClient } from "@musepi/client-core";
+import type { McpAppToolCardMeta, RpcClient } from "@musepi/client-core";
 import {
 	buildTurnIndex,
 	CodeHighlightProvider,
@@ -481,6 +481,7 @@ export function ChatView({
 	onSubmitNewSession,
 	rightPanelOpen,
 	onOpenFileInPanel,
+	renderMcpApp,
 	onAddProvider,
 	onOpenSettings,
 	onToggleRightPanel,
@@ -599,6 +600,8 @@ export function ChatView({
 	/** Reveal a file in the right panel: the caller (App) opens the panel;
 	 *  ChatView relays the path into the ContextPanel/FilePane preview. */
 	onOpenFileInPanel?(path: string): void;
+	/** Optional host renderer for hoisted MCP App (`ui://`) tool results. */
+	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 	/** 添加新提供商 menu action (composer model menu) — opens the
 	 *  settings providers page. */
 	onAddProvider?(): void;
@@ -6540,6 +6543,7 @@ export function ChatView({
 																	 * bots to reach, so its mentions stay inert. */
 																	onOpenBot={canMentionBots ? openMentionedBot : undefined}
 																	renderTranscriptNode={renderTranscriptNode}
+																	renderMcpApp={renderMcpApp}
 																	onOpenCompaction={openCompaction}
 																	openCompactionEntryId={openCompactionEntryId}
 																	/* Codex 编辑预览 parity: the lightbox edit button
