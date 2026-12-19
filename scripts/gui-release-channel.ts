@@ -138,14 +138,19 @@ async function main(): Promise<void> {
 	}
 	if (command === "verify-published") {
 		const expectedVersion = args[0] ?? (await readManifestVersion("apps/desktop/package.json"));
-		for (let attempt = 1; attempt <= 5; attempt++) {
+		const maxAttempts = 12;
+		const retryDelayMs = 5000;
+		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 			try {
 				await verifyPublishedManifest(expectedVersion);
 				console.log(`Published manifest verified: ${expectedVersion}`);
 				return;
 			} catch (error) {
-				if (attempt === 5) throw error;
-				await Bun.sleep(2000);
+				if (attempt === maxAttempts) throw error;
+				console.warn(
+					`Published manifest check attempt ${attempt}/${maxAttempts} failed (${error instanceof Error ? error.message : String(error)}); retrying in ${retryDelayMs / 1000}s...`,
+				);
+				await Bun.sleep(retryDelayMs);
 			}
 		}
 	}
