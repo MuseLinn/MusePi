@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+// Loading the postmortem module installs its unhandledRejection handler; the
+// child process below relies on that handler to survive the EBADF rejection.
+import "@musepi/pi-utils/postmortem";
 
 const childFlag = "--ebadf-child";
 const childFlagIndex = process.argv.indexOf(childFlag);
@@ -10,9 +13,12 @@ if (childFlagIndex >= 0) {
 	process.stdout.write("started\n");
 	const err = Object.assign(new Error("bad file descriptor"), { code: "EBADF", syscall: "write" });
 	void Promise.reject(err);
-	// Keep the child alive; the parent decides liveness by observing whether
-	// this process exits on its own.
-	await new Promise<void>(() => {});
+	// Keep the child alive with a pending timer; the parent decides liveness by
+	// observing whether this process exits on its own. An unsettled top-level
+	// await no longer holds Bun processes open (exit 13 in Bun 1.5).
+	await new Promise<void>(resolve => {
+		setTimeout(resolve, 60_000);
+	});
 }
 
 describe("postmortem EBADF handling", () => {
@@ -43,6 +49,12 @@ describe("postmortem EBADF handling", () => {
 				child.exited.then(code => `exited:${code}`),
 				Bun.sleep(3000).then(() => "still-alive"),
 			]);
+			child.kill();
+			await child.exited;
+			const stderr = await new Response(child.stderr).text();
+			// The handler consumes the rejection; Bun's default unhandled-rejection
+			// report (which names the fixture error) must not reach stderr.
+			expect(stderr).not.toContain("bad file descriptor");
 			expect(outcome).toBe("still-alive");
 		} finally {
 			child.kill();

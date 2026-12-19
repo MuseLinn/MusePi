@@ -60,11 +60,11 @@ bun run musepi
 
 `sh` 安装脚本支持 `--ref <tag|commit|branch>` 选择指定版本，支持 `--source` 从源码构建而非下载预编译二进制。Windows 的 PowerShell 脚本通过 `irm | iex` 运行、没有命令行参数：运行前设置 `$env:PI_REF` 选择版本、`$env:PI_SOURCE=1` 从源码构建。
 
-预编译二进制自带运行时；只有源码安装需要 Bun 1.4.5 或更新版本。
+预编译二进制自带运行时；只有源码安装需要 Bun 1.5.0 或更新版本。
 
 ### npm 软件包
 
-稳定版发布同时把公开的 workspace 软件包发布到 npm。用 `npm install -g @musepi/pi-coding-agent` 安装 CLI（`musepi` 通过 `PATH` 里的 Bun 运行，需要 1.4.5 或更新版本），用 `musepi plugin install musepi-memory-musemem` 安装第一个可发布宿主插件。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
+稳定版发布同时把公开的 workspace 软件包发布到 npm。用 `npm install -g @musepi/pi-coding-agent` 安装 CLI（`musepi` 通过 `PATH` 里的 Bun 运行，需要 1.5.0 或更新版本），用 `musepi plugin install musepi-memory-musemem` 安装第一个可发布宿主插件。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
 
 ## 主要能力
 
@@ -133,7 +133,7 @@ flowchart LR
 
 ## 开发
 
-使用 **Bun 1.4.5 或项目兼容策略允许的新版本**。各包的 `package.json` scripts 是命令依据。
+使用 **Bun 1.5.0 或项目兼容策略允许的新版本**。各包的 `package.json` scripts 是命令依据。
 
 ```sh
 bun run setup            # 安装依赖、构建 natives、链接 CLI
@@ -142,6 +142,8 @@ bun run check            # TypeScript／工具链与 Rust 检查
 bun run test             # 仓库测试运行器
 bun run lint             # Biome 与 Rust lint
 ```
+
+Bun 1.5 内置了 `bun check`、`bun lint` 和 `bun fmt`。由于本仓库已定义同名 package script，直接运行这些命令仍会执行包脚本；传入 `--no-script` 才会调用内置命令。仓库门禁继续使用既有工具：`bun run check` 对 TypeScript 运行 Biome、工具检查和 `tsgo`（固定为 TypeScript 7.0 原生预览版），Rust 输入有变更（或处于 CI）时再运行 Rust fmt/clippy；`bun run lint` 与 `bun run fmt` 使用 Biome。内置命令目前不能直接替换：`bun lint` 和 `bun fmt` 不读取 `biome.json`，`bun check` 使用 TypeScript 7.1（目前会对 `packages/ai/src/auth-broker/wire-schemas.ts` 报错，而固定的 `tsgo` 接受当前代码），内置格式化器的输出也与已提交的 Biome 风格不一致。提交门禁请继续使用上面的包脚本。`bun compile`（Bun 1.5 的实验性提前编译）尚未用于发布二进制流水线。
 
 常用入口：
 

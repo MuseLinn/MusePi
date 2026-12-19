@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { prepareNativeCorePackage } from "../../../scripts/npm-publish.ts";
 
-function assertSucceeded(result: { exitCode: number; stdout: Buffer; stderr: Buffer }, operation: string): void {
+function assertSucceeded(result: { exitCode: number | null; stdout: Buffer; stderr: Buffer }, operation: string): void {
 	expect(
 		result.exitCode,
 		`${operation}\nstdout: ${result.stdout.toString()}\nstderr: ${result.stderr.toString()}`,

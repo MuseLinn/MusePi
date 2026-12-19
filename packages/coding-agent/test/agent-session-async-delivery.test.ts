@@ -391,7 +391,8 @@ describe("AgentSession owner-routed async delivery", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(flushed).toBe(true);
-		expect(vi.getTimerCount()).toBe(baselineTimers + 1);
+		// Once the flush settles, its delay timer and keepalive are both released.
+		expect(vi.getTimerCount()).toBe(baselineTimers);
 	});
 
 	it("deliverAs continue routes to prompt immediately (not the steer/followUp queue)", async () => {

@@ -4,7 +4,7 @@
 	"private": true,
 	"license": "Apache-2.0",
 	"type": "module",
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"patchedDependencies": {
 		"@ark/schema@0.56.2": "patches/@ark%2Fschema@0.56.2.patch",
 		"puppeteer-core@25.3.0": "patches/puppeteer-core@25.3.0.patch",
@@ -59,7 +59,7 @@
 			"@tailwindcss/vite": "^4.3.5",
 			"@types/babel__generator": "^7.27.0",
 			"@types/babel__traverse": "^7.28.0",
-			"@types/bun": "1.4.5",
+			"@types/bun": "1.5.0",
 			"@types/cross-spawn": "^6.0.6",
 			"@types/react": "^19.3.3",
 			"@types/react-dom": "^19.3.0",

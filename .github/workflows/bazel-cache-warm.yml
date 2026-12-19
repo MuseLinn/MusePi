@@ -11,16 +11,21 @@ name: Warm bazel disk cache
 # means an exact miss: the build seeds from the previous generation via the
 # config-scoped prefix and the refreshed archive is saved. An exact hit
 # makes every invocation a cache replay and saves nothing.
+#
+# This workflow is cache seeding, not a required check: merges are gated by
+# ci.yml's `native_addons_x64` job (which runs the same validation). A failure
+# here does not block main, but leaves the next hosted build without a warm
+# disk cache, so keep its invocation set mirrored with ci.yml.
 
 on:
    push:
       branches: [main]
       paths:
-         - "packages/**"
-         - "apps/**"
-         - "tools/**"
+         # Only Bazel inputs: the v3 cache key hashes Cargo/Bazel/toolchain
+         # config plus crates/** and BUILD.bazel. TypeScript-only paths
+         # (packages/**, apps/**, tools/**, scripts/**) leave the action keys
+         # unchanged, so triggering here on them would only replay a cache hit.
          - "crates/**"
-         - "scripts/**"
          - "bazel/**"
          - "MODULE.bazel"
          - "MODULE.bazel.lock"
@@ -46,6 +51,9 @@ jobs:
    warm:
       name: Seed hosted bazel disk cache
       runs-on: ubuntu-22.04
+      # Same bound as ci.yml's native_addons_x64 so a wedged cold build cannot
+      # hold the runner for the 6h Actions default.
+      timeout-minutes: 90
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - id: cache

@@ -264,7 +264,7 @@ function placeholderManifest(name: string, target: NativeLeafTarget, repo: strin
 			directory: "packages/natives",
 		},
 		engines: {
-			bun: ">=1.4.5",
+			bun: ">=1.5.0",
 		},
 		publishConfig: {
 			access: "public",

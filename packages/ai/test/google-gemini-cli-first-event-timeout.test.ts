@@ -58,16 +58,22 @@ test("Antigravity Flash fails over when headers arrive without a first SSE event
 
 		return responseWithUrl(
 			new Response(
-				new ReadableStream({
-					pull() {
-						dailyBodyReadStarted.resolve();
-						return dailyBodyStall.promise;
+				// highWaterMark 0 makes pull lazy: it runs only when the provider starts
+				// reading (after fetchWithRetry settled and the first-event watchdog is
+				// armed), not eagerly when the Response is constructed.
+				new ReadableStream(
+					{
+						pull() {
+							dailyBodyReadStarted.resolve();
+							return dailyBodyStall.promise;
+						},
+						cancel() {
+							dailyBodyStall.resolve();
+							dailyBodyCancelled = true;
+						},
 					},
-					cancel() {
-						dailyBodyStall.resolve();
-						dailyBodyCancelled = true;
-					},
-				}),
+					{ highWaterMark: 0 },
+				),
 				{ status: 200, headers: { "content-type": "text/event-stream" } },
 			),
 			endpoint,

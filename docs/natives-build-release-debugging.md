@@ -162,7 +162,15 @@ No toolchain setup steps are required for native jobs: bazelisk is on the GitHub
 
 ### Hosted cache warmer
 
-`.github/workflows/bazel-cache-warm.yml` seeds the GitHub-hosted caches that have no other reliable producer: the `release-darwin-*` bazel disk caches (built on the same macOS images as the `release_binary` darwin matrix, so a release's bazel build is the version-bump delta instead of a ~40-min cold graph) and the shared bun store entry PR jobs restore but never save. It triggers only on pushes that can change those archives (crate/bazel/lock inputs, `bun.lock`, `.github/**`).
+`.github/workflows/bazel-cache-warm.yml` seeds the GitHub-hosted disk cache restored
+by `ci.yml`'s `native_addons_x64` job on `ubuntu-22.04` (scope `linux`). It runs the
+same Rust test, clippy, rustfmt and linux-x64 addon build invocation set, so its saved
+archive covers the required job for the current source generation. It triggers only on
+pushes that can change those archives (crate/bazel/lock/toolchain inputs and
+`.github/**`); TypeScript-only paths do not alter Bazel action keys and are excluded.
+The warmer is not a required check — merges are gated by `native_addons_x64`; a warmer
+failure leaves the next hosted build cold rather than blocking main. `ci-contract.test.ts`
+pins the two workflows' invocation sets together.
 
 ### `bazel-cache` action (`.github/actions/bazel-cache`)
 
@@ -237,7 +245,7 @@ bazelisk build --nobuild //:natives-win32-x64-baseline
 ### Cache behavior
 
 - **omp-kata:** read-write gRPC to the in-cluster bazel-remote (`grpcs://bazel-remote.bazel-cache.svc.cluster.local:9092`, TLS via the committed `infra/bazel-remote/ca.crt`, htpasswd user `ci`). `--remote_local_fallback` plus retries make an outage degrade to local execution rather than fail the build.
-- **GitHub-hosted:** no cluster access; only the darwin release/warm jobs build with bazel here. The v3 `actions/cache` disk key separates config and source generations with prefix + bare fallbacks (see the `bazel-cache` action section above); `.github/workflows/bazel-cache-warm.yml` publishes the `release-darwin-*` archives from the same macOS images as the release consumers.
+- **GitHub-hosted:** no cluster access; the hosted `native_addons_x64` job and release/warm jobs build with Bazel here. The v3 `actions/cache` disk key separates config and source generations with prefix + bare fallbacks (see the `bazel-cache` action section above); `.github/workflows/bazel-cache-warm.yml` publishes the `linux` scope archive from the same `ubuntu-22.04` image `native_addons_x64` restores it on.
 - **msvc repos:** the ~2 GiB LLVM download is sha256-pinned and repository-cache backed; the ~1 GiB xwin CRT/SDK splat is fetched from the Microsoft CDN inside the repo rule and is **not** repo-cache backed — a cold output base re-downloads it. Microsoft advances the VS channel payload over time, so remote-cache hit rates for win32 actions degrade gracefully after an MS bump (same property the previous cross toolchain had). Win32 link actions also don't share cache entries across host OSes (linux vs mac clang binaries).
 - Server-side operations (deploy, TLS/auth, egress, poisoning boundary): `../oh-my-pi/infra/docs/04-arc-and-caching.md` §5.
 

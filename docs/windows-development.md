@@ -7,7 +7,7 @@ MusePi 以 macOS 为主开发平台，但 CLI、daemon 与 Electron GUI 均可�
 
 | 依赖 | 版本 | 用途 |
 |---|---|---|
-| [Bun](https://bun.sh) | ≥ 1.4.5 | 运行时 + 包管理 + 构建 |
+| [Bun](https://bun.sh) | ≥ 1.5.0 | 运行时 + 包管理 + 构建 |
 | [Rust](https://rustup.rs) | stable（nightly 亦可） | `packages/natives` 原生绑定（Bazel） |
 | [Git](https://git-scm.com) | ≥ 2.30 | 拉取 / 参考 checkout |
 | Node.js（可选） | ≥ 22 | 仅部分独立项目（pi / pi-muselinn-harness）用 npm |
@@ -80,4 +80,15 @@ git -C musepi-recover checkout --detach c9e9d28c
 - **通知**：Windows 上 Electron `Notification` 直接可用（无 macOS 的未签名限制），无需 ad-hoc 签名。
 - **vibrancy 玻璃**：macOS 的 `under-window` vibrancy 在 Windows 不可用，GUI 自动回退自绘玻璃
   （`pet-window.css` 的 transparent-window 配方），无需处理。
+- **升级 Bun**：Windows 上 `bun upgrade` 可能因 PowerShell 解压流程失败；请下载官方
+  `bun-windows-x64.zip`，校验 SHA-256 后替换现有 `bun.exe`（或通过包管理器升级），再用
+  `bun --version` 确认版本为 `1.5.0`。
+- **Bun 1.5 内置命令**：`bun check` / `bun lint` / `bun fmt` 在本仓库会执行同名 package script，
+  加 `--no-script` 才运行内置实现。门禁仍是 `bun run check`（`tsgo` + Biome 等）与
+  `bun run lint` / `bun run fmt`（Biome）：内置 `bun lint` / `bun fmt` 不读取 `biome.json`，
+  `bun check` 自带 TypeScript 7.1（目前会对 `packages/ai/src/auth-broker/wire-schemas.ts`
+  报错，而固定的 `tsgo` 通过），内置格式化器输出也与 Biome 风格不同。`bun compile`（实验性
+  AOT 编译）仅作评估，发布二进制流水线未切换。
 - **测试**：`bun run check`（tsgo 类型检查 + biome）与 `bun run test` 跨平台一致。
+  `bun run check:rs` 本地只在 Rust 相关文件变更时运行；需要无条件执行时先设
+  `$env:CI='1'`（`bun run check` 同理）。

@@ -60,11 +60,11 @@ bun run musepi
 
 The `sh` installer accepts `--ref <tag|commit|branch>` to select a release or checkout and `--source` to build instead of downloading the prebuilt binary. The PowerShell installer runs through `irm | iex`, which passes no arguments: set `$env:PI_REF` to select a version and `$env:PI_SOURCE=1` to build from source before running it.
 
-Prebuilt binaries carry their own runtime; only a from-source install needs Bun 1.4.5 or newer.
+Prebuilt binaries carry their own runtime; only a from-source install needs Bun 1.5.0 or newer.
 
 ### npm packages
 
-Stable releases also publish the public workspace packages to npm. Install the CLI with `npm install -g @musepi/pi-coding-agent` (`musepi` runs through the Bun on your `PATH`, 1.4.5 or newer), and install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
+Stable releases also publish the public workspace packages to npm. Install the CLI with `npm install -g @musepi/pi-coding-agent` (`musepi` runs through the Bun on your `PATH`, 1.5.0 or newer), and install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
 
 ## What is included
 
@@ -133,7 +133,7 @@ Contracts and extension boundaries: [`docs/capability-seams.md`](docs/capability
 
 ## Development
 
-Use **Bun 1.4.5 or newer within the project compatibility policy**. Package scripts are the command source of truth.
+Use **Bun 1.5.0 or newer within the project compatibility policy**. Package scripts are the command source of truth.
 
 ```sh
 bun run setup            # install dependencies, build natives, link the CLI
@@ -142,6 +142,8 @@ bun run check            # TypeScript/tooling and Rust checks
 bun run test             # repository test runner
 bun run lint             # Biome and Rust lint
 ```
+
+Bun 1.5 ships built-in `bun check`, `bun lint`, and `bun fmt`. Because this repository defines scripts with those names, the bare commands keep running the package scripts; pass `--no-script` to invoke the built-ins. The repository gates remain the existing tools: `bun run check` runs Biome, the tool checks and `tsgo` (pinned TypeScript 7.0 native preview) for TypeScript, plus Rust fmt/clippy when Rust inputs changed (or under CI), while `bun run lint` and `bun run fmt` use Biome. The built-ins are not drop-in replacements: `bun lint` and `bun fmt` do not read `biome.json`, `bun check` bundles TypeScript 7.1 (it currently reports errors in `packages/ai/src/auth-broker/wire-schemas.ts` that the pinned `tsgo` accepts), and the built-in formatter's output differs from the committed Biome style. Keep using the package scripts above for gates. `bun compile` (Bun 1.5's experimental ahead-of-time compiler) is not used by the release binary pipeline.
 
 Useful entry points:
 

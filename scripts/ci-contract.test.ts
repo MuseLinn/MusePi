@@ -17,6 +17,8 @@ interface WorkflowJob {
 	needs?: string[];
 	if?: string;
 	outputs?: Record<string, string>;
+	"runs-on"?: string;
+	"timeout-minutes"?: number;
 	steps?: WorkflowStep[];
 }
 
@@ -53,6 +55,35 @@ describe("CI runtime and delivery contracts", () => {
 			expect(step.with?.["bun-version-file"], file).toBe("package.json");
 			expect(step.with?.["bun-version"], file).toBeUndefined();
 		}
+	});
+
+	it("keeps workspace engine requirements and the type catalog on the root Bun version", () => {
+		const root = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")) as {
+			packageManager?: string;
+			workspaces?: { catalog?: Record<string, string> };
+		};
+		const version = /^bun@(\d+\.\d+\.\d+)$/.exec(root.packageManager ?? "")?.[1];
+		expect(version).toBeDefined();
+		expect(root.workspaces?.catalog?.["@types/bun"]).toBe(version);
+		const globs = [
+			"packages/*/package.json",
+			"packages/client/*/package.json",
+			"apps/*/package.json",
+			"tools/*/package.json",
+			"packages/coding-agent/src/plugins/*/*/package.json",
+		];
+		let withEngines = 0;
+		for (const pattern of globs) {
+			for (const rel of new Bun.Glob(pattern).scanSync({ cwd: repoRoot })) {
+				const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, rel), "utf8")) as {
+					engines?: { bun?: string };
+				};
+				if (manifest.engines?.bun === undefined) continue;
+				withEngines += 1;
+				expect(manifest.engines.bun, rel).toBe(`>=${version}`);
+			}
+		}
+		expect(withEngines).toBeGreaterThanOrEqual(18);
 	});
 
 	it("pins checkout, cache, Java setup and Pages actions to releases with Node 24 support", () => {
@@ -96,6 +127,82 @@ describe("CI runtime and delivery contracts", () => {
 		for (const { file, key } of cacheSteps) {
 			expect(key, file).toContain("steps.bun.outputs.bun-version");
 			expect(key, file).toContain("hashFiles('**/bun.lock')");
+		}
+	});
+
+	it("keeps the hosted bazel cache warmer mirroring native_addons_x64", () => {
+		// The warm workflow exists only to seed the disk-cache archive that the
+		// hosted CI job restores; if its invocation set drifts, the archive stops
+		// covering the required job and every PR pays for a cold rebuild.
+		const ci = readYaml(".github/workflows/ci.yml");
+		const warm = readYaml(".github/workflows/bazel-cache-warm.yml");
+		const native = ci.jobs?.native_addons_x64;
+		const warmJob = warm.jobs?.warm;
+		expect(warmJob?.["runs-on"]).toBe(native?.["runs-on"]);
+		expect(warmJob?.["timeout-minutes"]).toBeGreaterThan(0);
+		const nativeSteps = native?.steps ?? [];
+		const warmSteps = warmJob?.steps ?? [];
+		const cacheScope = (steps: WorkflowStep[]) => steps.find(step => step.id === "cache")?.with?.scope;
+		expect(cacheScope(nativeSteps)).toBe("linux");
+		expect(cacheScope(warmSteps)).toBe("linux");
+		const normalize = (script: string) =>
+			script
+				.split(/\r?\n/)
+				.map(line => line.replace(/#.*$/, ""))
+				.join("\n")
+				.replace(/\\\r?\n\s*/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+		for (const name of [
+			"Rust tests",
+			"Clippy (workspace lint policy on opted-in crates)",
+			"Clippy (default lints elsewhere)",
+			"Clippy (manifest allows on ported pi-builtins)",
+			"Rustfmt",
+		]) {
+			const nativeRun = nativeSteps.find(step => step.name === name)?.run;
+			const warmRun = warmSteps.find(step => step.name === name)?.run;
+			expect(nativeRun, name).toBeDefined();
+			expect(warmRun, name).toBeDefined();
+			expect(normalize(warmRun!), name).toContain(normalize(nativeRun!));
+		}
+		const nativeAddonRun = nativeSteps.find(step => step.name === "Build native addons (x64 gnu)")?.run ?? "";
+		const warmAddonRun = warmSteps.find(step => step.name === "Build native addons")?.run ?? "";
+		for (const target of ["natives-linux-x64-baseline", "natives-linux-x64-modern"]) {
+			expect(nativeAddonRun).toContain(target);
+			expect(warmAddonRun).toContain(target);
+		}
+		const pushPaths = (warm.on as { push?: { paths?: string[] } } | undefined)?.push?.paths ?? [];
+		expect(pushPaths).toEqual(expect.arrayContaining(["crates/**", "bazel/**", "Cargo.lock", ".github/**"]));
+		for (const tsOnly of ["packages/**", "apps/**", "tools/**", "scripts/**"]) {
+			expect(pushPaths, tsOnly).not.toContain(tsOnly);
+		}
+	});
+
+	it("routes release and packaging installs through the shared bun-install action", () => {
+		// One owner for setup-bun + cache key + retry keeps the Bun 1.5 cache
+		// entry and the corrupt-store retry identical across every consumer.
+		const cases: Array<[string, string]> = [
+			[".github/workflows/ci.yml", "release_binary"],
+			[".github/workflows/ci.yml", "release_binary_darwin"],
+			[".github/workflows/ci.yml", "release_github"],
+			[".github/workflows/gui-release.yml", "package_desktop"],
+			[".github/workflows/mobile-release.yml", "package_mobile"],
+		];
+		for (const [file, jobName] of cases) {
+			const steps = readYaml(file).jobs?.[jobName]?.steps ?? [];
+			expect(
+				steps.some(step => step.uses === "./.github/actions/bun-install"),
+				`${file}:${jobName}`,
+			).toBe(true);
+			expect(
+				steps.some(step => step.uses?.startsWith("oven-sh/setup-bun@")),
+				`${file}:${jobName}`,
+			).toBe(false);
+			expect(
+				steps.some(step => step.run?.includes("bun install")),
+				`${file}:${jobName}`,
+			).toBe(false);
 		}
 	});
 

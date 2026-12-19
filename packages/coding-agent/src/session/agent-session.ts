@@ -17,7 +17,6 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { scheduler } from "node:timers/promises";
 import { isPromise } from "node:util/types";
 
 import type { Clipboard, InMemorySnapshotStore } from "@musepi/hashline";
@@ -553,6 +552,26 @@ function cloneMessageEndNotification(message: AgentMessage): AgentMessage {
 }
 
 const INTERRUPTED_THINKING_MIN_CHARS = 60;
+
+/**
+ * Abortable delay for scheduled post-prompt work. Uses the global timer rather
+ * than `node:timers/promises` `scheduler.wait`, which Bun 1.5 fake timers no
+ * longer intercept; callers keep the same abort semantics.
+ */
+function waitForAbortableDelay(delayMs: number, signal: AbortSignal): Promise<void> {
+	if (signal.aborted) return Promise.reject(signal.reason ?? new Error("Aborted"));
+	return new Promise<void>((resolve, reject) => {
+		const onAbort = (): void => {
+			clearTimeout(timer);
+			reject(signal.reason ?? new Error("Aborted"));
+		};
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve();
+		}, delayMs);
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+}
 
 export class AgentSession {
 	readonly agent: Agent;
@@ -3560,7 +3579,7 @@ export class AgentSession {
 		const scheduled = (async () => {
 			if (delayMs > 0) {
 				try {
-					await scheduler.wait(delayMs, { signal });
+					await waitForAbortableDelay(delayMs, signal);
 				} catch {
 					if (signal.aborted) options?.onSkip?.("aborted");
 					return;
