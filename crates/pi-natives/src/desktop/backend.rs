@@ -27,7 +27,10 @@ impl DeliveryMode {
 
 	/// Wire label used by the Windows held-input bookkeeping; other platforms
 	/// do not persist delivery modes across calls.
-	#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+	#[cfg_attr(
+		not(target_os = "windows"),
+		allow(dead_code, reason = "Windows held-input bookkeeping only; other backends never persist delivery modes")
+	)]
 	pub const fn as_str(self) -> &'static str {
 		match self {
 			Self::Background => "background",
@@ -56,7 +59,10 @@ impl InputDirection {
 
 	/// Only Win32 held-input transitions distinguish down from up today;
 	/// other backends still parse the direction for parity/tests.
-	#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+	#[cfg_attr(
+		not(target_os = "windows"),
+		allow(dead_code, reason = "Win32 held-input transitions only; direction parsing is shared and tested on every host")
+	)]
 	pub const fn is_down(self) -> bool {
 		matches!(self, Self::Down)
 	}
@@ -83,7 +89,10 @@ impl MouseButton {
 
 	/// Wire label for the Windows held-pointer bookkeeping (the field name
 	/// `heldInputs()` reports); other platforms keep no cross-call holds.
-	#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+	#[cfg_attr(
+		not(target_os = "windows"),
+		allow(dead_code, reason = "Windows held-pointer bookkeeping only; other backends keep no cross-call holds")
+	)]
 	pub const fn as_str(self) -> &'static str {
 		match self {
 			Self::Left => "left",
