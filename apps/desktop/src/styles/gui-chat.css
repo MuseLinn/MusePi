@@ -1695,11 +1695,24 @@ html.gui-vt-surface-only::view-transition-new(root),
 	color: var(--color-text-faint);
 }
 
-/* Capsule form in the appearance preview: mirrors the real pill frame — the
- * footer tools fold away and the resting row tightens to one line. */
+/* Capsule form in the appearance preview: mirrors the real pill frame —
+ * tools stay visible inline beside the single-line input with a
+ * height-matched pill radius for smooth morphing. */
+.gui-effect-preview-composer-shell {
+	transition: border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-effect-preview-composer-shell.gui-composer-shell--pill {
+	border-radius: 30px;
+}
+
 .gui-effect-preview-composer-shell > .gui-effect-preview-composer.gui-composer-frame--pill {
-	gap: 0;
-	padding: 9px 16px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px 8px 16px;
+	border-radius: 26px;
 }
 
 .gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-inputrow {
@@ -1716,7 +1729,8 @@ html.gui-vt-surface-only::view-transition-new(root),
 }
 
 .gui-effect-preview-composer.gui-composer-frame--pill .gui-effect-preview-tools {
-	display: none;
+	display: flex;
+	padding: 0;
 }
 
 /* Footer of the mock composer: the real card carries the mode agent, the

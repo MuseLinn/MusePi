@@ -18,6 +18,18 @@ import { SettingsView } from "../../src/plugins/settings-shell/SettingsView";
 import type { GuiScenario } from "../gui-probe-helpers";
 import { countAll, measure, mount, readElement, sleep } from "../gui-probe-helpers";
 
+// The reachability probe opens a real WebSocket per saved host; in the probe
+// page a deterministic in-page socket answers instead of hitting the network
+// (and does not print console connection errors into the run).
+(globalThis as unknown as { WebSocket: unknown }).WebSocket = class {
+	onopen: (() => void) | null = null;
+	onerror: (() => void) | null = null;
+	constructor(_url: string) {
+		setTimeout(() => this.onopen?.(), 0);
+	}
+	close(): void {}
+};
+
 async function stubRequest(method: string): Promise<unknown> {
 	if (method === "system.meta") return { version: "1.2.3", musepiVersion: "1.2.3" };
 	if (method === "remote.hosts") return { hosts: [], sshfs: true };

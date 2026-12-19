@@ -11720,6 +11720,26 @@ body.gui-resizing {
 	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
 }
 
+/* 行尾移除按钮的全局 [title]::after 提示默认居中，会向右溢出卡片边缘 18px
+ * 并被容器裁切，改为右对齐贴合行尾。 */
+.gui-model-rail-body
+	.gui-role-fallback-row
+	button.gui-role-fallback-remove[title]:not(.gui-composer-ico):not(.gui-composer-send):not(
+		.gui-context-ring-btn
+	)::after {
+	left: auto;
+	right: 0;
+	transform: translateY(2px);
+}
+
+.gui-model-rail-body
+	.gui-role-fallback-row
+	button.gui-role-fallback-remove[title]:not(.gui-composer-ico):not(.gui-composer-send):not(
+		.gui-context-ring-btn
+	):hover::after {
+	transform: translateY(0);
+}
+
 .gui-model-rail-body .gui-role-fallback-add {
 	display: flex;
 	align-items: center;

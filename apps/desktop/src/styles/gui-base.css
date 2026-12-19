@@ -71,12 +71,6 @@
 	--gui-ease-in-out: ease;
 }
 
-/* Legacy aliases — existing rules keep their names; new rules prefer the
- * canonical tokens above. */
-:root {
-	--gui-motion-menu-in: 130ms;
-}
-
 .gui-shell {
 	font-size: var(--gui-font-scale, 15px);
 	/* ZCode/openchamber shell: a ROW — the three panes run edge-to-edge
