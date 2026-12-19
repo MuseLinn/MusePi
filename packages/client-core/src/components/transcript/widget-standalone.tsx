@@ -109,6 +109,16 @@ export function WidgetFullscreen({
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const closingRef = useRef(false);
+	// Latest originRect callback, read through a ref so neither flight depends
+	// on its identity: WidgetCard passes a fresh closure every render, and
+	// keying the open flight on it restarted the FLIP on every parent
+	// re-render — the panel visibly jumped back to the card and re-flew
+	// (闪屏) for as long as the transcript kept updating. The image lightbox
+	// avoids the same trap by capturing the rect value at open time.
+	const originRectRef = useRef(originRect);
+	useEffect(() => {
+		originRectRef.current = originRect;
+	}, [originRect]);
 	// True while the panel is scaling between the card and the viewport. The
 	// content is blurred for that window: the flight then animates one composited
 	// transform instead of repainting text and iframes at every intermediate
@@ -118,9 +128,12 @@ export function WidgetFullscreen({
 	// Open flight: the panel is already laid out at its final size, so fly it
 	// FROM the card's rect (FLIP). Layout effect, so the un-morphed panel never
 	// paints.
+	// Mount-only (empty deps): the ref's initial value is the opening render's
+	// callback, i.e. the card rect at request time — later parent re-renders
+	// supply fresh closures but must not re-fly the panel.
 	useLayoutEffect(() => {
 		const body = bodyRef.current;
-		const origin = originRect?.() ?? null;
+		const origin = originRectRef.current?.() ?? null;
 		if (!body || !origin || motionDisabled()) return;
 		const anim = flyFrame(body, origin, body.getBoundingClientRect());
 		if (!anim) return;
@@ -129,12 +142,15 @@ export function WidgetFullscreen({
 			// A close started mid-flight owns the blur until the panel is gone.
 			if (!closingRef.current) setFlying(false);
 		};
-	}, [originRect]);
+		return () => anim.cancel();
+	}, []);
 
 	const requestClose = useCallback(() => {
 		if (closingRef.current) return;
 		const body = bodyRef.current;
-		const origin = originRect?.() ?? null;
+		// Fresh read at close time (through the ref): the card may have moved
+		// since the open flight captured its rect.
+		const origin = originRectRef.current?.() ?? null;
 		if (!body || !origin || motionDisabled()) {
 			onClose();
 			return;
@@ -147,7 +163,7 @@ export function WidgetFullscreen({
 		closingRef.current = true;
 		setFlying(true);
 		anim.onfinish = () => onClose();
-	}, [onClose, originRect]);
+	}, [onClose]);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
