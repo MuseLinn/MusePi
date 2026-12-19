@@ -44,9 +44,16 @@ interface ReopenIntent {
 	wanted: boolean;
 }
 
+/** Why this run opens: a user pick (row click, create, boot restore) may
+ *  take the screen; a background restore (reconnect, gap resync) must not —
+ *  the store is replaced underneath whatever surface the user is on. */
+export type SessionOpenMode = "pick" | "restore";
+
 export interface SessionReopenOptions {
 	sessionId: string;
-	open: (sessionId: string) => Promise<SessionOpenOutcome>;
+	/** Forwarded to every attempt; defaults to a user pick. */
+	mode?: SessionOpenMode;
+	open: (sessionId: string, mode: SessionOpenMode) => Promise<SessionOpenOutcome>;
 	/** False once the user left this session or a newer restore took over.
 	 *  Superseded by `intent` when both are given. */
 	stillWanted?: () => boolean;
@@ -141,9 +148,13 @@ export function reopenStep(input: ReopenStepInput): ReopenStep {
 /** One attempt, with a thrown request folded into the same outcome the caller
  *  would have returned — an exception must not escape the retry chain and turn
  *  a refused open into a silent one. */
-async function settleOpen(open: SessionReopenOptions["open"], sessionId: string): Promise<SessionOpenOutcome> {
+async function settleOpen(
+	open: SessionReopenOptions["open"],
+	sessionId: string,
+	mode: SessionOpenMode,
+): Promise<SessionOpenOutcome> {
 	try {
-		return await open(sessionId);
+		return await open(sessionId, mode);
 	} catch (error) {
 		return isConnectionNotReadyError(error) ? { status: "transient", error } : { status: "failed", error };
 	}
@@ -165,7 +176,7 @@ export async function runSessionReopen(options: SessionReopenOptions): Promise<S
 		const step = reopenStep({ intent: readIntent(), attemptsMade: attempts, maxAttempts, outcome });
 		if (step.next === "attempt") {
 			attempts++;
-			const settled = await settleOpen(options.open, options.sessionId);
+			const settled = await settleOpen(options.open, options.sessionId, options.mode ?? "pick");
 			outcome = settled.status;
 			if (settled.status === "transient" || settled.status === "failed") error = settled.error;
 			continue;
@@ -190,8 +201,9 @@ export interface SessionOpenHooks {
 	/** Make this session the current intent. Called by `open` before the first
 	 *  `wanted` check; the attempt must never be the thing that records it. */
 	select: (sessionId: string) => void;
-	/** One open attempt; the scheduler re-issues it with backoff. */
-	open: (sessionId: string) => Promise<SessionOpenOutcome>;
+	/** One open attempt; the scheduler re-issues it with backoff. `mode` is the
+	 *  run's intent: a pick may take the screen, a restore must not. */
+	open: (sessionId: string, mode: SessionOpenMode) => Promise<SessionOpenOutcome>;
 	/** The session the user currently wants; null on the welcome page. */
 	wanted: () => string | null;
 	/**
@@ -246,18 +258,19 @@ export class SessionOpenScheduler {
 			return Promise.resolve({ status: "opened", attempts: 0, error: null });
 		}
 		this.#hooks.select(sessionId);
-		return this.#start(sessionId);
+		return this.#start(sessionId, "pick");
 	}
 
 	/** Reconnect restore of the session already on screen; never invents intent. */
 	restore(sessionId: string): Promise<SessionReopenResult> {
-		return this.#start(sessionId);
+		return this.#start(sessionId, "restore");
 	}
 
-	#start(sessionId: string): Promise<SessionReopenResult> {
+	#start(sessionId: string, mode: SessionOpenMode): Promise<SessionReopenResult> {
 		const generation = ++this.#generation;
 		return runSessionReopen({
 			sessionId,
+			mode,
 			open: this.#hooks.open,
 			intent: (): ReopenIntent => ({
 				generationCurrent: this.#generation === generation,

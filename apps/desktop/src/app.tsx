@@ -324,7 +324,12 @@ import {
 import { grantRemoteAccessConsent, hasRemoteAccessConsent } from "./lib/remote-access-consent";
 import { RetainedSessionStores } from "./lib/retained-session-stores";
 import { cleanupAction, cleanupCandidates, cleanupDays, cleanupEnabled, runCleanupOnce } from "./lib/session-cleanup";
-import { isConnectionNotReadyError, type SessionOpenOutcome, SessionOpenScheduler } from "./lib/session-reopen";
+import {
+	isConnectionNotReadyError,
+	type SessionOpenMode,
+	type SessionOpenOutcome,
+	SessionOpenScheduler,
+} from "./lib/session-reopen";
 import { splitSettingsTarget } from "./lib/settings-nav";
 import { computeSettingsShellState, settingsOpenAction } from "./lib/settings-shell";
 import { committedContributedDestination, settingsReturnDestination } from "./lib/shell-swap";
@@ -4392,7 +4397,7 @@ function AppInner(): ReactNode {
 	}, []);
 	// 真正的打开逻辑(openSession 的防重入包装内执行)。
 	const doOpenSession = useCallback(
-		async (sessionId: string): Promise<SessionOpenOutcome> => {
+		async (sessionId: string, mode: SessionOpenMode = "pick"): Promise<SessionOpenOutcome> => {
 			const client = rpcRef.current;
 			// No live client (the socket dropped again / boot is still running):
 			// the daemon may be available by the next retry.
@@ -4434,7 +4439,13 @@ function AppInner(): ReactNode {
 				}
 				// View swap deferred to here: the chat frame renders with the
 				// new session content already mounted (no welcome flash).
-				viewSwapRef.current("chat");
+				// A background restore (reconnect / gap resync of the already-
+				// selected session) must NOT swap: it replaces the store
+				// underneath whatever surface the user is on, and swapping
+				// here yanked a person sitting in Settings (or a board page)
+				// back to chat mid-turn — a same-target swap still closes
+				// Settings, which sits on top of chat.
+				if (mode === "pick") viewSwapRef.current("chat");
 				// Cold-open skeleton cleared AFTER the new store's first paint
 				// (two frames): clearing it in the same commit as the transcript
 				// mount starved the fade-in (the mount is a long synchronous
@@ -4793,7 +4804,7 @@ function AppInner(): ReactNode {
 		[abandonSession, refreshSessions],
 	);
 	const openSessionAttempt = useCallback(
-		(sessionId: string): Promise<SessionOpenOutcome> => {
+		(sessionId: string, mode: SessionOpenMode = "pick"): Promise<SessionOpenOutcome> => {
 			// Join a running attempt for the same session instead of starting a
 			// second resume (the daemon answers a duplicate resume with "Agent was
 			// replaced"). Joining matters for the retry chain: a newer intent that
@@ -4801,7 +4812,7 @@ function AppInner(): ReactNode {
 			// not a "someone else is busy" verdict that ends its retries.
 			const running = openInFlightRef.current.get(sessionId);
 			if (running) return running;
-			const attempt = doOpenSession(sessionId).finally(() => {
+			const attempt = doOpenSession(sessionId, mode).finally(() => {
 				openInFlightRef.current.delete(sessionId);
 			});
 			openInFlightRef.current.set(sessionId, attempt);
@@ -4818,7 +4829,7 @@ function AppInner(): ReactNode {
 	const schedulerRef = useRef<SessionOpenScheduler | null>(null);
 	schedulerRef.current ??= new SessionOpenScheduler({
 		select: sessionId => selectRef.current(sessionId),
-		open: sessionId => openAttemptRef.current(sessionId),
+		open: (sessionId, mode) => openAttemptRef.current(sessionId, mode),
 		wanted: () => selectedIdRef.current,
 		// Clicking the already-open session's row/tile settles in the
 		// scheduler without re-fetching its snapshot or flashing the loading

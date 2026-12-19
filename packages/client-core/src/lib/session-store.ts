@@ -1152,7 +1152,18 @@ export class GuiSessionStore {
 				this.#pending.push(next);
 			}
 		}
-		if (this.#reorder.size === 0) this.#clearGapTimer();
+		if (this.#reorder.size === 0) {
+			this.#clearGapTimer();
+		} else if (this.#gapTimer !== null) {
+			// Progress: the watermark advanced and drained part of the buffer,
+			// so the guard restarts from now. Without this, a long catchup
+			// replay that keeps advancing still escalates to a full resync
+			// (store replacement + transcript reload) mid-replay once the
+			// total hole age passes the timeout — the guard must measure
+			// silence, not total hole age.
+			this.#clearGapTimer();
+			this.#armGapTimer();
+		}
 		return true;
 	}
 

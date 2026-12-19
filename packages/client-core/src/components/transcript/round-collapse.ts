@@ -923,23 +923,54 @@ export interface LiveActivityTrim {
 }
 
 /**
+ * One indivisible piece of the in-flight span for the tail trim: a tool run
+ * (its summary line is the unit — opencode groups by tool call, never by raw
+ * entry) or one standalone work row. The trim boundary may only land BETWEEN
+ * units, never inside a run: cutting by raw entry count split runs in half,
+ * leaving the tail tool rows to spill out individually under a summary that
+ * was trimmed away (and the run's own toggle with nothing to expand).
+ */
+export interface LiveTrimUnit {
+	/** Absolute index of the unit's first row. */
+	startIdx: number;
+	/** Entry rows the unit occupies — what the "+N more" line counts. */
+	entryRows: number;
+	/** Rows it paints as-is: a collapsed run paints one summary line, an
+	 *  expanded run paints its entry rows, a standalone row paints one. */
+	visualRows: number;
+}
+
+/**
  * Keep a running turn's tail in view and fold the rest behind a count.
  *
  * A turn that runs for minutes streams a row per tool call, so the transcript
- * scrolls away from the work. Showing only its latest rows holds the tail still
- * while the count keeps the earlier ones reachable.
+ * scrolls away from the work. Showing only its latest units holds the tail
+ * still while the count keeps the earlier ones reachable.
  *
  * Only the IN-FLIGHT span qualifies: a settled turn is governed by its round
  * fold, and trimming it as well would change the content under the fold's own
- * animation. Callers pass exactly that span, so this is a pure count.
+ * animation. Callers pass exactly that span's units, in order.
  *
  * `visibleRows <= 0` means unlimited (the default) — watching the agent work is
- * the transcript, and the fold belongs to the FINISHED turn.
+ * the transcript, and the fold belongs to the FINISHED turn. The last unit is
+ * always kept whole, even when it alone exceeds the budget: it is the live
+ * step the reader is watching.
  */
-export function planLiveActivityTrim(rows: readonly number[], visibleRows: number): LiveActivityTrim | null {
+export function planLiveActivityTrim(units: readonly LiveTrimUnit[], visibleRows: number): LiveActivityTrim | null {
 	// `visibleRows <= 0` is a real branch: 0 is the schema default and means
 	// "unlimited", not a literal the compiler can fold.
-	if (visibleRows <= 0 || rows.length <= visibleRows) return null;
-	const hiddenCount = rows.length - visibleRows;
-	return { firstVisibleIdx: rows[hiddenCount] ?? rows[rows.length - 1]!, hiddenCount };
+	if (visibleRows <= 0 || units.length === 0) return null;
+	let keptVisual = 0;
+	let firstKept = units.length;
+	for (let i = units.length - 1; i >= 0; i--) {
+		const unit = units[i]!;
+		// The tail unit always stays; after that, stop before exceeding.
+		if (firstKept !== units.length && keptVisual + unit.visualRows > visibleRows) break;
+		keptVisual += unit.visualRows;
+		firstKept = i;
+	}
+	if (firstKept === 0) return null;
+	let hiddenCount = 0;
+	for (let i = 0; i < firstKept; i++) hiddenCount += units[i]!.entryRows;
+	return { firstVisibleIdx: units[firstKept]!.startIdx, hiddenCount };
 }

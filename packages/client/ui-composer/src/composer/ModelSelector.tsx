@@ -288,8 +288,9 @@ export function ModelSelector({
 	 *  moves focus to the search field, so the keyboard reaches the list in
 	 *  the same step that expanded it. */
 	active?: boolean;
-	/** Escape, or a completed pick, asks the owner to fold the disclosure. The
-	 *  owner keeps the selection and puts focus back on its trigger. */
+	/** Escape, or a re-click on the current model, asks the owner to fold the
+	 *  disclosure. The owner keeps the selection and puts focus back on its
+	 *  trigger. Picking a different model leaves the list open. */
 	onDismiss?(): void;
 	/** Run after a refused switch, before the optimistic label is undone. The
 	 *  caller (the agent info tab) owns the message there — it can show it
@@ -936,6 +937,20 @@ export function ModelSelector({
 			// first favorite-ranked one, silently switching providers.
 			const selected = m;
 			tapFeedback(1);
+			const pick = modelRef(selected.provider, selected.id);
+			// Clicking the CURRENT model again is the close gesture (opencode
+			// parity): the pick is already made, so this click only folds the
+			// list. Picking a DIFFERENT model keeps the list open — the menu
+			// also carries the thinking ladder, and folding on every pick made
+			// "switch model, then adjust its level" a reopen-the-menu errand.
+			// A session-less preselect still reports the pick so the parent
+			// applies the row it seeded (first-listed fallback included).
+			if (pick === modelId) {
+				setOpen(false);
+				if (inline) onDismiss?.();
+				if (!sessionId) onSelect?.(pick);
+				return;
+			}
 			// Lock the seeding chain: a real pick always wins from now on.
 			userPicked.current = true;
 			pushRecentModel(selected.id, selected.provider);
@@ -946,13 +961,7 @@ export function ModelSelector({
 			// back only if THIS write is refused — a later successful pick keeps
 			// its own selection.
 			const previous = modelId;
-			const pick = modelRef(selected.provider, selected.id);
 			setModelId(pick);
-			setOpen(false);
-			// An inline list is the body of a disclosure: the pick is complete,
-			// so fold it back to the (now updated) trigger. The popup closes
-			// itself through useFloatingMenu instead.
-			if (inline) onDismiss?.();
 			if (sessionId) {
 				// Notify AFTER the daemon switched the model — consumers re-fetch
 				// per-model state (thinkingInfo ceiling/ladder) and would race the

@@ -4,8 +4,27 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 改进
+
+- **发送消息时编辑区共享元素转场成消息气泡**：空闲时发送，输入框的文字区直接飞入刚出现的用户气泡（几何continuous、不闪烁），忙时入队仍按原行为落到队列；动效关闭（系统减少动效/应用内动效开关）自动回退普通发送。
+  - EN: Sending now morphs the editor into its message bubble. An idle send flies the composer's text area into the fresh optimistic user bubble as one shared element (continuous geometry, no flash); sends made while the agent works still land in the queue stack as before, and reduced-motion settings fall back to the plain send.
+- **图片预览新增底部缩放条**：预览底部新增 `− · 百分比 · + · ×` 一排，百分比即当前缩放（点它复位到适应窗口），与已有的滚轮/键盘缩放并存；单图预览也能看到，不再只有多图计数里的一行小字。
+  - EN: The image preview gains a bottom zoom bar: `− · % · + · ×` along the bottom edge, the percentage doubling as the fit reset. It exists alongside the wheel/keyboard zoom and now shows on single-image previews too, instead of hiding inside the multi-image counter.
+- **对话/地图切换移到右上角**：与消息树按钮同处一个位置，两者都是看同一棵会话树的不同方式，不再占用左上角的标题空间。
+  - EN: The Chat/Map switch moved to the top-right, beside the message-tree button: both look at the same session tree in different ways, so they share one seat instead of the switch occupying the title lane on the left.
+- **模型列表点选其他模型后保持打开，再点当前模型关闭**：切换模型不再折叠列表（与 opencode 一致），菜单内联的思考等级紧接着就能调整，不用重开菜单；再次点击当前模型或按 Esc 才收起，切换被拒时回滚的勾选在原地可见。
+  - EN: Picking a different model keeps the model list open; clicking the current model again closes it. Switching no longer folds the list (opencode parity), so the thinking ladder in the same menu can be adjusted right after the switch without reopening it; a re-click on the current model (or Escape) folds it, and a refused switch's rolled-back check stays visible in place.
+- **修改文件卡只在回合结束后出现**：此前聚合卡挂在最新已结算的步上，回合进行中不断移动和增长；现在单步工具的 diff 仍在回合中实时显示，聚合卡（含来源卡、交付文件卡）在回合结束时出现在最底部。
+  - EN: The changed-files card now appears only after the turn ends. Previously the aggregate card hung under the latest settled step, moving and growing while the turn ran; per-tool diffs still show live during the turn, and the aggregate card (with the sources and presented cards) appears at the bottom once the turn settles.
+
 ### 修复
 
+- **会话工作时不再被突然切回会话界面**：事件流断档触发的整表重同步、以及重连后的恢复打开，此前都会强制切回聊天视图并关掉设置页——人坐在设置或其他界面时会突然被拽走；现在这类后台恢复只在原地替换数据、不动当前界面（只有你主动点开会话时才切视图）。断档保护计时也改为按进度重置，长回放中途不再误判为无进展而强制重载整表。
+  - EN: A working session no longer yanks you back to the chat view. The full resync after an event-stream gap and the reopen after a reconnect used to force a switch to chat (closing Settings on top of it), dragging you out of whatever surface you were on; background restores now replace the data in place without touching the current surface — only actively opening a session switches views. The gap guard timer also re-arms on progress, so a long catchup replay that keeps advancing no longer escalates into a full reload mid-replay.
+- **长回合的折叠不再混乱：裁剪按工具单位收、Bot 回复不被折叠吞掉**：尾部裁剪此前按原始行数切分，会把一串工具运行切成两半（摘要被裁走、尾部行单独泄漏，还留下点不动的展开）；现在边界只落在完整工具单位之间，摘要行与思考组随所属单位一同收起或展开，指示行在运行头时挂在摘要行上。Bot 车道里，折叠状态下此前只有最后一句回复可见，中间说的话会被吞进折叠——现在 Bot 的每句回复在折叠时都可见，只有真正的处理过程收起。
+  - EN: Long turns fold tidily now: the tail trim cuts between whole tool units, and bot replies are never swallowed by a fold. The live tail trim used to split by raw row count, cutting tool runs in half (the summary trimmed away, tail rows spilling out individually, a toggle that expanded nothing); the boundary now lands only between complete units, summary/thinking rows fold with their unit, and the "+N more" line rides the run summary when the boundary unit is a run. In the bot lane, a closed fold previously kept only the final reply visible and swallowed intermediate spoken replies into the process; every bot reply now stays visible while folded, and only true process collapses.
+- **Agent 标签页的花费不再冻结在首步**：此前投影采样缓存只按提示边界的 revision 取键，长回合内每步结算都被回退到第一步的快照，右面板花费停在约一步的金额，与 /context 和上下文圆环差一个数量级；现在缓存随每次消息追加、分支与模型切换失效，投影的 token 与花费改用与 /context 相同的日志索引（压缩记账一并计入），三处读数一致。
+  - EN: The Agent tab's spend no longer freezes at the first step. The projection sample cache was keyed only on the prompt-boundary revision, so every settlement inside a long run was snapped back to the first step's snapshot and the panel sat near one step's cost while /context kept counting; the cache now invalidates on every message append, branch move and model switch, and the projection's token and cost totals come from the same journal index as /context (off-transcript compaction accounting included), so all three surfaces agree.
 - **Bot 聊天中的表情回应真正生效**：此前目标消息还没有任何服务端回应时，点击表情只会写入设备本地存储，界面显示已选中但不会发给 daemon，Bot 也收不到；现在服务端回应模式下空回应同样走 `session.reactionToggle`，Bot 会在下一次上下文里读到用户的表情及被回应的消息。
   - EN: Reactions in bot chats now reach the bot. When a message had no server-side reactions yet, picking one only updated device-local storage: the UI showed it selected, but nothing reached the daemon or the bot. Server-reaction mode now sends an empty entry through `session.reactionToggle`, so the bot reads the reaction and its quoted message in the next context.
 - **每轮对话底部都显示用量统计**：此前只有最后一轮或带工具折叠的回合才显示用量页脚，纯文本回合没有；现在每轮最后一条回复（包括没有折叠的纯文本回合）都显示用量、耗时与吞吐。

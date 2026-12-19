@@ -6455,7 +6455,7 @@ export class DaemonSessionHost {
 		// Seed the projection units from the full snapshot, then keep them warm
 		// from committed events. The live source makes usage/context exact
 		// without replaying the transcript.
-		let cachedStats: { revision: number; stats: ReturnType<AgentSession["getSessionStats"]> } | null = null;
+		let cachedStats: { key: string; stats: ReturnType<AgentSession["getSessionStats"]> } | null = null;
 		this.#projections.seed(sessionId, {
 			entries: viewFinal.snapshot().entries,
 			source: {
@@ -6463,14 +6463,48 @@ export class DaemonSessionHost {
 					const model = agentSession.model;
 					return model ? { provider: model.provider, id: model.id, contextWindow: model.contextWindow } : null;
 				},
-				// turn_end and agent_end usually arrive back to back; the stats
-				// revision makes the second boundary reuse the first scan.
+				// turn_end and agent_end usually arrive back to back; the second
+				// boundary reuses the first scan. The cache key cannot be the
+				// context-usage revision alone: that only moves when the pending
+				// prompt snapshot is set/cleared at prompt boundaries, so every
+				// sample inside one long run returned the first step's stats and
+				// snapped the projection's folded totals back to them at each
+				// turn_end (the Agent tab's spend froze near its first step while
+				// /context kept counting). Messages length, leaf and model move
+				// on every settlement/append/switch, and stay put between the
+				// back-to-back boundaries the cache exists for.
 				sessionStats: () => {
-					const revision = agentSession.contextUsageRevision;
-					if (cachedStats?.revision === revision) return cachedStats.stats;
+					const model = agentSession.model;
+					const key = [
+						agentSession.contextUsageRevision,
+						agentSession.messages.length,
+						agentSession.sessionManager.getLeafId() ?? "",
+						model ? `${model.provider}/${model.id}@${model.contextWindow}` : "",
+					].join("|");
+					if (cachedStats?.key === key) return cachedStats.stats;
 					const stats = agentSession.getSessionStats();
-					cachedStats = { revision, stats };
-					return stats;
+					// Token/cost totals come from the journal index — the same
+					// source the session.contextUsage RPC's usage block reads —
+					// so projection-fed surfaces (Agent tab) agree with /context
+					// and the ring popover, including off-transcript spend
+					// (compaction accounting) that a state-messages fold misses.
+					// The anchored context occupancy stays stats.contextUsage,
+					// exactly as the RPC serves it.
+					const journal = agentSession.sessionManager.getUsageStatistics();
+					const overlaid: ReturnType<AgentSession["getSessionStats"]> = {
+						...stats,
+						cost: journal.cost,
+						tokens: {
+							...stats.tokens,
+							input: journal.input,
+							output: journal.output,
+							cacheRead: journal.cacheRead,
+							cacheWrite: journal.cacheWrite,
+							total: journal.totalTokens,
+						},
+					};
+					cachedStats = { key, stats: overlaid };
+					return overlaid;
 				},
 			} satisfies ProjectionSampleSource,
 		});

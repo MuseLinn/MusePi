@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Pencil, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Minus, Pencil, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
@@ -167,6 +167,16 @@ export function ImageLightbox({
 		return { tx: Math.min(maxX, Math.max(-maxX, tx)), ty: Math.min(maxY, Math.max(-maxY, ty)) };
 	};
 	const resetView = (): void => setViewBoth({ scale: 1, tx: 0, ty: 0 });
+	/** Button zoom anchors at the stage center (wheel zoom anchors at cursor). */
+	const zoomCentered = (factor: number): void => {
+		const stage = stageRef.current;
+		if (!stage) {
+			zoomBy(factor);
+			return;
+		}
+		const r = stage.getBoundingClientRect();
+		zoomBy(factor, r.left + r.width / 2, r.top + r.height / 2);
+	};
 	const zoomBy = (factor: number, cx?: number, cy?: number): void => {
 		const { scale, tx, ty } = viewRef.current;
 		const next = Math.min(MAX_SCALE, Math.max(1, scale * factor));
@@ -620,6 +630,50 @@ export function ImageLightbox({
 						)}
 					</div>
 				)}
+				{/* Zoom bar (opencode preview parity): − · % · + · × along the bottom
+				    edge. The percentage is the fit-relative scale and doubles as
+				    the reset (click → 100% fit); × closes. Always present — the
+				    keyboard/wheel zoom existed without a visible affordance. */}
+				<div className="tr-img-lb-zoombar" onPointerDown={e => e.stopPropagation()}>
+					<button
+						type="button"
+						className="tr-img-lb-zoombar-btn"
+						aria-label={t("settings.previewImageZoomOut")}
+						title={t("settings.previewImageZoomOut")}
+						disabled={scale <= 1}
+						onClick={() => zoomCentered(1 / ZOOM_STEP)}
+					>
+						<Minus size={14} />
+					</button>
+					<button
+						type="button"
+						className="tr-img-lb-zoombar-pct"
+						aria-label={t("settings.previewImageActualSize")}
+						title={t("settings.previewImageActualSize")}
+						onClick={resetView}
+					>
+						{Math.round(scale * 100)}%
+					</button>
+					<button
+						type="button"
+						className="tr-img-lb-zoombar-btn"
+						aria-label={t("settings.previewImageZoomIn")}
+						title={t("settings.previewImageZoomIn")}
+						disabled={scale >= MAX_SCALE}
+						onClick={() => zoomCentered(ZOOM_STEP)}
+					>
+						<Plus size={14} />
+					</button>
+					<button
+						type="button"
+						className="tr-img-lb-zoombar-btn"
+						aria-label={t("settings.close")}
+						title={t("settings.close")}
+						onClick={onClose}
+					>
+						<X size={14} />
+					</button>
+				</div>
 				{shownHasNav && (
 					<>
 						<button

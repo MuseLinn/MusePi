@@ -5,6 +5,7 @@ import {
 	runSessionReopen,
 	SESSION_REOPEN_MAX_ATTEMPTS,
 	SESSION_REOPEN_RETRY_DELAYS_MS,
+	type SessionOpenMode,
 	type SessionOpenOutcome,
 	SessionOpenScheduler,
 } from "../src/lib/session-reopen";
@@ -154,7 +155,7 @@ function gatedWait() {
 /** App-shaped scheduler: one mutable selection drives both `select` and
  *  `wanted`, exactly like `selectedIdRef` in app.tsx. */
 function harness(
-	open: (sessionId: string) => Promise<SessionOpenOutcome>,
+	open: (sessionId: string, mode?: SessionOpenMode) => Promise<SessionOpenOutcome>,
 	options?: { selected?: string | null; wait?: (ms: number) => Promise<void>; alreadyOpen?: (id: string) => boolean },
 ) {
 	let selected: string | null = options?.selected ?? null;
@@ -239,6 +240,24 @@ test("alreadyOpen does not short-circuit a different session, or a deliberate re
 	app.setSelected("A");
 	expect((await app.scheduler.restore("A")).status).toBe("opened");
 	expect(requests).toEqual(["B", "A"]);
+});
+
+test("attempts carry their intent mode: picks may take the screen, restores may not", async () => {
+	// The app gates its view swap on this: a gap resync or reconnect restore
+	// re-opens the already-selected session underneath Settings/a board page
+	// and must never swap the surface back to chat.
+	const modes: string[] = [];
+	const app = harness(
+		async (_sessionId: string, mode?: string) => {
+			modes.push(mode ?? "none");
+			return { status: "opened" };
+		},
+		{ selected: "A" },
+	);
+	expect((await app.scheduler.open("B")).status).toBe("opened");
+	app.setSelected("A");
+	expect((await app.scheduler.restore("A")).status).toBe("opened");
+	expect(modes).toEqual(["pick", "restore"]);
 });
 
 test("a pick recorded only by the attempt cancels the run (the wiring this replaces)", async () => {

@@ -16,7 +16,9 @@ import type { RpcClient } from "../src/lib/rpc";
  *   and its thinking level; the searchable list lives inside the same
  *   disclosure and only opens on a click/keyboard activation;
  * - opening moves focus to the search field, Escape folds it and returns focus
- *   to the card, a pick folds it and keeps the selection;
+ *   to the card; picking a different model keeps the list open (the check
+ *   moves, so the thinking slider beside it stays one scroll away), and
+ *   clicking the now-current row again folds it and keeps the selection;
  * - a pick writes `session.setModel` and re-reads `session.thinkingInfo` (the
  *   daemon's re-clamped level is the authority);
  * - a refused write is reported, never swallowed;
@@ -326,8 +328,19 @@ describe("agent info pane", () => {
 		expect(setModel?.params).toEqual({ sessionId: "session-1", model: { id: "m2", provider: "prov2" } });
 		// Re-read after the switch: the daemon re-clamps the level for the new model.
 		expect(calls.filter(call => call.method === "session.thinkingInfo").length).toBeGreaterThan(thinkingReads);
-		// A complete pick folds the card and hands focus back to it; the
-		// selection survives the fold.
+		// Picking a different model keeps the list open — the check moves to
+		// the new row in place (opencode parity), so comparing models or
+		// adjusting thinking right after the switch needs no reopen.
+		expect(card(host).getAttribute("aria-expanded")).toBe("true");
+		expect(host.querySelector(".gui-model-opt--active")?.textContent).toContain("Model Two");
+		// Clicking the now-current row again is the close gesture: the card
+		// folds, focus returns to it, and the selection survives. (The active
+		// row, not an index: the pick also put the model in Recents, so the
+		// same model now renders twice and indices have shifted.)
+		await act(async () => {
+			host.querySelector<HTMLElement>(".gui-model-opt--active")?.click();
+			await new Promise(resolve => setTimeout(resolve, 5));
+		});
 		expect(card(host).getAttribute("aria-expanded")).toBe("false");
 		expect(document.activeElement).toBe(card(host));
 		await expand(host);
@@ -384,15 +397,23 @@ describe("agent info pane", () => {
 		await expand(host);
 		const activeBefore = host.querySelector(".gui-model-opt--active .gui-model-opt-name")?.textContent ?? null;
 		expect(activeBefore).toContain("Model One");
-		const rows = host.querySelectorAll(".gui-model-opt");
+		// By name, not index: earlier tests' picks left Model Two in Recents,
+		// so it can render twice and a fixed index may land on the CURRENT
+		// Model One row — clicking that is the fold gesture, not a switch.
+		const rowTwo = [...host.querySelectorAll<HTMLElement>(".gui-model-opt")].find(el =>
+			el.textContent?.includes("Model Two"),
+		);
+		expect(rowTwo === undefined).toBe(false);
 		await act(async () => {
-			(rows[1] as HTMLElement).click();
-			await new Promise(resolve => setTimeout(resolve, 0));
+			rowTwo?.click();
+			await new Promise(resolve => setTimeout(resolve, 5));
 		});
 		expect(toasts.some(text => text.includes("切换模型失败"))).toBe(true);
 		expect(host.querySelector(".gui-agent-info-error")?.textContent).toContain("切换模型失败");
 		// The refused model is not left checked: the daemon kept the old one.
-		await expand(host);
+		// The list stays open after a pick, so the rollback is visible here
+		// in place — no reopen needed to see which model still runs.
+		expect(card(host).getAttribute("aria-expanded")).toBe("true");
 		// Compare the MODEL NAME, not the row's whole text: a shortcut row also
 		// carries its provider line, which is not what this assertion is about.
 		expect(host.querySelector(".gui-model-opt--active .gui-model-opt-name")?.textContent).toBe(activeBefore);

@@ -51,7 +51,8 @@
 	opacity: 1;
 }
 
-.tr-img-lb-chrome--static :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count) {
+.tr-img-lb-chrome--static
+	:is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count, .tr-img-lb-zoombar) {
 	animation: none !important;
 }
 
@@ -64,7 +65,7 @@
 	pointer-events: none;
 }
 
-.tr-img-lb-chrome > :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav) {
+.tr-img-lb-chrome > :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-zoombar) {
 	pointer-events: auto;
 }
 
@@ -141,7 +142,8 @@
 .tr-img-lb--morph-closing .tr-img-lb-actions,
 .tr-img-lb--morph-closing .tr-img-lb-tools,
 .tr-img-lb--morph-closing .tr-img-lb-nav,
-.tr-img-lb--morph-closing .tr-img-lb-count {
+.tr-img-lb--morph-closing .tr-img-lb-count,
+.tr-img-lb--morph-closing .tr-img-lb-zoombar {
 	animation: tr-img-lb-chrome-out calc(var(--duration-one-take, 320ms) * 0.4) ease forwards;
 }
 
@@ -151,7 +153,7 @@
  * closing starts. */
 .tr-img-lb--morph:not(.tr-img-lb--morph-closing)
 	.tr-img-lb-chrome
-	:is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count) {
+	:is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count, .tr-img-lb-zoombar) {
 	animation: tr-img-lb-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
 		calc(var(--duration-one-take, 320ms) * 0.45);
 }
@@ -379,6 +381,65 @@ html.gui-view-transition::view-transition-old(filepane-image-chrome) {
 	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
+/* Zoom bar (opencode preview parity): − · % · + · × along the bottom edge.
+ * The percentage doubles as the reset affordance. */
+.tr-img-lb-zoombar {
+	position: fixed;
+	bottom: 18px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: 999px;
+	background: rgba(24, 24, 28, 0.85);
+	backdrop-filter: blur(10px);
+}
+
+.tr-img-lb-zoombar-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: #fff;
+	cursor: pointer;
+}
+
+.tr-img-lb-zoombar-btn:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.14);
+}
+
+.tr-img-lb-zoombar-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.tr-img-lb-zoombar-pct {
+	min-width: 52px;
+	height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: #fff;
+	font-size: 12.5px;
+	font-family: inherit;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.tr-img-lb-zoombar-pct:hover {
+	background: rgba(255, 255, 255, 0.14);
+}
+
 .tr-img-lb-imgwrap {
 	position: relative;
 	display: inline-block;
@@ -444,7 +505,8 @@ html.gui-view-transition::view-transition-old(filepane-image-chrome) {
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-tools,
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-nav,
 .gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-count,
-.gui-motion-off .tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count),
+.gui-motion-off .tr-img-lb--morph-closing .tr-img-lb-zoombar,
+.gui-motion-off .tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count, .tr-img-lb-zoombar),
 .gui-motion-off .tr-img-lb-frame--next,
 .gui-motion-off .tr-img-lb-frame--prev {
 	animation: none;
@@ -460,7 +522,8 @@ html.gui-view-transition::view-transition-old(filepane-image-chrome) {
 	.tr-img-lb--morph-closing .tr-img-lb-tools,
 	.tr-img-lb--morph-closing .tr-img-lb-nav,
 	.tr-img-lb--morph-closing .tr-img-lb-count,
-	.tr-img-lb.tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count),
+	.tr-img-lb--morph-closing .tr-img-lb-zoombar,
+	.tr-img-lb.tr-img-lb--morph .tr-img-lb-chrome :is(.tr-img-lb-actions, .tr-img-lb-tools, .tr-img-lb-nav, .tr-img-lb-count, .tr-img-lb-zoombar),
 	.tr-img-lb-frame--next,
 	.tr-img-lb-frame--prev {
 		animation: none;

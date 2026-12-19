@@ -25,6 +25,7 @@ import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import { useSlotComponents } from "@musepi/client-core/src/lib/slot-registry";
 import { isAutoresearchCommand, isDebugCommand, isUsageCommand } from "@musepi/client-core/src/lib/usage-command";
+import { morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "@musepi/client-core/src/lib/view-transition";
 import type { SttSubmitTrigger } from "@musepi/client-core/src/lib/voice";
 import {
 	composeDisplayContextPrompt,
@@ -1886,17 +1887,35 @@ export function SessionComposer({
 			}
 			const wireText = withSessionReferences(finalMsg, lookupSessionTitle);
 			pushHistory(finalMsg);
-			dispatchSend(wireText, {
-				images: imageParts,
-				// Working → steer (TUI Enter parity: processed immediately);
-				// "/queue"/"=>" → followUp (after the current turn yields);
-				// "." / "c" → continue (hidden synthetic resume, TUI parity).
-				deliverAs: isContinueShortcut ? "continue" : delivery,
-				displayContext: messageDisplayContext([...quotes, ...referenceContexts]),
-				videos: videos.parts,
-				correlation: sendCorrelation,
-			});
-			finishSend();
+			const doDispatch = (): void => {
+				dispatchSend(wireText, {
+					images: imageParts,
+					// Working → steer (TUI Enter parity: processed immediately);
+					// "/queue"/"=>" → followUp (after the current turn yields);
+					// "." / "c" → continue (hidden synthetic resume, TUI parity).
+					deliverAs: isContinueShortcut ? "continue" : delivery,
+					displayContext: messageDisplayContext([...quotes, ...referenceContexts]),
+					videos: videos.parts,
+					correlation: sendCorrelation,
+				});
+				finishSend();
+			};
+			// Send morph (opencode parity): an idle prompt's editor flies into its
+			// optimistic bubble as one shared element — the echo lands inside the
+			// same flushed update, so the browser pairs the two rects. Scoped to
+			// idle plain sends: a busy send lands in the queue stack (its chip
+			// arrives a poll later, there is no bubble to fly to yet), the
+			// continue shortcut is invisible by design, and the welcome hero
+			// creates its session mid-send. Anything else keeps the plain path.
+			const editorEl = taRef.current as HTMLElement | null;
+			if (!working && !delivery && !isContinueShortcut && !welcome && editorEl && sharedSurfaceTransitionAllowed()) {
+				morphSurfaceFrom(editorEl, "send-echo", doDispatch, {
+					surfaceOnly: true,
+					extraClass: "gui-vt-send-echo",
+				});
+			} else {
+				doDispatch();
+			}
 		},
 		[
 			text,

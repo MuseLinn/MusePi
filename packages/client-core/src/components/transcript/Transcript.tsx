@@ -70,7 +70,13 @@ import { QuoteHighlightLayer } from "./quote-highlight";
 import { ReactionEmojiPanel } from "./ReactionEmojiPanel.js";
 import { ReplyGuide } from "./ReplyGuide.js";
 import { roundTimerKeyByRow } from "./render-units";
-import { foldDefaultOpen, planLiveActivityTrim, type RoundFold, type ToolRunSummary } from "./round-collapse";
+import {
+	foldDefaultOpen,
+	type LiveTrimUnit,
+	planLiveActivityTrim,
+	type RoundFold,
+	type ToolRunSummary,
+} from "./round-collapse";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
 import {
 	anchorActionAfterContentChange,
@@ -808,6 +814,7 @@ function Row({
 	onToggleReaction,
 	unread = false,
 	replyGuide = false,
+	optimisticEcho = false,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -877,6 +884,10 @@ function Row({
 	/** Reply reading guide (#W343): mount the back-to-start/chapter capsule
 	 *  over this row's body. Set only by the settled-assistant call site. */
 	replyGuide?: boolean;
+	/** Optimistic send echo (the not-yet-acked user bubble): the send morph
+	 *  names this row's body as the destination of the editor→bubble shared
+	 *  element for the duration of that one transition. */
+	optimisticEcho?: boolean;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -1071,6 +1082,7 @@ function Row({
 			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${showReactionDock ? " tr-row--has-reactions" : ""}${className ? ` ${className}` : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
+			data-optimistic-echo={optimisticEcho ? "true" : undefined}
 		>
 			<div className="tr-gutter" title={title}>
 				{gutter}
@@ -2144,6 +2156,7 @@ const EntryRow = memo(function EntryRow({
 							<Row
 								kind="user"
 								id={entry.id}
+								optimisticEcho={entry.id.startsWith("user:optimistic-")}
 								gutter={userGutter ?? t("settings.host")}
 								title={entry.timestamp}
 								turnStart
@@ -2532,6 +2545,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// built over the full entries (window-safe). Turns without a surface are
 	// omitted so untouched rows keep their memo (undefined prop = no cards) —
 	// only settled results count (finalArtifacts' completed gate).
+	// The trailing (still-live) turn is withheld while the agent is working:
+	// its "final" message is just the latest settled step, so the card would
+	// render mid-turn and keep moving/growing under each new step. Per-edit
+	// diffs already show live on the tool cards; the aggregate is an
+	// end-of-turn summary (opencode's turn-diff row emits only once the turn
+	// ends, running turns excluded) and appears when the turn settles.
 	const turnSurfacesByFinal = useMemo(() => {
 		const artifacts = new Map<string, FileCardItem[]>();
 		const files = new Map<string, TurnFileChange[]>();
@@ -2541,8 +2560,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		let turn: AssistantMessage[] = [];
 		let finalId: string | null = null;
 		let delivered: PresentedFile[] = [];
-		const flush = (): void => {
-			if (finalId !== null && turn.length > 0) {
+		const flush = (emit = true): void => {
+			if (emit && finalId !== null && turn.length > 0) {
 				const blocks = turn.flatMap(m => m.content);
 				const produced = finalArtifacts(blocks, id => {
 					const r = results.get(id);
@@ -2578,9 +2597,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				finalId = entry.id;
 			}
 		}
-		flush();
+		flush(!working);
 		return { artifacts, files, sources, presented };
-	}, [entries, results]);
+	}, [entries, results, working]);
 	const turnArtifactsByFinal = turnSurfacesByFinal.artifacts;
 
 	// display.collapseCompacted parity: fold everything before the FIRST
@@ -2880,14 +2899,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	useEffect(() => {
 		setLiveTrimRevealed(false);
 	}, [working, liveFromIdx]);
-	const liveTrim = useMemo(() => {
-		if (!working || liveTrimRevealed || liveActivityRows <= 0 || liveFromIdx >= entries.length) return null;
-		const rows: number[] = [];
-		for (let i = liveFromIdx; i < entries.length; i++) {
-			if (classifyTranscriptRow(entries[i]) === "work") rows.push(i);
-		}
-		return planLiveActivityTrim(rows, liveActivityRows);
-	}, [entries, working, liveFromIdx, liveActivityRows, liveTrimRevealed]);
+	// The trim plan itself is derived beside `renderRows` below: its units are
+	// tool runs + standalone work rows (never a raw row count, which split
+	// runs mid-way), so it needs the run derivation that lands later.
 
 	// Session switch → land on the latest message (see `sessionKey`).
 	useEffect(() => {
@@ -3207,6 +3221,52 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// Recomputes only when a fold actually toggles (folds is reference-stable
 	// across streamed frames).
 	// ── Synthetic timeline rows ──────────────────────────────────────────
+	// Live tail trim plan, in render units: settled runs from the derive
+	// (a collapsed run paints one summary line; expanded it paints its rows)
+	// plus standalone work rows. The in-flight tail run is deliberately not
+	// in `toolRuns` (it renders as-is while executing), so its rows enter as
+	// standalone units — a pair's result is not a row, so the boundary can
+	// never orphan a result from its call card.
+	const liveTrim = useMemo(() => {
+		if (!working || liveTrimRevealed || liveActivityRows <= 0 || liveFromIdx >= entries.length) return null;
+		const units: LiveTrimUnit[] = [];
+		const inRun = new Set<number>();
+		for (const run of toolRuns) {
+			let entryRows = 0;
+			let startIdx = -1;
+			for (const i of run.idxs) {
+				if (i < liveFromIdx) continue;
+				inRun.add(i);
+				if (startIdx === -1) startIdx = i;
+				entryRows++;
+			}
+			if (startIdx === -1) continue;
+			units.push({
+				startIdx,
+				entryRows,
+				visualRows: runsExpanded.has(run.key) ? entryRows : 1,
+			});
+		}
+		// Standalone units are RENDERED rows only: a paired toolResult draws on
+		// its call row and never gets a row of its own, so counting it as a
+		// unit could land the boundary on an entry that renders nothing (the
+		// "+N more" line rides the first visible row and would vanish).
+		const callIds = new Set<string>();
+		for (let i = liveFromIdx; i < entries.length; i++) {
+			const e = entries[i];
+			if (e?.type !== "message" || e.message.role !== "assistant") continue;
+			for (const block of e.message.content) if (block.type === "toolCall") callIds.add(block.id);
+		}
+		for (let i = liveFromIdx; i < entries.length; i++) {
+			if (inRun.has(i)) continue;
+			const e = entries[i];
+			if (e?.type === "message" && e.message.role === "toolResult" && callIds.has(e.message.toolCallId)) continue;
+			if (classifyTranscriptRow(e) === "work") units.push({ startIdx: i, entryRows: 1, visualRows: 1 });
+		}
+		units.sort((a, b) => a.startIdx - b.startIdx);
+		return planLiveActivityTrim(units, liveActivityRows);
+	}, [entries, working, liveFromIdx, liveActivityRows, liveTrimRevealed, toolRuns, runsExpanded]);
+
 	// A wire entry is not a row. The fold header gets a row of its own, and its
 	// tool rows carry their result state instead of splitting into a second entry.
 	// Here the list is built the same way from entry indexes:
@@ -3255,11 +3315,17 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const owner = foldByEntry.get(run.headIdx);
 				const blocked = run.idxs.some(i => foldByEntry.get(i)?.exempt.includes(i) ?? false);
 				const ownerClosed = owner !== undefined && !foldOpenOf(owner);
+				// Live trim: a run hidden behind the trim boundary renders no
+				// summary either — before, its summary stayed clickable above
+				// the boundary while its tail rows were trimmed away, so
+				// expanding it appeared to do nothing.
+				const trimmedAway =
+					liveTrim !== null && run.headIdx >= liveFromIdx && run.headIdx < liveTrim.firstVisibleIdx;
 				// The summary row stays in BOTH states: it is the control that
 				// re-folds the run, so dropping it while open left the reader with
 				// no way back and made the line they clicked vanish. The head
 				// stays mounted and the body grows under it.
-				if (!blocked && !ownerClosed) {
+				if (!blocked && !ownerClosed && !trimmedAway) {
 					rows.push({
 						kind: "run",
 						run,
@@ -3273,7 +3339,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const thinkingGroup = thinkingGroups.byAnchor.get(index);
 			if (thinkingGroup !== undefined) {
 				const owner = foldByEntry.get(index);
-				if (owner === undefined || foldOpenOf(owner)) {
+				const trimmedAway = liveTrim !== null && index >= liveFromIdx && index < liveTrim.firstVisibleIdx;
+				if (!trimmedAway && (owner === undefined || foldOpenOf(owner))) {
 					rows.push({ kind: "thinking", group: thinkingGroup, key: `thinking:${thinkingGroup.id}` });
 				}
 			}
@@ -3284,7 +3351,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			rows.push({ kind: "entry", entryIdx: index, key: entryViewKey(entry, index) });
 		});
 		return rows;
-	}, [entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns]);
+	}, [entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns, liveTrim, liveFromIdx]);
 	// A row that appears after the first paint rises in once; rows that scroll
 	// into the virtual window were already known and stay still. The session
 	// switch re-primes without animating the whole history.
@@ -4105,7 +4172,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// A reply kept visible by `foldedReplies: "all"`: it renders TEXT only
 		// while the fold is closed, exactly like the final answer, so the
 		// intermediate answer stays readable without its process.
-		const isKeptReplyRow = fold?.replies.includes(absIdx) === true;
+		// Bot lane: every spoken reply IS the conversation, not process — the
+		// workbench "final"-only default would fold the bot's intermediate
+		// messages away between the prompt and its final answer, so bot rows
+		// keep all of their text replies visible regardless of the setting.
+		const isKeptReplyRow =
+			fold?.replies.includes(absIdx) === true ||
+			(botChat &&
+				entry.type === "message" &&
+				entry.message.role === "assistant" &&
+				hasTextBlock(entry.message.content));
 		// A folded turn's avatar lives on its fold row (see renderRows); entries
 		// never carry it, so the header row and the orb cannot drift apart.
 		const rowOwnsOrb =
@@ -4175,7 +4251,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// fold's own animation.
 		const inLiveSpan = working && absIdx >= liveFromIdx;
 		const trimmedByLiveTail = liveTrim !== null && inLiveSpan && absIdx < liveTrim.firstVisibleIdx;
-		const liveMoreHere = liveTrim !== null && inLiveSpan && absIdx === liveTrim.firstVisibleIdx;
+		// When the boundary unit is a run, the indicator rides its synthetic
+		// summary row instead (see renderRow's run case): the head entry row
+		// is a zero-height slot while collapsed, and an indicator inside it
+		// would never be seen.
+		const liveMoreHere =
+			liveTrim !== null && inLiveSpan && absIdx === liveTrim.firstVisibleIdx && !runByHeadIdx.has(absIdx);
 		// The "+N more" line the trim counts behind: it rides the first VISIBLE
 		// row, so it scrolls away with the work it describes instead of
 		// stranding a count at the top of a long turn. It is a control, not a
@@ -4391,8 +4472,22 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		if (row.kind === "run") {
 			const runTurnStart = turnStartOf(row.run.headIdx);
 			const runRail = agentGutter !== "" && orbAnchorByTurnStart.get(runTurnStart ?? -1) !== undefined;
+			// Trim boundary on this run: the "+N more" line rides the summary
+			// row (the head entry row below it is a zero-height slot).
+			const boundaryHere =
+				liveTrim !== null && row.run.headIdx === liveTrim.firstVisibleIdx && row.run.headIdx >= liveFromIdx;
 			return (
 				<Row kind="assistant" gutter="" rail={runRail}>
+					{boundaryHere ? (
+						<button
+							type="button"
+							className="tr-live-more"
+							onClick={() => setLiveTrimRevealed(true)}
+							title={t("tools.expand")}
+						>
+							{t("tools.moreLinesWithCount", { count: String(liveTrim.hiddenCount) })}
+						</button>
+					) : null}
 					<ToolRunLine
 						run={row.run}
 						open={runsExpanded.has(row.run.key)}

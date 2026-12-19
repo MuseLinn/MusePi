@@ -5962,8 +5962,9 @@ export function ChatView({
 										 * its backdrop measure THIS column — the old target
 										 * (.gui-chat-surface) also contains the panel and the
 										 * rail, so maximizing swallowed the rail. */}
-										{/* Chat-card header row: the Chat|Canvas switch on the left,
-										 * the session-info toggle on the right. A real row rather
+										{/* Chat-card header row: the parent-back button on the left,
+										 * the Chat|Canvas switch + message-tree + session-info toggle
+										 * on the right. A real row rather
 										 * than an absolute overlay — an overlay sat on top of the
 										 * first transcript row (message corner, hover quote pill)
 										 * and stole its pointer. In focus mode the row keeps its
@@ -5990,33 +5991,6 @@ export function ChatView({
 												{/* Voice conversation lives in the composer beside the
 												 *  dictation mic (Rakazo/GrokBot parity) — a header chip
 												 *  read as a stray label, not a call control. */}
-												{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
-												 *  bot 与房间会话是单线对话：没有分支可画，也没有 leaf 可切，
-												 *  所以切换器在这里没有第二个选项。 */}
-												{toolLaneOf(agentRole) === "bot" ? null : (
-													<div className="gui-surface-mode" role="tablist">
-														<button
-															type="button"
-															role="tab"
-															aria-selected={viewMode === "chat"}
-															className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
-															onClick={() => setViewMode("chat")}
-														>
-															<Icon name="chat-history" className="h-3 w-3" />
-															{t("transcript.surfaceChat")}
-														</button>
-														<button
-															type="button"
-															role="tab"
-															aria-selected={viewMode === "canvas"}
-															className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
-															onClick={() => setViewMode("canvas")}
-														>
-															<Icon name="apps-2-ai" className="h-3 w-3" />
-															{t("transcript.surfaceCanvas")}
-														</button>
-													</div>
-												)}
 											</div>
 											{/* Agent island — the conversation's ONE agent identity,
 											 * centered inside the band the scroller reserves for the
@@ -6287,6 +6261,35 @@ export function ChatView({
 													}}
 												/>
 											) : null}
+											{/* Layer-3: Chat | Canvas 顶层切换(canvas = 会话树地图)。
+											 * Seated with the message-tree button on the right (user
+											 * direction): both are ways of looking at the same tree, so
+											 * they belong in one place. bot 与房间会话是单线对话：没有分支可画，
+											 * 也没有 leaf 可切，所以切换器在这里没有第二个选项。 */}
+											{toolLaneOf(agentRole) === "bot" ? null : (
+												<div className="gui-surface-mode" role="tablist">
+													<button
+														type="button"
+														role="tab"
+														aria-selected={viewMode === "chat"}
+														className={`gui-surface-mode-btn${viewMode === "chat" ? " gui-surface-mode-btn--on" : ""}`}
+														onClick={() => setViewMode("chat")}
+													>
+														<Icon name="chat-history" className="h-3 w-3" />
+														{t("transcript.surfaceChat")}
+													</button>
+													<button
+														type="button"
+														role="tab"
+														aria-selected={viewMode === "canvas"}
+														className={`gui-surface-mode-btn${viewMode === "canvas" ? " gui-surface-mode-btn--on" : ""}`}
+														onClick={() => setViewMode("canvas")}
+													>
+														<Icon name="apps-2-ai" className="h-3 w-3" />
+														{t("transcript.surfaceCanvas")}
+													</button>
+												</div>
+											)}
 											{/* Message-tree navigation sits in the header row, left of the
 											 * session-info toggle. The old absolute button floated over
 											 * the first transcript row and stole its hover/quote pill.

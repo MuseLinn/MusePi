@@ -820,6 +820,13 @@ body.mp-menu-open .mp-nav-toggle span:nth-child(3) { transform: translateY(-7px)
 /* ===== 滚动揭示 ===== */
 .mp-reveal { opacity: 0; transform: translateY(18px); transition: opacity 620ms var(--ease), transform 620ms var(--spring); }
 .mp-reveal.is-in { opacity: 1; transform: none; }
+/* Card groups entrance as a cascade (Rakazo feature-grid parity): each
+ * sibling starts 70ms after the previous, capped at six steps. */
+.mp-features > .mp-reveal:nth-child(2), .mp-plans > .mp-reveal:nth-child(2) { transition-delay: 70ms; }
+.mp-features > .mp-reveal:nth-child(3), .mp-plans > .mp-reveal:nth-child(3) { transition-delay: 140ms; }
+.mp-features > .mp-reveal:nth-child(4) { transition-delay: 210ms; }
+.mp-features > .mp-reveal:nth-child(5) { transition-delay: 280ms; }
+.mp-features > .mp-reveal:nth-child(6) { transition-delay: 350ms; }
 
 /* ===== 移动端 ===== */
 /* The bot-team nav item pushed the inline bar past 1280px (measured 36px

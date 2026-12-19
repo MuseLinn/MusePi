@@ -68,7 +68,10 @@ async function readPatch(patchPath: string): Promise<Document | null> {
 	const error = document.errors?.[0];
 	if (error) throw new Error(`profile patch is not readable YAML: ${error.message}`);
 	if (document.contents === null) {
-		document.contents = document.createNode([]);
+		// `createNode([])` infers YAMLSeq<never>, which the Parsed contents
+		// slot rejects; an explicitly typed empty item list keeps the node a
+		// real sequence the writer below can append overrides into.
+		document.contents = document.createNode([]) as (typeof document)["contents"];
 		return document;
 	}
 	if (!isSeq(document.contents)) {
