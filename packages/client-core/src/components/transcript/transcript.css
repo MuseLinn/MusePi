@@ -3344,6 +3344,49 @@ a.tr-tool-search-title:hover {
 	color: var(--fg, oklch(0.5 0 0));
 }
 
+.tr-img-placeholder--error {
+	border-color: color-mix(in oklab, var(--danger, oklch(0.62 0.2 25)) 42%, transparent);
+	background:
+		linear-gradient(color-mix(in oklab, var(--danger, oklch(0.62 0.2 25)) 6%, transparent), color-mix(in oklab, var(--danger, oklch(0.62 0.2 25)) 6%, transparent)),
+		var(--surface, oklch(1 0 0 / 0.02));
+}
+
+.tr-img-placeholder--error .tr-img-ph-title {
+	color: var(--danger, oklch(0.62 0.2 25));
+}
+
+.tr-img-ph-badge {
+	position: relative;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--surface) 70%, transparent);
+	font-size: var(--ui-font-size-2xs, 11px);
+	color: var(--fg-muted);
+}
+
+.tv-disclosure {
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	padding-top: 6px;
+}
+
+.tv-disclosure > summary {
+	cursor: pointer;
+	user-select: none;
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-muted);
+	padding: 2px 0;
+	list-style-position: inside;
+}
+
+.tv-disclosure > summary:hover {
+	color: var(--fg);
+}
+
+.tv-disclosure[open] > summary {
+	margin-bottom: 6px;
+}
+
 .tr-img-ph-prompt {
 	position: relative;
 	font-size: var(--ui-font-size-xs);

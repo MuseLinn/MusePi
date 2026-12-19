@@ -59,7 +59,10 @@ function inferLabelFromCode(code: string): string {
 
 function stripWallTimeFooter(text: string, hasDurationBadge: boolean): string {
 	if (!hasDurationBadge) return text;
-	return text.replace(/\n*\s*Wall time:\s*[\d.]+\s*seconds?\s*$/i, "").trimEnd();
+	return text
+		.replace(/\n*\s*Wall time:\s*[\d.]+\s*seconds?(?=\s*(?:\n|$|Command exited with code))/gi, "")
+		.replace(/\n{3,}/g, "\n\n")
+		.trimEnd();
 }
 
 function Summary({ args, result }: ToolRenderProps): ReactNode {
@@ -131,7 +134,10 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 			)}
 			{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
 			{truncated ? <div className="tv-muted">Output truncated</div> : null}
-			<CodeBlock code={code} lang="javascript" title={codeMeta.join(" · ")} />
+			<details className="tv-disclosure" open={isError && !outputText ? true : undefined}>
+				<summary>{codeMeta.join(" · ")}</summary>
+				<CodeBlock code={code} lang="javascript" />
+			</details>
 			<ResultImages result={result} />
 		</div>
 	);

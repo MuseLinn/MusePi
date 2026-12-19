@@ -2378,7 +2378,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		collapseLongUserMessages = false,
 		defaultRoundFoldExpanded = false,
 		toolCallSummary = true,
-		stickyUserPrompt = true,
+		stickyUserPrompt = false,
 		smoothStreaming = true,
 		taskCardStyle = "swarm",
 		hideToolActivity = false,
@@ -3686,24 +3686,59 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// scrolling to it before widening the window lands on the spacer and the jump
 	// is lost. The scroll then writes the mounted row's offset in a layout effect,
 	// because the row's position only exists after the window commit.
+	const pendingRowScrollRef = useRef<{ index: number; align: "center" | "start"; retries: number } | null>(null);
+	const alignMountedRow = useCallback((index: number, align: "center" | "start"): boolean => {
+		const scroller = scrollerRef.current;
+		if (!scroller) return false;
+		const el = scroller.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
+		if (!el) return false;
+		programmaticScrollRef.current = true;
+		const scrollerRect = scroller.getBoundingClientRect();
+		const elRect = el.getBoundingClientRect();
+		const delta =
+			align === "center"
+				? elRect.top - scrollerRect.top - (scroller.clientHeight - elRect.height) / 2
+				: elRect.top - scrollerRect.top;
+		scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
+		lastObservedScrollTopRef.current = scroller.scrollTop;
+		return true;
+	}, []);
 	const scrollRowIntoView = useCallback(
 		(index: number, align: "center" | "start"): void => {
 			const total = renderRows.length;
 			if (index < 0 || index >= total) return;
+			pendingRowScrollRef.current = { index, align, retries: 6 };
 			setWindowBounds(windowAround(index, total));
 			requestAnimationFrame(() => {
-				const scroller = scrollerRef.current;
-				if (!scroller) return;
-				const el = scroller.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
-				if (!el) return;
-				programmaticScrollRef.current = true;
-				const top = el.offsetTop - (align === "center" ? (scroller.clientHeight - el.offsetHeight) / 2 : 0);
-				scroller.scrollTop = Math.max(0, top);
-				lastObservedScrollTopRef.current = scroller.scrollTop;
+				const pending = pendingRowScrollRef.current;
+				if (!pending || pending.index !== index) return;
+				if (alignMountedRow(pending.index, pending.align)) {
+					pendingRowScrollRef.current = null;
+				}
 			});
 		},
-		[renderRows.length],
+		[renderRows.length, alignMountedRow],
 	);
+	useLayoutEffect(() => {
+		const pending = pendingRowScrollRef.current;
+		if (!pending) return;
+		if (alignMountedRow(pending.index, pending.align)) {
+			pendingRowScrollRef.current = null;
+			return;
+		}
+		if (pending.retries <= 0) {
+			pendingRowScrollRef.current = null;
+			return;
+		}
+		pending.retries -= 1;
+		requestAnimationFrame(() => {
+			const current = pendingRowScrollRef.current;
+			if (!current || current.index !== pending.index) return;
+			if (alignMountedRow(current.index, current.align)) {
+				pendingRowScrollRef.current = null;
+			}
+		});
+	});
 	// Jump points are declared before this callback in source order (the pending-jump
 	// effect and the sticky-prompt handler), so they reach it through a ref rather
 	// than forcing a declaration reorder that would be invisible at the call site.
