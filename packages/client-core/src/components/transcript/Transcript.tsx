@@ -49,6 +49,7 @@ import { fmtDuration } from "../../lib/format";
 import { unmarkImageOrigin, veilImageOrigin } from "../../lib/image-origin";
 import { ircPresentation } from "../../lib/irc";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
+import type { McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
 import { normalizeDisplayContexts } from "../../messages/display-context";
 import type { ToolRenderHost } from "../../tool-render";
 import type { PresentedFile } from "../../tool-render/presented.js";
@@ -454,6 +455,8 @@ export interface TranscriptProps {
 	 *  可用 `children`(内建渲染)增强/追加;缺省 -> 仅内建渲染(inert)。
 	 *  调用方 MUST memoize(身份参与 EntryRow memo 比较)。 */
 	renderTranscriptNode?: (node: TranscriptNodeInjection) => ReactNode;
+	/** Optional host renderer for hoisted MCP App (`ui://`) tool results. */
+	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 }
 
 /** Clock stamp for a branch-switch row. Sibling attempts of one prompt share
@@ -1429,6 +1432,7 @@ interface EntryRowProps {
 	ircContinued?: boolean;
 	/** conversation.chat.node seat 注入 —— 按条目派发(见 TranscriptProps)。 */
 	renderTranscriptNode?: (node: TranscriptNodeInjection) => ReactNode;
+	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 }
 
 /** Advisor-card expansion key: the entry id (wire entries always carry one).
@@ -1561,6 +1565,7 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 	if (prev.onCloseCompaction !== next.onCloseCompaction) return false;
 	if (prev.advisorOpen !== next.advisorOpen || prev.onToggleAdvisor !== next.onToggleAdvisor) return false;
 	if (prev.renderTranscriptNode !== next.renderTranscriptNode) return false;
+	if (prev.renderMcpApp !== next.renderMcpApp) return false;
 	const e = next.entry;
 	if (e.type !== "message" || e.message.role !== "assistant") return true;
 	for (const block of e.message.content) {
@@ -2075,6 +2080,7 @@ const EntryRow = memo(function EntryRow({
 	roomChainPrev = false,
 	roomChainNext = false,
 	renderTranscriptNode,
+	renderMcpApp,
 	errorAttempt,
 }: EntryRowProps): ReactNode {
 	const row = ((): ReactNode => {
@@ -2258,6 +2264,7 @@ const EntryRow = memo(function EntryRow({
 									sources={sources}
 									thinkingLevel={thinkingLevel}
 									onPreviewImage={onPreviewImage}
+									renderMcpApp={renderMcpApp}
 									errorAttempt={errorAttempt}
 									onOpenBot={onOpenBot}
 								/>
@@ -2418,6 +2425,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		onStopSpeak,
 		branchInfo,
 		renderTranscriptNode,
+		renderMcpApp,
 	} = props;
 
 	// Transcript-reading preferences (Settings → 聊天 → 会话): work-details
@@ -4238,8 +4246,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// While a round is still working, an intermediate `toolUse` row must not
 		// claim the turn's usage footer just because a later tool-only row has
 		// no text block yet.
-		const inFlightToolStep =
-			working && isAssistantMessage && entry.message.stopReason === "toolUse";
+		const inFlightToolStep = working && isAssistantMessage && entry.message.stopReason === "toolUse";
 		const usageHere =
 			isAssistantMessage && !inFlightToolStep && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
 		// Exempt rows (artifact cards, produced pictures, tail/hook rows — see
@@ -4438,6 +4445,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							advisorOpen={advisorOpenIds.has(advisorKeyOf(entry))}
 							onToggleAdvisor={toggleAdvisorOpen}
 							renderTranscriptNode={renderTranscriptNode}
+							renderMcpApp={renderMcpApp}
 						/>
 					</RowRailContext.Provider>
 				)}
@@ -4700,6 +4708,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 						taskCardStyle={taskCardStyle}
 						thinkingLevel={thinkingLevel}
 						onPreviewImage={openPreview}
+						renderMcpApp={renderMcpApp}
 					/>
 				</Row>
 			)}
@@ -4722,6 +4731,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							host={host}
 							taskCardStyle={taskCardStyle}
 							onPreviewImage={openPreview}
+							renderMcpApp={renderMcpApp}
 						/>
 					))}
 				</Row>
