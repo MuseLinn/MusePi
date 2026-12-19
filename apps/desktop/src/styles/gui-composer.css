@@ -4182,6 +4182,16 @@ textarea.gui-input,
 	overflow: visible;
 }
 
+/* Focus mode moves the companion into the frame's 64px head band
+ * (`top: 6px`), so containment clips again: the focused card's glow, frost
+ * and content stay inside the rounded corner while only the docked,
+ * non-focused perch above the top edge may escape the frame (W567 keeps
+ * W551's docked perch without weakening the focused containment). */
+.gui-composer--focused .gui-composer-frame.gui-composer-spotlight[data-pet],
+.gui-welcome[data-focused] .gui-composer-frame.gui-composer-spotlight[data-pet] {
+	overflow: hidden;
+}
+
 /* Dual input form (composer-input-style preference): the frame morphs
  * between the radius-xl frame and the radius-full capsule on the same
  * beat as the autosize height spring. In pill form the attachment/quote/

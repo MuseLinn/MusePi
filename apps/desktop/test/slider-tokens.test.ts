@@ -289,8 +289,12 @@ describe("shared slider tokens", () => {
 		expect(chat).toContain(".gui-slider-dot::after");
 		expect(component).toContain("capped?.[index]");
 		// `off` is rung 0 of the ladder and the ladders' first stop, never a
-		// filtered-out label.
-		expect(component).toContain("{ level: null, label: labelFor(null), capped: false, auto: false }");
+		// filtered-out label. Local engines pass a custom offLabel to name that
+		// same unconditional first stop in their own terms (W522), so the label
+		// falls back to labelFor(null) only when no override is supplied.
+		expect(component).toContain(
+			"{ level: null, label: options.offLabel ?? labelFor(null), capped: false, auto: false }",
+		);
 	});
 
 	test("reduced motion drops the new transitions", () => {
