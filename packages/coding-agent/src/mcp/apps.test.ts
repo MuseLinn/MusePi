@@ -5,6 +5,8 @@ import {
 	extractMCPAppMeta,
 	isToolCallableByApp,
 	isToolVisibleToModel,
+	matchMCPAppsForFile,
+	normalizeMCPAppFileExtension,
 	sanitizeMCPAppResourceUri,
 	serverSupportsMCPApps,
 } from "./apps";
@@ -160,5 +162,30 @@ describe("MCP Apps (SEP-1865)", () => {
 			visibility: ["model", "app"],
 			entrypoints: [{ type: "aux_pane", title: "Deployments" }],
 		});
+	});
+
+	test("matches file entrypoints by normalized extension", () => {
+		const apps = [
+			{
+				name: "topo",
+				ui: {
+					resourceUri: "ui://acme/topo.html",
+					visibility: ["app"] as const,
+					entrypoints: [{ type: "file" as const, extensions: [".acmetopo", ".topo"] }],
+				},
+			},
+			{
+				name: "dashboard",
+				ui: {
+					resourceUri: "ui://acme/dash.html",
+					visibility: ["model", "app"] as const,
+					entrypoints: [{ type: "aux_pane" as const, title: "Dashboard" }],
+				},
+			},
+		];
+		expect(normalizeMCPAppFileExtension("C:\\work\\net.ACMETOPO")).toBe(".acmetopo");
+		expect(normalizeMCPAppFileExtension("README")).toBeUndefined();
+		expect(matchMCPAppsForFile(apps, "/repo/graph.TOPO").map(a => a.name)).toEqual(["topo"]);
+		expect(matchMCPAppsForFile(apps, "/repo/data.json")).toEqual([]);
 	});
 });

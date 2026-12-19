@@ -182,3 +182,30 @@ export function isToolCallableByApp(tool: MCPToolDefinition): boolean {
 
 	return parseVisibility(rawVisibility).includes("app");
 }
+
+/** Normalize a file path or extension to a lowercase `.ext` string (or `undefined`). */
+export function normalizeMCPAppFileExtension(filePathOrExt: string): string | undefined {
+	const trimmed = filePathOrExt.trim();
+	if (!trimmed) return undefined;
+	const base = trimmed.split(/[\\/]/).pop() ?? "";
+	const dot = base.lastIndexOf(".");
+	if (dot < 0 || dot === base.length - 1) return undefined;
+	return base.slice(dot).toLowerCase();
+}
+
+/**
+ * Match MCP Apps declaring a `com.google.antigravity/ui` `file` entrypoint for
+ * the given file path or extension.
+ */
+export function matchMCPAppsForFile<T extends { readonly ui?: MCPAppMeta }>(
+	apps: readonly T[],
+	filePathOrExt: string,
+): T[] {
+	const ext = normalizeMCPAppFileExtension(filePathOrExt);
+	if (!ext) return [];
+	return apps.filter(app =>
+		app.ui?.entrypoints?.some(
+			ep => ep.type === "file" && ep.extensions?.some(candidate => candidate.toLowerCase() === ext),
+		),
+	);
+}

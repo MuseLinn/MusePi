@@ -299,5 +299,20 @@ export class McpAppTabStore {
 	}
 }
 
+/** Match MCP App descriptors declaring a `file` entrypoint for the given path/extension. */
+export function matchMcpAppsForFile(apps: readonly McpAppDescriptor[], filePathOrExt: string): McpAppDescriptor[] {
+	const trimmed = filePathOrExt.trim();
+	if (!trimmed) return [];
+	const base = trimmed.split(/[\\/]/).pop() ?? "";
+	const dot = base.lastIndexOf(".");
+	if (dot < 0 || dot === base.length - 1) return [];
+	const ext = base.slice(dot).toLowerCase();
+	return apps.filter(app =>
+		app.ui?.entrypoints?.some(
+			ep => ep.type === "file" && ep.extensions?.some(candidate => candidate.toLowerCase() === ext),
+		),
+	);
+}
+
 /** Shared singleton store for the active desktop window's `aux_pane` MCP App tabs. */
 export const mcpAppTabStore = new McpAppTabStore();
