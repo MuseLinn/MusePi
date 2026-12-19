@@ -75,6 +75,7 @@ let slotOwnerSeq = 0;
 function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 	return {
 		agnes_video_gen: agnesVideoGenRenderer,
+		generate_video: agnesVideoGenRenderer,
 		ask: askRenderer,
 		ast_edit: astEditRenderer,
 		ast_grep: astGrepRenderer,

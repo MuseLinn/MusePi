@@ -1,0 +1,122 @@
+/**
+ * `generate_video` — provider-agnostic video generation tool.
+ *
+ * Routes requests through `video-providers.ts` so both built-in backends
+ * (`agnes`, `agnes-global`) and extension/user-registered custom video
+ * providers share one tool name, schema, and transcript card contract.
+ * `agnes_video_gen` remains registered as a backwards-compatible alias.
+ */
+import { type } from "@musepi/musepi-type";
+import { untilAborted } from "@musepi/pi-utils";
+import type { CustomTool } from "../extensibility/custom-tools/types";
+import { agnesVideoGenTool } from "./agnes-video-gen";
+import {
+	candidateVideoProviders,
+	getVideoProvider,
+	type VideoGenerationDetails,
+	type VideoProvider,
+	type VideoProviderResolveContext,
+} from "./video-providers";
+
+const generateVideoSchema = type({
+	prompt: type("string").describe("Text description of the video content"),
+	"provider?": type("string").describe(
+		"Optional video provider id (built-in: agnes, agnes-global; or any registered custom provider). Defaults to auto-resolution.",
+	),
+	"model?": type("string").describe("Optional provider-specific video model id"),
+	"image?": type("string").describe("Image URL for image-to-video workflows"),
+	"mode?": type.enumerated("ti2vid", "keyframes").describe("Generation mode"),
+	"height?": type("number").describe("Video height (default 768)"),
+	"width?": type("number").describe("Video width (default 1152)"),
+	"num_frames?": type("number.integer <= 441").describe("Number of frames (<= 441, 8n+1 for Agnes)"),
+	"frame_rate?": type("number >= 1").and("number <= 60").describe("Frame rate (1-60)"),
+	"negative_prompt?": type("string").describe("Negative prompt describing content to avoid"),
+	"seed?": type("number").describe("Random seed for reproducible results"),
+	"num_inference_steps?": type("number").describe("Number of inference steps"),
+	"keyframes?": type("string[]").describe("Keyframe image URLs for keyframe animation"),
+	"wait?": type("boolean").describe(
+		"Wait for generation to finish before returning (default false: submit and deliver as a background job)",
+	),
+});
+
+export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGenerationDetails> = {
+	name: "generate_video",
+	label: "GenerateVideo",
+	strict: false,
+	approval: "write",
+	description:
+		"Generate a video from a text prompt (and optional reference image/keyframes) using the active or requested video generation provider (built-in or extension-registered).",
+	parameters: generateVideoSchema,
+	async execute(toolCallId, params, onUpdate, ctx, signal) {
+		return untilAborted(signal, async () => {
+			const sessionId = ctx.sessionManager.getSessionId();
+			const fetchImpl = ctx.fetch ?? fetch;
+			const resolveCtx: VideoProviderResolveContext = {
+				sessionId,
+				activeModelProvider: ctx.model?.provider,
+				getApiKeyForProvider: (provider, sid) => ctx.modelRegistry.getApiKeyForProvider(provider, sid),
+			};
+
+			const requested = params.provider?.trim() || undefined;
+			const candidates = candidateVideoProviders(requested, ctx.model?.provider);
+
+			for (const providerId of candidates) {
+				const custom = getVideoProvider(providerId);
+				if (custom) {
+					const available = custom.isAvailable ? await custom.isAvailable(resolveCtx) : true;
+					if (!available) continue;
+					const result = await custom.generate(
+						{
+							prompt: params.prompt,
+							image: params.image,
+							mode: params.mode,
+							width: params.width,
+							height: params.height,
+							numFrames: params.num_frames,
+							frameRate: params.frame_rate,
+							negativePrompt: params.negative_prompt,
+							seed: params.seed,
+							numInferenceSteps: params.num_inference_steps,
+							keyframes: params.keyframes,
+							wait: params.wait,
+							model: params.model,
+							signal,
+							fetchImpl,
+						},
+						resolveCtx,
+					);
+					return {
+						content: [{ type: "text", text: result.text }],
+						details: {
+							...result.details,
+							provider: result.details.provider ?? providerId,
+						},
+					};
+				}
+
+				if (providerId === "agnes" || providerId === "agnes-global") {
+					const agnesResult = await agnesVideoGenTool.execute(toolCallId, params, onUpdate, ctx, signal);
+					return {
+						content: agnesResult.content,
+						details: {
+							...agnesResult.details,
+							provider: providerId as VideoProvider,
+						},
+					};
+				}
+			}
+
+			return {
+				content: [
+					{
+						type: "text",
+						text: requested
+							? `Requested video provider "${requested}" is not registered or unavailable.`
+							: "No video generation provider is available. Configure AGNES_API_KEY / AGNES_GLOBAL_API_KEY or register a custom video provider.",
+					},
+				],
+				details: { taskId: "", videoId: "", status: "missing_provider" },
+			};
+		});
+	},
+};

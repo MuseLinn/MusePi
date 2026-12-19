@@ -81,17 +81,21 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 		);
 	}
 
-	const badges = [state, duration, displaySize].filter(Boolean);
+	const provider = str(details?.provider);
+	const model = str(details?.model);
+	const badges = [provider, model, state, duration, displaySize].filter(Boolean);
 
 	return (
 		<div className="tv-cells">
 			{videoUrl ? <ResultVideo src={videoUrl} title={prompt ?? undefined} /> : null}
 			{prompt ? <div className="tv-prose">{prompt}</div> : null}
 			{badges.length > 0 ? <Badges items={badges} /> : null}
-			{(state || duration || displaySize) && (
+			{(state || duration || displaySize || provider || model) && (
 				<details className="tv-disclosure">
 					<summary>{t("tools.videoStatus")}</summary>
 					<KvGrid>
+						{provider ? <Kv k="Provider">{provider}</Kv> : null}
+						{model ? <Kv k="Model">{model}</Kv> : null}
 						{state ? <Kv k={t("tools.videoStatus")}>{state}</Kv> : null}
 						{duration ? <Kv k={t("tools.videoDuration")}>{duration}</Kv> : null}
 						{displaySize ? <Kv k={t("tools.videoSize")}>{displaySize}</Kv> : null}

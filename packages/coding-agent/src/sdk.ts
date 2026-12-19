@@ -274,6 +274,7 @@ import {
 	xdevEntries,
 } from "./tools";
 import { agnesVideoGenTool } from "./tools/agnes-video-gen";
+import { generateVideoTool } from "./tools/generate-video";
 import { isMCPToolName, normalizeToolNames } from "./tools/builtin-names";
 import { ToolContextStore } from "./tools/context";
 import { isIrcEnabled } from "./tools/coordination";
@@ -2566,8 +2567,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				customTools.push(ttsTool as unknown as CustomTool);
 			}
 
-			// Agnes video generation (custom tool, settings-gated like speechgen).
+			// Video generation: generic `generate_video` (supports built-in &
+			// extension-registered custom providers) plus backwards-compatible
+			// `agnes_video_gen` alias.
 			if (settings.get("agnes_video_gen.enabled")) {
+				customTools.push(generateVideoTool as unknown as CustomTool);
 				customTools.push(agnesVideoGenTool as unknown as CustomTool);
 			}
 			// Collab share tool (default enabled): lets the agent start/stop
