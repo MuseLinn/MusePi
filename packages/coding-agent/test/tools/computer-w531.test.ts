@@ -251,12 +251,20 @@ describe("W531 desktop.window and internal window filtering", () => {
 });
 
 describe("W531 desktop.launch direct path and native fallback", () => {
-	it("launches an existing .exe path directly and rejects scripts or missing paths", async () => {
+	it("launches an existing executable target directly and rejects scripts or missing paths", async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-w531-launch-"));
-		const exe = path.join(dir, "tool.exe");
-		const bat = path.join(dir, "tool.bat");
-		fs.writeFileSync(exe, "");
-		fs.writeFileSync(bat, "@echo off");
+		// Direct targets are platform-specific by design: .exe files on Windows,
+		// .desktop entries on Linux, .app bundles on macOS.
+		const exe =
+			process.platform === "win32"
+				? path.join(dir, "tool.exe")
+				: process.platform === "darwin"
+					? path.join(dir, "Tool.app")
+					: path.join(dir, "tool.desktop");
+		const scriptFile = path.join(dir, process.platform === "win32" ? "tool.bat" : "tool.sh");
+		if (process.platform === "darwin") fs.mkdirSync(exe);
+		else fs.writeFileSync(exe, "");
+		fs.writeFileSync(scriptFile, "@echo off");
 		const session = new FakeNativeSession([]);
 		// Never actually spawn in the test; record the command and return a fake pid.
 		const originalSpawn = Bun.spawn;
@@ -270,8 +278,8 @@ describe("W531 desktop.launch direct path and native fallback", () => {
 			expect(result.ok).toBe(true);
 			expect(result.ok && result.payload.returnValue).toEqual({ pid: 4242, path: exe });
 			expect(spawned).toHaveLength(1);
-			expect(spawned[0]?.join(" ")).toContain("tool.exe");
-			const script = await runCode(session, `await desktop.launch(${JSON.stringify(bat)});`);
+			expect(spawned[0]?.join(" ")).toContain(path.basename(exe));
+			const script = await runCode(session, `await desktop.launch(${JSON.stringify(scriptFile)});`);
 			expect(script.ok).toBe(false);
 			const missing = await runCode(
 				session,
@@ -284,36 +292,41 @@ describe("W531 desktop.launch direct path and native fallback", () => {
 		}
 	});
 
-	it("falls back to the filesystem catalogue when the native launch reports InvalidTarget", async () => {
-		const root = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-w531-cat-"));
-		const programs = path.join(root, "Microsoft", "Windows", "Start Menu", "Programs");
-		fs.mkdirSync(programs, { recursive: true });
-		fs.writeFileSync(path.join(programs, "Notepad.lnk"), "");
-		const oldProgramData = process.env.ProgramData;
-		process.env.ProgramData = root;
-		const session = new FakeNativeSession([]);
-		session.openApplication = async () => {
-			throw new Error('InvalidTarget: no installed app matches "notepad"');
-		};
-		const originalSpawn = Bun.spawn;
-		const spawned: string[][] = [];
-		(Bun as unknown as { spawn: unknown }).spawn = ((argv: string[]) => {
-			spawned.push(argv);
-			return { pid: 5151, unref() {} };
-		}) as typeof Bun.spawn;
-		try {
-			const result = await runCode(session, 'return await desktop.launch("notepad");');
-			expect(result.ok).toBe(true);
-			const value = result.ok ? (result.payload.returnValue as { pid?: number; path: string }) : null;
-			expect(value?.pid).toBe(5151);
-			expect(value?.path).toContain("Notepad.lnk");
-		} finally {
-			if (oldProgramData === undefined) delete process.env.ProgramData;
-			else process.env.ProgramData = oldProgramData;
-			(Bun as unknown as { spawn: unknown }).spawn = originalSpawn;
-			fs.rmSync(root, { recursive: true, force: true });
-		}
-	});
+	// The filesystem catalogue fallback exercises the Windows Start Menu scan
+	// (ProgramData *.lnk), so only Windows has this catalogue shape.
+	it.skipIf(process.platform !== "win32")(
+		"falls back to the filesystem catalogue when the native launch reports InvalidTarget",
+		async () => {
+			const root = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-w531-cat-"));
+			const programs = path.join(root, "Microsoft", "Windows", "Start Menu", "Programs");
+			fs.mkdirSync(programs, { recursive: true });
+			fs.writeFileSync(path.join(programs, "Notepad.lnk"), "");
+			const oldProgramData = process.env.ProgramData;
+			process.env.ProgramData = root;
+			const session = new FakeNativeSession([]);
+			session.openApplication = async () => {
+				throw new Error('InvalidTarget: no installed app matches "notepad"');
+			};
+			const originalSpawn = Bun.spawn;
+			const spawned: string[][] = [];
+			(Bun as unknown as { spawn: unknown }).spawn = ((argv: string[]) => {
+				spawned.push(argv);
+				return { pid: 5151, unref() {} };
+			}) as typeof Bun.spawn;
+			try {
+				const result = await runCode(session, 'return await desktop.launch("notepad");');
+				expect(result.ok).toBe(true);
+				const value = result.ok ? (result.payload.returnValue as { pid?: number; path: string }) : null;
+				expect(value?.pid).toBe(5151);
+				expect(value?.path).toContain("Notepad.lnk");
+			} finally {
+				if (oldProgramData === undefined) delete process.env.ProgramData;
+				else process.env.ProgramData = oldProgramData;
+				(Bun as unknown as { spawn: unknown }).spawn = originalSpawn;
+				fs.rmSync(root, { recursive: true, force: true });
+			}
+		},
+	);
 });
 
 describe("W531 background typing warning and AX role diagnostics", () => {

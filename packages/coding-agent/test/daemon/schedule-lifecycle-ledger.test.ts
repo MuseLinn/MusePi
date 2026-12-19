@@ -34,6 +34,8 @@ type ClearableHandle = Parameters<typeof clearInterval>[0];
 function makeServer(): DaemonServer {
 	const host = {
 		cwd: () => process.cwd(),
+		// SecretService resolves its directory through the host settings accessor.
+		settings: () => undefined,
 		projectionRegistry: new SessionProjectionRegistry(),
 		get: () => undefined,
 		snapshot: async () => ({ entries: [], state: {} }),

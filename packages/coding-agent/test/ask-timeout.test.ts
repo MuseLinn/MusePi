@@ -15,8 +15,11 @@ type AskSelect = (
 ) => Promise<string | undefined>;
 
 async function drainMicrotasks(): Promise<void> {
-	await Promise.resolve();
-	await Promise.resolve();
+	// The abort → untilAborted rejection → auto-select chain settles over several
+	// microtask turns. Bun 1.5 schedules them less eagerly than earlier runtimes,
+	// so two awaits can observe the state before the result lands; drain a full
+	// turn's worth instead.
+	for (let i = 0; i < 60; i++) await Promise.resolve();
 }
 
 function createAskTool(): AskTool {

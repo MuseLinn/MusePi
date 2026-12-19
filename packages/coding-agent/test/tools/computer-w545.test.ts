@@ -309,8 +309,16 @@ describe("W545 per-app consent gating", () => {
 
 	it("requires consent before launching a direct executable", async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-w545-launch-"));
-		const exe = path.join(dir, "tool.exe");
-		fs.writeFileSync(exe, "");
+		// Direct launch targets are platform-specific: .exe on Windows, .desktop
+		// on Linux, .app bundles on macOS.
+		const exe =
+			process.platform === "win32"
+				? path.join(dir, "tool.exe")
+				: process.platform === "darwin"
+					? path.join(dir, "Tool.app")
+					: path.join(dir, "tool.desktop");
+		if (process.platform === "darwin") fs.mkdirSync(exe);
+		else fs.writeFileSync(exe, "");
 		const originalSpawn = Bun.spawn;
 		let spawned = 0;
 		(Bun as unknown as { spawn: unknown }).spawn = (() => {

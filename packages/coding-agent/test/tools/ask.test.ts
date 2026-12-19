@@ -91,7 +91,7 @@ describe("AskTool cancellation", () => {
 			abort,
 		});
 
-		expect(
+		await expect(
 			tool.execute(
 				"call-1",
 				{
@@ -156,7 +156,7 @@ describe("AskTool cancellation", () => {
 			abort,
 		});
 
-		expect(
+		await expect(
 			tool.execute(
 				"call-timeout-cancel",
 				{

@@ -142,6 +142,8 @@ describe("browser tool schema", () => {
 				checked: null,
 				replace: null,
 				login: null,
+				card: null,
+				contact: null,
 				selector: null,
 				fullPage: null,
 				region: null,

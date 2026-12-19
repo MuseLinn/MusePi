@@ -120,6 +120,7 @@ const BUNDLED_SKILL_NAMES: readonly string[] = [
 	"musepi-plugin-dev",
 	"ui-ux-pro-max",
 	"board-design",
+	"companion-design",
 	"office",
 ];
 
