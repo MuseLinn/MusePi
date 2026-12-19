@@ -6055,6 +6055,26 @@ a.tr-tool-search-title:hover {
 	pointer-events: auto;
 }
 
+/* Keep the reaction dock anchored to the message bubble itself instead of
+ * dropping below the turn timer / usage metadata rows (`.tr-working`,
+ * `.tr-usage-wrap`) and timestamp inside bot chat flex-column bodies. */
+.tr-row--botchat > .tr-body > .tr-bot-reaction-dock {
+	order: 1;
+}
+
+.tr-row--botchat > .tr-body > .tr-working {
+	order: 2;
+}
+
+.tr-row--botchat > .tr-body > .tr-usage-wrap {
+	order: 3;
+}
+
+.tr-row--botchat > .tr-body > .tr-bot-time,
+.tr-row--botchat > .tr-body > .tr-bot-unread {
+	order: 4;
+}
+
 .tr-bot-reaction-chip {
 	position: relative;
 	display: inline-flex;
