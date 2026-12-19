@@ -306,6 +306,8 @@ export const agents = {
 	"agents.botEngineBuiltinModels": "Built-in MusePi models",
 	"agents.botEngineRailLabel": "Agent categories",
 	"agents.botEngineRailKeys": "← → switch category",
+	"agents.botModelProviderFilter": "Filter by provider",
+	"agents.botModelProviderAll": "All",
 	"agents.botEngineSignInNeededHint": "Sign in from Local Agent settings first",
 	"agents.botEngineNotDetectedHint": "Install or refresh in Local Agent settings",
 	"agents.botEngineLoginUnknownHint": "Refresh the sign-in state in Local Agent settings",

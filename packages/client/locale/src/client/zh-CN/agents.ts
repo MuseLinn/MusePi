@@ -309,6 +309,8 @@ export const agents = {
 	"agents.botEngineBuiltinModels": "MusePi 内置模型",
 	"agents.botEngineRailLabel": "Agent 分类",
 	"agents.botEngineRailKeys": "← → 切换分类",
+	"agents.botModelProviderFilter": "按供应商筛选",
+	"agents.botModelProviderAll": "全部",
 	"agents.botEngineSignInNeededHint": "请先在本地 Agent 设置中登录",
 	"agents.botEngineNotDetectedHint": "可在本地 Agent 设置中安装或刷新",
 	"agents.botEngineLoginUnknownHint": "可在本地 Agent 设置中刷新登录态",

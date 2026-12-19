@@ -192,7 +192,7 @@
 		"@embedpdf/plugin-thumbnail": "2.15.1",
 		"@embedpdf/plugin-viewport": "2.15.1",
 		"@embedpdf/plugin-zoom": "2.15.1",
-		"@lobehub/icons": "^6.16.0",
+		"@lobehub/icons": "catalog:",
 		"@milkdown/crepe": "7.21.3",
 		"@milkdown/kit": "7.21.3",
 		"@musepi/client-locale": "workspace:*",

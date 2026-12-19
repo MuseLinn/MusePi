@@ -51,7 +51,7 @@ function scene(): ReactNode {
 					</span>
 				</span>
 			</div>
-			{/* Monogram fallback (codex ships no mark in the vendored set). */}
+			{/* Monogram fallback (custom engine id ships no LobeHub brand mark). */}
 			<div className="gui-agent-island" data-engine-head="mono" style={{ display: "flex", alignItems: "center", gap: 10 }}>
 				<span className="gui-agent-island-avatar">
 					<AgentAvatar state="listening" preset="pet" style="heart" size={28} seed="leo" tint="#3da35d" />
@@ -59,7 +59,7 @@ function scene(): ReactNode {
 				<span className="gui-agent-island-copy">
 					<span className="gui-agent-island-line">
 						<span className="gui-agent-island-name">Leo·研发</span>
-						<BotEngineBadge engine="local:codex" />
+						<BotEngineBadge engine="local:my-agent" />
 					</span>
 				</span>
 			</div>
@@ -120,7 +120,7 @@ export default {
 			builtinPresent: false,
 			monoPresent: true,
 			monoDiscW: { min: 18, max: 20 },
-			monoText: "CO",
+			monoText: "MA",
 			islandFaceBadgeCount: 0,
 		},
 	},

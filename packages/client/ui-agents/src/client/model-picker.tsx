@@ -20,6 +20,7 @@
  */
 
 import { t } from "@musepi/client-core";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { matchesFuzzyQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
@@ -182,6 +183,48 @@ function ArrowRight(): ReactNode {
 
 const EMPTY_PICKER_OPTIONS: readonly BotChoiceOption[] = [];
 
+/** The provider-filter radio meaning "every provider in the built-in list". */
+export const ALL_MODEL_PROVIDERS = "__all__";
+
+export interface ModelProviderFilter {
+	id: string;
+	label: string;
+	sampleModelId: string;
+	count: number;
+}
+
+/** Built-in model values are `provider/modelId` (the same identity grammar
+ *  as the workbench model menu); the built-in list is grouped by provider. */
+function optionProvider(option: BotChoiceOption): { id: string; label: string; modelId: string } {
+	const slash = option.value.indexOf("/");
+	const hasProvider = slash > 0;
+	const id = hasProvider ? option.value.slice(0, slash) : option.group?.trim() || option.value;
+	const modelId = hasProvider ? option.value.slice(slash + 1) : option.value;
+	return { id, label: option.group?.trim() || id, modelId };
+}
+
+/** Providers present in the built-in catalog, in first-appearance order
+ *  (matches the list's provider grouping): one chip per provider id, labelled
+ *  with the caller's provider display label. */
+export function modelProviderFilters(options: readonly BotChoiceOption[]): ModelProviderFilter[] {
+	const byProvider = new Map<string, ModelProviderFilter>();
+	for (const option of options) {
+		const provider = optionProvider(option);
+		if (!provider.id) continue;
+		const existing = byProvider.get(provider.id);
+		if (existing) existing.count += 1;
+		else {
+			byProvider.set(provider.id, {
+				id: provider.id,
+				label: provider.label,
+				sampleModelId: provider.modelId,
+				count: 1,
+			});
+		}
+	}
+	return [...byProvider.values()];
+}
+
 export function BotChoicePicker({
 	value,
 	options = EMPTY_PICKER_OPTIONS,
@@ -204,6 +247,7 @@ export function BotChoicePicker({
 	const [query, setQuery] = useState("");
 	const [highlight, setHighlight] = useState(0);
 	const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
+	const [providerFilter, setProviderFilter] = useState<string>(ALL_MODEL_PROVIDERS);
 	const [internalCategory, setInternalCategory] = useState<string>(() => categories?.[0]?.id ?? "");
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const searchRef = useRef<HTMLInputElement | null>(null);
@@ -246,9 +290,24 @@ export function BotChoicePicker({
 		: undefined;
 	const activeCategoryId = activeCategory?.id ?? "";
 	const sourceOptions = activeCategory ? activeCategory.options : options;
+	const builtinProviderMode = railMode && activeCategory?.kind === "builtin";
+	const providerFilters = useMemo(
+		() => (builtinProviderMode ? modelProviderFilters(sourceOptions) : []),
+		[builtinProviderMode, sourceOptions],
+	);
+	const activeProviderId =
+		builtinProviderMode && providerFilters.some(item => item.id === providerFilter)
+			? providerFilter
+			: ALL_MODEL_PROVIDERS;
+	const scopedOptions =
+		activeProviderId === ALL_MODEL_PROVIDERS
+			? sourceOptions
+			: sourceOptions.filter(option => optionProvider(option).id === activeProviderId);
+	const providerKey = providerFilters.map(item => item.id).join("|");
 
 	const railRef = useRef<HTMLDivElement | null>(null);
 	const railScrollRef = useRef<HTMLDivElement | null>(null);
+	const providerScrollRef = useRef<HTMLDivElement | null>(null);
 	const {
 		setRoot: setThumbRoot,
 		thumbRef,
@@ -256,6 +315,7 @@ export function BotChoicePicker({
 		onScroll: placeThumbOnScroll,
 	} = useSlidingThumb(railMode ? activeCategoryId : null);
 	useScrollShadow(railScrollRef);
+	useScrollShadow(providerScrollRef);
 	const setRail = useCallback(
 		(el: HTMLDivElement | null): void => {
 			railRef.current = el;
@@ -293,13 +353,22 @@ export function BotChoicePicker({
 	}, []);
 	useEffect(() => () => window.clearTimeout(railTipTimer.current), []);
 
-	// Switching category is a fresh view: the old query must not hide the new
-	// category's rows, and nested profile groups start folded.
+	// Switching category is a fresh view: the old query/provider must not hide
+	// the new category's rows, and nested profile groups start folded.
 	useEffect(() => {
 		setQuery("");
 		setHighlight(0);
 		setExpandedGroups(new Set());
+		setProviderFilter(ALL_MODEL_PROVIDERS);
 	}, [activeCategoryId]);
+
+	// A catalog refresh can remove the provider that was filtering the built-in
+	// list; fall back to "all" instead of leaving an empty filtered list.
+	useEffect(() => {
+		if (providerFilter === ALL_MODEL_PROVIDERS) return;
+		if (providerKey.split("|").includes(providerFilter)) return;
+		setProviderFilter(ALL_MODEL_PROVIDERS);
+	}, [providerFilter, providerKey]);
 
 	const storedLabel = useMemo(() => {
 		if (railMode && categories) {
@@ -331,12 +400,12 @@ export function BotChoicePicker({
 	const rows = useMemo((): VisibleRow[] => {
 		const searching = query.trim().length > 0;
 		const matched = searching
-			? sourceOptions.filter(
+			? scopedOptions.filter(
 					option =>
 						matchesFuzzyQuery(query, `${option.group ?? ""} ${option.label} ${option.value}`) ||
 						option.children?.some(child => matchesFuzzyQuery(query, `${child.label} ${child.value}`)),
 				)
-			: sourceOptions;
+			: scopedOptions;
 		const visible: VisibleRow[] = [];
 		const allowInherit = railMode ? activeCategory?.allowInherit === true : true;
 		if (allowInherit && matchesFuzzyQuery(query, inheritLabel)) {
@@ -353,8 +422,11 @@ export function BotChoicePicker({
 		// A stored value with no row (a deleted preset, a role alias, a model
 		// removed from the catalog) is pinned above the catalog inside the
 		// category that owns it: dropping it would show the field as unset and
-		// let the next save erase it. A value owned by another category is left
-		// to that category instead of appearing under the wrong engine.
+		// let the next save erase it. Pinning checks the FULL category catalog,
+		// not the provider-filtered slice: a built-in model that exists under
+		// another provider is not "missing" just because the chip filter hides
+		// it, while a genuinely removed value stays pinned in the built-in
+		// category even while another provider is selected.
 		const selectsChild = (option: BotChoiceOption): boolean =>
 			option.children?.some(child => child.value === value) === true;
 		const needsPin = value !== "" && !sourceOptions.some(option => option.value === value || selectsChild(option));
@@ -411,6 +483,7 @@ export function BotChoicePicker({
 		inheritLabel,
 		query,
 		railMode,
+		scopedOptions,
 		sourceOptions,
 		value,
 	]);
@@ -442,10 +515,51 @@ export function BotChoicePicker({
 		[railMode, categories, activeCategoryId, switchCategory],
 	);
 
+	// Provider chip selection filters the built-in catalog only; the search
+	// query composes with it (it is NOT cleared here) while the list highlight
+	// and group folds reset to the new filtered view.
+	const selectProvider = useCallback((nextId: string): void => {
+		setProviderFilter(nextId);
+		setHighlight(0);
+		setExpandedGroups(new Set());
+	}, []);
+
+	const onProviderKeyDown = useCallback(
+		(event: React.KeyboardEvent<HTMLDivElement>): void => {
+			const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+			if (!keys.includes(event.key)) return;
+			const items = [
+				...(providerScrollRef.current?.querySelectorAll<HTMLElement>("[data-bot-picker-provider]") ?? []),
+			];
+			if (items.length === 0) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const focusedIndex = items.indexOf(document.activeElement as HTMLElement);
+			const currentId =
+				focusedIndex >= 0 ? (items[focusedIndex]?.dataset.botPickerProvider ?? activeProviderId) : activeProviderId;
+			const currentIndex = Math.max(
+				0,
+				items.findIndex(item => item.dataset.botPickerProvider === currentId),
+			);
+			let nextIndex = currentIndex;
+			if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + items.length) % items.length;
+			else if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % items.length;
+			else if (event.key === "Home") nextIndex = 0;
+			else nextIndex = items.length - 1;
+			const next = items[nextIndex];
+			const nextId = next?.dataset.botPickerProvider;
+			if (!next || !nextId) return;
+			selectProvider(nextId);
+			window.requestAnimationFrame(() => next.focus());
+		},
+		[activeProviderId, selectProvider],
+	);
+
 	useEffect(() => {
 		if (!open) return;
 		setQuery("");
 		setHighlight(0);
+		setProviderFilter(ALL_MODEL_PROVIDERS);
 		// The search field takes focus so the keyboard can narrow and pick
 		// without reaching for the pointer first.
 		const id = requestAnimationFrame(() => searchRef.current?.focus());
@@ -548,6 +662,60 @@ export function BotChoicePicker({
 	let lastGroup: string | undefined;
 	const listId = `gui-bot-picker-${field}-list`;
 	const optionId = (index: number): string => `gui-bot-picker-${field}-option-${index}`;
+	const providerVisible = railMode && activeCategory?.kind === "builtin" && providerFilters.length > 0;
+	const providerRow = providerVisible ? (
+		<div
+			ref={providerScrollRef}
+			className="gui-fade-scroll gui-bot-picker-provider-scroll"
+			role="radiogroup"
+			aria-label={t("agents.botModelProviderFilter")}
+			aria-controls={listId}
+			data-bot-picker-providers=""
+			onKeyDown={onProviderKeyDown}
+		>
+			<button
+				type="button"
+				role="radio"
+				aria-checked={activeProviderId === ALL_MODEL_PROVIDERS}
+				tabIndex={activeProviderId === ALL_MODEL_PROVIDERS ? 0 : -1}
+				className={`gui-bot-picker-provider-chip${
+					activeProviderId === ALL_MODEL_PROVIDERS ? " gui-bot-picker-provider-chip--on" : ""
+				}`}
+				data-bot-picker-provider={ALL_MODEL_PROVIDERS}
+				data-bot-picker-provider-count={sourceOptions.length}
+				title={t("agents.botModelProviderAll")}
+				onClick={() => selectProvider(ALL_MODEL_PROVIDERS)}
+			>
+				<span className="gui-bot-picker-provider-icon" aria-hidden="true">
+					<Icon name="apps-2-ai" className="h-3.5 w-3.5" />
+				</span>
+				<span className="gui-bot-picker-provider-label">{t("agents.botModelProviderAll")}</span>
+			</button>
+			{providerFilters.map(item => {
+				const on = activeProviderId === item.id;
+				return (
+					<button
+						key={item.id}
+						type="button"
+						role="radio"
+						aria-checked={on}
+						tabIndex={on ? 0 : -1}
+						className={`gui-bot-picker-provider-chip${on ? " gui-bot-picker-provider-chip--on" : ""}`}
+						data-bot-picker-provider={item.id}
+						data-bot-picker-provider-count={item.count}
+						title={item.label}
+						onClick={() => selectProvider(item.id)}
+					>
+						<span className="gui-bot-picker-provider-icon" aria-hidden="true">
+							<ModelBrandIcon provider={item.id} modelId={item.sampleModelId} size={14} />
+						</span>
+						<span className="gui-bot-picker-provider-label">{item.label}</span>
+					</button>
+				);
+			})}
+		</div>
+	) : null;
+
 	const listRows = rows.map((row, index) => {
 		const header = row.group !== undefined && row.group !== lastGroup ? row.group : undefined;
 		lastGroup = row.group ?? lastGroup;
@@ -762,6 +930,7 @@ export function BotChoicePicker({
 										← →
 									</span>
 								</div>
+								{providerRow}
 								{searchBox}
 								{listBox}
 								{footerSlot}

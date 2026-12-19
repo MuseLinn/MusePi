@@ -27,6 +27,7 @@
 			"@bufbuild/protobuf": "^2.12.1",
 			"@bufbuild/protoc-gen-es": "^2.12.1",
 			"@deepseek-ai/cordis": "4.1.0",
+			"@lobehub/icons": "^6.16.0",
 			"@musepi/hashline": "0.8.3-beta.1",
 			"@musepi/musepi-stats": "0.8.3-beta.1",
 			"@musepi/musepi-type": "0.8.3-beta.1",

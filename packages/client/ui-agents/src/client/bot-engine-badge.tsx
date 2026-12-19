@@ -7,27 +7,72 @@
  * never competes with the crown/model/unread corner system. Message
  * speaker heads do not carry it (dsbot parity).
  *
- * Icon source: the vendored simple-icons single-icon deep imports (the
- * same collection the connector brand marks generate from) for the
- * builtin engines whose marks ship there; everything else — custom
- * local agents included — falls back to a two-letter monogram derived
- * from the engine id, on the shared token surface (no invented colors).
+ * Icon source: the vendored `@lobehub/icons` Mono brand components (the same
+ * icon family as the workbench `ModelBrandIcon`), mapped by built-in local
+ * engine id. Unknown/custom engine ids, named-account profile ids
+ * (`codex@work`) and the few built-in engines that have no LobeHub mark yet
+ * (`factory-droid`, `auggie`, `iflow` in icons 6.16) keep the two-letter
+ * monogram on the shared token surface (no invented colors).
  */
 
+import Antigravity from "@lobehub/icons/es/Antigravity";
+import ClaudeCode from "@lobehub/icons/es/ClaudeCode";
+import Cline from "@lobehub/icons/es/Cline";
+import CodeBuddy from "@lobehub/icons/es/CodeBuddy";
+import Codex from "@lobehub/icons/es/Codex";
+import Cursor from "@lobehub/icons/es/Cursor";
+import Devin from "@lobehub/icons/es/Devin";
+import GeminiCLI from "@lobehub/icons/es/GeminiCLI";
+import GithubCopilot from "@lobehub/icons/es/GithubCopilot";
+import Goose from "@lobehub/icons/es/Goose";
+import Grok from "@lobehub/icons/es/Grok";
+import Junie from "@lobehub/icons/es/Junie";
+import KiloCode from "@lobehub/icons/es/KiloCode";
+import Kimi from "@lobehub/icons/es/Kimi";
+import Kiro from "@lobehub/icons/es/Kiro";
+import Minimax from "@lobehub/icons/es/Minimax";
+import Mistral from "@lobehub/icons/es/Mistral";
+import OpenCode from "@lobehub/icons/es/OpenCode";
+import Qoder from "@lobehub/icons/es/Qoder";
+import Qwen from "@lobehub/icons/es/Qwen";
+import Windsurf from "@lobehub/icons/es/Windsurf";
+import Zhipu from "@lobehub/icons/es/Zhipu";
 import type { ReactNode } from "react";
-import { type SimpleIcon, siClaudecode, siCodebuddy, siGithubcopilot, siKimi, siOpencode } from "simple-icons";
 
-/** Engine id (the part after `local:`) → simple-icons slug, for the builtin
- *  local agents whose marks ship in the vendored collection. Mirrors the
- *  daemon's BUILTIN_LOCAL_AGENTS ids (registry.ts): claude / codex /
- *  copilot / antigravity / opencode / kimi / codebuddy. `codex` and
- *  `antigravity` have no simple-icons mark — they take the monogram. */
-const ENGINE_ICONS: Readonly<Record<string, SimpleIcon>> = {
-	claude: siClaudecode,
-	copilot: siGithubcopilot,
-	opencode: siOpencode,
-	kimi: siKimi,
-	codebuddy: siCodebuddy,
+type BrandGlyph = (props: { size?: number; className?: string }) => ReactNode;
+
+function glyph(component: unknown): BrandGlyph {
+	return component as BrandGlyph;
+}
+
+/** Built-in engine id → LobeHub Mono brand mark (the product the CLI ships
+ *  as: Claude Code, Codex, Gemini CLI, GitHub Copilot, Kilo Code, Zhipu's GLM
+ *  Agent, Mistral Vibe, …). Mirrors the daemon's BUILTIN_LOCAL_AGENTS ids in
+ *  local-agents/registry.ts; `windsurf` is mapped too so a future/legacy
+ *  engine id keeps its brand mark. Ids absent here fall back to monogram. */
+const ENGINE_ICONS: Readonly<Record<string, BrandGlyph>> = {
+	claude: glyph(ClaudeCode),
+	codex: glyph(Codex),
+	devin: glyph(Devin),
+	cursor: glyph(Cursor),
+	copilot: glyph(GithubCopilot),
+	gemini: glyph(GeminiCLI),
+	antigravity: glyph(Antigravity),
+	opencode: glyph(OpenCode),
+	cline: glyph(Cline),
+	kilo: glyph(KiloCode),
+	goose: glyph(Goose),
+	grok: glyph(Grok),
+	kimi: glyph(Kimi),
+	qwen: glyph(Qwen),
+	codebuddy: glyph(CodeBuddy),
+	qoder: glyph(Qoder),
+	minimax: glyph(Minimax),
+	glm: glyph(Zhipu),
+	kiro: glyph(Kiro),
+	"mistral-vibe": glyph(Mistral),
+	junie: glyph(Junie),
+	windsurf: glyph(Windsurf),
 };
 
 /** The binding route prefix, mirrored from the daemon's
@@ -45,8 +90,9 @@ export function engineBadgeId(engine: string | undefined | null): string | null 
 
 /** Two-letter monogram for an engine id without a shipped brand mark:
  *  first letters of the first two separator-delimited words, uppercased
- *  ("codex" → "CO", "my-agent" → "MA"); a one-letter/single-char id
- *  keeps its sole letter. */
+ *  ("my-agent" → "MA"); a one-letter/single-char id keeps its sole letter.
+ *  Profile ids (`codex@work`, `claude@work`) are not in the brand table and
+ *  take the monogram like any custom engine. */
 export function engineMonogram(id: string): string {
 	const parts = id
 		.trim()
@@ -67,13 +113,13 @@ export function engineMonogram(id: string): string {
 export function BotEngineBadge({ engine }: { engine?: string | null }): ReactNode {
 	const id = engineBadgeId(engine);
 	if (id === null) return null;
-	const icon = ENGINE_ICONS[id];
+	const Glyph = ENGINE_ICONS[id];
 	return (
 		<span className="gui-bot-engine-badge" data-bot-engine-badge={id} role="img" aria-label={id} title={id}>
-			{icon ? (
-				<svg viewBox="0 0 24 24" width={11} height={11} aria-hidden="true" focusable="false">
-					<path d={icon.path} fill="currentColor" />
-				</svg>
+			{Glyph ? (
+				<span className="gui-bot-engine-badge-glyph" aria-hidden="true">
+					<Glyph size={11} className="gui-bot-engine-badge-svg" />
+				</span>
 			) : (
 				<span className="gui-bot-engine-badge-mono" aria-hidden="true">
 					{engineMonogram(id)}

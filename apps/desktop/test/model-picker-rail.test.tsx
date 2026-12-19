@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { t } from "@musepi/client-core";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
+	ALL_MODEL_PROVIDERS,
 	type BotChoiceOption,
 	BotChoicePicker,
 	BUILTIN_MODEL_CATEGORY,
@@ -12,6 +13,7 @@ import {
 	localEngineCategories,
 	localEngineCategoryId,
 	modelCategoryForRoute,
+	modelProviderFilters,
 } from "@musepi/client-ui-agents/src/client/model-picker";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -65,6 +67,10 @@ async function setSearch(value: string): Promise<void> {
 const builtinOptions: BotChoiceOption[] = [
 	{ value: "mock/alpha", label: "Alpha", group: "Mock" },
 	{ value: "mock/beta", label: "Beta", group: "Mock" },
+	// Interleaved providers: grouping uses the provider id, not adjacency.
+	{ value: "anthropic/claude-sonnet-4-6", label: "Claude Sonnet 4.6", group: "Anthropic" },
+	{ value: "openai/gpt-5", label: "GPT-5", group: "OpenAI" },
+	{ value: "anthropic/claude-opus-4-1", label: "Claude Opus 4.1", group: "Anthropic" },
 ];
 
 const labels: EngineOptionLabels = {
@@ -108,13 +114,15 @@ function RailHarness({
 	initialValue = "mock/alpha",
 	onPick,
 	footer,
+	builtin = builtinOptions,
 }: {
 	initialCategory?: string;
 	initialValue?: string;
 	onPick?: (value: string) => void;
 	footer?: React.ReactNode;
+	builtin?: readonly BotChoiceOption[];
 }): React.ReactNode {
-	const categories = botModelCategories(builtinOptions, localRows);
+	const categories = botModelCategories(builtin, localRows);
 	const [category, setCategory] = useState(initialCategory);
 	const [value, setValue] = useState(initialValue);
 	return (
@@ -220,7 +228,7 @@ describe("model rail category helpers", () => {
 		expect(populated[0]?.id).toBe(BUILTIN_MODEL_CATEGORY);
 		expect(populated[0]?.kind).toBe("builtin");
 		expect(populated[0]?.allowInherit).toBe(true);
-		expect(populated[0]?.options.map(row => row.value)).toEqual(["mock/alpha", "mock/beta"]);
+		expect(populated[0]?.options.map(row => row.value)).toEqual(builtinOptions.map(row => row.value));
 		expect(populated.slice(1).map(item => item.id)).toEqual([
 			"local:opencode",
 			"local:codex",
@@ -239,6 +247,23 @@ describe("model rail category helpers", () => {
 			emptyLabel: t("agents.botEngineLocalEmpty"),
 		});
 		expect(empty[1]?.description).toBe(t("agents.botEngineNone"));
+	});
+
+	it("derives provider filters in first-appearance order with labels, counts and sample model ids", () => {
+		const filters = modelProviderFilters([
+			...builtinOptions,
+			{ value: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", group: "Anthropic" },
+		]);
+		expect(filters).toEqual([
+			{ id: "mock", label: "Mock", sampleModelId: "alpha", count: 2 },
+			{ id: "anthropic", label: "Anthropic", sampleModelId: "claude-sonnet-4-6", count: 3 },
+			{ id: "openai", label: "OpenAI", sampleModelId: "gpt-5", count: 1 },
+		]);
+		expect(ALL_MODEL_PROVIDERS).toBe("__all__");
+		// A value without a slash and no group still gets a stable provider bucket.
+		expect(modelProviderFilters([{ value: "bare-model", label: "Bare" }])).toEqual([
+			{ id: "bare-model", label: "bare-model", sampleModelId: "bare-model", count: 1 },
+		]);
 	});
 });
 
@@ -262,7 +287,7 @@ describe("BotChoicePicker rail mode", () => {
 			[...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].map(
 				row => row.dataset.botPickerValue,
 			),
-		).toEqual(["mock/alpha", "mock/beta"]);
+		).toEqual(builtinOptions.map(row => row.value));
 		const builtin = document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')!;
 		expect(builtin.getAttribute("aria-selected")).toBe("true");
 		expect(builtin.hasAttribute("data-rail-active")).toBe(true);
@@ -552,6 +577,212 @@ describe("BotChoicePicker rail mode", () => {
 		});
 		await flush(2);
 		expect(document.querySelector('[role="tooltip"].gui-model-rail-tip') === null).toBe(true);
+	});
+	it("filters built-in models by provider chips, composes with search, keeps inherit/pin ownership and hides for local categories", async () => {
+		const container = await mount(<RailHarness />);
+		await openPicker(container);
+		const providerRow = document.querySelector<HTMLElement>("[data-bot-picker-providers]");
+		expect(providerRow !== null).toBe(true);
+		expect(providerRow?.getAttribute("role")).toBe("radiogroup");
+		expect(providerRow?.getAttribute("aria-label")).toBe(t("agents.botModelProviderFilter"));
+		expect(providerRow?.getAttribute("aria-controls")).toBe("gui-bot-picker-model-list");
+		expect(providerRow?.className).toContain("gui-fade-scroll");
+		const chips = [...(providerRow?.querySelectorAll<HTMLElement>("[data-bot-picker-provider]") ?? [])];
+		expect(chips.map(chip => chip.dataset.botPickerProvider)).toEqual([
+			ALL_MODEL_PROVIDERS,
+			"mock",
+			"anthropic",
+			"openai",
+		]);
+		expect(chips.map(chip => chip.dataset.botPickerProviderCount)).toEqual(["5", "2", "2", "1"]);
+		expect(chips.every(chip => chip.getAttribute("role") === "radio")).toBe(true);
+		expect(chips.map(chip => chip.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+		expect(chips.map(chip => chip.tabIndex)).toEqual([0, -1, -1, -1]);
+		// Provider chips carry the shared workbench ModelBrandIcon; the mock
+		// provider is unbranded and keeps its initials fallback.
+		expect(chips[1]?.querySelector(".gui-bot-picker-provider-icon")?.textContent).toContain("M");
+		expect(chips[2]?.querySelector(".gui-bot-picker-provider-icon svg") !== null).toBe(true);
+		expect(providerRow?.querySelectorAll(".gui-bot-picker-provider-icon").length).toBe(4);
+
+		const providerChecked = (id: string): string | null =>
+			document.querySelector<HTMLElement>(`[data-bot-picker-provider="${id}"]`)?.getAttribute("aria-checked") ??
+			null;
+		const optionValues = (): Array<string | undefined> =>
+			[...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].map(
+				row => row.dataset.botPickerValue,
+			);
+
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-provider="anthropic"]')?.click();
+		});
+		await flush(4);
+		expect(providerChecked("anthropic")).toBe("true");
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("false");
+		expect(document.querySelector<HTMLElement>('[data-bot-picker-provider="anthropic"]')?.tabIndex).toBe(0);
+		expect(optionValues()).toEqual(["anthropic/claude-sonnet-4-6", "anthropic/claude-opus-4-1"]);
+		// Inherit stays available; the stored mock/alpha model exists elsewhere
+		// in the catalog, so it is not treated as a missing pinned value here.
+		expect(document.querySelectorAll('[data-bot-picker-kind="inherit"]').length).toBe(1);
+		expect(document.querySelector('[data-bot-picker-kind="current"]') === null).toBe(true);
+		expect(document.querySelectorAll(".gui-bot-picker-option--selected").length).toBe(0);
+
+		// Search is scoped to the active provider too: "gpt" must not surface
+		// OpenAI rows while Anthropic is selected.
+		await setSearch("gpt");
+		await flush(2);
+		expect(optionValues()).toEqual([]);
+		expect(document.querySelector(".gui-bot-picker-empty")?.textContent).toContain("No matching models");
+
+		// Search composes with the provider filter.
+		await setSearch("4-1");
+		await flush(2);
+		expect(optionValues()).toEqual(["anthropic/claude-opus-4-1"]);
+		expect(document.querySelector<HTMLInputElement>(".gui-bot-picker-input")?.value).toBe("4-1");
+		expect(providerChecked("anthropic")).toBe("true");
+
+		// Switching provider keeps the query (composed scope), so a non-match
+		// yields the empty state rather than silently dropping the search.
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-provider="openai"]')?.click();
+		});
+		await flush(4);
+		expect(providerChecked("openai")).toBe("true");
+		expect(document.querySelector<HTMLInputElement>(".gui-bot-picker-input")?.value).toBe("4-1");
+		expect(optionValues()).toEqual([]);
+		expect(document.querySelector(".gui-bot-picker-empty")?.textContent).toContain("No matching models");
+		await setSearch("gpt");
+		await flush(2);
+		expect(optionValues()).toEqual(["openai/gpt-5"]);
+
+		// "All" is one click back to the complete built-in list; the query stays
+		// composed until cleared.
+		await act(async () => {
+			document.querySelector<HTMLElement>(`[data-bot-picker-provider="${ALL_MODEL_PROVIDERS}"]`)?.click();
+		});
+		await flush(4);
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("true");
+		expect(providerChecked("openai")).toBe("false");
+		expect(optionValues()).toEqual(["openai/gpt-5"]);
+		await setSearch("");
+		await flush(2);
+		expect(optionValues()).toEqual(builtinOptions.map(option => option.value));
+
+		// Local agent categories never show the provider strip, and returning to
+		// the built-in category resets the provider filter to All.
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-category="local:opencode"]')?.click();
+		});
+		await flush(4);
+		expect(document.querySelector("[data-bot-picker-providers]") === null).toBe(true);
+		expect(optionValues()).toEqual(["local:opencode", "local:opencode/big-pickle"]);
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-category="builtin"]')?.click();
+		});
+		await flush(4);
+		expect(document.querySelector("[data-bot-picker-providers]") !== null).toBe(true);
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("true");
+		expect(optionValues()).toEqual(builtinOptions.map(option => option.value));
+
+		// Closing and reopening also starts from All (a leftover provider filter
+		// must not silently hide models on the next open).
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-provider="openai"]')?.click();
+		});
+		await flush(3);
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		});
+		await settleClose();
+		await openPicker(container);
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("true");
+		expect(optionValues()).toEqual(builtinOptions.map(option => option.value));
+	});
+
+	it("keeps a genuinely removed stored value pinned under any provider filter", async () => {
+		const container = await mount(<RailHarness initialValue="mock/removed" />);
+		await openPicker(container);
+		expect(document.querySelector<HTMLElement>('[data-bot-picker-kind="current"]')?.dataset.botPickerValue).toBe(
+			"mock/removed",
+		);
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-provider="openai"]')?.click();
+		});
+		await flush(4);
+		expect(
+			[...document.querySelectorAll<HTMLElement>('[data-bot-picker-kind="option"]')].map(
+				row => row.dataset.botPickerValue,
+			),
+		).toEqual(["openai/gpt-5"]);
+		const pinned = document.querySelector<HTMLElement>('[data-bot-picker-kind="current"]');
+		expect(pinned?.dataset.botPickerValue).toBe("mock/removed");
+		expect(pinned?.className).toContain("gui-bot-picker-option--selected");
+		expect(document.querySelectorAll('[data-bot-picker-kind="inherit"]').length).toBe(1);
+	});
+
+	it("navigates provider chips with arrow/Home/End keys and roving tabindex without touching the rail category", async () => {
+		const container = await mount(<RailHarness />);
+		await openPicker(container);
+		const providerChecked = (id: string): string | null =>
+			document.querySelector<HTMLElement>(`[data-bot-picker-provider="${id}"]`)?.getAttribute("aria-checked") ??
+			null;
+		const focusedProvider = (): string | null =>
+			(document.activeElement as HTMLElement | null)?.getAttribute("data-bot-picker-provider") ?? null;
+		const all = document.querySelector<HTMLElement>(`[data-bot-picker-provider="${ALL_MODEL_PROVIDERS}"]`)!;
+		all.focus();
+		await act(async () => key(all, "ArrowRight"));
+		await flush(6);
+		expect(providerChecked("mock")).toBe("true");
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("false");
+		expect(focusedProvider()).toBe("mock");
+		expect(document.querySelector<HTMLElement>('[data-bot-picker-provider="mock"]')?.tabIndex).toBe(0);
+		expect(document.querySelector<HTMLElement>(`[data-bot-picker-provider="${ALL_MODEL_PROVIDERS}"]`)?.tabIndex).toBe(
+			-1,
+		);
+		expect(headCategory()).toBe("builtin");
+
+		await act(async () => key(document.activeElement as HTMLElement, "ArrowRight"));
+		await flush(6);
+		expect(providerChecked("anthropic")).toBe("true");
+		expect(focusedProvider()).toBe("anthropic");
+		await act(async () => key(document.activeElement as HTMLElement, "ArrowLeft"));
+		await flush(6);
+		expect(providerChecked("mock")).toBe("true");
+		expect(focusedProvider()).toBe("mock");
+		await act(async () => key(document.activeElement as HTMLElement, "End"));
+		await flush(6);
+		expect(providerChecked("openai")).toBe("true");
+		expect(focusedProvider()).toBe("openai");
+		await act(async () => key(document.activeElement as HTMLElement, "Home"));
+		await flush(6);
+		expect(providerChecked(ALL_MODEL_PROVIDERS)).toBe("true");
+		expect(focusedProvider()).toBe(ALL_MODEL_PROVIDERS);
+		expect(headCategory()).toBe("builtin");
+	});
+
+	it("keeps inherit selectable under a provider filter and hides the provider strip for an empty built-in catalog", async () => {
+		const picked: string[] = [];
+		const container = await mount(<RailHarness onPick={value => picked.push(value)} />);
+		await openPicker(container);
+		await act(async () => {
+			document.querySelector<HTMLElement>('[data-bot-picker-provider="openai"]')?.click();
+		});
+		await flush(4);
+		const inherit = document.querySelector<HTMLElement>('[data-bot-picker-kind="inherit"]');
+		expect(inherit !== null).toBe(true);
+		await act(async () => inherit?.click());
+		await flush(4);
+		expect(picked).toEqual([""]);
+		await settleClose();
+
+		for (const root of mounted) await act(async () => root.unmount());
+		mounted.clear();
+		document.body.innerHTML = "";
+		const empty = await mount(<RailHarness builtin={[]} initialValue="" />);
+		await openPicker(empty);
+		expect(document.querySelector("[data-bot-picker-providers]") === null).toBe(true);
+		expect(document.querySelectorAll('[data-bot-picker-kind="inherit"]').length).toBe(1);
+		expect(document.querySelectorAll('[data-bot-picker-kind="option"]').length).toBe(0);
+		expect(document.querySelector('[data-bot-picker-kind="current"]') === null).toBe(true);
 	});
 });
 

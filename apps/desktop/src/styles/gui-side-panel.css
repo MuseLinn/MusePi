@@ -1125,6 +1125,21 @@ html.gui-vt-bot-pin .gui-bot-list {
 	vertical-align: middle;
 }
 
+.gui-bot-engine-badge-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 11px;
+	height: 11px;
+	flex: none;
+	line-height: 1;
+}
+
+.gui-bot-engine-badge-glyph svg {
+	display: block;
+	flex: none;
+}
+
 .gui-bot-engine-badge-mono {
 	font-size: 9.5px;
 	font-weight: 600;
@@ -3510,6 +3525,97 @@ html.gui-vt-bot-pin .gui-bot-list {
 	user-select: none;
 }
 
+/* W560: built-in provider filter strip. One horizontally scrollable row of
+ * brand chips ("All" + one per provider) under the category header; only the
+ * built-in category renders it. It owns its own horizontal scroll axis (with
+ * the shared fade-scroll shadow) and never widens the popup. */
+.gui-bot-picker-provider-scroll {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 4px 8px 2px;
+	/* A wider horizontal feather than the 14px default announces the scroll
+	   when the last provider chip is cut by the pane edge. */
+	--gui-fade-x: 22px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+}
+
+.gui-bot-picker-provider-scroll::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+}
+
+.gui-bot-picker-provider-chip {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	max-width: 156px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 68%, transparent);
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color 130ms ease,
+		color 130ms ease,
+		box-shadow 130ms ease;
+}
+
+.gui-bot-picker-provider-chip:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+}
+
+.gui-bot-picker-provider-chip:focus-visible {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 55%, transparent),
+		0 0 0 2px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.gui-bot-picker-provider-chip--on,
+.gui-bot-picker-provider-chip--on:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 48%, transparent);
+}
+
+.gui-bot-picker-provider-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: currentColor;
+}
+
+.gui-bot-picker-provider-icon svg {
+	display: block;
+	flex: none;
+}
+
+.gui-bot-picker-provider-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-bot-picker-body--rail .gui-bot-picker-search {
 	padding: 6px 8px;
 }
@@ -3540,12 +3646,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 }
 
 .gui-motion-off .gui-bot-picker-rail-item,
-.gui-motion-off .gui-bot-picker-rail-glyph {
+.gui-motion-off .gui-bot-picker-rail-glyph,
+.gui-motion-off .gui-bot-picker-provider-chip {
 	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-bot-picker-rail-glyph {
+	.gui-bot-picker-rail-glyph,
+	.gui-bot-picker-provider-chip {
 		transition: none;
 	}
 }

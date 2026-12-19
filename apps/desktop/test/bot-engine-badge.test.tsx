@@ -5,10 +5,12 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 /**
- * Engine badge: the inline 15px mark naming the local agent bound to a
- * bot (`engine: "local:<id>"`). Built-in bots (no engine field) render
- * nothing; bound bots render the vendor mark when the vendored
- * simple-icons collection carries one, else a two-letter monogram.
+ * Engine badge: the inline 19px disc (11px glyph) naming the local agent bound
+ * to a bot (`engine: "local:<id>"`). Built-in bots (no engine field) render
+ * nothing; bound bots render the @lobehub/icons Mono brand mark (same family
+ * as ModelBrandIcon) for every mapped built-in engine, and keep the two-letter
+ * monogram for custom engines, named-account profile bindings and built-ins
+ * with no LobeHub mark in the pinned icons version.
  */
 
 const roots = new Set<Root>();
@@ -50,8 +52,37 @@ describe("engineMonogram", () => {
 		expect(engineMonogram("antigravity")).toBe("AN");
 		expect(engineMonogram("my-agent")).toBe("MA");
 		expect(engineMonogram("x")).toBe("X");
+		expect(engineMonogram("codex@work")).toBe("CO");
+		expect(engineMonogram("")).toBe("?");
 	});
 });
+
+/** Built-in local agent engine id → LobeHub Mono title. Mirrors the daemon's
+ *  BUILTIN_LOCAL_AGENTS registry that ships with 0.8.3-beta.1. */
+const BRANDED_ENGINES: ReadonlyArray<readonly [string, string]> = [
+	["claude", "Claude Code"],
+	["codex", "Codex"],
+	["devin", "Devin"],
+	["cursor", "Cursor"],
+	["copilot", "GithubCopilot"],
+	["gemini", "Gemini CLI"],
+	["antigravity", "Antigravity"],
+	["opencode", "opencode"],
+	["cline", "Cline"],
+	["kilo", "Kilo Code"],
+	["goose", "Goose"],
+	["grok", "Grok"],
+	["kimi", "Kimi"],
+	["qwen", "Qwen"],
+	["codebuddy", "CodeBuddy"],
+	["qoder", "Qoder"],
+	["minimax", "Minimax"],
+	["glm", "Zhipu"],
+	["kiro", "Kiro"],
+	["mistral-vibe", "Mistral"],
+	["junie", "Junie"],
+	["windsurf", "Windsurf"],
+];
 
 describe("BotEngineBadge", () => {
 	it("renders nothing for a built-in bot", async () => {
@@ -59,26 +90,43 @@ describe("BotEngineBadge", () => {
 		expect(plain.querySelector("[data-bot-engine-badge]") === null).toBe(true);
 	});
 
-	it("renders a vendor glyph for engines in the vendored collection", async () => {
-		const claude = await mount(<BotEngineBadge engine="local:claude" />);
-		const badge = claude.querySelector<HTMLElement>("[data-bot-engine-badge='claude']");
-		expect(badge === null).toBe(false);
-		expect(badge?.querySelector("svg path") === null).toBe(false);
-		expect(badge?.querySelector(".gui-bot-engine-badge-mono") === null).toBe(true);
-		// Glyph at the enlarged 11px (19px disc) — the component's one size
-		// across tile name lines, list rows and the chat-head pill.
-		expect(badge?.querySelector("svg")?.getAttribute("width")).toBe("11");
+	it("renders the LobeHub brand glyph for every mapped built-in local engine", async () => {
+		for (const [engine, title] of BRANDED_ENGINES) {
+			const mounted = await mount(<BotEngineBadge engine={`local:${engine}`} />);
+			const badge = mounted.querySelector<HTMLElement>("[data-bot-engine-badge]");
+			expect(badge === null).toBe(false);
+			expect(badge?.dataset.botEngineBadge).toBe(engine);
+			expect(badge?.getAttribute("role")).toBe("img");
+			expect(badge?.getAttribute("aria-label")).toBe(engine);
+			expect(badge?.getAttribute("title")).toBe(engine);
+			expect(badge?.querySelector(".gui-bot-engine-badge-mono") === null).toBe(true);
+			const glyph = badge?.querySelector<HTMLElement>(".gui-bot-engine-badge-glyph");
+			expect(glyph?.getAttribute("aria-hidden")).toBe("true");
+			const svg = glyph?.querySelector<SVGSVGElement>("svg");
+			expect(svg !== null).toBe(true);
+			expect(svg?.getAttribute("width")).toBe("11");
+			expect(svg?.getAttribute("height")).toBe("11");
+			expect(svg?.querySelector("path") !== null).toBe(true);
+			// The nested LobeHub <title> is our proof the imported brand
+			// component is the mapped one (not a hand-drawn path/monogram).
+			const expectedTitle = mounted.querySelector(".gui-bot-engine-badge-glyph svg title")?.textContent;
+			expect(expectedTitle).toBe(title);
+		}
 	});
 
-	it("renders the monogram fallback where no mark ships (codex/antigravity/custom)", async () => {
+	it("keeps the two-letter monogram for custom engines, profile bindings and icons without a LobeHub mark", async () => {
 		for (const [engine, mono] of [
-			["local:codex", "CO"],
-			["local:antigravity", "AN"],
 			["local:my-agent", "MA"],
+			["local:codex@work", "CO"],
+			["local:factory-droid", "FD"],
+			["local:auggie", "AU"],
+			["local:iflow", "IF"],
 		] as const) {
 			const mounted = await mount(<BotEngineBadge engine={engine} />);
 			const badge = mounted.querySelector<HTMLElement>("[data-bot-engine-badge]");
 			expect(badge?.querySelector(".gui-bot-engine-badge-mono")?.textContent).toBe(mono);
+			expect(badge?.querySelector("svg") === null).toBe(true);
+			expect(badge?.querySelector(".gui-bot-engine-badge-glyph") === null).toBe(true);
 		}
 	});
 });
