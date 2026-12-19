@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import * as path from "node:path";
 import type { AssistantMessage, FetchImpl } from "@musepi/pi-ai";
 import { buildModel } from "@musepi/pi-catalog/build";
 import { Effort } from "@musepi/pi-catalog/effort";
@@ -9,6 +10,10 @@ import {
 	repairJson,
 	streamSimpleOpenAIResponses,
 } from "@musepi/pi-coding-agent/extensibility/legacy-pi-ai-shim";
+import {
+	__resolveLegacyPiSpecifierForTest,
+	__resolveTypeBoxSpecifierForTest,
+} from "../../src/extensibility/plugins/compat/legacy-pi-compat";
 
 // Issue #6859: pi extensions import runtime helpers from the `@earendil-works/pi-ai`
 // (aliased to `@musepi/pi-ai`) package root that omp's barrel no longer forwards.
@@ -56,6 +61,28 @@ describe("legacy pi-ai shim root exports", () => {
 		// parseStreamingJson completes a truncated object at the streaming edge.
 		expect(parseStreamingJson<{ a: number }>('{"a": 1')).toEqual({ a: 1 });
 	});
+	it("host source modules keep their own package resolution while external extensions still map through the shim", () => {
+		// Regression: Bun 1.5 applies the global legacy-specifier plugin to later
+		// host imports. Mapping the host's own `@musepi/pi-ai` root back to the
+		// compat shim made the shim re-export itself and dropped runtime exports
+		// such as `streamSimple` for every module loaded after the plugin.
+		const hostImporter = path.resolve(import.meta.dir, "../../src/session/settings-stream-fn.ts");
+		expect(__resolveLegacyPiSpecifierForTest({ path: "@musepi/pi-ai", importer: hostImporter })).toBeUndefined();
+		expect(
+			__resolveTypeBoxSpecifierForTest({ importer: path.resolve(import.meta.dir, "../../src/tools/read.ts") }),
+		).toBeUndefined();
+		// Extension-side importers (outside the host source root) still map to the
+		// compat surface so legacy helpers keep resolving.
+		const extensionImporter = path.join(path.sep, "outside", "extension", "index.ts");
+		expect(
+			__resolveLegacyPiSpecifierForTest({ path: "@earendil-works/pi-ai", importer: extensionImporter })?.path,
+		).toEndWith("legacy-pi-ai-shim.ts");
+		expect(__resolveLegacyPiSpecifierForTest({ path: "@musepi/pi-ai", importer: extensionImporter })?.path).toEndWith(
+			"legacy-pi-ai-shim.ts",
+		);
+		expect(__resolveTypeBoxSpecifierForTest({ importer: extensionImporter })?.path).toEndWith("legacy-typebox.ts");
+	});
+
 	it("maps legacy simple options before streaming OpenAI Responses", async () => {
 		const requests: unknown[] = [];
 		const fetchMock: FetchImpl = Object.assign(

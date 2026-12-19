@@ -1536,20 +1536,29 @@ describe("legacy-pi in-place module loading (issue #1674)", () => {
 			"index.ts": ['export { local } from "./local.ts";', "export default function (pi) { void pi; }"].join("\n"),
 			"local.ts": 'export const local = "local-ok";',
 			// Not imported by index.ts, so it must stay outside the rewrite scope.
-			// `@earendil-works/*` only resolves via the rewrite, so an un-rewritten
-			// import fails — proving the hook did not over-reach to this sibling.
 			"unrelated.ts": [
 				'import { Effort } from "@earendil-works/pi-ai";',
 				'export const hasAi = typeof Effort === "object";',
 			].join("\n"),
 		});
 
-		const entryMod = (await loadLegacyPiModule(path.join(dir, "index.ts"))) as { local: string };
+		const entry = path.join(dir, "index.ts");
+		const entryMod = (await loadLegacyPiModule(entry)) as { local: string };
 		expect(entryMod.local).toBe("local-ok");
 
-		// Loading the un-imported sibling directly must NOT benefit from the
-		// extension's rewrite hook; its fork-scope import stays unresolved.
-		const siblingUrl = `${url.pathToFileURL(await fs.realpath(path.join(dir, "unrelated.ts"))).href}?nonce=${Date.now()}`;
-		await expect(import(siblingUrl)).rejects.toThrow(/@earendil-works\/pi-ai/);
+		// The un-imported sibling must NOT be part of the extension's rewrite
+		// graph snapshot. Assert the graph directly instead of importing the
+		// sibling at runtime: once the host runtime has installed the global
+		// legacy-specifier plugin (Bun 1.5 applies it to direct imports too), a
+		// runtime "unresolved" check depends on test order rather than on the
+		// graph hook's scope. The sibling source *would* be rewritten if the
+		// hook overreached (the legacy import is the rewrite trigger).
+		const sibling = await fs.realpath(path.join(dir, "unrelated.ts"));
+		const sources = await __collectLegacyPiExtensionSourcesForTests(entry);
+		expect(sources.has(sibling)).toBe(false);
+		const siblingSource = await fs.readFile(sibling, "utf8");
+		const rewrittenSibling = await __rewriteLegacyExtensionSourceForTests(siblingSource, sibling);
+		expect(rewrittenSibling).not.toContain("@earendil-works/pi-ai");
+		expect(rewrittenSibling).not.toBe(siblingSource);
 	});
 });

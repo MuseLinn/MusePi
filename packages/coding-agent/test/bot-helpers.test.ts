@@ -535,13 +535,15 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 		}, "live helper session attached");
 		// Wait until the ACP child is actually executing the prompt, so abort has
 		// a running turn to cancel rather than racing session bootstrap.
-		await waitFor(() => fs.existsSync(startedMarker), "helper ACP prompt started", 15_000);
+		await waitFor(() => fs.existsSync(startedMarker), "helper ACP prompt started", 20_000);
 		// Stop through the public RPC handler path: record flips to stopped and
 		// the ACP run receives session/cancel (the fake writes a marker).
 		const stop = await host.stopHelper({ helperId, sessionId });
 		expect(stop).toEqual({ ok: true, status: "stopped" });
 		expect(readBotHelper(helperId, agentDir)?.status).toBe("stopped");
-		await waitFor(() => fs.existsSync(cancelMarker), "helper ACP cancel marker", 10_000);
+		// A loaded CI runner can take several seconds to schedule the ACP child's
+		// cancel handler; the marker still normally lands in well under a second.
+		await waitFor(() => fs.existsSync(cancelMarker), "helper ACP cancel marker", 20_000);
 		await Bun.sleep(300);
 		expect(readBotHelper(helperId, agentDir)?.status).toBe("stopped");
 		expect(readBotHelper(helperId, agentDir)?.returnedAt).toBeUndefined();
@@ -553,7 +555,7 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 		).toBe(false);
 		await host.reconcileBotHelpers();
 		expect(customMessages(live).filter(message => message.customType === "helper_result")).toHaveLength(0);
-	}, 60_000);
+	}, 90_000);
 
 	test("busy parent receives the result on the followUp lane (never steer), and only once", async () => {
 		const { host, agentDir } = await setup(

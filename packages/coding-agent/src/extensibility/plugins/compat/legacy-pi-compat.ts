@@ -2915,7 +2915,30 @@ function getLoader(path: string): "js" | "jsx" | "ts" | "tsx" {
 	return "js";
 }
 
+// Host-internal modules resolve their own workspace dependencies natively. The
+// global compat plugin exists for extension/plugin modules outside the host;
+// Bun 1.5 also routes later host imports through it, and mapping the host's
+// own `@musepi/pi-ai` root back to the compat shim (which re-exports the
+// canonical package) made the shim self-resolve and drop runtime exports such
+// as `streamSimple` for every module loaded after the plugin was installed.
+const HOST_SOURCE_ROOT = (() => {
+	const root = path.resolve(import.meta.dir, "..", "..", "..");
+	return process.platform === "win32" ? root.toLowerCase() : root;
+})();
+
+function isHostSourceImporter(importer: string): boolean {
+	if (!importer) return false;
+	let resolved = stripWindowsExtendedLengthPathPrefix(importer);
+	const query = resolved.indexOf("?");
+	if (query >= 0) resolved = resolved.slice(0, query);
+	if (!path.isAbsolute(resolved)) return false;
+	resolved = path.resolve(resolved);
+	if (process.platform === "win32") resolved = resolved.toLowerCase();
+	return resolved === HOST_SOURCE_ROOT || resolved.startsWith(HOST_SOURCE_ROOT + path.sep);
+}
+
 function resolveLegacyPiSpecifier(args: { path: string; importer: string }): LegacyPiResolveResult | undefined {
+	if (isHostSourceImporter(args.importer)) return undefined;
 	const remappedSpecifier = remapLegacyPiSpecifier(args.path);
 	if (!remappedSpecifier) {
 		return undefined;
@@ -2945,8 +2968,24 @@ function resolveLegacyPiSpecifier(args: { path: string; importer: string }): Leg
 	}
 }
 
-function resolveTypeBoxSpecifier(): LegacyPiResolveResult | undefined {
+function resolveTypeBoxSpecifier(args: { importer: string }): LegacyPiResolveResult | undefined {
+	if (isHostSourceImporter(args.importer)) return undefined;
 	return TYPEBOX_SHIM_PATH ? toLegacyPiResolveResult(TYPEBOX_SHIM_PATH) : undefined;
+}
+
+/** Test seam: resolve a legacy pi specifier as the installed plugin would,
+ *  without installing the process-global plugin or mutating module state. */
+export function __resolveLegacyPiSpecifierForTest(args: {
+	path: string;
+	importer: string;
+}): { path: string; namespace?: string } | undefined {
+	return resolveLegacyPiSpecifier(args);
+}
+
+export function __resolveTypeBoxSpecifierForTest(args: {
+	importer: string;
+}): { path: string; namespace?: string } | undefined {
+	return resolveTypeBoxSpecifier(args);
 }
 
 export function installLegacyPiSpecifierShim(): void {
@@ -2959,7 +2998,9 @@ export function installLegacyPiSpecifierShim(): void {
 		name: "musepi:legacy-pi-shim",
 		setup(build) {
 			build.onResolve({ filter: LEGACY_PI_SPECIFIER_FILTER, namespace: "file" }, resolveLegacyPiSpecifier);
-			build.onResolve({ filter: TYPEBOX_SPECIFIER_FILTER, namespace: "file" }, resolveTypeBoxSpecifier);
+			build.onResolve({ filter: TYPEBOX_SPECIFIER_FILTER, namespace: "file" }, args =>
+				resolveTypeBoxSpecifier({ importer: args.importer }),
+			);
 			build.onResolve({ filter: /^omp-legacy-pi-bundled:.+$/, namespace: "file" }, args =>
 				resolveBundledVirtualSpecifier(args.path),
 			);

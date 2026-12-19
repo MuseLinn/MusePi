@@ -18,6 +18,7 @@ import { removeWithRetries, VERSION } from "@musepi/pi-utils";
 import { SETTINGS_SCHEMA, Settings } from "../../src/config/settings";
 import {
 	type ChangelogEntry,
+	formatChangelogVersion,
 	formatStartupChangelogSummary,
 	getNewEntries,
 	parseChangelog,
@@ -302,11 +303,11 @@ describe("parseChangelog", () => {
 		const latest = entries[0];
 		const previous = entries[1];
 
-		expect(`${latest?.major}.${latest?.minor}.${latest?.patch}`).toBe(VERSION);
+		expect(latest && formatChangelogVersion(latest)).toBe(VERSION);
 		expect(latest?.content).toContain(`## [${VERSION}]`);
 		expect(previous).toBeDefined();
 
-		const previousVersion = `${previous?.major}.${previous?.minor}.${previous?.patch}`;
+		const previousVersion = previous ? formatChangelogVersion(previous) : "";
 		expect(getNewEntries(entries, previousVersion)).toEqual([latest]);
 	});
 });

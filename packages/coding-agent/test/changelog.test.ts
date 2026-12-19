@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { getChangelogPath } from "../src/config";
 import {
+	formatChangelogVersion,
+	getNewEntries,
 	parseChangelog,
 	parseChangelogVersion,
 	renderChangelogEntries,
@@ -23,7 +25,7 @@ describe("changelog — one source", () => {
 		// The what's-new panel, `/changelog` and the release page slice the
 		// shipped main file.
 		const entries = await parseChangelog(getChangelogPath());
-		const versions = entries.map(e => `${e.major}.${e.minor}.${e.patch}`);
+		const versions = entries.map(e => formatChangelogVersion(e));
 		// The first shipped section is the current release; derive it from the
 		// package version so a version bump does not rot this assertion.
 		const pkg = (await Bun.file(new URL("../package.json", import.meta.url)).json()) as { version: string };
@@ -36,6 +38,25 @@ describe("changelog — one source", () => {
 
 	test("getChangelogPath points at CHANGELOG.musepi.md", () => {
 		expect(getChangelogPath()).toEndWith("CHANGELOG.musepi.md");
+	});
+
+	test("parses prerelease versions and orders beta releases before the stable release", () => {
+		expect(parseChangelogVersion("0.8.3-beta.1")).toMatchObject({
+			major: 0,
+			minor: 8,
+			patch: 3,
+			prerelease: "beta.1",
+		});
+		expect(parseChangelogVersion("0.8.3+build.5")).toMatchObject({ major: 0, minor: 8, patch: 3 });
+		expect(parseChangelogVersion("not-a-version")).toBeUndefined();
+		const entry = (version: string) => {
+			const parsed = parseChangelogVersion(version)!;
+			return { ...parsed, content: `## [${version}]` };
+		};
+		const entries = [entry("0.8.3-beta.2"), entry("0.8.3")];
+		expect(getNewEntries(entries, "0.8.3-beta.1").map(formatChangelogVersion)).toEqual(["0.8.3-beta.2", "0.8.3"]);
+		expect(getNewEntries(entries, "0.8.3-beta.2").map(formatChangelogVersion)).toEqual(["0.8.3"]);
+		expect(getNewEntries(entries, "0.8.3")).toEqual([]);
 	});
 });
 

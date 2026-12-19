@@ -8,6 +8,8 @@ export interface ChangelogEntry {
 	major: number;
 	minor: number;
 	patch: number;
+	/** SemVer pre-release label without the leading `-` (e.g. `beta.1`). */
+	prerelease?: string;
 	content: string;
 }
 
@@ -179,7 +181,7 @@ function parseChangelogContent(content: string): ChangelogEntry[] {
 	const entries: ChangelogEntry[] = [];
 
 	let currentLines: string[] = [];
-	let currentVersion: { major: number; minor: number; patch: number } | null = null;
+	let currentVersion: { major: number; minor: number; patch: number; prerelease?: string } | null = null;
 
 	for (const line of lines) {
 		if (line.startsWith("## ")) {
@@ -190,12 +192,13 @@ function parseChangelogContent(content: string): ChangelogEntry[] {
 				});
 			}
 
-			const versionMatch = line.match(/##\s+\[?(\d+)\.(\d+)\.(\d+)\]?/);
+			const versionMatch = line.match(/^##\s+\[?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?\]?/);
 			if (versionMatch) {
 				currentVersion = {
 					major: Number.parseInt(versionMatch[1], 10),
 					minor: Number.parseInt(versionMatch[2], 10),
 					patch: Number.parseInt(versionMatch[3], 10),
+					...(versionMatch[4] ? { prerelease: versionMatch[4] } : {}),
 				};
 				currentLines = [line];
 			} else {
@@ -217,21 +220,55 @@ function parseChangelogContent(content: string): ChangelogEntry[] {
 	return entries;
 }
 
+/** SemVer prerelease ordering: numeric identifiers compare numerically and
+ *  sort below alphanumeric ones; a release sorts above its prereleases. */
+function comparePrerelease(a: string | undefined, b: string | undefined): number {
+	if (a === undefined && b === undefined) return 0;
+	if (a === undefined) return 1;
+	if (b === undefined) return -1;
+	const left = a.split(".");
+	const right = b.split(".");
+	const length = Math.max(left.length, right.length);
+	for (let index = 0; index < length; index += 1) {
+		const x = left[index];
+		const y = right[index];
+		if (x === undefined) return -1;
+		if (y === undefined) return 1;
+		if (x === y) continue;
+		const xNumeric = /^\d+$/.test(x);
+		const yNumeric = /^\d+$/.test(y);
+		if (xNumeric && yNumeric) return Number(x) - Number(y);
+		if (xNumeric) return -1;
+		if (yNumeric) return 1;
+		return x < y ? -1 : 1;
+	}
+	return 0;
+}
+
+/** Canonical version string for an entry (including a prerelease label). */
+export function formatChangelogVersion(
+	entry: Pick<ChangelogEntry, "major" | "minor" | "patch" | "prerelease">,
+): string {
+	return `${entry.major}.${entry.minor}.${entry.patch}${entry.prerelease ? `-${entry.prerelease}` : ""}`;
+}
+
 /**
- * Compare changelog entries by their parsed version parts.
- * Returns: -1 if v1 < v2, 0 if v1 === v2, 1 if v1 > v2
+ * Compare changelog entries by their parsed version parts (SemVer order,
+ * including prerelease identifiers). Returns -1/0/1.
  */
 function compareChangelogEntries(v1: ChangelogEntry, v2: ChangelogEntry): number {
 	if (v1.major !== v2.major) return v1.major - v2.major;
 	if (v1.minor !== v2.minor) return v1.minor - v2.minor;
-	return v1.patch - v2.patch;
+	if (v1.patch !== v2.patch) return v1.patch - v2.patch;
+	return comparePrerelease(v1.prerelease, v2.prerelease);
 }
 
 /**
- * Parse an musepi changelog marker version into comparable parts.
+ * Parse a MusePi changelog marker/package version (including prerelease and
+ * build metadata) into comparable parts.
  */
 export function parseChangelogVersion(version: string | undefined): ChangelogEntry | undefined {
-	const match = version?.match(/^(\d+)\.(\d+)\.(\d+)$/);
+	const match = version?.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
 	if (!match) {
 		return undefined;
 	}
@@ -240,6 +277,7 @@ export function parseChangelogVersion(version: string | undefined): ChangelogEnt
 		major: Number.parseInt(match[1], 10),
 		minor: Number.parseInt(match[2], 10),
 		patch: Number.parseInt(match[3], 10),
+		...(match[4] ? { prerelease: match[4] } : {}),
 		content: "",
 	};
 }
@@ -405,7 +443,7 @@ export function selectStartupChangelog(
 		truncated: rendered.truncated,
 		selectedEntries: newEntries.length,
 		totalUnseenEntries: allNewEntries.length,
-		latestVersion: latestEntry ? `${latestEntry.major}.${latestEntry.minor}.${latestEntry.patch}` : undefined,
+		latestVersion: latestEntry ? formatChangelogVersion(latestEntry) : undefined,
 		...summary,
 	};
 }

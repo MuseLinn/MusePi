@@ -767,7 +767,9 @@ describe("SecretService card/contact RPC", () => {
 		});
 		expect(edited.entry.contact).toEqual({ name: "Li Lei", hasAddress: false, hasPhone: true, hasEmail: true });
 		expect(JSON.stringify(edited)).not.toContain(CONTACT_EMAIL);
-		await expect(service.update({ name: "WORK" })).rejects.toThrow(/needs scope, bots, login, card or contact/u);
+		await expect(service.update({ name: "WORK" })).rejects.toThrow(
+			/needs scope, bots, login, card, contact or proxy metadata/u,
+		);
 	});
 
 	test("secret.answer save persists cards/contacts from a card, defaulting the grant like other kinds", async () => {

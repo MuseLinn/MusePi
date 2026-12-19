@@ -31,6 +31,7 @@ function emptyApprovals() {
 		pending: new Map(),
 		pendingAsks: new Map(),
 		pendingSecrets: new Map(),
+		pendingProxyApprovals: new Map(),
 		pendingConnectors: new Map(),
 		pendingMailSends: new Map(),
 		pendingComputerHandoffs: new Map(),
