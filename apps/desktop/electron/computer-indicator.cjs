@@ -105,10 +105,12 @@ function indicatorHtml(entries, labels = {}) {
 		entries.filter(entry => !entry.waiting).length > 1
 			? `<button class="all" data-act="stopall:" aria-label="${escapeHtml(stopAll)}">${escapeHtml(stopAll)}</button>`
 			: "";
-	// Single-holder capsule form (#W384): the bot's 28px coloured disc hangs
-	// centred on the capsule's top edge; the pill carries the single status
-	// sentence ("AI is operating the desktop"), the holder's task (app name
-	// when no task), the timer, and Stop. Waiting rows use the multi-row layout.
+	// Single-holder capsule form (#W384/#W562): the bot's real face hangs
+	// centred above the capsule as a 40px transparent PNG with no ring/crop,
+	// clear of the text band (#W562); the fallback monogram keeps the small
+	// coloured disc. The pill carries the single status sentence
+	// ("AI is operating the desktop"), the holder's task (app name when no
+	// task), the timer, and Stop. Waiting rows use the multi-row layout.
 	const solo = entries.length === 1 && !entries[0].waiting ? entries[0] : null;
 	const soloName = solo ? solo.name ?? solo.botId ?? "" : "";
 	const soloText = solo ? solo.task || solo.appName || "" : "";
@@ -129,9 +131,11 @@ function indicatorHtml(entries, labels = {}) {
 :root{color-scheme:light dark}
 body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-app-region:no-drag;user-select:none}
 .bar{box-sizing:border-box;display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:36px;white-space:normal;padding:4px 12px;margin:4px 12px;border-radius:18px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 26px)}
-.bar--solo{flex-wrap:nowrap;white-space:nowrap;height:36px;padding:0 12px;border-radius:999px;margin-top:18px}
-.hang{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
-.hang--image,.ava--image{background:transparent!important;overflow:hidden}
+.bar--solo{flex-wrap:nowrap;white-space:nowrap;height:36px;padding:0 12px;border-radius:999px;margin-top:44px}
+.hang{position:absolute;top:-28px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
+.hang--image{top:-38px;width:40px;height:40px;display:block;border:0;border-radius:0;box-shadow:none;background:transparent!important;overflow:visible;color:transparent;font-size:0;line-height:0}
+.hang--image .ava-img{width:100%;height:100%;border-radius:0;object-fit:contain}
+.ava--image{background:transparent!important;overflow:hidden}
 .ava-img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
 .text-main{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;font-weight:500;font-size:12px;opacity:.82}
 .status{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12px;letter-spacing:-.005em}
@@ -196,15 +200,18 @@ function createComputerIndicator({
 	const fit = async () => {
 		try {
 			const metrics = await win?.webContents?.executeJavaScript(
-				"(() => { const b = document.querySelector('.bar'); return b ? { width: Math.ceil(b.getBoundingClientRect().width), height: Math.ceil(b.getBoundingClientRect().height) } : null })()",
+				"(() => { const b = document.querySelector('.bar'); if (!b) return null; const h = b.querySelector('.hang'); const br = b.getBoundingClientRect(); const hr = h ? h.getBoundingClientRect() : null; const cs = getComputedStyle(b); const left = Math.min(br.left, hr ? hr.left : br.left); const right = Math.max(br.right, hr ? hr.right : br.right); const top = Math.min(br.top, hr ? hr.top : br.top); const bottom = Math.max(br.bottom, hr ? hr.bottom : br.bottom); return { width: Math.ceil(right - left), height: Math.ceil(br.height), top: Math.floor(top), bottom: Math.ceil(bottom), marginBottom: parseFloat(cs.marginBottom) || 0, hangTop: hr ? Math.floor(hr.top) : null, hangBottom: hr ? Math.ceil(hr.bottom) : null }; })()",
 			);
-			const measured = typeof metrics === "number" ? metrics : metrics && typeof metrics.width === "number" ? metrics.width : 0;
+			const info = metrics && typeof metrics === "object" ? metrics : null;
+			const measured = typeof metrics === "number" ? metrics : info && typeof info.width === "number" ? info.width : 0;
 			if (win === null || measured <= 0) return;
 			const area = screen.getPrimaryDisplay();
 			const full = Math.min(measured + 24, area.workAreaSize.width - 16);
 			const solo = entries.length === 1 && !entries[0].waiting;
-			const measuredHeight = typeof metrics === "object" && metrics && typeof metrics.height === "number" ? metrics.height : 36;
-			const height = solo ? 62 : Math.max(48, measuredHeight + 12);
+			const measuredHeight = info && typeof info.height === "number" ? info.height : 36;
+			const contentBottom = info && typeof info.bottom === "number" ? info.bottom : measuredHeight;
+			const marginBottom = info && typeof info.marginBottom === "number" ? info.marginBottom : 4;
+			const height = solo ? Math.max(62, Math.ceil(contentBottom + marginBottom + 4)) : Math.max(48, Math.ceil(measuredHeight) + 12);
 			win.setBounds({
 				width: full,
 				height,
@@ -219,7 +226,9 @@ function createComputerIndicator({
 		const width = area.workAreaSize.width - 64;
 		win = new BrowserWindow({
 			width,
-			height: 62,
+			// 88px accommodates the enlarged 40px solo hanging face above the
+			// 44px-top capsule; fit() then measures the live DOM for rows/waiting.
+			height: 88,
 			x: Math.round(area.workArea.x + (area.workAreaSize.width - width) / 2),
 			y: area.workArea.y + 8,
 			frame: false,

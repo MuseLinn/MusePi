@@ -7,7 +7,8 @@
  * Pointer scenarios drive the real glow.html bridge, with a 4× iframe zoom so
  * the arrowhead/ring are visible in the saved frame.
  */
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { CuaIndicatorAvatarCapture, type CuaAvatarCapture, type CuaHolderEntry } from "../../src/cua-indicator-avatars";
 import { cuaAvatarSignature } from "../../src/lib/cua-avatar";
 import { avatarPresetId } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -15,7 +16,15 @@ import glowHtmlBundle from "../../electron/glow.html" with { type: "text" };
 // @ts-expect-error -- main-process CJS carries no type declarations
 import indicatorCjs from "../../electron/computer-indicator.cjs";
 import type { GuiScenario } from "../gui-probe-helpers";
-import { countAll, mount, sleep } from "../gui-probe-helpers";
+import { sleep } from "../gui-probe-helpers";
+
+// Local mount avoids the shared helper's React act() dependency, which the
+// browser production bundle drops under the Bun 1.5 toolchain (W563).
+async function mount(element: ReactNode, container: HTMLElement): Promise<void> {
+	const root = createRoot(container);
+	root.render(element);
+	await sleep(80);
+}
 
 const glowHtml = glowHtmlBundle as unknown as string;
 const { indicatorHtml, sanitizeEntry } = indicatorCjs as {
@@ -38,7 +47,7 @@ const ORB_HOLDER: CuaHolderEntry = {
 	name: "鲸娘",
 	appKey: "finder",
 	appName: "Finder",
-	task: "整理发布说明并核对数字",
+	task: "整理发布说明、核对版本号和下载链接，并检查更新日志",
 	sinceTs: NOW - 125_000,
 	level: "holding",
 	color: "#4c8dff",
@@ -71,6 +80,20 @@ const PET_WAITING_HOLDER: CuaHolderEntry = {
 	avatar: "pet/clover",
 	material: "fluffy",
 	activity: { working: true, phase: "awaiting-approval", tool: null, updatedAt: NOW },
+};
+const PET_SOLO_HOLDER: CuaHolderEntry = {
+	botId: "bot-pet-solo",
+	name: "绘匠",
+	appKey: "browser",
+	appName: "浏览器",
+	task: "检查桌面应用更新并整理验证结果",
+	sinceTs: NOW - 33_000,
+	level: "holding",
+	color: "#c58a3a",
+	botKnown: true,
+	avatar: "pet/clover",
+	material: "fluffy",
+	activity: { working: true, phase: "tool", tool: "bash", updatedAt: NOW },
 };
 const PHOTO_HOLDER: CuaHolderEntry = {
 	botId: "bot-photo",
@@ -163,7 +186,7 @@ function AvatarStage({
 				title="indicator"
 				data-w559-indicator=""
 				srcDoc={html}
-				style={{ display: "block", width: "100%", height: 84, border: 0, background: "transparent" }}
+				style={{ display: "block", width: "100%", height: 112, border: 0, background: "transparent" }}
 			/>
 		</div>
 	);
@@ -233,19 +256,54 @@ async function renderStateUpdateScene(root: HTMLElement): Promise<void> {
 function measureIndicator(body: ParentNode) {
 	const frame = body.querySelector<HTMLIFrameElement>("iframe[data-w559-indicator]");
 	const doc = frame?.contentDocument;
+	const win = frame?.contentWindow;
 	const host = doc?.querySelector<HTMLElement>(".hang, .ava");
 	const img = doc?.querySelector<HTMLImageElement>(".hang .ava-img, .ava .ava-img");
 	const bar = doc?.querySelector<HTMLElement>(".bar");
+	const barSolo = doc?.querySelector<HTMLElement>(".bar--solo");
+	const hostStyle = host && win ? win.getComputedStyle(host) : null;
+	const imgStyle = img && win ? win.getComputedStyle(img) : null;
+	const barStyle = bar && win ? win.getComputedStyle(bar) : null;
+	const hostRect = host?.getBoundingClientRect();
+	const barRect = bar?.getBoundingClientRect();
+	const textRects = Array.from(doc?.querySelectorAll<HTMLElement>(".status, .text-main, .dur") ?? [])
+		.map(el => el.getBoundingClientRect())
+		.filter(rect => rect.width > 0 && rect.height > 0);
+	const textTop = textRects.length > 0 ? Math.min(...textRects.map(rect => rect.top)) : Number.NaN;
+	const avatarBottom = hostRect?.bottom ?? Number.NaN;
+	const round = (value: number): number => (Number.isFinite(value) ? Math.round(value * 10) / 10 : 0);
 	return {
 		stage: body.querySelector(".w559-stage") !== null,
 		bar: doc?.querySelectorAll(".bar").length ?? 0,
+		solo: barSolo !== null,
 		avatarImage: img !== null,
 		avatarImageDecoded: img?.naturalWidth ?? 0,
 		avatarState: host?.getAttribute("data-avatar-state") ?? "",
 		avatarPreset: host?.getAttribute("data-avatar-preset") ?? "",
 		avatarIsImage: host?.getAttribute("data-avatar-image") ?? "",
+		avatarWidth: round(hostRect?.width ?? 0),
+		avatarHeight: round(hostRect?.height ?? 0),
+		avatarTop: round(hostRect?.top ?? 0),
+		avatarBottom: round(avatarBottom),
+		avatarBorderWidth: hostStyle?.borderTopWidth ?? "",
+		avatarBorderStyle: hostStyle?.borderTopStyle ?? "",
+		avatarBorderRadius: hostStyle?.borderRadius ?? "",
+		avatarBoxShadow: hostStyle?.boxShadow ?? "",
+		avatarOverflow: hostStyle?.overflow ?? "",
+		avatarBackground: hostStyle?.backgroundColor ?? "",
+		imgBorderRadius: imgStyle?.borderRadius ?? "",
+		imgBorderStyle: imgStyle?.borderTopStyle ?? "",
+		imgObjectFit: imgStyle?.objectFit ?? "",
+		textTop: round(textTop),
+		avatarClearance: Number.isFinite(textTop) && Number.isFinite(avatarBottom) ? round(textTop - avatarBottom) : -999,
+		barTop: round(barRect?.top ?? 0),
+		barBottom: round(barRect?.bottom ?? 0),
+		barMarginTop: barStyle?.marginTop ?? "",
+		bodyHeight: round(doc?.body?.getBoundingClientRect().height ?? 0),
+		scrollHeight: doc?.documentElement?.scrollHeight ?? 0,
 		monogram: doc?.querySelector<HTMLElement>(".hang:not(.hang--image), .ava:not(.ava--image)")?.textContent?.trim() ?? "",
 		status: doc?.querySelector(".status")?.textContent?.trim() ?? "",
+		taskTitle: doc?.querySelector(".text-main")?.getAttribute("title") ?? "",
 		hasStop: doc?.querySelectorAll(".stop").length ?? 0,
 		hasLetGo: doc?.querySelectorAll(".go").length ?? 0,
 		barText: bar?.textContent?.replace(/\s+/g, " ").trim() ?? "",
@@ -360,6 +418,24 @@ const POINT_EVENT = {
 	title: "保存",
 };
 
+// W562 solo hanging face: 40px transparent PNG with no ring/crop, lifted so
+// its bottom clears the pill's status/task/timer text band.
+const SOLO_IMAGE_EXPECT = {
+	solo: true,
+	avatarWidth: 40,
+	avatarHeight: 40,
+	avatarTop: { min: 4 },
+	avatarBorderWidth: "0px",
+	avatarBorderRadius: "0px",
+	avatarBoxShadow: "none",
+	avatarOverflow: "visible",
+	imgBorderRadius: "0px",
+	imgObjectFit: "contain",
+	avatarClearance: { min: 4 },
+	barMarginTop: "44px",
+	bodyHeight: { min: 84 },
+} as const;
+
 export default {
 	"w559-indicator-orb-running": {
 		capture: ".w559-stage",
@@ -368,6 +444,7 @@ export default {
 		},
 		measure: measureIndicator,
 		expect: {
+			...SOLO_IMAGE_EXPECT,
 			stage: true,
 			bar: 1,
 			avatarImage: true,
@@ -375,6 +452,7 @@ export default {
 			avatarState: "working",
 			avatarPreset: "orbs",
 			avatarIsImage: "true",
+			taskTitle: "整理发布说明、核对版本号和下载链接，并检查更新日志",
 			hasStop: 1,
 			hasLetGo: 0,
 		},
@@ -386,6 +464,7 @@ export default {
 		},
 		measure: measureIndicator,
 		expect: {
+			...SOLO_IMAGE_EXPECT,
 			stage: true,
 			bar: 1,
 			avatarImage: true,
@@ -405,6 +484,12 @@ export default {
 		expect: {
 			stage: true,
 			bar: 1,
+			solo: false,
+			avatarWidth: 18,
+			avatarHeight: 18,
+			avatarBorderRadius: "50%",
+			imgBorderRadius: "50%",
+			imgObjectFit: "cover",
 			avatarImage: true,
 			avatarImageDecoded: { min: 32 },
 			avatarState: "waiting",
@@ -413,6 +498,25 @@ export default {
 			hasLetGo: 1,
 			hasStop: 0,
 			status: "AI 正在等待",
+		},
+	},
+	"w562-indicator-pet-hanging": {
+		capture: ".w559-stage",
+		async render(root) {
+			await renderAvatarScene(root, [PET_SOLO_HOLDER], { expectedCaptures: 1 });
+		},
+		measure: measureIndicator,
+		expect: {
+			...SOLO_IMAGE_EXPECT,
+			stage: true,
+			bar: 1,
+			avatarImage: true,
+			avatarImageDecoded: { min: 32 },
+			avatarState: "working",
+			avatarPreset: "pet",
+			avatarIsImage: "true",
+			taskTitle: "检查桌面应用更新并整理验证结果",
+			hasStop: 1,
 		},
 	},
 	"w559-indicator-photo": {
@@ -426,6 +530,7 @@ export default {
 		},
 		measure: measureIndicator,
 		expect: {
+			...SOLO_IMAGE_EXPECT,
 			stage: true,
 			bar: 1,
 			avatarImage: true,
@@ -445,9 +550,11 @@ export default {
 		expect: {
 			stage: true,
 			bar: 1,
+			solo: true,
 			avatarImage: false,
 			avatarImageDecoded: 0,
 			avatarIsImage: "",
+			avatarBorderRadius: "50%",
 			monogram: "H",
 			hasStop: 1,
 		},
@@ -461,6 +568,9 @@ export default {
 		expect: {
 			stage: true,
 			bar: 1,
+			solo: false,
+			avatarWidth: 18,
+			avatarHeight: 18,
 			captureRevision: { min: 2 },
 			avatarImage: true,
 			avatarImageDecoded: { min: 32 },

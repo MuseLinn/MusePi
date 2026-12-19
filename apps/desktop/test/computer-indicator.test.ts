@@ -23,7 +23,7 @@ const { createComputerIndicator, indicatorHtml, sanitizeEntry } = createRequire(
 	"../electron/computer-indicator.cjs",
 ) as ComputerIndicatorModule;
 
-function makeHarness() {
+function makeHarness(options: { metrics?: unknown; executeJavaScript?: (script: string) => Promise<unknown> } = {}) {
 	const windows: Array<Record<string, unknown>> = [];
 	const handlers = new Map<string, (event: unknown, ...args: unknown[]) => void>();
 	class FakeWindow {
@@ -32,10 +32,16 @@ function makeHarness() {
 		protection = 0;
 		closed = false;
 		loads = 0;
+		scripts: string[] = [];
+		boundsCalls: Array<Record<string, number>> = [];
 		constructor(opts: Record<string, unknown>) {
 			this.opts = opts;
 			this.webContents = {
-				executeJavaScript: async () => 320,
+				executeJavaScript: async (script: string) => {
+					this.scripts.push(String(script));
+					if (options.executeJavaScript) return options.executeJavaScript(String(script));
+					return options.metrics ?? 320;
+				},
 				loadURL: async () => {
 					this.loads++;
 				},
@@ -52,7 +58,9 @@ function makeHarness() {
 			this.protection++;
 		}
 		setVisibleOnAllWorkspaces() {}
-		setBounds() {}
+		setBounds(bounds: Record<string, number>) {
+			this.boundsCalls.push(bounds);
+		}
 		once() {}
 		on() {}
 		showInactive() {}
@@ -107,6 +115,7 @@ describe("computer indicator window lifecycle", () => {
 		expect(win.opts.alwaysOnTop).toBe(true);
 		expect(win.opts.focusable).toBe(false);
 		expect(win.opts.frame).toBe(false);
+		expect(win.opts.height).toBe(88);
 		expect(win.protection).toBe(1);
 		// Identical snapshot re-renders nothing (signature dedupe).
 		h.indicator.update([entry]);
@@ -301,6 +310,92 @@ describe("sanitizeEntry + indicatorHtml", () => {
 		expect(fallback).toContain('class="hang" style="background:#4f7cff"');
 		expect(fallback).not.toContain("<img");
 		expect(fallback).toContain(">鲸</span>");
+	});
+
+	test("solo hanging image drops the ring/crop and leaves the text band clear (#W562)", () => {
+		const html = indicatorHtml(
+			[
+				sanitizeEntry({
+					...entry,
+					task: "整理发布说明、核对版本号和下载链接，并检查更新日志",
+					avatarDataUrl: AVATAR_PNG,
+					avatarState: "working",
+					avatarPreset: "orbs",
+				}) as never,
+			],
+			{},
+		);
+		const style = html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>"));
+		const rule = (selector: string): string => {
+			const start = style.indexOf(`${selector}{`);
+			if (start < 0) return "";
+			return style.slice(start + selector.length + 1, style.indexOf("}", start));
+		};
+		const solo = rule(".bar--solo");
+		const image = rule(".hang--image");
+		const imageAvatar = rule(".hang--image .ava-img");
+		const fallbackHang = rule(".hang");
+		expect(image).toContain("border:0");
+		expect(image).toContain("border-radius:0");
+		expect(image).toContain("box-shadow:none");
+		expect(image).toContain("overflow:visible");
+		expect(image).toContain("background:transparent");
+		expect(image).toContain("width:40px");
+		expect(image).toContain("height:40px");
+		expect(imageAvatar).toContain("border-radius:0");
+		expect(imageAvatar).not.toContain("50%");
+		expect(imageAvatar).toContain("object-fit:contain");
+		// The monogram fallback keeps its own coloured disc, not the image form.
+		expect(fallbackHang).toContain("border-radius:50%");
+		expect(fallbackHang).toContain("border:2px solid");
+		expect(fallbackHang).toContain("box-shadow:");
+		// Geometry: solo pill sits at margin-top 44, the 40px face at top -38;
+		// the face clears the window top by 6px and stops 2px into the pill's
+		// top edge, above the ~10px text inset band.
+		const marginTop = Number(/margin-top:(\d+)px/.exec(solo)?.[1]);
+		const top = Number(/top:(-?\d+)px/.exec(image)?.[1]);
+		const height = Number(/height:(\d+)px/.exec(image)?.[1]);
+		expect(marginTop).toBe(44);
+		expect(marginTop + top).toBeGreaterThanOrEqual(4);
+		expect(top + height).toBeLessThanOrEqual(4);
+		expect(top + height).toBeLessThan(10);
+		// The multi-row waiting avatar keeps its 18px numbered row form.
+		const multi = rule(".ava");
+		expect(multi).toContain("width:18px");
+		expect(multi).toContain("height:18px");
+		expect(multi).toContain("border-radius:50%");
+	});
+
+	test("fit measures the hanging avatar extent so the enlarged solo face is not cropped", async () => {
+		const h = makeHarness({
+			metrics: { width: 320, height: 36, top: 6, bottom: 80, marginBottom: 4, hangTop: 6, hangBottom: 46 },
+		});
+		h.indicator.update([entry]);
+		await Bun.sleep(20);
+		const win = h.windows[0] as unknown as {
+			scripts: string[];
+			boundsCalls: Array<Record<string, number>>;
+		};
+		expect(win.scripts.length).toBeGreaterThan(0);
+		const script = win.scripts.at(-1) ?? "";
+		expect(script).toContain(".hang");
+		expect(script).toContain("getBoundingClientRect");
+		expect(script).toContain("hangBottom");
+		expect(script).toContain("marginBottom");
+		const bounds = win.boundsCalls.at(-1)!;
+		expect(bounds.width).toBe(344);
+		expect(bounds.height).toBeGreaterThanOrEqual(88);
+		expect(bounds.height).toBeGreaterThanOrEqual(46 + 4);
+		expect(bounds.y).toBe(8);
+
+		// A waiting/multi-row bar keeps its independent row height rule.
+		const multi = makeHarness({
+			metrics: { width: 300, height: 36, top: 4, bottom: 40, marginBottom: 0 },
+		});
+		multi.indicator.update([{ ...entry, level: "waiting" }]);
+		await Bun.sleep(20);
+		const multiWin = multi.windows[0] as unknown as { boundsCalls: Array<Record<string, number>> };
+		expect(multiWin.boundsCalls.at(-1)?.height).toBe(48);
 	});
 
 	test("an avatar state or image update reloads the capsule, identical snapshots do not", async () => {
