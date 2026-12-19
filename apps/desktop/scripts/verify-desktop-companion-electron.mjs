@@ -968,9 +968,12 @@ try {
 				sendRight: bar?.querySelector(".pet-window__quickbar-btn--send")?.getBoundingClientRect().right ?? 0,
 				sendDisabled: bar?.querySelector(".pet-window__quickbar-btn--send")?.disabled ?? false,
 				buttonOpacity: buttons.map(button => getComputedStyle(button).opacity),
+				buttonCount: buttons.length,
+				rowButtonCount: bar ? bar.querySelectorAll(":scope > .pet-window__quickbar-btn").length : -1,
 				dividerOpacity: Array.from(bar?.querySelectorAll(".pet-window__quickbar-divider") ?? []).map(
 					divider => getComputedStyle(divider).opacity,
 				),
+				dividerCount: bar?.querySelectorAll(".pet-window__quickbar-divider").length ?? -1,
 				placeholder: input?.getAttribute("placeholder") ?? "",
 			};
 		});
@@ -979,8 +982,15 @@ try {
 			morphAfter.composing === true &&
 				morphAfter.width > morphBefore.width &&
 				morphAfter.inputOpacity === "1" &&
-				morphAfter.buttonOpacity.slice(0, 3).every(value => value === "0") &&
-				morphAfter.dividerOpacity.every(value => value === "0"),
+				// The row's three buttons and two dividers leave the DOM while
+				// composing; only the composer's own lead + send buttons remain,
+				// and they are visible (checked below).
+				morphAfter.rowButtonCount === 0 &&
+				morphAfter.dividerCount === 0 &&
+				morphAfter.leadButton === true &&
+				morphAfter.sendButton === true &&
+				morphAfter.buttonCount === 2 &&
+				morphAfter.buttonOpacity[0] === "1",
 			{ morphBefore, morphAfter },
 		);
 		// The composer carries a leading button and a trailing send button,

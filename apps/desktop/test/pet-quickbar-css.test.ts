@@ -87,6 +87,14 @@ describe("pet quick-bar composer CSS", () => {
 		expect(name).toContain("white-space: nowrap");
 	});
 
+	test("W580b the open morph holds its height target so in-flight measurements cannot restart the spring", () => {
+		expect(petMain).toContain("const composerOpeningRef = useRef(false);");
+		expect(petMain).toContain("composerOpeningRef.current = true;");
+		expect(petMain).toContain("if (composerOpeningRef.current) return;");
+		expect(petMain).toContain("const measured = measuredComposerHeightRef.current;");
+		expect(petMain).toContain("if (measured !== null) setComposerBoxHeight(measured);");
+	});
+
 	test("the open field lets popovers escape the pill", () => {
 		// The add menu and the attachment error sit above the pill. The
 		// collapsed row's shrink-wrap clip cut them off entirely until the

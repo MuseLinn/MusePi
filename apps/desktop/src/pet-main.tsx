@@ -312,6 +312,12 @@ function PetApp(): ReactNode {
 	/** Measured natural height of the in-flow composer (W573). Drives the
 	 *  quick-bar height spring while the reserved slot stays fixed. */
 	const [composerBoxHeight, setComposerBoxHeight] = useState(QUICKBAR_EXPANDED.height);
+	/** While the open morph is in flight its height target is held steady:
+	 *  applying sub-pixel measurement drifts mid-flight restarted the width
+	 *  spring and ate its overshoot (the bar then eased to target instead of
+	 *  springing past it). The measured height lands when the morph ends. */
+	const composerOpeningRef = useRef(false);
+	const measuredComposerHeightRef = useRef<number | null>(null);
 	const composerBoxRef = useRef<HTMLDivElement>(null);
 	/** Window-width target held through the composer open/close width spring
 	 *  so the transparent window resizes once instead of per spring frame. */
@@ -624,7 +630,15 @@ function PetApp(): ReactNode {
 		onDone: () => {
 			// Keep the reserved composer width while the close spring is in
 			// flight; once it settles, one final report shrinks the window.
-			if (!composerOpenRef.current) setComposerSizingWidth(null);
+			if (!composerOpenRef.current) {
+				setComposerSizingWidth(null);
+				return;
+			}
+			// The open morph has landed: adopt the composer's measured natural
+			// height now. A late 1–2px correction springs alone, width untouched.
+			composerOpeningRef.current = false;
+			const measured = measuredComposerHeightRef.current;
+			if (measured !== null) setComposerBoxHeight(measured);
 		},
 	});
 	useEffect(() => {
@@ -695,7 +709,10 @@ function PetApp(): ReactNode {
 		if (!node) return;
 		const sync = (): void => {
 			const next = Math.ceil(node.getBoundingClientRect().height);
-			if (next > 0) setComposerBoxHeight(next);
+			if (next <= 0) return;
+			measuredComposerHeightRef.current = next;
+			if (composerOpeningRef.current) return;
+			setComposerBoxHeight(next);
 		};
 		sync();
 		const ro = new ResizeObserver(sync);
@@ -710,10 +727,12 @@ function PetApp(): ReactNode {
 	// needs the opposite, so the window has to become focusable for as long
 	// as the field is open.
 	const openComposer = useCallback((): void => {
+		composerOpeningRef.current = true;
 		setComposerOpen(true);
 		void bridge?.petComposerFocus?.(true);
 	}, []);
 	const closeComposer = useCallback((): void => {
+		composerOpeningRef.current = false;
 		setComposerOpen(false);
 		setQuickMenuOpen(false);
 		setComposerText("");
