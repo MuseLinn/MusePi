@@ -26,7 +26,6 @@
 	"dependencies tools/typescript-edit-benchmark/package.json @musepi/pi-natives",
 	"dependencies tools/typescript-edit-benchmark/package.json @musepi/pi-tui",
 	"devDependencies apps/desktop/package.json happy-dom",
-	"devDependencies package.json prettier",
 	"devDependencies package.json simple-icons",
 	"devDependencies package.json ts-morph",
 	"devDependencies packages/client-core/package.json happy-dom",
