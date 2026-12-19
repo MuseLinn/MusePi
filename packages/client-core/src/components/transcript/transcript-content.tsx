@@ -85,13 +85,23 @@ export function ThinkingBlock({
 	// and never overridden by the auto lifecycle.
 	const userTouchedRef = useRef(false);
 	const autoClosedRef = useRef(false);
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	const stickToBottomRef = useRef(true);
 	const toggle = (): void => {
 		userTouchedRef.current = true;
 		setOpen(v => !v);
 	};
 	useEffect(() => {
-		if (streaming && !userTouchedRef.current) setOpen(true);
+		if (streaming && !userTouchedRef.current) {
+			stickToBottomRef.current = true;
+			setOpen(true);
+		}
 	}, [streaming]);
+	useEffect(() => {
+		if (!streaming || !open || !stickToBottomRef.current) return;
+		const el = scrollRef.current;
+		if (el) el.scrollTop = el.scrollHeight;
+	}, [text, open, streaming]);
 	useEffect(() => {
 		if (streaming || userTouchedRef.current || autoClosedRef.current) return;
 		const timer = setTimeout(() => {
@@ -147,7 +157,15 @@ export function ThinkingBlock({
 				 *  limit. The scrollbar is hidden by contract (see
 				 *  `docs/gui/design.md` §3c) — wheel, keyboard and touch still
 				 *  scroll it. */}
-				<div className="tr-think-scroll">
+				<div
+					ref={scrollRef}
+					className="tr-think-scroll"
+					onScroll={e => {
+						if (!streaming) return;
+						const el = e.currentTarget;
+						stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+					}}
+				>
 					<div className="tr-think-body">
 						{redacted ? (
 							t("transcript.text")

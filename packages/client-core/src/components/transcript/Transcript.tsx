@@ -2224,7 +2224,7 @@ const EntryRow = memo(function EntryRow({
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
 								directRoom={directRoom}
-								messageActions={hasTextBlock(msg.content)}
+								messageActions={hasTextBlock(msg.content) && msg.stopReason !== "toolUse"}
 								reactionKey={reactionKey}
 								serverReactions={serverReactions}
 								onToggleReaction={onToggleReaction}
@@ -4157,7 +4157,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// The usage row is the ROUND's final reply, whether or not the round has
 		// a fold. Wire messages stamp usage on every assistant row, so the
 		// anchor set keeps tool-call carriers from drawing their own stat line.
-		const usageHere = isAssistantMessage && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
+		// While a round is still working, an intermediate `toolUse` row must not
+		// claim the turn's usage footer just because a later tool-only row has
+		// no text block yet.
+		const inFlightToolStep =
+			working && isAssistantMessage && entry.message.stopReason === "toolUse";
+		const usageHere =
+			isAssistantMessage && !inFlightToolStep && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
 		// Exempt rows (artifact cards, produced pictures, tail/hook rows — see
 		// round-collapse `exempt`) stay mounted while the fold is closed: they
 		// are the turn's output, not its process noise.
