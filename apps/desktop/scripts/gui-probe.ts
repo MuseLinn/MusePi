@@ -739,7 +739,17 @@ async function bundleScenario(scenarioPath: string, workDir: string): Promise<st
 	const entryFile = join(workDir, "entry.ts");
 	await Bun.write(entryFile, `export { default } from ${JSON.stringify(scenarioPath)};\n`);
 	const out = join(workDir, "bundle");
-	const result = await Bun.build({ entrypoints: [entryFile], target: "browser", format: "esm", outdir: out });
+	const result = await Bun.build({
+		entrypoints: [entryFile],
+		target: "browser",
+		format: "esm",
+		outdir: out,
+		// Scenarios mount through gui-probe-helpers' `act`, which only exists in
+		// React's development build. Without an explicit NODE_ENV the browser
+		// bundle can resolve to the production React export (Bun 1.5 does), and
+		// every scenario fails during mount with "act is not a function".
+		define: { "process.env.NODE_ENV": '"development"' },
+	});
 	if (!result.success) {
 		for (const log of result.logs) console.error(String(log));
 		throw new Error("scenario bundle failed");
