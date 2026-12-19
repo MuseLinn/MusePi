@@ -1500,6 +1500,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-compaction-summary"
 			},
 			{
+				"slot": "panel.tab.files",
+				"source": "apps/desktop/src/plugins/file-workspace/index.ts",
+				"plugin": "musepi-file-workspace"
+			},
+			{
 				"slot": "panel.tab.git",
 				"source": "apps/desktop/src/plugins/panel-git/index.ts",
 				"plugin": "musepi-panel-git"
@@ -1510,6 +1515,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-panel-jobs"
 			},
 			{
+				"slot": "panel.tab.mcp-apps",
+				"source": "apps/desktop/src/plugins/panel-mcp-apps/index.ts",
+				"plugin": "musepi-panel-mcp-apps"
+			},
+			{
 				"slot": "panel.tab.notes",
 				"source": "apps/desktop/src/plugins/panel-notes/index.ts",
 				"plugin": "musepi-panel-notes"
@@ -1518,6 +1528,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"slot": "panel.tab.review",
 				"source": "apps/desktop/src/plugins/panel-review/index.ts",
 				"plugin": "musepi-panel-review"
+			},
+			{
+				"slot": "panel.tab.side-question",
+				"source": "apps/desktop/src/plugins/panel-side-question/index.ts",
+				"plugin": "musepi-panel-side-question"
 			},
 			{
 				"slot": "panel.tab.trajectory",
