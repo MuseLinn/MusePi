@@ -67,6 +67,10 @@ async function readPatch(patchPath: string): Promise<Document | null> {
 	const document = parseDocument(text, { customTags: [JS_TAG] });
 	const error = document.errors?.[0];
 	if (error) throw new Error(`profile patch is not readable YAML: ${error.message}`);
+	if (document.contents === null) {
+		document.contents = document.createNode([]);
+		return document;
+	}
 	if (!isSeq(document.contents)) {
 		throw new Error("profile patch must be a YAML sequence of patch entries");
 	}
