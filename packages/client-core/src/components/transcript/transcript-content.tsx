@@ -92,10 +92,14 @@ export function ThinkingBlock({
 		setOpen(v => !v);
 	};
 	useEffect(() => {
-		if (streaming && !userTouchedRef.current) {
+		if (!streaming || userTouchedRef.current) return;
+		// Debounce auto-open slightly so ultra-short thoughts never flicker open-and-shut.
+		const timer = setTimeout(() => {
+			if (userTouchedRef.current) return;
 			stickToBottomRef.current = true;
 			setOpen(true);
-		}
+		}, 260);
+		return () => clearTimeout(timer);
 	}, [streaming]);
 	useEffect(() => {
 		if (!streaming || !open || !stickToBottomRef.current) return;
@@ -107,7 +111,7 @@ export function ThinkingBlock({
 		const timer = setTimeout(() => {
 			autoClosedRef.current = true;
 			setOpen(false);
-		}, 1000);
+		}, 500);
 		return () => clearTimeout(timer);
 	}, [streaming]);
 	// Body lives in the shared FoldRegion track: opening mounts first, then the

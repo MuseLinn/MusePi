@@ -144,7 +144,7 @@ export function ToolView(props: ToolViewProps): ReactNode {
 			return;
 		}
 		wasRunningRef.current = false;
-		if (props.result !== undefined && collapseDoneRef.current === false) {
+		if (props.result !== undefined && props.result.isError !== true && collapseDoneRef.current === false) {
 			collapseTimerRef.current = setTimeout(() => {
 				collapseTimerRef.current = null;
 				// Manual interaction since scheduling (collapsed-then-

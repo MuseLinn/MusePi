@@ -259,6 +259,22 @@ export function ReplyGuide({
 		)?.focus();
 	}, [open]);
 
+	useEffect(() => {
+		if (!visible || !scroller || !place) return;
+		const prev = Number(scroller.dataset.replyGuideCount ?? "0");
+		scroller.dataset.replyGuideCount = String(prev + 1);
+		scroller.dataset.replyGuideActive = "true";
+		return () => {
+			const next = Math.max(0, Number(scroller.dataset.replyGuideCount ?? "1") - 1);
+			if (next === 0) {
+				delete scroller.dataset.replyGuideCount;
+				delete scroller.dataset.replyGuideActive;
+			} else {
+				scroller.dataset.replyGuideCount = String(next);
+			}
+		};
+	}, [visible, scroller, place]);
+
 	if (!visible || !scroller || !place) return null;
 
 	const goToStart = (): void => {

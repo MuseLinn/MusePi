@@ -43,6 +43,7 @@ import { presentRenderer } from "./tools/present";
 import { readRenderer } from "./tools/read";
 import { reportToolIssueRenderer } from "./tools/report-tool-issue";
 import { resolveRenderer } from "./tools/resolve";
+import { runCodeRenderer } from "./tools/run-code";
 import { scheduleTaskRenderer } from "./tools/schedule-task";
 import { selectToolsRenderer } from "./tools/select-tools";
 import { taskRenderer } from "./tools/task";
@@ -86,6 +87,7 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		edit: editRenderer,
 		apply_patch: editRenderer,
 		eval: evalRenderer,
+		run_code: runCodeRenderer,
 		js: evalRenderer,
 		python: evalRenderer,
 		notebook: evalRenderer,

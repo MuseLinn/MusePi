@@ -1,0 +1,140 @@
+/**
+ * `run_code` (Code Mode) — structured orchestration card.
+ *
+ * Replaces the generic JSON parameter dump with:
+ * - Header: semantic `title` (or first inner `tools.<name>(...)` call),
+ *   aggregated inner-tool badges from `details.statusEvents`, and duration.
+ * - Body: structured inner-call trace (status/name/duration), clean output
+ *   (stripping trailing `Wall time:` once shown as a badge), and a syntax-
+ *   highlighted JS/TS code block without wrapping JSON noise.
+ */
+import type { ReactNode } from "react";
+import { t } from "../../i18n/index.js";
+import { fmtDuration } from "../../lib/format";
+import { Badges, CodeBlock, InvalidArg, Output, ResultImages } from "../parts";
+import type { ToolRenderer, ToolRenderProps } from "../types";
+import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
+
+interface InnerStatusEvent {
+	tool: string;
+	ok: boolean;
+	durationMs: number | null;
+	detail: string;
+}
+
+function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEvent[] {
+	const raw = details?.statusEvents;
+	if (!Array.isArray(raw)) return [];
+	const out: InnerStatusEvent[] = [];
+	for (const item of raw) {
+		if (!isRecord(item)) continue;
+		const tool = str(item.tool) ?? str(item.name) ?? str(item.type) ?? "";
+		if (!tool) continue;
+		const status = str(item.status)?.toLowerCase();
+		const ok = item.ok === false || item.isError === true || status === "error" || status === "failed" ? false : true;
+		const durationMs = num(item.durationMs);
+		const detail = str(item.summary) ?? str(item.label) ?? str(item.error) ?? "";
+		out.push({ tool, ok, durationMs, detail });
+	}
+	return out;
+}
+
+function aggregateToolCounts(events: readonly InnerStatusEvent[]): string[] {
+	const counts = new Map<string, number>();
+	for (const event of events) {
+		counts.set(event.tool, (counts.get(event.tool) ?? 0) + 1);
+	}
+	return [...counts.entries()].map(([tool, count]) => (count > 1 ? `${tool} ×${count}` : tool));
+}
+
+function inferLabelFromCode(code: string): string {
+	const match = /\btools\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(code);
+	if (match) return `tools.${match[1]}()`;
+	const firstLine = code
+		.split("\n")
+		.map(line => line.trim())
+		.find(line => line.length > 0 && !line.startsWith("//"));
+	return firstLine ?? "";
+}
+
+function stripWallTimeFooter(text: string, hasDurationBadge: boolean): string {
+	if (!hasDurationBadge) return text;
+	return text.replace(/\n*\s*Wall time:\s*[\d.]+\s*seconds?\s*$/i, "").trimEnd();
+}
+
+function Summary({ args, result }: ToolRenderProps): ReactNode {
+	const details = detailsRecord(result);
+	const events = statusEventsOf(details);
+	const title = str(args.title)?.trim() ?? "";
+	const code = str(args.code) ?? "";
+	const label = title || inferLabelFromCode(code);
+	const durationMs = num(details?.durationMs);
+	const durationBadge = durationMs !== null && durationMs >= 0 ? fmtDuration(durationMs) : null;
+	const toolBadges = aggregateToolCounts(events);
+	const badges = [...toolBadges.slice(0, 3), durationBadge];
+	if (toolBadges.length > 3) badges.splice(3, 0, `+${toolBadges.length - 3}`);
+	return (
+		<>
+			{label ? <span>{truncate(label, 72)}</span> : null}
+			<Badges items={badges} />
+		</>
+	);
+}
+
+function Body({ args, result }: ToolRenderProps): ReactNode {
+	const details = detailsRecord(result);
+	const code = str(args.code);
+	const title = str(args.title)?.trim() ?? "";
+	const events = statusEventsOf(details);
+	const durationMs = num(details?.durationMs);
+	const exitCode = num(details?.exitCode);
+	const truncated = details?.truncated === true;
+	const isError = result?.isError === true || (exitCode !== null && exitCode !== 0);
+	const rawText = resultTextOf(result);
+	const outputText = stripWallTimeFooter(rawText, durationMs !== null && durationMs >= 0);
+
+	if (code === null) {
+		return (
+			<>
+				<InvalidArg what="code" />
+				<ResultImages result={result} />
+				{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
+			</>
+		);
+	}
+
+	const codeMeta: string[] = [];
+	if (title) codeMeta.push(title);
+	codeMeta.push("js");
+	if (durationMs !== null && durationMs >= 0) codeMeta.push(fmtDuration(durationMs));
+	if (isError) {
+		codeMeta.push(exitCode !== null && exitCode !== 0 ? t("tools.errorWithCode", { code: String(exitCode) }) : t("tools.error"));
+	}
+
+	return (
+		<div className="tv-cells">
+			{events.length > 0 && (
+				<div className="tv-kv" role="list" aria-label={t("tools.toolEval")}>
+					{events.map((event, index) => (
+						<div key={`${event.tool}-${index}`} role="listitem" className="tv-row">
+							<span className={event.ok ? "tv-k" : "tv-k tv-err"}>
+								{event.ok ? "✓ " : "✕ "}
+								{event.tool}
+							</span>
+							<span className="tv-v">
+								{event.detail ? `${truncate(event.detail, 80)} ` : ""}
+								{event.durationMs !== null ? `(${fmtDuration(event.durationMs)})` : ""}
+							</span>
+						</div>
+					))}
+				</div>
+			)}
+			{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
+			{truncated ? <div className="tv-muted">Output truncated</div> : null}
+			<CodeBlock code={code} lang="javascript" title={codeMeta.join(" · ")} />
+			<ResultImages result={result} />
+		</div>
+	);
+}
+
+export const runCodeRenderer: ToolRenderer = { Summary, Body };
