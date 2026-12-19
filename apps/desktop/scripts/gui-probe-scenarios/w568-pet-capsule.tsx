@@ -312,7 +312,7 @@ function measurePet(): Record<string, unknown> {
 	const badge = document.querySelector<HTMLElement>(".pet-window__badge");
 	const menu = document.querySelector<HTMLElement>(".pet-window__quickbar-menu");
 	const composer = document.querySelector<HTMLElement>(".pet-window__quickbar-composer");
-	const attachments = document.querySelector<HTMLElement>(".pet-window__quickbar-attachments");
+	const attachments = document.querySelector<HTMLElement>(".pet-window__quickbar-field");
 	const quickbarStyle = quickbar ? getComputedStyle(quickbar) : null;
 	const slotStyle = slot ? getComputedStyle(slot) : null;
 	const quickbarVisible =
@@ -377,6 +377,12 @@ function measurePet(): Record<string, unknown> {
 		menuVisible,
 		menuRowCount: root.querySelectorAll(".pet-window__quickbar-menu-row").length,
 		attachmentCount: root.querySelectorAll(".pet-window__quickbar-attachment").length,
+		attachmentNamesInField: root.querySelectorAll(
+			".pet-window__quickbar-field .pet-window__quickbar-attachment-name",
+		).length,
+		attachmentsOutsideField:
+			root.querySelectorAll(".pet-window__quickbar-attachment").length -
+			root.querySelectorAll(".pet-window__quickbar-field .pet-window__quickbar-attachment").length,
 		composerBox,
 		menuBox,
 		attachmentBox,
@@ -537,9 +543,11 @@ export default {
 			menuVisible: true,
 			menuRowCount: 5,
 			attachmentCount: 4,
+			attachmentNamesInField: 4,
+			attachmentsOutsideField: 0,
 			quickbarVisible: true,
 			quickbarOpacity: "1",
-			quickbarWidth: { min: 259, max: 263 },
+			quickbarWidth: { min: 359, max: 363 },
 			quickbarHeight: { min: 66, max: 68 },
 			slotReserved: true,
 			slotHeight: 67,

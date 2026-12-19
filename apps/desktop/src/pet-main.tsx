@@ -576,10 +576,10 @@ function PetApp(): ReactNode {
 	// shape can adopt them.
 	const { ref: quickbarRef } = useSpringSize({
 		expanded: composerOpen,
-		expandedWidth: QUICKBAR_EXPANDED.width,
-		// One attachment row makes the same pill taller instead of opening a
-		// second surface; the spring animates the growth.
-		expandedHeight: QUICKBAR_EXPANDED.height + (attachments.length > 0 ? 30 : 0),
+		// Attachment chips live inside the field: their names need more
+		// horizontal room, and only a third chip forces a second line.
+		expandedWidth: QUICKBAR_EXPANDED.width + (attachments.length > 0 ? 100 : 0),
+		expandedHeight: QUICKBAR_EXPANDED.height + (attachments.length > 2 ? 30 : 0),
 		spring: COMPACT_MORPH_SPRING,
 	});
 
@@ -1874,39 +1874,6 @@ function PetApp(): ReactNode {
 								{attachError ?? t("settings.petQuickbarPreparingImages")}
 							</span>
 						) : null}
-						{attachments.length > 0 && (
-							<div
-								className="pet-window__quickbar-attachments"
-								role="list"
-								aria-label={t("settings.petQuickbarAttachments")}
-							>
-								{attachments.map(attachment => (
-									<span key={attachment.id} className="pet-window__quickbar-attachment" role="listitem">
-										{attachment.kind === "image" && attachment.dataUrl ? (
-											<img src={attachment.dataUrl} alt={attachment.name} />
-										) : (
-											<span
-												className="pet-window__quickbar-attachment-file"
-												title={attachment.name}
-												aria-hidden="true"
-											>
-												<MorphIcon icon={FileText} size={11} />
-											</span>
-										)}
-										<button
-											type="button"
-											className="pet-window__quickbar-attachment-remove"
-											aria-label={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-											title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-											tabIndex={composerOpen ? 0 : -1}
-											onClick={() => removeAttachment(attachment.id)}
-										>
-											<MorphIcon icon={X} size={9} />
-										</button>
-									</span>
-								))}
-							</div>
-						)}
 						<button
 							type="button"
 							className="pet-window__quickbar-btn"
@@ -2025,44 +1992,77 @@ function PetApp(): ReactNode {
 							>
 								<MorphIcon icon={Plus} size={13} />
 							</button>
-							<input
-								ref={composerRef}
-								className="pet-window__quickbar-input"
-								placeholder={
-									attachments.some(attachment => attachment.kind === "image")
-										? t("settings.petQuickbarImagePlaceholder")
-										: t("settings.petQuickbarPlaceholder")
-								}
-								value={composerText}
-								tabIndex={composerOpen ? 0 : -1}
-								aria-label={t("settings.petQuickbarLabel")}
-								onChange={e => setComposerText(e.target.value)}
-								onPaste={e => {
-									// A screenshot lives on the clipboard as an image; a plain
-									// text input would otherwise silently ignore it.
-									const files = Array.from(e.clipboardData?.items ?? [])
-										.filter(item => item.kind === "file" && item.type.startsWith("image/"))
-										.map(item => item.getAsFile())
-										.filter((file): file is File => file !== null);
-									if (files.length === 0) return;
-									e.preventDefault();
-									addImageFiles(files);
-								}}
-								onKeyDown={e => {
-									if (e.key === "Enter") {
-										// IME composition: Enter confirms the candidate —
-										// never submit mid-composition (229 = legacy
-										// IME processing keyCode, still emitted by some IMEs).
-										if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+							<div className="pet-window__quickbar-field">
+								{attachments.length > 0 && (
+									<div
+										className="pet-window__quickbar-attachments"
+										role="list"
+										aria-label={t("settings.petQuickbarAttachments")}
+									>
+										{attachments.map(attachment => (
+											<span
+												key={attachment.id}
+												className="pet-window__quickbar-attachment"
+												role="listitem"
+												title={attachment.name}
+											>
+												{attachment.kind === "image" && attachment.dataUrl ? (
+													<img src={attachment.dataUrl} alt="" draggable={false} />
+												) : (
+													<span className="pet-window__quickbar-attachment-file" aria-hidden="true">
+														<MorphIcon icon={FileText} size={11} />
+													</span>
+												)}
+												<span className="pet-window__quickbar-attachment-name">{attachment.name}</span>
+												<button
+													type="button"
+													className="pet-window__quickbar-attachment-remove"
+													aria-label={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
+													title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
+													tabIndex={composerOpen ? 0 : -1}
+													onClick={() => removeAttachment(attachment.id)}
+												>
+													<MorphIcon icon={X} size={9} />
+												</button>
+											</span>
+										))}
+									</div>
+								)}
+								<input
+									ref={composerRef}
+									className="pet-window__quickbar-input"
+									placeholder={attachments.length > 0 ? "" : t("settings.petQuickbarPlaceholder")}
+									value={composerText}
+									tabIndex={composerOpen ? 0 : -1}
+									aria-label={t("settings.petQuickbarLabel")}
+									onChange={e => setComposerText(e.target.value)}
+									onPaste={e => {
+										// A screenshot lives on the clipboard as an image; a plain
+										// text input would otherwise silently ignore it.
+										const files = Array.from(e.clipboardData?.items ?? [])
+											.filter(item => item.kind === "file" && item.type.startsWith("image/"))
+											.map(item => item.getAsFile())
+											.filter((file): file is File => file !== null);
+										if (files.length === 0) return;
 										e.preventDefault();
-										submitComposer();
-									} else if (e.key === "Escape") {
-										e.preventDefault();
-										if (quickMenuOpen) setQuickMenuOpen(false);
-										else closeComposer();
-									}
-								}}
-							/>
+										addImageFiles(files);
+									}}
+									onKeyDown={e => {
+										if (e.key === "Enter") {
+											// IME composition: Enter confirms the candidate —
+											// never submit mid-composition (229 = legacy
+											// IME processing keyCode, still emitted by some IMEs).
+											if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+											e.preventDefault();
+											submitComposer();
+										} else if (e.key === "Escape") {
+											e.preventDefault();
+											if (quickMenuOpen) setQuickMenuOpen(false);
+											else closeComposer();
+										}
+									}}
+								/>
+							</div>
 							<button
 								type="button"
 								className="pet-window__quickbar-btn pet-window__quickbar-btn--send"

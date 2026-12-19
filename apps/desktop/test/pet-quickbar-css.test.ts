@@ -73,6 +73,20 @@ describe("pet quick-bar composer CSS", () => {
 		expect(remove).toContain("height: 20px");
 	});
 
+	test("attachment chips are inline inside the composer field, not a separate row", () => {
+		expect(petMain).toContain('className="pet-window__quickbar-field"');
+		expect(petMain).toContain('className="pet-window__quickbar-attachment-name"');
+		expect(petMain).toContain('className="pet-window__quickbar-attachments"');
+		const field = css.match(/\.pet-window__quickbar-field\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(field).toContain("flex-wrap: wrap");
+		const list = css.match(/\.pet-window__quickbar-attachments\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(list).toContain("display: contents");
+		expect(list).not.toContain("position: absolute");
+		const name = css.match(/\.pet-window__quickbar-attachment-name\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(name).toContain("text-overflow: ellipsis");
+		expect(name).toContain("white-space: nowrap");
+	});
+
 	test("the open field lets popovers escape the pill", () => {
 		// The add menu and the attachment error sit above the pill. The
 		// collapsed row's shrink-wrap clip cut them off entirely until the

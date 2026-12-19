@@ -672,9 +672,9 @@
 }
 
 .pet-window__quickbar-input {
-	flex: 1 1 auto;
-	min-width: 0;
-	height: 100%;
+	flex: 1 1 48px;
+	min-width: 48px;
+	height: 22px;
 	padding: 0;
 	border: 0;
 	outline: none;
@@ -798,86 +798,85 @@
 	}
 }
 
-/* An attachment row makes the same pill taller (the spring animates the
-   height) instead of opening a second surface — the Codex Mini composer
-   behaves the same way when its message carries images. */
-.pet-window__quickbar--attachments .pet-window__quickbar-composer {
-	/* The field stays bottom-aligned so it never jumps while the pill grows
-	   upward to make room for the thumbnails. */
-	top: auto;
-	height: 37px;
+/* Attachment chips sit inside the editable field itself: the field is a
+ * wrapping flex row so icon + name chips flow inline with the text and the
+ * pill only grows taller once a third chip needs a second line. */
+.pet-window__quickbar-field {
+	flex: 1 1 auto;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-content: center;
+	gap: 4px;
+	min-width: 0;
+	max-height: 100%;
+	overflow: hidden;
 }
 
 .pet-window__quickbar-attachments {
-	position: absolute;
-	top: 4px;
-	left: 6px;
-	right: 6px;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	height: 22px;
-	/* The remove button sits on the thumbnail's corner (−6px), so the row
-	 * must not clip its own children. Four 22px chips always fit the pill. */
-	overflow: visible;
-	animation: pet-quickbar-attachments-in 160ms var(--ease-appear-snappy) 140ms both;
-}
-
-@keyframes pet-quickbar-attachments-in {
-	from {
-		opacity: 0;
-		transform: translateY(3px);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
+	display: contents;
 }
 
 .pet-window__quickbar-attachment {
-	position: relative;
-	flex: 0 0 auto;
-	width: 22px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 108px;
 	height: 22px;
+	padding: 0 2px 0 3px;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: color-mix(in oklab, var(--color-text) 82%, transparent);
+	font-size: 11px;
+	line-height: 1;
 }
 
 .pet-window__quickbar-attachment img {
-	width: 22px;
-	height: 22px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border: 0;
+	border-radius: var(--radius-sm);
 	object-fit: cover;
 }
 
 .pet-window__quickbar-attachment-file {
 	display: grid;
 	place-items: center;
-	width: 22px;
-	height: 22px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	color: color-mix(in oklab, var(--color-text) 72%, transparent);
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: color-mix(in oklab, var(--color-text) 62%, transparent);
+}
+
+.pet-window__quickbar-attachment-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .pet-window__quickbar-attachment-remove {
-	position: absolute;
-	top: -6px;
-	right: -6px;
 	display: grid;
 	place-items: center;
+	flex: none;
 	width: 20px;
 	height: 20px;
 	padding: 0;
-	border: 1px solid var(--border);
+	border: 0;
 	border-radius: var(--radius-full);
-	background: var(--color-surface-raised);
-	color: var(--color-text);
+	background: transparent;
+	color: color-mix(in oklab, var(--color-text) 65%, transparent);
 	cursor: pointer;
 }
 
 .pet-window__quickbar-attachment-remove:hover {
-	background: color-mix(in oklab, var(--color-text) 10%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+	color: var(--color-text);
 }
 
 .pet-window__quickbar-btn--lead[data-busy] {
