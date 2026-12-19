@@ -1,12 +1,71 @@
-/** Fallback renderer for tools without a dedicated view. */
+/**
+ * Fallback renderer for tools without a dedicated view.
+ *
+ * Hierarchy:
+ * - Summary: first semantic arg value (`title`, `label`, `name`, `query`,
+ *   `path`, `url`, `command`, `prompt`, `message`, `id`) plus a compact count
+ *   badge for remaining args instead of dumping raw JSON fragments.
+ * - Body: result first (media, JSON-highlighted or error-styled text, or a
+ *   quiet empty note), with parameters tucked into a collapsible disclosure
+ *   rendered as a compact `KvGrid` for flat scalars or JSON for nested args.
+ */
 import type { ReactNode } from "react";
 import { t } from "../i18n/index.js";
-import { DiffBlock, Output, ResultImages, ResultText, ResultVideos } from "./parts";
+import { Badges, DiffBlock, Kv, KvGrid, Output, ResultImages, ResultText, ResultVideos } from "./parts";
 import type { ToolRenderer, ToolRenderProps } from "./types";
-import { argsDigest, resultImagesOf, resultTextOf } from "./util";
+import { isRecord, normalizeWs, resultImagesOf, resultTextOf, truncate } from "./util";
+
+const SUMMARY_KEYS = ["title", "label", "name", "query", "path", "url", "command", "prompt", "message", "id"] as const;
+
+function pickSummaryArg(args: Record<string, unknown>): { key: string | null; text: string } {
+	for (const key of SUMMARY_KEYS) {
+		const value = args[key];
+		if (typeof value === "string" && value.trim().length > 0) {
+			return { key, text: truncate(normalizeWs(value), 72) };
+		}
+	}
+	for (const [key, value] of Object.entries(args)) {
+		if (typeof value === "string" && value.trim().length > 0) {
+			return { key, text: truncate(normalizeWs(value), 72) };
+		}
+		if (typeof value === "number" || typeof value === "boolean") {
+			return { key, text: `${key}: ${String(value)}` };
+		}
+	}
+	return { key: null, text: "" };
+}
+
+function isFlatScalars(args: Record<string, unknown>): boolean {
+	const entries = Object.entries(args);
+	if (entries.length === 0 || entries.length > 8) return false;
+	return entries.every(([, value]) => {
+		if (value === null || value === undefined) return true;
+		if (typeof value === "number" || typeof value === "boolean") return true;
+		if (typeof value === "string") return value.length <= 160 && !value.includes("\n");
+		return false;
+	});
+}
+
+function tryFormatJson(text: string): string | null {
+	const trimmed = text.trim();
+	if (!(trimmed.startsWith("{") || trimmed.startsWith("["))) return null;
+	try {
+		return JSON.stringify(JSON.parse(trimmed), null, 2);
+	} catch {
+		return null;
+	}
+}
 
 function Summary({ args }: ToolRenderProps): ReactNode {
-	return <span>{argsDigest(args)}</span>;
+	const totalKeys = Object.keys(args).length;
+	const { key, text } = pickSummaryArg(args);
+	const remaining = key !== null ? Math.max(0, totalKeys - 1) : totalKeys;
+	return (
+		<>
+			{text ? <span>{text}</span> : null}
+			{remaining > 0 ? <Badges items={[`${remaining} args`]} /> : null}
+		</>
+	);
 }
 
 /** A line that reads as a URL or bare domain (dimmed second line in search lists). */
@@ -43,54 +102,96 @@ function imagePrompt(args: Record<string, unknown>): string | null {
 	return null;
 }
 
-function Body({ args, result, kind }: ToolRenderProps): ReactNode {
+function ArgsSection({ args, defaultOpen }: { args: Record<string, unknown>; defaultOpen: boolean }): ReactNode {
+	const entries = Object.entries(args);
+	if (entries.length === 0) return null;
+
+	let body: ReactNode;
+	if (isFlatScalars(args)) {
+		body = (
+			<KvGrid>
+				{entries.map(([k, v]) => (
+					<Kv key={k} k={k}>
+						{v === null || v === undefined ? "" : String(v)}
+					</Kv>
+				))}
+			</KvGrid>
+		);
+	} else {
+		let argText = "";
+		try {
+			argText = JSON.stringify(args, null, 2) ?? "";
+		} catch {
+			argText = String(args);
+		}
+		if (!argText || argText === "{}") return null;
+		body = <Output text={argText} lang="json" variant="code" maxLines={12} />;
+	}
+
+	return (
+		<details className="tv-disclosure" open={defaultOpen ? true : undefined}>
+			<summary>
+				{t("tools.args")} · {entries.length}
+			</summary>
+			{body}
+		</details>
+	);
+}
+
+function Body({ args, result, kind, running }: ToolRenderProps): ReactNode {
+	const isError = result?.isError === true;
+	const rawText = resultTextOf(result);
+	const hasImages = resultImagesOf(result).length > 0;
+	const hasVideos = Array.isArray(result?.details && isRecord(result.details) ? result.details.videos : undefined);
+
 	// aicss treatments for kind-detected tools (set by the transcript ToolCard).
-	if (kind === "diff") {
-		const text = resultTextOf(result);
-		if (text) return <DiffBlock diff={text} maxLines={30} />;
+	if (kind === "diff" && rawText) {
+		return <DiffBlock diff={rawText} maxLines={30} />;
 	}
 	if (kind === "search") {
-		const list = SearchList({ text: resultTextOf(result) });
+		const list = SearchList({ text: rawText });
 		if (list !== null) {
 			return (
-				<>
+				<div className="tv-cells">
 					{list}
 					<ResultImages result={result} />
 					<ResultVideos result={result} />
-				</>
+					<ArgsSection args={args} defaultOpen={false} />
+				</div>
 			);
 		}
 	}
 	if (kind === "image") {
 		const prompt = imagePrompt(args);
-		const images = resultImagesOf(result);
 		return (
-			<>
+			<div className="tv-cells">
 				<figure className="tr-tool-image">
 					<ResultImages result={result} />
 					<ResultVideos result={result} />
 					{prompt && <figcaption className="tr-tool-image-caption">{prompt}</figcaption>}
 				</figure>
-				{images.length === 0 && <ResultText result={result} maxLines={10} />}
-			</>
+				{!hasImages && rawText && <Output text={rawText} maxLines={10} error={isError} />}
+				<ArgsSection args={args} defaultOpen={!hasImages && isError} />
+			</div>
 		);
 	}
 
-	let argText = "";
-	try {
-		argText = JSON.stringify(args, null, 2) ?? "";
-	} catch {
-		argText = String(args);
-	}
+	const prettyJson = rawText ? tryFormatJson(rawText) : null;
+	const hasOutput = rawText.trim().length > 0 || hasImages || hasVideos;
+
 	return (
-		<>
-			{argText && argText !== "{}" && (
-				<Output text={argText} lang="json" variant="code" maxLines={12} title={t("tools.args")} />
-			)}
+		<div className="tv-cells">
 			<ResultImages result={result} />
 			<ResultVideos result={result} />
-			<ResultText result={result} maxLines={10} />
-		</>
+			{prettyJson !== null ? (
+				<Output text={prettyJson} lang="json" variant="code" maxLines={16} error={isError} />
+			) : rawText.trim().length > 0 ? (
+				<Output text={rawText} maxLines={12} error={isError} />
+			) : !running && result !== undefined && !hasOutput ? (
+				<div className="tv-muted">No output</div>
+			) : null}
+			<ArgsSection args={args} defaultOpen={!hasOutput && isError} />
+		</div>
 	);
 }
 
