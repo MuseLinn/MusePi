@@ -716,24 +716,40 @@ export function ManagedBrowserPane({
 				});
 			}
 		};
+		let rafId: number | null = null;
+		const scheduleReport = () => {
+			if (rafId !== null) return;
+			rafId = window.requestAnimationFrame(() => {
+				rafId = null;
+				report();
+			});
+		};
 		report();
-		const ro = new ResizeObserver(report);
-		ro.observe(el);
-		// A layout shift that MOVES the slot without resizing it (sidebar
-		// collapse, side-panel drag, transcript reflow, panel maximize) fires no
-		// ResizeObserver event and no window event — the host then keeps the old
-		// rect, so the page looks oversized/clipped and clicks land off-target.
-		// Re-measure on a cheap interval while the pane is mounted.
-		const timer = window.setInterval(report, 200);
-		window.addEventListener("resize", report);
-		window.addEventListener("scroll", report, true);
-		window.addEventListener("transitionend", report, true);
+		const ro = new ResizeObserver(scheduleReport);
+		// Observe the slot and its ancestor chain so sidebar collapse, side-panel
+		// drag, and maximize shifts trigger a next-frame re-measure with zero idle polling.
+		let node: HTMLElement | null = el;
+		while (node && node !== document.body) {
+			ro.observe(node);
+			node = node.parentElement;
+		}
+		ro.observe(document.body);
+		const mo = new MutationObserver(scheduleReport);
+		let styleNode: HTMLElement | null = el.parentElement;
+		while (styleNode && styleNode !== document.documentElement) {
+			mo.observe(styleNode, { attributes: true, attributeFilter: ["style", "class"] });
+			styleNode = styleNode.parentElement;
+		}
+		window.addEventListener("resize", scheduleReport);
+		window.addEventListener("scroll", scheduleReport, true);
+		window.addEventListener("transitionend", scheduleReport, true);
 		return () => {
-			window.clearInterval(timer);
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
 			ro.disconnect();
-			window.removeEventListener("resize", report);
-			window.removeEventListener("scroll", report, true);
-			window.removeEventListener("transitionend", report, true);
+			mo.disconnect();
+			window.removeEventListener("resize", scheduleReport);
+			window.removeEventListener("scroll", scheduleReport, true);
+			window.removeEventListener("transitionend", scheduleReport, true);
 			setPaneRect(null);
 		};
 	}, [open, presetWidth, presetHeight, pageDisplayScale, syncDevice]);

@@ -323,6 +323,11 @@ export {
 	readMCPAppHostContext,
 	sanitizeExternalLinkUrl,
 } from "./mcp-apps/protocol";
+export {
+	type McpAppToolCardMeta,
+	mcpAppMetaFromResult,
+	parseMcpToolIdentity,
+} from "./mcp-apps/tool-card-meta";
 export * from "./tool-render";
 export { DiffBlock, type DiffLayout } from "./tool-render/parts";
 export { UI_BLOCK_ANSWER_EVENT, type UiBlockAnswerDetail } from "./ui-blocks/answers";

@@ -4,6 +4,7 @@ import { memo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { messageText } from "../../lib/format";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
+import { type McpAppToolCardMeta, mcpAppMetaFromResult } from "../../mcp-apps/tool-card-meta";
 import { ToolView } from "../../tool-render/ToolView";
 import { BotMessageMarker, messageBotPeer } from "../../tool-render/tools/bot-marker";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
@@ -237,6 +238,10 @@ export interface ToolCardProps {
 	 *  but keeps its media row (the card body stays out) — see
 	 *  round-collapse's media exemption. */
 	mediaOnly?: boolean;
+	/** Optional host renderer for hoisted SEP-1865 MCP App (`ui://`) results.
+	 *  Keeps `ToolCard` host-agnostic while allowing desktop/web shells to mount
+	 *  an inline `McpAppFrame` with an "open in side panel" action. */
+	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 }
 
 /** Widget cards render expanded by default (GUI setting
@@ -346,6 +351,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	];
 	// A closed turn's reply keeps its picture without the card (AssistantBody
 	// passes this when the text-only reply is a media row).
+	const mcpAppMeta = props.renderMcpApp && result ? mcpAppMetaFromResult(name, args, result) : undefined;
 	if (mediaOnly) {
 		return mediaItems.length > 0 ? (
 			<ImageCardStack items={mediaItems} host={host} onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)} />
@@ -379,6 +385,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 					onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
 				/>
 			)}
+			{mcpAppMeta && props.renderMcpApp ? props.renderMcpApp(mcpAppMeta) : null}
 		</>
 	);
 });

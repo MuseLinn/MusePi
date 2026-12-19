@@ -73,8 +73,12 @@ afterEach(async () => {
 });
 
 describe("JobsPane 轮询与筛选", () => {
-	it("每秒刷新任务列表,而不是每 5 秒", async () => {
-		const { rpc, calls } = fakeRpc(() => ({ running: [], recent: [], delivery: EMPTY_DELIVERY }));
+	it("有运行中任务时每秒刷新,空闲时退避到 10 秒", async () => {
+		const { rpc, calls } = fakeRpc(() => ({
+			running: [{ id: "live", type: "bash", status: "running", label: "build", startTime: 1 }],
+			recent: [],
+			delivery: EMPTY_DELIVERY,
+		}));
 		await mount(rpc);
 		expect(jobCalls(calls, "session.jobs")).toHaveLength(1);
 
@@ -89,7 +93,7 @@ describe("JobsPane 轮询与筛选", () => {
 		expect(jobCalls(calls, "session.jobs")).toHaveLength(2);
 	});
 
-	it("面板收起时不轮询,展开后才开始", async () => {
+	it("面板收起时不轮询,展开后空闲时按 10 秒兜底刷新", async () => {
 		const { rpc, calls } = fakeRpc(() => ({ running: [], recent: [], delivery: EMPTY_DELIVERY }));
 		const host = await mount(rpc, false);
 		await act(async () => {
@@ -105,6 +109,10 @@ describe("JobsPane 轮询与筛选", () => {
 		expect(jobCalls(calls, "session.jobs")).toHaveLength(1);
 		await act(async () => {
 			vi.advanceTimersByTime(1000);
+		});
+		expect(jobCalls(calls, "session.jobs")).toHaveLength(1);
+		await act(async () => {
+			vi.advanceTimersByTime(9000);
 		});
 		expect(jobCalls(calls, "session.jobs")).toHaveLength(2);
 		expect(host.textContent).toContain("Running");

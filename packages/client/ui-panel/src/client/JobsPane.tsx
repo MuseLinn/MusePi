@@ -44,8 +44,10 @@ function fmtJobTime(ts: number | string): string {
 /** Display window for a selected job's live output (characters). */
 export const JOB_OUTPUT_TAIL_LIMIT = 4000;
 
-/** Poll cadence for the jobs list and the selected job's output (ms). */
+/** Poll cadence while at least one background job is running (ms). */
 const JOBS_POLL_INTERVAL_MS = 1000;
+/** Relaxed fallback poll cadence when no background jobs are running (ms). */
+const JOBS_IDLE_POLL_INTERVAL_MS = 10_000;
 
 /** Settled jobs requested for the「全部」filter. The daemon defaults to 8
  *  (TUI `/jobs` parity), which made the option a quiet lie: 12 finished jobs
@@ -129,23 +131,65 @@ export function JobsPane({
 	useEffect(() => {
 		if (!sessionId || !visible) return;
 		let alive = true;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		let coalesced: ReturnType<typeof setTimeout> | null = null;
+		let runningCount = 0;
+		const scheduleNext = (): void => {
+			if (!alive) return;
+			if (timer !== null) clearTimeout(timer);
+			const delay = runningCount > 0 ? JOBS_POLL_INTERVAL_MS : JOBS_IDLE_POLL_INTERVAL_MS;
+			timer = setTimeout(() => {
+				timer = null;
+				poll();
+			}, delay);
+		};
 		const poll = (): void => {
+			if (!alive) return;
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+				scheduleNext();
+				return;
+			}
 			void rpc
 				.request<JobsData>("session.jobs", { sessionId, recentLimit: JOBS_RECENT_LIMIT })
 				.then(d => {
 					if (!alive) return;
+					runningCount = d?.running?.length ?? 0;
 					setData(d);
 					setError(null);
+					scheduleNext();
 				})
 				.catch(err => {
-					if (alive) setError(err instanceof Error ? err.message : String(err));
+					if (!alive) return;
+					setError(err instanceof Error ? err.message : String(err));
+					scheduleNext();
 				});
 		};
 		poll();
-		const timer = setInterval(poll, JOBS_POLL_INTERVAL_MS);
+		const triggerSoon = (): void => {
+			if (!alive || coalesced !== null) return;
+			coalesced = setTimeout(() => {
+				coalesced = null;
+				poll();
+			}, 120);
+		};
+		const off = rpc.addEventListener?.(event => {
+			if (event.sessionId !== undefined && event.sessionId !== sessionId) return;
+			if (event.kind === "agent-lifecycle" || event.kind === "turn-end") triggerSoon();
+		});
+		const onVisibility = (): void => {
+			if (document.visibilityState === "visible") poll();
+		};
+		if (typeof document !== "undefined") {
+			document.addEventListener("visibilitychange", onVisibility);
+		}
 		return () => {
 			alive = false;
-			clearInterval(timer);
+			if (timer !== null) clearTimeout(timer);
+			if (coalesced !== null) clearTimeout(coalesced);
+			off?.();
+			if (typeof document !== "undefined") {
+				document.removeEventListener("visibilitychange", onVisibility);
+			}
 		};
 	}, [rpc, sessionId, nonce, visible]);
 
