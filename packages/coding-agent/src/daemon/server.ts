@@ -156,7 +156,13 @@ import { RUN_HISTORY_LIMIT } from "../task/run-record";
 import type { ConfiguredThinkingLevel } from "../thinking";
 import { parseConfiguredThinkingLevel } from "../thinking";
 import type { CollabToolHandle } from "../tools/collab";
-import { getExtensionMediaProviders, IMAGE_PROVIDER_CHOICES, VIDEO_PROVIDER_CHOICES } from "../tools/image-providers";
+import {
+	getExtensionMediaProviders,
+	IMAGE_PROVIDER_CHOICES,
+	parseCustomMediaProviders,
+	VIDEO_PROVIDER_CHOICES,
+} from "../tools/image-providers";
+import { listVideoProviders } from "../tools/video-providers";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
 
@@ -7474,7 +7480,44 @@ export class DaemonServer {
 					authType: config.auth.type,
 					configured: storage.hasAuth(config.id),
 				}));
-				return { builtin, extension: extensionEntries };
+				// Surface video-only extension adapters registered via registerVideoProvider().
+				const seenIds = new Set<string>([
+					...builtin.map(entry => entry.id),
+					...extensionEntries.map(entry => entry.id),
+				]);
+				for (const adapter of listVideoProviders()) {
+					if (seenIds.has(adapter.id)) continue;
+					seenIds.add(adapter.id);
+					extensionEntries.push({
+						id: adapter.id,
+						label: adapter.label,
+						description: "",
+						kind: "video" as const,
+						source: "extension" as const,
+						baseUrl: null,
+						models: [],
+						authType: "apiKey" as const,
+						configured: storage.hasAuth(adapter.id),
+					});
+				}
+				const settingsRaw = this.#services
+					.get<SettingsService>("settings")
+					.get({ keys: ["providers.customMedia"] }) as Record<string, unknown> | null;
+				const customEntries = parseCustomMediaProviders(settingsRaw?.["providers.customMedia"])
+					.filter(entry => !seenIds.has(entry.id))
+					.map(entry => ({
+						id: entry.id,
+						label: entry.label,
+						description: `${entry.apiStyle} · ${entry.baseUrl}`,
+						kind: entry.kind,
+						source: "custom" as const,
+						apiStyle: entry.apiStyle,
+						baseUrl: entry.baseUrl,
+						models: entry.models,
+						authType: "apiKey" as const,
+						configured: storage.hasAuth(entry.id),
+					}));
+				return { builtin, extension: [...extensionEntries, ...customEntries] };
 			}
 			case "models.listCustom": {
 				// 实现归 ModelsService（models.* 面语义不变）。

@@ -2573,8 +2573,17 @@ export interface MediaProviderConfig {
 	execute?: (input: {
 		apiKey?: string;
 		prompt: string;
+		model?: string;
+		size?: string;
+		aspectRatio?: string;
 		signal?: AbortSignal;
-	}) => Promise<{ url?: string; error?: string }>;
+	}) => Promise<{
+		url?: string;
+		data?: string;
+		mimeType?: string;
+		images?: ReadonlyArray<{ url?: string; data?: string; mimeType?: string }>;
+		error?: string;
+	}>;
 }
 
 /** Internal: one registered media provider tagged with its owning extension source. */

@@ -534,8 +534,9 @@ export const SETTINGS_SCHEMA = {
 		ui: {
 			tab: "interaction",
 			group: "Startup & Updates",
-			label: "Auto Resume",
-			description: "Automatically resume the most recent session in the current directory",
+			label: "Auto Resume (CLI)",
+			description:
+				"CLI only: reopen the most recent session in the current directory on launch (does not auto-continue interrupted desktop turns)",
 		},
 	},
 
@@ -6454,6 +6455,17 @@ export const SETTINGS_SCHEMA = {
 	"providers.videoModels": {
 		type: "record",
 		default: EMPTY_STRING_RECORD,
+	},
+	"providers.customMedia": {
+		type: "array",
+		default: [] as Array<{
+			id: string;
+			label: string;
+			kind: "image" | "video";
+			apiStyle?: "openai-images" | "openai-videos";
+			baseUrl: string;
+			models?: string[];
+		}>,
 	},
 	"providers.fireworksTier": {
 		type: "enum",

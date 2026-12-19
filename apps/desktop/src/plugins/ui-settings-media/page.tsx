@@ -34,14 +34,24 @@ interface MediaProviderEntry {
 	id: string;
 	label: string;
 	kind: "image" | "video";
-	source: "builtin" | "extension";
+	source: "builtin" | "extension" | "custom";
 	configured: boolean;
 	description?: string;
 	baseUrl?: string | null;
+	apiStyle?: "openai-images" | "openai-videos";
 	models?: string[];
 	/** How the credential is stored. Built-ins used to omit it, which made the
 	 *  client render a login button for key-only providers. */
 	authType?: "apiKey" | "oauth" | "both";
+}
+
+interface CustomMediaEntry {
+	id: string;
+	label: string;
+	kind: "image" | "video";
+	apiStyle?: "openai-images" | "openai-videos";
+	baseUrl: string;
+	models?: string[];
 }
 
 /** Settings style secret input — standard gui-settings-select text input. */
@@ -118,6 +128,7 @@ function MediaProviderRow({
 	onApiKeyChange,
 	onSave,
 	onRemove,
+	onDeleteCustom,
 	onLogin,
 	modelOverride,
 	onModelSave,
@@ -129,6 +140,7 @@ function MediaProviderRow({
 	onApiKeyChange(v: string): void;
 	onSave(): void;
 	onRemove(): void;
+	onDeleteCustom?(): void;
 	onLogin?(): void;
 	modelOverride: string;
 	onModelSave(nextModel: string): void;
@@ -158,6 +170,7 @@ function MediaProviderRow({
 						{provider.source === "extension" && (
 							<span className="gui-provider-chip">{t("settings.mediaProviderExtension")}</span>
 						)}
+						{provider.source === "custom" && <span className="gui-provider-chip">自定义</span>}
 						{provider.models && provider.models.length > 0 && (
 							<span className="gui-provider-chip">{provider.models.join(" · ")}</span>
 						)}
@@ -207,6 +220,18 @@ function MediaProviderRow({
 								</button>
 							)}
 						</>
+					)}
+					{provider.source === "custom" && onDeleteCustom && (
+						<button
+							type="button"
+							className="gui-media-remove"
+							disabled={busy}
+							title="删除自定义供应商"
+							aria-label={`删除 ${provider.label}`}
+							onClick={onDeleteCustom}
+						>
+							×
+						</button>
 					)}
 				</div>
 			</div>
@@ -270,6 +295,7 @@ function MediaProviderGroup({
 	headerExtra,
 	modelOverrides,
 	onModelSave,
+	onDeleteCustom,
 	...rowProps
 }: {
 	title: string;
@@ -279,6 +305,7 @@ function MediaProviderGroup({
 	headerExtra?: ReactNode;
 	modelOverrides: Record<string, string>;
 	onModelSave(id: string, nextModel: string): void;
+	onDeleteCustom(id: string): void;
 	apiKeys: Record<string, string>;
 	onApiKeyChange(id: string, value: string): void;
 	onSave(id: string): void;
@@ -307,6 +334,7 @@ function MediaProviderGroup({
 							onApiKeyChange={v => onApiKeyChange(provider.id, v)}
 							onSave={() => onSave(provider.id)}
 							onRemove={() => onRemove(provider.id)}
+							onDeleteCustom={provider.source === "custom" ? () => onDeleteCustom(provider.id) : undefined}
 							onLogin={onLogin ? () => onLogin(provider.id) : undefined}
 							modelOverride={modelOverrides[provider.id] ?? ""}
 							onModelSave={nextModel => onModelSave(provider.id, nextModel)}
@@ -338,6 +366,15 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [imageModels, setImageModels] = useState<Record<string, string>>({});
 	const [videoModels, setVideoModels] = useState<Record<string, string>>({});
 	const [videoOrder, setVideoOrder] = useState<string[]>([]);
+	const [customMedia, setCustomMedia] = useState<CustomMediaEntry[]>([]);
+	const [addOpen, setAddOpen] = useState(false);
+	const [draftId, setDraftId] = useState("");
+	const [draftLabel, setDraftLabel] = useState("");
+	const [draftKind, setDraftKind] = useState<"image" | "video">("image");
+	const [draftBaseUrl, setDraftBaseUrl] = useState("");
+	const [draftModels, setDraftModels] = useState("");
+	const [draftApiKey, setDraftApiKey] = useState("");
+	const [formError, setFormError] = useState<string | null>(null);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -351,16 +388,95 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			.catch(err => setError(err instanceof Error ? err.message : String(err)));
 		void rpc
 			.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["providers.imageModels", "providers.videoModels", "providers.videoOrder"],
+				keys: ["providers.imageModels", "providers.videoModels", "providers.videoOrder", "providers.customMedia"],
 			})
 			.then(values => {
 				setImageModels(toStringRecord(values?.["providers.imageModels"]));
 				setVideoModels(toStringRecord(values?.["providers.videoModels"]));
 				setVideoOrder(toStringArray(values?.["providers.videoOrder"]));
+				const rawCustom = values?.["providers.customMedia"];
+				setCustomMedia(
+					Array.isArray(rawCustom)
+						? (rawCustom.filter(
+								item => item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string",
+							) as CustomMediaEntry[])
+						: [],
+				);
 			})
 			.catch(() => {});
 	};
 	useEffect(() => load.current(), [rpc]);
+
+	const addCustomProvider = async (): Promise<void> => {
+		if (!rpc) return;
+		const id = draftId.trim().toLowerCase();
+		if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) {
+			setFormError("ID 仅支持小写字母、数字、- 和 _，且以字母或数字开头。");
+			return;
+		}
+		const baseUrl = draftBaseUrl.trim().replace(/\/+$/, "");
+		if (!/^https?:\/\//i.test(baseUrl)) {
+			setFormError("Base URL 必须以 http:// 或 https:// 开头。");
+			return;
+		}
+		const existingIds = new Set([
+			...(providers?.builtin.map(p => p.id) ?? []),
+			...(providers?.extension.map(p => p.id) ?? []),
+			...customMedia.map(p => p.id),
+		]);
+		if (existingIds.has(id)) {
+			setFormError(`ID "${id}" 已存在，请换一个名称。`);
+			return;
+		}
+		const models = draftModels
+			.split(",")
+			.map(m => m.trim())
+			.filter(Boolean);
+		const entry: CustomMediaEntry = {
+			id,
+			label: draftLabel.trim() || id,
+			kind: draftKind,
+			apiStyle: draftKind === "video" ? "openai-videos" : "openai-images",
+			baseUrl,
+			models,
+		};
+		const next = [...customMedia, entry];
+		setFormError(null);
+		setBusy(true);
+		try {
+			await rpc.request("settings.set", { key: "providers.customMedia", value: next });
+			if (draftApiKey.trim()) {
+				await rpc.request("providers.importApiKey", { providerId: id, apiKey: draftApiKey.trim() });
+			}
+			setCustomMedia(next);
+			setDraftId("");
+			setDraftLabel("");
+			setDraftBaseUrl("");
+			setDraftModels("");
+			setDraftApiKey("");
+			setAddOpen(false);
+			load.current();
+		} catch (err) {
+			reportRequestFailure(t("general.save"), err);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const deleteCustomProvider = async (id: string): Promise<void> => {
+		if (!rpc) return;
+		const next = customMedia.filter(item => item.id !== id);
+		setBusy(true);
+		try {
+			await rpc.request("settings.set", { key: "providers.customMedia", value: next });
+			setCustomMedia(next);
+			load.current();
+		} catch (err) {
+			reportRequestFailure(t("general.save"), err);
+		} finally {
+			setBusy(false);
+		}
+	};
 
 	const saveModelOverride = async (kind: "image" | "video", id: string, nextModel: string): Promise<void> => {
 		if (!rpc) return;
@@ -531,6 +647,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				empty={t("settings.noImageProvidersAvailable")}
 				modelOverrides={imageModels}
 				onModelSave={(id, nextModel) => void saveModelOverride("image", id, nextModel)}
+				onDeleteCustom={id => void deleteCustomProvider(id)}
 				{...rowProps}
 			/>
 			<MediaProviderGroup
@@ -541,8 +658,111 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				headerExtra={videoOrderBar}
 				modelOverrides={videoModels}
 				onModelSave={(id, nextModel) => void saveModelOverride("video", id, nextModel)}
+				onDeleteCustom={id => void deleteCustomProvider(id)}
 				{...rowProps}
 			/>
+
+			<div className="gui-media-custom-card">
+				<div className="gui-media-custom-head">
+					<div>
+						<div className="gui-media-custom-title">自定义媒体供应商</div>
+						<div className="gui-media-provider-desc">
+							支持 OpenAI 兼容中转站（图像 `/v1/images/generations`、视频 `/v1/videos/generations`）
+						</div>
+					</div>
+					<button
+						type="button"
+						className="gui-btn"
+						aria-expanded={addOpen}
+						onClick={() => {
+							setAddOpen(open => !open);
+							setFormError(null);
+						}}
+					>
+						{addOpen ? "收起" : "添加自定义供应商"}
+					</button>
+				</div>
+				<Reveal open={addOpen}>
+					<div className="gui-media-custom-grid">
+						<label className="gui-media-custom-field">
+							<span className="gui-media-custom-label">供应商 ID（必填）</span>
+							<input
+								type="text"
+								spellCheck={false}
+								className="gui-settings-select"
+								placeholder="my-relay"
+								value={draftId}
+								onInput={e => setDraftId((e.target as HTMLInputElement).value)}
+							/>
+						</label>
+						<label className="gui-media-custom-field">
+							<span className="gui-media-custom-label">显示名称</span>
+							<input
+								type="text"
+								className="gui-settings-select"
+								placeholder="我的中转站"
+								value={draftLabel}
+								onInput={e => setDraftLabel((e.target as HTMLInputElement).value)}
+							/>
+						</label>
+						<label className="gui-media-custom-field">
+							<span className="gui-media-custom-label">类型</span>
+							<select
+								className="gui-settings-select"
+								value={draftKind}
+								onChange={e => setDraftKind((e.target as HTMLSelectElement).value === "video" ? "video" : "image")}
+							>
+								<option value="image">图像生成</option>
+								<option value="video">视频生成</option>
+							</select>
+						</label>
+						<label className="gui-media-custom-field">
+							<span className="gui-media-custom-label">模型列表（逗号分隔）</span>
+							<input
+								type="text"
+								spellCheck={false}
+								className="gui-settings-select"
+								placeholder={draftKind === "video" ? "sora-2, veo-3" : "gpt-image-1, flux-pro"}
+								value={draftModels}
+								onInput={e => setDraftModels((e.target as HTMLInputElement).value)}
+							/>
+						</label>
+						<label className="gui-media-custom-field gui-media-custom-field--full">
+							<span className="gui-media-custom-label">Base URL（必填，自动兼容是否带 /v1）</span>
+							<input
+								type="url"
+								spellCheck={false}
+								className="gui-settings-select"
+								placeholder="https://api.example.com/v1"
+								value={draftBaseUrl}
+								onInput={e => setDraftBaseUrl((e.target as HTMLInputElement).value)}
+							/>
+						</label>
+						<label className="gui-media-custom-field gui-media-custom-field--full">
+							<span className="gui-media-custom-label">API Key（可选，留空可稍后在列表添加）</span>
+							<input
+								type="password"
+								spellCheck={false}
+								className="gui-settings-select font-mono"
+								placeholder="sk-..."
+								value={draftApiKey}
+								onInput={e => setDraftApiKey((e.target as HTMLInputElement).value)}
+							/>
+						</label>
+					</div>
+					{formError && <div className="gui-media-custom-error">{formError}</div>}
+					<div className="gui-media-custom-actions">
+						<button
+							type="button"
+							className="gui-btn gui-btn-approve"
+							disabled={busy || !draftId.trim() || !draftBaseUrl.trim()}
+							onClick={() => void addCustomProvider()}
+						>
+							{t("general.save")}
+						</button>
+					</div>
+				</Reveal>
+			</div>
 		</>
 	);
 }

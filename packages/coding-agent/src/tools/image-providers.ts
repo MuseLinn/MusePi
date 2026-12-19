@@ -170,3 +170,60 @@ export function getExtensionMediaProviders(): readonly MediaProviderConfig[] {
 export function getExtensionMediaProvider(id: string): MediaProviderConfig | undefined {
 	return extensionMediaProviders.get(id)?.config;
 }
+
+// ============================================================================
+// User-configured custom media providers (settings: providers.customMedia)
+// ============================================================================
+
+export interface CustomMediaProviderEntry {
+	id: string;
+	label: string;
+	kind: "image" | "video";
+	apiStyle: "openai-images" | "openai-videos";
+	baseUrl: string;
+	models: string[];
+}
+
+const BUILTIN_VIDEO_ID_SET = new Set<string>(VIDEO_PROVIDER_CHOICES.map(choice => choice.value));
+
+/** Validate and normalize user-configured custom media providers from settings. */
+export function parseCustomMediaProviders(raw: unknown): CustomMediaProviderEntry[] {
+	if (!Array.isArray(raw)) return [];
+	const seen = new Set<string>();
+	const out: CustomMediaProviderEntry[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+		const rec = item as Record<string, unknown>;
+		const id = typeof rec.id === "string" ? rec.id.trim().toLowerCase() : "";
+		if (!id || !/^[a-z0-9][a-z0-9_-]*$/.test(id)) continue;
+		if (seen.has(id) || isImageProviderId(id) || BUILTIN_VIDEO_ID_SET.has(id)) continue;
+		const kind: "image" | "video" = rec.kind === "video" ? "video" : "image";
+		const rawBaseUrl = typeof rec.baseUrl === "string" ? rec.baseUrl.trim() : "";
+		if (!/^https?:\/\//i.test(rawBaseUrl)) continue;
+		const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+		const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id;
+		const apiStyle: "openai-images" | "openai-videos" =
+			kind === "video" ? "openai-videos" : "openai-images";
+		const models = Array.isArray(rec.models)
+			? rec.models
+					.filter((m): m is string => typeof m === "string")
+					.map(m => m.trim())
+					.filter(Boolean)
+			: typeof rec.models === "string"
+				? rec.models
+						.split(",")
+						.map(m => m.trim())
+						.filter(Boolean)
+				: [];
+		seen.add(id);
+		out.push({ id, label, kind, apiStyle, baseUrl, models });
+	}
+	return out;
+}
+
+/** Normalize an OpenAI-compatible base URL and append the endpoint path without duplicating `/v1`. */
+export function buildOpenAICompatMediaUrl(baseUrl: string, path: "/images/generations" | "/videos/generations"): string {
+	const trimmed = baseUrl.trim().replace(/\/+$/, "");
+	if (/\/v1$/i.test(trimmed)) return `${trimmed}${path}`;
+	return `${trimmed}/v1${path}`;
+}

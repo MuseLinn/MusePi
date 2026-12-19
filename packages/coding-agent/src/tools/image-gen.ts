@@ -31,10 +31,13 @@ import imageGenDescription from "../prompts/tools/image-gen.md" with { type: "te
 import { resolveReadPath } from "../render/path-utils";
 import {
 	AUTO_IMAGE_PROVIDER_ORDER,
+	buildOpenAICompatMediaUrl,
+	type CustomMediaProviderEntry,
 	getExtensionMediaProvider,
 	getExtensionMediaProviders,
 	type ImageProvider,
 	isImageProviderId,
+	parseCustomMediaProviders,
 } from "./image-providers";
 
 const DEFAULT_MODEL = "gemini-3-pro-image-preview";
@@ -694,7 +697,11 @@ function activeImageProvider(model: Model | undefined): Exclude<ImageProviderPre
 	}
 }
 
-function imageProviderOrder(activeModel: Model | undefined, requested?: ImageProviderPreference): ImageProvider[] {
+function imageProviderOrder(
+	activeModel: Model | undefined,
+	requested?: ImageProviderPreference,
+	customImageIds: readonly string[] = [],
+): ImageProvider[] {
 	const providers: ImageProvider[] = [];
 	const added = new Set<ImageProvider>();
 	const add = (provider: ImageProvider | null): void => {
@@ -704,12 +711,13 @@ function imageProviderOrder(activeModel: Model | undefined, requested?: ImagePro
 	};
 	// Per-request provider wins, then the configured priority list, then the
 	// active session's provider, then the built-in auto order, then any
-	// extension-registered media providers (resolved via their config.execute).
+	// extension-registered or user-configured custom media providers.
 	if (requested !== undefined && requested !== "auto") add(requested);
 	for (const provider of configuredImageProviderOrder) add(provider);
 	add(activeImageProvider(activeModel));
 	for (const provider of AUTO_IMAGE_PROVIDER_ORDER) add(provider);
 	for (const config of getExtensionMediaProviders()) add(config.id);
+	for (const id of customImageIds) add(id);
 	return providers;
 }
 
@@ -718,6 +726,7 @@ async function findImageApiKey(
 	modelRegistry?: ModelRegistry,
 	activeModel?: Model,
 	sessionId?: string,
+	customImageById?: ReadonlyMap<string, CustomMediaProviderEntry>,
 ): Promise<ImageApiKey | null> {
 	switch (provider) {
 		case "openai":
@@ -751,14 +760,19 @@ async function findImageApiKey(
 			return apiKey ? { provider, apiKey } : null;
 		}
 		default: {
-			// Extension-registered media provider: credential comes from the
-			// shared auth storage (the same keys the settings UI writes); the
-			// config's baseUrl routes the request when the extension declared one.
+			// Extension-registered or user-configured custom media provider:
+			// credential comes from the shared auth storage.
 			const config = getExtensionMediaProvider(provider);
-			if (!config) return null;
+			if (config) {
+				const apiKey = modelRegistry ? await modelRegistry.getApiKeyForProvider(provider, sessionId) : undefined;
+				if (!apiKey) return null;
+				return { provider, apiKey, baseUrl: config.baseUrl };
+			}
+			const custom = customImageById?.get(provider);
+			if (!custom) return null;
 			const apiKey = modelRegistry ? await modelRegistry.getApiKeyForProvider(provider, sessionId) : undefined;
 			if (!apiKey) return null;
-			return { provider, apiKey, baseUrl: config.baseUrl };
+			return { provider, apiKey, baseUrl: custom.baseUrl };
 		}
 	}
 }
@@ -1295,7 +1309,18 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 	async execute(_toolCallId, params, _onUpdate, ctx, signal) {
 		return untilAborted(signal, async () => {
 			const sessionId = ctx.sessionManager.getSessionId();
-			const providerOrder = imageProviderOrder(ctx.model, params.provider);
+			const customImageProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
+				entry => entry.kind === "image",
+			);
+			const customImageById = new Map(customImageProviders.map(entry => [entry.id, entry]));
+			const configuredImageModels = ctx.settings?.get?.("providers.imageModels") as
+				| Readonly<Record<string, string>>
+				| undefined;
+			const providerOrder = imageProviderOrder(
+				ctx.model,
+				params.provider,
+				customImageProviders.map(entry => entry.id),
+			);
 			const cwd = ctx.sessionManager.getCwd();
 			// Resolved once: the directory only appears when the session has a
 			// durable file, and every provider branch below saves through it.
@@ -1308,7 +1333,13 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 			let resolvedImageCache: InlineImageData[] | undefined;
 
 			for (const preferredProvider of providerOrder) {
-				const apiKey = await findImageApiKey(preferredProvider, ctx.modelRegistry, ctx.model, sessionId);
+				const apiKey = await findImageApiKey(
+					preferredProvider,
+					ctx.modelRegistry,
+					ctx.model,
+					sessionId,
+					customImageById,
+				);
 				if (!apiKey) continue;
 				foundCredentials = true;
 				if (!resolvedImageCache) {
@@ -1323,8 +1354,10 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 
 				const provider = apiKey.provider;
 				try {
+					const modelOverride = configuredImageModels?.[provider]?.trim() || undefined;
 					const model =
-						provider === "openai" || provider === "openai-codex"
+						modelOverride ??
+						(provider === "openai" || provider === "openai-codex"
 							? (apiKey.model?.id ?? "gpt")
 							: provider === "antigravity"
 								? DEFAULT_ANTIGRAVITY_MODEL
@@ -1338,9 +1371,12 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 												? DEFAULT_MINIMAX_IMAGE_MODEL
 												: provider === "meta"
 													? DEFAULT_META_IMAGE_MODEL
-													: DEFAULT_MODEL;
+													: DEFAULT_MODEL);
 					const resolvedModel = provider === "openrouter" ? resolveOpenRouterModel(model) : model;
-					if (params.aspect_ratio && !ASPECT_RATIOS_BY_PROVIDER.get(provider)?.includes(params.aspect_ratio)) {
+					// Only enforce the closed aspect-ratio table on built-in providers listed in it;
+					// extension and user-configured custom providers accept/handle their own ratios.
+					const supportedRatios = ASPECT_RATIOS_BY_PROVIDER.get(provider);
+					if (params.aspect_ratio && supportedRatios && !supportedRatios.includes(params.aspect_ratio)) {
 						unsupportedAspectRatioProvider ??= provider;
 						continue;
 					}
@@ -1349,9 +1385,12 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 					// credential (auth storage) and hands it over with the prompt.
 					const extensionConfig = getExtensionMediaProvider(provider);
 					if (extensionConfig?.execute) {
+						const extModel = modelOverride ?? extensionConfig.models[0]?.id ?? provider;
 						const result = await extensionConfig.execute({
 							apiKey: typeof apiKey.apiKey === "string" ? apiKey.apiKey : undefined,
 							prompt: assemblePrompt(params),
+							model: extModel,
+							aspectRatio: params.aspect_ratio,
 							signal: requestSignal,
 						});
 						if (result.error) {
@@ -1361,32 +1400,117 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 							});
 							continue;
 						}
-						if (result.url) {
-							const inline = await loadImageFromUrl(result.url, fetchImpl, requestSignal);
-							const saved = await Promise.all([inline].map(image => saveImage(image, artifactsDir)));
+						const produced: InlineImageData[] = [];
+						if (Array.isArray(result.images) && result.images.length > 0) {
+							for (const img of result.images) {
+								if (img.data && img.mimeType) {
+									produced.push({ data: img.data, mimeType: img.mimeType });
+								} else if (img.url) {
+									produced.push(await loadImageFromUrl(img.url, fetchImpl, requestSignal));
+								}
+							}
+						} else if (result.data && result.mimeType) {
+							produced.push({ data: result.data, mimeType: result.mimeType });
+						} else if (result.url) {
+							produced.push(await loadImageFromUrl(result.url, fetchImpl, requestSignal));
+						}
+						if (produced.length > 0) {
+							const saved = await Promise.all(produced.map(image => saveImage(image, artifactsDir)));
 							const imagePaths = saved.map(image => image.path);
 							return {
 								content: [
 									{
 										type: "text",
-										text: buildResponseSummary(
-											provider,
-											extensionConfig.models[0]?.id ?? provider,
-											saved,
-											undefined,
-										),
+										text: buildResponseSummary(provider, extModel, saved, undefined),
 									},
 								],
 								details: {
 									provider,
-									model: extensionConfig.models[0]?.id ?? provider,
-									imageCount: 1,
+									model: extModel,
+									imageCount: produced.length,
 									imagePaths,
-									images: [inline],
+									images: produced,
 								},
 							};
 						}
 						continue;
+					}
+					// User-configured custom OpenAI-compatible image provider (providers.customMedia)
+					const customConfig = customImageById.get(provider);
+					if (customConfig) {
+						const customModel = modelOverride ?? customConfig.models[0] ?? provider;
+						const endpoint = buildOpenAICompatMediaUrl(customConfig.baseUrl, "/images/generations");
+						const rawKey = typeof apiKey.apiKey === "string" ? apiKey.apiKey : await apiKey.apiKey();
+						const body: Record<string, unknown> = {
+							model: customModel,
+							prompt: assemblePrompt(params),
+							n: 1,
+							...(params.aspect_ratio === "1:1"
+								? { size: "1024x1024" }
+								: params.aspect_ratio === "16:9"
+									? { size: "1536x1024" }
+									: params.aspect_ratio === "9:16"
+										? { size: "1024x1536" }
+										: {}),
+						};
+						const resp = await fetchImpl(endpoint, {
+							method: "POST",
+							headers: {
+								"Content-Type": "application/json",
+								...(rawKey ? { Authorization: `Bearer ${rawKey}` } : {}),
+							},
+							body: JSON.stringify(body),
+							signal: requestSignal,
+						});
+						const json = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+						if (!resp.ok) {
+							const errMsg =
+								(typeof json?.error === "string"
+									? json.error
+									: typeof (json?.error as { message?: unknown } | undefined)?.message === "string"
+										? String((json?.error as { message: string }).message)
+										: undefined) ?? `HTTP ${resp.status}`;
+							failures.push({
+								provider,
+								error: new ProviderHttpError(errMsg, resp.status, {}),
+							});
+							continue;
+						}
+						const dataItems = Array.isArray(json?.data) ? json.data : [];
+						const produced: InlineImageData[] = [];
+						for (const item of dataItems) {
+							if (!item || typeof item !== "object") continue;
+							const rec = item as Record<string, unknown>;
+							if (typeof rec.b64_json === "string" && rec.b64_json) {
+								produced.push({ data: rec.b64_json, mimeType: "image/png" });
+							} else if (typeof rec.url === "string" && rec.url) {
+								produced.push(await loadImageFromUrl(rec.url, fetchImpl, requestSignal));
+							}
+						}
+						if (produced.length === 0) {
+							failures.push({
+								provider,
+								error: new ProviderHttpError(`Custom image provider "${provider}" returned no image data`, 0, {}),
+							});
+							continue;
+						}
+						const saved = await Promise.all(produced.map(image => saveImage(image, artifactsDir)));
+						const imagePaths = saved.map(image => image.path);
+						return {
+							content: [
+								{
+									type: "text",
+									text: buildResponseSummary(provider, customModel, saved, undefined),
+								},
+							],
+							details: {
+								provider,
+								model: customModel,
+								imageCount: produced.length,
+								imagePaths,
+								images: produced,
+							},
+						};
 					}
 					if (provider === "openai" || provider === "openai-codex") {
 						if (!apiKey.model) {

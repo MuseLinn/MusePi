@@ -10,6 +10,7 @@ import { type } from "@musepi/musepi-type";
 import { untilAborted } from "@musepi/pi-utils";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import { agnesVideoGenTool } from "./agnes-video-gen";
+import { buildOpenAICompatMediaUrl, parseCustomMediaProviders } from "./image-providers";
 import {
 	candidateVideoProviders,
 	getVideoProvider,
@@ -60,12 +61,20 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 
 			const configuredOrder = ctx.settings?.get?.("providers.videoOrder") as readonly VideoProvider[] | undefined;
 			const configuredModels = ctx.settings?.get?.("providers.videoModels") as Readonly<Record<string, string>> | undefined;
+			const customVideoProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
+				entry => entry.kind === "video",
+			);
+			const customVideoById = new Map(customVideoProviders.map(entry => [entry.id, entry]));
 			const requested = params.provider?.trim() || undefined;
-			const candidates = candidateVideoProviders(
+			const baseCandidates = candidateVideoProviders(
 				requested,
 				ctx.model?.provider,
 				configuredOrder && configuredOrder.length > 0 ? configuredOrder : undefined,
 			);
+			const candidates = [...baseCandidates];
+			for (const entry of customVideoProviders) {
+				if (!candidates.includes(entry.id as VideoProvider)) candidates.push(entry.id as VideoProvider);
+			}
 
 			for (const providerId of candidates) {
 				const resolvedModel = resolveVideoModel(providerId, params.model, configuredModels);
@@ -103,6 +112,76 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 					};
 				}
 
+				const customConfig = customVideoById.get(providerId);
+				if (customConfig) {
+					const apiKey = await resolveCtx.getApiKeyForProvider(providerId, sessionId);
+					if (!apiKey) continue;
+					const modelId = resolvedModel ?? customConfig.models[0] ?? providerId;
+					const endpoint = buildOpenAICompatMediaUrl(customConfig.baseUrl, "/videos/generations");
+					const body: Record<string, unknown> = {
+						model: modelId,
+						prompt: params.prompt,
+						...(params.image ? { image: params.image } : {}),
+						...(params.width && params.height ? { size: `${params.width}x${params.height}` } : {}),
+						...(params.negative_prompt ? { negative_prompt: params.negative_prompt } : {}),
+						...(typeof params.seed === "number" ? { seed: params.seed } : {}),
+					};
+					const resp = await fetchImpl(endpoint, {
+						method: "POST",
+						headers: {
+							"Content-Type": "application/json",
+							Authorization: `Bearer ${apiKey}`,
+						},
+						body: JSON.stringify(body),
+						signal,
+					});
+					const json = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+					if (!resp.ok) {
+						const errMsg =
+							(typeof json?.error === "string"
+								? json.error
+								: typeof (json?.error as { message?: unknown } | undefined)?.message === "string"
+									? String((json?.error as { message: string }).message)
+									: undefined) ?? `HTTP ${resp.status}`;
+						return {
+							content: [{ type: "text", text: `Custom video provider "${providerId}" failed: ${errMsg}` }],
+							details: { taskId: "", videoId: "", status: "failed", provider: providerId, model: modelId },
+						};
+					}
+					const firstData = Array.isArray(json?.data) && json.data[0] && typeof json.data[0] === "object"
+						? (json.data[0] as Record<string, unknown>)
+						: null;
+					const videoUrl =
+						typeof json?.video_url === "string"
+							? json.video_url
+							: typeof json?.videoUrl === "string"
+								? json.videoUrl
+								: typeof json?.url === "string"
+									? json.url
+									: typeof firstData?.url === "string"
+										? firstData.url
+										: undefined;
+					const taskId = typeof json?.id === "string" ? json.id : typeof json?.task_id === "string" ? json.task_id : "";
+					return {
+						content: [
+							{
+								type: "text",
+								text: videoUrl
+									? `Generated video (${customConfig.label} · ${modelId}): ${videoUrl}`
+									: `Submitted video request to ${customConfig.label} (${modelId})${taskId ? ` (task ${taskId})` : ""}.`,
+							},
+						],
+						details: {
+							taskId,
+							videoId: taskId,
+							status: videoUrl ? "succeeded" : "submitted",
+							provider: providerId,
+							model: modelId,
+							...(videoUrl ? { videoUrl } : {}),
+						},
+					};
+				}
+
 				if (providerId === "agnes" || providerId === "agnes-global") {
 					const agnesResult = await agnesVideoGenTool.execute(toolCallId, params, onUpdate, ctx, signal);
 					return {
@@ -122,7 +201,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 						type: "text",
 						text: requested
 							? `Requested video provider "${requested}" is not registered or unavailable.`
-							: "No video generation provider is available. Configure AGNES_API_KEY / AGNES_GLOBAL_API_KEY or register a custom video provider.",
+							: "No video generation provider is available. Configure AGNES_API_KEY / AGNES_GLOBAL_API_KEY or add a custom video provider in Media Settings.",
 					},
 				],
 				details: { taskId: "", videoId: "", status: "missing_provider" },
