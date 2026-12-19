@@ -87,20 +87,19 @@ interface Place {
 	maxWidth: number;
 }
 
-function pillPlace(boxRect: DOMRect, band: Band): Place | null {
-	if (band.bottom <= band.top || boxRect.height <= band.bottom - band.top) {
-		// The reply must be taller than the band for the guide to have room
-		// to be useful; short replies never grow one.
-		if (boxRect.height <= band.bottom - band.top) return null;
-	}
+function hasEnoughToGuide(box: HTMLElement, boxRect: DOMRect, band: Band): boolean {
+	const bandH = band.bottom - band.top;
+	if (bandH <= 0) return false;
+	if (boxRect.height > bandH * FILL_RATIO) return true;
+	return headingsIn(box).length >= 2 && boxRect.height > bandH * 0.45;
+}
+
+function pillPlace(box: HTMLElement, boxRect: DOMRect, band: Band): Place | null {
+	if (!hasEnoughToGuide(box, boxRect, band)) return null;
 	if (boxRect.bottom < band.top + PILL_H + HIDE_SLACK) return null;
 	const left = Math.max(boxRect.left, band.left + PAD);
 	const maxWidth = Math.max(120, Math.min(MAX_W, Math.floor(band.right - boxRect.left - PAD)));
 	return { top: band.top, left, maxWidth };
-}
-
-function fillsBand(boxRect: DOMRect, band: Band): boolean {
-	return boxRect.height > (band.bottom - band.top) * FILL_RATIO;
 }
 
 function scrollByDelta(scroller: HTMLElement, delta: number): void {
@@ -152,7 +151,7 @@ export function ReplyGuide({
 			return;
 		}
 		const measure = (): void => {
-			setVisible(fillsBand(box.getBoundingClientRect(), readingBand(found)));
+			setVisible(hasEnoughToGuide(box, box.getBoundingClientRect(), readingBand(found)));
 		};
 		measure();
 		const observer =
@@ -179,7 +178,7 @@ export function ReplyGuide({
 		let raf = 0;
 		const sync = (): void => {
 			const band = readingBand(scroller);
-			const nextPlace = pillPlace(box.getBoundingClientRect(), band);
+			const nextPlace = pillPlace(box, box.getBoundingClientRect(), band);
 			const headings = headingsIn(box);
 			headingsRef.current = headings;
 			const nextOutline = outlineOf(headings);
