@@ -3686,8 +3686,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// scrolling to it before widening the window lands on the spacer and the jump
 	// is lost. The scroll then writes the mounted row's offset in a layout effect,
 	// because the row's position only exists after the window commit.
-	const pendingRowScrollRef = useRef<{ index: number; align: "center" | "start"; retries: number } | null>(null);
-	const alignMountedRow = useCallback((index: number, align: "center" | "start"): boolean => {
+	const pendingRowScrollRef = useRef<{
+		index: number;
+		align: "center" | "start";
+		smooth: boolean;
+		retries: number;
+	} | null>(null);
+	const settleCancelRef = useRef<(() => void) | null>(null);
+	const alignMountedRow = useCallback((index: number, align: "center" | "start", smooth: boolean): boolean => {
 		const scroller = scrollerRef.current;
 		if (!scroller) return false;
 		const el = scroller.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
@@ -3700,32 +3706,66 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				? elRect.top - scrollerRect.top - (scroller.clientHeight - elRect.height) / 2
 				: elRect.top - scrollerRect.top;
 		const targetTop = Math.max(0, scroller.scrollTop + delta);
-		const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-		scroller.scrollTo({ top: targetTop, behavior: reduced ? "auto" : "smooth" });
+		scroller.scrollTo({ top: targetTop, behavior: smooth ? "smooth" : "auto" });
 		lastObservedScrollTopRef.current = targetTop;
 		return true;
 	}, []);
+	const scheduleSettleAlign = useCallback(
+		(index: number, align: "center" | "start"): void => {
+			settleCancelRef.current?.();
+			const scroller = scrollerRef.current;
+			if (!scroller) return;
+			let active = true;
+			const stop = (): void => {
+				if (!active) return;
+				active = false;
+				scroller.removeEventListener("wheel", stop);
+				scroller.removeEventListener("touchstart", stop);
+				scroller.removeEventListener("pointerdown", stop);
+			};
+			scroller.addEventListener("wheel", stop, { passive: true, once: true });
+			scroller.addEventListener("touchstart", stop, { passive: true, once: true });
+			scroller.addEventListener("pointerdown", stop, { passive: true, once: true });
+			const timer = window.setTimeout(() => {
+				if (!active) return;
+				alignMountedRow(index, align, false);
+				stop();
+			}, 120);
+			settleCancelRef.current = () => {
+				window.clearTimeout(timer);
+				stop();
+			};
+		},
+		[alignMountedRow],
+	);
 	const scrollRowIntoView = useCallback(
 		(index: number, align: "center" | "start"): void => {
 			const total = renderRows.length;
 			if (index < 0 || index >= total) return;
-			pendingRowScrollRef.current = { index, align, retries: 6 };
-			setWindowBounds(windowAround(index, total));
+			settleCancelRef.current?.();
+			const scroller = scrollerRef.current;
+			const wasMounted = scroller?.querySelector<HTMLElement>(`[data-row-index="${index}"]`) !== null;
+			const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+			const smooth = wasMounted && !reduced;
+			pendingRowScrollRef.current = { index, align, smooth, retries: 6 };
+			if (!wasMounted) setWindowBounds(windowAround(index, total));
 			requestAnimationFrame(() => {
 				const pending = pendingRowScrollRef.current;
 				if (!pending || pending.index !== index) return;
-				if (alignMountedRow(pending.index, pending.align)) {
+				if (alignMountedRow(pending.index, pending.align, pending.smooth)) {
 					pendingRowScrollRef.current = null;
+					if (!pending.smooth) scheduleSettleAlign(pending.index, pending.align);
 				}
 			});
 		},
-		[renderRows.length, alignMountedRow],
+		[renderRows.length, alignMountedRow, scheduleSettleAlign],
 	);
 	useLayoutEffect(() => {
 		const pending = pendingRowScrollRef.current;
 		if (!pending) return;
-		if (alignMountedRow(pending.index, pending.align)) {
+		if (alignMountedRow(pending.index, pending.align, pending.smooth)) {
 			pendingRowScrollRef.current = null;
+			if (!pending.smooth) scheduleSettleAlign(pending.index, pending.align);
 			return;
 		}
 		if (pending.retries <= 0) {
@@ -3736,8 +3776,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		requestAnimationFrame(() => {
 			const current = pendingRowScrollRef.current;
 			if (!current || current.index !== pending.index) return;
-			if (alignMountedRow(current.index, current.align)) {
+			if (alignMountedRow(current.index, current.align, current.smooth)) {
 				pendingRowScrollRef.current = null;
+				if (!current.smooth) scheduleSettleAlign(current.index, current.align);
 			}
 		});
 	});
