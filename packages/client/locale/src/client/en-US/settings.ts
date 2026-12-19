@@ -4985,6 +4985,9 @@ export const settings = {
 	"Auto QA": "Auto QA",
 	"Auto QA Push Endpoint": "Auto QA Push Endpoint",
 	"Auto Resume": "Auto Resume",
+	"Auto Resume (CLI)": "Auto Resume (CLI)",
+	"CLI only: reopen the most recent session in the current directory on launch (does not auto-continue interrupted desktop turns)":
+		"CLI only: reopen the most recent session in the current directory on launch (does not auto-continue interrupted desktop turns)",
 	"Auto Thinking Ceiling": "Auto Thinking Ceiling",
 	"Auto Thinking Model": "Auto Thinking Model",
 	"Auto-Learn (experimental)": "Auto-Learn (experimental)",
@@ -5699,6 +5702,9 @@ export const settings = {
 		"Prioritized providers for image generation; unlisted providers follow the active session provider and the built-in order",
 	"Prioritized providers for the web_search tool; unlisted providers retain their default order afterward":
 		"Prioritized providers for the web_search tool; unlisted providers retain their default order afterward",
+	"Prioritized providers for video generation; unlisted providers follow the active session provider and the built-in order":
+		"Prioritized providers for video generation; unlisted providers follow the active session provider and the built-in order",
+	"Video Provider Order": "Video Provider Order",
 	Priority: "Priority",
 	"Priority serving path: higher reliability, premium per-token pricing":
 		"Priority serving path: higher reliability, premium per-token pricing",

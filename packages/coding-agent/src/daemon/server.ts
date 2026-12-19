@@ -7500,10 +7500,8 @@ export class DaemonServer {
 						configured: storage.hasAuth(adapter.id),
 					});
 				}
-				const settingsRaw = this.#services
-					.get<SettingsService>("settings")
-					.get({ keys: ["providers.customMedia"] }) as Record<string, unknown> | null;
-				const customEntries = parseCustomMediaProviders(settingsRaw?.["providers.customMedia"])
+				const rpcSettings = await this.#settingsForRpc();
+				const customEntries = parseCustomMediaProviders(rpcSettings.get("providers.customMedia"))
 					.filter(entry => !seenIds.has(entry.id))
 					.map(entry => ({
 						id: entry.id,

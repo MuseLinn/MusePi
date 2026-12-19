@@ -32,7 +32,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			{prompt ? <span>{truncate(prompt, 80)}</span> : null} {state ? <Badge>{state}</Badge> : null}
-			{isError ? <Badge tone="error">{t("tools.error")}</Badge> : null}
+			{isError ? <Badge tone="err">{t("tools.error")}</Badge> : null}
 		</>
 	);
 }

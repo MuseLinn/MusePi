@@ -617,7 +617,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		<>
 			<div className="gui-media-banner" data-media-banner="">
 				<span className="gui-media-banner-icon" aria-hidden="true">
-					<Icon name="image" size={18} />
+					<Icon name="file-image" width={18} height={18} />
 				</span>
 				<div className="gui-media-banner-copy">
 					<div className="gui-media-banner-title">

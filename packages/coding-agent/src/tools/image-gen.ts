@@ -2,7 +2,15 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
-import { type ApiKey, type FetchImpl, getEnvApiKey, getOpenRouterHeaders, type Model, withAuth } from "@musepi/pi-ai";
+import {
+	type ApiKey,
+	type FetchImpl,
+	getEnvApiKey,
+	getOpenRouterHeaders,
+	type Model,
+	resolveApiKeyOnce,
+	withAuth,
+} from "@musepi/pi-ai";
 import { ProviderHttpError } from "@musepi/pi-ai/error";
 import {
 	CODEX_BASE_URL,
@@ -1440,7 +1448,7 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 					if (customConfig) {
 						const customModel = modelOverride ?? customConfig.models[0] ?? provider;
 						const endpoint = buildOpenAICompatMediaUrl(customConfig.baseUrl, "/images/generations");
-						const rawKey = typeof apiKey.apiKey === "string" ? apiKey.apiKey : await apiKey.apiKey();
+						const rawKey = await resolveApiKeyOnce(apiKey.apiKey, requestSignal);
 						const body: Record<string, unknown> = {
 							model: customModel,
 							prompt: assemblePrompt(params),

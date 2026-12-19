@@ -4246,7 +4246,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// While a round is still working, an intermediate `toolUse` row must not
 		// claim the turn's usage footer just because a later tool-only row has
 		// no text block yet.
-		const inFlightToolStep = working && isAssistantMessage && entry.message.stopReason === "toolUse";
+		const inFlightToolStep =
+			working &&
+			entry.type === "message" &&
+			entry.message.role === "assistant" &&
+			entry.message.stopReason === "toolUse";
 		const usageHere =
 			isAssistantMessage && !inFlightToolStep && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
 		// Exempt rows (artifact cards, produced pictures, tail/hook rows — see

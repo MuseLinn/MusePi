@@ -1950,8 +1950,6 @@ export function AssistantBody({
 			if (end > i) {
 				const group = content.slice(i, end + 1);
 				const slots: ImageStatusSlot[] = [];
-				const previewItems: Array<{ src: string; alt?: string }> = [];
-				const slotToPreviewIdx = new Map<string, number>();
 				for (const item of group) {
 					if (item.type !== "toolCall") continue;
 					const act = active.get(item.id);
@@ -1985,11 +1983,12 @@ export function AssistantBody({
 							: undefined;
 					const state: ImageStatusSlot["state"] =
 						pics.length > 0 ? "done" : isErr ? "error" : act !== undefined || pending ? "generating" : "queued";
-					const src = pics[0]?.src;
-					if (src) {
-						slotToPreviewIdx.set(item.id, previewItems.length);
-						previewItems.push({ src, alt: prompt });
-					}
+					const pic = pics[0];
+					const src = pic
+						? pic.data.startsWith("blob:")
+							? pic.data
+							: `data:${pic.mimeType};base64,${pic.data}`
+						: undefined;
 					slots.push({
 						id: item.id,
 						state,
@@ -2007,14 +2006,7 @@ export function AssistantBody({
 						<ImageStatusGrid
 							key={`img-group-${block.id}`}
 							slots={visibleSlots}
-							onOpen={
-								onPreviewImage && previewItems.length > 0
-									? slot => {
-											const idx = slotToPreviewIdx.get(slot.id) ?? 0;
-											onPreviewImage(previewItems, idx);
-										}
-									: undefined
-							}
+							onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
 						/>,
 					);
 				}

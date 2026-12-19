@@ -92,7 +92,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 							width: params.width,
 							height: params.height,
 							numFrames: params.num_frames,
-							frameRate: params.frame_rate,
+							frameRate: typeof params.frame_rate === "number" ? params.frame_rate : undefined,
 							negativePrompt: params.negative_prompt,
 							seed: params.seed,
 							numInferenceSteps: params.num_inference_steps,
@@ -108,6 +108,8 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 						content: [{ type: "text", text: result.text }],
 						details: {
 							...result.details,
+							taskId: result.details.taskId ?? "",
+							videoId: result.details.videoId ?? "",
 							provider: result.details.provider ?? providerId,
 							...(resolvedModel ? { model: result.details.model ?? resolvedModel } : {}),
 						},
@@ -188,10 +190,20 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 
 				if (providerId === "agnes" || providerId === "agnes-global") {
 					const agnesResult = await agnesVideoGenTool.execute(toolCallId, params, onUpdate, ctx, signal);
+					const agnesDetails = agnesResult.details;
 					return {
 						content: agnesResult.content,
 						details: {
-							...agnesResult.details,
+							taskId: agnesDetails?.taskId ?? "",
+							videoId: agnesDetails?.videoId ?? "",
+							status: agnesDetails?.status ?? "succeeded",
+							...(agnesDetails?.progress !== undefined ? { progress: agnesDetails.progress } : {}),
+							...(agnesDetails?.videoUrl ? { videoUrl: agnesDetails.videoUrl } : {}),
+							...(agnesDetails?.durationSeconds !== undefined
+								? { durationSeconds: agnesDetails.durationSeconds }
+								: {}),
+							...(agnesDetails?.size ? { size: agnesDetails.size } : {}),
+							...(agnesDetails?.async ? { async: agnesDetails.async } : {}),
 							provider: providerId as VideoProvider,
 							...(resolvedModel ? { model: resolvedModel } : {}),
 						},

@@ -43,7 +43,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 			)}{" "}
 			{aspect && <Badge>{aspect}</Badge>}
 			{changes > 0 && <Badge tone="accent">{t("tools.editWithCount", { count: String(changes) })}</Badge>}
-			{isError && <Badge tone="error">{t("tools.error")}</Badge>}
+			{isError && <Badge tone="err">{t("tools.error")}</Badge>}
 		</>
 	);
 }
