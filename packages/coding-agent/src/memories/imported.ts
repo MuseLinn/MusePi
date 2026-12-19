@@ -127,20 +127,46 @@ function isPromptCategoryDescription(section: string, remainder: string): boolea
 	return patterns.some(pattern => pattern.test(trimmed));
 }
 
+function stripFenceDelimiters(raw: string): string {
+	return raw.replace(/^[ \t]*```[^\n\r]*$/gm, "");
+}
+
+function hasUnfencedMemoryStructure(text: string): boolean {
+	return text.split(/\r?\n/).some(rawLine => {
+		const line = rawLine.replace(/\s+$/, "");
+		const trimmed = line.trim();
+		if (!trimmed) return false;
+		return (
+			/^#{1,6}\s+/.test(trimmed) ||
+			DATE_ENTRY_RE.test(trimmed) ||
+			parseCategoryHeader(trimmed) !== null ||
+			BULLET_RE.test(line)
+		);
+	});
+}
+
 /** Pull the inner text out of fenced code blocks (Grok wraps its whole export
- *  in one fence; intro/outro prose lives outside it). Falls back to the raw
- *  text when no fence is present. */
+ *  in one fence; intro/outro prose lives outside it). When a fence is embedded
+ *  among unfenced bullets/headings, keep the whole reply minus fence markers
+ *  so memories outside the block are not dropped. */
 function extractFencedContent(raw: string): string {
 	const blocks: string[] = [];
+	const outside: string[] = [];
 	const fence = /```[^\n\r]*\r?\n([\s\S]*?)```/g;
+	let lastIndex = 0;
 	let match = fence.exec(raw);
 	while (match !== null) {
+		outside.push(raw.slice(lastIndex, match.index));
 		if (match[1]?.trim()) blocks.push(match[1]);
+		lastIndex = match.index + match[0].length;
 		match = fence.exec(raw);
 	}
-	if (blocks.length > 0) return blocks.join("\n\n");
-	if (raw.includes("```")) return raw.replace(/^[ \t]*```[^\n\r]*$/gm, "");
-	return raw;
+	outside.push(raw.slice(lastIndex));
+	if (blocks.length === 0) {
+		return raw.includes("```") ? stripFenceDelimiters(raw) : raw;
+	}
+	if (!hasUnfencedMemoryStructure(outside.join("\n"))) return blocks.join("\n\n");
+	return stripFenceDelimiters(raw);
 }
 
 /** Strip a trailing "导入来源：X" / "Import source: X" line or final sentence. */
@@ -357,14 +383,16 @@ export function parseImportedMemories(rawText: string): ParsedImportedMemories {
 		if (/^(?:证据|evidence|来源|source|日期|date)\s*[:：]/i.test(trimmed) && entries.length > 0) {
 			flushParagraph();
 			appendToLastEntry(trimmed);
-			lastWasBullet = false;
+			lastWasBullet = true;
 			continue;
 		}
-		// Soft-wrapped continuation of a bullet (indented or directly following
-		// the bullet line) belongs to that entry rather than becoming a new one.
+		// Lazy/soft-wrapped continuation of a bullet (indented or following the
+		// preceding line without a blank line) belongs to that entry rather than
+		// becoming a new one; wrapped lines stay attached across the whole
+		// continuation until the next block boundary.
 		if (paragraph.length === 0 && entries.length > 0 && (lastWasBullet || /^[ \t]+/.test(rawLine))) {
 			appendToLastEntry(trimmed);
-			lastWasBullet = false;
+			lastWasBullet = true;
 			continue;
 		}
 		paragraph.push(trimmed);

@@ -124,6 +124,39 @@ describe("parseImportedMemories", () => {
 		expect(parsed.entries.slice(2).map(entry => entry.section)).toEqual(["Instructions", "Instructions"]);
 	});
 
+	it("keeps every lazy-wrapped continuation line attached to the preceding bullet", () => {
+		const raw = [
+			"- First entry that wraps onto",
+			"three unindented lines",
+			"and keeps going.",
+			"- Second entry.",
+			"",
+			"Separate paragraph.",
+		].join("\n");
+		expect(parseImportedMemories(raw).entries.map(entry => entry.text)).toEqual([
+			"First entry that wraps onto three unindented lines and keeps going.",
+			"Second entry.",
+			"Separate paragraph.",
+		]);
+	});
+
+	it("keeps unfenced memories when a reply also contains an embedded fenced code block", () => {
+		const raw = [
+			"- User prefers dark mode.",
+			"- Favorite test command:",
+			"```bash",
+			"bun test",
+			"```",
+			"- User lives in Shanghai.",
+		].join("\n");
+		expect(parseImportedMemories(raw).entries.map(entry => entry.text)).toEqual([
+			"User prefers dark mode.",
+			"Favorite test command:",
+			"bun test",
+			"User lives in Shanghai.",
+		]);
+	});
+
 	it("strips an inline trailing source sentence and falls back to paragraphs for unstructured text", () => {
 		const inline = parseImportedMemories("- User prefers dark mode. 导入来源：Grok。");
 		expect(inline.declaredSource).toBe("Grok");
