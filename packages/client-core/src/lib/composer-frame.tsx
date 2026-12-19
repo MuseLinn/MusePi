@@ -505,12 +505,19 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 			animating = true;
 			const prevShellJustify = shell.style.justifyContent;
 			const prevFrameJustify = frame.style.justifyContent;
+			const prevFrameAlignContent = frame.style.alignContent;
+			const prevFrameOverflow = frame.style.overflow;
+			const allowOverflowClip = !frame.hasAttribute("data-pet");
 			// Animate outer shell and inner frame in lockstep while keeping both
-			// bottom-anchored so the concentric 4px bezel never separates and the
-			// footer button row stays pinned to the bottom edge.
+			// bottom-anchored (flex `justifyContent: flex-end` for frame mode and
+			// grid `alignContent: end` for pill mode) so the concentric 4px bezel
+			// never separates, buttons never stick to the top edge while shrinking
+			// back to a pill, and content clips cleanly to the animated height.
 			shell.style.justifyContent = "flex-end";
-			if (frame.dataset.composerForm !== "pill") {
-				frame.style.justifyContent = "flex-end";
+			frame.style.justifyContent = "flex-end";
+			frame.style.alignContent = "end";
+			if (allowOverflowClip) {
+				frame.style.overflow = "hidden";
 			}
 			try {
 				const opts: KeyframeAnimationOptions = { duration: 220, easing: COMPOSER_HEIGHT_EASING };
@@ -524,6 +531,10 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 					frameAnim = null;
 					shell.style.justifyContent = prevShellJustify;
 					frame.style.justifyContent = prevFrameJustify;
+					frame.style.alignContent = prevFrameAlignContent;
+					if (allowOverflowClip) {
+						frame.style.overflow = prevFrameOverflow;
+					}
 					lastShellHeight = Math.round(shell.getBoundingClientRect().height);
 					lastFrameHeight = Math.round(frame.getBoundingClientRect().height);
 				};
@@ -535,6 +546,10 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 				frameAnim = null;
 				shell.style.justifyContent = prevShellJustify;
 				frame.style.justifyContent = prevFrameJustify;
+				frame.style.alignContent = prevFrameAlignContent;
+				if (allowOverflowClip) {
+					frame.style.overflow = prevFrameOverflow;
+				}
 			}
 		});
 		ro.observe(shell);

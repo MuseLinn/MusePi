@@ -201,6 +201,7 @@
 	position: relative;
 	display: flex;
 	flex-direction: column;
+	justify-content: flex-end;
 	padding: 4px;
 	border-radius: var(--radius-2xl);
 	/* One step up from the shared pane tint, not a wall: the transcript scrolls
@@ -4216,13 +4217,6 @@ textarea.gui-input,
 				0.43297 33.333%, 0.54919 41.667%, 0.6476 50%,
 				0.72816 58.333%, 0.79252 66.667%, 0.84303 75%,
 				0.8821 83.333%, 0.912 91.667%, 1 100%
-			),
-		padding 220ms
-			linear(
-				0, 0.05322 8.333%, 0.16852 16.667%, 0.30261 25%,
-				0.43297 33.333%, 0.54919 41.667%, 0.6476 50%,
-				0.72816 58.333%, 0.79252 66.667%, 0.84303 75%,
-				0.8821 83.333%, 0.912 91.667%, 1 100%
 			);
 }
 
@@ -4238,6 +4232,7 @@ textarea.gui-input,
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-areas: "left input right";
 	align-items: center;
+	align-content: end;
 	column-gap: 8px;
 	row-gap: 0;
 	padding: 6px 10px;
