@@ -115,11 +115,7 @@ function shouldAdhocSignDarwinBinary(target: BinaryTarget): boolean {
 }
 
 function isHostNativeTarget(target: BinaryTarget): boolean {
-	return (
-		target.platform === process.platform &&
-		target.arch === process.arch &&
-		!target.id.includes("musl")
-	);
+	return target.platform === process.platform && target.arch === process.arch && !target.id.includes("musl");
 }
 
 async function runCommand(command: string[], cwd: string, env: NodeJS.ProcessEnv = Bun.env): Promise<void> {

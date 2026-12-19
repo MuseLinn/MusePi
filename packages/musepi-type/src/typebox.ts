@@ -464,7 +464,9 @@ function tPartial<P extends Record<string, AnySchema>>(schema: TObject<P>): TTyp
 	const props: Record<string, AnySchema> = {};
 	for (const key in info.props)
 		props[key] = asRuntime<unknown>(info.props[key])[OPTIONAL_INNER] ? info.props[key] : tOptional(info.props[key]);
-	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TTyped<Partial<ObjectStatic<P>>>;
+	return tObject(props, { additionalProperties: info.additionalProperties }) as unknown as TTyped<
+		Partial<ObjectStatic<P>>
+	>;
 }
 
 function tRequired<P extends Record<string, AnySchema>>(schema: TObject<P>): TObject<RequiredProps<P>> {
