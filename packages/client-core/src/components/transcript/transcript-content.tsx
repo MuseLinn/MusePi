@@ -42,6 +42,7 @@ import { CanvasJumpCard, extractCanvasJumpBlocks } from "./canvas-jump";
 import { TurnErrorBody } from "./error-notice.js";
 import { type FileCardItem, FileCards } from "./FileCards";
 import { ImageCardStack } from "./image-card-stack";
+import { ImageStatusGrid, type ImageStatusSlot } from "./image-status-grid";
 import { type InlineRef, parseInlineRefs } from "./inline-refs";
 import { Markdown } from "./Markdown";
 import { compactPathLabel, scanPathRefs, scanUrlRefs } from "./path-refs";
@@ -1934,10 +1935,93 @@ export function AssistantBody({
 	// Caret goes on the LAST text block only (not the last block of any
 	// kind — a trailing thinking/tool block must not get the caret).
 	const lastTextIdx = message.content.map(b => b.type).lastIndexOf("text");
-	const blocks = message.content.map((block, i) => {
+	const blocks: ReactNode[] = [];
+	const content = message.content;
+	for (let i = 0; i < content.length; i++) {
+		const block = content[i];
+		if (!block) continue;
+		if (block.type === "toolCall" && block.name === "generate_image") {
+			let end = i;
+			while (end + 1 < content.length) {
+				const next = content[end + 1];
+				if (next && next.type === "toolCall" && next.name === "generate_image") end++;
+				else break;
+			}
+			if (end > i) {
+				const group = content.slice(i, end + 1);
+				const slots: ImageStatusSlot[] = [];
+				const previewItems: Array<{ src: string; alt?: string }> = [];
+				const slotToPreviewIdx = new Map<string, number>();
+				for (const item of group) {
+					if (item.type !== "toolCall") continue;
+					const act = active.get(item.id);
+					const res = results.get(item.id);
+					const callArgs = act?.args ?? item.arguments;
+					const argObj = callArgs && typeof callArgs === "object" ? (callArgs as Record<string, unknown>) : {};
+					const prompt =
+						typeof argObj.prompt === "string"
+							? argObj.prompt
+							: typeof argObj.subject === "string"
+								? argObj.subject
+								: undefined;
+					const aspectRatio =
+						typeof argObj.aspectRatio === "string"
+							? argObj.aspectRatio
+							: typeof argObj.aspect_ratio === "string"
+								? argObj.aspect_ratio
+								: undefined;
+					const pics = resultPicturesOf(res);
+					const isErr = res?.isError === true;
+					const errText =
+						isErr && Array.isArray(res?.content)
+							? res.content
+									.filter((c): c is { type: "text"; text: string } => c.type === "text" && typeof c.text === "string")
+									.map(c => c.text)
+									.join(" ")
+									.trim() || undefined
+							: undefined;
+					const state: ImageStatusSlot["state"] =
+						pics.length > 0 ? "done" : isErr ? "error" : act !== undefined || pending ? "generating" : "queued";
+					const src = pics[0]?.src;
+					if (src) {
+						slotToPreviewIdx.set(item.id, previewItems.length);
+						previewItems.push({ src, alt: prompt });
+					}
+					slots.push({
+						id: item.id,
+						state,
+						src,
+						alt: prompt,
+						prompt,
+						error: errText,
+						aspectRatio,
+					});
+				}
+				const hasVisibleSlot = !textOnly || slots.some(s => s.state === "done" || s.state === "error");
+				if (hasVisibleSlot) {
+					const visibleSlots = textOnly ? slots.filter(s => s.state === "done" || s.state === "error") : slots;
+					blocks.push(
+						<ImageStatusGrid
+							key={`img-group-${block.id}`}
+							slots={visibleSlots}
+							onOpen={
+								onPreviewImage && previewItems.length > 0
+									? slot => {
+											const idx = slotToPreviewIdx.get(slot.id) ?? 0;
+											onPreviewImage(previewItems, idx);
+										}
+									: undefined
+							}
+						/>,
+					);
+				}
+				i = end;
+				continue;
+			}
+		}
 		switch (block.type) {
 			case "thinking": {
-				if (textOnly || suppressThinking) return null;
+				if (textOnly || suppressThinking) continue;
 				// openchamber ReasoningPart parity: never render an EMPTY
 				// thinking block once the message is complete — but while
 				// streaming, an empty block means the model is thinking with no
@@ -1945,9 +2029,9 @@ export function AssistantBody({
 				// instead of nothing (user: thinking state without content).
 				const text = (block.thinking ?? "").trim();
 				if (!text) {
-					if (!pending) return null;
+					if (!pending) continue;
 					// Anonymous content blocks have no stable id — index is identity.
-					return (
+					blocks.push(
 						<div key={`k${i}`} className="tr-think tr-think--pending" role="status">
 							<span className="tr-think-label">{t("transcript.thinkingInProgress")}</span>
 							<span className="tr-think-dots" aria-hidden>
@@ -1955,30 +2039,33 @@ export function AssistantBody({
 								<i />
 								<i />
 							</span>
-						</div>
+						</div>,
 					);
+					continue;
 				}
 				// Anonymous content blocks have no stable id — index is identity.
-				return (
+				blocks.push(
 					<ThinkingBlock
 						key={`k${i}`}
 						text={block.thinking}
 						streaming={pending}
 						durationMs={pending ? undefined : message.duration}
 						settledDetail={settledReasoningPreview}
-					/>
+					/>,
 				);
+				continue;
 			}
 			case "redactedThinking":
-				if (textOnly || suppressThinking) return null;
-				return <ThinkingBlock key={`k${i}`} text="" redacted />;
+				if (textOnly || suppressThinking) continue;
+				blocks.push(<ThinkingBlock key={`k${i}`} text="" redacted />);
+				continue;
 			case "text": {
 				// Whitespace-only text blocks (a model/provider emitting "\n" or
 				// spaces beside its thinking/tool calls) are not an answer: rendering
 				// them made an empty full-width bubble of padding + background, and
 				// in bot chat an orphan clock under it (W525).
-				if (block.text.trim() === "") return null;
-				return (
+				if (block.text.trim() === "") continue;
+				blocks.push(
 					<StreamingTextBlock
 						key={`t${i}`}
 						text={block.text}
@@ -1992,8 +2079,9 @@ export function AssistantBody({
 								: undefined
 						}
 						onOpenBot={onOpenBot}
-					/>
+					/>,
 				);
+				continue;
 			}
 			case "toolCall": {
 				// `message_bot` is a conversation event, not process: its centered
@@ -2017,8 +2105,8 @@ export function AssistantBody({
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
 					if (!botMessageEvent && toolRowHidden(toolPolicy, produced) && resultPicturesOf(produced).length === 0)
-						return null;
-					return (
+						continue;
+					blocks.push(
 						<ToolCard
 							key={block.id}
 							toolCallId={block.id}
@@ -2029,16 +2117,17 @@ export function AssistantBody({
 							mediaOnly={resultPicturesOf(produced).length > 0}
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
-						/>
+						/>,
 					);
+					continue;
 				}
 				const act = active.get(block.id);
 				const result = results.get(block.id);
 				// Failures survive the setting: hiding the one call that broke
 				// turns a diagnosis into silence.
-				if (!botMessageEvent && toolRowHidden(toolPolicy, result)) return null;
+				if (!botMessageEvent && toolRowHidden(toolPolicy, result)) continue;
 				const args = act?.args ?? block.arguments;
-				return (
+				blocks.push(
 					<ToolCard
 						key={block.id}
 						toolCallId={block.id}
@@ -2058,13 +2147,14 @@ export function AssistantBody({
 						taskCardStyle={taskCardStyle}
 						onPreviewImage={onPreviewImage}
 						renderMcpApp={renderMcpApp}
-					/>
+					/>,
 				);
+				continue;
 			}
 			default:
-				return null;
+				continue;
 		}
-	});
+	}
 	const stop = message.stopReason;
 	const failed = !pending && (stop === "error" || stop === "aborted");
 	return (

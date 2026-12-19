@@ -108,6 +108,7 @@ function summarizeToolResult(
 	result: AgentToolResult,
 	text: string,
 	hasError: boolean,
+	imageBlocks: ReadonlyArray<{ mimeType: string; data: string }> = [],
 ): JsStatusEvent {
 	const record = (args && typeof args === "object" ? (args as Record<string, unknown>) : {}) as Record<
 		string,
@@ -148,6 +149,22 @@ function summarizeToolResult(
 				cmd: record.command,
 				code: typeof details.exitCode === "number" ? details.exitCode : undefined,
 				output: text.slice(0, 500),
+			});
+		case "generate_image":
+			return withError({
+				op: "generate_image",
+				prompt: record.prompt ?? record.subject,
+				aspectRatio: record.aspectRatio ?? record.aspect_ratio,
+				...(imageBlocks.length > 0
+					? { images: imageBlocks.map(block => ({ mimeType: block.mimeType, data: block.data })) }
+					: {}),
+			});
+		case "generate_video":
+		case "agnes_video_gen":
+			return withError({
+				op: name,
+				prompt: record.prompt,
+				...(typeof details.videoUrl === "string" && details.videoUrl ? { videoUrl: details.videoUrl } : {}),
 			});
 		default:
 			return withError({ op: name, chars: text.length });
@@ -207,7 +224,7 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 		);
 		const text = textBlocks.map(block => block.text).join("");
 		const hasError = toolResultHasError(result);
-		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError));
+		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError, imageBlocks));
 		if (result.details === undefined && imageBlocks.length === 0 && !hasError) {
 			return text;
 		}

@@ -69,7 +69,7 @@ function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEve
 	const out: InnerStatusEvent[] = [];
 	for (const item of raw) {
 		if (!isRecord(item)) continue;
-		const tool = str(item.tool) ?? str(item.name) ?? str(item.type) ?? "";
+		const tool = str(item.tool) ?? str(item.name) ?? str(item.op) ?? str(item.type) ?? "";
 		if (!tool) continue;
 		const status = str(item.status)?.toLowerCase();
 		const ok = item.ok === false || item.isError === true || status === "error" || status === "failed" ? false : true;
@@ -161,9 +161,12 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 
 	return (
 		<div className="tv-cells">
-			{imageSlots.length > 0 && <ImageStatusGrid slots={imageSlots} />}
+			{imageSlots.length > 0 ? (
+				<ImageStatusGrid slots={imageSlots} />
+			) : (
+				<ResultImages result={mergedImages} />
+			)}
 			{detailVideoUrl ? <ResultVideo src={detailVideoUrl} title={title || undefined} /> : null}
-			<ResultImages result={mergedImages} />
 			<ResultVideos result={result} />
 			{events.length > 0 && (
 				<div className="tv-kv" role="list" aria-label={t("tools.toolEval")}>

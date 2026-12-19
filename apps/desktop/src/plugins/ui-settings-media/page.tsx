@@ -96,6 +96,20 @@ function configuredFirst(a: MediaProviderEntry, b: MediaProviderEntry): number {
 	return a.label.localeCompare(b.label);
 }
 
+function toStringRecord(raw: unknown): Record<string, string> {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+	const out: Record<string, string> = {};
+	for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+		if (typeof v === "string" && v.trim()) out[k] = v.trim();
+	}
+	return out;
+}
+
+function toStringArray(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	return raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+}
+
 /** One provider: identity, one-line explanation, status, and the credential
  *  control that matches its auth type. */
 function MediaProviderRow({
@@ -105,6 +119,8 @@ function MediaProviderRow({
 	onSave,
 	onRemove,
 	onLogin,
+	modelOverride,
+	onModelSave,
 	busy,
 	pendingLogin,
 }: {
@@ -114,10 +130,15 @@ function MediaProviderRow({
 	onSave(): void;
 	onRemove(): void;
 	onLogin?(): void;
+	modelOverride: string;
+	onModelSave(nextModel: string): void;
 	busy: boolean;
 	pendingLogin: boolean;
 }): ReactNode {
 	const [keyOpen, setKeyOpen] = useState(false);
+	const [modelDraft, setModelDraft] = useState(modelOverride);
+	useEffect(() => setModelDraft(modelOverride), [modelOverride]);
+	const modelDirty = modelDraft.trim() !== modelOverride;
 	const auth = provider.authType ?? "apiKey";
 	const canKey = auth !== "oauth";
 	const canLogin = auth !== "apiKey" && Boolean(onLogin);
@@ -210,6 +231,28 @@ function MediaProviderRow({
 					</div>
 				</Reveal>
 			)}
+			{configured && (
+				<div className="gui-media-model-row">
+					<span className="gui-media-model-label">默认模型</span>
+					<input
+						type="text"
+						spellCheck={false}
+						className="gui-settings-select gui-media-model-input"
+						placeholder={provider.models?.[0] ?? "default"}
+						aria-label={`${provider.label} 默认模型`}
+						value={modelDraft}
+						onInput={e => setModelDraft((e.target as HTMLInputElement).value)}
+					/>
+					<button
+						type="button"
+						className="gui-btn"
+						disabled={busy || !modelDirty}
+						onClick={() => onModelSave(modelDraft.trim())}
+					>
+						{t("general.save")}
+					</button>
+				</div>
+			)}
 			{!configured && !canKey && !canLogin && (
 				<div className="gui-media-provider-foot">{t("settings.oauthProviderManageProviders")}</div>
 			)}
@@ -224,12 +267,18 @@ function MediaProviderGroup({
 	providers,
 	note,
 	empty,
+	headerExtra,
+	modelOverrides,
+	onModelSave,
 	...rowProps
 }: {
 	title: string;
 	providers: MediaProviderEntry[];
 	note?: string;
 	empty: string;
+	headerExtra?: ReactNode;
+	modelOverrides: Record<string, string>;
+	onModelSave(id: string, nextModel: string): void;
 	apiKeys: Record<string, string>;
 	onApiKeyChange(id: string, value: string): void;
 	onSave(id: string): void;
@@ -245,6 +294,7 @@ function MediaProviderGroup({
 				<span className="gui-media-group-title">{title}</span>
 				{providers.length > 0 && <span className="gui-media-group-count">{providers.length}</span>}
 			</div>
+			{headerExtra}
 			{providers.length === 0 ? (
 				<div className="gui-media-empty">{empty}</div>
 			) : (
@@ -258,6 +308,8 @@ function MediaProviderGroup({
 							onSave={() => onSave(provider.id)}
 							onRemove={() => onRemove(provider.id)}
 							onLogin={onLogin ? () => onLogin(provider.id) : undefined}
+							modelOverride={modelOverrides[provider.id] ?? ""}
+							onModelSave={nextModel => onModelSave(provider.id, nextModel)}
 							busy={busy}
 							pendingLogin={pendingLogins?.includes(provider.id) ?? false}
 						/>
@@ -283,6 +335,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [busy, setBusy] = useState(false);
 	/** Per-provider unsaved API key input state. */
 	const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
+	const [imageModels, setImageModels] = useState<Record<string, string>>({});
+	const [videoModels, setVideoModels] = useState<Record<string, string>>({});
+	const [videoOrder, setVideoOrder] = useState<string[]>([]);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -294,8 +349,55 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				setError(null);
 			})
 			.catch(err => setError(err instanceof Error ? err.message : String(err)));
+		void rpc
+			.request<Record<string, unknown> | null>("settings.get", {
+				keys: ["providers.imageModels", "providers.videoModels", "providers.videoOrder"],
+			})
+			.then(values => {
+				setImageModels(toStringRecord(values?.["providers.imageModels"]));
+				setVideoModels(toStringRecord(values?.["providers.videoModels"]));
+				setVideoOrder(toStringArray(values?.["providers.videoOrder"]));
+			})
+			.catch(() => {});
 	};
 	useEffect(() => load.current(), [rpc]);
+
+	const saveModelOverride = async (kind: "image" | "video", id: string, nextModel: string): Promise<void> => {
+		if (!rpc) return;
+		const key = kind === "image" ? "providers.imageModels" : "providers.videoModels";
+		const prev = kind === "image" ? imageModels : videoModels;
+		const next: Record<string, string> = { ...prev };
+		if (nextModel) next[id] = nextModel;
+		else delete next[id];
+		setBusy(true);
+		try {
+			await rpc.request("settings.set", { key, value: next });
+			if (kind === "image") setImageModels(next);
+			else setVideoModels(next);
+		} catch (err) {
+			reportRequestFailure(t("general.save"), err);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const moveVideoOrder = async (orderedIds: string[], index: number, delta: -1 | 1): Promise<void> => {
+		if (!rpc) return;
+		const target = index + delta;
+		if (target < 0 || target >= orderedIds.length) return;
+		const next = [...orderedIds];
+		const [item] = next.splice(index, 1);
+		next.splice(target, 0, item);
+		setBusy(true);
+		try {
+			await rpc.request("settings.set", { key: "providers.videoOrder", value: next });
+			setVideoOrder(next);
+		} catch (err) {
+			reportRequestFailure(t("general.save"), err);
+		} finally {
+			setBusy(false);
+		}
+	};
 
 	const importKey = async (id: string): Promise<void> => {
 		const key = apiKeys[id];
@@ -341,6 +443,12 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		...providers.extension.filter(p => p.kind === "video"),
 	].sort(configuredFirst);
 
+	const videoById = new Map(videoProviders.map(p => [p.id, p]));
+	const orderedVideoIds = [
+		...videoOrder.filter(id => videoById.has(id)),
+		...videoProviders.map(p => p.id).filter(id => !videoOrder.includes(id)),
+	];
+
 	const rowProps = {
 		apiKeys,
 		onApiKeyChange: (id: string, value: string) => setApiKeys(prev => ({ ...prev, [id]: value })),
@@ -353,6 +461,41 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	const imageReadyCount = imageProviders.filter(p => p.configured).length;
 	const videoReadyCount = videoProviders.filter(p => p.configured).length;
+
+	const videoOrderBar =
+		orderedVideoIds.length >= 2 ? (
+			<div className="gui-media-order" role="group" aria-label="视频回退顺序">
+				<span className="gui-media-order-label">回退顺序</span>
+				{orderedVideoIds.map((id, idx) => {
+					const entry = videoById.get(id);
+					if (!entry) return null;
+					return (
+						<span key={id} className="gui-media-order-chip">
+							<span className="gui-media-order-idx">{idx + 1}.</span>
+							<span>{entry.label}</span>
+							<button
+								type="button"
+								className="gui-media-order-btn"
+								disabled={busy || idx === 0}
+								aria-label={`前移 ${entry.label}`}
+								onClick={() => void moveVideoOrder(orderedVideoIds, idx, -1)}
+							>
+								←
+							</button>
+							<button
+								type="button"
+								className="gui-media-order-btn"
+								disabled={busy || idx === orderedVideoIds.length - 1}
+								aria-label={`后移 ${entry.label}`}
+								onClick={() => void moveVideoOrder(orderedVideoIds, idx, 1)}
+							>
+								→
+							</button>
+						</span>
+					);
+				})}
+			</div>
+		) : null;
 
 	return (
 		<>
@@ -386,6 +529,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				title={t("settings.imageGenerationProviders")}
 				providers={imageProviders}
 				empty={t("settings.noImageProvidersAvailable")}
+				modelOverrides={imageModels}
+				onModelSave={(id, nextModel) => void saveModelOverride("image", id, nextModel)}
 				{...rowProps}
 			/>
 			<MediaProviderGroup
@@ -393,6 +538,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				providers={videoProviders}
 				empty={t("settings.noVideoProvidersAvailable")}
 				note={t("settings.videoGenNote")}
+				headerExtra={videoOrderBar}
+				modelOverrides={videoModels}
+				onModelSave={(id, nextModel) => void saveModelOverride("video", id, nextModel)}
 				{...rowProps}
 			/>
 		</>
