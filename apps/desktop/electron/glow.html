@@ -114,7 +114,9 @@
 				width: 18px;
 				height: 22px;
 				background: var(--glow-accent);
-				clip-path: polygon(0 0, 0 100%, 26% 76%, 44% 100%, 62% 92%, 44% 68%, 100% 62%);
+				/* Pure arrowhead only: the seven-point cursor loses its lower
+				 * tail/handle stem and keeps the notched arrowhead silhouette. */
+				clip-path: polygon(0 0, 0 100%, 26% 76%, 44% 68%, 100% 62%);
 				filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.45)) drop-shadow(0 0 10px color-mix(in oklch, var(--glow-accent) 55%, transparent));
 				transition: transform 200ms ease-out, filter 200ms ease-out;
 			}
@@ -133,6 +135,7 @@
 				height: 18px;
 				border: 1px solid color-mix(in oklch, var(--glow-accent) 50%, transparent);
 				border-radius: 50%;
+				opacity: 0;
 			}
 			.agent-cursor[data-press="true"]::after {
 				animation: ring-pulse 420ms ease-out;
@@ -199,6 +202,10 @@
 				}
 				.agent-cursor::before {
 					transition-duration: 1ms;
+				}
+				.agent-cursor::after {
+					animation: none;
+					opacity: 0;
 				}
 				.target-ring {
 					animation: none;
@@ -279,11 +286,16 @@
 			let cursorHideTimer = 0;
 			let frameHideTimer = 0;
 			let pressTimer = 0;
+			let ringTimer = 0;
+			const RING_PULSE_MS = 420;
 			function endOverlays() {
 				clearTimeout(cursorHideTimer);
 				clearTimeout(frameHideTimer);
+				clearTimeout(pressTimer);
+				clearTimeout(ringTimer);
 				frame.classList.remove("is-live");
-				cursor.classList.remove("is-live");
+				cursor.classList.remove("is-live", "is-pressed");
+				delete cursor.dataset.press;
 			}
 			function showTargetFrame(ev, kind) {
 				frame.style.left = `${ev.rect.x}px`;
@@ -314,7 +326,13 @@
 					// Click morph: shrink + brighten for PRESS_HOLD_MS (dsh values).
 					cursor.classList.add("is-pressed");
 					clearTimeout(pressTimer);
+					clearTimeout(ringTimer);
 					pressTimer = setTimeout(() => cursor.classList.remove("is-pressed"), PRESS_HOLD_MS);
+					// Remove the one-shot ring trigger once its 420ms pulse ends,
+					// so the after pseudo-element stays invisible between presses.
+					ringTimer = setTimeout(() => {
+						if (cursor.dataset.press === "true") delete cursor.dataset.press;
+					}, RING_PULSE_MS);
 				}
 				clearTimeout(cursorHideTimer);
 				cursorHideTimer = setTimeout(() => cursor.classList.remove("is-live"), POINTER_STAY_MS);

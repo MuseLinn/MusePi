@@ -99,6 +99,26 @@ describe("virtual pointer press morph and stay durations", () => {
 		expect(html).toContain('cursor.classList.add("is-pressed")');
 	});
 
+	test("the pointer is a pure arrowhead with no tail/handle", () => {
+		const html = read(GLOW_HTML);
+		expect(html).toContain("clip-path: polygon(0 0, 0 100%, 26% 76%, 44% 68%, 100% 62%)");
+		expect(html).not.toContain("polygon(0 0, 0 100%, 26% 76%, 44% 100%, 62% 92%, 44% 68%, 100% 62%)");
+		expect(html).not.toContain("44% 100%, 62% 92%");
+	});
+
+	test("the after ring is not permanent; it only animates as click feedback", () => {
+		const html = read(GLOW_HTML);
+		const after = compact(
+			html.slice(html.indexOf(".agent-cursor::after {"), html.indexOf(".agent-cursor[data-press")),
+		);
+		expect(after).toContain("opacity: 0");
+		expect(compact(html)).toContain('.agent-cursor[data-press="true"]::after');
+		expect(compact(html)).toContain("animation: ring-pulse 420ms ease-out");
+		// The one-shot trigger resets after the pulse so no ring stays armed.
+		expect(html).toContain("const RING_PULSE_MS = 420;");
+		expect(html).toContain("delete cursor.dataset.press");
+	});
+
 	test("border stays 60s and pointer ~30s before their fades", () => {
 		const html = read(GLOW_HTML);
 		expect(html).toContain("const FRAME_STAY_MS = 60000;");

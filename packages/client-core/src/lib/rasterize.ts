@@ -281,6 +281,44 @@ export interface RasterizeOptions {
 	backgroundColor?: string;
 }
 
+export interface RasterElementOptions {
+	/** Device pixel ratio for the snapshot (default 2). */
+	pixelRatio?: number;
+	/** CSS background; omit/null keeps the transparent canvas. */
+	backgroundColor?: string | null;
+	/** Reject a blank raster before returning the data URL (default true). */
+	requireContent?: boolean;
+}
+
+/**
+ * Rasterize one live DOM element to a PNG data URL (transparent by default).
+ * Small identity surfaces outside the React bundle (the OS CUA identity
+ * capsule is a sandboxed data-URL window with no app bundle) receive the
+ * verified image data URL instead of re-implementing the avatar engines.
+ */
+export async function rasterizeElementToPngDataUrl(
+	element: HTMLElement,
+	options: RasterElementOptions = {},
+): Promise<string> {
+	const rect = element.getBoundingClientRect();
+	const width = Math.max(1, Math.round(rect.width));
+	const height = Math.max(1, Math.round(rect.height));
+	const { domToCanvas } = await import("modern-screenshot");
+	const canvas = await domToCanvas(element, {
+		scale: cappedPixelRatio(options.pixelRatio ?? 2, width, height),
+		backgroundColor: options.backgroundColor ?? null,
+		includeStyleProperties: captureStyleProperties(element),
+		font: {},
+		features: { removeControlCharacter: true, fixSvgXmlDecode: true },
+		timeout: 5000,
+	});
+	if (!canvas || canvas.width === 0 || canvas.height === 0) throw new Error("avatar snapshot produced no canvas");
+	if (options.requireContent !== false) assertCanvasHasContent(canvas);
+	const url = canvas.toDataURL("image/png");
+	if (!url.startsWith("data:image/png;base64,")) throw new Error("avatar snapshot produced no PNG");
+	return url;
+}
+
 export async function rasterizeToBlob(element: HTMLElement, options: RasterizeOptions = {}): Promise<Blob> {
 	const rect = element.getBoundingClientRect();
 	const frames = collectFaces(element);

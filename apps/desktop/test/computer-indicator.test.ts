@@ -87,6 +87,8 @@ const entry = {
 	sinceTs: 1_700_000_000_000,
 	level: "holding",
 };
+const AVATAR_PNG =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 describe("computer indicator window lifecycle", () => {
 	test("empty entries never open a window", () => {
@@ -211,5 +213,113 @@ describe("sanitizeEntry + indicatorHtml", () => {
 	test("sanitizeEntry keeps a task string and still drops unknown fields", () => {
 		expect(sanitizeEntry({ ...entry, task: "写周报", evil: 1 })).toMatchObject({ task: "写周报" });
 		expect((sanitizeEntry({ ...entry, task: "写周报" }) as Record<string, unknown>).evil).toBeUndefined();
+	});
+
+	test("keeps only validated avatar image data URLs, state and preset metadata", () => {
+		expect(
+			sanitizeEntry({
+				...entry,
+				avatarDataUrl: AVATAR_PNG,
+				avatarState: "waiting",
+				avatarPreset: "aora",
+				avatar: "aora/pig",
+				activity: { working: true },
+				botKnown: true,
+			}),
+		).toEqual({
+			botId: "bot-1",
+			name: "鲸娘",
+			appKey: "chrome",
+			appName: "Chrome",
+			level: "holding",
+			sinceTs: entry.sinceTs,
+			avatarDataUrl: AVATAR_PNG,
+			avatarState: "waiting",
+			avatarPreset: "aora",
+		});
+		for (const bad of [
+			"https://example.com/a.png",
+			"javascript:alert(1)",
+			"data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+			"data:text/html;base64,PGgxPmhpPC9oMT4=",
+			"data:image/png;base64,<script>",
+			'data:image/png;base64,AAAA"><script>',
+			`data:image/png;base64,${"A".repeat(160 * 1024 + 1)}`,
+		]) {
+			expect(
+				(sanitizeEntry({ ...entry, avatarDataUrl: bad }) as Record<string, unknown>).avatarDataUrl,
+			).toBeUndefined();
+		}
+		// Unknown state/preset labels are dropped even with a valid image.
+		expect(sanitizeEntry({ ...entry, avatarDataUrl: AVATAR_PNG, avatarState: "evil", avatarPreset: "svg" })).toEqual({
+			botId: "bot-1",
+			name: "鲸娘",
+			appKey: "chrome",
+			appName: "Chrome",
+			level: "holding",
+			sinceTs: entry.sinceTs,
+			avatarDataUrl: AVATAR_PNG,
+		});
+	});
+
+	test("renders validated avatars as escaped img in solo capsule and multi rows, monogram only as fallback", () => {
+		const solo = indicatorHtml(
+			[
+				sanitizeEntry({
+					...entry,
+					avatarDataUrl: AVATAR_PNG,
+					avatarState: "working",
+					avatarPreset: "orbs",
+				}) as never,
+			],
+			{},
+		);
+		expect(solo).toContain('class="hang hang--image"');
+		expect(solo).toContain('data-avatar-image="true"');
+		expect(solo).toContain('data-avatar-state="working"');
+		expect(solo).toContain('data-avatar-preset="orbs"');
+		expect(solo).toContain(`<img class="ava-img" src="${AVATAR_PNG}" alt="" draggable="false">`);
+		expect(solo).not.toContain('class="hang" style=');
+		expect(solo).toContain(
+			"content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'\"",
+		);
+
+		const multi = indicatorHtml(
+			[
+				sanitizeEntry({ ...entry, avatarDataUrl: AVATAR_PNG, avatarState: "waiting" }) as never,
+				sanitizeEntry({ ...entry, botId: "bot-2", name: "砥柱", color: "#3fa577" }) as never,
+			],
+			{},
+		);
+		expect(multi).toContain('class="ava ava--image"');
+		expect(multi).toContain('data-avatar-image="true"');
+		expect(multi).toContain(`<img class="ava-img" src="${AVATAR_PNG}"`);
+		// The row without a verified image keeps the coloured initial fallback.
+		expect(multi).toContain('class="ava" style="background:#3fa577" aria-hidden="true">砥</span>');
+
+		const fallback = indicatorHtml([sanitizeEntry({ ...entry, color: "#4f7cff" }) as never], {});
+		expect(fallback).toContain('class="hang" style="background:#4f7cff"');
+		expect(fallback).not.toContain("<img");
+		expect(fallback).toContain(">鲸</span>");
+	});
+
+	test("an avatar state or image update reloads the capsule, identical snapshots do not", async () => {
+		const h = makeHarness();
+		const withAvatar = sanitizeEntry({
+			...entry,
+			avatarDataUrl: AVATAR_PNG,
+			avatarState: "working",
+			avatarPreset: "orbs",
+		}) as never;
+		h.indicator.update([withAvatar]);
+		await Bun.sleep(15);
+		const win = h.windows[0] as unknown as { loads: number };
+		const first = win.loads;
+		h.indicator.update([withAvatar]);
+		await Bun.sleep(15);
+		expect(win.loads).toBe(first);
+		h.indicator.update([{ ...(withAvatar as object), avatarState: "waiting" } as never]);
+		await Bun.sleep(15);
+		expect(win.loads).toBeGreaterThan(first);
 	});
 });

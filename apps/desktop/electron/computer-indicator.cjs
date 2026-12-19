@@ -18,6 +18,28 @@ function escapeHtml(value) {
 		.replace(/"/g, "&quot;");
 }
 
+// Verified avatar snapshots only: a strict PNG/JPEG/WebP base64 data URL,
+// bounded in size. No SVG (script-capable), remote URL or raw markup ever
+// reaches the indicator page; the renderer inserts it only as an escaped
+// <img src>. Must match apps/desktop/src/lib/cua-avatar.ts.
+const MAX_AVATAR_DATA_URL = 160 * 1024;
+const AVATAR_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const AVATAR_PRESETS = new Set(["orbs", "pet", "hex", "spark", "punk", "aora", "photo"]);
+const AVATAR_STATES = new Set([
+	"listening",
+	"working",
+	"searching",
+	"solving",
+	"composing",
+	"shaping",
+	"waiting",
+]);
+
+function sanitizeAvatarDataUrl(value) {
+	if (typeof value !== "string" || value.length === 0 || value.length > MAX_AVATAR_DATA_URL) return undefined;
+	return AVATAR_DATA_URL.test(value) ? value : undefined;
+}
+
 /**
  * What the bar may put on a row: ids and text from the holders payload,
  * an optional hex color, timestamps as numbers. Anything else is dropped
@@ -34,6 +56,16 @@ function sanitizeEntry(entry) {
 	if (typeof entry.sinceTs === "number" && Number.isFinite(entry.sinceTs)) clean.sinceTs = entry.sinceTs;
 	if (typeof entry.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(entry.color)) clean.color = entry.color;
 	if (clean.level === "waiting") clean.waiting = true;
+	const avatarDataUrl = sanitizeAvatarDataUrl(entry.avatarDataUrl);
+	if (avatarDataUrl) {
+		clean.avatarDataUrl = avatarDataUrl;
+		if (typeof entry.avatarState === "string" && AVATAR_STATES.has(entry.avatarState)) {
+			clean.avatarState = entry.avatarState;
+		}
+		if (typeof entry.avatarPreset === "string" && AVATAR_PRESETS.has(entry.avatarPreset)) {
+			clean.avatarPreset = entry.avatarPreset;
+		}
+	}
 	return clean;
 }
 
@@ -45,10 +77,19 @@ function indicatorHtml(entries, labels = {}) {
 	const waiting = labels.waiting ?? "AI is waiting";
 	const status = entries.length > 0 && entries.every(item => item.waiting) ? waiting : operating;
 	const liveColor = entries.find(item => item.color)?.color ?? "#4c8dff";
+	const hasAvatarImage = entry => typeof entry.avatarDataUrl === "string";
+	const avatarAttrs = entry =>
+		`${hasAvatarImage(entry) ? ' data-avatar-image="true"' : ""}${
+			entry.avatarState ? ` data-avatar-state="${escapeHtml(entry.avatarState)}"` : ""
+		}${entry.avatarPreset ? ` data-avatar-preset="${escapeHtml(entry.avatarPreset)}"` : ""}`;
+	const avatarInner = entry =>
+		hasAvatarImage(entry)
+			? `<img class="ava-img" src="${escapeHtml(entry.avatarDataUrl)}" alt="" draggable="false">`
+			: escapeHtml(String(entry.name ?? entry.botId ?? "?").slice(0, 1));
 	const avatar = entry =>
-		`<span class="ava" style="background:${escapeHtml(entry.color ?? "#8a8f98")}" aria-hidden="true">${escapeHtml(
-			String(entry.name ?? entry.botId ?? "?").slice(0, 1),
-		)}</span>`;
+		`<span class="ava${hasAvatarImage(entry) ? " ava--image" : ""}"${avatarAttrs(entry)} style="background:${
+			hasAvatarImage(entry) ? "transparent" : escapeHtml(entry.color ?? "#8a8f98")
+		}" aria-hidden="true">${avatarInner(entry)}</span>`;
 	const duration = entry =>
 		typeof entry.sinceTs === "number" ? `<span class="dur" data-since="${entry.sinceTs}">0:00</span>` : "";
 	const row = entry => {
@@ -76,20 +117,22 @@ function indicatorHtml(entries, labels = {}) {
 		: `${status}${entries.length > 1 ? ` · ${entries.length}` : ""}`;
 	const statusChip = `<span class="status">${escapeHtml(status)}</span>`;
 	const soloInner = solo
-		? `<span class="hang" style="background:${escapeHtml(solo.color ?? "#8a8f98")}" title="${escapeHtml(soloName)}" aria-hidden="true">${escapeHtml(
-				String(soloName || "?").slice(0, 1),
-			)}</span><span class="live" aria-hidden="true"></span>${statusChip}${
+		? `<span class="hang${hasAvatarImage(solo) ? " hang--image" : ""}"${avatarAttrs(solo)} style="background:${
+				hasAvatarImage(solo) ? "transparent" : escapeHtml(solo.color ?? "#8a8f98")
+			}" title="${escapeHtml(soloName)}" aria-hidden="true">${avatarInner(solo)}</span><span class="live" aria-hidden="true"></span>${statusChip}${
 				soloText
 					? `<span class="sep" aria-hidden="true"></span><span class="text-main" title="${escapeHtml(soloText)}">${escapeHtml(soloText)}</span>`
 					: ""
 			}${duration(solo)}<button class="stop" data-act="stop:${escapeHtml(solo.botId ?? "")}" aria-label="${escapeHtml(stop)} ${escapeHtml(soloName)}" title="${escapeHtml(stop)}"><span class="sq"></span></button>`
 		: "";
-	return `<!doctype html><html><head><meta charset="utf-8"><style>
+	return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><style>
 :root{color-scheme:light dark}
 body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-app-region:no-drag;user-select:none}
 .bar{box-sizing:border-box;display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:36px;white-space:normal;padding:4px 12px;margin:4px 12px;border-radius:18px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 26px)}
 .bar--solo{flex-wrap:nowrap;white-space:nowrap;height:36px;padding:0 12px;border-radius:999px;margin-top:18px}
 .hang{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
+.hang--image,.ava--image{background:transparent!important;overflow:hidden}
+.ava-img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
 .text-main{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;font-weight:500;font-size:12px;opacity:.82}
 .status{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12px;letter-spacing:-.005em}
 @media (prefers-color-scheme:light){.bar{--bar-bg:rgba(255,255,255,.92);background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(0,0,0,.14);color:#1c1c1e}.bar i,.go{color:#555}.dur{color:#555}}

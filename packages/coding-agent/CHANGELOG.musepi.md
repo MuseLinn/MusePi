@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 改进
+
+- **CUA 身份胶囊显示真实 Bot 形象与动态状态，虚拟鼠标改为纯箭头**：`cua.holders` 现在随持有者返回 bot 的 `avatar`/`mascotFaceColor`/`material`/`defaultMood`、`botKnown` 及不含文本的活动摘要（`working`/`phase`/`tool`/`updatedAt`）；渲染端用真实 `AgentAvatar` 离屏渲染（默认 orb、hex/spark、Aora、pet 矢量/雪碧图、像素/punk、照片等路径），按运行/等待与细粒度活动投影状态，栅格化为 128px 透明 PNG 并只把白名单校验过的 `data:image/(png|jpeg|webp);base64`（≤160 KiB，preset/state 白名单）传给主进程，以转义 `<img>` 显示；无 bot 身份、未知 bot、照片缺失/非法或渲染失败时回退为着色首字圆盘。状态变化会重新捕获更新胶囊而不是停在首帧；活跃期轮询加密到 1 秒（空闲 2 秒）。独立指示器窗口保持沙箱 data URL、内容保护、不可聚焦与 CSP 白名单。Glow 覆盖层的虚拟指针去掉七点光标的尾柄，只用缺口箭头轮廓；常驻 after 圆环移除，点击 420ms 脉冲只作为按压反馈，200ms 按压缩放/提亮、140ms 跟随、30s 指针/60s 目标框停留与 1000ms 淡出不变。
+  - EN: The CUA identity capsule now shows the real Bot face with live state, and the virtual mouse is a pure arrowhead. `cua.holders` carries the bot's `avatar`/`mascotFaceColor`/`material`/`defaultMood`, `botKnown` and a text-free activity summary (`working`/`phase`/`tool`/`updatedAt`); the renderer draws the real `AgentAvatar` offscreen (default orb, hex/spark, Aora, pet vector/spritesheet, pixel/punk, photo and other paths), projects running/waiting and detailed activity into its state, rasterizes a 128px transparent PNG and sends only a whitelisted `data:image/(png|jpeg|webp);base64` URL (≤160 KiB, preset/state also allowlisted) to main, which inserts it as an escaped `<img>`. Missing bot identity, unknown bots, missing/invalid photos or render failures fall back to the coloured monogram disc. State changes re-capture and update the capsule instead of freezing the first frame; polling tightens to 1 s while active (2 s idle). The independent indicator window keeps its sandboxed data URL, content protection, unfocusability and CSP allowlist. The Glow overlay's virtual pointer drops the seven-point cursor's tail/handle stem and uses only the notched arrowhead silhouette; the permanent after-ring is removed and a one-shot 420 ms pulse runs only as press feedback, while the 200 ms press shrink/brighten, 140 ms follow, 30 s pointer / 60 s target stays and 1000 ms fade are unchanged.
+
 ## [0.8.3-beta.1] - 2026-12-19
 
 ### 新功能

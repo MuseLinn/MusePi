@@ -2,12 +2,8 @@ import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
-import {
-	type AgentSignals,
-	agentSignalsFromPresence,
-	orbStateFromSignals,
-} from "@musepi/client-core/src/lib/agent-signals";
 import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
+import { botFaceSignals, botFaceState } from "@musepi/client-core/src/lib/bot-face-state";
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -47,7 +43,6 @@ interface SlotProps {
 }
 
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
 import { hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
@@ -199,33 +194,11 @@ const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
  * renderers read that one shape: the orb takes `orbStateFromSignals`, Aora
  * takes the signals themselves. Two hand-written vocabularies used to drift
  * here — the orb's copy called every tool "searching" while Aora saw the real
- * one — so the projection is the only place a phase is interpreted.
+ * one — so the projection lives in client-core as the only place a phase is
+ * interpreted. Re-exported here because pinned-identity surfaces and tests
+ * still import from this panel module.
  */
-export function botFaceState(activity: BotRow["activity"], unread = false): OrbState {
-	// Settled with an unread reply: the face holds the composing expression
-	// until read — the completion state in the avatar's own vocabulary (the
-	// orb has no "done"; composing is its just-finished-a-reply look). A bot
-	// still working never wears it: its face already says working.
-	if (unread && activity && activity.working !== true) return "composing";
-	return orbStateFromSignals(botFaceSignals(activity));
-}
-
-/** The signals the richer presets render from — and now the orb too — built
- *  from the row's daemon presence instead of a live session snapshot. */
-export function botFaceSignals(activity: BotRow["activity"]): AgentSignals {
-	const phase = activity?.phase;
-	return agentSignalsFromPresence(
-		activity
-			? {
-					phase,
-					working: activity.working,
-					pendingApprovals: phase === "awaiting-approval" ? 1 : 0,
-					pendingQuestions: phase === "awaiting-input" ? 1 : 0,
-					activeTool: activity.tool ?? null,
-				}
-			: null,
-	);
-}
+export { botFaceSignals, botFaceState };
 
 /** Where a client records the last time it looked at an owner's timeline. The
  *  two namespaces are separate because a bot and a room can share an id in

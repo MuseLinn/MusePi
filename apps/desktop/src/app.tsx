@@ -157,6 +157,7 @@ import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-c
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { avatarPresetId } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { CreationMessage } from "@musepi/client-ui-composer/src/composer/CreationModeRow";
 import {
 	DICTATE_NO_SURFACE_ERROR,
@@ -263,6 +264,7 @@ import { flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
+import { type CuaAvatarCapture, type CuaHolderEntry, CuaIndicatorAvatarCapture } from "./cua-indicator-avatars";
 import { createAppOpenBridge } from "./lib/app-install";
 import {
 	ACTIVE_SESSION_KEY,
@@ -294,6 +296,7 @@ import { hasComputerGlowActivity } from "./lib/computer-glow";
 import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt";
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
+import { cuaAvatarSignature, cuaPhotoFingerprint } from "./lib/cua-avatar";
 import { copyToClipboard, openExternalUrl, openMiniChat } from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
 import { applyGlass, applyGlassMaterial, applyGlassTint, readGlassTint } from "./lib/glass";
@@ -1770,6 +1773,11 @@ function AppInner(): ReactNode {
 	 *  whether a chat is open: `selectedId` is the open session, so keying the
 	 *  page on it showed "还没有 bot" beside a populated lane. */
 	const [botCount, setBotCount] = useState<number | null>(null);
+	/** Computer-use holders as the daemon reports them, with identity/activity
+	 *  fields for the hidden real-avatar capture (#W559). The OS capsule itself
+	 *  only receives render fields + a verified PNG data URL. */
+	const [cuaHolders, setCuaHolders] = useState<CuaHolderEntry[]>([]);
+	const [cuaAvatars, setCuaAvatars] = useState<Record<string, CuaAvatarCapture>>({});
 	/** Bot identities by id (#W341): face/tint source for the bot-lane tab
 	 *  strip and the minimal header title. Filled by the same bot.list read
 	 *  that counts the roster; a failed read keeps the last map. */
@@ -1786,6 +1794,43 @@ function AppInner(): ReactNode {
 		[botIdentities],
 	);
 	const botPhotos = useBotPhotos(rpc, botPhotoIds);
+	const holderPhotoIds = useMemo(
+		() =>
+			cuaHolders
+				.filter(entry => entry.botId !== "" && entry.botKnown !== false && isPhotoAvatar(entry.avatar))
+				.map(entry => entry.botId),
+		[cuaHolders],
+	);
+	const holderPhotos = useBotPhotos(rpc, holderPhotoIds);
+	const holderPhotosRef = useRef(holderPhotos);
+	holderPhotosRef.current = holderPhotos;
+	const holderPhotoKey = holderPhotoIds.map(id => `${id}:${cuaPhotoFingerprint(holderPhotos[id])}`).join(",");
+	const holderPhotoMap = useMemo(() => {
+		const out: Record<string, string> = {};
+		for (const id of holderPhotoIds) {
+			const src = holderPhotosRef.current[id];
+			if (src) out[id] = src;
+		}
+		return out;
+		// holderPhotoKey captures photo content changes without re-running on
+		// every streaming render (useBotPhotos returns a fresh object).
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [holderPhotoIds, holderPhotoKey]);
+	const onCuaAvatarCaptured = useCallback((capture: CuaAvatarCapture): void => {
+		setCuaAvatars(prev => {
+			const current = prev[capture.botId];
+			if (
+				current &&
+				current.signature === capture.signature &&
+				current.dataUrl === capture.dataUrl &&
+				current.state === capture.state &&
+				current.preset === capture.preset
+			) {
+				return prev;
+			}
+			return { ...prev, [capture.botId]: capture };
+		});
+	}, []);
 	const botPhotosRef = useRef(botPhotos);
 	botPhotosRef.current = botPhotos;
 	const botPhotoKey = botPhotoIds.map(id => `${id}:${botPhotos[id] ? "1" : "0"}`).join(",");
@@ -5312,56 +5357,134 @@ function AppInner(): ReactNode {
 		}
 	}, [selectedId]);
 
-	// Computer-use identity bar (#W326): poll the daemon holders snapshot
-	// and push it to main (which owns the floating window). The RPC lands
-	// with the holders work; until then every poll misses and the bar
-	// stays hidden — never a fake holder row. Stop clicks come back from
-	// main and abort through the same session.abort face as `stop` above.
+	// Computer-use identity bar (#W326/W559): poll the daemon holders snapshot
+	// with bot face/activity fields; the hidden real-avatar capture turns each
+	// holder into a verified PNG data URL (AgentAvatar offscreen). Main owns
+	// the floating window; Stop clicks come back through the same session.abort
+	// face as `stop` above. Adaptive cadence: 1s while a holder is active to
+	// catch shorter state changes, 2s when idle.
 	useEffect(() => {
 		const api = window.electronAPI;
 		if (!api?.computerHolders) return;
 		let alive = true;
+		let timer: number | null = null;
 		const tick = async (): Promise<void> => {
+			let entries: CuaHolderEntry[] = [];
 			const client = rpcRef.current;
-			if (!client) return;
-			try {
-				const res = (await client.request("cua.holders", {})) as {
-					holders?: unknown;
-					rows?: unknown;
-				} | null;
-				if (!alive) return;
-				const raw = Array.isArray(res) ? res : (res?.holders ?? res?.rows ?? []);
-				const entries = (Array.isArray(raw) ? raw : [])
-					.filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
-					.map(row => ({
-						botId: typeof row.botId === "string" ? row.botId : "",
-						name: typeof row.name === "string" ? row.name : "",
-						appKey: typeof row.appKey === "string" ? row.appKey : "",
-						appName: typeof row.appName === "string" ? row.appName : "",
-						task: typeof row.task === "string" ? row.task : undefined,
-						sinceTs: typeof row.sinceTs === "number" ? row.sinceTs : undefined,
-						level: typeof row.level === "string" ? row.level : "",
-						color: typeof row.color === "string" ? row.color : undefined,
-					}))
-					.filter(entry => entry.botId || entry.name);
-				void api.computerHolders?.(entries, {
-					stop: t("settings.stop"),
-					stopAll: t("settings.cuaStopAll"),
-					letGo: t("settings.cuaLetContinue"),
-					state: t("settings.cuaOperating"),
-					waiting: t("settings.cuaWaiting"),
-				});
-			} catch {
-				// No holders RPC yet (or daemon down): bar stays hidden.
+			if (client) {
+				try {
+					const res = (await client.request("cua.holders", {})) as {
+						holders?: unknown;
+						rows?: unknown;
+					} | null;
+					const raw = Array.isArray(res) ? res : (res?.holders ?? res?.rows ?? []);
+					entries = (Array.isArray(raw) ? raw : [])
+						.filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
+						.map(row => {
+							const botId = typeof row.botId === "string" ? row.botId : "";
+							const name = typeof row.name === "string" ? row.name : "";
+							const known = row.botKnown === true;
+							const entry: CuaHolderEntry = {
+								botId,
+								name,
+								appKey: typeof row.appKey === "string" ? row.appKey : "",
+								appName: typeof row.appName === "string" ? row.appName : "",
+								...(typeof row.task === "string" ? { task: row.task } : {}),
+								...(typeof row.sinceTs === "number" ? { sinceTs: row.sinceTs } : {}),
+								level: typeof row.level === "string" ? row.level : "",
+								...(typeof row.color === "string" ? { color: row.color } : {}),
+								botKnown: known,
+							};
+							if (known) {
+								if (typeof row.avatar === "string" && row.avatar) entry.avatar = row.avatar;
+								if (typeof row.mascotFaceColor === "string") entry.mascotFaceColor = row.mascotFaceColor;
+								if (typeof row.material === "string") entry.material = row.material;
+								if (typeof row.defaultMood === "string") entry.defaultMood = row.defaultMood;
+								const activity =
+									row.activity && typeof row.activity === "object"
+										? (row.activity as Record<string, unknown>)
+										: null;
+								entry.activity = activity
+									? {
+											working: activity.working === true,
+											...(typeof activity.phase === "string" ? { phase: activity.phase } : {}),
+											tool: typeof activity.tool === "string" ? activity.tool : null,
+											...(typeof activity.updatedAt === "number" ? { updatedAt: activity.updatedAt } : {}),
+										}
+									: null;
+							}
+							return entry;
+						})
+						.filter(entry => entry.botId || entry.name);
+				} catch {
+					// No holders RPC yet (or daemon down): keep previous state?
+					// An empty snapshot hides the bar, matching the old behavior.
+				}
 			}
+			if (!alive) return;
+			setCuaHolders(entries);
+			timer = window.setTimeout(() => void tick(), entries.length > 0 ? 1000 : 2000);
 		};
 		void tick();
-		const id = window.setInterval(() => void tick(), 2000);
 		return () => {
 			alive = false;
-			window.clearInterval(id);
+			if (timer !== null) window.clearTimeout(timer);
 		};
 	}, []);
+
+	const cuaDefaultPreset = avatarPresetId();
+	const cuaAvatarKey = useMemo(
+		() =>
+			cuaHolders
+				.map(entry =>
+					cuaAvatarSignature(entry, {
+						photoSrc: holderPhotoMap[entry.botId],
+						defaultPreset: cuaDefaultPreset,
+					}),
+				)
+				.join("\n"),
+		[cuaHolders, holderPhotoMap, cuaDefaultPreset],
+	);
+	useEffect(() => {
+		const api = window.electronAPI;
+		if (!api?.computerHolders) return;
+		const entries = cuaHolders.map(entry => {
+			const expected = cuaAvatarSignature(entry, {
+				photoSrc: holderPhotoMap[entry.botId],
+				defaultPreset: cuaDefaultPreset,
+			});
+			const capture = cuaAvatars[entry.botId];
+			const attached =
+				capture && capture.signature === expected
+					? {
+							avatarDataUrl: capture.dataUrl,
+							avatarState: capture.state,
+							avatarPreset: capture.preset,
+						}
+					: {};
+			return {
+				botId: entry.botId,
+				name: entry.name,
+				appKey: entry.appKey ?? "",
+				appName: entry.appName ?? "",
+				...(entry.task ? { task: entry.task } : {}),
+				...(entry.sinceTs !== undefined ? { sinceTs: entry.sinceTs } : {}),
+				level: entry.level ?? "",
+				...(entry.color ? { color: entry.color } : {}),
+				...attached,
+			};
+		});
+		void api.computerHolders?.(entries, {
+			stop: t("settings.stop"),
+			stopAll: t("settings.cuaStopAll"),
+			letGo: t("settings.cuaLetContinue"),
+			state: t("settings.cuaOperating"),
+			waiting: t("settings.cuaWaiting"),
+		});
+		// `cuaAvatarKey` tracks the avatar-relevant projection of holders/photos
+		// without re-pushing on every streaming render.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [cuaHolders, cuaAvatars, cuaAvatarKey]);
 
 	useEffect(() => {
 		const api = window.electronAPI;
@@ -8849,6 +8972,14 @@ function AppInner(): ReactNode {
 				 * base.css + ui-theme/skins.css), so the host contributes no fallback
 				 * here; a Cordis plugin may still own a window-level overlay. */}
 				<SlotComponentHost rpc={rpc} slot={SHELL_OVERLAY_SLOT} />
+				{/* Hidden real-avatar renderer for the OS computer-use identity
+				 * capsule (#W559): renders the actual AgentAvatar offscreen and
+				 * feeds verified PNG data URLs into the holder snapshot. */}
+				<CuaIndicatorAvatarCapture
+					holders={cuaHolders}
+					photoSources={holderPhotoMap}
+					onCaptured={onCuaAvatarCaptured}
+				/>
 			</div>
 			{/* Boot hand-off layer (opaque while the UI-ready gate waits, then
 			 * one short cross-fade). It is a sibling of the shell root so the

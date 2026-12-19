@@ -7067,14 +7067,19 @@ export class DaemonServer {
 			}
 			case "cua.holders": {
 				// Cross-session computer holder (#W326/#W337): at most one row —
-				// the bot/session currently driving the desktop. Name/color are
-				// enriched here from the bot record (registry stores ids only);
-				// color defaults to the cobalt palette entry (#2563eb).
+				// the bot/session currently driving the desktop. Identity + face
+				// fields and a SUMMARY of the bot's presence are enriched here
+				// (registry stores ids only); the identifier feed is sanitized
+				// again by the Electron main process before the indicator page.
 				const holder = computerHolders.current();
 				if (!holder) return { holders: [] };
-				let bot: { name?: string; color?: string } | null = null;
+				let bot: ReturnType<BotService["list"]>[number] | null = null;
 				try {
-					bot = this.#services.get<BotService>("bots").get({ id: holder.botId });
+					bot =
+						this.#services
+							.get<BotService>("bots")
+							.list()
+							.find(row => row.id === holder.botId) ?? null;
 				} catch {
 					// Enrichment is best-effort; the registry row stands alone.
 				}
@@ -7091,6 +7096,25 @@ export class DaemonServer {
 							sinceTs: holder.sinceTs,
 							level: holder.level,
 							color: bot?.color ?? "#2563eb",
+							...(bot
+								? {
+										botKnown: true,
+										...(bot.avatar ? { avatar: bot.avatar } : {}),
+										...(bot.mascotFaceColor ? { mascotFaceColor: bot.mascotFaceColor } : {}),
+										...(bot.material ? { material: bot.material } : {}),
+										...(bot.defaultMood ? { defaultMood: bot.defaultMood } : {}),
+										activity: bot.activity
+											? {
+													working: bot.activity.working === true,
+													...(typeof bot.activity.phase === "string" ? { phase: bot.activity.phase } : {}),
+													tool: bot.activity.tool ?? null,
+													...(typeof bot.activity.updatedAt === "number"
+														? { updatedAt: bot.activity.updatedAt }
+														: {}),
+												}
+											: null,
+									}
+								: { botKnown: false }),
 						},
 					],
 				};
