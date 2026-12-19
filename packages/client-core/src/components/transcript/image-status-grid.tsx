@@ -14,10 +14,15 @@ export interface ImageStatusSlot {
 }
 
 /**
- * Per-slot status grid for concurrent image generation (e.g. 2x2 batch).
- * Unlike `ImageCardStack` (which overlaps finished images into a deck), every
- * tile here tracks its own independent lifecycle so generating shimmers,
- * completed images, and individual failures remain visible side by side.
+ * Per-slot status grid for concurrent image generation.
+ *
+ * Adaptive layout:
+ * - 1 image: single hero column.
+ * - 2 images: 2 equal columns.
+ * - 3 images: 3 equal columns (avoids an awkward half-row orphan).
+ * - 4 images: balanced 2×2 grid.
+ * - 5+ images: compact 2×2 grid with a `+N` overflow badge on the 4th tile
+ *   (opening the full gallery lightbox on click).
  */
 export function ImageStatusGrid({
 	slots,
@@ -35,18 +40,28 @@ export function ImageStatusGrid({
 			alt: slot.alt ?? t("tools.toolResultWithCount", { count: String(index + 1) }),
 			slotIndex: index,
 		}));
-	const cols = slots.length === 1 ? 1 : 2;
+
+	const overflowCount = slots.length > 4 ? slots.length - 4 : 0;
+	const visibleSlots = overflowCount > 0 ? slots.slice(0, 4) : slots;
+	const layout = slots.length === 1 ? "1" : slots.length === 3 ? "3" : "2";
 
 	return (
 		<div
 			className="tr-img-status-grid"
-			data-cols={cols}
+			data-cols={layout}
 			role="group"
 			aria-label={t("settings.previewImage")}
 		>
-			{slots.map((slot, index) => {
+			{visibleSlots.map((slot, index) => {
 				const aspectRatio = (slot.aspectRatio ?? "1:1").replace(":", "/");
 				const galleryIdx = gallery.findIndex(item => item.slotIndex === index);
+				const showOverflow = overflowCount > 0 && index === visibleSlots.length - 1;
+				const hiddenErrors = showOverflow
+					? slots.slice(4).filter(item => item.state === "error").length
+					: 0;
+				const hiddenGenerating = showOverflow
+					? slots.slice(4).filter(item => item.state === "generating" || item.state === "queued").length
+					: 0;
 
 				if (slot.state === "done" && slot.src) {
 					const alt = slot.alt ?? t("tools.toolResultWithCount", { count: String(index + 1) });
@@ -67,6 +82,13 @@ export function ImageStatusGrid({
 							}}
 						>
 							<img src={slot.src} alt={alt} loading="lazy" decoding="async" />
+							{showOverflow && (
+								<span className="tr-img-status-overflow" aria-hidden="true">
+									+{overflowCount}
+									{hiddenGenerating > 0 ? ` · ${hiddenGenerating}…` : ""}
+									{hiddenErrors > 0 ? ` · ${hiddenErrors}!` : ""}
+								</span>
+							)}
 						</button>
 					);
 				}
@@ -80,6 +102,11 @@ export function ImageStatusGrid({
 						>
 							<div className="tr-img-ph-title">{t("tools.error")}</div>
 							{slot.error && <div className="tr-img-ph-prompt">{slot.error}</div>}
+							{showOverflow && (
+								<span className="tr-img-status-overflow" aria-hidden="true">
+									+{overflowCount}
+								</span>
+							)}
 						</div>
 					);
 				}
@@ -95,6 +122,11 @@ export function ImageStatusGrid({
 							{slot.state === "queued" ? "Queued" : t("settings.generatingImage")}
 						</div>
 						{slot.prompt && <div className="tr-img-ph-prompt">{slot.prompt}</div>}
+						{showOverflow && (
+							<span className="tr-img-status-overflow" aria-hidden="true">
+								+{overflowCount}
+							</span>
+						)}
 					</div>
 				);
 			})}
