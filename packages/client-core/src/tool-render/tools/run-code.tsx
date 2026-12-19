@@ -9,11 +9,52 @@
  *   highlighted JS/TS code block without wrapping JSON noise.
  */
 import type { ReactNode } from "react";
+import { ImageStatusGrid, type ImageStatusSlot } from "../../components/transcript/image-status-grid";
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
-import { Badges, CodeBlock, InvalidArg, Output, ResultImages } from "../parts";
-import type { ToolRenderer, ToolRenderProps } from "../types";
+import { Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
+import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
+
+function withDetailImages(result: ToolResultLike | undefined): ToolResultLike | undefined {
+	const details = detailsRecord(result);
+	if (!result || !details || !Array.isArray(details.images)) return result;
+	const extra: ToolResultBlock[] = [];
+	for (const img of details.images) {
+		if (isRecord(img) && typeof img.data === "string" && typeof img.mimeType === "string") {
+			extra.push({ type: "image", data: img.data, mimeType: img.mimeType });
+		}
+	}
+	if (extra.length === 0) return result;
+	return { content: [...result.content, ...extra], details: result.details, isError: result.isError };
+}
+
+function imageSlotsOf(details: Record<string, unknown> | null): ImageStatusSlot[] {
+	const raw = details?.imageSlots;
+	if (!Array.isArray(raw)) return [];
+	const slots: ImageStatusSlot[] = [];
+	for (let i = 0; i < raw.length; i++) {
+		const item = raw[i];
+		if (!isRecord(item)) continue;
+		const stateRaw = str(item.state)?.toLowerCase();
+		const state: ImageStatusSlot["state"] =
+			stateRaw === "queued" || stateRaw === "generating" || stateRaw === "done" || stateRaw === "error"
+				? stateRaw
+				: str(item.src)
+					? "done"
+					: "generating";
+		slots.push({
+			id: str(item.id) ?? `slot-${i}`,
+			state,
+			src: str(item.src) ?? undefined,
+			alt: str(item.alt) ?? undefined,
+			prompt: str(item.prompt) ?? undefined,
+			error: str(item.error) ?? undefined,
+			aspectRatio: str(item.aspectRatio) ?? str(item.aspect_ratio) ?? undefined,
+		});
+	}
+	return slots;
+}
 
 interface InnerStatusEvent {
 	tool: string;
@@ -114,8 +155,16 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		codeMeta.push(exitCode !== null && exitCode !== 0 ? t("tools.errorWithCode", { code: String(exitCode) }) : t("tools.error"));
 	}
 
+	const mergedImages = withDetailImages(result);
+	const imageSlots = imageSlotsOf(details);
+	const detailVideoUrl = str(details?.videoUrl);
+
 	return (
 		<div className="tv-cells">
+			{imageSlots.length > 0 && <ImageStatusGrid slots={imageSlots} />}
+			{detailVideoUrl ? <ResultVideo src={detailVideoUrl} title={title || undefined} /> : null}
+			<ResultImages result={mergedImages} />
+			<ResultVideos result={result} />
 			{events.length > 0 && (
 				<div className="tv-kv" role="list" aria-label={t("tools.toolEval")}>
 					{events.map((event, index) => (
@@ -138,7 +187,6 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 				<summary>{codeMeta.join(" · ")}</summary>
 				<CodeBlock code={code} lang="javascript" />
 			</details>
-			<ResultImages result={result} />
 		</div>
 	);
 }
