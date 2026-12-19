@@ -465,60 +465,82 @@ const COMPOSER_HEIGHT_EASING =
 function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>): void {
 	useEffect(() => {
 		const shell = shellRef.current;
-		if (!shell || typeof ResizeObserver === "undefined" || typeof shell.animate !== "function") return;
+		const frame = shell?.querySelector<HTMLElement>(".gui-composer-frame");
+		if (!shell || !frame || typeof ResizeObserver === "undefined" || typeof shell.animate !== "function") return;
 		const reduced =
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		if (reduced) return;
 
-		let lastHeight = Math.round(shell.getBoundingClientRect().height);
-		let anim: Animation | null = null;
+		let lastShellHeight = Math.round(shell.getBoundingClientRect().height);
+		let lastFrameHeight = Math.round(frame.getBoundingClientRect().height);
+		let shellAnim: Animation | null = null;
+		let frameAnim: Animation | null = null;
 		let animating = false;
 
 		const ro = new ResizeObserver(() => {
 			if (animating) return;
-			const nextHeight = Math.round(shell.getBoundingClientRect().height);
-			if (nextHeight <= 0) return;
-			if (lastHeight <= 0) {
-				lastHeight = nextHeight;
+			const nextShellHeight = Math.round(shell.getBoundingClientRect().height);
+			const nextFrameHeight = Math.round(frame.getBoundingClientRect().height);
+			if (nextShellHeight <= 0 || nextFrameHeight <= 0) return;
+			if (lastShellHeight <= 0 || lastFrameHeight <= 0) {
+				lastShellHeight = nextShellHeight;
+				lastFrameHeight = nextFrameHeight;
 				return;
 			}
-			const delta = Math.abs(nextHeight - lastHeight);
-			if (delta < 2) {
-				lastHeight = nextHeight;
+			const shellDelta = Math.abs(nextShellHeight - lastShellHeight);
+			const frameDelta = Math.abs(nextFrameHeight - lastFrameHeight);
+			if (shellDelta < 2 && frameDelta < 2) {
+				lastShellHeight = nextShellHeight;
+				lastFrameHeight = nextFrameHeight;
 				return;
 			}
-			const fromHeight = lastHeight;
-			lastHeight = nextHeight;
-			anim?.cancel();
+			const fromShell = lastShellHeight;
+			const fromFrame = lastFrameHeight;
+			lastShellHeight = nextShellHeight;
+			lastFrameHeight = nextFrameHeight;
+			shellAnim?.cancel();
+			frameAnim?.cancel();
 			animating = true;
-			const prevJustify = shell.style.justifyContent;
-			// Anchor content to the bottom of the outer shell while its height
-			// morphs, so the footer buttons stay pinned to the bottom edge
-			// instead of drifting down on expand or up on collapse.
+			const prevShellJustify = shell.style.justifyContent;
+			const prevFrameJustify = frame.style.justifyContent;
+			// Animate outer shell and inner frame in lockstep while keeping both
+			// bottom-anchored so the concentric 4px bezel never separates and the
+			// footer button row stays pinned to the bottom edge.
 			shell.style.justifyContent = "flex-end";
+			if (frame.dataset.composerForm !== "pill") {
+				frame.style.justifyContent = "flex-end";
+			}
 			try {
-				anim = shell.animate([{ height: `${fromHeight}px` }, { height: `${nextHeight}px` }], {
-					duration: 220,
-					easing: COMPOSER_HEIGHT_EASING,
-				});
+				const opts: KeyframeAnimationOptions = { duration: 220, easing: COMPOSER_HEIGHT_EASING };
+				shellAnim = shell.animate([{ height: `${fromShell}px` }, { height: `${nextShellHeight}px` }], opts);
+				if (typeof frame.animate === "function" && frameDelta >= 2) {
+					frameAnim = frame.animate([{ height: `${fromFrame}px` }, { height: `${nextFrameHeight}px` }], opts);
+				}
 				const done = (): void => {
 					animating = false;
-					anim = null;
-					shell.style.justifyContent = prevJustify;
-					lastHeight = Math.round(shell.getBoundingClientRect().height);
+					shellAnim = null;
+					frameAnim = null;
+					shell.style.justifyContent = prevShellJustify;
+					frame.style.justifyContent = prevFrameJustify;
+					lastShellHeight = Math.round(shell.getBoundingClientRect().height);
+					lastFrameHeight = Math.round(frame.getBoundingClientRect().height);
 				};
-				anim.onfinish = done;
-				anim.oncancel = done;
+				shellAnim.onfinish = done;
+				shellAnim.oncancel = done;
 			} catch {
 				animating = false;
-				shell.style.justifyContent = prevJustify;
+				shellAnim = null;
+				frameAnim = null;
+				shell.style.justifyContent = prevShellJustify;
+				frame.style.justifyContent = prevFrameJustify;
 			}
 		});
 		ro.observe(shell);
 		return () => {
-			anim?.cancel();
+			shellAnim?.cancel();
+			frameAnim?.cancel();
 			ro.disconnect();
 		};
 	}, [shellRef]);
