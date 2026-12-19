@@ -329,7 +329,7 @@ describe("capsule CSS contract", () => {
 		expect(reduced).toMatch(/animation:\s*none\s*!important/);
 	});
 
-	test("the rest quick bar is out of paint and pointer-inert; long names ellipsize inside the pill", () => {
+	test("rest quick bar is out of paint and pointer-inert; long names ellipsize inside the pill", () => {
 		const rest = petCss.match(/\.pet-window--capsule \.pet-window__quickbar--capsule-rest\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(rest).toMatch(/opacity:\s*0/);
 		expect(rest).toMatch(/visibility:\s*hidden/);
@@ -340,6 +340,41 @@ describe("capsule CSS contract", () => {
 		expect(name).toMatch(/white-space:\s*nowrap/);
 		const pill = pillCss.match(/\.gui-pet-capsule\s*\{([^}]*)\}/)?.[1] ?? "";
 		expect(pill).toContain("var(--radius-full");
+	});
+
+	test("W568 quick bar uses a permanent reserved slot and animates only opacity/transform", () => {
+		const slot = petCss.match(/\.pet-window--capsule \.pet-window__quickbar-slot\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(slot).toContain("display: flex");
+		expect(slot).toMatch(/min-height:\s*var\(--pet-quickbar-slot-height, 67px\)/);
+		expect(slot).toMatch(/margin-top:\s*8px/);
+		expect(slot).toMatch(/pointer-events:\s*none/);
+		const base = petCss.match(/\.pet-window--capsule \.pet-window__quickbar\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(base).toMatch(/opacity:\s*0/);
+		expect(base).toMatch(/visibility:\s*hidden/);
+		expect(base).toMatch(/pointer-events:\s*none/);
+		expect(base).not.toContain("\n\theight: 0;");
+		expect(base).not.toMatch(/transition:[^;]*(?:height|margin-top)/);
+		expect(base).toMatch(/opacity var/);
+		expect(base).toMatch(/transform var/);
+		const expanded =
+			petCss.match(
+				/\.pet-window--capsule \.pet-window__quickbar--expanded,\s*\.pet-window--capsule \.pet-window__quickbar--composing\s*\{([^}]*)\}/,
+			)?.[1] ?? "";
+		expect(expanded).toMatch(/opacity:\s*1/);
+		expect(expanded).toMatch(/visibility:\s*visible/);
+		expect(expanded).toMatch(/transform:\s*translateY\(0\)\s*scale\(1\)/);
+		expect(expanded).not.toMatch(/(?:height|margin-top):/);
+		// The classic wrapper stays layout-transparent.
+		expect(petCss).toMatch(/\.pet-window__quickbar-slot\s*\{[^}]*display:\s*contents/);
+	});
+
+	test("W568 pet-main sizes the capsule from the reserved slot + popover, and hitbox still excludes rest quick bar", () => {
+		const src = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
+		expect(src).toContain('className="pet-window__quickbar-slot"');
+		expect(src).toContain("quickbar: toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect())");
+		expect(src).toContain("popover: composerOpen ? toBox(quickbarMenu?.getBoundingClientRect()) : null");
+		expect(src).toContain("[petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]");
+		expect(src).toContain(".pet-window__quickbar-slot, .pet-window__quickbar, .pet-window__quickbar-menu");
 	});
 });
 

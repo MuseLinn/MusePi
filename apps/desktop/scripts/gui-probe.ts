@@ -372,6 +372,7 @@ try {
 	publish("result", (await entry.measure?.(document.body)) ?? null);
 	publish("expectations", entry.expect ?? null);
 	publish("steps", entry.steps ?? null);
+	publish("transparent", entry.transparent === true);
 	stage("done");
 } catch (error) {
 	publish("bootError", String(error && error.stack ? error.stack : error));
@@ -886,14 +887,17 @@ try {
 			}
 			const shot = join(outDir, `${scenario}-${theme}.png`);
 			const selector = captureSelector(source, scenario);
+			const transparent = await page.evaluate(
+				() => document.getElementById("root")?.dataset.transparentJson === "true",
+			);
 			// `viewport` captures the page as painted, including position:fixed
 			// portals (menus, color pickers). Element screenshots of html/body
 			// drop those layers.
-			if (selector === "viewport") await page.screenshot({ path: shot });
+			if (selector === "viewport") await page.screenshot({ path: shot, omitBackground: transparent });
 			else {
 				const target = await page.$(selector);
-				if (target) await target.screenshot({ path: shot });
-				else await page.screenshot({ path: shot });
+				if (target) await target.screenshot({ path: shot, omitBackground: transparent });
+				else await page.screenshot({ path: shot, omitBackground: transparent });
 			}
 			if (failures.length > 0) exitCode = 1;
 			results.push({ scenario, theme, measured, shot, gif, failures });

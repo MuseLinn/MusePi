@@ -39,13 +39,17 @@ function box(left: number, top: number, width: number, height: number) {
 }
 
 describe("W526 capsule window sizing", () => {
-	test("rest pill shrink-wraps to pill + padding (no classic panel box)", () => {
+	test("rest pill uses the shadow-safe pad (never the classic panel box)", () => {
 		const size = capsuleWindowSize({ pill: box(100, 40, 148, 48) });
 		expect(size).toEqual({
 			width: 148 + PET_CAPSULE_WINDOW_PAD.x * 2,
 			height: 48 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom,
 		});
-		expect(size!.height).toBeLessThan(80);
+		// W568: the pad is sized to the visible shadow, not a thin 10px inset.
+		expect(PET_CAPSULE_WINDOW_PAD.x).toBeGreaterThanOrEqual(25);
+		expect(PET_CAPSULE_WINDOW_PAD.top).toBeGreaterThanOrEqual(17);
+		expect(PET_CAPSULE_WINDOW_PAD.bottom).toBeGreaterThanOrEqual(33);
+		expect(size!.height).toBeLessThan(290);
 	});
 
 	test("expanded quickbar adds its height; a right-overhanging badge widens both sides around the pill center", () => {
@@ -71,6 +75,50 @@ describe("W526 capsule window sizing", () => {
 		expect(capsuleWindowSize({ pill: box(0, 0, 0, 0) })).toBeNull();
 		const size = capsuleWindowSize({ pill: box(0, 0, 148, 48), quickbar: box(0, 50, 140, 0) })!;
 		expect(size.height).toBe(48 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
+	});
+
+	test("W568 reserved quickbar slot keeps rest/hover window height identical and measures popovers", () => {
+		const pill = box(100, 40, 148, 48);
+		const slot = box(74, 96, 200, 67); // pill centre 174; pill bottom 88 + 8 gap
+		const rest = capsuleWindowSize({ pill, quickbar: slot })!;
+		const hover = capsuleWindowSize({ pill, quickbar: slot })!;
+		expect(hover).toEqual(rest);
+		expect(rest.height).toBe(96 + 67 - 40 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
+		expect(rest.width).toBe(200 + PET_CAPSULE_WINDOW_PAD.x * 2);
+		// An add menu open above the pill grows the window upward; the bottom
+		// extent (slot bottom) is unchanged so the anchored pill stays put.
+		const menu = box(78, 20, 156, 50);
+		const withMenu = capsuleWindowSize({ pill, quickbar: slot, popover: menu })!;
+		expect(withMenu.height).toBe(96 + 67 - 20 + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom);
+		expect(withMenu.height).toBeGreaterThan(rest.height);
+	});
+
+	test("W568 CSS safe-area vars match the frame pad and cover the full capsule/quickbar shadows", () => {
+		const css = readFileSync(new URL("../src/styles/pet-window.css", import.meta.url), "utf8");
+		const capsule = css.match(/\.pet-window--capsule\s*\{([^}]*)\}/)?.[1] ?? "";
+		expect(capsule).toContain(`--pet-capsule-pad-x: ${PET_CAPSULE_WINDOW_PAD.x}px;`);
+		expect(capsule).toContain(`--pet-capsule-pad-top: ${PET_CAPSULE_WINDOW_PAD.top}px;`);
+		expect(capsule).toContain(`--pet-capsule-pad-bottom: ${PET_CAPSULE_WINDOW_PAD.bottom}px;`);
+		expect(capsule).toContain("--pet-quickbar-slot-height: 67px;");
+		const capsuleShadows = [...css.matchAll(/--pet-capsule-shadow:\s*([\s\S]*?);/g)].map(match => match[1]);
+		expect(capsuleShadows.length).toBe(2);
+		for (const token of capsuleShadows) {
+			const shadow = /0\s+(\d+)px\s+(\d+)px/.exec(token);
+			expect(shadow).not.toBeNull();
+			const offsetY = Number(shadow![1]);
+			const blur = Number(shadow![2]);
+			// expanded 1px accent hairline is part of the capsule shadow stack
+			expect(PET_CAPSULE_WINDOW_PAD.x).toBeGreaterThanOrEqual(blur + 1);
+			expect(PET_CAPSULE_WINDOW_PAD.top).toBeGreaterThanOrEqual(blur - offsetY + 1);
+			expect(PET_CAPSULE_WINDOW_PAD.bottom).toBeGreaterThanOrEqual(blur + offsetY + 1);
+		}
+		const quickShadows = [...css.matchAll(/--pet-bubble-shadow:\s*([\s\S]*?);/g)].map(match => match[1]);
+		expect(quickShadows.length).toBeGreaterThanOrEqual(2);
+		for (const token of quickShadows) {
+			const shadow = /0\s+(\d+)px\s+(\d+)px/.exec(token);
+			if (!shadow) continue;
+			expect(PET_CAPSULE_WINDOW_PAD.x).toBeGreaterThanOrEqual(Number(shadow[2]));
+		}
 	});
 });
 

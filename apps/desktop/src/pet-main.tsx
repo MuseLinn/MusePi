@@ -1262,15 +1262,20 @@ function PetApp(): ReactNode {
 			// resting pill is the ONLY interactive area; the quick bar, hide
 			// button and badge join the union only while expanded.
 			const quickbar = document.querySelector<HTMLElement>(".pet-window__quickbar");
+			const quickbarSlot = document.querySelector<HTMLElement>(".pet-window__quickbar-slot");
+			const quickbarMenu = document.querySelector<HTMLElement>(".pet-window__quickbar-menu");
 			const parts: Array<HTMLElement | null> = capsuleMode
 				? [petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]
 				: [petEl, badge, quickbar];
 			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
 			const rect = unionPetRects(rects);
 			void bridge.setPetHitbox?.(rect);
-			// W526: shrink-wrap the transparent pet window to the capsule's
-			// visible content (the main process anchors bottom-center and
-			// clamps into the work area). Classic mode reports null → 320×290.
+			// W526/W568: shrink-wrap the transparent pet window to the capsule's
+			// visible content (the main process anchors bottom-center and clamps
+			// into the work area). Classic mode reports null → 320×290. Capsules
+			// measure the reserved quick-bar slot (untransformed, present at rest)
+			// plus an open composer menu so hover never resizes/ lifts the pill or
+			// clips popovers.
 			if (capsuleMode) {
 				const toBox = (r: DOMRect | null | undefined) =>
 					r && r.width > 0 && r.height > 0
@@ -1281,8 +1286,9 @@ function PetApp(): ReactNode {
 				if (pill) {
 					const size = capsuleWindowSize({
 						pill,
-						quickbar: toBox(quickbar?.getBoundingClientRect()),
+						quickbar: toBox((quickbarSlot ?? quickbar)?.getBoundingClientRect()),
 						badge: capsuleExpanded ? toBox(badge?.getBoundingClientRect()) : null,
+						popover: composerOpen ? toBox(quickbarMenu?.getBoundingClientRect()) : null,
 					});
 					if (
 						size &&
@@ -1306,7 +1312,7 @@ function PetApp(): ReactNode {
 		const ro = new ResizeObserver(schedule);
 		const observed = capsuleKind
 			? document.querySelectorAll<HTMLElement>(
-					".pet-window__capsule, .pet-window__capsule-pill, .pet-window__quickbar, .pet-window__badge, .gui-pet-capsule",
+					".pet-window__capsule, .pet-window__capsule-pill, .pet-window__quickbar-slot, .pet-window__quickbar, .pet-window__quickbar-menu, .pet-window__badge, .gui-pet-capsule",
 				)
 			: document.querySelectorAll<HTMLElement>(".pet-window__pet, .pet-window__badge, .pet-window__quickbar");
 		for (const el of observed) ro.observe(el);
@@ -1333,7 +1339,7 @@ function PetApp(): ReactNode {
 			ro.disconnect();
 			mo.disconnect();
 		};
-	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length]);
+	}, [capsuleKind, capsuleExpanded, composerOpen, attachments.length, quickMenuOpen]);
 
 	// Mood transition micro-bump (BitFun's stage-bump): replay the one-shot
 	// on the wrapper without remounting the sprite (which would restart the
@@ -1779,291 +1785,296 @@ function PetApp(): ReactNode {
 				 * laid out the same way in each, so nothing jumps when the
 				 * shell resizes. Dividers are absolute so they never take a
 				 * button's flex slot. */}
-				<div
-					ref={element => {
-						quickbarRef(element);
-						quickbarNodeRef.current = element;
-					}}
-					className={`pet-window__quickbar pet-window__quickbar--${composerOpen ? "composing" : capsuleKind ? (capsuleExpanded ? "expanded" : "capsule-rest") : petNear ? "expanded" : "collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
-					role={composerOpen ? undefined : "toolbar"}
-					aria-label={t("settings.petQuickbarLabel")}
-					aria-hidden={quickbarActive ? undefined : true}
-					onPointerDown={e => e.stopPropagation()}
-					// The collapsed sliver is the touch/keyboard affordance: a
-					// click on it holds the bar open (proximity alone would
-					// never fire for a tap), and leaving it with a mouse
-					// releases the hold. Buttons inside stay inert while
-					// collapsed (CSS), so this click can only be the sliver's.
-					onClick={() => {
-						if (!quickbarButtonsActive && !composerOpen) setQuickbarHeld(true);
-					}}
-					onPointerLeave={e => {
-						if (e.pointerType === "mouse") setQuickbarHeld(false);
-					}}
-					onDragEnter={e => {
-						if (!composerOpen) return;
-						if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
-							e.preventDefault();
-							dragDepthRef.current++;
-							setDragOverBar(true);
-						}
-					}}
-					onDragLeave={() => {
-						dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-						if (dragDepthRef.current === 0) setDragOverBar(false);
-					}}
-					onDragOver={e => {
-						if (!composerOpen) return;
-						if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
-							e.preventDefault();
-							e.dataTransfer.dropEffect = "copy";
-						}
-					}}
-					onDrop={e => {
-						dragDepthRef.current = 0;
-						setDragOverBar(false);
-						if (!composerOpen) return;
-						const files = [...e.dataTransfer.files];
-						if (files.length === 0) return;
-						e.preventDefault();
-						addFiles(files);
-					}}
-				>
-					<input
-						ref={imagePickerRef}
-						type="file"
-						accept="image/*"
-						multiple
-						hidden
-						onChange={e => {
-							const files = Array.from(e.currentTarget.files ?? []);
-							e.currentTarget.value = "";
-							pickingRef.current = false;
-							addImageFiles(files);
-							requestAnimationFrame(() => composerRef.current?.focus());
+				{/* W568: the wrapper is display:contents in classic mode and the
+				 * reserved slot below the pill in capsule modes, so the quick bar
+				 * unfolds without changing layout height or lifting the pill. */}
+				<div className="pet-window__quickbar-slot">
+					<div
+						ref={element => {
+							quickbarRef(element);
+							quickbarNodeRef.current = element;
 						}}
-					/>
-					<input
-						ref={filePickerRef}
-						type="file"
-						multiple
-						hidden
-						onChange={e => {
-							const files = Array.from(e.currentTarget.files ?? []);
-							e.currentTarget.value = "";
-							pickingRef.current = false;
-							addFiles(files);
-							requestAnimationFrame(() => composerRef.current?.focus());
+						className={`pet-window__quickbar pet-window__quickbar--${composerOpen ? "composing" : capsuleKind ? (capsuleExpanded ? "expanded" : "capsule-rest") : petNear ? "expanded" : "collapsed"}${attachments.length > 0 ? " pet-window__quickbar--attachments" : ""}${dragOverBar ? " pet-window__quickbar--drag-over" : ""}`}
+						role={composerOpen ? undefined : "toolbar"}
+						aria-label={t("settings.petQuickbarLabel")}
+						aria-hidden={quickbarActive ? undefined : true}
+						onPointerDown={e => e.stopPropagation()}
+						// The collapsed sliver is the touch/keyboard affordance: a
+						// click on it holds the bar open (proximity alone would
+						// never fire for a tap), and leaving it with a mouse
+						// releases the hold. Buttons inside stay inert while
+						// collapsed (CSS), so this click can only be the sliver's.
+						onClick={() => {
+							if (!quickbarButtonsActive && !composerOpen) setQuickbarHeld(true);
 						}}
-					/>
-					{attachError || attachPending ? (
-						<span
-							className={`pet-window__quickbar-attach-status${attachError ? " pet-window__quickbar-attach-status--error" : ""}`}
-							role={attachError ? "alert" : "status"}
-						>
-							{attachError ?? t("settings.petQuickbarPreparingImages")}
-						</span>
-					) : null}
-					{attachments.length > 0 && (
-						<div
-							className="pet-window__quickbar-attachments"
-							role="list"
-							aria-label={t("settings.petQuickbarAttachments")}
-						>
-							{attachments.map(attachment => (
-								<span key={attachment.id} className="pet-window__quickbar-attachment" role="listitem">
-									{attachment.kind === "image" && attachment.dataUrl ? (
-										<img src={attachment.dataUrl} alt={attachment.name} />
-									) : (
-										<span
-											className="pet-window__quickbar-attachment-file"
-											title={attachment.name}
-											aria-hidden="true"
-										>
-											<MorphIcon icon={FileText} size={11} />
-										</span>
-									)}
-									<button
-										type="button"
-										className="pet-window__quickbar-attachment-remove"
-										aria-label={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-										title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
-										tabIndex={composerOpen ? 0 : -1}
-										onClick={() => removeAttachment(attachment.id)}
-									>
-										<MorphIcon icon={X} size={9} />
-									</button>
-								</span>
-							))}
-						</div>
-					)}
-					<button
-						type="button"
-						className="pet-window__quickbar-btn"
-						aria-label={t("settings.petQuickbarNewChat")}
-						title={t("settings.petQuickbarNewChat")}
-						tabIndex={quickbarButtonsActive ? 0 : -1}
-						onClick={() => openComposer()}
-					>
-						<MorphIcon icon={SquarePen} size={14} />
-					</button>
-					<span className="pet-window__quickbar-divider" aria-hidden="true" />
-					<button
-						type="button"
-						className={`pet-window__quickbar-btn${voiceBusy ? " pet-window__quickbar-btn--busy" : ""}${voiceFailed ? " pet-window__quickbar-btn--failed" : ""}`}
-						data-voice-state={voiceState}
-						aria-label={voiceLabel}
-						title={voiceLabel}
-						tabIndex={quickbarButtonsActive ? 0 : -1}
-						onClick={requestDictate}
-					>
-						<MorphIcon icon={AudioLines} size={14} />
-					</button>
-					<span className="pet-window__quickbar-divider" aria-hidden="true" />
-					<button
-						type="button"
-						className="pet-window__quickbar-btn"
-						aria-label={t("settings.petQuickbarOpen")}
-						title={t("settings.petQuickbarOpen")}
-						tabIndex={quickbarButtonsActive ? 0 : -1}
-						onClick={() => void bridge?.petQuickCommand?.("open-app")}
-					>
-						<MorphIcon icon={AppWindow} size={14} />
-					</button>
-					{/* The composer is the SAME surface as the row — it appears
-					 * where the buttons were, so the pill morphs into a field
-					 * instead of a second panel opening next to it.
-					 *
-					 * The field keeps the composer grammar: add menu on the
-					 * left (images, screenshot, voice, the main window), the
-					 * field, and a send button on the right. Images and
-					 * screenshots ride the message; files, sketches and
-					 * plugins stay in the main composer where they have a
-					 * picker and a place to land. */}
-					{quickMenuOpen && composerOpen && (
-						<div className="pet-window__quickbar-menu" role="menu" aria-label={t("settings.petQuickbarAdd")}>
-							<button
-								type="button"
-								role="menuitem"
-								className="pet-window__quickbar-menu-row"
-								onClick={() => {
-									setQuickMenuOpen(false);
-									pickingRef.current = true;
-									imagePickerRef.current?.click();
-								}}
-							>
-								<MorphIcon icon={ImagePlus} size={13} />
-								<span>{t("settings.petQuickbarAttachImage")}</span>
-							</button>
-							<button
-								type="button"
-								role="menuitem"
-								className="pet-window__quickbar-menu-row"
-								onClick={() => {
-									setQuickMenuOpen(false);
-									pickingRef.current = true;
-									filePickerRef.current?.click();
-								}}
-							>
-								<MorphIcon icon={FilePlus} size={13} />
-								<span>{t("settings.petQuickbarAttachFile")}</span>
-							</button>
-							<button
-								type="button"
-								role="menuitem"
-								className="pet-window__quickbar-menu-row"
-								onClick={attachScreen}
-							>
-								<MorphIcon icon={Camera} size={13} />
-								<span>{t("settings.petQuickbarCapture")}</span>
-							</button>
-							<button
-								type="button"
-								role="menuitem"
-								className={`pet-window__quickbar-menu-row${voiceBusy ? " pet-window__quickbar-menu-row--busy" : ""}${voiceFailed ? " pet-window__quickbar-menu-row--failed" : ""}`}
-								data-voice-state={voiceState}
-								onClick={requestDictate}
-							>
-								<MorphIcon icon={AudioLines} size={13} />
-								<span>{voiceLabel}</span>
-							</button>
-							<button
-								type="button"
-								role="menuitem"
-								className="pet-window__quickbar-menu-row"
-								onClick={() => {
-									setQuickMenuOpen(false);
-									void bridge?.petQuickCommand?.("open-app");
-								}}
-							>
-								<MorphIcon icon={AppWindow} size={13} />
-								<span>{t("settings.petQuickbarOpen")}</span>
-							</button>
-						</div>
-					)}
-					<div className="pet-window__quickbar-composer">
-						<button
-							type="button"
-							className="pet-window__quickbar-btn pet-window__quickbar-btn--lead"
-							aria-label={t("settings.petQuickbarAdd")}
-							title={t("settings.petQuickbarAdd")}
-							aria-expanded={quickMenuOpen}
-							aria-busy={attachPending}
-							data-busy={attachPending ? "" : undefined}
-							tabIndex={composerOpen ? 0 : -1}
-							onClick={() => setQuickMenuOpen(open => !open)}
-						>
-							<MorphIcon icon={Plus} size={13} />
-						</button>
-						<input
-							ref={composerRef}
-							className="pet-window__quickbar-input"
-							placeholder={
-								attachments.some(attachment => attachment.kind === "image")
-									? t("settings.petQuickbarImagePlaceholder")
-									: t("settings.petQuickbarPlaceholder")
-							}
-							value={composerText}
-							tabIndex={composerOpen ? 0 : -1}
-							aria-label={t("settings.petQuickbarLabel")}
-							onChange={e => setComposerText(e.target.value)}
-							onPaste={e => {
-								// A screenshot lives on the clipboard as an image; a plain
-								// text input would otherwise silently ignore it.
-								const files = Array.from(e.clipboardData?.items ?? [])
-									.filter(item => item.kind === "file" && item.type.startsWith("image/"))
-									.map(item => item.getAsFile())
-									.filter((file): file is File => file !== null);
-								if (files.length === 0) return;
+						onPointerLeave={e => {
+							if (e.pointerType === "mouse") setQuickbarHeld(false);
+						}}
+						onDragEnter={e => {
+							if (!composerOpen) return;
+							if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
 								e.preventDefault();
+								dragDepthRef.current++;
+								setDragOverBar(true);
+							}
+						}}
+						onDragLeave={() => {
+							dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+							if (dragDepthRef.current === 0) setDragOverBar(false);
+						}}
+						onDragOver={e => {
+							if (!composerOpen) return;
+							if ([...e.dataTransfer.items].some(item => item.kind === "file")) {
+								e.preventDefault();
+								e.dataTransfer.dropEffect = "copy";
+							}
+						}}
+						onDrop={e => {
+							dragDepthRef.current = 0;
+							setDragOverBar(false);
+							if (!composerOpen) return;
+							const files = [...e.dataTransfer.files];
+							if (files.length === 0) return;
+							e.preventDefault();
+							addFiles(files);
+						}}
+					>
+						<input
+							ref={imagePickerRef}
+							type="file"
+							accept="image/*"
+							multiple
+							hidden
+							onChange={e => {
+								const files = Array.from(e.currentTarget.files ?? []);
+								e.currentTarget.value = "";
+								pickingRef.current = false;
 								addImageFiles(files);
-							}}
-							onKeyDown={e => {
-								if (e.key === "Enter") {
-									// IME composition: Enter confirms the candidate —
-									// never submit mid-composition (229 = legacy
-									// IME processing keyCode, still emitted by some IMEs).
-									if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-									e.preventDefault();
-									submitComposer();
-								} else if (e.key === "Escape") {
-									e.preventDefault();
-									if (quickMenuOpen) setQuickMenuOpen(false);
-									else closeComposer();
-								}
+								requestAnimationFrame(() => composerRef.current?.focus());
 							}}
 						/>
+						<input
+							ref={filePickerRef}
+							type="file"
+							multiple
+							hidden
+							onChange={e => {
+								const files = Array.from(e.currentTarget.files ?? []);
+								e.currentTarget.value = "";
+								pickingRef.current = false;
+								addFiles(files);
+								requestAnimationFrame(() => composerRef.current?.focus());
+							}}
+						/>
+						{attachError || attachPending ? (
+							<span
+								className={`pet-window__quickbar-attach-status${attachError ? " pet-window__quickbar-attach-status--error" : ""}`}
+								role={attachError ? "alert" : "status"}
+							>
+								{attachError ?? t("settings.petQuickbarPreparingImages")}
+							</span>
+						) : null}
+						{attachments.length > 0 && (
+							<div
+								className="pet-window__quickbar-attachments"
+								role="list"
+								aria-label={t("settings.petQuickbarAttachments")}
+							>
+								{attachments.map(attachment => (
+									<span key={attachment.id} className="pet-window__quickbar-attachment" role="listitem">
+										{attachment.kind === "image" && attachment.dataUrl ? (
+											<img src={attachment.dataUrl} alt={attachment.name} />
+										) : (
+											<span
+												className="pet-window__quickbar-attachment-file"
+												title={attachment.name}
+												aria-hidden="true"
+											>
+												<MorphIcon icon={FileText} size={11} />
+											</span>
+										)}
+										<button
+											type="button"
+											className="pet-window__quickbar-attachment-remove"
+											aria-label={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
+											title={t("settings.petQuickbarRemoveAttachment", { name: attachment.name })}
+											tabIndex={composerOpen ? 0 : -1}
+											onClick={() => removeAttachment(attachment.id)}
+										>
+											<MorphIcon icon={X} size={9} />
+										</button>
+									</span>
+								))}
+							</div>
+						)}
 						<button
 							type="button"
-							className="pet-window__quickbar-btn pet-window__quickbar-btn--send"
-							aria-label={t("settings.petQuickbarSend")}
-							title={t("settings.petQuickbarSend")}
-							tabIndex={composerOpen ? 0 : -1}
-							disabled={!composerText.trim() || attachPending}
-							onClick={() => submitComposer()}
+							className="pet-window__quickbar-btn"
+							aria-label={t("settings.petQuickbarNewChat")}
+							title={t("settings.petQuickbarNewChat")}
+							tabIndex={quickbarButtonsActive ? 0 : -1}
+							onClick={() => openComposer()}
 						>
-							<MorphIcon icon={ArrowUp} size={13} />
+							<MorphIcon icon={SquarePen} size={14} />
 						</button>
+						<span className="pet-window__quickbar-divider" aria-hidden="true" />
+						<button
+							type="button"
+							className={`pet-window__quickbar-btn${voiceBusy ? " pet-window__quickbar-btn--busy" : ""}${voiceFailed ? " pet-window__quickbar-btn--failed" : ""}`}
+							data-voice-state={voiceState}
+							aria-label={voiceLabel}
+							title={voiceLabel}
+							tabIndex={quickbarButtonsActive ? 0 : -1}
+							onClick={requestDictate}
+						>
+							<MorphIcon icon={AudioLines} size={14} />
+						</button>
+						<span className="pet-window__quickbar-divider" aria-hidden="true" />
+						<button
+							type="button"
+							className="pet-window__quickbar-btn"
+							aria-label={t("settings.petQuickbarOpen")}
+							title={t("settings.petQuickbarOpen")}
+							tabIndex={quickbarButtonsActive ? 0 : -1}
+							onClick={() => void bridge?.petQuickCommand?.("open-app")}
+						>
+							<MorphIcon icon={AppWindow} size={14} />
+						</button>
+						{/* The composer is the SAME surface as the row — it appears
+						 * where the buttons were, so the pill morphs into a field
+						 * instead of a second panel opening next to it.
+						 *
+						 * The field keeps the composer grammar: add menu on the
+						 * left (images, screenshot, voice, the main window), the
+						 * field, and a send button on the right. Images and
+						 * screenshots ride the message; files, sketches and
+						 * plugins stay in the main composer where they have a
+						 * picker and a place to land. */}
+						{quickMenuOpen && composerOpen && (
+							<div className="pet-window__quickbar-menu" role="menu" aria-label={t("settings.petQuickbarAdd")}>
+								<button
+									type="button"
+									role="menuitem"
+									className="pet-window__quickbar-menu-row"
+									onClick={() => {
+										setQuickMenuOpen(false);
+										pickingRef.current = true;
+										imagePickerRef.current?.click();
+									}}
+								>
+									<MorphIcon icon={ImagePlus} size={13} />
+									<span>{t("settings.petQuickbarAttachImage")}</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									className="pet-window__quickbar-menu-row"
+									onClick={() => {
+										setQuickMenuOpen(false);
+										pickingRef.current = true;
+										filePickerRef.current?.click();
+									}}
+								>
+									<MorphIcon icon={FilePlus} size={13} />
+									<span>{t("settings.petQuickbarAttachFile")}</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									className="pet-window__quickbar-menu-row"
+									onClick={attachScreen}
+								>
+									<MorphIcon icon={Camera} size={13} />
+									<span>{t("settings.petQuickbarCapture")}</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									className={`pet-window__quickbar-menu-row${voiceBusy ? " pet-window__quickbar-menu-row--busy" : ""}${voiceFailed ? " pet-window__quickbar-menu-row--failed" : ""}`}
+									data-voice-state={voiceState}
+									onClick={requestDictate}
+								>
+									<MorphIcon icon={AudioLines} size={13} />
+									<span>{voiceLabel}</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									className="pet-window__quickbar-menu-row"
+									onClick={() => {
+										setQuickMenuOpen(false);
+										void bridge?.petQuickCommand?.("open-app");
+									}}
+								>
+									<MorphIcon icon={AppWindow} size={13} />
+									<span>{t("settings.petQuickbarOpen")}</span>
+								</button>
+							</div>
+						)}
+						<div className="pet-window__quickbar-composer">
+							<button
+								type="button"
+								className="pet-window__quickbar-btn pet-window__quickbar-btn--lead"
+								aria-label={t("settings.petQuickbarAdd")}
+								title={t("settings.petQuickbarAdd")}
+								aria-expanded={quickMenuOpen}
+								aria-busy={attachPending}
+								data-busy={attachPending ? "" : undefined}
+								tabIndex={composerOpen ? 0 : -1}
+								onClick={() => setQuickMenuOpen(open => !open)}
+							>
+								<MorphIcon icon={Plus} size={13} />
+							</button>
+							<input
+								ref={composerRef}
+								className="pet-window__quickbar-input"
+								placeholder={
+									attachments.some(attachment => attachment.kind === "image")
+										? t("settings.petQuickbarImagePlaceholder")
+										: t("settings.petQuickbarPlaceholder")
+								}
+								value={composerText}
+								tabIndex={composerOpen ? 0 : -1}
+								aria-label={t("settings.petQuickbarLabel")}
+								onChange={e => setComposerText(e.target.value)}
+								onPaste={e => {
+									// A screenshot lives on the clipboard as an image; a plain
+									// text input would otherwise silently ignore it.
+									const files = Array.from(e.clipboardData?.items ?? [])
+										.filter(item => item.kind === "file" && item.type.startsWith("image/"))
+										.map(item => item.getAsFile())
+										.filter((file): file is File => file !== null);
+									if (files.length === 0) return;
+									e.preventDefault();
+									addImageFiles(files);
+								}}
+								onKeyDown={e => {
+									if (e.key === "Enter") {
+										// IME composition: Enter confirms the candidate —
+										// never submit mid-composition (229 = legacy
+										// IME processing keyCode, still emitted by some IMEs).
+										if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+										e.preventDefault();
+										submitComposer();
+									} else if (e.key === "Escape") {
+										e.preventDefault();
+										if (quickMenuOpen) setQuickMenuOpen(false);
+										else closeComposer();
+									}
+								}}
+							/>
+							<button
+								type="button"
+								className="pet-window__quickbar-btn pet-window__quickbar-btn--send"
+								aria-label={t("settings.petQuickbarSend")}
+								title={t("settings.petQuickbarSend")}
+								tabIndex={composerOpen ? 0 : -1}
+								disabled={!composerText.trim() || attachPending}
+								onClick={() => submitComposer()}
+							>
+								<MorphIcon icon={ArrowUp} size={13} />
+							</button>
+						</div>
 					</div>
 				</div>
 			</div>

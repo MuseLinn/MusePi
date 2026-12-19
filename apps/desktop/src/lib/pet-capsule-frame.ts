@@ -9,9 +9,17 @@
  * tested without Electron.
  */
 
-/** Transparent breathing room around the visible capsule content (CSS px):
- *  enough for the pill's drop shadow and focus ring, never a blank panel. */
-export const PET_CAPSULE_WINDOW_PAD = { x: 12, top: 10, bottom: 10 } as const;
+/**
+ * Transparent breathing room around the visible capsule content (CSS px),
+ * sized to the real paint extents, not just the pill's border box:
+ *  - pill shadow (dark `0 8px 24px`, light `0 8px 22px`) plus the expanded
+ *    1px accent hairline reaches ~24px sideways, ~32px below, ~16px above;
+ *  - quick bar / badge / menu shadows (`0 4px 12px`, menu `0 8px 24px`) and
+ *    the expanded accent ring add a few more pixels.
+ * W568 keeps these values aligned with the `--pet-capsule-pad-*` CSS vars on
+ * `.pet-window--capsule` so the transparent window never clips its shadow.
+ */
+export const PET_CAPSULE_WINDOW_PAD = { x: 36, top: 32, bottom: 44 } as const;
 
 interface CapsuleBox {
 	left: number;
@@ -25,10 +33,12 @@ interface CapsuleBox {
 export interface CapsuleWindowMeasure {
 	/** The resting pill (always present). */
 	pill: CapsuleBox;
-	/** Quick bar / composer below the pill, only while expanded. */
+	/** Reserved quick-bar slot below the pill (present at rest too, W568). */
 	quickbar?: CapsuleBox | null;
 	/** Unread badge riding the pill's corner while expanded. */
 	badge?: CapsuleBox | null;
+	/** Open add menu / popover extending above or beside the quick bar. */
+	popover?: CapsuleBox | null;
 }
 
 /**
@@ -37,13 +47,15 @@ export interface CapsuleWindowMeasure {
  * The layout centers the pill in the window, so horizontal margins are
  * symmetric around the pill's center (a badge overhanging one side pushes
  * both sides out); vertical size is the visible content's height plus the
- * fixed top/bottom padding. Returns null until the pill has a laid-out size.
+ * fixed top/bottom padding. The resting quick-bar slot is already included
+ * by the caller so hover expansion does not resize the window or lift the
+ * pill. Returns null until the pill has a laid-out size.
  */
 export function capsuleWindowSize(measure: CapsuleWindowMeasure): { width: number; height: number } | null {
 	const { pill } = measure;
 	if (!(pill.width > 0) || !(pill.height > 0)) return null;
 	const boxes: CapsuleBox[] = [pill];
-	for (const extra of [measure.quickbar, measure.badge]) {
+	for (const extra of [measure.quickbar, measure.badge, measure.popover]) {
 		if (extra && extra.width > 0 && extra.height > 1) boxes.push(extra);
 	}
 	let left = pill.left;

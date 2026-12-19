@@ -45,6 +45,9 @@ export interface GuiScenarioStep {
 export interface GuiScenario {
 	/** Crop the screenshot to this selector; the whole page when omitted. */
 	capture?: string;
+	/** Capture with a transparent page backdrop (PNG alpha); the scenario must
+	 *  clear html/body/root backgrounds and size the capture to the real window. */
+	transparent?: boolean;
 	/**
 	 * Root classes the page shell would carry, e.g. `sh-has-tabbar`.
 	 *
