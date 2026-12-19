@@ -65,10 +65,13 @@ describe("tarball install smoke package discovery", () => {
 		const packages = await tarballSmokePackages(repoRoot);
 		const dirs = packages.map(pkg => pkg.dir);
 		const library = packages.find(pkg => pkg.dir === "packages/library");
+		const libraryManifest = (await Bun.file(path.join(repoRoot, "packages/library/package.json")).json()) as {
+			version: string;
+		};
 		expect(library).toEqual({
 			dir: "packages/library",
 			name: "@musepi/library",
-			version: "0.8.2",
+			version: libraryManifest.version,
 			private: false,
 		});
 		expect(dirs).not.toContain("packages/coding-agent");

@@ -179,23 +179,58 @@ export function resolveLoaderCandidates({
 
 // =========================================================================
 
+const RELEASE_VERSION_RE =
+	/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
 function parseReleaseVersion(version) {
-	const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-	return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+	const match = RELEASE_VERSION_RE.exec(version);
+	if (!match) return null;
+	return {
+		parts: [Number(match[1]), Number(match[2]), Number(match[3])],
+		prerelease: match[4] === undefined ? [] : match[4].split("."),
+	};
+}
+
+/** Semver precedence for prerelease identifiers; stable (empty) sorts after prereleases. */
+function comparePrereleaseIdentifiers(candidate, current) {
+	if (candidate.length === 0 || current.length === 0) {
+		if (candidate.length === current.length) return 0;
+		return candidate.length === 0 ? 1 : -1;
+	}
+	const length = Math.max(candidate.length, current.length);
+	for (let index = 0; index < length; index++) {
+		const left = candidate[index];
+		const right = current[index];
+		if (left === undefined) return -1;
+		if (right === undefined) return 1;
+		const leftNumeric = /^\d+$/.test(left);
+		const rightNumeric = /^\d+$/.test(right);
+		if (leftNumeric && rightNumeric) {
+			const difference = Number(left) - Number(right);
+			if (difference !== 0) return Math.sign(difference);
+		} else if (leftNumeric !== rightNumeric) {
+			return leftNumeric ? -1 : 1;
+		} else if (left !== right) {
+			return left < right ? -1 : 1;
+		}
+	}
+	return 0;
 }
 
 function isOlderReleaseVersion(candidate, current) {
-	const candidateParts = parseReleaseVersion(candidate);
-	const currentParts = parseReleaseVersion(current);
-	if (!candidateParts || !currentParts) return false;
+	const candidateVersion = parseReleaseVersion(candidate);
+	const currentVersion = parseReleaseVersion(current);
+	if (!candidateVersion || !currentVersion) return false;
 	// A different version line (e.g. a pre-0.4 omp cache like 15.10.11 next to
 	// 0.4.8) is stale too — the running binary will never load it. Only the
 	// exact current version (and anything fresher, whose directory mtime is
 	// protected by the cleanup grace window) survives.
-	for (let index = 0; index < candidateParts.length; index++) {
-		if (candidateParts[index] !== currentParts[index]) return true;
+	for (let index = 0; index < candidateVersion.parts.length; index++) {
+		if (candidateVersion.parts[index] !== currentVersion.parts[index]) return true;
 	}
-	return false;
+	// Within one release line (0.8.3-beta.1 → 0.8.3-beta.2 → 0.8.3), remove
+	// only caches that sort before the current release.
+	return comparePrereleaseIdentifiers(candidateVersion.prerelease, currentVersion.prerelease) < 0;
 }
 
 // A concurrently starting older MusePi binary creates or refreshes this directory
@@ -810,7 +845,7 @@ export function initLoaderContext(overrides = {}) {
 	});
 
 	// Version sentinel emitted by the Rust addon under a `js_name` that encodes
-	// the package version (`__piNativesV{major}_{minor}_{patch}`).
+	// the package version (`__piNativesV{major}_{minor}_{patch}[_{prerelease}]`).
 	// `scripts/release.ts` bumps the name in `crates/pi-natives/src/lib.rs` in
 	// lock-step with the version, so a `.node` from a different release
 	// physically cannot expose the symbol this loader is looking for. That

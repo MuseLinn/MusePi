@@ -370,7 +370,7 @@ export declare function __musepiInstallTokioRuntime(): void
  * `<sym> is not a function` crash from a locked-file update (the canonical
  * Windows `bun install -g` failure mode) into a clear load-time error.
  *
- * Bump policy: `__piNativesV{major}_{minor}_{patch}` — non-alphanumerics in
+ * Bump policy: `__piNativesV{major}_{minor}_{patch}[_{prerelease}]` — non-alphanumerics in
  * the version string are mapped to `_` to keep it a valid JS identifier.
  * MUST stay in sync with `VERSION_SENTINEL_EXPORT` in
  * `packages/natives/native/index.js` (which derives the name from

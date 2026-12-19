@@ -219,6 +219,38 @@ describe("windows native addon staging", () => {
 			await fs.rm(nativesDir, { recursive: true, force: true });
 		}
 	});
+
+	it("orders prerelease caches within the same release line", async () => {
+		const nativesDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-natives-prerelease-"));
+		const currentVersion = "9.8.7-beta.2";
+		const oldBeta = "9.8.7-beta.1";
+		const newerBeta = "9.8.7-beta.3";
+		const stable = "9.8.7";
+		try {
+			for (const dir of [oldBeta, currentVersion, newerBeta, stable]) {
+				await fs.mkdir(path.join(nativesDir, dir));
+				await fs.utimes(path.join(nativesDir, dir), new Date(0), new Date(0));
+			}
+			const removed = cleanupStaleNativeVersions({ nativesDir, currentVersion });
+			expect(removed.map(filePath => path.basename(filePath))).toEqual([oldBeta]);
+			expect((await fs.readdir(nativesDir)).sort()).toEqual([currentVersion, newerBeta, stable].sort());
+		} finally {
+			await fs.rm(nativesDir, { recursive: true, force: true });
+		}
+
+		const stableDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-natives-stable-"));
+		try {
+			for (const dir of [oldBeta, currentVersion, stable]) {
+				await fs.mkdir(path.join(stableDir, dir));
+				await fs.utimes(path.join(stableDir, dir), new Date(0), new Date(0));
+			}
+			const removed = cleanupStaleNativeVersions({ nativesDir: stableDir, currentVersion: stable });
+			expect(removed.map(filePath => path.basename(filePath)).sort()).toEqual([currentVersion, oldBeta].sort());
+			expect(await fs.readdir(stableDir)).toEqual([stable]);
+		} finally {
+			await fs.rm(stableDir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe("pi-natives version sentinel", () => {
