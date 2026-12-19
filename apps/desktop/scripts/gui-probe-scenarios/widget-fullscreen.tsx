@@ -29,7 +29,7 @@ function TickingCard({ html }: { html: string }) {
 	);
 }
 
-async function openFs(root: HTMLElement, html: string, sampleMs: number): Promise<void> {
+async function openFs(root: HTMLElement, html: string, sampleMs: number, closeAfter = false): Promise<void> {
 	await mount(<TickingCard html={html} />, root);
 	for (let i = 0; i < 80; i++) {
 		const f = root.querySelector<HTMLIFrameElement>("iframe.gui-widget-html");
@@ -67,6 +67,13 @@ async function openFs(root: HTMLElement, html: string, sampleMs: number): Promis
 	root.dataset.scrollExtras = JSON.stringify(scrollExtras);
 	root.dataset.flying = JSON.stringify(flying);
 	root.dataset.frames = JSON.stringify(frames);
+	if (closeAfter) {
+		document.querySelector<HTMLElement>(".tr-widget-fs-x")?.click();
+		await sleep(700);
+		const inline = root.querySelector<HTMLIFrameElement>("iframe.gui-widget-html");
+		root.dataset.closedInline = inline?.style.height ?? "none";
+		root.dataset.closedLive = String(document.querySelectorAll("iframe.gui-widget-html").length);
+	}
 }
 
 function metrics(): Record<string, unknown> {
@@ -80,6 +87,9 @@ function metrics(): Record<string, unknown> {
 	return {
 		inlineHeight: root?.dataset.inlineHeight ?? "none",
 		fsIframeStyleHeight: frame?.style.height ?? "none",
+		liveFrames: document.querySelectorAll("iframe.gui-widget-html").length,
+		closedInlineHeight: root?.dataset.closedInline ?? "none",
+		closedLiveFrames: Number(root?.dataset.closedLive ?? -1),
 		fsIframeRectHeight: frame ? Math.round(frame.getBoundingClientRect().height) : -1,
 		fsBodyScrollExtra: body ? body.scrollHeight - body.clientHeight : -1,
 		fsBodyScrollExtraMax: Math.max(0, ...(JSON.parse(root?.dataset.scrollExtras ?? "[0]") as number[])),
@@ -98,11 +108,24 @@ export default {
 			lateFlyingTrue: 0,
 			lateTransformSamples: 0,
 			fsBodyScrollExtraMax: 0,
+			liveFrames: 1,
 		},
 	} satisfies GuiScenario,
 	"widget-fs-tall-face-capped": {
 		capture: "viewport",
 		render: (root: HTMLElement) => openFs(root, TALL_HTML, 1500),
 		measure: metrics,
+		expect: {
+			liveFrames: 1,
+			fsBodyScrollExtraMax: 0,
+		},
+	} satisfies GuiScenario,
+	"widget-fs-close-restores-inline": {
+		capture: "viewport",
+		render: (root: HTMLElement) => openFs(root, greetingHtml as unknown as string, 800, true),
+		measure: metrics,
+		expect: {
+			closedLiveFrames: 1,
+		},
 	} satisfies GuiScenario,
 };

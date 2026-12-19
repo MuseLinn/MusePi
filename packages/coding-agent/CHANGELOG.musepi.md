@@ -35,8 +35,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: The memory-mode button shows the active mode and morphs its icon when switching. Regular mode no longer shows the “Choose memory mode” placeholder and displays “Persistent” instead; the regular, incognito and temporary modes morph their icon through MorphIcon when switched.
 - **输入框引用标签在粘贴与连续编辑时保持对齐**：引用 chip 的装饰与原子范围现在随文档事务映射，并在宿主重新计算标记后刷新，避免粘贴图片后删改相邻文字时装饰错位或触发编辑器渲染异常。
   - EN: Reference chips in the composer stay aligned through paste and rapid edits. The chip decorations and atomic ranges now map across document transactions and refresh once the host recomputes its marks, preventing misplaced chips or editor update failures when editing next to a pasted image.
-- **生成式 UI 放大查看不再闪屏，也不再莫名出现滚动条**：放大时面板反复飞入造成的闪烁源于打开动画随父组件重渲染重启，现只飞入一次；过高的页面此前保持完整上报高度被卡住裁剪或把面板挤进外层滚动，现在按可用高度封顶，改由页面自身的滚动条接管。
-  - EN: Enlarging a generated UI no longer flickers or grows a phantom scrollbar. The open flight used to restart on every parent re-render (the panel kept jumping back to the card and re-flying); it now flies once. Tall pages also kept their full reported height inside the card — clipped out of reach, or pushing the panel into the outer scrollbar; they are now capped at the available height so the page's own scrollbar takes over.
+- **生成式 UI 放大查看不再闪屏，也不再莫名出现滚动条**：放大时面板反复飞入造成的闪烁源于打开动画随父组件重渲染重启，现只飞入一次；过高的页面此前保持完整上报高度被卡住裁剪或把面板挤进外层滚动，现在按可用高度封顶，改由页面自身的滚动条接管；全屏期间只保留一份活动页面，内联卡先卸下并以原高度占位，关闭后按记忆高度恢复。
+  - EN: Enlarging a generated UI no longer flickers or grows a phantom scrollbar. The open flight used to restart on every parent re-render (the panel kept jumping back to the card and re-flying); it now flies once. Tall pages also kept their full reported height inside the card — clipped out of reach, or pushing the panel into the outer scrollbar; they are now capped at the available height so the page's own scrollbar takes over; only one live copy of the page is kept while fullscreen is open (the inline card unmounts behind a height placeholder and remounts at its remembered height on close).
 
 ## [0.8.3-beta.1] - 2026-12-19
 

@@ -362,6 +362,7 @@ export function WidgetCard({
 	className?: string;
 }): ReactNode {
 	const [fullscreen, setFullscreen] = useState(false);
+	const [reservedHeight, setReservedHeight] = useState<number | null>(null);
 	const [showCode, setShowCode] = useState(false);
 	/** One-click source copy. The card menu already offers it, but "copy the
 	 *  code" is the most frequent action after looking at a widget, and it was
@@ -395,52 +396,73 @@ export function WidgetCard({
 		});
 	};
 	const copyLabel = copied ? t("settings.copied") : t("settings.copyCode");
+	// One live face at a time: opening fullscreen unmounts the inline widget
+	// (the wrapper keeps its measured height, so the flight geometry, the
+	// close flight's origin rect, and the transcript layout stay put). Two
+	// animated sandboxed pages behind the overlay backdrop blur repaint the
+	// whole viewport — visible as flicker with CSS-animated faces. The inline
+	// card remounts on close at its remembered frame height, so it lands
+	// without jumping.
+	const openFullscreen = (): void => {
+		const height = cardRef.current?.getBoundingClientRect().height ?? 0;
+		if (height > 0) setReservedHeight(height);
+		setFullscreen(true);
+	};
 	return (
-		<div ref={cardRef} className={className ?? ""}>
-			<InlineWidget
-				type={payload.type}
-				data={payload.data}
-				title={title}
-				sendPrompt={host?.sendPrompt}
-				rasterizeCard={host?.rasterizeCard}
-				codeView={showCode ? source : null}
-				actions={
-					<>
-						<button
-							type="button"
-							className="tv-widget-fs-btn"
-							title={copyLabel}
-							aria-label={copyLabel}
-							onClick={copySource}
-						>
-							<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={12} spring="snappy" />
-						</button>
-						<WidgetCardMenu
-							source={source}
-							saveImage={saveImage}
-							copyImage={copyImage}
-							showCode={showCode}
-							onToggleCode={() => setShowCode(v => !v)}
-						/>
-						<button
-							type="button"
-							className="tv-widget-fs-btn"
-							title={t("settings.widgetFullscreen")}
-							aria-label={t("settings.widgetFullscreen")}
-							onClick={() => setFullscreen(true)}
-						>
-							<Maximize2 size={12} />
-						</button>
-					</>
-				}
-			/>
+		<div
+			ref={cardRef}
+			className={className ?? ""}
+			style={reservedHeight !== null ? { minHeight: reservedHeight } : undefined}
+		>
+			{!fullscreen && (
+				<InlineWidget
+					type={payload.type}
+					data={payload.data}
+					title={title}
+					sendPrompt={host?.sendPrompt}
+					rasterizeCard={host?.rasterizeCard}
+					codeView={showCode ? source : null}
+					actions={
+						<>
+							<button
+								type="button"
+								className="tv-widget-fs-btn"
+								title={copyLabel}
+								aria-label={copyLabel}
+								onClick={copySource}
+							>
+								<MorphIcon icon={copied ? CheckIconData : CopyIconData} size={12} spring="snappy" />
+							</button>
+							<WidgetCardMenu
+								source={source}
+								saveImage={saveImage}
+								copyImage={copyImage}
+								showCode={showCode}
+								onToggleCode={() => setShowCode(v => !v)}
+							/>
+							<button
+								type="button"
+								className="tv-widget-fs-btn"
+								title={t("settings.widgetFullscreen")}
+								aria-label={t("settings.widgetFullscreen")}
+								onClick={openFullscreen}
+							>
+								<Maximize2 size={12} />
+							</button>
+						</>
+					}
+				/>
+			)}
 			{fullscreen && (
 				<WidgetFullscreen
 					payload={payload}
 					host={host}
 					rasterizeCard={host?.rasterizeCard}
 					originRect={() => cardRef.current?.getBoundingClientRect() ?? null}
-					onClose={() => setFullscreen(false)}
+					onClose={() => {
+						setFullscreen(false);
+						setReservedHeight(null);
+					}}
 				/>
 			)}
 		</div>
