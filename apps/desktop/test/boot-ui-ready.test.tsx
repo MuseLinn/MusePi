@@ -346,6 +346,24 @@ describe("useBootUiGate", () => {
 		expect(gate().revealed).toBe(true);
 	});
 
+	it("keeps the shell revealed across a transient disconnect after reveal", async () => {
+		fixture.innerHTML = CHAT_READY;
+		act(() => root.render(<GateProbe input={baseInput} />));
+		await settle();
+		expect(gate().revealed).toBe(true);
+
+		act(() => root.render(<GateProbe input={{ ...baseInput, connected: false }} />));
+		await settle(20);
+		expect(gate().revealed).toBe(true);
+		expect(gate().ready).toBe(false);
+		expect(gate().blockers).toContain("connect");
+
+		act(() => root.render(<GateProbe input={baseInput} />));
+		await settle(20);
+		expect(gate().revealed).toBe(true);
+		expect(gate().ready).toBe(true);
+	});
+
 	it("resets for a new boot attempt and requires the facts again", async () => {
 		fixture.innerHTML = CHAT_READY;
 		act(() => root.render(<GateProbe input={baseInput} />));

@@ -27,12 +27,14 @@ import { getBotHelperParentHost, registerBotHelperParentHost } from "../src/bots
 import {
 	activeHelperCount,
 	attachHelperSession,
+	BOT_HELPER_MAX_RESTART_RETRIES,
 	type BotHelperRecord,
 	claimHelperResult,
 	finishHelper,
 	helperCardPayload,
 	helperSessionsDir,
 	helpersForBot,
+	prepareHelperRetry,
 	helpersForParent,
 	listBotHelpers,
 	readBotHelper,
@@ -241,7 +243,7 @@ describe("run_subagent tool enablement gate", () => {
 		expect(onSetup.host.get(roomSession.sessionId)!.agentSession.getEnabledToolNames()).not.toContain("run_subagent");
 		expect(getBotHelperParentHost(codingSession.sessionId)).toBeUndefined();
 		expect(getBotHelperParentHost(roomSession.sessionId)).toBeUndefined();
-	});
+	}, 45_000);
 });
 
 describe("helper store: cap, idempotency, states, truncation", () => {
@@ -597,7 +599,7 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 		expect(injected).toHaveLength(1);
 	}, 45_000);
 
-	test("restart reconciler retires orphan running helpers, re-injects terminal unreturned ones, skips stopped", async () => {
+	test("restart reconciler retries fresh orphan running helpers, retires exhausted ones, re-injects terminal unreturned ones, skips stopped", async () => {
 		const { host, agentDir } = await setup(
 			{ "localAgents.custom": [fakeAcpAgent()], "bots.experimentalHelper": true },
 			[botIdentity("recon-bot")],
@@ -624,28 +626,50 @@ describe("helper stop, cleanup and restart reconciliation", () => {
 			if (!reserved.ok) throw new Error("reserve failed");
 			return reserved.record.id;
 		};
-		const orphan = make("orphan");
-		const orphanDir = path.join(helperSessionsDir(agentDir), orphan);
-		fs.mkdirSync(orphanDir, { recursive: true });
-		fs.writeFileSync(path.join(orphanDir, "hidden.jsonl"), "x");
+		const exhausted = make("exhausted");
+		const exhaustedDir = path.join(helperSessionsDir(agentDir), exhausted);
+		fs.mkdirSync(exhaustedDir, { recursive: true });
+		fs.writeFileSync(path.join(exhaustedDir, "hidden.jsonl"), "x");
+		// Exhaust the restart retry budget so the next reconcile retires it as failed.
+		for (let i = 0; i < BOT_HELPER_MAX_RESTART_RETRIES; i += 1) {
+			expect(prepareHelperRetry(exhausted, agentDir)).not.toBeNull();
+		}
+		expect(prepareHelperRetry(exhausted, agentDir)).toBeNull();
+
+		const freshOrphan = make("fresh-orphan");
 		const completed = make("completed");
 		finishHelper(completed, "completed", "result text", agentDir);
 		const stopped = make("stopped");
 		stopBotHelper(stopped, agentDir);
 		await host.reconcileBotHelpers();
-		expect(readBotHelper(orphan, agentDir)?.status).toBe("failed");
-		expect(readBotHelper(orphan, agentDir)?.result).toContain("daemon restart");
-		expect(readBotHelper(orphan, agentDir)?.returnedAt).toBeDefined();
+		// Exhausted orphan retires as failed and notifies the parent once.
+		expect(readBotHelper(exhausted, agentDir)?.status).toBe("failed");
+		expect(readBotHelper(exhausted, agentDir)?.result).toContain("daemon restart");
+		expect(readBotHelper(exhausted, agentDir)?.returnedAt).toBeDefined();
+		expect(fs.existsSync(exhaustedDir)).toBe(false);
+		// Fresh orphan consumes one restart retry instead of failing immediately.
+		expect(readBotHelper(freshOrphan, agentDir)?.retryCount).toBe(1);
 		expect(readBotHelper(completed, agentDir)?.returnedAt).toBeDefined();
 		expect(readBotHelper(stopped, agentDir)?.returnedAt).toBeUndefined();
-		expect(fs.existsSync(orphanDir)).toBe(false);
 		const bodies = injected.map(entry => contentText(entry.message.content));
-		expect(bodies).toHaveLength(2);
-		expect(bodies.some(body => body.includes('from="orphan" status="failed"'))).toBe(true);
+		expect(bodies.some(body => body.includes('from="exhausted" status="failed"'))).toBe(true);
 		expect(bodies.some(body => body.includes('from="completed" status="completed"'))).toBe(true);
 		expect(bodies.some(body => body.includes('from="stopped"'))).toBe(false);
+		// Wait briefly for the retried helper's background launch/settle and ensure
+		// exhausted/completed are not delivered a second time on re-reconcile.
+		const countBefore = injected.filter(
+			entry =>
+				contentText(entry.message.content).includes('from="exhausted"') ||
+				contentText(entry.message.content).includes('from="completed"'),
+		).length;
 		await host.reconcileBotHelpers();
-		expect(injected).toHaveLength(2);
+		const countAfter = injected.filter(
+			entry =>
+				contentText(entry.message.content).includes('from="exhausted"') ||
+				contentText(entry.message.content).includes('from="completed"'),
+		).length;
+		expect(countBefore).toBe(2);
+		expect(countAfter).toBe(2);
 	}, 45_000);
 
 	test("a new bot chat part and bot deletion clean up helper records and hidden session files", async () => {

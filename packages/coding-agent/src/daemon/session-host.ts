@@ -71,6 +71,7 @@ import {
 } from "../bots/helpers/runtime";
 import {
 	attachHelperSession,
+	BOT_HELPER_MAX_RESTART_RETRIES,
 	type BotHelperRecord,
 	claimHelperResult,
 	finishHelper,
@@ -79,6 +80,7 @@ import {
 	helpersForBot,
 	helpersForParent,
 	listBotHelpers,
+	prepareHelperRetry,
 	readBotHelper,
 	releaseHelperClaim,
 	removeBotHelper,
@@ -8538,19 +8540,37 @@ export class DaemonSessionHost {
 		for (const record of helpersForBot(botId, this.agentDir())) await this.#discardHelper(record);
 	}
 
-	/** Restart reconciler: retire orphaned running helpers as failed (and
-	 *  settle their card), and re-inject terminal-but-unreturned results. */
+	/** Restart reconciler: auto-retry orphaned running helpers up to
+	 *  BOT_HELPER_MAX_RESTART_RETRIES, retire exhausted ones as failed, and
+	 *  re-inject terminal-but-unreturned results once. */
 	async reconcileBotHelpers(): Promise<void> {
 		const agentDir = this.agentDir();
 		for (const record of listBotHelpers(agentDir)) {
 			if (record.status === "running") {
+				if (this.#helperRuns.has(record.id)) continue;
+				this.#removeHelperSessionArtifacts(record);
+				const retried = prepareHelperRetry(record.id, agentDir);
+				if (retried) {
+					this.#emitHelperEvent(retried.parentSessionId, "helper-started", helperCardPayload(retried));
+					void this.#runBotHelper(retried, retried.parentSessionId, retried.botId, {
+						images: [],
+						videos: [],
+						refs: [],
+					}).catch(error => {
+						logger.warn("background helper restart retry failed", {
+							helperId: retried.id,
+							error: String(error),
+						});
+						void this.#failRunningHelper(retried.id, error instanceof Error ? error.message : String(error));
+					});
+					continue;
+				}
 				const failed = finishHelper(
 					record.id,
 					"failed",
-					"The helper was interrupted by a daemon restart before it finished.",
+					`The helper was interrupted by a daemon restart and exceeded the maximum automatic retry attempts (${BOT_HELPER_MAX_RESTART_RETRIES}).`,
 					agentDir,
 				);
-				this.#removeHelperSessionArtifacts(record);
 				if (!failed) continue;
 				this.#emitHelperEvent(failed.parentSessionId, "helper-completed", helperCardPayload(failed));
 				await this.#settleHelperResult(failed);

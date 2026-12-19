@@ -361,8 +361,25 @@ export function dispatchNotification(
 	}
 	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
 	const callerSilent = options?.silent === true;
-	if (!callerSilent && !systemSound) sfxFor(NOTIFY_SFX[event]);
+	if (!callerSilent && !systemSound && shouldPlayNotifyCue(event, options?.sessionId)) {
+		sfxFor(NOTIFY_SFX[event]);
+	}
 	deliverDesktopNotification(event, content, callerSilent || !systemSound, options?.sessionId);
+}
+
+/** Coalesce bursty per-event notification sounds (e.g. parallel subtasks or
+ *  repeated tool errors) within a 2.5s window per session so long sessions
+ *  never spam overlapping audio cues. */
+const SFX_COALESCE_MS = 2500;
+const lastCuePlayedAt = new Map<string, number>();
+
+function shouldPlayNotifyCue(event: NotifyEvent, sessionId?: string): boolean {
+	const key = `${event}:${sessionId ?? "global"}`;
+	const now = Date.now();
+	const prev = lastCuePlayedAt.get(key) ?? 0;
+	if (now - prev < SFX_COALESCE_MS) return false;
+	lastCuePlayedAt.set(key, now);
+	return true;
 }
 
 /**

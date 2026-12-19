@@ -1001,7 +1001,8 @@ export const settings = {
 		"使用终端的默认背景作为状态栏背景，而非主题的 `statusLineBg`。Powerline 端帽被丢弃，因为它们需要对比填充来桥接到周围终端。",
 	"settings.startActiveModel.desc":
 		"在活跃模型上启动，然后在计划提示的待办列表存在后的第一次编辑/写入时切换到快速/廉价模型（默认'smol'角色）——强模型规划、提交待办事项并开始实施，然后移交。可通过 --prewalk / --no-prewalk 按会话覆盖。",
-	"settings.automaticallyResumeMostRecent": "自动恢复当前目录中的最近会话",
+	"settings.automaticallyResumeMostRecent":
+		"仅 CLI 启动生效：自动打开当前目录中的最近会话（不会自动续跑桌面端中断的任务）",
 	"settings.treatCodingPlan.desc":
 		"将编程计划模型视为接近其限制（低于此剩余百分比）。未知或未映射的用量则保留主模型。",
 	"settings.preferConciseResponses": "偏好简洁回复",
@@ -2566,7 +2567,8 @@ export const settings = {
 	"Automatically compact context when it gets too large": "上下文过大时自动压缩",
 	"Automatically enter plan mode at the start of every new session": "在每个新 Session 开始时自动进入 plan 模式",
 	"Automatically format code files using LSP after writing": "写入后自动使用 LSP 格式化代码文件",
-	"Automatically resume the most recent session in the current directory": "自动恢复当前目录中的最近会话",
+	"Automatically resume the most recent session in the current directory":
+		"仅 CLI 启动生效：自动打开当前目录中的最近会话（不会自动续跑桌面端中断的任务）",
 	"BAAI/bge-base-en-v1.5 (768d), English-only": "BAAI/bge-base-en-v1.5（768d），仅英文",
 	"BFS-unfold elidable spans until the summary is at least this many visible lines. 0 keeps only the outermost elisions.":
 		"按广度优先展开可省略片段，直到摘要至少有这么多可见行。0 表示只保留最外层的省略。",

@@ -296,20 +296,18 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 		const onOpen = (): void => {
 			void getShellVersion()
 				.then(appVersion =>
-					rpc
-						.request<StartupChangelog | null>("changelog.startup", {
-							force: true,
-							locale: getLocaleSnapshot(),
-							currentVersion: appVersion ?? undefined,
-						})
-						.then(changelog => ({ changelog, appVersion })),
+					rpc.request<StartupChangelog | null>("changelog.startup", {
+						force: true,
+						locale: getLocaleSnapshot(),
+						currentVersion: appVersion ?? undefined,
+					}),
 				)
-				.then(({ changelog, appVersion }) => {
-					if (!changelogMatchesAppVersion(changelog, appVersion)) return;
+				.then(changelog => {
 					if (!changelog?.markdown && !changelog?.reward) return;
 					setMarkdown(changelog.markdown ?? null);
 					setReward(changelog.reward ?? null);
 					setLatest(null);
+					setClosing(false);
 					setOpen(true);
 				})
 				.catch(() => {});

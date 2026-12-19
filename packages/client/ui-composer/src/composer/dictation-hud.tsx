@@ -1,17 +1,9 @@
 import { setLocale, t, tLoose } from "@musepi/client-core";
 import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { DotLevelMeter } from "@musepi/client-ui-composer/src/composer/DotLevelMeter";
 import { TextMorph } from "@musepi/client-ui-composer/src/composer/TextMorph";
+import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { HeightMorph } from "@musepi/client-ui-primitives";
-import {
-	TriangleAlert as AlertIcon,
-	Check as CheckIcon,
-	Download as DownloadIcon,
-	LoaderCircle,
-	Mic as MicIcon,
-} from "lucide";
-import { MorphIcon } from "morphicons/react";
 import { useEffect, useState } from "react";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
@@ -53,15 +45,7 @@ const MESSAGES: Record<string, string> = {
 	"globalDictation.shortcutUnavailable": "settings.globalDictationShortcutUnavailable",
 	"globalDictation.disabled": "settings.globalDictationDisabled",
 };
-const PHASE_ICON = {
-	recording: MicIcon,
-	downloading: DownloadIcon,
-	transcribing: LoaderCircle,
-	inserting: LoaderCircle,
-	done: CheckIcon,
-	error: AlertIcon,
-	hidden: MicIcon,
-} as const;
+
 
 export function DictationHudView({ state }: { state: DictationState }): React.ReactNode {
 	const message = state.message ? t((MESSAGES[state.message] ?? "settings.globalDictationFailed") as never) : "";
@@ -91,16 +75,13 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 		<HeightMorph morphKey={state.phase} className="hud" fade={false}>
 			<div className="hud-inner" data-phase={state.phase}>
 				<div className="hud-glyph">
-					{state.phase === "recording" ? (
-						<DotLevelMeter level={level} small className="hud-dotlevel" />
-					) : (
-						<MorphIcon
-							icon={PHASE_ICON[state.phase] ?? MicIcon}
-							size={16}
-							spring="snappy"
-							className={`hud-icon${state.phase === "transcribing" || state.phase === "inserting" ? " hud-icon--spin" : ""}`}
-						/>
-					)}
+					<VoiceOrb
+						phase={state.phase === "hidden" ? "idle" : state.phase}
+						level={level}
+						size={30}
+						paused={state.phase === "hidden"}
+						className="hud-orb"
+					/>
 				</div>
 				<div className="hud-copy">
 					<TextMorph text={title} className="hud-title" />

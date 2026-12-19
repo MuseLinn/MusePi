@@ -37,6 +37,7 @@ import {
 import { VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
 import { VoiceInputDevicePicker } from "@musepi/client-ui-composer/src/composer/VoiceInputDevicePicker";
+import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import {
 	MockComposer,
@@ -500,8 +501,32 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 		stopRef.current = stop;
 	};
 
+	const orbPhase =
+		dictationPhase === "recording" || dictationPhase === "transcribing" ? dictationPhase : dictationError ? "error" : "idle";
+
 	return (
 		<>
+			{/* Compact voice overview card: surfaces the shared fluid orb, active
+			 * mic device, and live dictation state at the top of the page. */}
+			<div className="gui-settings-section">
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div className="flex min-w-0 flex-1 items-center gap-3">
+							<VoiceOrb
+								phase={orbPhase}
+								levelRef={recordLevelRef}
+								size={34}
+								paused={!sttOn && !ttsOn}
+							/>
+							<div className="min-w-0 flex-1">
+								<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
+								<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>
+							</div>
+						</div>
+						<VoiceInputDevicePicker active={sttOn && !dictating} />
+					</div>
+				</div>
+			</div>
 			{/* All voice schema rows share one tab and group with the TUI.
 			 * stt.modelName and tts.localModel are excluded: the picker cards
 			 * own them (a bare enum dropdown buried in the list made the four

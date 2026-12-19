@@ -25,6 +25,9 @@ import {
 	type HelperStatus,
 } from "@musepi/pi-wire";
 
+/** Bounded automatic restart retries per helper (prevents crash-loop storms). */
+export const BOT_HELPER_MAX_RESTART_RETRIES = 2;
+
 export interface BotHelperRecord {
 	id: string;
 	/** Tool call id that started this helper, for idempotent replay. */
@@ -42,6 +45,8 @@ export interface BotHelperRecord {
 	status: HelperStatus;
 	progress?: string;
 	result?: string;
+	/** Number of times this helper has been auto-retried after a daemon restart. */
+	retryCount?: number;
 	createdAt: number;
 	updatedAt: number;
 	completedAt?: number;
@@ -225,6 +230,29 @@ export function updateHelperProgress(
 	const next = progress.trim().slice(0, 240);
 	if (!next || record.progress === next) return record;
 	record.progress = next;
+	record.updatedAt = now;
+	writeRecord(record, agentDir);
+	return record;
+}
+
+/**
+ * Reserve one automatic restart retry for an orphaned running helper.
+ * Returns null once retryCount reaches BOT_HELPER_MAX_RESTART_RETRIES or if
+ * the helper is no longer running (stopped/completed/failed).
+ */
+export function prepareHelperRetry(
+	id: string,
+	agentDir: string = getAgentDir(),
+	now: number = Date.now(),
+): BotHelperRecord | null {
+	const record = readBotHelper(id, agentDir);
+	if (record?.status !== "running") return null;
+	const attempts = record.retryCount ?? 0;
+	if (attempts >= BOT_HELPER_MAX_RESTART_RETRIES) return null;
+	record.retryCount = attempts + 1;
+	delete record.helperSessionId;
+	delete record.helperSessionFile;
+	record.progress = `Retrying after daemon restart (${record.retryCount}/${BOT_HELPER_MAX_RESTART_RETRIES})`;
 	record.updatedAt = now;
 	writeRecord(record, agentDir);
 	return record;

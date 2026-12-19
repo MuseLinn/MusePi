@@ -312,7 +312,8 @@ export const settings: TranslationMap = {
 	"settings.automaticallyCompactContextGets": "Automatically compact context when it gets too large",
 	"settings.automaticallyEnterPlanMode": "Automatically enter plan mode at the start of every new session",
 	"settings.automaticallyFormatCodeFiles": "Automatically format code files using LSP after writing",
-	"settings.automaticallyResumeMostRecent": "Automatically resume the most recent session in the current directory",
+	"settings.automaticallyResumeMostRecent":
+		"CLI only: reopen the most recent session in the current directory on launch (does not auto-continue interrupted desktop turns)",
 	"settings.availableTools": "Available Tools",
 	"settings.baaiBgeBase.info": "BAAI/bge-base-en-v1.5 (768d), English-only",
 	"settings.backendTtsTool.info":

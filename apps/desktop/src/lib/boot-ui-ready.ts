@@ -272,7 +272,7 @@ export function useBootUiGate(input: BootUiGateInput): BootUiGateState {
 	// frames and needs SURFACE_PAINT_FRAMES consecutive complete frames.
 	useEffect(() => {
 		if (!active) {
-			setSurfaceReady(false);
+			if (booting) setSurfaceReady(false);
 			return;
 		}
 		// Once latched, keep the last proven surface state: a later navigation
@@ -312,28 +312,30 @@ export function useBootUiGate(input: BootUiGateInput): BootUiGateState {
 			cancelled = true;
 			cancelAnimationFrame(frameId);
 		};
-	}, [active, baseKey, latched]);
+	}, [active, baseKey, latched, booting]);
 
 	// Bounded fallback: a gate that cannot be satisfied hands off anyway after
 	// fallbackMs so the app is never permanently hidden behind the splash.
 	useEffect(() => {
 		if (!active) {
-			setTimedOut(false);
+			if (booting) setTimedOut(false);
 			return;
 		}
 		if (latched) return;
 		const timer = setTimeout(() => setTimedOut(true), fallbackMs);
 		return () => clearTimeout(timer);
-	}, [active, latched, fallbackMs]);
+	}, [active, latched, fallbackMs, booting]);
 
-	// Latch the reveal. Leaving the shell (boot restart / disconnect) clears it.
+	// Latch the reveal. A new boot attempt resets it; a transient disconnect
+	// after reveal must not re-cover the already-mounted shell with the splash.
 	useEffect(() => {
-		if (!active) {
+		if (booting) {
 			setLatched(false);
 			return;
 		}
+		if (!active) return;
 		if (!latched && (timedOut || (baseKey === "" && surfaceReady))) setLatched(true);
-	}, [active, latched, timedOut, baseKey, surfaceReady]);
+	}, [booting, active, latched, timedOut, baseKey, surfaceReady]);
 
 	const blockers = bootUiBlockers({
 		booting,

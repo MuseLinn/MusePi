@@ -2893,21 +2893,30 @@
 	animation: gui-fade-in 160ms ease;
 }
 /* Exit: fade the frost out (closing state, kept mounted for the duration). */
-.gui-onboarding-backdrop--closing {
-	animation: gui-onboarding-backdrop-out 140ms var(--spring-snappy) forwards;
+.gui-onboarding-backdrop--closing,
+.gui-onboarding-backdrop--entered.gui-onboarding-backdrop--closing {
+	pointer-events: none;
+	animation: gui-onboarding-backdrop-out 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes gui-onboarding-backdrop-out {
+	from {
+		opacity: 1;
+	}
 	to {
 		opacity: 0;
 	}
 }
 .gui-onboarding-card.gui-onboarding-card--closing {
-	animation: gui-obo-card-out 140ms var(--spring-snappy) forwards;
+	animation: gui-obo-card-out 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes gui-obo-card-out {
+	from {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
 	to {
 		opacity: 0;
-		transform: translateY(10px) scale(0.98);
+		transform: translateY(12px) scale(0.96);
 	}
 }
 .gui-motion-off .gui-onboarding-backdrop--entered,

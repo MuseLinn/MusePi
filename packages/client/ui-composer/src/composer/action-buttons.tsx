@@ -9,6 +9,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { DotLevelMeter } from "./DotLevelMeter";
 import { TextMorph } from "./TextMorph";
 import type { DictationRunInfo } from "./use-dictation";
+import { VoiceOrb } from "./VoiceOrb";
 
 /** Prompt-enhancement lifecycle (aicss AI Agent Input parity). */
 export type EnhanceState = "idle" | "enhancing" | "enhanced";
@@ -204,6 +205,7 @@ export function VoiceStatusStrip({
 			role="status"
 			aria-live="polite"
 		>
+			<VoiceOrb phase={phase} level={level} levelRef={levelRef} size={22} className="gui-voice-strip-orb" />
 			{recording ? (
 				<DotLevelMeter level={level} levelRef={levelRef} />
 			) : (

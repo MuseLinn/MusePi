@@ -2502,6 +2502,12 @@ function AppInner(): ReactNode {
 	// back to the workbench. Blocked while settings or a page destination
 	// owns the shell; the flags are deps, so the sync resumes on close.
 	const selectedSessionMeta = selectedId ? sessionMeta.get(selectedId) : undefined;
+	const [dismissedInterruptedIds, setDismissedInterruptedIds] = useState<ReadonlySet<string>>(() => new Set());
+	const selectedSessionInterrupted =
+		selectedId !== null &&
+		selectedSessionMeta?.status === "interrupted" &&
+		!selectedSessionMeta?.working &&
+		!dismissedInterruptedIds.has(selectedId);
 	const selectedLaneKind = selectedSessionLaneKind({
 		selectedId,
 		roleId: selectedSessionMeta?.agentRole?.id,
@@ -8538,6 +8544,50 @@ function AppInner(): ReactNode {
 																: "gui-chat-keeper-fill"
 														}
 													>
+														{selectedSessionInterrupted && selectedId ? (
+															<div
+																className="gui-interrupted-banner"
+																role="status"
+																aria-live="polite"
+															>
+																<span className="gui-interrupted-banner-dot" aria-hidden="true" />
+																<span className="gui-interrupted-banner-text">
+																	上次执行因重启或中断暂停
+																</span>
+																<div className="gui-interrupted-banner-actions">
+																	<button
+																		type="button"
+																		className="gui-interrupted-banner-btn gui-interrupted-banner-btn--primary"
+																		onClick={() => {
+																			const targetId = selectedId;
+																			setDismissedInterruptedIds(prev => {
+																				const next = new Set(prev);
+																				next.add(targetId);
+																				return next;
+																			});
+																			void sendPrompt("继续", undefined, targetId);
+																		}}
+																	>
+																		继续执行
+																	</button>
+																	<button
+																		type="button"
+																		className="gui-interrupted-banner-btn"
+																		aria-label="忽略提示"
+																		onClick={() => {
+																			const targetId = selectedId;
+																			setDismissedInterruptedIds(prev => {
+																				const next = new Set(prev);
+																				next.add(targetId);
+																				return next;
+																			});
+																		}}
+																	>
+																		忽略
+																	</button>
+																</div>
+															</div>
+														) : null}
 														<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
 															{chatSurface}
 														</RegionBoundary>
