@@ -75,6 +75,10 @@ async function runCommand(
 
 async function main(): Promise<void> {
 	const crossBuild = resolveCrossBuild(Bun.env.CROSS_TARGET);
+	const useAot = Bun.env.MUSEPI_COMPILE_AOT === "1";
+	if (useAot && crossBuild) {
+		throw new Error("MUSEPI_COMPILE_AOT=1 cannot be combined with CROSS_TARGET. Build on the target host instead.");
+	}
 	const shouldAdhocSign = process.platform === "darwin" && !crossBuild && Bun.env.BUN_NO_CODESIGN_MACHO_BINARY !== "1";
 	const outName = crossBuild ? `musepi-${crossBuild.id}` : "musepi";
 	const outputPath = path.join(packageDir, "dist", outName);
@@ -99,6 +103,7 @@ async function main(): Promise<void> {
 				transformersVersion,
 				target: crossBuild?.target,
 				executablePath: Bun.env.BUN_COMPILE_EXECUTABLE_PATH || undefined,
+				aot: useAot,
 				skipBuiltinCodesign: shouldAdhocSign,
 			});
 

@@ -29,6 +29,51 @@ export interface CodingAgentCompileOptions {
 	 *  write `binaries/<target>.metafile.json`, a gitignored process
 	 *  artifact for `scripts/audit-binary-graph.ts`). */
 	readonly metafilePath?: string;
+	/** Opt into Bun 1.5 AOT compilation (`bun compile`). Host-native only:
+	 *  cannot be combined with `target` or `executablePath`. */
+	readonly aot?: boolean;
+	/** Allow compiled AOT executables to load unbundled `.node` addons and
+	 *  disk-based plugins/extensions at runtime. Defaults to `true` when
+	 *  `aot` is enabled because MusePi extracts native addons to disk. */
+	readonly aotAllowCodeFromDisk?: boolean;
+}
+
+/** Bun 1.5 extends `CompileBuildOptions` with experimental AOT options not yet listed in `bun-types`. */
+export interface CodingAgentCompileBuildOptions extends Bun.CompileBuildOptions {
+	readonly aot?: boolean;
+	readonly aotAllowCodeFromDisk?: boolean;
+}
+
+/** Validate and construct the `compile` block passed to `Bun.build`. */
+export function buildCompileConfig(options: CodingAgentCompileOptions): CodingAgentCompileBuildOptions {
+	if (options.aot) {
+		if (options.target || options.executablePath) {
+			throw new Error(
+				"Bun AOT compilation does not support cross-compilation (target or executablePath). Build on the target host without target.",
+			);
+		}
+		return {
+			outfile: options.outfile,
+			aot: true,
+			aotAllowCodeFromDisk: options.aotAllowCodeFromDisk ?? true,
+			autoloadBunfig: false,
+			autoloadDotenv: false,
+			autoloadTsconfig: false,
+			autoloadPackageJson: false,
+		};
+	}
+	return {
+		...(options.executablePath
+			? { executablePath: options.executablePath }
+			: options.target
+				? { target: options.target }
+				: {}),
+		outfile: options.outfile,
+		autoloadBunfig: false,
+		autoloadDotenv: false,
+		autoloadTsconfig: false,
+		autoloadPackageJson: false,
+	};
 }
 
 /** Default metafile path for a compile target outfile. */
@@ -42,6 +87,7 @@ function metafilePathForOutfile(outfile: string): string {
  * graph supplied by an in-memory build plugin rather than generated files.
  */
 export async function compileCodingAgent(options: CodingAgentCompileOptions): Promise<void> {
+	const compileConfig = buildCompileConfig(options);
 	const previousCodesignSetting = Bun.env.BUN_NO_CODESIGN_MACHO_BINARY;
 	if (options.skipBuiltinCodesign) {
 		Bun.env.BUN_NO_CODESIGN_MACHO_BINARY = "1";
@@ -67,18 +113,7 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 				keepNames: true,
 			},
 			plugins: [await createLegacyPiVirtualModulePlugin()],
-			compile: {
-				...(options.executablePath
-					? { executablePath: options.executablePath }
-					: options.target
-						? { target: options.target }
-						: {}),
-				outfile: options.outfile,
-				autoloadBunfig: false,
-				autoloadDotenv: false,
-				autoloadTsconfig: false,
-				autoloadPackageJson: false,
-			},
+			compile: compileConfig,
 			throw: false,
 		});
 		if (!output.success) {

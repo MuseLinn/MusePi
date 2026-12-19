@@ -28,6 +28,8 @@ if (
 const transformersVersion = transformersManifest.version;
 // Worker threads re-enter the binary's single CLI host entry.
 const isDryRun = process.argv.includes("--dry-run");
+const useAot = process.argv.includes("--aot") || Bun.env.MUSEPI_COMPILE_AOT === "1";
+const aotAllowCodeFromDisk = !process.argv.includes("--no-aot-allow-code-from-disk");
 
 /**
  * Release binaries, one per platform and architecture.
@@ -112,6 +114,14 @@ function shouldAdhocSignDarwinBinary(target: BinaryTarget): boolean {
 	return target.platform === "darwin" && process.platform === "darwin";
 }
 
+function isHostNativeTarget(target: BinaryTarget): boolean {
+	return (
+		target.platform === process.platform &&
+		target.arch === process.arch &&
+		!target.id.includes("musl")
+	);
+}
+
 async function runCommand(command: string[], cwd: string, env: NodeJS.ProcessEnv = Bun.env): Promise<void> {
 	const proc = Bun.spawn(command, {
 		cwd,
@@ -140,11 +150,22 @@ async function embedNative(target: BinaryTarget): Promise<void> {
 
 async function buildBinary(target: BinaryTarget): Promise<void> {
 	console.log(`Building ${target.outfile}...`);
+	if (useAot && !isHostNativeTarget(target)) {
+		throw new Error(
+			`AOT builds must run on the matching host platform/arch (got target=${target.id} on ${process.platform}-${process.arch}).`,
+		);
+	}
 	await embedNative(target);
 	if (isDryRun) {
-		console.log(
-			`DRY RUN Bun.build target=${target.target} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
-		);
+		if (useAot) {
+			console.log(
+				`DRY RUN Bun.build aot=true aotAllowCodeFromDisk=${aotAllowCodeFromDisk} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
+			);
+		} else {
+			console.log(
+				`DRY RUN Bun.build target=${target.target} outfile=${target.outfile} external=${COMPILED_EXTERNAL_DEPENDENCIES.join(",")}`,
+			);
+		}
 		return;
 	}
 
@@ -153,7 +174,9 @@ async function buildBinary(target: BinaryTarget): Promise<void> {
 		entrypoint,
 		outfile: path.join(repoRoot, target.outfile),
 		transformersVersion,
-		target: target.target,
+		target: useAot ? undefined : target.target,
+		aot: useAot,
+		aotAllowCodeFromDisk: useAot ? aotAllowCodeFromDisk : undefined,
 		minifyIdentifiers: true,
 		skipBuiltinCodesign: shouldAdhocSignDarwinBinary(target),
 	});
