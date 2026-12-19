@@ -264,26 +264,6 @@
 	align-items: flex-end;
 }
 
-/* Send morph (opencode parity): while the send transition runs, the fresh
- * optimistic echo's body is the shared element the editor flies into. The
- * name exists only under this transition's own class, so no other morph
- * captures the bubble; geometry only — the old editor snapshot never
- * cross-fades over the new bubble. */
-html.gui-vt-send-echo .tr-row--user[data-optimistic-echo="true"] .tr-body {
-	view-transition-name: send-echo;
-	/* The bubble's own entrance would fight the morph's geometry. */
-	animation: none;
-}
-
-::view-transition-old(send-echo) {
-	display: none;
-}
-
-::view-transition-new(send-echo) {
-	animation: none;
-	mix-blend-mode: normal;
-}
-
 /* A sent bubble lands as itself: one short rise and fade. Only a row that
  * appeared after the first paint carries `data-enter` (see Transcript), so
  * history scrolling back into the virtual window never replays it. */

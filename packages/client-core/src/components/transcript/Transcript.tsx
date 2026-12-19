@@ -814,7 +814,6 @@ function Row({
 	onToggleReaction,
 	unread = false,
 	replyGuide = false,
-	optimisticEcho = false,
 }: {
 	kind: "user" | "assistant" | "custom" | "marker" | "bash";
 	id?: string;
@@ -884,10 +883,6 @@ function Row({
 	/** Reply reading guide (#W343): mount the back-to-start/chapter capsule
 	 *  over this row's body. Set only by the settled-assistant call site. */
 	replyGuide?: boolean;
-	/** Optimistic send echo (the not-yet-acked user bubble): the send morph
-	 *  names this row's body as the destination of the editor→bubble shared
-	 *  element for the duration of that one transition. */
-	optimisticEcho?: boolean;
 	/** Save-as-image: hands over the rendered message body element so the
 	 *  caller rasterizes the REAL markdown DOM
 	 *  instead of re-drawing plain text. May return a promise — the row
@@ -1082,7 +1077,6 @@ function Row({
 			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${showReactionDock ? " tr-row--has-reactions" : ""}${className ? ` ${className}` : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
 			data-turn-start-ts={turnStart ? title : undefined}
-			data-optimistic-echo={optimisticEcho ? "true" : undefined}
 		>
 			<div className="tr-gutter" title={title}>
 				{gutter}
@@ -2156,7 +2150,6 @@ const EntryRow = memo(function EntryRow({
 							<Row
 								kind="user"
 								id={entry.id}
-								optimisticEcho={entry.id.startsWith("user:optimistic-")}
 								gutter={userGutter ?? t("settings.host")}
 								title={entry.timestamp}
 								turnStart
