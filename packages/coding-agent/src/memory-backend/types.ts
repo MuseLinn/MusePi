@@ -148,6 +148,9 @@ export interface MemoryBackendSaveResult {
 export interface MemoryBackendOperationContext {
 	agentDir: string;
 	cwd: string;
+	/** Effective settings for host-owned calls (for example the settings page
+	 *  reading `memory.status` outside any session). */
+	settings?: Settings;
 	session?: AgentSession;
 }
 

@@ -84,7 +84,7 @@ export class MemoryService implements DaemonService {
 		const { resolveMemoryBackend } = await import("../../memory-backend/resolve");
 		const backend = await resolveMemoryBackend(settings);
 		const status = backend.status
-			? await backend.status({ agentDir: getAgentDir(), cwd: this.host.cwd() })
+			? await backend.status({ agentDir: getAgentDir(), cwd: this.host.cwd(), settings })
 			: { backend: backend.id, active: false, writable: false, searchable: false };
 		return {
 			id: backend.id,

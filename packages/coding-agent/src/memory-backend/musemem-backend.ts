@@ -365,7 +365,7 @@ export const musememBackend: MemoryBackend = {
 	workspaceDir(agentDir, cwd) {
 		return getMemoryRoot(agentDir, cwd);
 	},
-	async status({ agentDir, cwd, session }) {
+	async status({ agentDir, cwd, settings, session }) {
 		const root = getMemoryRoot(agentDir, cwd);
 		const [summary, lessons, globalLessons, reviewState] = await Promise.all([
 			artifactFacts(path.join(root, SUMMARY_FILE)),
@@ -373,7 +373,7 @@ export const musememBackend: MemoryBackend = {
 			lessonFacts(path.join(getGlobalMemoryRoot(agentDir), LESSONS_FILE)),
 			readMemoryReviewState(root),
 		]);
-		const globalScope = session?.settings?.getSettingValue("musemem.globalScope") !== false;
+		const globalScope = (settings ?? session?.settings)?.getSettingValue("musemem.globalScope") !== false;
 		return {
 			backend: "musemem" as const,
 			active: true,

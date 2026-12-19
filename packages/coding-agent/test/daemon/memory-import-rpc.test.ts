@@ -94,6 +94,11 @@ describe("daemon memory.importMemories RPC", () => {
 		await expect(offRpc("memory.importMemories", { provider: "grok", text: "- fact" })).rejects.toThrow(/MuseMem/);
 
 		const globalOffRpc = harness({ "musemem.globalScope": false });
+		const globalOffStatus = (await globalOffRpc("memory.status", {})) as {
+			status: { globalScope?: boolean; capabilities?: Record<string, boolean> };
+		};
+		expect(globalOffStatus.status.globalScope).toBe(false);
+		expect(globalOffStatus.status.capabilities?.import).toBe(true);
 		await expect(globalOffRpc("memory.importMemories", { provider: "grok", text: "- fact" })).rejects.toThrow(
 			/Cross-project memory is disabled/,
 		);
