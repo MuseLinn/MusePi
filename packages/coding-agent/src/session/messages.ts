@@ -1261,6 +1261,16 @@ function convertOne(m: AgentMessage, interruptedNext: boolean): Message[] {
 					},
 				];
 			}
+			if (m.customType === "bot-reaction" && isCustomMessageContent(m.content)) {
+				return [
+					{
+						role: "developer",
+						content: customMessageContentToLlmContent(m.content),
+						attribution: "user",
+						timestamp: m.timestamp,
+					},
+				];
+			}
 			if (!isCustomMessageContent(m.content)) return [];
 			if (isSteeringUserMessage(m)) {
 				const converted = convertMessageToLlm(wrapSteeringUserMessage(m));

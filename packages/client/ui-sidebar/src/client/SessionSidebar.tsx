@@ -1736,6 +1736,7 @@ export function SessionSidebar({
 													{orderedProjects.map(project => {
 														const path = project.root;
 														const list = byCwd.get(path) ?? [];
+														if (project.kind === "implicit" && list.length === 0) return null;
 														const isCollapsed = collapsedProjects.includes(path);
 														const label =
 															(nameCounts.get(project.name) ?? 0) > 1

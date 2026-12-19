@@ -6003,6 +6003,14 @@ html.gui-view-transition .gui-palette--vt-leaving {
  * panel keep their resize handle without joining a per-panel whitelist
  * (the bot panel's absence from that list hid its grip entirely). Peek
  * stays excluded: the floating pane has no docked seam to resize. */
+.gui-side-keeper[data-panel]:not([data-peek="true"]) {
+	/* Lift the docked slot above sibling `.gui-chat-surface`'s transparent
+	 * left margin so the full 12px seam handle centered in the gap receives
+	 * pointer events — without breaking `isolation: isolate` or competing
+	 * with popovers/dialogs (`--z-overlay` and higher). */
+	z-index: 10;
+}
+
 .gui-side-keeper[data-panel]:not([data-peek="true"]) > .gui-resize-x--side {
 	opacity: 1;
 	visibility: visible;
