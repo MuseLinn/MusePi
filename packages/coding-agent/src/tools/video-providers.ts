@@ -92,7 +92,10 @@ export interface VideoGenerationProviderAdapter {
 	readonly label: string;
 	/** Return true if this adapter currently has credentials / configuration. */
 	isAvailable?(ctx: VideoProviderResolveContext): boolean | Promise<boolean>;
-	generate(request: VideoGenerationRequest, ctx: VideoProviderResolveContext): Promise<{
+	generate(
+		request: VideoGenerationRequest,
+		ctx: VideoProviderResolveContext,
+	): Promise<{
 		readonly text: string;
 		readonly details: VideoGenerationDetails;
 	}>;

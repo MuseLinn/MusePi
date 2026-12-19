@@ -31,8 +31,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	const state = videoState(detailsRecord(result));
 	return (
 		<>
-			{prompt ? <span>{truncate(prompt, 80)}</span> : null}{" "}
-			{state ? <Badge>{state}</Badge> : null}
+			{prompt ? <span>{truncate(prompt, 80)}</span> : null} {state ? <Badge>{state}</Badge> : null}
 			{isError ? <Badge tone="error">{t("tools.error")}</Badge> : null}
 		</>
 	);
@@ -60,9 +59,7 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 					{state ? t("tools.videoGeneratingWithState", { state }) : t("tools.videoGenerating")}
 				</div>
 				{prompt && (
-					<div className="tr-img-ph-prompt">
-						“{prompt.length > 140 ? `${prompt.slice(0, 140)}…` : prompt}”
-					</div>
+					<div className="tr-img-ph-prompt">“{prompt.length > 140 ? `${prompt.slice(0, 140)}…` : prompt}”</div>
 				)}
 				{(duration || displaySize) && (
 					<div className="tr-img-ph-badge">{[displaySize, duration].filter(Boolean).join(" · ")}</div>

@@ -502,7 +502,11 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	};
 
 	const orbPhase =
-		dictationPhase === "recording" || dictationPhase === "transcribing" ? dictationPhase : dictationError ? "error" : "idle";
+		dictationPhase === "recording" || dictationPhase === "transcribing"
+			? dictationPhase
+			: dictationError
+				? "error"
+				: "idle";
 
 	return (
 		<>
@@ -512,12 +516,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div className="flex min-w-0 flex-1 items-center gap-3">
-							<VoiceOrb
-								phase={orbPhase}
-								levelRef={recordLevelRef}
-								size={34}
-								paused={!sttOn && !ttsOn}
-							/>
+							<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={34} paused={!sttOn && !ttsOn} />
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
 								<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>

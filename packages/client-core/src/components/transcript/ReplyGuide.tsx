@@ -338,12 +338,7 @@ export function ReplyGuide({
 				</>
 			)}
 			{open && outline.length > 0 ? (
-				<div
-					ref={menuRef}
-					className="gui-reply-guide-menu"
-					role="menu"
-					aria-label={t("transcript.replyGuideMenu")}
-				>
+				<div ref={menuRef} className="gui-reply-guide-menu" role="menu" aria-label={t("transcript.replyGuideMenu")}>
 					{outline.map((entry, index) => (
 						<button
 							key={`${index}-${entry.text}`}

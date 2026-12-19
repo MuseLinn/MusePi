@@ -60,7 +60,9 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 			};
 
 			const configuredOrder = ctx.settings?.get?.("providers.videoOrder") as readonly VideoProvider[] | undefined;
-			const configuredModels = ctx.settings?.get?.("providers.videoModels") as Readonly<Record<string, string>> | undefined;
+			const configuredModels = ctx.settings?.get?.("providers.videoModels") as
+				| Readonly<Record<string, string>>
+				| undefined;
 			const customVideoProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
 				entry => entry.kind === "video",
 			);
@@ -141,16 +143,17 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 							(typeof json?.error === "string"
 								? json.error
 								: typeof (json?.error as { message?: unknown } | undefined)?.message === "string"
-									? String((json?.error as { message: string }).message)
+									? String((json?.error as { message: string } | undefined)?.message)
 									: undefined) ?? `HTTP ${resp.status}`;
 						return {
 							content: [{ type: "text", text: `Custom video provider "${providerId}" failed: ${errMsg}` }],
 							details: { taskId: "", videoId: "", status: "failed", provider: providerId, model: modelId },
 						};
 					}
-					const firstData = Array.isArray(json?.data) && json.data[0] && typeof json.data[0] === "object"
-						? (json.data[0] as Record<string, unknown>)
-						: null;
+					const firstData =
+						Array.isArray(json?.data) && json.data[0] && typeof json.data[0] === "object"
+							? (json.data[0] as Record<string, unknown>)
+							: null;
 					const videoUrl =
 						typeof json?.video_url === "string"
 							? json.video_url
@@ -161,7 +164,8 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 									: typeof firstData?.url === "string"
 										? firstData.url
 										: undefined;
-					const taskId = typeof json?.id === "string" ? json.id : typeof json?.task_id === "string" ? json.task_id : "";
+					const taskId =
+						typeof json?.id === "string" ? json.id : typeof json?.task_id === "string" ? json.task_id : "";
 					return {
 						content: [
 							{

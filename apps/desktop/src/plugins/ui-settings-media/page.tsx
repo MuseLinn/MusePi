@@ -710,7 +710,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 							<select
 								className="gui-settings-select"
 								value={draftKind}
-								onChange={e => setDraftKind((e.target as HTMLSelectElement).value === "video" ? "video" : "image")}
+								onChange={e =>
+									setDraftKind((e.target as HTMLSelectElement).value === "video" ? "video" : "image")
+								}
 							>
 								<option value="image">图像生成</option>
 								<option value="video">视频生成</option>

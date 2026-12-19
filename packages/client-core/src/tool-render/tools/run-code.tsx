@@ -152,7 +152,9 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	codeMeta.push("js");
 	if (durationMs !== null && durationMs >= 0) codeMeta.push(fmtDuration(durationMs));
 	if (isError) {
-		codeMeta.push(exitCode !== null && exitCode !== 0 ? t("tools.errorWithCode", { code: String(exitCode) }) : t("tools.error"));
+		codeMeta.push(
+			exitCode !== null && exitCode !== 0 ? t("tools.errorWithCode", { code: String(exitCode) }) : t("tools.error"),
+		);
 	}
 
 	const mergedImages = withDetailImages(result);
@@ -161,11 +163,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 
 	return (
 		<div className="tv-cells">
-			{imageSlots.length > 0 ? (
-				<ImageStatusGrid slots={imageSlots} />
-			) : (
-				<ResultImages result={mergedImages} />
-			)}
+			{imageSlots.length > 0 ? <ImageStatusGrid slots={imageSlots} /> : <ResultImages result={mergedImages} />}
 			{detailVideoUrl ? <ResultVideo src={detailVideoUrl} title={title || undefined} /> : null}
 			<ResultVideos result={result} />
 			{events.length > 0 && (

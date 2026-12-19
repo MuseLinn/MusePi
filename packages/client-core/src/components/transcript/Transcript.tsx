@@ -92,7 +92,7 @@ import {
 	timelineTouchScrollIntent,
 	timelineWheelScrollIntent,
 } from "./scroll-anchor";
-import { pickStickyUserEntry, type StickyUserCandidate, StickyUserMessage } from "./sticky-user-message";
+import { pickStickyUserEntry, type StickyUserCandidate } from "./sticky-user-message";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
 import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";

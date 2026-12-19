@@ -46,19 +46,12 @@ export function ImageStatusGrid({
 	const layout = slots.length === 1 ? "1" : slots.length === 3 ? "3" : "2";
 
 	return (
-		<div
-			className="tr-img-status-grid"
-			data-cols={layout}
-			role="group"
-			aria-label={t("settings.previewImage")}
-		>
+		<div className="tr-img-status-grid" data-cols={layout} role="group" aria-label={t("settings.previewImage")}>
 			{visibleSlots.map((slot, index) => {
 				const aspectRatio = (slot.aspectRatio ?? "1:1").replace(":", "/");
 				const galleryIdx = gallery.findIndex(item => item.slotIndex === index);
 				const showOverflow = overflowCount > 0 && index === visibleSlots.length - 1;
-				const hiddenErrors = showOverflow
-					? slots.slice(4).filter(item => item.state === "error").length
-					: 0;
+				const hiddenErrors = showOverflow ? slots.slice(4).filter(item => item.state === "error").length : 0;
 				const hiddenGenerating = showOverflow
 					? slots.slice(4).filter(item => item.state === "generating" || item.state === "queued").length
 					: 0;

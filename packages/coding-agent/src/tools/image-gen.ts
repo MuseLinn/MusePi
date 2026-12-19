@@ -1468,7 +1468,7 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 								(typeof json?.error === "string"
 									? json.error
 									: typeof (json?.error as { message?: unknown } | undefined)?.message === "string"
-										? String((json?.error as { message: string }).message)
+										? String((json?.error as { message: string } | undefined)?.message)
 										: undefined) ?? `HTTP ${resp.status}`;
 							failures.push({
 								provider,
@@ -1490,7 +1490,11 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 						if (produced.length === 0) {
 							failures.push({
 								provider,
-								error: new ProviderHttpError(`Custom image provider "${provider}" returned no image data`, 0, {}),
+								error: new ProviderHttpError(
+									`Custom image provider "${provider}" returned no image data`,
+									0,
+									{},
+								),
 							});
 							continue;
 						}

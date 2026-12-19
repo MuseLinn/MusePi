@@ -11,7 +11,7 @@
  */
 import type { ReactNode } from "react";
 import { t } from "../i18n/index.js";
-import { Badges, DiffBlock, Kv, KvGrid, Output, ResultImages, ResultText, ResultVideos } from "./parts";
+import { Badges, DiffBlock, Kv, KvGrid, Output, ResultImages, ResultVideos } from "./parts";
 import type { ToolRenderer, ToolRenderProps } from "./types";
 import { isRecord, normalizeWs, resultImagesOf, resultTextOf, truncate } from "./util";
 

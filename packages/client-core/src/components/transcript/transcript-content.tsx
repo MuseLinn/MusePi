@@ -1975,7 +1975,10 @@ export function AssistantBody({
 					const errText =
 						isErr && Array.isArray(res?.content)
 							? res.content
-									.filter((c): c is { type: "text"; text: string } => c.type === "text" && typeof c.text === "string")
+									.filter(
+										(c): c is { type: "text"; text: string } =>
+											c.type === "text" && typeof c.text === "string",
+									)
 									.map(c => c.text)
 									.join(" ")
 									.trim() || undefined

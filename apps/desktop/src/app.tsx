@@ -8545,11 +8545,7 @@ function AppInner(): ReactNode {
 														}
 													>
 														{selectedSessionInterrupted && selectedId ? (
-															<div
-																className="gui-interrupted-banner"
-																role="status"
-																aria-live="polite"
-															>
+															<div className="gui-interrupted-banner" role="status" aria-live="polite">
 																<span className="gui-interrupted-banner-dot" aria-hidden="true" />
 																<span className="gui-interrupted-banner-text">
 																	上次执行因重启或中断暂停

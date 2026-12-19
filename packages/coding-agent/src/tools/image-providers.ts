@@ -202,8 +202,7 @@ export function parseCustomMediaProviders(raw: unknown): CustomMediaProviderEntr
 		if (!/^https?:\/\//i.test(rawBaseUrl)) continue;
 		const baseUrl = rawBaseUrl.replace(/\/+$/, "");
 		const label = typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : id;
-		const apiStyle: "openai-images" | "openai-videos" =
-			kind === "video" ? "openai-videos" : "openai-images";
+		const apiStyle: "openai-images" | "openai-videos" = kind === "video" ? "openai-videos" : "openai-images";
 		const models = Array.isArray(rec.models)
 			? rec.models
 					.filter((m): m is string => typeof m === "string")
@@ -222,7 +221,10 @@ export function parseCustomMediaProviders(raw: unknown): CustomMediaProviderEntr
 }
 
 /** Normalize an OpenAI-compatible base URL and append the endpoint path without duplicating `/v1`. */
-export function buildOpenAICompatMediaUrl(baseUrl: string, path: "/images/generations" | "/videos/generations"): string {
+export function buildOpenAICompatMediaUrl(
+	baseUrl: string,
+	path: "/images/generations" | "/videos/generations",
+): string {
 	const trimmed = baseUrl.trim().replace(/\/+$/, "");
 	if (/\/v1$/i.test(trimmed)) return `${trimmed}${path}`;
 	return `${trimmed}/v1${path}`;

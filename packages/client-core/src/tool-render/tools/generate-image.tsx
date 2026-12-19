@@ -86,9 +86,7 @@ function Body({ args, result, running }: ToolRenderProps): ReactNode {
 				<div className="tr-img-shimmer" aria-hidden="true" />
 				<div className="tr-img-ph-title">{t("settings.generatingImage")}</div>
 				{caption && (
-					<div className="tr-img-ph-prompt">
-						“{caption.length > 140 ? `${caption.slice(0, 140)}…` : caption}”
-					</div>
+					<div className="tr-img-ph-prompt">“{caption.length > 140 ? `${caption.slice(0, 140)}…` : caption}”</div>
 				)}
 			</div>
 		);

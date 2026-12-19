@@ -162,9 +162,9 @@ import {
 	parseCustomMediaProviders,
 	VIDEO_PROVIDER_CHOICES,
 } from "../tools/image-providers";
-import { listVideoProviders } from "../tools/video-providers";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
+import { listVideoProviders } from "../tools/video-providers";
 
 /** The scanner reads the persisted entries behind the snapshot's JSON boundary. */
 type AgentSessionEntries = Parameters<typeof collectPendingToolCalls>[0];

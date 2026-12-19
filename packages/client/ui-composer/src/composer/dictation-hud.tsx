@@ -46,7 +46,6 @@ const MESSAGES: Record<string, string> = {
 	"globalDictation.disabled": "settings.globalDictationDisabled",
 };
 
-
 export function DictationHudView({ state }: { state: DictationState }): React.ReactNode {
 	const message = state.message ? t((MESSAGES[state.message] ?? "settings.globalDictationFailed") as never) : "";
 	const title =

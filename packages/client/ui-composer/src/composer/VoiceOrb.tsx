@@ -269,6 +269,7 @@ export function VoiceOrb({
 			setFallback(true);
 			return;
 		}
+		// biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram, not a React hook
 		gl.useProgram(program);
 
 		const buffer = gl.createBuffer();
