@@ -140,6 +140,22 @@ describe("parseImportedMemories", () => {
 		]);
 	});
 
+	it("keeps indented same-level bullets in a new section as their own entries", () => {
+		const raw = [
+			"## Instructions",
+			"- Rule one.",
+			"",
+			"## Preferences",
+			"  - Prefers concise answers.",
+			"  - Likes dark mode.",
+		].join("\n");
+		expect(parseImportedMemories(raw).entries).toEqual([
+			{ text: "Rule one.", section: "Instructions" },
+			{ text: "Prefers concise answers.", section: "Preferences" },
+			{ text: "Likes dark mode.", section: "Preferences" },
+		]);
+	});
+
 	it("keeps unfenced memories when a reply also contains an embedded fenced code block", () => {
 		const raw = [
 			"- User prefers dark mode.",

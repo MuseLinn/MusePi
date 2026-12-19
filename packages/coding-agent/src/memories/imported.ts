@@ -286,21 +286,10 @@ export function parseImportedMemories(rawText: string): ParsedImportedMemories {
 		last.text = `${last.text} ${cleaned}`.replace(/\s+/g, " ").trim();
 	};
 
-	// Base bullet indentation: bullets at this indent start entries; deeper
-	// bullets are evidence/continuations of the previous entry.
-	let baseIndent: number | null = null;
-	for (const line of lines) {
-		const trimmed = line.trim();
-		if (!trimmed) continue;
-		if (trimmed.startsWith("#") || /^\*\*[^*]+\*\*/.test(trimmed)) continue;
-		if (COMPLETION_LINE_RE.test(trimmed) || SOURCE_LINE_RE.test(trimmed)) continue;
-		if (parseCategoryHeader(line)) continue;
-		const bullet = BULLET_RE.exec(line);
-		if (!bullet) continue;
-		const width = indentWidth(bullet[1]!);
-		if (baseIndent === null || width < baseIndent) baseIndent = width;
-	}
-	const topIndent = baseIndent ?? 0;
+	// Indentation of the current entry's bullet. Deeper bullets directly
+	// following an open entry are its nested evidence; same-level or shallower
+	// bullets start new entries, even when a later section changes indentation.
+	let entryIndent: number | null = null;
 
 	for (const rawLine of lines) {
 		const line = rawLine.replace(/\s+$/, "");
@@ -374,8 +363,12 @@ export function parseImportedMemories(rawText: string): ParsedImportedMemories {
 			const indent = indentWidth(bullet[1]!);
 			const content = bullet[2]!.trim();
 			if (!content) continue;
-			if (indent > topIndent && entries.length > 0) appendToLastEntry(content);
-			else pushEntry(content);
+			if (lastWasBullet && entryIndent !== null && indent > entryIndent && entries.length > 0) {
+				appendToLastEntry(content);
+			} else {
+				pushEntry(content);
+				entryIndent = indent;
+			}
 			lastWasBullet = true;
 			continue;
 		}
