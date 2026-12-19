@@ -296,6 +296,7 @@ function measureIndicator(body: ParentNode) {
 		imgObjectFit: imgStyle?.objectFit ?? "",
 		textTop: round(textTop),
 		avatarClearance: Number.isFinite(textTop) && Number.isFinite(avatarBottom) ? round(textTop - avatarBottom) : -999,
+		avatarPillOverlap: Number.isFinite(barRect?.top) && Number.isFinite(avatarBottom) ? round(avatarBottom - (barRect?.top ?? 0)) : -999,
 		barTop: round(barRect?.top ?? 0),
 		barBottom: round(barRect?.bottom ?? 0),
 		barMarginTop: barStyle?.marginTop ?? "",
@@ -418,8 +419,8 @@ const POINT_EVENT = {
 	title: "保存",
 };
 
-// W562 solo hanging face: 40px transparent PNG with no ring/crop, lifted so
-// its bottom clears the pill's status/task/timer text band.
+// W562 solo hanging face: 40px transparent PNG with no ring/crop, floating
+// partly on the pill's top edge (~8px overlap) while clearing the text band.
 const SOLO_IMAGE_EXPECT = {
 	solo: true,
 	avatarWidth: 40,
@@ -431,7 +432,8 @@ const SOLO_IMAGE_EXPECT = {
 	avatarOverflow: "visible",
 	imgBorderRadius: "0px",
 	imgObjectFit: "contain",
-	avatarClearance: { min: 4 },
+	avatarClearance: { min: 1 },
+	avatarPillOverlap: { min: 5 },
 	barMarginTop: "44px",
 	bodyHeight: { min: 84 },
 } as const;

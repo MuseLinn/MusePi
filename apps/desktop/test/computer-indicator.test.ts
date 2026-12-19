@@ -349,15 +349,17 @@ describe("sanitizeEntry + indicatorHtml", () => {
 		expect(fallbackHang).toContain("border-radius:50%");
 		expect(fallbackHang).toContain("border:2px solid");
 		expect(fallbackHang).toContain("box-shadow:");
-		// Geometry: solo pill sits at margin-top 44, the 40px face at top -38;
-		// the face clears the window top by 6px and stops 2px into the pill's
-		// top edge, above the ~10px text inset band.
+		// Geometry: solo pill sits at margin-top 44, the 40px face at top -33;
+		// the face clears the window top by ~11px and dips 7px over the pill's
+		// top edge so it reads as floating on the capsule, while stopping
+		// above the ~10px text inset band so status/task/timer stay uncovered.
 		const marginTop = Number(/margin-top:(\d+)px/.exec(solo)?.[1]);
 		const top = Number(/top:(-?\d+)px/.exec(image)?.[1]);
 		const height = Number(/height:(\d+)px/.exec(image)?.[1]);
 		expect(marginTop).toBe(44);
 		expect(marginTop + top).toBeGreaterThanOrEqual(4);
-		expect(top + height).toBeLessThanOrEqual(4);
+		expect(top + height).toBeGreaterThanOrEqual(6);
+		expect(top + height).toBeLessThanOrEqual(8);
 		expect(top + height).toBeLessThan(10);
 		// The multi-row waiting avatar keeps its 18px numbered row form.
 		const multi = rule(".ava");

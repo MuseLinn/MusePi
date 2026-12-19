@@ -133,7 +133,7 @@ body{margin:0;background:transparent;overflow:hidden;font:12.5px -apple-system,"
 .bar{box-sizing:border-box;display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:36px;white-space:normal;padding:4px 12px;margin:4px 12px;border-radius:18px;position:relative;--bar-bg:rgba(255,255,255,.92);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);font-size:12.5px;max-width:calc(100vw - 26px)}
 .bar--solo{flex-wrap:nowrap;white-space:nowrap;height:36px;padding:0 12px;border-radius:999px;margin-top:44px}
 .hang{position:absolute;top:-28px;left:50%;transform:translateX(-50%);width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2px solid var(--bar-bg);box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1}
-.hang--image{top:-38px;width:40px;height:40px;display:block;border:0;border-radius:0;box-shadow:none;background:transparent!important;overflow:visible;color:transparent;font-size:0;line-height:0}
+.hang--image{top:-33px;width:40px;height:40px;display:block;border:0;border-radius:0;box-shadow:none;background:transparent!important;overflow:visible;color:transparent;font-size:0;line-height:0}
 .hang--image .ava-img{width:100%;height:100%;border-radius:0;object-fit:contain}
 .ava--image{background:transparent!important;overflow:hidden}
 .ava-img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
