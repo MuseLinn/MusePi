@@ -532,57 +532,59 @@ function shellPathFor(name: string): string {
  *  1.10, past SIDE 20, so the svg would shave the cap. Applied in the frame
  *  loop's accessory transform, NOT as a static group attribute — the engine
  *  owns that attribute and rewrites it every frame. */
-const HEADPHONE_SCALE = 1.08;
+const HEADPHONE_SCALE = 1.0;
 
-/** One ear cup, authored in its OWN centred frame (the caller owns the
- *  translate + tilt, so all layers move as one rigid object): anodized-white
- *  plate → white mesh cushion → dark seam, plus the rim highlight that gives
- *  the plate curvature and — on the right cup — the rose-gold Digital Crown.
- *  AirPods Max styling per the user (2026-09-20): the white must stay CLEAR
- *  of the gold shell, which is what the warm-grey outline is for. */
-function HeadphoneCup({ crown = false, gradients }: { crown?: boolean; gradients: PetGradientIds }): ReactNode {
+/** One sculpted over-ear cup matching the official MusePi brand icon:
+ *  soft cream-taupe inner ear cushion resting flush against the sphere cheek,
+ *  rigid matte ivory outer housing, and a closed chamfered faceplate with a
+ *  subtle top-lit specular edge (no backwards dark hole on the outer face). */
+function HeadphoneCup({ side, gradients }: { side: -1 | 1; gradients: PetGradientIds }): ReactNode {
+	const housingX = side === -1 ? -11 : -7;
+	const plateX = side === -1 ? -14 : 6;
+	const cushionCx = side === -1 ? 8 : -8;
 	return (
 		<>
+			{/* Soft inner ear cushion meeting the sphere cheek */}
 			<ellipse
-				rx="12.6"
-				ry="25"
+				cx={cushionCx}
+				cy={0}
+				rx={9}
+				ry={31}
+				fill={paintUrl(gradients.wearPad)}
+				stroke="var(--gui-pet-wear-edge, oklch(68% 0.015 80))"
+				strokeWidth="1.5"
+			/>
+			{/* Outer rigid cream-ivory housing */}
+			<rect
+				x={housingX}
+				y={-32}
+				width={18}
+				height={64}
+				rx={9}
 				fill={paintUrl(gradients.wear)}
-				stroke="var(--gui-pet-wear-edge, oklch(72% 0.012 90))"
-				strokeWidth="2.2"
+				stroke="var(--gui-pet-wear-edge, oklch(72% 0.012 85))"
+				strokeWidth="1.6"
 			/>
-			{/* Ear cushion: same white family as the plate, a HAIR darker —
-			 * AirPods Max's mesh pad reads as one material with the cup until
-			 * the seam. The dark cavity does the separating, not a colour
-			 * change. */}
-			<ellipse rx="9" ry="20.5" fill="var(--gui-pet-wear-pad, oklch(94% 0.005 95))" />
-			<ellipse rx="4.8" ry="12.5" fill="var(--gui-pet-wear-c, oklch(45% 0.012 80))" />
-			{/* Rim highlight on the lit shoulder (−130°…−70° of the plate's
-			 * ellipse) — the arc that turns a flat ellipse into a surface
-			 * catching the same upper-left light as the shell. */}
+			{/* Closed stepped faceplate facing outward */}
+			<rect
+				x={plateX}
+				y={-23}
+				width={8}
+				height={46}
+				rx={4}
+				fill={paintUrl(gradients.wearPlate)}
+				stroke="var(--gui-pet-wear-edge, oklch(74% 0.010 85))"
+				strokeWidth="1.3"
+			/>
+			{/* Lit shoulder highlight matching the sphere's upper-left key light */}
 			<path
-				d="M -7.2 -17.8 A 11.2 23.2 0 0 1 3.8 -21.9"
+				d={side === -1 ? "M -8 -22 L -8 -5" : "M 9.5 -20 L 9.5 -4"}
 				fill="none"
-				stroke="var(--gui-pet-wear-hi, oklch(100% 0 0))"
-				strokeWidth="1.8"
+				stroke="var(--gui-pet-wear-hi, #ffffff)"
+				strokeWidth="2.1"
 				strokeLinecap="round"
-				opacity="0.85"
+				opacity="0.72"
 			/>
-			{crown && (
-				/* Digital Crown — the rose-gold control knob on the upper edge
-				 * of the right cup. THE AirPods Max signature: a tiny cylinder
-				 * breaking the cup's silhouette. Half-tucked so it reads as
-				 * mounted hardware, not a floating pill. */
-				<rect
-					x={2}
-					y={-31}
-					width={7}
-					height={10}
-					rx={2.4}
-					fill={paintUrl(gradients.rose)}
-					stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
-					strokeWidth="1.2"
-				/>
-			)}
 		</>
 	);
 }
@@ -609,6 +611,9 @@ interface PetGradientIds {
 	shell: string;
 	ring: string;
 	wear: string;
+	wearPad: string;
+	wearPlate: string;
+	wearShadow: string;
 	rose: string;
 	eye: string;
 	eyeErr: string;
@@ -620,6 +625,9 @@ function petGradientIds(seed: string): PetGradientIds {
 		shell: `${base}-shell`,
 		ring: `${base}-ring`,
 		wear: `${base}-wear`,
+		wearPad: `${base}-wear-pad`,
+		wearPlate: `${base}-wear-plate`,
+		wearShadow: `${base}-wear-shadow`,
 		rose: `${base}-rose`,
 		eye: `${base}-eye`,
 		eyeErr: `${base}-eye-err`,
@@ -809,9 +817,23 @@ function Silhouette({
 				 * values; 20% white-on-gold would dissolve, which is also why
 				 * the cup keeps a warm-grey OUTLINE). */}
 				<linearGradient id={gradients.wear} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="var(--gui-pet-wear-a, oklch(97% 0.004 95))" />
-					<stop offset="1" stopColor="var(--gui-pet-wear-b, oklch(90% 0.006 95))" />
+					<stop offset="0" stopColor="var(--gui-pet-wear-a, #fffdf9)" />
+					<stop offset="0.58" stopColor="var(--gui-pet-wear-b, #e8dfd2)" />
+					<stop offset="1" stopColor="var(--gui-pet-wear-shade, #bdb2a0)" />
 				</linearGradient>
+				<linearGradient id={gradients.wearPad} x1="0" y1="0" x2="1" y2="0">
+					<stop offset="0" stopColor="#b8ae9e" />
+					<stop offset="0.5" stopColor="#e0d8ca" />
+					<stop offset="1" stopColor="#9c9181" />
+				</linearGradient>
+				<linearGradient id={gradients.wearPlate} x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stopColor="#fcfaf5" />
+					<stop offset="1" stopColor="#ddd5c7" />
+				</linearGradient>
+				<radialGradient id={gradients.wearShadow} cx="0.5" cy="0.5" r="0.5">
+					<stop offset="0" stopColor="rgba(48, 30, 8, 0.42)" />
+					<stop offset="1" stopColor="rgba(48, 30, 8, 0)" />
+				</radialGradient>
 				{/* The rose-gold hardware ramp (arms, canopy frame, Digital
 				 * Crown): highlight → body → shade. Mirrors the gold ring's
 				 * metal logic at a pink-copper hue, but it is a fixed literal
@@ -947,72 +969,86 @@ function Silhouette({
 							 * viewBox (TOP=24 / SIDE=20) so nothing clips. */}
 							{showHeadphones && (
 								<g ref={accessoryRef} className="gui-pet-svg__accessory">
-									{/* ── Canopy (AirPods Max knit mesh) ── a wide white
-									 * arc held between TWO rose-gold frame rails. The old
-									 * single thin band read as a halo on a bald head
-									 * (2026-09-20 user: 「看着有点像秃头」) and then as
-									 * the wrong colour entirely (「耳机是白色的吧，不是
-									 * 现在这种灰黑色的，那种 AirPods Max 一样的白色和玫
-									 * 瑰金色」). The three radii are concentric about the
-									 * arc's own centre (114.27, 119.31 for the mesh), so
-									 * the frame rails hug the mesh edge for its whole
-									 * run — outer r 128 over endpoints y 74, inner r 118.5
-									 * over y 84, apexes −0.5 / −11.6, inside TOP 24. */}
+									{/* Studio headphones matching the official MusePi brand icon:
+									 * real air gap above the crown, layered outer matte-ivory shell
+									 * over a warm-taupe inner cushion, stepped slider collars, yoke
+									 * stems seated directly into the earcup pivots, and soft cheek
+									 * contact shadows under closed contoured earcups. Kept safely
+									 * within RIG padding (TOP 24 / SIDE 20) even at max gaze shift. */}
+									{/* Outer matte cream-ivory headband arch */}
 									<path
-										d={`M -2 ${ORB_C - 36} A 123.3 123.3 0 0 1 ${2 * ORB_C + 2} ${ORB_C - 36}`}
+										d={`M ${ORB_C - 116} ${ORB_C - 26} C ${ORB_C - 115} ${ORB_C - 106}, ${ORB_C - 65} ${ORB_C - 121.5}, ${ORB_C} ${ORB_C - 121.5} C ${ORB_C + 65} ${ORB_C - 121.5}, ${ORB_C + 115} ${ORB_C - 106}, ${ORB_C + 116} ${ORB_C - 26}`}
 										fill="none"
 										stroke={paintUrl(gradients.wear)}
-										strokeWidth="14"
-										strokeLinecap="round"
+										strokeWidth="13.5"
+										strokeLinecap="butt"
 									/>
+									{/* Inner warm-taupe cushion lining facing the crown */}
 									<path
-										d="M -2 74 A 128 128 0 0 1 230.54 74"
+										d={`M ${ORB_C - 109.5} ${ORB_C - 29} C ${ORB_C - 108.5} ${ORB_C - 100}, ${ORB_C - 61} ${ORB_C - 114.5}, ${ORB_C} ${ORB_C - 114.5} C ${ORB_C + 61} ${ORB_C - 114.5}, ${ORB_C + 108.5} ${ORB_C - 100}, ${ORB_C + 109.5} ${ORB_C - 29}`}
 										fill="none"
-										stroke={paintUrl(gradients.rose)}
-										strokeWidth="2.6"
+										stroke="#9e9383"
+										strokeWidth="4.6"
 										strokeLinecap="round"
 									/>
+									{/* Subtle upper-left specular ridge along the headband */}
 									<path
-										d="M -2 84 A 118.5 118.5 0 0 1 230.54 84"
+										d={`M ${ORB_C - 94} ${ORB_C - 86} C ${ORB_C - 60} ${ORB_C - 122.5}, ${ORB_C - 20} ${ORB_C - 125.5}, ${ORB_C + 16} ${ORB_C - 124.8}`}
 										fill="none"
-										stroke={paintUrl(gradients.rose)}
-										strokeWidth="2.6"
+										stroke="rgba(255,255,255,0.78)"
+										strokeWidth="2.8"
 										strokeLinecap="round"
 									/>
-									{/* ── Telescoping arms ── rose-gold, the extension
-									 * joint between canopy rail and cup. Un-tilted in orb
-									 * coordinates: the rails end vertically here, and a
-									 * tilt would pull the arm's foot off the rail it has
-									 * to meet. */}
-									<rect
-										x={-6.5}
-										y={74}
-										width={9}
-										height={30}
-										rx={4.5}
-										fill={paintUrl(gradients.rose)}
-										stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
-										strokeWidth="1.2"
-									/>
-									<rect
-										x={2 * ORB_C - 2.5}
-										y={74}
-										width={9}
-										height={30}
-										rx={4.5}
-										fill={paintUrl(gradients.rose)}
-										stroke="var(--gui-pet-rose-c, oklch(58% 0.07 32))"
-										strokeWidth="1.2"
-									/>
-									{/* ── Cups ── each authored in its own centred frame so
-									 * the layers stay concentric while the tilt reads as
-									 * one rigid object. The right cup carries the Digital
-									 * Crown. */}
-									<g transform={`translate(${ORB_C - ORB_R - 2} ${ORB_C - 10}) rotate(-14)`}>
-										<HeadphoneCup gradients={gradients} />
+									{/* Stepped slider collars + yoke stems joining earcups directly */}
+									<g transform={`translate(${ORB_C - 115.5} ${ORB_C - 48}) rotate(10)`}>
+										<rect
+											x={-7.5}
+											y={-8}
+											width={15}
+											height={15}
+											rx={3.5}
+											fill={paintUrl(gradients.wear)}
+											stroke="var(--gui-pet-wear-edge, oklch(70% 0.012 85))"
+											strokeWidth="1.4"
+										/>
+										<rect x={-3.8} y={6} width={7.6} height={24} rx={2.6} fill="#cfc5b5" />
 									</g>
-									<g transform={`translate(${ORB_C + ORB_R + 2} ${ORB_C - 10}) rotate(14)`}>
-										<HeadphoneCup gradients={gradients} crown />
+									<g transform={`translate(${ORB_C + 115.5} ${ORB_C - 48}) rotate(-10)`}>
+										<rect
+											x={-7.5}
+											y={-8}
+											width={15}
+											height={15}
+											rx={3.5}
+											fill={paintUrl(gradients.wear)}
+											stroke="var(--gui-pet-wear-edge, oklch(70% 0.012 85))"
+											strokeWidth="1.4"
+										/>
+										<rect x={-3.8} y={6} width={7.6} height={24} rx={2.6} fill="#cfc5b5" />
+									</g>
+									{/* Soft cast shadows on the sphere cheeks behind the cushions */}
+									<ellipse
+										cx={ORB_C - ORB_R + 7}
+										cy={ORB_C - 4}
+										rx={12}
+										ry={32}
+										transform={`rotate(-8 ${ORB_C - ORB_R + 7} ${ORB_C - 4})`}
+										fill={paintUrl(gradients.wearShadow)}
+									/>
+									<ellipse
+										cx={ORB_C + ORB_R - 7}
+										cy={ORB_C - 4}
+										rx={12}
+										ry={32}
+										transform={`rotate(8 ${ORB_C + ORB_R - 7} ${ORB_C - 4})`}
+										fill={paintUrl(gradients.wearShadow)}
+									/>
+									{/* Contoured over-ear cups hugging the sphere cheeks */}
+									<g transform={`translate(${ORB_C - ORB_R - 1} ${ORB_C - 6}) rotate(-8)`}>
+										<HeadphoneCup side={-1} gradients={gradients} />
+									</g>
+									<g transform={`translate(${ORB_C + ORB_R + 1} ${ORB_C - 6}) rotate(8)`}>
+										<HeadphoneCup side={1} gradients={gradients} />
 									</g>
 								</g>
 							)}
