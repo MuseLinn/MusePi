@@ -65,12 +65,6 @@ interface RepoBinding {
 	createdAt: string;
 }
 
-function setSelectValue(select: HTMLSelectElement, value: string): void {
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
-	setter?.call(select, value);
-	select.dispatchEvent(new window.Event("change", { bubbles: true }));
-}
-
 function makeRpc(initial: Account[], initialBindings: RepoBinding[] = [], accountWarning?: string) {
 	let accounts = initial.map(a => ({ ...a }));
 	let bindings = initialBindings.map(b => ({ ...b }));
@@ -443,10 +437,23 @@ describe("Settings → Git repository identity bindings (W543)", () => {
 		const container = await mountSection(rpc);
 		await until(() => container.querySelector("[data-git-repo-binding-repo]") !== null, "binding form");
 		const input = container.querySelector<HTMLInputElement>("[data-git-repo-binding-repo]")!;
-		const select = container.querySelector<HTMLSelectElement>("[data-git-repo-binding-account]")!;
-		expect([...select.options].map(option => option.value)).toContain("github.com/human");
+		const accountControl = container.querySelector<HTMLElement>("[data-git-repo-binding-account]")!;
+		expect(accountControl.textContent).toContain("human · github.com");
 		await act(async () => setNativeValue(input, "https://github.com/acme/new.git"));
-		await act(async () => setSelectValue(select, "github.com/human"));
+		// GuiSelect renders a sliding Segmented when 2 accounts exist, or a dropdown trigger otherwise.
+		const radios = [...accountControl.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+		const humanRadio = radios.find(r => r.textContent?.includes("human"));
+		if (humanRadio) {
+			await act(async () => humanRadio.click());
+		} else {
+			const trigger = accountControl.querySelector<HTMLButtonElement>("button.gui-select-trigger")!;
+			await act(async () => trigger.click());
+			await flush(4);
+			const opt = [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(o =>
+				o.textContent?.includes("human"),
+			)!;
+			await act(async () => opt.click());
+		}
 		const button = container.querySelector<HTMLButtonElement>("[data-git-repo-binding-set]")!;
 		expect(button.disabled).toBe(false);
 		await act(async () => button.click());

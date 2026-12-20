@@ -408,7 +408,6 @@ export const general = {
 	"general.transcriptViewCompact": "简洁",
 	"general.transcriptViewStandard": "标准",
 	"general.transcriptViewDetailed": "详细",
-	"general.transcriptViewVerbose": "完全展开",
 	"general.collapseTiming": "工作过程收起时机",
 	"general.collapseTimingDescription": "选择何时自动收起已完成轮次的工作过程",
 	"general.collapseTimingCompletion": "回答结束后",

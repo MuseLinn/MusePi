@@ -424,7 +424,6 @@ export const general = {
 	"general.transcriptViewCompact": "Compact",
 	"general.transcriptViewStandard": "Standard",
 	"general.transcriptViewDetailed": "Detailed",
-	"general.transcriptViewVerbose": "Verbose",
 	"general.collapseTiming": "When to Collapse Work Details",
 	"general.collapseTimingDescription": "Choose when a completed turn automatically collapses its work details",
 	"general.collapseTimingCompletion": "On completion",

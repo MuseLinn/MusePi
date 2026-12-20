@@ -283,3 +283,109 @@
 		display: none;
 	}
 }
+
+/* Floating glass overlays (context menus, GuiSelect & useFloatingMenu popups,
+ * dialogs, command palette, hover cards, onboarding card, task modal, toasts).
+ * Keeps each shell's own positioning (e.g. `position: fixed` on .gui-menu-popup)
+ * and uses ::before for the 1.5px masked rim so .gui-liquid-glass::after rim
+ * bands stay untouched. */
+:is(
+		.gui-menu-popup,
+		.gui-context-menu:not(.gui-menu-popup .gui-context-menu),
+		.gui-dialog,
+		.gui-palette,
+		.gui-hover-card,
+		.gui-onboarding-card,
+		.gui-task-modal-card,
+		.gui-action-toast-pane,
+		.gui-update-toast-pane
+	) {
+	isolation: isolate;
+}
+
+:is(
+		.gui-menu-popup,
+		.gui-context-menu:not(.gui-menu-popup .gui-context-menu),
+		.gui-dialog,
+		.gui-palette,
+		.gui-hover-card,
+		.gui-onboarding-card,
+		.gui-task-modal-card,
+		.gui-action-toast-pane,
+		.gui-update-toast-pane
+	)::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	padding: 1.5px;
+	pointer-events: none;
+	z-index: 3;
+	opacity: var(--gui-ptr-edge-a, 0);
+	background: radial-gradient(
+		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 92%, black 6%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 44%, transparent) 48%,
+		transparent 78%
+	);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	transition: opacity 140ms ease;
+}
+
+[data-theme="dark"]
+	:is(
+		.gui-menu-popup,
+		.gui-context-menu:not(.gui-menu-popup .gui-context-menu),
+		.gui-dialog,
+		.gui-palette,
+		.gui-hover-card,
+		.gui-onboarding-card,
+		.gui-task-modal-card,
+		.gui-action-toast-pane,
+		.gui-update-toast-pane
+	)::before {
+	background: radial-gradient(
+		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 84%, white 22%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 42%, transparent) 48%,
+		transparent 78%
+	);
+}
+
+.gui-motion-off
+	:is(
+		.gui-menu-popup,
+		.gui-context-menu:not(.gui-menu-popup .gui-context-menu),
+		.gui-dialog,
+		.gui-palette,
+		.gui-hover-card,
+		.gui-onboarding-card,
+		.gui-task-modal-card,
+		.gui-action-toast-pane,
+		.gui-update-toast-pane
+	)::before {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:is(
+			.gui-menu-popup,
+			.gui-context-menu:not(.gui-menu-popup .gui-context-menu),
+			.gui-dialog,
+			.gui-palette,
+			.gui-hover-card,
+			.gui-onboarding-card,
+			.gui-task-modal-card,
+			.gui-action-toast-pane,
+			.gui-update-toast-pane
+		)::before {
+		display: none;
+	}
+}

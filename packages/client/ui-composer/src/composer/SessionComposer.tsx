@@ -61,7 +61,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
-import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { CompanionArt, SubagentMiniPets, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
@@ -176,6 +176,22 @@ export interface SlotHostProps {
 }
 
 const NO_SLOT_HOST: ComponentType<SlotHostProps> = ({ children, fallback }) => <>{fallback ?? children}</>;
+
+function countRunningSubagents(partialResult: unknown): number {
+	if (!partialResult || typeof partialResult !== "object") return 0;
+	const details = (partialResult as { details?: unknown }).details;
+	if (!details || typeof details !== "object") return 0;
+	const rec = details as { progress?: unknown; results?: unknown };
+	if (Array.isArray(rec.results) && rec.results.length > 0) return 0;
+	if (!Array.isArray(rec.progress)) return 0;
+	let running = 0;
+	for (const p of rec.progress) {
+		if (!p || typeof p !== "object") continue;
+		const status = (p as { status?: unknown }).status;
+		if (status !== "completed" && status !== "failed" && status !== "aborted") running++;
+	}
+	return running;
+}
 
 export interface SessionComposerProps {
 	/** The conversation can address other bots (a bot session or a room). A
@@ -2377,28 +2393,27 @@ export function SessionComposer({
 								<SlotHost rpc={rpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
 								{activeTask && (
 									<div className="gui-mode-row gui-mode-row--status">
-										{activeTask && (
-											<SwarmChip
-												open={swarmOpen}
-												onToggle={() => setSwarmOpen(v => !v)}
-												anchorRef={swarmAnchorRef}
-												menu={renderSwarmMenu(
-													<div
-														className="gui-swarm-popup-card"
-														role="region"
-														aria-label={t("tools.swarmMembers")}
-													>
-														<SwarmCardPreview
-															details={
-																(activeTask.partialResult as { details?: unknown } | null | undefined)
-																	?.details
-															}
-															host={swarmHost}
-														/>
-													</div>,
-												)}
-											/>
-										)}
+										<SwarmChip
+											open={swarmOpen}
+											onToggle={() => setSwarmOpen(v => !v)}
+											anchorRef={swarmAnchorRef}
+											menu={renderSwarmMenu(
+												<div
+													className="gui-swarm-popup-card"
+													role="region"
+													aria-label={t("tools.swarmMembers")}
+												>
+													<SwarmCardPreview
+														details={
+															(activeTask.partialResult as { details?: unknown } | null | undefined)
+																?.details
+														}
+														host={swarmHost}
+													/>
+												</div>,
+											)}
+										/>
+										<SubagentMiniPets count={countRunningSubagents(activeTask.partialResult)} size={22} />
 									</div>
 								)}
 							</div>

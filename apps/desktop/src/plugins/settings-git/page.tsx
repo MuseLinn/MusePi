@@ -10,7 +10,7 @@ import {
 	writeUserAvatarMode,
 } from "@musepi/client-core/src/lib/user-avatar";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -834,22 +834,22 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							onChange={e => setBindingRepo(e.target.value)}
 							spellCheck={false}
 						/>
-						<select
-							className="gui-input gui-git-repo-binding-account"
-							data-git-repo-binding-account=""
-							aria-label={t("general.gitRepoBindingAccountPlaceholder")}
-							value={bindingAccountId}
-							onChange={e => setBindingAccountId(e.target.value)}
-						>
-							{(!accounts || accounts.length === 0) && (
-								<option value="">{t("general.gitRepoBindingAccountPlaceholder")}</option>
-							)}
-							{(accounts ?? []).map(account => (
-								<option key={account.id} value={account.id}>
-									{`${account.login ?? t("transcript.unknown")} · ${account.host}`}
-								</option>
-							))}
-						</select>
+						<div className="gui-git-repo-binding-account" data-git-repo-binding-account="">
+							<GuiSelect
+								ariaLabel={t("general.gitRepoBindingAccountPlaceholder")}
+								disabled={!accounts || accounts.length === 0}
+								value={bindingAccountId}
+								onChange={setBindingAccountId}
+								options={
+									!accounts || accounts.length === 0
+										? [{ value: "", label: t("general.gitRepoBindingAccountPlaceholder") }]
+										: accounts.map(account => ({
+												value: account.id,
+												label: `${account.login ?? t("transcript.unknown")} · ${account.host}`,
+											}))
+								}
+							/>
+						</div>
 						<button
 							type="button"
 							className="gui-btn gui-btn-primary"

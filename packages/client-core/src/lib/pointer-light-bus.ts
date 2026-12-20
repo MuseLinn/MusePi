@@ -75,6 +75,17 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-cap-card",
 	".gui-skill-market-card",
 	".gui-skill-market-fcard",
+	// Floating glass menus, context menus, dialogs, palettes & popovers (prism parity).
+	// CSS paints their 1.5px pointer rim on ::before so .gui-liquid-glass::after stays untouched.
+	".gui-menu-popup",
+	".gui-context-menu",
+	".gui-dialog",
+	".gui-palette",
+	".gui-hover-card",
+	".gui-onboarding-card",
+	".gui-task-modal-card",
+	".gui-action-toast-pane",
+	".gui-update-toast-pane",
 ].join(", ");
 
 class PointerLightBus {
@@ -143,6 +154,8 @@ class PointerLightBus {
 				}
 			}
 			for (const el of matched) {
+				// Avoid double-painting a context menu hosted inside a .gui-menu-popup shell.
+				if (el.classList.contains("gui-context-menu") && el.closest(".gui-menu-popup")) continue;
 				if (this.#autoDisposers.has(el) || this.hasElement(el)) continue;
 				const dispose = this.register(el, { glowSize: 300, nearDistance: 220, restingOpacity: 0 });
 				this.#autoDisposers.set(el, dispose);
@@ -209,6 +222,7 @@ class PointerLightBus {
 		if (this.#bound || typeof window === "undefined") return;
 		this.#bound = true;
 		window.addEventListener("pointermove", this.#onPointerMove, { passive: true });
+		window.addEventListener("contextmenu", this.#onContextMenu, { passive: true, capture: true });
 		window.addEventListener("pointerleave", this.#onPointerLeave, { passive: true });
 		window.addEventListener("scroll", this.#onInvalidateAll, { capture: true, passive: true });
 		window.addEventListener("resize", this.#onInvalidateAll, { passive: true });
@@ -227,6 +241,7 @@ class PointerLightBus {
 		if (!this.#bound || typeof window === "undefined") return;
 		this.#bound = false;
 		window.removeEventListener("pointermove", this.#onPointerMove);
+		window.removeEventListener("contextmenu", this.#onContextMenu, { capture: true });
 		window.removeEventListener("pointerleave", this.#onPointerLeave);
 		window.removeEventListener("scroll", this.#onInvalidateAll, true);
 		window.removeEventListener("resize", this.#onInvalidateAll);
@@ -252,6 +267,14 @@ class PointerLightBus {
 
 	#onPointerMove = (event: PointerEvent): void => {
 		if (this.#blurred || document.hidden || motionDisabled()) return;
+		this.#pointerX = event.clientX;
+		this.#pointerY = event.clientY;
+		this.#schedule();
+	};
+
+	#onContextMenu = (event: MouseEvent): void => {
+		if (this.#blurred || document.hidden || motionDisabled()) return;
+		if (event.clientX === 0 && event.clientY === 0) return;
 		this.#pointerX = event.clientX;
 		this.#pointerY = event.clientY;
 		this.#schedule();

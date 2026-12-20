@@ -7062,29 +7062,6 @@
 	min-width: 0;
 }
 
-.gui-notification-search:not(.gui-search) {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 10px;
-	height: 32px;
-	border: 1px solid var(--glass-hairline);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-text) 4%, transparent);
-	color: var(--color-text-faint);
-}
-
-.gui-notification-search:not(.gui-search) input {
-	flex: 1;
-	min-width: 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-text);
-	font: inherit;
-	font-size: var(--ui-font-size-sm);
-	outline: none;
-}
-
 /* Master/detail. Each pane owns its scrollbar so a long list and a long body
  * never fight over one scroll offset. */
 .gui-notification-page-body {

@@ -140,12 +140,6 @@ function setNativeValue(input: HTMLInputElement, value: string): void {
 	input.dispatchEvent(new window.Event("input", { bubbles: true }));
 }
 
-function setSelectValue(select: HTMLSelectElement, value: string): void {
-	const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
-	setter?.call(select, value);
-	select.dispatchEvent(new window.Event("change", { bubbles: true }));
-}
-
 async function renderScene(root: HTMLElement, action: "none" | "bind" | "clear"): Promise<void> {
 	localStorage.clear();
 	const ctx = makeRpc();
@@ -170,9 +164,23 @@ async function renderScene(root: HTMLElement, action: "none" | "bind" | "clear")
 	if (action === "bind") {
 		await act(async () => {
 			const input = root.querySelector<HTMLInputElement>("[data-git-repo-binding-repo]");
-			const select = root.querySelector<HTMLSelectElement>("[data-git-repo-binding-account]");
+			const accountControl = root.querySelector<HTMLElement>("[data-git-repo-binding-account]");
 			if (input) setNativeValue(input, "https://github.com/acme/new.git");
-			if (select) setSelectValue(select, "github.com/human");
+			if (accountControl) {
+				const humanRadio = [...accountControl.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(r =>
+					r.textContent?.includes("human"),
+				);
+				if (humanRadio) {
+					humanRadio.click();
+				} else {
+					accountControl.querySelector<HTMLButtonElement>("button.gui-select-trigger")?.click();
+					await sleep(40);
+					const opt = [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(o =>
+						o.textContent?.includes("human"),
+					);
+					opt?.click();
+				}
+			}
 			await sleep(60);
 			root.querySelector<HTMLButtonElement>("[data-git-repo-binding-set]")?.click();
 			await sleep(280);

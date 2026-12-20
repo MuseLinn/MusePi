@@ -60,7 +60,7 @@ const sheetMarkup = (duration: string): string => `
 								</button>
 							</div>
 						</div>
-						<label class="gui-notification-search"><input type="search" /></label>
+						<label class="gui-search gui-search--compact gui-notification-search"><svg class="gui-search-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"></svg><input type="search" class="gui-search-input" /></label>
 						<button type="button" class="gui-notification-inbox-link">Open inbox</button>
 					</header>
 					<div class="gui-notification-feed">
