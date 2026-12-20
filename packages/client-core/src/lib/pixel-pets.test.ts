@@ -77,6 +77,8 @@ describe("pixel-pets", () => {
 		for (const pet of BUILTIN_PIXEL_PETS) {
 			for (const state of ["idle", "working", "happy", "sleep"] as const) {
 				expect(pet.frames[state].length).toBe(pet.height);
+				// Every built-in frame must rest flush on the bottom baseline (no floating blank air).
+				expect(/[^.]/.test(pet.frames[state][pet.height - 1]!)).toBe(true);
 				for (const row of pet.frames[state]) {
 					expect(row.length).toBe(pet.width);
 					for (const ch of row) {
@@ -85,6 +87,9 @@ describe("pixel-pets", () => {
 				}
 				const cycle = buildPixelPetCycleFrames(pet, state);
 				expect(cycle.urls.length).toBeGreaterThanOrEqual(4);
+				if (state === "working") {
+					expect(cycle.urls.length).toBeGreaterThanOrEqual(6);
+				}
 				expect(cycle.durationsMs.length).toBe(cycle.urls.length);
 			}
 			const compiled = compilePixelPetToSvgStates(pet);

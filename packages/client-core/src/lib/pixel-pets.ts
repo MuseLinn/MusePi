@@ -73,6 +73,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
+				"................",
+				"................",
 				"....hhhhhhhh....",
 				"...gggggggggg...",
 				"..gggggggggggg..",
@@ -82,10 +84,11 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..gggggggggggg..",
 				"...ssssssssss...",
 				"...ss......ss...",
-				"................",
-				"................",
 			],
 			working: [
+				"................",
+				"................",
+				"................",
 				"..............h.",
 				".............hh.",
 				"....hhhhhhhh....",
@@ -97,11 +100,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..gggggggggggg..",
 				"...ssssssssss...",
 				"...ss......ss...",
-				"................",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
+				"................",
+				"................",
 				".h............h.",
 				"....hhhhhhhh....",
 				"...gggggggggg...",
@@ -112,12 +116,11 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..ggggssssgggg..",
 				"...ssssssssss...",
 				"..ss........ss..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -129,9 +132,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".sggcggggggcggs.",
 				"..gggggggggggg..",
 				"...ssssssssss...",
-				"................",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -156,6 +156,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
+				"................",
+				"................",
 				"...bbbbbbbbbb...",
 				"..bbbbbbbbbbbb..",
 				"..bbobbbbbbobb..",
@@ -164,10 +166,10 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..bbuuuuuuuubb..",
 				"..ssuuuuuuuuss..",
 				"...ssssssssss...",
-				"................",
-				"................",
 			],
 			working: [
+				"................",
+				"................",
 				".....w....w.....",
 				"......wwww......",
 				".......tt.......",
@@ -180,10 +182,10 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..bbuuuuuuuubb..",
 				"..ssuuuuuuuuss..",
 				"...ssssssssss...",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
 				"...w..w..w..w...",
 				"....w..ww..w....",
 				"......tttt......",
@@ -196,10 +198,10 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..bbuuuuuuuubb..",
 				"..ssuuuuuuuuss..",
 				"...ssssssssss...",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -212,8 +214,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..bbuuuuuuuubb..",
 				"..ssuuuuuuuuss..",
 				"...ssssssssss...",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -235,6 +235,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
+				"................",
+				"................",
 				"...oooooooooo...",
 				"..oooooooooooo..",
 				"..oooeooooeooo..",
@@ -244,10 +246,13 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..osssssssssso..",
 				"..s..s....s..s..",
 				"..s..s....s..s..",
-				"................",
-				"................",
 			],
 			working: [
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
 				".oo..........oo.",
 				".oo.oooooooo.oo.",
 				"..oooooooooooo..",
@@ -257,13 +262,13 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..oooooooooooo..",
 				"..osssssssssso..",
 				"..s..s....s..s..",
-				"................",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
 				".oo...y..y...oo.",
 				".oo.oooooooo.oo.",
 				"..oooooooooooo..",
@@ -273,13 +278,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..oooooooooooo..",
 				"..osssssssssso..",
 				".s...s....s...s.",
-				"................",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -290,10 +294,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".oooooooooooooo.",
 				"..osssssssssso..",
 				"..s..s....s..s..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -316,6 +316,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 			idle: [
 				"................",
 				"................",
+				"................",
+				"................",
 				"..pp........pp..",
 				"..plp......plp..",
 				"..pppppppppppp..",
@@ -326,10 +328,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..plpppppppplp..",
 				"...ssssssssss...",
 				"...ss......ss...",
-				"................",
-				"................",
 			],
 			working: [
+				"................",
+				"................",
+				"................",
+				"................",
 				"..pp........pp..",
 				"..plp......plp..",
 				"..pppppppppppp..",
@@ -340,12 +344,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..plpppppppplp..",
 				"...ssssssssss...",
 				"..ss........ss..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
+				"................",
+				"................",
 				"..pp..y..y..pp..",
 				"..plp......plp..",
 				"..pppppppppppp..",
@@ -356,12 +360,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..plpppppppplp..",
 				"...ssssssssss...",
 				"..ss........ss..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -372,10 +376,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..ppcppppppcpp..",
 				"..plpppppppplp..",
 				"...ssssssssss...",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -397,6 +397,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 			idle: [
 				"................",
 				"................",
+				"................",
+				"................",
 				".oo..........oo.",
 				".owo........owo.",
 				".oooooooooooooo.",
@@ -407,10 +409,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..wwwwwwwwwwww..",
 				"...sswwwwwwss...",
 				"...ss......ss...",
-				"................",
-				"................",
 			],
 			working: [
+				"................",
+				"................",
+				"................",
+				"................",
 				".oo..........oo.",
 				".owo........owo.",
 				".oooooooooooooo.",
@@ -421,12 +425,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..wwwwwwwwwwww..",
 				"...sswwwwwwss...",
 				"..ss........ss..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
+				"................",
+				"................",
 				".oo..........oo.",
 				".owo........owo.",
 				".oooooooooooooo.",
@@ -437,12 +441,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..wwwwwwwwwwww..",
 				"...sswwwwwwss...",
 				"..ss........ss..",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -453,10 +457,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..wocowwwwocow..",
 				"..wwwwwwwwwwww..",
 				"...sswwwwwwss...",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -480,6 +480,8 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
+				"................",
+				"................",
 				".....llllll.....",
 				"...llwbbbblll...",
 				"..lbbbbbbbbbbl..",
@@ -489,11 +491,13 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".bbbbbbbbbbbbbb.",
 				"..ssbbbbbbbbss..",
 				"...ssssssssss...",
-				"................",
-				"................",
 			],
 			working: [
 				"................",
+				"................",
+				"................",
+				"................",
+				"................",
 				".....llllll.....",
 				"...llwbbbblll...",
 				"..lbbbbbbbbbbl..",
@@ -503,12 +507,12 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".bbbbbbbbbbbbbb.",
 				"..ssbbbbbbbbss..",
 				"...ssssssssss...",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			happy: [
+				"................",
+				"................",
+				"................",
+				"................",
 				".......yy.......",
 				".....llllll.....",
 				"...llwbbbblll...",
@@ -519,12 +523,11 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".bbbbbbbbbbbbbb.",
 				"..ssbbbbbbbbss..",
 				"...ssssssssss...",
-				"................",
-				"................",
-				"................",
-				"................",
 			],
 			sleep: [
+				"................",
+				"................",
+				"................",
 				"................",
 				"................",
 				"................",
@@ -536,9 +539,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				".bbbbbbbbbbbbbb.",
 				"..ssbbbbbbbbss..",
 				"...ssssssssss...",
-				"................",
-				"................",
-				"................",
 			],
 		},
 	},
@@ -719,12 +719,42 @@ function squashGrid(rows: readonly string[], width: number, height: number): str
 	return compacted.slice(0, height);
 }
 
-/** Blend eye-band rows halfway between open (`idle`) and closed (`sleep`). */
+function topRowOf(rows: readonly string[]): number {
+	const idx = rows.findIndex(row => /[^.]/.test(row));
+	return idx === -1 ? 0 : idx;
+}
+
+/** Crisp integer-grid stretch: duplicates one middle torso row upward while
+ *  keeping feet locked flush on the baseline. */
+function stretchGrid(rows: readonly string[], width: number, height: number): string[] {
+	let first = -1;
+	let last = -1;
+	for (let y = 0; y < rows.length; y += 1) {
+		if (/[^.]/.test(rows[y] ?? "")) {
+			if (first === -1) first = y;
+			last = y;
+		}
+	}
+	if (first <= 0 || last - first < 4) return [...rows];
+	const dupIdx = Math.round((first + last) / 2);
+	const out: string[] = [];
+	for (let y = 0; y < rows.length; y += 1) {
+		out.push(rows[y] ?? ".".repeat(width));
+		if (y === dupIdx) out.push(rows[y] ?? ".".repeat(width));
+	}
+	// Drop one blank top row so feet stay grounded on row height - 1.
+	return out.slice(out.length - height);
+}
+
+/** Dynamically blend the eye band halfway between open (`idle`) and closed (`sleep`). */
 function halfBlinkGrid(idleRows: readonly string[], sleepRows: readonly string[]): string[] {
 	const out = [...idleRows];
-	const mid = Math.floor(idleRows.length / 2);
-	if (mid > 0 && mid < sleepRows.length && mid < out.length) {
-		out[mid] = sleepRows[mid] ?? out[mid]!;
+	const idleTop = topRowOf(idleRows);
+	const eyeRow = Math.min(idleRows.length - 2, idleTop + 3);
+	const sleepTop = topRowOf(sleepRows);
+	const closedRow = sleepRows[Math.min(sleepRows.length - 1, sleepTop + 2)];
+	if (closedRow && eyeRow >= 0 && eyeRow < out.length) {
+		out[eyeRow] = closedRow;
 	}
 	return out;
 }
@@ -787,23 +817,26 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 	const sleepBase = pet.frames.sleep;
 
 	if (state === "idle") {
+		const idleTop = topRowOf(idleBase);
 		const halfBlink = halfBlinkGrid(idleBase, sleepBase);
 		const inhale = shiftGrid(idleBase, w, h, 0, -1);
 		const exhale = squashGrid(idleBase, w, h);
 		const quirk =
 			pet.id === "pixel:deepy"
 				? overlayGridPixels(idleBase, w, [
-						[7, 2, "~"],
-						[8, 1, "^"],
+						[7, Math.max(0, idleTop - 2), "~"],
+						[8, Math.max(0, idleTop - 3), "^"],
 					])
 				: pet.id === "pixel:musepi"
 					? overlayGridPixels(idleBase, w, [
-							[w - 2, 2, "m"],
-							[w - 1, 1, "!"],
+							[w - 2, Math.max(0, idleTop - 1), "m"],
+							[w - 1, Math.max(0, idleTop - 2), "!"],
 						])
 					: pet.id === "pixel:crab"
 						? shiftGrid(idleBase, w, h, -1, 0)
-						: overlayGridPixels(inhale, w, [[w - 2, 1, "!"]]);
+						: pet.id === "pixel:slime"
+							? stretchGrid(idleBase, w, h)
+							: overlayGridPixels(inhale, w, [[w - 2, Math.max(0, idleTop - 2), "!"]]);
 		return {
 			urls: [f(idleBase), f(halfBlink), f(sleepBase), f(idleBase), f(quirk), f(exhale), f(idleBase)],
 			durationsMs: [1500, 80, 130, 820, 460, 320, 680],
@@ -811,25 +844,27 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 	}
 
 	if (state === "working") {
+		const idleTop = topRowOf(idleBase);
+		const workTop = topRowOf(workBase);
 		if (pet.id === "pixel:deepy") {
 			const spout1 = overlayGridPixels(idleBase, w, [
-				[7, 3, "^"],
-				[8, 3, "^"],
-				[7, 2, "~"],
+				[7, Math.max(0, idleTop - 1), "^"],
+				[8, Math.max(0, idleTop - 1), "^"],
+				[7, Math.max(0, idleTop - 2), "~"],
 			]);
 			const spout2 = overlayGridPixels(workBase, w, [
-				[6, 0, "^"],
-				[9, 0, "^"],
+				[6, Math.max(0, workTop - 1), "^"],
+				[9, Math.max(0, workTop - 1), "^"],
 			]);
 			const spout3 = overlayGridPixels(shiftGrid(idleBase, w, h, 0, -1), w, [
-				[4, 1, "~"],
-				[11, 1, "~"],
-				[7, 0, "^"],
-				[8, 0, "^"],
+				[4, Math.max(0, idleTop - 3), "~"],
+				[11, Math.max(0, idleTop - 3), "~"],
+				[7, Math.max(0, idleTop - 4), "^"],
+				[8, Math.max(0, idleTop - 4), "^"],
 			]);
 			const spout4 = overlayGridPixels(squashGrid(idleBase, w, h), w, [
-				[3, 2, "~"],
-				[12, 2, "~"],
+				[3, Math.max(0, idleTop - 1), "~"],
+				[12, Math.max(0, idleTop - 1), "~"],
 			]);
 			return {
 				urls: [f(idleBase), f(spout1), f(workBase), f(spout2), f(spout3), f(spout4)],
@@ -838,17 +873,17 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 		}
 		if (pet.id === "pixel:musepi") {
 			const noteLow = overlayGridPixels(workBase, w, [
-				[w - 3, 2, "m"],
-				[w - 2, 1, "m"],
-				[w - 1, 1, "!"],
+				[w - 3, Math.max(0, workTop - 1), "m"],
+				[w - 2, Math.max(0, workTop - 2), "m"],
+				[w - 1, Math.max(0, workTop - 2), "!"],
 			]);
 			const noteHigh = overlayGridPixels(shiftGrid(workBase, w, h, 0, -1), w, [
-				[w - 2, 0, "m"],
-				[w - 1, 0, "!"],
-				[1, 2, "*"],
+				[w - 2, Math.max(0, workTop - 3), "m"],
+				[w - 1, Math.max(0, workTop - 3), "!"],
+				[1, Math.max(0, workTop), "*"],
 			]);
-			const bobRight = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, 1, "!"]]);
-			const squat = overlayGridPixels(squashGrid(workBase, w, h), w, [[2, 2, "m"]]);
+			const bobRight = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, Math.max(0, workTop - 1), "!"]]);
+			const squat = overlayGridPixels(squashGrid(workBase, w, h), w, [[2, Math.max(0, workTop), "m"]]);
 			return {
 				urls: [f(workBase), f(noteLow), f(noteHigh), f(bobRight), f(squat), f(idleBase)],
 				durationsMs: [200, 190, 200, 190, 200, 180],
@@ -864,13 +899,60 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 				durationsMs: [190, 200, 170, 200, 180, 180],
 			};
 		}
+		if (pet.id === "pixel:cat") {
+			// Rhythmic typing tap + ear-tip sparkle rising above the brow.
+			const earSpark = overlayGridPixels(workBase, w, [
+				[2, Math.max(0, workTop - 1), "*"],
+				[w - 3, Math.max(0, workTop - 1), "!"],
+			]);
+			const tapHop = overlayGridPixels(shiftGrid(workBase, w, h, 0, -1), w, [
+				[Math.floor(w / 2), Math.max(0, workTop - 2), "*"],
+			]);
+			const pawL = shiftGrid(workBase, w, h, -1, 0);
+			const pawR = shiftGrid(workBase, w, h, 1, 0);
+			const focusSquat = overlayGridPixels(squashGrid(workBase, w, h), w, [[w - 2, Math.max(0, workTop), "!"]]);
+			return {
+				urls: [f(workBase), f(earSpark), f(tapHop), f(pawL), f(pawR), f(focusSquat)],
+				durationsMs: [180, 170, 180, 160, 160, 180],
+			};
+		}
+		if (pet.id === "pixel:fox") {
+			// Curious ear-flick + alternating trot step + warm amber glint.
+			const flickR = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[w - 2, Math.max(0, workTop - 1), "*"]]);
+			const perk = overlayGridPixels(stretchGrid(workBase, w, h), w, [
+				[Math.floor(w / 2), Math.max(0, workTop - 2), "!"],
+			]);
+			const flickL = overlayGridPixels(shiftGrid(workBase, w, h, -1, 0), w, [[1, Math.max(0, workTop - 1), "*"]]);
+			const pounce = shiftGrid(workBase, w, h, 0, -1);
+			const settle = squashGrid(idleBase, w, h);
+			return {
+				urls: [f(workBase), f(flickR), f(perk), f(flickL), f(pounce), f(settle)],
+				durationsMs: [190, 180, 190, 180, 170, 190],
+			};
+		}
+		if (pet.id === "pixel:slime") {
+			// True 8-bit gelatinous squash-wide ↔ stretch-tall bounce + bubble glint.
+			const squash = squashGrid(workBase, w, h);
+			const stretch = overlayGridPixels(stretchGrid(workBase, w, h), w, [
+				[Math.floor(w / 2), Math.max(0, workTop - 2), "^"],
+			]);
+			const hop = overlayGridPixels(shiftGrid(workBase, w, h, 0, -1), w, [
+				[w - 4, Math.max(0, workTop - 2), "!"],
+				[3, Math.max(0, workTop - 1), "~"],
+			]);
+			const bubble = overlayGridPixels(squash, w, [[Math.floor(w / 2) + 1, Math.max(0, workTop - 1), "~"]]);
+			return {
+				urls: [f(workBase), f(squash), f(stretch), f(hop), f(stretch), f(bubble)],
+				durationsMs: [170, 160, 170, 190, 160, 180],
+			};
+		}
 		const hop = shiftGrid(workBase, w, h, 0, -1);
-		const leanL = overlayGridPixels(shiftGrid(workBase, w, h, -1, 0), w, [[w - 2, 1, "*"]]);
-		const leanR = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, 1, "!"]]);
+		const leanL = overlayGridPixels(shiftGrid(workBase, w, h, -1, 0), w, [[w - 2, Math.max(0, workTop - 1), "*"]]);
+		const leanR = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, Math.max(0, workTop - 1), "!"]]);
 		const squat = squashGrid(workBase, w, h);
 		const glint = overlayGridPixels(hop, w, [
-			[w - 2, 0, "*"],
-			[w - 3, 1, "!"],
+			[w - 2, Math.max(0, workTop - 2), "*"],
+			[w - 3, Math.max(0, workTop - 1), "!"],
 		]);
 		return {
 			urls: [f(workBase), f(hop), f(leanL), f(glint), f(leanR), f(squat)],
@@ -879,23 +961,24 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 	}
 
 	if (state === "happy") {
+		const happyTop = topRowOf(happyBase);
 		const prep = squashGrid(happyBase, w, h);
 		const jump1 = overlayGridPixels(shiftGrid(happyBase, w, h, 0, -1), w, [
-			[2, 1, "*"],
-			[w - 3, 1, "+"],
+			[2, Math.max(0, happyTop - 1), "*"],
+			[w - 3, Math.max(0, happyTop - 1), "+"],
 		]);
 		const jump2 = overlayGridPixels(shiftGrid(happyBase, w, h, 0, -1), w, [
-			[1, 0, "+"],
-			[w - 2, 0, "*"],
-			[Math.floor(w / 2), 0, "!"],
+			[1, Math.max(0, happyTop - 2), "+"],
+			[w - 2, Math.max(0, happyTop - 2), "*"],
+			[Math.floor(w / 2), Math.max(0, happyTop - 2), "!"],
 		]);
 		const swayL = overlayGridPixels(shiftGrid(happyBase, w, h, -1, 0), w, [
-			[w - 2, 1, "+"],
-			[w - 3, 2, "*"],
+			[w - 2, Math.max(0, happyTop - 1), "+"],
+			[w - 3, Math.max(0, happyTop), "*"],
 		]);
 		const swayR = overlayGridPixels(shiftGrid(happyBase, w, h, 1, 0), w, [
-			[1, 1, "*"],
-			[2, 2, "+"],
+			[1, Math.max(0, happyTop - 1), "*"],
+			[2, Math.max(0, happyTop), "+"],
 		]);
 		return {
 			urls: [f(prep), f(happyBase), f(jump1), f(jump2), f(swayL), f(swayR)],
@@ -903,15 +986,16 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 		};
 	}
 
-	const sleepSquat = overlayGridPixels(squashGrid(sleepBase, w, h), w, [[w - 3, 3, "z"]]);
+	const sleepTop = topRowOf(sleepBase);
+	const sleepSquat = overlayGridPixels(squashGrid(sleepBase, w, h), w, [[w - 3, Math.max(0, sleepTop - 1), "z"]]);
 	const sleepZ2 = overlayGridPixels(sleepBase, w, [
-		[w - 3, 2, "z"],
-		[w - 2, 1, "Z"],
-		[w - 1, 1, "Z"],
+		[w - 3, Math.max(0, sleepTop - 2), "z"],
+		[w - 2, Math.max(0, sleepTop - 3), "Z"],
+		[w - 1, Math.max(0, sleepTop - 3), "Z"],
 	]);
 	const sleepZ3 = overlayGridPixels(shiftGrid(sleepBase, w, h, 0, -1), w, [
-		[w - 2, 0, "Z"],
-		[w - 1, 0, "Z"],
+		[w - 2, Math.max(0, sleepTop - 4), "Z"],
+		[w - 1, Math.max(0, sleepTop - 4), "Z"],
 	]);
 	return {
 		urls: [f(sleepBase), f(sleepSquat), f(sleepZ2), f(sleepZ3)],
