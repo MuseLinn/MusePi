@@ -420,6 +420,7 @@ export interface FrontendDictationOptions {
 	rpc: RpcClient;
 	modelKey: string;
 	language?: string;
+	vadEndMs?: number;
 	speakerMode: "off" | "prefer" | "strict";
 	enhanceAudio: boolean;
 	onPartial(text: string): void;
@@ -441,6 +442,7 @@ export async function openFrontendDictation(opts: FrontendDictationOptions): Pro
 	const { sessionId } = await rpc.request<{ sessionId: string }>("voice.frontendStreamStart", {
 		modelKey: opts.modelKey,
 		language: opts.language,
+		vadEndMs: opts.vadEndMs,
 		speakerMode: opts.speakerMode,
 		enhanceAudio: opts.enhanceAudio,
 	});
@@ -554,11 +556,12 @@ export function startDictationOpts(opts: DictateOptions): (() => void) | null {
 		let vadEndMs = opts.vadEndMs;
 		let configuredLanguage: string | undefined;
 		let configuredModel: string | undefined;
+		let sttProvider: "local" | "cloud" = "local";
 		let speakerMode: "off" | "prefer" | "strict" = "off";
 		let enhanceAudio = false;
 		try {
 			const v = await rpc.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["stt.vadEndMs", "stt.language", "stt.modelName", "stt.speakerMode", "stt.enhanceAudio"],
+				keys: ["stt.vadEndMs", "stt.language", "stt.modelName", "stt.provider", "stt.speakerMode", "stt.enhanceAudio"],
 			});
 			const parsed = Number(v?.["stt.vadEndMs"]);
 			if (Number.isFinite(parsed) && parsed > 0) vadEndMs = parsed;
@@ -573,6 +576,7 @@ export function startDictationOpts(opts: DictateOptions): (() => void) | null {
 				configuredLanguage = "zh";
 			}
 			configuredModel = typeof v?.["stt.modelName"] === "string" ? (v["stt.modelName"] as string) : undefined;
+			if (v?.["stt.provider"] === "cloud") sttProvider = "cloud";
 			if (v?.["stt.speakerMode"] === "prefer" || v?.["stt.speakerMode"] === "strict")
 				speakerMode = v["stt.speakerMode"];
 			enhanceAudio = v?.["stt.enhanceAudio"] === true;
@@ -580,17 +584,16 @@ export function startDictationOpts(opts: DictateOptions): (() => void) | null {
 			// settings unavailable — keep the 15 s cap behaviour
 		}
 		if (cancelled) return;
-		// Preheat: kick the model download/load NOW so it overlaps the
-		// recording instead of being billed to the transcribe RPC. The daemon
-		// dedupes per key (alreadyRunning) and the worker keeps the model warm,
-		// so this is safe to fire on every mic press. modelKey mirrors the
-		// daemon's resolveSttModelSpec fallback (settings unset → balanced).
+		// Preheat local model only in local mode so cloud-STT users do not
+		// trigger an unnecessary multi-hundred-MB local model download.
 		const preheatKey = configuredModel?.trim() || "balanced";
-		void rpc
-			.request("stt.modelDownload", { modelKey: preheatKey }, { timeoutMs: PREHEAT_RPC_TIMEOUT_MS })
-			.catch(() => {
-				/* preheat is best-effort: the transcribe path reports real failures */
-			});
+		if (sttProvider !== "cloud") {
+			void rpc
+				.request("stt.modelDownload", { modelKey: preheatKey }, { timeoutMs: PREHEAT_RPC_TIMEOUT_MS })
+				.catch(() => {
+					/* preheat is best-effort: the transcribe path reports real failures */
+				});
+		}
 		const language = opts.language ?? configuredLanguage;
 		if (opts.streaming) {
 			try {
@@ -598,6 +601,7 @@ export function startDictationOpts(opts: DictateOptions): (() => void) | null {
 					rpc,
 					modelKey: preheatKey,
 					language,
+					vadEndMs,
 					speakerMode,
 					enhanceAudio,
 					onPartial: text => opts.onPartial?.(text),

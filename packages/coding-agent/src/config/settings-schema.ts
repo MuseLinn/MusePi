@@ -3075,6 +3075,85 @@ export const SETTINGS_SCHEMA = {
 			condition: "sttPluginEnabled",
 		},
 	},
+	"stt.provider": {
+		type: "enum",
+		values: ["local", "cloud"],
+		default: "local",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Speech Recognition Provider",
+			description:
+				"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).",
+			options: [
+				{ value: "local", label: "Local (On-device)", description: "Run local SenseVoice / Whisper / Parakeet models" },
+				{
+					value: "cloud",
+					label: "Cloud (OpenAI-compatible)",
+					description: "Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API",
+				},
+			],
+			condition: "sttPluginEnabled",
+		},
+	},
+	"stt.cloudBaseUrl": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Cloud STT Base URL",
+			description:
+				"OpenAI-compatible API base URL (empty = https://api.openai.com/v1 or OPENAI_BASE_URL; e.g. https://api.groq.com/openai/v1).",
+			condition: { key: "stt.provider", equals: "cloud" },
+		},
+	},
+	"stt.cloudApiKey": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Cloud STT API Key",
+			description: "API key for cloud transcription (empty = falls back to OPENAI_API_KEY / GROQ_API_KEY).",
+			secret: true,
+			condition: { key: "stt.provider", equals: "cloud" },
+		},
+	},
+	"stt.cloudModel": {
+		type: "string",
+		default: "gpt-4o-mini-transcribe",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Cloud STT Model",
+			description: "Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).",
+			condition: { key: "stt.provider", equals: "cloud" },
+		},
+	},
+	"stt.cloudPrompt": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Cloud STT Vocabulary Hint",
+			description:
+				"Optional domain terms / hotwords sent as transcription prompt (automatically merged with target terms from Word Replacements).",
+			condition: { key: "stt.provider", equals: "cloud" },
+		},
+	},
+	"stt.cloudFallbackLocal": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "voice",
+			group: "Speech",
+			label: "Fallback to Local Model on Cloud Error",
+			description: "Automatically fall back to the selected local model if the cloud transcription API fails or times out.",
+			condition: { key: "stt.provider", equals: "cloud" },
+		},
+	},
 	"stt.speakerMode": {
 		type: "enum",
 		values: ["off", "prefer", "strict"],

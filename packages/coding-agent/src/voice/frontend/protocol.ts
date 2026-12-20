@@ -27,6 +27,7 @@ export interface FrontendStreamResult extends FrontendProcessResult {
 export interface VoiceFrontendStreamOptions extends Omit<FrontendProcessInput, "audio" | "sampleRate" | "targetMs"> {
 	modelKey: SttModelKey;
 	language?: string;
+	vadEndMs?: number;
 	onPartial?(result: FrontendStreamResult): void;
 	onSegment?(result: FrontendStreamResult): void;
 }

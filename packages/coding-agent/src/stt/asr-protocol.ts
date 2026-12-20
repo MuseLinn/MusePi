@@ -33,7 +33,7 @@ export type SttWorkerInbound =
 	// committed. Previews coalesce, so a newer one replaces an undecoded older.
 	// `stream_stop` flushes the trailing speech segment and ends the session;
 	// `stream_cancel` tears it down without a final flush. All carry the same `id`.
-	| { type: "stream_start"; id: string; modelKey: SttModelKey; language?: string }
+	| { type: "stream_start"; id: string; modelKey: SttModelKey; language?: string; vadEndMs?: number }
 	| { type: "stream_audio"; id: string; audio: Float32Array }
 	| { type: "stream_utterance"; id: string; audio: Float32Array }
 	| { type: "stream_preview"; id: string; audio: Float32Array }

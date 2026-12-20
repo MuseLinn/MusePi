@@ -924,8 +924,20 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					<span className="gui-media-motif gui-media-motif--diamond" />
 					<span className="gui-media-motif gui-media-motif--dot-a" />
 					<span className="gui-media-motif gui-media-motif--dot-b" />
-					<span className="gui-media-stage-card gui-media-stage-card--back" />
+					<span className="gui-media-stage-card gui-media-stage-card--back">
+						<svg className="gui-media-stage-art gui-media-stage-art--image" viewBox="0 0 66 52" fill="none">
+							<circle className="gui-media-art-sun" cx="20" cy="17" r="6" />
+							<path className="gui-media-art-peak-far" d="M-2 46 L20 26 L36 39 L48 30 L68 46 L68 54 L-2 54 Z" />
+							<path className="gui-media-art-peak-near" d="M-2 52 L14 35 L29 45 L46 31 L68 52 Z" />
+						</svg>
+					</span>
 					<span className="gui-media-stage-card gui-media-stage-card--mid">
+						<svg className="gui-media-stage-art gui-media-stage-art--video" viewBox="0 0 78 56" fill="none">
+							<path className="gui-media-art-frame" d="M8 14 V8 H14 M64 8 H70 V14 M8 42 V48 H14 M64 48 H70 V42" />
+							<circle className="gui-media-art-orb" cx="25" cy="23" r="5" />
+							<path className="gui-media-art-wave-a" d="M4 38 C18 27, 32 45, 48 31 C58 22, 68 33, 76 28" />
+							<path className="gui-media-art-wave-b" d="M4 44 C20 35, 34 49, 52 38 C62 32, 70 40, 76 36" />
+						</svg>
 						<span className="gui-media-stage-shimmer" />
 					</span>
 					<span className="gui-media-stage-video">

@@ -37,7 +37,7 @@ import {
 	type SherpaOfflineRecognizer,
 	type SherpaRuntime,
 } from "./sherpa-runtime";
-import { trimSilence } from "./silence-trim";
+import { normalizeSpeechLevel, trimSilence } from "./silence-trim";
 import { SpeechEndpointer } from "./speech-endpointer";
 import { LiveStreamingSession } from "./streaming-session";
 import { normalizeChineseScript } from "./zh-hans";
@@ -421,10 +421,10 @@ async function decodeSegment(
 	audio: Float32Array,
 	language: string | undefined,
 ): Promise<string> {
-	// Cut leading/trailing silence once, for every engine: less decode
-	// time on room tone and fewer silence hallucinations. Streaming
-	// segments are already endpointer-trimmed; this is then a no-op.
-	audio = trimSilence(audio);
+	// Cut leading/trailing silence and gently normalize quiet microphones
+	// once, for every engine: less decode time on room tone, fewer silence
+	// hallucinations, and steadier accuracy on soft-spoken / far-field mics.
+	audio = normalizeSpeechLevel(trimSilence(audio));
 	if (model.engine === "sherpa") {
 		// SenseVoice takes the language hint per decode: re-apply the loaded
 		// config with only the language swapped (dsh's recognizer pattern).
@@ -499,7 +499,7 @@ function startStreamingSession(
 	const model = loadModel(request.modelKey, transport, request.id);
 	const session = new LiveStreamingSession({
 		id: request.id,
-		createEndpointer: () => createLiveEndpointer(request.id, request.modelKey, transport),
+		createEndpointer: () => createLiveEndpointer(request.id, request.modelKey, transport, request.vadEndMs),
 		decode: async audio => {
 			const loaded = await model;
 			return runOnModel(() => decodeSegment(loaded, spec, audio, request.language));
@@ -523,7 +523,12 @@ async function createLiveEndpointer(
 	id: string,
 	modelKey: SttModelKey,
 	transport: SttTransport,
+	vadEndMs?: number,
 ): Promise<LiveEndpointer> {
+	const clampedEndMs =
+		typeof vadEndMs === "number" && Number.isFinite(vadEndMs)
+			? Math.max(250, Math.min(3000, Math.round(vadEndMs)))
+			: undefined;
 	try {
 		sileroVadModel ??= ensureVoiceFrontendModel("sileroVad").catch(error => {
 			sileroVadModel = null;
@@ -532,7 +537,11 @@ async function createLiveEndpointer(
 		const [runtime, model] = await Promise.all([loadSherpaRuntime(transport, id, modelKey), sileroVadModel]);
 		const vad = new runtime.Vad(
 			{
-				sileroVad: { model, ...SILERO_VAD_SETTINGS },
+				sileroVad: {
+					model,
+					...SILERO_VAD_SETTINGS,
+					minSilenceDuration: clampedEndMs !== undefined ? clampedEndMs / 1000 : SILERO_VAD_SETTINGS.minSilenceDuration,
+				},
 				sampleRate: ASR_SAMPLE_RATE,
 				numThreads: 1,
 				debug: 0,
@@ -546,7 +555,7 @@ async function createLiveEndpointer(
 			modelKey,
 			error: errorMessage(error),
 		});
-		return new StreamEndpointer();
+		return new StreamEndpointer(clampedEndMs !== undefined ? { endSilenceMs: clampedEndMs } : undefined);
 	}
 }
 

@@ -22,36 +22,82 @@ body {
 	display: flex;
 	align-items: flex-end;
 	justify-content: center;
-	/* Transparent inset around the card: the island-recipe shadow reaches
-	 * ~24px below the card and ~18px to the sides, so the window must give
-	 * it room or the shadow clips at the window edge (the window is sized
-	 * +52px for this inset; the card itself stays 300px wide). */
-	padding: 26px;
+	/* Compact transparent inset matching global-dictation.cjs HUD_SIZE so the
+	 * drop shadow stays intact without blocking clicks in empty space above. */
+	padding: 18px;
 	font-family: var(--font-sans, system-ui, sans-serif);
 	color: var(--color-text);
 }
 
-/* The card itself is the morphing surface: HeightMorph writes its height and
- * the bottom-anchored body makes it grow upward from the taskbar. Material
- * matches the agent island body (gui-chat.css): hairline border, one 22px
- * radius for both the pill and expanded postures, 76% raised glass with
- * the shared blur/saturate tokens, rim highlight + soft drop shadow. */
+/* Unified frosted pill matching the internal floating voice capsule:
+ * true 999px pill across phases, morphing smoothly to 22px only when a
+ * multi-line live transcript expands inside. */
 .hud {
 	box-sizing: border-box;
 	width: 100%;
 	border: 1px solid var(--glass-hairline, var(--glass-border, var(--border)));
-	border-radius: var(--radius-3xl);
-	background: color-mix(in srgb, var(--color-surface-raised, #1f1f23) 76%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
+	border-radius: 30px;
+	background: color-mix(in srgb, var(--color-surface-raised, #1f1f23) 94%, transparent);
+	backdrop-filter: blur(var(--gui-glass-blur, 22px)) saturate(var(--gui-glass-saturate, 160%));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 22px)) saturate(var(--gui-glass-saturate, 160%));
 	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi, transparent),
-		0 6px 18px rgb(0 0 0 / 16%);
+		inset 0 1px 0 color-mix(in oklab, #fff 50%, var(--glass-rim-hi, transparent)),
+		0 8px 18px -4px rgb(0 0 0 / 14%),
+		0 2px 6px -1px rgb(0 0 0 / 6%);
 	overflow: hidden;
+	opacity: 1;
+	transform: translateY(0) scale(1);
+	will-change: transform, opacity;
+	transition:
+		opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 240ms ease,
+		box-shadow 240ms ease,
+		background 240ms ease;
+}
+
+.hud:has(.hud-inner[data-visible="false"]) {
+	opacity: 0;
+	transform: translateY(8px) scale(0.96);
+	pointer-events: none;
+	transition:
+		opacity 150ms cubic-bezier(0.4, 0, 1, 1),
+		transform 160ms cubic-bezier(0.4, 0, 1, 1),
+		border-color 200ms ease,
+		box-shadow 200ms ease,
+		background 200ms ease;
 }
 
 .hud:has(.hud-inner[data-phase="error"]) {
 	border-color: color-mix(in oklab, var(--color-danger, #e5484d) 45%, var(--border));
+}
+
+.hud:has(.hud-inner[data-phase="recording"]) {
+	border-color: color-mix(in oklab, #e06d44 38%, var(--border));
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, #e87242 5%, var(--color-surface-raised, #1f1f23)) 0%,
+			color-mix(in srgb, var(--color-surface-raised, #1f1f23) 95%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 55%, var(--glass-rim-hi, transparent)),
+		0 8px 18px -4px color-mix(in oklab, #b84a28 14%, rgb(0 0 0 / 12%)),
+		0 2px 6px -1px rgb(0 0 0 / 6%);
+}
+
+.hud:has(.hud-inner[data-phase="transcribing"]) {
+	border-color: color-mix(in oklab, #5a82e6 38%, var(--border));
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, #5a82e6 5%, var(--color-surface-raised, #1f1f23)) 0%,
+			color-mix(in srgb, var(--color-surface-raised, #1f1f23) 95%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 55%, var(--glass-rim-hi, transparent)),
+		0 8px 18px -4px color-mix(in oklab, #4f79e0 14%, rgb(0 0 0 / 12%)),
+		0 2px 6px -1px rgb(0 0 0 / 6%);
 }
 
 .hud-inner {
@@ -59,17 +105,35 @@ body {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 9px 11px;
+	min-height: 54px;
+	padding: 6px 12px 6px 8px;
 }
 
 .hud-glyph {
 	display: grid;
 	place-items: center;
-	/* Sized for the shared VoiceOrb fluid sphere so its outer halo never clips. */
-	width: 34px;
-	height: 34px;
+	/* Sized for the shared 40px VoiceOrb fluid sphere so its outer halo never clips. */
+	width: 44px;
+	height: 44px;
 	flex: 0 0 auto;
 	color: var(--color-accent);
+}
+
+.hud-inner[data-phase="transcribing"] .hud-glyph,
+.hud-inner[data-phase="done"] .hud-glyph {
+	animation: hud-phase-pop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hud-phase-pop {
+	0% {
+		transform: scale(0.93);
+	}
+	55% {
+		transform: scale(1.07);
+	}
+	100% {
+		transform: scale(1);
+	}
 }
 
 .hud-icon--spin {
@@ -89,6 +153,7 @@ body {
 .hud-copy {
 	display: flex;
 	flex-direction: column;
+	justify-content: center;
 	gap: 2px;
 	min-width: 0;
 	flex: 1 1 auto;
@@ -105,28 +170,31 @@ body {
 
 .hud-sub {
 	overflow: hidden;
-	font-size: 10.5px;
-	line-height: 1.25;
+	font-size: 11px;
+	line-height: 1.3;
 	color: color-mix(in oklab, var(--color-text) 62%, transparent);
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
 .hud-meta {
-	color: color-mix(in oklab, var(--color-text) 48%, transparent);
+	color: color-mix(in oklab, var(--color-text) 52%, transparent);
 	font-variant-numeric: tabular-nums;
 }
 
 .hud-sub.hud-sub--transcript {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 3;
+	display: block;
+	max-height: 2.8em;
+	overflow-y: auto;
+	scrollbar-width: none;
 	white-space: normal;
 	line-height: 1.4;
+	word-break: break-word;
+	color: var(--color-text);
 }
 
-.hud-inner:has(.hud-sub--transcript) {
-	align-items: flex-start;
+.hud-sub.hud-sub--transcript::-webkit-scrollbar {
+	display: none;
 }
 
 .hud-progress {
@@ -151,23 +219,26 @@ body {
 	align-items: center;
 	gap: 4px;
 	flex: 0 0 auto;
+	padding-left: 8px;
+	border-left: 1px solid color-mix(in oklab, var(--color-text) 10%, transparent);
 }
 
 .hud-btn {
-	padding: 4px 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: transparent;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 14%, var(--border));
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 	color: var(--color-text);
 	font: inherit;
-	font-size: 10.5px;
+	font-size: 11px;
+	font-weight: 500;
 	line-height: 1.2;
 	cursor: pointer;
 	white-space: nowrap;
 }
 
 .hud-btn:hover {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
 }
 
 .hud-btn--primary {

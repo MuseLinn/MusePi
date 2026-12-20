@@ -23,9 +23,10 @@ const { DictationTriggerMachine, GAP_MS } = require("./dictation-trigger.cjs");
 const SAMPLE_RATE = 16_000;
 const MAX_SECONDS = 600;
 const MIN_SAMPLES = SAMPLE_RATE / 2;
-/** Window size includes the 26px transparent inset around the 300px card
- *  (dictation.css body padding) so the card shadow is never clipped. */
-const HUD_SIZE = { width: 352, height: 242 };
+/** Window size includes the 18px transparent inset around the capsule
+ *  (dictation.css body padding) so the shadow never clips while avoiding a
+ *  tall click-blocking dead zone above the pill. */
+const HUD_SIZE = { width: 420, height: 128 };
 
 /** Quantise float samples so streamed chunks stay inside one RPC frame. */
 function quantizeSamples(samples) {
@@ -38,7 +39,7 @@ function rms(samples) {
 	if (samples.length === 0) return 0;
 	let sum = 0;
 	for (let i = 0; i < samples.length; i += 1) sum += samples[i] * samples[i];
-	return Math.min(1, Math.sqrt(sum / samples.length) * 3);
+	return Math.min(1, Math.sqrt(sum / samples.length) * 4.0);
 }
 
 const CJK_CHAR = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/u;
@@ -104,8 +105,11 @@ class GlobalDictation {
 		this.generation = 0;
 		this.registered = null;
 		this.hideTimer = null;
+		this.hideWindowTimer = null;
 		this.language = undefined;
 		this.modelKey = "balanced";
+		this.sttProvider = "local";
+		this.vadEndMs = undefined;
 		this.speakerMode = "off";
 		this.enhanceAudio = false;
 		this.sttEnabled = true;
@@ -140,6 +144,8 @@ class GlobalDictation {
 					"stt.enabled",
 					"stt.language",
 					"stt.modelName",
+					"stt.provider",
+					"stt.vadEndMs",
 					"stt.speakerMode",
 					"stt.enhanceAudio",
 					"stt.wordReplacements",
@@ -153,6 +159,9 @@ class GlobalDictation {
 		if (typeof values["settings.locale"] === "string") this.locale = values["settings.locale"];
 		this.language = typeof values["stt.language"] === "string" ? values["stt.language"] : undefined;
 		this.modelKey = typeof values["stt.modelName"] === "string" && values["stt.modelName"].trim() ? values["stt.modelName"].trim() : "balanced";
+		this.sttProvider = values["stt.provider"] === "cloud" ? "cloud" : "local";
+		const parsedVad = Number(values["stt.vadEndMs"]);
+		this.vadEndMs = Number.isFinite(parsedVad) && parsedVad > 0 ? parsedVad : undefined;
 		this.speakerMode = ["off", "prefer", "strict"].includes(values["stt.speakerMode"]) ? values["stt.speakerMode"] : "off";
 		this.enhanceAudio = values["stt.enhanceAudio"] === true;
 		this.wordReplacements = typeof values["stt.wordReplacements"] === "string" ? values["stt.wordReplacements"] : "";
@@ -198,7 +207,14 @@ class GlobalDictation {
 
 	registerToggleShortcut(accelerator) {
 		try {
-			const ok = this.globalShortcut.register(accelerator, () => void this.toggle());
+			const ok = this.globalShortcut.register(accelerator, () => {
+				// Guard against OS key-repeat firing globalShortcut continuously
+				// while the user holds down the key chord in toggle mode.
+				const now = Date.now();
+				if (now - (this.lastToggleAt ?? 0) < 450) return;
+				this.lastToggleAt = now;
+				void this.toggle();
+			});
 			this.registered = ok;
 			this.log(`global dictation shortcut ${accelerator}: ${ok ? "registered" : "unavailable"}`);
 		} catch (err) {
@@ -354,19 +370,21 @@ class GlobalDictation {
 		}
 		this.loading = true;
 		try {
-			const status = await this.request("stt.modelStatus", {}, 6000);
-			const key = status?.defaultKey ?? status?.models?.[0]?.key;
-			this.modelKey = key || this.modelKey;
-			const cached = status?.models?.find(model => model.key === key)?.cached ?? status?.defaultCached ?? false;
-			if (!key) {
-				this.fail("globalDictation.failed", { sticky: true });
-				return;
-			}
-			if (!cached) {
-				this.downloadKey = key;
-				this.show({ phase: "downloading", percent: 0 });
-				void this.request("stt.modelDownload", { modelKey: key }, 120_000);
-				return; // the download event starts the recording
+			if (this.sttProvider !== "cloud") {
+				const status = await this.request("stt.modelStatus", {}, 6000);
+				const key = status?.defaultKey ?? status?.models?.[0]?.key;
+				this.modelKey = key || this.modelKey;
+				const cached = status?.models?.find(model => model.key === key)?.cached ?? status?.defaultCached ?? false;
+				if (!key) {
+					this.fail("globalDictation.failed", { sticky: true });
+					return;
+				}
+				if (!cached) {
+					this.downloadKey = key;
+					this.show({ phase: "downloading", percent: 0 });
+					void this.request("stt.modelDownload", { modelKey: key }, 120_000);
+					return; // the download event starts the recording
+				}
 			}
 			await this.startCapture();
 		} finally {
@@ -395,6 +413,7 @@ class GlobalDictation {
 				{
 					modelKey: this.modelKey,
 					...(this.language && this.language !== "auto" ? { language: this.language } : {}),
+					...(this.vadEndMs ? { vadEndMs: this.vadEndMs } : {}),
 					speakerMode: this.speakerMode,
 					enhanceAudio: this.enhanceAudio,
 				},
@@ -425,7 +444,7 @@ class GlobalDictation {
 			return;
 		}
 		this.show({ phase: "recording", level: 0, seconds: 0, partialText: "" });
-		this.recordTimer = setInterval(() => this.pushRecordingState(), 100);
+		this.recordTimer = setInterval(() => this.pushRecordingState(), 50);
 		if (this.pendingTriggerStop) {
 			// The trigger already ended while begin() was loading: finish
 			// immediately instead of leaving an orphaned recording running.
@@ -476,7 +495,7 @@ class GlobalDictation {
 			this.cancelStream();
 			this.finishing = false;
 			this.show({ phase: "error", message: "globalDictation.tooShort" });
-			this.scheduleHide(1800);
+			this.scheduleHide(1600);
 			return;
 		}
 		this.audioSeconds = this.sampleCount / SAMPLE_RATE;
@@ -503,7 +522,7 @@ class GlobalDictation {
 		this.clearStream();
 		if (!rawText) {
 			this.show({ phase: "error", message: "globalDictation.empty" });
-			this.scheduleHide(1800);
+			this.scheduleHide(1600);
 			return;
 		}
 		// Same deterministic output pipeline as the composer (cleanup →
@@ -543,7 +562,7 @@ class GlobalDictation {
 		const inserted = await this.typeIntoFocusedApp(text);
 		if (inserted) {
 			this.show({ phase: "done", partialText: text, meta });
-			this.scheduleHide(2200);
+			this.scheduleHide(1400);
 			return;
 		}
 		try {
@@ -750,6 +769,10 @@ class GlobalDictation {
 			return;
 		}
 		this.phase = state.phase;
+		if (this.hideWindowTimer) {
+			clearTimeout(this.hideWindowTimer);
+			this.hideWindowTimer = null;
+		}
 		if (this.hideTimer && state.phase !== "error") {
 			// a new phase supersedes a pending auto-hide
 			clearTimeout(this.hideTimer);
@@ -821,7 +844,21 @@ class GlobalDictation {
 
 	hideHud() {
 		this.phase = "hidden";
-		if (this.window && !this.window.isDestroyed()) this.window.hide();
+		const win = this.window;
+		if (!win || win.isDestroyed()) return;
+		if (this.hideWindowTimer) clearTimeout(this.hideWindowTimer);
+		if (win.isVisible() && !win.webContents.isLoading()) {
+			// Let the HUD play its 160ms exit slide/fade before hiding the native window.
+			win.webContents.send("dictation:state", { phase: "hidden", locale: this.locale });
+			this.hideWindowTimer = setTimeout(() => {
+				this.hideWindowTimer = null;
+				if (this.phase === "hidden" && this.window && !this.window.isDestroyed()) {
+					this.window.hide();
+				}
+			}, 180);
+			return;
+		}
+		win.hide();
 	}
 
 	dispose() {
@@ -831,6 +868,7 @@ class GlobalDictation {
 		this.abortCapture();
 		if (this.settingsTimer) clearInterval(this.settingsTimer);
 		if (this.hideTimer) clearTimeout(this.hideTimer);
+		if (this.hideWindowTimer) clearTimeout(this.hideWindowTimer);
 		try {
 			this.session?.close?.();
 		} catch {

@@ -218,7 +218,14 @@ export class LiveStreamingSession {
 					const work = this.#pendingPartial;
 					this.#pendingPartial = null;
 					const startedAt = performance.now();
-					const decoded = await this.#options.decode(this.#audio(work), "partial");
+					// Cap volatile partial previews to the trailing 12s so long
+					// continuous monologues don't stall CPU on repeated full-buffer decodes.
+					const maxPartialSamples = this.#sampleRate * 12;
+					let partialAudio = this.#audio(work);
+					if (partialAudio.length > maxPartialSamples) {
+						partialAudio = partialAudio.subarray(partialAudio.length - maxPartialSamples);
+					}
+					const decoded = await this.#options.decode(partialAudio, "partial");
 					if (work.timed) this.#endpointer?.notePartialDecode(performance.now() - startedAt);
 					if (this.#cancelled) return;
 					const text = stripPreviewPunctuation(decoded.trim());

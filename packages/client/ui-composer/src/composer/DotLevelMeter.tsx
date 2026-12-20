@@ -20,6 +20,11 @@ const COL_WEIGHTS = [0.55, 0.8, 1, 0.9, 1, 0.9, 1, 0.8, 0.55];
 const ROW_OFFSETS = [1.1, 0.55, 0]; // top, middle, bottom thresholds
 const DOTS = ROW_OFFSETS.flatMap(t => COL_WEIGHTS.map(w => ({ w, t })));
 
+function shapeLevel(raw: number): number {
+	const clamped = Math.min(1, Math.max(0, raw));
+	return clamped > 0.012 ? Math.min(1, clamped ** 0.65 * 1.28) : 0;
+}
+
 export function DotLevelMeter({
 	level,
 	levelRef,
@@ -43,8 +48,8 @@ export function DotLevelMeter({
 		const loop = (now: number): void => {
 			const dt = Math.min(50, now - last) / 16.7;
 			last = now;
-			const target = Math.min(1, Math.max(0, levelRef.current ?? 0));
-			const k = target > display ? 0.45 : 0.16;
+			const target = shapeLevel(levelRef.current ?? 0);
+			const k = target > display ? 0.52 : 0.14;
 			display += (target - display) * Math.min(1, k * dt);
 			rootRef.current?.style.setProperty("--voice-level", display.toFixed(3));
 			raf = requestAnimationFrame(loop);
@@ -55,7 +60,7 @@ export function DotLevelMeter({
 
 	const style =
 		level !== undefined && !levelRef
-			? ({ "--voice-level": String(Math.min(1, Math.max(0, level))) } as CSSProperties)
+			? ({ "--voice-level": shapeLevel(level).toFixed(3) } as CSSProperties)
 			: undefined;
 
 	return (

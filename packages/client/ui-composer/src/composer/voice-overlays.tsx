@@ -1,5 +1,4 @@
 import { t, tLoose } from "@musepi/client-core";
-import { HeightMorph } from "@musepi/client-ui-primitives";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { DictationRunNotice, VoiceStatusStrip } from "./action-buttons";
 import type { DictationRunInfo } from "./use-dictation";
@@ -16,6 +15,7 @@ export interface VoiceOverlaysProps {
 		phase: "idle" | "recording" | "transcribing";
 		secondsRef?: RefObject<number>;
 		levelRef?: RefObject<number>;
+		liveText?: string;
 		error: string | null;
 		notice?: DictationRunInfo | null;
 		lastRun?: DictationRunInfo | null;
@@ -27,14 +27,59 @@ export interface VoiceOverlaysProps {
 	showHint?: boolean;
 }
 
+const EXIT_DURATION_MS = 160;
+
+interface SurfaceSnapshot {
+	phase: "idle" | "recording" | "transcribing";
+	liveText?: string;
+	notice?: DictationRunInfo | null;
+	error: string | null;
+}
+
 export function VoiceOverlays({ dictation, modelKey, dialog, showHint = false }: VoiceOverlaysProps): ReactNode {
 	const [copied, setCopied] = useState(false);
 	const copyTimer = useRef<number | null>(null);
 	const rawText = dictation.lastRun?.rawText ?? "";
 
+	// Floating dock sits above the composer shell via absolute positioning,
+	// so it must not wrap in HeightMorph (whose transient overflow:hidden
+	// clips the capsule's soft outer shadow into a visible rectangular box).
+	// Instead, keep the last active surface mounted for EXIT_DURATION_MS so
+	// Esc-cancel and notice auto-dismiss slide/fade out cleanly instead of snapping.
+	const hasSurface = dictation.phase !== "idle" || Boolean(dictation.notice) || Boolean(dictation.error);
+	const [exiting, setExiting] = useState(false);
+	const [snapshot, setSnapshot] = useState<SurfaceSnapshot | null>(null);
+	const exitTimer = useRef<number | null>(null);
+
+	useEffect(() => {
+		if (hasSurface) {
+			if (exitTimer.current !== null) {
+				window.clearTimeout(exitTimer.current);
+				exitTimer.current = null;
+			}
+			setExiting(false);
+			setSnapshot({
+				phase: dictation.phase,
+				liveText: dictation.liveText,
+				notice: dictation.notice,
+				error: dictation.error,
+			});
+			return;
+		}
+		if (!snapshot) return;
+		setExiting(true);
+		if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+		exitTimer.current = window.setTimeout(() => {
+			exitTimer.current = null;
+			setExiting(false);
+			setSnapshot(null);
+		}, EXIT_DURATION_MS);
+	}, [hasSurface, dictation.phase, dictation.liveText, dictation.notice, dictation.error]);
+
 	useEffect(
 		() => () => {
 			if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+			if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
 		},
 		[],
 	);
@@ -51,38 +96,48 @@ export function VoiceOverlays({ dictation, modelKey, dialog, showHint = false }:
 			.catch(() => {});
 	};
 
-	// The overlays region stays mounted inside HeightMorph so strip /
-	// notice / error rows grow and shrink the composer with the shared
-	// spring morph instead of snapping its height (the composer frame
-	// itself has no height transition). fade stays off: the strip's own
-	// TextMorph already carries the phase change.
-	const morphKey = `${dictation.phase}|${dictation.error ? "error" : ""}|${dictation.notice ? "notice" : ""}`;
+	const active = hasSurface
+		? {
+				phase: dictation.phase,
+				liveText: dictation.liveText,
+				notice: dictation.notice,
+				error: dictation.error,
+			}
+		: snapshot;
+
 	return (
 		<>
-			<HeightMorph morphKey={morphKey} fade={false}>
-				{dictation.phase !== "idle" ? (
-					<VoiceStatusStrip
-						phase={dictation.phase}
-						secondsRef={dictation.secondsRef}
-						levelRef={dictation.levelRef}
-						meta={modelKey || null}
-					/>
-				) : dictation.notice ? (
-					<DictationRunNotice info={dictation.notice} />
-				) : null}
-				{dictation.error && (
-					<div className="gui-voice-error" role="status" aria-live="polite">
-						<span className="gui-voice-error-dot" aria-hidden />
-						<span className="min-w-0 flex-1">{dictation.error}</span>
-						{rawText && (
-							<button type="button" className="gui-voice-error-copy" onClick={copyRaw}>
-								{copied ? tLoose("Copied") : tLoose("Copy raw text")}
-							</button>
-						)}
-						{showHint && <span className="gui-voice-error-hint">{t("settings.voiceEscCancel")}</span>}
-					</div>
-				)}
-			</HeightMorph>
+			{active && (
+				<div
+					className="gui-voice-dock"
+					data-phase={active.phase}
+					data-exiting={exiting ? "true" : undefined}
+				>
+					{active.phase !== "idle" ? (
+						<VoiceStatusStrip
+							phase={active.phase}
+							secondsRef={dictation.secondsRef}
+							levelRef={dictation.levelRef}
+							liveText={active.liveText}
+							meta={modelKey || null}
+						/>
+					) : active.notice ? (
+						<DictationRunNotice info={active.notice} />
+					) : null}
+					{active.error && (
+						<div className="gui-voice-error" role="status" aria-live="polite">
+							<span className="gui-voice-error-dot" aria-hidden />
+							<span className="min-w-0 flex-1">{active.error}</span>
+							{rawText && (
+								<button type="button" className="gui-voice-error-copy" onClick={copyRaw}>
+									{copied ? tLoose("Copied") : tLoose("Copy raw text")}
+								</button>
+							)}
+							{showHint && <span className="gui-voice-error-hint">{t("settings.voiceEscCancel")}</span>}
+						</div>
+					)}
+				</div>
+			)}
 			{dialog}
 		</>
 	);

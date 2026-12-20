@@ -101,6 +101,8 @@ The desktop host re-exports the moved slot constants from `slot-host.tsx` during
 | Component | Purpose | When to use |
 | --- | --- | --- |
 | `GuiSelect` | Frosted dropdown | Any enum choice; renders as the segmented control when there are two options |
+| `FeedbackActionButton` | Action button with `idle → loading → success / error` state machine and `MorphIcon` transitions | Any verifiable or transient action (connection test, copy, verify, sync); never leave action buttons without tactile feedback |
+| `PresetCombobox` | Curated preset chips paired with an editable text input | Endpoints, models, templates, or any setting with common presets plus custom overrides |
 | `ContextMenu` | The unified floating menu | **Every** floating menu; never invent another menu style |
 | `DevServersSection` | Running dev servers, browser start page | `ManagedBrowserPane.tsx`; merges the port scan with terminal announcements |
 | `SplitterGrip` | The pill for a resizable seam | Any new splitter; **never hand-write `<span className="gui-split-grip">`** |

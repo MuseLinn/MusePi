@@ -24,6 +24,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
 import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
+import { useComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import {
@@ -44,7 +45,7 @@ import {
 	MockConversationPreview,
 	MockUserRow,
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Icon, Reveal } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,
@@ -55,6 +56,7 @@ import {
 	TTS_TIER_META,
 } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
 import { useExtensionRegistry } from "../../lib/slot-host";
+import { CloudSttConfigCard } from "./cloud-stt-card";
 import { DictationHistorySettings } from "./dictation-history";
 import { DictationPipelineSettings } from "./dictation-pipeline";
 import { GlobalDictationSettings } from "./global-dictation";
@@ -359,6 +361,8 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	// read through a ref so the dictation callbacks never go stale.
 	const pipelineRef = useRef({ replacements: "", cleanup: true });
 	const [previewModelKey, setPreviewModelKey] = useState("");
+	const [sttProvider, setSttProvider] = useState<"local" | "cloud">("local");
+	const [sttFallbackLocal, setSttFallbackLocal] = useState(true);
 	const stopRef = useRef<(() => void) | null>(null);
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
 	const [hasVoiceProfile, setHasVoiceProfile] = useState(false);
@@ -386,6 +390,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 	// ChatView reads), so the preview shows exactly what a conversation
 	// looks like under the current 外观 toggles.
 	const showAvatars = useAvatarPreference();
+	const composerInputStyle = useComposerInputStyle();
 	const refreshSpeaker = useCallback(async () => {
 		if (!rpc) return;
 		try {
@@ -510,20 +515,60 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 
 	return (
 		<>
-			{/* Compact voice overview card: surfaces the shared fluid orb, active
-			 * mic device, and live dictation state at the top of the page. */}
-			<div className="gui-settings-section">
-				<div className="gui-settings-group-card">
-					<div className="gui-settings-row">
-						<div className="flex min-w-0 flex-1 items-center gap-3">
-							<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={34} paused={!sttOn && !ttsOn} />
-							<div className="min-w-0 flex-1">
-								<div className="gui-settings-row-label">{t("settings.voiceInputDevice")}</div>
-								<div className="gui-settings-row-desc">{t("settings.voiceInputDeviceHint")}</div>
+			{/* Animated voice overview banner: matches the media settings hero
+			 * language with the live fluid VoiceOrb, engine/TTS status pills,
+			 * mic device picker, and an animated acoustic waveform stage. */}
+			<div className="gui-media-banner gui-voice-banner" data-voice-banner="">
+				<div className="gui-media-banner-main">
+					<span className="gui-voice-banner-orb">
+						<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={40} paused={!sttOn && !ttsOn} />
+					</span>
+					<div className="gui-media-banner-copy">
+						<div className="gui-media-banner-title">语音听写 · 语音朗读</div>
+						<p className="gui-media-banner-sub">
+							配置麦克风输入、本地/云端识别引擎与朗读音色，支持应用内与全局快捷键听写。
+						</p>
+						<div className="gui-media-banner-metrics">
+							<span className="gui-media-banner-pill">
+								<span className={`gui-media-banner-dot${sttOn ? " gui-media-banner-dot--on" : ""}`} aria-hidden="true" />
+								<span>识别引擎</span>
+								<strong>{!sttOn ? "已停用" : sttProvider === "cloud" ? "云端 API" : "本地模型"}</strong>
+							</span>
+							<span className="gui-media-banner-pill">
+								<span className={`gui-media-banner-dot${ttsOn ? " gui-media-banner-dot--on" : ""}`} aria-hidden="true" />
+								<span>语音朗读</span>
+								<strong>{ttsOn ? "已启用" : "已停用"}</strong>
+							</span>
+							<div className="gui-voice-banner-device">
+								<VoiceInputDevicePicker active={sttOn && !dictating} />
 							</div>
 						</div>
-						<VoiceInputDevicePicker active={sttOn && !dictating} />
 					</div>
+				</div>
+				<div className="gui-media-banner-stage gui-voice-banner-stage" aria-hidden="true">
+					<span className="gui-media-motif gui-media-motif--ring" />
+					<span className="gui-media-motif gui-media-motif--spark-a" />
+					<span className="gui-media-motif gui-media-motif--dot-a" />
+					<span className="gui-media-motif gui-media-motif--dot-b" />
+					<span className="gui-voice-stage-card">
+						<span className="gui-voice-stage-bars">
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+							<span className="gui-voice-stage-bar" />
+						</span>
+						<span className="gui-media-stage-shimmer" />
+					</span>
+					<span className="gui-voice-stage-caption">
+						<span className="gui-voice-stage-live-dot" />
+						<span className="gui-voice-stage-lines">
+							<span className="gui-voice-stage-line gui-voice-stage-line--a" />
+							<span className="gui-voice-stage-line gui-voice-stage-line--b" />
+						</span>
+					</span>
 				</div>
 			</div>
 			{/* All voice schema rows share one tab and group with the TUI.
@@ -538,6 +583,12 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				groups={["Speech"]}
 				excludeKeys={[
 					"stt.modelName",
+					"stt.provider",
+					"stt.cloudBaseUrl",
+					"stt.cloudApiKey",
+					"stt.cloudModel",
+					"stt.cloudPrompt",
+					"stt.cloudFallbackLocal",
 					"tts.localModel",
 					"dictation.globalEnabled",
 					"dictation.globalShortcut",
@@ -587,7 +638,18 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				onChanged={() => void refreshSpeaker()}
 			/>
 			{sttOn ? (
-				<SttModelPickerCard rpc={rpc} hiddenTiers={sttHiddenTiers} />
+				<>
+					<CloudSttConfigCard
+						rpc={rpc}
+						onStateChange={({ provider, fallbackLocal }) => {
+							setSttProvider(provider);
+							setSttFallbackLocal(fallbackLocal);
+						}}
+					/>
+					<Reveal open={sttProvider === "local" || sttFallbackLocal}>
+						<SttModelPickerCard rpc={rpc} hiddenTiers={sttHiddenTiers} />
+					</Reveal>
+				</>
 			) : (
 				<DisabledVoicePluginNote rpc={rpc} unitId="stt" copyKey="voice stt plugin disabled" />
 			)}
@@ -632,6 +694,15 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 					))}
 					composer={
 						<MockComposer
+							inputStyle={composerInputStyle}
+							voiceActive={
+								dictationPhase === "recording" || dictationPhase === "transcribing"
+									? dictationPhase
+									: undefined
+							}
+							onVoiceHoldStart={() => {
+								if (!dictating && sttOn && rpc) toggleDictation();
+							}}
 							overlays={
 								<VoiceOverlays
 									dictation={{
@@ -641,6 +712,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 												: "idle",
 										secondsRef: recordSecondsRef,
 										levelRef: recordLevelRef,
+										liveText: liveDictationText,
 										error: dictationError,
 									}}
 									modelKey={previewModelKey}

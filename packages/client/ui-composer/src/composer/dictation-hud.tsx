@@ -4,7 +4,7 @@ import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { TextMorph } from "@musepi/client-ui-composer/src/composer/TextMorph";
 import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { HeightMorph } from "@musepi/client-ui-primitives";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type DictationPhase = "hidden" | "recording" | "downloading" | "transcribing" | "inserting" | "done" | "error";
 
@@ -47,46 +47,56 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function DictationHudView({ state }: { state: DictationState }): React.ReactNode {
-	const message = state.message ? t((MESSAGES[state.message] ?? "settings.globalDictationFailed") as never) : "";
+	const visible = state.phase !== "hidden";
+	const lastVisibleRef = useRef<DictationState>(state);
+	if (visible) lastVisibleRef.current = state;
+	const shown = visible ? state : lastVisibleRef.current;
+
+	const message = shown.message ? t((MESSAGES[shown.message] ?? "settings.globalDictationFailed") as never) : "";
 	const title =
-		state.phase === "recording"
-			? `${t("settings.globalDictationListening")} ${state.seconds ?? 0}s`
-			: state.phase === "downloading"
-				? t("settings.globalDictationDownloading", { percent: String(state.percent ?? 0) })
-				: state.phase === "transcribing"
+		shown.phase === "recording"
+			? `${t("settings.globalDictationListening")} ${shown.seconds ?? 0}s`
+			: shown.phase === "downloading"
+				? t("settings.globalDictationDownloading", { percent: String(shown.percent ?? 0) })
+				: shown.phase === "transcribing"
 					? t("settings.globalDictationTranscribing")
-					: state.phase === "inserting"
+					: shown.phase === "inserting"
 						? t("settings.globalDictationInserting")
-						: state.phase === "done"
+						: shown.phase === "done"
 							? message || t("settings.globalDictationDone")
-							: state.phase === "error"
+							: shown.phase === "error"
 								? message || t("settings.globalDictationFailed")
 								: "";
 	const detail =
-		state.phase === "recording" && !state.partialText
+		shown.phase === "recording" && !shown.partialText
 			? t("settings.globalDictationListeningHint")
-			: (state.partialText ?? "");
+			: (shown.partialText ?? "");
 	const metaLine =
-		state.phase === "done" && state.meta ? formatDictationRunMeta(state.meta, key => tLoose(key as never)) : "";
-	const level = Math.min(1, Math.max(0, state.level ?? 0));
-	const showActions = state.phase === "recording" || state.phase === "error" || state.phase === "done";
+		shown.phase === "done" && shown.meta ? formatDictationRunMeta(shown.meta, key => tLoose(key as never)) : "";
+	const level = Math.min(1, Math.max(0, shown.level ?? 0));
+	const showActions = shown.phase === "recording" || shown.phase === "error" || shown.phase === "done";
+	const transcriptRef = useRef<HTMLSpanElement | null>(null);
+	useEffect(() => {
+		const el = transcriptRef.current;
+		if (el && shown.partialText) el.scrollTop = el.scrollHeight;
+	}, [shown.partialText]);
 	return (
-		<HeightMorph morphKey={state.phase} className="hud" fade={false}>
-			<div className="hud-inner" data-phase={state.phase}>
+		<HeightMorph morphKey={shown.phase} className="hud" fade={false}>
+			<div className="hud-inner" data-phase={shown.phase} data-visible={visible ? "true" : "false"}>
 				<div className="hud-glyph">
 					<VoiceOrb
-						phase={state.phase === "hidden" ? "idle" : state.phase}
+						phase={shown.phase === "hidden" ? "idle" : shown.phase}
 						level={level}
-						size={30}
-						paused={state.phase === "hidden"}
+						size={40}
+						paused={!visible}
 						className="hud-orb"
 					/>
 				</div>
 				<div className="hud-copy">
 					<TextMorph text={title} className="hud-title" />
 					{detail &&
-						(state.partialText ? (
-							<span className="hud-sub hud-sub--transcript" role="text">
+						(shown.partialText ? (
+							<span className="hud-sub hud-sub--transcript" role="text" ref={transcriptRef}>
 								{detail}
 							</span>
 						) : (
@@ -97,30 +107,30 @@ export function DictationHudView({ state }: { state: DictationState }): React.Re
 							{metaLine}
 						</span>
 					)}
-					{state.phase === "downloading" && (
+					{shown.phase === "downloading" && (
 						<div className="hud-progress">
-							<i style={{ width: `${state.percent ?? 0}%` }} />
+							<i style={{ width: `${shown.percent ?? 0}%` }} />
 						</div>
 					)}
 				</div>
 				{showActions && (
 					<div className="hud-actions">
-						{state.phase === "recording" && (
+						{shown.phase === "recording" && (
 							<button type="button" className="hud-btn" onClick={() => bridge?.action("cancel")}>
 								{t("settings.globalDictationCancel")}
 							</button>
 						)}
-						{state.phase === "error" && state.settings && (
+						{shown.phase === "error" && shown.settings && (
 							<button type="button" className="hud-btn" onClick={() => bridge?.action("settings")}>
 								{t("settings.globalDictationOpenSettings")}
 							</button>
 						)}
-						{state.phase === "error" && state.copy && (
+						{shown.phase === "error" && shown.copy && (
 							<button type="button" className="hud-btn hud-btn--primary" onClick={() => bridge?.action("copy")}>
 								{t("settings.globalDictationCopy")}
 							</button>
 						)}
-						{state.phase !== "recording" && (
+						{shown.phase !== "recording" && (
 							<button type="button" className="hud-btn" onClick={() => bridge?.action("close")}>
 								{t("settings.globalDictationClose")}
 							</button>

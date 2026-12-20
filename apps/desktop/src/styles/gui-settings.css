@@ -14664,3 +14664,410 @@ body.gui-resizing {
 		min-width: 0;
 	}
 }
+
+/* ── FeedbackActionButton, PresetCombobox & Cloud STT Card ─────────── */
+.gui-feedback-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition:
+		background 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+.gui-feedback-btn--success {
+	color: var(--color-success, var(--color-accent));
+	border-color: color-mix(in oklab, var(--color-success, var(--color-accent)) 42%, transparent);
+	background: color-mix(in oklab, var(--color-success, var(--color-accent)) 10%, transparent);
+}
+
+.gui-feedback-btn--error {
+	color: var(--color-danger, #dc2626);
+	border-color: color-mix(in oklab, var(--color-danger, #dc2626) 42%, transparent);
+	background: color-mix(in oklab, var(--color-danger, #dc2626) 10%, transparent);
+}
+
+.gui-preset-combobox {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+}
+
+.gui-preset-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-preset-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+	color: var(--color-text-muted);
+	font-size: 12px;
+	line-height: 1.3;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+.gui-preset-chip:hover:not(:disabled) {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	color: var(--color-text);
+}
+
+.gui-preset-chip.is-active {
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+	font-weight: 500;
+}
+
+.gui-preset-chip-badge {
+	padding: 1px 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.gui-settings-row--stack {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+}
+
+.gui-cloud-stt-panel {
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-secret-input-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+}
+
+.gui-secret-input {
+	width: 100%;
+	padding-right: 36px;
+}
+
+.gui-secret-toggle {
+	position: absolute;
+	right: 6px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-md);
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-secret-toggle:hover {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-cloud-stt-status {
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.gui-cloud-stt-status.is-ok {
+	color: var(--color-success, var(--color-accent));
+}
+
+.gui-cloud-stt-status.is-err {
+	color: var(--color-danger, #dc2626);
+}
+
+/* ── Media Banner Stage Artwork & Voice Animated Banner ────────────── */
+.gui-media-stage-art {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+.gui-media-art-sun {
+	fill: color-mix(in oklab, var(--color-warning, var(--accent, var(--color-accent))) 72%, #fff 28%);
+	opacity: 0.9;
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: gui-media-art-sun-pulse 5.2s ease-in-out infinite;
+}
+
+.gui-media-art-peak-far {
+	fill: color-mix(in oklab, var(--fg, var(--color-text)) 16%, transparent);
+}
+
+.gui-media-art-peak-near {
+	fill: color-mix(in oklab, var(--fg, var(--color-text)) 26%, transparent);
+}
+
+.gui-media-art-frame {
+	stroke: color-mix(in oklab, var(--fg, var(--color-text)) 32%, transparent);
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	opacity: 0.72;
+}
+
+.gui-media-art-orb {
+	fill: color-mix(in oklab, var(--accent, var(--color-accent)) 65%, #fff 35%);
+	opacity: 0.85;
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: gui-media-art-orb-drift 5.6s ease-in-out infinite;
+}
+
+.gui-media-art-wave-a,
+.gui-media-art-wave-b {
+	stroke-linecap: round;
+	fill: none;
+}
+
+.gui-media-art-wave-a {
+	stroke: color-mix(in oklab, var(--fg, var(--color-text)) 42%, transparent);
+	stroke-width: 1.8;
+	stroke-dasharray: 96;
+	stroke-dashoffset: 0;
+	animation: gui-media-art-wave-flow 4.8s ease-in-out infinite;
+}
+
+.gui-media-art-wave-b {
+	stroke: color-mix(in oklab, var(--accent, var(--color-accent)) 65%, transparent);
+	stroke-width: 1.5;
+	opacity: 0.78;
+	animation: gui-media-art-wave-flow 6.2s ease-in-out infinite reverse;
+}
+
+@keyframes gui-media-art-sun-pulse {
+	0%,
+	100% {
+		transform: scale(1) translate3d(0, 0, 0);
+		opacity: 0.85;
+	}
+	50% {
+		transform: scale(1.12) translate3d(1px, -1.5px, 0);
+		opacity: 1;
+	}
+}
+
+@keyframes gui-media-art-orb-drift {
+	0%,
+	100% {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	50% {
+		transform: translate3d(6px, -3px, 0) scale(1.1);
+	}
+}
+
+@keyframes gui-media-art-wave-flow {
+	0%,
+	100% {
+		transform: translate3d(-2px, 0, 0);
+	}
+	50% {
+		transform: translate3d(3px, -2px, 0);
+	}
+}
+
+/* Voice settings animated banner */
+.gui-voice-banner {
+	margin-bottom: 14px;
+}
+
+.gui-voice-banner-orb {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 10%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent, var(--color-accent)) 22%, var(--border));
+}
+
+.gui-voice-banner-device {
+	display: inline-flex;
+	align-items: center;
+}
+
+.gui-voice-stage-card {
+	position: absolute;
+	top: 4px;
+	left: 14px;
+	width: 112px;
+	height: 50px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--fg, var(--color-text)) 14%, transparent);
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--accent, var(--color-accent)) 36%, var(--surface, var(--color-surface))),
+		color-mix(in oklab, var(--color-info, var(--accent, var(--color-accent))) 20%, var(--surface, var(--color-surface)))
+	);
+	box-shadow: 0 8px 20px color-mix(in oklab, var(--color-text) 10%, transparent);
+	animation: gui-media-float-mid 6.4s ease-in-out infinite;
+}
+
+.gui-voice-stage-bars {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+}
+
+.gui-voice-stage-bar {
+	width: 4px;
+	height: 100%;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg, var(--color-text)) 78%, var(--accent, var(--color-accent)));
+	transform-origin: center;
+	animation: gui-voice-wave-bar 2.2s ease-in-out infinite;
+}
+
+.gui-voice-stage-bar:nth-child(1) {
+	animation-delay: 0s;
+	opacity: 0.55;
+}
+.gui-voice-stage-bar:nth-child(2) {
+	animation-delay: -0.35s;
+	opacity: 0.72;
+}
+.gui-voice-stage-bar:nth-child(3) {
+	animation-delay: -0.7s;
+	opacity: 0.88;
+}
+.gui-voice-stage-bar:nth-child(4) {
+	animation-delay: -1.05s;
+	opacity: 1;
+}
+.gui-voice-stage-bar:nth-child(5) {
+	animation-delay: -1.4s;
+	opacity: 0.88;
+}
+.gui-voice-stage-bar:nth-child(6) {
+	animation-delay: -1.75s;
+	opacity: 0.72;
+}
+.gui-voice-stage-bar:nth-child(7) {
+	animation-delay: -2.05s;
+	opacity: 0.55;
+}
+
+.gui-voice-stage-caption {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 98px;
+	height: 24px;
+	padding: 0 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg, var(--color-text)) 16%, transparent);
+	background: color-mix(in oklab, var(--surface, var(--color-surface)) 84%, transparent);
+	backdrop-filter: blur(12px);
+	box-shadow: 0 6px 16px color-mix(in oklab, var(--color-text) 12%, transparent);
+	animation: gui-media-float-video 5.8s ease-in-out infinite;
+}
+
+.gui-voice-stage-live-dot {
+	width: 6px;
+	height: 6px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--accent, var(--color-accent));
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent, var(--color-accent)) 22%, transparent);
+	animation: gui-media-spark-twinkle 2.8s ease-in-out infinite;
+}
+
+.gui-voice-stage-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-voice-stage-line {
+	display: block;
+	height: 2.5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg, var(--color-text)) 34%, transparent);
+	transform-origin: left center;
+}
+
+.gui-voice-stage-line--a {
+	width: 82%;
+	animation: gui-media-progress 4.2s ease-in-out infinite;
+}
+
+.gui-voice-stage-line--b {
+	width: 54%;
+	opacity: 0.65;
+	animation: gui-media-progress 4.2s ease-in-out infinite 0.6s;
+}
+
+@keyframes gui-voice-wave-bar {
+	0%,
+	100% {
+		transform: scaleY(0.28);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-media-art-sun,
+	.gui-media-art-orb,
+	.gui-media-art-wave-a,
+	.gui-media-art-wave-b,
+	.gui-voice-stage-card,
+	.gui-voice-stage-bar,
+	.gui-voice-stage-caption,
+	.gui-voice-stage-live-dot,
+	.gui-voice-stage-line {
+		animation: none;
+	}
+}
+
+.gui-motion-off .gui-media-art-sun,
+.gui-motion-off .gui-media-art-orb,
+.gui-motion-off .gui-media-art-wave-a,
+.gui-motion-off .gui-media-art-wave-b,
+.gui-motion-off .gui-voice-stage-card,
+.gui-motion-off .gui-voice-stage-bar,
+.gui-motion-off .gui-voice-stage-caption,
+.gui-motion-off .gui-voice-stage-live-dot,
+.gui-motion-off .gui-voice-stage-line {
+	animation: none;
+}

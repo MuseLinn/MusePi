@@ -84,8 +84,8 @@ export function VoiceButton({
 			aria-label={label}
 			data-state={state}
 		>
-			{state === "transcribing" ? (
-				<span className="gui-voice-spinner" />
+			{state === "recording" || state === "transcribing" ? (
+				<VoiceOrb phase={state} size={20} className="gui-voice-btn-orb" />
 			) : (
 				<Icon name="mic" className="h-3.5 w-3.5" />
 			)}
@@ -164,6 +164,7 @@ export function VoiceStatusStrip({
 	level = 0,
 	secondsRef,
 	levelRef,
+	liveText,
 	meta,
 }: {
 	phase: "recording" | "transcribing";
@@ -175,11 +176,15 @@ export function VoiceStatusStrip({
 	 *  the composer tree. */
 	secondsRef?: RefObject<number>;
 	levelRef?: RefObject<number>;
+	/** Live partial transcript rendered inside the floating capsule. */
+	liveText?: string;
 	/** Recognition model label shown trailing the phase (source line). */
 	meta?: string | null;
 }): ReactNode {
 	const recording = phase === "recording";
 	const secondsSpanRef = useRef<HTMLSpanElement | null>(null);
+	const textScrollRef = useRef<HTMLDivElement | null>(null);
+	const trimmedLive = liveText?.trim() ?? "";
 
 	// Seconds text via rAF + ref (only the changed integer writes move).
 	useEffect(() => {
@@ -198,32 +203,49 @@ export function VoiceStatusStrip({
 		return () => cancelAnimationFrame(raf);
 	}, [secondsRef, recording]);
 
+	useEffect(() => {
+		const el = textScrollRef.current;
+		if (el && trimmedLive) el.scrollTop = el.scrollHeight;
+	}, [trimmedLive]);
+
 	return (
 		<div
-			className={`gui-voice-strip${recording ? "" : " gui-voice-strip--transcribing"}`}
+			className={`gui-voice-strip${recording ? "" : " gui-voice-strip--transcribing"}${trimmedLive ? " gui-voice-strip--has-text" : ""}`}
 			data-phase={phase}
 			role="status"
 			aria-live="polite"
 		>
-			<VoiceOrb phase={phase} level={level} levelRef={levelRef} size={22} className="gui-voice-strip-orb" />
-			{recording ? (
-				<DotLevelMeter level={level} levelRef={levelRef} />
-			) : (
-				<span className="gui-voice-spinner" aria-hidden />
-			)}
-			<TextMorph
-				text={recording ? t("settings.voiceListening") : t("settings.voiceTranscribing")}
-				className="gui-voice-strip-label"
-			/>
-			{recording &&
-				(secondsRef ? (
-					<span className="gui-voice-strip-time" ref={secondsSpanRef}>
-						{Math.floor(secondsRef.current ?? 0)}s
-					</span>
-				) : (
-					<span className="gui-voice-strip-time">{seconds}s</span>
-				))}
-			{meta && <span className="gui-voice-strip-meta">{meta}</span>}
+			<VoiceOrb phase={phase} level={level} levelRef={levelRef} size={44} className="gui-voice-strip-orb" />
+			<div className="gui-voice-strip-body">
+				<div className="gui-voice-strip-head">
+					<TextMorph
+						text={recording ? t("settings.voiceListening") : t("settings.voiceTranscribing")}
+						className="gui-voice-strip-label"
+					/>
+					{recording &&
+						(secondsRef ? (
+							<span className="gui-voice-strip-time" ref={secondsSpanRef}>
+								{Math.floor(secondsRef.current ?? 0)}s
+							</span>
+						) : (
+							<span className="gui-voice-strip-time">{seconds}s</span>
+						))}
+					{meta && <span className="gui-voice-strip-meta">{meta}</span>}
+					<div className="gui-voice-strip-meter">
+						{recording ? (
+							<DotLevelMeter level={level} levelRef={levelRef} small />
+						) : (
+							<span className="gui-voice-spinner" aria-hidden />
+						)}
+					</div>
+				</div>
+				<div
+					className={`gui-voice-strip-text${trimmedLive ? "" : " gui-voice-strip-text--empty"}`}
+					ref={textScrollRef}
+				>
+					{trimmedLive || (recording ? t("settings.voiceInputTestDescription") : t("settings.voiceTranscribing"))}
+				</div>
+			</div>
 			<span className="gui-voice-strip-hint">
 				<kbd>{t("settings.voiceEscKey")}</kbd>
 				<span>{t("settings.cancel")}</span>

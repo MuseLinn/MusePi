@@ -26,94 +26,94 @@ interface OrbPalette {
 
 const PALETTES: Record<VoiceOrbPhase, OrbPalette> = {
 	idle: {
-		c1: [0.56, 0.72, 0.59],
-		c2: [0.83, 0.69, 0.52],
-		c3: [0.24, 0.28, 0.25],
-		speed: 0.55,
-		distort: 0.14,
-		ring: 0.18,
-		glow: 0.55,
+		c1: [0.3, 0.72, 0.62],
+		c2: [0.92, 0.74, 0.42],
+		c3: [0.14, 0.32, 0.36],
+		speed: 0.85,
+		distort: 0.26,
+		ring: 0.38,
+		glow: 0.76,
 	},
 	recording: {
-		c1: [0.91, 0.64, 0.42],
-		c2: [0.95, 0.84, 0.66],
-		c3: [0.64, 0.42, 0.32],
-		speed: 1.35,
-		distort: 0.44,
-		ring: 0.52,
+		c1: [0.98, 0.5, 0.24],
+		c2: [1.0, 0.82, 0.44],
+		c3: [0.78, 0.28, 0.22],
+		speed: 1.4,
+		distort: 0.4,
+		ring: 0.56,
 		glow: 0.9,
 	},
 	listening: {
-		c1: [0.91, 0.64, 0.42],
-		c2: [0.95, 0.84, 0.66],
-		c3: [0.64, 0.42, 0.32],
-		speed: 1.35,
-		distort: 0.44,
-		ring: 0.52,
+		c1: [0.98, 0.5, 0.24],
+		c2: [1.0, 0.82, 0.44],
+		c3: [0.78, 0.28, 0.22],
+		speed: 1.4,
+		distort: 0.4,
+		ring: 0.56,
 		glow: 0.9,
 	},
 	downloading: {
-		c1: [0.55, 0.69, 0.88],
-		c2: [0.76, 0.64, 0.88],
-		c3: [0.36, 0.58, 0.62],
+		c1: [0.34, 0.52, 0.92],
+		c2: [0.58, 0.44, 0.9],
+		c3: [0.16, 0.28, 0.54],
 		speed: 1.5,
 		distort: 0.22,
-		ring: 0.48,
-		glow: 0.75,
+		ring: 0.52,
+		glow: 0.78,
 	},
 	transcribing: {
-		c1: [0.55, 0.69, 0.88],
-		c2: [0.76, 0.64, 0.88],
-		c3: [0.36, 0.58, 0.62],
+		c1: [0.34, 0.52, 0.92],
+		c2: [0.58, 0.44, 0.9],
+		c3: [0.16, 0.28, 0.54],
 		speed: 1.85,
 		distort: 0.32,
-		ring: 0.42,
-		glow: 0.82,
+		ring: 0.48,
+		glow: 0.84,
 	},
 	inserting: {
-		c1: [0.36, 0.75, 0.66],
-		c2: [0.8, 0.92, 0.66],
-		c3: [0.16, 0.42, 0.48],
+		c1: [0.18, 0.68, 0.58],
+		c2: [0.6, 0.86, 0.52],
+		c3: [0.1, 0.34, 0.4],
 		speed: 2.1,
 		distort: 0.26,
 		ring: 0.68,
-		glow: 0.85,
+		glow: 0.86,
 	},
 	thinking: {
-		c1: [0.55, 0.69, 0.88],
-		c2: [0.76, 0.64, 0.88],
-		c3: [0.36, 0.58, 0.62],
+		c1: [0.34, 0.52, 0.92],
+		c2: [0.58, 0.44, 0.9],
+		c3: [0.16, 0.28, 0.54],
 		speed: 1.85,
 		distort: 0.32,
-		ring: 0.38,
-		glow: 0.82,
+		ring: 0.42,
+		glow: 0.84,
 	},
 	working: {
-		c1: [0.36, 0.75, 0.66],
-		c2: [0.8, 0.92, 0.66],
-		c3: [0.16, 0.42, 0.48],
+		c1: [0.18, 0.68, 0.58],
+		c2: [0.6, 0.86, 0.52],
+		c3: [0.1, 0.34, 0.4],
 		speed: 2.25,
 		distort: 0.28,
 		ring: 0.78,
 		glow: 0.88,
 	},
 	done: {
-		c1: [0.96, 0.8, 0.5],
-		c2: [0.68, 0.88, 0.72],
-		c3: [0.82, 0.58, 0.44],
+		c1: [0.92, 0.66, 0.28],
+		c2: [0.34, 0.74, 0.56],
+		c3: [0.58, 0.36, 0.2],
 		speed: 1.05,
 		distort: 0.2,
-		ring: 0.62,
-		glow: 1.0,
+		ring: 0.64,
+		glow: 0.95,
 	},
 	error: {
-		c1: [0.85, 0.42, 0.36],
-		c2: [0.94, 0.64, 0.54],
-		c3: [0.42, 0.18, 0.18],
+		c1: [0.88, 0.32, 0.28],
+		c2: [0.96, 0.54, 0.44],
+		c3: [0.42, 0.12, 0.12],
 		speed: 0.75,
 		distort: 0.18,
-		ring: 0.4,
-		glow: 0.72,
+		ring: 0.44,
+		glow: 0.76,
 	},
 };
 
@@ -172,22 +172,22 @@ void main() {
 	float w = sin(ang * 3.0 + u_time * 1.4) * 0.5
 		+ cos(ang * 5.0 - u_time * 1.8) * 0.3
 		+ sin(ang * 2.0 + u_time * 0.8) * 0.2;
-	float blobR = 0.56 + u_energy * 0.08 + w * (u_distort * (0.04 + u_energy * 0.09));
-	float halo = exp(-max(r - blobR, 0.0) * 4.8) * (0.34 + u_energy * 0.26) * u_glow;
+	float blobR = 0.52 + u_energy * 0.13 + w * (u_distort * (0.055 + u_energy * 0.14));
+	float halo = exp(-max(r - blobR, 0.0) * 4.4) * (0.34 + u_energy * 0.34) * u_glow;
 	vec2 nUv = uv / max(blobR, 0.001);
 	float q = fbm(nUv * 1.6 + vec2(u_time * 0.28, -u_time * 0.22));
 	float f = fbm(nUv * 2.1 + vec2(q * 1.7 - u_time * 0.32, q * 1.2 + u_time * 0.22));
 	vec3 col = mix(u_c3, u_c1, smoothstep(0.18, 0.78, f));
 	col = mix(col, u_c2, smoothstep(0.45, 0.92, q * 0.6 + f * 0.55));
 	float z = sqrt(max(0.0, 1.0 - min(dot(nUv, nUv), 1.0)));
-	float fres = pow(1.0 - z, 2.6);
-	col += mix(u_c2, vec3(1.0, 0.98, 0.92), 0.45) * fres * (0.78 + u_ring * 0.5);
+	float fres = pow(1.0 - z, 2.4);
+	col += mix(u_c2, vec3(1.0, 0.96, 0.90), 0.28) * fres * (0.58 + u_ring * 0.42);
 	float edge = smoothstep(blobR + 0.03, blobR - 0.02, r);
 	vec3 ringCol = mix(u_c1, u_c2, 0.5 + 0.5 * cos(ang - u_time * 1.5));
-	float ring = exp(-abs(r - (blobR + 0.08)) * 36.0) * u_ring * (0.55 + u_energy * 0.55);
+	float ring = exp(-abs(r - (blobR + 0.085)) * 30.0) * u_ring * (0.58 + u_energy * 0.65);
 	vec3 rgb = mix(u_c1 * halo + ringCol * ring, col, edge);
-	rgb = rgb / (rgb + vec3(0.85)) * 1.45;
-	gl_FragColor = vec4(rgb, clamp(edge + halo * 0.92 + ring * 0.8, 0.0, 1.0));
+	rgb = rgb / (rgb + vec3(0.72)) * 1.24;
+	gl_FragColor = vec4(rgb, clamp(edge + halo * 0.85 + ring * 0.78, 0.0, 1.0));
 }
 `;
 
@@ -328,8 +328,11 @@ export function VoiceOrb({
 
 			const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
 			if (!pausedRef.current && !hidden) {
-				const target = PALETTES[phaseRef.current] ?? PALETTES.idle;
-				const k = 1 - Math.exp(-dt * 5.0);
+				const phaseNow = phaseRef.current;
+				const target = PALETTES[phaseNow] ?? PALETTES.idle;
+				// Snappy yet fluid palette transition (~260ms) so quick local
+				// recording -> transcribing -> done handoffs visibly read.
+				const k = 1 - Math.exp(-dt * 6.5);
 				for (let i = 0; i < 3; i++) {
 					cur.c1[i] += (target.c1[i] - cur.c1[i]) * k;
 					cur.c2[i] += (target.c2[i] - cur.c2[i]) * k;
@@ -341,9 +344,23 @@ export function VoiceOrb({
 				cur.glow += (target.glow - cur.glow) * k;
 
 				const rawLevel = Math.min(1, Math.max(0, levelRef?.current ?? levelPropRef.current ?? 0));
-				const targetEnergy =
-					phaseRef.current === "idle" ? 0.14 + 0.06 * Math.sin(ts * 0.0014) : Math.max(0.18, rawLevel);
-				curEnergy += (targetEnergy - curEnergy) * (1 - Math.exp(-dt * 10.0));
+				// Perceptual curve boosts conversational RMS (0.08..0.35) so
+				// speech visibly drives fluid expansion without clipping loud peaks.
+				const shaped = rawLevel > 0.01 ? Math.min(1, rawLevel ** 0.58 * 1.18) : 0;
+				let targetEnergy: number;
+				if (phaseNow === "idle") {
+					targetEnergy = 0.14 + 0.055 * Math.sin(ts * 0.0016);
+				} else if (phaseNow === "transcribing" || phaseNow === "inserting" || phaseNow === "downloading") {
+					targetEnergy = 0.3 + 0.11 * Math.sin(ts * 0.0062);
+				} else if (phaseNow === "done") {
+					targetEnergy = 0.24 + 0.04 * Math.sin(ts * 0.0024);
+				} else {
+					const breath = 0.16 + 0.045 * Math.sin(ts * 0.0024);
+					targetEnergy = Math.max(breath, shaped);
+				}
+				// Fast attack / smooth release ballistics for responsive voice bounce.
+				const energyRate = targetEnergy > curEnergy ? 18.0 : 6.5;
+				curEnergy += (targetEnergy - curEnergy) * (1 - Math.exp(-dt * energyRate));
 				simTime += dt * (motion === "reduced" ? cur.speed * 0.35 : cur.speed);
 
 				gl.clearColor(0, 0, 0, 0);
@@ -385,14 +402,14 @@ export function VoiceOrb({
 
 	const cssOrbColor =
 		phase === "error"
-			? "radial-gradient(circle at 35% 30%, #f9d5cc, #d97b66 58%, #5e2a26)"
+			? "radial-gradient(circle at 35% 30%, #f9b5a6, #d9523e 56%, #5c1e1a)"
 			: phase === "recording" || phase === "listening"
-				? "radial-gradient(circle at 35% 30%, #fff0d8, #d4a373 58%, #6d4732)"
+				? "radial-gradient(circle at 35% 30%, #ffd599, #ea6f3a 56%, #7d2c20)"
 				: phase === "transcribing" || phase === "thinking" || phase === "downloading"
-					? "radial-gradient(circle at 35% 30%, #e7eef8, #8ea9cf 58%, #475b78)"
+					? "radial-gradient(circle at 35% 30%, #b8d0ff, #4f79e0 56%, #243b7a)"
 					: phase === "done"
-						? "radial-gradient(circle at 35% 30%, #fff6df, #f2cc8f 58%, #a67c46)"
-						: "radial-gradient(circle at 35% 30%, #f5e9d6, #8fb996 58%, #37433a)";
+						? "radial-gradient(circle at 35% 30%, #ffe6a8, #e0a33f 56%, #3c8c69)"
+						: "radial-gradient(circle at 35% 30%, #ffe0a3, #3da892 52%, #1d444d)";
 
 	return (
 		<span
@@ -409,6 +426,7 @@ export function VoiceOrb({
 						borderRadius: "50%",
 						background: cssOrbColor,
 						boxShadow: "0 0 12px color-mix(in srgb, currentColor 28%, transparent)",
+						transition: "background 360ms ease, box-shadow 360ms ease",
 					}}
 				/>
 			) : (

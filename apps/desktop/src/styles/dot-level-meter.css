@@ -17,12 +17,12 @@
 	height: 4px;
 	border-radius: 999px;
 	background: var(--dotlevel-color, var(--color-danger));
-	--lit: clamp(0, calc(var(--voice-level, 0) * var(--dot-w, 1) * 1.7 - var(--dot-t, 0)), 1);
-	transform: scale(calc(0.3 + var(--lit) * 0.75));
-	opacity: calc(0.35 + var(--lit) * 0.65);
+	--lit: clamp(0, calc(var(--voice-level, 0) * var(--dot-w, 1) * 1.85 - var(--dot-t, 0)), 1);
+	transform: scale(calc(0.32 + var(--lit) * 0.86));
+	opacity: calc(0.26 + var(--lit) * 0.74);
 	transition:
-		transform 70ms linear,
-		opacity 70ms linear;
+		transform 55ms linear,
+		opacity 55ms linear;
 }
 
 .gui-dotlevel--sm {

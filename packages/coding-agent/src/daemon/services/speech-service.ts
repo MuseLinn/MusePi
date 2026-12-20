@@ -30,6 +30,8 @@ export class SpeechService implements DaemonService {
 		"stt.modelDelete": "sttModelDelete",
 		"stt.modelDownload": "sttModelDownload",
 		"stt.transcribe": "sttTranscribe",
+		"stt.cloudStatus": "sttCloudStatus",
+		"stt.cloudTest": "sttCloudTest",
 		"stt.historyAdd": "sttHistoryAdd",
 		"stt.historyList": "sttHistoryList",
 		"stt.historyDelete": "sttHistoryDelete",
@@ -176,25 +178,72 @@ export class SpeechService implements DaemonService {
 	}
 
 	async sttTranscribe(params: unknown): Promise<unknown> {
-		// TUI-parity speech-to-text: same asr-client + local worker
-		// (sherpa-ONNX) the TUI uses — not Google's web service.
+		// TUI-parity speech-to-text: local sherpa-ONNX / transformers worker, or
+		// optional OpenAI-compatible cloud STT with automatic local fallback.
 		const p = (params ?? {}) as { audio: number[]; modelKey?: string; language?: string };
 		if (!Array.isArray(p.audio) || p.audio.length === 0) throw new Error("audio required (16kHz mono floats)");
 		const { sttClient } = await import("../../stt/asr-client");
 		const { resolveEnabledSttModel } = await import("../../voice/engine-denylist");
+		const { settings: appSettings } = await import("../../config/settings");
+		const samples = Float32Array.from(p.audio);
+
+		if (appSettings.get("stt.provider") === "cloud") {
+			const { buildCloudSttPrompt, transcribeCloudAudio } = await import("../../stt/cloud-stt");
+			const { normalizeSpeechLevel, trimSilence } = await import("../../stt/silence-trim");
+			const cleaned = normalizeSpeechLevel(trimSilence(samples));
+			const fallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
+			try {
+				const text = await transcribeCloudAudio(cleaned, {
+					baseUrl: appSettings.get("stt.cloudBaseUrl") as string | undefined,
+					apiKey: appSettings.get("stt.cloudApiKey") as string | undefined,
+					model: appSettings.get("stt.cloudModel") as string | undefined,
+					language: p.language,
+					prompt: buildCloudSttPrompt(
+						appSettings.get("stt.cloudPrompt") as string | undefined,
+						appSettings.get("stt.wordReplacements") as string | undefined,
+					),
+				});
+				return { text };
+			} catch (error) {
+				if (!fallbackLocal) throw error;
+			}
+		}
+
 		// Default follows the user's config (`stt.modelName`, TUI parity)
 		// instead of a hardcoded tier — the GUI mic otherwise silently
 		// uses a different model than the settings panel shows. Engine
 		// components disabled from the plugin page fall back to the
 		// first enabled tier (resolveEnabledSttModel), never a denied one.
-		const { settings: appSettings } = await import("../../config/settings");
 		const modelKey = p.modelKey
 			? resolveEnabledSttModel(p.modelKey).key
 			: resolveEnabledSttModel(appSettings.get("stt.modelName") as string | undefined).key;
-		const text = await sttClient.transcribe(modelKey, Float32Array.from(p.audio), {
+		const text = await sttClient.transcribe(modelKey, samples, {
 			...(p.language ? { language: p.language } : {}),
 		});
 		return { text };
+	}
+
+	async sttCloudStatus(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { baseUrl?: string };
+		const { detectCloudSttEnvKey, resolveCloudSttEndpoint } = await import("../../stt/cloud-stt");
+		const { settings: appSettings } = await import("../../config/settings");
+		const baseUrl = p.baseUrl ?? (appSettings.get("stt.cloudBaseUrl") as string | undefined);
+		const endpoint = resolveCloudSttEndpoint(baseUrl);
+		return {
+			endpoint,
+			envKeySource: detectCloudSttEnvKey(endpoint),
+		};
+	}
+
+	async sttCloudTest(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { baseUrl?: string; apiKey?: string; model?: string };
+		const { testCloudSttConnection } = await import("../../stt/cloud-stt");
+		const { settings: appSettings } = await import("../../config/settings");
+		return await testCloudSttConnection({
+			baseUrl: p.baseUrl !== undefined ? p.baseUrl : (appSettings.get("stt.cloudBaseUrl") as string | undefined),
+			apiKey: p.apiKey !== undefined ? p.apiKey : (appSettings.get("stt.cloudApiKey") as string | undefined),
+			model: p.model !== undefined ? p.model : (appSettings.get("stt.cloudModel") as string | undefined),
+		});
 	}
 
 	/**

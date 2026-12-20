@@ -3478,6 +3478,29 @@ export const settings = {
 	"Auto-enhance dictation": "自动增强听写",
 	"Dictation history": "听写历史",
 	"History retention (days)": "历史保留（天）",
+	"Speech Recognition Provider": "语音识别引擎",
+	"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).":
+		"选择离线本地转录（零接口费用）或 OpenAI 兼容的云端语音识别 API（中英混说与专有名词精度更高）。",
+	"Local (On-device)": "本地模型（离线）",
+	"Run local SenseVoice / Whisper / Parakeet models": "运行本地 SenseVoice / Whisper / Parakeet 模型",
+	"Cloud (OpenAI-compatible)": "云端 API（OpenAI 兼容）",
+	"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API":
+		"接入 OpenAI、Groq、SiliconFlow 或任意 /audio/transcriptions 兼容接口",
+	"Cloud STT Base URL": "云端接口地址（Base URL）",
+	"OpenAI-compatible API base URL (empty = https://api.openai.com/v1 or OPENAI_BASE_URL; e.g. https://api.groq.com/openai/v1).":
+		"OpenAI 兼容接口根地址（留空默认 https://api.openai.com/v1 或环境变量 OPENAI_BASE_URL）。",
+	"Cloud STT API Key": "云端 API Key",
+	"API key for cloud transcription (empty = falls back to OPENAI_API_KEY / GROQ_API_KEY).":
+		"云端语音识别密钥（留空自动读取 OPENAI_API_KEY / GROQ_API_KEY）。",
+	"Cloud STT Model": "云端识别模型",
+	"Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).":
+		"发送到 /audio/transcriptions 的模型 ID（如 gpt-4o-mini-transcribe、whisper-large-v3-turbo）。",
+	"Cloud STT Vocabulary Hint": "领域词表提示",
+	"Optional domain terms / hotwords sent as transcription prompt (automatically merged with target terms from Word Replacements).":
+		"可选专有名词或热词提示，会自动合并“常用词替换”中的目标词。",
+	"Fallback to Local Model on Cloud Error": "云端异常时自动回退本地模型",
+	"Automatically fall back to the selected local model if the cloud transcription API fails or times out.":
+		"当云端接口超时或报错时，自动降级使用已选本地模型继续转录。",
 	"Speaker Verification": "机主声纹验证",
 	"Speech Enhancement": "语音降噪",
 	"Prefer enrolled voice": "优先机主声音",

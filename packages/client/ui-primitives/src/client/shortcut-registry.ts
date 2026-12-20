@@ -99,6 +99,14 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		groupKey: "shortcut group composer",
 	},
 	{
+		id: "voice-input",
+		labelKey: "voice input shortcut",
+		descKey: "voice input shortcut desc",
+		def: "⌘⌥Space",
+		editable: false,
+		groupKey: "shortcut group composer",
+	},
+	{
 		id: "quote",
 		labelKey: "quote selection shortcut",
 		descKey: "quote selection shortcut desc",

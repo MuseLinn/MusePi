@@ -622,33 +622,182 @@
  * expanding capsule, which had already been tried and reverted by direction;
  * and the button's icon carried an endless opacity pulse on top of whatever
  * meter was beside it. One strip, one meter, and a button that only shows state. */
+.gui-voice-dock {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 12px);
+	transform: translateX(-50%);
+	z-index: 40;
+	max-width: min(460px, calc(100% - 16px));
+	width: max-content;
+	overflow: visible;
+	pointer-events: auto;
+	will-change: transform, opacity;
+	animation: gui-voice-dock-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-voice-dock[data-exiting="true"] {
+	pointer-events: none;
+	animation: gui-voice-dock-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes gui-voice-dock-in {
+	from {
+		opacity: 0;
+		transform: translateX(-50%) translateY(8px) scale(0.95);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(-50%) translateY(0) scale(1);
+	}
+}
+
+@keyframes gui-voice-dock-out {
+	from {
+		opacity: 1;
+		transform: translateX(-50%) translateY(0) scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: translateX(-50%) translateY(6px) scale(0.96);
+	}
+}
+
+@keyframes gui-voice-phase-pop {
+	0% {
+		transform: scale(0.94);
+	}
+	55% {
+		transform: scale(1.07);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+@keyframes gui-voice-text-in {
+	from {
+		opacity: 0.45;
+		transform: translateY(2px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.gui-voice-btn-orb {
+	display: inline-flex;
+	pointer-events: none;
+}
+
 .gui-voice-strip {
-	--dotlevel-color: var(--color-danger);
+	--dotlevel-color: color-mix(in oklab, #e05d36 92%, var(--color-danger));
+	position: relative;
+	z-index: 3;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	min-height: 26px;
-	margin: 0 6px;
-	padding: 3px 12px;
-	border: 1px solid var(--glass-hairline);
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--color-surface-raised) 76%, transparent);
-	box-shadow: inset 0 1px 0 var(--glass-rim-hi);
+	gap: 11px;
+	min-height: 60px;
+	margin: 0;
+	padding: 8px 14px 8px 10px;
+	border: 1px solid color-mix(in oklab, #e06d44 34%, var(--glass-hairline));
+	border-radius: 30px;
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, #e87242 5%, var(--color-surface-raised)) 0%,
+			color-mix(in srgb, var(--color-surface-raised) 95%, transparent) 100%
+		);
+	backdrop-filter: blur(22px) saturate(160%);
+	-webkit-backdrop-filter: blur(22px) saturate(160%);
+	box-shadow:
+		0 8px 20px -4px color-mix(in oklab, #b84a28 14%, rgb(0 0 0 / 12%)),
+		0 2px 6px -1px rgb(0 0 0 / 6%),
+		inset 0 1px 0 color-mix(in oklab, #fff 55%, var(--glass-rim-hi)),
+		inset 0 -1px 0 color-mix(in oklab, #e06d44 10%, transparent);
 	color: var(--color-text);
+	transition:
+		border-color 280ms ease,
+		box-shadow 280ms ease,
+		background 280ms ease;
+}
+
+.gui-voice-strip-orb {
+	filter: drop-shadow(0 2px 5px color-mix(in oklab, #e06d44 32%, transparent));
+	transition: filter 320ms ease;
+}
+
+.gui-voice-strip--has-text {
+	border-radius: 30px;
+	padding-block: 8px;
+}
+
+.gui-voice-strip-body {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 3px;
+	min-width: 152px;
+	max-width: min(320px, 52vw);
+}
+
+.gui-voice-strip-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
+
+.gui-voice-strip-meter {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	margin-left: 2px;
+}
+
+.gui-voice-strip-text {
+	min-height: 1.4em;
+	max-height: 2.8em;
+	overflow-y: auto;
+	scrollbar-width: none;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text);
+	word-break: break-word;
+	transition: color 200ms ease, opacity 200ms ease;
+}
+
+.gui-voice-strip--has-text .gui-voice-strip-text {
+	animation: gui-voice-text-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-voice-strip-text--empty {
+	color: color-mix(in oklab, var(--color-text) 46%, transparent);
+	font-weight: 400;
+	font-size: 12px;
+}
+
+.gui-voice-strip-text::-webkit-scrollbar {
+	display: none;
 }
 
 .gui-voice-strip-label {
-	font-size: var(--ui-font-size-xs);
+	font-size: 12.5px;
 	font-weight: 600;
-	line-height: 18px;
+	line-height: 16px;
+	letter-spacing: 0.01em;
+	color: var(--color-text);
 	white-space: nowrap;
 }
 
 .gui-voice-strip-time {
-	font-size: var(--ui-font-size-xs);
+	font-size: 12px;
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
-	line-height: 18px;
-	opacity: 0.85;
+	line-height: 16px;
+	color: color-mix(in oklab, #d95c38 88%, var(--color-text));
 }
 
 /* Trailing source slot: the recognition model while the act runs, and the
@@ -658,13 +807,20 @@
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+	padding: 1px 7px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 8%, transparent);
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
+	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
-	line-height: 18px;
+	line-height: 15px;
 }
 
 .gui-voice-strip-meta--done {
+	padding: 0;
+	border: none;
+	background: transparent;
 	color: var(--color-text-secondary, var(--color-text-muted));
 }
 
@@ -678,35 +834,181 @@
  * no longer "capturing", so the meter is gone (its spinner below takes
  * its place) rather than claiming a live input. Same shell as recording. */
 .gui-voice-strip--transcribing {
+	--dotlevel-color: var(--color-accent);
+	border-color: color-mix(in oklab, #5a82e6 36%, var(--glass-hairline));
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, #5a82e6 5%, var(--color-surface-raised)) 0%,
+			color-mix(in srgb, var(--color-surface-raised) 95%, transparent) 100%
+		);
+	box-shadow:
+		0 8px 20px -4px color-mix(in oklab, #4f79e0 14%, rgb(0 0 0 / 12%)),
+		0 2px 6px -1px rgb(0 0 0 / 6%),
+		inset 0 1px 0 color-mix(in oklab, #fff 55%, var(--glass-rim-hi)),
+		inset 0 -1px 0 color-mix(in oklab, #5a82e6 10%, transparent);
 	color: var(--color-text);
+}
+
+.gui-voice-strip--transcribing .gui-voice-strip-orb {
+	filter: drop-shadow(0 2px 5px color-mix(in oklab, #4f79e0 34%, transparent));
+	animation: gui-voice-phase-pop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-voice-strip--done {
+	min-height: 34px;
+	padding: 5px 14px;
+	border-color: color-mix(in oklab, var(--color-accent) 28%, var(--glass-hairline));
+	background: color-mix(in srgb, var(--color-surface-raised) 95%, transparent);
+	box-shadow:
+		0 6px 16px -4px rgb(0 0 0 / 10%),
+		inset 0 1px 0 var(--glass-rim-hi);
+	animation: gui-voice-text-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gui-voice-strip-hint {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	margin-left: auto;
+	margin-left: 4px;
+	padding-left: 11px;
+	border-left: 1px solid color-mix(in oklab, var(--color-text) 10%, transparent);
 	flex: none;
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-xs);
+	color: color-mix(in oklab, var(--color-text) 58%, transparent);
+	font-size: 11px;
 }
 
 .gui-voice-strip-hint kbd {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 27px;
-	height: 21px;
-	padding: 0 5px;
-	border: 0.5px solid var(--border);
+	min-width: 28px;
+	height: 20px;
+	padding: 0 6px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 15%, var(--border));
 	border-bottom-width: 2px;
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface-raised) 58%, transparent);
-	box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 24%, transparent);
-	color: var(--color-text-muted);
+	border-radius: 6px;
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, var(--color-text) 3%);
+	box-shadow: 0 1px 1px rgb(0 0 0 / 5%);
+	color: var(--color-text);
 	font-family: var(--font-mono);
 	font-size: 10px;
+	font-weight: 500;
 	line-height: 1;
+}
+
+/* Luminous edge glow applied to the inner composer frame so it strictly
+ * follows both pill and card radii without colliding with .gui-liquid-glass
+ * or getting clipped into a rectangle by outer hosts. */
+.gui-composer-shell[data-voice-hold="charging"] > .gui-composer-frame {
+	animation: gui-voice-edge-charge 400ms ease-out forwards;
+}
+
+.gui-composer-shell[data-voice-active="recording"] > .gui-composer-frame {
+	animation: gui-voice-edge-pulse 2.2s ease-in-out infinite;
+}
+
+.gui-composer-shell[data-voice-active="transcribing"] > .gui-composer-frame {
+	animation: gui-voice-edge-pulse-cool 2.2s ease-in-out infinite;
+}
+
+@keyframes gui-voice-edge-charge {
+	from {
+		box-shadow:
+			inset 0 0 0 1px color-mix(in oklab, #e87a4a 24%, transparent),
+			inset 0 0 8px color-mix(in oklab, #e87a4a 10%, transparent);
+	}
+	to {
+		box-shadow:
+			inset 0 0 0 1.5px color-mix(in oklab, #e87a4a 76%, transparent),
+			inset 0 0 14px color-mix(in oklab, #e87a4a 20%, transparent),
+			0 0 0 1.5px color-mix(in oklab, #e87a4a 36%, transparent);
+	}
+}
+
+@keyframes gui-voice-edge-pulse {
+	0%,
+	100% {
+		box-shadow:
+			inset 0 0 0 1.5px color-mix(in oklab, #e87242 66%, transparent),
+			inset 0 0 12px color-mix(in oklab, #e87242 14%, transparent),
+			0 0 0 1.5px color-mix(in oklab, #e87242 28%, transparent);
+	}
+	50% {
+		box-shadow:
+			inset 0 0 0 1.5px color-mix(in oklab, #f2944f 88%, transparent),
+			inset 0 0 18px color-mix(in oklab, #e87242 24%, transparent),
+			0 0 0 2px color-mix(in oklab, #f2944f 40%, transparent);
+	}
+}
+
+@keyframes gui-voice-edge-pulse-cool {
+	0%,
+	100% {
+		box-shadow:
+			inset 0 0 0 1.5px color-mix(in oklab, #5a82e6 62%, transparent),
+			inset 0 0 12px color-mix(in oklab, #5a82e6 14%, transparent),
+			0 0 0 1.5px color-mix(in oklab, #5a82e6 26%, transparent);
+	}
+	50% {
+		box-shadow:
+			inset 0 0 0 1.5px color-mix(in oklab, #7a6be8 82%, transparent),
+			inset 0 0 18px color-mix(in oklab, #5a82e6 22%, transparent),
+			0 0 0 2px color-mix(in oklab, #7a6be8 38%, transparent);
+	}
+}
+
+/* Settings → Voice → Global dictation interactive capsule preview */
+.gui-global-hud-preview-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 10px;
+	padding-top: 12px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.gui-global-hud-preview-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.gui-global-hud-preview-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 82px;
+	padding: 12px 16px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+}
+
+.gui-global-hud-preview-pill {
+	max-width: 100%;
+}
+
+.gui-global-hud-preview-pill--error {
+	border-color: color-mix(in oklab, var(--color-danger) 48%, var(--glass-hairline));
+	box-shadow:
+		0 10px 26px color-mix(in oklab, var(--color-danger) 14%, rgb(0 0 0 / 10%)),
+		inset 0 1px 0 var(--glass-rim-hi);
+}
+
+.gui-global-hud-preview-action {
+	flex: none;
+	margin-left: 6px;
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 14%, var(--border));
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.2;
+	white-space: nowrap;
 }
 
 /* Transcribing keeps the row visible for the whole wait: the capsule shows a

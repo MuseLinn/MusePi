@@ -62,6 +62,9 @@ export interface DictationController {
 	secondsRef: RefObject<number>;
 	/** Mic RMS level (0..1) as a live ref, same anti-rerender contract. */
 	levelRef: RefObject<number>;
+	/** Live in-progress transcript (committed + hypothesis) shown inside the
+	 *  floating voice capsule while listening/transcribing. */
+	liveText: string;
 	/** Last dictation failure (friendly copy); auto-dismisses after 6 s. */
 	error: string | null;
 	/** Most recent finished run (raw vs final + what the pipeline changed). */
@@ -123,6 +126,7 @@ export function useDictation(opts: {
 	const [error, setError] = useState<string | null>(null);
 	const errorTimer = useRef<number | null>(null);
 	const stopRef = useRef<(() => void) | null>(null);
+	const [liveText, setLiveText] = useState("");
 	const [lastRun, setLastRun] = useState<DictationRunInfo | null>(null);
 	const [notice, setNotice] = useState<DictationRunInfo | null>(null);
 	const noticeTimer = useRef<number | null>(null);
@@ -133,7 +137,7 @@ export function useDictation(opts: {
 	const showError = useCallback((message: string): void => {
 		setError(message);
 		if (errorTimer.current !== null) window.clearTimeout(errorTimer.current);
-		errorTimer.current = window.setTimeout(() => setError(null), 6000);
+		errorTimer.current = window.setTimeout(() => setError(null), 4500);
 	}, []);
 
 	// Settle: drop the live handle and return to idle (idempotent — voice.ts
@@ -142,6 +146,7 @@ export function useDictation(opts: {
 	// and the failed paths keep whatever was actually recognized.
 	const settle = useCallback((): void => {
 		stopRef.current = null;
+		setLiveText("");
 		setPhase("idle");
 	}, []);
 
@@ -152,6 +157,7 @@ export function useDictation(opts: {
 		runSeqRef.current++;
 		stopRef.current = null;
 		optsRef.current.editor?.current?.cancelDictation();
+		setLiveText("");
 		setPhase("idle");
 	}, []);
 
@@ -175,6 +181,7 @@ export function useDictation(opts: {
 		}
 		secondsRef.current = 0;
 		levelRef.current = 0;
+		setLiveText("");
 		setNotice(null);
 		const myRun = ++runSeqRef.current;
 		// The anchored region this dictation owns: committed words plus the run
@@ -225,7 +232,7 @@ export function useDictation(opts: {
 				setLastRun(info);
 				setNotice(info.finalText ? info : null);
 				if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
-				noticeTimer.current = window.setTimeout(() => setNotice(null), 4000);
+				noticeTimer.current = window.setTimeout(() => setNotice(null), 1600);
 				optsRef.current.onRunComplete?.(info);
 				if (maySubmit) {
 					const utterance = spoken.committed.trim() || finalText;
@@ -247,7 +254,7 @@ export function useDictation(opts: {
 				if (processed.text) {
 					spoken.committed = processed.text;
 					spoken.hypothesis = "";
-					write();
+					setLiveText(processed.text);
 				}
 				setPhase("transcribing");
 				void enhanceFinal(processed.text)
@@ -268,17 +275,15 @@ export function useDictation(opts: {
 			deviceId: getVoiceInputDevice() ?? undefined,
 			streaming: true,
 			onPartial: text => {
-				// The in-progress run replaces itself in place, so the phrase never
-				// jumps ahead of the committed words it follows.
+				// Keep the composer draft clean while speaking: live captions
+				// stay in the floating capsule and commit atomically at finish.
 				spoken.hypothesis = text;
-				write();
+				setLiveText(`${spoken.committed}${spoken.hypothesis}`);
 			},
 			onSegment: text => {
-				// A finished run joins the committed text and clears the provisional
-				// copy — one region, rewritten once, never appended to the draft.
 				spoken.committed = `${spoken.committed}${text}`;
 				spoken.hypothesis = "";
-				write();
+				setLiveText(spoken.committed);
 			},
 			onReview: transcript => {
 				// Uncertain speaker match: keep it as a plain draft, no auto-send.
@@ -337,6 +342,7 @@ export function useDictation(opts: {
 			runSeqRef.current++;
 			stopRef.current = null;
 			optsRef.current.editor?.current?.cancelDictation();
+			setLiveText("");
 			setPhase("idle");
 		};
 		window.addEventListener("keydown", onKey, true);
@@ -361,5 +367,5 @@ export function useDictation(opts: {
 		setError(null);
 	}, []);
 
-	return { phase, secondsRef, levelRef, error, lastRun, notice, toggle, dismissError };
+	return { phase, secondsRef, levelRef, liveText, error, lastRun, notice, toggle, dismissError };
 }

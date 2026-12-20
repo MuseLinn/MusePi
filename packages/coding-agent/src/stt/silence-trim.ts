@@ -50,3 +50,36 @@ export function trimSilence(audio: Float32Array, sampleRate = 16_000): Float32Ar
 	if (startSample <= 0 && endSample >= audio.length) return audio;
 	return audio.subarray(startSample, endSample);
 }
+
+const TARGET_SPEECH_RMS = 0.11;
+const MIN_NORM_RMS = 0.004;
+const MAX_NORM_GAIN = 6.0;
+const PEAK_LIMIT = 0.95;
+
+/**
+ * Gentle soft-AGC for quiet microphones: lifts low-volume speech toward a
+ * consistent RMS floor before ASR decoding while leaving normal/loud audio
+ * untouched and never amplifying pure room-tone silence.
+ */
+export function normalizeSpeechLevel(audio: Float32Array): Float32Array {
+	if (audio.length === 0) return audio;
+	let sumSq = 0;
+	let peak = 0;
+	for (let i = 0; i < audio.length; i += 1) {
+		const v = audio[i] ?? 0;
+		sumSq += v * v;
+		const abs = Math.abs(v);
+		if (abs > peak) peak = abs;
+	}
+	const currentRms = Math.sqrt(sumSq / audio.length);
+	if (currentRms < MIN_NORM_RMS || currentRms >= TARGET_SPEECH_RMS || peak <= 0) {
+		return audio;
+	}
+	const gain = Math.min(MAX_NORM_GAIN, TARGET_SPEECH_RMS / currentRms, PEAK_LIMIT / peak);
+	if (gain <= 1.12) return audio;
+	const out = new Float32Array(audio.length);
+	for (let i = 0; i < audio.length; i += 1) {
+		out[i] = Math.max(-1, Math.min(1, (audio[i] ?? 0) * gain));
+	}
+	return out;
+}

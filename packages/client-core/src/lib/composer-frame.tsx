@@ -28,6 +28,7 @@ import {
 	composerFormThreshold,
 } from "./composer-form";
 import { useComposerInputStyle } from "./composer-input-style";
+import { useComposerVoiceHold } from "./use-composer-voice-hold";
 
 /**
  * Shared composer container (welcome + in-session parity): one frame shell
@@ -586,6 +587,9 @@ export function ComposerFrame({
 	textLength = 0,
 	shellHeader = null,
 	frameOnly = false,
+	voiceDock = null,
+	voiceActive,
+	onVoiceHoldStart,
 }: {
 	className?: string;
 	/** Textarea + any floating menus the composer needs (absolute). */
@@ -663,10 +667,21 @@ export function ComposerFrame({
 	 *  composer keeps its three-row frame and BorderBeam geometry). Session
 	 *  composers — shared by workbench and bot lanes — honor the preference. */
 	frameOnly?: boolean;
+	/** Floating voice status dock rendered directly inside the outer shell,
+	 *  above the inner frame so overflow clipping and frost corners never interfere. */
+	voiceDock?: ReactNode;
+	/** Active voice phase driving the composer shell's luminous edge glow. */
+	voiceActive?: "recording" | "transcribing";
+	/** Callback fired after a stationary long-press inside the composer. */
+	onVoiceHoldStart?: () => void;
 }): ReactNode {
 	const shellRef = useRef<HTMLDivElement | null>(null);
 	const form = useComposerForm(attachments.length > 0, frameOnly, shellRef, textLength);
 	useComposerFrameHeightMorph(shellRef);
+	const voiceHold = useComposerVoiceHold({
+		enabled: Boolean(onVoiceHoldStart) && !voiceActive,
+		onTrigger: onVoiceHoldStart,
+	});
 	const seasonal = useSeasonalTouches();
 	const activeSeason: SeasonId = seasonal.activeSeason;
 	const seasonalActive = snow && seasonal.enabled;
@@ -879,7 +894,11 @@ export function ComposerFrame({
 			data-snow={seasonalActive ? "true" : undefined}
 			data-season={seasonalActive ? activeSeason : undefined}
 			data-has-header={shellHeader ? "true" : undefined}
+			data-voice-active={voiceActive || undefined}
+			data-voice-hold={voiceHold.charging ? "charging" : undefined}
+			{...voiceHold.handlers}
 		>
+			{voiceDock}
 			{seasonalActive && (
 				<div className="gui-seasonal-hide-zone">
 					<button

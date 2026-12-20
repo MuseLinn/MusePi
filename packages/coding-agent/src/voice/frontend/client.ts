@@ -66,7 +66,11 @@ export class VoiceFrontendClient {
 		// a second endpointer would re-segment audio the worker already owns and
 		// hold every commit until `stream_stop`.
 		const gated = options.speakerMode !== "off" || options.enhanceAudio;
-		const endpointer = new StreamEndpointer();
+		const clampedEndMs =
+			typeof options.vadEndMs === "number" && Number.isFinite(options.vadEndMs)
+				? Math.max(250, Math.min(3000, Math.round(options.vadEndMs)))
+				: undefined;
+		const endpointer = new StreamEndpointer(clampedEndMs !== undefined ? { endSilenceMs: clampedEndMs } : undefined);
 		const results: FrontendStreamResult[] = [];
 		/** Gated only: ASR segment index -> the frontend result it decodes. */
 		const asrSegments: FrontendStreamResult[] = [];
@@ -93,6 +97,7 @@ export class VoiceFrontendClient {
 
 		const asr = this.#asrStreamFactory(options.modelKey, {
 			language: options.language,
+			vadEndMs: clampedEndMs,
 			onPartial: text => emitPartial(text, EMPTY_AUDIO),
 			onSegment: (text, index) => {
 				if (cancelled) return;
@@ -120,7 +125,7 @@ export class VoiceFrontendClient {
 
 		const processEvent = (event: EndpointerEvent): Promise<void> => {
 			if (event.kind !== "segment" || cancelled) return queue;
-			if (pending >= 4) {
+			if (pending >= 8) {
 				failure = new Error("Voice frontend is busy; stop and retry");
 				cancelled = true;
 				asr.cancel();

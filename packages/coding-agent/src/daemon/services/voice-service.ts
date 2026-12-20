@@ -48,6 +48,21 @@ export class VoiceService implements DaemonService {
 	} as const;
 
 	readonly #deps: VoiceServiceDeps;
+	readonly #cloudStreams = new Map<
+		string,
+		{
+			chunks: Float32Array[];
+			totalSamples: number;
+			modelKey: string;
+			language?: string;
+			baseUrl?: string;
+			apiKey?: string;
+			cloudModel?: string;
+			prompt?: string;
+			fallbackLocal: boolean;
+		}
+	>();
+	#nextCloudStreamId = 0;
 
 	constructor(deps: VoiceServiceDeps) {
 		this.#deps = deps;
@@ -122,6 +137,7 @@ export class VoiceService implements DaemonService {
 		const p = (params ?? {}) as {
 			modelKey?: string;
 			language?: string;
+			vadEndMs?: number;
 			speakerMode?: "off" | "prefer" | "strict";
 			enhanceAudio?: boolean;
 			enrollment?: number[][];
@@ -132,11 +148,58 @@ export class VoiceService implements DaemonService {
 		const { isSttModelKey } = await import("../../stt/models");
 		if (!isSttModelKey(p.modelKey)) throw new Error(`unknown speech model: ${p.modelKey}`);
 		if (p.speakerMode && !["off", "prefer", "strict"].includes(p.speakerMode)) throw new Error("invalid speakerMode");
+
+		let configuredVadEndMs: number | undefined;
+		let useCloud = false;
+		let cloudBaseUrl: string | undefined;
+		let cloudApiKey: string | undefined;
+		let cloudModel: string | undefined;
+		let cloudPrompt: string | undefined;
+		let cloudFallbackLocal = true;
+		try {
+			const { settings: appSettings } = await import("../../config/settings");
+			const rawVad = Number(appSettings.get("stt.vadEndMs"));
+			if (Number.isFinite(rawVad) && rawVad > 0) configuredVadEndMs = rawVad;
+			if (appSettings.get("stt.provider") === "cloud") {
+				const { buildCloudSttPrompt } = await import("../../stt/cloud-stt");
+				useCloud = true;
+				cloudBaseUrl = appSettings.get("stt.cloudBaseUrl") as string | undefined;
+				cloudApiKey = appSettings.get("stt.cloudApiKey") as string | undefined;
+				cloudModel = appSettings.get("stt.cloudModel") as string | undefined;
+				cloudPrompt = buildCloudSttPrompt(
+					appSettings.get("stt.cloudPrompt") as string | undefined,
+					appSettings.get("stt.wordReplacements") as string | undefined,
+				);
+				cloudFallbackLocal = appSettings.get("stt.cloudFallbackLocal") !== false;
+			}
+		} catch {
+			// Bare test harness without initialized settings store: stay on local path.
+		}
+
+		if (useCloud) {
+			const sessionId = `voice-cloud-${++this.#nextCloudStreamId}`;
+			this.#cloudStreams.set(sessionId, {
+				chunks: [],
+				totalSamples: 0,
+				modelKey: p.modelKey,
+				language: p.language,
+				baseUrl: cloudBaseUrl,
+				apiKey: cloudApiKey,
+				cloudModel,
+				prompt: cloudPrompt,
+				fallbackLocal: cloudFallbackLocal,
+			});
+			return { sessionId };
+		}
+
+		const vadEndMs =
+			typeof p.vadEndMs === "number" && Number.isFinite(p.vadEndMs) && p.vadEndMs > 0 ? p.vadEndMs : configuredVadEndMs;
 		const { getVoiceFrontendService } = await import("../../voice/frontend/service");
 		const sessionId = await getVoiceFrontendService().streamStart(
 			{
 				modelKey: p.modelKey,
 				language: p.language,
+				vadEndMs,
 				speakerMode: p.speakerMode ?? "off",
 				enhanceAudio: p.enhanceAudio ?? false,
 				enrollment: p.enrollment,
@@ -171,6 +234,16 @@ export class VoiceService implements DaemonService {
 		const p = (params ?? {}) as { sessionId?: string; audio?: number[] };
 		if (!p.sessionId) throw new Error("sessionId required");
 		if (!Array.isArray(p.audio) || p.audio.length === 0) throw new Error("audio required");
+		const cloud = this.#cloudStreams.get(p.sessionId);
+		if (cloud) {
+			const maxSamples = 16_000 * 600;
+			if (cloud.totalSamples + p.audio.length <= maxSamples) {
+				const chunk = Float32Array.from(p.audio);
+				cloud.chunks.push(chunk);
+				cloud.totalSamples += chunk.length;
+			}
+			return { ok: true };
+		}
 		const { getVoiceFrontendService } = await import("../../voice/frontend/service");
 		getVoiceFrontendService().streamAudio(p.sessionId, Float32Array.from(p.audio));
 		return { ok: true };
@@ -179,6 +252,45 @@ export class VoiceService implements DaemonService {
 	async frontendStreamStop(params: unknown) {
 		const p = (params ?? {}) as { sessionId?: string };
 		if (!p.sessionId) throw new Error("sessionId required");
+		const cloud = this.#cloudStreams.get(p.sessionId);
+		if (cloud) {
+			this.#cloudStreams.delete(p.sessionId);
+			if (cloud.totalSamples === 0) return { results: [], text: "" };
+			const merged = new Float32Array(cloud.totalSamples);
+			let offset = 0;
+			for (const chunk of cloud.chunks) {
+				merged.set(chunk, offset);
+				offset += chunk.length;
+			}
+			const { normalizeSpeechLevel, trimSilence } = await import("../../stt/silence-trim");
+			const prepared = normalizeSpeechLevel(trimSilence(merged));
+			const { transcribeCloudAudio } = await import("../../stt/cloud-stt");
+			let text = "";
+			try {
+				text = await transcribeCloudAudio(prepared, {
+					baseUrl: cloud.baseUrl,
+					apiKey: cloud.apiKey,
+					model: cloud.cloudModel,
+					language: cloud.language,
+					prompt: cloud.prompt,
+				});
+			} catch (error) {
+				if (!cloud.fallbackLocal) throw error;
+				const { sttClient } = await import("../../stt/asr-client");
+				const { resolveEnabledSttModel } = await import("../../voice/engine-denylist");
+				const localKey = resolveEnabledSttModel(cloud.modelKey).key;
+				text = await sttClient.transcribe(localKey, prepared, {
+					...(cloud.language ? { language: cloud.language } : {}),
+				});
+			}
+			const clean = text.trim();
+			return {
+				results: clean
+					? [{ segmentId: 0, audio: new Float32Array(0), state: "accept" as const, score: null, enhanced: false, text: clean }]
+					: [],
+				text: clean,
+			};
+		}
 		const { getVoiceFrontendService } = await import("../../voice/frontend/service");
 		return await getVoiceFrontendService().streamStop(p.sessionId);
 	}
@@ -186,6 +298,7 @@ export class VoiceService implements DaemonService {
 	async frontendStreamCancel(params: unknown) {
 		const p = (params ?? {}) as { sessionId?: string };
 		if (!p.sessionId) throw new Error("sessionId required");
+		if (this.#cloudStreams.delete(p.sessionId)) return { ok: true };
 		const { getVoiceFrontendService } = await import("../../voice/frontend/service");
 		getVoiceFrontendService().streamCancel(p.sessionId);
 		return { ok: true };

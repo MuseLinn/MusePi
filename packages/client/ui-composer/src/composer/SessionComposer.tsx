@@ -2271,6 +2271,15 @@ export function SessionComposer({
 			<ComposerFrame
 				textLength={text.length}
 				onEditTextAttachment={onEditPaste}
+				voiceActive={
+					dictation.phase === "recording" || dictation.phase === "transcribing" ? dictation.phase : undefined
+				}
+				onVoiceHoldStart={() => {
+					if (dictation.phase === "idle") void voiceSetup.onToggle();
+				}}
+				voiceDock={
+					<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
+				}
 				belowRow={
 					<>
 						{/* conversation.composer.dock 座位槽：输入卡下方、整行居中的一条——读数类
@@ -2594,7 +2603,6 @@ export function SessionComposer({
 				}
 			>
 				{voiceCallState && onEndVoiceCall ? <VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} /> : null}
-				<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
 				<HeightMorph
 					morphKey={`${correctionSuggestion ? "correction" : ""}|${slashNotice ? slashNotice.level + slashNotice.text : ""}`}
 					fade={false}

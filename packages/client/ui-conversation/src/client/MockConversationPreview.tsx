@@ -44,6 +44,7 @@ import "./preview";
 import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "@musepi/client-core/src/lib/agent-role";
 import type { ComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
+import { useComposerVoiceHold } from "@musepi/client-core/src/lib/use-composer-voice-hold";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
 
@@ -184,21 +185,29 @@ export function MockComposer({
 	input,
 	overlays,
 	inputStyle = "frame",
+	voiceActive,
+	onVoiceHoldStart,
 }: {
 	mic?: ReactNode;
 	/** Input-area override; defaults to the localized placeholder. */
 	input?: ReactNode;
-	/** Live-state surfaces above the input row (the real composer's
-	 *  VoiceOverlays slot), so a live preview shows the same strip the
-	 *  real composer shows instead of painting status into the input. */
+	/** Live-state surfaces docked above the shell (the real composer's
+	 *  VoiceOverlays slot), kept outside the inner frame so frost corners
+	 *  and overflow clipping never interfere. */
 	overlays?: ReactNode;
-	/** Render the mock in the chosen composer form. The appearance hero passes
-	 *  the live `composerInputStyle` preference; other hosts (the voice-test
-	 *  live-mic composer) keep the default frame so their controls stay put. */
+	/** Render the mock in the chosen composer form. */
 	inputStyle?: ComposerInputStyle;
+	/** Active voice phase driving the preview shell's luminous edge glow. */
+	voiceActive?: "recording" | "transcribing";
+	/** Callback fired after a stationary long-press inside the preview composer. */
+	onVoiceHoldStart?: () => void;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
 	const pill = inputStyle === "pill";
+	const voiceHold = useComposerVoiceHold({
+		enabled: Boolean(onVoiceHoldStart) && !voiceActive,
+		onTrigger: onVoiceHoldStart,
+	});
 	return (
 		<div
 			// The tray is the floating pane, exactly as in the real ComposerFrame:
@@ -208,14 +217,17 @@ export function MockComposer({
 			}`}
 			data-snow={seasonal.enabled ? "true" : undefined}
 			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+			data-voice-active={voiceActive || undefined}
+			data-voice-hold={voiceHold.charging ? "charging" : undefined}
+			{...voiceHold.handlers}
 		>
+			{overlays}
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
 			<div
 				className={`gui-effect-preview-composer gui-composer-frame${pill ? " gui-composer-frame--pill" : ""}`}
 				data-composer-form={pill ? "pill" : "frame"}
 			>
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
-				{overlays}
 				<div className="gui-effect-preview-inputrow">
 					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>
 				</div>

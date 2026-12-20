@@ -1703,6 +1703,17 @@ export function HeroComposer({
 								: null
 						}
 						attachments={attachments}
+						voiceActive={
+							dictation.phase === "recording" || dictation.phase === "transcribing"
+								? dictation.phase
+								: undefined
+						}
+						onVoiceHoldStart={() => {
+							if (dictation.phase === "idle") void voiceSetup.onToggle();
+						}}
+						voiceDock={
+							<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
+						}
 						aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
 						{...attachmentChipActions({
 							attachments,
@@ -1842,7 +1853,6 @@ export function HeroComposer({
 							</>
 						}
 					>
-						<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
 						<div className="gui-welcome-ta-wrap flex items-start gap-1.5">
 							{quotes.length > 0 && (
 								<div className="gui-welcome-quotes">

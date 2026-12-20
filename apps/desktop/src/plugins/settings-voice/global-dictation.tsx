@@ -11,6 +11,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { VoiceOrb, type VoiceOrbPhase } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
@@ -223,6 +224,66 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					</div>
 				)}
 				{error && <div className="gui-settings-row-desc">{error}</div>}
+				<GlobalDictationPreview />
+			</div>
+		</div>
+	);
+}
+
+type PreviewStage = "recording" | "transcribing" | "done" | "error";
+
+function GlobalDictationPreview(): ReactNode {
+	const [stage, setStage] = useState<PreviewStage>("recording");
+	const orbPhase: VoiceOrbPhase =
+		stage === "recording" ? "recording" : stage === "transcribing" ? "transcribing" : stage === "done" ? "done" : "error";
+	const title =
+		stage === "recording"
+			? `${t("settings.globalDictationListening")} 3s`
+			: stage === "transcribing"
+				? t("settings.globalDictationTranscribing")
+				: stage === "done"
+					? t("settings.globalDictationDone")
+					: t("settings.globalDictationPasteFailed");
+	const subtitle =
+		stage === "recording"
+			? "帮我把这段会议纪要整理成三条待办事项…"
+			: stage === "transcribing"
+				? "帮我把这段会议纪要整理成三条待办事项…"
+				: stage === "done"
+					? "sensevoice · 180 ms · 已清理"
+					: "已复制到剪贴板，按 Ctrl+V 手动粘贴";
+	const actionLabel =
+		stage === "recording" ? t("settings.globalDictationCancel") : stage === "error" ? t("settings.globalDictationCopy") : t("settings.globalDictationClose");
+	return (
+		<div className="gui-global-hud-preview-wrap">
+			<div className="gui-global-hud-preview-head">
+				<span className="gui-settings-row-desc">全局听写胶囊预览</span>
+				<Segmented
+					ariaLabel="全局听写胶囊预览状态"
+					value={stage}
+					options={[
+						{ value: "recording", label: "聆听" },
+						{ value: "transcribing", label: "转写" },
+						{ value: "done", label: "完成" },
+						{ value: "error", label: "异常" },
+					]}
+					onChange={next => setStage(next as PreviewStage)}
+				/>
+			</div>
+			<div className="gui-global-hud-preview-stage">
+				<div
+					className={`gui-voice-strip gui-global-hud-preview-pill${stage === "transcribing" ? " gui-voice-strip--transcribing" : stage === "done" ? " gui-voice-strip--done" : stage === "error" ? " gui-global-hud-preview-pill--error" : " gui-voice-strip--has-text"}`}
+					data-phase={stage}
+				>
+					<VoiceOrb phase={orbPhase} level={stage === "recording" ? 0.55 : 0} size={40} className="gui-voice-strip-orb" />
+					<div className="gui-voice-strip-body">
+						<div className="gui-voice-strip-head">
+							<span className="gui-voice-strip-label">{title}</span>
+						</div>
+						<div className="gui-voice-strip-text">{subtitle}</div>
+					</div>
+					<span className="gui-global-hud-preview-action">{actionLabel}</span>
+				</div>
 			</div>
 		</div>
 	);

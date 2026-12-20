@@ -54,6 +54,7 @@ export interface SttStreamHandle {
 
 export interface SttStreamOptions {
 	language?: string;
+	vadEndMs?: number;
 	signal?: AbortSignal;
 	/** Volatile transcript of the in-progress segment, refreshed as audio arrives. */
 	onPartial?: (text: string) => void;
@@ -212,7 +213,7 @@ export class SttClient {
 			finish,
 		});
 		this.#syncWorkerRef();
-		worker.send({ type: "stream_start", id, modelKey, language: options.language });
+		worker.send({ type: "stream_start", id, modelKey, language: options.language, vadEndMs: options.vadEndMs });
 		const handle: SttStreamHandle = {
 			pushAudio: audio => {
 				if (!settled) worker.send({ type: "stream_audio", id, audio });
