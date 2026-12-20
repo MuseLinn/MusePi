@@ -329,7 +329,7 @@
             '<path class="mp-mascot-eye" id="mp-hero-eye1"/>' +
             '<path class="mp-mascot-mouth" id="mp-hero-mouth"/>' +
           "</g>" +
-          '<g transform="translate(114.27 114.27)">' +
+          '<g id="mp-hero-hp" transform="translate(114.27 114.27)">' +
             '<ellipse cx="' + (-ORB_R + 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(-5 ' + (-ORB_R + 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
             '<ellipse cx="' + (ORB_R - 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(5 ' + (ORB_R - 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
             '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="rgba(92,74,52,0.36)" stroke-width="16.4" stroke-linecap="butt"/>' +
@@ -362,18 +362,178 @@
   var theatre = document.getElementById("mp-theatre");
   var mascotBody = document.getElementById("mp-mascot-body");
   var mascotBtn = document.getElementById("mp-mascot-btn");
+  var orbitStage = document.getElementById("mp-orbit-stage");
   var sparkEl = document.getElementById("mp-spark-fly");
   var playBtn = document.getElementById("mp-play-toggle");
   var sceneBtns = Array.prototype.slice.call(document.querySelectorAll("[data-scene-btn]"));
   var sceneLayers = Array.prototype.slice.call(document.querySelectorAll("[data-layer]"));
 
-  var heroEye0 = null, heroEye1 = null, heroMouth = null, heroRig = null;
+  var heroEye0 = null, heroEye1 = null, heroMouth = null, heroRig = null, heroHp = null;
   if (mascotBody) {
     mascotBody.innerHTML = buildMascotShellSvg();
     heroEye0 = document.getElementById("mp-hero-eye0");
     heroEye1 = document.getElementById("mp-hero-eye1");
     heroMouth = document.getElementById("mp-hero-mouth");
     heroRig = document.getElementById("mp-mascot-rig");
+    heroHp = document.getElementById("mp-hero-hp");
+  }
+
+  /* ── 鼠标眼神跟随参数（同步 companion-gaze.ts & companion-gaze-follow.ts） ── */
+  var GAZE_RANGE_PX = 240;
+  var GAZE_IDLE_MS = 3000;
+  var GAZE_DEAD_ZONE = 0.06;
+  var GAZE_ATTACK_MS = 220;
+  var GAZE_RELEASE_MS = 380;
+  var GAZE_EYE_GLIDE_MS = 120;
+  var GAZE_HEAD_GLIDE_MS = 240;
+  var GAZE_HOLD = 0.55;
+  var GAZE_YAW_RAD = (18 * GAZE_HOLD * Math.PI) / 180;
+  var GAZE_PITCH_RAD = (14 * GAZE_HOLD * Math.PI) / 180;
+  var GAZE_ROLL_DEG = 4;
+  var HP_TX = 6;
+  var HP_TY = 8;
+
+  var pointerTarget = null;
+  var gazeState = { eyeX: 0, eyeY: 0, headX: 0, headY: 0, attention: 0 };
+
+  function resolvePointerGaze(now) {
+    if (!pointerTarget) return null;
+    if (now - pointerTarget.at >= GAZE_IDLE_MS) return { x: 0, y: 0 };
+    var len = Math.hypot(pointerTarget.x, pointerTarget.y);
+    if (len <= GAZE_DEAD_ZONE) return { x: 0, y: 0 };
+    var clamped = Math.min(1, len);
+    var scale = (clamped - GAZE_DEAD_ZONE) / (1 - GAZE_DEAD_ZONE) / len;
+    return { x: pointerTarget.x * scale, y: pointerTarget.y * scale };
+  }
+  function approach(cur, target, dt, tc) {
+    return cur + (target - cur) * (1 - Math.exp(-dt / tc));
+  }
+  function advanceGaze(dt, now) {
+    var resolved = resolvePointerGaze(now);
+    if (resolved) {
+      gazeState.eyeX = approach(gazeState.eyeX, resolved.x, dt, GAZE_EYE_GLIDE_MS);
+      gazeState.eyeY = approach(gazeState.eyeY, resolved.y, dt, GAZE_EYE_GLIDE_MS);
+      gazeState.headX = approach(gazeState.headX, resolved.x, dt, GAZE_HEAD_GLIDE_MS);
+      gazeState.headY = approach(gazeState.headY, resolved.y, dt, GAZE_HEAD_GLIDE_MS);
+      gazeState.attention = Math.min(1, gazeState.attention + dt / GAZE_ATTACK_MS);
+    } else {
+      gazeState.attention = Math.max(0, gazeState.attention - dt / GAZE_RELEASE_MS);
+    }
+    return gazeState;
+  }
+  if (mascotBtn && !reduceMotion) {
+    window.addEventListener("pointermove", function (e) {
+      var r = mascotBtn.getBoundingClientRect();
+      if (r.width <= 0) return;
+      var gx = (e.clientX - (r.left + r.width / 2)) / GAZE_RANGE_PX;
+      var gy = (e.clientY - (r.top + r.height / 2)) / GAZE_RANGE_PX;
+      var len = Math.hypot(gx, gy);
+      if (len > 1) { gx /= len; gy /= len; }
+      pointerTarget = { x: gx, y: gy, at: performance.now() };
+    }, { passive: true });
+    document.addEventListener("pointerleave", function () { pointerTarget = null; });
+    window.addEventListener("blur", function () { pointerTarget = null; });
+  }
+
+  /* ── 围绕主角的行星伙伴轨道（随场景切换队形、半径、倾角、速度与表情） ── */
+  var MOON_POOL = [
+    "pixel:musepi",
+    "pixel:deepy",
+    "pixel:crab",
+    "pixel:cat",
+    "pixel:fox",
+    "pixel:slime",
+    "vector:capsule",
+    "vector:cloud",
+    "vector:clover",
+    "vector:bean"
+  ];
+  var ORBIT_SCENES = {
+    fork:  { rx: 136, ry: 44, tilt: -12, speed: 0.42, state: "idle",    active: ["vector:capsule", "vector:cloud", "pixel:musepi"] },
+    squad: { rx: 122, ry: 42, tilt:   8, speed: 0.88, state: "working", active: ["pixel:musepi", "pixel:deepy", "pixel:cat", "vector:clover"] },
+    quote: { rx: 132, ry: 36, tilt: -16, speed: 0.56, state: "working", active: ["pixel:deepy", "vector:cloud", "vector:bean"] },
+    sync:  { rx: 142, ry: 32, tilt:   0, speed: 0.62, state: "idle",    active: ["vector:capsule", "vector:clover", "vector:bean"] },
+    vault: { rx: 120, ry: 52, tilt:  14, speed: 0.46, state: "idle",    active: ["pixel:musepi", "vector:clover", "vector:capsule"] },
+    pets:  { rx: 162, ry: 60, tilt:  -6, speed: 0.78, state: "happy",   active: ["pixel:musepi", "pixel:deepy", "pixel:crab", "pixel:cat", "pixel:fox", "pixel:slime"] }
+  };
+  var moonEls = {};
+  var moonWeights = {};
+  var orbitCur = { rx: 136, ry: 44, tilt: -12, speed: 0.42, angle: 0.35 };
+  var lastOrbitState = "";
+
+  function renderMoonArt(key, state) {
+    var item = findCompanion(key);
+    if (!item) return "";
+    return item.kind === "pixel" ? renderPixelSvg(item.data, state) : renderVectorSvg(item.data, state);
+  }
+  function hydrateOrbitMoons() {
+    if (!orbitStage || !companionsData) return;
+    var activeScene = SCENES[sceneIdx] || "fork";
+    var cfg = ORBIT_SCENES[activeScene] || ORBIT_SCENES.fork;
+    lastOrbitState = cfg.state;
+    orbitStage.innerHTML = "";
+    moonEls = {};
+    MOON_POOL.forEach(function (key) {
+      var el = document.createElement("span");
+      el.className = "mp-moon";
+      el.setAttribute("data-moon", key);
+      el.innerHTML = renderMoonArt(key, cfg.state);
+      orbitStage.appendChild(el);
+      moonEls[key] = el;
+      if (moonWeights[key] == null) moonWeights[key] = cfg.active.indexOf(key) >= 0 ? 1 : 0;
+    });
+    paintOrbitMoons(0, cfg, true);
+  }
+  function syncMoonExpressions(sceneName) {
+    var cfg = ORBIT_SCENES[sceneName] || ORBIT_SCENES.fork;
+    if (cfg.state === lastOrbitState || !companionsData) return;
+    lastOrbitState = cfg.state;
+    MOON_POOL.forEach(function (key) {
+      if (moonEls[key]) moonEls[key].innerHTML = renderMoonArt(key, cfg.state);
+    });
+  }
+  function paintOrbitMoons(dt, cfg, instant) {
+    if (!orbitStage || !companionsData) return;
+    var k = instant ? 1 : (1 - Math.exp(-dt / 320));
+    orbitCur.rx += (cfg.rx - orbitCur.rx) * k;
+    orbitCur.ry += (cfg.ry - orbitCur.ry) * k;
+    orbitCur.tilt += (cfg.tilt - orbitCur.tilt) * k;
+    orbitCur.speed += (cfg.speed - orbitCur.speed) * k;
+    if (!instant && playing && !reduceMotion) {
+      orbitCur.angle += orbitCur.speed * (dt / 1000);
+    }
+    var mobScale = window.innerWidth <= 780 ? 0.72 : 1;
+    var rx = orbitCur.rx * mobScale;
+    var ry = orbitCur.ry * mobScale;
+    var tiltRad = (orbitCur.tilt * Math.PI) / 180;
+    var ct = Math.cos(tiltRad), st = Math.sin(tiltRad);
+    var activeList = cfg.active;
+    var count = activeList.length || 1;
+    MOON_POOL.forEach(function (key, poolIdx) {
+      var el = moonEls[key];
+      if (!el) return;
+      var slot = activeList.indexOf(key);
+      var targetW = slot >= 0 ? 1 : 0;
+      moonWeights[key] = instant ? targetW : moonWeights[key] + (targetW - moonWeights[key]) * k;
+      var w = moonWeights[key];
+      if (w < 0.01) {
+        el.style.opacity = "0";
+        return;
+      }
+      var offset = slot >= 0 ? (slot / count) * Math.PI * 2 : (poolIdx / MOON_POOL.length) * Math.PI * 2;
+      var a = orbitCur.angle + offset;
+      var lx = Math.cos(a) * rx;
+      var ly = Math.sin(a) * ry;
+      var depth = Math.sin(a);
+      var tx = lx * ct - ly * st;
+      var ty = lx * st + ly * ct;
+      var front = (depth + 1) * 0.5;
+      var sc = (0.72 + 0.36 * front) * (0.45 + 0.55 * w);
+      var op = w * (0.46 + 0.54 * front);
+      el.style.transform = "translate3d(" + tx.toFixed(1) + "px," + ty.toFixed(1) + "px,0) scale(" + sc.toFixed(3) + ")";
+      el.style.opacity = op.toFixed(3);
+      el.style.zIndex = depth >= 0 ? "7" : "3";
+    });
   }
 
   var heroAnim = {
@@ -406,7 +566,7 @@
     };
   }
 
-  function paintHeroFace(rings, spec, lookX, lookY, yaw, pitch, motion) {
+  function paintHeroFace(rings, spec, lookX, lookY, yaw, pitch, motion, headRollDeg, hpTx, hpTy) {
     if (!heroEye0 || !heroEye1 || !heroMouth) return;
     var space = getSpace();
     var mapped = [
@@ -422,7 +582,14 @@
     heroMouth.setAttribute("stroke-width", (space.mouthStroke * (1 + Math.abs(spec[1]) * 0.045)).toFixed(2));
     if (heroRig) {
       var tr = heroMotionTransform(motion, heroAnim.phase, heroAnim.entry, space.box);
-      heroRig.setAttribute("transform", tr);
+      var c = (space.box / 2).toFixed(2);
+      var roll = headRollDeg ? (" rotate(" + headRollDeg.toFixed(2) + " " + c + " " + c + ")") : "";
+      heroRig.setAttribute("transform", (tr + roll).trim());
+    }
+    if (heroHp) {
+      var ox = (114.27 + (hpTx || 0)).toFixed(2);
+      var oy = (114.27 + (hpTy || 0)).toFixed(2);
+      heroHp.setAttribute("transform", "translate(" + ox + " " + oy + ")");
     }
   }
 
@@ -436,7 +603,7 @@
       heroAnim.lastSpec = cfg.base.mouth;
       heroAnim.morphT = 1;
       heroAnim.lookCur = cfg.look;
-      paintHeroFace(cfg.base.eyes, cfg.base.mouth, cfg.look * 14, 0, cfg.look * 0.14, 0, null);
+      paintHeroFace(cfg.base.eyes, cfg.base.mouth, cfg.look * 14, 0, cfg.look * 0.14, 0, null, 0, 0, 0);
     } else {
       heroAnim.fromFace = heroAnim.lastFace;
       heroAnim.fromSpec = heroAnim.lastSpec;
@@ -479,7 +646,15 @@
       heroAnim.lastSpec = spec;
       heroAnim.lookCur += (cfg.look - heroAnim.lookCur) * (1 - Math.exp(-dt / 260));
       var g = gazeDrift(heroAnim.phase, heroAnim.lookCur);
-      paintHeroFace(rings, spec, g.x * 16, g.y * 10, g.x * 0.14, -g.y * 0.06, cfg.motion);
+      var gs = advanceGaze(dt, now);
+      var att = gs.attention;
+      var lx = g.x * 16 * (1 - att) + gs.eyeX * 14 * att;
+      var ly = g.y * 10 * (1 - att) + gs.eyeY * 11 * att;
+      var yaw = g.x * 0.14 * (1 - att) + gs.headX * att * GAZE_YAW_RAD;
+      var pitch = -g.y * 0.06 * (1 - att) - gs.headY * att * GAZE_PITCH_RAD;
+      paintHeroFace(rings, spec, lx, ly, yaw, pitch, cfg.motion, gs.headX * att * GAZE_ROLL_DEG, gs.headX * att * HP_TX, gs.headY * att * HP_TY);
+      var scName = SCENES[sceneIdx] || "fork";
+      paintOrbitMoons(dt, ORBIT_SCENES[scName] || ORBIT_SCENES.fork, false);
     }
     heroAnim.raf = window.requestAnimationFrame(heroTick);
   }
@@ -506,6 +681,8 @@
     var active = SCENES[idx];
     if (theatre) theatre.setAttribute("data-scene", active);
     setHeroExpression(SCENE_STATE_MAP[active] || "idle", false);
+    syncMoonExpressions(active);
+    if (reduceMotion) paintOrbitMoons(0, ORBIT_SCENES[active] || ORBIT_SCENES.fork, true);
 
     sceneLayers.forEach(function (layer) {
       var on = layer.getAttribute("data-layer") === active;
@@ -896,6 +1073,7 @@
         setHeroExpression(SCENE_STATE_MAP[activeScene] || "idle", reduceMotion);
       }
       hydrateCompanionSlots();
+      hydrateOrbitMoons();
       renderPetParade();
     })
     .catch(function () {});

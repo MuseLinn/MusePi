@@ -100,14 +100,16 @@
           <!-- 浮动脉冲信号点 -->
           <span class="mp-spark-fly" id="mp-spark-fly" aria-hidden="true"></span>
 
-          <!-- 中央活体主角：点击触发弹跳 + 切换场景 -->
-          <button class="mp-mascot-btn" id="mp-mascot-btn" type="button" aria-label="点击 MusePi 互动并切换场景" data-i18n-aria="stage.mascotAria">
-            <span class="mp-mascot-aura" aria-hidden="true"></span>
-            <span class="mp-mascot-ring" aria-hidden="true"></span>
-            <span class="mp-mascot-burst" aria-hidden="true"></span>
-            <span class="mp-mascot-body" id="mp-mascot-body"></span>
-            <span class="mp-mascot-ping" id="mp-mascot-ping" aria-hidden="true">♪</span>
-          </button>
+          <!-- 中央活体主角 + 围绕的行星伙伴（无外圆环） -->
+          <div class="mp-mascot-anchor" id="mp-mascot-anchor">
+            <div class="mp-orbit-stage" id="mp-orbit-stage" aria-hidden="true"></div>
+            <button class="mp-mascot-btn" id="mp-mascot-btn" type="button" aria-label="点击 MusePi 互动并切换场景" data-i18n-aria="stage.mascotAria">
+              <span class="mp-mascot-aura" aria-hidden="true"></span>
+              <span class="mp-mascot-burst" aria-hidden="true"></span>
+              <span class="mp-mascot-body" id="mp-mascot-body"></span>
+              <span class="mp-mascot-ping" id="mp-mascot-ping" aria-hidden="true">♪</span>
+            </button>
+          </div>
 
           <!-- 场景 0：对话分叉（局部浮动卡片） -->
           <div class="mp-scene-layer is-active" data-layer="fork" aria-hidden="false">
@@ -214,14 +216,8 @@
             </article>
           </div>
 
-          <!-- 场景 5：伙伴登场 -->
+          <!-- 场景 5：伙伴登场（围绕主角的 6 只像素精灵展开庆祝轨道） -->
           <div class="mp-scene-layer" data-layer="pets" aria-hidden="true">
-            <div class="mp-pet-orbit p1" data-companion-slot="pixel:musepi"></div>
-            <div class="mp-pet-orbit p2" data-companion-slot="pixel:deepy"></div>
-            <div class="mp-pet-orbit p3" data-companion-slot="pixel:crab"></div>
-            <div class="mp-pet-orbit p4" data-companion-slot="pixel:cat"></div>
-            <div class="mp-pet-orbit p5" data-companion-slot="pixel:fox"></div>
-            <div class="mp-pet-orbit p6" data-companion-slot="pixel:slime"></div>
             <article class="mp-float mp-float--bottom mp-float--pill">
               <span class="mp-accent">✦</span>
               <span data-i18n="sc.pets.tag">雪碧图 · 像素精灵 · 矢量球体 · 在线可画</span>
