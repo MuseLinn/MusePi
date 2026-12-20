@@ -115,7 +115,9 @@
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	pointer-events: auto;
+	/* Hidden until --entered, and non-interactive while pending or closing
+	 * so an invisible fading toolbar can never intercept transcript clicks. */
+	pointer-events: none;
 	/* Two-phase enter (useTwoPhaseEnter): pending at opacity 0 so the
 	 * frosted chip composites before the fade-in; --closing plays the
 	 * exit while the host keeps it mounted (Pop parity). */
@@ -124,10 +126,12 @@
 
 .gui-select-pop--entered {
 	opacity: 1;
+	pointer-events: auto;
 	animation: gui-select-pop-in 130ms var(--spring-liquid);
 }
 
 .gui-select-pop--closing {
+	pointer-events: none;
 	animation: gui-select-pop-out 130ms ease-in forwards;
 }
 

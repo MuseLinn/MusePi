@@ -21,9 +21,11 @@ import {
 } from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
+	computePetReleaseVelocity,
 	computeSlingshotLaunch,
 	type ConcretePetHabitatId,
 	createInitialPetActors,
+	dropActorFromAir,
 	HABITAT_PROPS,
 	isNightHour,
 	launchActorThrow,
@@ -31,6 +33,7 @@ import {
 	PET_STAGE_THROW_SPEED_THRESHOLD,
 	type PetActorState,
 	type PetHabitatId,
+	type PetPointerSample,
 	type PetStageConfig,
 	type PetStageSeasonId,
 	readPetStageConfig,
@@ -122,32 +125,6 @@ function HabitatProp({ habitat }: { habitat: ConcretePetHabitatId | null }): Rea
 			<img src={src} alt="" width={32} height={32} draggable={false} />
 		</span>
 	);
-}
-
-interface PointerSample {
-	x: number;
-	y: number;
-	t: number;
-}
-
-function computeReleaseVelocity(samples: readonly PointerSample[], now: number): { vx: number; vy: number } {
-	if (samples.length < 2) return { vx: 0, vy: 0 };
-	const last = samples[samples.length - 1]!;
-	// If the pointer stopped for >110ms before release, treat it as a calm drop (allows stacking).
-	if (now - last.t > 110) return { vx: 0, vy: 0 };
-	const windowStart = Math.max(0, last.t - 120);
-	let first = samples[0]!;
-	for (let i = 0; i < samples.length - 1; i++) {
-		if (samples[i]!.t >= windowStart) {
-			first = samples[i]!;
-			break;
-		}
-	}
-	const dtSec = Math.max(0.012, (last.t - first.t) / 1000);
-	return {
-		vx: (last.x - first.x) / dtSec,
-		vy: (last.y - first.y) / dtSec,
-	};
 }
 
 const INTERACTION_EMOTES: Record<PetInteractionKind, string> = {
@@ -305,7 +282,7 @@ export function MultiPetStage({
 		origX: number;
 		origY: number;
 		moved: boolean;
-		samples: PointerSample[];
+		samples: PetPointerSample[];
 	} | null>(null);
 	const dragRef = useRef(dragging);
 	dragRef.current = dragging;
@@ -516,7 +493,8 @@ export function MultiPetStage({
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
-		cur.samples.push({ x: e.clientX, y: e.clientY, t: now });
+		// Do NOT push a synthetic pointerup sample: holding still in mid-air
+		// after a fast drag must decay to zero velocity, not bridge the pause.
 		setDragging(null);
 
 		if (!cur.moved) {
@@ -546,21 +524,19 @@ export function MultiPetStage({
 		const maxX = Math.max(20, stageWidthRef.current - petSize);
 		const dropX = Math.max(thrownMinXRef.current, Math.min(maxX, cur.origX + dx));
 		const dropY = Math.max(-220, Math.min(0, cur.origY + dy));
-		const { vx, vy } = computeReleaseVelocity(cur.samples, now);
+		const { vx, vy } = computePetReleaseVelocity(cur.samples, now);
 		const speed = Math.hypot(vx, vy);
 
-		// Ballistic fling-toss: velocity-based flick OR strong upward/sideways drag.
-		const legacyFlick = dy < -44 && Math.abs(dx) > 65;
-		if (speed >= PET_STAGE_THROW_SPEED_THRESHOLD || vy <= -175 || legacyFlick) {
-			const launchVx = legacyFlick && speed < PET_STAGE_THROW_SPEED_THRESHOLD ? Math.sign(dx) * 320 : vx;
-			const launchVy = legacyFlick && vy > -240 ? -360 : Math.min(vy, -240);
-			setActors(prev => launchActorThrow(prev, actor.id, launchVx, launchVy, dropX, dropY));
+		// Ballistic fling-toss triggers strictly from recent release velocity.
+		if (speed >= PET_STAGE_THROW_SPEED_THRESHOLD || vy <= -220) {
+			setActors(prev => launchActorThrow(prev, actor.id, vx, Math.min(vy, -220), dropX, dropY));
 			recordPetInteraction("toss");
 			showEmote(actor.id, "↗");
 			return;
 		}
 
-		// Calm drop over another pet → tower stack (max 5 high).
+		// Calm drop over another pet → tower stack (max 5 high); otherwise
+		// free-fall smoothly under gravity from the release altitude.
 		setActors(prev => {
 			const target = prev.find(other => other.id !== actor.id && !other.stackedOn && Math.abs(other.x - dropX) < 30);
 			if (target) {
@@ -571,7 +547,7 @@ export function MultiPetStage({
 					return stacked.actors;
 				}
 			}
-			return unstackActor(prev, actor.id, dropX);
+			return dropY < -4 ? dropActorFromAir(prev, actor.id, dropX, dropY) : unstackActor(prev, actor.id, dropX);
 		});
 	};
 

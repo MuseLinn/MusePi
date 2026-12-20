@@ -1570,7 +1570,9 @@
  * and the frosted surface; this class keeps the menu layout only. */
 
 .gui-context-menu {
+	width: max-content;
 	min-width: 190px;
+	max-width: min(300px, calc(100vw - 24px));
 	max-height: 380px;
 	overflow-y: auto;
 	overflow-x: hidden;
@@ -1596,6 +1598,7 @@
 .gui-menu-popup .gui-context-menu {
 	position: static;
 	width: 100%;
+	max-width: none;
 	opacity: 1;
 	transform: none;
 	animation: none;

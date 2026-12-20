@@ -29,7 +29,6 @@ import {
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { AchievementBadgeGallery } from "./achievement-badge-gallery";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 const HABITAT_OPTIONS: Array<{ value: PetHabitatId; label: string }> = [
@@ -64,7 +63,6 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 	const [config, setConfig] = useState<PetStageConfig>(() => readPetStageConfig());
 	const [bond, setBond] = useState(() => readPetBondState());
 	const [badgesOpen, setBadgesOpen] = useState(false);
-	const [galleryOpen, setGalleryOpen] = useState(false);
 	const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
 
 	const badgeIcons = useMemo(() => {
@@ -202,14 +200,9 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 								已解锁 {unlockedCount} / {PET_INTERACTION_CATALOG.length} 枚像素徽章 · 点击任意徽章查看获取方式
 							</div>
 						</div>
-						<div className="flex flex-none items-center gap-2">
-							<button type="button" className="gui-btn" onClick={() => setGalleryOpen(true)}>
-								3D 成就图鉴
-							</button>
-							<button type="button" className="gui-btn" onClick={() => setBadgesOpen(v => !v)}>
-								{badgesOpen ? "收起图鉴" : "查看图鉴"}
-							</button>
-						</div>
+						<button type="button" className="gui-btn" onClick={() => setBadgesOpen(v => !v)}>
+							{badgesOpen ? "收起图鉴" : "查看图鉴"}
+						</button>
 					</div>
 					<div className="gui-pet-bond-bar" aria-hidden="true">
 						<span style={{ width: `${Math.round(level.progress * 100)}%` }} />
@@ -279,7 +272,6 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 					</Reveal>
 				</div>
 			</div>
-			<AchievementBadgeGallery open={galleryOpen} onClose={() => setGalleryOpen(false)} />
 		</div>
 	);
 }

@@ -25,7 +25,9 @@ export const PET_STAGE_THROW_RESTITUTION_Y = 0.42;
 export const PET_STAGE_THROW_MAX_VX = 680;
 export const PET_STAGE_THROW_MAX_VY = -560;
 export const PET_STAGE_THROW_MAX_VY_DOWN = 520;
-export const PET_STAGE_THROW_SPEED_THRESHOLD = 210;
+export const PET_STAGE_THROW_SPEED_THRESHOLD = 280;
+export const PET_STAGE_RELEASE_PAUSE_MS = 85;
+export const PET_STAGE_VELOCITY_WINDOW_MS = 110;
 export const PET_SLINGSHOT_MAX_PULL = 86;
 export const PET_SLINGSHOT_POWER = 8.4;
 
@@ -166,6 +168,39 @@ export interface PetActorState {
 	poseTimerMs: number;
 	idleMs: number;
 	leapProgress: number;
+	/** True when released calmly in mid-air so gravity settles into idle (no angry hop). */
+	softDrop?: boolean;
+}
+
+export interface PetPointerSample {
+	x: number;
+	y: number;
+	t: number;
+}
+
+/**
+ * Compute release velocity purely from real recent pointer moves inside
+ * `[now - windowMs, now]`. Holding still for `> pauseMs` before release
+ * returns zero velocity so calm mid-air drops never misfire as throws.
+ */
+export function computePetReleaseVelocity(
+	samples: readonly PetPointerSample[],
+	now: number,
+): { vx: number; vy: number } {
+	if (samples.length < 2) return { vx: 0, vy: 0 };
+	const last = samples[samples.length - 1]!;
+	if (now - last.t > PET_STAGE_RELEASE_PAUSE_MS) return { vx: 0, vy: 0 };
+	const windowStart = now - PET_STAGE_VELOCITY_WINDOW_MS;
+	const recent = samples.filter(s => s.t >= windowStart && s.t <= now);
+	if (recent.length < 2) return { vx: 0, vy: 0 };
+	const first = recent[0]!;
+	const tail = recent[recent.length - 1]!;
+	const dtSec = (tail.t - first.t) / 1000;
+	if (dtSec < 0.008) return { vx: 0, vy: 0 };
+	return {
+		vx: (tail.x - first.x) / dtSec,
+		vy: (tail.y - first.y) / dtSec,
+	};
 }
 
 export interface PetStageStepOptions {
@@ -369,6 +404,34 @@ export function unstackActor(actors: readonly PetActorState[], actorId: string, 
 	return syncStackPositions(next);
 }
 
+/** Release a pet calmly in mid-air so gravity pulls it smoothly to the ground. */
+export function dropActorFromAir(
+	actors: readonly PetActorState[],
+	actorId: string,
+	dropX: number,
+	dropY: number,
+): PetActorState[] {
+	const safeY = Math.min(0, dropY);
+	const unstacked = unstackActor(actors, actorId, dropX);
+	return unstacked.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					stackedOn: null,
+					x: dropX,
+					yOffset: safeY,
+					vx: 0,
+					vy: 0,
+					mode: safeY < -4 ? ("thrown" as PetActorMode) : ("idle" as PetActorMode),
+					softDrop: safeY < -4,
+					idleMs: 0,
+					poseTimerMs: 1400,
+					leapProgress: 0,
+				}
+			: a,
+	);
+}
+
 /** Launch an actor on a ballistic fling arc (unstacking cleanly first). */
 export function launchActorThrow(
 	actors: readonly PetActorState[],
@@ -396,6 +459,7 @@ export function launchActorThrow(
 					vy: safeVy,
 					dir: safeVx < 0 ? -1 : safeVx > 0 ? 1 : a.dir,
 					mode: "thrown" as PetActorMode,
+					softDrop: false,
 					idleMs: 0,
 					poseTimerMs: 0,
 					leapProgress: 0,
@@ -507,13 +571,19 @@ export function stepPetStage(
 			if (actor.yOffset >= 0 && actor.vy > 0) {
 				actor.yOffset = 0;
 				if (actor.vy > 130) {
-					actor.vy = -actor.vy * PET_STAGE_THROW_RESTITUTION_Y;
+					actor.vy = -actor.vy * (actor.softDrop ? 0.28 : PET_STAGE_THROW_RESTITUTION_Y);
 					actor.vx *= 0.72;
 				} else {
 					actor.vy = 0;
 					actor.vx = 0;
-					actor.mode = "angry";
-					actor.poseTimerMs = 1500;
+					if (actor.softDrop) {
+						actor.softDrop = false;
+						actor.mode = carrying ? "carried" : "idle";
+						actor.poseTimerMs = 1400;
+					} else {
+						actor.mode = "angry";
+						actor.poseTimerMs = 1500;
+					}
 				}
 			}
 			continue;
@@ -616,7 +686,7 @@ export function stepPetStage(
 
 function resolveThrownCollisions(next: PetActorState[], opts: PetStageStepOptions): void {
 	for (const attacker of next) {
-		if (attacker.mode !== "thrown") continue;
+		if (attacker.mode !== "thrown" || attacker.softDrop) continue;
 		const speed = Math.hypot(attacker.vx, attacker.vy);
 		if (speed < 110) continue;
 		for (const target of next) {

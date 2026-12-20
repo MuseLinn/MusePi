@@ -475,6 +475,8 @@ html[data-prism-rim="on"] .gui-composer-frame::after {
 .gui-context-quote {
 	margin: 2px 4px 4px;
 	padding: 6px 10px;
+	max-width: 100%;
+	box-sizing: border-box;
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 	color: var(--color-text-muted);

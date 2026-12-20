@@ -522,6 +522,7 @@ export function SelectionToolbar({
 	const closingRef = useRef(closing);
 	closingRef.current = closing;
 	const hideTimer = useRef(0);
+	const measureTimer = useRef(0);
 	/** The table block whose cell region the pop is quoting. Kept in a ref so
 	 *  the once-bound listeners read the current value, and so a release that
 	 *  follows a region gesture (which clears the native selection) does not
@@ -530,7 +531,18 @@ export function SelectionToolbar({
 	// Stable identity (only refs in deps) so the effect below binds the
 	// listeners once; it reads fresh pop/closing through the refs.
 	const dismiss = useCallback((): void => {
-		if (!popRef.current || closingRef.current) return;
+		if (!popRef.current) return;
+		if (closingRef.current) {
+			// Ensure an exit animation that lost its timer still unmounts.
+			if (!hideTimer.current) {
+				hideTimer.current = window.setTimeout(() => {
+					hideTimer.current = 0;
+					setPop(null);
+					setClosing(false);
+				}, MENU_ANIM_MS);
+			}
+			return;
+		}
 		// A table region belongs to this pop: dismissing the toolbar also drops
 		// the cell highlight, so one gesture never leaves a dead selection.
 		const region = regionRef.current;
@@ -539,6 +551,7 @@ export function SelectionToolbar({
 		setClosing(true);
 		window.clearTimeout(hideTimer.current);
 		hideTimer.current = window.setTimeout(() => {
+			hideTimer.current = 0;
 			setPop(null);
 			setClosing(false);
 		}, MENU_ANIM_MS);
@@ -620,9 +633,12 @@ export function SelectionToolbar({
 			// Ignore releases outside the pane (other tab, toolbar, composer).
 			if (!(event.target instanceof Node) || !el.contains(event.target)) return;
 			// Let the browser settle the selection (click-drag releases
-			// before the range is final).
-			window.clearTimeout(hideTimer.current);
-			hideTimer.current = window.setTimeout(() => {
+			// before the range is final). Keep this on its own timer so
+			// releasing after a deselect click never cancels dismiss()'s
+			// pending unmount timer (which stranded an invisible toolbar).
+			window.clearTimeout(measureTimer.current);
+			measureTimer.current = window.setTimeout(() => {
+				measureTimer.current = 0;
 				// A cell region owns the toolbar: the release that ended the
 				// rectangle also cleared the native selection, which would
 				// otherwise dismiss the pop it just opened.
@@ -673,6 +689,7 @@ export function SelectionToolbar({
 				// A fresh selection while the old toolbar is fading out:
 				// cancel the pending unmount and re-show at the new spot.
 				window.clearTimeout(hideTimer.current);
+				hideTimer.current = 0;
 				setClosing(false);
 				setPop({
 					x: hasPointer ? Math.round(event.clientX) : Math.round(endX),
@@ -687,14 +704,28 @@ export function SelectionToolbar({
 			// A click outside the toolbar itself dismisses it. While the
 			// comment editor is open the click only discards the draft: the
 			// toolbar (and its captured quote) stays up.
-			const target = e.target as HTMLElement | null;
-			if (target?.closest(".gui-select-pop") || target?.closest(".gui-select-pop-comment")) return;
-			if (commentOpenRef.current) {
+			const target = e.target;
+			if (target instanceof Element && (target.closest(".gui-select-pop") || target.closest(".gui-select-pop-comment"))) {
+				return;
+			}
+			if (commentOpenRef.current && e.button !== 2) {
 				setCommentOpen(false);
 				setCommentText("");
 				return;
 			}
 			dismiss();
+		};
+		const onContextMenu = (): void => {
+			if (commentOpenRef.current) {
+				setCommentOpen(false);
+				setCommentText("");
+			}
+			dismiss();
+		};
+		const onSelectionChange = (): void => {
+			if (!popRef.current || regionRef.current || commentOpenRef.current || selection !== undefined) return;
+			const sel = window.getSelection();
+			if (!sel || sel.isCollapsed) dismiss();
 		};
 		const onScroll = (event: Event): void => {
 			const el = containerRef.current;
@@ -727,14 +758,23 @@ export function SelectionToolbar({
 			}
 			dismiss();
 		};
-		if (selection === undefined) document.addEventListener("mouseup", onMouseUp);
+		if (selection === undefined) {
+			document.addEventListener("mouseup", onMouseUp);
+			document.addEventListener("selectionchange", onSelectionChange);
+		}
 		window.addEventListener("mousedown", onDown);
+		document.addEventListener("contextmenu", onContextMenu, true);
 		document.addEventListener("scroll", onScroll, true);
 		window.addEventListener("keydown", onKey, true);
 		return () => {
 			window.clearTimeout(hideTimer.current);
+			hideTimer.current = 0;
+			window.clearTimeout(measureTimer.current);
+			measureTimer.current = 0;
 			document.removeEventListener("mouseup", onMouseUp);
+			document.removeEventListener("selectionchange", onSelectionChange);
 			window.removeEventListener("mousedown", onDown);
+			document.removeEventListener("contextmenu", onContextMenu, true);
 			document.removeEventListener("scroll", onScroll, true);
 			window.removeEventListener("keydown", onKey, true);
 		};

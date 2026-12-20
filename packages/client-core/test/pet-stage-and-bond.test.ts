@@ -10,8 +10,10 @@ import {
 	resolvePetBondLevel,
 } from "../src/lib/pet-bond";
 import {
+	computePetReleaseVelocity,
 	computeSlingshotLaunch,
 	createInitialPetActors,
+	dropActorFromAir,
 	hasRider,
 	launchActorThrow,
 	PET_SLINGSHOT_MAX_PULL,
@@ -183,6 +185,56 @@ describe("pet-stage physics", () => {
 		expect(resolveHabitatForSeason("auto", null)).toBe("coffee");
 		expect(resolveHabitatForSeason("none", "winter")).toBeNull();
 		expect(Object.keys(SEASON_ACCESSORY_PROPS).sort()).toEqual(["autumn", "spring", "summer", "winter"]);
+	});
+
+	it("returns zero release velocity after pausing mid-air and free-falls softly to idle", () => {
+		// Fast upward drag ending at t=1000, held still until t=1400 → zero throw velocity.
+		const held = computePetReleaseVelocity(
+			[
+				{ x: 100, y: 200, t: 950 },
+				{ x: 100, y: 120, t: 1000 },
+			],
+			1400,
+		);
+		expect(held).toEqual({ vx: 0, vy: 0 });
+
+		// Fresh quick flick ending at t=1000, released at t=1015 → high upward velocity preserved.
+		const flick = computePetReleaseVelocity(
+			[
+				{ x: 100, y: 200, t: 960 },
+				{ x: 140, y: 140, t: 1000 },
+			],
+			1015,
+		);
+		expect(flick.vy).toBeLessThan(-1000);
+		expect(flick.vx).toBeGreaterThan(500);
+
+		// Free-fall from mid-air starts at release height (no teleport), falls under gravity,
+		// does not knock over a nearby pet, and settles gently into idle (not angry).
+		const cast = createInitialPetActors(["pixel:cat", "pixel:crab"], 240);
+		const cat = cast[0]!;
+		const crab = cast[1]!;
+		const arranged: typeof cast = [
+			{ ...cat, x: 90, yOffset: 0 },
+			{ ...crab, x: 90, yOffset: 0 },
+		];
+		let actors = dropActorFromAir(arranged, cat.id, 90, -110);
+		expect(actors.find(a => a.id === cat.id)?.yOffset).toBe(-110);
+		expect(actors.find(a => a.id === cat.id)?.softDrop).toBe(true);
+
+		let sawMidAir = false;
+		let sawAngry = false;
+		for (let elapsed = 0; elapsed < 2500; elapsed += 16) {
+			actors = stepPetStage(actors, 16, { stageWidth: 240, working: false, rng: () => 0.99 });
+			const cur = actors.find(a => a.id === cat.id)!;
+			if (elapsed === 64 && cur.yOffset < -20 && cur.yOffset > -110) sawMidAir = true;
+			if (cur.mode === "angry") sawAngry = true;
+		}
+		expect(sawMidAir).toBe(true);
+		expect(sawAngry).toBe(false);
+		expect(actors.find(a => a.id === cat.id)?.yOffset).toBe(0);
+		expect(actors.find(a => a.id === cat.id)?.mode).toBe("idle");
+		expect(actors.find(a => a.id === crab.id)?.mode).not.toBe("thrown");
 	});
 });
 
