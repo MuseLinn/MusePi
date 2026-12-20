@@ -6959,31 +6959,20 @@ export function ChatView({
 															</div>
 														)}
 														{/* Progressive-blur edge bands: THREE sibling backdrop
-														 * layers per edge (2/6/14px, each masked to a shorter
-														 * ramp) so blur strength grows toward the head/composer
-														 * instead of an opaque slab hiding the rows. A mask on
-														 * the scroller itself recomposited the whole transcript
-														 * every frame; these bounded bands do not. The end band
-														 * is still the composer-inset reader. */}
+														 * One bounded blur layer per edge graded by an eased
+														 * multi-stop mask on the parent band: matches the soft
+														 * progressive dissolve while cutting compositor blur
+														 * passes from 6 to 2. The end band is still the
+														 * composer-inset reader. */}
 														<div aria-hidden="true" className="gui-chat-fade gui-chat-fade--top">
-															{[1, 2, 3].map(step => (
-																<span
-																	key={step}
-																	className={`gui-chat-fade-layer gui-chat-fade-layer--${step}`}
-																/>
-															))}
+															<span className="gui-chat-fade-layer" />
 														</div>
 														<div
 															ref={registerComposerInsetReader}
 															aria-hidden="true"
 															className="gui-chat-fade gui-chat-fade--end"
 														>
-															{[1, 2, 3].map(step => (
-																<span
-																	key={step}
-																	className={`gui-chat-fade-layer gui-chat-fade-layer--${step}`}
-																/>
-															))}
+															<span className="gui-chat-fade-layer" />
 														</div>
 													</>
 												)}

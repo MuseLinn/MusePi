@@ -1227,11 +1227,10 @@ html.gui-vt-surface-only::view-transition-new(root),
  * mask on the scroller (below), so both edges dissolve into the same glass
  * as the rest of the stream.
  *
- * Each band still stacks THREE sibling backdrop layers (2/6/14px) whose
- * filters compose in paint order: blur strength grows toward the edge. These
- * are bounded regions, never a mask on the backdrop, so scrolling does not
- * recomposite the whole transcript, and rows stay sampleable inside the
- * window on every platform. The end band tracks `--chat-composer-inset` from
+ * Each band uses ONE bounded backdrop layer graded by an eased multi-stop mask
+ * on the parent band: avoids 3× redundant stacked passes on identical `inset: 0`
+ * rectangles (6 → 2 GPU blur passes) while producing a smoother, continuous
+ * dissolve toward the edge. The end band tracks `--chat-composer-inset` from
  * the reader channel; the top band follows the scroller's scroll-shadow
  * attribute, whose threshold includes the reserved head band
  * (TRANSCRIPT_HEAD_INSET), so it only covers real rows. */
@@ -1245,16 +1244,32 @@ html.gui-vt-surface-only::view-transition-new(root),
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
+	backdrop-filter: blur(var(--gui-blur-progressive-3));
+	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3));
 }
 .gui-chat-fade--top {
 	display: none;
 	top: 0;
 	height: 56px;
-	/* The band's own mask grades the blur layers (masking a backdrop-filter
-	 * element makes Chromium skip its sampling). No background fill: the
-	 * workspace glass behind stays one continuous surface. */
-	-webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
-	mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+	/* Eased multi-stop alpha curve on the parent band grades the single blur
+	 * layer cleanly into the workspace glass (masking a backdrop-filter
+	 * element directly makes Chromium skip its sampling). */
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
 }
 .gui-transcript[data-top-scroll="true"] ~ .gui-chat-fade--top {
 	display: block;
@@ -1263,44 +1278,31 @@ html.gui-vt-surface-only::view-transition-new(root),
 	--chat-end-ramp: 24px;
 	bottom: 0;
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + var(--chat-end-ramp));
-	-webkit-mask-image: linear-gradient(to top, #000 0%, transparent 100%);
-	mask-image: linear-gradient(to top, #000 0%, transparent 100%);
+	-webkit-mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.72) 28%,
+		rgb(0 0 0 / 0.34) 58%,
+		rgb(0 0 0 / 0.08) 82%,
+		transparent 100%
+	);
 }
 .gui-chat-body[data-live-tail="true"] .gui-chat-fade--end {
 	--chat-end-ramp: 8px;
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + 8px);
 }
 
-/* Blur layers are unmasked; the band's own mask grades them (see above).
- * `to bottom` for the top band (blur grows upward toward the head),
- * `to top` for the end band (blur grows downward toward the composer). */
-.gui-chat-fade--top .gui-chat-fade-layer--1 {
-	backdrop-filter: blur(var(--gui-blur-progressive-1));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-1));
-}
-.gui-chat-fade--top .gui-chat-fade-layer--2 {
-	backdrop-filter: blur(var(--gui-blur-progressive-2));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-2));
-}
-.gui-chat-fade--top .gui-chat-fade-layer--3 {
-	backdrop-filter: blur(var(--gui-blur-progressive-3));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3));
-}
-.gui-chat-fade--end .gui-chat-fade-layer--1 {
-	backdrop-filter: blur(var(--gui-blur-progressive-1));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-1));
-}
-.gui-chat-fade--end .gui-chat-fade-layer--2 {
-	backdrop-filter: blur(var(--gui-blur-progressive-2));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-2));
-}
-.gui-chat-fade--end .gui-chat-fade-layer--3 {
-	backdrop-filter: blur(var(--gui-blur-progressive-3));
-	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3));
-}
-/* Suppress the 6 stacked progressive blur bands during live panel drags so
- * Chromium stops re-blurring full-width strips on every pointer frame. The
- * gradient masks stay intact and full frost restores on pointer release. */
+/* Suppress the fade blur bands during live panel drags so Chromium stops
+ * re-blurring full-width strips on every pointer frame. The gradient masks
+ * stay intact and full frost restores on pointer release. */
 body.gui-resizing .gui-chat-fade-layer {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
