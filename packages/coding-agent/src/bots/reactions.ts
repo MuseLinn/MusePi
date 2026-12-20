@@ -340,7 +340,7 @@ export function appendPendingReactionNotesToManager(
 			delivered.push(note.id);
 			continue;
 		}
-		manager.appendCustomMessageEntry("bot-reaction", note.content, true, reactionNoteDetails(note));
+		manager.appendCustomMessageEntry("bot-reaction", note.content, false, reactionNoteDetails(note));
 		delivered.push(note.id);
 	}
 	store.removeMany(sessionId, delivered);

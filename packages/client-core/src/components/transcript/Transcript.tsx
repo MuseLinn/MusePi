@@ -1680,6 +1680,9 @@ function renderCustomMessage({
 	roomChainPrev?: boolean;
 	roomChainNext?: boolean;
 }): ReactNode {
+	// Reaction feedback notes are model-facing context only; the UI already
+	// renders the reaction chip directly under the target message.
+	if (customType === "bot-reaction") return null;
 	if (customType === "collab-prompt") {
 		const from =
 			details !== null && typeof details === "object" && "from" in details && typeof details.from === "string"
@@ -3342,6 +3345,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const rows: RenderRow[] = [];
 		entries.forEach((entry, index) => {
 			if (hiddenBotExchangeIdxs.has(index)) return;
+			if (entry.type === "custom_message" && entry.customType === "bot-reaction") return;
 			const fold = foldByHeader.get(index);
 			if (fold !== undefined && !hiddenBotExchangeIdxs.has(fold.endIdx)) {
 				// The key carries the open state: this row's height depends on it.

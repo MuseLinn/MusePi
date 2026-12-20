@@ -4902,13 +4902,16 @@ function AppInner(): ReactNode {
 								// Same wire→view casts the open path applies: the daemon
 								// snapshot carries loose wire shapes the store projects
 								// into its typed view.
-								storeRef.current?.reloadFromSnapshot({
-									entries: res.snapshot.entries as never,
-									state: res.snapshot.state as never,
-									cursor: res.snapshot.cursor,
-									roundDurations: res.snapshot.roundDurations,
-									tail: res.snapshot.tail,
-								});
+								storeRef.current?.reloadFromSnapshot(
+									{
+										entries: res.snapshot.entries as never,
+										state: res.snapshot.state as never,
+										cursor: res.snapshot.cursor,
+										roundDurations: res.snapshot.roundDurations,
+										tail: res.snapshot.tail,
+									},
+									{ allowStaleCursor: true },
+								);
 							} catch {
 								// History session gone / daemon restarting / older
 								// daemon without the broadcast: the reconnect path
@@ -4917,6 +4920,7 @@ function AppInner(): ReactNode {
 						},
 					},
 				);
+				next.carryOptimisticFrom(storeRef.current);
 				storeRef.current = next;
 				setStore(next);
 				// A consumed prefetch snapshot can be up to 30s behind the

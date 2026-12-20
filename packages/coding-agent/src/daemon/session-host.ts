@@ -3728,7 +3728,7 @@ export class DaemonSessionHost {
 		const appended = live.agentSession.appendContextMessage({
 			customType: "bot-reaction",
 			content: note.content,
-			display: true,
+			display: false,
 			details: reactionNoteDetails(note),
 			noteId: note.id,
 		});

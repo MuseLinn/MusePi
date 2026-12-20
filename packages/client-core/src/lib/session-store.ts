@@ -740,14 +740,28 @@ export class GuiSessionStore {
 	 * survive the refresh (a full openSession would tear them down). No-op
 	 * after a resync trigger — that store was already replaced.
 	 */
-	reloadFromSnapshot(snapshot: {
-		entries: SessionEntry[];
-		state?: SessionState;
-		cursor: number;
-		roundDurations?: [number, number][];
-		tail?: { hasMore: boolean; beforeId: string | null };
-	}): void {
+	reloadFromSnapshot(
+		snapshot: {
+			entries: SessionEntry[];
+			state?: SessionState;
+			cursor: number;
+			roundDurations?: [number, number][];
+			tail?: { hasMore: boolean; beforeId: string | null };
+		},
+		options?: { allowStaleCursor?: boolean },
+	): void {
 		if (this.#resyncTriggered) return;
+		// Never regress the live transcript to an older snapshot taken before a
+		// just-sent user message or streaming event arrived (unless a branch switch
+		// explicitly moved the leaf).
+		if (
+			options?.allowStaleCursor !== true &&
+			typeof snapshot.cursor === "number" &&
+			Number.isInteger(snapshot.cursor) &&
+			snapshot.cursor < this.#watermark
+		) {
+			return;
+		}
 		this.#historyEpoch += 1;
 		this.#historyRequest = null;
 		this.#historyLoading = false;
@@ -779,6 +793,9 @@ export class GuiSessionStore {
 		this.#pending = [];
 		this.#reorder.clear();
 		this.#clearGapTimer();
+		if (this.#optimisticUser && this.#viewContainsOptimistic(this.#optimisticUser)) {
+			this.#optimisticUser = null;
+		}
 		this.#snapshot = this.#buildSnapshot();
 		this.#emit();
 	}
@@ -961,6 +978,39 @@ export class GuiSessionStore {
 		const o = this.#optimisticUser;
 		if (!o) return "";
 		return `${o.text}\u0000${o.images?.length ?? 0}`;
+	}
+
+	/** Carry an unclaimed optimistic user bubble across a same-session store
+	 *  replacement (e.g. gap resync / reconnect while `session.send` is still
+	 *  in flight), unless the fresh snapshot already contains that message. */
+	carryOptimisticFrom(previous: GuiSessionStore | null | undefined): void {
+		if (!previous || previous === this || previous.#sessionId !== this.#sessionId) return;
+		const pending = previous.#optimisticUser;
+		if (!pending || this.#optimisticUser) return;
+		if (this.#viewContainsOptimistic(pending)) return;
+		this.#optimisticUser = { ...pending };
+		this.#optimisticSeq += 1;
+		this.#snapshot = this.#buildSnapshot();
+		this.#emit();
+	}
+
+	#viewContainsOptimistic(pending: {
+		text: string;
+		images?: readonly unknown[];
+		requestIdentity?: string;
+	}): boolean {
+		const entries = this.#view.snapshot().entries;
+		const sig = `${pending.text}\u0000${pending.images?.length ?? 0}`;
+		for (let i = entries.length - 1; i >= Math.max(0, entries.length - 20); i -= 1) {
+			const entry = entries[i];
+			if (!entry || entry.type !== "message" || entry.message.role !== "user") continue;
+			const echoed = (entry.message as { requestIdentity?: unknown }).requestIdentity;
+			if (pending.requestIdentity && typeof echoed === "string" && echoed === pending.requestIdentity) {
+				return true;
+			}
+			if (this.#signatureOf(entry.message) === sig) return true;
+		}
+		return false;
 	}
 
 	/** 移除乐观回显(权威条目已接管 / turn 结束清理)。 */
