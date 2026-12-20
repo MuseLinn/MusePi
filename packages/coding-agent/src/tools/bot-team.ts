@@ -1015,7 +1015,16 @@ export function createPostToGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 		description: postToGroupDescription.trim(),
 		parameters: postToGroupSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
-		async execute(_toolCallId: string, params: PostToGroupParams): Promise<AgentToolResult<unknown, unknown>> {
+		async execute(
+			_toolCallId: string,
+			params: PostToGroupParams,
+			_onUpdate?: unknown,
+			_ctx?: unknown,
+			signal?: AbortSignal,
+		): Promise<AgentToolResult<unknown, unknown>> {
+			if (signal?.aborted) {
+				return textResult({ ok: false, error: "cancelled by user" });
+			}
 			const sender = handle.sender();
 			if (!sender)
 				return textResult({
@@ -1033,7 +1042,26 @@ export function createPostToGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 					error: `you are not a member of "${group.name}"; your groups are: ${mine.length > 0 ? mine.map(entry => `"${entry.name}"`).join(", ") : "none"}`,
 				});
 			}
-			const result = await handle.postToGroup({ groupId: group.groupId, fromBotId: sender, text: message });
+			const postPromise = handle.postToGroup({ groupId: group.groupId, fromBotId: sender, text: message });
+			let onAbort: (() => void) | undefined;
+			const result = signal
+				? await Promise.race([
+						postPromise,
+						new Promise<null>(resolve => {
+							if (signal.aborted) {
+								resolve(null);
+								return;
+							}
+							onAbort = () => resolve(null);
+							signal.addEventListener("abort", onAbort, { once: true });
+						}),
+					]).finally(() => {
+						if (onAbort) signal.removeEventListener("abort", onAbort);
+					})
+				: await postPromise;
+			if (!result) {
+				return textResult({ ok: false, error: "cancelled by user" });
+			}
 			const names = new Map(handle.roster().bots.map(bot => [bot.id, bot.name]));
 			const nameOf = (botId: string): string => names.get(botId) ?? botId;
 			return textResult({

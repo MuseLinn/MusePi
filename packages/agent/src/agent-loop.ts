@@ -967,6 +967,48 @@ function withToolDeadline<T>(run: Promise<T>, timeoutMs: number, onExpire: () =>
 	});
 }
 
+/**
+ * Grace window after `signal` aborts before forcefully abandoning an
+ * unresponsive tool promise: long enough for tools that completed synchronously
+ * or honor `signal` to return their real result/cleanup, short enough that
+ * clicking Stop on a wedged tool feels instantaneous.
+ */
+const TOOL_ABORT_GRACE_MS = 100;
+
+/**
+ * Race a tool execution against the per-call abort signal so a tool that
+ * ignores `signal` (e.g. a wedged MCP, network, or peer-bot call) can never
+ * hang a user-initiated Stop or interrupt indefinitely.
+ */
+function withToolAbort<T>(run: Promise<T>, signal: AbortSignal, onAbort: () => void): Promise<T> {
+	void run.catch(() => {});
+	let listener: (() => void) | undefined;
+	let graceTimer: Timer | undefined;
+	const aborted = new Promise<never>((_, reject) => {
+		const arm = () => {
+			if (graceTimer !== undefined) return;
+			graceTimer = setTimeout(() => {
+				onAbort();
+				reject(
+					signal.reason instanceof Error
+						? signal.reason
+						: new DOMException("Tool execution aborted", "AbortError"),
+				);
+			}, TOOL_ABORT_GRACE_MS);
+		};
+		if (signal.aborted) {
+			arm();
+			return;
+		}
+		listener = () => arm();
+		signal.addEventListener("abort", listener, { once: true });
+	});
+	return Promise.race([run, aborted]).finally(() => {
+		if (listener !== undefined) signal.removeEventListener("abort", listener);
+		if (graceTimer !== undefined) clearTimeout(graceTimer);
+	});
+}
+
 function endAgentStream(
 	stream: EventStream<AgentEvent, AgentMessage[]>,
 	newMessages: AgentMessage[],
@@ -2651,14 +2693,14 @@ async function executeToolCalls(
 				// cleans up while one that does not simply loses the race.
 				const timeoutMs = tool.timeoutMs !== undefined && tool.timeoutMs > 0 ? tool.timeoutMs : undefined;
 				const deadlineController = timeoutMs === undefined ? undefined : new AbortController();
-				let deadlineExpired = false;
+				let abandoned = false;
 				const execution = tool.execute(
 					toolCall.id,
 					executionArgs,
 					deadlineController ? AbortSignal.any([record.signal, deadlineController.signal]) : record.signal,
 					partialResult => {
 						// Late updates from an abandoned run must not repaint a settled call.
-						if (deadlineExpired) return;
+						if (abandoned) return;
 						stream.push({
 							type: "tool_execution_update",
 							toolCallId: toolCall.id,
@@ -2669,14 +2711,17 @@ async function executeToolCalls(
 					},
 					toolContext,
 				);
+				const guarded = withToolAbort(execution, record.signal, () => {
+					abandoned = true;
+				});
 				const rawResult =
 					timeoutMs === undefined
-						? await execution
+						? await guarded
 						: await withToolDeadline(
-								execution,
+								guarded,
 								timeoutMs,
 								() => {
-									deadlineExpired = true;
+									abandoned = true;
 									deadlineController?.abort(
 										new DOMException(`Tool ${toolCall.name} exceeded ${timeoutMs}ms`, "TimeoutError"),
 									);
