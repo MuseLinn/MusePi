@@ -156,6 +156,7 @@ import {
 } from "@musepi/client-core/src/lib/split-tree";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
+import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import {
 	morphSurfaceBack,
 	morphSurfaceClip,
@@ -1522,54 +1523,61 @@ function AppInner(): ReactNode {
 		setSideWidth(width);
 		localStorage.setItem(SIDE_WIDTH_STORAGE_KEY, String(width));
 	};
-	const startResize = (startX: number, startW: number, min: number, max: number): void => {
-		// The seam's own drag flag (see gui-settings.css): `body.gui-resizing` is
-		// global — it freezes selection and sets the cursor for ANY resize — so
-		// the grip's drag state keys off this band instead, or every seam lights up.
-		const band = document.querySelector<HTMLElement>(".gui-resize-x--side");
-		const pill = band?.querySelector<HTMLElement>(".gui-split-grip");
-		band?.setAttribute("data-resizing", "");
-		pill?.setAttribute("data-resizing", "");
-		// Real-time live resize: update `--gui-side-w` directly inside one rAF
-		// per frame (zero React setState or localStorage writes during drag),
-		// now that ChatView's hot ResizeObservers no longer re-render the tree
-		// per pixel. Keep `body.gui-resizing` through double-rAF on release so
-		// the 220ms fold transition never fires after a drag.
-		const shell = document.querySelector<HTMLElement>(".gui-shell");
-		let latest = startW;
-		let moved = false;
-		let frame = 0;
-		const applyWidth = (): void => {
-			frame = 0;
-			shell?.style.setProperty("--gui-side-w", `${latest}px`);
+	const sideResizeRef = useRef<{
+		startW: number;
+		latest: number;
+		shell: HTMLElement | null;
+		band: HTMLElement | null;
+		pill: HTMLElement | null;
+	} | null>(null);
+	useEffect(() => {
+		const clearResizing = (): void => {
+			document.body.classList.remove("gui-resizing");
 		};
-		const onMove = (e: MouseEvent): void => {
-			latest = Math.min(max, Math.max(min, startW + (e.clientX - startX)));
-			moved = true;
-			if (!frame) frame = requestAnimationFrame(applyWidth);
+		window.addEventListener("blur", clearResizing);
+		return () => {
+			window.removeEventListener("blur", clearResizing);
+			clearResizing();
 		};
-		const onUp = (): void => {
-			document.removeEventListener("mousemove", onMove);
-			document.removeEventListener("mouseup", onUp);
-			window.removeEventListener("blur", onUp);
-			if (frame) cancelAnimationFrame(frame);
-			frame = 0;
-			band?.removeAttribute("data-resizing");
-			pill?.removeAttribute("data-resizing");
-			if (moved) {
-				applyWidth();
-				writeSideWidth(latest);
+	}, []);
+	const sideResizeDrag = usePointerDrag({
+		onDragStart: ctx => {
+			const band = ctx.element;
+			const pill = band.querySelector<HTMLElement>(".gui-split-grip");
+			band.setAttribute("data-resizing", "");
+			pill?.setAttribute("data-resizing", "");
+			sideResizeRef.current = {
+				startW: sideWidth,
+				latest: sideWidth,
+				shell: document.querySelector<HTMLElement>(".gui-shell"),
+				band,
+				pill,
+			};
+			document.body.classList.add("gui-resizing");
+		},
+		onDragMove: ctx => {
+			const drag = sideResizeRef.current;
+			if (!drag) return;
+			const next = Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, drag.startW + ctx.dx));
+			drag.latest = next;
+			drag.shell?.style.setProperty("--gui-side-w", `${next}px`);
+		},
+		onDragEnd: () => {
+			const drag = sideResizeRef.current;
+			sideResizeRef.current = null;
+			drag?.band?.removeAttribute("data-resizing");
+			drag?.pill?.removeAttribute("data-resizing");
+			if (drag) {
+				drag.shell?.style.setProperty("--gui-side-w", `${drag.latest}px`);
+				writeSideWidth(drag.latest);
 			}
 			// Commit layout while transitions are suppressed, then clear
 			// `body.gui-resizing` synchronously so rail/panel animations stay live.
-			void shell?.offsetWidth;
+			void drag?.shell?.offsetWidth;
 			document.body.classList.remove("gui-resizing");
-		};
-		document.addEventListener("mousemove", onMove);
-		document.addEventListener("mouseup", onUp);
-		window.addEventListener("blur", onUp);
-		document.body.classList.add("gui-resizing");
-	};
+		},
+		threshold: 0,
+	});
 	/** Keyboard step on the width grip: 2% of the current width, 10% with
 	 *  Shift, inside the same bounds as the pointer drag. */
 	const nudgeSideWidth = (direction: -1 | 1, coarse: boolean): void => {
@@ -8133,10 +8141,7 @@ function AppInner(): ReactNode {
 									aria-orientation="vertical"
 									aria-label={t("settings.resizeSidebar")}
 									tabIndex={0}
-									onMouseDown={e => {
-										e.preventDefault();
-										startResize(e.clientX, sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX);
-									}}
+									{...sideResizeDrag}
 									onKeyDown={e => {
 										if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
 										e.preventDefault();
@@ -8294,10 +8299,7 @@ function AppInner(): ReactNode {
 										aria-orientation="vertical"
 										aria-label={t("settings.resizeSidebar")}
 										tabIndex={0}
-										onMouseDown={e => {
-											e.preventDefault();
-											startResize(e.clientX, sideWidth, SIDE_WIDTH_MIN, SIDE_WIDTH_MAX);
-										}}
+										{...sideResizeDrag}
 										onKeyDown={e => {
 											if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
 											e.preventDefault();
