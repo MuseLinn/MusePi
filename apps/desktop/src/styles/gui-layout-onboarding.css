@@ -19,7 +19,7 @@
 	align-items: flex-start;
 	gap: 6px;
 	padding: 14px 16px;
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	border: 1.5px solid color-mix(in oklab, var(--border) 78%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 72%, transparent);
 	color: var(--color-text);
@@ -35,7 +35,7 @@
 .gui-layout-card--compact {
 	padding: 11px 12px;
 	gap: 4px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 }
 
 .gui-layout-card:hover {
@@ -179,7 +179,7 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	justify-content: space-between;
 	gap: 12px;
 	padding: 10px 12px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 60%, transparent);
 }

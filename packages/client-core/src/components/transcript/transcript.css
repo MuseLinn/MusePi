@@ -5251,7 +5251,7 @@ a.tr-tool-search-title:hover {
 	margin: 0;
 	padding: 4px 10px 4px 6px;
 	border: 1px solid color-mix(in oklab, var(--color-text, var(--fg)) 9%, transparent);
-	border-radius: 9px;
+	border-radius: var(--radius-lg);
 	white-space: nowrap;
 	overflow: hidden;
 	background: color-mix(in oklab, var(--color-text, var(--fg)) 2.5%, transparent);

@@ -6,11 +6,24 @@
 		.gui-edge-glow,
 		.gui-spotlight,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	) {
 	position: relative;
 	isolation: isolate;
@@ -21,11 +34,24 @@
 :is(
 		.gui-edge-glow,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	):not(.gui-spotlight)::before {
 	content: "";
 	position: absolute;
@@ -47,11 +73,24 @@
 	:is(
 		.gui-edge-glow,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	):not(.gui-spotlight)::before {
 	background: radial-gradient(
 		var(--gui-ptr-size, 300px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
@@ -67,11 +106,24 @@
 		.gui-edge-glow,
 		.gui-spotlight,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	)::after {
 	content: "";
 	position: absolute;
@@ -103,11 +155,24 @@
 		.gui-edge-glow,
 		.gui-spotlight,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	)::after {
 	background: radial-gradient(
 		280px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
@@ -122,22 +187,48 @@
 		.gui-edge-glow,
 		.gui-spotlight,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	)::before,
 .gui-motion-off
 	:is(
 		.gui-edge-glow,
 		.gui-spotlight,
 		.gui-settings-group-card,
+		.gui-layout-card,
+		.gui-pet-card,
 		.gui-pet-capsule-preview,
 		.gui-pet-trigger,
 		.gui-pixel-editor,
 		.gui-github-card,
-		.gui-usage-panel
+		.gui-usage-panel,
+		.gui-schema-card,
+		.gui-provider-card,
+		.gui-overview-attention,
+		.gui-overview-card,
+		.gui-overview-link,
+		.gui-knowledge-card,
+		.gui-plugin-cards,
+		.gui-agent-card,
+		.gui-cap-card,
+		.gui-skill-market-card,
+		.gui-skill-market-fcard
 	)::after {
 	display: none;
 }
@@ -147,21 +238,47 @@
 			.gui-edge-glow,
 			.gui-spotlight,
 			.gui-settings-group-card,
+			.gui-layout-card,
+			.gui-pet-card,
 			.gui-pet-capsule-preview,
 			.gui-pet-trigger,
 			.gui-pixel-editor,
 			.gui-github-card,
-			.gui-usage-panel
+			.gui-usage-panel,
+			.gui-schema-card,
+			.gui-provider-card,
+			.gui-overview-attention,
+			.gui-overview-card,
+			.gui-overview-link,
+			.gui-knowledge-card,
+			.gui-plugin-cards,
+			.gui-agent-card,
+			.gui-cap-card,
+			.gui-skill-market-card,
+			.gui-skill-market-fcard
 		)::before,
 	:is(
 			.gui-edge-glow,
 			.gui-spotlight,
 			.gui-settings-group-card,
+			.gui-layout-card,
+			.gui-pet-card,
 			.gui-pet-capsule-preview,
 			.gui-pet-trigger,
 			.gui-pixel-editor,
 			.gui-github-card,
-			.gui-usage-panel
+			.gui-usage-panel,
+			.gui-schema-card,
+			.gui-provider-card,
+			.gui-overview-attention,
+			.gui-overview-card,
+			.gui-overview-link,
+			.gui-knowledge-card,
+			.gui-plugin-cards,
+			.gui-agent-card,
+			.gui-cap-card,
+			.gui-skill-market-card,
+			.gui-skill-market-fcard
 		)::after {
 		display: none;
 	}

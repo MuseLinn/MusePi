@@ -7058,11 +7058,14 @@
 }
 
 .gui-notification-search {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-notification-search:not(.gui-search) {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	flex: 1;
-	min-width: 0;
 	padding: 0 10px;
 	height: 32px;
 	border: 1px solid var(--glass-hairline);
@@ -7071,7 +7074,7 @@
 	color: var(--color-text-faint);
 }
 
-.gui-notification-search input {
+.gui-notification-search:not(.gui-search) input {
 	flex: 1;
 	min-width: 0;
 	border: 0;

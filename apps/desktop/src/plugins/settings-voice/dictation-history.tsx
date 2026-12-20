@@ -8,11 +8,15 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t } from "@musepi/client-core";
+import { SearchField, Segmented, t } from "@musepi/client-core";
 import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { SttHistoryEntry, SttHistoryListResponse } from "@musepi/pi-wire";
+import { Copy as CopyIconData, Trash2 as TrashIconData } from "lucide";
+import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 
 const RETENTION_OPTIONS = [
 	{ value: "1", label: "1 day" },
@@ -48,7 +52,6 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [confirmClear, setConfirmClear] = useState(false);
-	const [copied, setCopied] = useState(false);
 
 	const load = useCallback((): void => {
 		if (!rpc) return;
@@ -95,16 +98,6 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 
 	const selected = entries.find(entry => entry.id === selectedId) ?? filtered[0] ?? null;
 
-	const copyText = (text: string): void => {
-		void navigator.clipboard
-			?.writeText(text)
-			.then(() => {
-				setCopied(true);
-				window.setTimeout(() => setCopied(false), 1800);
-			})
-			.catch(() => {});
-	};
-
 	const removeSelected = (): void => {
 		if (!rpc || !selected) return;
 		void rpc
@@ -128,116 +121,136 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-dictation-history-head">
-				<div className="min-w-0 flex-1">
-					<div className="gui-settings-section-title">{t("Dictation history")}</div>
-				</div>
-				{enabled && (
-					<Segmented
-						ariaLabel={t("History retention (days)")}
-						value={String(retentionDays)}
-						options={RETENTION_OPTIONS.map(option => ({ value: option.value, label: t(option.label) }))}
+			<div className="gui-settings-group-card gui-dictation-history-card">
+				<div className="gui-settings-row gui-dictation-history-head">
+					<div className="min-w-0 flex-1">
+						<div className="gui-settings-row-label">{t("Dictation history")}</div>
+						{!enabled && (
+							<div className="gui-settings-row-desc">{t("History is off — finished dictations are not kept.")}</div>
+						)}
+					</div>
+					{enabled && (
+						<Segmented
+							ariaLabel={t("History retention (days)")}
+							className="shrink-0"
+							value={String(retentionDays)}
+							options={RETENTION_OPTIONS.map(option => ({ value: option.value, label: t(option.label) }))}
+							onChange={next => {
+								const days = Number(next);
+								setRetentionDays(days);
+								commit("stt.historyRetentionDays", days);
+							}}
+						/>
+					)}
+					<Switch
+						checked={enabled}
+						ariaLabel={t("Dictation history")}
 						onChange={next => {
-							const days = Number(next);
-							setRetentionDays(days);
-							commit("stt.historyRetentionDays", days);
+							setEnabled(next);
+							commit("stt.historyEnabled", next);
+							if (next) load();
 						}}
 					/>
-				)}
-				<Switch
-					checked={enabled}
-					ariaLabel={t("Dictation history")}
-					onChange={next => {
-						setEnabled(next);
-						commit("stt.historyEnabled", next);
-						if (next) load();
-					}}
-				/>
-			</div>
-			{!enabled ? (
-				<div className="gui-settings-row-desc">{t("History is off — finished dictations are not kept.")}</div>
-			) : (
-				<div className="gui-dictation-history-body">
-					<div className="gui-dictation-history-list">
-						<input
-							type="search"
-							className="gui-dictation-history-search"
-							value={query}
-							placeholder={t("Search history")}
-							aria-label={t("Search history")}
-							onChange={e => setQuery(e.target.value)}
-						/>
-						{filtered.length === 0 ? (
-							<div className="gui-dictation-history-empty">
-								{entries.length === 0 ? t("No dictations yet") : t("No matches")}
-							</div>
-						) : (
-							filtered.map(entry => (
-								<button
-									key={entry.id}
-									type="button"
-									className={`gui-dictation-history-item${entry.id === selected?.id ? " gui-dictation-history-item--on" : ""}`}
-									onClick={() => setSelectedId(entry.id)}
-									title={new Date(entry.ts).toLocaleString()}
-								>
-									<span className="gui-dictation-history-item-title">{entry.finalText}</span>
-									<span className="gui-dictation-history-item-meta">
-										{relativeTime(entry.ts)}
-										{entry.modelKey ? ` · ${entry.modelKey}` : ""}
-									</span>
-								</button>
-							))
-						)}
-						{entries.length > 0 && (
-							<button type="button" className="gui-dictation-history-clear" onClick={clearAll}>
-								{confirmClear ? t("Clear all history?") : t("Clear history")}
-							</button>
-						)}
-					</div>
-					<div className="gui-dictation-history-detail">
-						{selected ? (
-							<>
-								<p className="gui-dictation-history-final">{selected.finalText}</p>
-								{selected.rawText && selected.rawText !== selected.finalText && (
-									<>
-										<div className="gui-dictation-history-raw-label">{t("Raw text")}</div>
-										<p className="gui-dictation-history-raw">{selected.rawText}</p>
-									</>
-								)}
-								<Fact label={t("Speech model")} value={selected.modelKey || "—"} />
-								<Fact
-									label={t("Processing time")}
-									value={selected.processingMs ? `${selected.processingMs} ms` : "—"}
-								/>
-								<Fact
-									label={t("Audio length")}
-									value={selected.audioSeconds ? `${Math.round(selected.audioSeconds)}s` : "—"}
-								/>
-								{formatDictationRunMeta(selected, key => t(key as never)) && (
-									<Fact
-										label={t("Pipeline")}
-										value={formatDictationRunMeta(selected, key => t(key as never))}
-									/>
-								)}
-								<Fact label={t("Source")} value={selected.source || "—"} />
-								<div className="gui-dictation-history-actions">
-									<button type="button" className="gui-btn" onClick={() => copyText(selected.finalText)}>
-										{copied ? t("Copied") : t("Copy")}
-									</button>
-									<button type="button" className="gui-btn" onClick={removeSelected}>
-										{t("Delete")}
-									</button>
+				</div>
+				<Reveal open={enabled}>
+					<div className="gui-dictation-history-body">
+						<div className="gui-dictation-history-list">
+							<SearchField
+								size="compact"
+								value={query}
+								onChange={setQuery}
+								placeholder={t("Search history")}
+								ariaLabel={t("Search history")}
+								className="gui-dictation-history-search"
+							/>
+							{filtered.length === 0 ? (
+								<div className="gui-dictation-history-empty">
+									{entries.length === 0 ? t("No dictations yet") : t("No matches")}
 								</div>
-							</>
-						) : (
-							<div className="gui-dictation-history-empty">
-								{entries.length === 0 ? t("No dictations yet") : t("No matches")}
-							</div>
-						)}
+							) : (
+								filtered.map(entry => (
+									<button
+										key={entry.id}
+										type="button"
+										className={`gui-dictation-history-item${entry.id === selected?.id ? " gui-dictation-history-item--on" : ""}`}
+										onClick={() => setSelectedId(entry.id)}
+										title={new Date(entry.ts).toLocaleString()}
+									>
+										<span className="gui-dictation-history-item-title">{entry.finalText}</span>
+										<span className="gui-dictation-history-item-meta">
+											{relativeTime(entry.ts)}
+											{entry.modelKey ? ` · ${entry.modelKey}` : ""}
+										</span>
+									</button>
+								))
+							)}
+							{entries.length > 0 && (
+								<button type="button" className="gui-btn gui-dictation-history-clear" onClick={clearAll}>
+									<MorphIcon icon={TrashIconData} size={13} spring="snappy" reducedMotion="user" />
+									{confirmClear ? t("Clear all history?") : t("Clear history")}
+								</button>
+							)}
+						</div>
+						<div className="gui-dictation-history-detail">
+							{selected ? (
+								<>
+									<p className="gui-dictation-history-final">{selected.finalText}</p>
+									{selected.rawText && selected.rawText !== selected.finalText && (
+										<>
+											<div className="gui-dictation-history-raw-label">{t("Raw text")}</div>
+											<p className="gui-dictation-history-raw">{selected.rawText}</p>
+										</>
+									)}
+									<Fact label={t("Speech model")} value={selected.modelKey || "—"} />
+									<Fact
+										label={t("Processing time")}
+										value={selected.processingMs ? `${selected.processingMs} ms` : "—"}
+									/>
+									<Fact
+										label={t("Audio length")}
+										value={selected.audioSeconds ? `${Math.round(selected.audioSeconds)}s` : "—"}
+									/>
+									{formatDictationRunMeta(selected, key => t(key as never)) && (
+										<Fact
+											label={t("Pipeline")}
+											value={formatDictationRunMeta(selected, key => t(key as never))}
+										/>
+									)}
+									<Fact label={t("Source")} value={selected.source || "—"} />
+									<div className="gui-dictation-history-actions">
+										<FeedbackActionButton
+											idleLabel={t("Copy")}
+											loadingLabel={t("Copy")}
+											successLabel={t("Copied")}
+											errorLabel={t("settings.globalDictationFailed")}
+											idleIcon={CopyIconData}
+											resetMs={1800}
+											onAction={async () => {
+												if (!navigator.clipboard) return { ok: false };
+												await navigator.clipboard.writeText(selected.finalText);
+												return { ok: true };
+											}}
+										/>
+										<button type="button" className="gui-btn" onClick={removeSelected}>
+											<MorphIcon icon={TrashIconData} size={14} spring="snappy" reducedMotion="user" />
+											{t("Delete")}
+										</button>
+									</div>
+								</>
+							) : (
+								<div className="gui-dictation-history-empty">
+									{entries.length === 0 ? t("No dictations yet") : t("No matches")}
+								</div>
+							)}
+						</div>
 					</div>
+				</Reveal>
+			</div>
+			{error && (
+				<div className="gui-settings-row-desc gui-settings-row-desc--warn" role="alert">
+					{error}
 				</div>
 			)}
-			{error && <div className="gui-settings-row-desc">{error}</div>}
 		</div>
 	);
 }

@@ -36,7 +36,7 @@ body {
 	box-sizing: border-box;
 	width: 100%;
 	border: 1px solid var(--glass-hairline, var(--glass-border, var(--border)));
-	border-radius: 30px;
+	border-radius: var(--radius-composer-pill-shell);
 	background: color-mix(in srgb, var(--color-surface-raised, #1f1f23) 94%, transparent);
 	backdrop-filter: blur(var(--gui-glass-blur, 22px)) saturate(var(--gui-glass-saturate, 160%));
 	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 22px)) saturate(var(--gui-glass-saturate, 160%));
@@ -186,6 +186,7 @@ body {
 	display: block;
 	max-height: 2.8em;
 	overflow-y: auto;
+	overflow-x: clip;
 	scrollbar-width: none;
 	white-space: normal;
 	line-height: 1.4;

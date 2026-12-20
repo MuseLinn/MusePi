@@ -3,7 +3,7 @@
 .gui-pixel-editor {
 	margin-top: 12px;
 	padding: 14px;
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 82%, transparent);
 	display: flex;
@@ -31,7 +31,7 @@
 	align-items: flex-end;
 	gap: 10px;
 	padding: 8px 12px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
 	background:
 		linear-gradient(45deg, color-mix(in oklab, var(--color-text) 6%, transparent) 25%, transparent 25%),
@@ -95,7 +95,7 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	border-radius: 7px;
+	border-radius: var(--radius-lg);
 	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 	background: transparent;
 	color: var(--color-text-muted);
@@ -134,7 +134,7 @@
 .gui-pixel-canvas {
 	display: grid;
 	width: 100%;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	overflow: hidden;
 	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
 	background:
@@ -180,7 +180,7 @@
 	align-items: center;
 	gap: 6px;
 	padding: 3px 7px 3px 3px;
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
 	background: color-mix(in oklab, var(--card) 70%, transparent);
 }
@@ -193,7 +193,7 @@
 .gui-pixel-swatch__btn {
 	width: 20px;
 	height: 20px;
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 	border: 1px solid color-mix(in oklab, var(--color-text) 14%, transparent);
 	cursor: pointer;
 	flex: 0 0 auto;
@@ -412,7 +412,7 @@
 	gap: 16px;
 	flex-wrap: wrap;
 	padding: 14px 16px;
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 78%, transparent);
 	margin-bottom: 10px;
@@ -428,7 +428,7 @@
 .gui-pet-studio__canvas {
 	width: 72px;
 	height: 72px;
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 	background: color-mix(in oklab, var(--card) 75%, transparent);
 	display: inline-flex;
@@ -490,7 +490,7 @@
 .gui-pixel-session-box {
 	margin-top: 10px;
 	padding: 12px 14px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 82%, transparent);
 	display: flex;

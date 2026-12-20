@@ -61,7 +61,7 @@
 	max-width: 640px;
 	margin: 12px auto 0;
 	padding: 12px 14px;
-	border-radius: 16px;
+	border-radius: var(--radius-2xl);
 	border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
 	display: flex;
 	flex-direction: column;
@@ -111,7 +111,7 @@
 	justify-content: center;
 	width: 24px;
 	height: 24px;
-	border-radius: 7px;
+	border-radius: var(--radius-lg);
 	border: 1px solid transparent;
 	background: transparent;
 	color: var(--color-text-muted);
@@ -150,7 +150,7 @@
 	flex-direction: column;
 	gap: 2px;
 	padding: 8px 10px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 	border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
 	min-width: 0;
@@ -189,7 +189,7 @@
 
 .gui-welcome-stats__cell {
 	aspect-ratio: 1;
-	border-radius: 2px;
+	border-radius: var(--radius-xs);
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 }
 
@@ -255,7 +255,7 @@
 	align-items: center;
 	justify-content: space-between;
 	padding: 5px 9px;
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
 	font-size: 11.5px;
 	color: var(--color-text);
@@ -273,7 +273,7 @@
 	align-items: center;
 	gap: 8px;
 	padding: 6px 8px;
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	border: 1px solid transparent;
 	background: color-mix(in oklab, var(--color-text) 3%, transparent);
 	color: var(--color-text);
@@ -299,7 +299,7 @@
 .gui-welcome-stats__swatch {
 	width: 8px;
 	height: 8px;
-	border-radius: 2px;
+	border-radius: var(--radius-xs);
 }
 
 .gui-welcome-stats__model-name {
@@ -336,7 +336,7 @@
 
 .gui-welcome-stats__quota-card {
 	padding: 9px 11px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
 	border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 	display: flex;

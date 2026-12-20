@@ -172,6 +172,7 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 					</div>
 					<Segmented
 						ariaLabel={t("Trigger mode" as never)}
+						className="gui-seg--compact shrink-0"
 						value={trigger}
 						options={[
 							{ value: "toggle", label: t("Tap" as never) },
@@ -223,7 +224,11 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 						)}
 					</div>
 				)}
-				{error && <div className="gui-settings-row-desc">{error}</div>}
+				{error && (
+					<div className="gui-settings-row-desc gui-settings-row-desc--warn" role="alert">
+						{error}
+					</div>
+				)}
 				<GlobalDictationPreview />
 			</div>
 		</div>
@@ -246,26 +251,27 @@ function GlobalDictationPreview(): ReactNode {
 					: t("settings.globalDictationPasteFailed");
 	const subtitle =
 		stage === "recording"
-			? "帮我把这段会议纪要整理成三条待办事项…"
+			? t("Summarize this meeting into three action items…" as never)
 			: stage === "transcribing"
-				? "帮我把这段会议纪要整理成三条待办事项…"
+				? t("Summarize this meeting into three action items…" as never)
 				: stage === "done"
-					? "sensevoice · 180 ms · 已清理"
-					: "已复制到剪贴板，按 Ctrl+V 手动粘贴";
+					? t("sensevoice · 180 ms · cleaned" as never)
+					: t("Copied to clipboard. Press Ctrl+V to paste manually." as never);
 	const actionLabel =
 		stage === "recording" ? t("settings.globalDictationCancel") : stage === "error" ? t("settings.globalDictationCopy") : t("settings.globalDictationClose");
 	return (
 		<div className="gui-global-hud-preview-wrap">
 			<div className="gui-global-hud-preview-head">
-				<span className="gui-settings-row-desc">全局听写胶囊预览</span>
+				<span className="gui-settings-row-desc">{t("Global dictation capsule preview" as never)}</span>
 				<Segmented
-					ariaLabel="全局听写胶囊预览状态"
+					ariaLabel={t("Global dictation capsule preview state" as never)}
+					className="gui-seg--compact shrink-0"
 					value={stage}
 					options={[
-						{ value: "recording", label: "聆听" },
-						{ value: "transcribing", label: "转写" },
-						{ value: "done", label: "完成" },
-						{ value: "error", label: "异常" },
+						{ value: "recording", label: t("Preview listening" as never) },
+						{ value: "transcribing", label: t("Preview transcribing" as never) },
+						{ value: "done", label: t("Preview done" as never) },
+						{ value: "error", label: t("Preview error" as never) },
 					]}
 					onChange={next => setStage(next as PreviewStage)}
 				/>

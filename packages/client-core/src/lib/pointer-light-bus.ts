@@ -64,6 +64,17 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-pixel-editor",
 	".gui-github-card",
 	".gui-usage-panel",
+	".gui-schema-card",
+	".gui-provider-card",
+	".gui-overview-attention",
+	".gui-overview-card",
+	".gui-overview-link",
+	".gui-knowledge-card",
+	".gui-plugin-cards",
+	".gui-agent-card",
+	".gui-cap-card",
+	".gui-skill-market-card",
+	".gui-skill-market-fcard",
 ].join(", ");
 
 class PointerLightBus {

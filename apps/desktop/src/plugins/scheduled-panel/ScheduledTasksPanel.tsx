@@ -1,7 +1,7 @@
 import { t } from "@musepi/client-core";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { emitTaskNavAction, readTaskNav, subscribeTaskNav } from "@musepi/client-core/src/lib/scheduled-task-nav";
-import { Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 
 /**
@@ -152,17 +152,18 @@ export function ScheduledTasksPanel({
 							aria-label={t("settings.search")}
 						/>
 					</label>
-					<select
+					<GuiSelect<StatusFilter>
 						className="gui-side-panel-filter"
 						value={filter}
-						onChange={event => setFilter(event.target.value as StatusFilter)}
-						aria-label={t("settings.scheduledFilterStatus")}
-					>
-						<option value="all">{t("settings.scheduledFilterAll")}</option>
-						<option value="enabled">{t("settings.scheduledEnabled")}</option>
-						<option value="paused">{t("settings.scheduledFilterPaused")}</option>
-						<option value="failed">{t("settings.scheduledFilterFailed")}</option>
-					</select>
+						onChange={setFilter}
+						ariaLabel={t("settings.scheduledFilterStatus")}
+						options={[
+							{ value: "all", label: t("settings.scheduledFilterAll") },
+							{ value: "enabled", label: t("settings.scheduledEnabled") },
+							{ value: "paused", label: t("settings.scheduledFilterPaused") },
+							{ value: "failed", label: t("settings.scheduledFilterFailed") },
+						]}
+					/>
 				</div>
 			</div>
 			<div className="gui-side-panel-scroll">

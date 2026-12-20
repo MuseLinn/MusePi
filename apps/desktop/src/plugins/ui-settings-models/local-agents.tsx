@@ -11,6 +11,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 interface DetectedRow {
@@ -442,18 +443,17 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					<div className="local-agent-form-grid">
 						<label className="local-agent-field">
 							<span>{t("agents.localAgentsKind")}</span>
-							<select
-								className="gui-input"
-								value={profileForm.engineId}
-								onChange={event => setProfileForm({ ...profileForm, engineId: event.target.value })}
-								data-local-agent-profile-form-engine=""
-							>
-								{profileEngines.map(id => (
-									<option key={id} value={id}>
-										{builtinRows.find(row => row.id === id)?.name ?? id}
-									</option>
-								))}
-							</select>
+							<div data-local-agent-profile-form-engine="">
+								<GuiSelect
+									ariaLabel={t("agents.localAgentsKind")}
+									value={profileForm.engineId}
+									onChange={engineId => setProfileForm({ ...profileForm, engineId })}
+									options={profileEngines.map(id => ({
+										value: id,
+										label: builtinRows.find(row => row.id === id)?.name ?? id,
+									}))}
+								/>
+							</div>
 						</label>
 						<label className="local-agent-field">
 							<span>{t("agents.localAgentProfileName")}</span>
@@ -555,18 +555,17 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</label>
 						<label className="local-agent-field">
 							<span>{t("agents.localAgentsKind")}</span>
-							<select
-								className="gui-input"
-								value={form.kind}
-								onChange={event => setForm({ ...form, kind: event.target.value })}
-								data-local-agent-form-kind=""
-							>
-								{KIND_OPTIONS.map(option => (
-									<option key={option.value} value={option.value}>
-										{t(option.labelKey as never)}
-									</option>
-								))}
-							</select>
+							<div data-local-agent-form-kind="">
+								<GuiSelect
+									ariaLabel={t("agents.localAgentsKind")}
+									value={form.kind}
+									onChange={kind => setForm({ ...form, kind })}
+									options={KIND_OPTIONS.map(option => ({
+										value: option.value,
+										label: t(option.labelKey as never),
+									}))}
+								/>
+							</div>
 						</label>
 					</div>
 					<div className="local-agent-form-actions">

@@ -1,4 +1,4 @@
-import { type RpcClient, t, useLocale } from "@musepi/client-core";
+import { type RpcClient, SearchField, t, useLocale } from "@musepi/client-core";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -22,7 +22,7 @@ import {
 	subscribeNotificationNoteRequest,
 } from "@musepi/client-core/src/lib/notification-nav";
 import { openScheduledTask } from "@musepi/client-core/src/lib/scheduled-task-nav";
-import { CheckCheck as CheckCheckIcon, Search as SearchIcon, Trash2 as Trash2Icon } from "lucide";
+import { CheckCheck as CheckCheckIcon, Trash2 as Trash2Icon } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -280,22 +280,14 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 									</button>
 								</div>
 							</div>
-							<label className="gui-notification-search">
-								<MorphIcon
-									icon={SearchIcon}
-									size={14}
-									spring="snappy"
-									reducedMotion="user"
-									className="h-3.5 w-3.5"
-								/>
-								<input
-									type="search"
-									value={query}
-									placeholder={t("shell.notificationSearch")}
-									aria-label={t("shell.notificationSearch")}
-									onChange={event => setQuery(event.target.value)}
-								/>
-							</label>
+							<SearchField
+								size="compact"
+								className="gui-notification-search"
+								value={query}
+								onChange={setQuery}
+								placeholder={t("shell.notificationSearch")}
+								ariaLabel={t("shell.notificationSearch")}
+							/>
 							<button
 								type="button"
 								className="gui-notification-inbox-link"

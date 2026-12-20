@@ -153,11 +153,13 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 
 		setNative("");
 		await act(async () => type({ target: search }));
-		// happy-dom exposes <select> own keys as option indices, hiding React's
-		// props key; a native change event reaches the delegated listener.
-		const filter = container.querySelector<HTMLSelectElement>(".gui-side-panel-filter")!;
-		setValue(filter, "paused");
-		await act(async () => filter.dispatchEvent(new Event("change", { bubbles: true })));
+		// Status filter is the shared GuiSelect dropdown (trigger button + portaled listbox).
+		const filter = container.querySelector<HTMLButtonElement>(".gui-side-panel-filter")!;
+		await act(async () => filter.click());
+		await flush();
+		const options = [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+		expect(options.length).toBe(4);
+		await act(async () => options[2]!.click());
 		await flush();
 		expect(names()).toEqual(["Beta", "Gamma"]);
 	});

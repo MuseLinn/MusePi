@@ -30,7 +30,7 @@ import {
 } from "@musepi/client-core/src/lib/pr-status";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Disclosure, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Disclosure, GuiSelect, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -1295,18 +1295,12 @@ function PrDetail({
 				<div className="gui-pr-detail-actions">
 					{open && !detail.isDraft && (
 						<span className="gui-pr-merge-row">
-							<select
+							<GuiSelect<"merge" | "squash" | "rebase">
 								value={method}
-								onChange={e => setMethod(e.target.value as "merge" | "squash" | "rebase")}
-								aria-label={t("pr merge")}
-								title={t("pr merge")}
-							>
-								{methodOptions.map(o => (
-									<option key={o.value} value={o.value}>
-										{o.label}
-									</option>
-								))}
-							</select>
+								onChange={setMethod}
+								ariaLabel={t("pr merge")}
+								options={methodOptions}
+							/>
 							<button
 								type="button"
 								className="gui-pane-action !w-auto px-2"
@@ -1710,19 +1704,13 @@ function PrCreateForm({
 				aria-label={t("pr title placeholder")}
 			/>
 			<div className="gui-pr-create-row">
-				<select
-					className="gui-input gui-pr-base"
+				<GuiSelect
+					className="gui-pr-base"
 					value={base}
-					onChange={e => changeBase(e.target.value)}
-					aria-label={t("pr base branch")}
-					title={t("pr base branch")}
-				>
-					{branches.map(b => (
-						<option key={b} value={b}>
-							{b}
-						</option>
-					))}
-				</select>
+					onChange={changeBase}
+					ariaLabel={t("pr base branch")}
+					options={branches.map(b => ({ value: b, label: b }))}
+				/>
 				<label className="gui-pr-draft">
 					<input
 						type="checkbox"

@@ -151,6 +151,15 @@ const zhVoice = {
 		"按住触发需要 macOS 的输入监控权限（系统设置 → 隐私与安全性）。",
 	"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.":
 		"按住触发需要 X11 会话；在 Wayland 上快捷键会回退为点按。",
+	"Global dictation capsule preview": "全局听写胶囊预览",
+	"Global dictation capsule preview state": "全局听写胶囊预览状态",
+	"Preview listening": "聆听",
+	"Preview transcribing": "转写",
+	"Preview done": "完成",
+	"Preview error": "异常",
+	"Summarize this meeting into three action items…": "帮我把这段会议纪要整理成三条待办事项…",
+	"sensevoice · 180 ms · cleaned": "sensevoice · 180 ms · 已清理",
+	"Copied to clipboard. Press Ctrl+V to paste manually.": "已复制到剪贴板，按 Ctrl+V 手动粘贴",
 	"dictation-start": "听写开始",
 	"dictation-stop": "听写结束",
 } as const;
@@ -162,6 +171,10 @@ registerTranslations("zh-CN", zhVoice);
 // and harmful where the host has since gained real copy ("voice plugin
 // enable" rendered its raw key while the host said "Enable voice plugin").
 registerTranslations("en-US", {
+	"Preview listening": "Listening",
+	"Preview transcribing": "Transcribing",
+	"Preview done": "Done",
+	"Preview error": "Error",
 	voice: "Voice",
 	"Voice profile ready": "Voiceprint enrolled — language detection compares it against your voice.",
 	"Microphone permission not checked": "Permission not checked yet; the check asks for microphone access once.",

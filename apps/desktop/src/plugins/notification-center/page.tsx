@@ -1,4 +1,4 @@
-import { type RpcClient, t, useLocale } from "@musepi/client-core";
+import { type RpcClient, SearchField, t, useLocale } from "@musepi/client-core";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -309,16 +309,14 @@ function NotificationInbox({
 			</div>
 
 			<div className="gui-notification-page-toolbar">
-				<label className="gui-notification-search">
-					<Icon name="search" className="h-3.5 w-3.5" />
-					<input
-						type="search"
-						value={query}
-						placeholder={t("shell.notificationSearch")}
-						aria-label={t("shell.notificationSearch")}
-						onChange={event => setQuery(event.target.value)}
-					/>
-				</label>
+				<SearchField
+					size="compact"
+					className="gui-notification-search"
+					value={query}
+					onChange={setQuery}
+					placeholder={t("shell.notificationSearch")}
+					ariaLabel={t("shell.notificationSearch")}
+				/>
 				{/* Origin filter: the inbox is where a long history piles up, so it
 				 *  needs a way to drop one source without inventing a search term. */}
 				<div className="gui-notification-filter" role="group" aria-label={t("shell.notificationFilterAll")}>
