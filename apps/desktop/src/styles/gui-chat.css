@@ -3565,7 +3565,8 @@ html.gui-vt-surface-only::view-transition-new(root),
  * so the next reader does not retune a dead declaration. The drag kill-switch
  * below stays: it must outrank whichever owner is in force. */
 body.gui-resizing .gui-pane-side,
-body.gui-resizing .gui-pane-right {
+body.gui-resizing .gui-pane-right,
+body.gui-resizing .gui-pane-right--inner {
 	transition: none;
 }
 

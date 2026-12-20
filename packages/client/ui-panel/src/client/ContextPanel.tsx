@@ -1026,7 +1026,16 @@ export function ContextPanel({
 	// pointer alone loses the moves that leave the handle, so the drag would
 	// stall the moment it crossed onto the page.
 	const [gestureShield, setGestureShield] = useState(false);
-	useEffect(() => () => document.body.classList.remove("gui-resizing"), []);
+	useEffect(() => {
+		const clearResizing = (): void => {
+			document.body.classList.remove("gui-resizing");
+		};
+		window.addEventListener("blur", clearResizing);
+		return () => {
+			window.removeEventListener("blur", clearResizing);
+			clearResizing();
+		};
+	}, []);
 	const resizeDrag = usePointerDrag({
 		onDragStart: () => {
 			widthDraggingRef.current = true;
