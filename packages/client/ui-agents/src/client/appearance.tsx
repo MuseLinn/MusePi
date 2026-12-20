@@ -102,7 +102,9 @@ const LookTile = memo(function LookTile({
 				? { "data-bot-aora-shape": styleId }
 				: presetId === "pet" && styleId
 					? { "data-bot-pet-body": styleId }
-					: { "data-bot-face-id": presetId })}
+					: presetId === "pixel" && styleId
+						? { "data-bot-pixel-pet": styleId }
+						: { "data-bot-face-id": presetId })}
 			className={`gui-bot-look-family${selected ? " gui-bot-look-family--active" : ""}`}
 			onClick={() => onPick(presetId, styleId)}
 		>
@@ -154,7 +156,12 @@ export function BotAppearancePicker({
 	onRandom,
 	onReset,
 	onDone,
+	deferTiles = false,
 }: {
+	/** Defer non-active family sections to the next animation frame so a modal
+	 *  hosting this picker paints immediately instead of blocking on all 82
+	 *  mascot SVG trees during its opening frame. */
+	deferTiles?: boolean;
 	preset?: string;
 	/** Concrete style (Aora body or r22 companion body), when that family has a grid. */
 	style?: string;
@@ -208,6 +215,19 @@ export function BotAppearancePicker({
 		startTransition(() => setSettledTint(color));
 	}, [color, settledTint]);
 
+	const [allSectionsReady, setAllSectionsReady] = useState(!deferTiles);
+	useEffect(() => {
+		if (!deferTiles || allSectionsReady) return;
+		let cancelled = false;
+		const frame = requestAnimationFrame(() => {
+			if (!cancelled) startTransition(() => setAllSectionsReady(true));
+		});
+		return () => {
+			cancelled = true;
+			cancelAnimationFrame(frame);
+		};
+	}, [deferTiles, allSectionsReady]);
+
 	const customSelected = matchingTint(color) === undefined;
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const { anchorRef: paletteRef, renderMenu: renderPalette } = useFloatingMenu(pickerOpen, setPickerOpen, {
@@ -234,7 +254,7 @@ export function BotAppearancePicker({
 	const tileSelected = (tilePreset: string, tileStyle?: string): boolean => {
 		if (preset !== tilePreset) return false;
 		if (!tileStyle) return true;
-		return (style ?? (tilePreset === "pet" ? "sphere" : "")) === tileStyle;
+		return (style ?? (tilePreset === "pet" ? "sphere" : tilePreset === "pixel" ? "musepi" : "")) === tileStyle;
 	};
 	return (
 		<div className="gui-bot-look" data-bot-look="">
@@ -264,7 +284,10 @@ export function BotAppearancePicker({
 			    family caption: all 82 faces stay reachable by scrolling (no
 			    second-level family pick), and the dialog keeps its height. */}
 			<div className="gui-bot-look-flat-scroll">
-				{AVATAR_PRESETS.map(option => (
+				{(allSectionsReady
+					? AVATAR_PRESETS
+					: AVATAR_PRESETS.filter((option, idx) => idx === 0 || option.id === preset)
+				).map(option => (
 					<section key={option.id} className="gui-bot-look-section" aria-label={tLoose(option.labelKey)}>
 						<span className="gui-bot-look-caption">{tLoose(option.labelKey)}</span>
 						<div className="gui-bot-look-flat" role="radiogroup" aria-label={tLoose(option.labelKey)}>

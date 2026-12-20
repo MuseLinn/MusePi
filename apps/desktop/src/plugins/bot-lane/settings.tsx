@@ -59,7 +59,7 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotChatBackground, BotChatBackgroundKind, BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { writeBotFlags } from "./flags";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
 
@@ -372,9 +372,12 @@ export function BotSettingsDialog({
 	const [presets, setPresets] = useState<BotChoiceOption[]>([]);
 	const [busy, setBusy] = useState(false);
 
-	// Re-seed on the identity, not on `open`: a dialog that keeps the previous
-	// bot's values while animating in writes them to the wrong bot on save.
+	// Re-seed on identity switches (skip initial mount, which already seeded
+	// via lazy useState initialisers, avoiding a wasted second render on open).
+	const prevBotRef = useRef(bot);
 	useEffect(() => {
+		if (prevBotRef.current === bot) return;
+		prevBotRef.current = bot;
 		setName(bot?.name ?? "");
 		setTitle(bot?.title ?? "");
 		setDescription(bot?.description ?? "");
@@ -411,7 +414,7 @@ export function BotSettingsDialog({
 	// face photo: list polls never carry image bytes, so an image kind reads
 	// its file here. A pending pick already previews itself.
 	useEffect(() => {
-		if (!rpc || !bot || backgroundKind !== "image" || pendingBackgroundPhoto !== null) return;
+		if (!rpc || !bot || isDraft || backgroundKind !== "image" || pendingBackgroundPhoto !== null) return;
 		let alive = true;
 		void rpc
 			.request<{ dataUrl: string | null }>("bot.avatarRead", { id: bot.id, slot: "background" })
@@ -449,7 +452,7 @@ export function BotSettingsDialog({
 	// markdown files beside `bot.json`, and a write to one part must not resend
 	// the other two.
 	useEffect(() => {
-		if (!open || !rpc || !bot) return;
+		if (!open || !rpc || !bot || isDraft) return;
 		let alive = true;
 		// Reset before the read lands: showing the previous bot's persona
 		// under this bot's name invites writing one bot's voice into another.
@@ -475,7 +478,7 @@ export function BotSettingsDialog({
 	// The bot's routines, read once per open. Same store the task center edits;
 	// this only answers "what does this bot do on a schedule".
 	useEffect(() => {
-		if (!open || !rpc || !bot) return;
+		if (!open || !rpc || !bot || isDraft) return;
 		let alive = true;
 		setRoutinesFailed(false);
 		void rpc
@@ -499,7 +502,7 @@ export function BotSettingsDialog({
 	// resolves it through the same rule the runtime writes with, so the panel
 	// cannot show a different store from the one the bot fills.
 	useEffect(() => {
-		if (!open || !rpc || !bot) return;
+		if (!open || !rpc || !bot || isDraft) return;
 		let alive = true;
 		setMemory(null);
 		setMemoryFailed(false);
@@ -1100,6 +1103,7 @@ export function BotSettingsDialog({
 							<BotLookTabs
 								botTab={
 									<BotAppearancePicker
+										deferTiles={isDraft}
 										preset={face.preset}
 										style={face.style}
 										seed={previewSeed}
@@ -1171,98 +1175,163 @@ export function BotSettingsDialog({
 						</div>
 					) : null}
 
-					{/* Chat background （产品自选、无参考实现）: a 2×2 choice of none /
-					    color / gradient / image, its value written only by Confirm
-					    like the other identity fields. */}
+					{/* Chat background: compact 4-way segmented selector, live mini-chat
+					    preview banner, and one-click curated color/gradient presets. */}
 					<div className="gui-field gui-bot-settings-field">
 						<span className="gui-field-label gui-bot-settings-label">{t("agents.botsChatBackground")}</span>
-						<div
-							className="gui-bot-background-grid"
-							role="radiogroup"
-							aria-label={t("agents.botsChatBackground")}
-						>
-							{(
-								[
-									["none", t("agents.botsBackgroundNone")],
-									["color", t("agents.botsBackgroundColor")],
-									["gradient", t("agents.botsBackgroundGradient")],
-									["image", t("agents.botsBackgroundImage")],
-								] as Array<[BotChatBackgroundKind, string]>
-							).map(([kind, label]) => (
-								<button
-									key={kind}
-									type="button"
-									role="radio"
-									aria-checked={backgroundKind === kind}
-									className={`gui-bot-background-option${backgroundKind === kind ? " gui-bot-background-option--active" : ""}`}
-									data-bot-background-kind={kind}
-									onClick={() => setBackgroundKind(kind)}
+						<div className="gui-bot-background-card">
+							<div
+								className="gui-bot-background-grid"
+								role="radiogroup"
+								aria-label={t("agents.botsChatBackground")}
+							>
+								{(
+									[
+										["none", t("agents.botsBackgroundNone")],
+										["color", t("agents.botsBackgroundColor")],
+										["gradient", t("agents.botsBackgroundGradient")],
+										["image", t("agents.botsBackgroundImage")],
+									] as Array<[BotChatBackgroundKind, string]>
+								).map(([kind, label]) => (
+									<button
+										key={kind}
+										type="button"
+										role="radio"
+										aria-checked={backgroundKind === kind}
+										className={`gui-bot-background-option${backgroundKind === kind ? " gui-bot-background-option--active" : ""}`}
+										data-bot-background-kind={kind}
+										onClick={() => setBackgroundKind(kind)}
+									>
+										{label}
+									</button>
+								))}
+							</div>
+							{backgroundKind !== "none" ? (
+								<div
+									className="gui-bot-background-preview"
+									aria-hidden="true"
+									style={{
+										backgroundColor:
+											backgroundKind === "color" && backgroundValue.trim()
+												? backgroundValue.trim()
+												: undefined,
+										backgroundImage:
+											backgroundKind === "gradient" && backgroundValue.trim()
+												? backgroundValue.trim()
+												: backgroundKind === "image" && backgroundImageUrl
+													? `url(${backgroundImageUrl})`
+													: undefined,
+									}}
 								>
-									{label}
-								</button>
-							))}
-						</div>
-						{backgroundKind === "color" ? (
-							<div className="gui-bot-settings-inline">
-								<input
-									className="gui-input"
-									data-bot-background-color=""
-									value={backgroundValue}
-									placeholder={t("agents.botsBackgroundColorPlaceholder")}
-									onChange={event => setBackgroundValue(event.target.value)}
-								/>
-								<span
-									className="gui-bot-background-swatch"
-									style={{ backgroundColor: backgroundValue.trim() || "transparent" }}
-									aria-hidden="true"
-								/>
-							</div>
-						) : backgroundKind === "gradient" ? (
-							<div className="gui-bot-settings-inline">
-								<input
-									className="gui-input"
-									data-bot-background-gradient=""
-									value={backgroundValue}
-									placeholder={t("agents.botsBackgroundGradientPlaceholder")}
-									onChange={event => setBackgroundValue(event.target.value)}
-								/>
-								<span
-									className="gui-bot-background-swatch"
-									style={{ backgroundImage: backgroundValue.trim() || undefined }}
-									aria-hidden="true"
-								/>
-							</div>
-						) : backgroundKind === "image" ? (
-							<div className="gui-bot-settings-inline">
-								<label className="gui-btn gui-btn--small">
-									{t("agents.botsBackgroundPickImage")}
-									<input
-										type="file"
-										accept="image/png,image/jpeg,image/webp,image/gif"
-										hidden
-										data-bot-background-file=""
-										onChange={event => {
-											const file = event.target.files?.[0];
-											event.target.value = "";
-											if (!file) return;
-											const reader = new FileReader();
-											reader.onload = () => {
-												if (typeof reader.result === "string") {
-													setPendingBackgroundPhoto(reader.result);
-													setBackgroundImageUrl(reader.result);
-												}
-											};
-											reader.readAsDataURL(file);
-										}}
+									<span
+										className="gui-bot-background-preview-bubble gui-bot-background-preview-bubble--bot"
+										style={resolvedColor ? { borderColor: `color-mix(in oklab, ${resolvedColor} 38%, transparent)` } : undefined}
 									/>
-								</label>
-								{backgroundImageUrl ? (
-									<img className="gui-bot-background-thumb" src={backgroundImageUrl} alt="" />
-								) : backgroundValue ? (
-									<span className="gui-field-hint gui-bot-settings-hint">{backgroundValue}</span>
-								) : null}
-							</div>
-						) : null}
+									<span className="gui-bot-background-preview-bubble gui-bot-background-preview-bubble--user" />
+								</div>
+							) : null}
+							{backgroundKind === "color" ? (
+								<div className="gui-bot-background-controls">
+									<div className="gui-bot-background-swatches">
+										{([
+											"#141923",
+											"#1c1d22",
+											"#141f1c",
+											"#211a16",
+											"#1f1726",
+											"#131b2c",
+											"#24191d",
+											"#1a2224",
+										] as const).map(hex => (
+											<button
+												key={hex}
+												type="button"
+												className={`gui-bot-background-preset-dot${backgroundValue.trim().toLowerCase() === hex ? " gui-bot-background-preset-dot--active" : ""}`}
+												style={{ backgroundColor: hex }}
+												title={hex}
+												aria-label={hex}
+												onClick={() => setBackgroundValue(hex)}
+											/>
+										))}
+									</div>
+									<div className="gui-bot-settings-inline">
+										<label className="gui-bot-background-color-picker" title={t("agents.botsBackgroundColor")}>
+											<input
+												type="color"
+												value={/^#[0-9a-f]{6}$/i.test(backgroundValue.trim()) ? backgroundValue.trim() : "#141923"}
+												onChange={event => setBackgroundValue(event.target.value)}
+											/>
+										</label>
+										<input
+											className="gui-input"
+											data-bot-background-color=""
+											value={backgroundValue}
+											placeholder={t("agents.botsBackgroundColorPlaceholder")}
+											onChange={event => setBackgroundValue(event.target.value)}
+										/>
+									</div>
+								</div>
+							) : backgroundKind === "gradient" ? (
+								<div className="gui-bot-background-controls">
+									<div className="gui-bot-background-gradients">
+										{([
+											"linear-gradient(135deg, #161b2e 0%, #1e293b 50%, #162426 100%)",
+											"linear-gradient(135deg, #21182c 0%, #1c1e33 50%, #13222b 100%)",
+											"linear-gradient(135deg, #241918 0%, #261f1a 50%, #1b1d22 100%)",
+											"linear-gradient(135deg, #122320 0%, #16262a 55%, #1a1f2e 100%)",
+											"linear-gradient(135deg, #271825 0%, #201a2a 50%, #19212c 100%)",
+											"linear-gradient(160deg, #1e1c1a 0%, #25211c 45%, #1b2226 100%)",
+										] as const).map((grad, idx) => (
+											<button
+												key={idx}
+												type="button"
+												className={`gui-bot-background-gradient-tile${backgroundValue.trim() === grad ? " gui-bot-background-gradient-tile--active" : ""}`}
+												style={{ backgroundImage: grad }}
+												aria-label={`Gradient ${idx + 1}`}
+												onClick={() => setBackgroundValue(grad)}
+											/>
+										))}
+									</div>
+									<input
+										className="gui-input"
+										data-bot-background-gradient=""
+										value={backgroundValue}
+										placeholder={t("agents.botsBackgroundGradientPlaceholder")}
+										onChange={event => setBackgroundValue(event.target.value)}
+									/>
+								</div>
+							) : backgroundKind === "image" ? (
+								<div className="gui-bot-settings-inline">
+									<label className="gui-btn gui-btn--small gui-bot-background-upload">
+										{t("agents.botsBackgroundPickImage")}
+										<input
+											type="file"
+											accept="image/png,image/jpeg,image/webp,image/gif"
+											hidden
+											data-bot-background-file=""
+											onChange={event => {
+												const file = event.target.files?.[0];
+												event.target.value = "";
+												if (!file) return;
+												const reader = new FileReader();
+												reader.onload = () => {
+													if (typeof reader.result === "string") {
+														setPendingBackgroundPhoto(reader.result);
+														setBackgroundImageUrl(reader.result);
+													}
+												};
+												reader.readAsDataURL(file);
+											}}
+										/>
+									</label>
+									{backgroundImageUrl ? (
+										<img className="gui-bot-background-thumb" src={backgroundImageUrl} alt="" />
+									) : backgroundValue ? (
+										<span className="gui-field-hint gui-bot-settings-hint">{backgroundValue}</span>
+									) : null}
+								</div>
+							) : null}
+						</div>
 					</div>
 
 					{/* One field, one picker: the shared sliding tabs inside the
