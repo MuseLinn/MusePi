@@ -11,6 +11,7 @@
  */
 import { Segmented, t } from "@musepi/client-core";
 import { readPhotoFile } from "@musepi/client-core/src/lib/bot-photo";
+import { HeightMorph } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 
@@ -67,98 +68,109 @@ export function BotLookTabs({
 				/>
 				{reset}
 			</div>
-			{tab === "bot" ? (
-				botTab
-			) : tab === "upload" ? (
-				<div className="gui-bot-look-pop-upload">
-					{photoSrc ? (
-						<div
-							className={`gui-bot-photo-card${dragOver ? " gui-bot-photo-card--drag" : ""}`}
-							onDragOver={event => {
-								event.preventDefault();
-								setDragOver(true);
-							}}
-							onDragLeave={() => setDragOver(false)}
-							onDrop={event => {
-								event.preventDefault();
-								setDragOver(false);
-								handleFile(event.dataTransfer.files?.[0]);
-							}}
-						>
+			<HeightMorph morphKey={tab} className="gui-bot-look-pop-body">
+				{tab === "bot" ? (
+					botTab
+				) : tab === "upload" ? (
+					<div className="gui-bot-look-pop-upload">
+						{photoSrc ? (
+							<div
+								className={`gui-bot-photo-card${dragOver ? " gui-bot-photo-card--drag" : ""}`}
+								onDragOver={event => {
+									event.preventDefault();
+									setDragOver(true);
+								}}
+								onDragLeave={() => setDragOver(false)}
+								onDrop={event => {
+									event.preventDefault();
+									setDragOver(false);
+									handleFile(event.dataTransfer.files?.[0]);
+								}}
+							>
+								<button
+									type="button"
+									role="radio"
+									aria-checked={photoActive}
+									aria-label={t("agents.botsPhoto")}
+									data-bot-photo-current=""
+									className={`gui-bot-look-photo-thumb${photoActive ? " gui-bot-look-photo-thumb--active" : ""}`}
+									onClick={onPickCurrentPhoto}
+								>
+									<img src={photoSrc} alt="" draggable={false} />
+								</button>
+								<div className="gui-bot-photo-card-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn--small"
+										data-bot-photo-upload=""
+										onClick={() => photoInputRef.current?.click()}
+									>
+										{t("agents.botsPhotoUpload")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--small"
+										data-bot-photo-remove=""
+										onClick={onRemovePhoto}
+									>
+										{t("agents.botsPhotoRemove")}
+									</button>
+								</div>
+							</div>
+						) : (
 							<button
 								type="button"
-								role="radio"
-								aria-checked={photoActive}
-								aria-label={t("agents.botsPhoto")}
-								data-bot-photo-current=""
-								className={`gui-bot-look-photo-thumb${photoActive ? " gui-bot-look-photo-thumb--active" : ""}`}
-								onClick={onPickCurrentPhoto}
+								className={`gui-bot-photo-dropzone${dragOver ? " gui-bot-photo-dropzone--drag" : ""}`}
+								data-bot-photo-upload=""
+								onClick={() => photoInputRef.current?.click()}
+								onDragOver={event => {
+									event.preventDefault();
+									setDragOver(true);
+								}}
+								onDragLeave={() => setDragOver(false)}
+								onDrop={event => {
+									event.preventDefault();
+									setDragOver(false);
+									handleFile(event.dataTransfer.files?.[0]);
+								}}
 							>
-								<img src={photoSrc} alt="" draggable={false} />
+								<span className="gui-bot-photo-dropzone-icon" aria-hidden="true">
+									<svg
+										width="18"
+										height="18"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth="1.9"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+									>
+										<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+										<polyline points="17 8 12 3 7 8" />
+										<line x1="12" x2="12" y1="3" y2="15" />
+									</svg>
+								</span>
+								<span className="gui-bot-photo-dropzone-title">{t("agents.botsPhotoUpload")}</span>
+								<span className="gui-bot-photo-dropzone-sub">PNG · JPG · WebP · GIF</span>
 							</button>
-							<div className="gui-bot-photo-card-actions">
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
-									data-bot-photo-upload=""
-									onClick={() => photoInputRef.current?.click()}
-								>
-									{t("agents.botsPhotoUpload")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
-									data-bot-photo-remove=""
-									onClick={onRemovePhoto}
-								>
-									{t("agents.botsPhotoRemove")}
-								</button>
-							</div>
-						</div>
-					) : (
-						<button
-							type="button"
-							className={`gui-bot-photo-dropzone${dragOver ? " gui-bot-photo-dropzone--drag" : ""}`}
-							data-bot-photo-upload=""
-							onClick={() => photoInputRef.current?.click()}
-							onDragOver={event => {
-								event.preventDefault();
-								setDragOver(true);
+						)}
+						<input
+							ref={photoInputRef}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							data-bot-photo-input=""
+							hidden
+							onChange={event => {
+								const file = event.target.files?.[0];
+								event.target.value = "";
+								handleFile(file);
 							}}
-							onDragLeave={() => setDragOver(false)}
-							onDrop={event => {
-								event.preventDefault();
-								setDragOver(false);
-								handleFile(event.dataTransfer.files?.[0]);
-							}}
-						>
-							<span className="gui-bot-photo-dropzone-icon" aria-hidden="true">
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-									<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-									<polyline points="17 8 12 3 7 8" />
-									<line x1="12" x2="12" y1="3" y2="15" />
-								</svg>
-							</span>
-							<span className="gui-bot-photo-dropzone-title">{t("agents.botsPhotoUpload")}</span>
-							<span className="gui-bot-photo-dropzone-sub">PNG · JPG · WebP · GIF</span>
-						</button>
-					)}
-					<input
-						ref={photoInputRef}
-						type="file"
-						accept="image/png,image/jpeg,image/webp,image/gif"
-						data-bot-photo-input=""
-						hidden
-						onChange={event => {
-							const file = event.target.files?.[0];
-							event.target.value = "";
-							handleFile(file);
-						}}
-					/>
-				</div>
-			) : (
-				libraryTab
-			)}
+						/>
+					</div>
+				) : (
+					libraryTab
+				)}
+			</HeightMorph>
 		</>
 	);
 }

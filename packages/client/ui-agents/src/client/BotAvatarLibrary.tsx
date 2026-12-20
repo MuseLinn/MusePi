@@ -58,6 +58,10 @@ export function BotAvatarLibrary({
 	const [savedCandidates, setSavedCandidates] = useState<ReadonlySet<number>>(new Set());
 	const [dragOver, setDragOver] = useState(false);
 	const fileRef = useRef<HTMLInputElement | null>(null);
+	// Keep onError in a ref so parent re-renders with an inline callback never
+	// re-trigger `loadPage` and cause the library popover to flicker/jump.
+	const onErrorRef = useRef(onError);
+	onErrorRef.current = onError;
 	const disabled = busy || localBusy || loading;
 
 	const loadPage = useCallback(
@@ -91,12 +95,12 @@ export function BotAvatarLibrary({
 					}),
 				);
 			} catch (error) {
-				onError(error instanceof Error ? error.message : String(error));
+				onErrorRef.current(error instanceof Error ? error.message : String(error));
 			} finally {
 				setLoading(false);
 			}
 		},
-		[rpc, botId, draft, onError],
+		[rpc, botId, draft],
 	);
 
 	useEffect(() => {
@@ -280,7 +284,7 @@ export function BotAvatarLibrary({
 							/>
 						</div>
 					</div>
-					{entries.length === 0 && !loading ? (
+					{entries.length === 0 ? (
 						<p className="gui-bot-avatar-library-empty">{t("agents.botsAvatarLibraryEmpty")}</p>
 					) : (
 						<div
@@ -361,6 +365,7 @@ export function BotAvatarLibrary({
 							]}
 							onChange={setCount}
 							ariaLabel={t("agents.botsAvatarGenerateCount")}
+							className="gui-bot-avatar-count-seg"
 						/>
 						<button
 							type="button"

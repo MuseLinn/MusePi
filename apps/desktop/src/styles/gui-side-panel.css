@@ -2725,6 +2725,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	gap: 0;
 	flex: 1;
 	padding: 48px 24px;
+	overflow-y: auto;
 	text-align: center;
 }
 
@@ -6436,6 +6437,11 @@ button.gui-group-detail-member:hover {
 	border-bottom: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
 }
 
+.gui-bot-look-pop-body {
+	min-width: 0;
+	max-width: 100%;
+}
+
 .gui-bot-look-pop-tabs {
 	/* Never shrink below the segmented fit width: the shared control
 	 * publishes --seg-min from its longest label, and a shrinkable flex
@@ -6567,12 +6573,17 @@ button.gui-group-detail-member:hover {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .gui-bot-avatar-library-section {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 	padding: 10px;
 	border-radius: var(--radius-lg);
 	border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
@@ -6710,6 +6721,8 @@ button.gui-group-detail-member:hover {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .gui-bot-avatar-generate-bar {
@@ -6717,13 +6730,24 @@ button.gui-group-detail-member:hover {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+	min-width: 0;
+	width: 100%;
 }
 
-.gui-bot-avatar-generate .gui-seg {
-	flex: none;
+.gui-bot-avatar-generate .gui-seg.gui-bot-avatar-count-seg {
+	flex: 1 1 0;
+	min-width: 0 !important;
+	max-width: 100%;
+}
+
+.gui-bot-avatar-generate .gui-seg.gui-bot-avatar-count-seg .gui-seg-item {
+	min-width: 0;
+	padding: 0 8px;
 }
 
 .gui-bot-avatar-generate-btn {
+	flex: 0 0 auto;
+	white-space: nowrap;
 	background: var(--color-accent);
 	border-color: transparent;
 	color: var(--color-on-accent, #fff);
