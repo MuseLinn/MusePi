@@ -955,3 +955,324 @@
 		animation: none;
 	}
 }
+
+/* ── 3D Achievement Badge Gallery (badgecraft 0.3.2 preview for 0.8.4) ──── */
+.gui-dialog.gui-ach-dialog {
+	width: min(1000px, calc(100vw - 36px));
+	height: min(740px, 88vh);
+	max-height: min(740px, 88vh);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--radius-2xl);
+}
+
+.gui-ach-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 18px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.gui-ach-head__title {
+	font-size: 15px;
+	font-weight: 650;
+	color: var(--color-text);
+}
+
+.gui-ach-head__sub {
+	margin-top: 2px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-ach-icon-btn {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-ach-icon-btn:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-ach-body {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(310px, 370px) minmax(0, 1fr);
+	gap: 16px;
+	padding: 16px 18px 18px;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-ach-stage-col {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.gui-ach-stage {
+	position: relative;
+	aspect-ratio: 1;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	background:
+		radial-gradient(circle at 50% 42%, #2c2059 0%, #1a1333 44%, #100d1e 76%, #0c0a16 100%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	cursor: grab;
+	user-select: none;
+	touch-action: none;
+}
+
+.gui-ach-stage:active {
+	cursor: grabbing;
+}
+
+.gui-ach-dual {
+	position: relative;
+	width: 82%;
+	height: 82%;
+}
+
+.gui-ach-dual__el {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+.gui-ach-halo {
+	position: absolute;
+	inset: 14%;
+	border-radius: var(--radius-full);
+	pointer-events: none;
+	background: radial-gradient(circle, color-mix(in oklab, #fde047 55%, transparent), transparent 68%);
+	animation: gui-ach-halo-pop 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gui-ach-halo-pop {
+	from { opacity: 0.9; transform: scale(0.55); }
+	to { opacity: 0; transform: scale(1.65); }
+}
+
+.gui-ach-stage__hint {
+	position: absolute;
+	bottom: 10px;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 2px 9px;
+	border-radius: var(--radius-full);
+	background: rgba(12, 10, 22, 0.62);
+	color: rgba(255, 255, 255, 0.8);
+	font-size: 11px;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.gui-ach-info {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+}
+
+.gui-ach-info__row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-ach-info__title {
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--color-text);
+}
+
+.gui-ach-info__tag {
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-size: 10.5px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.gui-ach-info__desc {
+	font-size: 12px;
+	color: var(--color-text-muted);
+	line-height: 1.45;
+}
+
+.gui-ach-info__source {
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-ach-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-ach-controls .gui-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 28px;
+	padding: 0 9px;
+	font-size: 11.5px;
+}
+
+.gui-ach-env .gui-select-trigger {
+	height: 28px;
+	min-width: 128px;
+	font-size: 11.5px;
+}
+
+.gui-ach-wall-col {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	min-height: 0;
+}
+
+.gui-ach-wall-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.gui-ach-wall-count {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-ach-grid {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+	align-content: start;
+	overflow-y: auto;
+	overflow-x: clip;
+	padding: 2px;
+}
+
+.gui-ach-tile {
+	appearance: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 8px 9px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--border) 64%, transparent);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+	color: var(--color-text);
+	cursor: pointer;
+	transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.gui-ach-tile:hover,
+.gui-ach-tile:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 5.5%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 44%, var(--border));
+}
+
+.gui-ach-tile:active {
+	transform: scale(0.98);
+}
+
+.gui-ach-tile.is-selected {
+	border-color: color-mix(in oklab, var(--color-accent) 72%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 32%, transparent);
+}
+
+.gui-ach-tile__stage {
+	position: relative;
+	width: 112px;
+	height: 112px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-ach-tile__el {
+	width: 90px;
+	height: 90px;
+	display: block;
+}
+
+.gui-ach-tile__ring {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	color: var(--color-text-muted);
+	pointer-events: none;
+}
+
+.gui-ach-tile__meta {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-ach-tile__title {
+	max-width: 100%;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-ach-tile__sub {
+	font-size: 10.5px;
+	color: var(--color-text-muted);
+}
+
+@media (max-width: 780px) {
+	.gui-ach-body {
+		grid-template-columns: 1fr;
+	}
+	.gui-ach-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-ach-halo {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-ach-halo {
+		display: none;
+	}
+}
