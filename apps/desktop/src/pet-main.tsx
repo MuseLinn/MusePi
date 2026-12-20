@@ -111,7 +111,9 @@ const POKE_HOLD_MS = 1400;
 // painting the transparent page. Component rules precede the overlay fallback.
 import "./styles/pet-window.css";
 import "@musepi/client-core/src/styles/tokens.css";
-import "./styles/gui.css";
+import "./styles/gui-overlay-lite.css";
+import "./styles/gui-pet.css";
+import "./styles/gui-pixel-pet.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 interface PetBridge {

@@ -35,7 +35,7 @@ import { t } from "./i18n/index.js";
 // unstyled defaults.
 import "@musepi/client-core/src/styles/liquid-glass.css";
 import "@musepi/client-core/src/styles/tokens.css";
-import "./styles/gui.css";
+import "./styles/gui-overlay-lite.css";
 import "./styles/gui-taskcenter.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 

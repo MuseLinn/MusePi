@@ -1,0 +1,29 @@
+/*
+ * gui-overlay-lite.css — lean stylesheet entry for floating overlay windows
+ * (tray-menu, pet, bubbles). Imports only the shared base/glass/drag layers
+ * and avoids pulling main-window sheets (settings, chat, workspace, board,
+ * widgets, side-panel, composer, chrome).
+ */
+@import "@musepi/client-core/src/styles/liquid-glass.css";
+@import "./gui-base.css";
+@import "./gui-window-drag.css";
+@import "./gui-glass.css";
+
+/* Shared scroll-edge feathering for floating scroll surfaces (e.g. tray menu). */
+.gui-fade-scroll[data-top-scroll="true"][data-bottom-scroll="true"] {
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 20px,
+		#000 calc(100% - 24px),
+		transparent 100%
+	);
+}
+
+.gui-fade-scroll[data-top-scroll="true"]:not([data-bottom-scroll="true"]) {
+	mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+}
+
+.gui-fade-scroll[data-bottom-scroll="true"]:not([data-top-scroll="true"]) {
+	mask-image: linear-gradient(to top, transparent 0, #000 24px);
+}

@@ -24,7 +24,7 @@ import { CompanionBubbles } from "./companion-bubbles";
 // either silently drops the card's border, sheen and shadow declarations.
 import "./styles/pet-window.css";
 import "@musepi/client-core/src/styles/tokens.css";
-import "./styles/gui.css";
+import "./styles/gui-overlay-lite.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 document.documentElement.classList.add("bubbles-root");
