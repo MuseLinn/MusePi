@@ -869,7 +869,11 @@
 [data-platform="win32"] .gui-main,
 [data-platform="linux"] .gui-main,
 [data-platform="win32"] .gui-pane-side,
-[data-platform="linux"] .gui-pane-side {
+[data-platform="linux"] .gui-pane-side,
+[data-platform="win32"] .gui-pane-right--inner,
+[data-platform="linux"] .gui-pane-right--inner,
+[data-platform="win32"] .gui-rail,
+[data-platform="linux"] .gui-rail {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
@@ -890,6 +894,8 @@
 [data-platform="linux"] .gui-dialog-backdrop,
 [data-platform="win32"] .gui-cap-drawer-backdrop,
 [data-platform="linux"] .gui-cap-drawer-backdrop,
+[data-platform="win32"] .gui-global-pause,
+[data-platform="linux"] .gui-global-pause,
 [data-platform="win32"] .gui-global-pause--active,
 [data-platform="linux"] .gui-global-pause--active {
 	backdrop-filter: none;
@@ -3591,16 +3597,24 @@
 .gui-shortcuts-cols {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	gap: 0 32px;
+	gap: 14px 16px;
 	align-items: start;
 }
 .gui-shortcuts-col {
 	display: flex;
 	flex-direction: column;
+	gap: 12px;
 	min-width: 0;
 }
 .gui-shortcut-section {
-	margin-bottom: 18px;
+	margin-bottom: 0;
+	padding: 12px 14px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 14%, transparent),
+		0 1px 3px rgb(0 0 0 / 5%);
 }
 .gui-shortcuts-foot {
 	display: flex;
@@ -3624,8 +3638,10 @@
 .gui-shortcut-group-head {
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	margin-bottom: 8px;
+	gap: 4px;
+	margin-bottom: 6px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 .gui-shortcut-group-head .gui-shortcut-group {
 	margin: 0;
@@ -3668,6 +3684,11 @@
 	align-items: center;
 	gap: 12px;
 	min-height: 30px;
+	padding: 2px 4px;
+	border-radius: var(--radius-md);
+}
+.gui-shortcut-row:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 }
 .gui-shortcut-label {
 	flex: 1;
