@@ -157,6 +157,7 @@ import type { ConfiguredThinkingLevel } from "../thinking";
 import { parseConfiguredThinkingLevel } from "../thinking";
 import type { CollabToolHandle } from "../tools/collab";
 import {
+	DEFAULT_IMAGE_MODELS,
 	getExtensionMediaProviders,
 	IMAGE_PROVIDER_CHOICES,
 	parseCustomMediaProviders,
@@ -7448,6 +7449,7 @@ export class DaemonServer {
 					...IMAGE_PROVIDER_CHOICES.map(choice => {
 						const provider = choice.value;
 						const configured = storage.hasAuth(provider);
+						const defaultModel = DEFAULT_IMAGE_MODELS[provider];
 						return {
 							id: provider,
 							label: choice.label,
@@ -7456,6 +7458,7 @@ export class DaemonServer {
 							source: "builtin" as const,
 							authType: AUTH_TYPE[provider] ?? "apiKey",
 							configured,
+							models: defaultModel ? [defaultModel] : [],
 						};
 					}),
 					...VIDEO_PROVIDER_CHOICES.map(choice => ({

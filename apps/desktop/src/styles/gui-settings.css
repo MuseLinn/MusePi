@@ -5631,14 +5631,50 @@
 .gui-media-order-chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 2px 6px;
+	gap: 5px;
+	padding: 4px 9px 4px 6px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
 	box-shadow: inset 0 0 0 1px var(--border);
 	font-size: 11.5px;
 	color: var(--color-text);
+	user-select: none;
+	transition:
+		opacity 120ms ease,
+		box-shadow 120ms ease,
+		background-color 120ms ease;
+}
+
+.gui-media-order-chip[draggable="true"] {
+	cursor: grab;
+}
+
+.gui-media-order-chip[draggable="true"]:hover {
+	background: color-mix(in oklab, var(--surface-3) 72%, var(--color-surface));
+}
+
+.gui-media-order-chip[draggable="true"]:active {
+	cursor: grabbing;
+}
+
+.gui-media-order-chip:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1.5px var(--color-accent, #c4884d);
+}
+
+.gui-media-order-chip--dragging {
+	opacity: 0.45;
+}
+
+.gui-media-order-chip--over {
+	background: color-mix(in oklab, var(--color-accent, #c4884d) 12%, var(--color-surface));
+	box-shadow: inset 0 0 0 1.5px var(--color-accent, #c4884d);
+}
+
+.gui-media-order-grip {
+	color: var(--color-text-faint);
+	flex-shrink: 0;
 }
 
 .gui-media-order-idx {
@@ -5646,27 +5682,42 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.gui-media-order-btn {
+.gui-media-kind-seg {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: var(--color-text-muted);
-	cursor: pointer;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--surface-3) 55%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.gui-media-order-btn:hover:not(:disabled) {
-	background: color-mix(in oklab, var(--surface-3) 80%, transparent);
+.gui-media-kind-btn {
+	flex: 1 1 0;
+	border: 0;
+	border-radius: calc(var(--radius-md) - 2px);
+	padding: 5px 12px;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease,
+		box-shadow 140ms ease;
+}
+
+.gui-media-kind-btn:hover:not(.gui-media-kind-btn--on) {
 	color: var(--color-text);
 }
 
-.gui-media-order-btn:disabled {
-	opacity: 0.35;
-	cursor: default;
+.gui-media-kind-btn--on {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		0 1px 2px color-mix(in srgb, #000 10%, transparent);
 }
 
 .gui-media-custom-card {

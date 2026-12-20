@@ -264,12 +264,20 @@ function MediaProviderRow({
 					<input
 						type="text"
 						spellCheck={false}
+						list={provider.models && provider.models.length > 0 ? `gui-media-models-${provider.id}` : undefined}
 						className="gui-settings-select gui-media-model-input"
 						placeholder={provider.models?.[0] ?? t("settings.mediaDefaultModelPlaceholder")}
 						aria-label={t("settings.mediaModelFor", { provider: provider.label })}
 						value={modelDraft}
 						onInput={e => setModelDraft((e.target as HTMLInputElement).value)}
 					/>
+					{provider.models && provider.models.length > 0 && (
+						<datalist id={`gui-media-models-${provider.id}`}>
+							{provider.models.map(modelId => (
+								<option key={modelId} value={modelId} />
+							))}
+						</datalist>
+					)}
 					<button
 						type="button"
 						className="gui-btn"
@@ -378,6 +386,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [draftModels, setDraftModels] = useState("");
 	const [draftApiKey, setDraftApiKey] = useState("");
 	const [formError, setFormError] = useState<string | null>(null);
+	const [dragTile, setDragTile] = useState<{ kind: "image" | "video"; id: string } | null>(null);
+	const [dragOverId, setDragOverId] = useState<string | null>(null);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -531,18 +541,19 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	};
 
-	const moveProviderOrder = async (
+	const reorderProviderOrder = async (
 		kind: "image" | "video",
 		orderedIds: string[],
-		index: number,
-		delta: -1 | 1,
+		fromId: string,
+		toId: string,
 	): Promise<void> => {
-		if (!rpc) return;
-		const target = index + delta;
-		if (target < 0 || target >= orderedIds.length) return;
+		if (!rpc || fromId === toId) return;
+		const fromIdx = orderedIds.indexOf(fromId);
+		const toIdx = orderedIds.indexOf(toId);
+		if (fromIdx < 0 || toIdx < 0) return;
 		const next = [...orderedIds];
-		const [item] = next.splice(index, 1);
-		next.splice(target, 0, item);
+		const [item] = next.splice(fromIdx, 1);
+		next.splice(toIdx, 0, item);
 		const key = kind === "image" ? "providers.imageOrder" : "providers.videoOrder";
 		setBusy(true);
 		try {
@@ -554,6 +565,17 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	const moveProviderOrder = async (
+		kind: "image" | "video",
+		orderedIds: string[],
+		index: number,
+		delta: -1 | 1,
+	): Promise<void> => {
+		const target = index + delta;
+		if (target < 0 || target >= orderedIds.length) return;
+		await reorderProviderOrder(kind, orderedIds, orderedIds[index], orderedIds[target]);
 	};
 
 	const importKey = async (id: string): Promise<void> => {
@@ -636,28 +658,68 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				{orderedIds.map((id, idx) => {
 					const entry = byId.get(id);
 					if (!entry) return null;
+					const isDragging = dragTile?.kind === kind && dragTile.id === id;
+					const isOver = dragTile?.kind === kind && dragTile.id !== id && dragOverId === id;
+					const chipClass = [
+						"gui-media-order-chip",
+						isDragging ? "gui-media-order-chip--dragging" : "",
+						isOver ? "gui-media-order-chip--over" : "",
+					]
+						.filter(Boolean)
+						.join(" ");
 					return (
-						<span key={id} className="gui-media-order-chip">
+						<span
+							key={id}
+							className={chipClass}
+							draggable={!busy}
+							tabIndex={0}
+							aria-label={`${idx + 1}. ${entry.label}`}
+							aria-grabbed={isDragging || undefined}
+							onDragStart={e => {
+								if (busy) {
+									e.preventDefault();
+									return;
+								}
+								e.dataTransfer.effectAllowed = "move";
+								e.dataTransfer.setData("text/plain", id);
+								setDragTile({ kind, id });
+							}}
+							onDragOver={e => {
+								if (dragTile?.kind !== kind || dragTile.id === id) return;
+								e.preventDefault();
+								e.dataTransfer.dropEffect = "move";
+								if (dragOverId !== id) setDragOverId(id);
+							}}
+							onDragLeave={() => {
+								if (dragOverId === id) setDragOverId(null);
+							}}
+							onDrop={e => {
+								e.preventDefault();
+								const fromId = dragTile?.kind === kind ? dragTile.id : null;
+								setDragTile(null);
+								setDragOverId(null);
+								if (fromId && fromId !== id) {
+									void reorderProviderOrder(kind, orderedIds, fromId, id);
+								}
+							}}
+							onDragEnd={() => {
+								setDragTile(null);
+								setDragOverId(null);
+							}}
+							onKeyDown={e => {
+								if (busy) return;
+								if (e.key === "ArrowLeft" && idx > 0) {
+									e.preventDefault();
+									void moveProviderOrder(kind, orderedIds, idx, -1);
+								} else if (e.key === "ArrowRight" && idx < orderedIds.length - 1) {
+									e.preventDefault();
+									void moveProviderOrder(kind, orderedIds, idx, 1);
+								}
+							}}
+						>
+							<Icon name="draggable" width={12} height={12} className="gui-media-order-grip" />
 							<span className="gui-media-order-idx">{idx + 1}.</span>
 							<span>{entry.label}</span>
-							<button
-								type="button"
-								className="gui-media-order-btn"
-								disabled={busy || idx === 0}
-								aria-label={t("settings.mediaMoveEarlierFor", { provider: entry.label })}
-								onClick={() => void moveProviderOrder(kind, orderedIds, idx, -1)}
-							>
-								←
-							</button>
-							<button
-								type="button"
-								className="gui-media-order-btn"
-								disabled={busy || idx === orderedIds.length - 1}
-								aria-label={t("settings.mediaMoveLaterFor", { provider: entry.label })}
-								onClick={() => void moveProviderOrder(kind, orderedIds, idx, 1)}
-							>
-								→
-							</button>
 						</span>
 					);
 				})}
@@ -780,19 +842,29 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								onInput={e => setDraftLabel((e.target as HTMLInputElement).value)}
 							/>
 						</label>
-						<label className="gui-media-custom-field">
+						<div className="gui-media-custom-field">
 							<span className="gui-media-custom-label">{t("settings.mediaProviderType")}</span>
-							<select
-								className="gui-settings-select"
-								value={draftKind}
-								onChange={e =>
-									setDraftKind((e.target as HTMLSelectElement).value === "video" ? "video" : "image")
-								}
-							>
-								<option value="image">{t("settings.mediaImageGeneration")}</option>
-								<option value="video">{t("settings.mediaVideoGeneration")}</option>
-							</select>
-						</label>
+							<div className="gui-media-kind-seg" role="radiogroup" aria-label={t("settings.mediaProviderType")}>
+								<button
+									type="button"
+									role="radio"
+									aria-checked={draftKind === "image"}
+									className={`gui-media-kind-btn${draftKind === "image" ? " gui-media-kind-btn--on" : ""}`}
+									onClick={() => setDraftKind("image")}
+								>
+									{t("settings.mediaImageGeneration")}
+								</button>
+								<button
+									type="button"
+									role="radio"
+									aria-checked={draftKind === "video"}
+									className={`gui-media-kind-btn${draftKind === "video" ? " gui-media-kind-btn--on" : ""}`}
+									onClick={() => setDraftKind("video")}
+								>
+									{t("settings.mediaVideoGeneration")}
+								</button>
+							</div>
+						</div>
 						<label className="gui-media-custom-field">
 							<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
 							<input
