@@ -64,7 +64,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 				| Readonly<Record<string, string>>
 				| undefined;
 			const customVideoProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
-				entry => entry.kind === "video",
+				entry => entry.kinds.includes("video"),
 			);
 			const customVideoById = new Map(customVideoProviders.map(entry => [entry.id, entry]));
 			const requested = params.provider?.trim() || undefined;

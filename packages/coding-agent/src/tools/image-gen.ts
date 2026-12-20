@@ -1318,7 +1318,7 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 		return untilAborted(signal, async () => {
 			const sessionId = ctx.sessionManager.getSessionId();
 			const customImageProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
-				entry => entry.kind === "image",
+				entry => entry.kinds.includes("image"),
 			);
 			const customImageById = new Map(customImageProviders.map(entry => [entry.id, entry]));
 			const configuredImageModels = ctx.settings?.get?.("providers.imageModels") as

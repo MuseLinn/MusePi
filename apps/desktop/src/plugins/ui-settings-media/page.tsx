@@ -49,6 +49,7 @@ interface CustomMediaEntry {
 	id: string;
 	label: string;
 	kind: "image" | "video";
+	kinds?: ("image" | "video")[];
 	apiStyle?: "openai-images" | "openai-videos";
 	baseUrl: string;
 	models?: string[];
@@ -381,10 +382,12 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [addOpen, setAddOpen] = useState(false);
 	const [draftId, setDraftId] = useState("");
 	const [draftLabel, setDraftLabel] = useState("");
-	const [draftKind, setDraftKind] = useState<"image" | "video">("image");
+	const [draftKinds, setDraftKinds] = useState<("image" | "video")[]>(["image"]);
 	const [draftBaseUrl, setDraftBaseUrl] = useState("");
 	const [draftModels, setDraftModels] = useState("");
 	const [draftApiKey, setDraftApiKey] = useState("");
+	const [discovering, setDiscovering] = useState(false);
+	const [discoverNote, setDiscoverNote] = useState<string | null>(null);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragTile, setDragTile] = useState<{ kind: "image" | "video"; id: string } | null>(null);
 	const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -452,16 +455,20 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			.split(",")
 			.map(m => m.trim())
 			.filter(Boolean);
+		const kinds: ("image" | "video")[] = draftKinds.length > 0 ? draftKinds : ["image"];
+		const primaryKind = kinds[0];
 		const entry: CustomMediaEntry = {
 			id,
 			label: draftLabel.trim() || id,
-			kind: draftKind,
-			apiStyle: draftKind === "video" ? "openai-videos" : "openai-images",
+			kind: primaryKind,
+			kinds,
+			apiStyle: primaryKind === "video" ? "openai-videos" : "openai-images",
 			baseUrl,
 			models,
 		};
 		const next = [...customMedia, entry];
 		setFormError(null);
+		setDiscoverNote(null);
 		setBusy(true);
 		try {
 			await rpc.request("settings.set", { key: "providers.customMedia", value: next });
@@ -471,6 +478,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			setCustomMedia(next);
 			setDraftId("");
 			setDraftLabel("");
+			setDraftKinds(["image"]);
 			setDraftBaseUrl("");
 			setDraftModels("");
 			setDraftApiKey("");
@@ -480,6 +488,48 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			reportRequestFailure(t("general.save"), err);
 		} finally {
 			setBusy(false);
+		}
+	};
+
+	const toggleDraftKind = (kind: "image" | "video"): void => {
+		setDraftKinds(prev => {
+			if (prev.includes(kind)) {
+				return prev.length > 1 ? prev.filter(k => k !== kind) : prev;
+			}
+			return [...prev, kind];
+		});
+	};
+
+	const fetchCustomModels = async (): Promise<void> => {
+		if (!rpc) return;
+		const baseUrl = draftBaseUrl.trim().replace(/\/+$/, "");
+		if (!/^https?:\/\//i.test(baseUrl)) {
+			setDiscoverNote("请先填写有效的 Base URL（http:// 或 https://）");
+			return;
+		}
+		setDiscovering(true);
+		setDiscoverNote(null);
+		setFormError(null);
+		try {
+			const res = await rpc.request<{ models?: Array<{ id?: string; name?: string }> }>("models.discover", {
+				baseUrl,
+				api: "openai-completions",
+				provider: draftId.trim().toLowerCase() || "custom",
+				...(draftApiKey.trim() ? { apiKey: draftApiKey.trim() } : {}),
+			});
+			const ids = Array.from(
+				new Set((res?.models ?? []).map(m => (typeof m?.id === "string" ? m.id.trim() : "")).filter(Boolean)),
+			);
+			if (ids.length === 0) {
+				setDiscoverNote("未返回模型列表，请手动填写。");
+				return;
+			}
+			setDraftModels(ids.join(", "));
+			setDiscoverNote(`已获取 ${ids.length} 个模型`);
+		} catch (err) {
+			setDiscoverNote(err instanceof Error ? err.message : String(err));
+		} finally {
+			setDiscovering(false);
 		}
 	};
 
@@ -844,41 +894,50 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 						</label>
 						<div className="gui-media-custom-field">
 							<span className="gui-media-custom-label">{t("settings.mediaProviderType")}</span>
-							<div className="gui-media-kind-seg" role="radiogroup" aria-label={t("settings.mediaProviderType")}>
+							<div className="gui-media-kind-seg" role="group" aria-label={t("settings.mediaProviderType")}>
 								<button
 									type="button"
-									role="radio"
-									aria-checked={draftKind === "image"}
-									className={`gui-media-kind-btn${draftKind === "image" ? " gui-media-kind-btn--on" : ""}`}
-									onClick={() => setDraftKind("image")}
+									aria-pressed={draftKinds.includes("image")}
+									className={`gui-media-kind-btn${draftKinds.includes("image") ? " gui-media-kind-btn--on" : ""}`}
+									onClick={() => toggleDraftKind("image")}
 								>
 									{t("settings.mediaImageGeneration")}
 								</button>
 								<button
 									type="button"
-									role="radio"
-									aria-checked={draftKind === "video"}
-									className={`gui-media-kind-btn${draftKind === "video" ? " gui-media-kind-btn--on" : ""}`}
-									onClick={() => setDraftKind("video")}
+									aria-pressed={draftKinds.includes("video")}
+									className={`gui-media-kind-btn${draftKinds.includes("video") ? " gui-media-kind-btn--on" : ""}`}
+									onClick={() => toggleDraftKind("video")}
 								>
 									{t("settings.mediaVideoGeneration")}
 								</button>
 							</div>
 						</div>
 						<label className="gui-media-custom-field">
-							<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
+							<span className="gui-media-custom-label-row">
+								<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
+								<button
+									type="button"
+									className="gui-media-discover-btn"
+									disabled={busy || discovering || !draftBaseUrl.trim()}
+									onClick={() => void fetchCustomModels()}
+								>
+									{discovering ? "获取中…" : "自动获取"}
+								</button>
+							</span>
 							<input
 								type="text"
 								spellCheck={false}
 								className="gui-settings-select"
 								placeholder={
-									draftKind === "video"
+									draftKinds.length === 1 && draftKinds[0] === "video"
 										? t("settings.mediaVideoModelsPlaceholder")
 										: t("settings.mediaImageModelsPlaceholder")
 								}
 								value={draftModels}
 								onInput={e => setDraftModels((e.target as HTMLInputElement).value)}
 							/>
+							{discoverNote && <span className="gui-media-discover-note">{discoverNote}</span>}
 						</label>
 						<label className="gui-media-custom-field gui-media-custom-field--full">
 							<span className="gui-media-custom-label">{t("settings.mediaBaseUrlRequired")}</span>

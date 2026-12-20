@@ -4489,7 +4489,7 @@ export const settings = {
 	"settings.mediaMoveLaterFor": "Move {provider} later",
 	"settings.mediaCustomProviders": "Custom media providers",
 	"settings.mediaCustomProvidersDesc":
-		"Supports OpenAI-compatible relays (images `/v1/images/generations`, videos `/v1/videos/generations`)",
+		"Supports OpenAI-compatible relays (images /v1/images/generations, videos /v1/videos/generations)",
 	"settings.mediaCustomProvidersCollapse": "Collapse",
 	"settings.mediaCustomProvidersAdd": "Add custom provider",
 	"settings.mediaProviderIdRequired": "Provider ID (required)",

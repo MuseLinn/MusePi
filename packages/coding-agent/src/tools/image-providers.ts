@@ -179,6 +179,7 @@ export interface CustomMediaProviderEntry {
 	id: string;
 	label: string;
 	kind: "image" | "video";
+	kinds: ("image" | "video")[];
 	apiStyle: "openai-images" | "openai-videos";
 	baseUrl: string;
 	models: string[];
@@ -197,7 +198,17 @@ export function parseCustomMediaProviders(raw: unknown): CustomMediaProviderEntr
 		const id = typeof rec.id === "string" ? rec.id.trim().toLowerCase() : "";
 		if (!id || !/^[a-z0-9][a-z0-9_-]*$/.test(id)) continue;
 		if (seen.has(id) || isImageProviderId(id) || BUILTIN_VIDEO_ID_SET.has(id)) continue;
-		const kind: "image" | "video" = rec.kind === "video" ? "video" : "image";
+		const parsedKinds: ("image" | "video")[] = [];
+		if (Array.isArray(rec.kinds)) {
+			for (const entry of rec.kinds) {
+				if ((entry === "image" || entry === "video") && !parsedKinds.includes(entry)) {
+					parsedKinds.push(entry);
+				}
+			}
+		}
+		const fallbackKind: "image" | "video" = rec.kind === "video" ? "video" : "image";
+		const kinds: ("image" | "video")[] = parsedKinds.length > 0 ? parsedKinds : [fallbackKind];
+		const kind: "image" | "video" = kinds[0];
 		const rawBaseUrl = typeof rec.baseUrl === "string" ? rec.baseUrl.trim() : "";
 		if (!/^https?:\/\//i.test(rawBaseUrl)) continue;
 		const baseUrl = rawBaseUrl.replace(/\/+$/, "");
@@ -215,7 +226,7 @@ export function parseCustomMediaProviders(raw: unknown): CustomMediaProviderEntr
 						.filter(Boolean)
 				: [];
 		seen.add(id);
-		out.push({ id, label, kind, apiStyle, baseUrl, models });
+		out.push({ id, label, kind, kinds, apiStyle, baseUrl, models });
 	}
 	return out;
 }

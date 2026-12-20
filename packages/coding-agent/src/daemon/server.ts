@@ -7506,18 +7506,23 @@ export class DaemonServer {
 				const rpcSettings = await this.#settingsForRpc();
 				const customEntries = parseCustomMediaProviders(rpcSettings.get("providers.customMedia"))
 					.filter(entry => !seenIds.has(entry.id))
-					.map(entry => ({
-						id: entry.id,
-						label: entry.label,
-						description: `${entry.apiStyle} · ${entry.baseUrl}`,
-						kind: entry.kind,
-						source: "custom" as const,
-						apiStyle: entry.apiStyle,
-						baseUrl: entry.baseUrl,
-						models: entry.models,
-						authType: "apiKey" as const,
-						configured: storage.hasAuth(entry.id),
-					}));
+					.flatMap(entry =>
+						entry.kinds.map(kind => {
+							const apiStyle = kind === "video" ? ("openai-videos" as const) : ("openai-images" as const);
+							return {
+								id: entry.id,
+								label: entry.label,
+								description: `${apiStyle} · ${entry.baseUrl}`,
+								kind,
+								source: "custom" as const,
+								apiStyle,
+								baseUrl: entry.baseUrl,
+								models: entry.models,
+								authType: "apiKey" as const,
+								configured: storage.hasAuth(entry.id),
+							};
+						}),
+					);
 				return { builtin, extension: [...extensionEntries, ...customEntries] };
 			}
 			case "models.listCustom": {

@@ -5766,6 +5766,39 @@
 	color: var(--color-text-muted);
 }
 
+.gui-media-custom-label-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-media-discover-btn {
+	border: 0;
+	border-radius: var(--radius-sm);
+	padding: 1px 6px;
+	background: transparent;
+	color: var(--color-accent, #b67537);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+.gui-media-discover-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-accent, #b67537) 12%, transparent);
+}
+
+.gui-media-discover-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.gui-media-discover-note {
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
 .gui-media-custom-actions {
 	display: flex;
 	align-items: center;

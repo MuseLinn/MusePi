@@ -4271,7 +4271,7 @@ export const settings = {
 	"settings.mediaMoveLaterFor": "后移 {provider}",
 	"settings.mediaCustomProviders": "自定义媒体供应商",
 	"settings.mediaCustomProvidersDesc":
-		"支持 OpenAI 兼容中转站（图像 `/v1/images/generations`、视频 `/v1/videos/generations`）",
+		"支持 OpenAI 兼容中转站（图像 /v1/images/generations、视频 /v1/videos/generations）",
 	"settings.mediaCustomProvidersCollapse": "收起",
 	"settings.mediaCustomProvidersAdd": "添加自定义供应商",
 	"settings.mediaProviderIdRequired": "供应商 ID（必填）",

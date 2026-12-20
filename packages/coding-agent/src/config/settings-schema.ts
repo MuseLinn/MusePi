@@ -6462,6 +6462,7 @@ export const SETTINGS_SCHEMA = {
 			id: string;
 			label: string;
 			kind: "image" | "video";
+			kinds?: Array<"image" | "video">;
 			apiStyle?: "openai-images" | "openai-videos";
 			baseUrl: string;
 			models?: string[];
