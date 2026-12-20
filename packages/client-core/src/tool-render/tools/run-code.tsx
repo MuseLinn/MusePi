@@ -183,7 +183,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 				</div>
 			)}
 			{outputText ? <Output text={outputText} maxLines={16} error={isError} /> : null}
-			{truncated ? <div className="tv-muted">Output truncated</div> : null}
+			{truncated ? <div className="tv-muted">{t("tools.outputTruncated")}</div> : null}
 			<details className="tv-disclosure" open={isError && !outputText ? true : undefined}>
 				<summary>{codeMeta.join(" · ")}</summary>
 				<CodeBlock code={code} lang="javascript" />

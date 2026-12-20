@@ -188,7 +188,7 @@ function Body({ args, result, kind, running }: ToolRenderProps): ReactNode {
 			) : rawText.trim().length > 0 ? (
 				<Output text={rawText} maxLines={12} error={isError} />
 			) : !running && result !== undefined && !hasOutput ? (
-				<div className="tv-muted">No output</div>
+				<div className="tv-muted">{t("tools.noOutput")}</div>
 			) : null}
 			<ArgsSection args={args} defaultOpen={!hasOutput && isError} />
 		</div>

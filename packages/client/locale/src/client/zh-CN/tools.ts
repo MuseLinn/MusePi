@@ -1,5 +1,17 @@
 export const tools = {
 	// ── Tool renderer common ──────────────────────────────────────────────────
+	"tools.noOutput": "无输出",
+	"tools.mcpApps": "MCP Apps",
+	"tools.mcpAppsRefresh": "刷新",
+	"tools.mcpAppsDiscovering": "正在发现可用的 MCP Apps…",
+	"tools.mcpAppsEmptyBefore": "暂无已连接的 MCP App。连接声明了",
+	"tools.mcpAppsEmptyScheme": "ui://",
+	"tools.mcpAppsEmptyAfter": "资源的 MCP 服务后会显示在这里。",
+	"tools.mcpAppLoadFailed": "MCP App 加载失败：{error}",
+	"tools.mcpAppLoading": "正在加载 MCP App…",
+	"tools.mcpAppLoadingNamed": "正在加载 MCP App（{name}）…",
+	"tools.mcpAppOpenInSidebar": "在侧边栏打开",
+	"tools.mcpAppCloseTab": "关闭 {label}",
 	"tools.args": "参数",
 	"tools.query": "查询",
 	"tools.replacement": "替换内容",

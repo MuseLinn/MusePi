@@ -7,7 +7,7 @@
  * the right-panel keep-alive host (`mcpAppTabStore.openOrRefresh`) when the
  * user clicks「在侧边栏打开」.
  */
-import { McpAppFrame, type McpAppFrameProps, type McpAppToolCardMeta } from "@musepi/client-core";
+import { McpAppFrame, type McpAppFrameProps, type McpAppToolCardMeta, t } from "@musepi/client-core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	createMcpAppCallbacks,
@@ -124,7 +124,7 @@ export function InlineMcpAppCard({
 					color: "var(--color-danger, inherit)",
 				}}
 			>
-				MCP App 加载失败：{error}
+				{t("tools.mcpAppLoadFailed", { error })}
 			</div>
 		);
 	}
@@ -141,7 +141,7 @@ export function InlineMcpAppCard({
 					color: "var(--color-text-muted, inherit)",
 				}}
 			>
-				正在加载 MCP App（{meta.serverName}/{meta.toolName}）…
+				{t("tools.mcpAppLoadingNamed", { name: `${meta.serverName}/${meta.toolName}` })}
 			</div>
 		);
 	}

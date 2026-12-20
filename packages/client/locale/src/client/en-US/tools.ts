@@ -2,6 +2,18 @@ import type { ToolsKey } from "../zh-CN/tools.js";
 
 export const tools = {
 	// ── Tool renderer common ──────────────────────────────────────────────────
+	"tools.noOutput": "No output",
+	"tools.mcpApps": "MCP Apps",
+	"tools.mcpAppsRefresh": "Refresh",
+	"tools.mcpAppsDiscovering": "Discovering available MCP Apps…",
+	"tools.mcpAppsEmptyBefore": "No MCP App is connected yet. Connect an MCP server that declares a",
+	"tools.mcpAppsEmptyScheme": "ui://",
+	"tools.mcpAppsEmptyAfter": "resource and it will appear here.",
+	"tools.mcpAppLoadFailed": "Failed to load MCP App: {error}",
+	"tools.mcpAppLoading": "Loading MCP App…",
+	"tools.mcpAppLoadingNamed": "Loading MCP App ({name})…",
+	"tools.mcpAppOpenInSidebar": "Open in sidebar",
+	"tools.mcpAppCloseTab": "Close {label}",
 	"tools.args": "Args",
 	"tools.query": "Query",
 	"tools.replacement": "Replacement",

@@ -112,7 +112,7 @@ export function ImageStatusGrid({
 					>
 						{slot.state === "generating" && <div className="tr-img-shimmer" aria-hidden="true" />}
 						<div className="tr-img-ph-title">
-							{slot.state === "queued" ? "Queued" : t("settings.generatingImage")}
+							{slot.state === "queued" ? t("tools.jobsQueued") : t("settings.generatingImage")}
 						</div>
 						{slot.prompt && <div className="tr-img-ph-prompt">{slot.prompt}</div>}
 						{showOverflow && (

@@ -1,3 +1,4 @@
+import { t } from "@musepi/client-core";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
@@ -46,9 +47,10 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		setEntries(prev => [...prev, { id, question, pending: true }]);
 
 		try {
+			const btwCommand = `/btw ${question}`;
 			const res = await rpc.request<SlashCommandResponse>("session.slashCommand", {
 				sessionId,
-				text: `/btw ${question}`,
+				text: btwCommand,
 			});
 			const output = (res?.outputs ?? []).filter(Boolean).join("\n").trim();
 			if (!res?.consumed) {
@@ -58,7 +60,10 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							? {
 									...item,
 									pending: false,
-									error: res?.reason === "tui-only" ? "当前会话不支持在面板执行 /btw" : "侧边提问未被会话处理",
+									error:
+										res?.reason === "tui-only"
+											? t("transcript.sideQuestionPanelUnsupported")
+											: t("transcript.sideQuestionNotHandled"),
 								}
 							: item,
 					),
@@ -67,7 +72,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 				setEntries(prev =>
 					prev.map(item =>
 						item.id === id
-							? { ...item, pending: false, answer: output || "已提交到当前会话的 /btw 通道。" }
+							? { ...item, pending: false, answer: output || t("transcript.sideQuestionSubmitted") }
 							: item,
 					),
 				);
@@ -113,7 +118,9 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					fontSize: "12px",
 				}}
 			>
-				<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>侧边提问</span>
+				<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>
+					{t("transcript.sideQuestionPanelTitle")}
+				</span>
 				{entries.length > 0 ? (
 					<button
 						type="button"
@@ -127,7 +134,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							padding: "2px 6px",
 						}}
 					>
-						清空
+						{t("transcript.sideQuestionPanelClear")}
 					</button>
 				) : null}
 			</div>
@@ -156,7 +163,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							color: "var(--color-text-muted, inherit)",
 						}}
 					>
-						{disabled ? "请先打开一个会话再发起侧边提问。" : "在不打断主对话的情况下随时提问（通过 /btw 发送）。"}
+						{disabled ? t("transcript.sideQuestionNeedSession") : t("transcript.sideQuestionEmptyHint")}
 					</div>
 				) : (
 					entries.map(entry => (
@@ -177,7 +184,9 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 								{entry.question}
 							</div>
 							{entry.pending ? (
-								<div style={{ fontSize: "12px", color: "var(--color-text-muted, inherit)" }}>思考中…</div>
+								<div style={{ fontSize: "12px", color: "var(--color-text-muted, inherit)" }}>
+									{t("transcript.sideQuestionThinking")}
+								</div>
 							) : entry.error ? (
 								<div
 									style={{
@@ -225,7 +234,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					value={draft}
 					disabled={disabled || sending}
 					rows={1}
-					placeholder={disabled ? "无活动会话" : "输入侧边问题，Enter 发送…"}
+					placeholder={disabled ? t("transcript.sideQuestionNoSession") : t("transcript.sideQuestionPlaceholder")}
 					onChange={event => setDraft(event.target.value)}
 					onKeyDown={handleKeyDown}
 					style={{
@@ -244,7 +253,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 				<button
 					type="submit"
 					disabled={disabled || sending || draft.trim().length === 0}
-					aria-label="发送侧边提问"
+					aria-label={t("transcript.sideQuestionSendAria")}
 					style={{
 						background: "transparent",
 						border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
@@ -256,7 +265,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 						opacity: disabled || sending || draft.trim().length === 0 ? 0.5 : 1,
 					}}
 				>
-					发送
+					{t("settings.send")}
 				</button>
 			</form>
 		</div>

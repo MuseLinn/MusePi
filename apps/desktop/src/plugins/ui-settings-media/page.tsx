@@ -71,7 +71,7 @@ function SecretInput({
 			type="password"
 			spellCheck={false}
 			className="gui-settings-select !w-auto min-w-[200px] max-w-[300px] font-mono text-[12px]"
-			placeholder={placeholder ?? "sk-..."}
+			placeholder={placeholder ?? t("settings.mediaApiKeyPlaceholder")}
 			aria-label={label}
 			value={value}
 			onInput={e => onChange((e.target as HTMLInputElement).value)}
@@ -170,7 +170,9 @@ function MediaProviderRow({
 						{provider.source === "extension" && (
 							<span className="gui-provider-chip">{t("settings.mediaProviderExtension")}</span>
 						)}
-						{provider.source === "custom" && <span className="gui-provider-chip">自定义</span>}
+						{provider.source === "custom" && (
+							<span className="gui-provider-chip">{t("settings.mediaProviderCustom")}</span>
+						)}
 						{provider.models && provider.models.length > 0 && (
 							<span className="gui-provider-chip">{provider.models.join(" · ")}</span>
 						)}
@@ -226,8 +228,8 @@ function MediaProviderRow({
 							type="button"
 							className="gui-media-remove"
 							disabled={busy}
-							title="删除自定义供应商"
-							aria-label={`删除 ${provider.label}`}
+							title={t("settings.mediaDeleteCustomProvider")}
+							aria-label={t("settings.mediaDeleteProviderFor", { provider: provider.label })}
 							onClick={onDeleteCustom}
 						>
 							×
@@ -258,13 +260,13 @@ function MediaProviderRow({
 			)}
 			{configured && (
 				<div className="gui-media-model-row">
-					<span className="gui-media-model-label">默认模型</span>
+					<span className="gui-media-model-label">{t("settings.mediaDefaultModel")}</span>
 					<input
 						type="text"
 						spellCheck={false}
 						className="gui-settings-select gui-media-model-input"
-						placeholder={provider.models?.[0] ?? "default"}
-						aria-label={`${provider.label} 默认模型`}
+						placeholder={provider.models?.[0] ?? t("settings.mediaDefaultModelPlaceholder")}
+						aria-label={t("settings.mediaModelFor", { provider: provider.label })}
 						value={modelDraft}
 						onInput={e => setModelDraft((e.target as HTMLInputElement).value)}
 					/>
@@ -580,8 +582,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	const videoOrderBar =
 		orderedVideoIds.length >= 2 ? (
-			<div className="gui-media-order" role="group" aria-label="视频回退顺序">
-				<span className="gui-media-order-label">回退顺序</span>
+			<div className="gui-media-order" role="group" aria-label={t("settings.mediaVideoFallbackOrder")}>
+				<span className="gui-media-order-label">{t("settings.mediaFallbackOrder")}</span>
 				{orderedVideoIds.map((id, idx) => {
 					const entry = videoById.get(id);
 					if (!entry) return null;
@@ -593,7 +595,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								type="button"
 								className="gui-media-order-btn"
 								disabled={busy || idx === 0}
-								aria-label={`前移 ${entry.label}`}
+								aria-label={t("settings.mediaMoveEarlierFor", { provider: entry.label })}
 								onClick={() => void moveVideoOrder(orderedVideoIds, idx, -1)}
 							>
 								←
@@ -602,7 +604,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								type="button"
 								className="gui-media-order-btn"
 								disabled={busy || idx === orderedVideoIds.length - 1}
-								aria-label={`后移 ${entry.label}`}
+								aria-label={t("settings.mediaMoveLaterFor", { provider: entry.label })}
 								onClick={() => void moveVideoOrder(orderedVideoIds, idx, 1)}
 							>
 								→
@@ -665,10 +667,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			<div className="gui-media-custom-card">
 				<div className="gui-media-custom-head">
 					<div>
-						<div className="gui-media-custom-title">自定义媒体供应商</div>
-						<div className="gui-media-provider-desc">
-							支持 OpenAI 兼容中转站（图像 `/v1/images/generations`、视频 `/v1/videos/generations`）
-						</div>
+						<div className="gui-media-custom-title">{t("settings.mediaCustomProviders")}</div>
+						<div className="gui-media-provider-desc">{t("settings.mediaCustomProvidersDesc")}</div>
 					</div>
 					<button
 						type="button"
@@ -679,13 +679,13 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 							setFormError(null);
 						}}
 					>
-						{addOpen ? "收起" : "添加自定义供应商"}
+						{addOpen ? t("settings.mediaCustomProvidersCollapse") : t("settings.mediaCustomProvidersAdd")}
 					</button>
 				</div>
 				<Reveal open={addOpen}>
 					<div className="gui-media-custom-grid">
 						<label className="gui-media-custom-field">
-							<span className="gui-media-custom-label">供应商 ID（必填）</span>
+							<span className="gui-media-custom-label">{t("settings.mediaProviderIdRequired")}</span>
 							<input
 								type="text"
 								spellCheck={false}
@@ -696,17 +696,17 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 							/>
 						</label>
 						<label className="gui-media-custom-field">
-							<span className="gui-media-custom-label">显示名称</span>
+							<span className="gui-media-custom-label">{t("settings.mediaProviderDisplayName")}</span>
 							<input
 								type="text"
 								className="gui-settings-select"
-								placeholder="我的中转站"
+								placeholder={t("settings.mediaRelayNamePlaceholder")}
 								value={draftLabel}
 								onInput={e => setDraftLabel((e.target as HTMLInputElement).value)}
 							/>
 						</label>
 						<label className="gui-media-custom-field">
-							<span className="gui-media-custom-label">类型</span>
+							<span className="gui-media-custom-label">{t("settings.mediaProviderType")}</span>
 							<select
 								className="gui-settings-select"
 								value={draftKind}
@@ -714,39 +714,43 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 									setDraftKind((e.target as HTMLSelectElement).value === "video" ? "video" : "image")
 								}
 							>
-								<option value="image">图像生成</option>
-								<option value="video">视频生成</option>
+								<option value="image">{t("settings.mediaImageGeneration")}</option>
+								<option value="video">{t("settings.mediaVideoGeneration")}</option>
 							</select>
 						</label>
 						<label className="gui-media-custom-field">
-							<span className="gui-media-custom-label">模型列表（逗号分隔）</span>
+							<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
 							<input
 								type="text"
 								spellCheck={false}
 								className="gui-settings-select"
-								placeholder={draftKind === "video" ? "sora-2, veo-3" : "gpt-image-1, flux-pro"}
+								placeholder={
+									draftKind === "video"
+										? t("settings.mediaVideoModelsPlaceholder")
+										: t("settings.mediaImageModelsPlaceholder")
+								}
 								value={draftModels}
 								onInput={e => setDraftModels((e.target as HTMLInputElement).value)}
 							/>
 						</label>
 						<label className="gui-media-custom-field gui-media-custom-field--full">
-							<span className="gui-media-custom-label">Base URL（必填，自动兼容是否带 /v1）</span>
+							<span className="gui-media-custom-label">{t("settings.mediaBaseUrlRequired")}</span>
 							<input
 								type="url"
 								spellCheck={false}
 								className="gui-settings-select"
-								placeholder="https://api.example.com/v1"
+								placeholder={t("settings.mediaBaseUrlPlaceholder")}
 								value={draftBaseUrl}
 								onInput={e => setDraftBaseUrl((e.target as HTMLInputElement).value)}
 							/>
 						</label>
 						<label className="gui-media-custom-field gui-media-custom-field--full">
-							<span className="gui-media-custom-label">API Key（可选，留空可稍后在列表添加）</span>
+							<span className="gui-media-custom-label">{t("settings.mediaApiKeyOptional")}</span>
 							<input
 								type="password"
 								spellCheck={false}
 								className="gui-settings-select font-mono"
-								placeholder="sk-..."
+								placeholder={t("settings.mediaApiKeyPlaceholder")}
 								value={draftApiKey}
 								onInput={e => setDraftApiKey((e.target as HTMLInputElement).value)}
 							/>

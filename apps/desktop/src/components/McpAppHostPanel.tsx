@@ -7,7 +7,7 @@
  * empty, loads HTML via `mcp.apps.readResource`, and wires `McpAppFrame`
  * callbacks to the daemon `mcp.apps.*` RPC bridge.
  */
-import { McpAppFrame, type McpAppFrameProps } from "@musepi/client-core";
+import { McpAppFrame, type McpAppFrameProps, t } from "@musepi/client-core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
 	clearMcpAppModelContext,
@@ -168,7 +168,7 @@ export function McpAppHostPanel({
 				}}
 			>
 				<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-					<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>MCP Apps</span>
+					<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>{t("tools.mcpApps")}</span>
 					{rpc ? (
 						<button
 							type="button"
@@ -183,15 +183,16 @@ export function McpAppHostPanel({
 								cursor: "pointer",
 							}}
 						>
-							刷新
+							{t("tools.mcpAppsRefresh")}
 						</button>
 					) : null}
 				</div>
 				{discovering ? (
-					<div style={{ fontSize: "12px" }}>正在发现可用的 MCP Apps…</div>
+					<div style={{ fontSize: "12px" }}>{t("tools.mcpAppsDiscovering")}</div>
 				) : availableApps.length === 0 ? (
 					<div style={{ fontSize: "12px", lineHeight: "18px" }}>
-						暂无已连接的 MCP App。连接声明了 <code>ui://</code> 资源的 MCP 服务后会显示在这里。
+						{t("tools.mcpAppsEmptyBefore")} <code>{t("tools.mcpAppsEmptyScheme")}</code>{" "}
+						{t("tools.mcpAppsEmptyAfter")}
 					</div>
 				) : (
 					<div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -244,7 +245,7 @@ export function McpAppHostPanel({
 		<div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "8px", minHeight: 0 }}>
 			<div
 				role="tablist"
-				aria-label="MCP Apps"
+				aria-label={t("tools.mcpApps")}
 				style={{
 					display: "flex",
 					alignItems: "center",
@@ -293,7 +294,7 @@ export function McpAppHostPanel({
 							</button>
 							<button
 								type="button"
-								aria-label={`关闭 ${label}`}
+								aria-label={t("tools.mcpAppCloseTab", { label })}
 								onClick={() => handleCloseTab(tab.appKey)}
 								style={{
 									background: "transparent",
@@ -339,7 +340,7 @@ export function McpAppHostPanel({
 										color: "var(--color-danger, inherit)",
 									}}
 								>
-									加载失败：{error}
+									{t("tools.mcpAppLoadFailed", { error })}
 								</div>
 							) : isLoading || html === undefined ? (
 								<div
@@ -349,7 +350,7 @@ export function McpAppHostPanel({
 										color: "var(--color-text-muted, inherit)",
 									}}
 								>
-									正在加载 MCP App…
+									{t("tools.mcpAppLoading")}
 								</div>
 							) : (
 								<McpAppFrame

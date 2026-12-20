@@ -6,6 +6,7 @@
  * chrome, 10px radius, and zero external runtime dependencies.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../i18n/index.js";
 import {
 	handleMCPAppNotification,
 	handleMCPAppRequest,
@@ -181,7 +182,7 @@ export function McpAppFrame({
 						<button
 							type="button"
 							onClick={onRefresh}
-							aria-label="刷新"
+							aria-label={t("tools.mcpAppsRefresh")}
 							style={{
 								background: "transparent",
 								border: "none",
@@ -192,14 +193,14 @@ export function McpAppFrame({
 								fontSize: "12px",
 							}}
 						>
-							刷新
+							{t("tools.mcpAppsRefresh")}
 						</button>
 					) : null}
 					{isInline && onOpenInSidePane ? (
 						<button
 							type="button"
 							onClick={onOpenInSidePane}
-							aria-label="在侧边栏打开"
+							aria-label={t("tools.mcpAppOpenInSidebar")}
 							style={{
 								background: "transparent",
 								border: "none",
@@ -210,7 +211,7 @@ export function McpAppFrame({
 								fontSize: "12px",
 							}}
 						>
-							在侧边栏打开
+							{t("tools.mcpAppOpenInSidebar")}
 						</button>
 					) : null}
 				</div>
