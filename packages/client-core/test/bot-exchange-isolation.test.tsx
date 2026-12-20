@@ -188,4 +188,64 @@ describe("bot-to-bot exchange isolation in receiver 1v1 chat", () => {
 			hostEl.remove();
 		}
 	});
+
+	it("consolidates consecutive bot-to-bot received messages into one marker and marks deleted peers as inert", async () => {
+		const entries: SessionEntry[] = [
+			botMessageEntry("u-bot-a1", "xiaoyan", "小研", "第一条", 1000),
+			assistantEntry("a-bot-a1", [{ type: "text", text: "hidden-1" }], 1100),
+			botMessageEntry("u-bot-a2", "xiaoyan", "小研", "第二条", 2000),
+			assistantEntry("a-bot-a2", [{ type: "text", text: "hidden-2" }], 2100),
+			botMessageEntry("u-bot-b1", "xiaocheng", "小橙", "第三条", 3000),
+			assistantEntry("a-bot-b1", [{ type: "text", text: "hidden-3" }], 3100),
+			humanUserEntry("u-human-after", "继续", 4000),
+		];
+
+		const hostEl = document.createElement("div");
+		document.body.appendChild(hostEl);
+		const root = createRoot(hostEl);
+		try {
+			await act(async () => {
+				root.render(
+					createElement(Transcript, {
+						entries,
+						stream: null,
+						streamDone: true,
+						activeTools: new Map(),
+						working: false,
+						botChat: true,
+						lane: "bot",
+						sessionKey: "bot-xiaozi-consolidated",
+						host: {
+							selfBotId: "xiaozi",
+							openBotDm: async () => "dm-s",
+							// xiaozi & xiaocheng are alive; xiaoyan was deleted (returns undefined)
+							botFaceInfo: id =>
+								id === "xiaozi"
+									? { name: "小紫", color: "#a855f7" }
+									: id === "xiaocheng"
+										? { name: "小橙", color: "#f97316" }
+										: undefined,
+						},
+					}),
+				);
+			});
+
+			// 3 consecutive bot exchanges collapse into a single summary marker.
+			const markers = hostEl.querySelectorAll("[data-bot-marker]");
+			expect(markers.length).toBe(1);
+			expect(markers[0]?.getAttribute("data-bot-marker-count")).toBe("3");
+
+			// Alive peer (xiaocheng) stays clickable; deleted peer (xiaoyan) is marked deleted and inert.
+			const alivePeer = hostEl.querySelector("[data-bot-marker-peer='xiaocheng']");
+			const deletedPeer = hostEl.querySelector("[data-bot-marker-peer='xiaoyan']");
+			expect(alivePeer?.tagName).toBe("BUTTON");
+			expect(deletedPeer?.tagName).toBe("SPAN");
+			expect(deletedPeer?.hasAttribute("data-bot-marker-deleted")).toBe(true);
+		} finally {
+			await act(async () => {
+				root.unmount();
+			});
+			hostEl.remove();
+		}
+	});
 });

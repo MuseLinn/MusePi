@@ -1036,6 +1036,21 @@ export class BotService implements DaemonService {
 				// caller reaches duplicateBot directly.
 				presetUsable: pinnedPreset && checkPreset ? () => true : undefined,
 			});
+			// Inherit sidebar section membership (ds-bot parity): if the source
+			// bot sits in a custom section, place the copy beside it instead of
+			// dropping it into the ungrouped list.
+			const sections = readBotSections(agentDir);
+			const sourceSectionIdx = sections.findIndex(section => section.botIds.includes(botId));
+			if (sourceSectionIdx !== -1) {
+				const nextSections = sections.map((section, idx) => {
+					if (idx !== sourceSectionIdx) return section;
+					const at = section.botIds.indexOf(botId);
+					const botIds = [...section.botIds];
+					botIds.splice(at + 1, 0, copy.id);
+					return { ...section, botIds };
+				});
+				writeBotSections(nextSections, agentDir);
+			}
 			this.#notifyChanged();
 			return copy;
 		} catch (error) {

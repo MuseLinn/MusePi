@@ -7619,6 +7619,53 @@ a.tr-tool-search-title:hover {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.bot-marker--deleted {
+	opacity: 0.72;
+}
+.bot-marker--deleted .gui-agent-avatar {
+	filter: grayscale(0.95);
+	opacity: 0.75;
+}
+.bot-marker-deleted {
+	font-size: 11px;
+	color: var(--fg-muted);
+	opacity: 0.8;
+}
+.bot-marker--group {
+	flex-wrap: wrap;
+	justify-content: center;
+	row-gap: 2px;
+}
+.bot-marker-peer-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.bot-marker-peer {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 5px;
+	border-radius: var(--radius-full);
+}
+.bot-marker-peer--button {
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	font: inherit;
+	color: inherit;
+	transition: background 120ms ease-out;
+}
+.bot-marker-peer--button:hover {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+.bot-marker-peer--button:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+.bot-marker-joiner {
+	color: var(--fg-muted);
+}
 
 .tr-inline-ref {
 	display: inline-flex;

@@ -688,9 +688,9 @@ describe("BotService duplicate", () => {
 		writeBotPersonaPart("marvin", "identity", "负责发布说明", agentDir);
 		writeBotPersonaPart("marvin", "soul", "先确认再动手", agentDir);
 		service.flags({ id: "marvin", pinned: true });
-		// A workspace on the original: the copy must not inherit it, because two
-		// bots editing one folder is the contention the lane exists to avoid.
-		writeBot({ ...readBot("marvin", agentDir)!, workspace: "/tmp/project" }, agentDir);
+		// A pinned bot also carries a pinOrder; the copy must clear both.
+		writeBot({ ...readBot("marvin", agentDir)!, pinOrder: 3, workspace: "/tmp/project" }, agentDir);
+		service.sectionsSave({ sections: [{ id: "sec-ops", name: "Ops", botIds: ["marvin"] }] });
 
 		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.id).not.toBe("marvin");
@@ -700,8 +700,11 @@ describe("BotService duplicate", () => {
 		// Marks belong to the original: a copy that arrived pinned or hidden
 		// would be a bot the person never placed.
 		expect(copy.pinned).toBeUndefined();
+		expect(copy.pinOrder).toBeUndefined();
 		expect(copy.hidden).toBeUndefined();
 		expect(copy.workspace).toBeUndefined();
+		// Section membership travels with the copy so it lands beside its source.
+		expect(service.sections()).toEqual([{ id: "sec-ops", name: "Ops", botIds: ["marvin", copy.id] }]);
 		// The persona travels: that IS what makes the copy the same kind of bot.
 		expect(readBotPersona(copy.id, agentDir)).toEqual({
 			identity: "负责发布说明",
@@ -709,7 +712,7 @@ describe("BotService duplicate", () => {
 			user: "",
 		});
 		// And the original is untouched.
-		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, workspace: "/tmp/project" });
+		expect(readBot("marvin", agentDir)).toMatchObject({ pinned: true, pinOrder: 3, workspace: "/tmp/project" });
 	});
 
 	it("gives the copy a free id instead of overwriting", async () => {

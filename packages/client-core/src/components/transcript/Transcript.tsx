@@ -53,6 +53,7 @@ import type { McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
 import { normalizeDisplayContexts } from "../../messages/display-context";
 import type { ToolRenderHost } from "../../tool-render";
 import type { PresentedFile } from "../../tool-render/presented.js";
+import { BotExchangeGroupMarker } from "../../tool-render/tools/bot-marker";
 import { ImageLightbox } from "../image-lightbox";
 import { BashCard } from "./bash-card";
 import { BranchSummaryDivider } from "./branch-summary-divider";
@@ -2140,7 +2141,7 @@ const EntryRow = memo(function EntryRow({
 						// belong to the DM transcript the capsule opens.
 						if (isBotMessageRow) {
 							return (
-								<Row kind="custom" id={entry.id} gutter="" title={entry.timestamp} botChat={botChat}>
+								<Row kind="custom" id={entry.id} gutter="" botChat={botChat}>
 									<UserMsgContent
 										content={msg.content}
 										displayContext={msg.displayContext}
@@ -3286,6 +3287,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		| { kind: "fold"; fold: RoundFold; key: string }
 		| { kind: "run"; run: ToolRunSummary; key: string }
 		| { kind: "thinking"; group: ThinkingGroupData; key: string }
+		| {
+				kind: "bot-exchange-group";
+				peers: { id: string; name: string }[];
+				count: number;
+				entryIdxs: number[];
+				key: string;
+		  }
 		| { kind: "entry"; entryIdx: number; key: string };
 	const renderRows = useMemo<RenderRow[]>(() => {
 		const foldByHeader = new Map<number, RoundFold>();
@@ -3395,6 +3403,57 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 			rows.push({ kind: "entry", entryIdx: index, key: entryViewKey(entry, index) });
 		});
+		// Consolidate consecutive bot-to-bot receipt capsules in 1v1 bot chats
+		// (ds-bot commRunOf / rakazo CollaborationMarker parity) into a single
+		// centered summary row instead of stacking separate pills.
+		if (botChat && !directRoom && rows.length >= 2) {
+			const botPeerOf = (row: RenderRow): { id: string; name: string } | null => {
+				if (row.kind !== "entry") return null;
+				const entry = entries[row.entryIdx];
+				if (!entry || entry.type !== "message" || entry.message.role !== "user") return null;
+				const ctx = normalizeDisplayContexts(entry.message.displayContext).find(c => c.kind === "bot-message");
+				if (!ctx || ctx.kind !== "bot-message") return null;
+				return { id: ctx.fromBotId, name: ctx.fromName };
+			};
+			const merged: RenderRow[] = [];
+			let i = 0;
+			while (i < rows.length) {
+				const firstPeer = botPeerOf(rows[i]!);
+				if (!firstPeer) {
+					merged.push(rows[i]!);
+					i += 1;
+					continue;
+				}
+				const peers: { id: string; name: string }[] = [firstPeer];
+				const seenPeers = new Set<string>([firstPeer.id || firstPeer.name]);
+				const entryIdxs: number[] = [(rows[i]! as { kind: "entry"; entryIdx: number }).entryIdx];
+				let j = i + 1;
+				while (j < rows.length) {
+					const peer = botPeerOf(rows[j]!);
+					if (!peer) break;
+					const peerKey = peer.id || peer.name;
+					if (!seenPeers.has(peerKey)) {
+						seenPeers.add(peerKey);
+						peers.push(peer);
+					}
+					entryIdxs.push((rows[j]! as { kind: "entry"; entryIdx: number }).entryIdx);
+					j += 1;
+				}
+				if (entryIdxs.length >= 2) {
+					merged.push({
+						kind: "bot-exchange-group",
+						peers,
+						count: entryIdxs.length,
+						entryIdxs,
+						key: `bot-ex:${entryIdxs[0]}:${entryIdxs.length}`,
+					});
+				} else {
+					merged.push(rows[i]!);
+				}
+				i = j;
+			}
+			return merged;
+		}
 		return rows;
 	}, [botChat, directRoom, entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns, liveTrim, liveFromIdx]);
 	// A row that appears after the first paint rises in once; rows that scroll
@@ -3421,6 +3480,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const map = new Map<number, number>();
 		renderRows.forEach((row, pos) => {
 			if (row.kind === "entry") map.set(row.entryIdx, pos);
+			else if (row.kind === "bot-exchange-group") {
+				for (const idx of row.entryIdxs) map.set(idx, pos);
+			}
 		});
 		return map;
 	}, [renderRows]);
@@ -4553,6 +4615,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// One row of the synthetic list: the fold header and the run summary are rows
 	// of their own, so no content row ever hosts them.
 	const renderRow = (row: RenderRow): ReactNode => {
+		if (row.kind === "bot-exchange-group") {
+			return (
+				<Row kind="custom" gutter="" botChat={botChat}>
+					<BotExchangeGroupMarker peers={row.peers} count={row.count} host={host} />
+				</Row>
+			);
+		}
 		if (row.kind === "thinking") {
 			// Synthetic row inside the assistant column. The rail is reserved only
 			// when this transcript actually paints a gutter rail (agentGutter non-

@@ -1012,6 +1012,7 @@ export function duplicateBot(
 		// Identity flags belong to the original: a copy is not the main bot, not
 		// pinned, and not hidden — it just appeared, so it must be findable.
 		pinned: undefined,
+		pinOrder: undefined,
 		main: undefined,
 		hidden: undefined,
 		private: undefined,

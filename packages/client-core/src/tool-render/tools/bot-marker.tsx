@@ -45,6 +45,9 @@ function botFaceIds(): readonly string[] {
 /** Shared-element name for the marker → DM-head morph (ChatView's scene). */
 export const BOT_MARKER_TRANSITION = "bot-marker-capsule";
 
+/** Neutral muted tint used when a peer bot has been deleted from the roster. */
+const DELETED_BOT_TINT = "#8a8f98";
+
 export function BotMessageMarker({
 	peerId,
 	peerName,
@@ -61,10 +64,14 @@ export function BotMessageMarker({
 }): ReactNode {
 	const selfId = host?.selfBotId;
 	const info = host?.botFaceInfo?.(peerId);
+	const selfKnown = selfId !== undefined && selfId.length > 0 && host?.botFaceInfo?.(selfId) !== undefined;
+	const isDeleted = selfKnown && peerId.length > 0 && info === undefined;
 	const face = botFace({ id: peerId, avatar: info?.avatar }, botFaceIds());
-	const tint = info?.color ?? tintFromText(info?.name ?? peerName);
+	const tint = isDeleted ? DELETED_BOT_TINT : (info?.color ?? tintFromText(info?.name ?? peerName));
 	const received = direction === "received";
-	const canOpen = host?.openBotDm !== undefined && selfId !== undefined && selfId.length > 0 && peerId.length > 0;
+	const canOpen =
+		!isDeleted && host?.openBotDm !== undefined && selfId !== undefined && selfId.length > 0 && peerId.length > 0;
+	const displayName = info?.name ?? peerName;
 
 	const open = (): void => {
 		if (!canOpen || !selfId) return;
@@ -90,11 +97,14 @@ export function BotMessageMarker({
 				tint={tint}
 			/>
 			<span className="bot-marker-name" style={{ color: tint }}>
-				{peerName}
+				{displayName}
 			</span>
+			{isDeleted ? <span className="bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
 			{received ? <span className="bot-marker-suffix">{t("tools.botReceivedSuffix")}</span> : null}
 		</>
 	);
+	const deletedClass = isDeleted ? " bot-marker--deleted" : "";
+	const titleText = isDeleted ? `${displayName} (${t("tools.botDeletedMark")})` : displayName;
 	return (
 		<div className="bot-marker-row">
 			{canOpen ? (
@@ -103,16 +113,111 @@ export function BotMessageMarker({
 					className="bot-marker bot-marker--button"
 					data-bot-marker=""
 					data-bot-marker-peer={peerId}
-					title={peerName}
+					title={titleText}
 					onClick={() => open()}
 				>
 					{inner}
 				</button>
 			) : (
-				<span className="bot-marker" data-bot-marker="" data-bot-marker-peer={peerId} title={peerName}>
+				<span
+					className={`bot-marker${deletedClass}`}
+					data-bot-marker=""
+					data-bot-marker-peer={peerId}
+					data-bot-marker-deleted={isDeleted ? "" : undefined}
+					title={titleText}
+				>
 					{inner}
 				</span>
 			)}
+		</div>
+	);
+}
+
+/**
+ * Consolidated centered marker for a consecutive run of bot-to-bot private
+ * exchanges (ds-bot `commRunOf` + `EventLine` / rakazo `CollaborationMarker`
+ * parity). Each alive peer remains clickable into its own two-bot DM overlay;
+ * deleted peers degrade to muted gray with a deleted badge and stay inert.
+ */
+export function BotExchangeGroupMarker({
+	peers,
+	count,
+	host,
+}: {
+	peers: readonly { id: string; name: string }[];
+	count: number;
+	host?: ToolRenderHost;
+}): ReactNode {
+	if (count <= 1 && peers.length === 1) {
+		const only = peers[0]!;
+		return <BotMessageMarker direction="received" peerId={only.id} peerName={only.name} host={host} />;
+	}
+	const selfId = host?.selfBotId;
+	const selfKnown = selfId !== undefined && selfId.length > 0 && host?.botFaceInfo?.(selfId) !== undefined;
+	const prefix = t("tools.botExchangesPrefix");
+	const suffix = t("tools.botExchangesCount", { count: String(count) });
+	const joiner = t("tools.botExchangesJoiner");
+	return (
+		<div className="bot-marker-row">
+			<span className="bot-marker bot-marker--group" data-bot-marker="" data-bot-marker-count={String(count)}>
+				{prefix ? <span className="bot-marker-prefix">{prefix}</span> : null}
+				{peers.map((peer, idx) => {
+					const info = host?.botFaceInfo?.(peer.id);
+					const isDeleted = selfKnown && peer.id.length > 0 && info === undefined;
+					const face = botFace({ id: peer.id, avatar: info?.avatar }, botFaceIds());
+					const tint = isDeleted ? DELETED_BOT_TINT : (info?.color ?? tintFromText(info?.name ?? peer.name));
+					const displayName = info?.name ?? peer.name;
+					const canOpen =
+						!isDeleted &&
+						host?.openBotDm !== undefined &&
+						selfId !== undefined &&
+						selfId.length > 0 &&
+						peer.id.length > 0;
+					const titleText = isDeleted ? `${displayName} (${t("tools.botDeletedMark")})` : displayName;
+					const chipInner = (
+						<>
+							<AgentAvatar
+								state="listening"
+								size={16}
+								preset={face.preset}
+								seed={face.seed}
+								style={face.style}
+								tint={tint}
+							/>
+							<span className="bot-marker-name" style={{ color: tint }}>
+								{displayName}
+							</span>
+							{isDeleted ? <span className="bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
+						</>
+					);
+					return (
+						<span key={peer.id || `${peer.name}-${idx}`} className="bot-marker-peer-wrap">
+							{idx > 0 ? <span className="bot-marker-joiner">{joiner}</span> : null}
+							{canOpen ? (
+								<button
+									type="button"
+									className="bot-marker-peer bot-marker-peer--button"
+									data-bot-marker-peer={peer.id}
+									title={titleText}
+									onClick={() => void host!.openBotDm!(selfId!, peer.id)}
+								>
+									{chipInner}
+								</button>
+							) : (
+								<span
+									className={`bot-marker-peer${isDeleted ? " bot-marker--deleted" : ""}`}
+									data-bot-marker-peer={peer.id}
+									data-bot-marker-deleted={isDeleted ? "" : undefined}
+									title={titleText}
+								>
+									{chipInner}
+								</span>
+							)}
+						</span>
+					);
+				})}
+				{suffix ? <span className="bot-marker-suffix">{suffix}</span> : null}
+			</span>
 		</div>
 	);
 }
