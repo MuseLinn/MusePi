@@ -8,9 +8,9 @@
   <meta name="description" content="{{ site.description }}">
   <meta property="og:title" content="{{ page.title | default: site.title }}">
   <meta property="og:description" content="{{ site.description }}">
-  <meta property="og:image" content="{{ '/assets/banner.png' | absolute_url }}">
-  <meta name="theme-color" content="#0d0d0f">
-  <link rel="icon" type="image/svg+xml" href="{{ '/assets/icon.svg' | relative_url }}">
+  <meta property="og:image" content="{{ '/assets/og-card.jpg' | absolute_url }}">
+  <meta name="theme-color" content="#0c0c0f">
+  <link rel="icon" type="image/png" href="{{ '/assets/favicon-64.png' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
 </head>
 <body>
@@ -42,17 +42,19 @@
 
   <header class="mp-topbar">
     <a class="mp-brand" href="{{ '/' | relative_url }}">
-      <span class="mp-brand-pi" aria-hidden="true">π</span>
+      <img src="{{ '/assets/musepi-mark-128.png' | relative_url }}" alt="" width="24" height="24" style="border-radius:6px;display:block">
       <span>MusePi</span>
     </a>
     <nav class="mp-nav">
       {% if is_zh %}
       <a href="{{ '/' | relative_url }}">主页</a>
       <a href="{{ '/docs/' | relative_url }}">文档</a>
+      <a href="{{ '/changelog.html' | relative_url }}">更新日志</a>
       <a href="https://github.com/MuseLinn/MusePi/releases/latest">下载</a>
       {% else %}
       <a href="{{ '/' | relative_url }}">Home</a>
       <a href="{{ '/docs/' | relative_url }}">Docs</a>
+      <a href="{{ '/changelog.html' | relative_url }}">Changelog</a>
       <a href="https://github.com/MuseLinn/MusePi/releases/latest">Download</a>
       {% endif %}
       {% if other_page %}
@@ -79,10 +81,11 @@
       <span class="mp-footer-links">
         <a href="https://github.com/MuseLinn/MusePi/releases">Releases</a> ·
         <a href="https://github.com/MuseLinn/MusePi/issues">Issues</a> ·
-        <a href="{{ '/docs/' | relative_url }}">{% if is_zh %}文档{% else %}Docs{% endif %}</a>
+        <a href="{{ '/changelog.html' | relative_url }}">{% if is_zh %}更新日志{% else %}Changelog{% endif %}</a> ·
+        <a href="mailto:universe_yuan@icloud.com">universe_yuan@icloud.com</a>
       </span>
     </div>
-    <p class="mp-footer-note">{% if is_zh %}桌面优先的 AI 编程助手 · Apache-2.0（保留上游 MIT 声明）{% else %}A desktop-first AI coding agent · Apache-2.0 (upstream MIT notice retained){% endif %}</p>
+    <p class="mp-footer-note">{% if is_zh %}本地优先的开源 AI 工作台 · Apache-2.0（保留上游 MIT 声明）{% else %}A local-first open-source AI workspace · Apache-2.0 (upstream MIT notice retained){% endif %}</p>
   </footer>
 
   <script>

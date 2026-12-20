@@ -1,8 +1,36 @@
-/* MusePi 官网交互：全部原生、零依赖。 */
+/* MusePi 官网交互：全部原生、零依赖、秒开。 */
 (function () {
   "use strict";
 
+  var REPO_API = "https://api.github.com/repos/MuseLinn/MusePi";
+  var STATS_URL = "./data/repo-stats.json";
+  var COMPANIONS_URL = "./data/companions.json";
+  var STAR_CACHE_KEY = "musepi-star-cache-v1";
+  var STAR_CACHE_TTL_MS = 30 * 60 * 1000;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var latestStats = null;
+  var companionsData = null;
+  var petState = "idle";
+  var selectedCompanionKey = "pixel:musepi";
+
+  function lang() {
+    return window.MPI18N ? window.MPI18N.lang() : "zh";
+  }
+  function t(key, fallback) {
+    return window.MPI18N ? window.MPI18N.t(key) : fallback || key;
+  }
+  function fmtNum(n) {
+    return typeof n === "number" && isFinite(n) ? n.toLocaleString("en-US") : "—";
+  }
+  function fmtShortDate(iso) {
+    if (!iso) return "";
+    return iso.slice(5, 10);
+  }
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   /* ---------- 年份 ---------- */
   var yearEl = document.querySelector("[data-year]");
@@ -11,8 +39,7 @@
   /* ---------- 顶栏滚动态 ---------- */
   var topbar = document.getElementById("topbar");
   function onScroll() {
-    if (!topbar) return;
-    topbar.classList.toggle("is-scrolled", window.scrollY > 8);
+    if (topbar) topbar.classList.toggle("is-scrolled", window.scrollY > 8);
   }
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -33,58 +60,79 @@
       a.addEventListener("click", closeMenu);
     });
     window.addEventListener("resize", function () {
-      if (window.innerWidth > 900) closeMenu();
+      if (window.innerWidth > 960) closeMenu();
     });
   }
 
-  /* ---------- 安装命令：平台切换与复制 ---------- */
+  /* ---------- 通用复制 ---------- */
+  function copyText(text, btn, tempLabel) {
+    function flash() {
+      btn.classList.add("is-done");
+      var orig = btn.getAttribute("data-orig-label") || btn.textContent;
+      if (tempLabel) {
+        if (!btn.getAttribute("data-orig-label")) btn.setAttribute("data-orig-label", orig);
+        btn.textContent = tempLabel;
+      }
+      window.setTimeout(function () {
+        btn.classList.remove("is-done");
+        if (tempLabel && btn.getAttribute("data-orig-label")) {
+          btn.textContent = btn.getAttribute("data-orig-label");
+        }
+      }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(flash, function () {});
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        flash();
+      } catch (e) {}
+      ta.remove();
+    }
+  }
+
+  /* ---------- 安装命令 ---------- */
   var termTabs = Array.prototype.slice.call(document.querySelectorAll(".mp-term-tab"));
   var termLines = {};
   document.querySelectorAll("[data-term-line]").forEach(function (el) {
     termLines[el.getAttribute("data-term-line")] = el;
   });
   var termKind = "sh";
-
-  function showTerm(kind) {
-    termKind = kind;
-    termTabs.forEach(function (t) {
-      var on = t.getAttribute("data-term") === kind;
-      t.classList.toggle("is-active", on);
-      t.setAttribute("aria-selected", on ? "true" : "false");
+  termTabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      termKind = tab.getAttribute("data-term");
+      termTabs.forEach(function (candidate) {
+        var on = candidate === tab;
+        candidate.classList.toggle("is-active", on);
+        candidate.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      Object.keys(termLines).forEach(function (k) {
+        termLines[k].hidden = k !== termKind;
+      });
     });
-    Object.keys(termLines).forEach(function (k) {
-      termLines[k].hidden = k !== kind;
-    });
-  }
-  termTabs.forEach(function (t) {
-    t.addEventListener("click", function () { showTerm(t.getAttribute("data-term")); });
   });
 
-  var copyBtn = document.querySelector("[data-copy]");
-  if (copyBtn) {
-    var copyTimer = null;
-    copyBtn.addEventListener("click", function () {
+  var copyCmdBtn = document.querySelector("[data-copy-cmd]");
+  if (copyCmdBtn) {
+    copyCmdBtn.addEventListener("click", function () {
       var line = termLines[termKind];
+      if (!line) return;
       var cmd = line.textContent.replace(/^[$>]\s*/, "").trim();
-      function selectAsFallback() {
-        var afterPrompt = line.querySelector(".mp-cmd-prompt").nextSibling;
-        var range = document.createRange();
-        range.setStart(afterPrompt, afterPrompt.nodeValue.search(/\S/));
-        range.setEnd(line.lastChild, line.lastChild.nodeValue.length);
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      function done() {
-        copyBtn.classList.add("is-done");
-        if (copyTimer) clearTimeout(copyTimer);
-        copyTimer = setTimeout(function () { copyBtn.classList.remove("is-done"); }, 1600);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(cmd).then(done, selectAsFallback);
-      } else {
-        selectAsFallback();
-      }
+      copyText(cmd, copyCmdBtn);
+    });
+  }
+
+  /* ---------- 邮箱复制 ---------- */
+  var copyEmailBtn = document.getElementById("copy-email-btn");
+  if (copyEmailBtn) {
+    copyEmailBtn.addEventListener("click", function () {
+      copyText(copyEmailBtn.getAttribute("data-copy-email"), copyEmailBtn, t("plan.copied", "已复制"));
     });
   }
 
@@ -92,17 +140,27 @@
   var dl = document.querySelector(".mp-dl");
   var dlCaret = document.getElementById("dl-caret");
   var dlMenu = document.getElementById("dl-menu");
-  var dlMain = dl ? dl.querySelector(".mp-dl-main") : null;
+  var dlMain = document.getElementById("dl-main");
+  var ctaDlMain = document.getElementById("cta-dl-main");
   var dlItems = dlMenu ? Array.prototype.slice.call(dlMenu.querySelectorAll(".mp-dl-item")) : [];
 
+  var ASSET_MATCHERS = {
+    "mac-arm64": /-arm64\.dmg$/i,
+    "win-x64": /MusePi-[\d.]+-setup\.exe$/i,
+    "win-arm64": /-arm64-setup\.exe$/i,
+    "linux-appimage": /-x86_64\.AppImage$/i,
+    "linux-deb": /-amd64\.deb$/i,
+  };
+
   function closeDl(restoreFocus) {
-    if (!dl || dlMenu.hidden) return;
+    if (!dl || !dlMenu || dlMenu.hidden) return;
     dlMenu.hidden = true;
     dl.classList.remove("is-open");
     dlCaret.setAttribute("aria-expanded", "false");
     if (restoreFocus) dlCaret.focus();
   }
   function openDl(index) {
+    if (!dlMenu) return;
     dlMenu.hidden = false;
     dl.classList.add("is-open");
     dlCaret.setAttribute("aria-expanded", "true");
@@ -120,627 +178,619 @@
     dlCaret.addEventListener("keydown", function (e) {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
-      if (dlMenu.hidden) openDl(e.key === "ArrowDown" ? 0 : dlItems.length - 1);
-      else (e.key === "ArrowDown" ? dlItems[0] : dlItems[dlItems.length - 1]).focus();
+      openDl(e.key === "ArrowDown" ? 0 : dlItems.length - 1);
     });
     dlMenu.addEventListener("keydown", function (e) {
-      var current = dlItems.indexOf(document.activeElement);
-      var next = current;
-      if (e.key === "ArrowDown") next = (current + 1 + dlItems.length) % dlItems.length;
-      else if (e.key === "ArrowUp") next = (current - 1 + dlItems.length) % dlItems.length;
-      else if (e.key === "Home") next = 0;
-      else if (e.key === "End") next = dlItems.length - 1;
-      else if (e.key === "Escape") {
-        e.preventDefault();
-        closeDl(true);
-        return;
-      } else if (e.key === "Tab") {
-        closeDl(false);
-        return;
-      } else return;
+      var idx = dlItems.indexOf(document.activeElement);
+      var next = idx;
+      if (e.key === "ArrowDown") next = (idx + 1 + dlItems.length) % dlItems.length;
+      else if (e.key === "ArrowUp") next = (idx - 1 + dlItems.length) % dlItems.length;
+      else if (e.key === "Escape") { e.preventDefault(); closeDl(true); return; }
+      else if (e.key === "Tab") { closeDl(false); return; }
+      else return;
       e.preventDefault();
       if (dlItems[next]) dlItems[next].focus();
     });
     document.addEventListener("click", function (e) {
       if (!dl.contains(e.target)) closeDl(false);
     });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && !dlMenu.hidden) {
-        e.preventDefault();
-        closeDl(true);
-      }
-    });
   }
 
-  /* 本机系统 → 期望的安装包名（* 为版本号） */
-  var ASSET_BY_OS = {
-    mac: "MusePi-*-arm64.dmg",
-    "win-x64": "MusePi-*-setup.exe",
-    "win-arm": "MusePi-*-arm64-setup.exe",
-    "linux-x64": "MusePi-*-x86_64.AppImage",
-    android: "MusePi-*-app-debug.apk",
-  };
-
-  function osKey() {
-    var ua = navigator.userAgent;
-    if (/Android/i.test(ua)) return "android";
-    if (/Mac/i.test(ua)) return "mac";
-    if (/Windows/i.test(ua)) return /ARM64|A64/i.test(ua) ? "win-arm" : "win-x64";
-    if (/Linux|x11/i.test(ua)) return "linux-x64";
-    return "";
-  }
-
-  /* Windows on ARM 只在高熵值属性里看得见；不支持的检测退回 UA 判断。 */
   function detectOsKey() {
-    var ua = navigator.userAgentData;
-    if (ua && /Windows/i.test(ua.platform || "") && ua.getHighEntropyValues) {
-      return ua
-        .getHighEntropyValues(["architecture"])
-        .then(function (h) { return h.architecture === "arm" ? "win-arm" : "win-x64"; })
-        .catch(function () { return osKey(); });
+    var ua = navigator.userAgent;
+    if (/Android/i.test(ua)) return Promise.resolve("android");
+    if (/Mac/i.test(ua)) return Promise.resolve("mac-arm64");
+    if (/Windows/i.test(ua)) {
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        return navigator.userAgentData
+          .getHighEntropyValues(["architecture"])
+          .then(function (h) { return h.architecture === "arm" ? "win-arm64" : "win-x64"; })
+          .catch(function () { return /ARM64|A64/i.test(ua) ? "win-arm64" : "win-x64"; });
+      }
+      return Promise.resolve(/ARM64|A64/i.test(ua) ? "win-arm64" : "win-x64");
     }
-    return Promise.resolve(osKey());
+    if (/Linux|x11/i.test(ua)) return Promise.resolve("linux-appimage");
+    return Promise.resolve("");
   }
 
-  /* 模式里的 * 只代表版本号：写成 \d+(\.\d+)*，否则 "-*-setup.exe" 会误吃 "-arm64-setup.exe"。 */
-  function toPatternRe(pattern) {
-    return new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "\\d+(?:\\.\\d+)*") + "$");
-  }
-
-  function markRecommended(key) {
-    var pattern = ASSET_BY_OS[key];
-    if (!pattern) return;
+  var osKeyPromise = detectOsKey();
+  osKeyPromise.then(function (key) {
+    if (!key) return;
     dlItems.forEach(function (a) {
-      a.classList.toggle("is-rec", a.getAttribute("data-asset-pattern") === pattern);
+      var isRec = key === "android" ? a.hasAttribute("data-mobile-asset") : a.getAttribute("data-asset-key") === key;
+      a.classList.toggle("is-rec", isRec);
     });
-  }
+  });
 
-  if (dlMenu) {
-    var osKeyPromise = detectOsKey();
-    osKeyPromise.then(markRecommended);
+  /* ---------- 轻量交互预览 ---------- */
+  var pvTabs = Array.prototype.slice.call(document.querySelectorAll("[data-pv-tab]"));
+  var pvPanels = Array.prototype.slice.call(document.querySelectorAll("[data-pv-panel]"));
 
-    fetch("https://api.github.com/repos/MuseLinn/MusePi/releases/latest", {
-      headers: { Accept: "application/vnd.github+json" },
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (rel) {
-        if (!rel || !rel.assets) return;
-        dlItems.forEach(function (a) {
-          var pattern = a.getAttribute("data-asset-pattern");
-          if (!pattern) return;
-          var re = toPatternRe(pattern);
-          var asset = rel.assets.filter(function (x) { return re.test(x.name); })[0];
-          if (!asset) return;
-          a.href = asset.browser_download_url;
-          a.setAttribute("data-asset", asset.name);
-        });
-        osKeyPromise.then(function (key) {
-          var pattern = ASSET_BY_OS[key];
-          if (!pattern) return;
-          var hit = dlItems.filter(function (a) { return a.getAttribute("data-asset-pattern") === pattern; })[0];
-          if (hit && hit.getAttribute("data-asset")) dlMain.href = hit.href;
-        });
-        var ver = (rel.tag_name || "").replace(/^v/, "");
-        if (ver) {
-          document.querySelectorAll("[data-release-version]").forEach(function (el) {
-            el.textContent = "v" + ver;
-          });
-        }
-      })
-      .catch(function () {});
-  }
-
-  /* ---------- 0.7.0 能力浏览：鼠标与方向键共用同一激活路径 ---------- */
-  var releaseTabs = Array.prototype.slice.call(document.querySelectorAll(".mp-release-tab"));
-  function activateReleaseTab(tab, moveFocus) {
-    if (!tab) return;
-    releaseTabs.forEach(function (candidate) {
+  function activatePvTab(tab, moveFocus) {
+    var key = tab.getAttribute("data-pv-tab");
+    pvTabs.forEach(function (candidate) {
       var active = candidate === tab;
       candidate.classList.toggle("is-active", active);
       candidate.setAttribute("aria-selected", active ? "true" : "false");
       candidate.tabIndex = active ? 0 : -1;
-      var panel = document.getElementById(candidate.getAttribute("aria-controls"));
-      if (panel) panel.hidden = !active;
+    });
+    pvPanels.forEach(function (panel) {
+      panel.hidden = panel.getAttribute("data-pv-panel") !== key;
     });
     if (moveFocus) tab.focus();
+    if (key === "tui") replayTui();
   }
-  releaseTabs.forEach(function (tab, index) {
-    tab.addEventListener("click", function () { activateReleaseTab(tab, false); });
-    tab.addEventListener("keydown", function (event) {
+  pvTabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () { activatePvTab(tab, false); });
+    tab.addEventListener("keydown", function (e) {
       var next = index;
-      if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % releaseTabs.length;
-      else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + releaseTabs.length) % releaseTabs.length;
-      else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = releaseTabs.length - 1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (index + 1) % pvTabs.length;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (index - 1 + pvTabs.length) % pvTabs.length;
       else return;
-      event.preventDefault();
-      activateReleaseTab(releaseTabs[next], true);
+      e.preventDefault();
+      activatePvTab(pvTabs[next], true);
     });
   });
 
-  /* ---------- 产品预览：按需载入真实渲染器 ---------- */
-  var demo = document.querySelector("[data-demo-embed]");
-  if (demo) {
-    var DEMO_SRC = "./app/index.html";
-    // The artifact is ~22 MiB of JS on a cold cache; the boot budget has to
-    // cover a slow connection, not just a warm local disk.
-    var DEMO_BOOT_MS = 90000;
-    // The shell paints into #root within a second of its own load event on any
-    // connection that already finished the module graph. A root that stays
-    // empty this long means a chunk failed, and the visitor should hear it
-    // from the fallback instead of waiting out the boot budget.
-    var DEMO_STALL_MS = 15000;
-    var DEMO_POLL_MS = 120;
-    var demoFrame = demo.querySelector("[data-demo-stage]");
-    var demoScreen = demo.querySelector("[data-demo-screen]");
-    var demoLoading = demo.querySelector("[data-demo-loading]");
-    var demoFallback = demo.querySelector("[data-demo-fallback]");
-    var demoStatus = demo.querySelector("[data-demo-status]");
-    var demoFull = demo.querySelector("[data-demo-fullscreen]");
-    var demoRetryBtn = demo.querySelector("[data-demo-retry]");
-    var demoTabs = Array.prototype.slice.call(demo.querySelectorAll("[data-demo-view]"));
-    var demoList = demo.querySelector(".mp-demo-tabs");
-    var demoGuide = demo.querySelector("[data-demo-guide]");
-    var demoNext = demo.querySelector("[data-demo-next]");
-    var DEMO_ORDER = ["welcome", "chat", "files", "board"];
-    var demoIframe = null;
-    var demoState = "";
-    var demoView = "welcome";
-    var demoApplyToken = 0;
-    // Every mount owns a generation; pollers and timers from an earlier mount
-    // exit instead of adopting the frame that replaced theirs.
-    var demoGen = 0;
-    var demoBootTimer = 0;
-    var demoStallTimer = 0;
-    var demoRootEmptySince = 0;
-    var demoRetries = 0;
-    var demoNarrow = window.matchMedia("(max-width: 720px)");
-    var DEMO_STATUS = {
-      idle: "demo.status.idle",
-      loading: "demo.status.loading",
-      ready: "demo.status.ready",
-      error: "demo.status.error",
-    };
-
-    function demoText(key) {
-      return window.MPI18N ? window.MPI18N.t(key) : key;
-    }
-
-    function demoDoc() {
-      try {
-        return demoIframe && demoIframe.contentDocument;
-      } catch (error) {
-        return null;
-      }
-    }
-
-    function renderGuide() {
-      if (demoGuide) demoGuide.textContent = demoText("demo.guide." + demoView);
-    }
-
-    function renderDemoChrome() {
-      demoLoading.hidden = demoState !== "loading";
-      demoFallback.hidden = demoState !== "error";
-      demoFull.hidden = demoState !== "ready";
-      if (demoStatus) demoStatus.textContent = demoText(DEMO_STATUS[demoState]);
-    }
-
-    // One transition per state: a second "ready" would replay the tab's view
-    // automation, and a late "loading" would flash the overlay over the shell.
-    function setDemoState(next) {
-      if (demoState === next) return;
-      demoState = next;
-      demo.setAttribute("data-state", next);
-      renderDemoChrome();
-      if (next === "ready") {
-        syncFullscreen();
-        applyDemoView(demoView);
-      }
-    }
-
-    /* 真实应用没有 URL 路由：视图靠点它自己的入口切换，同源 iframe 直接驱动。
-     * 侧栏菜单按图标名匹配，面板入口按文案匹配，都不依赖 DOM 位置。
-     * 每次切换发一个 token，旧的等待链在应用新视图后自动失效。 */
-    function clickWhen(selector, token) {
-      return waitForDemo(function () {
-        if (token !== demoApplyToken) return null;
-        var doc = demoDoc();
-        return doc && doc.querySelector(selector);
-      }, 8000, demoGen).then(function (found) {
-        if (!found || token !== demoApplyToken) return false;
-        (found.closest("button") || found).click();
-        return true;
-      });
-    }
-
-    function clickLabel(nodes, labels) {
-      for (var i = 0; i < nodes.length; i++) {
-        var text = nodes[i].textContent.trim();
-        for (var j = 0; j < labels.length; j++) {
-          if (text.indexOf(labels[j]) === 0) {
-            nodes[i].click();
-            return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    // gen is read from the mount that started the wait, so a frame replaced by
-    // a retry ends the wait instead of being driven by the old view's script.
-    function waitForDemo(find, timeout, gen) {
-      return new Promise(function (resolve) {
-        var deadline = Date.now() + timeout;
-        (function tick() {
-          if (gen !== demoGen) {
-            resolve(null);
-            return;
-          }
-          var found = find();
-          if (found || Date.now() > deadline) {
-            resolve(found || null);
-            return;
-          }
-          window.setTimeout(tick, DEMO_POLL_MS);
-        })();
-      });
-    }
-
-    // The file pane opens on its tree; opening the demo README shows the
-    // Markdown editor instead of an empty pane.
-    function openDemoReadme(token) {
-      waitForDemo(function () {
-        if (token !== demoApplyToken) return null;
-        var current = demoDoc();
-        if (!current) return null;
-        var rows = current.querySelectorAll(".gui-filepane-row");
-        for (var i = 0; i < rows.length; i++) {
-          if ((rows[i].textContent || "").indexOf("README.md") >= 0) return rows[i];
-        }
-        return null;
-      }, 6000, demoGen).then(function (row) {
-        if (row && token === demoApplyToken) row.click();
-      });
-    }
-
-    function applyDemoView(view) {
-      if (!demoDoc()) return;
-      var token = ++demoApplyToken;
-      if (view === "welcome") {
-        clickWhen('.gui-menu-item use[href="#oc-add-circle"]', token);
-        return;
-      }
-      if (view === "chat") {
-        clickWhen(".gui-session-row", token);
-        return;
-      }
-      if (view === "board") {
-        clickWhen('[data-rail-destination="board"]', token);
-        return;
-      }
-      if (view !== "files") return;
-      waitForDemo(function () {
-        if (token !== demoApplyToken) return null;
-        var current = demoDoc();
-        if (!current) return null;
-        // 面板入口要先打开一个会话才出现。
-        if (current.querySelector("#session-panel-welcome")) {
-          var row = current.querySelector(".gui-session-row");
-          if (row) row.click();
-          return null;
-        }
-        return current.querySelector(".gui-surface-tab") || current.querySelector(".gui-panel-empty-item");
-      }, 8000, demoGen).then(function (found) {
-        if (!found || token !== demoApplyToken) return;
-        var current = demoDoc();
-        if (!current) return;
-        if (clickLabel(current.querySelectorAll(".gui-surface-tab"), ["文件", "Files"])) {
-          openDemoReadme(token);
-          return;
-        }
-        clickLabel(current.querySelectorAll(".gui-panel-empty-item"), ["文件", "Files"]);
-        openDemoReadme(token);
-      });
-    }
-
-    function stopDemoTimers() {
-      window.clearTimeout(demoBootTimer);
-      window.clearInterval(demoStallTimer);
-      demoBootTimer = 0;
-      demoStallTimer = 0;
-    }
-
-    function failDemo() {
-      // Ready is terminal: an error after the shell painted must not replace a
-      // working preview with the loading overlay and the fallback.
-      if (demoState === "ready" || demoState === "error") return;
-      demoGen += 1;
-      stopDemoTimers();
-      if (demoIframe) {
-        demoIframe.remove();
-        demoIframe = null;
-      }
-      setDemoState("error");
-      // One silent retry: the usual cause is a deploy swapping files under a
-      // live page, which a reload fixes. The counter bounds it to a single
-      // attempt per visitor action, so a persistent failure cannot loop.
-      if (demoRetries < 1) {
-        demoRetries += 1;
-        window.setTimeout(function () {
-          if (demoState === "error") mountDemo();
-        }, 2500);
-      }
-    }
-
-    // The renderer draws at its authored window size and the frame scales it:
-    // reflowing the real shell into a short viewport overlaps the welcome
-    // hero, so the demo keeps the 1440x900 layout and letterboxes when the
-    // frame is not 16:10 (fullscreen on tall displays).
-    function applyDemoScale() {
-      if (!demoIframe || !demoScreen) return;
-      var width = demoScreen.clientWidth;
-      var height = demoScreen.clientHeight;
-      if (!width || !height) return;
-      var scale = Math.min(width / 1440, height / 900);
-      var offsetX = (width - 1440 * scale) / 2;
-      var offsetY = (height - 900 * scale) / 2;
-      demoIframe.style.transform =
-        "translate(" + offsetX + "px," + offsetY + "px) scale(" + scale + ")";
-    }
-
-    // Apply now for the synchronous layout, then once more on the next frame:
-    // fullscreen and font swaps resize the stage after the event that
-    // announced them, and a ResizeObserver notification waits for a frame the
-    // page may never produce (a hidden tab, headless rendering).
-    var demoSyncQueued = false;
-    function syncDemoScale() {
-      applyDemoScale();
-      if (demoSyncQueued) return;
-      demoSyncQueued = true;
-      window.requestAnimationFrame(function () {
-        demoSyncQueued = false;
-        applyDemoScale();
-      });
-    }
-
-    window.addEventListener("resize", syncDemoScale);
-    if ("ResizeObserver" in window) new ResizeObserver(syncDemoScale).observe(demoScreen);
-    document.addEventListener("fullscreenchange", syncDemoScale);
-    document.addEventListener("webkitfullscreenchange", syncDemoScale);
-
-    // The demo posts this from inside the frame once #root has children, so
-    // readiness does not depend on the parent being able to read the frame's
-    // DOM (a proxy or file:// origin makes contentDocument null).
-    window.addEventListener("message", function (event) {
-      if (!demoIframe || event.source !== demoIframe.contentWindow) return;
-      var data = event.data;
-      if (!data) return;
-      if (data.type === "musepi:demo-failed") {
-        if (demoState !== "ready") failDemo();
-        return;
-      }
-      if (data.type !== "musepi:demo-ready") return;
-      stopDemoTimers();
-      setDemoState("ready");
+  /* 会话切换 */
+  var SESSION_COPY = {
+    sidebar: {
+      zh: ["把会话列表按「今天 / 最近 7 天」分组，保持行组件不动。", "已完成外层分组封装并保留原有行组件。点击右侧可切换思考强度，或从上方节点随时分叉重试。"],
+      en: ["Group the session list into Today / Last 7 days without touching the row component.", "Wrapped the list with date buckets while keeping the row component intact. Adjust thinking effort on the right or fork from any node."],
+    },
+    secret: {
+      zh: ["构建脚本需要读取 GitHub Token，不要明文写进配置。", "已发起 request_secret：值仅通过 AES-256-GCM 加密存本机，并在 bash 中以 $MUSEPI_SECRET_GH 注入。"],
+      en: ["The build script needs a GitHub token without storing it in plaintext.", "Requested via request_secret: encrypted locally with AES-256-GCM and injected into bash only as $MUSEPI_SECRET_GH."],
+    },
+    review: {
+      zh: ["帮我看看 PR #48 里下载量统计有没有把更新清单混进去。", "已过滤 latest*.yml 与 update-manifest.json，只累计真实安装包与 CLI 二进制下载。"],
+      en: ["Check whether PR #48 mixes updater manifests into download stats.", "Filtered out latest*.yml and update-manifest.json so only real installers and CLI binaries are counted."],
+    },
+  };
+  var mockRows = Array.prototype.slice.call(document.querySelectorAll("[data-mock-session]"));
+  var mockUserEl = document.querySelector(".mp-mock-msg.is-user span");
+  var mockReplyEl = document.querySelector(".mp-mock-reply");
+  var activeMockSession = "sidebar";
+  function renderMockSession() {
+    var entry = SESSION_COPY[activeMockSession];
+    if (!entry) return;
+    var pair = lang() === "en" ? entry.en : entry.zh;
+    if (mockUserEl) mockUserEl.textContent = pair[0];
+    if (mockReplyEl) mockReplyEl.textContent = pair[1];
+  }
+  mockRows.forEach(function (row) {
+    row.addEventListener("click", function () {
+      activeMockSession = row.getAttribute("data-mock-session");
+      mockRows.forEach(function (r) { r.classList.toggle("is-active", r === row); });
+      renderMockSession();
     });
+  });
 
-    function mountDemo() {
-      if (demoState === "loading" || demoState === "ready") return;
-      stopDemoTimers();
-      if (demoIframe) {
-        demoIframe.remove();
-        demoIframe = null;
-      }
-      demoGen += 1;
-      setDemoState("loading");
-      startDemoFrame(demoGen);
-    }
-
-    // The frame is created immediately: the artifact answers for itself. A
-    // document without #root is a 404 or the wrong page, which the load
-    // handler below turns into the fallback without a separate probe request.
-    function startDemoFrame(gen) {
-      var frame = document.createElement("iframe");
-      frame.className = "mp-demo-iframe";
-      frame.title = demoText("demo.frame.title");
-      frame.src = DEMO_SRC;
-      frame.setAttribute("allow", "clipboard-write");
-      frame.addEventListener("error", function () {
-        if (gen === demoGen) failDemo();
-      });
-      frame.addEventListener("load", function () {
-        if (gen !== demoGen) return;
-        syncDemoScale();
-        onDemoFrameLoad(gen);
-      });
-      demoIframe = frame;
-      demoScreen.appendChild(frame);
-      syncDemoScale();
-      demoBootTimer = window.setTimeout(function () {
-        if (gen === demoGen && demoState !== "ready") failDemo();
-      }, DEMO_BOOT_MS);
-    }
-
-    function onDemoFrameLoad(gen) {
-      var doc = demoDoc();
-      // Cross-origin frames are opaque here; the ready message decides.
-      if (!doc) return;
-      if (!doc.getElementById("root")) {
-        failDemo();
-        return;
-      }
-      // The shell can already be painted when the frame's own load fires (it
-      // runs before the fixture's next 100 ms tick would post the message).
-      if (doc.querySelector(".gui-workspace-keeper, .gui-main")) {
-        setDemoState("ready");
-        return;
-      }
-      demoRootEmptySince = doc.getElementById("root").childElementCount ? 0 : Date.now();
-      if (!demoRootEmptySince) return;
-      window.clearInterval(demoStallTimer);
-      demoStallTimer = window.setInterval(function () {
-        if (gen !== demoGen || demoState !== "loading") {
-          window.clearInterval(demoStallTimer);
-          demoStallTimer = 0;
-          return;
-        }
-        var current = demoDoc();
-        if (!current) {
-          window.clearInterval(demoStallTimer);
-          demoStallTimer = 0;
-          return;
-        }
-        var root = current.getElementById("root");
-        if (!root) {
-          failDemo();
-          return;
-        }
-        if (root.childElementCount) {
-          window.clearInterval(demoStallTimer);
-          demoStallTimer = 0;
-          return;
-        }
-        if (Date.now() - demoRootEmptySince > DEMO_STALL_MS) failDemo();
-      }, 1000);
-    }
-
-    // The preview is the product, so it loads itself: the poster stands in
-    // until the frame is ready. Narrow viewports keep the poster and use the
-    // toolbar link (a 1440x900 app scaled to a phone is not usable).
-    function requestDemo() {
-      if (demoNarrow.matches) return;
-      mountDemo();
-    }
-
-    function selectDemoTab(view, moveFocus) {
-      demoView = view;
-      renderGuide();
-      demoTabs.forEach(function (tab) {
-        var active = tab.getAttribute("data-demo-view") === view;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", active ? "true" : "false");
-        tab.tabIndex = active ? 0 : -1;
-        if (active && demoFrame) demoFrame.setAttribute("aria-labelledby", tab.id);
-      });
-      if (moveFocus) {
-        var activeTab = demoTabs.filter(function (t) { return t.getAttribute("data-demo-view") === view; })[0];
-        if (activeTab) activeTab.focus();
-      }
-      renderDemoChrome();
-      if (demoState === "ready") applyDemoView(view);
-    }
-
-    demoTabs.forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        selectDemoTab(tab.getAttribute("data-demo-view"), false);
-      });
+  /* 折叠思考/工具输出 */
+  document.querySelectorAll("[data-toggle-fold]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var target = document.getElementById(btn.getAttribute("data-toggle-fold"));
+      if (!target) return;
+      var open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      target.hidden = !open;
     });
-    if (demoNext) {
-      demoNext.addEventListener("click", function () {
-        var index = DEMO_ORDER.indexOf(demoView);
-        selectDemoTab(DEMO_ORDER[(index + 1) % DEMO_ORDER.length], false);
-      });
-    }
-    if (demoList) {
-      demoList.addEventListener("keydown", function (event) {
-        var index = demoTabs.indexOf(document.activeElement);
-        if (index < 0) return;
-        var next = index;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % demoTabs.length;
-        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + demoTabs.length) % demoTabs.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = demoTabs.length - 1;
-        else return;
-        event.preventDefault();
-        selectDemoTab(demoTabs[next].getAttribute("data-demo-view"), true);
-      });
-    }
+  });
 
-    if (demoRetryBtn) {
-      demoRetryBtn.addEventListener("click", function () {
-        // An explicit retry earns a fresh auto-retry budget, and it must work
-        // even when the viewport is too narrow to have mounted on its own.
-        demoRetries = 0;
-        mountDemo();
-      });
-    }
-
-    // Mount when the section approaches the viewport, so the preview is
-    // already there by the time it is looked at.
-    if ("IntersectionObserver" in window) {
-      var demoObserver = new IntersectionObserver(function (entries) {
-        var visible = entries.some(function (entry) { return entry.isIntersecting; });
-        if (!visible) return;
-        demoObserver.disconnect();
-        requestDemo();
-      }, { rootMargin: "200px 0px" });
-      demoObserver.observe(demo);
-    } else {
-      requestDemo();
-    }
-
-    function fullscreenOn() {
-      return (document.fullscreenElement || document.webkitFullscreenElement) === demoFrame;
-    }
-
-    function syncFullscreen() {
-      if (!demoFull) return;
-      var on = fullscreenOn();
-      demoFull.textContent = demoText(on ? "demo.action.exitFullscreen" : "demo.action.fullscreen");
-      demoFull.setAttribute("aria-pressed", on ? "true" : "false");
-    }
-
-    if (demoFull) {
-      demoFull.addEventListener("click", function () {
-        if (fullscreenOn()) {
-          var exit = document.exitFullscreen || document.webkitExitFullscreen;
-          if (exit) exit.call(document);
-        } else if (demoFrame.requestFullscreen) {
-          demoFrame.requestFullscreen().catch(function () {});
-        } else if (demoFrame.webkitRequestFullscreen) {
-          demoFrame.webkitRequestFullscreen();
-        }
-      });
-      document.addEventListener("fullscreenchange", syncFullscreen);
-      document.addEventListener("webkitfullscreenchange", syncFullscreen);
-    }
-
-    document.addEventListener("mp:lang", function () {
-      renderDemoChrome();
-      renderGuide();
-      syncFullscreen();
-      if (demoIframe) demoIframe.title = demoText("demo.frame.title");
+  /* 思考强度滑块 */
+  var EFFORT_LABELS = ["low", "medium", "high", "max", "auto"];
+  var effortRange = document.getElementById("mock-effort-range");
+  var effortVal = document.getElementById("mock-effort-val");
+  if (effortRange && effortVal) {
+    effortRange.addEventListener("input", function () {
+      var label = EFFORT_LABELS[Number(effortRange.value)] || "high";
+      effortVal.textContent = label === "auto" ? "auto → high" : label;
     });
-
-    renderGuide();
-    setDemoState("idle");
   }
 
-  /* ---------- 滚动定位高亮（scroll-spy） ---------- */
+  /* Bot DM 胶囊抽屉 */
+  var dmBtn = document.getElementById("dm-capsule-btn");
+  var dmDrawer = document.getElementById("dm-drawer");
+  if (dmBtn && dmDrawer) {
+    dmBtn.addEventListener("click", function () {
+      var open = dmBtn.getAttribute("aria-expanded") !== "true";
+      dmBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      dmDrawer.hidden = !open;
+      var label = dmBtn.querySelector(".mp-dm-open");
+      if (label) label.textContent = open ? t("mock.bots.closeDm", "收起") : t("mock.bots.openDm", "展开");
+    });
+  }
+
+  /* 文件引用按钮 */
+  var quoteBtn = document.getElementById("mock-quote-btn");
+  var quoteToast = document.getElementById("mock-quote-toast");
+  var quoteTimer = 0;
+  if (quoteBtn && quoteToast) {
+    quoteBtn.addEventListener("click", function () {
+      quoteToast.hidden = false;
+      window.clearTimeout(quoteTimer);
+      quoteTimer = window.setTimeout(function () { quoteToast.hidden = true; }, 2200);
+    });
+  }
+
+  /* 终端 TUI 重播 */
+  var tuiLines = Array.prototype.slice.call(document.querySelectorAll("#tui-lines .mp-tui-ln"));
+  var tuiTimers = [];
+  function replayTui() {
+    tuiTimers.forEach(function (id) { window.clearTimeout(id); });
+    tuiTimers = [];
+    if (reduceMotion || !tuiLines.length) return;
+    tuiLines.forEach(function (ln) { ln.classList.add("is-hidden"); });
+    tuiLines.forEach(function (ln, idx) {
+      tuiTimers.push(window.setTimeout(function () {
+        ln.classList.remove("is-hidden");
+      }, 90 + idx * 210));
+    });
+  }
+  var tuiReplayBtn = document.getElementById("tui-replay-btn");
+  if (tuiReplayBtn) tuiReplayBtn.addEventListener("click", replayTui);
+
+  /* ---------- 灵动伙伴舞台（真实像素精灵 + 矢量球体） ---------- */
+  var petStage = document.getElementById("pet-stage");
+  var petParade = document.getElementById("pet-parade");
+  var petReadoutName = document.getElementById("pet-readout-name");
+  var petReadoutId = document.getElementById("pet-readout-id");
+  var petReadoutDesc = document.getElementById("pet-readout-desc");
+  var petStateBtns = Array.prototype.slice.call(document.querySelectorAll("[data-pet-state]"));
+  var uidCounter = 0;
+
+  function renderPixelSvg(pet, state) {
+    var paths = (pet.frames && (pet.frames[state] || pet.frames.idle)) || [];
+    var body = paths.map(function (pair) {
+      return '<path fill="' + escapeHtml(pair[0]) + '" d="' + pair[1] + '"/>';
+    }).join("");
+    return '<svg class="mp-pet-svg mp-pet-svg--pixel" viewBox="0 0 ' + pet.width + " " + pet.height + '" aria-hidden="true">' + body + "</svg>";
+  }
+
+  function renderVectorSvg(bodyDef, state) {
+    var gid = "mp-vb-" + (++uidCounter);
+    var c = bodyDef.colors || ["#f5d99c", "#d9a441", "#8d6319"];
+    var face = "";
+    if (state === "sleep") {
+      face = '<path d="M36 48q5 3 10 0M54 48q5 3 10 0" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>';
+    } else if (state === "happy") {
+      face = '<path d="M36 47q5-5 10 0M54 47q5-5 10 0" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>' +
+        '<path d="M44 57q6 5 12 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>';
+    } else if (state === "working") {
+      face = '<rect x="37" y="42" width="7" height="12" rx="3.5" fill="#fff"/>' +
+        '<rect x="56" y="42" width="7" height="12" rx="3.5" fill="#fff"/>' +
+        '<circle cx="50" cy="60" r="2.6" fill="#fff"/>';
+    } else {
+      face = '<rect x="37" y="41" width="7.2" height="14" rx="3.6" fill="#fff"/>' +
+        '<rect x="55.8" y="41" width="7.2" height="14" rx="3.6" fill="#fff"/>' +
+        '<path d="M45.5 60q4.5 3.2 9 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
+    }
+    var ring = bodyDef.ring
+      ? '<path d="M16 49a34 33 0 0 1 68 0" fill="none" stroke="rgba(255,248,232,0.88)" stroke-width="5.2" stroke-linecap="round"/>' +
+        '<rect x="11" y="44" width="8.5" height="16" rx="4.2" fill="#f3ebd9"/>' +
+        '<rect x="80.5" y="44" width="8.5" height="16" rx="4.2" fill="#f3ebd9"/>'
+      : "";
+    return '<svg class="mp-pet-svg mp-pet-svg--vector" viewBox="0 0 100 100" aria-hidden="true">' +
+      '<defs><radialGradient id="' + gid + '" cx="38%" cy="28%" r="68%">' +
+      '<stop offset="0%" stop-color="' + escapeHtml(c[0]) + '"/>' +
+      '<stop offset="56%" stop-color="' + escapeHtml(c[1]) + '"/>' +
+      '<stop offset="100%" stop-color="' + escapeHtml(c[2]) + '"/>' +
+      "</radialGradient></defs>" +
+      '<path d="' + bodyDef.path + '" fill="url(#' + gid + ')"/>' +
+      ring + face +
+      '<ellipse cx="38" cy="28" rx="9" ry="4" transform="rotate(-24 38 28)" fill="rgba(255,255,255,0.28)"/>' +
+      "</svg>";
+  }
+
+  function findCompanion(key) {
+    if (!companionsData) return null;
+    if (key.indexOf("vector:") === 0) {
+      var vid = key.slice(7);
+      var vb = companionsData.vectorBodies.filter(function (b) { return b.id === vid; })[0];
+      return vb ? { kind: "vector", key: key, id: "vector:" + vb.id, data: vb } : null;
+    }
+    var pp = companionsData.pixelPets.filter(function (p) { return p.id === key; })[0];
+    return pp ? { kind: "pixel", key: key, id: pp.id, data: pp } : null;
+  }
+
+  function updateCompanionReadout(item) {
+    if (!item) return;
+    var isEn = lang() === "en";
+    if (petReadoutName) petReadoutName.textContent = isEn ? item.data.nameEn : item.data.nameZh;
+    if (petReadoutId) petReadoutId.textContent = item.id;
+    if (petReadoutDesc) petReadoutDesc.textContent = isEn ? item.data.tagEn : item.data.tagZh;
+  }
+
+  function hydrateCompanionSlots() {
+    if (!companionsData) return;
+    document.querySelectorAll("[data-companion-slot]").forEach(function (el) {
+      var item = findCompanion(el.getAttribute("data-companion-slot"));
+      if (!item) return;
+      el.innerHTML = item.kind === "pixel" ? renderPixelSvg(item.data, "idle") : renderVectorSvg(item.data, "idle");
+    });
+  }
+
+  function renderPetParade() {
+    if (!petParade || !companionsData) return;
+    var isEn = lang() === "en";
+    var roster = []
+      .concat(companionsData.pixelPets.map(function (p) { return { kind: "pixel", key: p.id, id: p.id, data: p }; }))
+      .concat(companionsData.vectorBodies.map(function (b) { return { kind: "vector", key: "vector:" + b.id, id: "vector:" + b.id, data: b }; }));
+
+    if (petStage) petStage.setAttribute("data-state", petState);
+
+    petParade.innerHTML = roster.map(function (item, idx) {
+      var name = isEn ? item.data.nameEn : item.data.nameZh;
+      var delay = (-0.37 * idx).toFixed(2) + "s";
+      var dur = petState === "idle" ? (2.8 + (idx % 4) * 0.38).toFixed(2) + "s" : (0.76 + (idx % 3) * 0.1).toFixed(2) + "s";
+      var glyph = item.id === "pixel:musepi" || item.id === "vector:sphere" ? "♪" : item.id === "pixel:deepy" ? "·" : "✦";
+      var art = item.kind === "pixel" ? renderPixelSvg(item.data, petState) : renderVectorSvg(item.data, petState);
+      var sel = item.key === selectedCompanionKey ? " is-selected" : "";
+      return '<button class="mp-pet-actor' + sel + '" type="button" data-actor-key="' + escapeHtml(item.key) + '" style="--delay:' + delay + ";--dur:" + dur + '">' +
+        '<span class="mp-pet-shadow" aria-hidden="true"></span>' +
+        '<span class="mp-pet-sprite-wrap">' +
+          '<span class="mp-pet-note" aria-hidden="true">' + glyph + "</span>" +
+          '<span class="mp-pet-zzz" aria-hidden="true">zZ</span>' +
+          art +
+        "</span>" +
+        '<span class="mp-pet-name">' + escapeHtml(name) + "</span>" +
+        "</button>";
+    }).join("");
+
+    petParade.querySelectorAll("[data-actor-key]").forEach(function (btn) {
+      function select(hop) {
+        selectedCompanionKey = btn.getAttribute("data-actor-key");
+        petParade.querySelectorAll("[data-actor-key]").forEach(function (b) {
+          b.classList.toggle("is-selected", b === btn);
+        });
+        updateCompanionReadout(findCompanion(selectedCompanionKey));
+        if (hop && !reduceMotion) {
+          btn.classList.remove("is-hop");
+          void btn.offsetWidth;
+          btn.classList.add("is-hop");
+          window.setTimeout(function () { btn.classList.remove("is-hop"); }, 320);
+        }
+      }
+      btn.addEventListener("mouseenter", function () { select(false); });
+      btn.addEventListener("focus", function () { select(false); });
+      btn.addEventListener("click", function () { select(true); });
+    });
+
+    updateCompanionReadout(findCompanion(selectedCompanionKey) || roster[0]);
+  }
+
+  petStateBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      petState = btn.getAttribute("data-pet-state") || "idle";
+      petStateBtns.forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      renderPetParade();
+    });
+  });
+
+  fetch(COMPANIONS_URL)
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (!data) return;
+      companionsData = data;
+      hydrateCompanionSlots();
+      renderPetParade();
+    })
+    .catch(function () {});
+
+  /* ---------- 纯 SVG 数据趋势图 ---------- */
+  function renderStarChart(points) {
+    var box = document.getElementById("chart-stars");
+    var readout = document.getElementById("chart-star-readout");
+    if (!box) return;
+    if (!points || points.length < 2) {
+      box.innerHTML = '<div class="mp-chart-empty">' + escapeHtml(t("os.noData", "暂无趋势数据")) + "</div>";
+      return;
+    }
+
+    var W = 520, H = 168, padL = 32, padR = 16, padT = 18, padB = 28;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+    var maxVal = Math.max.apply(null, points.map(function (p) { return p.total; }));
+    var yMax = Math.max(5, Math.ceil(maxVal * 1.15));
+    var tMin = Date.parse(points[0].date);
+    var tMax = Math.max(tMin + 86400000, Date.parse(points[points.length - 1].date));
+
+    function sx(dateStr) {
+      return padL + ((Date.parse(dateStr) - tMin) / (tMax - tMin)) * plotW;
+    }
+    function sy(v) {
+      return padT + plotH - (v / yMax) * plotH;
+    }
+
+    var coords = points.map(function (p) { return { x: sx(p.date), y: sy(p.total), raw: p }; });
+    var lineD = coords.map(function (c, i) { return (i ? "L" : "M") + c.x.toFixed(1) + " " + c.y.toFixed(1); }).join(" ");
+    var areaD = lineD + " L" + coords[coords.length - 1].x.toFixed(1) + " " + (padT + plotH) + " L" + coords[0].x.toFixed(1) + " " + (padT + plotH) + " Z";
+
+    var grid = [0, 0.5, 1].map(function (r) {
+      var y = padT + plotH * (1 - r);
+      var v = Math.round(yMax * r);
+      return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,0.06)" />' +
+        '<text x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + v + "</text>";
+    }).join("");
+
+    var dots = coords.map(function (c) {
+      return '<circle class="mp-chart-dot" tabindex="0" cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="3.4" fill="#e0a94a" data-date="' + escapeHtml(c.raw.date) + '" data-val="' + c.raw.total + '"><title>' + escapeHtml(c.raw.date) + ": ★ " + c.raw.total + "</title></circle>";
+    }).join("");
+
+    var firstLbl = points[0].date.slice(0, 7);
+    var lastLbl = points[points.length - 1].date.slice(0, 7);
+    var midLbl = points[Math.floor(points.length / 2)].date.slice(0, 7);
+
+    box.innerHTML =
+      '<svg viewBox="0 0 ' + W + " " + H + '" aria-hidden="true">' +
+      '<defs><linearGradient id="mpStarGrad" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#e0a94a" stop-opacity="0.32"/><stop offset="100%" stop-color="#e0a94a" stop-opacity="0"/>' +
+      "</linearGradient></defs>" +
+      grid +
+      '<path d="' + areaD + '" fill="url(#mpStarGrad)" />' +
+      '<path d="' + lineD + '" fill="none" stroke="#e0a94a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />' +
+      dots +
+      '<text x="' + padL + '" y="' + (H - 8) + '" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + escapeHtml(firstLbl) + "</text>" +
+      '<text x="' + (padL + plotW / 2) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + escapeHtml(midLbl) + "</text>" +
+      '<text x="' + (W - padR) + '" y="' + (H - 8) + '" text-anchor="end" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + escapeHtml(lastLbl) + "</text>" +
+      "</svg>";
+
+    var last = points[points.length - 1];
+    if (readout) readout.textContent = "★ " + fmtNum(last.total);
+
+    box.querySelectorAll(".mp-chart-dot").forEach(function (dot) {
+      function show() {
+        if (readout) readout.textContent = dot.getAttribute("data-date").slice(5) + " · ★ " + dot.getAttribute("data-val");
+      }
+      function reset() {
+        if (readout) readout.textContent = "★ " + fmtNum(last.total);
+      }
+      dot.addEventListener("mouseenter", show);
+      dot.addEventListener("focus", show);
+      dot.addEventListener("mouseleave", reset);
+      dot.addEventListener("blur", reset);
+    });
+  }
+
+  function renderDownloadChart(downloads) {
+    var box = document.getElementById("chart-downloads");
+    var readout = document.getElementById("chart-dl-readout");
+    var splitEl = document.getElementById("platform-split");
+    if (!box) return;
+    var months = (downloads && downloads.byMonth) || [];
+    if (!months.length) {
+      box.innerHTML = '<div class="mp-chart-empty">' + escapeHtml(t("os.noData", "暂无下载数据")) + "</div>";
+      return;
+    }
+
+    var W = 520, H = 168, padL = 38, padR = 12, padT = 22, padB = 28;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+    var maxVal = Math.max.apply(null, months.map(function (m) { return m.downloads; }));
+    var yMax = Math.max(10, Math.ceil(maxVal * 1.18));
+    var slot = plotW / months.length;
+    var barW = Math.min(48, slot * 0.56);
+
+    var grid = [0, 0.5, 1].map(function (r) {
+      var y = padT + plotH * (1 - r);
+      return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,0.06)" />' +
+        '<text x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + Math.round(yMax * r) + "</text>";
+    }).join("");
+
+    var bars = months.map(function (m, i) {
+      var bh = Math.max(3, (m.downloads / yMax) * plotH);
+      var x = padL + i * slot + (slot - barW) / 2;
+      var y = padT + plotH - bh;
+      var isPeak = m.downloads === maxVal;
+      var fill = isPeak ? "#e0a94a" : "rgba(224,169,74,0.48)";
+      return '<g>' +
+        '<rect class="mp-chart-bar" tabindex="0" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="5" fill="' + fill + '" data-month="' + escapeHtml(m.month) + '" data-val="' + m.downloads + '" data-rel="' + m.releases + '"><title>' + escapeHtml(m.month) + ": " + fmtNum(m.downloads) + "</title></rect>" +
+        '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" fill="#a1a1ac" font-size="10" font-family="ui-monospace, monospace">' + fmtNum(m.downloads) + "</text>" +
+        '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#7c7c87" font-size="10" font-family="ui-monospace, monospace">' + escapeHtml(m.month.slice(2)) + "</text>" +
+        "</g>";
+    }).join("");
+
+    box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" aria-hidden="true">' + grid + bars + "</svg>";
+    if (readout) readout.textContent = fmtNum(downloads.total);
+
+    box.querySelectorAll(".mp-chart-bar").forEach(function (bar) {
+      function show() {
+        var relSuffix = lang() === "en" ? " rel" : " 版";
+        if (readout) readout.textContent = bar.getAttribute("data-month") + " · " + fmtNum(Number(bar.getAttribute("data-val"))) + " (" + bar.getAttribute("data-rel") + relSuffix + ")";
+      }
+      function reset() {
+        if (readout) readout.textContent = fmtNum(downloads.total);
+      }
+      bar.addEventListener("mouseenter", show);
+      bar.addEventListener("focus", show);
+      bar.addEventListener("mouseleave", reset);
+      bar.addEventListener("blur", reset);
+    });
+
+    if (splitEl && downloads.byPlatform) {
+      var order = [
+        { key: "cli", label: "CLI", color: "#e0a94a" },
+        { key: "windows", label: "Windows", color: "#3ec5a8" },
+        { key: "linux", label: "Linux", color: "#9b7bf7" },
+        { key: "macos", label: "macOS", color: "#f3c875" },
+        { key: "android", label: "Android", color: "#ee7b68" },
+        { key: "other", label: t("os.other", "扩展/其他"), color: "#686876" },
+      ];
+      var total = Math.max(1, downloads.total);
+      var barHtml = order.filter(function (o) { return downloads.byPlatform[o.key] > 0; }).map(function (o) {
+        var pct = (downloads.byPlatform[o.key] / total) * 100;
+        return '<span class="mp-split-seg" style="width:' + pct.toFixed(2) + "%;background:" + o.color + '" title="' + escapeHtml(o.label) + ": " + downloads.byPlatform[o.key] + '"></span>';
+      }).join("");
+      var legendHtml = order.filter(function (o) { return downloads.byPlatform[o.key] > 0; }).map(function (o) {
+        return '<span><i style="background:' + o.color + '"></i>' + escapeHtml(o.label) + " " + fmtNum(downloads.byPlatform[o.key]) + "</span>";
+      }).join("");
+      splitEl.innerHTML = '<div class="mp-split-bar">' + barHtml + '</div><div class="mp-split-legend">' + legendHtml + "</div>";
+    }
+  }
+
+  function renderRecentChanges(items) {
+    var list = document.getElementById("repo-recent-list");
+    if (!list || !items || !items.length) return;
+    list.innerHTML = items.map(function (item) {
+      return '<li><a href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener">' +
+        '<span class="mp-repo-dot" aria-hidden="true"></span>' +
+        '<span class="mp-repo-title">' + escapeHtml(item.title) + "</span>" +
+        (item.tag ? '<span class="mp-repo-tag">' + escapeHtml(item.tag) + "</span>" : "") +
+        '<span class="mp-repo-date">' + escapeHtml(fmtShortDate(item.date)) + "</span>" +
+        "</a></li>";
+    }).join("");
+  }
+
+  function applyStats(stats) {
+    latestStats = stats;
+    document.querySelectorAll("[data-star-count], [data-stat-stars]").forEach(function (el) {
+      el.textContent = fmtNum(stats.stars);
+    });
+    document.querySelectorAll("[data-stat-forks]").forEach(function (el) {
+      el.textContent = fmtNum(stats.forks);
+    });
+    document.querySelectorAll("[data-stat-downloads]").forEach(function (el) {
+      el.textContent = fmtNum(stats.downloads && stats.downloads.total);
+    });
+    document.querySelectorAll("[data-stat-releases]").forEach(function (el) {
+      el.textContent = fmtNum(stats.releasesCount);
+    });
+    document.querySelectorAll("[data-stat-npm]").forEach(function (el) {
+      el.textContent = stats.npm && stats.npm.lastMonth != null ? fmtNum(stats.npm.lastMonth) : "—";
+    });
+    if (stats.latestDesktop && stats.latestDesktop.tag) {
+      document.querySelectorAll("[data-release-version]").forEach(function (el) {
+        el.textContent = stats.latestDesktop.tag;
+      });
+      var assets = stats.latestDesktop.assets || [];
+      dlItems.forEach(function (a) {
+        var key = a.getAttribute("data-asset-key");
+        if (!key || !ASSET_MATCHERS[key]) return;
+        var hit = assets.filter(function (x) { return ASSET_MATCHERS[key].test(x.name); })[0];
+        if (hit && hit.url) a.href = hit.url;
+      });
+      osKeyPromise.then(function (key) {
+        var target = key === "android"
+          ? (stats.latestMobile && stats.latestMobile.asset ? stats.latestMobile.asset.url : "")
+          : (dlItems.filter(function (a) { return a.getAttribute("data-asset-key") === key; })[0] || {}).href;
+        if (target) {
+          if (dlMain) dlMain.href = target;
+          if (ctaDlMain) ctaDlMain.href = target;
+        }
+      });
+    }
+    if (stats.latestMobile && stats.latestMobile.asset) {
+      var mobLink = dlMenu && dlMenu.querySelector("[data-mobile-asset]");
+      var mobLabel = dlMenu && dlMenu.querySelector("[data-mobile-label]");
+      if (mobLink) mobLink.href = stats.latestMobile.asset.url;
+      if (mobLabel) mobLabel.textContent = stats.latestMobile.tag + " · .apk";
+    }
+    var updatedEl = document.getElementById("stats-updated");
+    if (updatedEl && stats.generatedAt) {
+      var dateStr = stats.generatedAt.slice(0, 10);
+      updatedEl.textContent = (lang() === "en" ? "Snapshot " : "数据快照 ") + dateStr;
+    }
+
+    renderStarChart(stats.starHistory);
+    renderDownloadChart(stats.downloads);
+    renderRecentChanges(stats.recentChanges);
+  }
+
+  /* 尝试单次带缓存刷新最新 Star 数，避免触发 GitHub 匿名限流 */
+  function refreshLiveStars() {
+    try {
+      var cached = JSON.parse(localStorage.getItem(STAR_CACHE_KEY) || "null");
+      if (cached && Date.now() - cached.at < STAR_CACHE_TTL_MS && typeof cached.stars === "number") {
+        document.querySelectorAll("[data-star-count], [data-stat-stars]").forEach(function (el) {
+          el.textContent = fmtNum(cached.stars);
+        });
+        return;
+      }
+    } catch (e) {}
+    fetch(REPO_API, { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || typeof data.stargazers_count !== "number") return;
+        document.querySelectorAll("[data-star-count], [data-stat-stars]").forEach(function (el) {
+          el.textContent = fmtNum(data.stargazers_count);
+        });
+        try {
+          localStorage.setItem(STAR_CACHE_KEY, JSON.stringify({ at: Date.now(), stars: data.stargazers_count }));
+        } catch (e) {}
+      })
+      .catch(function () {});
+  }
+
+  fetch(STATS_URL)
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (stats) { if (stats) applyStats(stats); })
+    .catch(function () {})
+    .finally(refreshLiveStars);
+
+  document.addEventListener("mp:lang", function () {
+    renderMockSession();
+    if (companionsData) renderPetParade();
+    if (latestStats) {
+      renderStarChart(latestStats.starHistory);
+      renderDownloadChart(latestStats.downloads);
+      var updatedEl = document.getElementById("stats-updated");
+      if (updatedEl && latestStats.generatedAt) {
+        updatedEl.textContent = (lang() === "en" ? "Snapshot " : "数据快照 ") + latestStats.generatedAt.slice(0, 10);
+      }
+    }
+    if (dmBtn) {
+      var lbl = dmBtn.querySelector(".mp-dm-open");
+      if (lbl) lbl.textContent = dmBtn.getAttribute("aria-expanded") === "true" ? t("mock.bots.closeDm", "收起") : t("mock.bots.openDm", "展开");
+    }
+  });
+
+  /* ---------- Scroll-spy ---------- */
   var navLinks = Array.prototype.slice.call(document.querySelectorAll(".mp-nav-link"));
   var linkById = {};
   navLinks.forEach(function (a) {
-    var id = a.getAttribute("href").slice(1);
-    linkById[id] = a;
+    var href = a.getAttribute("href") || "";
+    if (href.charAt(0) === "#") linkById[href.slice(1)] = a;
   });
-  var spySections = ["preview", "release", "momentum", "pricing", "faq"]
+  var spySections = ["preview", "capabilities", "opensource", "faq"]
     .map(function (id) { return document.getElementById(id); })
     .filter(Boolean);
 
-  function setActive(id) {
-    navLinks.forEach(function (a) { a.classList.remove("is-active"); });
-    if (id && linkById[id]) linkById[id].classList.add("is-active");
-  }
   if ("IntersectionObserver" in window && spySections.length) {
     var spy = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
-        if (e.isIntersecting) setActive(e.target.id);
+        if (!e.isIntersecting) return;
+        navLinks.forEach(function (a) { a.classList.remove("is-active"); });
+        if (linkById[e.target.id]) linkById[e.target.id].classList.add("is-active");
       });
-    }, { rootMargin: "-45% 0px -50% 0px", threshold: 0 });
+    }, { rootMargin: "-42% 0px -50% 0px", threshold: 0 });
     spySections.forEach(function (s) { spy.observe(s); });
   }
 
-  /* ---------- FAQ 折叠（单开） ---------- */
+  /* ---------- FAQ 折叠 ---------- */
   var faqButtons = Array.prototype.slice.call(document.querySelectorAll(".mp-faq-q"));
   faqButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -767,7 +817,7 @@
       entries.forEach(function (e) {
         if (e.isIntersecting) { e.target.classList.add("is-in"); ro.unobserve(e.target); }
       });
-    }, { rootMargin: "0px 0px -12% 0px", threshold: 0.08 });
+    }, { rootMargin: "0px 0px -10% 0px", threshold: 0.06 });
     revealEls.forEach(function (el) { ro.observe(el); });
   }
 })();

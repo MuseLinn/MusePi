@@ -153,9 +153,9 @@ export function renderSiteChangelog(changelog: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MusePi 更新日志</title>
   <meta name="description" content="MusePi 各版本的更新日志，按版本折叠，支持中英文阅读。">
-  <meta name="theme-color" content="#0d0d0f">
+  <meta name="theme-color" content="#0c0c0f">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" type="image/svg+xml" href="./assets/musepi-mark.svg">
+  <link rel="icon" type="image/png" href="./assets/favicon-64.png">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./changelog.css">
 </head>
@@ -164,7 +164,7 @@ export function renderSiteChangelog(changelog: string): string {
   <header class="mp-topbar is-scrolled">
     <div class="mp-topbar-inner">
       <a class="mp-brand" href="./index.html" aria-label="MusePi">
-        <img class="mp-brand-mark" src="./assets/musepi-mark.svg" alt="" width="26" height="26">
+        <img class="mp-brand-mark" src="./assets/musepi-mark-128.png" alt="" width="26" height="26">
         <span class="mp-brand-word">MusePi</span>
         <span class="mp-brand-ver">v${escapeHtml(latest)}</span>
       </a>

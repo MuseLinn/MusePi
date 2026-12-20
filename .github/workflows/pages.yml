@@ -3,6 +3,11 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
+  schedule:
+    # Refresh GitHub stars and real installer download trends once a day.
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -26,9 +31,13 @@ jobs:
       # than committing it keeps it in step with whatever is in docs/ right
       # now, and keeps the repository free of a file that would go stale.
       - uses: ./.github/actions/bun-install
-      - name: Generate the changelog, sitemap and robots.txt
+      - name: Generate the changelog, companions, repo stats, sitemap and robots.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bun scripts/build-site-changelog.ts
+          bun scripts/build-site-companions.ts
+          bun scripts/build-site-stats.ts
           bun scripts/build-site-sitemap.ts
       # docs/ keeps the Jekyll layout; the landing itself is the standalone
       # site in web/, so its files replace the generated root pages here.
