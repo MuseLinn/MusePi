@@ -89,7 +89,9 @@ export function GlobalDictationSettings({ rpc }: { rpc: RpcClient | null }): Rea
 				.catch(() => {});
 		};
 		read();
-		const timer = window.setInterval(read, 2000);
+		const timer = window.setInterval(() => {
+			if (!document.hidden) read();
+		}, 2000);
 		return () => {
 			alive = false;
 			window.clearInterval(timer);
@@ -240,7 +242,13 @@ type PreviewStage = "recording" | "transcribing" | "done" | "error";
 function GlobalDictationPreview(): ReactNode {
 	const [stage, setStage] = useState<PreviewStage>("recording");
 	const orbPhase: VoiceOrbPhase =
-		stage === "recording" ? "recording" : stage === "transcribing" ? "transcribing" : stage === "done" ? "done" : "error";
+		stage === "recording"
+			? "recording"
+			: stage === "transcribing"
+				? "transcribing"
+				: stage === "done"
+					? "done"
+					: "error";
 	const title =
 		stage === "recording"
 			? `${t("settings.globalDictationListening")} 3s`
@@ -258,7 +266,11 @@ function GlobalDictationPreview(): ReactNode {
 					? t("sensevoice · 180 ms · cleaned" as never)
 					: t("Copied to clipboard. Press Ctrl+V to paste manually." as never);
 	const actionLabel =
-		stage === "recording" ? t("settings.globalDictationCancel") : stage === "error" ? t("settings.globalDictationCopy") : t("settings.globalDictationClose");
+		stage === "recording"
+			? t("settings.globalDictationCancel")
+			: stage === "error"
+				? t("settings.globalDictationCopy")
+				: t("settings.globalDictationClose");
 	return (
 		<div className="gui-global-hud-preview-wrap">
 			<div className="gui-global-hud-preview-head">
@@ -281,7 +293,12 @@ function GlobalDictationPreview(): ReactNode {
 					className={`gui-voice-strip gui-global-hud-preview-pill${stage === "transcribing" ? " gui-voice-strip--transcribing" : stage === "done" ? " gui-voice-strip--done" : stage === "error" ? " gui-global-hud-preview-pill--error" : " gui-voice-strip--has-text"}`}
 					data-phase={stage}
 				>
-					<VoiceOrb phase={orbPhase} level={stage === "recording" ? 0.55 : 0} size={40} className="gui-voice-strip-orb" />
+					<VoiceOrb
+						phase={orbPhase}
+						level={stage === "recording" ? 0.55 : 0}
+						size={40}
+						className="gui-voice-strip-orb"
+					/>
 					<div className="gui-voice-strip-body">
 						<div className="gui-voice-strip-head">
 							<span className="gui-voice-strip-label">{title}</span>

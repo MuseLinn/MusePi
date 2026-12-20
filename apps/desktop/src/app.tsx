@@ -231,7 +231,6 @@ import {
 	useSplashDismiss,
 } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { UpdateDialog } from "@musepi/client-ui-layout/src/client/UpdateDialog";
-import { UpdateToast } from "@musepi/client-ui-layout/src/client/UpdateToast";
 import { DialogFrame, eventMatches, Icon } from "@musepi/client-ui-primitives";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
@@ -9210,14 +9209,8 @@ function AppInner(): ReactNode {
 				<div className="gui-toast-deck">
 					<ActionToastStack botSender={resolveToastBotSender} />
 				</div>
-				{/* OTA corner: the auto-checked update notice (main.cjs pushes
-				 * update-available ~12s after boot) keeps the bottom-right so it
-				 * never fights the notice deck for the same edge. */}
-				<div className="gui-toast-corner">
-					<UpdateToast />
-				</div>
-				{/* Update L-dialog layer: 待重启确认卡 + 失败决策卡 (design
-				 * §3.2 — 分层共存 on top of the toast, not a replacement). */}
+				{/* Update dialog: opened from the left-rail circular-ring update button
+				 * or account menu, and handles reboot nudge / failure / force-confirm. */}
 				<UpdateDialog />
 				{/* Root-level overlay seat. The scrollbar is native now (client-core
 				 * base.css + ui-theme/skins.css), so the host contributes no fallback

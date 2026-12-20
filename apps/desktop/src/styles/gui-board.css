@@ -2261,9 +2261,8 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	pointer-events: none;
 	border-radius: var(--radius-2xl);
 	background:
-		radial-gradient(60% 80% at 50% 50%, color-mix(in oklab, var(--color-accent) 9%, transparent), transparent 72%),
-		radial-gradient(90% 100% at 50% 50%, rgba(0, 0, 0, 0.1), transparent 75%);
-	filter: blur(14px);
+		radial-gradient(64% 84% at 50% 50%, color-mix(in oklab, var(--color-accent) 9%, transparent), transparent 74%),
+		radial-gradient(92% 100% at 50% 50%, rgba(0, 0, 0, 0.08), transparent 78%);
 }
 
 .gui-board-home-input {

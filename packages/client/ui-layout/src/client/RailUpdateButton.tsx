@@ -21,6 +21,17 @@ const ACTIVE_STATUSES = new Set<UpdaterState["status"]>([
 	"error",
 ]);
 
+const SKIPPED_VERSION_KEY = "musepi-update-skip-version";
+
+function isSkippedVersion(version: string): boolean {
+	if (!version) return false;
+	try {
+		return localStorage.getItem(SKIPPED_VERSION_KEY) === version;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * Left-rail update button with an outer circular SVG progress ring.
  * Only renders while an update is available, in progress, ready to restart,
@@ -54,6 +65,7 @@ export function RailUpdateButton(): ReactNode {
 	if (!ACTIVE_STATUSES.has(status)) return null;
 
 	const version = state?.version ?? notice?.latest ?? "";
+	if (status === "available" && isSkippedVersion(version)) return null;
 	const rawPercent = state?.progress?.percent ?? 0;
 	const percent = Math.max(0, Math.min(100, Math.round(rawPercent)));
 	const isSpinning = status === "preparing" || status === "verifying";

@@ -77,7 +77,9 @@ export default function IndexLibraryPage({ rpc, cwd }: SlotProps): ReactNode {
 				.catch(() => alive && setIdxStatus(null));
 		};
 		tick();
-		const id = setInterval(tick, 2000);
+		const id = setInterval(() => {
+			if (!document.hidden) tick();
+		}, 2000);
 		return () => {
 			alive = false;
 			clearInterval(id);

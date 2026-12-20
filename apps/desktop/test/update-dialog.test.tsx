@@ -167,4 +167,47 @@ describe("manual update card", () => {
 			clearForceConfirm();
 		}
 	});
+
+	test("opening while in error state preserves failure card and technical details", async () => {
+		let checkCalls = 0;
+		(window as unknown as Record<string, unknown>).electronAPI = {
+			platform: "win32",
+			getUpdateState: async () => ({
+				status: "error",
+				version: "9.9.9",
+				error: { kind: "download-network", message: "ETIMEDOUT", technicalDetails: "stack-detail-xyz" },
+			}),
+			onUpdateState: () => () => {},
+			checkUpdates: async () => {
+				checkCalls += 1;
+				return null;
+			},
+			getUpdateNotes: async () => null,
+		};
+		await renderDialog();
+		const text = await openManualCard();
+		expect(checkCalls).toBe(0);
+		expect(text).toContain(t("update.updateFailedTitleDownload"));
+		expect(text).toContain(t("update.technicalDetails"));
+		expect(text).toContain(t("settings.retry"));
+	});
+
+	test("renders GPU scaleX progress bar while downloading", async () => {
+		(window as unknown as Record<string, unknown>).electronAPI = {
+			platform: "win32",
+			getUpdateState: async () => ({
+				status: "downloading",
+				version: "9.9.9",
+				progress: { percent: 42, transferred: 42, total: 100, bytesPerSecond: 10 },
+			}),
+			onUpdateState: () => () => {},
+			checkUpdates: async () => null,
+			getUpdateNotes: async () => null,
+		};
+		await renderDialog();
+		await openManualCard();
+		const bar = document.querySelector<HTMLDivElement>(".gui-dialog .gui-update-toast-progress-bar");
+		expect(bar).not.toBeNull();
+		expect(bar?.style.transform).toBe("scaleX(0.42)");
+	});
 });

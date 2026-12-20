@@ -2637,7 +2637,8 @@
 	animation-play-state: paused !important;
 }
 
-.gui-welcome[data-focused] form > .gui-border-beam,
+.gui-welcome[data-focused] .gui-composer-pet-anchor,
+.gui-welcome[data-focused] .gui-border-beam,
 .gui-welcome[data-focused] .gui-composer-shell {
 	flex: 1;
 	min-height: 0;
@@ -12112,10 +12113,12 @@ body.gui-resizing {
 }
 .gui-voice-input-meter > span {
 	display: block;
+	width: 100%;
 	height: 100%;
 	border-radius: inherit;
 	background: var(--color-accent, var(--color-text-muted));
-	transition: width 80ms linear;
+	transform-origin: left center;
+	transition: transform 80ms linear;
 }
 .gui-voice-input-error {
 	font-size: 11px;

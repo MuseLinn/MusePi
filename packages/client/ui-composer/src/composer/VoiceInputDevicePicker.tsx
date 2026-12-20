@@ -206,7 +206,7 @@ export function VoiceInputDevicePicker({ active }: { active: boolean }): ReactNo
 				aria-valuemax={100}
 				aria-valuenow={Math.round(level * 100)}
 			>
-				<span style={{ width: `${Math.round(level * 100)}%` }} />
+				<span style={{ transform: `scaleX(${Math.max(0, Math.min(1, level))})` }} />
 			</div>
 			{error && (
 				<div className="gui-voice-input-error" role="status">

@@ -190,7 +190,9 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	useEffect(() => {
 		refresh();
-		const id = setInterval(refresh, 4000);
+		const id = setInterval(() => {
+			if (!document.hidden) refresh();
+		}, 4000);
 		return () => clearInterval(id);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [refresh]);

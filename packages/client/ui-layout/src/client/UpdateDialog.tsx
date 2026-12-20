@@ -170,14 +170,22 @@ export function UpdateDialog(): ReactNode {
 		};
 	}, []);
 
-	// Manual open (rail account menu): show the card now; when nothing is in
-	// flight, run a check so the idle/available/uptodate states are honest.
+	// Manual open (left-rail update ring or account menu): preserve an active
+	// error so the user can inspect technical details and retry; otherwise open
+	// the manual card and check for updates when idle.
 	useEffect(() => {
 		const onOpen = (): void => {
+			const current = snapRef.current;
+			if (current?.status === "error" && current.error) {
+				setFailureInfo(current.error);
+				setMode("failure");
+				setOpen(true);
+				return;
+			}
 			setMode("manual");
 			setOpen(true);
-			const status = snapRef.current?.status;
-			if (!status || status === "idle" || status === "error") {
+			const status = current?.status;
+			if (!status || status === "idle") {
 				setChecking(true);
 				void checkAppUpdates()
 					.then(r => {
@@ -254,9 +262,9 @@ export function UpdateDialog(): ReactNode {
 			void doInstall();
 			return;
 		}
-		// Download retry: close and let the toast take over (it revives on
-		// the preparing state and shows the progress bar).
-		setOpen(false);
+		// Download retry: switch to manual progress view (and the left-rail
+		// ring mirrors live progress if the user closes the dialog).
+		setMode("manual");
 		void downloadUpdate();
 	};
 
@@ -306,7 +314,6 @@ export function UpdateDialog(): ReactNode {
 		if (manualStatus === "downloaded") {
 			void doInstall();
 		} else if (manualAvailable) {
-			close();
 			void downloadUpdate();
 		}
 	};
@@ -365,6 +372,21 @@ export function UpdateDialog(): ReactNode {
 				<div className="mt-1 text-sm opacity-70">v{mode === "manual" ? manualVersion : version}</div>
 			)}
 			<p className="mt-2 text-sm">{body}</p>
+			{mode === "manual" &&
+				(manualStatus === "preparing" || manualStatus === "downloading" || manualStatus === "verifying") && (
+					<div className="gui-update-toast-progress mt-2.5">
+						{manualStatus === "preparing" ? (
+							<div className="gui-update-toast-progress-bar gui-update-toast-progress-bar--indeterminate" />
+						) : (
+							<div
+								className="gui-update-toast-progress-bar"
+								style={{
+									transform: `scaleX(${manualStatus === "verifying" ? 1 : Math.max(0, Math.min(1, (snap?.progress?.percent ?? 0) / 100))})`,
+								}}
+							/>
+						)}
+					</div>
+				)}
 			{localizedNotes && (
 				// Readable viewport instead of a 112px slit (the old max-h-28 left
 				// ~4 lines visible and the card looking truncated); the 44vh cap
