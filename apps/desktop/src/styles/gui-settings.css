@@ -14897,16 +14897,18 @@ body.gui-resizing {
 	margin-bottom: 14px;
 }
 
+.gui-voice-banner .gui-media-banner-main {
+	align-items: center;
+	gap: 16px;
+}
+
 .gui-voice-banner-orb {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	width: 44px;
-	height: 44px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--accent, var(--color-accent)) 10%, transparent);
-	box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent, var(--color-accent)) 22%, var(--border));
+	width: 64px;
+	height: 64px;
 }
 
 .gui-voice-banner-device {

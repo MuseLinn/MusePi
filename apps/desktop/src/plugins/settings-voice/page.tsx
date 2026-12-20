@@ -521,7 +521,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 			<div className="gui-media-banner gui-voice-banner" data-voice-banner="">
 				<div className="gui-media-banner-main">
 					<span className="gui-voice-banner-orb">
-						<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={40} paused={!sttOn && !ttsOn} />
+						<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={64} paused={!sttOn && !ttsOn} />
 					</span>
 					<div className="gui-media-banner-copy">
 						<div className="gui-media-banner-title">语音听写 · 语音朗读</div>
