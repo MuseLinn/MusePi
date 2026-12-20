@@ -548,6 +548,18 @@
 	padding: 6px 0;
 }
 
+.gui-right-rail-top {
+	padding-bottom: 4px;
+}
+
+.gui-right-rail-divider {
+	width: 20px;
+	height: 1px;
+	margin: 2px auto;
+	background: color-mix(in oklab, var(--border) 80%, transparent);
+	flex-shrink: 0;
+}
+
 .gui-right-rail-spacer {
 	flex: 1;
 	min-height: 4px;
@@ -7397,18 +7409,31 @@ body.gui-resizing .gui-pane-right--inner {
 	opacity: 0;
 	pointer-events: none;
 	margin-right: 0;
+	content-visibility: hidden;
 }
 
 /* GPU View Transition clip-path morph for the right panel, mirroring the
  * tier-2 left sidebar (`gui-side-panel.css`). Layout commits once and only
- * `clip-path` animates on the compositor snapshot. */
+ * `clip-path` animates on the compositor snapshot. `!important` on geometry is
+ * load-bearing so Chromium's UA view-transition stylesheet cannot collapse the
+ * group to the 0-width closed box. */
+html.gui-vt-clip-from-anchor .gui-pane-right--inner,
+html.gui-vt-clip-to-anchor .gui-pane-right--inner {
+	transition: none !important;
+}
+
+html.gui-vt-clip-from-anchor .gui-pane-right--inner *,
+html.gui-vt-clip-to-anchor .gui-pane-right--inner * {
+	view-transition-name: none !important;
+}
+
 ::view-transition-group(gui-right-panel-surface) {
 	animation: none !important;
 	transform: none !important;
-	top: var(--gui-vt-surface-top, auto);
-	left: var(--gui-vt-surface-left, auto);
-	width: var(--gui-vt-surface-w, auto);
-	height: var(--gui-vt-surface-h, auto);
+	top: var(--gui-vt-surface-top, auto) !important;
+	left: var(--gui-vt-surface-left, auto) !important;
+	width: var(--gui-vt-surface-w, auto) !important;
+	height: var(--gui-vt-surface-h, auto) !important;
 }
 
 ::view-transition-image-pair(gui-right-panel-surface) {

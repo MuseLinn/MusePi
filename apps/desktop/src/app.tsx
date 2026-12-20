@@ -7080,8 +7080,7 @@ function AppInner(): ReactNode {
 				const hidden = new Set(readHiddenSurfaces());
 				const id = order.filter(surface => !hidden.has(surface))[Number(k) - 1];
 				if (id) {
-					setRightCollapsed(false);
-					localStorage.setItem("musepi-gui-right", "0");
+					if (rightCollapsedRef.current) morphRightCollapsed(false);
 					setPanelSelect({ id, nonce: ++panelSelectNonce.current });
 				}
 			} else if (mod && eventMatches(e, "scroll-transcript")) {
@@ -8629,13 +8628,14 @@ function AppInner(): ReactNode {
 													},
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 													rightPanelOpen: !rightCollapsed,
-													onOpenFileInPanel: () => setRightCollapsed(false),
+													onOpenFileInPanel: () => {
+														if (rightCollapsedRef.current) morphRightCollapsed(false);
+													},
 													onAddProvider: () => openSettings("providers"),
 													onOpenSettings: openSettings,
 													onToggleRightPanel: toggleRightPanel,
 													onExpandRightPanel: () => {
-														setRightCollapsed(false);
-														localStorage.setItem("musepi-gui-right", "0");
+														if (rightCollapsedRef.current) morphRightCollapsed(false);
 													},
 													panelSelectRequest: panelSelect,
 													terminalOpen: bottomTerminal,

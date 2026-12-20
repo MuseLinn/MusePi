@@ -56,6 +56,7 @@ export function BotAvatarLibrary({
 	const [count, setCount] = useState<"1" | "2" | "3" | "4">("2");
 	const [candidates, setCandidates] = useState<string[]>([]);
 	const [savedCandidates, setSavedCandidates] = useState<ReadonlySet<number>>(new Set());
+	const [dragOver, setDragOver] = useState(false);
 	const fileRef = useRef<HTMLInputElement | null>(null);
 	const disabled = busy || localBusy || loading;
 
@@ -236,150 +237,176 @@ export function BotAvatarLibrary({
 	return (
 		<div className="gui-bot-avatar-library" data-bot-avatar-library="">
 			{!draft ? (
-				<div className="gui-bot-avatar-library-actions">
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						data-bot-avatar-library-upload=""
-						disabled={disabled}
-						onClick={() => fileRef.current?.click()}
-					>
-						{t("agents.botsPhotoUpload")}
-					</button>
-					<input
-						ref={fileRef}
-						type="file"
-						accept="image/png,image/jpeg,image/webp,image/gif"
-						multiple
-						data-bot-avatar-library-input=""
-						hidden
-						onChange={event => {
-							const files = event.target.files;
-							event.target.value = "";
-							void uploadFiles(files);
-						}}
-					/>
-				</div>
-			) : null}
-			{entries.length === 0 && !loading ? (
-				<p className="gui-bot-avatar-library-empty">{t("agents.botsAvatarLibraryEmpty")}</p>
-			) : (
-				<div
-					className="gui-bot-avatar-library-grid"
-					role="radiogroup"
-					aria-label={t("agents.botsAvatarLibraryTab")}
-				>
-					{entries.map(entry => (
-						<div key={entry.name} className="gui-bot-avatar-library-tile-wrap">
-							<button
-								type="button"
-								role="radio"
-								aria-checked={false}
-								aria-label={t("agents.botsAvatarLibraryUse")}
-								title={t("agents.botsAvatarLibraryUse")}
-								data-bot-avatar-library-entry={entry.name}
-								className="gui-bot-avatar-library-tile"
-								disabled={disabled}
-								onClick={() => void applyEntry(entry)}
-							>
-								{thumbs[entry.name] ? (
-									<img src={thumbs[entry.name]} alt="" draggable={false} />
-								) : (
-									<span className="gui-bot-avatar-library-tile-pending" aria-hidden="true" />
-								)}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--small gui-bot-avatar-library-delete"
-								data-bot-avatar-library-remove={entry.name}
-								aria-label={t("agents.botsAvatarLibraryDelete")}
-								title={t("agents.botsAvatarLibraryDelete")}
-								disabled={disabled}
-								onClick={() => void removeEntry(entry)}
-							>
-								×
-							</button>
-						</div>
-					))}
-				</div>
-			)}
-			{entries.length < total ? (
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					data-bot-avatar-library-more=""
-					disabled={disabled}
-					onClick={() => void loadPage(entries.length, true)}
-				>
-					{t("agents.botsAvatarLibraryLoadMore")}
-				</button>
-			) : null}
-			<div className="gui-bot-avatar-generate">
-				<input
-					type="text"
-					className="gui-bot-avatar-generate-prompt"
-					data-bot-avatar-generate-prompt=""
-					value={prompt}
-					placeholder={t("agents.botsAvatarGeneratePrompt")}
-					aria-label={t("agents.botsAvatarGeneratePrompt")}
-					disabled={disabled}
-					onChange={event => setPrompt(event.target.value)}
-					onKeyDown={event => {
-						if (event.key === "Enter") void generate();
+				<section
+					className={`gui-bot-avatar-library-section${dragOver ? " gui-bot-avatar-library-section--drag" : ""}`}
+					onDragOver={event => {
+						event.preventDefault();
+						setDragOver(true);
 					}}
-				/>
-				<Segmented<"1" | "2" | "3" | "4">
-					value={count}
-					options={[
-						{ value: "1", label: "1" },
-						{ value: "2", label: "2" },
-						{ value: "3", label: "3" },
-						{ value: "4", label: "4" },
-					]}
-					onChange={setCount}
-					ariaLabel={t("agents.botsAvatarGenerateCount")}
-				/>
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					data-bot-avatar-generate=""
-					disabled={disabled || !prompt.trim()}
-					onClick={() => void generate()}
+					onDragLeave={() => setDragOver(false)}
+					onDrop={event => {
+						event.preventDefault();
+						setDragOver(false);
+						void uploadFiles(event.dataTransfer.files);
+					}}
 				>
-					{localBusy && candidates.length === 0 && prompt.trim() ? "…" : t("agents.botsAvatarGenerate")}
-				</button>
-			</div>
-			{candidates.length > 0 ? (
-				<div className="gui-bot-avatar-library-grid gui-bot-avatar-candidates" data-bot-avatar-candidates="">
-					{candidates.map((candidate, index) => (
-						<div key={index} className="gui-bot-avatar-library-tile-wrap gui-bot-avatar-candidate">
-							<span className="gui-bot-avatar-library-tile">
-								<img src={candidate} alt="" draggable={false} />
-							</span>
-							{!draft && !savedCandidates.has(index) ? (
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
-									data-bot-avatar-candidate-save={String(index)}
-									disabled={disabled}
-									onClick={() => void saveCandidate(index, false)}
-								>
-									{t("agents.botsAvatarGenerateSave")}
-								</button>
-							) : null}
+					<div className="gui-bot-avatar-library-head">
+						<span className="gui-bot-avatar-library-title">
+							{t("agents.botsAvatarLibraryTab")}
+							{total > 0 ? <span className="gui-bot-avatar-library-count">{total}</span> : null}
+						</span>
+						<div className="gui-bot-avatar-library-actions">
 							<button
 								type="button"
 								className="gui-btn gui-btn--small"
-								data-bot-avatar-candidate-use={String(index)}
+								data-bot-avatar-library-upload=""
 								disabled={disabled}
-								onClick={() => void saveCandidate(index, true)}
+								onClick={() => fileRef.current?.click()}
 							>
-								{t("agents.botsAvatarGenerateUse")}
+								{t("agents.botsPhotoUpload")}
 							</button>
+							<input
+								ref={fileRef}
+								type="file"
+								accept="image/png,image/jpeg,image/webp,image/gif"
+								multiple
+								data-bot-avatar-library-input=""
+								hidden
+								onChange={event => {
+									const files = event.target.files;
+									event.target.value = "";
+									void uploadFiles(files);
+								}}
+							/>
 						</div>
-					))}
-				</div>
+					</div>
+					{entries.length === 0 && !loading ? (
+						<p className="gui-bot-avatar-library-empty">{t("agents.botsAvatarLibraryEmpty")}</p>
+					) : (
+						<div
+							className="gui-bot-avatar-library-grid"
+							role="radiogroup"
+							aria-label={t("agents.botsAvatarLibraryTab")}
+						>
+							{entries.map(entry => (
+								<div key={entry.name} className="gui-bot-avatar-library-tile-wrap">
+									<button
+										type="button"
+										role="radio"
+										aria-checked={false}
+										aria-label={t("agents.botsAvatarLibraryUse")}
+										title={t("agents.botsAvatarLibraryUse")}
+										data-bot-avatar-library-entry={entry.name}
+										className="gui-bot-avatar-library-tile"
+										disabled={disabled}
+										onClick={() => void applyEntry(entry)}
+									>
+										{thumbs[entry.name] ? (
+											<img src={thumbs[entry.name]} alt="" draggable={false} />
+										) : (
+											<span className="gui-bot-avatar-library-tile-pending" aria-hidden="true" />
+										)}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--small gui-bot-avatar-library-delete"
+										data-bot-avatar-library-remove={entry.name}
+										aria-label={t("agents.botsAvatarLibraryDelete")}
+										title={t("agents.botsAvatarLibraryDelete")}
+										disabled={disabled}
+										onClick={() => void removeEntry(entry)}
+									>
+										×
+									</button>
+								</div>
+							))}
+						</div>
+					)}
+					{entries.length < total ? (
+						<button
+							type="button"
+							className="gui-btn gui-btn--small"
+							data-bot-avatar-library-more=""
+							disabled={disabled}
+							onClick={() => void loadPage(entries.length, true)}
+						>
+							{t("agents.botsAvatarLibraryLoadMore")}
+						</button>
+					) : null}
+				</section>
 			) : null}
+			<section className="gui-bot-avatar-library-section">
+				<div className="gui-bot-avatar-generate">
+					<input
+						type="text"
+						className="gui-bot-avatar-generate-prompt"
+						data-bot-avatar-generate-prompt=""
+						value={prompt}
+						placeholder={t("agents.botsAvatarGeneratePrompt")}
+						aria-label={t("agents.botsAvatarGeneratePrompt")}
+						disabled={disabled}
+						onChange={event => setPrompt(event.target.value)}
+						onKeyDown={event => {
+							if (event.key === "Enter") void generate();
+						}}
+					/>
+					<div className="gui-bot-avatar-generate-bar">
+						<Segmented<"1" | "2" | "3" | "4">
+							value={count}
+							options={[
+								{ value: "1", label: "1" },
+								{ value: "2", label: "2" },
+								{ value: "3", label: "3" },
+								{ value: "4", label: "4" },
+							]}
+							onChange={setCount}
+							ariaLabel={t("agents.botsAvatarGenerateCount")}
+						/>
+						<button
+							type="button"
+							className="gui-btn gui-btn--small gui-bot-avatar-generate-btn"
+							data-bot-avatar-generate=""
+							disabled={disabled || !prompt.trim()}
+							onClick={() => void generate()}
+						>
+							{localBusy && candidates.length === 0 && prompt.trim() ? "…" : t("agents.botsAvatarGenerate")}
+						</button>
+					</div>
+				</div>
+				{candidates.length > 0 ? (
+					<div className="gui-bot-avatar-library-grid gui-bot-avatar-candidates" data-bot-avatar-candidates="">
+						{candidates.map((candidate, index) => (
+							<div key={index} className="gui-bot-avatar-library-tile-wrap gui-bot-avatar-candidate">
+								<span className="gui-bot-avatar-library-tile">
+									<img src={candidate} alt="" draggable={false} />
+								</span>
+								<div className="gui-bot-avatar-candidate-actions">
+									{!draft && !savedCandidates.has(index) ? (
+										<button
+											type="button"
+											className="gui-btn gui-btn--small"
+											data-bot-avatar-candidate-save={String(index)}
+											disabled={disabled}
+											onClick={() => void saveCandidate(index, false)}
+										>
+											{t("agents.botsAvatarGenerateSave")}
+										</button>
+									) : null}
+									<button
+										type="button"
+										className="gui-btn gui-btn--small gui-bot-avatar-generate-btn"
+										data-bot-avatar-candidate-use={String(index)}
+										disabled={disabled}
+										onClick={() => void saveCandidate(index, true)}
+									>
+										{t("agents.botsAvatarGenerateUse")}
+									</button>
+								</div>
+							</div>
+						))}
+					</div>
+				) : null}
+			</section>
 		</div>
 	);
 }

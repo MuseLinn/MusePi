@@ -133,6 +133,16 @@ const MOOD_OPTIONS: readonly OrbState[] = [
 	"waiting",
 ];
 
+/** Presets that actually consume `mascotFaceColor` (`AvatarLook.ink`).
+ *  See `avatar-presets.tsx`: pet shell face + hex/spark glyph strokes use
+ *  `ink`; orbs, aora, pixel, punk and photo ignore it. */
+const FACE_COLOR_PRESETS = new Set<string>(["pet", "hex", "spark"]);
+
+/** Presets that project distinct visual expressions across `MOOD_OPTIONS`.
+ *  Static/two-frame presets (punk, photo, pixel, hex, spark) hide the row so
+ *  the picker never offers dead controls. */
+const MOOD_PRESETS = new Set<string>(["pet", "aora", "orbs"]);
+
 export function BotAppearancePicker({
 	preset,
 	style,
@@ -339,173 +349,175 @@ export function BotAppearancePicker({
 					</div>
 				</div>
 			) : null}
-			<span className="gui-bot-look-caption gui-bot-look-caption--colors">{t("agents.botsColor")}</span>
-			<div className="gui-bot-colors">
-				<div className="gui-bot-colors-dots" role="radiogroup" aria-label={t("agents.botsColor")}>
-					{BOT_TINTS.map(tint => {
-						const selected = sameTint(color, tint);
-						return (
-							<button
-								key={tint}
-								type="button"
-								role="radio"
-								aria-checked={selected}
-								aria-pressed={selected}
-								aria-label={tint}
-								data-bot-tint={tint}
-								className={`gui-bot-color${selected ? " gui-bot-color--active" : ""}`}
-								onClick={() => onPickColor(tint)}
-							>
-								<span style={{ background: tint }} />
-							</button>
-						);
-					})}
-					<button
-						type="button"
-						className="gui-bot-color gui-bot-color-tool"
-						data-bot-look-random=""
-						aria-label={t("agents.botsLookRandom")}
-						title={t("agents.botsLookRandom")}
-						onClick={onRandom}
-					>
-						<span className="gui-bot-color-tool-fill" />
-						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<path
-								fill="currentColor"
-								d="M18 17.8832V16L23 19L18 22V19.9095C14.9224 19.4698 12.2513 17.4584 11.0029 14.5453L11 14.5386L10.9971 14.5453C9.57893 17.8544 6.32508 20 2.72483 20H2V18H2.72483C5.52503 18 8.05579 16.3312 9.15885 13.7574L9.91203 12L9.15885 10.2426C8.05579 7.66878 5.52503 6 2.72483 6H2V4H2.72483C6.32508 4 9.57893 6.14557 10.9971 9.45473L11 9.46141L11.0029 9.45473C12.2513 6.5416 14.9224 4.53022 18 4.09051V2L23 5L18 8V6.11684C15.7266 6.53763 13.7737 8.0667 12.8412 10.2426L12.088 12L12.8412 13.7574C13.7737 15.9333 15.7266 17.4624 18 17.8832Z"
-							/>
-						</svg>
-					</button>
-					<button
-						ref={paletteRef}
-						type="button"
-						className={`gui-bot-color gui-bot-color-tool${customSelected ? " gui-bot-color--active" : ""}`}
-						data-bot-color-custom=""
-						aria-label={t("settings.pickColor")}
-						title={t("settings.pickColor")}
-						aria-haspopup="dialog"
-						aria-expanded={pickerOpen}
-						aria-pressed={customSelected}
-						onClick={() => setPickerOpen(open => !open)}
-					>
-						<span
-							className="gui-bot-color-tool-fill gui-bot-color-tool-fill--palette"
-							style={{ "--bot-palette-tint": color } as CSSProperties}
-						/>
-					</button>
-				</div>
-				{onPickPhoto ? (
-					<div className="gui-bot-colors-tools">
-						<button
-							type="button"
-							className="gui-btn gui-btn--small"
-							data-bot-photo-upload=""
-							onClick={() => photoInputRef.current?.click()}
-						>
-							{t("agents.botsPhotoUpload")}
-						</button>
-						<input
-							ref={photoInputRef}
-							type="file"
-							accept="image/png,image/jpeg,image/webp,image/gif"
-							data-bot-photo-input=""
-							hidden
-							onChange={event => {
-								const file = event.target.files?.[0];
-								event.target.value = "";
-								if (!file) return;
-								void readPhotoFile(file).then(dataUrl => {
-									if (dataUrl) onPickPhoto(dataUrl);
-								});
-							}}
-						/>
-					</div>
-				) : null}
-				{renderPalette(
-					<ColorPickerPanel
-						value={color}
-						onChange={hex => {
-							onPickColor(hex);
-						}}
-					/>,
-				)}
-			</div>
-			{onPickFaceColor ? (
-				<div className="gui-bot-look-facecolor">
-					<span className="gui-bot-look-caption">{t("agents.botsFaceColor")}</span>
-					<Segmented<"auto" | BotFaceColor>
-						value={faceColor ?? "auto"}
-						options={[
-							{ value: "auto", label: t("agents.botsFaceColorAuto") },
-							{ value: "white", label: t("agents.botsFaceColorWhite") },
-							{ value: "black", label: t("agents.botsFaceColorBlack") },
-						]}
-						onChange={value => onPickFaceColor(value === "auto" ? undefined : value)}
-						ariaLabel={t("agents.botsFaceColor")}
-					/>
-				</div>
-			) : null}
-			{preset === "pet" && onPickMaterial ? (
-				<div className="gui-bot-look-material">
-					<span className="gui-bot-look-caption">{t("agents.botsMaterial")}</span>
-					<Segmented<"plane" | BotMaterial>
-						value={material ?? "plane"}
-						options={[
-							{ value: "plane", label: t("agents.botsMaterialPlane") },
-							{ value: "matte", label: t("agents.botsMaterialMatte") },
-							{ value: "metallic", label: t("agents.botsMaterialMetallic") },
-							{ value: "fluffy", label: t("agents.botsMaterialFluffy") },
-						]}
-						onChange={value => onPickMaterial(value === "plane" ? undefined : value)}
-						ariaLabel={t("agents.botsMaterial")}
-					/>
-				</div>
-			) : null}
-			{onPickMood ? (
-				<div className="gui-bot-look-mood">
-					<span className="gui-bot-look-caption">{t("agents.botsDefaultMood")}</span>
-					<div className="gui-bot-look-mood-row" role="radiogroup" aria-label={t("agents.botsDefaultMood")}>
-						<button
-							type="button"
-							role="radio"
-							aria-checked={!mood}
-							data-bot-mood-auto=""
-							className={`gui-btn gui-btn--small${!mood ? " gui-bot-look-mood-auto--active" : ""}`}
-							onClick={() => onPickMood(undefined)}
-						>
-							{t("agents.botsMoodAuto")}
-						</button>
-						{MOOD_OPTIONS.map(option => {
-							const selected = mood === option;
+			<div className="gui-bot-look-controls">
+				<span className="gui-bot-look-caption gui-bot-look-caption--colors">{t("agents.botsColor")}</span>
+				<div className="gui-bot-colors">
+					<div className="gui-bot-colors-dots" role="radiogroup" aria-label={t("agents.botsColor")}>
+						{BOT_TINTS.map(tint => {
+							const selected = sameTint(color, tint);
 							return (
 								<button
-									key={option}
+									key={tint}
 									type="button"
 									role="radio"
 									aria-checked={selected}
-									aria-label={option}
-									title={option}
-									data-bot-mood={option}
-									className={`gui-bot-look-mood-btn${selected ? " gui-bot-look-mood-btn--active" : ""}`}
-									onClick={() => onPickMood(option)}
+									aria-pressed={selected}
+									aria-label={tint}
+									data-bot-tint={tint}
+									className={`gui-bot-color${selected ? " gui-bot-color--active" : ""}`}
+									onClick={() => onPickColor(tint)}
 								>
-									<AgentAvatar
-										state={option}
-										pinnedMood={option}
-										size={28}
-										seed={seed}
-										preset={preset}
-										style={style}
-										tint={color}
-										ink={faceColor}
-										material={material}
-									/>
+									<span style={{ background: tint }} />
 								</button>
 							);
 						})}
+						<button
+							type="button"
+							className="gui-bot-color gui-bot-color-tool"
+							data-bot-look-random=""
+							aria-label={t("agents.botsLookRandom")}
+							title={t("agents.botsLookRandom")}
+							onClick={onRandom}
+						>
+							<span className="gui-bot-color-tool-fill" />
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path
+									fill="currentColor"
+									d="M18 17.8832V16L23 19L18 22V19.9095C14.9224 19.4698 12.2513 17.4584 11.0029 14.5453L11 14.5386L10.9971 14.5453C9.57893 17.8544 6.32508 20 2.72483 20H2V18H2.72483C5.52503 18 8.05579 16.3312 9.15885 13.7574L9.91203 12L9.15885 10.2426C8.05579 7.66878 5.52503 6 2.72483 6H2V4H2.72483C6.32508 4 9.57893 6.14557 10.9971 9.45473L11 9.46141L11.0029 9.45473C12.2513 6.5416 14.9224 4.53022 18 4.09051V2L23 5L18 8V6.11684C15.7266 6.53763 13.7737 8.0667 12.8412 10.2426L12.088 12L12.8412 13.7574C13.7737 15.9333 15.7266 17.4624 18 17.8832Z"
+								/>
+							</svg>
+						</button>
+						<button
+							ref={paletteRef}
+							type="button"
+							className={`gui-bot-color gui-bot-color-tool${customSelected ? " gui-bot-color--active" : ""}`}
+							data-bot-color-custom=""
+							aria-label={t("settings.pickColor")}
+							title={t("settings.pickColor")}
+							aria-haspopup="dialog"
+							aria-expanded={pickerOpen}
+							aria-pressed={customSelected}
+							onClick={() => setPickerOpen(open => !open)}
+						>
+							<span
+								className="gui-bot-color-tool-fill gui-bot-color-tool-fill--palette"
+								style={{ "--bot-palette-tint": color } as CSSProperties}
+							/>
+						</button>
 					</div>
+					{onPickPhoto ? (
+						<div className="gui-bot-colors-tools">
+							<button
+								type="button"
+								className="gui-btn gui-btn--small"
+								data-bot-photo-upload=""
+								onClick={() => photoInputRef.current?.click()}
+							>
+								{t("agents.botsPhotoUpload")}
+							</button>
+							<input
+								ref={photoInputRef}
+								type="file"
+								accept="image/png,image/jpeg,image/webp,image/gif"
+								data-bot-photo-input=""
+								hidden
+								onChange={event => {
+									const file = event.target.files?.[0];
+									event.target.value = "";
+									if (!file) return;
+									void readPhotoFile(file).then(dataUrl => {
+										if (dataUrl) onPickPhoto(dataUrl);
+									});
+								}}
+							/>
+						</div>
+					) : null}
+					{renderPalette(
+						<ColorPickerPanel
+							value={color}
+							onChange={hex => {
+								onPickColor(hex);
+							}}
+						/>,
+					)}
 				</div>
-			) : null}
+				{onPickFaceColor && preset && FACE_COLOR_PRESETS.has(preset) ? (
+					<div className="gui-bot-look-facecolor">
+						<span className="gui-bot-look-caption">{t("agents.botsFaceColor")}</span>
+						<Segmented<"auto" | BotFaceColor>
+							value={faceColor ?? "auto"}
+							options={[
+								{ value: "auto", label: t("agents.botsFaceColorAuto") },
+								{ value: "white", label: t("agents.botsFaceColorWhite") },
+								{ value: "black", label: t("agents.botsFaceColorBlack") },
+							]}
+							onChange={value => onPickFaceColor(value === "auto" ? undefined : value)}
+							ariaLabel={t("agents.botsFaceColor")}
+						/>
+					</div>
+				) : null}
+				{preset === "pet" && onPickMaterial ? (
+					<div className="gui-bot-look-material">
+						<span className="gui-bot-look-caption">{t("agents.botsMaterial")}</span>
+						<Segmented<"plane" | BotMaterial>
+							value={material ?? "plane"}
+							options={[
+								{ value: "plane", label: t("agents.botsMaterialPlane") },
+								{ value: "matte", label: t("agents.botsMaterialMatte") },
+								{ value: "metallic", label: t("agents.botsMaterialMetallic") },
+								{ value: "fluffy", label: t("agents.botsMaterialFluffy") },
+							]}
+							onChange={value => onPickMaterial(value === "plane" ? undefined : value)}
+							ariaLabel={t("agents.botsMaterial")}
+						/>
+					</div>
+				) : null}
+				{onPickMood && (!preset || MOOD_PRESETS.has(preset)) ? (
+					<div className="gui-bot-look-mood">
+						<span className="gui-bot-look-caption">{t("agents.botsDefaultMood")}</span>
+						<div className="gui-bot-look-mood-row" role="radiogroup" aria-label={t("agents.botsDefaultMood")}>
+							<button
+								type="button"
+								role="radio"
+								aria-checked={!mood}
+								data-bot-mood-auto=""
+								className={`gui-btn gui-btn--small${!mood ? " gui-bot-look-mood-auto--active" : ""}`}
+								onClick={() => onPickMood(undefined)}
+							>
+								{t("agents.botsMoodAuto")}
+							</button>
+							{MOOD_OPTIONS.map(option => {
+								const selected = mood === option;
+								return (
+									<button
+										key={option}
+										type="button"
+										role="radio"
+										aria-checked={selected}
+										aria-label={option}
+										title={option}
+										data-bot-mood={option}
+										className={`gui-bot-look-mood-btn${selected ? " gui-bot-look-mood-btn--active" : ""}`}
+										onClick={() => onPickMood(option)}
+									>
+										<AgentAvatar
+											state={option}
+											pinnedMood={option}
+											size={28}
+											seed={seed}
+											preset={preset}
+											style={style}
+											tint={color}
+											ink={faceColor}
+											material={material}
+										/>
+									</button>
+								);
+							})}
+						</div>
+					</div>
+				) : null}
+			</div>
 			{onReset || onDone || (onApplyToOthers && (batchCount ?? 0) > 0) ? (
 				<div className="gui-bot-look-actions">
 					{onApplyToOthers && (batchCount ?? 0) > 0 ? (

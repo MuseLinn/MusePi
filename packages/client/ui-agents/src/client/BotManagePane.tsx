@@ -1344,64 +1344,69 @@ export function BotManagePane({
 				{/* Tab row: the Segmented tabs lead, the reset trails as a weak
 				    text action on the same line (dsbot hierarchy) — it used to
 				    sit in a footer band at full button weight, competing with
-				    the tabs. */}
-				<BotLookTabs
-					botTab={
-						<BotAppearancePicker
-							preset={face.preset}
-							style={face.style}
-							seed={face.seed}
-							color={tintColor}
-							mood={bot.defaultMood}
-							onPickMood={mood => void writeField({ defaultMood: mood })}
-							onPickPreset={pickPreset}
-							onPickLook={(presetId, styleId) =>
-								void writeLook({
-									avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId),
-									color: tintColor,
-								})
-							}
-							onPickStyle={id =>
-								void writeLook({
-									avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id),
-									color: tintColor,
-								})
-							}
-							onPickColor={pickColor}
-							faceColor={face.faceColor}
-							material={face.material}
-							batchCount={batchTargets.length}
-							onPickFaceColor={value => void writeLook({ mascotFaceColor: value ?? null })}
-							onPickMaterial={value => void writeLook({ material: value ?? null })}
-							onApplyToOthers={() => void applyLookToOthers()}
-							onRandom={shuffle}
-						/>
-					}
-					libraryTab={
-						<BotAvatarLibrary
-							rpc={rpc}
-							botId={bot.id}
-							busy={busy}
-							onApplyPhoto={dataUrl => void applyLibraryPhoto(dataUrl)}
-							onError={message => pushActionToast({ kind: "error", message })}
-						/>
-					}
-					photoSrc={photoSrc}
-					photoActive={face.preset === "photo"}
-					onPickCurrentPhoto={() => void writeLook({ avatar: "photo", color: tintColor })}
-					onRemovePhoto={() => void removePhoto()}
-					onUploadPhoto={dataUrl => void uploadPhoto(dataUrl)}
-					reset={
-						<button
-							type="button"
-							className="gui-btn gui-btn--small gui-bot-look-pop-reset"
-							data-bot-look-reset-default=""
-							onClick={() => void writeLook({ avatar: "", color: "" })}
-						>
-							{t("agents.botsLookReset")}
-						</button>
-					}
-				/>
+				    the tabs. Mounted only while open + `deferTiles` so clicking
+				    the edit pencil paints the popover shell on frame 1 without
+				    blocking on all 88 mascot SVG trees. */}
+				{appearOpen ? (
+					<BotLookTabs
+						botTab={
+							<BotAppearancePicker
+								deferTiles
+								preset={face.preset}
+								style={face.style}
+								seed={face.seed}
+								color={tintColor}
+								mood={bot.defaultMood}
+								onPickMood={mood => void writeField({ defaultMood: mood })}
+								onPickPreset={pickPreset}
+								onPickLook={(presetId, styleId) =>
+									void writeLook({
+										avatar: encodeBotAvatar(presetId, face.seed, bot.id, styleId),
+										color: tintColor,
+									})
+								}
+								onPickStyle={id =>
+									void writeLook({
+										avatar: encodeBotAvatar(face.preset, face.seed, bot.id, id),
+										color: tintColor,
+									})
+								}
+								onPickColor={pickColor}
+								faceColor={face.faceColor}
+								material={face.material}
+								batchCount={batchTargets.length}
+								onPickFaceColor={value => void writeLook({ mascotFaceColor: value ?? null })}
+								onPickMaterial={value => void writeLook({ material: value ?? null })}
+								onApplyToOthers={() => void applyLookToOthers()}
+								onRandom={shuffle}
+							/>
+						}
+						libraryTab={
+							<BotAvatarLibrary
+								rpc={rpc}
+								botId={bot.id}
+								busy={busy}
+								onApplyPhoto={dataUrl => void applyLibraryPhoto(dataUrl)}
+								onError={message => pushActionToast({ kind: "error", message })}
+							/>
+						}
+						photoSrc={photoSrc}
+						photoActive={face.preset === "photo"}
+						onPickCurrentPhoto={() => void writeLook({ avatar: "photo", color: tintColor })}
+						onRemovePhoto={() => void removePhoto()}
+						onUploadPhoto={dataUrl => void uploadPhoto(dataUrl)}
+						reset={
+							<button
+								type="button"
+								className="gui-btn gui-btn--small gui-bot-look-pop-reset"
+								data-bot-look-reset-default=""
+								onClick={() => void writeLook({ avatar: "", color: "" })}
+							>
+								{t("agents.botsLookReset")}
+							</button>
+						}
+					/>
+				) : null}
 			</MenuPopup>
 			{subpage ? null : (
 				<div className="gui-bot-manage-tabs">

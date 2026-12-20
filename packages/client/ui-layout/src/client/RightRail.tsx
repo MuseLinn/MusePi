@@ -14,7 +14,7 @@ import { type TranslationKey, t } from "@musepi/client-core";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
-import { extTabGlyph, surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
+import { extTabGlyph, extTabMorphPair, surfaceMorphPair } from "@musepi/client-core/src/lib/surface-glyphs";
 import {
 	readHiddenSurfaces,
 	readSurfaceOrder,
@@ -30,10 +30,14 @@ import {
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { RIGHT_RAIL_SLOT } from "@musepi/client-ui-layout/client";
 import { bindingKeys, Icon, type IconName, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { FillWipeIcon } from "@musepi/client-ui-primitives/src/client/FillWipeIcon";
 import { RailTooltip } from "@musepi/client-ui-primitives/src/client/RailTooltip";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";
-import { PanelRightClose as PanelRightCloseIconData, PanelRightOpen as PanelRightOpenIconData } from "lucide";
+import {
+	PanelRightClose as PanelRightCloseIconData,
+	PanelRightOpen as PanelRightOpenIconData,
+	SquareTerminal as SquareTerminalIconData,
+	Terminal as TerminalIconData,
+} from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -355,6 +359,8 @@ export function RightRail({
 	// 快捷键. The anchor is its own state because hovering it must replace — not
 	// stack with — a surface tooltip.
 	const [collapseAnchor, setCollapseAnchor] = useState<HTMLElement | null>(null);
+	const [terminalHovered, setTerminalHovered] = useState(false);
+	const [hoveredExtSlot, setHoveredExtSlot] = useState<string | null>(null);
 
 	// Nav-axis overflow measure: enable edge feathering only while the icon
 	// column actually scrolls (short windows); a permanent mask would dim
@@ -378,10 +384,11 @@ export function RightRail({
 		const el = railRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
 		const ITEM_H = 34; // 32px button + 2px column gap
+		const TOP_CONTROLS_H = 82; // collapse + terminal + divider + padding
 		const PAD = 12; // group vertical padding (6+6)
 		const update = (): void => {
 			const count = items.length + extItems.length;
-			setRailFits(PAD + count * ITEM_H <= el.clientHeight);
+			setRailFits(TOP_CONTROLS_H + PAD + count * ITEM_H <= el.clientHeight);
 		};
 		update();
 		const ro = new ResizeObserver(update);
@@ -408,6 +415,62 @@ export function RightRail({
 			className={`gui-right-rail${rightPanelOpen ? "" : " gui-right-rail--closed"}`}
 			aria-label={t("general.rightRail")}
 		>
+			{/* Top utility controls: collapse/expand sits first at the top of the
+			 * rail (matching the left panel's top toggle) with the terminal dock
+			 * toggle directly beneath it, separated from the surface launchers. */}
+			<div className="gui-right-rail-group gui-right-rail-top">
+				<button
+					type="button"
+					className="gui-right-rail-btn gui-right-rail-collapse"
+					data-collapsed={rightPanelOpen ? "false" : "true"}
+					data-bot-manage-open={lane === "bot" ? "" : undefined}
+					aria-label={
+						lane === "bot"
+							? t("agents.botManageOpen")
+							: rightPanelOpen
+								? t("general.collapseRightPanel")
+								: t("general.expandRightPanel")
+					}
+					onPointerEnter={event => setCollapseAnchor(event.currentTarget)}
+					onPointerLeave={event => {
+						const left = event.currentTarget;
+						setCollapseAnchor(current => (current === left ? null : current));
+					}}
+					onFocus={event => setCollapseAnchor(event.currentTarget)}
+					onBlur={() => setCollapseAnchor(null)}
+					onClick={() => onToggleRightPanel?.()}
+				>
+					<MorphIcon
+						icon={rightPanelOpen ? PanelRightCloseIconData : PanelRightOpenIconData}
+						size={16}
+						spring="snappy"
+						reducedMotion="user"
+						className="h-4 w-4"
+					/>
+				</button>
+				<button
+					type="button"
+					className={`gui-right-rail-btn${terminalOpen ? " gui-right-rail-btn--active" : ""}`}
+					title={t("general.toggleTerminal")}
+					aria-label={t("general.toggleTerminal")}
+					aria-pressed={terminalOpen}
+					onPointerEnter={() => setTerminalHovered(true)}
+					onPointerLeave={() => setTerminalHovered(false)}
+					onFocus={() => setTerminalHovered(true)}
+					onBlur={() => setTerminalHovered(false)}
+					onClick={() => onToggleTerminal?.()}
+				>
+					<MorphIcon
+						icon={terminalOpen || terminalHovered ? TerminalIconData : SquareTerminalIconData}
+						size={16}
+						spring="snappy"
+						reducedMotion="user"
+						className="h-4 w-4"
+						aria-hidden
+					/>
+				</button>
+			</div>
+			<div className="gui-right-rail-divider" aria-hidden="true" />
 			{/* The single navigation axis (VSCode Activity-Bar unification).
 			 * Scrolls when a short window cannot fit every view; edges
 			 * feather only while overflowing. */}
@@ -443,17 +506,33 @@ export function RightRail({
 					</SortableContext>
 				</DndContext>
 				{extItems.map(({ id, item }) => {
+					const pair = extTabMorphPair(item.slot);
 					const Glyph = extTabGlyph(item.slot);
+					const extKey = `${item.extensionId}:${item.slot}`;
+					const isHovered = hoveredExtSlot === extKey;
 					return (
 						<button
-							key={`${item.extensionId}:${item.slot}`}
+							key={extKey}
 							type="button"
 							className="gui-right-rail-btn"
 							title={item.label ?? item.slot}
 							aria-label={item.label ?? item.slot}
+							onPointerEnter={() => setHoveredExtSlot(extKey)}
+							onPointerLeave={() => setHoveredExtSlot(curr => (curr === extKey ? null : curr))}
+							onFocus={() => setHoveredExtSlot(extKey)}
+							onBlur={() => setHoveredExtSlot(curr => (curr === extKey ? null : curr))}
 							onClick={() => onSelect(id)}
 						>
-							{Glyph ? (
+							{pair ? (
+								<MorphIcon
+									icon={isHovered ? pair.hover : pair.idle}
+									size={16}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-4 w-4"
+									aria-hidden
+								/>
+							) : Glyph ? (
 								<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
 							) : (
 								<Icon name="plug" className="h-4 w-4" />
@@ -547,45 +626,6 @@ export function RightRail({
 			) : null}
 			<div className="gui-right-rail-spacer" />
 			<div className="gui-right-rail-group">
-				<button
-					type="button"
-					className={`gui-right-rail-btn${terminalOpen ? " gui-right-rail-btn--active" : ""}`}
-					title={t("general.toggleTerminal")}
-					aria-label={t("general.toggleTerminal")}
-					aria-pressed={terminalOpen}
-					onClick={() => onToggleTerminal?.()}
-				>
-					<Icon name="terminal-box" className="h-4 w-4" />
-				</button>
-				<button
-					type="button"
-					className="gui-right-rail-btn gui-right-rail-collapse"
-					data-collapsed={rightPanelOpen ? "false" : "true"}
-					data-bot-manage-open={lane === "bot" ? "" : undefined}
-					aria-label={
-						lane === "bot"
-							? t("agents.botManageOpen")
-							: rightPanelOpen
-								? t("general.collapseRightPanel")
-								: t("general.expandRightPanel")
-					}
-					onPointerEnter={event => setCollapseAnchor(event.currentTarget)}
-					onPointerLeave={event => {
-						const left = event.currentTarget;
-						setCollapseAnchor(current => (current === left ? null : current));
-					}}
-					onFocus={event => setCollapseAnchor(event.currentTarget)}
-					onBlur={() => setCollapseAnchor(null)}
-					onClick={() => onToggleRightPanel?.()}
-				>
-					<MorphIcon
-						icon={rightPanelOpen ? PanelRightCloseIconData : PanelRightOpenIconData}
-						size={16}
-						spring="snappy"
-						reducedMotion="user"
-						className="h-4 w-4"
-					/>
-				</button>
 				<SlotComponentHost rpc={rpc} slot={RIGHT_RAIL_SLOT} sessionId={sessionId} cwd={cwd} />
 			</div>
 			<RailTooltip
@@ -655,10 +695,11 @@ function SortableRailItem({
 	onHover(anchor: HTMLElement | null, hoverId: string | null): void;
 }): ReactNode {
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+	const [hovered, setHovered] = useState(false);
 	const label = t(s.label as TranslationKey);
 	const displayBadge = badgeCount != null && badgeCount > 0 ? (badgeCount > 99 ? "99+" : String(badgeCount)) : null;
 	const badgeAria = badgeCount ? t("general.changedFilesWithCount", { count: badgeCount }) : null;
-	const glyph = surfaceGlyph(id);
+	const morphPair = surfaceMorphPair(id);
 	// A launcher button opens its surface; the modifier means "another one of
 	// these". Both live on one button rather than a separate affordance: the
 	// modifier is how browsers open new tabs of a link, and the rail is the same
@@ -698,12 +739,35 @@ function SortableRailItem({
 					e.preventDefault();
 					onHideMenu(id, e.clientX, e.clientY);
 				}}
-				onMouseEnter={e => onHover(e.currentTarget, id)}
-				onMouseLeave={() => onHover(null, null)}
-				onFocus={e => onHover(e.currentTarget, id)}
-				onBlur={() => onHover(null, null)}
+				onMouseEnter={e => {
+					setHovered(true);
+					onHover(e.currentTarget, id);
+				}}
+				onMouseLeave={() => {
+					setHovered(false);
+					onHover(null, null);
+				}}
+				onFocus={e => {
+					setHovered(true);
+					onHover(e.currentTarget, id);
+				}}
+				onBlur={() => {
+					setHovered(false);
+					onHover(null, null);
+				}}
 			>
-				{glyph ? <FillWipeIcon icon={glyph} size={16} /> : <Icon name={s.icon as IconName} className="h-4 w-4" />}
+				{morphPair ? (
+					<MorphIcon
+						icon={hovered ? morphPair.hover : morphPair.idle}
+						size={16}
+						spring="snappy"
+						reducedMotion="user"
+						className="h-4 w-4"
+						aria-hidden
+					/>
+				) : (
+					<Icon name={s.icon as IconName} className="h-4 w-4" />
+				)}
 				{revealNumbers ? (
 					<span className="gui-right-rail-badge gui-right-rail-badge--order" aria-hidden="true">
 						{orderNumber}

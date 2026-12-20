@@ -4892,6 +4892,81 @@ textarea.gui-input,
 	--gui-ref-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M4%203h16a1%201%200%200%201%201%201v11a1%201%200%200%201-1%201H9l-5%204V4a1%201%200%200%201%201-1z'/></svg>");
 }
 
+/* Bot mention capsule inside the composer: mirrors the bot chip look
+ * (avatar face + name on a soft bot-tinted glass pill).
+ *
+ * Optical vertical centering contract:
+ *   1. Both `.gui-ta-ref-avatar` and `.gui-ta-ref-label` sit on one flex
+ *      cross-axis midpoint (`align-items: center`) with a tight symmetric
+ *      `line-height` — never mixing `baseline` on the label with `center` on
+ *      the avatar, which drifts whenever CJK metrics or editor line-height
+ *      change.
+ *   2. Inside `.gui-ta-ref-avatar`, every mounted avatar root (`.gui-agent-avatar`
+ *      and its SVG / img / canvas child) is forced to `display: flex; line-height: 0`
+ *      so no inline baseline strut can ever lift or drop any preset (Aora, pet,
+ *      orbs, pixel, punk, hex, spark, photo).
+ *   3. `vertical-align: -0.2em` keeps the pill centred against surrounding
+ *      CodeMirror prose without inflating the line box. */
+.gui-ta-ref--bot {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px 2px 3px;
+	line-height: 1.25;
+	vertical-align: -0.2em;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--gui-ref-tint, var(--color-accent)) 14%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--gui-ref-tint, var(--color-accent)) 28%, transparent);
+	color: color-mix(in oklab, var(--gui-ref-tint, var(--color-accent)) 82%, var(--color-text));
+}
+
+.gui-ta-ref--bot .gui-ta-ref-label {
+	display: inline-flex;
+	align-items: center;
+	line-height: 1.25;
+}
+
+.gui-ta-ref-avatar {
+	flex: none;
+	align-self: center;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	line-height: 0;
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.gui-ta-ref-avatar > .gui-agent-avatar,
+.gui-ta-ref-avatar > .gui-agent-avatar > span {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	line-height: 0;
+}
+
+.gui-ta-ref-avatar svg,
+.gui-ta-ref-avatar img,
+.gui-ta-ref-avatar canvas {
+	display: block;
+	vertical-align: middle;
+}
+
+.gui-at-bot-avatar {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 999px;
+	overflow: hidden;
+}
+
 /* Session references carry a conversation glyph instead of a file one. */
 .gui-style-select-caret {
 	color: var(--color-text-faint);
