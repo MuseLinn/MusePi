@@ -870,6 +870,9 @@ export function isLiveSessionBusy(live: {
 	return false;
 }
 
+/** Minimum gap between 👍 reaction wakes per session (W581, rakazo caliber). */
+export const REACTION_THUMB_WAKE_COOLDOWN_MS = 30_000;
+
 /** Minimal live-session shape the idle-dispose policy reads. */
 export interface IdleCandidate {
 	agentSession?: { isStreaming?: boolean; isCompacting?: boolean } | null;
@@ -1598,6 +1601,8 @@ export class DaemonSessionHost {
 	/** Pending reaction notes for sessions that were not live when toggled:
 	 *  durable outbox replayed on activation / before the next live request. */
 	readonly #reactionNotes = new ReactionNotesStore(() => path.join(this.agentDir(), "reaction-notes.json"));
+	/** Last 👍 reaction wake per session (W581, rakazo 30s cooldown, in-memory only). */
+	readonly #lastReactionWakeAt = new Map<string, number>();
 	/** Last incoming cross-bot hop count per receiver session (W340 D3):
 	 *  the next outbound message from that session continues at +1. */
 	readonly #hopBySession = new Map<string, number>();
@@ -3753,7 +3758,7 @@ export class DaemonSessionHost {
 		entryId: string,
 		own: string | undefined,
 		toggledEmoji: string,
-	): Promise<void> {
+	): Promise<ReactionNote> {
 		let excerpt = "";
 		try {
 			excerpt = (await this.#resolveEntryText(sessionId, entryId)).replace(/\s+/g, " ").trim().slice(0, 160);
@@ -3784,7 +3789,7 @@ export class DaemonSessionHost {
 			});
 		}
 		const live = this.get(sessionId);
-		if (!live) return;
+		if (!live) return note;
 		try {
 			if (this.#deliverReactionNoteToLive(live, note)) {
 				this.#reactionNotes.remove(sessionId, note.id);
@@ -3797,6 +3802,66 @@ export class DaemonSessionHost {
 				error: error instanceof Error ? error.message : String(error),
 			});
 		}
+		return note;
+	}
+
+	/**
+	 * 👍 wake (W581, rakazo/OMB caliber): after the quiet note lands, a newly
+	 * added 👍 on the newest assistant message of a live, idle, card-free
+	 * session with no reaction wake in the last 30s starts one hidden
+	 * affirmative follow-up turn. Every other case (busy, cooling, old
+	 * target, withdrawal, closed session) stays quiet-note-only; a closed
+	 * session is never activated for a 👍. Wake failures are swallowed —
+	 * the note is already recorded and the toggle RPC must not fail.
+	 */
+	#maybeWakeTurnForThumbUp(sessionId: string, entryId: string, note: ReactionNote): void {
+		const live = this.get(sessionId);
+		if (!live) return;
+		if (isLiveSessionBusy(live)) return;
+		if (live.approvals && this.#hasPendingUserCard(live)) return;
+		const entries = live.agentSession.sessionManager.getEntries();
+		const latestAssistant = [...entries]
+			.reverse()
+			.find(entry => entry.type === "message" && entry.message.role === "assistant");
+		if (latestAssistant?.type !== "message") return;
+		let matchesTarget = latestAssistant.id === entryId;
+		if (!matchesTarget) {
+			try {
+				matchesTarget = messageKey(latestAssistant.message as Parameters<typeof messageKey>[0]) === entryId;
+			} catch {
+				matchesTarget = false;
+			}
+		}
+		if (!matchesTarget) return;
+		const now = Date.now();
+		const lastWakeAt = this.#lastReactionWakeAt.get(sessionId);
+		if (lastWakeAt !== undefined && now - lastWakeAt < REACTION_THUMB_WAKE_COOLDOWN_MS) return;
+		// Claim the cooldown before starting so rapid re-toggles cannot
+		// double-wake while the turn is still being admitted.
+		this.#lastReactionWakeAt.set(sessionId, now);
+		const quote = note.excerpt ? ` “${note.excerpt}”` : "";
+		const content =
+			`(The user tapped 👍 on your message${quote}. If that message asked a question or ` +
+			`proposed doing something, treat 👍 as yes — go ahead and continue. If it only told ` +
+			`the user something, briefly confirm it and do not start new work.)`;
+		void live.agentSession
+			.sendCustomMessage(
+				{
+					customType: "bot-reaction-wake",
+					content,
+					display: false,
+					details: { entryId, emoji: "👍", excerpt: note.excerpt, noteId: note.id },
+				},
+				{ triggerTurn: true },
+			)
+			.catch((error: unknown) => {
+				logger.warn("reaction wake: failed to start follow-up turn; quiet note kept", {
+					sessionId,
+					entryId,
+					noteId: note.id,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			});
 	}
 
 	/**
@@ -3804,9 +3869,13 @@ export class DaemonSessionHost {
 	 * the sidecar store and, when the pick changed, either settles a pending
 	 * ask/handoff (👍/👎 answer semantics, W374) or records a quiet
 	 * `(The user reacted …)` note in a durable outbox. A live session gets
-	 * the note immediately as context (never steered, never a turn start);
-	 * an idle-closed session replays the outbox on activation / before its
-	 * next live request. Aggregation is inherent: many toggles, zero turns.
+	 * the note immediately as context; an idle-closed session replays the
+	 * outbox on activation / before its next live request. Aggregation is
+	 * inherent: many toggles, zero turns — with one exception (W581): a
+	 * newly added 👍 on the newest assistant message of an idle, card-free
+	 * live session with no reaction wake in the last 30s also wakes one
+	 * hidden affirmative follow-up turn after the quiet note lands.
+	 * Busy/cooling/old-target/withdrawal/closed cases stay quiet-only.
 	 */
 	async toggleUserReaction(input: {
 		sessionId: string;
@@ -3828,7 +3897,10 @@ export class DaemonSessionHost {
 					? this.#settlePendingByReaction(input.sessionId, input.entryId, emoji)
 					: false;
 			if (!settled) {
-				await this.#recordReactionNote(input.sessionId, input.entryId, own, emoji);
+				const note = await this.#recordReactionNote(input.sessionId, input.entryId, own, emoji);
+				if (emoji === "👍" && own === "👍") {
+					this.#maybeWakeTurnForThumbUp(input.sessionId, input.entryId, note);
+				}
 			}
 		}
 		return { reactions: entries };
@@ -3981,17 +4053,17 @@ export class DaemonSessionHost {
 	#hasPendingUserCard(live: LiveSession): boolean {
 		const approvals = live.approvals;
 		return (
-			approvals.pending.size > 0 ||
-			approvals.pendingAsks.size > 0 ||
-			approvals.pendingSecrets.size > 0 ||
-			approvals.pendingProxyApprovals.size > 0 ||
-			approvals.pendingConnectors.size > 0 ||
-			approvals.pendingMailSends.size > 0 ||
-			approvals.pendingComputerHandoffs.size > 0 ||
-			approvals.pendingMailConnects.size > 0 ||
+			(approvals.pending?.size ?? 0) > 0 ||
+			(approvals.pendingAsks?.size ?? 0) > 0 ||
+			(approvals.pendingSecrets?.size ?? 0) > 0 ||
+			(approvals.pendingProxyApprovals?.size ?? 0) > 0 ||
+			(approvals.pendingConnectors?.size ?? 0) > 0 ||
+			(approvals.pendingMailSends?.size ?? 0) > 0 ||
+			(approvals.pendingComputerHandoffs?.size ?? 0) > 0 ||
+			(approvals.pendingMailConnects?.size ?? 0) > 0 ||
 			(approvals.pendingOneTimeCodes?.size ?? 0) > 0 ||
 			(approvals.pendingBrowserHandoffs?.size ?? 0) > 0 ||
-			live.pendingMcpAuth.size > 0
+			(live.pendingMcpAuth?.size ?? 0) > 0
 		);
 	}
 

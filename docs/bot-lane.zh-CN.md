@@ -131,11 +131,11 @@ bot 会话里的插问走全站共享的 `/btw` 面，不另做一套：`session
 
 ## 消息表情回应（reaction）
 
-表情回应是聊天记录状态，不是唤醒。`session.reactionToggle` 把选择写入用户侧车（`reactions.json`），并在选择变化时给 bot 留一条安静的 `bot-reaction` 上下文备注（`display:true`，送模型时转成 `developer` 消息）：`(The user reacted ❤️ to your message “…”)` 或 `(The user removed their reaction from your message “…”)`。新近落在最新 assistant 消息上的 👍/👎 走回答结算——解决待答 ask 或停放的电脑接管——不再留备注。
+表情回应是聊天记录状态（唯一的例外是空闲时的 👍 唤醒，见下）。`session.reactionToggle` 把选择写入用户侧车（`reactions.json`），并在选择变化时给 bot 留一条安静的 `bot-reaction` 上下文备注（`display:true`，送模型时转成 `developer` 消息）：`(The user reacted ❤️ to your message “…”)` 或 `(The user removed their reaction from your message “…”)`。新近落在最新 assistant 消息上的 👍/👎 走回答结算——解决待答 ask 或停放的电脑接管——不再留备注。没有 ask/接管被结算时，若新加的 👍 落在 live 空闲会话的最新 assistant 消息上、没有待处理的用户卡片、且距上次反应唤醒已超过 30 秒，还会唤醒一个短的后续回合（OMB 口径）：先落安静备注，再用一条隐藏的肯定语义指令告诉模型——消息在提问或提议做某事时 👍 即同意、请继续，纯粹通知一件事时只简短确认、不要开始新工作。切换 RPC 立即返回；唤醒失败只记日志并吞掉，保留安静备注。
 
 - transcript 用视图键（`messageKey`：`role:timestamp`）寻址消息，而落盘的 SDK 条目自带十六进制 id；摘录与结算两者都认，所以真实 GUI 的切换能引用正确的那条消息。
-- 切换从不启动回合，也不 steer 正在流式的运行。live 会话经 `AgentSession.appendContextMessage` 得到备注（追加并只持久化一次，不进队列）；运行进行中时，下一次模型请求由 before-model 上下文钩子带上它，会话落定后再补发 live 帧。移除或更换表情是下一条备注，按顺序保留；重复的同状态切换是空操作。
-- 空闲关闭、被预算驱逐或重启前的会话没有可追加的 live agent。备注留在持久 outbox（`reaction-notes.json`）；激活时在构建会话之前把它回放进重开的 transcript，live 会话的运行/回合边界也会冲刷残留队列。`details.noteId` 让两条路径都幂等——重试不会追加第二条相同备注。
+- 除上述 👍 唤醒外，切换从不启动回合，也不 steer 正在流式的运行：忙碌时、冷却内、落在旧消息上、或是撤回，都只留安静备注等下一次请求带上。唤醒不会排队到忙碌回合之后执行。live 会话经 `AgentSession.appendContextMessage` 得到备注（追加并只持久化一次，不进队列）；运行进行中时，下一次模型请求由 before-model 上下文钩子带上它，会话落定后再补发 live 帧。移除或更换表情是下一条备注，按顺序保留；重复的同状态切换是空操作。
+- 空闲关闭、被预算驱逐或重启前的会话没有可追加的 live agent。备注留在持久 outbox（`reaction-notes.json`）；激活时在构建会话之前把它回放进重开的 transcript，live 会话的运行/回合边界也会冲刷残留队列。`details.noteId` 让两条路径都幂等——重试不会追加第二条相同备注。👍 也不会为了唤醒而激活已关闭的会话，只和其他备注一样留在 outbox 里。
 - 投递失败会记日志并留在队列重试，不静默吞掉。
 
 ## bot RPC
