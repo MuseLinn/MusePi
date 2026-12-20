@@ -162,7 +162,16 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 			setOpenId(id);
 			return;
 		}
-		trackTransition(morphSurfaceFrom(surface, SHEET_VT_NAME, () => setOpenId(id), { extraClass: "mpc-vt" }));
+		trackTransition(
+			morphSurfaceFrom(surface, SHEET_VT_NAME, () => setOpenId(id), {
+				extraClass: "mpc-vt",
+				onFinished: () => {
+					const sheet = sheetRef.current;
+					sheet?.querySelector<HTMLElement>(".mpc-sheet-close")?.focus({ preventScroll: true });
+					if (!sheet?.contains(document.activeElement)) sheet?.focus({ preventScroll: true });
+				},
+			}),
+		);
 	};
 
 	const closeCollection = (animate: boolean): void => {
@@ -229,8 +238,12 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 		if (openId === null) return;
 		const sheet = sheetRef.current;
 		const layer = sheetLayerRef.current;
-		sheet?.querySelector<HTMLElement>(".mpc-sheet-close")?.focus({ preventScroll: true });
-		if (!sheet?.contains(document.activeElement)) sheet?.focus({ preventScroll: true });
+		// Defer initial focus until after a View Transition finishes so Chromium
+		// doesn't force a mid-morph focus-ring/layout recalc.
+		if (!sheetTransitionBusy.current) {
+			sheet?.querySelector<HTMLElement>(".mpc-sheet-close")?.focus({ preventScroll: true });
+			if (!sheet?.contains(document.activeElement)) sheet?.focus({ preventScroll: true });
+		}
 		const otherModalOpen = (): boolean =>
 			document.querySelector('[role="dialog"][aria-modal="true"]:not(.mpc-sheet)') !== null;
 		const onKeyDown = (event: KeyboardEvent): void => {

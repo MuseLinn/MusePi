@@ -78,6 +78,10 @@
 	transform: translateY(-1px);
 }
 
+.mpc-card:active {
+	transform: none;
+}
+
 .mpc-card:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
@@ -538,6 +542,21 @@ span.mpc-sheet-open {
  * the root crossfade is suppressed while `mpc-vt` is on the document element
  * (the component adds it for the transition's lifetime), the same contract
  * the desktop dialog morphs use for their named surfaces. */
+/* Avoid full-viewport backdrop-filter blur re-rasterization while the
+ * collection card ↔ sheet View Transition is running; swap in a slightly
+ * denser translucent scrim during the 300ms morph and restore blur once
+ * `mpc-vt` clears so the morph stays on the fast GPU compositor path. */
+html.mpc-vt .mpc-sheet-layer {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	background: color-mix(in oklab, var(--bg) 68%, transparent);
+}
+
+html.mpc-vt .mpc-sheet-close {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
 html.mpc-vt::view-transition-old(root),
 :root.mpc-vt::view-transition-old(root) {
 	display: none;
@@ -559,17 +578,20 @@ html.mpc-vt::view-transition-new(root),
 ::view-transition-group(marketplace-collection) {
 	animation-duration: var(--duration-one-take, 300ms);
 	animation-timing-function: var(--ease-one-take, cubic-bezier(0.2, 0, 0.2, 1));
+	overflow: clip;
 }
 
 ::view-transition-old(marketplace-collection) {
 	animation-duration: var(--one-take-exit, 120ms);
 	animation-timing-function: var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1));
+	mix-blend-mode: normal;
 }
 
 ::view-transition-new(marketplace-collection) {
 	animation-duration: var(--one-take-enter, 180ms);
 	animation-timing-function: var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
 	animation-delay: var(--one-take-offset, 32ms);
+	mix-blend-mode: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {

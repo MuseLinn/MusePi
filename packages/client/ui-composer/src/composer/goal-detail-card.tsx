@@ -45,12 +45,16 @@ export function GoalDetailCard({
 	sessionId,
 	onClose,
 	onChanged,
+	embedded = false,
 }: {
 	rpc: RpcClient | null;
 	sessionId: string;
 	onClose(): void;
 	/** Called after any mutation so the composer's mode chips refresh. */
 	onChanged(): void;
+	/** Embedded inside an Agent Island pod: the pod header already renders the
+	 *  icon, objective, status, and collapse chevron, so omit duplicate chrome. */
+	embedded?: boolean;
 }): ReactNode {
 	const [detail, setDetail] = useState<GoalDetail | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -107,25 +111,50 @@ export function GoalDetailCard({
 	const isActive = status === "active";
 	const isPaused = status === "paused";
 
+	const budgetPct =
+		detail?.tokenBudget != null && detail.tokenBudget > 0
+			? Math.min(100, Math.round(((detail.tokensUsed ?? 0) / detail.tokenBudget) * 100))
+			: null;
+
 	return (
-		<div className="gui-goal-panel" role="dialog" aria-label={t("general.goalMode")}>
-			<button type="button" className="gui-quota-close" onClick={onClose} aria-label={t("settings.close")}>
-				<Icon name="close" className="h-3.5 w-3.5" />
-			</button>
-			<div className="gui-quota-title">
-				<Icon name="target" className="h-3.5 w-3.5" />
-				{t("general.goalMode")}
-				{detail && <span className={`gui-goal-status gui-goal-status--${status}`}>{statusLabel(status)}</span>}
-			</div>
+		<div
+			className={`gui-goal-panel${embedded ? " gui-goal-panel--embedded" : ""}`}
+			role={embedded ? undefined : "dialog"}
+			aria-label={embedded ? undefined : t("general.goalMode")}
+		>
+			{!embedded && (
+				<>
+					<button type="button" className="gui-quota-close" onClick={onClose} aria-label={t("settings.close")}>
+						<Icon name="close" className="h-3.5 w-3.5" />
+					</button>
+					<div className="gui-quota-title">
+						<Icon name="target" className="h-3.5 w-3.5" />
+						{t("general.goalMode")}
+						{detail && (
+							<span className={`gui-goal-status gui-goal-status--${status}`}>{statusLabel(status)}</span>
+						)}
+					</div>
+				</>
+			)}
 			{loading ? (
 				<div className="gui-quota-note">…</div>
 			) : detail ? (
 				<div className="gui-goal-body">
-					<div className="gui-goal-objective">{detail.objective}</div>
+					{!embedded && <div className="gui-goal-objective">{detail.objective}</div>}
 					{(detail.tokensUsed != null || detail.tokenBudget != null) && (
-						<div className="gui-goal-meta">
-							{t("general.goalTokensUsed")}: {detail.tokensUsed ?? 0}
-							{detail.tokenBudget != null ? ` / ${detail.tokenBudget}` : ""}
+						<div className="gui-goal-usage">
+							<div className="gui-goal-meta">
+								<span>
+									{t("general.goalTokensUsed")}: {(detail.tokensUsed ?? 0).toLocaleString()}
+									{detail.tokenBudget != null ? ` / ${detail.tokenBudget.toLocaleString()}` : ""}
+								</span>
+								{budgetPct !== null && <span className="gui-goal-pct">{budgetPct}%</span>}
+							</div>
+							{budgetPct !== null && (
+								<div className="gui-goal-bar" aria-hidden="true">
+									<div className="gui-goal-bar-fill" style={{ width: `${budgetPct}%` }} />
+								</div>
+							)}
 						</div>
 					)}
 					{error && <div className="gui-goal-error">{error}</div>}

@@ -377,7 +377,7 @@ export function sessionGoalIslandPod({
 		label: detail.objective,
 		meta: detail.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive"),
 		panelLabel: t("general.goalMode"),
-		panel: <GoalDetailCard rpc={rpc} sessionId={sessionId} onClose={onClose} onChanged={onChanged} />,
+		panel: <GoalDetailCard rpc={rpc} sessionId={sessionId} onClose={onClose} onChanged={onChanged} embedded />,
 	};
 }
 

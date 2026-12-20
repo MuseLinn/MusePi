@@ -35,6 +35,7 @@ import {
 	STREAMING_REVEAL_FRAME_MS,
 	sliceGraphemes,
 	TAIL_RENDERERS,
+	ThemeWallpaperLayer,
 	t,
 } from "@musepi/client-core";
 import { ChevronRight } from "lucide-react";
@@ -228,17 +229,26 @@ export function MockComposer({
 				data-composer-form={pill ? "pill" : "frame"}
 			>
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
+				{pill && (
+					<span className="gui-effect-preview-plus" aria-hidden="true">
+						+
+					</span>
+				)}
 				<div className="gui-effect-preview-inputrow">
-					<span className="gui-effect-preview-input">{input ?? t("composer.placeholderWelcome")}</span>
+					<span className="gui-effect-preview-input">
+						{input ?? (pill ? t("composer.placeholderSession") : t("composer.placeholderWelcome"))}
+					</span>
 				</div>
 				<div className="gui-effect-preview-tools">
-					<span className="gui-effect-preview-chip">
-						<Icon name="sparkling" className="h-3 w-3" />
-						{t("settings.agent")}
-					</span>
+					{!pill && (
+						<span className="gui-effect-preview-chip">
+							<Icon name="sparkling" className="h-3 w-3" />
+							{t("settings.agent")}
+						</span>
+					)}
 					<span className="gui-effect-preview-chip">{t("preview statusbar model")}</span>
 					{mic}
-					<span className="gui-effect-preview-spacer" />
+					{!pill && <span className="gui-effect-preview-spacer" />}
 					<span className="gui-effect-preview-send" aria-hidden>
 						<Icon name="send-plane" className="h-3.5 w-3.5" />
 					</span>
@@ -291,6 +301,7 @@ export function MockConversationPreview({
 }): ReactNode {
 	return (
 		<div className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}`}>
+			<ThemeWallpaperLayer surface="chat" />
 			<MockAgentIsland showAvatar={showAvatars} />
 			<div className="gui-effect-preview-body">
 				<MockUserRow markdown={userMarkdown ?? t("general.previewUserMessage")} />

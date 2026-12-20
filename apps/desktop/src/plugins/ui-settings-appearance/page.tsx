@@ -121,8 +121,12 @@ import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
 import {
+	ArrowUp,
 	Check,
+	ChevronDown,
+	ChevronUp,
 	Download,
+	Eye,
 	Monitor as MonitorIcon,
 	Moon as MoonIcon,
 	RefreshCw,
@@ -531,13 +535,31 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			// storage unavailable
 		}
 	};
+	const heroRef = useRef<HTMLDivElement | null>(null);
+	const [heroOutOfView, setHeroOutOfView] = useState(false);
+	const [stickyCollapsed, setStickyCollapsed] = useState(false);
+	useEffect(() => {
+		const el = heroRef.current;
+		if (!el || typeof IntersectionObserver === "undefined") return;
+		const io = new IntersectionObserver(
+			entries => {
+				const entry = entries[0];
+				if (!entry) return;
+				setHeroOutOfView(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
+			},
+			{ threshold: 0.08 },
+		);
+		io.observe(el);
+		return () => io.disconnect();
+	}, []);
+
 	return (
 		<>
 			{/* ── 头图预览 — the app scene itself, not a swatch. Theme, accent,
 			 * fonts, spacing, transparency and the avatar switches reach it through
 			 * the same components and tokens the app uses, so it answers every row
 			 * below instead of illustrating one of them. ── */}
-			<div className="gui-appearance-hero" role="img" aria-label={t("settings.appearancePreview")}>
+			<div ref={heroRef} className="gui-appearance-hero" role="img" aria-label={t("settings.appearancePreview")}>
 				{/* The app shell around the session: the real left rail and right
 				 * rail, with the chat card between them — its side panel folded,
 				 * which is a real state of the app. `inert` keeps a preview from
@@ -553,6 +575,54 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					<RightRail rpc={null} rightPanelOpen={false} terminalOpen={false} onSelect={noop} />
 				</div>
 			</div>
+
+			{/* Sticky floating mini live-preview when scrolling down through settings below. */}
+			{heroOutOfView && (
+				<div
+					className={`gui-appearance-sticky-preview gui-liquid-glass gui-pane-thick${stickyCollapsed ? " gui-appearance-sticky-preview--collapsed" : ""}`}
+				>
+					<div className="gui-appearance-sticky-bar">
+						<span className="gui-appearance-sticky-title">
+							<Eye size={13} aria-hidden="true" />
+							{t("settings.appearancePreview")}
+						</span>
+						<div className="gui-appearance-sticky-actions">
+							<button
+								type="button"
+								className="gui-appearance-sticky-btn"
+								onClick={() => heroRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+								title="回到顶部预览"
+							>
+								<ArrowUp size={12} aria-hidden="true" />
+								<span>顶部</span>
+							</button>
+							<button
+								type="button"
+								className="gui-appearance-sticky-btn"
+								onClick={() => setStickyCollapsed(v => !v)}
+								aria-expanded={!stickyCollapsed}
+							>
+								{stickyCollapsed ? (
+									<ChevronDown size={13} aria-hidden="true" />
+								) : (
+									<ChevronUp size={13} aria-hidden="true" />
+								)}
+								<span>{stickyCollapsed ? "展开" : "收起"}</span>
+							</button>
+						</div>
+					</div>
+					{!stickyCollapsed && (
+						<div className="gui-appearance-sticky-canvas" inert>
+							<MockConversationPreview
+								showAvatars={showAvatars}
+								framed
+								activity="collapsed"
+								inputStyle={composerInputStyle}
+							/>
+						</div>
+					)}
+				</div>
+			)}
 
 			{/* ── 主题 — the palette first: scheme, preset and accent. ── */}
 			<div className="gui-settings-section">

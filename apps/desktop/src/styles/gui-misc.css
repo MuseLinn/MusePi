@@ -2891,6 +2891,7 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
  * on the .gui-menu-popup shell (批次 C2 — single glass recipe app-wide);
  * floats under the goal chip like the quota/context cards. */
 .gui-goal-panel {
+	position: relative;
 	width: min(380px, calc(100vw - 64px));
 	display: flex;
 	flex-direction: column;
@@ -2898,6 +2899,15 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	padding: 14px 16px;
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-xl);
+}
+
+.gui-goal-panel--embedded {
+	width: 100%;
+	padding: 2px 0 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	gap: 8px;
 }
 
 .gui-goal-status {
@@ -2949,9 +2959,39 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	overflow-x: clip;
 }
 
+.gui-goal-usage {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
 .gui-goal-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-goal-pct {
+	color: var(--color-text-muted);
+	font-weight: 600;
+}
+
+.gui-goal-bar {
+	height: 4px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	overflow: hidden;
+}
+
+.gui-goal-bar-fill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--color-accent);
+	transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gui-goal-error {
