@@ -483,6 +483,7 @@ export function ChatView({
 	onOpenFileInPanel,
 	renderMcpApp,
 	renderMcpAppPanel,
+	focusedPanelSessionId,
 	onAddProvider,
 	onOpenSettings,
 	onToggleRightPanel,
@@ -605,6 +606,8 @@ export function ChatView({
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 	/** Optional renderer for a named MCP App tab (`mcp-app:<server>/<tool>`) in the right panel. */
 	renderMcpAppPanel?: (appKey: string) => ReactNode;
+	/** Active split-pane session id; when set, right-panel tabs follow this session instead of the primary store. */
+	focusedPanelSessionId?: string | null;
 	/** 添加新提供商 menu action (composer model menu) — opens the
 	 *  settings providers page. */
 	onAddProvider?(): void;
@@ -2177,7 +2180,8 @@ export function ChatView({
 	// Welcome scene has no session, so its tab set is keyed by the selected
 	// project: workspace tabs (files / git / notes / browser) belong to the
 	// directory, not to the session that will be created from it.
-	const panelTabs = usePanelTabs(`musepi-gui-panel-tabs-${store?.sessionId ?? store?.cwd ?? project ?? ""}`);
+	const effectivePanelSessionId = focusedPanelSessionId ?? store?.sessionId ?? null;
+	const panelTabs = usePanelTabs(`musepi-gui-panel-tabs-${effectivePanelSessionId ?? store?.cwd ?? project ?? ""}`);
 	const activePanelTab = panelTabs.tabs.find(t => t.id === panelTabs.activeId) ?? null;
 	const activeView = activePanelTab?.surface ?? null;
 	// The compaction card renders as pressed while ITS summary is the focused

@@ -148,6 +148,7 @@ import {
 	closePane,
 	countLeafPanes,
 	createSinglePane,
+	findLeafPane,
 	type SplitDirection,
 	type SplitNode,
 	setSplitRatio,
@@ -2846,6 +2847,12 @@ function AppInner(): ReactNode {
 	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
 	const [previewTabId, setPreviewTabId] = useState<string | null>(() => loadPreviewTabId());
 	const [splitState, setSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
+	const focusedSplitSessionId = useMemo(() => {
+		if (!splitState || countLeafPanes(splitState.root) <= 1) return null;
+		const leaf = findLeafPane(splitState.root, splitState.focusedPaneId);
+		if (!leaf || leaf.id === "primary") return null;
+		return leaf.sessionId;
+	}, [splitState]);
 	const previewTabIdRef = useRef<string | null>(previewTabId);
 	previewTabIdRef.current = previewTabId;
 	const updatePreviewTabId = useCallback((next: string | null): void => {
@@ -8425,6 +8432,7 @@ function AppInner(): ReactNode {
 												rpc={rpc}
 												fallback={<ChatBootPlaceholder />}
 												chatView={{
+													focusedPanelSessionId: focusedSplitSessionId,
 													renderBotManagePane: props => <BotManagePane {...props} />,
 													renderComposer: props => <Composer {...props} />,
 													useExtensionScrollbarSkins,
