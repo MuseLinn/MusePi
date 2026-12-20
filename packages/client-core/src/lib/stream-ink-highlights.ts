@@ -21,6 +21,29 @@ export const STREAM_HIGHLIGHT_NAMES = [
 export const STREAM_FADE_STEP_MS = 60;
 export const STREAM_FADE_DURATION_MS = STREAM_HIGHLIGHT_NAMES.length * STREAM_FADE_STEP_MS;
 const MAX_ACTIVE_RANGES = 48;
+const STREAM_HIGHLIGHT_STYLE_ID = "musepi-stream-highlights";
+
+/**
+ * Inject `::highlight(...)` rules at runtime so CSS bundlers (lightningcss) do
+ * not choke on the Custom Highlight pseudo-element at build time while Chromium
+ * / Electron still paints all five feathering buckets natively.
+ */
+const STREAM_HIGHLIGHT_CSS = [
+	"::highlight(musepi-stream-f0) { color: color-mix(in oklab, var(--color-text) 22%, transparent); }",
+	"::highlight(musepi-stream-f1) { color: color-mix(in oklab, var(--color-text) 42%, transparent); }",
+	"::highlight(musepi-stream-f2) { color: color-mix(in oklab, var(--color-text) 62%, transparent); }",
+	"::highlight(musepi-stream-f3) { color: color-mix(in oklab, var(--color-text) 82%, transparent); }",
+	"::highlight(musepi-stream-f4) { color: color-mix(in oklab, var(--color-text) 94%, transparent); }",
+].join("\n");
+
+export function ensureStreamHighlightStyles(): void {
+	if (typeof document === "undefined") return;
+	if (document.getElementById(STREAM_HIGHLIGHT_STYLE_ID)) return;
+	const style = document.createElement("style");
+	style.id = STREAM_HIGHLIGHT_STYLE_ID;
+	style.textContent = STREAM_HIGHLIGHT_CSS;
+	document.head?.appendChild(style);
+}
 
 export function streamHighlightBucket(elapsedMs: number): number {
 	if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;
@@ -60,6 +83,7 @@ export class StreamInkFeatherController {
 	#ensureBuckets(): Highlight[] | null {
 		const env = getHighlightRegistry();
 		if (!env) return null;
+		ensureStreamHighlightStyles();
 		if (!this.#buckets) {
 			this.#buckets = STREAM_HIGHLIGHT_NAMES.map(name => {
 				const existing = env.registry.get(name);

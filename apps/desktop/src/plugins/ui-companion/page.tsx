@@ -20,10 +20,12 @@ import {
 	undoCompanionDesignApplication,
 } from "@musepi/client-core/src/lib/companion-designs";
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
+import { openNewChat } from "@musepi/client-core/src/lib/notification-nav";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { prefillComposer } from "../../lib/composer-prefill";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
 import {
 	artFormatForPackage,
@@ -246,7 +248,7 @@ export function CompanionCard({
 	return (
 		<SpotlightCard
 			className={`gui-pet-card${selected ? " gui-pet-card--selected" : ""}`}
-			spotlightColor="rgba(255, 255, 255, 0.09)"
+			spotlightColor="color-mix(in oklab, var(--color-accent) 14%, transparent)"
 		>
 			<div
 				role="radio"
@@ -1353,6 +1355,18 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											</button>
 											<button
 												type="button"
+												className="gui-btn gui-btn-primary"
+												data-pixel-session-create=""
+												onClick={() => {
+													const prompt = buildPixelPetDesignPrompt({ brief: pixelBrief });
+													openNewChat();
+													prefillComposer(prompt);
+												}}
+											>
+												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+											</button>
+											<button
+												type="button"
 												className={`gui-btn${pixelSessionOpen ? " gui-btn-primary" : ""}`}
 												data-pixel-session-toggle=""
 												onClick={() => {
@@ -1361,23 +1375,37 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 													setPixelSessionOpen(v => !v);
 												}}
 											>
-												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+												<Icon name="download" className="h-3.5 w-3.5" />
+												导入 JSON
 											</button>
 										</div>
 									)}
 									{style === "vector" && (
-										/* User SVG import — renderer-side file pick, no
-										 * desktop-shell gate (a file input works everywhere). */
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={importSvgPet}
-											disabled={importing}
-											title={t("settings.importSvg")}
-										>
-											<Icon name="file-add" className="h-3.5 w-3.5" />
-											{importing ? "…" : t("settings.importSvg")}
-										</button>
+										<div className="flex flex-wrap items-center gap-1.5">
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary"
+												data-vector-design-create=""
+												onClick={() => {
+													openNewChat();
+													prefillComposer(designPromptText);
+												}}
+											>
+												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+											</button>
+											{/* User SVG import — renderer-side file pick, no
+											 * desktop-shell gate (a file input works everywhere). */}
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={importSvgPet}
+												disabled={importing}
+												title={t("settings.importSvg")}
+											>
+												<Icon name="file-add" className="h-3.5 w-3.5" />
+												{importing ? "…" : t("settings.importSvg")}
+											</button>
+										</div>
 									)}
 									<input
 										ref={svgInputRef}
@@ -1401,10 +1429,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 						</div>
 						{style === "pixel" && pixelSessionOpen && (
 							<div className="gui-pixel-session-box" data-pixel-session-panel="">
-								<div className="gui-settings-row-label">通过 MusePi 会话创建或修改像素宠物</div>
+								<div className="gui-settings-row-label">导入像素宠物 JSON</div>
 								<div className="gui-settings-row-desc">
-									描述你想要的角色与配色，复制提示词发给任意 MusePi 会话；将返回的 JSON
-									代码块粘贴到下方即可直接预览并启用。
+									将 MusePi 会话返回的 JSON 代码块粘贴到下方即可直接预览并启用；也可在此填写想法后复制提示词。
 								</div>
 								<div className="flex flex-wrap items-center gap-2">
 									<input
@@ -1602,242 +1629,249 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 					</>
 				)}
 			</div>
-			{enabled && rpc && !designsUnavailable && (
-				<div className="gui-settings-section" data-agent-design-section="">
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<div className="min-w-0">
-							<div className="gui-settings-section-title">{t("settings.agentDesignSection")}</div>
-							<div className="gui-settings-section-desc">{t("settings.agentDesignSectionDescription")}</div>
-						</div>
-						<div className="flex items-center gap-2">
-							<button
-								type="button"
-								className="gui-btn gui-btn--icon"
-								aria-label={t("settings.agentDesignRefresh")}
-								title={t("settings.agentDesignRefresh")}
-								data-agent-design-refresh=""
-								disabled={designsLoading}
-								onClick={() => void refreshDesigns()}
-							>
-								<Icon name="refresh" className="h-3.5 w-3.5" />
-							</button>
-							<button
-								type="button"
-								className="gui-btn"
-								data-agent-design-open-prompt=""
-								onClick={() => setPromptOpen(open => !open)}
-							>
-								{t("settings.agentDesignUseAgent")}
-							</button>
-						</div>
-					</div>
-					<div className="gui-settings-row">
-						<div className="gui-settings-row-desc">{t("settings.agentDesignSaveHint")}</div>
-					</div>
-					{lastUndo && (
-						<div className="gui-settings-row" data-agent-design-undo-bar="">
-							<div className="gui-settings-row-desc">
-								{t("settings.agentDesignAppliedNotice", {
-									name:
-										designs.find(design => design.id === lastUndo.appliedDesignId)?.name ??
-										lastUndo.appliedDesignId,
-								})}
+			{enabled &&
+				rpc &&
+				!designsUnavailable &&
+				(style === "vector" || designs.length > 0 || designErrors.length > 0 || lastUndo !== null) && (
+					<div className="gui-settings-section" data-agent-design-section="">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<div className="min-w-0">
+								<div className="gui-settings-section-title">{t("settings.agentDesignSection")}</div>
+								<div className="gui-settings-section-desc">{t("settings.agentDesignSectionDescription")}</div>
 							</div>
-							<button
-								type="button"
-								className="gui-btn"
-								data-agent-design-undo=""
-								disabled={designBusy !== null}
-								onClick={() => void undoDesignApply()}
-							>
-								{t("settings.agentDesignUndo")}
-							</button>
-						</div>
-					)}
-					{designError && (
-						<div
-							className="mt-2 text-[12.5px] text-[var(--color-danger)]"
-							role="alert"
-							data-agent-design-error=""
-						>
-							{designError}
-						</div>
-					)}
-					{designErrors.length > 0 && (
-						<div
-							className="mt-2 text-[12.5px] text-[var(--color-danger)]"
-							role="alert"
-							data-agent-design-errors=""
-						>
-							{t("settings.agentDesignInvalidEntries", {
-								count: designErrors.length,
-								id: designErrors[0]!.id,
-								detail: designErrors[0]!.error,
-							})}
-						</div>
-					)}
-					{promptOpen && (
-						<div className="gui-settings-group-card mt-2" data-agent-design-prompt="">
-							<div className="gui-settings-row">
-								<textarea
-									className="gui-input min-h-[64px] w-full resize-y text-[12.5px]"
-									data-agent-design-brief=""
-									placeholder={t("settings.agentDesignBriefPlaceholder")}
-									aria-label={t("settings.agentDesignBriefLabel")}
-									value={designBrief}
-									onChange={e => setDesignBrief(e.target.value)}
-								/>
-							</div>
-							<div className="flex flex-wrap items-center gap-2">
-								<input
-									type="text"
-									className="gui-input min-w-[120px] flex-1"
-									data-agent-design-name=""
-									placeholder={t("settings.agentDesignNamePlaceholder")}
-									value={designName}
-									onChange={e => setDesignName(e.target.value)}
-								/>
-								<input
-									type="text"
-									className="gui-input min-w-[120px] flex-1"
-									data-agent-design-style=""
-									placeholder={t("settings.agentDesignStylePlaceholder")}
-									value={designStyle}
-									onChange={e => setDesignStyle(e.target.value)}
-								/>
-								<input
-									type="text"
-									className="gui-input min-w-[120px] flex-1"
-									data-agent-design-palette=""
-									placeholder={t("settings.agentDesignPalettePlaceholder")}
-									value={designPalette}
-									onChange={e => setDesignPalette(e.target.value)}
-								/>
-							</div>
-							<textarea
-								className="gui-input mt-2 min-h-[120px] w-full resize-y font-mono text-[11.5px]"
-								data-agent-design-prompt-text=""
-								readOnly
-								value={designPromptText}
-								aria-label={t("settings.agentDesignPromptHint")}
-							/>
-							<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-								<span className="gui-settings-row-desc">{t("settings.agentDesignPromptHint")}</span>
+							<div className="flex items-center gap-2">
 								<button
 									type="button"
-									className="gui-btn gui-btn-primary"
-									data-agent-design-copy=""
-									onClick={() => void copyDesignPrompt()}
+									className="gui-btn gui-btn--icon"
+									aria-label={t("settings.agentDesignRefresh")}
+									title={t("settings.agentDesignRefresh")}
+									data-agent-design-refresh=""
+									disabled={designsLoading}
+									onClick={() => void refreshDesigns()}
 								>
-									{promptCopied ? t("settings.agentDesignPromptCopied") : t("settings.agentDesignCopyPrompt")}
+									<Icon name="refresh" className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									className="gui-btn"
+									data-agent-design-open-prompt=""
+									onClick={() => setPromptOpen(open => !open)}
+								>
+									自定义提示词
 								</button>
 							</div>
 						</div>
-					)}
-					{designsLoading && designs.length === 0 ? (
 						<div className="gui-settings-row">
-							<div className="gui-settings-row-desc">{t("settings.agentDesignLoading")}</div>
+							<div className="gui-settings-row-desc">{t("settings.agentDesignSaveHint")}</div>
 						</div>
-					) : designs.length === 0 ? (
-						<div className="gui-settings-row">
-							<div className="gui-settings-row-desc" data-agent-design-empty="">
-								{t("settings.agentDesignEmpty")}
-							</div>
-						</div>
-					) : (
-						designs.map(design => {
-							const trialActive = trialDesignId === design.id;
-							const shownState: SvgSetState = trialActive ? trialState : "idle";
-							const applied = selectedArtId === companionDesignPackageId(design.id);
-							return (
-								<div
-									key={design.id}
-									className="gui-github-card flex-wrap"
-									data-agent-design={design.id}
-									data-agent-design-trial={trialActive ? "true" : "false"}
-									data-agent-design-preview-state={shownState}
-								>
-									<div
-										aria-hidden="true"
-										style={{
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "center",
-											width: 72,
-											height: 72,
-											flexShrink: 0,
-											marginRight: 12,
-										}}
-									>
-										<SpriteSheetArt
-											mood={svgSetPreviewMood(shownState)}
-											state={SVG_SET_PREVIEW_STATE[shownState]}
-											direction={shownState === "running_right" ? "right" : "left"}
-											src={design.states.idle!}
-											width={design.width}
-											height={design.height}
-											format="svgset"
-											svgStates={design.states}
-											contentH={design.height}
-											smooth
-										/>
-									</div>
-									<div className="min-w-0 flex-1">
-										<div className="flex flex-wrap items-center gap-1.5">
-											<span className="font-medium">{design.name}</span>
-											<span className="gui-badge" data-agent-design-source="">
-												{t("settings.agentDesignSource")}
-											</span>
-											{applied && (
-												<span className="gui-badge" data-agent-design-applied="">
-													{t("settings.agentDesignApplied")}
-												</span>
-											)}
-										</div>
-										{design.description && (
-											<div className="text-[12px] text-[var(--color-text-muted)]">{design.description}</div>
-										)}
-										<div
-											className="mt-2 flex flex-wrap items-center gap-1"
-											role="group"
-											aria-label={design.name}
-										>
-											{SVG_SET_STATES.filter(state => design.states[state]).map(state => (
-												<button
-													key={state}
-													type="button"
-													className="gui-btn"
-													aria-pressed={trialActive && shownState === state}
-													data-agent-design-state={state}
-													onClick={() => {
-														setTrialDesignId(design.id);
-														setTrialState(state);
-														setDesignError(null);
-													}}
-												>
-													{t(SVG_STATE_LABEL_KEY[state])}
-												</button>
-											))}
-										</div>
-									</div>
-									<div className="flex shrink-0 items-center justify-end gap-1.5">
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary"
-											data-agent-design-apply={design.id}
-											disabled={designBusy !== null}
-											onClick={() => void applyDesign(design)}
-										>
-											{designBusy === design.id ? t("settings.loading") : t("settings.agentDesignApply")}
-										</button>
-									</div>
+						{lastUndo && (
+							<div className="gui-settings-row" data-agent-design-undo-bar="">
+								<div className="gui-settings-row-desc">
+									{t("settings.agentDesignAppliedNotice", {
+										name:
+											designs.find(design => design.id === lastUndo.appliedDesignId)?.name ??
+											lastUndo.appliedDesignId,
+									})}
 								</div>
-							);
-						})
-					)}
-					{designsLoaded && designs.length === 0 && !designsLoading && designErrors.length === 0 && null}
-				</div>
-			)}
+								<button
+									type="button"
+									className="gui-btn"
+									data-agent-design-undo=""
+									disabled={designBusy !== null}
+									onClick={() => void undoDesignApply()}
+								>
+									{t("settings.agentDesignUndo")}
+								</button>
+							</div>
+						)}
+						{designError && (
+							<div
+								className="mt-2 text-[12.5px] text-[var(--color-danger)]"
+								role="alert"
+								data-agent-design-error=""
+							>
+								{designError}
+							</div>
+						)}
+						{designErrors.length > 0 && (
+							<div
+								className="mt-2 text-[12.5px] text-[var(--color-danger)]"
+								role="alert"
+								data-agent-design-errors=""
+							>
+								{t("settings.agentDesignInvalidEntries", {
+									count: designErrors.length,
+									id: designErrors[0]!.id,
+									detail: designErrors[0]!.error,
+								})}
+							</div>
+						)}
+						{promptOpen && (
+							<div className="gui-settings-group-card mt-2" data-agent-design-prompt="">
+								<div className="gui-settings-row">
+									<textarea
+										className="gui-input min-h-[64px] w-full resize-y text-[12.5px]"
+										data-agent-design-brief=""
+										placeholder={t("settings.agentDesignBriefPlaceholder")}
+										aria-label={t("settings.agentDesignBriefLabel")}
+										value={designBrief}
+										onChange={e => setDesignBrief(e.target.value)}
+									/>
+								</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<input
+										type="text"
+										className="gui-input min-w-[120px] flex-1"
+										data-agent-design-name=""
+										placeholder={t("settings.agentDesignNamePlaceholder")}
+										value={designName}
+										onChange={e => setDesignName(e.target.value)}
+									/>
+									<input
+										type="text"
+										className="gui-input min-w-[120px] flex-1"
+										data-agent-design-style=""
+										placeholder={t("settings.agentDesignStylePlaceholder")}
+										value={designStyle}
+										onChange={e => setDesignStyle(e.target.value)}
+									/>
+									<input
+										type="text"
+										className="gui-input min-w-[120px] flex-1"
+										data-agent-design-palette=""
+										placeholder={t("settings.agentDesignPalettePlaceholder")}
+										value={designPalette}
+										onChange={e => setDesignPalette(e.target.value)}
+									/>
+								</div>
+								<textarea
+									className="gui-input mt-2 min-h-[120px] w-full resize-y font-mono text-[11.5px]"
+									data-agent-design-prompt-text=""
+									readOnly
+									value={designPromptText}
+									aria-label={t("settings.agentDesignPromptHint")}
+								/>
+								<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+									<span className="gui-settings-row-desc">{t("settings.agentDesignPromptHint")}</span>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										data-agent-design-copy=""
+										onClick={() => void copyDesignPrompt()}
+									>
+										{promptCopied
+											? t("settings.agentDesignPromptCopied")
+											: t("settings.agentDesignCopyPrompt")}
+									</button>
+								</div>
+							</div>
+						)}
+						{designsLoading && designs.length === 0 ? (
+							<div className="gui-settings-row">
+								<div className="gui-settings-row-desc">{t("settings.agentDesignLoading")}</div>
+							</div>
+						) : designs.length === 0 ? (
+							<div className="gui-settings-row">
+								<div className="gui-settings-row-desc" data-agent-design-empty="">
+									{t("settings.agentDesignEmpty")}
+								</div>
+							</div>
+						) : (
+							designs.map(design => {
+								const trialActive = trialDesignId === design.id;
+								const shownState: SvgSetState = trialActive ? trialState : "idle";
+								const applied = selectedArtId === companionDesignPackageId(design.id);
+								return (
+									<div
+										key={design.id}
+										className="gui-github-card flex-wrap"
+										data-agent-design={design.id}
+										data-agent-design-trial={trialActive ? "true" : "false"}
+										data-agent-design-preview-state={shownState}
+									>
+										<div
+											aria-hidden="true"
+											style={{
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+												width: 72,
+												height: 72,
+												flexShrink: 0,
+												marginRight: 12,
+											}}
+										>
+											<SpriteSheetArt
+												mood={svgSetPreviewMood(shownState)}
+												state={SVG_SET_PREVIEW_STATE[shownState]}
+												direction={shownState === "running_right" ? "right" : "left"}
+												src={design.states.idle!}
+												width={design.width}
+												height={design.height}
+												format="svgset"
+												svgStates={design.states}
+												contentH={design.height}
+												smooth
+											/>
+										</div>
+										<div className="min-w-0 flex-1">
+											<div className="flex flex-wrap items-center gap-1.5">
+												<span className="font-medium">{design.name}</span>
+												<span className="gui-badge" data-agent-design-source="">
+													{t("settings.agentDesignSource")}
+												</span>
+												{applied && (
+													<span className="gui-badge" data-agent-design-applied="">
+														{t("settings.agentDesignApplied")}
+													</span>
+												)}
+											</div>
+											{design.description && (
+												<div className="text-[12px] text-[var(--color-text-muted)]">
+													{design.description}
+												</div>
+											)}
+											<div
+												className="mt-2 flex flex-wrap items-center gap-1"
+												role="group"
+												aria-label={design.name}
+											>
+												{SVG_SET_STATES.filter(state => design.states[state]).map(state => (
+													<button
+														key={state}
+														type="button"
+														className="gui-btn"
+														aria-pressed={trialActive && shownState === state}
+														data-agent-design-state={state}
+														onClick={() => {
+															setTrialDesignId(design.id);
+															setTrialState(state);
+															setDesignError(null);
+														}}
+													>
+														{t(SVG_STATE_LABEL_KEY[state])}
+													</button>
+												))}
+											</div>
+										</div>
+										<div className="flex shrink-0 items-center justify-end gap-1.5">
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary"
+												data-agent-design-apply={design.id}
+												disabled={designBusy !== null}
+												onClick={() => void applyDesign(design)}
+											>
+												{designBusy === design.id ? t("settings.loading") : t("settings.agentDesignApply")}
+											</button>
+										</div>
+									</div>
+								);
+							})
+						)}
+						{designsLoaded && designs.length === 0 && !designsLoading && designErrors.length === 0 && null}
+					</div>
+				)}
 		</>
 	);
 }

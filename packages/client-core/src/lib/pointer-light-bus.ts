@@ -54,8 +54,24 @@ export function computePointerLight(
 	return { localX, localY, strength, edgeAlpha, inside };
 }
 
+export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
+	".gui-edge-glow",
+	".gui-settings-group-card",
+	".gui-layout-card",
+	".gui-pet-card",
+	".gui-pet-capsule-preview",
+	".gui-pet-trigger",
+	".gui-pixel-editor",
+	".gui-github-card",
+	".gui-usage-panel",
+].join(", ");
+
 class PointerLightBus {
 	#entries = new Set<SurfaceEntry>();
+	#elementCounts = new Map<HTMLElement, number>();
+	#autoDisposers = new Map<HTMLElement, () => void>();
+	#autoObserver: MutationObserver | null = null;
+	#autoScanRaf = 0;
 	#resizeObserver: ResizeObserver | null = null;
 	#pointerX = -9999;
 	#pointerY = -9999;
@@ -63,13 +79,17 @@ class PointerLightBus {
 	#bound = false;
 	#blurred = false;
 
+	hasElement(element: HTMLElement): boolean {
+		return (this.#elementCounts.get(element) ?? 0) > 0;
+	}
+
 	register(element: HTMLElement, options: PointerLightOptions = {}): () => void {
 		const entry: SurfaceEntry = {
 			element,
 			target: options.target ?? element,
-			glowSize: options.glowSize ?? 240,
-			nearDistance: options.nearDistance ?? 160,
-			restingOpacity: options.restingOpacity ?? 0.25,
+			glowSize: options.glowSize ?? 300,
+			nearDistance: options.nearDistance ?? 220,
+			restingOpacity: options.restingOpacity ?? 0,
 			rect: null,
 			lastX: Number.NaN,
 			lastY: Number.NaN,
@@ -78,6 +98,7 @@ class PointerLightBus {
 			dirty: true,
 		};
 		this.#entries.add(entry);
+		this.#elementCounts.set(element, (this.#elementCounts.get(element) ?? 0) + 1);
 		this.#seedStyle(entry);
 		this.#ensureBound();
 		this.#observe(element);
@@ -85,11 +106,61 @@ class PointerLightBus {
 
 		return () => {
 			this.#entries.delete(entry);
-			this.#resizeObserver?.unobserve(element);
-			this.#clearStyle(entry);
+			const nextCount = (this.#elementCounts.get(element) ?? 1) - 1;
+			if (nextCount <= 0) {
+				this.#elementCounts.delete(element);
+				this.#resizeObserver?.unobserve(element);
+				this.#clearStyle(entry);
+			} else {
+				this.#elementCounts.set(element, nextCount);
+			}
 			if (this.#entries.size === 0) {
 				this.#teardown();
 			}
+		};
+	}
+
+	initAutoBind(selector = DEFAULT_AUTO_POINTER_LIGHT_SELECTOR): () => void {
+		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => {};
+		const scan = (): void => {
+			this.#autoScanRaf = 0;
+			const matched = new Set<HTMLElement>(document.querySelectorAll<HTMLElement>(selector));
+			for (const [el, dispose] of this.#autoDisposers) {
+				if (!el.isConnected || !matched.has(el)) {
+					dispose();
+					this.#autoDisposers.delete(el);
+				}
+			}
+			for (const el of matched) {
+				if (this.#autoDisposers.has(el) || this.hasElement(el)) continue;
+				const dispose = this.register(el, { glowSize: 300, nearDistance: 220, restingOpacity: 0 });
+				this.#autoDisposers.set(el, dispose);
+			}
+		};
+		const scheduleScan = (): void => {
+			if (this.#autoScanRaf || typeof requestAnimationFrame === "undefined") return;
+			this.#autoScanRaf = requestAnimationFrame(scan);
+		};
+		scan();
+		this.#autoObserver?.disconnect();
+		this.#autoObserver = new MutationObserver(records => {
+			for (const rec of records) {
+				if (rec.addedNodes.length > 0 || rec.removedNodes.length > 0) {
+					scheduleScan();
+					break;
+				}
+			}
+		});
+		this.#autoObserver.observe(document.body, { childList: true, subtree: true });
+		return () => {
+			if (this.#autoScanRaf && typeof cancelAnimationFrame !== "undefined") {
+				cancelAnimationFrame(this.#autoScanRaf);
+				this.#autoScanRaf = 0;
+			}
+			this.#autoObserver?.disconnect();
+			this.#autoObserver = null;
+			for (const dispose of this.#autoDisposers.values()) dispose();
+			this.#autoDisposers.clear();
 		};
 	}
 
@@ -265,4 +336,8 @@ const singleton = new PointerLightBus();
 
 export function registerPointerLightSurface(element: HTMLElement, options?: PointerLightOptions): () => void {
 	return singleton.register(element, options);
+}
+
+export function initPointerLightAutoBind(selector?: string): () => void {
+	return singleton.initAutoBind(selector);
 }

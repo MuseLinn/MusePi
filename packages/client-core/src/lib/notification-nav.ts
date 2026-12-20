@@ -7,6 +7,8 @@
  * does not have to thread a callback through the header.
  */
 export const OPEN_NOTIFICATION_INBOX_EVENT = "musepi-open-notifications";
+/** Open a fresh empty-state chat composer (leaving settings/other views). */
+export const OPEN_NEW_CHAT_EVENT = "musepi-open-new-chat";
 /** Leave the notification surface for the conversation a note belongs in. */
 export const OPEN_NOTIFICATION_CHAT_EVENT = "musepi-open-notification-chat";
 /** Open the SPECIFIC conversation that raised a note. The payload carries the
@@ -24,6 +26,18 @@ export function subscribeNotificationInboxRequest(listener: () => void): () => v
 	const handler = (): void => listener();
 	window.addEventListener(OPEN_NOTIFICATION_INBOX_EVENT, handler);
 	return () => window.removeEventListener(OPEN_NOTIFICATION_INBOX_EVENT, handler);
+}
+
+export function openNewChat(): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_NEW_CHAT_EVENT));
+}
+
+export function subscribeNewChatRequest(listener: () => void): () => void {
+	if (typeof window === "undefined") return () => {};
+	const handler = (): void => listener();
+	window.addEventListener(OPEN_NEW_CHAT_EVENT, handler);
+	return () => window.removeEventListener(OPEN_NEW_CHAT_EVENT, handler);
 }
 
 export function openNotificationChat(): void {

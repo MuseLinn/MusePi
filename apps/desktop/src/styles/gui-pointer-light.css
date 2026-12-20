@@ -1,26 +1,91 @@
-/* Shared pointer-light bus: restrained 1px --accent near-field edge glow
- * and GPU-only radial inner wash. Sleeps cleanly on blur / reduced motion. */
+/* Shared pointer-light bus: unified 1.5px --accent near-field edge glow
+ * and subtle GPU-only radial inner wash across new and existing cards.
+ * Sleeps cleanly on blur / reduced motion. */
 
-.gui-edge-glow,
-.gui-spotlight {
+:is(
+		.gui-edge-glow,
+		.gui-spotlight,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	) {
 	position: relative;
+	isolation: isolate;
 }
 
-.gui-edge-glow::after,
-.gui-spotlight::after {
+/* Soft inner radial wash — SpotlightCard renders its own .gui-spotlight-glow,
+ * so skip ::before there to avoid double painting. */
+:is(
+		.gui-edge-glow,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	):not(.gui-spotlight)::before {
 	content: "";
 	position: absolute;
 	inset: 0;
 	border-radius: inherit;
-	padding: 1px;
+	pointer-events: none;
+	z-index: -1;
+	opacity: var(--gui-ptr-strength, 0);
+	background: radial-gradient(
+		var(--gui-ptr-size, 300px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 11%, transparent),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 4%, transparent) 46%,
+		transparent 74%
+	);
+	transition: opacity 220ms ease;
+}
+
+[data-theme="dark"]
+	:is(
+		.gui-edge-glow,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	):not(.gui-spotlight)::before {
+	background: radial-gradient(
+		var(--gui-ptr-size, 300px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 15%, transparent),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 5%, transparent) 46%,
+		transparent 74%
+	);
+}
+
+/* Crisp 1.5px near-field border highlight (darker warm accent in light mode
+ * so it reads clearly on cream/white cards; luminous accent in dark mode). */
+:is(
+		.gui-edge-glow,
+		.gui-spotlight,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	padding: 1.5px;
 	pointer-events: none;
 	z-index: 3;
 	opacity: var(--gui-ptr-edge-a, 0);
 	background: radial-gradient(
-		220px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 62%, white 18%),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 22%, transparent) 44%,
-		transparent 74%
+		280px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 92%, black 6%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 42%, transparent) 48%,
+		transparent 78%
 	);
 	-webkit-mask:
 		linear-gradient(#000 0 0) content-box,
@@ -30,17 +95,74 @@
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
 	mask-composite: exclude;
-	transition: opacity 160ms ease;
+	transition: opacity 150ms ease;
 }
 
-.gui-motion-off .gui-edge-glow::after,
-.gui-motion-off .gui-spotlight::after {
+[data-theme="dark"]
+	:is(
+		.gui-edge-glow,
+		.gui-spotlight,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	)::after {
+	background: radial-gradient(
+		280px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 82%, white 22%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 40%, transparent) 48%,
+		transparent 78%
+	);
+}
+
+.gui-motion-off
+	:is(
+		.gui-edge-glow,
+		.gui-spotlight,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	)::before,
+.gui-motion-off
+	:is(
+		.gui-edge-glow,
+		.gui-spotlight,
+		.gui-settings-group-card,
+		.gui-pet-capsule-preview,
+		.gui-pet-trigger,
+		.gui-pixel-editor,
+		.gui-github-card,
+		.gui-usage-panel
+	)::after {
 	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-edge-glow::after,
-	.gui-spotlight::after {
+	:is(
+			.gui-edge-glow,
+			.gui-spotlight,
+			.gui-settings-group-card,
+			.gui-pet-capsule-preview,
+			.gui-pet-trigger,
+			.gui-pixel-editor,
+			.gui-github-card,
+			.gui-usage-panel
+		)::before,
+	:is(
+			.gui-edge-glow,
+			.gui-spotlight,
+			.gui-settings-group-card,
+			.gui-pet-capsule-preview,
+			.gui-pet-trigger,
+			.gui-pixel-editor,
+			.gui-github-card,
+			.gui-usage-panel
+		)::after {
 		display: none;
 	}
 }

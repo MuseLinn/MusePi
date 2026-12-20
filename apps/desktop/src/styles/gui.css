@@ -40,7 +40,6 @@
 @import "./gui-thinking-slider.css";
 @import "./gui-welcome-stats.css";
 @import "./gui-layout-onboarding.css";
-@import "./gui-stream-highlights.css";
 /* The window-drag contract: the single owner of `-webkit-app-region`. After
  * every component sheet so its band/opt-out lists and its control safety net
  * win over legacy component rules. */

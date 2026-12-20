@@ -108,6 +108,7 @@ import {
 	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
 import {
+	subscribeNewChatRequest,
 	subscribeNotificationChatRequest,
 	subscribeNotificationInboxRequest,
 	subscribeNotificationSessionRequest,
@@ -2163,6 +2164,7 @@ function AppInner(): ReactNode {
 			_destinationId?: string,
 		): void => {},
 	);
+	const startNewTaskRef = useRef((_memoryMode?: SessionMemoryMode): void => {});
 	useEffect(() => {
 		const onOpenBoard = (e: Event) => {
 			const id = (e as CustomEvent<{ id?: string }>).detail?.id;
@@ -2232,6 +2234,7 @@ function AppInner(): ReactNode {
 		// A note's "fix with agent" hands its text to the composer and asks for
 		// the chat surface; the shell owns which session that is.
 		const unsubscribeNoticeChat = subscribeNotificationChatRequest(() => viewSwapRef.current("chat"));
+		const unsubscribeNewChat = subscribeNewChatRequest(() => startNewTaskRef.current("persistent"));
 		// A note that names its conversation opens THAT one. The shell owns which
 		// session is focused, so the bell hands the id over rather than switching
 		// by itself.
@@ -2247,6 +2250,7 @@ function AppInner(): ReactNode {
 		return () => {
 			unsubscribeNotices();
 			unsubscribeNoticeChat();
+			unsubscribeNewChat();
 			unsubscribeNoticeSession();
 			window.removeEventListener("musepi-open-board", onOpenBoard);
 			window.removeEventListener("musepi-open-scheduled-task", onOpenScheduledTask);
@@ -5254,6 +5258,7 @@ function AppInner(): ReactNode {
 		},
 		[changeWelcomeMemoryMode],
 	);
+	startNewTaskRef.current = startNewTask;
 
 	/** 空态(design 模式页 / 欢迎页)的文件附件:这两处都没有工作区,上传
 	 *  只能发生在会话创建之后 —— 内容地址(blob://)前缀到提示词上再发送

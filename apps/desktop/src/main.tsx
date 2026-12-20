@@ -1,5 +1,6 @@
 import { reportGuiError } from "@musepi/client-core";
 import { applyInterfaceLayoutToDocument } from "@musepi/client-core/src/lib/interface-layout";
+import { initPointerLightAutoBind } from "@musepi/client-core/src/lib/pointer-light-bus";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { setShortcutPlatform } from "@musepi/client-ui-primitives";
 import { createRoot } from "react-dom/client";
@@ -57,6 +58,7 @@ setShortcutPlatform(shellPlatform());
 // window edge in Electron) with one clamped floating tooltip.
 initTooltips();
 applyInterfaceLayoutToDocument();
+initPointerLightAutoBind();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
