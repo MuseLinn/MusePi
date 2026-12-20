@@ -56,6 +56,29 @@ export function ImageStatusGrid({
 					? slots.slice(4).filter(item => item.state === "generating" || item.state === "queued").length
 					: 0;
 
+				const overflowText = `+${overflowCount}${hiddenGenerating > 0 ? ` · ${hiddenGenerating}…` : ""}${hiddenErrors > 0 ? ` · ${hiddenErrors}!` : ""}`;
+				const overflowBadge = showOverflow ? (
+					slot.state !== "done" && gallery.length > 0 && onOpen ? (
+						<button
+							type="button"
+							className="tr-img-status-overflow"
+							aria-label={t("settings.previewImage")}
+							onClick={() =>
+								onOpen(
+									0,
+									gallery.map(({ src, alt: itemAlt }) => ({ src, alt: itemAlt })),
+								)
+							}
+						>
+							{overflowText}
+						</button>
+					) : (
+						<span className="tr-img-status-overflow" aria-hidden="true">
+							{overflowText}
+						</span>
+					)
+				) : null;
+
 				if (slot.state === "done" && slot.src) {
 					const alt = slot.alt ?? t("tools.toolResultWithCount", { count: String(index + 1) });
 					return (
@@ -75,13 +98,7 @@ export function ImageStatusGrid({
 							}}
 						>
 							<img src={slot.src} alt={alt} loading="lazy" decoding="async" />
-							{showOverflow && (
-								<span className="tr-img-status-overflow" aria-hidden="true">
-									+{overflowCount}
-									{hiddenGenerating > 0 ? ` · ${hiddenGenerating}…` : ""}
-									{hiddenErrors > 0 ? ` · ${hiddenErrors}!` : ""}
-								</span>
-							)}
+							{overflowBadge}
 						</button>
 					);
 				}
@@ -95,11 +112,7 @@ export function ImageStatusGrid({
 						>
 							<div className="tr-img-ph-title">{t("tools.error")}</div>
 							{slot.error && <div className="tr-img-ph-prompt">{slot.error}</div>}
-							{showOverflow && (
-								<span className="tr-img-status-overflow" aria-hidden="true">
-									+{overflowCount}
-								</span>
-							)}
+							{overflowBadge}
 						</div>
 					);
 				}
@@ -115,11 +128,7 @@ export function ImageStatusGrid({
 							{slot.state === "queued" ? t("tools.jobsQueued") : t("settings.generatingImage")}
 						</div>
 						{slot.prompt && <div className="tr-img-ph-prompt">{slot.prompt}</div>}
-						{showOverflow && (
-							<span className="tr-img-status-overflow" aria-hidden="true">
-								+{overflowCount}
-							</span>
-						)}
+						{overflowBadge}
 					</div>
 				);
 			})}
