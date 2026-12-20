@@ -44,6 +44,7 @@ function GroupedSessionListInner({
 	statuses,
 	manualTags,
 	emojis,
+	subtitles,
 	searchQuery,
 	retitlingId,
 	onRenameSession,
@@ -62,11 +63,13 @@ function GroupedSessionListInner({
 	/** Session id whose title an AI rename is generating — forwarded so that
 	 *  row shows its spinner. */
 	retitlingId?: string | null;
-	/** Lifecycle status per session id — tints member rows' left square. */
+	/** Lifecycle status per session id (kept for caller compatibility). */
 	statuses?: ReadonlyMap<string, SessionStatus>;
-	/** User-assigned color per session id (manual override of status). */
+	/** User-assigned color per session id (kept for caller compatibility). */
 	manualTags?: ReadonlyMap<string, SessionStatus>;
 	emojis?: ReadonlyMap<string, string>;
+	/** Optional muted project subtitle per session id. */
+	subtitles?: ReadonlyMap<string, string>;
 	/** Active session-search query — forwarded so matched titles are marked. */
 	searchQuery?: string;
 	onRenameSession?(id: string, title: string): void;
@@ -81,10 +84,6 @@ function GroupedSessionListInner({
 	const groups = useMemo(() => {
 		const buckets = new Map<string, SessionListNode[]>();
 		for (const n of nodes) {
-			// Bucket by LAST-ACTIVITY (openchamber `time.updated` parity, the same
-			// key the in-group SessionList sorts by): a session created last week
-			// but resumed today belongs under "today", not "earlier" (creation
-			// time). Fall back to the creation timestamp for old daemons.
 			const g = dateGroup(n.entry.updatedAt ?? n.entry.timestamp) || "earlier";
 			const list = buckets.get(g) ?? [];
 			list.push(n);
@@ -96,9 +95,6 @@ function GroupedSessionListInner({
 		[...groups.keys()].filter(g => !GROUP_ORDER.includes(g)),
 	);
 	if (ordered.length === 0) {
-		// An active search already states its own result (count / no-match copy),
-		// and its matches may sit in other sections (pinned, 例行任务) — the
-		// empty-workspace fallback would contradict that.
 		if (searchQuery?.trim()) return null;
 		return <p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">{t("transcript.noSessionsYet")}</p>;
 	}
@@ -106,8 +102,6 @@ function GroupedSessionListInner({
 		<>
 			{ordered.map(g => (
 				<div key={g} className="mb-1.5">
-					{/* ZCode group header: sentence case, low-contrast, generous
-					 * spacing — no uppercase, no bright text. */}
 					<div className="gui-group-label px-2 pb-1 pt-2.5">{g}</div>
 					<SessionList
 						nodes={groups.get(g)!}
@@ -122,6 +116,7 @@ function GroupedSessionListInner({
 						statuses={statuses}
 						manualTags={manualTags}
 						emojis={emojis}
+						subtitles={subtitles}
 						onRenameSession={onRenameSession}
 						searchQuery={searchQuery}
 						retitlingId={retitlingId}

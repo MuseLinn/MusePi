@@ -1,4 +1,4 @@
-import { compactAge, type TranslationKey, t } from "@musepi/client-core";
+import { compactAge, t } from "@musepi/client-core";
 import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
@@ -21,37 +21,8 @@ export type { SessionListEntry, SessionListNode } from "@musepi/client-core/src/
  * `lib/message-tree.ts`(buildMessageTree),对应 TUI `/tree` / 未来 `/trace`。
  */
 
-/** Session status labels are keyed per status id (closed set, from
- *  session.list). */
-const SESSION_STATUS_KEY: Record<string, TranslationKey> = {
-	aborted: "sessions.sessionStatusAborted",
-	complete: "sessions.sessionStatusComplete",
-	error: "sessions.sessionStatusError",
-	interrupted: "sessions.sessionStatusInterrupted",
-	pending: "sessions.sessionStatusPending",
-	unknown: "sessions.sessionStatusUnknown",
-};
-
-/** Session lifecycle status (TUI session-list parity). */
+/** Session lifecycle status (kept exported for legacy callers). */
 export type SessionStatus = "complete" | "interrupted" | "aborted" | "error" | "pending" | "unknown";
-
-/**
- * Status → color token (kimiwork 状态色 parity): the row's left square uses
- * this. Interrupted = warning (orange) so unfinished work pops; complete =
- * success (green); error = danger; aborted = muted; pending = accent.
- */
-const STATUS_COLOR: Record<SessionStatus, string | undefined> = {
-	complete: "var(--color-ok)",
-	interrupted: "var(--color-warning)",
-	aborted: "var(--color-text-faint)",
-	error: "var(--color-danger)",
-	pending: "var(--color-accent)",
-	unknown: undefined,
-};
-
-/** Row's left-square fill: manual tag wins over derived status, both
- *  resolved through the same STATUS_COLOR map. (Logic inlined in the
- *  render — `const status = manualTags?.get(id) ?? statuses?.get(id)`) */
 
 /** Shared wall clock for the compact row ages: `session.tree` only arrives on
  *  events (turn end, create, select), so a row that idles would keep reading
@@ -406,7 +377,6 @@ const SessionRow = memo(function SessionRow({
 	paused,
 	working,
 	retitling,
-	status,
 	untitled,
 	indent,
 	continuations,
@@ -418,6 +388,7 @@ const SessionRow = memo(function SessionRow({
 	collapsed,
 	anim,
 	needsYou,
+	subtitle,
 	onToggleCollapse,
 	onSelect,
 	onContextMenu,
@@ -450,7 +421,6 @@ const SessionRow = memo(function SessionRow({
 	/** An AI rename (`session.retitle`) is generating this row's title — the
 	 *  row shows a spinner until the request settles. */
 	retitling: boolean;
-	status?: SessionStatus;
 	untitled: boolean;
 	indent: number;
 	/** Per ancestor guide level: whether that line continues below this row. */
@@ -471,37 +441,19 @@ const SessionRow = memo(function SessionRow({
 	/** 这个会话欠用户东西（待审批 / 待回答 / 待回复）：行尾出现提示标记,
 	 *  也是悬浮卡去拉明细的唯一判据。 */
 	needsYou: boolean;
+	/** Optional muted project subtitle shown beneath the title in status/flat views. */
+	subtitle?: string;
 	onToggleCollapse?(id: string): void;
 	onSelect(id: string): void;
 	onContextMenu?(sessionId: string, x: number, y: number): void;
 	/** Double-click title inline rename. Absent keeps the title read-only. */
 	onRename?(id: string, title: string): void;
 }): ReactNode {
-	const fill = status ? STATUS_COLOR[status] : undefined;
 	const itemRef = useRef<HTMLLIElement | null>(null);
-	const titleRef = useRef<HTMLSpanElement | null>(null);
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
 	const cancelTitleEdit = useRef(false);
 	const titleCommitted = useRef(false);
-	/** Long titles scroll on hover (kimi-code parity): measure how far the text
-	 *  runs past the column and publish the travel distance. CSS moves the inner
-	 *  span after a short delay; a title that fits gets no motion at all. */
-	const measureTitleScroll = (): void => {
-		const title = titleRef.current;
-		const inner = title?.firstElementChild as HTMLElement | null;
-		if (!title || !inner) return;
-		const over = inner.scrollWidth - title.clientWidth;
-		if (over <= 2) {
-			title.classList.remove("gui-session-title--scrollable");
-			return;
-		}
-		// A little air past the end so the last glyph clears the fade.
-		const distance = over + 24;
-		title.style.setProperty("--gui-title-shift", `${-distance}px`);
-		title.style.setProperty("--gui-title-dur", `${Math.round(distance * 25)}ms`);
-		title.classList.add("gui-session-title--scrollable");
-	};
 	const commitTitle = (): void => {
 		if (titleCommitted.current) return;
 		titleCommitted.current = true;
@@ -551,155 +503,141 @@ const SessionRow = memo(function SessionRow({
 		};
 	}, [anim]);
 	const rowMainContent = (
-		<>
-			{/* Lifecycle status square (TUI session-list parity): a
-			 * per-session color chip that survives without grouping —
-			 * interrupted (warning) / complete (success) / error /
-			 * aborted / pending, or the user's manual color. */}
-			<span
-				className="gui-session-status"
-				aria-hidden="true"
-				style={fill ? { background: fill } : undefined}
-				title={status ? t(SESSION_STATUS_KEY[status] ?? status) : undefined}
-			/>
-			{treeGuides(indent, continuations)}
-			{emoji && (
-				<span className="gui-session-emoji" aria-hidden="true">
-					{emoji}
-				</span>
-			)}
-			{editingTitle ? (
-				<input
-					className="gui-session-title gui-session-title-input"
-					value={titleDraft}
-					autoFocus
-					aria-label={t("settings.renameTask")}
-					placeholder={t("transcript.untitledSession")}
-					onClick={event => event.stopPropagation()}
-					onDoubleClick={event => event.stopPropagation()}
-					onDragStart={event => event.stopPropagation()}
-					onChange={event => setTitleDraft(event.target.value)}
-					onBlur={commitTitle}
-					onKeyDown={event => {
-						if (event.key === "Enter") {
+		<div className="gui-session-row-body">
+			<div className="gui-session-row-headline">
+				{treeGuides(indent, continuations)}
+				{emoji && (
+					<span className="gui-session-emoji" aria-hidden="true">
+						{emoji}
+					</span>
+				)}
+				{editingTitle ? (
+					<input
+						className="gui-session-title gui-session-title-input"
+						value={titleDraft}
+						autoFocus
+						aria-label={t("settings.renameTask")}
+						placeholder={t("transcript.untitledSession")}
+						onClick={event => event.stopPropagation()}
+						onDoubleClick={event => event.stopPropagation()}
+						onDragStart={event => event.stopPropagation()}
+						onChange={event => setTitleDraft(event.target.value)}
+						onBlur={commitTitle}
+						onKeyDown={event => {
+							if (event.key === "Enter") {
+								event.preventDefault();
+								commitTitle();
+							} else if (event.key === "Escape") {
+								event.preventDefault();
+								cancelTitleEdit.current = true;
+								setEditingTitle(false);
+							}
+						}}
+					/>
+				) : (
+					<span
+						className="gui-session-title"
+						title={onRename ? t("settings.renameTask") : undefined}
+						onDoubleClick={event => {
+							if (!onRename) return;
 							event.preventDefault();
-							commitTitle();
-						} else if (event.key === "Escape") {
-							event.preventDefault();
-							cancelTitleEdit.current = true;
-							setEditingTitle(false);
-						}
-					}}
-				/>
-			) : (
-				<span
-					ref={titleRef}
-					className="gui-session-title"
-					title={onRename ? t("settings.renameTask") : undefined}
-					onDoubleClick={event => {
-						if (!onRename) return;
-						event.preventDefault();
-						event.stopPropagation();
-						beginTitleEdit();
-					}}
-				>
-					{/* The inner span is the travel surface: the column keeps its
-					 * width and mask, the text moves under it on hover. */}
-					<span className="gui-session-title-inner">
+							event.stopPropagation();
+							beginTitleEdit();
+						}}
+					>
 						{searchQuery.trim() ? <SearchHitText text={label} query={searchQuery} /> : label}
 					</span>
-				</span>
-			)}
-			{failed && (
-				// Accessible marker: the row's dot is otherwise a ::after the
-				// screen reader never sees. Same reason as the working chip.
-				<span
-					className="gui-dot gui-dot-danger gui-session-failed"
-					role="img"
-					aria-label={t("general.sessionUnreadFailed")}
-					title={t("general.sessionUnreadFailed")}
-				/>
-			)}
-			{needsYou && (
-				// 行尾的「需要你」标记：一个点，不是图标堆。它以文字可读名暴露，
-				// 因为它是整行唯一说明"这个会话在等你"的信号。
-				<span
-					className="gui-session-needs-you"
-					role="img"
-					aria-label={t("general.needsMeRowMarker")}
-					title={t("general.needsMeRowMarker")}
-				/>
-			)}
-			{retitling && (
-				<span
-					className="gui-tree-working"
-					data-ai-retitling="1"
-					role="img"
-					aria-label={t("general.aiRenaming")}
-					title={t("general.aiRenaming")}
-				>
-					<Icon name="loader-4" className="gui-tree-working-spin" />
-				</span>
-			)}
-			{paused && (
-				<span className="gui-tree-pause" role="img" aria-label={t("tools.paused")} title={t("tools.paused")}>
-					<Icon name="pause" className="h-3 w-3" />
-				</span>
-			)}
-			{working && (
-				<span
-					className="gui-tree-working"
-					role="img"
-					aria-label={t("settings.inProgress")}
-					title={t("settings.inProgress")}
-				>
-					{/* ZCode parity: an 8-ray starburst spinning while the
-					 * agent turn runs (was a breathing dot) — opacity ramps
-					 * around the ring so the rotation reads at 12px. */}
-					<svg className="gui-tree-working-spin" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-						{WORKING_RAYS}
-					</svg>
-				</span>
-			)}
-			{forked && parentLabel && (
-				<span
-					className="gui-tree-fork"
-					role="img"
-					aria-label={t("general.forkedSession")}
-					title={t("general.forkedFromWithName", { name: parentLabel })}
-				>
-					<Icon name="git-branch" className="h-3 w-3" />
-				</span>
-			)}
-			{subagent && agentName ? (
-				<span className="gui-tree-agent" title={`${t("general.subagentSession")}: ${agentName}`}>
-					{agentName}
-				</span>
+				)}
+				{failed && (
+					<span
+						className="gui-dot gui-dot-danger gui-session-failed"
+						role="img"
+						aria-label={t("general.sessionUnreadFailed")}
+						title={t("general.sessionUnreadFailed")}
+					/>
+				)}
+				{needsYou && (
+					<span
+						className="gui-session-needs-you"
+						role="img"
+						aria-label={t("general.needsMeRowMarker")}
+						title={t("general.needsMeRowMarker")}
+					/>
+				)}
+				{retitling && (
+					<span
+						className="gui-tree-working"
+						data-ai-retitling="1"
+						role="img"
+						aria-label={t("general.aiRenaming")}
+						title={t("general.aiRenaming")}
+					>
+						<Icon name="loader-4" className="gui-tree-working-spin" />
+					</span>
+				)}
+				{paused && (
+					<span className="gui-tree-pause" role="img" aria-label={t("tools.paused")} title={t("tools.paused")}>
+						<Icon name="pause" className="h-3 w-3" />
+					</span>
+				)}
+				{working && (
+					<span
+						className="gui-tree-working"
+						role="img"
+						aria-label={t("settings.inProgress")}
+						title={t("settings.inProgress")}
+					>
+						<svg className="gui-tree-working-spin" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+							{WORKING_RAYS}
+						</svg>
+					</span>
+				)}
+				{forked && parentLabel && (
+					<span
+						className="gui-tree-fork"
+						role="img"
+						aria-label={t("general.forkedSession")}
+						title={t("general.forkedFromWithName", { name: parentLabel })}
+					>
+						<Icon name="git-branch" className="h-3 w-3" />
+					</span>
+				)}
+				{subagent && agentName ? (
+					<span className="gui-tree-agent" title={`${t("general.subagentSession")}: ${agentName}`}>
+						{agentName}
+					</span>
+				) : null}
+				{subagent && (
+					<span
+						className="gui-tree-fork"
+						role="img"
+						aria-label={
+							agentName ? `${t("general.subagentSession")}: ${agentName}` : t("general.subagentSession")
+						}
+						title={agentName ? `${t("general.subagentSession")}: ${agentName}` : t("general.subagentSession")}
+					>
+						<Icon name="ai-agent-fill" className="h-3 w-3" />
+					</span>
+				)}
+				{advisor && (
+					<span
+						className="gui-tree-advisor"
+						role="img"
+						aria-label={t("general.advisorSession")}
+						title={t("general.advisorSession")}
+					>
+						<Icon name="sparkling" className="h-3 w-3" />
+					</span>
+				)}
+			</div>
+			{subtitle ? (
+				<div className="gui-session-subtitle">
+					<Icon name="folder-3" className="h-3 w-3 flex-shrink-0 opacity-75" />
+					<span className="gui-session-subtitle-text">{subtitle}</span>
+				</div>
 			) : null}
-			{subagent && (
-				<span
-					className="gui-tree-fork"
-					role="img"
-					aria-label={agentName ? `${t("general.subagentSession")}: ${agentName}` : t("general.subagentSession")}
-					title={agentName ? `${t("general.subagentSession")}: ${agentName}` : t("general.subagentSession")}
-				>
-					<Icon name="ai-agent-fill" className="h-3 w-3" />
-				</span>
-			)}
-			{advisor && (
-				<span
-					className="gui-tree-advisor"
-					role="img"
-					aria-label={t("general.advisorSession")}
-					title={t("general.advisorSession")}
-				>
-					<Icon name="sparkling" className="h-3 w-3" />
-				</span>
-			)}
-		</>
+		</div>
 	);
-	// 悬浮卡上报载荷：鼠标悬停延迟出卡，行上 → 键立即出卡并聚焦回复框
-	// （KiroCrew 开卡路径）。advisor 是只读门禁——卡面靠它隐藏回复与明细。
 	const hoverPayloadFor = (el: HTMLElement, focusReply = false): SessionHoverPayload => ({
 		id,
 		label,
@@ -717,11 +655,8 @@ const SessionRow = memo(function SessionRow({
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""
-				}`}
+				}${subtitle ? " gui-session-row--with-subtitle" : ""}`}
 				data-thumb-active={selected ? "" : undefined}
-				// Row padding is part of the click target, as it was when the whole
-				// row was the button. Controls keep their own handlers: a click
-				// inside a real button is not a row click.
 				onClick={event => {
 					if ((event.target as HTMLElement).closest("button")) return;
 					tapFeedback();
@@ -734,7 +669,6 @@ const SessionRow = memo(function SessionRow({
 					onContextMenu?.(id, e.clientX, e.clientY);
 				}}
 				onMouseEnter={e => {
-					measureTitleScroll();
 					reportSessionHover(hoverPayloadFor(e.currentTarget));
 				}}
 				onMouseLeave={clearSessionHover}
@@ -858,9 +792,9 @@ function SessionListComponent({
 	failed,
 	pausedIds,
 	workingIds,
-	statuses,
-	manualTags,
 	emojis,
+	subtitles,
+	maxVisible,
 	searchQuery = "",
 	sort = "statusTime",
 	retitlingId = null,
@@ -870,43 +804,24 @@ function SessionListComponent({
 	nodes: SessionListNode[];
 	selectedId: string | null;
 	onSelect(id: string): void;
-	/** Right-click a session row (ZCode task menu). */
 	onContextMenu?(sessionId: string, x: number, y: number): void;
-	/** Session id whose title an AI rename (`session.retitle`) is generating —
-	 *  that row shows a spinner until the request settles. */
 	retitlingId?: string | null;
-	/** Session ids with the 未读 marker. */
 	unread?: ReadonlySet<string>;
-	/** Unread ids whose latest completed turn failed — the failure marker
-	 *  (host read state; never the lifecycle status, which may be older). */
 	failed?: ReadonlySet<string>;
-	/** Paused session ids — render a pause chip so frozen sessions are
-	 *  visible in the sidebar (per-session pause, TUI `/pause` parity). */
 	pausedIds?: ReadonlySet<string>;
-	/** Live sessions with a running agent turn (kimi 进行中 parity) —
-	 *  pulsing accent dot on the row. */
 	workingIds?: ReadonlySet<string>;
-	/** Sessions that owe the person something (`SessionPresence`
-	 *  `pendingApprovals`/`pendingQuestions` > 0) — row marker + the hover
-	 *  card's cue to fetch details. */
 	needsYouIds?: ReadonlySet<string>;
-	/** Lifecycle status per session id (TUI session-list parity: complete /
-	 *  interrupted / aborted / error / pending) — tints the row's left
-	 *  square so unfinished history reads at a glance without grouping. */
+	/** Kept optional for legacy callers; rows now render live state only. */
 	statuses?: ReadonlyMap<string, SessionStatus>;
-	/** User-assigned status TAG per session id (ContextMenu #完成/#中断/
-	 *  #错误…) — persisted locally, wins over the derived status. */
+	/** Kept optional for legacy callers. */
 	manualTags?: ReadonlyMap<string, SessionStatus>;
-	/** Per-session title emoji (ContextMenu 设置 Emoji…), persisted locally. */
 	emojis?: ReadonlyMap<string, string>;
-	/** Inline title rename from a double-clicked row. */
+	/** Optional muted project subtitle per session id. */
+	subtitles?: ReadonlyMap<string, string>;
+	/** Progressive disclosure cap for root rows when not searching. */
+	maxVisible?: number;
 	onRenameSession?(id: string, title: string): void;
-	/** Row order: "statusTime" (default) sorts by last-activity, newest
-	 *  first (working/unread are visual row markers only — they must not
-	 *  reorder rows under the cursor, see note above); "none" preserves the
-	 *  caller's order (groups keep manual drag-reorder order). */
 	sort?: "statusTime" | "none";
-	/** Active session-search query — matched title fragments are marked. */
 	searchQuery?: string;
 }): ReactNode {
 	const now = useSyncExternalStore(
@@ -914,21 +829,7 @@ function SessionListComponent({
 		() => ageNow,
 		() => ageNow,
 	);
-	// Hierarchical sort FIRST (roots + each sibling group by last-activity,
-	// with a stable id tiebreak), THEN flatten. Sorting the flattened array
-	// instead would scatter forked children out of their parent subtrees and
-	// reshuffle on every poll.
-	//
-	// ⚠️ NO working/unread rank here (was `working?2:0 + unread?1:0` as the
-	// primary key): both flags flip as a DIRECT result of clicking a row —
-	// opening clears the unread mark, leaving drops `working` — so the row
-	// under the cursor jumped up/down on every switch (user: 点击切换会话时
-	// 排序跳动). Order is purely last-activity; working/unread stay as
-	// visual-only row indicators (pulse dot, bold title).
-	//
-	// The sort/flatten pipeline is memoized on the inputs it derives from:
-	// a sidebar re-render for unrelated state (menu open, hover chip) must
-	// not re-sort every group. Row elements below are memoized separately.
+	const [showAll, setShowAll] = useState(false);
 	const ordered = useMemo(
 		() =>
 			sort !== "none"
@@ -938,21 +839,13 @@ function SessionListComponent({
 				: nodes,
 		[nodes, sort],
 	);
-	// 折叠态：模块级共享存储（定义在文件上方 store 区），跨 SessionList
-	// 实例同步 —— 侧栏头部的「全部展开/收起」按钮要同时驱动例行任务区/
-	// 各项目块/未分组区的所有子树。leaving 相位的子树尚未剪除（行高补间
-	// 到 0 后才提交），因此剪枝仍只认 collapsedIds，渲染树在动画全程稳定。
 	const { collapsed: collapsedIds, phases } = useSyncExternalStore(
 		subscribeSubtrees,
 		getSubtreesSnapshot,
-		// renderToString 测试路径（无 hydration）用同一快照。
 		getSubtreesSnapshot,
 	);
-	// 搜索期间强制展开:命中行可能藏在收起的子树里,剪枝会让命中不可见。
 	const effectiveCollapsed = searchQuery.trim() ? EMPTY_IDS : collapsedIds;
 	const childCounts = useMemo(() => childCountMap(ordered), [ordered]);
-	// 把「有子会话的父行」注册进共享存储 —— 侧栏头部「全部展开/收起」按这个
-	// 集合全量收起。
 	useEffect(() => {
 		const parents = new Set<string>();
 		for (const [id, count] of childCounts) {
@@ -960,12 +853,24 @@ function SessionListComponent({
 		}
 		registerSubtreeParents(parents);
 	}, [childCounts]);
+	const visibleOrdered = useMemo(() => {
+		if (!maxVisible || showAll || searchQuery.trim() || ordered.length <= maxVisible) {
+			return ordered;
+		}
+		const head = ordered.slice(0, maxVisible);
+		if (selectedId && !head.some(n => n.entry.id === selectedId || sessionAncestorIds([n], selectedId) !== null)) {
+			const selectedRoot = ordered.find(
+				n => n.entry.id === selectedId || sessionAncestorIds([n], selectedId) !== null,
+			);
+			if (selectedRoot) return [...head, selectedRoot];
+		}
+		return head;
+	}, [ordered, maxVisible, showAll, searchQuery, selectedId]);
+	const hiddenCount = ordered.length - visibleOrdered.length;
 	const flat = useMemo(
-		() => flattenTree(pruneCollapsedNodes(ordered, effectiveCollapsed)),
-		[ordered, effectiveCollapsed],
+		() => flattenTree(pruneCollapsedNodes(visibleOrdered, effectiveCollapsed)),
+		[visibleOrdered, effectiveCollapsed],
 	);
-	// 行级补间相位：自身或最近一位带相位祖先决定本行是 leaving 还是
-	// entering。父链取自剪枝前的树，leaving 子树的行才能在剪除前拿到相位。
 	const parentOf = useMemo(() => {
 		const map = new Map<string, string>();
 		const walk = (list: SessionListNode[]): void => {
@@ -974,9 +879,9 @@ function SessionListComponent({
 				walk(n.children);
 			}
 		};
-		walk(ordered);
+		walk(visibleOrdered);
 		return map;
-	}, [ordered]);
+	}, [visibleOrdered]);
 	const animFor = (id: string): SubtreePhase | null => {
 		let current = parentOf.get(id);
 		while (current !== undefined) {
@@ -986,11 +891,6 @@ function SessionListComponent({
 		}
 		return null;
 	};
-	// FLIP settle on reorder: rows whose slot changed (recency rise, group
-	// member drag, neighbour shifts on insert/remove) slide from where they
-	// were instead of teleporting. Captured after every order change, so
-	// the baseline is the previous commit's geometry, corrected for any
-	// scrolling of the sidebar container in between.
 	const listRef = useRef<HTMLUListElement | null>(null);
 	const flipPrevRef = useRef<{ points: Map<string, FlipPoint>; anchor: FlipAnchor | null } | null>(null);
 	const flatIdsKey = flat.map(f => f.node.entry.id).join("\n");
@@ -1004,10 +904,6 @@ function SessionListComponent({
 		const anchor = flipAnchorOf(root);
 		const current = captureRectsByKey(root, "[data-session-id]", "data-session-id");
 		flipPrevRef.current = { points: current, anchor };
-		// Cross-list arrivals: a row with no previous slot here may have been
-		// offered a handoff point where it was dropped from (another list) —
-		// slide it in from there. Runs even on a fresh mount (empty group
-		// receiving its first member).
 		for (const id of current.keys()) {
 			if (prev?.points.has(id)) continue;
 			const from = takeFlipHandoff(id);
@@ -1025,29 +921,15 @@ function SessionListComponent({
 		animateFlip(root, "[data-session-id]", "data-session-id", adjusted);
 	}, [flatIdsKey]);
 	if (flat.length === 0) return null;
-	// Parent lookup for fork markers **at the SESSION level** (a session forked
-	// from another session shows a branch glyph + the parent's label on hover).
-	// Note: this is cross-session fork structure, NOT the within-session message
-	// tree that TUI `/tree` navigates (see lib/message-tree.ts).
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
 		<ul ref={listRef} className="gui-session-list">
 			{flat.map(({ node, indent, continuations }) => {
 				const parent = node.entry.parentId ? byId.get(node.entry.parentId) : null;
-				// Manual status tag wins over the derived one — same precedence
-				// as `statusFill`, so the chip's tooltip always matches its color.
-				const status = manualTags?.get(node.entry.id) ?? statuses?.get(node.entry.id);
 				const rawLabel = node.entry.label ?? "";
-				// Advisor transcripts are created without a title; showing the
-				// untitled placeholder hides what the row actually is.
 				const advisorUntitled = node.entry.advisor === true && !rawLabel.trim();
-				// 分叉判定只在这里做一次({@link isUserFork});行标记与悬浮卡
-				// 文案读同一个结论,不给第二处留第二份规则。
 				const forked = isUserFork(node.entry);
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
-				// 「需要你」的判据只有一处：presence 的两个计数（daemon 投影,
-				// 与 phase 同源）。行标记与悬浮卡读同一个布尔,不给第二处留
-				// 第二份规则。
 				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
 				return (
 					<SessionRow
@@ -1056,6 +938,7 @@ function SessionListComponent({
 						label={advisorUntitled ? t("general.advisorSession") : rawLabel || t("transcript.untitledSession")}
 						editableLabel={rawLabel}
 						emoji={emojis?.get(node.entry.id)}
+						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
 						forked={forked}
 						timestamp={node.entry.timestamp}
@@ -1067,7 +950,6 @@ function SessionListComponent({
 						paused={pausedIds?.has(node.entry.id) ?? false}
 						working={workingIds?.has(node.entry.id) ?? false}
 						retitling={retitlingId === node.entry.id}
-						status={status}
 						untitled={!advisorUntitled && !rawLabel.trim()}
 						indent={indent}
 						continuations={continuations}
@@ -1086,6 +968,13 @@ function SessionListComponent({
 					/>
 				);
 			})}
+			{hiddenCount > 0 ? (
+				<li>
+					<button type="button" className="gui-session-more-btn" onClick={() => setShowAll(true)}>
+						{t("settings.showMoreSessions", { count: hiddenCount })}
+					</button>
+				</li>
+			) : null}
 		</ul>
 	);
 }

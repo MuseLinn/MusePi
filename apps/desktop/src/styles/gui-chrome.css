@@ -995,19 +995,17 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
  * the active row's former fill byte-for-byte, border tint included. */
 .gui-sessions-list {
 	position: relative;
-	--slide-thumb-bg: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface-raised));
+	--slide-thumb-bg: color-mix(in oklab, var(--color-surface) 90%, var(--color-accent) 4%);
 	--slide-thumb-shadow:
-		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent), 0 1px 2px rgb(0 0 0 / 6%);
-	--slide-thumb-radius: var(--radius-md);
+		inset 0 0 0 1px color-mix(in oklab, var(--color-border) 82%, var(--color-accent) 18%),
+		0 2px 8px rgb(0 0 0 / 6%);
+	--slide-thumb-radius: var(--radius-lg);
 }
 
 .gui-session-list {
 	list-style: none;
 	margin: 0;
 	padding: 0 4px 8px;
-	/* Scroll lives on the outer .flex-1 overflow-y-auto container (the
-	 * list's own overflow/flex here were dead — its parent is not a flex
-	 * container, so flex:1 never applied and the list never overflowed). */
 }
 
 .gui-session-row {
@@ -1016,21 +1014,29 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	align-items: center;
 	gap: 6px;
 	width: 100%;
-	min-height: 30px;
+	min-height: 32px;
 	text-align: left;
-	padding: 4px 8px 4px 10px;
-	border-radius: var(--radius-md);
+	padding: 5px 10px 5px 12px;
+	margin-block: 1px;
+	border-radius: var(--radius-lg);
 	border: 1px solid transparent;
 	background: transparent;
 	color: inherit;
 	cursor: pointer;
 	position: relative;
-	transition: background 120ms ease-out, border-color 120ms ease-out;
+	transition: background 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
 }
 
-/* The row's ONE interactive control: a real button that carries the click and
- * the keyboard focus, so the fold control and the inline indicators are no
- * longer nested inside a role="button" container. */
+.gui-session-row--with-subtitle {
+	align-items: flex-start;
+	padding-block: 7px;
+}
+
+.gui-session-row--with-subtitle .gui-tree-fold,
+.gui-session-row--with-subtitle .gui-session-time {
+	margin-top: 2px;
+}
+
 .gui-session-row-main {
 	display: flex;
 	align-items: center;
@@ -1049,30 +1055,53 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	-webkit-appearance: none;
 }
 
+.gui-session-row-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-session-row-headline {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-session-subtitle {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 1.3;
+	color: var(--color-text-faint);
+}
+
+.gui-session-subtitle-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-session-row::before {
 	content: "";
 	position: absolute;
 	left: 4px;
 	top: 50%;
 	transform: translateY(-50%) scaleY(0);
-	width: 2px;
-	height: 60%;
-	border-radius: var(--radius-xs);
-	background: var(--color-accent);
-	transition: transform 160ms ease-out;
-}
-
-/* Lifecycle status square (TUI session-list parity): a small color chip at
- * the row's left edge — interrupted (warning) / complete (ok) / error /
- * aborted / pending, or the user's manual color. Hidden when the status is
- * unknown/unset (no fill), so only meaningful state reads as color. */
-.gui-session-status {
-	flex: none;
-	width: 7px;
-	height: 7px;
-	border-radius: var(--radius-xs);
-	background: transparent;
-	margin-left: 0;
+	width: 3px;
+	height: 62%;
+	border-radius: 999px;
+	background: linear-gradient(
+		180deg,
+		var(--color-accent) 0%,
+		color-mix(in oklab, var(--color-accent) 62%, var(--color-info, #6366f1)) 100%
+	);
+	transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .gui-interrupted-banner {
@@ -1138,34 +1167,22 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 }
 
 .gui-session-row:hover {
-	background: var(--color-surface-raised);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
 
-/* Keyboard focus (Tab) — same accent ring family as the app's other
- * focusable controls, so the row doesn't fall back to the UA blue outline.
- * No background here: the `.gui-session-row-active` selected fill must
- * survive — the ring alone marks keyboard focus. */
 .gui-session-row-main:focus-visible {
 	outline: 1px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
 	outline-offset: -1px;
 	border-radius: var(--radius-md);
 }
 
-/* Selected row keeps its fill while hovered: `.gui-session-row:hover` is
- * class+pseudo-class (0,2,0) and would otherwise WIN over this single-class
- * rule, so the current session visibly lost its highlight the moment the
- * pointer entered it. Kimi-code orders `.on` after `.se:hover` for the same
- * reason. */
 .gui-session-row-active,
 .gui-session-row-active:hover {
-	/* Stronger selected state than hover (openchamber: bg-primary/10 + accent). */
-	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface-raised));
-	border-color: color-mix(in oklab, var(--color-accent) 22%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 90%, var(--color-accent) 4%);
+	border-color: color-mix(in oklab, var(--color-border) 82%, var(--color-accent) 18%);
+	box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
 }
 
-/* Inside the thumb host the traveling wash carries that fill instead:
- * the active row goes transparent (thumb behind, rows above at z-index 1)
- * while its left bar and accent title keep marking the row itself. */
 .gui-sessions-list .gui-session-row {
 	z-index: 1;
 }
@@ -1174,6 +1191,7 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 .gui-sessions-list .gui-session-row-active:hover {
 	background: transparent;
 	border-color: transparent;
+	box-shadow: none;
 }
 
 .gui-session-row-active::before {
@@ -1181,17 +1199,26 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 }
 
 .gui-session-row-active .gui-session-title {
-	color: var(--color-accent);
+	color: var(--color-text);
 	font-weight: 600;
+}
+
+.gui-session-row-active .gui-session-subtitle {
+	color: var(--color-text-muted);
 }
 
 .gui-session-title {
 	flex: 1;
 	min-width: 0;
 	font-size: var(--ui-font-size);
+	color: var(--color-text-muted);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.gui-session-row:hover .gui-session-title {
+	color: var(--color-text);
 }
 
 .gui-session-emoji {
@@ -1199,56 +1226,6 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	margin-left: 2px;
 	font-size: 12px;
 	line-height: 1;
-}
-
-/* Long titles travel on hover (kimi-code parity): the column keeps its width,
- * the inner span slides by the measured overflow, and the edge fade appears
- * only while it moves so the resting row still reads as a clipped label. */
-.gui-session-title-inner {
-	display: block;
-	width: max-content;
-	min-width: 100%;
-	transition: transform 160ms linear;
-}
-
-.gui-session-title--scrollable {
-	text-overflow: clip;
-}
-
-.gui-session-row:hover .gui-session-title--scrollable {
-	mask-image: linear-gradient(
-		to right,
-		transparent 0,
-		#000 12px,
-		#000 calc(100% - 34px),
-		transparent 100%
-	);
-	-webkit-mask-image: linear-gradient(
-		to right,
-		transparent 0,
-		#000 12px,
-		#000 calc(100% - 34px),
-		transparent 100%
-	);
-}
-
-.gui-session-row:hover .gui-session-title--scrollable .gui-session-title-inner {
-	transform: translateX(var(--gui-title-shift, 0px));
-	transition-duration: var(--gui-title-dur, 0ms);
-	transition-delay: 300ms;
-}
-
-.gui-motion-off .gui-session-row:hover .gui-session-title--scrollable .gui-session-title-inner {
-	transform: none;
-	transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.gui-session-row:hover .gui-session-title--scrollable .gui-session-title-inner {
-		transform: none;
-		transition: none;
-		transition-delay: 0s;
-	}
 }
 
 .gui-session-title-input {
@@ -1259,6 +1236,27 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	color: inherit;
 	font: inherit;
 	outline: none;
+}
+
+.gui-session-more-btn {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	padding: 6px 12px;
+	margin-top: 2px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-faint);
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-session-more-btn:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text);
 }
 
 .gui-session-time {
