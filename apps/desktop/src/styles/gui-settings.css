@@ -5091,11 +5091,14 @@
 	padding: 18px 20px;
 	margin-top: 6px;
 	overflow: hidden;
+	border: 0;
 	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, var(--accent, var(--color-accent)) 18%, var(--border));
 	background:
 		radial-gradient(120% 150% at 0% 0%, color-mix(in oklab, var(--accent, var(--color-accent)) 16%, transparent), transparent 60%),
-		var(--surface, var(--color-surface));
+		var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--accent, var(--color-accent)) 18%, var(--border)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
 .gui-media-banner::before,
@@ -5438,15 +5441,25 @@
 
 .gui-media-provider {
 	padding: 12px 14px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
+	transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.gui-media-provider:hover {
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 3%);
 }
 
 /* A configured provider is a fact to scan, not a call to action: the card
  * keeps one quiet green hairline instead of a filled state. */
 .gui-media-provider--on {
-	border-color: color-mix(in oklab, var(--color-ok) 26%, var(--border));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-ok) 28%, var(--border)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
 .gui-media-provider-main {
@@ -5601,9 +5614,12 @@
 	gap: 6px;
 	margin-bottom: 10px;
 	padding: 8px 10px;
+	border: 0;
 	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-	background: color-mix(in oklab, var(--surface-2) 55%, transparent);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
 .gui-media-order-label {
@@ -5617,9 +5633,10 @@
 	align-items: center;
 	gap: 4px;
 	padding: 2px 6px;
+	border: 0;
 	border-radius: var(--radius-md);
-	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-	background: var(--surface-1);
+	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
+	box-shadow: inset 0 0 0 1px var(--border);
 	font-size: 11.5px;
 	color: var(--color-text);
 }
@@ -5655,9 +5672,12 @@
 .gui-media-custom-card {
 	margin-top: 14px;
 	padding: 12px 14px;
+	border: 0;
 	border-radius: var(--radius-xl);
-	border: 1px dashed color-mix(in oklab, var(--border) 85%, transparent);
-	background: color-mix(in oklab, var(--surface-2) 45%, transparent);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
 }
 
 .gui-media-custom-head {
