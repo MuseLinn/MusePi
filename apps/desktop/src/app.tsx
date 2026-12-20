@@ -159,8 +159,8 @@ import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/clien
 import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import {
+	animateSurfaceClip,
 	morphSurfaceBack,
-	morphSurfaceClip,
 	morphSurfaceFrom,
 	withViewTransition,
 } from "@musepi/client-core/src/lib/view-transition";
@@ -1469,36 +1469,29 @@ function AppInner(): ReactNode {
 	const [sideWidth, setSideWidth] = useState<number>(() =>
 		Number(localStorage.getItem(SIDE_WIDTH_STORAGE_KEY) ?? SIDE_WIDTH_DEFAULT),
 	);
+	/** Target collapsed state tracked synchronously so clicking mid-flight
+	 *  during a deferred collapse immediately reverses from the live frame. */
+	const sideTargetCollapsedRef = useRef(sideCollapsed);
 	/** The one fold animation for both directions and both triggers (toggle
-	 *  button, destination reveal): clip morph to/from the persistent toggle
-	 *  button's measured rect. Stable identity (reads no state — `next` is the
-	 *  argument) so `revealSidePanel` keeps its mount-stable contract. */
+	 *  button, destination reveal): interruptible WAAPI clip morph to/from the
+	 *  persistent toggle button's measured rect. Stable identity (reads no state
+	 *  — `next` is the argument) so `revealSidePanel` keeps its mount-stable
+	 *  contract. */
 	const morphSideCollapsed = useCallback((next: boolean, anchorArg?: HTMLButtonElement): void => {
+		sideTargetCollapsedRef.current = next;
+		localStorage.setItem("musepi-gui-side", next ? "0" : "1");
 		const anchor = anchorArg ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
 		const keeper =
 			anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
 		const surface = dockedPane(keeper, keeper?.dataset.dockedPanel);
-		morphSurfaceClip(
+		animateSurfaceClip(
 			surface ?? null,
 			anchor,
-			"gui-sidebar-surface",
 			() => {
-				// flushSync is load-bearing here: morphSurfaceClip measures the
-				// surface synchronously right after this callback (from-anchor
-				// publishes the clip + surface box from the post-update rect).
-				// Without the flush it measures the PRE-update box — the
-				// capsule — pins the transition group there, and the expanding
-				// panel renders squeezed at the left edge until the transition
-				// ends and layout snaps it home. The panel-maximize morph
-				// commits the same way for the same reason.
-				flushSync(() => {
-					setSideCollapsed(next);
-					localStorage.setItem("musepi-gui-side", next ? "0" : "1");
-				});
+				setSideCollapsed(next);
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
-				surfaceOnly: true,
 			},
 		);
 	}, []);
@@ -1509,9 +1502,9 @@ function AppInner(): ReactNode {
 				setNarrowSidebarOpen(open => !open);
 				return;
 			}
-			morphSideCollapsed(!sideCollapsed, _anchor);
+			morphSideCollapsed(!sideTargetCollapsedRef.current, _anchor);
 		},
-		[dismissPeek, morphSideCollapsed, sideCollapsed],
+		[dismissPeek, morphSideCollapsed],
 	);
 	/** Hover only previews a collapsed panel; clicking a destination owns the
 	 *  commit, so the destination arrives WITH the panel its interaction lives
@@ -1527,23 +1520,12 @@ function AppInner(): ReactNode {
 			setNarrowSidebarOpen(true);
 			return;
 		}
-		// A destination click must be inert when the panel is already open. The
-		// wrapper below used to run unconditionally, and with `expanding` false it
-		// received `undefined` — which means the browser's DEFAULT scope, i.e. a
-		// whole-window cross-fade. That is the flicker: every destination that
-		// reveals this panel (sessions / task center / capability center) flashed
-		// on click, while board and issues, which never reveal it, did not.
-		if (!sideCollapsedRef.current) {
+		if (!sideCollapsedRef.current && !sideTargetCollapsedRef.current) {
+			sideTargetCollapsedRef.current = false;
 			setSideCollapsed(false);
 			localStorage.setItem("musepi-gui-side", "1");
 			return;
 		}
-		// Same clip morph as the fold toggle: expanding from the capsule is a
-		// fold in reverse, so it gets the fold's animation (a composited clip
-		// over a snapshot) rather than a layout width transition that
-		// re-measures the chat column every frame. The pane has no CSS width
-		// transition anymore (gui-side-panel.css) — destination swaps and
-		// drags are instant layout, folds are clips.
 		morphSideCollapsed(false);
 	}, [morphSideCollapsed]);
 	// Side-rail width drag. (The right panel has its own drag on the normalized
@@ -1616,27 +1598,25 @@ function AppInner(): ReactNode {
 	const [rightCollapsed, setRightCollapsed] = useState(() => localStorage.getItem("musepi-gui-right") === "0");
 	const rightCollapsedRef = useRef(rightCollapsed);
 	rightCollapsedRef.current = rightCollapsed;
+	const rightTargetCollapsedRef = useRef(rightCollapsed);
 	const morphRightCollapsed = useCallback((next: boolean): void => {
+		rightTargetCollapsedRef.current = next;
+		localStorage.setItem("musepi-gui-right", next ? "0" : "1");
 		const surface = document.querySelector<HTMLElement>(".gui-pane-right--inner");
 		const anchor = document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
-		morphSurfaceClip(
+		animateSurfaceClip(
 			surface,
 			anchor,
-			"gui-right-panel-surface",
 			() => {
-				flushSync(() => {
-					localStorage.setItem("musepi-gui-right", next ? "0" : "1");
-					setRightCollapsed(next);
-				});
+				setRightCollapsed(next);
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
-				surfaceOnly: true,
 			},
 		);
 	}, []);
 	const toggleRightPanel = useCallback((): void => {
-		morphRightCollapsed(!rightCollapsedRef.current);
+		morphRightCollapsed(!rightTargetCollapsedRef.current);
 	}, [morphRightCollapsed]);
 	// Session info card: one open choice per session, independent of the right
 	// panel's state — the card keeps its dock seat beside an open panel.
@@ -7080,7 +7060,7 @@ function AppInner(): ReactNode {
 				const hidden = new Set(readHiddenSurfaces());
 				const id = order.filter(surface => !hidden.has(surface))[Number(k) - 1];
 				if (id) {
-					if (rightCollapsedRef.current) morphRightCollapsed(false);
+					if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
 					setPanelSelect({ id, nonce: ++panelSelectNonce.current });
 				}
 			} else if (mod && eventMatches(e, "scroll-transcript")) {
@@ -8629,13 +8609,13 @@ function AppInner(): ReactNode {
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 													rightPanelOpen: !rightCollapsed,
 													onOpenFileInPanel: () => {
-														if (rightCollapsedRef.current) morphRightCollapsed(false);
+														if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
 													},
 													onAddProvider: () => openSettings("providers"),
 													onOpenSettings: openSettings,
 													onToggleRightPanel: toggleRightPanel,
 													onExpandRightPanel: () => {
-														if (rightCollapsedRef.current) morphRightCollapsed(false);
+														if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
 													},
 													panelSelectRequest: panelSelect,
 													terminalOpen: bottomTerminal,

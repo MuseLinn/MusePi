@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { motionDisabled } from "./motion-tokens";
+import { motionDisabled, oneTakeMotion } from "./motion-tokens";
 
 /**
  * View Transitions for a surface that has a visible trigger — the browser's
@@ -341,4 +341,241 @@ export function withViewTransition(
 		return undefined;
 	}
 	return beginTransition(doc, update, transitionClasses(options, false), options?.onFinished);
+}
+
+export interface InterruptibleClipOptions {
+	direction: "from-anchor" | "to-anchor";
+	onFinished?: () => void;
+}
+
+interface ClipInsets {
+	top: number;
+	right: number;
+	bottom: number;
+	left: number;
+	radius: number;
+}
+
+interface ActiveInterruptibleClip {
+	id: number;
+	direction: "from-anchor" | "to-anchor";
+	animation: Animation;
+	from: ClipInsets;
+	to: ClipInsets;
+	anchorClip: ClipInsets;
+	openClip: ClipInsets;
+	prevWillChange: string;
+	prevPointerEvents: string;
+}
+
+const activeInterruptibleClips = new WeakMap<HTMLElement, ActiveInterruptibleClip>();
+let interruptibleClipSequence = 0;
+
+function clipInsetsForAnchor(anchor: SurfaceClipRect, surface: SurfaceClipRect, radius: number): ClipInsets {
+	return {
+		top: Math.max(0, anchor.top - surface.top),
+		right: Math.max(0, surface.right - anchor.right),
+		bottom: Math.max(0, surface.bottom - anchor.bottom),
+		left: Math.max(0, anchor.left - surface.left),
+		radius,
+	};
+}
+
+function formatClipInsets(c: ClipInsets): string {
+	return `inset(${c.top.toFixed(2)}px ${c.right.toFixed(2)}px ${c.bottom.toFixed(2)}px ${c.left.toFixed(2)}px round ${c.radius.toFixed(2)}px)`;
+}
+
+function parseClipInsets(raw: string): ClipInsets | null {
+	const match = raw.match(/inset\(\s*([^)]+)\s*\)/i);
+	if (!match) return null;
+	const [insetsPart = "", roundPart = ""] = match[1]!.split(/\s+round\s+/i);
+	const nums = insetsPart
+		.trim()
+		.split(/\s+/)
+		.map(token => Number.parseFloat(token))
+		.filter(n => Number.isFinite(n));
+	if (nums.length === 0) return null;
+	const top = nums[0]!;
+	const right = nums[1] ?? top;
+	const bottom = nums[2] ?? top;
+	const left = nums[3] ?? right;
+	const radiusRaw = Number.parseFloat(roundPart.trim().split(/\s+/)[0] ?? "");
+	const radius = Number.isFinite(radiusRaw) ? radiusRaw : 0;
+	return { top, right, bottom, left, radius };
+}
+
+function interpolateClipInsets(from: ClipInsets, to: ClipInsets, t: number): ClipInsets {
+	const clamped = Math.max(0, Math.min(1, t));
+	return {
+		top: from.top + (to.top - from.top) * clamped,
+		right: from.right + (to.right - from.right) * clamped,
+		bottom: from.bottom + (to.bottom - from.bottom) * clamped,
+		left: from.left + (to.left - from.left) * clamped,
+		radius: from.radius + (to.radius - from.radius) * clamped,
+	};
+}
+
+function readLiveClipInsets(el: HTMLElement, active: ActiveInterruptibleClip): { current: ClipInsets; progress: number } {
+	const rawProgress = active.animation.effect?.getComputedTiming?.().progress;
+	const progress = typeof rawProgress === "number" && Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0.5;
+	const computed = typeof getComputedStyle === "function" ? parseClipInsets(getComputedStyle(el).clipPath || "") : null;
+	return {
+		current: computed ?? interpolateClipInsets(active.from, active.to, progress),
+		progress,
+	};
+}
+
+/**
+ * Interruptible WAAPI clip-path morph for collapsing and expanding side panels
+ * toward/from their persistent toggle anchor.
+ *
+ * Unlike `document.startViewTransition` (which aborts and snaps to the end
+ * state when re-triggered mid-flight), this animates `clip-path` directly on
+ * the live surface element:
+ * - On expand (`from-anchor`), layout commits immediately and `clip-path`
+ *   opens from the anchor (or from the live mid-flight collapse frame).
+ * - On collapse (`to-anchor`), `clip-path` shrinks toward the anchor while
+ *   keeping the live surface mounted; `update()` commits on completion. If
+ *   interrupted mid-collapse, the animation cancels, captures the live
+ *   `clip-path`, and reverses smoothly back to open with zero snap or reflow.
+ */
+export function animateSurfaceClip(
+	surface: Element | null,
+	anchor: Element | null,
+	update: () => void,
+	options: InterruptibleClipOptions,
+): { finished: Promise<void> } {
+	const surfaceElement = surface as HTMLElement | null;
+	const anchorElement = anchor as HTMLElement | null;
+
+	const finishImmediately = (): { finished: Promise<void> } => {
+		if (surfaceElement) {
+			const prev = activeInterruptibleClips.get(surfaceElement);
+			if (prev) {
+				activeInterruptibleClips.delete(surfaceElement);
+				prev.animation.cancel();
+				surfaceElement.style.willChange = prev.prevWillChange;
+				surfaceElement.style.pointerEvents = prev.prevPointerEvents;
+				surfaceElement.style.clipPath = "";
+			}
+		}
+		flushSync(update);
+		options.onFinished?.();
+		return { finished: Promise.resolve() };
+	};
+
+	if (!surfaceElement || !anchorElement || motionDisabled() || typeof surfaceElement.animate !== "function") {
+		return finishImmediately();
+	}
+
+	const motion = oneTakeMotion();
+	const prev = activeInterruptibleClips.get(surfaceElement);
+
+	let from: ClipInsets;
+	let to: ClipInsets;
+	let anchorClip: ClipInsets;
+	let openClip: ClipInsets;
+	let duration = motion.durationMs;
+	const prevWillChange = prev ? prev.prevWillChange : surfaceElement.style.willChange;
+	const prevPointerEvents = prev ? prev.prevPointerEvents : surfaceElement.style.pointerEvents;
+
+	if (options.direction === "from-anchor") {
+		if (prev) {
+			const { current, progress } = readLiveClipInsets(surfaceElement, prev);
+			activeInterruptibleClips.delete(surfaceElement);
+			prev.animation.cancel();
+			flushSync(update);
+			from = current;
+			to = prev.openClip;
+			anchorClip = prev.anchorClip;
+			openClip = prev.openClip;
+			duration =
+				prev.direction === "to-anchor"
+					? Math.max(140, Math.round(motion.durationMs * (0.35 + 0.65 * progress)))
+					: motion.durationMs;
+		} else {
+			flushSync(update);
+			const surfaceRect = surfaceElement.getBoundingClientRect();
+			const anchorRect = anchorElement.getBoundingClientRect();
+			if (surfaceRect.width === 0 || surfaceRect.height === 0) {
+				options.onFinished?.();
+				return { finished: Promise.resolve() };
+			}
+			const surfaceRadius = Number.parseFloat(getComputedStyle(surfaceElement).borderTopLeftRadius) || 0;
+			const anchorRadius = Number.parseFloat(getComputedStyle(anchorElement).borderTopLeftRadius) || 0;
+			anchorClip = clipInsetsForAnchor(anchorRect, surfaceRect, anchorRadius);
+			openClip = { top: 0, right: 0, bottom: 0, left: 0, radius: surfaceRadius };
+			from = anchorClip;
+			to = openClip;
+		}
+		surfaceElement.style.pointerEvents = prevPointerEvents;
+	} else {
+		if (prev) {
+			const { current, progress } = readLiveClipInsets(surfaceElement, prev);
+			activeInterruptibleClips.delete(surfaceElement);
+			prev.animation.cancel();
+			from = current;
+			to = prev.anchorClip;
+			anchorClip = prev.anchorClip;
+			openClip = prev.openClip;
+			duration =
+				prev.direction === "from-anchor"
+					? Math.max(140, Math.round(motion.durationMs * (0.35 + 0.65 * progress)))
+					: motion.durationMs;
+		} else {
+			const surfaceRect = surfaceElement.getBoundingClientRect();
+			const anchorRect = anchorElement.getBoundingClientRect();
+			if (surfaceRect.width === 0 || surfaceRect.height === 0) {
+				flushSync(update);
+				options.onFinished?.();
+				return { finished: Promise.resolve() };
+			}
+			const surfaceRadius = Number.parseFloat(getComputedStyle(surfaceElement).borderTopLeftRadius) || 0;
+			const anchorRadius = Number.parseFloat(getComputedStyle(anchorElement).borderTopLeftRadius) || 0;
+			anchorClip = clipInsetsForAnchor(anchorRect, surfaceRect, anchorRadius);
+			openClip = { top: 0, right: 0, bottom: 0, left: 0, radius: surfaceRadius };
+			from = openClip;
+			to = anchorClip;
+		}
+		surfaceElement.style.pointerEvents = "none";
+	}
+
+	surfaceElement.style.willChange = "clip-path";
+	const animation = surfaceElement.animate(
+		[{ clipPath: formatClipInsets(from) }, { clipPath: formatClipInsets(to) }],
+		{ duration, easing: motion.easing, fill: "both" },
+	);
+
+	const id = ++interruptibleClipSequence;
+	const active: ActiveInterruptibleClip = {
+		id,
+		direction: options.direction,
+		animation,
+		from,
+		to,
+		anchorClip,
+		openClip,
+		prevWillChange,
+		prevPointerEvents,
+	};
+	activeInterruptibleClips.set(surfaceElement, active);
+
+	const finished = animation.finished
+		.then(() => {
+			if (activeInterruptibleClips.get(surfaceElement)?.id !== id) return;
+			activeInterruptibleClips.delete(surfaceElement);
+			if (options.direction === "to-anchor") {
+				flushSync(update);
+			}
+			animation.cancel();
+			surfaceElement.style.willChange = prevWillChange;
+			surfaceElement.style.pointerEvents = prevPointerEvents;
+			surfaceElement.style.clipPath = "";
+			options.onFinished?.();
+		})
+		.catch(() => {
+			// Cancelled by a mid-flight interruption; the replacement animation owns cleanup.
+		});
+
+	return { finished };
 }

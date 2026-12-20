@@ -134,4 +134,122 @@ describe("UI polish regressions", () => {
 		expect(vtBlock).toContain("width: var(--gui-vt-surface-w, auto) !important;");
 		expect(vtBlock).toContain("height: var(--gui-vt-surface-h, auto) !important;");
 	});
+
+	it("keeps header liquid-glass controls clickable in gui-window-drag.css", () => {
+		const dragCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-window-drag.css"), "utf8").replace(
+			/\/\*[\s\S]*?\*\//g,
+			"",
+		);
+		// Decorative frost/warp spans must NEVER declare -webkit-app-region: drag
+		// because Chromium's DraggableRegions ignores overflow:hidden and paints
+		// an unclipped drag rect over the button and its left neighbor.
+		expect(dragCss).not.toMatch(/\.gui-liquid-glass-(?:frost|warp)[^{]*\{[^}]*-webkit-app-region:\s*drag/s);
+		// Non-button liquid-glass wrapper `.gui-openin-capsule` must opt out of drag.
+		expect(dragCss).toMatch(/\.gui-openin-capsule[^{]*\{[^}]*-webkit-app-region:\s*no-drag/s);
+	});
+
+	it("interrupts and reverses animateSurfaceClip mid-flight from the live frame", async () => {
+		const { animateSurfaceClip } = await import("@musepi/client-core/src/lib/view-transition");
+		const surface = document.createElement("div");
+		const anchor = document.createElement("button");
+		document.body.append(surface, anchor);
+		surface.getBoundingClientRect = () =>
+			({ top: 50, left: 60, right: 300, bottom: 650, width: 240, height: 600, x: 60, y: 50, toJSON: () => ({}) }) as DOMRect;
+		anchor.getBoundingClientRect = () =>
+			({ top: 70, left: 70, right: 96, bottom: 96, width: 26, height: 26, x: 70, y: 70, toJSON: () => ({}) }) as DOMRect;
+
+		interface FakeAnim {
+			keyframes: Array<{ clipPath: string }>;
+			options: KeyframeAnimationOptions;
+			cancelled: boolean;
+			progress: number;
+			resolve: () => void;
+			reject: (err: Error) => void;
+			finished: Promise<void>;
+			cancel: () => void;
+			effect: { getComputedTiming: () => { progress: number } };
+		}
+		const anims: FakeAnim[] = [];
+		surface.animate = ((keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) => {
+			let resolve!: () => void;
+			let reject!: (err: Error) => void;
+			const finished = new Promise<void>((res, rej) => {
+				resolve = res;
+				reject = rej;
+			});
+			const record: FakeAnim = {
+				keyframes: (keyframes as Array<{ clipPath: string }>) ?? [],
+				options: (typeof options === "object" ? options : {}) ?? {},
+				cancelled: false,
+				progress: 0.5,
+				resolve,
+				reject,
+				finished,
+				cancel() {
+					this.cancelled = true;
+					reject(new Error("cancelled"));
+				},
+				effect: {
+					getComputedTiming: () => ({ progress: record.progress }),
+				},
+			};
+			anims.push(record);
+			return record as unknown as Animation;
+		}) as typeof surface.animate;
+
+		let collapsed = false;
+		// 1. Start collapsing from open -> anchor (update deferred until finish)
+		animateSurfaceClip(
+			surface,
+			anchor,
+			() => {
+				collapsed = true;
+			},
+			{ direction: "to-anchor" },
+		);
+		expect(anims).toHaveLength(1);
+		expect(collapsed).toBe(false);
+		expect(anims[0]!.keyframes[0]!.clipPath).toBe("inset(0.00px 0.00px 0.00px 0.00px round 0.00px)");
+		expect(anims[0]!.keyframes[1]!.clipPath).toBe("inset(20.00px 204.00px 554.00px 10.00px round 0.00px)");
+
+		// 2. Interrupt at 50% progress -> expand back to open
+		anims[0]!.progress = 0.5;
+		const expandRun = animateSurfaceClip(
+			surface,
+			anchor,
+			() => {
+				collapsed = false;
+			},
+			{ direction: "from-anchor" },
+		);
+		expect(anims[0]!.cancelled).toBe(true);
+		expect(anims).toHaveLength(2);
+		// Must start from exact 50% interpolated insets, NOT from the full anchor rect!
+		expect(anims[1]!.keyframes[0]!.clipPath).toBe("inset(10.00px 102.00px 277.00px 5.00px round 0.00px)");
+		expect(anims[1]!.keyframes[1]!.clipPath).toBe("inset(0.00px 0.00px 0.00px 0.00px round 0.00px)");
+		// Reversal duration is shortened proportionally to the 50% travel distance
+		expect(Number(anims[1]!.options.duration)).toBeLessThan(Number(anims[0]!.options.duration));
+
+		// Finish expand cleanly
+		anims[1]!.resolve();
+		await expandRun.finished;
+		expect(collapsed).toBe(false);
+
+		// 3. Collapse again and let it finish -> commits collapsed = true
+		const collapseRun = animateSurfaceClip(
+			surface,
+			anchor,
+			() => {
+				collapsed = true;
+			},
+			{ direction: "to-anchor" },
+		);
+		expect(collapsed).toBe(false);
+		anims[2]!.resolve();
+		await collapseRun.finished;
+		expect(collapsed).toBe(true);
+
+		surface.remove();
+		anchor.remove();
+	});
 });

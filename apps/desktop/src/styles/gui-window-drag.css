@@ -75,20 +75,15 @@
 	-webkit-app-region: drag;
 }
 
-/* W446: the command capsule's liquid-glass decoration is larger than the
- * button it sits in (the frost/overspill layer is ~193px wide against a
- * ~137px control, extending ~28px past its right edge and above/below it).
- * Those decorative spans inherit the button's no-drag, so their boxes
- * subtracted a dead rectangle from the top band around the capsule — right
- * where the moved leading cluster leaves the only blank chrome on Bot and
- * the task center. A decorative glass layer is chrome, not a control: give
- * it the band's drag region; the button's own box still subtracts itself so
- * the capsule remains clickable. Scoped to the header menu so glass layers
- * inside panels never turn a pane into a window-drag surface. */
-.gui-header-menu .gui-header-command .gui-liquid-glass-warp,
-.gui-header-menu .gui-header-command .gui-liquid-glass-frost {
-	-webkit-app-region: drag;
-}
+/* Liquid-glass header controls (`.gui-header-command` and `.gui-openin-capsule`)
+ * carry an oversampled `.gui-liquid-glass-frost` child (`inset: -28px..-48px`)
+ * inside `.gui-liquid-glass-warp`. Chromium's Electron `DraggableRegions`
+ * collector ignores `overflow: hidden`, `pointer-events: none`, and
+ * `z-index: -1`, so giving those decorative spans `-webkit-app-region: drag`
+ * (or letting a non-button wrapper like `.gui-openin-capsule` inherit `drag`)
+ * paints an unclipped HTCAPTION drag box over the control itself AND over the
+ * adjacent button to its left (`本地` / mini-chat PiP), swallowing clicks.
+ * Keep every header glass control and its decorative layers `no-drag`. */
 
 /* A control never drags the window — app-wide, not per band, so this needs no
  * copy of the band list and cannot fall behind it. Outside a drag region the
@@ -119,6 +114,7 @@
 .gui-sidebar-toggle,
 .gui-rail-btn,
 .gui-float-controls--overlay,
+.gui-openin-capsule,
 .gui-session-tab,
 .gui-splash-handoff,
 .gui-splash button,
