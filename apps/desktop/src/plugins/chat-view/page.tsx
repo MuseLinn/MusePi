@@ -2,7 +2,9 @@ import type { McpAppToolCardMeta } from "@musepi/client-core";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { InlineMcpAppCard } from "../../components/InlineMcpAppCard";
+import { McpAppHostPanel } from "../../components/McpAppHostPanel";
 import { syncMcpAppFileViewers } from "../../lib/mcp-app-file-viewer";
+import { mcpAppTabStore } from "../../lib/mcp-apps-client";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
 /** Render the host-owned session contract without creating a second state owner. */
@@ -38,5 +40,22 @@ export default function ChatViewPage({ chatView, rpc, sessionId, cwd }: SlotComp
 		[rpc, sessionId, cwd],
 	);
 
-	return chatView ? <ChatView {...chatView} renderMcpApp={rpc ? renderMcpApp : undefined} /> : null;
+	const renderMcpAppPanel = useCallback(
+		(appKey: string): ReactNode => {
+			const existing = mcpAppTabStore.list().find(tab => tab.appKey === appKey);
+			if (existing) {
+				mcpAppTabStore.select(appKey);
+			}
+			return <McpAppHostPanel rpc={rpc ?? null} sessionId={sessionId ?? undefined} cwd={cwd ?? undefined} />;
+		},
+		[rpc, sessionId, cwd],
+	);
+
+	return chatView ? (
+		<ChatView
+			{...chatView}
+			renderMcpApp={rpc ? renderMcpApp : undefined}
+			renderMcpAppPanel={rpc ? renderMcpAppPanel : undefined}
+		/>
+	) : null;
 }

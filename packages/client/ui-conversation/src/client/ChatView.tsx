@@ -482,6 +482,7 @@ export function ChatView({
 	rightPanelOpen,
 	onOpenFileInPanel,
 	renderMcpApp,
+	renderMcpAppPanel,
 	onAddProvider,
 	onOpenSettings,
 	onToggleRightPanel,
@@ -602,6 +603,8 @@ export function ChatView({
 	onOpenFileInPanel?(path: string): void;
 	/** Optional host renderer for hoisted MCP App (`ui://`) tool results. */
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
+	/** Optional renderer for a named MCP App tab (`mcp-app:<server>/<tool>`) in the right panel. */
+	renderMcpAppPanel?: (appKey: string) => ReactNode;
 	/** 添加新提供商 menu action (composer model menu) — opens the
 	 *  settings providers page. */
 	onAddProvider?(): void;
@@ -7361,6 +7364,7 @@ export function ChatView({
 							panelShell={{
 								renderBotManagePane,
 								renderComposer,
+								renderMcpAppPanel,
 								snap,
 								rpc,
 								cwd: store?.cwd ?? project ?? "",
