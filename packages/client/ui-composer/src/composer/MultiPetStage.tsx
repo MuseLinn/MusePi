@@ -135,6 +135,34 @@ const INTERACTION_EMOTES: Record<PetInteractionKind, string> = {
 	complete: "🎉",
 };
 
+function actorTransformString(
+	actor: PetActorState,
+	isCarried: boolean,
+	isThrown: boolean,
+	isSlingTarget: boolean,
+	slingPulled: boolean,
+	slingDx: number,
+	slingDy: number,
+): string {
+	const scaleX = actor.dir === -1 ? -1 : 1;
+	const sx = isCarried ? scaleX * 1.12 : isSlingTarget && slingPulled ? scaleX * 0.94 : scaleX;
+	const sy = isCarried ? 0.84 : isSlingTarget && slingPulled ? 1.08 : 1;
+	const rotDeg = isThrown
+		? Math.max(-32, Math.min(32, actor.vx * 0.055))
+		: isSlingTarget && slingPulled
+			? Math.max(-24, Math.min(24, ((Math.atan2(slingDy, slingDx) * 180) / Math.PI) * 0.25))
+			: 0;
+	return `translate3d(${actor.x.toFixed(2)}px, ${actor.yOffset.toFixed(2)}px, 0) rotate(${rotDeg.toFixed(1)}deg) scale(${sx}, ${sy})`;
+}
+
+function actorDiscreteSig(list: readonly PetActorState[]): string {
+	let sig = "";
+	for (const a of list) {
+		sig += `${a.id}|${a.mode}|${a.dir}|${a.stackedOn ?? ""}|${a.petId}|${a.softDrop ? 1 : 0};`;
+	}
+	return sig;
+}
+
 export interface MultiPetStageProps {
 	working?: boolean;
 	petSize?: number;
@@ -286,7 +314,37 @@ export function MultiPetStage({
 	} | null>(null);
 	const dragRef = useRef(dragging);
 	dragRef.current = dragging;
+	const actorsRef = useRef<PetActorState[]>(actors);
+	actorsRef.current = actors;
+	const actorElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
 	const tapTimesRef = useRef<Map<string, number[]>>(new Map());
+
+	const applyActorsToDom = (list: readonly PetActorState[]): void => {
+		const sling = slingRef.current;
+		const slingLaunch = sling ? computeSlingshotLaunch(sling.pullDx, sling.pullDy) : null;
+		const slingPulled = slingLaunch ? Math.hypot(slingLaunch.dx, slingLaunch.dy) >= 10 : false;
+		for (const actor of list) {
+			const el = actorElsRef.current.get(actor.id);
+			if (!el) continue;
+			const isSlingTarget = Boolean(sling && sling.actorId === actor.id);
+			el.style.transform = actorTransformString(
+				actor,
+				actor.mode === "carried",
+				actor.mode === "thrown",
+				isSlingTarget,
+				slingPulled,
+				slingLaunch?.dx ?? 0,
+				slingLaunch?.dy ?? 0,
+			);
+		}
+	};
+
+	const commitActors = (nextOrFn: PetActorState[] | ((prev: PetActorState[]) => PetActorState[])): void => {
+		const next = typeof nextOrFn === "function" ? nextOrFn(actorsRef.current) : nextOrFn;
+		actorsRef.current = next;
+		applyActorsToDom(next);
+		setActors(next);
+	};
 
 	const hasActivePhysics = actors.some(a => a.mode === "thrown" || a.mode === "angry");
 
@@ -294,7 +352,7 @@ export function MultiPetStage({
 	const castKey = config.cast.join(",");
 	useEffect(() => {
 		if (initialActors) return;
-		setActors(createInitialPetActors(config.cast, stageWidthRef.current));
+		commitActors(createInitialPetActors(config.cast, stageWidthRef.current));
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [castKey]);
 
@@ -328,45 +386,49 @@ export function MultiPetStage({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [actors.length]);
 
-	// Main simulation loop: pauses ambient roaming under reduced-motion/low-perf,
-	// yet always finishes active ballistic throws/angry settle so pets never freeze mid-air.
+	// Main simulation loop: runs at native display refresh rate (60/120/144Hz+)
+	// by writing CSS `transform` directly to DOM refs — zero React re-renders
+	// per frame during continuous motion; React updates only on discrete state
+	// transitions (mode, facing dir, stacking).
 	useEffect(() => {
 		const allowAmbient = (!initialActors || forceAnimate) && !reducedMotionOrLowPerf();
 		if (typeof window === "undefined" || (!allowAmbient && !hasActivePhysics)) return;
 		let raf = 0;
 		let lastTs = performance.now();
-		let accum = 0;
-		const TICK_MS = 16;
 		const loop = (ts: number): void => {
-			const dt = Math.min(64, Math.max(0, ts - lastTs));
+			const dt = Math.min(50, Math.max(0, ts - lastTs));
 			lastTs = ts;
-			accum += dt;
-			if (!document.hidden && accum >= TICK_MS) {
-				const stepDt = accum;
-				accum = 0;
+			if (!document.hidden && dt > 0) {
+				const prev = actorsRef.current;
 				const night = isNightHour(new Date().getHours());
-				setActors(prev =>
-					stepPetStage(prev, stepDt, {
-						stageWidth: stageWidthRef.current,
-						thrownMinX: thrownMinXRef.current,
-						working,
-						isNight: night,
-						draggedId: dragRef.current?.id ?? slingRef.current?.actorId ?? null,
-						onCollide: (_attackerId, hitId) => {
-							showEmote(hitId, "✦");
-							recordPetInteraction("toss");
-						},
-					}),
-				);
+				const next = stepPetStage(prev, dt, {
+					stageWidth: stageWidthRef.current,
+					thrownMinX: thrownMinXRef.current,
+					working,
+					isNight: night,
+					draggedId: dragRef.current?.id ?? slingRef.current?.actorId ?? null,
+					onCollide: (_attackerId, hitId) => {
+						showEmote(hitId, "✦");
+						recordPetInteraction("toss");
+					},
+				});
+				actorsRef.current = next;
+				applyActorsToDom(next);
+				if (actorDiscreteSig(next) !== actorDiscreteSig(prev)) {
+					setActors(next);
+				}
 			}
 			raf = window.requestAnimationFrame(loop);
 		};
 		raf = window.requestAnimationFrame(loop);
 		return () => window.cancelAnimationFrame(raf);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [working, initialActors, forceAnimate, hasActivePhysics]);
 
-	const onActorPointerDown = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
+	const onActorPointerDown = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		if (e.button !== 0) return;
+		const actor = actorsRef.current.find(a => a.id === actorId);
+		if (!actor) return;
 		// Preserve composer editor focus while poking, dragging, or pulling the slingshot.
 		e.preventDefault();
 		e.stopPropagation();
@@ -415,32 +477,38 @@ export function MultiPetStage({
 		});
 	};
 
-	const onActorPointerMove = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
+	const onActorPointerMove = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		const sling = slingRef.current;
-		if (sling && sling.actorId === actor.id && sling.pulling && sling.pointerId === e.pointerId) {
+		if (sling && sling.actorId === actorId && sling.pulling && sling.pointerId === e.pointerId) {
 			const cur = dragRef.current;
 			if (!cur) return;
 			const launch = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
-			setSlingshot(prev => (prev ? { ...prev, pullDx: launch.dx, pullDy: launch.dy } : null));
-			setActors(prev =>
-				prev.map(a =>
-					a.id === actor.id
-						? {
-								...a,
-								x: sling.anchorX + launch.dx,
-								yOffset: Math.min(20, sling.anchorY + launch.dy),
-								vx: 0,
-								vy: 0,
-								stackedOn: null,
-								mode: "idle",
-							}
-						: a,
-				),
+			const nextSling = { ...sling, pullDx: launch.dx, pullDy: launch.dy };
+			slingRef.current = nextSling;
+			setSlingshot(nextSling);
+			const prev = actorsRef.current;
+			const next = prev.map(a =>
+				a.id === actorId
+					? {
+							...a,
+							x: sling.anchorX + launch.dx,
+							yOffset: Math.min(20, sling.anchorY + launch.dy),
+							vx: 0,
+							vy: 0,
+							stackedOn: null,
+							mode: "idle" as const,
+						}
+					: a,
 			);
+			actorsRef.current = next;
+			applyActorsToDom(next);
+			if (actorDiscreteSig(next) !== actorDiscreteSig(prev)) {
+				setActors(next);
+			}
 			return;
 		}
 		const cur = dragRef.current;
-		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
+		if (!cur || cur.id !== actorId || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
 		const dx = e.clientX - cur.startX;
 		const dy = e.clientY - cur.startY;
@@ -452,19 +520,25 @@ export function MultiPetStage({
 		cur.samples.push({ x: e.clientX, y: e.clientY, t: now });
 		if (cur.samples.length > 10) cur.samples.splice(0, cur.samples.length - 10);
 		if (moved) {
-			setActors(prev =>
-				prev.map(a =>
-					a.id === actor.id
-						? { ...a, x: nextX, yOffset: nextY, vx: 0, vy: 0, stackedOn: null, mode: "idle" }
-						: a,
-				),
+			const prev = actorsRef.current;
+			const next = prev.map(a =>
+				a.id === actorId
+					? { ...a, x: nextX, yOffset: nextY, vx: 0, vy: 0, stackedOn: null, mode: "idle" as const }
+					: a,
 			);
+			actorsRef.current = next;
+			applyActorsToDom(next);
+			if (actorDiscreteSig(next) !== actorDiscreteSig(prev)) {
+				setActors(next);
+			}
 		}
 	};
 
-	const onActorPointerUp = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
+	const onActorPointerUp = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
+		const actor = actorsRef.current.find(a => a.id === actorId);
+		if (!actor) return;
 		const sling = slingRef.current;
-		if (sling && sling.actorId === actor.id && sling.pulling && sling.pointerId === e.pointerId) {
+		if (sling && sling.actorId === actorId && sling.pulling && sling.pointerId === e.pointerId) {
 			const cur = dragRef.current;
 			setDragging(null);
 			setSlingshot(null);
@@ -472,13 +546,13 @@ export function MultiPetStage({
 			const pull = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
 			if (Math.hypot(pull.dx, pull.dy) < 12) {
 				// Released without pulling back → restore perch cleanly.
-				setActors(prev => prev.map(a => (a.id === actor.id ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)));
+				commitActors(prev => prev.map(a => (a.id === actorId ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)));
 				return;
 			}
-			setActors(prev =>
+			commitActors(prev =>
 				launchActorThrow(
 					prev,
-					actor.id,
+					actorId,
 					pull.vx,
 					pull.vy,
 					sling.anchorX + pull.dx,
@@ -487,11 +561,11 @@ export function MultiPetStage({
 				),
 			);
 			recordPetInteraction("toss");
-			showEmote(actor.id, "↗");
+			showEmote(actorId, "↗");
 			return;
 		}
 		const cur = dragRef.current;
-		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
+		if (!cur || cur.id !== actorId || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
 		// Do NOT push a synthetic pointerup sample: holding still in mid-air
 		// after a fast drag must decay to zero velocity, not bridge the pause.
@@ -499,20 +573,20 @@ export function MultiPetStage({
 
 		if (!cur.moved) {
 			const tsNow = Date.now();
-			const taps = (tapTimesRef.current.get(actor.id) ?? []).filter(ts => tsNow - ts < 900);
+			const taps = (tapTimesRef.current.get(actorId) ?? []).filter(ts => tsNow - ts < 900);
 			taps.push(tsNow);
-			tapTimesRef.current.set(actor.id, taps);
+			tapTimesRef.current.set(actorId, taps);
 			if (taps.length >= 3) {
-				setAuroraId(prev => (prev === actor.id ? null : actor.id));
+				setAuroraId(prev => (prev === actorId ? null : actorId));
 				recordPetInteraction("aurora_secret", tsNow);
-				showEmote(actor.id, "✦");
-				tapTimesRef.current.delete(actor.id);
+				showEmote(actorId, "✦");
+				tapTimesRef.current.delete(actorId);
 				return;
 			}
 			if (actor.mode === "sleep") {
-				setActors(prev => wakeActor(prev, actor.id));
+				commitActors(prev => wakeActor(prev, actorId));
 				recordPetInteraction("wake", tsNow);
-				showEmote(actor.id, "!");
+				showEmote(actorId, "!");
 			} else {
 				recordPetInteraction("poke", tsNow);
 			}
@@ -529,25 +603,25 @@ export function MultiPetStage({
 
 		// Ballistic fling-toss triggers strictly from recent release velocity.
 		if (speed >= PET_STAGE_THROW_SPEED_THRESHOLD || vy <= -220) {
-			setActors(prev => launchActorThrow(prev, actor.id, vx, Math.min(vy, -220), dropX, dropY));
+			commitActors(prev => launchActorThrow(prev, actorId, vx, Math.min(vy, -220), dropX, dropY));
 			recordPetInteraction("toss");
-			showEmote(actor.id, "↗");
+			showEmote(actorId, "↗");
 			return;
 		}
 
 		// Calm drop over another pet → tower stack (max 5 high); otherwise
 		// free-fall smoothly under gravity from the release altitude.
-		setActors(prev => {
-			const target = prev.find(other => other.id !== actor.id && !other.stackedOn && Math.abs(other.x - dropX) < 30);
+		commitActors(prev => {
+			const target = prev.find(other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30);
 			if (target) {
-				const stacked = stackActorOnto(prev, actor.id, target.id);
+				const stacked = stackActorOnto(prev, actorId, target.id);
 				if (stacked.stacked) {
 					recordPetInteraction("stack");
-					showEmote(actor.id, "★");
+					showEmote(actorId, "★");
 					return stacked.actors;
 				}
 			}
-			return dropY < -4 ? dropActorFromAir(prev, actor.id, dropX, dropY) : unstackActor(prev, actor.id, dropX);
+			return dropY < -4 ? dropActorFromAir(prev, actorId, dropX, dropY) : unstackActor(prev, actorId, dropX);
 		});
 	};
 
@@ -621,8 +695,9 @@ export function MultiPetStage({
 					label: "抛飞一下",
 					icon: "arrow-go-forward",
 					onSelect: () => {
-						const dir = menuActor.x > stageWidthRef.current * 0.45 ? -1 : 1;
-						setActors(prev => launchActorThrow(prev, menuActor.id, dir * 340, -390, menuActor.x, menuActor.yOffset));
+						const live = actorsRef.current.find(a => a.id === menuActor.id) ?? menuActor;
+						const dir = live.x > stageWidthRef.current * 0.45 ? -1 : 1;
+						commitActors(prev => launchActorThrow(prev, menuActor.id, dir * 340, -390, live.x, live.yOffset));
 						recordPetInteraction("toss");
 						showEmote(menuActor.id, "↗");
 					},
@@ -633,7 +708,7 @@ export function MultiPetStage({
 								label: "唤醒伙伴",
 								icon: "star",
 								onSelect: () => {
-									setActors(prev => wakeActor(prev, menuActor.id));
+									commitActors(prev => wakeActor(prev, menuActor.id));
 									recordPetInteraction("wake");
 									showEmote(menuActor.id, "!");
 								},
@@ -653,7 +728,7 @@ export function MultiPetStage({
 					divider: true,
 					label: "重置站位",
 					icon: "restart",
-					onSelect: () => setActors(createInitialPetActors(config.cast, stageWidthRef.current)),
+					onSelect: () => commitActors(createInitialPetActors(config.cast, stageWidthRef.current)),
 				},
 			]
 		: [];
@@ -767,18 +842,23 @@ export function MultiPetStage({
 				const isCarried = actor.mode === "carried";
 				const isThrown = actor.mode === "thrown";
 				const isAurora = auroraId === actor.id;
-				const scaleX = actor.dir === -1 ? -1 : 1;
-				const sx = isCarried ? scaleX * 1.12 : isSlingTarget && activeSling.pulled ? scaleX * 0.94 : scaleX;
-				const sy = isCarried ? 0.84 : isSlingTarget && activeSling.pulled ? 1.08 : 1;
-				const rotDeg = isThrown
-					? Math.max(-32, Math.min(32, actor.vx * 0.055))
-					: isSlingTarget && activeSling.pulled
-						? Math.max(-24, Math.min(24, (Math.atan2(activeSling.dy, activeSling.dx) * 180) / Math.PI * 0.25))
-						: 0;
+				const initialTransform = actorTransformString(
+					actor,
+					isCarried,
+					isThrown,
+					isSlingTarget,
+					Boolean(activeSling?.pulled),
+					activeSling?.dx ?? 0,
+					activeSling?.dy ?? 0,
+				);
 				const isHatWearer = actor.id === actorsWithHat;
 				return (
 					<button
 						key={actor.id}
+						ref={el => {
+							if (el) actorElsRef.current.set(actor.id, el);
+							else actorElsRef.current.delete(actor.id);
+						}}
 						type="button"
 						className={`gui-pet-stage__actor${dragging?.id === actor.id ? " is-dragging" : ""}${isCarried ? " is-carried" : ""}${isThrown ? " is-thrown" : ""}${isAurora ? " is-aurora" : ""}`}
 						data-actor-id={actor.id}
@@ -787,15 +867,15 @@ export function MultiPetStage({
 						title={`${pet.name}（拖拽叠罗汉 · 轻甩抛飞 · 右键互动）`}
 						aria-label={pet.name}
 						style={{
-							transform: `translate3d(${actor.x}px, ${actor.yOffset}px, 0) rotate(${rotDeg.toFixed(1)}deg) scale(${sx}, ${sy})`,
+							transform: initialTransform,
 							width: petSize,
 							height: petSize,
 							zIndex: isSlingTarget || isThrown || dragging?.id === actor.id ? 14 : actor.stackedOn ? 8 : 5,
 						}}
-						onPointerDown={e => onActorPointerDown(actor, e)}
-						onPointerMove={e => onActorPointerMove(actor, e)}
-						onPointerUp={e => onActorPointerUp(actor, e)}
-						onPointerCancel={e => onActorPointerUp(actor, e)}
+						onPointerDown={e => onActorPointerDown(actor.id, e)}
+						onPointerMove={e => onActorPointerMove(actor.id, e)}
+						onPointerUp={e => onActorPointerUp(actor.id, e)}
+						onPointerCancel={e => onActorPointerUp(actor.id, e)}
 						onDoubleClick={e => {
 							e.stopPropagation();
 							recordPetInteraction("pet");

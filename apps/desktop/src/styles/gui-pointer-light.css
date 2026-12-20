@@ -61,10 +61,10 @@
 	z-index: -1;
 	opacity: var(--gui-ptr-strength, 0);
 	background: radial-gradient(
-		var(--gui-ptr-size, 300px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 11%, transparent),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 4%, transparent) 46%,
-		transparent 74%
+		var(--gui-ptr-size, 180px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 8%, transparent),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 2.5%, transparent) 44%,
+		transparent 70%
 	);
 	transition: opacity 220ms ease;
 }
@@ -93,10 +93,10 @@
 		.gui-skill-market-fcard
 	):not(.gui-spotlight)::before {
 	background: radial-gradient(
-		var(--gui-ptr-size, 300px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 15%, transparent),
-		color-mix(in oklab, var(--color-accent, var(--accent)) 5%, transparent) 46%,
-		transparent 74%
+		var(--gui-ptr-size, 180px) circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 11%, transparent),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 3%, transparent) 44%,
+		transparent 70%
 	);
 }
 
@@ -134,7 +134,7 @@
 	z-index: 3;
 	opacity: var(--gui-ptr-edge-a, 0);
 	background: radial-gradient(
-		280px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		220px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 92%, black 6%),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 42%, transparent) 48%,
 		transparent 78%
@@ -175,7 +175,7 @@
 		.gui-skill-market-fcard
 	)::after {
 	background: radial-gradient(
-		280px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		220px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 82%, white 22%),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 40%, transparent) 48%,
 		transparent 78%

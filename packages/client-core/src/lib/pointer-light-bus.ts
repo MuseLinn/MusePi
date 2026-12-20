@@ -110,8 +110,8 @@ class PointerLightBus {
 		const entry: SurfaceEntry = {
 			element,
 			target: options.target ?? element,
-			glowSize: options.glowSize ?? 300,
-			nearDistance: options.nearDistance ?? 220,
+			glowSize: options.glowSize ?? 180,
+			nearDistance: options.nearDistance ?? 180,
 			restingOpacity: options.restingOpacity ?? 0,
 			rect: null,
 			lastX: Number.NaN,
@@ -158,7 +158,7 @@ class PointerLightBus {
 				// Avoid double-painting a context menu hosted inside a .gui-menu-popup shell.
 				if (el.classList.contains("gui-context-menu") && el.closest(".gui-menu-popup")) continue;
 				if (this.#autoDisposers.has(el) || this.hasElement(el)) continue;
-				const dispose = this.register(el, { glowSize: 300, nearDistance: 220, restingOpacity: 0 });
+				const dispose = this.register(el, { glowSize: 180, nearDistance: 180, restingOpacity: 0 });
 				this.#autoDisposers.set(el, dispose);
 			}
 		};
