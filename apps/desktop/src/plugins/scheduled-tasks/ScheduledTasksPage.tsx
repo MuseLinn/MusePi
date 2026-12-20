@@ -423,7 +423,20 @@ export function ScheduledTasksPage({
 	 *  nonce makes a repeat click on the same bot reopen the editor. */
 	newForBot?: { botId: string; nonce: number } | null;
 }): ReactNode {
-	const [view, setView] = useState<TaskCenterView>("tasks");
+	const [view, setViewState] = useState<TaskCenterView>(() => {
+		if (initialTaskId) return "tasks";
+		try {
+			const saved = localStorage.getItem("musepi-gui-task-view");
+			if (saved === "tasks" || saved === "calendar" || saved === "history" || saved === "board") return saved;
+		} catch {}
+		return "board";
+	});
+	const setView = useCallback((next: TaskCenterView): void => {
+		setViewState(next);
+		try {
+			localStorage.setItem("musepi-gui-task-view", next);
+		} catch {}
+	}, []);
 	const [tasks, setTasks] = useState<CronTask[]>([]);
 	const [runs, setRuns] = useState<CronRun[]>([]);
 	const [draft, setDraft] = useState<CronTask | null>(null);
@@ -664,6 +677,21 @@ export function ScheduledTasksPage({
 	// Two-tier shell: the destination's left panel lives in the app's sidebar
 	// slot, not inside this page. Publish one projection of the page state and
 	// accept actions from that panel — one cron.list source, one selection.
+	const activePanelSessions = useMemo(
+		() =>
+			visibleBoardSessions
+				.filter(s => s.working || s.needsYou || s.failed)
+				.slice(0, 8)
+				.map(s => ({
+					id: s.id,
+					label: s.label,
+					cwd: s.cwd,
+					working: s.working,
+					needsYou: s.needsYou,
+					failed: s.failed,
+				})),
+		[visibleBoardSessions],
+	);
 	useEffect(() => {
 		publishTaskNav({
 			tasks: tasks.map(task => ({
@@ -675,12 +703,13 @@ export function ScheduledTasksPage({
 				...(taskDestBotId(task) ? { botId: taskDestBotId(task) } : {}),
 				...(task.endsAt !== undefined ? { endsAt: task.endsAt } : {}),
 			})),
+			activeSessions: activePanelSessions,
 			botNames,
 			selectedId,
 			view,
 			busy,
 		});
-	}, [tasks, botNames, selectedId, view, busy]);
+	}, [tasks, activePanelSessions, botNames, selectedId, view, busy]);
 	useEffect(
 		() =>
 			subscribeTaskNavAction(action => {
@@ -688,10 +717,20 @@ export function ScheduledTasksPage({
 					setSelectedId(action.id);
 					setView("tasks");
 				} else if (action.type === "new") openNew();
+				else if (action.type === "newTemplate") {
+					const tpl = TASK_TEMPLATES.find(item => item.key === action.key);
+					if (tpl) {
+						openNew({
+							name: t(`settings.taskTemplate${capitalize(tpl.key)}Name` as never),
+							schedule: tpl.schedule,
+							prompt: t(`settings.taskTemplate${capitalize(tpl.key)}Prompt` as never),
+						});
+					}
+				} else if (action.type === "openSession") onOpenSession?.(action.id);
 				else if (action.type === "view") setView(action.view);
 				else if (action.type === "refresh") refresh();
 			}),
-		[openNew, refresh],
+		[openNew, onOpenSession, refresh, setView],
 	);
 	useEffect(() => () => clearTaskNav(), []);
 

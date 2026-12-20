@@ -241,28 +241,36 @@ export function TaskCalendarView({
 		);
 	}
 
+	const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+
 	return (
 		<div className="gui-taskcal" data-month={monthKey}>
 			<div className="gui-taskcal-head">
-				<button
-					type="button"
-					className="gui-taskcal-nav"
-					onClick={() => setCursor(new Date(year, month - 1, 1))}
-					aria-label={t("settings.previousMonth")}
-				>
-					<Icon name="arrow-left-s" className="h-4 w-4" />
-				</button>
-				<span className="gui-taskcal-title">{t("settings.taskCalendarMonth", { year, month: month + 1 })}</span>
-				<button
-					type="button"
-					className="gui-taskcal-nav"
-					onClick={() => setCursor(new Date(year, month + 1, 1))}
-					aria-label={t("settings.nextMonth")}
-				>
-					<Icon name="arrow-right-s" className="h-4 w-4" />
-				</button>
+				<div className="gui-taskcal-head-nav">
+					<button
+						type="button"
+						className="gui-taskcal-nav"
+						onClick={() => setCursor(new Date(year, month - 1, 1))}
+						aria-label={t("settings.previousMonth")}
+					>
+						<Icon name="arrow-left-s" className="h-4 w-4" />
+					</button>
+					<span className="gui-taskcal-title">{t("settings.taskCalendarMonth", { year, month: month + 1 })}</span>
+					<button
+						type="button"
+						className="gui-taskcal-nav"
+						onClick={() => setCursor(new Date(year, month + 1, 1))}
+						aria-label={t("settings.nextMonth")}
+					>
+						<Icon name="arrow-right-s" className="h-4 w-4" />
+					</button>
+				</div>
+				{!isCurrentMonth && (
+					<button type="button" className="gui-taskcal-today-btn" onClick={() => setCursor(new Date())}>
+						{t("settings.today")}
+					</button>
+				)}
 			</div>
-			{tasks.length === 0 && <p className="gui-taskcal-empty">{t("settings.taskCalendarEmpty")}</p>}
 			<div className="gui-taskcal-grid">
 				{orderedWeekdayKeys().map(k => (
 					<div key={k} className="gui-taskcal-weekday">

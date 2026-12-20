@@ -233,7 +233,16 @@ export function Segmented<T extends string>({
 		};
 		measure();
 		window.addEventListener("resize", measure);
-		return () => window.removeEventListener("resize", measure);
+		let observer: ResizeObserver | null = null;
+		const root = rootRef.current;
+		if (root && typeof ResizeObserver !== "undefined") {
+			observer = new ResizeObserver(() => measure());
+			observer.observe(root);
+		}
+		return () => {
+			window.removeEventListener("resize", measure);
+			observer?.disconnect();
+		};
 	}, [labelKey]);
 
 	const thumbIndex = disabled ? activeIndex : (dragIndex ?? hoverIndex ?? activeIndex);

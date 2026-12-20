@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t, useArchivedSessions } from "@musepi/client-core";
+import { t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { isElectron, openPathInFileManager, pickDirectory } from "@musepi/client-core/src/lib/electron";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
@@ -63,7 +63,6 @@ import {
 	Search as SearchIconData,
 	X as XIconData,
 } from "lucide";
-import { Folder, Layers } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -256,56 +255,32 @@ export function SessionSidebar({
 	 *  folder with fs.stat; absent (non-Electron dev hosts) the sweep skips. */
 	rpc?: RpcClient;
 }): ReactNode {
-	// groups ↔ projects is persisted (issue #34): opening Settings unmounts
-	// this whole subtree, so in-memory state silently reset to "groups" on
-	// every return. Lazy-init from storage + write on change keeps the user's
-	// chosen view across settings round-trips and restarts.
-	const [tab, setTab] = useState<"groups" | "projects">(() => {
+	const [projView, setProjView] = useState<"status" | "project" | "groups" | "timeline" | "none">(() => {
 		try {
-			return localStorage.getItem("musepi-gui-sidebar-tab") === "projects" ? "projects" : "groups";
-		} catch {
-			return "groups";
-		}
+			const saved = localStorage.getItem("musepi-gui-proj-view");
+			if (
+				saved === "status" ||
+				saved === "project" ||
+				saved === "groups" ||
+				saved === "timeline" ||
+				saved === "none"
+			) {
+				return saved;
+			}
+		} catch {}
+		return "status";
 	});
-	const pickTab = (next: "groups" | "projects"): void => {
-		setTab(next);
+	const updateProjView = useCallback((next: "status" | "project" | "groups" | "timeline" | "none"): void => {
+		setProjView(next);
 		try {
-			localStorage.setItem("musepi-gui-sidebar-tab", next);
-		} catch {
-			// storage unavailable
-		}
-	};
-	// The groups/projects switch is the shared Segmented control (compact,
-	// icon+label). It still needs one bespoke behavior Segmented does not
-	// decide itself: morphing to icon-only exactly when the pane can no
-	// longer fit the labels — measured, not a hardcoded breakpoint. A
-	// hidden labelled copy reports how much room the row needs, and the
-	// same ResizeObserver keeps the decision live as the pane resizes.
-	const tabstripRef = useRef<HTMLDivElement | null>(null);
-	const tabMeasureRef = useRef<HTMLDivElement | null>(null);
-	const tabActionsRef = useRef<HTMLDivElement | null>(null);
-	const [tabsIconOnly, setTabsIconOnly] = useState(false);
-	const syncTabstrip = useCallback((): void => {
-		const strip = tabstripRef.current;
-		const measure = tabMeasureRef.current;
-		const actions = tabActionsRef.current;
-		if (!strip || !measure || !actions) return;
-		setTabsIconOnly(measure.offsetWidth + actions.offsetWidth + 4 > strip.clientWidth);
+			localStorage.setItem("musepi-gui-proj-view", next);
+		} catch {}
 	}, []);
-	useLayoutEffect(() => {
-		syncTabstrip();
-	}, [syncTabstrip, tabsIconOnly]);
-	useEffect(() => {
-		const strip = tabstripRef.current;
-		const measure = tabMeasureRef.current;
-		const actions = tabActionsRef.current;
-		if (!strip || !measure || !actions || typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver(() => syncTabstrip());
-		observer.observe(strip);
-		observer.observe(measure);
-		observer.observe(actions);
-		return () => observer.disconnect();
-	}, [syncTabstrip]);
+	const tab: "groups" | "projects" = projView === "groups" ? "groups" : "projects";
+	const setTab = useCallback(
+		(next: "groups" | "projects") => updateProjView(next === "groups" ? "groups" : "project"),
+		[updateProjView],
+	);
 	const [projMenu, setProjMenu] = useState(false);
 	const [newMenuOpen, setNewMenuOpen] = useState(false);
 	const newMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
@@ -511,19 +486,6 @@ export function SessionSidebar({
 	const [viewMenu, setViewMenu] = useState(false);
 	const viewMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
 	const projMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
-	const [projView, setProjView] = useState<"status" | "project" | "timeline" | "none">(() => {
-		try {
-			const saved = localStorage.getItem("musepi-gui-proj-view");
-			if (saved === "status" || saved === "project" || saved === "timeline" || saved === "none") return saved;
-		} catch {}
-		return "status";
-	});
-	const updateProjView = useCallback((next: "status" | "project" | "timeline" | "none"): void => {
-		setProjView(next);
-		try {
-			localStorage.setItem("musepi-gui-proj-view", next);
-		} catch {}
-	}, []);
 	const [showSubtitle, setShowSubtitle] = useState<boolean>(() => {
 		try {
 			return localStorage.getItem("musepi-gui-session-subtitle") !== "0";
@@ -575,6 +537,9 @@ export function SessionSidebar({
 	// row's own left bar keeps its job — marking the row itself — while
 	// the wash carries the position between switches.
 	const sessionThumb = useSlidingThumb(selectedId);
+	useLayoutEffect(() => {
+		sessionThumb.place();
+	}, [projView, showSubtitle, archivedView, sessionThumb]);
 	// The collapsed capsule is the same single-select shape at icon scale:
 	// its own thumb instance (only one of the two surfaces is mounted).
 	const capsuleThumb = useSlidingThumb(selectedId);
@@ -1311,36 +1276,56 @@ export function SessionSidebar({
 				 * mx-5 keeps the switch flush with the header row's content
 				 * above, and ml-auto on the cluster mirrors the shortcut
 				 * symbols' right edge — both scale with pane width. */}
-				<div className="gui-tabstrip relative mx-5 mt-3 flex items-center" ref={tabstripRef}>
-					{/* Hidden label copy: reports the width the row needs for text,
-					 * so the icon-only morph reacts to real content, not a guess. */}
-					<div className="gui-tab-measure" aria-hidden ref={tabMeasureRef}>
-						<span className="gui-tab-pill gui-tab-pill--fixed">
-							<Icon name="stack" className="h-3.5 w-3.5" />
-							<span className="gui-tab-pill-label">{t("settings.groups")}</span>
+				<div className="gui-tabstrip relative mx-5 mt-3 flex items-center gap-1">
+					<button
+						ref={viewMenuAnchorRef}
+						type="button"
+						className={`gui-view-trigger${viewMenu ? " gui-view-trigger--open" : ""}`}
+						title={t("settings.viewSort")}
+						aria-label={t("settings.viewSort")}
+						aria-expanded={viewMenu}
+						onClick={() => setViewMenu(v => !v)}
+					>
+						<Icon
+							name={
+								projView === "status"
+									? "pulse"
+									: projView === "project"
+										? "folder"
+										: projView === "groups"
+											? "stack"
+											: projView === "timeline"
+												? "history"
+												: "list-unordered"
+							}
+							className="h-3.5 w-3.5 shrink-0"
+						/>
+						<span className="truncate">
+							{projView === "status"
+								? t("settings.byStatus")
+								: projView === "project"
+									? t("settings.byProject")
+									: projView === "groups"
+										? t("settings.groups")
+										: projView === "timeline"
+											? t("settings.timeline")
+											: t("settings.noGrouping")}
 						</span>
-						<span className="gui-tab-pill gui-tab-pill--fixed">
-							<Icon name="folder" className="h-3.5 w-3.5" />
-							<span className="gui-tab-pill-label">{t("settings.projects")}</span>
-						</span>
-					</div>
-					<Segmented<"groups" | "projects">
-						value={tab}
-						onChange={pickTab}
-						className="gui-seg--compact"
-						iconOnly={tabsIconOnly}
-						options={[
-							{ value: "groups", label: t("settings.groups"), icon: Layers },
-							{ value: "projects", label: t("settings.projects"), icon: Folder },
-						]}
-					/>
-					{/* Right cluster: never shrinks — the capsule flexes instead, so
-					 * the toggle/add/archive buttons stay fully visible at any pane
-					 * width and always sit flush to the strip's right edge. */}
-					<div className="ml-auto flex flex-shrink-0 items-center gap-0.5" ref={tabActionsRef}>
-						{/* Session search toggle: keyboard reachable (Tab → Enter) and
-						 * the ⌘⇧F accelerator (⌘F is the in-chat find bar); `data-search-toggle`
-						 * keeps the box's outside-dismiss from swallowing the closing click. */}
+						<Icon name="arrow-down-s" className="h-3.5 w-3.5 shrink-0 opacity-60" />
+					</button>
+					{/* Right cluster: compact tools flush to the right edge. */}
+					<div className="ml-auto flex flex-shrink-0 items-center gap-0.5">
+						{projView === "groups" && (
+							<button
+								type="button"
+								className="gui-tab-action"
+								title={t("settings.newGroup")}
+								aria-label={t("settings.newGroup")}
+								onClick={createGroup}
+							>
+								<Icon name="add-circle" className="h-3.5 w-3.5" />
+							</button>
+						)}
 						<button
 							type="button"
 							className="gui-tab-action"
@@ -1386,29 +1371,6 @@ export function SessionSidebar({
 								className="h-3.5 w-3.5"
 							/>
 						</button>
-						{tab === "groups" ? (
-							<button
-								type="button"
-								className="gui-tab-action"
-								title={t("settings.newGroup")}
-								aria-label={t("settings.newGroup")}
-								onClick={createGroup}
-							>
-								<Icon name="add-circle" className="h-3.5 w-3.5" />
-							</button>
-						) : (
-							<button
-								ref={viewMenuAnchorRef}
-								type="button"
-								className="gui-tab-action"
-								title={t("settings.viewSort")}
-								aria-label={t("settings.viewSort")}
-								aria-expanded={viewMenu}
-								onClick={() => setViewMenu(v => !v)}
-							>
-								<Icon name="equalizer-2" className="h-3.5 w-3.5" />
-							</button>
-						)}
 						<button
 							type="button"
 							className={`gui-tab-action${archivedView ? " gui-tab-action--active" : ""}`}
@@ -1430,126 +1392,134 @@ export function SessionSidebar({
 						</button>
 					</div>
 				</div>
-				{/* View/sort menu (projects tab). Floating portal
-				 * (not an inline block) so it overlays the tree like the other
-				 * menus. */}
-				{tab === "projects" && (
-					<MenuPopup
-						open={viewMenu}
-						className="gui-view-menu"
-						portal
-						anchor={viewMenuAnchorRef.current}
-						align="right"
-						onOpenChange={setViewMenu}
+				{/* Unified view/sort menu across all 5 grouping modes. */}
+				<MenuPopup
+					open={viewMenu}
+					className="gui-view-menu"
+					portal
+					anchor={viewMenuAnchorRef.current}
+					align="left"
+					onOpenChange={setViewMenu}
+				>
+					<div className="px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+						{t("settings.view")}
+					</div>
+					<button
+						type="button"
+						className={`gui-view-opt${projView === "status" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							updateProjView("status");
+							setViewMenu(false);
+						}}
 					>
-						<div className="px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-							{t("settings.view")}
-						</div>
-						<button
-							type="button"
-							className={`gui-view-opt${projView === "status" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								updateProjView("status");
+						<Icon name="pulse" className="h-3.5 w-3.5" />
+						<span>{t("settings.byStatus")}</span>
+						{projView === "status" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<button
+						type="button"
+						className={`gui-view-opt${projView === "project" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							updateProjView("project");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="folder" className="h-3.5 w-3.5" />
+						<span>{t("settings.byProject")}</span>
+						{projView === "project" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<button
+						type="button"
+						className={`gui-view-opt${projView === "groups" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							updateProjView("groups");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="stack" className="h-3.5 w-3.5" />
+						<span>{t("settings.groups")}</span>
+						{projView === "groups" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<button
+						type="button"
+						className={`gui-view-opt${projView === "timeline" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							updateProjView("timeline");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="history" className="h-3.5 w-3.5" />
+						<span>{t("settings.timeline")}</span>
+						{projView === "timeline" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<button
+						type="button"
+						className={`gui-view-opt${projView === "none" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							updateProjView("none");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="list-unordered" className="h-3.5 w-3.5" />
+						<span>{t("settings.noGrouping")}</span>
+						{projView === "none" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<div className="mt-1 px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+						{t("settings.sortBy")}
+					</div>
+					<button
+						type="button"
+						className={`gui-view-opt${projSort === "updated" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							setProjSort("updated");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="chat-1" className="h-3.5 w-3.5" />
+						<span>{t("settings.updatedTime")}</span>
+						{projSort === "updated" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<button
+						type="button"
+						className={`gui-view-opt${projSort === "created" ? " gui-view-opt--active" : ""}`}
+						onClick={() => {
+							setProjSort("created");
+							setViewMenu(false);
+						}}
+					>
+						<Icon name="history" className="h-3.5 w-3.5" />
+						<span>{t("settings.createdTime")}</span>
+						{projSort === "created" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+					</button>
+					<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
+					<div className="gui-view-opt--switch">
+						<span className="gui-view-opt--switch-label">
+							<Icon name="folder-3" className="h-3.5 w-3.5" />
+							<span>{t("settings.showSubtitle")}</span>
+						</span>
+						<Switch
+							size="sm"
+							checked={showSubtitle}
+							ariaLabel={t("settings.showSubtitle")}
+							onChange={() => toggleShowSubtitle()}
+						/>
+					</div>
+					<div className="gui-view-opt--switch">
+						<span className="gui-view-opt--switch-label">
+							<Icon name="archive" className="h-3.5 w-3.5" />
+							<span>{t("settings.archivedOnly")}</span>
+						</span>
+						<Switch
+							size="sm"
+							checked={archivedView}
+							ariaLabel={t("settings.archivedOnly")}
+							onChange={next => {
+								setArchivedView(next);
 								setViewMenu(false);
 							}}
-						>
-							<Icon name="pulse" className="h-3.5 w-3.5" />
-							<span>{t("settings.byStatus")}</span>
-							{projView === "status" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<button
-							type="button"
-							className={`gui-view-opt${projView === "project" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								updateProjView("project");
-								setViewMenu(false);
-							}}
-						>
-							<Icon name="folder" className="h-3.5 w-3.5" />
-							<span>{t("settings.byProject")}</span>
-							{projView === "project" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<button
-							type="button"
-							className={`gui-view-opt${projView === "timeline" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								updateProjView("timeline");
-								setViewMenu(false);
-							}}
-						>
-							<Icon name="history" className="h-3.5 w-3.5" />
-							<span>{t("settings.timeline")}</span>
-							{projView === "timeline" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<button
-							type="button"
-							className={`gui-view-opt${projView === "none" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								updateProjView("none");
-								setViewMenu(false);
-							}}
-						>
-							<Icon name="list-unordered" className="h-3.5 w-3.5" />
-							<span>{t("settings.noGrouping")}</span>
-							{projView === "none" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<div className="mt-1 px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-							{t("settings.sortBy")}
-						</div>
-						<button
-							type="button"
-							className={`gui-view-opt${projSort === "updated" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								setProjSort("updated");
-								setViewMenu(false);
-							}}
-						>
-							<Icon name="chat-1" className="h-3.5 w-3.5" />
-							<span>{t("settings.updatedTime")}</span>
-							{projSort === "updated" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<button
-							type="button"
-							className={`gui-view-opt${projSort === "created" ? " gui-view-opt--active" : ""}`}
-							onClick={() => {
-								setProjSort("created");
-								setViewMenu(false);
-							}}
-						>
-							<Icon name="history" className="h-3.5 w-3.5" />
-							<span>{t("settings.createdTime")}</span>
-							{projSort === "created" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
-						<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
-						<div className="gui-view-opt--switch">
-							<span className="gui-view-opt--switch-label">
-								<Icon name="folder-3" className="h-3.5 w-3.5" />
-								<span>{t("settings.showSubtitle")}</span>
-							</span>
-							<Switch
-								size="sm"
-								checked={showSubtitle}
-								ariaLabel={t("settings.showSubtitle")}
-								onChange={() => toggleShowSubtitle()}
-							/>
-						</div>
-						<div className="gui-view-opt--switch">
-							<span className="gui-view-opt--switch-label">
-								<Icon name="archive" className="h-3.5 w-3.5" />
-								<span>{t("settings.archivedOnly")}</span>
-							</span>
-							<Switch
-								size="sm"
-								checked={archivedView}
-								ariaLabel={t("settings.archivedOnly")}
-								onChange={next => {
-									setArchivedView(next);
-									setViewMenu(false);
-								}}
-							/>
-						</div>
-					</MenuPopup>
-				)}
+						/>
+					</div>
+				</MenuPopup>
 				{/* Sessions list — custom groups in groups tab; project/timeline in
 				 * projects; archived sessions in the archive view. */}
 				<div className="gui-sessions-tab mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">

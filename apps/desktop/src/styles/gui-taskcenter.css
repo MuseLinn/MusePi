@@ -549,7 +549,29 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 8px;
+	margin-bottom: 10px;
+}
+
+.gui-taskcal-head-nav {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-taskcal-today-btn {
+	padding: 3px 10px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+	font-size: 12px;
+	cursor: pointer;
+	transition: border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-taskcal-today-btn:hover {
+	border-color: var(--color-accent);
+	color: var(--color-text);
 }
 
 .gui-taskcal-nav {
@@ -558,71 +580,97 @@
 	justify-content: center;
 	width: 28px;
 	height: 28px;
-	border: none;
-	border-radius: var(--radius-lg);
-	background: transparent;
+	border: 1px solid color-mix(in oklab, var(--color-border) 65%, transparent);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
 	color: var(--color-text-muted);
 	font-size: 16px;
 	cursor: pointer;
+	transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
 }
 
 .gui-taskcal-nav:hover {
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+	color: var(--color-text);
 }
 
 .gui-taskcal-title {
+	min-width: 96px;
+	text-align: center;
 	font-size: 14px;
 	font-weight: 600;
+	color: var(--color-text);
 }
 
 .gui-taskcal-grid {
 	display: grid;
 	grid-template-columns: repeat(7, 1fr);
-	grid-template-rows: repeat(6, minmax(0, 1fr));
-	gap: 4px;
+	grid-template-rows: auto repeat(6, minmax(0, 1fr));
+	gap: 6px;
 	flex: 1;
 	min-height: 0;
 }
 
 .gui-taskcal-weekday {
 	text-align: center;
-	font-size: 11px;
-	opacity: 0.5;
-	padding: 4px 0;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+	padding: 4px 0 6px;
 }
 
 .gui-taskcal-cell {
 	position: relative;
-	min-height: 56px;
-	padding: 4px 6px;
-	border: 1px solid color-mix(in oklab, var(--color-border) 45%, transparent);
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	min-height: 58px;
+	padding: 6px 8px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface) 45%, transparent);
+	background: var(--color-surface-raised);
 	color: var(--color-text);
 	font-family: inherit;
 	cursor: default;
 	text-align: left;
+	transition: border-color 120ms ease-out, background 120ms ease-out;
 }
 
 .gui-taskcal-cell--today {
-	border-color: var(--color-accent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 40%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-border));
+	background: color-mix(in oklab, var(--color-accent) 5%, var(--color-surface-raised));
+}
+
+.gui-taskcal-cell--today .gui-taskcal-day {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-weight: 600;
+	opacity: 1;
 }
 
 .gui-taskcal-cell--pad {
-	border-color: transparent;
-	background: transparent;
+	border-color: color-mix(in oklab, var(--color-border) 32%, transparent);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
 }
 
 .gui-taskcal-day {
 	font-size: 12px;
-	opacity: 0.85;
+	font-weight: 500;
+	color: var(--color-text-muted);
 }
 
 .gui-taskcal-dots {
 	position: absolute;
-	bottom: 4px;
-	left: 6px;
+	bottom: 6px;
+	left: 8px;
 	display: flex;
 	align-items: center;
 	gap: 3px;
@@ -631,9 +679,9 @@
 .gui-taskcal-dot {
 	width: 5px;
 	height: 5px;
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	background: var(--color-accent);
-	opacity: 0.75;
+	opacity: 0.85;
 }
 
 .gui-taskcal-dots--done .gui-taskcal-dot {
@@ -646,7 +694,7 @@
 
 .gui-taskcal-more {
 	font-size: 10px;
-	opacity: 0.6;
+	color: var(--color-text-faint);
 }
 
 .gui-taskcal-cell:not(:disabled) {
@@ -656,11 +704,24 @@
 .gui-taskcal-cell:not(:disabled):hover,
 .gui-taskcal-cell--selected {
 	border-color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface));
+	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface-raised));
 }
 
 .gui-taskcal-cell:disabled {
-	opacity: 0.62;
+	opacity: 0.82;
+}
+
+.gui-side-panel-row-dot--live {
+	background: var(--color-accent);
+	animation: gui-taskboard-pulse 1.8s ease-in-out infinite;
+}
+
+.gui-side-panel-row-dot--warn {
+	background: var(--color-warning, var(--color-accent));
+}
+
+.gui-side-panel-row-dot--fail {
+	background: var(--color-danger);
 }
 
 .gui-taskcal-day-detail {

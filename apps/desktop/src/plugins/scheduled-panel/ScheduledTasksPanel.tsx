@@ -166,18 +166,72 @@ export function ScheduledTasksPanel({
 				</div>
 			</div>
 			<div className="gui-side-panel-scroll">
-				{groups.length === 0 ? (
-					/* The content area owns the full empty state. The panel keeps
-					 * a compact one-line hint at the top of the list region —
-					 * no second illustration, no vertically centered duplicate. */
-					<div className="gui-side-panel-empty">
-						<div className="gui-side-panel-empty-title">
-							{nav.tasks.length === 0 ? t("settings.scheduledPanelEmpty") : t("settings.scheduledNoMatches")}
+				{(nav.activeSessions?.length ?? 0) > 0 && (
+					<div className="gui-side-panel-section">
+						<div className="gui-side-panel-section-title">
+							<Icon name="pulse" className="h-3.5 w-3.5 shrink-0" />
+							<span>{t("settings.boardRunning")}</span>
+							<span className="gui-side-panel-count">{nav.activeSessions!.length}</span>
 						</div>
-						{nav.tasks.length === 0 && (
-							<div className="gui-side-panel-empty-desc">{t("settings.scheduledPanelEmptyHint")}</div>
-						)}
+						{nav.activeSessions!.map(session => (
+							<button
+								key={session.id}
+								type="button"
+								className="gui-side-panel-row"
+								onClick={() => emitTaskNavAction({ type: "openSession", id: session.id })}
+							>
+								<span
+									className={`gui-side-panel-row-dot${
+										session.working
+											? " gui-side-panel-row-dot--live"
+											: session.failed
+												? " gui-side-panel-row-dot--fail"
+												: " gui-side-panel-row-dot--warn"
+									}`}
+								/>
+								<span className="gui-side-panel-row-label">
+									{session.label || t("transcript.untitledSession")}
+								</span>
+							</button>
+						))}
 					</div>
+				)}
+				{groups.length === 0 ? (
+					nav.tasks.length === 0 ? (
+						<div className="gui-side-panel-section">
+							<div className="gui-side-panel-section-title">
+								<Icon name="sparkling" className="h-3.5 w-3.5 shrink-0" />
+								<span>{t("settings.taskTemplatesTitle")}</span>
+							</div>
+							{(["nightly", "errors", "standup", "deploy"] as const).map(key => {
+								const cap = key.slice(0, 1).toUpperCase() + key.slice(1);
+								return (
+									<button
+										key={key}
+										type="button"
+										className="gui-side-panel-row"
+										disabled={nav.busy}
+										onClick={() => emitTaskNavAction({ type: "newTemplate", key })}
+									>
+										<Icon
+											name={
+												key === "errors" ? "notification-3" : key === "standup" ? "chat-history" : "timer"
+											}
+											className="h-3.5 w-3.5 shrink-0 opacity-65"
+										/>
+										<span className="gui-side-panel-row-label">
+											{t(`settings.taskTemplate${cap}Name` as never)}
+										</span>
+										<Icon name="add" className="gui-side-panel-row-meta h-3 w-3 shrink-0 opacity-60" />
+									</button>
+								);
+							})}
+						</div>
+					) : (
+						<div className="gui-side-panel-empty">
+							<div className="gui-side-panel-empty-title">{t("settings.scheduledNoMatches")}</div>
+						</div>
+					)
 				) : (
 					groups.map(group => (
 						<div key={group.key} className="gui-side-panel-section">

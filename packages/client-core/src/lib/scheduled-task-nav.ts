@@ -26,8 +26,22 @@ interface TaskNavItem {
 	endsAt?: number;
 }
 
+export interface TaskNavSession {
+	id: string;
+	label: string;
+	cwd?: string;
+	working: boolean;
+	needsYou: boolean;
+	failed: boolean;
+}
+
+export type TaskTemplateKey = "nightly" | "errors" | "standup" | "deploy";
+
 export interface TaskNavSnapshot {
 	tasks: readonly TaskNavItem[];
+	/** Active live sessions (running / needs-you / failed) surfaced in the
+	 *  task center's left panel so it stays useful even with zero cron tasks. */
+	activeSessions?: readonly TaskNavSession[];
 	/** Bot id → name, for the panel's headings. Published by the page because
 	 *  it already holds the RPC connection: the panel is a projection, not a
 	 *  second fetch site. */
@@ -40,10 +54,19 @@ export interface TaskNavSnapshot {
 export type TaskNavAction =
 	| { type: "select"; id: string }
 	| { type: "new" }
+	| { type: "newTemplate"; key: TaskTemplateKey }
+	| { type: "openSession"; id: string }
 	| { type: "view"; view: TaskCenterView }
 	| { type: "refresh" };
 
-const EMPTY: TaskNavSnapshot = { tasks: [], botNames: {}, selectedId: null, view: "tasks", busy: false };
+const EMPTY: TaskNavSnapshot = {
+	tasks: [],
+	activeSessions: [],
+	botNames: {},
+	selectedId: null,
+	view: "board",
+	busy: false,
+};
 let snapshot: TaskNavSnapshot = EMPTY;
 const stateListeners = new Set<() => void>();
 const actionListeners = new Set<(action: TaskNavAction) => void>();
