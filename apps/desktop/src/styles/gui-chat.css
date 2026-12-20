@@ -10203,8 +10203,16 @@ html.gui-vt-bot-marker .gui-bot-dm-capsule {
 html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-agent-dock) {
 	transition: none;
 }
+html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settings-face--pop {
+	animation: none !important;
+}
 ::view-transition-group(agent-island-surface) {
 	z-index: 2;
+	animation-duration: var(--duration-one-take, 280ms);
+	animation-timing-function: var(--ease-one-take, cubic-bezier(0.2, 0, 0.2, 1));
+}
+::view-transition-image-pair(agent-island-surface) {
+	isolation: isolate;
 }
 /* The outgoing face fades out over the incoming one: both ends are the SAME
  * avatar at the same size, so a pure geometry slide would show the face

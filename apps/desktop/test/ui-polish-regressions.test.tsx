@@ -252,4 +252,45 @@ describe("UI polish regressions", () => {
 		surface.remove();
 		anchor.remove();
 	});
+
+	it("preserves avatar-island shared-element transition when opening/closing the right panel", async () => {
+		const { animateSurfaceClip, cancelSurfaceClip } = await import("@musepi/client-core/src/lib/view-transition");
+		const surface = document.createElement("div");
+		const anchor = document.createElement("button");
+		document.body.append(surface, anchor);
+		surface.getBoundingClientRect = () =>
+			({ top: 50, left: 60, right: 300, bottom: 650, width: 240, height: 600, x: 60, y: 50, toJSON: () => ({}) }) as DOMRect;
+		anchor.getBoundingClientRect = () =>
+			({ top: 70, left: 70, right: 96, bottom: 96, width: 26, height: 26, x: 70, y: 70, toJSON: () => ({}) }) as DOMRect;
+
+		let cancelled = false;
+		surface.animate = (() =>
+			({
+				finished: new Promise<void>(() => {}),
+				cancel() {
+					cancelled = true;
+				},
+				effect: { getComputedTiming: () => ({ progress: 0.3 }) },
+			}) as unknown as Animation) as typeof surface.animate;
+
+		animateSurfaceClip(surface, anchor, () => {}, { direction: "to-anchor" });
+		expect(surface.style.willChange).toBe("clip-path");
+		expect(surface.style.pointerEvents).toBe("none");
+
+		cancelSurfaceClip(surface);
+		expect(cancelled).toBe(true);
+		expect(surface.style.willChange).toBe("");
+		expect(surface.style.pointerEvents).toBe("");
+		expect(surface.style.clipPath).toBe("");
+		surface.remove();
+		anchor.remove();
+
+		const appTsx = readFileSync(resolve(import.meta.dir, "../src/app.tsx"), "utf8");
+		expect(appTsx).toContain('document.documentElement.classList.contains("gui-vt-agent-island")');
+		expect(appTsx).toContain("cancelSurfaceClip(surface)");
+
+		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
+		expect(chatCss).toContain("html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settings-face--pop");
+		expect(chatCss).toContain("::view-transition-image-pair(agent-island-surface)");
+	});
 });

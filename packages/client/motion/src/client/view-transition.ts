@@ -426,6 +426,24 @@ function readLiveClipInsets(el: HTMLElement, active: ActiveInterruptibleClip): {
 }
 
 /**
+ * Cancel any in-flight interruptible WAAPI clip animation on `surface` and
+ * restore its inline styles immediately. Used when a View Transition (such as
+ * `gui-vt-agent-island`) takes ownership of the panel open/close gesture so
+ * no competing `clip-path` masks the shared-element snapshot.
+ */
+export function cancelSurfaceClip(surface: Element | null): void {
+	const surfaceElement = surface as HTMLElement | null;
+	if (!surfaceElement) return;
+	const prev = activeInterruptibleClips.get(surfaceElement);
+	if (!prev) return;
+	activeInterruptibleClips.delete(surfaceElement);
+	prev.animation.cancel();
+	surfaceElement.style.willChange = prev.prevWillChange;
+	surfaceElement.style.pointerEvents = prev.prevPointerEvents;
+	surfaceElement.style.clipPath = "";
+}
+
+/**
  * Interruptible WAAPI clip-path morph for collapsing and expanding side panels
  * toward/from their persistent toggle anchor.
  *

@@ -160,6 +160,7 @@ import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import {
 	animateSurfaceClip,
+	cancelSurfaceClip,
 	morphSurfaceBack,
 	morphSurfaceFrom,
 	withViewTransition,
@@ -1599,10 +1600,21 @@ function AppInner(): ReactNode {
 	const rightCollapsedRef = useRef(rightCollapsed);
 	rightCollapsedRef.current = rightCollapsed;
 	const rightTargetCollapsedRef = useRef(rightCollapsed);
-	const morphRightCollapsed = useCallback((next: boolean): void => {
+	const morphRightCollapsed = useCallback((next: boolean, opts?: { immediate?: boolean }): void => {
 		rightTargetCollapsedRef.current = next;
 		localStorage.setItem("musepi-gui-right", next ? "0" : "1");
 		const surface = document.querySelector<HTMLElement>(".gui-pane-right--inner");
+		// When the avatar-island shared-element View Transition owns this
+		// open/close gesture (`html.gui-vt-agent-island`), commit the panel
+		// state synchronously and skip the competing WAAPI clip so the avatar
+		// snapshot is neither clipped on open nor duplicated on close.
+		if (opts?.immediate || document.documentElement.classList.contains("gui-vt-agent-island")) {
+			cancelSurfaceClip(surface);
+			flushSync(() => {
+				setRightCollapsed(next);
+			});
+			return;
+		}
 		const anchor = document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
 		animateSurfaceClip(
 			surface,
