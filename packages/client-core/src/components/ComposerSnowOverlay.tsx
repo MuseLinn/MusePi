@@ -1,6 +1,7 @@
 import { motionDisabled } from "@musepi/client-core";
 import type { SeasonId } from "@musepi/client-ui-primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { readComposerCaretRatio } from "./composer/composer-smooth-caret";
 
 const SNOW_CANVAS_HEIGHT = 108;
 const SNOW_CAP_OVERLAP = 34;
@@ -640,10 +641,14 @@ export function ComposerSnowCap({ season = "winter" }: { season?: SeasonId } = {
 			}
 		};
 
-		const onShellInput = (): void => triggerShake(1);
+		const caretFocusX = (): number | undefined => {
+			const ratio = readComposerCaretRatio(shell);
+			return ratio !== undefined && width > 0 ? ratio * width : undefined;
+		};
+		const onShellInput = (): void => triggerShake(1, caretFocusX());
 		const onShellKeyDown = (event: KeyboardEvent): void => {
 			if (!isSnowShakeKey(event)) return;
-			triggerShake(event.key === "Enter" ? 1.2 : 0.92);
+			triggerShake(event.key === "Enter" ? 1.2 : 0.92, caretFocusX());
 		};
 		const onShellPointerMove = (event: PointerEvent): void => {
 			const now = typeof performance !== "undefined" ? performance.now() : Date.now();

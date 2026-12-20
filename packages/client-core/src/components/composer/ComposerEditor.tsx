@@ -17,6 +17,7 @@ import {
 } from "./composer-editor-code";
 import { ComposerMentionPop, type MentionPop } from "./composer-editor-pop";
 import type { ComposerEditorHandle, ComposerSelection, EditorMark, MentionPreview } from "./composer-editor-types";
+import { smoothCaretExtension } from "./composer-smooth-caret";
 import { dictationSplice } from "./dictation-splice";
 
 /**
@@ -193,6 +194,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 						marksField(marksRef),
 						dictationField,
 						referenceAtomicRanges(marksRef),
+						smoothCaretExtension(),
 						EditorView.updateListener.of(update => {
 							const handlers = handlersRef.current;
 							if (update.docChanged) {

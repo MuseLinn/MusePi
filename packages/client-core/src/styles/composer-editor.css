@@ -111,6 +111,59 @@
 	border-left-color: var(--color-text, var(--fg));
 }
 
+/* Smooth typing caret overlay (CodeMirror ViewPlugin, transform-only).
+ * The native CM6 caret is suppressed only while the smooth overlay is active
+ * and visible; non-collapsed selections, scroll, focus entry, reduced motion,
+ * and opt-out fall back to the native caret with zero layout shift. */
+.musepi-composer-editor .cm-editor.musepi-cm-smooth-caret .cm-cursorLayer .cm-cursor {
+	opacity: 0;
+}
+
+.musepi-smooth-caret {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1.75px;
+	height: 18px;
+	border-radius: 999px;
+	background: var(--color-accent, var(--accent, var(--color-text, var(--fg))));
+	box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent, var(--accent)) 36%, transparent);
+	pointer-events: none;
+	opacity: 0;
+	z-index: 4;
+	will-change: transform, opacity;
+	transition: transform 85ms cubic-bezier(0.22, 1, 0.36, 1), height 90ms ease-out, opacity 120ms ease;
+}
+
+.musepi-smooth-caret[data-visible="1"] {
+	opacity: 1;
+	animation: musepi-caret-blink 1.06s steps(2, start) infinite;
+}
+
+.musepi-smooth-caret[data-visible="1"][data-typing="1"] {
+	animation: none;
+	opacity: 1;
+}
+
+@keyframes musepi-caret-blink {
+	0%, 49% {
+		opacity: 1;
+	}
+	50%, 100% {
+		opacity: 0;
+	}
+}
+
+.gui-motion-off .musepi-smooth-caret {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.musepi-smooth-caret {
+		display: none;
+	}
+}
+
 .musepi-composer-editor[data-focused="1"] {
 	flex: 1;
 	max-height: none !important;
