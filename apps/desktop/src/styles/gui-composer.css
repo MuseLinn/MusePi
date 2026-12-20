@@ -258,17 +258,18 @@
 	z-index: 1;
 }
 
-/* Hover-revealed "Hide snow / seasonal touches" pill above the top-right shoulder
- * of the composer shell (hover + :focus-visible contract; never :focus-within). */
+/* Hover-revealed "Hide snow / seasonal touches" pill above the top-left shoulder
+ * of the composer shell (kept clear of the docked companion pet on the right;
+ * hover + :focus-visible contract, never :focus-within). */
 .gui-seasonal-hide-zone {
 	position: absolute;
-	right: 0;
+	left: 12px;
 	bottom: calc(100% + 2px);
-	width: 172px;
-	height: 52px;
+	width: 140px;
+	height: 42px;
 	display: flex;
 	align-items: flex-end;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	padding-bottom: 6px;
 	z-index: 3;
 	pointer-events: auto;
@@ -2181,7 +2182,7 @@ button.gui-stats-pill {
 .gui-composer-above {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 6px;
 	/* horizontal margin mirrors the frame's inner padding (8px 10px 8px) so
 	 * chips sit flush with the textarea content edge rather than floating in */
 	margin: 0 10px 8px;
@@ -4185,20 +4186,22 @@ textarea.gui-input,
 	overflow: hidden;
 }
 
-/* The docked companion perches above the frame's top edge; the spotlight
- * card's clip must not cut its face off (the frame's own content and glow
- * still stay within the radius). */
+/* The docked companion perches above the frame's top edge on both rounded
+ * and pill forms; the spotlight card's clip must not cut its face off. */
 .gui-composer-frame.gui-composer-spotlight[data-pet] {
 	overflow: visible;
 }
 
+.gui-composer-frame.gui-composer-frame--pill[data-pet] {
+	overflow: visible;
+}
+
 /* Focus mode moves the companion into the frame's 64px head band
- * (`top: 6px`), so containment clips again: the focused card's glow, frost
- * and content stay inside the rounded corner while only the docked,
- * non-focused perch above the top edge may escape the frame (W567 keeps
- * W551's docked perch without weakening the focused containment). */
+ * (`top: 6px`), so containment clips again. */
 .gui-composer--focused .gui-composer-frame.gui-composer-spotlight[data-pet],
-.gui-welcome[data-focused] .gui-composer-frame.gui-composer-spotlight[data-pet] {
+.gui-composer--focused .gui-composer-frame.gui-composer-frame--pill[data-pet],
+.gui-welcome[data-focused] .gui-composer-frame.gui-composer-spotlight[data-pet],
+.gui-welcome[data-focused] .gui-composer-frame.gui-composer-frame--pill[data-pet] {
 	overflow: hidden;
 }
 
@@ -4237,6 +4240,25 @@ textarea.gui-input,
 	row-gap: 0;
 	padding: 6px 10px;
 	border-radius: var(--radius-composer-pill);
+}
+
+.gui-composer-pet-anchor {
+	position: relative;
+}
+
+.gui-composer-pet-anchor[data-pet] > .gui-composer-pet {
+	right: 16px;
+	z-index: 4;
+	transition:
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* When the inline queue collapses into its left-aligned compact pill, drop the
+ * right-perched companion down onto the composer shoulder instead of leaving it
+ * floating over empty space. */
+.gui-composer-pet-anchor[data-pet]:has(.gui-queue-inline--collapsed) > .gui-composer-pet {
+	transform: translateY(38px);
 }
 
 /* Keep auxiliary direct children (e.g. empty HeightMorph, slash/magic tips,

@@ -4704,6 +4704,143 @@
 	border-top: 1px solid color-mix(in oklab, var(--color-text) 9%, transparent);
 }
 
+/* Inline docked message queue above the composer: expanded by default and
+ * smoothly morphs into a single compact capsule pill when collapsed. */
+.gui-queue-inline {
+	width: 100%;
+	max-width: 100%;
+	border-radius: 14px;
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 90%, transparent);
+	box-shadow: 0 2px 10px oklch(0 0 0 / 6%);
+	overflow: hidden;
+	transition:
+		max-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 220ms ease,
+		background-color 220ms ease;
+}
+
+.gui-queue-inline--collapsed {
+	max-width: 240px;
+	border-radius: 999px;
+	box-shadow: 0 2px 8px oklch(0 0 0 / 8%);
+}
+
+.gui-queue-inline__header {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 12px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 12px;
+	line-height: 1.3;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms ease;
+}
+
+.gui-queue-inline--collapsed .gui-queue-inline__header {
+	padding: 5px 12px;
+}
+
+.gui-queue-inline__header:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+
+.gui-queue-inline__header:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+.gui-queue-inline__title {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.gui-queue-inline__count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-queue-inline__hint {
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-queue-inline__spacer {
+	flex: 1 1 auto;
+}
+
+.gui-queue-inline__chevron {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	color: var(--color-text-muted);
+	transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-queue-inline__chevron--open {
+	transform: rotate(180deg);
+}
+
+.gui-queue-inline__body {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 180ms ease;
+}
+
+.gui-queue-inline--open .gui-queue-inline__body {
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+
+.gui-queue-inline__inner {
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0 8px 6px;
+}
+
+.gui-queue-inline--collapsed .gui-queue-inline__inner {
+	padding-bottom: 0;
+}
+
+.gui-motion-off .gui-queue-inline,
+.gui-motion-off .gui-queue-inline__body,
+.gui-motion-off .gui-queue-inline__chevron {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-queue-inline,
+	.gui-queue-inline__body,
+	.gui-queue-inline__chevron {
+		transition: none;
+	}
+}
+
 /* Braille spinner (compaction status line): JS cycles the 10 frames;
  * monospace + fixed cell keep the glyph from jittering between frames
  * (braille chars vary in width in proportional fonts). */

@@ -97,7 +97,7 @@ import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
-import { QueueToggleChip, SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
+import { SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
 import { SwarmCardPreview } from "@musepi/client-ui-composer/src/composer/swarm-card-preview";
 import type {
@@ -1092,7 +1092,7 @@ export function SessionComposer({
 
 	// Durable pending input remains visible even when the session is idle.
 	const [queued, setQueued] = useState<QueueSnapshot | null>(null);
-	const [queueOpen, setQueueOpen] = useState(false);
+	const [queueOpen, setQueueOpen] = useState(true);
 	// Busy-state plain-Enter behavior (settings.busyEnter):
 	// "steer" (TUI default — insert into the running turn now) or "queue"
 	// (follow-up, delivered after the turn yields). Cmd/Ctrl+Enter flips it.
@@ -1291,7 +1291,7 @@ export function SessionComposer({
 		return rpc
 			.request("session.queuedClear", { sessionId })
 			.then(() => {
-				setQueueOpen(false);
+				setQueueOpen(true);
 				setQueued(prev => (prev ? { ...prev, count: 0, steering: [], followUp: [] } : prev));
 			})
 			.catch(() => {});
@@ -1480,10 +1480,6 @@ export function SessionComposer({
 	const [swarmOpen, setSwarmOpen] = useState(false);
 	const { anchorRef: swarmAnchorRef, renderMenu: renderSwarmMenu } = useFloatingMenu(swarmOpen, setSwarmOpen, {
 		className: "gui-swarm-popup",
-	});
-	// Pending-queue panel: same overflow clip as the todo panel — portaled.
-	const { anchorRef: queueAnchorRef, renderMenu: renderQueueMenu } = useFloatingMenu(queueOpen, setQueueOpen, {
-		className: "gui-queue-popup",
 	});
 
 	// ── Slash commands (TUI parity) ──────────────────────────────────────
@@ -2359,7 +2355,7 @@ export function SessionComposer({
 					<div className="gui-composer-above">
 						{/* conversation.input.dock 座位槽：输入卡上方的整行条目。 */}
 						<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
-						{composerLeftItems.length > 0 || activeTask || (queued != null && queued.count > 0) ? (
+						{composerLeftItems.length > 0 || activeTask ? (
 							<div className="gui-composer-dock">
 								{/* conversation.input.left chips share the status row with the
 								 * queue/swarm chips. */}
@@ -2370,7 +2366,7 @@ export function SessionComposer({
 								{/* conversation.input.plan 座位槽:
 								 * 计划模式旁的扩展控件。 */}
 								<SlotHost rpc={rpc} slot={COMPOSER_PLAN_SLOT} sessionId={sessionId} cwd={cwd} />
-								{(activeTask || (queued != null && queued.count > 0)) && (
+								{activeTask && (
 									<div className="gui-mode-row gui-mode-row--status">
 										{activeTask && (
 											<SwarmChip
@@ -2394,35 +2390,28 @@ export function SessionComposer({
 												)}
 											/>
 										)}
-										{/* Pending-message queue (TUI /queue parity): editable list
-										 * above the input — 取回 pops the newest queued message
-										 * back into the editor. */}
-										{queued && queued.count > 0 && (
-											<>
-												<QueueToggleChip
-													open={queueOpen}
-													onToggle={() => setQueueOpen(v => !v)}
-													anchorRef={queueAnchorRef}
-													count={queued.count}
-												/>
-												{renderQueueMenu(
-													<QueuePanel
-														queued={queued}
-														onSend={sendQueued}
-														onPop={popQueued}
-														onEdit={editQueued}
-														onDelete={deleteQueued}
-														onClear={clearQueued}
-														onReorder={reorderQueued}
-														onTogglePause={toggleQueuePaused}
-													/>,
-												)}
-											</>
-										)}
 									</div>
 								)}
 							</div>
 						) : null}
+						{/* Pending-message queue (TUI /queue parity): inline docked card
+						 * above the input, expanded by default; collapsing morphs it into
+						 * a compact summary pill. */}
+						{queued && queued.count > 0 && (
+							<QueuePanel
+								inline
+								expanded={queueOpen}
+								onToggleExpanded={() => setQueueOpen(v => !v)}
+								queued={queued}
+								onSend={sendQueued}
+								onPop={popQueued}
+								onEdit={editQueued}
+								onDelete={deleteQueued}
+								onClear={clearQueued}
+								onReorder={reorderQueued}
+								onTogglePause={toggleQueuePaused}
+							/>
+						)}
 					</div>
 				}
 				footerLeft={

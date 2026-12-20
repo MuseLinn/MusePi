@@ -12,6 +12,9 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 /** Pending-message queue with durable ids, pause control and in-group reordering. */
 export function QueuePanel({
 	queued,
+	inline = false,
+	expanded = true,
+	onToggleExpanded,
 	onSend,
 	onPop,
 	onEdit,
@@ -21,6 +24,10 @@ export function QueuePanel({
 	onTogglePause,
 }: {
 	queued: QueueSnapshot;
+	/** Inline card above the composer: expanded by default, morphs into a pill when collapsed. */
+	inline?: boolean;
+	expanded?: boolean;
+	onToggleExpanded?(): void;
 	onSend(group: QueueGroup, id: string): void;
 	onPop(group?: QueueGroup, id?: string): void;
 	onEdit(group: QueueGroup, id: string): void;
@@ -84,6 +91,94 @@ export function QueuePanel({
 		);
 	};
 	const total = queued.steering.length + queued.followUp.length;
+	const hasBothGroups = queued.steering.length > 0 && queued.followUp.length > 0;
+	const renderInlineGroup = (group: QueueGroup, items: readonly QueuedMessageItem[]): ReactNode => {
+		if (items.length === 0) return null;
+		return (
+			<>
+				{hasBothGroups && (
+					<div className="gui-queue-group">
+						{t(group === "steering" ? "general.steering" : "general.afterYield")} · {items.length}
+					</div>
+				)}
+				<DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd(group)}>
+					<SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
+						{items.map(item => (
+							<SortableQueueItem
+								key={item.id}
+								item={item}
+								onPop={() => onPop(group, item.id)}
+								onEdit={() => onEdit(group, item.id)}
+								onDelete={() => onDelete(group, item.id)}
+								onSend={() => onSend(group, item.id)}
+							/>
+						))}
+					</SortableContext>
+				</DndContext>
+			</>
+		);
+	};
+	const itemsAndActions = (
+		<>
+			{inline ? renderInlineGroup("steering", queued.steering) : renderGroup("steering", queued.steering)}
+			{inline ? renderInlineGroup("followUp", queued.followUp) : renderGroup("followUp", queued.followUp)}
+			<div className="gui-queue-panel-actions">
+				<button type="button" className="gui-pane-action !w-auto px-2" onClick={onTogglePause}>
+					<MorphIcon
+						icon={queued.paused ? PlayIconData : PauseIconData}
+						size={12}
+						spring="snappy"
+						reducedMotion="user"
+						className="h-3 w-3"
+					/>
+					<span>{t(queued.paused ? "general.resumeQueue" : "general.pauseQueue")}</span>
+				</button>
+				<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onPop()}>
+					<Icon name="arrow-go-back" className="h-3 w-3" />
+					<span>{t("general.takeBackNewest")}</span>
+				</button>
+				<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onClear()}>
+					<Icon name="delete-bin" className="h-3 w-3" />
+					<span>{t("general.clearQueue")}</span>
+				</button>
+			</div>
+		</>
+	);
+	if (inline) {
+		return (
+			<div
+				ref={panelRef}
+				className={`gui-queue-inline${expanded ? " gui-queue-inline--open" : " gui-queue-inline--collapsed"}`}
+				data-queue-expanded={expanded ? "true" : "false"}
+				data-count={Math.min(total, 3)}
+				role="region"
+				aria-label={t("general.queuedMessages")}
+			>
+				<button
+					type="button"
+					className="gui-queue-inline__header"
+					aria-expanded={expanded}
+					onClick={onToggleExpanded}
+				>
+					<span className="gui-queue-inline__title">{t("general.queuedMessages")}</span>
+					<span className="gui-queue-inline__count">{total}</span>
+					{queued.paused ? (
+						<span className="gui-queue-inline__hint">{t("general.queuePausedHint")}</span>
+					) : expanded ? (
+						<span className="gui-queue-inline__hint">{t("general.afterYield")}</span>
+					) : null}
+					<span className="gui-queue-inline__spacer" />
+					<Icon
+						name="arrow-down-s"
+						className={`gui-queue-inline__chevron${expanded ? " gui-queue-inline__chevron--open" : ""}`}
+					/>
+				</button>
+				<div className="gui-queue-inline__body" aria-hidden={!expanded}>
+					<div className="gui-queue-inline__inner">{itemsAndActions}</div>
+				</div>
+			</div>
+		);
+	}
 	return (
 		// The stack cue (the reference centre's queue stack): queued panels
 		// sit on two scaled shells peeking above the top edge, so the pile
@@ -93,28 +188,7 @@ export function QueuePanel({
 			<div className="gui-queue-stack-shell" data-depth="2" aria-hidden="true" />
 			<div className="gui-queue-stack-shell" data-depth="1" aria-hidden="true" />
 			<div className="gui-queue-panel" role="region" aria-label={t("general.queuedMessages")}>
-				{renderGroup("steering", queued.steering)}
-				{renderGroup("followUp", queued.followUp)}
-				<div className="gui-queue-panel-actions">
-					<button type="button" className="gui-pane-action !w-auto px-2" onClick={onTogglePause}>
-						<MorphIcon
-							icon={queued.paused ? PlayIconData : PauseIconData}
-							size={12}
-							spring="snappy"
-							reducedMotion="user"
-							className="h-3 w-3"
-						/>
-						<span>{t(queued.paused ? "general.resumeQueue" : "general.pauseQueue")}</span>
-					</button>
-					<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onPop()}>
-						<Icon name="arrow-go-back" className="h-3 w-3" />
-						<span>{t("general.takeBackNewest")}</span>
-					</button>
-					<button type="button" className="gui-pane-action !w-auto px-2" onClick={() => void onClear()}>
-						<Icon name="delete-bin" className="h-3 w-3" />
-						<span>{t("general.clearQueue")}</span>
-					</button>
-				</div>
+				{itemsAndActions}
 			</div>
 		</div>
 	);

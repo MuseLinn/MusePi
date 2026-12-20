@@ -84,7 +84,7 @@ describe("pixel-pets", () => {
 					}
 				}
 				const cycle = buildPixelPetCycleFrames(pet, state);
-				expect(cycle.urls.length).toBeGreaterThanOrEqual(2);
+				expect(cycle.urls.length).toBeGreaterThanOrEqual(4);
 				expect(cycle.durationsMs.length).toBe(cycle.urls.length);
 			}
 			const compiled = compilePixelPetToSvgStates(pet);

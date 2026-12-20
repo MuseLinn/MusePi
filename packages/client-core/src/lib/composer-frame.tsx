@@ -790,7 +790,6 @@ export function ComposerFrame({
 			data-composer-form={form}
 		>
 			{seasonalActive && <ComposerFrostCorners textLength={textLength} season={activeSeason} />}
-			{!shellHeader && petNode}
 			{children}
 			{/* The attach row exists to hold chips. With no attachments it used
 			 * to still render — and with `onAddAttachment` always wired by the
@@ -950,28 +949,42 @@ export function ComposerFrame({
 	if (hero)
 		return (
 			<>
-				{aboveRow}
-				<BorderBeam
-					className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${seasonalActive ? " gui-border-beam--snow" : ""}`}
-					size="md"
-					colorVariant="ocean"
-					theme="auto"
-					// Same radius as the outer shell (16px = --radius-2xl): the beam
-					// stroke, the outer tray and the concentric 12px inner card share
-					// one corner geometry.
-					borderRadius={16}
-					active={heroActive}
+				<div
+					className="gui-composer-pet-anchor"
+					data-composer-form={form}
+					data-pet={pet ? "true" : undefined}
 				>
-					{shell}
-				</BorderBeam>
+					{!shellHeader && petNode}
+					{aboveRow}
+					<BorderBeam
+						className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${seasonalActive ? " gui-border-beam--snow" : ""}`}
+						size="md"
+						colorVariant="ocean"
+						theme="auto"
+						// Same radius as the outer shell (16px = --radius-2xl): the beam
+						// stroke, the outer tray and the concentric 12px inner card share
+						// one corner geometry.
+						borderRadius={16}
+						active={heroActive}
+					>
+						{shell}
+					</BorderBeam>
+				</div>
 				{belowRow}
 				{lightbox}
 			</>
 		);
 	return (
 		<>
-			{aboveRow}
-			{shell}
+			<div
+				className="gui-composer-pet-anchor"
+				data-composer-form={form}
+				data-pet={pet ? "true" : undefined}
+			>
+				{!shellHeader && petNode}
+				{aboveRow}
+				{shell}
+			</div>
 			{belowRow}
 			{lightbox}
 		</>

@@ -1086,7 +1086,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								<div>
 									<div className="gui-settings-row-label">子代理迷你伴随</div>
 									<div className="gui-settings-row-desc">
-										并发运行子代理时在输入框边缘显示轻量迷你像素伴随指示（默认关闭）。
+										主伙伴以外的额外指示：并发运行子代理时，在输入框边缘排开迷你像素分身（默认关闭）。
 									</div>
 								</div>
 								<Switch

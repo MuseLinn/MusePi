@@ -675,10 +675,92 @@ export function compilePixelPetToSvgStates(pet: PixelPetDefinition): {
 	};
 }
 
-function shiftRowsVertical(rows: readonly string[], width: number, deltaY: -1 | 1): string[] {
+function shiftGrid(rows: readonly string[], width: number, height: number, dx: number, dy: number): string[] {
 	const blank = ".".repeat(width);
-	if (deltaY === -1) return [...rows.slice(1), blank];
-	return [blank, ...rows.slice(0, -1)];
+	const out: string[] = [];
+	for (let y = 0; y < height; y += 1) {
+		const srcY = y - dy;
+		if (srcY < 0 || srcY >= rows.length) {
+			out.push(blank);
+			continue;
+		}
+		const src = rows[srcY] ?? blank;
+		let row = "";
+		for (let x = 0; x < width; x += 1) {
+			const srcX = x - dx;
+			row += srcX >= 0 && srcX < src.length ? (src[srcX] ?? ".") : ".";
+		}
+		out.push(row);
+	}
+	return out;
+}
+
+/** Crisp integer-grid squash: removes one middle torso row and lowers top by 1px
+ *  so breathing/landing reads as true 8-bit pixel motion rather than CSS blur. */
+function squashGrid(rows: readonly string[], width: number, height: number): string[] {
+	const blank = ".".repeat(width);
+	let first = -1;
+	let last = -1;
+	for (let y = 0; y < rows.length; y += 1) {
+		if (/[^.]/.test(rows[y] ?? "")) {
+			if (first === -1) first = y;
+			last = y;
+		}
+	}
+	if (first === -1 || last - first < 4) return [...rows];
+	const dropIdx = Math.round((first + last) / 2);
+	const compacted: string[] = [];
+	for (let y = 0; y < rows.length; y += 1) {
+		if (y === dropIdx) continue;
+		compacted.push(rows[y] ?? blank);
+	}
+	// Pad blank row at the top so feet stay grounded on the exact baseline.
+	compacted.unshift(blank);
+	return compacted.slice(0, height);
+}
+
+/** Blend eye-band rows halfway between open (`idle`) and closed (`sleep`). */
+function halfBlinkGrid(idleRows: readonly string[], sleepRows: readonly string[]): string[] {
+	const out = [...idleRows];
+	const mid = Math.floor(idleRows.length / 2);
+	if (mid > 0 && mid < sleepRows.length && mid < out.length) {
+		out[mid] = sleepRows[mid] ?? out[mid]!;
+	}
+	return out;
+}
+
+const ACCENT_PALETTE: Record<string, string> = {
+	"~": "#9cc3ff",
+	"^": "#e6f4ff",
+	"*": "#ffe066",
+	"!": "#fff7cc",
+	"+": "#f48fb1",
+	z: "#94a3b8",
+	Z: "#cbd5e1",
+	m: "#f6c95b",
+};
+
+function overlayGridPixels(
+	rows: readonly string[],
+	width: number,
+	pixels: ReadonlyArray<readonly [number, number, string]>,
+): string[] {
+	const grid = rows.map(row => row.split(""));
+	for (const [x, y, ch] of pixels) {
+		if (y >= 0 && y < grid.length && x >= 0 && x < width) {
+			grid[y]![x] = ch;
+		}
+	}
+	return grid.map(chars => chars.join(""));
+}
+
+function compileAnimatedFrame(
+	pet: Pick<PixelPetDefinition, "width" | "height" | "palette">,
+	rows: readonly string[],
+): string {
+	// Overlay reserved non-alphanumeric accent keys only when absent from user palette.
+	const palette: Record<string, string> = { ...ACCENT_PALETTE, ...pet.palette };
+	return svgTextToDataUrl(compilePixelFrameToSvg({ width: pet.width, height: pet.height, palette }, rows));
 }
 
 export interface PixelPetCycle {
@@ -687,26 +769,154 @@ export interface PixelPetCycle {
 }
 
 /**
- * Compile integer-grid multi-frame animation cycles for any pixel pet
- * (built-in or user-created): `idle` blinks gently, `working` hops on the
- * pixel grid, `happy` bounces, and `sleep` breathes slowly.
+ * Compile rich crisp integer-grid multi-frame animation cycles (4–7 frames per
+ * state) for both built-in and custom pixel pets:
+ * - `idle`: natural half/full blink + gentle inhale/exhale + signature glint
+ * - `working`: per-pet animated action (spout fountain / drifting note / crab
+ *   scuttle / slime squash-bounce / thinking sparkles & side steps)
+ * - `happy`: anticipation squash + bounce + rising sparkles & hearts
+ * - `sleep`: grounded breathing squash + floating pixel `z → zZ → Z` trail
  */
 export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPetFrameName): PixelPetCycle {
-	const base = svgTextToDataUrl(compilePixelFrameToSvg(pet, pet.frames[state]));
+	const w = pet.width;
+	const h = pet.height;
+	const f = (rows: readonly string[]) => compileAnimatedFrame(pet, rows);
+	const idleBase = pet.frames.idle;
+	const workBase = pet.frames.working;
+	const happyBase = pet.frames.happy;
+	const sleepBase = pet.frames.sleep;
+
 	if (state === "idle") {
-		const blink = svgTextToDataUrl(compilePixelFrameToSvg(pet, pet.frames.sleep));
-		return { urls: [base, blink], durationsMs: [2100, 190] };
+		const halfBlink = halfBlinkGrid(idleBase, sleepBase);
+		const inhale = shiftGrid(idleBase, w, h, 0, -1);
+		const exhale = squashGrid(idleBase, w, h);
+		const quirk =
+			pet.id === "pixel:deepy"
+				? overlayGridPixels(idleBase, w, [
+						[7, 2, "~"],
+						[8, 1, "^"],
+					])
+				: pet.id === "pixel:musepi"
+					? overlayGridPixels(idleBase, w, [
+							[w - 2, 2, "m"],
+							[w - 1, 1, "!"],
+						])
+					: pet.id === "pixel:crab"
+						? shiftGrid(idleBase, w, h, -1, 0)
+						: overlayGridPixels(inhale, w, [[w - 2, 1, "!"]]);
+		return {
+			urls: [f(idleBase), f(halfBlink), f(sleepBase), f(idleBase), f(quirk), f(exhale), f(idleBase)],
+			durationsMs: [1500, 80, 130, 820, 460, 320, 680],
+		};
 	}
+
 	if (state === "working") {
-		const hop = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.working, pet.width, -1)));
-		return { urls: [base, hop], durationsMs: [280, 220] };
+		if (pet.id === "pixel:deepy") {
+			const spout1 = overlayGridPixels(idleBase, w, [
+				[7, 3, "^"],
+				[8, 3, "^"],
+				[7, 2, "~"],
+			]);
+			const spout2 = overlayGridPixels(workBase, w, [
+				[6, 0, "^"],
+				[9, 0, "^"],
+			]);
+			const spout3 = overlayGridPixels(shiftGrid(idleBase, w, h, 0, -1), w, [
+				[4, 1, "~"],
+				[11, 1, "~"],
+				[7, 0, "^"],
+				[8, 0, "^"],
+			]);
+			const spout4 = overlayGridPixels(squashGrid(idleBase, w, h), w, [
+				[3, 2, "~"],
+				[12, 2, "~"],
+			]);
+			return {
+				urls: [f(idleBase), f(spout1), f(workBase), f(spout2), f(spout3), f(spout4)],
+				durationsMs: [210, 180, 200, 180, 210, 200],
+			};
+		}
+		if (pet.id === "pixel:musepi") {
+			const noteLow = overlayGridPixels(workBase, w, [
+				[w - 3, 2, "m"],
+				[w - 2, 1, "m"],
+				[w - 1, 1, "!"],
+			]);
+			const noteHigh = overlayGridPixels(shiftGrid(workBase, w, h, 0, -1), w, [
+				[w - 2, 0, "m"],
+				[w - 1, 0, "!"],
+				[1, 2, "*"],
+			]);
+			const bobRight = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, 1, "!"]]);
+			const squat = overlayGridPixels(squashGrid(workBase, w, h), w, [[2, 2, "m"]]);
+			return {
+				urls: [f(workBase), f(noteLow), f(noteHigh), f(bobRight), f(squat), f(idleBase)],
+				durationsMs: [200, 190, 200, 190, 200, 180],
+			};
+		}
+		if (pet.id === "pixel:crab") {
+			const stepL = shiftGrid(workBase, w, h, -1, 0);
+			const stepR = shiftGrid(workBase, w, h, 1, 0);
+			const snapUp = shiftGrid(workBase, w, h, 0, -1);
+			const settle = squashGrid(idleBase, w, h);
+			return {
+				urls: [f(workBase), f(stepL), f(snapUp), f(stepR), f(settle), f(idleBase)],
+				durationsMs: [190, 200, 170, 200, 180, 180],
+			};
+		}
+		const hop = shiftGrid(workBase, w, h, 0, -1);
+		const leanL = overlayGridPixels(shiftGrid(workBase, w, h, -1, 0), w, [[w - 2, 1, "*"]]);
+		const leanR = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, 1, "!"]]);
+		const squat = squashGrid(workBase, w, h);
+		const glint = overlayGridPixels(hop, w, [
+			[w - 2, 0, "*"],
+			[w - 3, 1, "!"],
+		]);
+		return {
+			urls: [f(workBase), f(hop), f(leanL), f(glint), f(leanR), f(squat)],
+			durationsMs: [210, 180, 190, 190, 190, 190],
+		};
 	}
+
 	if (state === "happy") {
-		const bounce = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.happy, pet.width, -1)));
-		return { urls: [base, bounce], durationsMs: [240, 240] };
+		const prep = squashGrid(happyBase, w, h);
+		const jump1 = overlayGridPixels(shiftGrid(happyBase, w, h, 0, -1), w, [
+			[2, 1, "*"],
+			[w - 3, 1, "+"],
+		]);
+		const jump2 = overlayGridPixels(shiftGrid(happyBase, w, h, 0, -1), w, [
+			[1, 0, "+"],
+			[w - 2, 0, "*"],
+			[Math.floor(w / 2), 0, "!"],
+		]);
+		const swayL = overlayGridPixels(shiftGrid(happyBase, w, h, -1, 0), w, [
+			[w - 2, 1, "+"],
+			[w - 3, 2, "*"],
+		]);
+		const swayR = overlayGridPixels(shiftGrid(happyBase, w, h, 1, 0), w, [
+			[1, 1, "*"],
+			[2, 2, "+"],
+		]);
+		return {
+			urls: [f(prep), f(happyBase), f(jump1), f(jump2), f(swayL), f(swayR)],
+			durationsMs: [150, 160, 170, 180, 170, 170],
+		};
 	}
-	const rest = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.sleep, pet.width, 1)));
-	return { urls: [base, rest], durationsMs: [920, 920] };
+
+	const sleepSquat = overlayGridPixels(squashGrid(sleepBase, w, h), w, [[w - 3, 3, "z"]]);
+	const sleepZ2 = overlayGridPixels(sleepBase, w, [
+		[w - 3, 2, "z"],
+		[w - 2, 1, "Z"],
+		[w - 1, 1, "Z"],
+	]);
+	const sleepZ3 = overlayGridPixels(shiftGrid(sleepBase, w, h, 0, -1), w, [
+		[w - 2, 0, "Z"],
+		[w - 1, 0, "Z"],
+	]);
+	return {
+		urls: [f(sleepBase), f(sleepSquat), f(sleepZ2), f(sleepZ3)],
+		durationsMs: [760, 720, 680, 680],
+	};
 }
 
 /**
