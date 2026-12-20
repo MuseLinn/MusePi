@@ -1301,42 +1301,8 @@ function AppInner(): ReactNode {
 	railExpandedRef.current = railExpanded;
 	const toggleRailExpanded = useCallback((): void => {
 		const next = !railExpandedRef.current;
-		const root = document.documentElement;
-		const rail = document.querySelector<HTMLElement>(".gui-rail");
-		const clearRailBox = (): void => {
-			root.style.removeProperty("--gui-vt-rail-top");
-			root.style.removeProperty("--gui-vt-rail-left");
-			root.style.removeProperty("--gui-vt-rail-w");
-			root.style.removeProperty("--gui-vt-rail-h");
-			root.style.removeProperty("--gui-vt-rail-strip");
-		};
-		if (rail) {
-			const rect = rail.getBoundingClientRect();
-			const rootStyle = getComputedStyle(root);
-			const cssStripW = Number.parseFloat(rootStyle.getPropertyValue("--gui-rail-w")) || 52;
-			const cssWideW = Number.parseFloat(rootStyle.getPropertyValue("--gui-rail-w-wide")) || 176;
-			const stripW = Math.round(next ? rect.width : cssStripW);
-			const wideW = Math.round(next ? cssWideW : rect.width);
-			root.style.setProperty("--gui-vt-rail-top", `${Math.round(rect.top)}px`);
-			root.style.setProperty("--gui-vt-rail-left", `${Math.round(rect.left)}px`);
-			root.style.setProperty("--gui-vt-rail-w", `${wideW}px`);
-			root.style.setProperty("--gui-vt-rail-h", `${Math.round(rect.height)}px`);
-			root.style.setProperty("--gui-vt-rail-strip", `${stripW}px`);
-		}
-		const transition = withViewTransition(
-			() => {
-				localStorage.setItem("musepi-gui-rail-wide", next ? "1" : "0");
-				setRailExpanded(next);
-			},
-			{
-				surfaceOnly: true,
-				extraClass: next ? "gui-vt-rail-expand" : "gui-vt-rail-collapse",
-				onFinished: clearRailBox,
-			},
-		);
-		if (!transition) {
-			clearRailBox();
-		}
+		localStorage.setItem("musepi-gui-rail-wide", next ? "1" : "0");
+		setRailExpanded(next);
 	}, []);
 	/** Hover-peek (2026-11-08): the rail reports the panel owned by the
 	 *  HOVERED destination. Hovering the rail's empty band or a destination
@@ -1489,11 +1455,6 @@ function AppInner(): ReactNode {
 				anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
 			return dockedPane(keeper, keeper?.dataset.dockedPanel);
 		};
-		const rawCapsuleW =
-			typeof getComputedStyle === "function"
-				? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gui-side-capsule-w"))
-				: Number.NaN;
-		const collapsedWidth = Number.isFinite(rawCapsuleW) && rawCapsuleW > 0 ? rawCapsuleW : 56;
 		animateSurfaceClip(
 			resolveSurface,
 			resolveAnchor,
@@ -1502,8 +1463,6 @@ function AppInner(): ReactNode {
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
-				collapsedWidth,
-				collapsedEdge: "left",
 			},
 		);
 	}, []);

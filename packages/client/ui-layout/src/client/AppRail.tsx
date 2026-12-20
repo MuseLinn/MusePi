@@ -8,7 +8,7 @@ import {
 	readUserAvatarPrefs,
 	type UserAvatarPrefs,
 } from "@musepi/client-core/src/lib/user-avatar";
-import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { PunkAvatar } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { IconName } from "@musepi/client-ui-primitives";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -101,7 +101,9 @@ function RailButton({
 			) : (
 				<Icon name={item.icon} className="gui-rail-icon" />
 			)}
-			{expanded ? <span className="gui-rail-label">{label}</span> : null}
+			<span className="gui-rail-label" aria-hidden={!expanded || undefined}>
+				{label}
+			</span>
 			{item.unread ? <span className="gui-rail-dot" aria-hidden="true" /> : null}
 		</button>
 	);
@@ -525,19 +527,18 @@ export function AppRail({
 						 * header and error boundary render — one mark, one component —
 						 * and the rail only scales it up for this slot. */}
 						<span className="gui-rail-brand-mark" aria-hidden="true">
-							<BrandOrb />
+							<BrandMark />
 						</span>
-						{expanded ? <span className="gui-rail-brand-text">{t("settings.musepi")}</span> : null}
+						<span className="gui-rail-brand-text" aria-hidden={!expanded || undefined}>
+							{t("settings.musepi")}
+						</span>
 						{/* Collapse affordance: an arrow to the edge, not a hide-panel
-						 * glyph, because the rail folds rather than disappears. It
-						 * fades in LAST (see the CSS delay) and sits out of flow, so it
-						 * never reserves width and squeezes the mark while the rail is
-						 * still narrow — the blink KiroCrew's header documents. */}
-						{expanded ? (
-							<span className="gui-rail-brand-arrow" aria-hidden="true">
-								<Icon name="arrow-left-s" className="gui-rail-icon" />
-							</span>
-						) : null}
+						 * glyph, because the rail folds rather than disappears. Kept
+						 * mounted out of flow so it fades smoothly in and out as the
+						 * rail width transitions. */}
+						<span className="gui-rail-brand-arrow" aria-hidden="true">
+							<Icon name="arrow-left-s" className="gui-rail-icon" />
+						</span>
 					</button>
 				</div>
 			) : (
@@ -567,7 +568,9 @@ export function AppRail({
 							onClick={() => setMoreOpen(v => !v)}
 						>
 							<Icon name="more" className="gui-rail-icon" />
-							{expanded ? <span className="gui-rail-label">{t("general.moreTools")}</span> : null}
+							<span className="gui-rail-label" aria-hidden={!expanded || undefined}>
+								{t("general.moreTools")}
+							</span>
 						</button>
 						<MenuPopup
 							open={moreOpen}

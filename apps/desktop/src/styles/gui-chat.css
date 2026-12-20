@@ -7375,10 +7375,11 @@ body.gui-window-resizing .gui-header-spacer {
  * own stacking context) above the shell's opaque --color-bg. */
 .gui-header {
 	position: relative;
-	/* Above the chat surface (z 5): icon-button tooltips and header popups
-	 * stay visible when the board view is open (the board replaces the
-	 * surface, not the header). */
-	z-index: 6;
+	/* Above both the chat surface (z 5) AND `.gui-side-keeper` (z 10) so
+	 * `.gui-header-menu` (`position: fixed; z-index: 50` inside `.gui-header`)
+	 * stays strictly above the sidebar's drag band over `本地 ▾` and
+	 * `运行命令 Ctrl+K`. */
+	z-index: 20;
 	background: transparent;
 }
 

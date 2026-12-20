@@ -388,16 +388,34 @@ describe("UI polish regressions", () => {
 		expect(dragCss).toContain(".gui-instance,");
 		expect(dragCss).toContain(".gui-header-command,");
 
-		// `.gui-header` owns the stacking context of `.gui-header-menu`, so its
-		// z-index must stay strictly above `.gui-side-keeper` (z-index 10).
+		// `.gui-header` owns the stacking context of `.gui-header-menu`, so EVERY
+		// `.gui-header` rule declaring `z-index` (especially the last one in cascade
+		// order) must stay strictly above `.gui-side-keeper` (z-index 10).
 		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
 		const settingsCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
-		const headerZ = Number(chatCss.match(/\.gui-header \{[^}]*z-index:\s*(\d+)/)?.[1] ?? "0");
+		const headerZMatches = [...chatCss.matchAll(/\.gui-header \{[^}]*z-index:\s*(\d+)/g)].map(m => Number(m[1]));
+		expect(headerZMatches.length).toBeGreaterThan(0);
+		const effectiveHeaderZ = headerZMatches[headerZMatches.length - 1]!;
 		const keeperZ = Number(
 			settingsCss.match(/\.gui-side-keeper\[data-panel\]:not\(\[data-peek="true"\]\) \{[^}]*z-index:\s*(\d+)/)?.[1] ??
 				"0",
 		);
-		expect(headerZ).toBeGreaterThan(keeperZ);
+		expect(effectiveHeaderZ).toBeGreaterThan(keeperZ);
+		for (const z of headerZMatches) {
+			expect(z).toBeGreaterThan(keeperZ);
+		}
+	});
+
+	it("keeps Tier-1 rail collapse transitions smooth and Tier-2 sidebar anchored to its top-left toggle", () => {
+		const chromeCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chrome.css"), "utf8");
+		expect(chromeCss).toContain("transition: width var(--duration-one-take) var(--ease-one-take);");
+		expect(chromeCss).not.toContain("html.gui-vt-rail-collapse");
+		expect(chromeCss).not.toContain(".gui-rail:not(.gui-rail--wide) .gui-rail-label {\n\tdisplay: none;");
+
+		const appTsx = readFileSync(resolve(import.meta.dir, "../src/app.tsx"), "utf8");
+		const morphSideBlock = appTsx.match(/const morphSideCollapsed = useCallback[\s\S]*?\[[\s\S]*?\);/)?.[0] ?? "";
+		expect(morphSideBlock).toContain('direction: next ? "to-anchor" : "from-anchor"');
+		expect(morphSideBlock).not.toContain("collapsedEdge:");
 	});
 
 	it("parses minified CSS seconds (.28s) to 280ms in oneTakeMotion", async () => {

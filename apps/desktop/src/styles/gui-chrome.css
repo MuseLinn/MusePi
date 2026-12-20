@@ -199,65 +199,21 @@
 	 * apart without this). Both cards then share one top and bottom edge. */
 	margin: calc(var(--gui-header-h) + var(--gui-card-gutter)) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2);
 	border-radius: var(--radius-2xl);
-	/* Tier one switches between the 52px icon strip and the wide rail once
-	 * inside a GPU View Transition (`gui-rail-surface`), avoiding 180ms of
-	 * per-frame window reflow. */
+	/* Smooth, interruptible width transition so inner elements (brand mark,
+	 * labels, active sliding thumb, and footer links) track the rail width in
+	 * lockstep on both expand and collapse instead of snapping from a frozen
+	 * View Transition snapshot on collapse. */
+	transition: width var(--duration-one-take) var(--ease-one-take);
 	user-select: none;
 }
 
-html.gui-vt-rail-expand .gui-rail,
-html.gui-vt-rail-collapse .gui-rail {
-	view-transition-name: gui-rail-surface;
+.gui-motion-off .gui-rail {
+	transition: none;
 }
 
-::view-transition-group(gui-rail-surface) {
-	animation: none !important;
-	transform: none !important;
-	top: var(--gui-vt-rail-top, auto) !important;
-	left: var(--gui-vt-rail-left, auto) !important;
-	width: var(--gui-vt-rail-w, auto) !important;
-	height: var(--gui-vt-rail-h, auto) !important;
-}
-
-::view-transition-image-pair(gui-rail-surface) {
-	isolation: isolate;
-}
-
-html.gui-vt-rail-expand::view-transition-new(gui-rail-surface) {
-	animation: gui-rail-clip-expand var(--duration-one-take) var(--ease-one-take) both;
-	mix-blend-mode: normal;
-	width: 100%;
-	height: 100%;
-}
-
-html.gui-vt-rail-collapse::view-transition-old(gui-rail-surface) {
-	animation: gui-rail-clip-collapse var(--duration-one-take) var(--ease-one-take) both;
-	mix-blend-mode: normal;
-	width: 100%;
-	height: 100%;
-}
-
-html.gui-vt-rail-expand::view-transition-old(gui-rail-surface),
-html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
-	animation: none;
-	opacity: 0;
-}
-
-@keyframes gui-rail-clip-expand {
-	from {
-		clip-path: inset(0 calc(100% - var(--gui-vt-rail-strip, 52px)) 0 0 round var(--radius-2xl));
-	}
-	to {
-		clip-path: inset(0 round var(--radius-2xl));
-	}
-}
-
-@keyframes gui-rail-clip-collapse {
-	from {
-		clip-path: inset(0 round var(--radius-2xl));
-	}
-	to {
-		clip-path: inset(0 calc(100% - var(--gui-vt-rail-strip, 52px)) 0 0 round var(--radius-2xl));
+@media (prefers-reduced-motion: reduce) {
+	.gui-rail {
+		transition: none;
 	}
 }
 
@@ -325,6 +281,8 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	color: var(--color-text-muted);
 	cursor: pointer;
 	transition:
+		padding-inline-start var(--duration-one-take) var(--ease-one-take),
+		gap var(--duration-one-take) var(--ease-one-take),
 		background 120ms ease-out,
 		color 120ms ease-out;
 }
@@ -415,35 +373,33 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	align-items: center;
 	color: var(--color-text-faint);
 	pointer-events: none;
-	animation: gui-rail-arrow-in 160ms ease-out 110ms both;
+	opacity: 1;
+	transition: opacity 160ms ease-out 80ms;
 }
 
-@keyframes gui-rail-arrow-in {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
+.gui-rail:not(.gui-rail--wide) .gui-rail-brand-arrow {
+	opacity: 0;
+	transition: opacity 100ms ease-in;
 }
 
+.gui-motion-off .gui-rail-brand,
 .gui-motion-off .gui-rail-brand-mark,
+.gui-motion-off .gui-rail-brand-text,
 .gui-motion-off .gui-rail-brand-arrow {
 	transition: none;
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-rail-brand-mark {
+	.gui-rail-brand,
+	.gui-rail-brand-mark,
+	.gui-rail-brand-text,
+	.gui-rail-brand-arrow {
 		transition: none;
 	}
 
 	.gui-rail-brand:hover .gui-rail-brand-mark {
 		transform: none;
-	}
-
-	.gui-rail-brand-arrow {
-		animation: none;
 	}
 }
 
@@ -456,6 +412,20 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	font-weight: 600;
 	letter-spacing: 0.02em;
 	color: var(--color-text);
+	opacity: 1;
+	transform: translateX(0);
+	transition:
+		opacity 180ms ease-out,
+		transform var(--duration-one-take) var(--ease-one-take);
+}
+
+.gui-rail:not(.gui-rail--wide) .gui-rail-brand-text {
+	opacity: 0;
+	transform: translateX(-6px);
+	pointer-events: none;
+	transition:
+		opacity 110ms ease-in,
+		transform 180ms var(--ease-one-take);
 }
 
 /* Top band: keeps the first destination out of the window's titlebar/drag
@@ -525,11 +495,10 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
  * centre at 31 while the glyphs sat at 27: the footer was the one band that
  * aligned by leading edge instead of by centre (the "偏右" report). */
 .gui-rail:not(.gui-rail--wide) .gui-account-btn {
-	width: auto;
-	align-self: center;
-	padding-inline-end: 0;
-	/* 19px axis - half the 26px face. */
+	/* Keep full-width row geometry so the 26px face stays pinned on
+	 * `--rail-glyph-axis` while the rail width animates in both directions. */
 	padding-inline-start: calc(var(--rail-glyph-axis) - 13px);
+	padding-inline-end: 0;
 }
 
 .gui-instance--compact .gui-instance-btn.gui-rail-btn {
@@ -588,6 +557,7 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	justify-content: flex-start;
 	gap: 10px;
 	padding: 0 10px;
+	overflow: hidden;
 	border: 1px solid transparent;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -850,12 +820,28 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	gap: 8px;
 }
 
-/* The narrow rail has no room for a label, so the label elements that live in
- * shared components (the account and instance rows) are hidden rather than
- * conditionally unmounted: one component, one markup, two widths. The entrance
- * animation above belongs to the revealed state and must not run while hidden. */
+/* Keep labels mounted in both widths and transition opacity/transform smoothly
+ * so collapsing the rail fades labels out in lockstep with the width instead
+ * of snapping them off on frame 0. */
+.gui-rail-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 1;
+	transform: translateX(0);
+	transition:
+		opacity 180ms ease-out,
+		transform var(--duration-one-take) var(--ease-one-take);
+}
+
 .gui-rail:not(.gui-rail--wide) .gui-rail-label {
-	display: none;
+	opacity: 0;
+	transform: translateX(-6px);
+	pointer-events: none;
+	transition:
+		opacity 110ms ease-in,
+		transform 180ms var(--ease-one-take);
 }
 
 /* The account row's dot sits on the avatar's corner, so the label between them
@@ -907,15 +893,15 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	}
 }
 
-/* Widening is the only case that needs the entrance: while narrowing the label
- * unmounts, so no exit animation can play and none is claimed. */
 .gui-motion-off .gui-rail-label {
 	animation: none;
+	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-rail-label {
 		animation: none;
+		transition: none;
 	}
 }
 
