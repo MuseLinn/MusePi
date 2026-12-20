@@ -1,0 +1,106 @@
+import { describe, expect, it } from "bun:test";
+import { resolvePerfTier } from "../src/lib/perf-tier";
+import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "../src/lib/pet-bond";
+import {
+	createInitialPetActors,
+	hasRider,
+	PET_STAGE_DAY_SLEEP_MS,
+	PET_STAGE_MAX_STACK,
+	PET_STAGE_NIGHT_SLEEP_MS,
+	stackActorOnto,
+	stackDepthOf,
+	stepPetStage,
+	triggerActorAngry,
+	unstackActor,
+	wakeActor,
+} from "../src/lib/pet-stage";
+
+function memoryStorage(): Storage {
+	const data = new Map<string, string>();
+	return {
+		get length() {
+			return data.size;
+		},
+		clear: () => data.clear(),
+		getItem: (k: string) => data.get(k) ?? null,
+		key: (i: number) => [...data.keys()][i] ?? null,
+		removeItem: (k: string) => {
+			data.delete(k);
+		},
+		setItem: (k: string, v: string) => {
+			data.set(k, v);
+		},
+	};
+}
+
+describe("pet-stage physics", () => {
+	it("stacks actors up to 5 high, marks carrier squished, and blocks cycles", () => {
+		const actors = createInitialPetActors(["pixel:cat", "pixel:crab", "pixel:deepy", "pixel:fox"], 240);
+		const step1 = stackActorOnto(actors, actors[0]!.id, actors[1]!.id);
+		expect(step1.stacked).toBe(true);
+		expect(hasRider(step1.actors, actors[1]!.id)).toBe(true);
+		expect(step1.actors.find(a => a.id === actors[1]!.id)?.mode).toBe("carried");
+		expect(stackDepthOf(step1.actors, actors[0]!.id)).toBe(1);
+
+		// Cycle rejected: base cannot stack onto its own rider.
+		const cycle = stackActorOnto(step1.actors, actors[1]!.id, actors[0]!.id);
+		expect(cycle.stacked).toBe(false);
+
+		// Unstack restores carrier to idle.
+		const unstacked = unstackActor(step1.actors, actors[0]!.id, 80);
+		expect(hasRider(unstacked, actors[1]!.id)).toBe(false);
+		expect(unstacked.find(a => a.id === actors[1]!.id)?.mode).toBe("idle");
+		expect(PET_STAGE_MAX_STACK).toBe(5);
+	});
+
+	it("transitions idle pets to sleep faster at night and wakes cleanly", () => {
+		let actors = createInitialPetActors(["pixel:deepy"], 200);
+		for (let elapsed = 0; elapsed < PET_STAGE_NIGHT_SLEEP_MS + 1000; elapsed += 80) {
+			actors = stepPetStage(actors, 80, { stageWidth: 200, working: false, isNight: true, rng: () => 0.99 });
+		}
+		expect(actors[0]!.mode).toBe("sleep");
+		actors = wakeActor(actors, actors[0]!.id);
+		expect(actors[0]!.mode).toBe("idle");
+
+		// Daytime threshold is longer than night threshold.
+		expect(PET_STAGE_DAY_SLEEP_MS).toBeGreaterThan(PET_STAGE_NIGHT_SLEEP_MS);
+	});
+
+	it("triggers playful angry hop on toss and recovers after timer", () => {
+		let actors = createInitialPetActors(["pixel:crab"], 200);
+		actors = triggerActorAngry(actors, actors[0]!.id);
+		expect(actors[0]!.mode).toBe("angry");
+		for (let elapsed = 0; elapsed < 2000; elapsed += 80) {
+			actors = stepPetStage(actors, 80, { stageWidth: 200, working: false, rng: () => 0.99 });
+		}
+		expect(actors[0]!.mode).not.toBe("angry");
+	});
+});
+
+describe("pet-bond codex", () => {
+	it("enforces cooldowns, tracks XP, and computes levels", () => {
+		const storage = memoryStorage();
+		const first = recordPetInteraction("stack", 10_000, storage);
+		expect(first.xpAdded).toBe(10);
+		expect(first.newlyUnlocked).toBe(true);
+
+		const cooled = recordPetInteraction("stack", 11_000, storage);
+		expect(cooled.xpAdded).toBe(0);
+
+		const afterCd = recordPetInteraction("stack", 20_000, storage);
+		expect(afterCd.xpAdded).toBe(10);
+		expect(afterCd.newlyUnlocked).toBe(false);
+		expect(readPetBondState(storage).xp).toBe(20);
+		expect(resolvePetBondLevel(30).level).toBe(2);
+		expect(resolvePetBondLevel(360).level).toBe(5);
+	});
+});
+
+describe("perf-tier detection", () => {
+	it("detects software renderers and low memory as performance tier", () => {
+		expect(resolvePerfTier({ renderer: "Google SwiftShader" })).toBe("performance");
+		expect(resolvePerfTier({ deviceMemory: 4, hardwareConcurrency: 4 })).toBe("performance");
+		expect(resolvePerfTier({ deviceMemory: 16, hardwareConcurrency: 16 })).toBe("quality");
+		expect(resolvePerfTier({ explicit: "balanced", deviceMemory: 2 })).toBe("balanced");
+	});
+});

@@ -582,6 +582,7 @@ export function ComposerFrame({
 	heroActive = false,
 	enhancing = false,
 	pet = null,
+	petStage = null,
 	chatInput = false,
 	snow = true,
 	textLength = 0,
@@ -653,6 +654,8 @@ export function ComposerFrame({
 	 *  session scenes share one placement. Pass a function to react to the
 	 *  user poking it. */
 	pet?: ReactNode | ((s: ComposerPetState) => ReactNode);
+	/** Optional interactive multi-pet stage replacing the single clamped pet slot. */
+	petStage?: ReactNode;
 	/** Mark the frame as the chat-input host ([data-chat-input="true"])
 	 *  so global selection capture never re-quotes
 	 *  what is being typed. */
@@ -794,7 +797,7 @@ export function ComposerFrame({
 		if (fromId === toId) return;
 		onReorderAttachments(fromId, toId);
 	};
-	const petNode = pet ? <ComposerPet>{pet}</ComposerPet> : null;
+	const petNode = petStage ? petStage : pet ? <ComposerPet>{pet}</ComposerPet> : null;
 	const frame = (
 		<SpotlightCard
 			className={`${className} gui-composer-frame ${form === "pill" ? "gui-composer-frame--pill" : "gui-composer-spotlight"}`}
@@ -971,12 +974,12 @@ export function ComposerFrame({
 				<div
 					className="gui-composer-pet-anchor"
 					data-composer-form={form}
-					data-pet={pet ? "true" : undefined}
+					data-pet={pet || petStage ? "true" : undefined}
 				>
 					{!shellHeader && petNode}
 					{aboveRow}
 					<BorderBeam
-						className={`gui-border-beam${pet ? " gui-border-beam--pet" : ""}${seasonalActive ? " gui-border-beam--snow" : ""}`}
+						className={`gui-border-beam${pet || petStage ? " gui-border-beam--pet" : ""}${seasonalActive ? " gui-border-beam--snow" : ""}`}
 						size="md"
 						colorVariant="ocean"
 						theme="auto"
@@ -998,7 +1001,7 @@ export function ComposerFrame({
 			<div
 				className="gui-composer-pet-anchor"
 				data-composer-form={form}
-				data-pet={pet ? "true" : undefined}
+				data-pet={pet || petStage ? "true" : undefined}
 			>
 				{!shellHeader && petNode}
 				{aboveRow}

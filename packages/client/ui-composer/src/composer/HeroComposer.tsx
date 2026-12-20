@@ -39,6 +39,7 @@ import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import {
 	type CreationMessage,
 	CreationModeRow,
@@ -326,6 +327,7 @@ export function HeroComposer({
 }): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
+	const petStageConfig = usePetStageConfig();
 	// Declared at the top so dictation (which paints the live transcript into
 	// the editor) and the completion hook share one handle.
 	const taRef = useRef<ComposerEditorHandle | null>(null);
@@ -1689,8 +1691,13 @@ export function HeroComposer({
 						textLength={text.length}
 						onEditTextAttachment={onEditPaste}
 						shellHeader={projectChipsRow}
+						petStage={
+							pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
+								<MultiPetStage working={beamOn} petSize={34} />
+							) : null
+						}
 						pet={
-							pet.enabled && companionPlacementShowsComposer(pet.mode)
+							pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
 								? ({ hovered, hopping }) => (
 										<CompanionArt
 											mood={hopping ? "dragging" : hovered ? "hover" : "rest"}

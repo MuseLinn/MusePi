@@ -14791,10 +14791,19 @@ body.gui-resizing {
 	font-weight: 600;
 }
 
-.gui-settings-row--stack {
+/* Higher specificity than `.gui-settings-row` in gui-chat.css (loaded later)
+ * so stacked rows keep flush-left stretch alignment, compact gap, and avoid
+ * collapsing the first div's height via column flex-basis: 0%. */
+.gui-settings-row.gui-settings-row--stack {
 	flex-direction: column;
 	align-items: stretch;
+	justify-content: flex-start;
 	gap: 8px;
+}
+
+.gui-settings-row.gui-settings-row--stack > div:first-child {
+	flex: 0 0 auto;
+	width: 100%;
 }
 
 .gui-cloud-stt-panel {

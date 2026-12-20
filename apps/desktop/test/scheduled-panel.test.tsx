@@ -87,9 +87,9 @@ describe("ScheduledTasksPanel in the sidebar slot", () => {
 		expect(container.querySelector(".gui-side-panel-head") === null).toBe(false);
 		expect(container.querySelector(".gui-side-panel-search input") === null).toBe(false);
 		expect(container.querySelector(".gui-side-panel-filter") === null).toBe(false);
-		// The old page column was gated on tasks.length > 0; the slot is not.
-		expect(container.querySelector(".gui-side-panel-empty")?.textContent).toBeTruthy();
-		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
+		// With no tasks and no search query, the panel offers the 4 starter templates.
+		expect(container.querySelector(".gui-side-panel-section-title")?.textContent).toBeTruthy();
+		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(4);
 	});
 
 	it("folds to the capsule strip with the sidebar's collapse contract", async () => {
@@ -210,6 +210,9 @@ describe("page <-> panel bridge", () => {
 
 		const rows = [...container.querySelectorAll<HTMLButtonElement>(".gui-side-panel-row")];
 		expect(rows).toHaveLength(2);
+		// Clicking a panel row switches from the default board view to that task's detail.
+		await act(async () => rows[0]!.click());
+		await flush();
 		expect(container.querySelector(".gui-scheduled-detail-title")?.textContent).toBe("Alpha");
 
 		await act(async () => rows[1]!.click());
@@ -237,8 +240,7 @@ describe("page <-> panel bridge", () => {
 	it("keeps the page to one column — no inner workspace list", async () => {
 		const rpc = taskRpc([task("a", "Alpha"), task("b", "Beta")]);
 		const container = await mount(<ScheduledTasksPage rpc={rpc as never} onBack={() => {}} />);
-		expect(container.querySelector(".gui-scheduled-body") === null).toBe(false);
-		expect(container.querySelector(".gui-scheduled-detail") === null).toBe(false);
+		expect(container.querySelector(".gui-taskcenter-body") === null).toBe(false);
 		expect(container.querySelectorAll(".gui-scheduled-ws-head")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-head")).toHaveLength(0);
@@ -259,7 +261,9 @@ describe("page <-> panel bridge", () => {
 		await act(async () => pageRoot.unmount());
 		mounted.delete(pageRoot);
 		await flush();
-		expect(panelHost.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
-		expect(panelHost.querySelector(".gui-side-panel-empty") === null).toBe(false);
+		// Stale task "Alpha" is cleared; only the 4 starter templates remain.
+		const remainingText = [...panelHost.querySelectorAll(".gui-side-panel-row")].map(el => el.textContent ?? "");
+		expect(remainingText.some(text => text.includes("Alpha"))).toBe(false);
+		expect(remainingText).toHaveLength(4);
 	});
 });

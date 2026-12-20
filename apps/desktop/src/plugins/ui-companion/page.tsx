@@ -22,6 +22,7 @@ import {
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import { openNewChat } from "@musepi/client-core/src/lib/notification-nav";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { PetStageSettingsSection } from "./pet-stage-section";
 import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1258,6 +1259,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 					</div>
 				)}
 			</div>
+			{enabled && <PetStageSettingsSection customPets={customPixelPets} />}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.petSectionLook")}</div>
 				{enabled && (

@@ -2583,9 +2583,10 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	position: fixed;
 	right: 12px;
 	left: 12px;
-	/* Clear of the gesture bar, and above the IME when the composer has focus —
-	 * a toast that lands under the keyboard is a toast nobody reads. */
-	bottom: calc(12px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
+	/* Anchor below the top safe area / header so long error paths never cover the
+	 * composer or bottom settings rows on phone/tablet viewports. */
+	top: calc(12px + var(--safe-top, 0px) + var(--sh-header-h, 52px));
+	bottom: auto;
 	z-index: 60;
 	display: flex;
 	flex-direction: column;
@@ -10224,10 +10225,10 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	}
 }
 
+/* Top-anchored toasts clear the header without competing with the bottom tab bar. */
 .sh-has-tabbar .sh-toasts {
-	bottom: calc(
-		12px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px) + var(--sh-tabbar-space)
-	);
+	top: calc(12px + var(--safe-top, 0px) + var(--sh-header-h, 52px));
+	bottom: auto;
 }
 
 /* ---- HarmonyOS rail (tablet / unfolded foldable / landscape) ------------

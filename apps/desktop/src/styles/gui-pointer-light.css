@@ -389,3 +389,137 @@
 		display: none;
 	}
 }
+
+/* Multi-color Prism Spectrum palettes (default follows --color-accent cleanly). */
+:root {
+	--gui-prism-s0: color-mix(in oklab, var(--color-accent, var(--accent)) 92%, black 6%);
+	--gui-prism-s1: color-mix(in oklab, var(--color-accent, var(--accent)) 56%, #f59e0b 28%);
+	--gui-prism-s2: color-mix(in oklab, var(--color-accent, var(--accent)) 40%, #8b5cf6 42%);
+	--gui-prism-s3: color-mix(in oklab, var(--color-accent, var(--accent)) 32%, #38bdf8 48%);
+}
+
+html[data-prism-spectrum="warm"] {
+	--gui-prism-s0: #f59e0b;
+	--gui-prism-s1: #f0a37e;
+	--gui-prism-s2: #ea580c;
+	--gui-prism-s3: #d97757;
+}
+
+html[data-prism-spectrum="cobalt"] {
+	--gui-prism-s0: #38bdf8;
+	--gui-prism-s1: #60a5fa;
+	--gui-prism-s2: #2563eb;
+	--gui-prism-s3: #4f46e5;
+}
+
+html[data-prism-spectrum="iris"] {
+	--gui-prism-s0: #c4b5fd;
+	--gui-prism-s1: #a78bfa;
+	--gui-prism-s2: #7c3aed;
+	--gui-prism-s3: #ec4899;
+}
+
+html[data-prism-spectrum="amber"] {
+	--gui-prism-s0: #fde68a;
+	--gui-prism-s1: #fbbf24;
+	--gui-prism-s2: #f59e0b;
+	--gui-prism-s3: #d97706;
+}
+
+html[data-prism-spectrum="mono"] {
+	--gui-prism-s0: color-mix(in oklab, var(--color-text) 72%, transparent);
+	--gui-prism-s1: color-mix(in oklab, var(--color-text) 46%, transparent);
+	--gui-prism-s2: color-mix(in oklab, var(--color-text) 28%, transparent);
+	--gui-prism-s3: color-mix(in oklab, var(--color-text) 14%, transparent);
+}
+
+/* Composer bottom-edge prism reflection (respects data-prism-rim="on" & reduced motion). */
+html[data-prism-rim="on"] .gui-composer-frame::after {
+	content: "";
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: 0;
+	height: 2px;
+	border-radius: var(--radius-full);
+	pointer-events: none;
+	z-index: 3;
+	opacity: 0.72;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		var(--gui-prism-s0) 20%,
+		var(--gui-prism-s1) 42%,
+		var(--gui-prism-s2) 66%,
+		var(--gui-prism-s3) 84%,
+		transparent 100%
+	);
+}
+
+:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-composer-frame::after {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-composer-frame::after {
+		display: none;
+	}
+}
+
+/* Context menu quick-action icon rail & selected-text quote preview bar */
+.gui-context-quote {
+	margin: 2px 4px 4px;
+	padding: 6px 10px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.35;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-context-rail {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+	gap: 4px;
+	padding: 2px 2px 4px;
+}
+
+.gui-context-rail-btn {
+	appearance: none;
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	height: 42px;
+	min-width: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 1.15;
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.gui-context-rail-btn:hover,
+.gui-context-rail-btn:focus-visible {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+}
+
+.gui-context-rail-btn:active {
+	transform: scale(0.96);
+}
+
+/* Software/low-end hardware performance tier: shed heavy blur, keep solid contrast. */
+[data-perf-tier="performance"] :is(.gui-liquid-glass-frost, .gui-menu-popup, .gui-dialog) {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}

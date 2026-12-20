@@ -48,12 +48,18 @@ export function ContextMenu({
 	x,
 	y,
 	items,
+	quickActions,
+	quotePreview,
 	onClose,
 	open,
 }: {
 	x: number;
 	y: number;
 	items: ContextMenuItem[];
+	/** Optional compact icon-grid row rendered above the menu list. */
+	quickActions?: ContextMenuItem[];
+	/** Optional truncated excerpt of selected text shown at the menu top. */
+	quotePreview?: string;
 	onClose(): void;
 	open: boolean;
 }): ReactNode {
@@ -94,6 +100,36 @@ export function ContextMenu({
 				}
 			}}
 		>
+			{quotePreview && quotePreview.trim().length > 0 && (
+				<div className="gui-context-quote" title={quotePreview}>
+					{quotePreview.trim()}
+				</div>
+			)}
+			{quickActions && quickActions.length > 0 && (
+				<>
+					<div className="gui-context-rail" role="group">
+						{quickActions.map((qa, qi) => (
+							<button
+								key={qi}
+								type="button"
+								disabled={qa.disabled}
+								className="gui-context-rail-btn"
+								role="menuitem"
+								title={qa.description ?? qa.label}
+								onClick={() => {
+									tapFeedback();
+									onClose();
+									qa.onSelect?.();
+								}}
+							>
+								{qa.iconNode ? qa.iconNode : qa.icon ? <Icon name={qa.icon as never} className="h-3.5 w-3.5" /> : null}
+								<span className="truncate max-w-full">{qa.label}</span>
+							</button>
+						))}
+					</div>
+					{items.length > 0 && <div className="gui-context-divider" role="separator" />}
+				</>
+			)}
 			{items.map((item, i) => {
 				// Menu rows are static call-site arrays — the index is the identity.
 				// A `divider` with nothing to show is a standalone separator: render

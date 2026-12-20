@@ -1,0 +1,583 @@
+/**
+ * Clean-room multi-pet composer stage physics, preferences, habitat props,
+ * and winter pixel overlays (Apache-2.0, authored fresh for MusePi).
+ *
+ * Pure state/step helpers stay DOM-free so unit tests exercise roaming,
+ * leapfrog hops, tower stacking (max 5 high), squished carried faces,
+ * fling anger, and day/night idle sleep deterministically.
+ */
+
+export const PET_STAGE_STORAGE_KEY = "musepi-gui-pet-stage-v1";
+export const PET_STAGE_CHANGED_EVENT = "musepi-pet-stage-changed";
+export const PET_STAGE_MAX_CAST = 4;
+export const PET_STAGE_MAX_STACK = 5;
+export const PET_STAGE_SLOT_WIDTH = 36;
+export const PET_STAGE_STACK_OFFSET_Y = 20;
+export const PET_STAGE_DAY_SLEEP_MS = 45_000;
+export const PET_STAGE_NIGHT_SLEEP_MS = 30_000;
+
+export const PET_HABITAT_IDS = [
+	"none",
+	"campfire",
+	"coffee",
+	"crystal",
+	"lantern",
+	"books",
+	"cactus",
+	"hourglass",
+] as const;
+export type PetHabitatId = (typeof PET_HABITAT_IDS)[number];
+
+export const PRISM_SPECTRUM_IDS = ["accent", "warm", "cobalt", "iris", "amber", "mono"] as const;
+export type PrismSpectrumId = (typeof PRISM_SPECTRUM_IDS)[number];
+
+export interface PetStageConfig {
+	/** When true (and composer companion is enabled), render the multi-pet stage. */
+	enabled: boolean;
+	/** Up to 4 pixel pet ids perched along the composer top rim. */
+	cast: string[];
+	/** Decorative pixel prop placed at the right shoulder of the stage. */
+	habitat: PetHabitatId;
+	/** Spectrum palette applied to prism rim highlights (`data-prism-spectrum`). */
+	prismSpectrum: PrismSpectrumId;
+	/** Subtle bottom-edge rainbow/spectrum reflection along the composer frame. */
+	prismRim: boolean;
+}
+
+export const DEFAULT_PET_STAGE_CONFIG: PetStageConfig = {
+	enabled: true,
+	cast: ["pixel:cat", "pixel:crab", "pixel:deepy"],
+	habitat: "campfire",
+	prismSpectrum: "accent",
+	prismRim: true,
+};
+
+export function readPetStageConfig(): PetStageConfig {
+	try {
+		if (typeof localStorage === "undefined") return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
+		const raw = localStorage.getItem(PET_STAGE_STORAGE_KEY);
+		if (!raw) return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
+		const parsed = JSON.parse(raw) as Partial<PetStageConfig>;
+		const cast = Array.isArray(parsed.cast)
+			? parsed.cast.filter((id): id is string => typeof id === "string" && id.startsWith("pixel:")).slice(0, PET_STAGE_MAX_CAST)
+			: [];
+		const habitat = PET_HABITAT_IDS.includes(parsed.habitat as PetHabitatId)
+			? (parsed.habitat as PetHabitatId)
+			: DEFAULT_PET_STAGE_CONFIG.habitat;
+		const prismSpectrum = PRISM_SPECTRUM_IDS.includes(parsed.prismSpectrum as PrismSpectrumId)
+			? (parsed.prismSpectrum as PrismSpectrumId)
+			: DEFAULT_PET_STAGE_CONFIG.prismSpectrum;
+		return {
+			enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : DEFAULT_PET_STAGE_CONFIG.enabled,
+			cast: cast.length > 0 ? cast : [...DEFAULT_PET_STAGE_CONFIG.cast],
+			habitat,
+			prismSpectrum,
+			prismRim: typeof parsed.prismRim === "boolean" ? parsed.prismRim : DEFAULT_PET_STAGE_CONFIG.prismRim,
+		};
+	} catch {
+		return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
+	}
+}
+
+export function writePetStageConfig(patch: Partial<PetStageConfig>): PetStageConfig {
+	const current = readPetStageConfig();
+	const next: PetStageConfig = {
+		...current,
+		...patch,
+		cast: patch.cast
+			? patch.cast.filter(id => id.startsWith("pixel:")).slice(0, PET_STAGE_MAX_CAST)
+			: current.cast,
+	};
+	if (next.cast.length === 0) next.cast = [...DEFAULT_PET_STAGE_CONFIG.cast];
+	try {
+		if (typeof localStorage !== "undefined") {
+			localStorage.setItem(PET_STAGE_STORAGE_KEY, JSON.stringify(next));
+		}
+		if (typeof document !== "undefined") {
+			document.documentElement.dataset.prismSpectrum = next.prismSpectrum;
+			document.documentElement.dataset.prismRim = next.prismRim ? "on" : "off";
+		}
+		if (typeof window !== "undefined") {
+			window.dispatchEvent(new CustomEvent(PET_STAGE_CHANGED_EVENT, { detail: next }));
+		}
+	} catch {
+		// Ignore quota / sandboxed storage errors.
+	}
+	return next;
+}
+
+export function applyPrismSpectrumAttributes(config: Pick<PetStageConfig, "prismSpectrum" | "prismRim"> = readPetStageConfig()): void {
+	if (typeof document === "undefined") return;
+	document.documentElement.dataset.prismSpectrum = config.prismSpectrum;
+	document.documentElement.dataset.prismRim = config.prismRim ? "on" : "off";
+}
+
+export type PetActorMode = "idle" | "walk" | "sleep" | "carried" | "angry" | "leap";
+
+export interface PetActorState {
+	id: string;
+	petId: string;
+	/** Horizontal position (px from stage left). */
+	x: number;
+	/** Horizontal velocity (px/s). */
+	vx: number;
+	dir: 1 | -1;
+	/** Vertical lift relative to ground (negative moves up). */
+	yOffset: number;
+	vy: number;
+	mode: PetActorMode;
+	stackedOn: string | null;
+	poseTimerMs: number;
+	idleMs: number;
+	leapProgress: number;
+}
+
+export interface PetStageStepOptions {
+	stageWidth: number;
+	working: boolean;
+	isNight?: boolean;
+	rng?: () => number;
+	draggedId?: string | null;
+}
+
+export function isNightHour(hour: number): boolean {
+	return hour < 7 || hour >= 19;
+}
+
+export function createInitialPetActors(cast: readonly string[], stageWidth = 220): PetActorState[] {
+	const count = Math.max(1, Math.min(PET_STAGE_MAX_CAST, cast.length));
+	const span = Math.max(PET_STAGE_SLOT_WIDTH * count, stageWidth - 28);
+	const gap = Math.min(48, Math.max(30, span / Math.max(1, count)));
+	const startX = Math.max(8, stageWidth - gap * count - 32);
+	return cast.slice(0, PET_STAGE_MAX_CAST).map((petId, idx) => ({
+		id: `actor-${idx}-${petId}`,
+		petId,
+		x: Math.round(startX + idx * gap),
+		vx: 0,
+		dir: idx % 2 === 0 ? 1 : -1,
+		yOffset: 0,
+		vy: 0,
+		mode: "idle",
+		stackedOn: null,
+		poseTimerMs: 1600 + idx * 700,
+		idleMs: 0,
+		leapProgress: 0,
+	}));
+}
+
+export function stackDepthOf(actors: readonly PetActorState[], actorId: string): number {
+	const byId = new Map(actors.map(a => [a.id, a]));
+	let depth = 0;
+	let cur = byId.get(actorId);
+	const seen = new Set<string>();
+	while (cur?.stackedOn) {
+		if (seen.has(cur.id)) break;
+		seen.add(cur.id);
+		depth += 1;
+		cur = byId.get(cur.stackedOn);
+	}
+	return depth;
+}
+
+export function stackTopOf(actors: readonly PetActorState[], baseId: string): string {
+	let top = baseId;
+	const seen = new Set<string>([baseId]);
+	while (true) {
+		const child = actors.find(a => a.stackedOn === top && !seen.has(a.id));
+		if (!child) return top;
+		seen.add(child.id);
+		top = child.id;
+	}
+}
+
+function isDescendant(actors: readonly PetActorState[], candidateId: string, ancestorId: string): boolean {
+	const byId = new Map(actors.map(a => [a.id, a]));
+	let cur = byId.get(candidateId);
+	const seen = new Set<string>();
+	while (cur?.stackedOn) {
+		if (seen.has(cur.id)) return false;
+		seen.add(cur.id);
+		if (cur.stackedOn === ancestorId) return true;
+		cur = byId.get(cur.stackedOn);
+	}
+	return false;
+}
+
+export function hasRider(actors: readonly PetActorState[], actorId: string): boolean {
+	return actors.some(a => a.stackedOn === actorId);
+}
+
+/** Stack `actorId` onto the top of `targetId`'s column (up to PET_STAGE_MAX_STACK). */
+export function stackActorOnto(
+	actors: readonly PetActorState[],
+	actorId: string,
+	targetId: string,
+): { actors: PetActorState[]; stacked: boolean } {
+	if (actorId === targetId) return { actors: [...actors], stacked: false };
+	if (isDescendant(actors, targetId, actorId)) return { actors: [...actors], stacked: false };
+	const topId = stackTopOf(actors, targetId);
+	if (topId === actorId) return { actors: [...actors], stacked: false };
+	const nextDepth = stackDepthOf(actors, topId) + 1;
+	if (nextDepth >= PET_STAGE_MAX_STACK) return { actors: [...actors], stacked: false };
+	const topActor = actors.find(a => a.id === topId);
+	if (!topActor) return { actors: [...actors], stacked: false };
+	const next = actors.map(a => {
+		if (a.id === actorId) {
+			return {
+				...a,
+				stackedOn: topId,
+				x: topActor.x,
+				vx: 0,
+				yOffset: 0,
+				vy: 0,
+				mode: "idle" as PetActorMode,
+				idleMs: 0,
+				poseTimerMs: 2400,
+			};
+		}
+		if (a.id === topId) {
+			return { ...a, mode: "carried" as PetActorMode, vx: 0, idleMs: 0 };
+		}
+		return a;
+	});
+	return { actors: syncStackPositions(next), stacked: true };
+}
+
+export function unstackActor(actors: readonly PetActorState[], actorId: string, dropX?: number): PetActorState[] {
+	const next = actors.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					stackedOn: null,
+					x: dropX !== undefined ? dropX : a.x,
+					yOffset: 0,
+					vy: 0,
+					mode: a.mode === "carried" ? "carried" : ("idle" as PetActorMode),
+					idleMs: 0,
+					poseTimerMs: 1400,
+				}
+			: a,
+	);
+	return syncStackPositions(next);
+}
+
+export function triggerActorAngry(actors: readonly PetActorState[], actorId: string): PetActorState[] {
+	return actors.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					stackedOn: null,
+					mode: "angry",
+					poseTimerMs: 1500,
+					vx: 0,
+					yOffset: -6,
+					idleMs: 0,
+				}
+			: a,
+	);
+}
+
+export function wakeActor(actors: readonly PetActorState[], actorId: string): PetActorState[] {
+	return actors.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					mode: hasRider(actors, a.id) ? "carried" : "idle",
+					idleMs: 0,
+					poseTimerMs: 1600,
+				}
+			: a,
+	);
+}
+
+export function syncStackPositions(actors: readonly PetActorState[]): PetActorState[] {
+	const byId = new Map<string, PetActorState>();
+	const next = actors.map(a => {
+		const copy = { ...a };
+		byId.set(copy.id, copy);
+		return copy;
+	});
+	for (let pass = 0; pass < PET_STAGE_MAX_STACK; pass++) {
+		for (const actor of next) {
+			if (!actor.stackedOn) continue;
+			const base = byId.get(actor.stackedOn);
+			if (!base) {
+				actor.stackedOn = null;
+				continue;
+			}
+			actor.x = base.x;
+			actor.dir = base.dir;
+			actor.yOffset = base.yOffset - PET_STAGE_STACK_OFFSET_Y;
+		}
+	}
+	for (const actor of next) {
+		const carrying = next.some(other => other.stackedOn === actor.id);
+		if (carrying && actor.mode !== "sleep") {
+			actor.mode = "carried";
+			actor.vx = 0;
+		} else if (!carrying && actor.mode === "carried") {
+			actor.mode = "idle";
+		}
+	}
+	return next;
+}
+
+export function stepPetStage(
+	actors: readonly PetActorState[],
+	dtMs: number,
+	opts: PetStageStepOptions,
+): PetActorState[] {
+	const dt = Math.min(80, Math.max(0, dtMs));
+	if (dt === 0) return [...actors];
+	const rng = opts.rng ?? Math.random;
+	const sleepThreshold = opts.isNight ? PET_STAGE_NIGHT_SLEEP_MS : PET_STAGE_DAY_SLEEP_MS;
+	const minX = 6;
+	const maxX = Math.max(minX + 4, opts.stageWidth - PET_STAGE_SLOT_WIDTH - 4);
+	const dtSec = dt / 1000;
+
+	const next = actors.map(a => ({ ...a }));
+	for (const actor of next) {
+		if (actor.id === opts.draggedId || actor.stackedOn) continue;
+		const carrying = hasRider(next, actor.id);
+		if (opts.working) {
+			actor.idleMs = 0;
+			if (actor.mode === "sleep") actor.mode = carrying ? "carried" : "idle";
+		} else {
+			actor.idleMs += dt;
+		}
+
+		if (actor.mode === "angry") {
+			actor.poseTimerMs -= dt;
+			actor.yOffset = actor.poseTimerMs > 750 ? -6 * Math.sin(((actor.poseTimerMs - 750) / 750) * Math.PI) : 0;
+			if (actor.poseTimerMs <= 0) {
+				actor.mode = carrying ? "carried" : "idle";
+				actor.yOffset = 0;
+				actor.poseTimerMs = 1800;
+			}
+			continue;
+		}
+
+		if (actor.mode === "leap") {
+			actor.leapProgress += dtSec * 1.9;
+			actor.x = Math.max(minX, Math.min(maxX, actor.x + actor.dir * 52 * dtSec));
+			actor.yOffset = -26 * Math.sin(Math.min(1, actor.leapProgress) * Math.PI);
+			if (actor.leapProgress >= 1) {
+				actor.leapProgress = 0;
+				actor.yOffset = 0;
+				actor.mode = "idle";
+				actor.poseTimerMs = 1600 + rng() * 1800;
+			}
+			continue;
+		}
+
+		if (carrying) {
+			actor.mode = "carried";
+			actor.vx = 0;
+			actor.yOffset = 0;
+			continue;
+		}
+
+		if (!opts.working && actor.idleMs >= sleepThreshold) {
+			actor.mode = "sleep";
+			actor.vx = 0;
+			actor.yOffset = 0;
+			continue;
+		}
+
+		actor.poseTimerMs -= dt;
+		if (actor.mode === "walk") {
+			actor.x += actor.dir * 20 * dtSec;
+			if (actor.x <= minX) {
+				actor.x = minX;
+				actor.dir = 1;
+			} else if (actor.x >= maxX) {
+				actor.x = maxX;
+				actor.dir = -1;
+			}
+			// Check neighbor encounter for greet turn or leapfrog hop.
+			const neighbor = next.find(
+				other =>
+					other.id !== actor.id &&
+					!other.stackedOn &&
+					other.id !== opts.draggedId &&
+					Math.abs(other.x - actor.x) < 28 &&
+					(other.x - actor.x) * actor.dir > 0,
+			);
+			if (neighbor) {
+				if (rng() < 0.45 && otherCanBeLeapt(neighbor)) {
+					actor.mode = "leap";
+					actor.leapProgress = 0;
+				} else {
+					actor.dir = actor.dir === 1 ? -1 : 1;
+					actor.mode = "idle";
+					actor.poseTimerMs = 1200 + rng() * 1200;
+				}
+				continue;
+			}
+			if (actor.poseTimerMs <= 0) {
+				actor.mode = "idle";
+				actor.vx = 0;
+				actor.poseTimerMs = 2000 + rng() * 3000;
+			}
+		} else {
+			actor.mode = "idle";
+			actor.vx = 0;
+			if (actor.poseTimerMs <= 0) {
+				actor.mode = rng() < 0.62 ? "walk" : "idle";
+				if (actor.mode === "walk") {
+					actor.dir = actor.x < minX + 18 ? 1 : actor.x > maxX - 18 ? -1 : rng() < 0.5 ? 1 : -1;
+					actor.poseTimerMs = 1600 + rng() * 2400;
+				} else {
+					actor.poseTimerMs = 2200 + rng() * 2800;
+				}
+			}
+		}
+	}
+
+	return syncStackPositions(next);
+}
+
+function otherCanBeLeapt(neighbor: PetActorState): boolean {
+	return neighbor.mode !== "leap" && !neighbor.stackedOn;
+}
+
+export interface HabitatPropDef {
+	id: Exclude<PetHabitatId, "none">;
+	glowColor: string;
+	palette: Record<string, string>;
+	rows: readonly string[];
+}
+
+/** Clean-room 10x10 pixel habitat props placed at the stage edge. */
+export const HABITAT_PROPS: Readonly<Record<Exclude<PetHabitatId, "none">, HabitatPropDef>> = {
+	campfire: {
+		id: "campfire",
+		glowColor: "#f59e0b",
+		palette: { y: "#fde68a", o: "#f97316", r: "#dc2626", b: "#78350f", d: "#451a03" },
+		rows: [
+			"....y.....",
+			"...yo.....",
+			"..yoyo....",
+			"..ooro....",
+			".ooyroo...",
+			".rroorr...",
+			"..oooo....",
+			".bbddbb...",
+			"dbbbbbbd..",
+			".d....d...",
+		],
+	},
+	coffee: {
+		id: "coffee",
+		glowColor: "#d6a47a",
+		palette: { s: "#e5e7eb", c: "#f5f0e6", h: "#d6cfc2", t: "#6b3e26" },
+		rows: [
+			"..s..s....",
+			"...s..s...",
+			"..s..s....",
+			".cccccc...",
+			".cttttc.c.",
+			".cccccchc.",
+			".cccccc.c.",
+			".cccccch..",
+			"..hhhhh...",
+			"..........",
+		],
+	},
+	crystal: {
+		id: "crystal",
+		glowColor: "#818cf8",
+		palette: { w: "#eef2ff", a: "#a5b4fc", b: "#6366f1", d: "#312e81" },
+		rows: [
+			"....w.....",
+			"...awa....",
+			"...aba.a..",
+			"..aabawba.",
+			".aababbbd.",
+			".wbbdbbbd.",
+			"..dbddbd..",
+			"..dddddd..",
+			".dddddddd.",
+			"..........",
+		],
+	},
+	lantern: {
+		id: "lantern",
+		glowColor: "#fbbf24",
+		palette: { k: "#3f3f46", y: "#fef08a", o: "#f59e0b", r: "#b45309" },
+		rows: [
+			"....kk....",
+			"...kkkk...",
+			"..krrrrk..",
+			"..kyyyyk..",
+			"..kyoyyk..",
+			"..kyyyyk..",
+			"..krrrrk..",
+			"...kkkk...",
+			"....kk....",
+			"...kkkk...",
+		],
+	},
+	books: {
+		id: "books",
+		glowColor: "#93c5fd",
+		palette: { r: "#dc2626", p: "#fef3c7", b: "#2563eb", g: "#059669", y: "#f59e0b" },
+		rows: [
+			"..........",
+			"..........",
+			"..rrrrr...",
+			".rpppppr..",
+			"..bbbbb...",
+			".bpppbb...",
+			".bbybbb...",
+			".gggggg...",
+			"gppppppg..",
+			"gggggggg..",
+		],
+	},
+	cactus: {
+		id: "cactus",
+		glowColor: "#34d399",
+		palette: { g: "#22c55e", d: "#15803d", f: "#f472b6", t: "#b45309", p: "#d97706" },
+		rows: [
+			"....f.....",
+			"...ggg....",
+			".g.gdg.g..",
+			".g.ggg.g..",
+			".ggggggg..",
+			"..dgggd...",
+			"..ppppp...",
+			"..tpppt...",
+			"...ttt....",
+			"..........",
+		],
+	},
+	hourglass: {
+		id: "hourglass",
+		glowColor: "#f59e0b",
+		palette: { w: "#92400e", g: "#e0f2fe", s: "#fbbf24" },
+		rows: [
+			".wwwwwwww.",
+			"..gggggg..",
+			"..gssssg..",
+			"...gssg...",
+			"....sg....",
+			"....sg....",
+			"...g..g...",
+			"..ggssgg..",
+			"..gssssg..",
+			".wwwwwwww.",
+		],
+	},
+};
+
+/** Clean-room seasonal winter knit cap (10x4) & scarf (10x2). */
+export const WINTER_HAT_PROP = {
+	palette: { r: "#dc2626", d: "#991b1b", w: "#f8fafc" } as Record<string, string>,
+	rows: ["...rrr..w.", "..rrrrrw..", ".rrrrrrd..", ".wwwwwwww."],
+};
+
+export const WINTER_SCARF_PROP = {
+	palette: { r: "#dc2626", g: "#f59e0b", d: "#991b1b" } as Record<string, string>,
+	rows: [".rrgrrgrr.", "..dddd..r."],
+};

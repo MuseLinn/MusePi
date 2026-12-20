@@ -497,3 +497,222 @@
 	flex-direction: column;
 	gap: 8px;
 }
+
+/* Interactive multi-pet composer stage (clean-room Apache-2.0) */
+.gui-pet-stage {
+	position: absolute;
+	right: 12px;
+	bottom: calc(100% - 4px);
+	left: auto;
+	width: min(320px, calc(100% - 140px));
+	height: 44px;
+	pointer-events: none;
+	z-index: 4;
+	overflow: visible;
+}
+
+.gui-composer-shell-head + .gui-pet-stage {
+	position: absolute;
+	right: 14px;
+	bottom: calc(100% - 2px);
+}
+
+.gui-pet-stage__actor {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	display: inline-flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	pointer-events: auto;
+	cursor: grab;
+	transform-origin: 50% 100%;
+	will-change: transform;
+	touch-action: none;
+}
+
+.gui-pet-stage__actor.is-dragging {
+	cursor: grabbing;
+}
+
+.gui-pet-stage__actor.is-aurora img.gui-pixel-stage {
+	filter: drop-shadow(0 0 6px color-mix(in oklab, #8b5cf6 65%, transparent))
+		drop-shadow(0 0 10px color-mix(in oklab, #38bdf8 48%, transparent));
+	animation: gui-pet-aurora-hue 4.5s linear infinite;
+}
+
+@keyframes gui-pet-aurora-hue {
+	0% { filter: hue-rotate(0deg) drop-shadow(0 0 6px #8b5cf6); }
+	50% { filter: hue-rotate(180deg) drop-shadow(0 0 7px #38bdf8); }
+	100% { filter: hue-rotate(360deg) drop-shadow(0 0 6px #8b5cf6); }
+}
+
+.gui-pet-stage__squish {
+	position: absolute;
+	top: 40%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 9px;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.04em;
+	color: #fff;
+	text-shadow:
+		-1px -1px 0 #1c1917,
+		1px -1px 0 #1c1917,
+		-1px 1px 0 #1c1917,
+		1px 1px 0 #1c1917;
+	pointer-events: none;
+	user-select: none;
+}
+
+.gui-pet-stage__zzz {
+	position: absolute;
+	top: -12px;
+	right: -4px;
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 1px;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-weight: 700;
+	line-height: 1;
+	color: color-mix(in oklab, var(--color-text-muted) 90%, transparent);
+	pointer-events: none;
+	animation: gui-pet-zzz-float 2.4s ease-in-out infinite;
+}
+
+.gui-pet-stage__zzz > span:first-child {
+	font-size: 8px;
+}
+
+.gui-pet-stage__zzz > span:last-child {
+	font-size: 11px;
+	transform: translateY(-4px);
+}
+
+@keyframes gui-pet-zzz-float {
+	0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.55; }
+	50% { transform: translate3d(2px, -5px, 0); opacity: 1; }
+}
+
+.gui-pet-stage__hat {
+	position: absolute;
+	top: 2px;
+	left: 50%;
+	transform: translateX(-50%);
+	image-rendering: pixelated;
+	pointer-events: none;
+	z-index: 2;
+}
+
+.gui-pet-stage__prop {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: flex-end;
+	justify-content: center;
+	pointer-events: none;
+	image-rendering: pixelated;
+}
+
+.gui-pet-stage__prop::before {
+	content: "";
+	position: absolute;
+	inset: -8px;
+	border-radius: var(--radius-full);
+	background: radial-gradient(circle, color-mix(in oklab, var(--gui-habitat-glow, #f59e0b) 36%, transparent), transparent 68%);
+	pointer-events: none;
+	z-index: -1;
+}
+
+.gui-pet-stage__prop img {
+	image-rendering: pixelated;
+	width: 28px;
+	height: 28px;
+}
+
+.gui-pet-bond-bar {
+	width: 100%;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	overflow: hidden;
+}
+
+.gui-pet-bond-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: var(--radius-full);
+	background: linear-gradient(90deg, var(--color-accent), color-mix(in oklab, var(--color-accent) 70%, #f59e0b));
+	transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-pet-codex-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.gui-pet-codex-chip {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 6px 9px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-pet-codex-chip.is-unlocked {
+	border-color: color-mix(in oklab, var(--color-accent) 44%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pet-cast-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-pet-cast-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	cursor: pointer;
+	transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.gui-pet-cast-chip.is-active {
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-text);
+}
+
+:is(.gui-motion-off, [data-perf-tier="performance"]) :is(.gui-pet-stage__zzz, .gui-pet-stage__actor.is-aurora img.gui-pixel-stage) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:is(.gui-pet-stage__zzz, .gui-pet-stage__actor.is-aurora img.gui-pixel-stage) {
+		animation: none;
+	}
+}

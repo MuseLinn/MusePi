@@ -166,10 +166,21 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 	const displayTokens = buckets ? (metricMode === "billable" ? billableTokensOf(buckets) : totalTokensOf(buckets)) : 0;
 	const cacheHit = cacheHitRateFromBuckets(buckets);
 	const activeDays = (dashboard?.timeSeries ?? []).filter(p => p.requests > 0).length;
+	const [cacheScope, setCacheScope] = useState<"avg" | "top">("avg");
 	const topModel = useMemo(() => {
 		const list = [...(dashboard?.byModel ?? [])].sort((a, b) => b.totalRequests - a.totalRequests);
 		return list[0] ?? null;
 	}, [dashboard]);
+	const topModelCacheHit = useMemo(() => {
+		if (!topModel) return null;
+		return cacheHitRateFromBuckets({
+			input: topModel.totalInputTokens,
+			output: topModel.totalOutputTokens,
+			cacheRead: topModel.totalCacheReadTokens,
+			cacheWrite: topModel.totalCacheWriteTokens,
+		});
+	}, [topModel]);
+	const shownCacheHit = cacheScope === "top" && topModelCacheHit !== null ? topModelCacheHit : cacheHit;
 
 	const bookEq = useMemo(
 		() =>
@@ -375,12 +386,29 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
 									<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
 								</div>
-								<div className="gui-welcome-stats__kpi gui-welcome-stats__eng-only">
-									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "缓存命中率" : "Cache hit"}</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">
-										{cacheHit === null ? "—" : `${(cacheHit * 100).toFixed(1)}%`}
+								<button
+									type="button"
+									className="gui-welcome-stats__kpi gui-welcome-stats__eng-only"
+									aria-pressed={cacheScope === "top" && topModelCacheHit !== null}
+									style={{ textAlign: "left", cursor: topModelCacheHit !== null ? "pointer" : "default" }}
+									title={isZh ? "点击切换全局平均 / 主力模型缓存命中率" : "Click to toggle average / top-model cache hit rate"}
+									onClick={() => {
+										if (topModelCacheHit !== null) setCacheScope(s => (s === "avg" ? "top" : "avg"));
+									}}
+								>
+									<span className="gui-welcome-stats__kpi-lbl">
+										{isZh
+											? cacheScope === "top" && topModelCacheHit !== null
+												? "缓存命中 · 主力"
+												: "缓存命中率 · 均值"
+											: cacheScope === "top" && topModelCacheHit !== null
+												? "Cache hit · Top"
+												: "Cache hit · Avg"}
 									</span>
-								</div>
+									<span className="gui-welcome-stats__kpi-val tabular-nums">
+										{shownCacheHit === null ? "—" : `${(shownCacheHit * 100).toFixed(1)}%`}
+									</span>
+								</button>
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "最常用模型" : "Top model"}</span>
 									<span

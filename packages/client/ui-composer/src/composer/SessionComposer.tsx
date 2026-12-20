@@ -62,6 +62,7 @@ import {
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, SubagentMiniPets, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
@@ -413,6 +414,7 @@ export function SessionComposer({
 }: SessionComposerProps): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
+	const petStageConfig = usePetStageConfig();
 	// composer 座位槽(dock / left / right):
 	// dock = 输入卡下方的整行(读数类内容,居中);left/right = 底部工具栏两端。
 	// list 语义 —— 扩展声明 conversation.composer.dock/left/right 槽位即注入组件。
@@ -2320,8 +2322,13 @@ export function SessionComposer({
 				// selections inside the composer (Cmd/Ctrl+L must not re-quote
 				// what is being typed).
 				chatInput
+				petStage={
+					pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
+						<MultiPetStage working={working} petSize={34} />
+					) : null
+				}
 				pet={
-					pet.enabled && companionPlacementShowsComposer(pet.mode)
+					pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
 						? ({ hovered, reaction }) => (
 								// Poking the pet is a local, momentary override of the
 								// agent-derived mood: it never touches the session state,

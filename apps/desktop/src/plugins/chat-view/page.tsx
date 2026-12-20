@@ -44,7 +44,7 @@ export default function ChatViewPage({ chatView, rpc, sessionId, cwd }: SlotComp
 		(appKey: string): ReactNode => {
 			const existing = mcpAppTabStore.list().find(tab => tab.appKey === appKey);
 			if (existing) {
-				mcpAppTabStore.select(appKey);
+				mcpAppTabStore.setActive(appKey);
 			}
 			return <McpAppHostPanel rpc={rpc ?? null} sessionId={sessionId ?? undefined} cwd={cwd ?? undefined} />;
 		},
