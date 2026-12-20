@@ -389,9 +389,16 @@ export function CommandPalette({
 		setActive(current => Math.max(0, Math.min(current, items.length - 1)));
 	}, [items.length]);
 	useEffect(() => {
-		listRef.current
-			?.querySelector<HTMLElement>(`[data-palette-row="${active}"]`)
-			?.scrollIntoView({ block: "nearest" });
+		const list = listRef.current;
+		if (!list) return;
+		// Row 0 sits directly below the first section heading ("建议"); calling
+		// scrollIntoView on row 0 aligns it to the top edge of the scroller and
+		// clips the section heading halfway above the viewport.
+		if (active === 0) {
+			list.scrollTop = 0;
+			return;
+		}
+		list.querySelector<HTMLElement>(`[data-palette-row="${active}"]`)?.scrollIntoView({ block: "nearest" });
 	}, [active]);
 
 	// Row index per section, computed once: a filtered section shrinks without
@@ -446,6 +453,9 @@ export function CommandPalette({
 						spellCheck={false}
 						autoComplete="off"
 					/>
+					<kbd className="gui-palette-esc" aria-hidden="true">
+						Esc
+					</kbd>
 				</div>
 				<div className="gui-palette-tabs">
 					{(["all", "actions", "sessions"] as PaletteTab[]).map(id => (
@@ -531,6 +541,17 @@ export function CommandPalette({
 						<Icon name="settings-3" className="h-3.5 w-3.5" />
 						<span>{t("general.configure")}</span>
 					</button>
+					<div className="gui-palette-hints" aria-hidden="true">
+						<span className="gui-palette-hint">
+							<kbd>↑↓</kbd>
+						</span>
+						<span className="gui-palette-hint">
+							<kbd>↵</kbd>
+						</span>
+						<span className="gui-palette-hint">
+							<kbd>Esc</kbd>
+						</span>
+					</div>
 				</div>
 			</div>
 		</div>,

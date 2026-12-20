@@ -2367,6 +2367,23 @@ export function ChatView({
 	useEffect(() => {
 		preloadSlotModules(panelShellContributions);
 	}, [panelShellContributions]);
+	// Warm-mount the folded shell on browser idle so the first expand click
+	// doesn't pay a synchronous mount inside flushSync (which stalls the first
+	// ~100ms of the right-panel clip animation). While closed, `.gui-pane-right--inner--closed`
+	// keeps width: 0 and content-visibility: hidden so idle mount has zero paint cost.
+	useEffect(() => {
+		if (mini || focusMode || panelShellMounted) return;
+		const warm = () => setPanelShellMounted(true);
+		const win = typeof window !== "undefined" ? window : null;
+		const ric = win && "requestIdleCallback" in win ? (win as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback : null;
+		const cic = win && "cancelIdleCallback" in win ? (win as Window & { cancelIdleCallback: (id: number) => void }).cancelIdleCallback : null;
+		if (ric && cic) {
+			const id = ric(warm, { timeout: 900 });
+			return () => cic(id);
+		}
+		const timer = setTimeout(warm, 600);
+		return () => clearTimeout(timer);
+	}, [mini, focusMode, panelShellMounted]);
 	if (rightPanelOpen && !focusMode && !panelShellMounted) setPanelShellMounted(true);
 
 	const setActiveView = useCallback(

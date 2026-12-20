@@ -523,4 +523,30 @@ describe("UI polish regressions", () => {
 		rightSurface.remove();
 		rightAnchor.remove();
 	});
+
+	it("anchors command palette pointer-light to the card, keeps win32 scrim translucent, avoids clipping section titles, and idle-mounts right panel shell", () => {
+		const settingsCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
+		const paletteBlock = settingsCss.match(/\.gui-palette \{[\s\S]*?\n\}/)?.[0] ?? "";
+		expect(paletteBlock).toContain("position: relative;");
+
+		const fallbackCss = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
+			"utf8",
+		);
+		expect(fallbackCss).toContain('[data-platform="win32"] .gui-palette-backdrop');
+		expect(fallbackCss).not.toMatch(/\[data-platform="win32"\] :is\([^)]*\.gui-palette-backdrop[^)]*\)/);
+
+		const paletteTsx = readFileSync(
+			resolve(import.meta.dir, "../src/plugins/settings-shell/CommandPalette.tsx"),
+			"utf8",
+		);
+		expect(paletteTsx).toContain("if (active === 0) {\n\t\t\tlist.scrollTop = 0;");
+
+		const chatViewTsx = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client/ui-conversation/src/client/ChatView.tsx"),
+			"utf8",
+		);
+		expect(chatViewTsx).toContain("requestIdleCallback");
+		expect(chatViewTsx).toContain("setPanelShellMounted(true)");
+	});
 });
