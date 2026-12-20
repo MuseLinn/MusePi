@@ -66,7 +66,7 @@ const flag = (name: string, fallback: string): string => {
 const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !argv[index - 1]?.startsWith("--"));
 if (!scenarioFile) {
 	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--dsf 2] [--out DIR] [--json] [--gif]",
+		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--dsf 2] [--reduced-motion] [--out DIR] [--json] [--gif]",
 	);
 	process.exit(2);
 }
@@ -84,6 +84,7 @@ const dsfArg = Number(flag("--dsf", "2"));
 const deviceScaleFactor = Number.isFinite(dsfArg) && dsfArg > 0 ? dsfArg : 2;
 const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
 const jsonOnly = argv.includes("--json");
+const reducedMotion = argv.includes("--reduced-motion");
 /** --gif: after the static capture, re-run the scenario's `steps` under a
  *  CDP screencast and assemble an animated GIF beside the PNG. Assembly
  *  shells out to python3+Pillow when present; without it the raw frames
@@ -163,13 +164,15 @@ function stylesheetText() {
 	// removes that whole class of false green.
 	const sharedUiSheets = readdirSync(join(REPO_ROOT, "packages/client"))
 		.filter(name => name.startsWith("ui-"))
-		.flatMap(name => {
-			const dir = join(REPO_ROOT, "packages/client", name, "src/client");
-			if (!existsSync(dir)) return [];
-			return readdirSync(dir)
-				.filter(file => file.endsWith(".css"))
-				.map(file => join(dir, file));
-		});
+		.flatMap(name =>
+			["src/client", "src/composer"].flatMap(sub => {
+				const dir = join(REPO_ROOT, "packages/client", name, sub);
+				if (!existsSync(dir)) return [];
+				return readdirSync(dir)
+					.filter(file => file.endsWith(".css"))
+					.map(file => join(dir, file));
+			}),
+		);
 	// The pet window is a separate document with its own sheet. A scenario that
 	// compares a bubble against a notification card needs it too, and loading it
 	// is harmless when nothing renders pet markup — EXCEPT that its `:root` block
@@ -240,6 +243,8 @@ function stylesheetText() {
 		...primitiveSheets,
 		...sharedUiSheets,
 		dictation,
+		// Composer editor sheet (CodeMirror smooth caret and editor frame), imported by ComposerEditor.tsx outside gui.css.
+		join(CORE_STYLES, "composer-editor.css"),
 		mobileCss,
 		foldPostureCss,
 		...entrySheets,
@@ -317,7 +322,15 @@ function serveWorkDir(dir: string): { url: string; stop: () => void } {
 								? "image/svg+xml"
 								: file.endsWith(".png")
 									? "image/png"
-									: "application/octet-stream";
+									: file.endsWith(".jpg") || file.endsWith(".jpeg")
+										? "image/jpeg"
+										: file.endsWith(".webp")
+											? "image/webp"
+											: file.endsWith(".woff2")
+												? "font/woff2"
+												: file.endsWith(".json")
+													? "application/json"
+													: "application/octet-stream";
 			return new Response(readFileSync(file), { headers: { "content-type": `${type}; charset=utf-8` } });
 		},
 	});
@@ -355,6 +368,7 @@ try {
 	// sh-has-tabbar cannot match otherwise, and the scenario would measure the
 	// desktop arrangement while claiming to be a phone.
 	for (const cls of entry.rootClasses ?? []) document.documentElement.classList.add(cls);
+	if (${reducedMotion ? "true" : "false"}) document.documentElement.classList.add("gui-motion-off");
 	await entry.render(root);
 	stage("rendered");
 	// Point 2: the app owns data-theme and rewrites it on mount. BOTH knobs are
@@ -621,6 +635,9 @@ async function recordScenarioGif(args: {
 		drag?: string;
 		dragDx?: number;
 		dragDy?: number;
+		movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
+		type?: string;
+		key?: string;
 		waitMs?: number;
 		scrollY?: number;
 	}>;
@@ -711,6 +728,34 @@ async function recordScenarioGif(args: {
 			} else {
 				failures.push(`drag target not found: ${step.drag}`);
 			}
+		}
+		if (step.movePath && step.movePath.length > 0) {
+			for (const stop of step.movePath) {
+				const pt = await args.page
+					.evaluate(
+						({ sel, fx, fy }) => {
+							const el = document.querySelector(sel);
+							if (!el) return null;
+							const r = el.getBoundingClientRect();
+							return { x: r.x + r.width * fx, y: r.y + r.height * fy };
+						},
+						{ sel: stop.selector, fx: stop.fx ?? 0.5, fy: stop.fy ?? 0.5 },
+					)
+					.catch(() => null);
+				if (pt) await args.page.mouse.move(pt.x, pt.y, { steps: 6 });
+				else failures.push(`movePath target not found: ${stop.selector}`);
+				if (stop.waitMs) await sleep(stop.waitMs);
+			}
+		}
+		if (step.type) {
+			await args.page.keyboard.type(step.type, { delay: 45 }).catch(error => {
+				failures.push(`type failed (${error instanceof Error ? error.message : String(error)})`);
+			});
+		}
+		if (step.key) {
+			await args.page.keyboard.press(step.key as Parameters<ProbePage["keyboard"]["press"]>[0]).catch(error => {
+				failures.push(`key failed: ${step.key} (${error instanceof Error ? error.message : String(error)})`);
+			});
 		}
 	}
 	await sleep(300);
@@ -809,6 +854,9 @@ try {
 			// measured the desktop branch at a phone's width — and the touch rules
 			// (44px hit areas) were never exercised at all.
 			const phone = width < 600;
+			if (reducedMotion) {
+				await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+			}
 			await page.setViewport({
 				// `+60`: scenarios are cropped to their own element, and the gutter
 				// keeps a card's shadow from being clipped. The viewport meta above
@@ -872,11 +920,28 @@ try {
 						? (JSON.parse(raw) as Array<{
 								click?: string;
 								hover?: string;
+								drag?: string;
+								dragDx?: number;
+								dragDy?: number;
+								movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
+								type?: string;
+								key?: string;
 								waitMs?: number;
 								scrollY?: number;
 							}> | null)
 						: null;
-				})) as Array<{ click?: string; hover?: string; waitMs?: number; scrollY?: number }> | null;
+				})) as Array<{
+					click?: string;
+					hover?: string;
+					drag?: string;
+					dragDx?: number;
+					dragDy?: number;
+					movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
+					type?: string;
+					key?: string;
+					waitMs?: number;
+					scrollY?: number;
+				}> | null;
 				if (steps && steps.length > 0) {
 					const recorded = await recordScenarioGif({
 						page: page as ProbePage,

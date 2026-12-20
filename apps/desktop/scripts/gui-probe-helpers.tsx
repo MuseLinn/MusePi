@@ -38,6 +38,12 @@ export interface GuiScenarioStep {
 	dragDx?: number;
 	/** Vertical travel in CSS px (default 0 — straight horizontal drag). */
 	dragDy?: number;
+	/** Sweep the real pointer across element-relative positions (drives hover & pointer-light buses). */
+	movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
+	/** Type real characters into the focused control (drives CM6 smooth caret & punctuation reactions). */
+	type?: string;
+	/** Press a keyboard key name such as `ArrowLeft`, `Home`, `End`, or `Enter`. */
+	key?: string;
 	waitMs?: number;
 	scrollY?: number;
 }

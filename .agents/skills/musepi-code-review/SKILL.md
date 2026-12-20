@@ -26,7 +26,7 @@ description: 评审 MusePi PR、提交前改动或正确性。覆盖仓库代码
 
 1. **意图与兼容性**：追踪变更接口两侧，列出被删除或收窄的旧输入、默认和分支；没有声明的兼容路径不能静默消失。错误、取消、所有权和 dispose 与公开契约一致。
 2. **异步与生命周期**：检查 setup 发布前竞态、await 期间取消、独立错误上报、回调隔离、重入所有权、完整 detach，以及静默 dispose 的失败可见性。
-3. **GUI**：顶层 modal 独占键盘；`DialogFrame` 常挂载并由 `open` 驱动；hooks 位于所有 early return 之前；模型身份为 `provider/id`；会话模型不写 DEFAULT；角色思考阶梯按解析后模型生成。
+3. **GUI**：顶层 modal 独占键盘；`DialogFrame` 常挂载并由 `open` 驱动；hooks 位于所有 early return 之前；模型身份为 `provider/id`；会话模型不写 DEFAULT；角色思考阶梯按解析后模型生成。涉及样式/组件/动效改动时检查分段控件截断（`scrollWidth <= clientWidth`）、半透明品牌色叠加混色、重复同义控件、像素宠物无地面阴影/光晕（`docs/gui/companion.md` §7），并要求 `gui-probe` 亮/暗双主题及 `--reduced-motion`（交互/动效含 `--gif`）证据。
 4. **状态权威**：区分借用与持有、实时与持久状态。缓存、UI 回显、重放和查询视图必须能追溯到权威成功点；失败不能伪装成权威空结果。
 5. **能力边界**：新公开 API 有真实生产消费者和明确归属；消费方特定行为不泄漏进通用服务。插件注册来源、启停和销毁域一致；Track A 插件必须具名导出（`name`/`inject`/`provide`/`apply`）、用 `ctx.*` 而非平铺 `pi.register*`、按 `musepi.scope` 选会话或宿主生命周期，并由一致性测试覆盖。
 6. **模型可见面**：核对 prompt、工具 schema、结果和诊断的实际消费者；prompt/可见字符串变更带 snapshot 或行为证据。

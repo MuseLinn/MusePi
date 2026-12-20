@@ -24,14 +24,22 @@ description: 用真实样式表渲染 MusePi GUI 组件并返回截图、结构�
 # 跑一个场景文件，亮暗两套主题
 rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/connection-locations.tsx
 
-# 单主题、改宽度、只输出 JSON
-rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --width 560 --json
+# 单主题、改宽度、减少动效、只输出 JSON
+rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --width 560 --reduced-motion --json
 
 # 失败时保留临时目录排查
 MUSEPI_GUI_PROBE_KEEP=1 rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx>
 ```
 
-输出每个主题一张 PNG（默认 `.tmp/gui-probe/`）加一段测量 JSON，失败项以 `✗` 标出并以非零码退出。
+Windows PowerShell 5.1 下多档宽度不要直接套用 bash `for` 语法（且不要使用 `&&` / `||`）：
+
+```powershell
+foreach ($w in 360, 390, 430) {
+  rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/mobile-connect.tsx --width $w --out .tmp/gui-probe/w$w
+}
+```
+
+输出每个主题一张 PNG（默认 `.tmp/gui-probe/`）加一段测量 JSON，失败项以 `✗` 标出并以非零码退出。`--reduced-motion` 会同时设置 `prefers-reduced-motion: reduce` 与 `html.gui-motion-off`，用于确认动画停转时静态配色与可读性仍保持完整（例如品牌色滑块保留渐变填充但停用扫光/星尘，平滑光标隐藏，`CSS.highlights` 清空）。
 
 `--width` 是**全局**的：它同时决定 `#root` 的最大宽度和 `page.setViewport({ width: width + 60 })`。`--height` 同理（默认 1100）——手机的真实可用高度是 844 到 640 甚至更短，**固定 1100 会把「页脚被挤出视口」「底部栏没位置」这类问题全部藏起来**，短屏必须单独跑。所以"手机多档尺寸"要跑多次独立进程，并把 `--out` 分开，否则后一次会覆盖前一次的截图：
 
@@ -41,6 +49,21 @@ for w in 360 390 430; do
   rtk bun scripts/gui-probe.ts scripts/gui-probe-scenarios/mobile-connect.tsx --width $w --out .tmp/gui-probe/w$w
 done
 ```
+
+探针的 `stylesheetText()` 已自动拼接 `packages/client-core/src/styles/composer-editor.css`、`packages/client/ui-primitives/src/client/*.css` 以及 `packages/client/ui-*/{src/client,src/composer}/*.css`；新增独立 CSS 目录时必须同步加入探针，否则会测到未样式化的裸标签。
+
+## 桌面光学、动效与高频视觉坑
+
+除移动端外，桌面新组件（统计卡、滑块、编辑器、引导、流式文本）至少覆盖以下断言：
+
+| 检查 | 写法 / 防护目标 |
+| --- | --- |
+| 分段控件防截断 | `Array.from(root.querySelectorAll(".gui-seg-item")).every(el => el.scrollWidth <= el.clientWidth + 1)` — 捕获 `30 天` 被挤成 `30 ...` |
+| 品牌色不发浑 | 半透明能量层叠在暖金 `--color-accent` 上会让冷色（如蓝）混成橄榄色；覆盖底层 `.gui-slider-fill` 或只用能量变量控制光晕/星尘 |
+| 减少动效双跑 | 正常态与 `--reduced-motion` 各跑一次；条件断言 `reduced ? caret.display === "none" : caret.width === "1.75px"`，并确认 `CSS.highlights` 桶大小归零 |
+| 无多余重复控件 | 调色板/设置行检查是否同时渲染了两个同义色块或按钮（例如色块按钮旁边又并排放了一个原生 `<input type="color">`） |
+| 像素渲染与无底影 | 停靠伙伴及子代理迷你宠物必须 `imageRendering === "pixelated"` 且 `boxShadow === "none"`（`docs/gui/companion.md` §7） |
+| 流式高亮 API | 通过 `(CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights` 验证零 DOM 注入高亮注册成功 |
 
 ## 验证移动端界面
 移动端与桌面端共用 `packages/client-core`，不是另一套实现，所以同一套探针直接可用。差别只在三处：
@@ -137,7 +160,15 @@ widthShare: pageBox.width / window.innerWidth   // 实测 36% 是缺陷，修后
 steps: [
 	{ waitMs: 500 },
 	{ hover: '[data-preview-button="composer"]' },
-	{ waitMs: 800 },
+	{
+		movePath: [
+			{ selector: ".gui-welcome-stats", fx: 0.15, fy: 0.2, waitMs: 180 },
+			{ selector: ".gui-welcome-stats", fx: 0.85, fy: 0.35, waitMs: 220 },
+		],
+	},
+	{ drag: ".gui-slider-track", dragDx: 80, dragDy: 0 },
+	{ type: "hello?" },
+	{ key: "ArrowLeft" },
 	{ click: ".gui-menu-popup .gui-mode-chip" },
 	{ waitMs: 600 },
 ],
@@ -151,7 +182,7 @@ rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenari
 
 - **必须用 screencast，不能用 `page.screenshot` 连拍**：本机无头 Chrome 的每次截图都会触发一次 window resize，浮层（如 `useFloatingMenu`）在 resize 时清掉定位直接消失——录到的全是「浮层一闪而过」。screencast 不 resize。
 - **screencast 帧是 CSS 像素尺寸，不是设备像素**：哪怕设了 `deviceScaleFactor: 2`，帧宽仍是视口 CSS 宽。组装时裁剪缩放必须用 `frameWidth / viewportCssWidth` 实测比值，写死 ×2 会裁出界补黑边（录制 GIF「一大半是黑的」就是这条）。
-- **组装走系统 `python3` + Pillow**（探针不自带编码器）：找不到 python 或 Pillow 时只保留帧目录并在输出里明说。组装脚本由探针生成在 workDir 的 `gif-assemble.py`，逻辑是裁剪→合并重复帧→抽稀到 ~10fps→`optimize=True`。
+- **组装走系统 `python3` / `python` + Pillow**（探针自动按 `python3 ?? python` 查找，不自带编码器）：Windows 可先用 `python -c "import PIL; print(PIL.__version__)"` 确认；找不到 Pillow 时保留帧目录并在输出里明说。组装脚本由探针生成在 workDir 的 `gif-assemble.py`，逻辑是裁剪→合并重复帧→抽稀到 ~10fps→`optimize=True`。
 - **steps 在测量之后执行**：`expect` 断言的仍是静止态；PNG 截图则是 steps 结束后的终态。需要断言中间态时，在场景自己的 `render` 里用现成的点击助手先操作再测。
 - **无头 screencast 只在页面请求帧时产帧；且 harness 定位错会让量测形变永远走释放分支**：无头 Chrome 只在输入事件或 `requestAnimationFrame` 时产帧——纯定时器驱动的状态切换（如通知过期）若其后没有 rAF/输入，连那一帧都不会被录到（整段只录到点击帧）。录这类序列时在 harness 里挂一个无害的 rAF ticker（对不可见元素做 1↔0.999 的 opacity 翻转）只负责催帧，CSS 过渡会随这些帧正常推进并录到中间值。另一个实测坑是量测口径：`useMorphWidth` 量的是元素 `width:auto` 时的 `offsetWidth`——harness 若把真实代码里的绝对定位元素改成流内 `relative`，`fit-content` 会在父宽内撑到 `max-width` 上限，两态量到同一个值，`before === measured` 恒真、永远走立即释放、看起来像"过渡没跑"。素养：harness 必须保留被测组件真实的定位上下文（该 absolute 就 absolute，包一层相对定位的容器即可），动画类断言先用页面内 rAF 采样轨迹证明过渡存在（见场景 `island-memory-notice-transition`），再谈录制。
 
