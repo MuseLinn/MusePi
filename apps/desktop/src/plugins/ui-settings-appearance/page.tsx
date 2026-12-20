@@ -73,6 +73,13 @@ import {
 	writeComposerInputStyle,
 } from "@musepi/client-core/src/lib/composer-input-style";
 import { nativeHighlight } from "@musepi/client-core/src/lib/highlight";
+import {
+	PET_STAGE_CHANGED_EVENT,
+	type PetStageConfig,
+	type PrismSpectrumId,
+	readPetStageConfig,
+	writePetStageConfig,
+} from "@musepi/client-core/src/lib/pet-stage";
 import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
@@ -132,6 +139,15 @@ const MOTION_SEGMENTS: SegmentedOption<"full" | "reduced" | "off">[] = [
 	{ value: "full", label: t("settings.full") },
 	{ value: "reduced", label: t("settings.reduced") },
 	{ value: "off", label: t("settings.off") },
+];
+
+const PRISM_SPECTRUM_OPTIONS = (): SegmentedOption<PrismSpectrumId>[] => [
+	{ value: "accent", label: t("settings.prismSpectrumAccent") },
+	{ value: "warm", label: t("settings.prismSpectrumWarm") },
+	{ value: "cobalt", label: t("settings.prismSpectrumCobalt") },
+	{ value: "iris", label: t("settings.prismSpectrumIris") },
+	{ value: "amber", label: t("settings.prismSpectrumAmber") },
+	{ value: "mono", label: t("settings.prismSpectrumMono") },
 ];
 
 /** Separate light/dark presets vs one unified preset — Segmented keys on a
@@ -343,6 +359,15 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	// Glass tint for every pane (settings → 外观 → 玻璃底色): ON lays the shared
 	// neutral tint, OFF leaves only the frost, edge and lift.
 	const [glassTint, setGlassTint] = useState<boolean>(readGlassTint);
+	const [stageConfig, setStageConfig] = useState<PetStageConfig>(() => readPetStageConfig());
+	useEffect(() => {
+		const syncStage = (): void => setStageConfig(readPetStageConfig());
+		window.addEventListener(PET_STAGE_CHANGED_EVENT, syncStage);
+		return () => window.removeEventListener(PET_STAGE_CHANGED_EVENT, syncStage);
+	}, []);
+	const updateStage = (patch: Partial<PetStageConfig>): void => {
+		setStageConfig(writePetStageConfig(patch));
+	};
 	const [avatarId, setAvatarId] = useState<string>(avatarPresetId);
 	const [punkSeedInput, setPunkSeedInput] = useState<string>(userPunkSeed() ?? "");
 	const [lightCodeTheme, setLightCodeTheme] = useState<string>(
@@ -722,6 +747,32 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							}}
 						/>
 					</div>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">{t("settings.prismRim")}</div>
+							<div className="gui-settings-row-desc">{t("settings.prismRimDescription")}</div>
+						</div>
+						<Switch
+							checked={stageConfig.prismRim}
+							ariaLabel={t("settings.prismRim")}
+							onChange={prismRim => updateStage({ prismRim })}
+						/>
+					</div>
+					<Reveal open={stageConfig.prismRim}>
+						<div className="gui-settings-row gui-settings-row--stack">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.prismSpectrum")}</div>
+								<div className="gui-settings-row-desc">{t("settings.prismSpectrumDescription")}</div>
+							</div>
+							<Segmented<PrismSpectrumId>
+								ariaLabel={t("settings.prismSpectrum")}
+								className="gui-seg--wide"
+								value={stageConfig.prismSpectrum}
+								options={PRISM_SPECTRUM_OPTIONS()}
+								onChange={prismSpectrum => updateStage({ prismSpectrum })}
+							/>
+						</div>
+					</Reveal>
 					<div className="gui-settings-row">
 						<div className="flex-1">
 							<div className="gui-settings-row-label">{t("settings.showAvatars")}</div>

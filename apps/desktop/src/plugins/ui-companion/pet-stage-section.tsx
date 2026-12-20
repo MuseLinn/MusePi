@@ -1,8 +1,7 @@
 /**
- * Companion Settings → 多宠互动舞台、环境道具、棱镜光谱与徽章图鉴.
+ * Companion Settings → 多宠互动舞台、环境道具与徽章图鉴.
  */
 
-import { Segmented } from "@musepi/client-core";
 import {
 	PET_BOND_CHANGED_EVENT,
 	PET_INTERACTION_CATALOG,
@@ -17,7 +16,6 @@ import {
 	PET_STAGE_MAX_CAST,
 	type PetHabitatId,
 	type PetStageConfig,
-	type PrismSpectrumId,
 	readPetStageConfig,
 	writePetStageConfig,
 } from "@musepi/client-core/src/lib/pet-stage";
@@ -42,15 +40,6 @@ const HABITAT_OPTIONS: Array<{ value: PetHabitatId; label: string }> = [
 	{ value: "books", label: "书堆" },
 	{ value: "cactus", label: "仙人掌" },
 	{ value: "hourglass", label: "沙漏" },
-];
-
-const SPECTRUM_OPTIONS: Array<{ value: PrismSpectrumId; label: string }> = [
-	{ value: "accent", label: "品牌" },
-	{ value: "warm", label: "暖金" },
-	{ value: "cobalt", label: "钴蓝" },
-	{ value: "iris", label: "鸢尾" },
-	{ value: "amber", label: "琥珀" },
-	{ value: "mono", label: "单色" },
 ];
 
 function badgeIconUrl(item: PetInteractionDef): string {
@@ -105,7 +94,7 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-section-title">多宠互动舞台与棱镜光效</div>
+			<div className="gui-settings-section-title">多宠互动舞台</div>
 			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">
 					<div className="min-w-0 flex-1">
@@ -158,34 +147,6 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 								update({ habitat });
 								recordPetInteraction("habitat_switch");
 							}}
-						/>
-					</div>
-				</Reveal>
-
-				<div className="gui-settings-row">
-					<div className="min-w-0 flex-1">
-						<div className="gui-settings-row-label">输入框底部棱镜反光</div>
-						<div className="gui-settings-row-desc">在输入框底边叠加柔和的多色光谱边缘高光，随减少动效与性能档位自动收敛。</div>
-					</div>
-					<Switch
-						checked={config.prismRim}
-						ariaLabel="输入框底部棱镜反光"
-						onChange={prismRim => update({ prismRim })}
-					/>
-				</div>
-
-				<Reveal open={config.prismRim}>
-					<div className="gui-settings-row gui-settings-row--stack">
-						<div>
-							<div className="gui-settings-row-label">棱镜光谱色板</div>
-							<div className="gui-settings-row-desc">切换底部棱镜边光与指针近场光的色彩基调。</div>
-						</div>
-						<Segmented<PrismSpectrumId>
-							ariaLabel="棱镜光谱色板"
-							className="gui-seg--wide"
-							value={config.prismSpectrum}
-							options={SPECTRUM_OPTIONS}
-							onChange={prismSpectrum => update({ prismSpectrum })}
 						/>
 					</div>
 				</Reveal>
