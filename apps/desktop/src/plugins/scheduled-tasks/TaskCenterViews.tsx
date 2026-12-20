@@ -291,85 +291,208 @@ export function TaskCalendarView({
 }
 
 /** Status board (看板): 待运行 / 已暂停 / 最近失败 columns. */
+export interface BoardSessionItem {
+	id: string;
+	label: string;
+	cwd?: string;
+	updatedAt?: string;
+	working: boolean;
+	needsYou: boolean;
+	failed: boolean;
+	paused: boolean;
+}
+
+function boardProjectName(cwd?: string): string | null {
+	if (!cwd) return null;
+	const parts = cwd.replace(/\\/g, "/").replace(/\/+$/, "").split("/");
+	return parts[parts.length - 1] || cwd;
+}
+
+function boardSessionAge(ts?: string): string {
+	if (!ts) return "";
+	const ms = Date.parse(ts);
+	if (Number.isNaN(ms)) return "";
+	const mins = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+	if (mins < 1) return "<1m";
+	if (mins < 60) return `${mins}m`;
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return `${hours}h`;
+	const days = Math.floor(hours / 24);
+	if (days < 7) return `${days}d`;
+	return `${Math.floor(days / 7)}w`;
+}
+
+/** Unified 4-column board joining live sessions and scheduled tasks under one
+ *  lifecycle model: Running · Needs you · Scheduled · Idle & recent. */
 export function TaskBoardView({
 	tasks,
+	sessions = [],
 	onSelectTask,
 	onToggle,
 	onDelete,
+	onOpenSession,
+	onArchiveSession,
 }: {
 	tasks: TaskCenterTask[];
+	sessions?: BoardSessionItem[];
 	onSelectTask?(id: string): void;
 	onToggle?(id: string): void;
 	onDelete?(id: string): void;
+	onOpenSession?(sessionId: string): void;
+	onArchiveSession?(sessionId: string, cwd?: string): void;
 }): ReactNode {
-	const ready = tasks.filter(task => task.enabled);
-	const paused = tasks.filter(task => !task.enabled);
-	const failed = tasks.filter(task => task.state.lastStatus === "error");
-	const columns: { key: string; title: string; list: TaskCenterTask[]; tone: string }[] = [
-		{ key: "ready", title: t("settings.boardReady"), list: ready, tone: "" },
-		{ key: "paused", title: t("settings.boardPaused"), list: paused, tone: "gui-taskboard-col--muted" },
-		{ key: "failed", title: t("settings.boardFailed"), list: failed, tone: "gui-taskboard-col--fail" },
+	const runningSessions = sessions.filter(s => s.working);
+	const needsYouSessions = sessions.filter(s => !s.working && (s.needsYou || s.failed));
+	const idleSessions = sessions.filter(s => !s.working && !s.needsYou && !s.failed).slice(0, 20);
+	const runningTasks = tasks.filter(task => task.state.lastStatus === "running");
+	const failedTasks = tasks.filter(task => task.state.lastStatus === "error");
+	const scheduledTasks = tasks.filter(
+		task => task.state.lastStatus !== "running" && task.state.lastStatus !== "error",
+	);
+
+	const columns: Array<{
+		key: string;
+		title: string;
+		tone: string;
+		sessions: BoardSessionItem[];
+		tasks: TaskCenterTask[];
+	}> = [
+		{
+			key: "running",
+			title: t("settings.boardRunning"),
+			tone: "gui-taskboard-col--accent",
+			sessions: runningSessions,
+			tasks: runningTasks,
+		},
+		{
+			key: "needsYou",
+			title: t("settings.boardNeedsYou"),
+			tone: "gui-taskboard-col--fail",
+			sessions: needsYouSessions,
+			tasks: failedTasks,
+		},
+		{
+			key: "scheduled",
+			title: t("settings.boardScheduled"),
+			tone: "",
+			sessions: [],
+			tasks: scheduledTasks,
+		},
+		{
+			key: "idle",
+			title: t("settings.boardIdle"),
+			tone: "gui-taskboard-col--muted",
+			sessions: idleSessions,
+			tasks: [],
+		},
 	];
+
 	return (
 		<div className="gui-taskboard">
-			{columns.map(col => (
-				<div key={col.key} className={`gui-taskboard-col ${col.tone}`}>
-					<div className="gui-taskboard-col-head">
-						<span>{col.title}</span>
-						<span className="gui-taskboard-count">{col.list.length}</span>
+			{columns.map(col => {
+				const total = col.sessions.length + col.tasks.length;
+				return (
+					<div key={col.key} className={`gui-taskboard-col ${col.tone}`}>
+						<div className="gui-taskboard-col-head">
+							<span>{col.title}</span>
+							<span className="gui-taskboard-count">{total}</span>
+						</div>
+						<div className="gui-taskboard-col-body">
+							{total === 0 ? (
+								<div className="gui-taskboard-empty">{t("settings.boardEmpty")}</div>
+							) : (
+								<>
+									{col.sessions.map(session => {
+										const proj = boardProjectName(session.cwd);
+										const age = boardSessionAge(session.updatedAt);
+										return (
+											<div
+												key={`sess:${session.id}`}
+												className="gui-taskboard-card gui-taskboard-card--session"
+											>
+												<button
+													type="button"
+													className="gui-taskboard-card-main"
+													onClick={() => onOpenSession?.(session.id)}
+												>
+													<span className="gui-taskboard-card-name">
+														{session.label || t("transcript.untitledSession")}
+													</span>
+													<span className="gui-taskboard-card-meta">
+														{proj ? (
+															<span className="gui-taskboard-card-proj">
+																<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
+																<span className="truncate">{proj}</span>
+															</span>
+														) : null}
+														{age ? <span className="gui-taskboard-card-age">{age}</span> : null}
+													</span>
+												</button>
+												{onArchiveSession && !session.working ? (
+													<div className="gui-taskboard-card-actions">
+														<button
+															type="button"
+															onClick={() => onArchiveSession(session.id, session.cwd)}
+															title={t("settings.archive")}
+															aria-label={t("settings.archive")}
+														>
+															<Icon name="archive" className="h-3.5 w-3.5" />
+														</button>
+													</div>
+												) : null}
+											</div>
+										);
+									})}
+									{col.tasks.map(task => (
+										<div key={`task:${task.id}`} className="gui-taskboard-card">
+											<button
+												type="button"
+												className="gui-taskboard-card-main"
+												onClick={() => onSelectTask?.(task.id)}
+											>
+												<span className="gui-taskboard-card-name">
+													{task.name || t("settings.scheduledUntitled")}
+												</span>
+												<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
+												{task.state.nextRunAt && task.enabled && (
+													<span className="gui-taskboard-card-next">
+														{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}
+													</span>
+												)}
+												{col.key === "needsYou" && task.state.lastError && (
+													<span className="gui-taskboard-card-err">{task.state.lastError}</span>
+												)}
+											</button>
+											<div className="gui-taskboard-card-actions">
+												<button
+													type="button"
+													onClick={() => onToggle?.(task.id)}
+													title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
+													aria-label={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
+												>
+													{task.enabled ? (
+														<Icon name="pause" className="h-3.5 w-3.5" />
+													) : (
+														<Icon name="play" className="h-3.5 w-3.5" />
+													)}
+												</button>
+												<button
+													type="button"
+													onClick={() => onDelete?.(task.id)}
+													title={t("settings.boardDelete")}
+													aria-label={t("settings.boardDelete")}
+												>
+													<Icon name="delete-bin" className="h-3.5 w-3.5" />
+												</button>
+											</div>
+										</div>
+									))}
+								</>
+							)}
+						</div>
 					</div>
-					<div className="gui-taskboard-col-body">
-						{col.list.length === 0 ? (
-							<div className="gui-taskboard-empty">{t("settings.boardEmpty")}</div>
-						) : (
-							col.list.map(task => (
-								<div key={task.id} className="gui-taskboard-card">
-									<button
-										type="button"
-										className="gui-taskboard-card-main"
-										onClick={() => onSelectTask?.(task.id)}
-									>
-										<span className="gui-taskboard-card-name">
-											{task.name || t("settings.scheduledUntitled")}
-										</span>
-										<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
-										{task.state.nextRunAt && task.enabled && (
-											<span className="gui-taskboard-card-next">
-												{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}
-											</span>
-										)}
-										{col.key === "failed" && task.state.lastError && (
-											<span className="gui-taskboard-card-err">{task.state.lastError}</span>
-										)}
-									</button>
-									<div className="gui-taskboard-card-actions">
-										<button
-											type="button"
-											onClick={() => onToggle?.(task.id)}
-											title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
-											aria-label={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
-										>
-											{task.enabled ? (
-												<Icon name="pause" className="h-3.5 w-3.5" />
-											) : (
-												<Icon name="play" className="h-3.5 w-3.5" />
-											)}
-										</button>
-										<button
-											type="button"
-											onClick={() => onDelete?.(task.id)}
-											title={t("settings.boardDelete")}
-											aria-label={t("settings.boardDelete")}
-										>
-											<Icon name="delete-bin" className="h-3.5 w-3.5" />
-										</button>
-									</div>
-								</div>
-							))
-						)}
-					</div>
-				</div>
-			))}
+				);
+			})}
 		</div>
 	);
 }

@@ -1,4 +1,4 @@
-import { archiveSession, type RpcClient, Segmented, t } from "@musepi/client-core";
+import { archiveSession, type RpcClient, Segmented, t, useArchivedSessions } from "@musepi/client-core";
 import { orderedWeekdayKeys, WEEKDAY_KEYS, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
-import { TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
+import { type BoardSessionItem, TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
 
 /**
  * Scheduled tasks (例行任务) — openchamber scheduled-task parity.
@@ -446,6 +446,9 @@ export function ScheduledTasksPage({
 	const editorTask = draft ?? draftRef.current;
 	const deleteTask = deleteTarget ?? deleteTargetRef.current;
 
+	const { ids: archivedSessionIds } = useArchivedSessions();
+	const [boardSessions, setBoardSessions] = useState<BoardSessionItem[]>([]);
+
 	const refresh = useCallback((): void => {
 		if (!rpc) return;
 		void rpc
@@ -456,7 +459,48 @@ export function ScheduledTasksPage({
 				if (r?.runs) setRuns(r.runs);
 			})
 			.catch(() => {});
+		void rpc
+			.request("session.list")
+			.then(raw => {
+				if (!Array.isArray(raw)) return;
+				const items: BoardSessionItem[] = [];
+				for (const row of raw as Array<{
+					id?: string;
+					title?: string;
+					label?: string;
+					cwd?: string;
+					updatedAt?: string;
+					timestamp?: string;
+					working?: boolean;
+					paused?: boolean;
+					subagent?: boolean;
+					advisor?: boolean;
+					presence?: { working?: boolean; pendingApprovals?: number; pendingQuestions?: number };
+					read?: { failed?: boolean };
+				}>) {
+					if (!row?.id || row.subagent || row.advisor) continue;
+					const needsYou = (row.presence?.pendingApprovals ?? 0) > 0 || (row.presence?.pendingQuestions ?? 0) > 0;
+					items.push({
+						id: row.id,
+						label: row.title || row.label || "",
+						cwd: row.cwd,
+						updatedAt: row.updatedAt ?? row.timestamp,
+						working: Boolean(row.working || row.presence?.working),
+						needsYou,
+						failed: Boolean(row.read?.failed),
+						paused: Boolean(row.paused),
+					});
+				}
+				items.sort((a, b) => Date.parse(b.updatedAt ?? "") - Date.parse(a.updatedAt ?? ""));
+				setBoardSessions(items);
+			})
+			.catch(() => {});
 	}, [rpc]);
+
+	const visibleBoardSessions = useMemo(
+		() => boardSessions.filter(s => !archivedSessionIds.has(s.id)),
+		[boardSessions, archivedSessionIds],
+	);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -769,7 +813,10 @@ export function ScheduledTasksPage({
 				<div className="gui-taskcenter-body">
 					<TaskBoardView
 						tasks={tasks}
+						sessions={visibleBoardSessions}
 						onSelectTask={openTask}
+						onOpenSession={onOpenSession}
+						onArchiveSession={(sessionId, cwd) => archiveSession(sessionId, cwd)}
 						onToggle={id => {
 							const task = tasks.find(x => x.id === id);
 							if (task) toggle(task);
