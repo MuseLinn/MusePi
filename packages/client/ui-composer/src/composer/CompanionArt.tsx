@@ -481,9 +481,9 @@ function mixSpec(a: number[], b: number[], t: number): number[] {
  *  (FACE_BOX/2, matching the engine's own SPHERE_C); the rig itself is
  *  shifted by (SIDE, TOP) once, in the frame loop, so the padding never
  *  leaks into the art. */
-const TOP = 24;
-const SIDE = 20;
-const BOTTOM = 22;
+const TOP = 36;
+const SIDE = 32;
+const BOTTOM = 20;
 const VIEW_W = FACE_BOX + SIDE * 2;
 const VIEW_H = FACE_BOX + TOP + BOTTOM;
 
@@ -524,68 +524,140 @@ function shellPathFor(name: string): string {
  *  The face itself turns with the r22 head pose; this is only a small
  *  body roll so the shell joins the eyes. */
 
-/** Uniform headset enlargement about the sphere centre (2026-09-21, user:
- *  「耳机稍微大一点」). 1.08 is the largest factor that keeps EVERY authored
- *  extreme inside the rig padding (TOP 24 / SIDE 20): the canopy mesh's
- *  14px round caps are the binding constraint — the apex clears easily, but
- *  the chord endpoints sit ±116.3 from centre and their caps reach −20.6 at
- *  1.10, past SIDE 20, so the svg would shave the cap. Applied in the frame
- *  loop's accessory transform, NOT as a static group attribute — the engine
- *  owns that attribute and rewrites it every frame. */
+/** Uniform headset sizing about the sphere centre. Padding above (TOP 36 /
+ *  SIDE 32) clears the concentric icon-matched arch and sculpted dome earcups
+ *  even at max 2D follow gaze shift (HP_TX_ABSORB = 6, HP_TY_ABSORB = 8).
+ *  Applied in the frame loop's accessory transform, NOT as a static group
+ *  attribute — the engine owns that attribute and rewrites it every frame. */
 const HEADPHONE_SCALE = 1.0;
 
-/** One sculpted over-ear cup matching the official MusePi brand icon:
- *  soft cream-taupe inner ear cushion resting flush against the sphere cheek,
- *  rigid matte ivory outer housing, and a closed chamfered faceplate with a
- *  subtle top-lit specular edge (no backwards dark hole on the outer face). */
+const HP_BAND_R = 132;
+const HP_PAD_R = 125.5;
+const HP_CREASE_R = 127.5;
+const HP_HI_R = 135.9;
+const HP_BAND_DEG = 19;
+const HP_BAND_RAD = (HP_BAND_DEG * Math.PI) / 180;
+const HP_BX = +(HP_BAND_R * Math.cos(HP_BAND_RAD)).toFixed(2);
+const HP_BY = +(-HP_BAND_R * Math.sin(HP_BAND_RAD)).toFixed(2);
+const HP_PX = +(HP_PAD_R * Math.cos(HP_BAND_RAD)).toFixed(2);
+const HP_PY = +(-HP_PAD_R * Math.sin(HP_BAND_RAD)).toFixed(2);
+const HP_CX = +(HP_CREASE_R * Math.cos(HP_BAND_RAD)).toFixed(2);
+const HP_CY = +(-HP_CREASE_R * Math.sin(HP_BAND_RAD)).toFixed(2);
+const HP_HX1 = +(HP_HI_R * Math.cos((148 * Math.PI) / 180)).toFixed(2);
+const HP_HY1 = +(-HP_HI_R * Math.sin((148 * Math.PI) / 180)).toFixed(2);
+const HP_HX2 = +(HP_HI_R * Math.cos((62 * Math.PI) / 180)).toFixed(2);
+const HP_HY2 = +(-HP_HI_R * Math.sin((62 * Math.PI) / 180)).toFixed(2);
+const HP_CUP_X = 118.5;
+const HP_CUP_Y = 5;
+
+/** Sculpted studio over-ear cup hugging the sphere's cheek tangent
+ *  (matches `apps/desktop/build/icon.png` — outer domed faceplate peeking past
+ *  a stepped capsule housing, recessed shadow seam, and plump inner cushion
+ *  pressed flush against the ball). Drawn in left-ear coords centered at (0, 0). */
 function HeadphoneCup({ side, gradients }: { side: -1 | 1; gradients: PetGradientIds }): ReactNode {
-	const housingX = side === -1 ? -11 : -7;
-	const plateX = side === -1 ? -14 : 6;
-	const cushionCx = side === -1 ? 8 : -8;
+	// Flip horizontally for the right ear so cushion always faces the sphere.
+	const dir = side === -1 ? 1 : -1;
 	return (
-		<>
-			{/* Soft inner ear cushion meeting the sphere cheek */}
-			<ellipse
-				cx={cushionCx}
-				cy={0}
-				rx={9}
-				ry={31}
-				fill={paintUrl(gradients.wearPad)}
-				stroke="var(--gui-pet-wear-edge, oklch(68% 0.015 80))"
-				strokeWidth="1.5"
-			/>
-			{/* Outer rigid cream-ivory housing */}
-			<rect
-				x={housingX}
-				y={-32}
-				width={18}
-				height={64}
-				rx={9}
-				fill={paintUrl(gradients.wear)}
-				stroke="var(--gui-pet-wear-edge, oklch(72% 0.012 85))"
-				strokeWidth="1.6"
-			/>
-			{/* Closed stepped faceplate facing outward */}
-			<rect
-				x={plateX}
-				y={-23}
-				width={8}
-				height={46}
-				rx={4}
-				fill={paintUrl(gradients.wearPlate)}
-				stroke="var(--gui-pet-wear-edge, oklch(74% 0.010 85))"
-				strokeWidth="1.3"
-			/>
-			{/* Lit shoulder highlight matching the sphere's upper-left key light */}
+		<g transform={`scale(${dir} 1)`}>
+			{/* Outer domed faceplate peeking past stepped housing ring */}
 			<path
-				d={side === -1 ? "M -8 -22 L -8 -5" : "M 9.5 -20 L 9.5 -4"}
+				d="M -11.5 -27.5 C -18 -27, -21 -16.5, -21 0 C -21 16.5, -18 27, -11.5 27.5 Z"
+				fill={paintUrl(gradients.wearPlate)}
+				stroke="rgba(92,74,52,0.38)"
+				strokeWidth="1.2"
+			/>
+			{/* Stepped outer housing shell (smooth D-capsule profile) */}
+			<path
+				d="M 1.5 -34.5 C -7.5 -35, -14.8 -27.5, -15.6 0 C -14.8 27.5, -7.5 35, 1.5 34.5 C 4.2 22, 4.2 -22, 1.5 -34.5 Z"
+				fill={paintUrl(gradients.wear)}
+				stroke="rgba(92,74,52,0.36)"
+				strokeWidth="1.35"
+			/>
+			{/* Recessed bezel groove separating outer shell & faceplate */}
+			<path
+				d="M -10 -30 C -13.5 -23, -14.8 -12, -14.8 0 C -14.8 12, -13.5 23, -10 30"
+				fill="none"
+				stroke="rgba(92,74,52,0.28)"
+				strokeWidth="1.2"
+				strokeLinecap="round"
+			/>
+			{/* Upper specular sheen following the sphere's top-left light */}
+			<path
+				d="M -3.5 -30.5 C -8.6 -27.5, -11.4 -18, -11.8 -4"
 				fill="none"
 				stroke="var(--gui-pet-wear-hi, #ffffff)"
-				strokeWidth="2.1"
+				strokeWidth="2.2"
 				strokeLinecap="round"
 				opacity="0.72"
 			/>
-		</>
+			{/* Soft shadow seam separating outer housing from plush cushion */}
+			<path
+				d="M 1.4 -33.6 C 3.8 -20, 3.8 20, 1.4 33.6"
+				fill="none"
+				stroke="rgba(78,60,38,0.42)"
+				strokeWidth="2.1"
+				strokeLinecap="round"
+			/>
+			{/* Plush inner ear cushion pressed flush against curved sphere cheek */}
+			<ellipse
+				cx={6.2}
+				cy={0}
+				rx={8.0}
+				ry={33.5}
+				fill={paintUrl(gradients.wearPad)}
+				stroke="rgba(92,74,52,0.3)"
+				strokeWidth="1.25"
+			/>
+			<path
+				d="M 4.5 -26 C 2.0 -18, 1.8 -8, 2.2 -1"
+				fill="none"
+				stroke="rgba(255,253,248,0.65)"
+				strokeWidth="1.8"
+				strokeLinecap="round"
+			/>
+		</g>
+	);
+}
+
+/** Machined slider collar aligned tangent to the headband arch + tapered yoke
+ *  stem flaring into the earcup housing shoulder. Drawn in sphere-centered coords. */
+function HeadphoneYoke({ side, gradients }: { side: -1 | 1; gradients: PetGradientIds }): ReactNode {
+	const dir = side === -1 ? 1 : -1;
+	const cx1 = -HP_BX - 14.5 * Math.sin(HP_BAND_RAD);
+	const cy1 = HP_BY + 14.5 * Math.cos(HP_BAND_RAD);
+	return (
+		<g transform={`scale(${dir} 1)`}>
+			<path
+				d={`M ${(cx1 + 4.0).toFixed(2)} ${(cy1 - 3).toFixed(2)} C ${(cx1 + 3.2).toFixed(2)} ${(cy1 + 6).toFixed(2)}, ${(-HP_CUP_X - 1.0).toFixed(2)} ${(HP_CUP_Y - 35).toFixed(2)}, ${(-HP_CUP_X + 0.5).toFixed(2)} ${(HP_CUP_Y - 26).toFixed(2)} L ${(-HP_CUP_X - 11.6).toFixed(2)} ${(HP_CUP_Y - 25).toFixed(2)} C ${(-HP_CUP_X - 11.0).toFixed(2)} ${(HP_CUP_Y - 34).toFixed(2)}, ${(cx1 - 4.8).toFixed(2)} ${(cy1 + 4).toFixed(2)}, ${(cx1 - 4.4).toFixed(2)} ${(cy1 - 4).toFixed(2)} Z`}
+				fill={paintUrl(gradients.wear)}
+				stroke="rgba(92,74,52,0.34)"
+				strokeWidth="1.25"
+				strokeLinejoin="round"
+			/>
+			<g transform={`translate(${-HP_BX} ${HP_BY}) rotate(${HP_BAND_DEG})`}>
+				<rect
+					x={-8.4}
+					y={-3}
+					width={16.8}
+					height={14.2}
+					rx={3.2}
+					fill={paintUrl(gradients.wear)}
+					stroke="rgba(92,74,52,0.36)"
+					strokeWidth="1.3"
+				/>
+				<line x1={-8} y1={1.2} x2={8} y2={1.2} stroke="rgba(92,74,52,0.28)" strokeWidth="1.1" />
+				<rect
+					x={-6.6}
+					y={10.4}
+					width={13.2}
+					height={4.4}
+					rx={1.6}
+					fill="#dcd3c3"
+					stroke="rgba(92,74,52,0.32)"
+					strokeWidth="1.1"
+				/>
+			</g>
+		</g>
 	);
 }
 
@@ -821,17 +893,18 @@ function Silhouette({
 					<stop offset="0.58" stopColor="var(--gui-pet-wear-b, #e8dfd2)" />
 					<stop offset="1" stopColor="var(--gui-pet-wear-shade, #bdb2a0)" />
 				</linearGradient>
-				<linearGradient id={gradients.wearPad} x1="0" y1="0" x2="1" y2="0">
-					<stop offset="0" stopColor="#b8ae9e" />
-					<stop offset="0.5" stopColor="#e0d8ca" />
-					<stop offset="1" stopColor="#9c9181" />
+				<linearGradient id={gradients.wearPad} x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stopColor="#ece5d9" />
+					<stop offset="0.5" stopColor="#d8cebe" />
+					<stop offset="1" stopColor="#a59a88" />
 				</linearGradient>
 				<linearGradient id={gradients.wearPlate} x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0" stopColor="#fcfaf5" />
-					<stop offset="1" stopColor="#ddd5c7" />
+					<stop offset="0" stopColor="#fffdf9" />
+					<stop offset="0.65" stopColor="#e6ddd0" />
+					<stop offset="1" stopColor="#c6bba8" />
 				</linearGradient>
 				<radialGradient id={gradients.wearShadow} cx="0.5" cy="0.5" r="0.5">
-					<stop offset="0" stopColor="rgba(48, 30, 8, 0.42)" />
+					<stop offset="0" stopColor="rgba(48, 30, 8, 0.46)" />
 					<stop offset="1" stopColor="rgba(48, 30, 8, 0)" />
 				</radialGradient>
 				{/* The rose-gold hardware ramp (arms, canopy frame, Digital
@@ -969,86 +1042,70 @@ function Silhouette({
 							 * viewBox (TOP=24 / SIDE=20) so nothing clips. */}
 							{showHeadphones && (
 								<g ref={accessoryRef} className="gui-pet-svg__accessory">
-									{/* Studio headphones matching the official MusePi brand icon:
-									 * real air gap above the crown, layered outer matte-ivory shell
-									 * over a warm-taupe inner cushion, stepped slider collars, yoke
-									 * stems seated directly into the earcup pivots, and soft cheek
-									 * contact shadows under closed contoured earcups. Kept safely
-									 * within RIG padding (TOP 24 / SIDE 20) even at max gaze shift. */}
-									{/* Outer matte cream-ivory headband arch */}
-									<path
-										d={`M ${ORB_C - 116} ${ORB_C - 26} C ${ORB_C - 115} ${ORB_C - 106}, ${ORB_C - 65} ${ORB_C - 121.5}, ${ORB_C} ${ORB_C - 121.5} C ${ORB_C + 65} ${ORB_C - 121.5}, ${ORB_C + 115} ${ORB_C - 106}, ${ORB_C + 116} ${ORB_C - 26}`}
-										fill="none"
-										stroke={paintUrl(gradients.wear)}
-										strokeWidth="13.5"
-										strokeLinecap="butt"
-									/>
-									{/* Inner warm-taupe cushion lining facing the crown */}
-									<path
-										d={`M ${ORB_C - 109.5} ${ORB_C - 29} C ${ORB_C - 108.5} ${ORB_C - 100}, ${ORB_C - 61} ${ORB_C - 114.5}, ${ORB_C} ${ORB_C - 114.5} C ${ORB_C + 61} ${ORB_C - 114.5}, ${ORB_C + 108.5} ${ORB_C - 100}, ${ORB_C + 109.5} ${ORB_C - 29}`}
-										fill="none"
-										stroke="#9e9383"
-										strokeWidth="4.6"
-										strokeLinecap="round"
-									/>
-									{/* Subtle upper-left specular ridge along the headband */}
-									<path
-										d={`M ${ORB_C - 94} ${ORB_C - 86} C ${ORB_C - 60} ${ORB_C - 122.5}, ${ORB_C - 20} ${ORB_C - 125.5}, ${ORB_C + 16} ${ORB_C - 124.8}`}
-										fill="none"
-										stroke="rgba(255,255,255,0.78)"
-										strokeWidth="2.8"
-										strokeLinecap="round"
-									/>
-									{/* Stepped slider collars + yoke stems joining earcups directly */}
-									<g transform={`translate(${ORB_C - 115.5} ${ORB_C - 48}) rotate(10)`}>
-										<rect
-											x={-7.5}
-											y={-8}
-											width={15}
-											height={15}
-											rx={3.5}
-											fill={paintUrl(gradients.wear)}
-											stroke="var(--gui-pet-wear-edge, oklch(70% 0.012 85))"
-											strokeWidth="1.4"
+									{/* Concentric circular headband arch + tangent-aligned collars +
+									 * sculpted dome earcups (matching apps/desktop/build/icon.png). */}
+									<g transform={`translate(${ORB_C} ${ORB_C})`}>
+										{/* Soft cheek contact shadows right behind the ear cushions */}
+										<ellipse
+											cx={-ORB_R + 6}
+											cy={HP_CUP_Y + 2}
+											rx={12}
+											ry={34}
+											transform={`rotate(-5 ${-ORB_R + 6} ${HP_CUP_Y + 2})`}
+											fill={paintUrl(gradients.wearShadow)}
 										/>
-										<rect x={-3.8} y={6} width={7.6} height={24} rx={2.6} fill="#cfc5b5" />
-									</g>
-									<g transform={`translate(${ORB_C + 115.5} ${ORB_C - 48}) rotate(-10)`}>
-										<rect
-											x={-7.5}
-											y={-8}
-											width={15}
-											height={15}
-											rx={3.5}
-											fill={paintUrl(gradients.wear)}
-											stroke="var(--gui-pet-wear-edge, oklch(70% 0.012 85))"
-											strokeWidth="1.4"
+										<ellipse
+											cx={ORB_R - 6}
+											cy={HP_CUP_Y + 2}
+											rx={12}
+											ry={34}
+											transform={`rotate(5 ${ORB_R - 6} ${HP_CUP_Y + 2})`}
+											fill={paintUrl(gradients.wearShadow)}
 										/>
-										<rect x={-3.8} y={6} width={7.6} height={24} rx={2.6} fill="#cfc5b5" />
-									</g>
-									{/* Soft cast shadows on the sphere cheeks behind the cushions */}
-									<ellipse
-										cx={ORB_C - ORB_R + 7}
-										cy={ORB_C - 4}
-										rx={12}
-										ry={32}
-										transform={`rotate(-8 ${ORB_C - ORB_R + 7} ${ORB_C - 4})`}
-										fill={paintUrl(gradients.wearShadow)}
-									/>
-									<ellipse
-										cx={ORB_C + ORB_R - 7}
-										cy={ORB_C - 4}
-										rx={12}
-										ry={32}
-										transform={`rotate(8 ${ORB_C + ORB_R - 7} ${ORB_C - 4})`}
-										fill={paintUrl(gradients.wearShadow)}
-									/>
-									{/* Contoured over-ear cups hugging the sphere cheeks */}
-									<g transform={`translate(${ORB_C - ORB_R - 1} ${ORB_C - 6}) rotate(-8)`}>
-										<HeadphoneCup side={-1} gradients={gradients} />
-									</g>
-									<g transform={`translate(${ORB_C + ORB_R + 1} ${ORB_C - 6}) rotate(8)`}>
-										<HeadphoneCup side={1} gradients={gradients} />
+										{/* Outer rim outline, pearl headband shell, inner cushion pad, crease & specular */}
+										<path
+											d={`M ${-HP_BX} ${HP_BY} A ${HP_BAND_R} ${HP_BAND_R} 0 0 1 ${HP_BX} ${HP_BY}`}
+											fill="none"
+											stroke="rgba(92,74,52,0.36)"
+											strokeWidth="16.4"
+											strokeLinecap="butt"
+										/>
+										<path
+											d={`M ${-HP_BX} ${HP_BY} A ${HP_BAND_R} ${HP_BAND_R} 0 0 1 ${HP_BX} ${HP_BY}`}
+											fill="none"
+											stroke={paintUrl(gradients.wear)}
+											strokeWidth="13.8"
+											strokeLinecap="butt"
+										/>
+										<path
+											d={`M ${-HP_PX} ${HP_PY} A ${HP_PAD_R} ${HP_PAD_R} 0 0 1 ${HP_PX} ${HP_PY}`}
+											fill="none"
+											stroke="#aba08f"
+											strokeWidth="4.2"
+											strokeLinecap="butt"
+										/>
+										<path
+											d={`M ${-HP_CX} ${HP_CY} A ${HP_CREASE_R} ${HP_CREASE_R} 0 0 1 ${HP_CX} ${HP_CY}`}
+											fill="none"
+											stroke="rgba(80,64,44,0.32)"
+											strokeWidth="1.0"
+											strokeLinecap="round"
+										/>
+										<path
+											d={`M ${HP_HX1} ${HP_HY1} A ${HP_HI_R} ${HP_HI_R} 0 0 1 ${HP_HX2} ${HP_HY2}`}
+											fill="none"
+											stroke="rgba(255,255,255,0.88)"
+											strokeWidth="2.6"
+											strokeLinecap="round"
+										/>
+										<HeadphoneYoke side={-1} gradients={gradients} />
+										<HeadphoneYoke side={1} gradients={gradients} />
+										<g transform={`translate(${-HP_CUP_X} ${HP_CUP_Y}) rotate(-5)`}>
+											<HeadphoneCup side={-1} gradients={gradients} />
+										</g>
+										<g transform={`translate(${HP_CUP_X} ${HP_CUP_Y}) rotate(5)`}>
+											<HeadphoneCup side={1} gradients={gradients} />
+										</g>
 									</g>
 								</g>
 							)}

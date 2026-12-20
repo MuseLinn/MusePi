@@ -402,8 +402,45 @@
     if (isOrb) {
       var hbId = gid + "-hb";
       var cupId = gid + "-cup";
+      var plateId = gid + "-plate";
       var padId = gid + "-pad";
       var shId = gid + "-sh";
+      var ORB_R = 114.27;
+      var k = (33.5 / ORB_R).toFixed(4);
+      var bR = 132, pR = 125.5, cR = 127.5, hR = 135.9;
+      var bDeg = 19, bRad = bDeg * Math.PI / 180;
+      var bx = (bR * Math.cos(bRad)).toFixed(2), by = (-bR * Math.sin(bRad)).toFixed(2);
+      var px = (pR * Math.cos(bRad)).toFixed(2), py = (-pR * Math.sin(bRad)).toFixed(2);
+      var cx_ = (cR * Math.cos(bRad)).toFixed(2), cy_ = (-cR * Math.sin(bRad)).toFixed(2);
+      var hx1 = (hR * Math.cos(148 * Math.PI / 180)).toFixed(2), hy1 = (-hR * Math.sin(148 * Math.PI / 180)).toFixed(2);
+      var hx2 = (hR * Math.cos(62 * Math.PI / 180)).toFixed(2), hy2 = (-hR * Math.sin(62 * Math.PI / 180)).toFixed(2);
+      var cupX = 118.5, cupY = 5;
+      var yx1 = -Number(bx) - 14.5 * Math.sin(bRad), yy1 = Number(by) + 14.5 * Math.cos(bRad);
+      function yokeMarkup(side) {
+        var d = side === -1 ? 1 : -1;
+        return '<g transform="scale(' + d + ' 1)">' +
+          '<path d="M ' + (yx1 + 4.0).toFixed(2) + " " + (yy1 - 3).toFixed(2) +
+          " C " + (yx1 + 3.2).toFixed(2) + " " + (yy1 + 6).toFixed(2) + ", " + (-cupX - 1.0).toFixed(2) + " " + (cupY - 35).toFixed(2) + ", " + (-cupX + 0.5).toFixed(2) + " " + (cupY - 26).toFixed(2) +
+          " L " + (-cupX - 11.6).toFixed(2) + " " + (cupY - 25).toFixed(2) +
+          " C " + (-cupX - 11.0).toFixed(2) + " " + (cupY - 34).toFixed(2) + ", " + (yx1 - 4.8).toFixed(2) + " " + (yy1 + 4).toFixed(2) + ", " + (yx1 - 4.4).toFixed(2) + " " + (yy1 - 4).toFixed(2) + ' Z" fill="url(#' + cupId + ')" stroke="rgba(92,74,52,0.34)" stroke-width="1.25" stroke-linejoin="round"/>' +
+          '<g transform="translate(' + (-Number(bx)).toFixed(2) + " " + by + ") rotate(" + bDeg + ')">' +
+            '<rect x="-8.4" y="-3" width="16.8" height="14.2" rx="3.2" fill="url(#' + hbId + ')" stroke="rgba(92,74,52,0.36)" stroke-width="1.3"/>' +
+            '<line x1="-8" y1="1.2" x2="8" y2="1.2" stroke="rgba(92,74,52,0.28)" stroke-width="1.1"/>' +
+            '<rect x="-6.6" y="10.4" width="13.2" height="4.4" rx="1.6" fill="#dcd3c3" stroke="rgba(92,74,52,0.32)" stroke-width="1.1"/>' +
+          "</g></g>";
+      }
+      function cupMarkup(side) {
+        var d = side === -1 ? 1 : -1;
+        return '<g transform="scale(' + d + ' 1)">' +
+          '<path d="M -11.5 -27.5 C -18 -27, -21 -16.5, -21 0 C -21 16.5, -18 27, -11.5 27.5 Z" fill="url(#' + plateId + ')" stroke="rgba(92,74,52,0.38)" stroke-width="1.2"/>' +
+          '<path d="M 1.5 -34.5 C -7.5 -35, -14.8 -27.5, -15.6 0 C -14.8 27.5, -7.5 35, 1.5 34.5 C 4.2 22, 4.2 -22, 1.5 -34.5 Z" fill="url(#' + cupId + ')" stroke="rgba(92,74,52,0.36)" stroke-width="1.35"/>' +
+          '<path d="M -10 -30 C -13.5 -23, -14.8 -12, -14.8 0 C -14.8 12, -13.5 23, -10 30" fill="none" stroke="rgba(92,74,52,0.28)" stroke-width="1.2" stroke-linecap="round"/>' +
+          '<path d="M -3.5 -30.5 C -8.6 -27.5, -11.4 -18, -11.8 -4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.72"/>' +
+          '<path d="M 1.4 -33.6 C 3.8 -20, 3.8 20, 1.4 33.6" fill="none" stroke="rgba(78,60,38,0.42)" stroke-width="2.1" stroke-linecap="round"/>' +
+          '<ellipse cx="6.2" cy="0" rx="8" ry="33.5" fill="url(#' + padId + ')" stroke="rgba(92,74,52,0.3)" stroke-width="1.25"/>' +
+          '<path d="M 4.5 -26 C 2 -18, 1.8 -8, 2.2 -1" fill="none" stroke="rgba(255,253,248,0.65)" stroke-width="1.8" stroke-linecap="round"/>' +
+        "</g>";
+      }
       return '<svg class="mp-pet-svg mp-pet-svg--vector" viewBox="0 0 100 100" aria-hidden="true">' +
         '<defs>' +
           '<radialGradient id="' + gid + '" cx="38%" cy="32%" r="68%">' +
@@ -414,51 +451,44 @@
           '</radialGradient>' +
           '<linearGradient id="' + hbId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +
             '<stop offset="0%" stop-color="#fffdf9"/>' +
-            '<stop offset="55%" stop-color="#e9e1d4"/>' +
-            '<stop offset="100%" stop-color="#bfb4a2"/>' +
+            '<stop offset="52%" stop-color="#ebe3d6"/>' +
+            '<stop offset="100%" stop-color="#c3b8a6"/>' +
           '</linearGradient>' +
-          '<linearGradient id="' + cupId + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
-            '<stop offset="0%" stop-color="#fcf9f3"/>' +
-            '<stop offset="58%" stop-color="#e2dacb"/>' +
-            '<stop offset="100%" stop-color="#aba08e"/>' +
+          '<linearGradient id="' + cupId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#faf6ee"/>' +
+            '<stop offset="50%" stop-color="#e3daca"/>' +
+            '<stop offset="100%" stop-color="#b4a895"/>' +
           '</linearGradient>' +
-          '<linearGradient id="' + padId + '" x1="0%" y1="0%" x2="100%" y2="0%">' +
-            '<stop offset="0%" stop-color="#b8ae9e"/>' +
-            '<stop offset="50%" stop-color="#ddd5c7"/>' +
-            '<stop offset="100%" stop-color="#9e9383"/>' +
+          '<linearGradient id="' + plateId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fffdf9"/>' +
+            '<stop offset="65%" stop-color="#e6ddd0"/>' +
+            '<stop offset="100%" stop-color="#c6bba8"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + padId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#ece5d9"/>' +
+            '<stop offset="50%" stop-color="#d8cebe"/>' +
+            '<stop offset="100%" stop-color="#a59a88"/>' +
           '</linearGradient>' +
           '<radialGradient id="' + shId + '" cx="50%" cy="50%" r="50%">' +
-            '<stop offset="0%" stop-color="rgba(48,30,8,0.45)"/>' +
+            '<stop offset="0%" stop-color="rgba(48,30,8,0.46)"/>' +
             '<stop offset="100%" stop-color="rgba(48,30,8,0)"/>' +
           '</radialGradient>' +
         '</defs>' +
-        /* 1. Sculpted headband rising cleanly above crown with real air gap */
-        '<path d="M13 46 C 14 21, 30 12.5, 50 12.5 C 70 12.5, 86 21, 87 46" fill="none" stroke="url(#' + hbId + ')" stroke-width="6.4" stroke-linecap="butt"/>' +
-        '<path d="M16.2 44 C 17 24.2, 31.5 16.5, 50 16.5 C 68.5 16.5, 83 24.2, 83.8 44" fill="none" stroke="#9f9585" stroke-width="2.1" stroke-linecap="round"/>' +
-        '<path d="M22 25 C 31 15.6, 41 13.8, 52 13.9" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.4" stroke-linecap="round"/>' +
-        /* 2. Tapered slider collars & yoke stems attaching directly into earcups */
-        '<g stroke="rgba(90,72,48,0.22)" stroke-width="0.6">' +
-          '<rect x="9.6" y="39.5" width="6.8" height="6.5" rx="1.6" transform="rotate(10 13 42.7)" fill="url(#' + cupId + ')"/>' +
-          '<rect x="11.2" y="45" width="3.6" height="8" rx="1.4" transform="rotate(8 13 49)" fill="#cec4b4"/>' +
-          '<rect x="83.6" y="39.5" width="6.8" height="6.5" rx="1.6" transform="rotate(-10 87 42.7)" fill="url(#' + cupId + ')"/>' +
-          '<rect x="85.2" y="45" width="3.6" height="8" rx="1.4" transform="rotate(-8 87 49)" fill="#cec4b4"/>' +
-        '</g>' +
-        /* 3. Satin champagne-gold sphere + earcup contact shadows */
-        '<circle cx="50" cy="56" r="30.5" fill="url(#' + gid + ')" stroke="rgba(105,68,18,0.32)" stroke-width="0.9"/>' +
-        '<ellipse cx="21.5" cy="58" rx="4.5" ry="12.5" transform="rotate(-7 21.5 58)" fill="url(#' + shId + ')"/>' +
-        '<ellipse cx="78.5" cy="58" rx="4.5" ry="12.5" transform="rotate(7 78.5 58)" fill="url(#' + shId + ')"/>' +
-        '<ellipse cx="39" cy="36" rx="10" ry="5" transform="rotate(-24 39 36)" fill="rgba(255,250,234,0.28)"/>' +
-        /* 4. Multi-layer over-ear cushions + outer chamfered housings hugging sphere cheeks */
-        '<g transform="rotate(-7 15.5 57.5)">' +
-          '<ellipse cx="19" cy="57.5" rx="4.6" ry="12.4" fill="url(#' + padId + ')" stroke="rgba(90,72,48,0.22)" stroke-width="0.6"/>' +
-          '<rect x="9" y="44.5" width="8.6" height="26" rx="4.3" fill="url(#' + cupId + ')" stroke="rgba(90,72,48,0.25)" stroke-width="0.7"/>' +
-          '<rect x="7.8" y="47.2" width="4.4" height="20.6" rx="2.2" fill="#f3ede2" stroke="rgba(120,104,82,0.25)" stroke-width="0.6"/>' +
-        '</g>' +
-        '<g transform="rotate(7 84.5 57.5)">' +
-          '<ellipse cx="81" cy="57.5" rx="4.6" ry="12.4" fill="url(#' + padId + ')" stroke="rgba(90,72,48,0.22)" stroke-width="0.6"/>' +
-          '<rect x="82.4" y="44.5" width="8.6" height="26" rx="4.3" fill="url(#' + cupId + ')" stroke="rgba(90,72,48,0.25)" stroke-width="0.7"/>' +
-          '<rect x="87.8" y="47.2" width="4.4" height="20.6" rx="2.2" fill="#f3ede2" stroke="rgba(120,104,82,0.25)" stroke-width="0.6"/>' +
-        '</g>' +
+        '<circle cx="50" cy="56" r="33.5" fill="url(#' + gid + ')" stroke="rgba(105,68,18,0.3)" stroke-width="0.8"/>' +
+        '<ellipse cx="38" cy="34" rx="10.5" ry="5" transform="rotate(-24 38 34)" fill="rgba(255,250,234,0.28)"/>' +
+        '<g transform="translate(50 56) scale(' + k + ')">' +
+          '<ellipse cx="' + (-ORB_R + 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(-5 ' + (-ORB_R + 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#' + shId + ')"/>' +
+          '<ellipse cx="' + (ORB_R - 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(5 ' + (ORB_R - 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#' + shId + ')"/>' +
+          '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="rgba(92,74,52,0.36)" stroke-width="16.4" stroke-linecap="butt"/>' +
+          '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="url(#' + hbId + ')" stroke-width="13.8" stroke-linecap="butt"/>' +
+          '<path d="M ' + (-Number(px)).toFixed(2) + " " + py + " A " + pR + " " + pR + " 0 0 1 " + px + " " + py + '" fill="none" stroke="#aba08f" stroke-width="4.2" stroke-linecap="butt"/>' +
+          '<path d="M ' + (-Number(cx_)).toFixed(2) + " " + cy_ + " A " + cR + " " + cR + " 0 0 1 " + cx_ + " " + cy_ + '" fill="none" stroke="rgba(80,64,44,0.32)" stroke-width="1" stroke-linecap="round"/>' +
+          '<path d="M ' + hx1 + " " + hy1 + " A " + hR + " " + hR + " 0 0 1 " + hx2 + " " + hy2 + '" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="2.6" stroke-linecap="round"/>' +
+          yokeMarkup(-1) +
+          yokeMarkup(1) +
+          '<g transform="translate(' + (-cupX) + " " + cupY + ') rotate(-5)">' + cupMarkup(-1) + "</g>" +
+          '<g transform="translate(' + cupX + " " + cupY + ') rotate(5)">' + cupMarkup(1) + "</g>" +
+        "</g>" +
         face +
       '</svg>';
     }
