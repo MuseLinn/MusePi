@@ -14,7 +14,7 @@ import { type TranslationKey, t } from "@musepi/client-core";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
-import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
+import { extTabGlyph, surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
 import {
 	readHiddenSurfaces,
 	readSurfaceOrder,
@@ -442,18 +442,25 @@ export function RightRail({
 						))}
 					</SortableContext>
 				</DndContext>
-				{extItems.map(({ id, item }) => (
-					<button
-						key={`${item.extensionId}:${item.slot}`}
-						type="button"
-						className="gui-right-rail-btn"
-						title={item.label ?? item.slot}
-						aria-label={item.label ?? item.slot}
-						onClick={() => onSelect(id)}
-					>
-						<Icon name="plug" className="h-4 w-4" />
-					</button>
-				))}
+				{extItems.map(({ id, item }) => {
+					const Glyph = extTabGlyph(item.slot);
+					return (
+						<button
+							key={`${item.extensionId}:${item.slot}`}
+							type="button"
+							className="gui-right-rail-btn"
+							title={item.label ?? item.slot}
+							aria-label={item.label ?? item.slot}
+							onClick={() => onSelect(id)}
+						>
+							{Glyph ? (
+								<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+							) : (
+								<Icon name="plug" className="h-4 w-4" />
+							)}
+						</button>
+					);
+				})}
 			</div>
 			{foldedItems.length > 0 || hiddenItems.length > 0 ? (
 				<div className="gui-right-rail-group">

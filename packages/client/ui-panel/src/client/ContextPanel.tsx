@@ -82,19 +82,20 @@ import {
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
-import { selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
+import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import {
 	resolveManagedBrowserPanelTab,
 	SlotComponentHost,
 	SlotComponentMount,
 } from "@musepi/client-core/src/lib/slot-host-engine";
-import { surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
+import { extTabGlyph, surfaceGlyph } from "@musepi/client-core/src/lib/surface-glyphs";
 import {
 	AGENT_INFO_SURFACE,
 	agentTabDescriptor,
 	panelWidth,
 	SURFACES,
 	surfaceById,
+	surfaceLaneHidden,
 	surfaceRequiresSession,
 	writePanelWidth,
 } from "@musepi/client-core/src/lib/surfaces/registry";
@@ -1407,10 +1408,12 @@ export function ContextPanel({
 	const jobsComponent = selectPanelTabComponent(extTabs, "jobs");
 	const reviewComponent = selectPanelTabComponent(extTabs, "review");
 	const trajectoryComponent = selectPanelTabComponent(extTabs, "trajectory");
+	const panelLane: "bot" | "workbench" = bot !== undefined || room !== undefined ? "bot" : "workbench";
 	const primarySurfaces = SURFACES.filter(
 		surface =>
 			surface.group === "primary" &&
 			surface.availability === "always" &&
+			!surfaceLaneHidden(surface, panelLane) &&
 			(surface.id !== FILE_WORKSPACE_SURFACE || fileWorkspaceComponent !== undefined) &&
 			(surface.id !== "notes" || notesComponent !== undefined) &&
 			(surface.id !== "artifacts" || artifactsComponent !== undefined) &&
@@ -1418,6 +1421,7 @@ export function ContextPanel({
 			(surface.id !== "review" || reviewComponent !== undefined) &&
 			(surface.id !== "trajectory" || trajectoryComponent !== undefined),
 	);
+	const launchableExtTabs = useMemo(() => selectLaunchablePanelTabs(extTabs), [extTabs]);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
 	// a silently shorter list — but they are not launchable without a session.
@@ -2431,20 +2435,38 @@ export function ContextPanel({
 					open
 					x={addMenu.x}
 					y={addMenu.y}
-					items={primarySurfaces.map(s => ({
-						label: t(s.label as TranslationKey),
-						icon: s.icon as IconName,
-						disabled: !surfaceLaunchable(s),
-						onSelect: () => {
-							if (s.id === "browser") {
-								openBrowserPanel({ column: addMenu.column, forceNew: true });
-								return;
-							}
-							// Files uses the in-app workspace tree. Selecting another
-							// file from that tab creates the file's own tab.
-							panelTabs.open({ surface: s.id }, { column: addMenu.column });
-						},
-					}))}
+					items={[
+						...primarySurfaces.map(s => ({
+							label: t(s.label as TranslationKey),
+							icon: s.icon as IconName,
+							disabled: !surfaceLaunchable(s),
+							onSelect: () => {
+								if (s.id === "browser") {
+									openBrowserPanel({ column: addMenu.column, forceNew: true });
+									return;
+								}
+								// Files uses the in-app workspace tree. Selecting another
+								// file from that tab creates the file's own tab.
+								panelTabs.open({ surface: s.id }, { column: addMenu.column });
+							},
+						})),
+						...launchableExtTabs.map((item, idx) => {
+							const Glyph = extTabGlyph(item.slot);
+							const surfaceId = `ext:${item.slot}`;
+							const label = item.label ?? item.slot;
+							return {
+								label,
+								divider: idx === 0,
+								iconNode: Glyph ? (
+									<Glyph className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+								) : undefined,
+								icon: Glyph ? undefined : ("plug" as IconName),
+								onSelect: () => {
+									panelTabs.open({ surface: surfaceId, label }, { column: addMenu.column });
+								},
+							};
+						}),
+					]}
 					onClose={() => setAddMenu(null)}
 				/>
 			)}
@@ -2637,23 +2659,48 @@ export function ContextPanel({
 														 * column droppable still accepts tab drops. */
 														<PanelTabsEmptyState
 															heading={t("general.startHere")}
-															items={primarySurfaces.map(s => {
-																const launchable = surfaceLaunchable(s);
-																return {
-																	id: s.id,
-																	label: t(s.label as TranslationKey),
-																	icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
-																	disabled: !launchable,
-																	hint: launchable ? undefined : t("general.sessionRequired"),
-																	onSelect: () =>
-																		s.id === "browser"
-																			? openBrowserPanel({ column: col, forceNew: true })
-																			: panelTabs.open(
-																					{ surface: s.id, label: t(s.label as TranslationKey) },
-																					{ column: col },
-																				),
-																};
-															})}
+															items={[
+																...primarySurfaces.map(s => {
+																	const launchable = surfaceLaunchable(s);
+																	return {
+																		id: s.id,
+																		label: t(s.label as TranslationKey),
+																		icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
+																		disabled: !launchable,
+																		hint: launchable ? undefined : t("general.sessionRequired"),
+																		onSelect: () =>
+																			s.id === "browser"
+																				? openBrowserPanel({ column: col, forceNew: true })
+																				: panelTabs.open(
+																						{
+																							surface: s.id,
+																							label: t(s.label as TranslationKey),
+																						},
+																						{ column: col },
+																					),
+																	};
+																}),
+																...launchableExtTabs.map(item => {
+																	const Glyph = extTabGlyph(item.slot);
+																	const surfaceId = `ext:${item.slot}`;
+																	const label = item.label ?? item.slot;
+																	return {
+																		id: surfaceId,
+																		label,
+																		icon: Glyph ? (
+																			<Glyph
+																				className="h-4 w-4"
+																				strokeWidth={1.75}
+																				aria-hidden="true"
+																			/>
+																		) : (
+																			<Icon name="plug" className="h-4 w-4" />
+																		),
+																		onSelect: () =>
+																			panelTabs.open({ surface: surfaceId, label }, { column: col }),
+																	};
+																}),
+															]}
 														/>
 													) : (
 														renderPanelBody(colTab.surface, colTab)
@@ -2758,17 +2805,35 @@ export function ContextPanel({
 										 * session exists, with the reason as the hint. */
 										<PanelTabsEmptyState
 											heading={t("general.startHere")}
-											items={primarySurfaces.map(s => {
-												const launchable = surfaceLaunchable(s);
-												return {
-													id: s.id,
-													label: t(s.label as TranslationKey),
-													icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
-													disabled: !launchable,
-													hint: launchable ? undefined : t("general.sessionRequired"),
-													onSelect: () => (s.id === "browser" ? openBrowserPanel() : onViewChange(s.id)),
-												};
-											})}
+											items={[
+												...primarySurfaces.map(s => {
+													const launchable = surfaceLaunchable(s);
+													return {
+														id: s.id,
+														label: t(s.label as TranslationKey),
+														icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
+														disabled: !launchable,
+														hint: launchable ? undefined : t("general.sessionRequired"),
+														onSelect: () =>
+															s.id === "browser" ? openBrowserPanel() : onViewChange(s.id),
+													};
+												}),
+												...launchableExtTabs.map(item => {
+													const Glyph = extTabGlyph(item.slot);
+													const surfaceId = `ext:${item.slot}`;
+													const label = item.label ?? item.slot;
+													return {
+														id: surfaceId,
+														label,
+														icon: Glyph ? (
+															<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+														) : (
+															<Icon name="plug" className="h-4 w-4" />
+														),
+														onSelect: () => onViewChange(surfaceId),
+													};
+												}),
+											]}
 										/>
 									) : (
 										renderPanelBody(dockedActiveTab?.surface ?? null, dockedActiveTab)

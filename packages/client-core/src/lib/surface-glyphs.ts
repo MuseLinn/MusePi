@@ -9,6 +9,7 @@ import {
 	ListChecks,
 	ListTree,
 	type LucideIcon,
+	MessageSquarePlus,
 	Sparkles,
 } from "lucide-react";
 
@@ -30,6 +31,14 @@ const SURFACE_GLYPHS: Record<string, LucideIcon> = {
 	widget: Sparkles,
 };
 
+const EXT_TAB_GLYPHS: Record<string, LucideIcon> = {
+	"panel.tab.side-question": MessageSquarePlus,
+};
+
 export function surfaceGlyph(id: string | null | undefined): LucideIcon | undefined {
 	return id ? SURFACE_GLYPHS[id] : undefined;
+}
+
+export function extTabGlyph(slot: string | null | undefined): LucideIcon | undefined {
+	return slot ? EXT_TAB_GLYPHS[slot] : undefined;
 }

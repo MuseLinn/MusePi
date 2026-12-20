@@ -8,6 +8,8 @@ export interface ContextMenuItem {
 	 *  (right-click menus carry terse verbs; the description disambiguates). */
 	description?: string;
 	icon?: string;
+	/** Optional custom icon element (e.g. a Lucide glyph shared with the rail). */
+	iconNode?: ReactNode;
 	/** Omitted on divider-only items (no label / no icon / no action). */
 	onSelect?(): void;
 	/** Shortcut hint shown right-aligned (⌘N style). */
@@ -115,6 +117,8 @@ export function ContextMenu({
 						>
 							{item.color ? (
 								<span className={`gui-dot gui-dot-${item.color}`} />
+							) : item.iconNode ? (
+								item.iconNode
 							) : item.icon ? (
 								<Icon name={item.icon as never} className="h-3.5 w-3.5" />
 							) : null}
