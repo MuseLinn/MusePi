@@ -444,6 +444,7 @@ export function ContextPanel({
 	onBotSaved,
 	renderBotManagePane,
 	renderComposer,
+	renderMcpAppPanel,
 }: PanelShellProps): ReactNode {
 	// `??` is not enough here: the store's view always carries a cwd STRING, so a
 	// session opened without one hands us "" — a non-null value that would
@@ -1422,6 +1423,68 @@ export function ContextPanel({
 			(surface.id !== "trajectory" || trajectoryComponent !== undefined),
 	);
 	const launchableExtTabs = useMemo(() => selectLaunchablePanelTabs(extTabs), [extTabs]);
+	const promotedExtTabs = useMemo(
+		() => launchableExtTabs.filter(item => item.slot === "panel.tab.side-question"),
+		[launchableExtTabs],
+	);
+	const pluginExtTabs = useMemo(
+		() => launchableExtTabs.filter(item => item.slot !== "panel.tab.side-question"),
+		[launchableExtTabs],
+	);
+	const [liveMcpApps, setLiveMcpApps] = useState<
+		readonly {
+			readonly appKey: string;
+			readonly label: string;
+			readonly description?: string;
+		}[]
+	>([]);
+	useEffect(() => {
+		if (!open || !rpc) return;
+		let cancelled = false;
+		void rpc
+			.request<{
+				apps?: readonly {
+					serverName: string;
+					toolName: string;
+					description?: string;
+					ui?: {
+						resourceUri?: string;
+						entrypoints?: readonly { type: string; label?: string }[];
+					};
+				}[];
+			}>("mcp.apps.list", {
+				...(snap?.sessionId ? { sessionId: snap.sessionId } : {}),
+				...(cwd ? { cwd } : {}),
+			})
+			.then(res => {
+				if (cancelled) return;
+				const apps = Array.isArray(res?.apps) ? res.apps : [];
+				const auxApps = apps
+					.filter(app => {
+						if (!app.ui?.resourceUri) return false;
+						const eps = app.ui.entrypoints;
+						if (!eps || eps.length === 0) return true;
+						return eps.some((ep: { type: string }) => ep.type === "aux_pane");
+					})
+					.map(app => {
+						const epLabel = app.ui?.entrypoints?.find(
+							(ep: { type: string; label?: string }) => ep.type === "aux_pane",
+						)?.label;
+						return {
+							appKey: `${app.serverName}/${app.toolName}`,
+							label: epLabel || app.toolName,
+							description: app.description,
+						};
+					});
+				setLiveMcpApps(auxApps);
+			})
+			.catch(() => {
+				if (!cancelled) setLiveMcpApps([]);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [open, rpc, snap?.sessionId, cwd]);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
 	// the welcome scene owns the panel — an entry that names what is there beats
 	// a silently shorter list — but they are not launchable without a session.
@@ -2018,6 +2081,11 @@ export function ContextPanel({
 							<BackgroundJobsSection rpc={rpc} sessionId={snap.sessionId} visible={open} />
 						) : null}
 					</>
+				) : typeof bodyView === "string" && bodyView.startsWith("mcp-app:") ? (
+					(() => {
+						const appKey = bodyView.slice("mcp-app:".length);
+						return renderMcpAppPanel ? renderMcpAppPanel(appKey) : surfaceUnavailable();
+					})()
 				) : typeof bodyView === "string" && bodyView.startsWith("ext:") ? (
 					(() => {
 						const item = selectPanelTabComponent(extTabs, bodyView);
@@ -2450,7 +2518,7 @@ export function ContextPanel({
 								panelTabs.open({ surface: s.id }, { column: addMenu.column });
 							},
 						})),
-						...launchableExtTabs.map((item, idx) => {
+						...promotedExtTabs.map((item, idx) => {
 							const Glyph = extTabGlyph(item.slot);
 							const surfaceId = `ext:${item.slot}`;
 							const label = item.label ?? item.slot;
@@ -2466,6 +2534,42 @@ export function ContextPanel({
 								},
 							};
 						}),
+						...(pluginExtTabs.length > 0 || liveMcpApps.length > 0
+							? [
+									{
+										label: "插件",
+										icon: "plug" as IconName,
+										divider: true,
+										disabled: true,
+									},
+									...pluginExtTabs.map(item => {
+										const Glyph = extTabGlyph(item.slot);
+										const surfaceId = `ext:${item.slot}`;
+										const label = item.label ?? item.slot;
+										return {
+											label,
+											iconNode: Glyph ? (
+												<Glyph className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+											) : undefined,
+											icon: Glyph ? undefined : ("plug" as IconName),
+											onSelect: () => {
+												panelTabs.open({ surface: surfaceId, label }, { column: addMenu.column });
+											},
+										};
+									}),
+									...liveMcpApps.map(app => ({
+										label: app.label,
+										description: app.description,
+										icon: "plug" as IconName,
+										onSelect: () => {
+											panelTabs.open(
+												{ surface: `mcp-app:${app.appKey}`, label: app.label },
+												{ column: addMenu.column },
+											);
+										},
+									})),
+								]
+							: []),
 					]}
 					onClose={() => setAddMenu(null)}
 				/>
@@ -2680,7 +2784,7 @@ export function ContextPanel({
 																					),
 																	};
 																}),
-																...launchableExtTabs.map(item => {
+																...promotedExtTabs.map(item => {
 																	const Glyph = extTabGlyph(item.slot);
 																	const surfaceId = `ext:${item.slot}`;
 																	const label = item.label ?? item.slot;
@@ -2700,6 +2804,38 @@ export function ContextPanel({
 																			panelTabs.open({ surface: surfaceId, label }, { column: col }),
 																	};
 																}),
+																...pluginExtTabs.map(item => {
+																	const Glyph = extTabGlyph(item.slot);
+																	const surfaceId = `ext:${item.slot}`;
+																	const label = item.label ?? item.slot;
+																	return {
+																		id: surfaceId,
+																		label,
+																		hint: "插件",
+																		icon: Glyph ? (
+																			<Glyph
+																				className="h-4 w-4"
+																				strokeWidth={1.75}
+																				aria-hidden="true"
+																			/>
+																		) : (
+																			<Icon name="plug" className="h-4 w-4" />
+																		),
+																		onSelect: () =>
+																			panelTabs.open({ surface: surfaceId, label }, { column: col }),
+																	};
+																}),
+																...liveMcpApps.map(app => ({
+																	id: `mcp-app:${app.appKey}`,
+																	label: app.label,
+																	hint: "插件",
+																	icon: <Icon name="plug" className="h-4 w-4" />,
+																	onSelect: () =>
+																		panelTabs.open(
+																			{ surface: `mcp-app:${app.appKey}`, label: app.label },
+																			{ column: col },
+																		),
+																})),
 															]}
 														/>
 													) : (
@@ -2818,7 +2954,7 @@ export function ContextPanel({
 															s.id === "browser" ? openBrowserPanel() : onViewChange(s.id),
 													};
 												}),
-												...launchableExtTabs.map(item => {
+												...promotedExtTabs.map(item => {
 													const Glyph = extTabGlyph(item.slot);
 													const surfaceId = `ext:${item.slot}`;
 													const label = item.label ?? item.slot;
@@ -2833,6 +2969,29 @@ export function ContextPanel({
 														onSelect: () => onViewChange(surfaceId),
 													};
 												}),
+												...pluginExtTabs.map(item => {
+													const Glyph = extTabGlyph(item.slot);
+													const surfaceId = `ext:${item.slot}`;
+													const label = item.label ?? item.slot;
+													return {
+														id: surfaceId,
+														label,
+														hint: "插件",
+														icon: Glyph ? (
+															<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+														) : (
+															<Icon name="plug" className="h-4 w-4" />
+														),
+														onSelect: () => onViewChange(surfaceId),
+													};
+												}),
+												...liveMcpApps.map(app => ({
+													id: `mcp-app:${app.appKey}`,
+													label: app.label,
+													hint: "插件",
+													icon: <Icon name="plug" className="h-4 w-4" />,
+													onSelect: () => onViewChange(`mcp-app:${app.appKey}`),
+												})),
 											]}
 										/>
 									) : (

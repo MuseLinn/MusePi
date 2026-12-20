@@ -170,4 +170,6 @@ export interface PanelShellProps {
 	 *  loosely on purpose: the concrete props type lives in ui-composer,
 	 *  which client-core cannot depend on (cycle). */
 	renderComposer?(props: any): ReactNode;
+	/** Optional renderer for a named MCP App tab (`mcp-app:<server>/<tool>`). */
+	renderMcpAppPanel?(appKey: string): ReactNode;
 }
