@@ -1,6 +1,7 @@
 import { setLocale } from "@musepi/client-core";
-import { BUILTIN_PIXEL_PETS, compilePixelPetToSvgStates } from "@musepi/client-core/src/lib/pixel-pets";
+import { BUILTIN_PIXEL_PETS } from "@musepi/client-core/src/lib/pixel-pets";
 import { StreamInkFeatherController } from "@musepi/client-core/src/lib/stream-ink-highlights";
+import { AnimatedPixelPet } from "@musepi/client-ui-composer/src/composer/AnimatedPixelPet";
 import { SubagentMiniPets } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { OnboardingOverlay } from "@musepi/client-ui-composer/src/composer/OnboardingOverlay";
@@ -138,38 +139,72 @@ function SliderGallery(): React.ReactNode {
 
 function PixelPetGallery(): React.ReactNode {
 	const [pet, setPet] = useState(BUILTIN_PIXEL_PETS[0]!);
-	const cards = BUILTIN_PIXEL_PETS.map(item => ({
-		id: item.id,
-		name: item.name,
-		src: compilePixelPetToSvgStates(item).svgStates.idle,
-	}));
+	const [mood, setMood] = useState<"idle" | "working" | "happy" | "sleep">("working");
 	return (
-		<div className="gui-prism-pixel-probe" style={{ display: "grid", gap: 16, maxWidth: 680 }}>
+		<div className="gui-prism-pixel-probe" style={{ display: "grid", gap: 16, maxWidth: 700 }}>
+			<div
+				className="gui-pet-studio"
+				style={{ marginBottom: 0 }}
+			>
+				<div className="gui-pet-studio__stage">
+					<div className="gui-pet-studio__canvas">
+						<AnimatedPixelPet pet={pet} state={mood} size={56} />
+					</div>
+					<div className="gui-pet-studio__meta">
+						<span className="gui-pet-studio__title">
+							{pet.name}
+							{pet.source === "musepi" && <span className="gui-pet-source-badge">MusePi</span>}
+							{pet.source === "mit" && <span className="gui-pet-source-badge gui-pet-source-badge--mit">MIT</span>}
+						</span>
+						<span className="gui-pet-studio__desc">{pet.description}</span>
+					</div>
+				</div>
+				<div className="gui-pet-studio__moods">
+					{(["idle", "working", "happy", "sleep"] as const).map(state => (
+						<button
+							key={state}
+							type="button"
+							className={`gui-pixel-chip${mood === state ? " gui-pixel-chip--active" : ""}`}
+							onClick={() => setMood(state)}
+						>
+							{state === "idle" ? "待机" : state === "working" ? "工作中" : state === "happy" ? "开心" : "休眠"}
+						</button>
+					))}
+				</div>
+			</div>
 			<div
 				style={{
 					display: "flex",
 					alignItems: "flex-end",
 					justifyContent: "space-between",
-					gap: 16,
-					padding: 16,
+					gap: 12,
+					flexWrap: "wrap",
+					padding: 14,
 					borderRadius: 14,
 					border: "1px solid var(--border)",
 					background: "var(--card)",
 				}}
 			>
-				<div style={{ display: "flex", gap: 14, alignItems: "flex-end" }}>
-					{cards.map(c => (
-						<div key={c.id} style={{ display: "grid", justifyItems: "center", gap: 4 }}>
-							<img
-								src={c.src}
-								alt={c.name}
-								width={40}
-								height={40}
-								className="gui-pixel-preview-img"
-								style={{ imageRendering: "pixelated", objectFit: "contain" }}
-							/>
-							<span style={{ fontSize: 11, opacity: 0.8 }}>{c.name}</span>
-						</div>
+				<div style={{ display: "flex", gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
+					{BUILTIN_PIXEL_PETS.map(c => (
+						<button
+							key={c.id}
+							type="button"
+							onClick={() => setPet(c)}
+							style={{
+								display: "grid",
+								justifyItems: "center",
+								gap: 4,
+								padding: "6px 8px",
+								borderRadius: 10,
+								border: c.id === pet.id ? "1.5px solid var(--color-accent)" : "1px solid transparent",
+								background: "transparent",
+								cursor: "pointer",
+							}}
+						>
+							<AnimatedPixelPet pet={c} state={c.id === pet.id ? mood : "idle"} size={40} />
+							<span style={{ fontSize: 11, color: "var(--color-text)" }}>{c.name}</span>
+						</button>
 					))}
 				</div>
 				<div style={{ display: "grid", justifyItems: "end", gap: 4 }}>

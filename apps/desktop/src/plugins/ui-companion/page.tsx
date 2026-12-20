@@ -72,6 +72,7 @@ import {
 import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import {
 	BUILTIN_PIXEL_PETS,
+	buildPixelPetDesignPrompt,
 	clonePixelPetAsCustom,
 	compilePixelPetToSvgStates,
 	createBlankPixelPet,
@@ -79,8 +80,12 @@ import {
 	findPixelPetById,
 	loadCustomPixelPets,
 	type PixelPetDefinition,
+	type PixelPetFrameName,
+	type PixelPetSource,
+	parsePixelPetFromText,
 	upsertCustomPixelPet,
 } from "@musepi/client-core/src/lib/pixel-pets";
+import { AnimatedPixelPet } from "@musepi/client-ui-composer/src/composer/AnimatedPixelPet";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
@@ -135,11 +140,20 @@ interface CompanionGridEntry {
 	contentH?: number;
 	smooth?: boolean;
 	provenance?: SpritePackageProvenance;
+	pixelPet?: PixelPetDefinition;
+	pixelSource?: PixelPetSource;
 	/** Code-owned renderer instead of a spritesheet — `src`/`width`/`height`
 	 *  are unused for these entries. */
 	renderer?: "note" | "aora";
 	source: "preset" | "user" | "agent";
 }
+
+const STUDIO_MOODS: ReadonlyArray<{ id: PixelPetFrameName; label: string; sprite: SpriteMood }> = [
+	{ id: "idle", label: "待机", sprite: "rest" },
+	{ id: "working", label: "工作中", sprite: "working" },
+	{ id: "happy", label: "开心", sprite: "hover" },
+	{ id: "sleep", label: "休眠", sprite: "waiting" },
+];
 
 const SVG_STATE_LABEL_KEY: Record<SvgSetState, TranslationKey> = {
 	idle: "settings.agentDesignStateIdle",
@@ -251,6 +265,8 @@ export function CompanionCard({
 						<AoraAvatar size={48} still />
 					) : entry.mode === "vector" && entry.renderer === "note" ? (
 						<BuiltinCompanionArt mood="rest" />
+					) : entry.pixelPet ? (
+						<AnimatedPixelPet pet={entry.pixelPet} state={selected ? "happy" : "idle"} size={48} />
 					) : (
 						<SpriteSheetArt
 							mood="rest"
@@ -270,6 +286,10 @@ export function CompanionCard({
 				<span className="gui-pet-card__body">
 					<span className="gui-pet-card__name">
 						{entry.name}
+						{entry.pixelSource === "musepi" && <span className="gui-pet-source-badge">MusePi</span>}
+						{entry.pixelSource === "mit" && (
+							<span className="gui-pet-source-badge gui-pet-source-badge--mit">MIT</span>
+						)}
 						{entry.provenance?.source === "agent" && (
 							<span className="gui-badge" data-pet-agent-source="">
 								{t("settings.agentDesignSource")}
@@ -528,6 +548,12 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
 	const [customPixelPets, setCustomPixelPets] = useState<PixelPetDefinition[]>(() => loadCustomPixelPets());
 	const [editingPixelPet, setEditingPixelPet] = useState<PixelPetDefinition | null>(null);
+	const [studioMood, setStudioMood] = useState<PixelPetFrameName>("idle");
+	const [pixelSessionOpen, setPixelSessionOpen] = useState(false);
+	const [pixelBrief, setPixelBrief] = useState("");
+	const [pixelPromptCopied, setPixelPromptCopied] = useState(false);
+	const [pixelPasteText, setPixelPasteText] = useState("");
+	const [pixelPasteError, setPixelPasteError] = useState<string | null>(null);
 	const [microReactions, setMicroReactions] = useState<boolean>(() => companionMicroReactionsEnabled());
 	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
@@ -909,6 +935,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 				svgStates: compiled.svgStates,
 				contentH: p.height * 4,
 				smooth: false,
+				pixelPet: p,
+				pixelSource: p.source,
 				source: "preset",
 			};
 		}),
@@ -927,6 +955,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 			svgStates: compiled.svgStates,
 			contentH: p.height * 4,
 			smooth: false,
+			pixelPet: p,
+			pixelSource: "custom",
 			source: "user",
 		};
 	});
@@ -959,6 +989,64 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 		<>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.petSectionDisplay")}</div>
+				{enabled && selectedEntry && (
+					<div className="gui-pet-studio" data-pet-studio="">
+						<div className="gui-pet-studio__stage">
+							<div className="gui-pet-studio__canvas" aria-hidden="true">
+								{selectedEntry.mode === "vector" && selectedEntry.renderer === "aora" ? (
+									<AoraAvatar size={52} still={false} />
+								) : selectedEntry.mode === "vector" && selectedEntry.renderer === "note" ? (
+									<BuiltinCompanionArt
+										mood={STUDIO_MOODS.find(m => m.id === studioMood)?.sprite ?? "rest"}
+										gloss={decor.gloss}
+										accessory={decor.accessory}
+									/>
+								) : selectedEntry.pixelPet ? (
+									<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={56} />
+								) : (
+									<SpriteSheetArt
+										mood={STUDIO_MOODS.find(m => m.id === studioMood)?.sprite ?? "rest"}
+										src={selectedEntry.src}
+										width={selectedEntry.width}
+										height={selectedEntry.height}
+										format={selectedEntry.format}
+										rows={selectedEntry.rows}
+										atlas={selectedEntry.atlas}
+										states={selectedEntry.states}
+										svgStates={selectedEntry.svgStates}
+										contentH={selectedEntry.contentH}
+										smooth={selectedEntry.smooth}
+									/>
+								)}
+							</div>
+							<div className="gui-pet-studio__meta">
+								<span className="gui-pet-studio__title">
+									{selectedEntry.name}
+									{selectedEntry.pixelSource === "musepi" && (
+										<span className="gui-pet-source-badge">MusePi</span>
+									)}
+									{selectedEntry.pixelSource === "mit" && (
+										<span className="gui-pet-source-badge gui-pet-source-badge--mit">MIT</span>
+									)}
+								</span>
+								<span className="gui-pet-studio__desc">{selectedEntry.description}</span>
+							</div>
+						</div>
+						<div className="gui-pet-studio__moods" role="group" aria-label="预览状态">
+							{STUDIO_MOODS.map(m => (
+								<button
+									key={m.id}
+									type="button"
+									className={`gui-pixel-chip${studioMood === m.id ? " gui-pixel-chip--active" : ""}`}
+									aria-pressed={studioMood === m.id}
+									onClick={() => setStudioMood(m.id)}
+								>
+									{m.label}
+								</button>
+							))}
+						</div>
+					</div>
+				)}
 				<div className="gui-settings-group-card">
 					<div className="gui-settings-row">
 						<div>
@@ -1018,7 +1106,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										type="range"
 										min={COMPANION_SCALE_MIN}
 										max={COMPANION_SCALE_MAX}
-										step={5}
+										step={1}
 										value={Math.round(sizeScale * 100)}
 										className="gui-range"
 										onChange={e => {
@@ -1239,19 +1327,23 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										</>
 									)}
 									{style === "pixel" && (
-										<>
+										<div className="flex flex-wrap items-center gap-1.5">
 											<button
 												type="button"
 												className="gui-btn"
-												onClick={() => setEditingPixelPet(createBlankPixelPet(16))}
+												onClick={() => {
+													setPixelSessionOpen(false);
+													setEditingPixelPet(createBlankPixelPet(16));
+												}}
 											>
 												<Icon name="add" className="h-3.5 w-3.5" />
-												新建像素宠物
+												新建像素
 											</button>
 											<button
 												type="button"
 												className="gui-btn"
 												onClick={() => {
+													setPixelSessionOpen(false);
 													const current = findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!;
 													setEditingPixelPet(current.custom ? current : clonePixelPetAsCustom(current));
 												}}
@@ -1259,7 +1351,19 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												<Icon name="edit" className="h-3.5 w-3.5" />
 												{findPixelPetById(selectedArtId)?.custom ? "编辑当前" : "基于当前创建"}
 											</button>
-										</>
+											<button
+												type="button"
+												className={`gui-btn${pixelSessionOpen ? " gui-btn-primary" : ""}`}
+												data-pixel-session-toggle=""
+												onClick={() => {
+													setEditingPixelPet(null);
+													setPixelPasteError(null);
+													setPixelSessionOpen(v => !v);
+												}}
+											>
+												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+											</button>
+										</div>
 									)}
 									{style === "vector" && (
 										/* User SVG import — renderer-side file pick, no
@@ -1295,6 +1399,86 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								)}
 							</div>
 						</div>
+						{style === "pixel" && pixelSessionOpen && (
+							<div className="gui-pixel-session-box" data-pixel-session-panel="">
+								<div className="gui-settings-row-label">通过 MusePi 会话创建或修改像素宠物</div>
+								<div className="gui-settings-row-desc">
+									描述你想要的角色与配色，复制提示词发给任意 MusePi 会话；将返回的 JSON
+									代码块粘贴到下方即可直接预览并启用。
+								</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<input
+										type="text"
+										className="gui-input min-w-[200px] flex-1"
+										value={pixelBrief}
+										onChange={e => setPixelBrief(e.target.value)}
+										placeholder="例：戴暖金耳机的圆润橘白小猫 / 戴护目镜的蓝鲸"
+										aria-label="像素宠物想法描述"
+									/>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										onClick={() => {
+											const text = buildPixelPetDesignPrompt({ brief: pixelBrief });
+											void navigator.clipboard?.writeText(text).then(() => {
+												setPixelPromptCopied(true);
+												window.setTimeout(() => setPixelPromptCopied(false), 1800);
+											});
+										}}
+									>
+										{pixelPromptCopied ? "已复制提示词" : "复制设计提示词"}
+									</button>
+								</div>
+								<textarea
+									className="gui-input min-h-[84px] w-full resize-y font-mono text-[11.5px]"
+									value={pixelPasteText}
+									onChange={e => {
+										setPixelPasteText(e.target.value);
+										setPixelPasteError(null);
+									}}
+									placeholder="将 MusePi 返回的 ```json ... ``` 或 JSON 粘贴到这里"
+									aria-label="粘贴像素宠物 JSON"
+								/>
+								{pixelPasteError && (
+									<p className="gui-pet-import-error" role="alert">
+										{pixelPasteError}
+									</p>
+								)}
+								<div className="flex items-center justify-end gap-2">
+									<button
+										type="button"
+										className="gui-btn"
+										onClick={() => {
+											setPixelSessionOpen(false);
+											setPixelPasteError(null);
+										}}
+									>
+										收起
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary"
+										onClick={() => {
+											const parsed = parsePixelPetFromText(pixelPasteText);
+											if (!parsed) {
+												setPixelPasteError(
+													"未识别出有效的像素宠物 JSON，请检查包含 palette 与 4 个等长 frames。",
+												);
+												return;
+											}
+											const next = upsertCustomPixelPet(parsed);
+											setCustomPixelPets(next);
+											setPixelPasteText("");
+											setPixelPasteError(null);
+											setPixelSessionOpen(false);
+											pickPet(parsed.id);
+										}}
+									>
+										导入并应用
+									</button>
+								</div>
+							</div>
+						)}
 						<button
 							type="button"
 							className="gui-pet-trigger"
@@ -1304,6 +1488,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 							<span className="gui-pet-trigger__thumb">
 								{selectedEntry && selectedEntry.renderer === "aora" ? (
 									<AoraAvatar size={32} still />
+								) : selectedEntry?.pixelPet ? (
+									<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={32} />
 								) : selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
 									<SpriteSheetArt
 										mood="rest"

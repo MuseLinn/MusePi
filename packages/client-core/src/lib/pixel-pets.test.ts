@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
 	BUILTIN_PIXEL_PETS,
+	buildPixelPetCycleFrames,
+	buildPixelPetDesignPrompt,
 	clonePixelPetAsCustom,
 	compilePixelFrameToSvg,
 	compilePixelPetToSvgStates,
 	createBlankPixelPet,
 	deleteCustomPixelPet,
 	loadCustomPixelPets,
+	PIXEL_PET_DEFAULT_ID,
+	parsePixelPetFromText,
 	sanitizePixelPet,
 	upsertCustomPixelPet,
 } from "./pixel-pets";
@@ -66,20 +70,44 @@ describe("pixel-pets", () => {
 	});
 
 	test("persists custom pixel pets and compiles all built-in pets to svgset data URLs", () => {
+		expect(PIXEL_PET_DEFAULT_ID).toBe("pixel:musepi");
+		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:musepi" && p.source === "musepi")).toBe(true);
+		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:deepy" && p.source === "mit")).toBe(true);
+
 		for (const pet of BUILTIN_PIXEL_PETS) {
+			for (const state of ["idle", "working", "happy", "sleep"] as const) {
+				expect(pet.frames[state].length).toBe(pet.height);
+				for (const row of pet.frames[state]) {
+					expect(row.length).toBe(pet.width);
+					for (const ch of row) {
+						expect(ch === "." || ch in pet.palette).toBe(true);
+					}
+				}
+				const cycle = buildPixelPetCycleFrames(pet, state);
+				expect(cycle.urls.length).toBeGreaterThanOrEqual(2);
+				expect(cycle.durationsMs.length).toBe(cycle.urls.length);
+			}
 			const compiled = compilePixelPetToSvgStates(pet);
 			expect(compiled.spritesheet.startsWith("data:image/svg+xml")).toBe(true);
 			expect(compiled.svgStates.idle).toBe(compiled.spritesheet);
 			expect(compiled.svgStates.working.startsWith("data:image/svg+xml")).toBe(true);
 		}
 
+		const prompt = buildPixelPetDesignPrompt({ brief: "蓝白小海獭", name: "海獭" });
+		expect(prompt).toContain("16x14");
+		expect(prompt).toContain("蓝白小海獭");
+		const parsed = parsePixelPetFromText(`Here it is:\n\`\`\`json\n${JSON.stringify(BUILTIN_PIXEL_PETS[0])}\n\`\`\``);
+		expect(parsed?.custom).toBe(true);
+		expect(parsed?.width).toBe(16);
+		expect(parsePixelPetFromText("not json")).toBeNull();
+
 		const mem = installMemoryStorage();
 		try {
 			const blank = createBlankPixelPet(12);
 			expect(blank.width).toBe(12);
-			const copy = clonePixelPetAsCustom(BUILTIN_PIXEL_PETS[0]!, "My Cat");
+			const copy = clonePixelPetAsCustom(BUILTIN_PIXEL_PETS[0]!, "My Mascot");
 			upsertCustomPixelPet(copy);
-			expect(loadCustomPixelPets().map(p => p.name)).toEqual(["My Cat"]);
+			expect(loadCustomPixelPets().map(p => p.name)).toEqual(["My Mascot"]);
 			deleteCustomPixelPet(copy.id);
 			expect(loadCustomPixelPets()).toEqual([]);
 		} finally {

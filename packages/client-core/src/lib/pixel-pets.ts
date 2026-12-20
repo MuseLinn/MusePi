@@ -1,19 +1,26 @@
 /**
- * Original Apache-2.0 built-in pixel companions, custom pixel-pet CRUD,
- * validation, and crisp RLE SVG compilation (zero scripts, zero external assets).
+ * Built-in pixel companions, custom pixel-pet CRUD, multi-frame pixel-grid
+ * animation compilation, session prompt helpers, and crisp RLE SVG output
+ * (zero scripts, zero external assets).
  *
- * All built-in pixel grids are hand-authored for MusePi so they can ship under
- * Apache-2.0 with no GPL inheritance.
+ * Provenance:
+ * - `pixel:musepi`, `pixel:cat`, `pixel:crab`, `pixel:fox`, `pixel:slime` are
+ *   clean-room Apache-2.0 originals authored for MusePi.
+ * - `pixel:deepy` takes visual concept inspiration (cobalt-blue + white-belly
+ *   pixel whale with water spout) from `wp3171216237/dsh-TUI`
+ *   (Copyright (c) 2026 chimney / @wp3171216237, MIT License).
  */
 
 export const PIXEL_PET_PREFIX = "pixel:";
 export const PIXEL_PETS_STORAGE_KEY = "musepi-gui-pixel-pets";
-export const PIXEL_PET_DEFAULT_ID = "pixel:cat";
+export const PIXEL_PET_DEFAULT_ID = "pixel:musepi";
 export const PIXEL_PET_MIN_SIZE = 8;
 export const PIXEL_PET_MAX_SIZE = 24;
 
 export const PIXEL_PET_FRAMES = ["idle", "working", "happy", "sleep"] as const;
 export type PixelPetFrameName = (typeof PIXEL_PET_FRAMES)[number];
+
+export type PixelPetSource = "musepi" | "mit" | "custom";
 
 export interface PixelPetDefinition {
 	id: string;
@@ -25,6 +32,8 @@ export interface PixelPetDefinition {
 	palette: Record<string, string>;
 	/** Equal-length rows of palette keys; "." denotes transparent pixel. */
 	frames: Record<PixelPetFrameName, string[]>;
+	/** Optional attribution / origin badge shown in settings. */
+	source?: PixelPetSource;
 	/** True for user-created or forked pets stored in localStorage. */
 	custom?: boolean;
 	updatedAt?: number;
@@ -46,11 +55,256 @@ export function isPixelPetId(id: string | null | undefined): boolean {
  */
 export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 	{
+		id: "pixel:musepi",
+		name: "音符球",
+		description: "MusePi 品牌像素吉祥物，暖金音符天线随思考节奏闪烁。",
+		width: 16,
+		height: 14,
+		source: "musepi",
+		palette: {
+			d: "#36312d",
+			s: "#574e45",
+			g: "#e5b44a",
+			l: "#ffebb0",
+			e: "#fff9ec",
+			c: "#f29d87",
+		},
+		frames: {
+			idle: [
+				"........gg......",
+				"........g.g.....",
+				".......gg.......",
+				"....ssssssss....",
+				"..ssddddddddss..",
+				"..sdddddddddds..",
+				".sddeeddddeedds.",
+				".sddeeddddeedds.",
+				".sdccddddddccds.",
+				".sddssssssssdds.",
+				"..sdddgddgddds..",
+				"...ssddssddss...",
+				"....dd....dd....",
+				"................",
+			],
+			working: [
+				"........ll..g...",
+				"........lg......",
+				".......gg.......",
+				"....dddddddd....",
+				"..dddddddddddd..",
+				".dddllddddllddd.",
+				".dddggddddggddd.",
+				".ddccddddddccdd.",
+				".ddssssssssssdd.",
+				"..ddddgddgdddd..",
+				"...ddssssssdd...",
+				"...dd......dd...",
+				"................",
+				"................",
+			],
+			happy: [
+				"..g.....ll....g.",
+				"........g.g.....",
+				".......gg.......",
+				"....dddddddd....",
+				"..dddddddddddd..",
+				".dddeeddddeeddd.",
+				".ddde.dddd.eddd.",
+				".ddccddddddccdd.",
+				".ddsssllllsssdd.",
+				"..ddddgddgdddd..",
+				"...ddssssssdd...",
+				"..dd........dd..",
+				"................",
+				"................",
+			],
+			sleep: [
+				"................",
+				"........gg......",
+				"........g.g.....",
+				".......gg.......",
+				"....dddddddd....",
+				"..dddddddddddd..",
+				".dddddddddddddd.",
+				".ddsggddddggsdd.",
+				".ddccddddddccdd.",
+				".ddssssssssssdd.",
+				"..dddddddddddd..",
+				"...ssssssssss...",
+				"................",
+				"................",
+			],
+		},
+	},
+	{
+		id: "pixel:deepy",
+		name: "小深鲸",
+		description: "钴蓝白肚零描边像素小鲸（灵感源自 dsh-TUI MIT），工作时喷出小水柱。",
+		width: 16,
+		height: 14,
+		source: "mit",
+		palette: {
+			b: "#4e6fff",
+			s: "#334fc7",
+			u: "#e6f0ff",
+			t: "#9cc3ff",
+			w: "#d6ecff",
+			o: "#141824",
+		},
+		frames: {
+			idle: [
+				"................",
+				"................",
+				"................",
+				"................",
+				"...bbbbbbbbbb...",
+				"..bbbbbbbbbbbb..",
+				"..bbobbbbbbobbb.",
+				"..bbobbbbbbobbb.",
+				".bbbbbbbbbbbbbb.",
+				"..bbuuuuuuuubb..",
+				"..ssuuuuuuuuss..",
+				"...ssssssssss...",
+				"................",
+				"................",
+			],
+			working: [
+				".....w...w......",
+				"......www.......",
+				".......t........",
+				".......w........",
+				"...bbbbbbbbbb...",
+				"..bbbbbbbbbbbb..",
+				"..bbobbbbbbobbb.",
+				"..bbobbbbbbobbb.",
+				".bbbbbbbbbbbbbb.",
+				"..bbuuuuuuuubb..",
+				"..ssuuuuuuuuss..",
+				"...ssssssssss...",
+				"................",
+				"................",
+			],
+			happy: [
+				"...w..w.w..w....",
+				"....w..w..w.....",
+				"......ttt.......",
+				".......w........",
+				"...bbbbbbbbbb...",
+				"..bbbbbbbbbbbb..",
+				"..bbobbbbbbobbb.",
+				"..boboobbboobob.",
+				".bbbbbbbbbbbbbb.",
+				"..bbuuuuuuuubb..",
+				"..ssuuuuuuuuss..",
+				"...ssssssssss...",
+				"................",
+				"................",
+			],
+			sleep: [
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
+				"...bbbbbbbbbb...",
+				"..bbbbbbbbbbbb..",
+				"..bboobbbboobbb.",
+				".bbbbbbbbbbbbbb.",
+				"..bbuuuuuuuubb..",
+				"..ssuuuuuuuuss..",
+				"...ssssssssss...",
+				"................",
+				"................",
+			],
+		},
+	},
+	{
+		id: "pixel:crab",
+		name: "珊瑚蟹",
+		description: "零描边方正珊瑚小蟹，双钳随生成节奏轻轻律动。",
+		width: 16,
+		height: 14,
+		source: "musepi",
+		palette: {
+			o: "#d97757",
+			s: "#b65a3c",
+			e: "#181513",
+			y: "#ffd166",
+		},
+		frames: {
+			idle: [
+				"................",
+				"................",
+				"...oooooooooo...",
+				"...oooooooooo...",
+				"...ooeooooeeo...",
+				"...ooeooooeeo...",
+				".oooooooooooooo.",
+				".oooooooooooooo.",
+				"...oooooooooo...",
+				"...so.s..s.os...",
+				"...s..s..s..s...",
+				"................",
+				"................",
+				"................",
+			],
+			working: [
+				".oo..........oo.",
+				".oo.oooooooo.oo.",
+				"...oooooooooo...",
+				"...ooeooooeeo...",
+				"...ooeooooeeo...",
+				"...oooooooooo...",
+				"...oooooooooo...",
+				"...os.s..s.so...",
+				"...s..s..s..s...",
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
+			],
+			happy: [
+				".oo....yy....oo.",
+				".oo.oooooooo.oo.",
+				"...oooooooooo...",
+				"...oeoooooooe...",
+				"...o.eooooe.o...",
+				"...oooooooooo...",
+				"...oooooooooo...",
+				"..os..s..s..so..",
+				"..s...s..s...s..",
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
+			],
+			sleep: [
+				"................",
+				"................",
+				"................",
+				"...oooooooooo...",
+				"...oooooooooo...",
+				"...ooeeooeeoo...",
+				".oooooooooooooo.",
+				"...osssssssso...",
+				"...s..s..s..s...",
+				"................",
+				"................",
+				"................",
+				"................",
+				"................",
+			],
+		},
+	},
+	{
 		id: "pixel:cat",
 		name: "墨团猫",
 		description: "圆耳像素小猫，打字时竖耳陪伴，空闲时打盹。",
 		width: 16,
 		height: 14,
+		source: "musepi",
 		palette: {
 			k: "#2a2538",
 			p: "#6b5ca5",
@@ -121,87 +375,6 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..kplpppppplpk..",
 				"..kppppppppppk..",
 				"...kkkkkkkkkk...",
-				"................",
-				"................",
-			],
-		},
-	},
-	{
-		id: "pixel:crab",
-		name: "珊瑚蟹",
-		description: "方正像素小蟹，挥动双钳为每一次生成打节拍。",
-		width: 16,
-		height: 14,
-		palette: {
-			k: "#4a231c",
-			o: "#d96b43",
-			l: "#f2966e",
-			e: "#1f1918",
-			w: "#fff6ec",
-			y: "#ffd166",
-		},
-		frames: {
-			idle: [
-				"................",
-				"................",
-				"...oooooooooo...",
-				"..oolllllllloo..",
-				".oooweeooeewooo.",
-				"oooweeooeewooooo",
-				"o.oooooooooooo.o",
-				"o.oooolllloooo.o",
-				"...oooooooooo...",
-				"...oo.o..o.oo...",
-				"...oo.o..o.oo...",
-				"...kk.k..k.kk...",
-				"................",
-				"................",
-			],
-			working: [
-				"o..............o",
-				"oo.oooooooooo.oo",
-				".ooollllllllooo.",
-				"..ooweeooeewoo..",
-				"..ooweeooeewoo..",
-				"..oooooooooooo..",
-				"..oooolllloooo..",
-				"...oooooooooo...",
-				"..oo..o..o..oo..",
-				"..kk..k..k..kk..",
-				"................",
-				"................",
-				"................",
-				"................",
-			],
-			happy: [
-				"o......yy......o",
-				"oo.oooooooooo.oo",
-				".ooollllllllooo.",
-				"..ookookkkooko..",
-				"..oooooooooooo..",
-				"..oooolllloooo..",
-				"...oooooooooo...",
-				"..oo..o..o..oo..",
-				"..kk..k..k..kk..",
-				"................",
-				"................",
-				"................",
-				"................",
-				"................",
-			],
-			sleep: [
-				"................",
-				"................",
-				"................",
-				"...oooooooooo...",
-				"..oolllllllloo..",
-				".oookkkoookkkoo.",
-				".oooooooooooooo.",
-				"..oooolllloooo..",
-				"..oo.oo..oo.oo..",
-				"..kk.kk..kk.kk..",
-				"................",
-				"................",
 				"................",
 				"................",
 			],
@@ -500,6 +673,77 @@ export function compilePixelPetToSvgStates(pet: PixelPetDefinition): {
 			idle_random_2: sleep,
 		},
 	};
+}
+
+function shiftRowsVertical(rows: readonly string[], width: number, deltaY: -1 | 1): string[] {
+	const blank = ".".repeat(width);
+	if (deltaY === -1) return [...rows.slice(1), blank];
+	return [blank, ...rows.slice(0, -1)];
+}
+
+export interface PixelPetCycle {
+	urls: string[];
+	durationsMs: number[];
+}
+
+/**
+ * Compile integer-grid multi-frame animation cycles for any pixel pet
+ * (built-in or user-created): `idle` blinks gently, `working` hops on the
+ * pixel grid, `happy` bounces, and `sleep` breathes slowly.
+ */
+export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPetFrameName): PixelPetCycle {
+	const base = svgTextToDataUrl(compilePixelFrameToSvg(pet, pet.frames[state]));
+	if (state === "idle") {
+		const blink = svgTextToDataUrl(compilePixelFrameToSvg(pet, pet.frames.sleep));
+		return { urls: [base, blink], durationsMs: [2100, 190] };
+	}
+	if (state === "working") {
+		const hop = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.working, pet.width, -1)));
+		return { urls: [base, hop], durationsMs: [280, 220] };
+	}
+	if (state === "happy") {
+		const bounce = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.happy, pet.width, -1)));
+		return { urls: [base, bounce], durationsMs: [240, 240] };
+	}
+	const rest = svgTextToDataUrl(compilePixelFrameToSvg(pet, shiftRowsVertical(pet.frames.sleep, pet.width, 1)));
+	return { urls: [base, rest], durationsMs: [920, 920] };
+}
+
+/**
+ * Parse a pixel pet JSON payload pasted directly from a MusePi session reply
+ * (accepts raw JSON or a ```json fenced block) and sanitize it safely.
+ */
+export function parsePixelPetFromText(rawText: string): PixelPetDefinition | null {
+	const trimmed = rawText.trim();
+	if (!trimmed) return null;
+	const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+	const candidate = fenceMatch ? fenceMatch[1]!.trim() : trimmed;
+	try {
+		const parsed: unknown = JSON.parse(candidate);
+		const clean = sanitizePixelPet(parsed);
+		if (!clean) return null;
+		return { ...clean, source: "custom", custom: true };
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Build a ready-to-send prompt so users can ask any MusePi session to generate
+ * or refine a pixel pet matching the exact importable schema.
+ */
+export function buildPixelPetDesignPrompt(opts: { brief: string; name?: string; palette?: string }): string {
+	const brief = opts.brief.trim() || "一只戴着暖金耳机的圆滚滚像素小猫";
+	const nameLine = opts.name?.trim() ? `\n- 名称：${opts.name.trim()}` : "";
+	const paletteLine = opts.palette?.trim() ? `\n- 配色偏好：${opts.palette.trim()}` : "";
+	return [
+		"请为 MusePi 设计一个原创的 16x14 像素宠物，**只输出一个可直接导入的 ```json 代码块**。",
+		`- 角色想法：${brief}${nameLine}${paletteLine}`,
+		"- 风格约束：参考简洁可爱的零描边像素方块语法（2–3 个主色调 + 柔和暗部色 + 清晰的 1x2 竖瞳），不要多余噪点。",
+		"- 必须包含 4 个等长 16x14 帧：`idle`、`working`、`happy`、`sleep`（`.` 表示透明像素，调色板 key 为单个字符，颜色仅限 #rgb/#rrggbb）。",
+		'- JSON 结构：{ id: "custom-<slug>", name, description, width: 16, height: 14, palette: { ... }, frames: { idle: [...14 rows], working: [...14 rows], happy: [...14 rows], sleep: [...14 rows] } }',
+		"- 请先核对每一行恰好 16 个字符、每帧恰好 14 行、所有字符都存在于 palette 或 `.`。",
+	].join("\n");
 }
 
 export function loadCustomPixelPets(): PixelPetDefinition[] {

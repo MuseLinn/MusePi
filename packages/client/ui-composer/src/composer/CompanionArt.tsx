@@ -91,7 +91,12 @@ import {
 	motionTransform,
 } from "@musepi/client-core/src/lib/companion-motion";
 import { projectFaceRing, projectOpenPolyline, toOpenPath } from "@musepi/client-core/src/lib/companion-sphere";
-import { BUILTIN_PIXEL_PETS, compilePixelPetToSvgStates } from "@musepi/client-core/src/lib/pixel-pets";
+import {
+	BUILTIN_PIXEL_PETS,
+	findPixelPetById,
+	type PixelPetDefinition,
+	type PixelPetFrameName,
+} from "@musepi/client-core/src/lib/pixel-pets";
 import {
 	type CSSProperties,
 	type AnimationEvent as ReactAnimationEvent,
@@ -103,6 +108,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { AnimatedPixelPet } from "./AnimatedPixelPet";
 import { AoraAvatar } from "./AoraAvatar";
 
 export type { GazeVec } from "@musepi/client-core/src/lib/companion-gaze";
@@ -1601,6 +1607,28 @@ export function CompanionArt({
 			</div>
 		);
 	}
+	// Pixel pets animate directly on the crisp integer pixel grid via AnimatedPixelPet.
+	if (art.mode === "pixel") {
+		const pixelPet = findPixelPetById(art.pkg.id);
+		if (pixelPet) {
+			const pixelState: PixelPetFrameName =
+				mood === "working" || mood === "analyzing" || mood === "dragging"
+					? "working"
+					: mood === "waiting" || mood === "error"
+						? "sleep"
+						: mood === "hover"
+							? "happy"
+							: "idle";
+			return (
+				<span
+					className="gui-pet-react-wrap gui-pet-react-wrap--pixel"
+					data-micro-reaction={microReaction ?? undefined}
+				>
+					<AnimatedPixelPet pet={pixelPet} state={pixelState} size={size} paused={frozen} />
+				</span>
+			);
+		}
+	}
 	// Sprite mode, and vector packages: both are packaged art drawn through
 	// the frame descriptor (a single-frame SVG reports one frame). Sheets keep
 	// their own scale slider because their intrinsic size is the frame grid.
@@ -1633,12 +1661,12 @@ export function CompanionArt({
 	);
 }
 
-const MINI_PET_ORDER = ["pixel:crab", "pixel:fox", "pixel:slime", "pixel:cat"] as const;
+const MINI_PET_ORDER = ["pixel:deepy", "pixel:crab", "pixel:musepi", "pixel:cat", "pixel:fox", "pixel:slime"] as const;
 
 /**
- * Compact pixel companions for active subagents beside the docked composer pet.
- * Respects `musepi-gui-pet-subagent-minis` and carries zero floor shadow/glow
- * (`docs/gui/companion.md` §7).
+ * Compact animated pixel companions for active subagents beside the docked
+ * composer pet. Respects `musepi-gui-pet-subagent-minis` and carries zero floor
+ * shadow/glow (`docs/gui/companion.md` §7).
  */
 export function SubagentMiniPets({
 	count,
@@ -1656,19 +1684,12 @@ export function SubagentMiniPets({
 		window.addEventListener(PET_CHANGED_EVENT, sync);
 		return () => window.removeEventListener(PET_CHANGED_EVENT, sync);
 	}, []);
-	const sprites = useMemo(() => {
-		return MINI_PET_ORDER.map(id => {
-			const pet = BUILTIN_PIXEL_PETS.find(p => p.id === id) ?? BUILTIN_PIXEL_PETS[0];
-			if (!pet) return null;
-			const compiled = compilePixelPetToSvgStates(pet);
-			return {
-				id: pet.id,
-				name: pet.name,
-				src: compiled.svgStates.working ?? compiled.spritesheet,
-			};
-		}).filter((x): x is { id: string; name: string; src: string } => x !== null);
+	const pets = useMemo<PixelPetDefinition[]>(() => {
+		return MINI_PET_ORDER.map(id => BUILTIN_PIXEL_PETS.find(p => p.id === id) ?? BUILTIN_PIXEL_PETS[0]).filter(
+			(x): x is PixelPetDefinition => x !== undefined,
+		);
 	}, []);
-	if ((!forceShow && !enabled) || count <= 0 || sprites.length === 0) return null;
+	if ((!forceShow && !enabled) || count <= 0 || pets.length === 0) return null;
 	const visible = Math.min(3, count);
 	const overflow = count - visible;
 	return (
@@ -1679,17 +1700,15 @@ export function SubagentMiniPets({
 			data-subagent-minis={count}
 		>
 			{Array.from({ length: visible }, (_, idx) => {
-				const item = sprites[idx % sprites.length]!;
+				const item = pets[idx % pets.length]!;
 				return (
-					<img
+					<AnimatedPixelPet
 						key={`${item.id}-${idx}`}
-						src={item.src}
-						alt={item.name}
-						width={size}
-						height={size}
+						pet={item}
+						state="working"
+						size={size}
 						className="gui-subagent-mini"
 						style={{ animationDelay: `${idx * 140}ms` }}
-						draggable={false}
 					/>
 				);
 			})}

@@ -1,15 +1,26 @@
 import { useLocale } from "@musepi/client-core";
 import {
-	compilePixelFrameToSvg,
 	isValidHexColor,
 	PIXEL_PET_FRAMES,
 	type PixelPetDefinition,
 	type PixelPetFrameName,
 	sanitizePixelPet,
-	svgTextToDataUrl,
 } from "@musepi/client-core/src/lib/pixel-pets";
-import { Copy, Download, Eraser, FlipHorizontal2, PaintBucket, Pencil, Trash2, Undo2, Upload } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+	Copy,
+	Download,
+	Eraser,
+	FlipHorizontal2,
+	PaintBucket,
+	Pause,
+	Pencil,
+	Play,
+	Trash2,
+	Undo2,
+	Upload,
+} from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { AnimatedPixelPet } from "./AnimatedPixelPet";
 
 type Tool = "pencil" | "eraser" | "fill";
 
@@ -85,13 +96,9 @@ export function PixelPetEditor({
 	const [newColor, setNewColor] = useState("#6366f1");
 	const [history, setHistory] = useState<Array<Record<PixelPetFrameName, string[]>>>([]);
 	const [error, setError] = useState<string | null>(null);
+	const [previewPaused, setPreviewPaused] = useState(false);
 	const paintingRef = useRef(false);
 	const importInputRef = useRef<HTMLInputElement | null>(null);
-
-	const previewUrl = useMemo(
-		() => svgTextToDataUrl(compilePixelFrameToSvg(draft, draft.frames[activeFrame])),
-		[draft, activeFrame],
-	);
 
 	const pushUndo = (): void => {
 		setHistory(prev => [
@@ -224,19 +231,19 @@ export function PixelPetEditor({
 					/>
 				</div>
 				<div className="gui-pixel-editor__preview">
-					<img
-						src={previewUrl}
-						alt={draft.name}
-						className="gui-pixel-editor__preview-lg"
-						style={{ imageRendering: "pixelated" }}
-					/>
-					<img
-						src={previewUrl}
-						alt=""
-						aria-hidden="true"
-						className="gui-pixel-editor__preview-sm"
-						style={{ imageRendering: "pixelated" }}
-					/>
+					<AnimatedPixelPet pet={draft} state={activeFrame} size={56} paused={previewPaused} />
+					<AnimatedPixelPet pet={draft} state={activeFrame} size={26} paused={previewPaused} />
+					<button
+						type="button"
+						className="gui-pixel-tool"
+						onClick={() => setPreviewPaused(v => !v)}
+						title={previewPaused ? (isZh ? "播放动画" : "Play preview") : isZh ? "暂停动画" : "Pause preview"}
+						aria-label={
+							previewPaused ? (isZh ? "播放动画" : "Play preview") : isZh ? "暂停动画" : "Pause preview"
+						}
+					>
+						{previewPaused ? <Play size={12} /> : <Pause size={12} />}
+					</button>
 				</div>
 			</div>
 

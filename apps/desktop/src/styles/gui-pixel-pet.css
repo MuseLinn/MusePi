@@ -349,3 +349,151 @@
 		animation: none;
 	}
 }
+
+/* Shared AnimatedPixelPet stage motions & live Companion Studio card */
+.gui-pixel-stage {
+	display: block;
+	image-rendering: pixelated;
+	object-fit: contain;
+	transform-origin: 50% 100%;
+}
+
+.gui-pixel-anim--idle {
+	animation: gui-pixel-breathe 2.4s ease-in-out infinite;
+}
+
+.gui-pixel-anim--working {
+	animation: gui-pixel-work 0.9s ease-in-out infinite;
+}
+
+.gui-pixel-anim--happy {
+	animation: gui-pixel-happy 0.68s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.gui-pixel-anim--sleep {
+	animation: gui-pixel-sleep 3.2s ease-in-out infinite;
+}
+
+@keyframes gui-pixel-breathe {
+	0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+	50% { transform: translate3d(0, -1px, 0) scale(1.02, 0.98); }
+}
+
+@keyframes gui-pixel-work {
+	0%, 100% { transform: translate3d(0, 0, 0); }
+	50% { transform: translate3d(0, -2.5px, 0); }
+}
+
+@keyframes gui-pixel-happy {
+	0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+	35% { transform: translate3d(0, -4px, 0) scale(1.05, 0.95); }
+	70% { transform: translate3d(0, 0, 0) scale(0.97, 1.03); }
+}
+
+@keyframes gui-pixel-sleep {
+	0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); opacity: 0.92; }
+	50% { transform: translate3d(0, 1px, 0) scale(1.03, 0.96); opacity: 0.84; }
+}
+
+.gui-motion-off .gui-pixel-stage {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pixel-stage {
+		animation: none;
+	}
+}
+
+.gui-pet-studio {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	padding: 14px 16px;
+	border-radius: 14px;
+	border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 78%, transparent);
+	margin-bottom: 10px;
+}
+
+.gui-pet-studio__stage {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
+
+.gui-pet-studio__canvas {
+	width: 72px;
+	height: 72px;
+	border-radius: 14px;
+	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	background: color-mix(in oklab, var(--card) 75%, transparent);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.gui-pet-studio__meta {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-pet-studio__title {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-pet-studio__desc {
+	font-size: 12px;
+	color: var(--color-text-muted);
+	max-width: 320px;
+}
+
+.gui-pet-studio__moods {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.gui-pet-source-badge {
+	display: inline-flex;
+	align-items: center;
+	height: 17px;
+	padding: 0 5px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.02em;
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+.gui-pet-source-badge--mit {
+	color: #3b82f6;
+	background: rgba(59, 130, 246, 0.12);
+	border-color: rgba(59, 130, 246, 0.28);
+}
+
+.gui-pixel-session-box {
+	margin-top: 10px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 82%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
