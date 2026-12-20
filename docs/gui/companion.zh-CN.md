@@ -31,9 +31,9 @@ lang: zh-CN
 
 `ThinkingOrb` **不是**伙伴。它保持为智能体头像与顶栏活动指示器。
 
-## 2. 两种绘制模式
+## 2. 三种绘制模式
 
-伙伴只有两个渲染器，而选择本身不保存模式。`CompanionArtFormat = "vector" | "sprite"` 由解析出的 id 推导——`artFormatForPackage` 把 `format:"svg"` 映射到 vector、把 sheet/atlas 映射到 sprite，内置球体是 vector。设置页与引导页先选模式，网格只显示该模式下的形象；精灵表导入只在 sprite 下出现，而 vector 下列出内置球体与 SVG 导入。切换模式会恢复该模式上一次的选择（`musepi-gui-pet-vector-id` / `musepi-gui-pet-sprite-id`），而 `musepi-gui-pet-id` 始终是唯一的当前选择，所以模式出现之前存下的数据靠推导解析，而不是靠一次迁移写入。
+伙伴始终只保存一个当前选择 id，`CompanionArtFormat = "vector" | "pixel" | "sprite"` 由它推导——`artFormatForPackage` 把 `pixel:` id 映射到 pixel（经 RLE SVG 编译为 `format:"svgset"` 并禁用平滑），把 `format:"svg"` 映射到 vector，把 sheet/atlas 映射到 sprite，内置球体是 vector。设置页与引导页先选模式，网格只显示该模式下的形象；pixel 下列出四个原创内置像素宠物与保存在 `musepi-gui-pixel-pets` 的用户创建/编辑宠物，精灵表导入只在 sprite 下出现，vector 下列出内置球体与 SVG 导入。切换模式会恢复该模式上一次的选择（`musepi-gui-pet-vector-id` / `musepi-gui-pet-pixel-id` / `musepi-gui-pet-sprite-id`），而 `musepi-gui-pet-id` 始终是唯一的当前选择。非持久化手势轴微反应（`punct` / `send` / `complete` / `copy`，由 `musepi-gui-pet-micro-reactions` 控制）通过 `data-micro-reaction` 驱动，不写入情绪状态，也不增加任何底部阴影或地面发光；`musepi-gui-pet-subagent-minis` 保存后续子代理迷你宠物的可选开关偏好。
 
 ## 3. 预置
 

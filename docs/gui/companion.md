@@ -30,9 +30,9 @@ English | [中文](companion.zh-CN.md)
 
 `ThinkingOrb` is **not** a companion. It stays the agent avatar and the top-bar activity indicator.
 
-## 2. Two drawing modes
+## 2. Three drawing modes
 
-The companion has exactly two renderers, and the selection never stores a mode. `CompanionArtFormat = "vector" | "sprite"` is derived from the resolved id — `artFormatForPackage` maps `format:"svg"` to vector and sheet/atlas to sprite, and the builtin sphere is vector. Settings and first-run choose the mode first and the grid shows only that mode's pets; spritesheet import appears only under sprite, while vector lists the builtin sphere and SVG imports. Switching modes restores that mode's last pick (`musepi-gui-pet-vector-id` / `musepi-gui-pet-sprite-id`), and `musepi-gui-pet-id` stays the single active selection, so data stored before modes existed resolves by derivation instead of a migration write.
+The companion keeps a single active selection id, and `CompanionArtFormat = "vector" | "pixel" | "sprite"` is derived from it — `artFormatForPackage` maps `pixel:` ids to pixel (compiled via RLE SVG into `format:"svgset"` with `smooth: false`), `format:"svg"` to vector, and sheet/atlas to sprite, while the builtin sphere is vector. Settings and first-run choose the mode first and the grid shows only that mode's pets; pixel mode exposes the four original built-in pets plus user-created/edited pets stored under `musepi-gui-pixel-pets`, spritesheet import appears only under sprite, and vector lists the builtin sphere and SVG imports. Switching modes restores that mode's last pick (`musepi-gui-pet-vector-id` / `musepi-gui-pet-pixel-id` / `musepi-gui-pet-sprite-id`), and `musepi-gui-pet-id` stays the single active selection. Non-persistent gesture-axis micro-reactions (`punct` / `send` / `complete` / `copy`, toggled by `musepi-gui-pet-micro-reactions`) animate via `data-micro-reaction` without writing mood state or adding any floor shadow/glow; `musepi-gui-pet-subagent-minis` stores the opt-in preference for future subagent mini-pets.
 
 ## 3. Presets
 
