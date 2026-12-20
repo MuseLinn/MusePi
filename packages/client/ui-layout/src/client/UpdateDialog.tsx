@@ -1,10 +1,12 @@
 import { Markdown, t, useLocale } from "@musepi/client-core";
 import {
 	checkAppUpdates,
+	downloadInstaller,
 	downloadUpdate,
 	flashUpdateAttention,
 	getUpdateNotes,
 	getUpdateState,
+	onUpdateAvailable,
 	onUpdateState,
 	openExternalUrl,
 	type UpdateCheckResult,
@@ -164,9 +166,16 @@ export function UpdateDialog(): ReactNode {
 			}
 		});
 
+		const unsubAvailable = onUpdateAvailable(result => {
+			if (!result?.latest) return;
+			setCheckResult(result);
+			setVersion(result.latest);
+		});
+
 		return () => {
 			unsubState();
 			unsubUx();
+			unsubAvailable();
 		};
 	}, []);
 
@@ -281,6 +290,7 @@ export function UpdateDialog(): ReactNode {
 	// version line still shows when the card settles on "up to date".
 	const manualVersion = snap?.version ?? checkResult?.latest ?? checkResult?.current ?? version ?? "";
 	const manualAvailable = manualStatus === "available" || (manualStatus === "idle" && checkResult?.newer === true);
+	const manualInstallerUrl = checkResult?.otaCapable === false && checkResult.url ? checkResult.url : null;
 	const manualBusy =
 		mode === "manual" &&
 		(checking ||
@@ -314,7 +324,11 @@ export function UpdateDialog(): ReactNode {
 		if (manualStatus === "downloaded") {
 			void doInstall();
 		} else if (manualAvailable) {
-			void downloadUpdate();
+			if (manualInstallerUrl) {
+				void downloadInstaller(manualInstallerUrl);
+			} else {
+				void downloadUpdate();
+			}
 		}
 	};
 
@@ -426,7 +440,11 @@ export function UpdateDialog(): ReactNode {
 						) : mode === "manual" ? (
 							!manualBusy && (manualStatus === "downloaded" || manualAvailable) ? (
 								<button type="button" className="gui-btn gui-btn-primary" onClick={manualPrimary}>
-									{manualStatus === "downloaded" ? t("settings.restartNow") : t("settings.downloadUpdate")}
+									{manualStatus === "downloaded"
+										? t("settings.restartNow")
+										: manualInstallerUrl
+											? t("settings.downloadInstaller")
+											: t("settings.downloadUpdate")}
 								</button>
 							) : null
 						) : (

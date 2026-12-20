@@ -210,4 +210,41 @@ describe("manual update card", () => {
 		expect(bar).not.toBeNull();
 		expect(bar?.style.transform).toBe("scaleX(0.42)");
 	});
+
+	test("falls back to downloadInstaller on non-OTA builds", async () => {
+		const installerUrls: string[] = [];
+		let otaCalls = 0;
+		const releaseUrl = "https://github.com/MuseLinn/MusePi/releases/latest";
+		(window as unknown as Record<string, unknown>).electronAPI = {
+			platform: "darwin",
+			getUpdateState: async () => ({ status: "idle" }),
+			onUpdateState: () => () => {},
+			checkUpdates: async () => ({
+				enabled: true,
+				newer: true,
+				latest: "9.9.9",
+				current: "1.2.3",
+				otaCapable: false,
+				url: releaseUrl,
+			}),
+			getUpdateNotes: async () => null,
+			downloadUpdate: async () => {
+				otaCalls += 1;
+				return { ok: true };
+			},
+			downloadInstaller: async (url: string) => {
+				installerUrls.push(url);
+				return { ok: true };
+			},
+		};
+		await renderDialog();
+		await openManualCard();
+		const btn = [...document.querySelectorAll<HTMLButtonElement>(".gui-dialog button")].find(
+			node => node.textContent?.trim() === t("settings.downloadInstaller"),
+		);
+		expect(btn).toBeDefined();
+		await act(async () => btn!.click());
+		expect(installerUrls).toEqual([releaseUrl]);
+		expect(otaCalls).toBe(0);
+	});
 });

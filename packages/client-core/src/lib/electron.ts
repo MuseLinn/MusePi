@@ -687,14 +687,14 @@ export async function setUpdateAutoRestart(enabled: boolean): Promise<boolean> {
 export function onUpdateAvailable(cb: (result: UpdateCheckResult) => void): () => void {
 	if (!isElectron()) return () => {};
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
-	return electronAPI.onUpdateAvailable(cb);
+	return electronAPI.onUpdateAvailable?.(cb) ?? (() => {});
 }
 
 /** Live updater state pushes (idle/checking/preparing/downloading/downloaded/error). */
 export function onUpdateState(cb: (state: UpdaterState) => void): () => void {
 	if (!isElectron()) return () => {};
 	const { electronAPI } = window as unknown as { electronAPI: ElectronAPI };
-	return electronAPI.onUpdateState(cb);
+	return electronAPI.onUpdateState?.(cb) ?? (() => {});
 }
 
 /** Current updater state snapshot (idle/available/checking/preparing/
