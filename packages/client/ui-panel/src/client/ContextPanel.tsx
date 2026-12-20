@@ -1026,7 +1026,7 @@ export function ContextPanel({
 	// pointer alone loses the moves that leave the handle, so the drag would
 	// stall the moment it crossed onto the page.
 	const [gestureShield, setGestureShield] = useState(false);
-	const resizeGhostRef = useRef<HTMLDivElement | null>(null);
+	useEffect(() => () => document.body.classList.remove("gui-resizing"), []);
 	const resizeDrag = usePointerDrag({
 		onDragStart: () => {
 			widthDraggingRef.current = true;
@@ -1064,13 +1064,10 @@ export function ContextPanel({
 			// gated during the drag; setWidth alone may bail out when the
 			// settled value equals the last move value).
 			setPanelOccupancy({ open, maximized: getPanelMaximized(), width: settled });
-			// Keep `body.gui-resizing` active through the committed frame so the
-			// panel stays crisp with no 220ms fold width transition after drag.
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					document.body.classList.remove("gui-resizing");
-				});
-			});
+			// Commit layout while transitions are suppressed, then clear
+			// `body.gui-resizing` synchronously so fold/expand animations never get stuck.
+			void panel?.offsetWidth;
+			document.body.classList.remove("gui-resizing");
 		},
 		onTap: () => setGestureShield(false),
 	});
@@ -2581,18 +2578,15 @@ export function ContextPanel({
 			 * state check ignores foreign pointer ids), so sharing the node
 			 * costs the strip drag nothing. */}
 			{createPortal(
-				<>
-					<div
-						className="gui-drag-shield gui-panel-drag-shield"
-						data-active={gestureShield || stripDragId !== null ? "" : undefined}
-						data-resize-active={gestureShield ? "" : undefined}
-						onPointerMove={resizeDrag.onPointerMove}
-						onPointerUp={resizeDrag.onPointerUp}
-						onPointerCancel={resizeDrag.onPointerCancel}
-						aria-hidden
-					/>
-					<div ref={resizeGhostRef} className="gui-resize-preview" data-panel-resize-ghost="" aria-hidden />
-				</>,
+				<div
+					className="gui-drag-shield gui-panel-drag-shield"
+					data-active={gestureShield || stripDragId !== null ? "" : undefined}
+					data-resize-active={gestureShield ? "" : undefined}
+					onPointerMove={resizeDrag.onPointerMove}
+					onPointerUp={resizeDrag.onPointerUp}
+					onPointerCancel={resizeDrag.onPointerCancel}
+					aria-hidden
+				/>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}
 			{wrapPanel(

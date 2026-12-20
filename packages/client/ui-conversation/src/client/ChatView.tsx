@@ -4788,36 +4788,24 @@ export function ChatView({
 		if (!showChat) return;
 		const el = chatRowRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
-		let pendingDuringResize = false;
+		let frame = 0;
 		const flush = (): void => {
+			frame = 0;
 			const width = Math.floor(el.getBoundingClientRect().width);
 			// Bail out on the unchanged width: ResizeObserver fires on mount
 			// and again for the same settled size, and each identical write
 			// re-rendered the whole ChatView subtree during a session switch.
 			setChatRowWidth(prev => (prev === width ? prev : width));
 		};
-		const update = (): void => {
-			// Never re-render the full ChatView tree on every live drag frame;
-			// flush the settled row width once as soon as the drag finishes.
-			if (document.body.classList.contains("gui-resizing")) {
-				pendingDuringResize = true;
-				return;
-			}
-			flush();
+		const schedule = (): void => {
+			if (!frame) frame = requestAnimationFrame(flush);
 		};
 		flush();
-		const observer = new ResizeObserver(update);
+		const observer = new ResizeObserver(schedule);
 		observer.observe(el);
-		const bodyObserver = new MutationObserver(() => {
-			if (pendingDuringResize && !document.body.classList.contains("gui-resizing")) {
-				pendingDuringResize = false;
-				flush();
-			}
-		});
-		bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
 		return () => {
+			if (frame) cancelAnimationFrame(frame);
 			observer.disconnect();
-			bodyObserver.disconnect();
 		};
 	}, [showChat]);
 

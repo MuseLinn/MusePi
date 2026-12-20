@@ -1560,11 +1560,10 @@ function AppInner(): ReactNode {
 				applyWidth();
 				writeSideWidth(latest);
 			}
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					document.body.classList.remove("gui-resizing");
-				});
-			});
+			// Commit layout while transitions are suppressed, then clear
+			// `body.gui-resizing` synchronously so rail/panel animations stay live.
+			void shell?.offsetWidth;
+			document.body.classList.remove("gui-resizing");
 		};
 		document.addEventListener("mousemove", onMove);
 		document.addEventListener("mouseup", onUp);
