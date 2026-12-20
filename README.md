@@ -171,13 +171,16 @@ Run the release workflow only for an explicit release request. Version and chang
 
 ## Acknowledgements
 
-MusePi's architecture draws on ideas from several agent harnesses. We are grateful to their authors for publishing their designs openly:
+MusePi's architecture and interface draw on ideas from several open-source projects. We are grateful to their authors for publishing their designs openly:
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — the all-plugin Cordis composition model, capability seams, and generated-document gates that MusePi's extension system is built to align with.
 - [pi](https://github.com/badlogic/pi-mono) — the upstream this project forked from.
 - The Cordis framework and the Superpowers and Modern Web Guidance plugin ecosystems, which MusePi consumes directly.
+- [obsidian-prism](https://github.com/RMvdesi/obsidian-prism) (`GPL-3.0-only`, by `RMvdesi`) — design reference only (clean-room Apache-2.0 implementation; zero code, stylesheets, or assets copied) for interactive ideas including pointer-tracking edge lighting, welcome usage equivalents, composer bottom prism rim, context-menu quick-action rails, and the multi-pet composer stage. MusePi is independent and not affiliated with or endorsed by obsidian-prism or RMvdesi.
+- [claudenoshujin/claude-web](https://github.com/claudenoshujin/claude-web) (by `lulu`) — design reference for companion stacking interaction concepts.
+- [wp3171216237/dsh-TUI](https://github.com/wp3171216237/dsh-TUI) (`MIT`, Copyright (c) 2026 chimney / `@wp3171216237`) — visual concept inspiration (cobalt-blue, white-belly pixel whale with water spout) for the `pixel:deepy` companion.
 
-These are design references. MusePi versions independently, and the code, documentation, and defaults in this repository are its own.
+These are design references (unless marked as direct upstream or consumed dependencies). MusePi versions independently, and the code, documentation, and defaults in this repository are its own.
 
 ## License
 

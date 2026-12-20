@@ -171,13 +171,16 @@ Windows 安装器先在 WebView2 向导中收集语言与安装选项，检查 M
 
 ## 致谢
 
-MusePi 的架构借鉴了若干 agent harness 的公开设计。感谢这些项目把设计开放出来：
+MusePi 的架构与交互借鉴了若干开源项目的公开设计。感谢这些项目把设计开放出来：
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)：全插件 Cordis 组合模型、能力缝，以及生成式文档门禁，MusePi 的扩展体系以此对齐。
 - [pi](https://github.com/badlogic/pi-mono)：本项目的上游分支来源。
 - Cordis 框架，以及 MusePi 直接使用的 Superpowers、Modern Web Guidance 插件生态。
+- [obsidian-prism](https://github.com/RMvdesi/obsidian-prism)（`GPL-3.0-only`，作者 `RMvdesi`）：仅作设计参考（clean-room Apache-2.0 独立实现，未复制任何代码、样式表或素材），涵盖指针追光边缘、空态统计等效文案、输入框底部棱镜反光、右键快捷操作栏与多宠互动舞台等交互理念。MusePi 为独立项目，与 obsidian-prism 或 RMvdesi 无附属或背书关系。
+- [claudenoshujin/claude-web](https://github.com/claudenoshujin/claude-web)（作者 `lulu`）：伙伴叠罗汉互动概念的设计参考。
+- [wp3171216237/dsh-TUI](https://github.com/wp3171216237/dsh-TUI)（`MIT`，Copyright (c) 2026 chimney / `@wp3171216237`）：`pixel:deepy`（「小深鲸」）的视觉概念灵感来源（钴蓝白肚像素鲸与喷水动作）。
 
-以上仅作设计参考。MusePi 独立发版，本仓库的代码、文档与默认值均为自有实现。
+除标明为上游分支或直接依赖的项目外，以上仅作设计参考。MusePi 独立发版，本仓库的代码、文档与默认值均为自有实现。
 
 ## 许可证
 
