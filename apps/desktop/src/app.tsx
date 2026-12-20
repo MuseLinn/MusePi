@@ -1530,33 +1530,23 @@ function AppInner(): ReactNode {
 		const pill = band?.querySelector<HTMLElement>(".gui-split-grip");
 		band?.setAttribute("data-resizing", "");
 		pill?.setAttribute("data-resizing", "");
-		// Show an isolated dashed preview box matching the sidebar card instead
-		// of mutating `--gui-side-w` per frame, so drag moves never reflow the
-		// shell or re-blur glass layers.
+		// Real-time live resize: update `--gui-side-w` directly inside one rAF
+		// per frame (zero React setState or localStorage writes during drag),
+		// now that ChatView's hot ResizeObservers no longer re-render the tree
+		// per pixel. Keep `body.gui-resizing` through double-rAF on release so
+		// the 220ms fold transition never fires after a drag.
 		const shell = document.querySelector<HTMLElement>(".gui-shell");
-		const sidePane = document.querySelector<HTMLElement>(".gui-pane-side");
-		const paneRect = sidePane?.getBoundingClientRect();
-		const bandRect = band?.getBoundingClientRect();
-		const preview = document.createElement("div");
-		preview.className = "gui-resize-preview";
-		preview.setAttribute("aria-hidden", "true");
-		preview.style.top = `${paneRect ? paneRect.top : bandRect ? bandRect.top : 0}px`;
-		preview.style.height = `${paneRect ? paneRect.height : bandRect ? bandRect.height : window.innerHeight}px`;
-		preview.style.left = `${paneRect ? paneRect.left : 0}px`;
-		preview.style.width = `${paneRect ? paneRect.width : startW}px`;
-		document.body.appendChild(preview);
-		requestAnimationFrame(() => preview.setAttribute("data-active", ""));
 		let latest = startW;
 		let moved = false;
 		let frame = 0;
-		const applyPreview = (): void => {
+		const applyWidth = (): void => {
 			frame = 0;
-			preview.style.width = `${latest}px`;
+			shell?.style.setProperty("--gui-side-w", `${latest}px`);
 		};
 		const onMove = (e: MouseEvent): void => {
 			latest = Math.min(max, Math.max(min, startW + (e.clientX - startX)));
 			moved = true;
-			if (!frame) frame = requestAnimationFrame(applyPreview);
+			if (!frame) frame = requestAnimationFrame(applyWidth);
 		};
 		const onUp = (): void => {
 			document.removeEventListener("mousemove", onMove);
@@ -1564,14 +1554,10 @@ function AppInner(): ReactNode {
 			window.removeEventListener("blur", onUp);
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
-			preview.remove();
 			band?.removeAttribute("data-resizing");
 			pill?.removeAttribute("data-resizing");
-			// Commit the final width while `body.gui-resizing` keeps width
-			// transitions suppressed, then release the flag after paint so the
-			// sidebar snaps in one frame instead of running its 220ms fold ease.
 			if (moved) {
-				shell?.style.setProperty("--gui-side-w", `${latest}px`);
+				applyWidth();
 				writeSideWidth(latest);
 			}
 			requestAnimationFrame(() => {

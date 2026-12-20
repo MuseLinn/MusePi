@@ -4752,7 +4752,7 @@ export function ChatView({
 	// change is carried by a translate FLIP on the wrap itself.
 	const composerHostRef = useRef<HTMLDivElement | null>(null);
 	const scenesRef = useRef<HTMLDivElement | null>(null);
-	const [composerHostBox, setComposerHostBox] = useState<{
+	const composerHostBoxRef = useRef<{
 		left: number;
 		top: number;
 		width: number;
@@ -4788,17 +4788,37 @@ export function ChatView({
 		if (!showChat) return;
 		const el = chatRowRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
-		const update = (): void => {
+		let pendingDuringResize = false;
+		const flush = (): void => {
 			const width = Math.floor(el.getBoundingClientRect().width);
 			// Bail out on the unchanged width: ResizeObserver fires on mount
 			// and again for the same settled size, and each identical write
 			// re-rendered the whole ChatView subtree during a session switch.
 			setChatRowWidth(prev => (prev === width ? prev : width));
 		};
-		update();
+		const update = (): void => {
+			// Never re-render the full ChatView tree on every live drag frame;
+			// flush the settled row width once as soon as the drag finishes.
+			if (document.body.classList.contains("gui-resizing")) {
+				pendingDuringResize = true;
+				return;
+			}
+			flush();
+		};
+		flush();
 		const observer = new ResizeObserver(update);
 		observer.observe(el);
-		return () => observer.disconnect();
+		const bodyObserver = new MutationObserver(() => {
+			if (pendingDuringResize && !document.body.classList.contains("gui-resizing")) {
+				pendingDuringResize = false;
+				flush();
+			}
+		});
+		bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+		return () => {
+			observer.disconnect();
+			bodyObserver.disconnect();
+		};
 	}, [showChat]);
 
 	/**
@@ -4858,20 +4878,29 @@ export function ChatView({
 	// keeps its geometry and only the wrap inside changes place.
 	const measureComposerHost = useCallback((): void => {
 		const scenes = scenesRef.current;
+		const host = composerHostRef.current;
 		const card = store ? chatColumnRef.current : welcomeCardRef.current;
-		if (!scenes || !card) return;
+		if (!scenes || !host || !card) return;
 		const a = card.getBoundingClientRect();
 		const b = scenes.getBoundingClientRect();
 		const next = { left: a.left - b.left, top: a.top - b.top, width: a.width, height: a.height };
-		setComposerHostBox(prev =>
+		const prev = composerHostBoxRef.current;
+		if (
 			prev &&
 			Math.abs(prev.left - next.left) < 0.5 &&
 			Math.abs(prev.top - next.top) < 0.5 &&
 			Math.abs(prev.width - next.width) < 0.5 &&
 			Math.abs(prev.height - next.height) < 0.5
-				? prev
-				: next,
-		);
+		) {
+			return;
+		}
+		composerHostBoxRef.current = next;
+		// Write directly to the host DOM node so live panel drags keep the
+		// floating composer locked to the card with zero React re-renders.
+		host.style.left = `${next.left}px`;
+		host.style.top = `${next.top}px`;
+		host.style.width = `${next.width}px`;
+		host.style.height = `${next.height}px`;
 	}, [store]);
 	useLayoutEffect(() => {
 		measureComposerHost();
@@ -7026,12 +7055,7 @@ export function ChatView({
 								</div>
 							</div>
 						)}
-						<div
-							ref={composerHostRef}
-							className="gui-composer-host"
-							data-mode={store ? "session" : "welcome"}
-							style={composerHostBox ?? undefined}
-						>
+						<div ref={composerHostRef} className="gui-composer-host" data-mode={store ? "session" : "welcome"}>
 							<div
 								ref={composerWrapRef}
 								className={

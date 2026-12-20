@@ -1033,41 +1033,23 @@ export function ContextPanel({
 			resizeStartRef.current = width;
 			resizeWidthRef.current = width;
 			maxWidthRef.current = measureCap();
-			const ghost = resizeGhostRef.current;
-			const panel = panelRef.current;
-			if (ghost && panel) {
-				const rect = panel.getBoundingClientRect();
-				ghost.dataset.anchorRight = String(rect.right);
-				ghost.style.left = `${rect.left}px`;
-				ghost.style.width = `${rect.width}px`;
-				ghost.style.top = `${rect.top}px`;
-				ghost.style.height = `${rect.height}px`;
-				ghost.setAttribute("data-active", "");
-			}
-			// body.gui-resizing freezes text selection and disables width transitions.
+			// body.gui-resizing freezes text selection, disables width transitions,
+			// and pauses full-tree ChatView ResizeObserver setStates for smooth live drag.
 			document.body.classList.add("gui-resizing");
 		},
 		onDragMove: ctx => {
 			const budget = maxWidthRef.current;
 			const next = Math.min(budget, Math.max(MIN_PANEL_WIDTH, resizeStartRef.current + (ctx.startX - ctx.x)));
 			resizeWidthRef.current = next;
-			// Resize an isolated dashed preview box (`contain: strict`) instead of
-			// mutating panel.style.width per frame: zero shell/iframe reflow while
-			// keeping the 1px dashed border and card corners crisp at any width.
-			const ghost = resizeGhostRef.current;
-			if (ghost) {
-				const anchorRight = Number(ghost.dataset.anchorRight ?? "0");
-				ghost.style.left = `${anchorRight - next}px`;
-				ghost.style.width = `${next}px`;
-			}
+			// Real-time live width update directly on the panel DOM node (zero
+			// React setState during drag); ChatView's hot ResizeObservers are
+			// muted while `body.gui-resizing` is set so every frame stays fast.
+			const panel = panelRef.current;
+			if (panel) panel.style.width = `${Math.max(PANEL_WIDTH_COLLAPSE_PX, next)}px`;
 		},
 		onDragEnd: () => {
 			setGestureShield(false);
 			widthDraggingRef.current = false;
-			const ghost = resizeGhostRef.current;
-			if (ghost) {
-				ghost.removeAttribute("data-active");
-			}
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
 			const settled = Math.min(maxWidthRef.current, snapWidth(resizeWidthRef.current));
@@ -1083,8 +1065,7 @@ export function ContextPanel({
 			// settled value equals the last move value).
 			setPanelOccupancy({ open, maximized: getPanelMaximized(), width: settled });
 			// Keep `body.gui-resizing` active through the committed frame so the
-			// panel snaps cleanly to the preview box instead of running its 220ms
-			// fold width transition.
+			// panel stays crisp with no 220ms fold width transition after drag.
 			requestAnimationFrame(() => {
 				requestAnimationFrame(() => {
 					document.body.classList.remove("gui-resizing");
