@@ -63,6 +63,8 @@ interface SessionTabActions {
 	onDelete(id: string): void;
 	onCloseOthers(id: string): void;
 	onClose(id: string): void;
+	onSplitRight?(id: string): void;
+	onSplitDown?(id: string): void;
 }
 
 function tabMenuItems(
@@ -92,6 +94,25 @@ function tabMenuItems(
 				]),
 		{ label: t("general.exportMarkdown"), icon: "download", onSelect: () => actions.onExport(tab.id) },
 		{ label: t("general.openMiniChat"), icon: "chat-1", onSelect: () => actions.onOpenMiniChat(tab.id) },
+		...(actions.onSplitRight
+			? [
+					{
+						label: "向右分栏",
+						icon: "layout-right",
+						divider: true,
+						onSelect: () => actions.onSplitRight?.(tab.id),
+					},
+				]
+			: []),
+		...(actions.onSplitDown
+			? [
+					{
+						label: "向下分栏",
+						icon: "layout-bottom",
+						onSelect: () => actions.onSplitDown?.(tab.id),
+					},
+				]
+			: []),
 		...(botLane
 			? []
 			: [
