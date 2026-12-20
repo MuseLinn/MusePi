@@ -34,8 +34,23 @@ import {
 	useUiThemePreferences,
 } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import {
+	readSmoothCaretEnabled,
+	setSmoothCaretEnabled,
+} from "@musepi/client-core/src/components/composer/composer-smooth-caret";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import {
+	applyInterfaceLayoutToDocument,
+	type InterfaceLayout,
+	readInterfaceLayout,
+} from "@musepi/client-core/src/lib/interface-layout";
+import {
+	readWelcomeStatsMode,
+	setWelcomeStatsMode,
+	type WelcomeStatsMode,
+} from "@musepi/client-core/src/lib/usage-insights";
+import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { DONE_KEY, onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
@@ -1431,6 +1446,21 @@ export function OnboardingOverlay({
 }): ReactNode {
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
+	const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
+	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(readInterfaceLayout);
+	const [welcomeStatsMode, setWelcomeStatsModeState] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
+	const [smoothCaret, setSmoothCaretState] = useState<boolean>(readSmoothCaretEnabled);
+	const isZh = (typeof navigator !== "undefined" ? navigator.language : "zh-CN").toLowerCase().startsWith("zh");
+	const goToStep = useCallback((next: number): void => {
+		const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
+		setStep(prev => {
+			if (clamped !== prev) setStepDir(clamped > prev ? "fwd" : "back");
+			return clamped;
+		});
+	}, []);
+	useEffect(() => {
+		applyInterfaceLayoutToDocument(interfaceLayout);
+	}, [interfaceLayout]);
 	// First run recommends session tabs; a manual replay reads the current
 	// preference instead of silently turning the feature on again.
 	const [sessionTabsEnabled, setSessionTabsEnabledState] = useState(() =>
@@ -1591,6 +1621,7 @@ export function OnboardingOverlay({
 				closing ? " gui-onboarding-backdrop--closing" : ""
 			}`}
 		>
+			<div className="gui-onboarding-aurora" aria-hidden="true" />
 			<div className={`gui-onboarding-card gui-liquid-glass${closing ? " gui-onboarding-card--closing" : ""}`}>
 				<div className="gui-onboarding-topbar">
 					<span className="gui-onboarding-badge">{t("settings.onboardingBadge")}</span>
@@ -1632,6 +1663,7 @@ export function OnboardingOverlay({
 						 * the optional branches (import/personalize/feature tour)
 						 * live in the done step's accordion and never block Enter. */}
 						<FadeScroll className="gui-obo-step-body">
+							<div className="gui-obo-step-motion" key={`step-pane-${step}`} data-step-dir={stepDir}>
 							{step === 0 && (
 								<>
 									<LanguageSetup />
@@ -1640,18 +1672,86 @@ export function OnboardingOverlay({
 							)}
 							{step === 1 && <ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />}
 							{step === 2 && (
-								<SessionTabsSetup
-									enabled={sessionTabsEnabled}
-									onChange={enabled => {
-										setSessionTabsEnabledState(enabled);
-										setSessionTabsEnabled(enabled);
-									}}
-								/>
+								<>
+									<SessionTabsSetup
+										enabled={sessionTabsEnabled}
+										onChange={enabled => {
+											setSessionTabsEnabledState(enabled);
+											setSessionTabsEnabled(enabled);
+										}}
+									/>
+									<div className="gui-obo-enhancements">
+										<div className="gui-obo-section-lbl">{isZh ? "界面布局" : "Interface Layout"}</div>
+										<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
+										<div className="gui-obo-toggle-row">
+											<div>
+												<div className="text-[12.5px] font-medium">
+													{isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
+												</div>
+												<div className="text-[11.5px] text-[var(--color-text-muted)]">
+													{isZh ? "空态展示轻量用量、热力图与书籍等效换算。" : "Show compact usage, heatmap, and book equivalents."}
+												</div>
+											</div>
+											<Segmented<WelcomeStatsMode>
+												className="gui-seg--compact"
+												ariaLabel={isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
+												value={welcomeStatsMode}
+												options={[
+													{ value: "compact", label: isZh ? "精简" : "Compact" },
+													{ value: "expanded", label: isZh ? "展开" : "Expanded" },
+													{ value: "hidden", label: isZh ? "关闭" : "Off" },
+												]}
+												onChange={next => {
+													setWelcomeStatsModeState(next);
+													setWelcomeStatsMode(next);
+												}}
+											/>
+										</div>
+										<div className="gui-obo-toggle-row">
+											<div>
+												<div className="text-[12.5px] font-medium">
+													{isZh ? "平滑打字光标" : "Smooth typing caret"}
+												</div>
+												<div className="text-[11.5px] text-[var(--color-text-muted)]">
+													{isZh ? "让输入框光标在移动和输入时更流畅自然。" : "Glide the composer caret smoothly while typing."}
+												</div>
+											</div>
+											<Switch
+												checked={smoothCaret}
+												ariaLabel={isZh ? "平滑打字光标" : "Smooth typing caret"}
+												onChange={next => {
+													setSmoothCaretState(next);
+													setSmoothCaretEnabled(next);
+												}}
+											/>
+										</div>
+									</div>
+								</>
 							)}
 							{step === 3 && (
 								<OnboardingVoiceSetup rpc={rpc} selectedKey={voiceModelKey} onSelectedKey={setVoiceModelKey} />
 							)}
 							{step === 4 && (
+								<>
+								<div className="gui-obo-summary-grid" aria-label={isZh ? "当前配置摘要" : "Setup summary"}>
+									<span className="gui-obo-summary-chip">
+										{interfaceLayout === "knowledge"
+											? isZh ? "布局 · 知识工作" : "Layout · Knowledge"
+											: isZh ? "布局 · 软件工程" : "Layout · Engineering"}
+									</span>
+									<span className="gui-obo-summary-chip">
+										{smoothCaret
+											? isZh ? "平滑光标 · 开启" : "Smooth caret · On"
+											: isZh ? "平滑光标 · 关闭" : "Smooth caret · Off"}
+									</span>
+									<span className="gui-obo-summary-chip">
+										{welcomeStatsMode === "hidden"
+											? isZh ? "空态统计 · 关闭" : "Stats · Off"
+											: welcomeStatsMode === "expanded"
+												? isZh ? "空态统计 · 展开" : "Stats · Expanded"
+												: isZh ? "空态统计 · 精简" : "Stats · Compact"}
+									</span>
+								</div>
 								<div className="gui-obo-branches">
 									<div className="gui-obo-branch">
 										<button
@@ -1796,13 +1896,23 @@ export function OnboardingOverlay({
 										</Reveal>
 									</div>
 								</div>
+								</>
 							)}
+							</div>
 						</FadeScroll>
-						<div className="gui-onboarding-dots">
+						<div className="gui-onboarding-dots" role="tablist" aria-label={isZh ? "引导步骤" : "Onboarding steps"}>
 							{STEPS.map((s, i) => (
-								<span
+								<button
 									key={s.key}
+									type="button"
+									role="tab"
+									aria-selected={i === step}
+									aria-label={`${i + 1} / ${STEPS.length}`}
 									className={`gui-onboarding-dot${i === step ? " gui-onboarding-dot--active" : ""}`}
+									onClick={() => {
+										tapFeedback();
+										goToStep(i);
+									}}
 								/>
 							))}
 						</div>
@@ -1813,7 +1923,7 @@ export function OnboardingOverlay({
 									className="gui-btn gui-btn-ghost"
 									onClick={() => {
 										tapFeedback();
-										setStep(s => s - 1);
+										goToStep(step - 1);
 									}}
 								>
 									{t("settings.back")}
@@ -1824,7 +1934,7 @@ export function OnboardingOverlay({
 								className="gui-btn gui-btn-primary gui-onboarding-next"
 								onClick={() => {
 									tapFeedback();
-									if (!last) setStep(s => s + 1);
+									if (!last) goToStep(step + 1);
 									else finish();
 								}}
 							>

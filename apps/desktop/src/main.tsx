@@ -1,4 +1,5 @@
 import { reportGuiError } from "@musepi/client-core";
+import { applyInterfaceLayoutToDocument } from "@musepi/client-core/src/lib/interface-layout";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { setShortcutPlatform } from "@musepi/client-ui-primitives";
 import { createRoot } from "react-dom/client";
@@ -55,6 +56,7 @@ setShortcutPlatform(shellPlatform());
 // Unified tooltip layer: replace native `title` tooltips (clipped at the
 // window edge in Electron) with one clamped floating tooltip.
 initTooltips();
+applyInterfaceLayoutToDocument();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
