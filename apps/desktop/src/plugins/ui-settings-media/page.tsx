@@ -150,8 +150,21 @@ function MediaProviderRow({
 }): ReactNode {
 	const [keyOpen, setKeyOpen] = useState(false);
 	const [modelDraft, setModelDraft] = useState(modelOverride);
+	const [modelMenuOpen, setModelMenuOpen] = useState(false);
+	const modelWrapRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setModelDraft(modelOverride), [modelOverride]);
+	useEffect(() => {
+		if (!modelMenuOpen) return;
+		const onDocDown = (e: MouseEvent): void => {
+			if (modelWrapRef.current && !modelWrapRef.current.contains(e.target as Node)) {
+				setModelMenuOpen(false);
+			}
+		};
+		document.addEventListener("mousedown", onDocDown);
+		return () => document.removeEventListener("mousedown", onDocDown);
+	}, [modelMenuOpen]);
 	const modelDirty = modelDraft.trim() !== modelOverride;
+	const modelOptions = provider.models ?? [];
 	const auth = provider.authType ?? "apiKey";
 	const canKey = auth !== "oauth";
 	const canLogin = auth !== "apiKey" && Boolean(onLogin);
@@ -262,28 +275,77 @@ function MediaProviderRow({
 			{configured && (
 				<div className="gui-media-model-row">
 					<span className="gui-media-model-label">{t("settings.mediaDefaultModel")}</span>
-					<input
-						type="text"
-						spellCheck={false}
-						list={provider.models && provider.models.length > 0 ? `gui-media-models-${provider.id}` : undefined}
-						className="gui-settings-select gui-media-model-input"
-						placeholder={provider.models?.[0] ?? t("settings.mediaDefaultModelPlaceholder")}
-						aria-label={t("settings.mediaModelFor", { provider: provider.label })}
-						value={modelDraft}
-						onInput={e => setModelDraft((e.target as HTMLInputElement).value)}
-					/>
-					{provider.models && provider.models.length > 0 && (
-						<datalist id={`gui-media-models-${provider.id}`}>
-							{provider.models.map(modelId => (
-								<option key={modelId} value={modelId} />
-							))}
-						</datalist>
-					)}
+					<div className="gui-media-model-combo" ref={modelWrapRef}>
+						<input
+							type="text"
+							spellCheck={false}
+							role="combobox"
+							aria-expanded={modelOptions.length > 0 ? modelMenuOpen : undefined}
+							aria-controls={modelOptions.length > 0 ? `gui-media-models-${provider.id}` : undefined}
+							aria-autocomplete="list"
+							className="gui-settings-select gui-media-model-input"
+							placeholder={modelOptions[0] ?? t("settings.mediaDefaultModelPlaceholder")}
+							aria-label={t("settings.mediaModelFor", { provider: provider.label })}
+							value={modelDraft}
+							onFocus={() => {
+								if (modelOptions.length > 0) setModelMenuOpen(true);
+							}}
+							onKeyDown={e => {
+								if (e.key === "Escape") setModelMenuOpen(false);
+							}}
+							onInput={e => {
+								setModelDraft((e.target as HTMLInputElement).value);
+								if (modelOptions.length > 0) setModelMenuOpen(true);
+							}}
+						/>
+						{modelOptions.length > 0 && (
+							<button
+								type="button"
+								className="gui-media-model-toggle"
+								aria-label={t("settings.mediaModelFor", { provider: provider.label })}
+								aria-expanded={modelMenuOpen}
+								onClick={() => setModelMenuOpen(open => !open)}
+							>
+								<Icon name="arrow-down-s" width={14} height={14} />
+							</button>
+						)}
+						{modelOptions.length > 0 && modelMenuOpen && (
+							<div
+								id={`gui-media-models-${provider.id}`}
+								className="gui-media-model-menu"
+								role="listbox"
+							>
+								{modelOptions.map(modelId => {
+									const active = modelDraft.trim() === modelId || (!modelDraft.trim() && modelOverride === modelId);
+									return (
+										<button
+											key={modelId}
+											type="button"
+											role="option"
+											aria-selected={active}
+											className={`gui-media-model-option${active ? " gui-media-model-option--on" : ""}`}
+											onMouseDown={e => e.preventDefault()}
+											onClick={() => {
+												setModelDraft(modelId);
+												setModelMenuOpen(false);
+											}}
+										>
+											<span className="gui-media-model-option-id">{modelId}</span>
+											{active && <Icon name="check" width={13} height={13} />}
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</div>
 					<button
 						type="button"
 						className="gui-btn"
 						disabled={busy || !modelDirty}
-						onClick={() => onModelSave(modelDraft.trim())}
+						onClick={() => {
+							setModelMenuOpen(false);
+							onModelSave(modelDraft.trim());
+						}}
 					>
 						{t("general.save")}
 					</button>
@@ -391,6 +453,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragTile, setDragTile] = useState<{ kind: "image" | "video"; id: string } | null>(null);
 	const [dragOverId, setDragOverId] = useState<string | null>(null);
+	const [dragOrder, setDragOrder] = useState<{ kind: "image" | "video"; ids: string[] } | null>(null);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -591,19 +654,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	};
 
-	const reorderProviderOrder = async (
-		kind: "image" | "video",
-		orderedIds: string[],
-		fromId: string,
-		toId: string,
-	): Promise<void> => {
-		if (!rpc || fromId === toId) return;
-		const fromIdx = orderedIds.indexOf(fromId);
-		const toIdx = orderedIds.indexOf(toId);
-		if (fromIdx < 0 || toIdx < 0) return;
-		const next = [...orderedIds];
-		const [item] = next.splice(fromIdx, 1);
-		next.splice(toIdx, 0, item);
+	const commitProviderOrder = async (kind: "image" | "video", next: string[]): Promise<void> => {
+		if (!rpc) return;
 		const key = kind === "image" ? "providers.imageOrder" : "providers.videoOrder";
 		setBusy(true);
 		try {
@@ -615,6 +667,22 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	const reorderProviderOrder = async (
+		kind: "image" | "video",
+		orderedIds: string[],
+		fromId: string,
+		toId: string,
+	): Promise<void> => {
+		if (fromId === toId) return;
+		const fromIdx = orderedIds.indexOf(fromId);
+		const toIdx = orderedIds.indexOf(toId);
+		if (fromIdx < 0 || toIdx < 0) return;
+		const next = [...orderedIds];
+		const [item] = next.splice(fromIdx, 1);
+		next.splice(toIdx, 0, item);
+		await commitProviderOrder(kind, next);
 	};
 
 	const moveProviderOrder = async (
@@ -701,11 +769,36 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		orderedIds: string[],
 		byId: Map<string, MediaProviderEntry>,
 		ariaLabel: string,
-	): ReactNode =>
-		orderedIds.length >= 2 ? (
-			<div className="gui-media-order" role="group" aria-label={ariaLabel}>
+	): ReactNode => {
+		if (orderedIds.length < 2) return null;
+		const activeIds = dragOrder?.kind === kind ? dragOrder.ids : orderedIds;
+		const finalizeDrop = (): void => {
+			const next = dragOrder?.kind === kind ? dragOrder.ids : null;
+			setDragTile(null);
+			setDragOverId(null);
+			setDragOrder(null);
+			if (next && next.some((item, i) => item !== orderedIds[i])) {
+				void commitProviderOrder(kind, next);
+			}
+		};
+		return (
+			<div
+				className="gui-media-order"
+				role="group"
+				aria-label={ariaLabel}
+				onDragOver={e => {
+					if (dragTile?.kind === kind) {
+						e.preventDefault();
+						e.dataTransfer.dropEffect = "move";
+					}
+				}}
+				onDrop={e => {
+					e.preventDefault();
+					finalizeDrop();
+				}}
+			>
 				<span className="gui-media-order-label">{t("settings.mediaFallbackOrder")}</span>
-				{orderedIds.map((id, idx) => {
+				{activeIds.map((id, idx) => {
 					const entry = byId.get(id);
 					if (!entry) return null;
 					const isDragging = dragTile?.kind === kind && dragTile.id === id;
@@ -733,28 +826,36 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								e.dataTransfer.effectAllowed = "move";
 								e.dataTransfer.setData("text/plain", id);
 								setDragTile({ kind, id });
+								setDragOrder({ kind, ids: [...orderedIds] });
 							}}
 							onDragOver={e => {
 								if (dragTile?.kind !== kind || dragTile.id === id) return;
 								e.preventDefault();
 								e.dataTransfer.dropEffect = "move";
 								if (dragOverId !== id) setDragOverId(id);
+								setDragOrder(prev => {
+									const base = prev?.kind === kind ? prev.ids : orderedIds;
+									const fromIdx = base.indexOf(dragTile.id);
+									const toIdx = base.indexOf(id);
+									if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+									const next = [...base];
+									const [moved] = next.splice(fromIdx, 1);
+									next.splice(toIdx, 0, moved);
+									return { kind, ids: next };
+								});
 							}}
 							onDragLeave={() => {
 								if (dragOverId === id) setDragOverId(null);
 							}}
 							onDrop={e => {
 								e.preventDefault();
-								const fromId = dragTile?.kind === kind ? dragTile.id : null;
-								setDragTile(null);
-								setDragOverId(null);
-								if (fromId && fromId !== id) {
-									void reorderProviderOrder(kind, orderedIds, fromId, id);
-								}
+								e.stopPropagation();
+								finalizeDrop();
 							}}
 							onDragEnd={() => {
 								setDragTile(null);
 								setDragOverId(null);
+								setDragOrder(null);
 							}}
 							onKeyDown={e => {
 								if (busy) return;
@@ -774,7 +875,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					);
 				})}
 			</div>
-		) : null;
+		);
+	};
 
 	const imageOrderBar = renderOrderBar("image", orderedImageIds, imageById, t("settings.imageGenerationProviders"));
 	const videoOrderBar = renderOrderBar("video", orderedVideoIds, videoById, t("settings.mediaVideoFallbackOrder"));
@@ -816,6 +918,12 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 				</div>
 				<div className="gui-media-banner-stage" aria-hidden="true">
+					<span className="gui-media-motif gui-media-motif--ring" />
+					<span className="gui-media-motif gui-media-motif--spark-a" />
+					<span className="gui-media-motif gui-media-motif--spark-b" />
+					<span className="gui-media-motif gui-media-motif--diamond" />
+					<span className="gui-media-motif gui-media-motif--dot-a" />
+					<span className="gui-media-motif gui-media-motif--dot-b" />
 					<span className="gui-media-stage-card gui-media-stage-card--back" />
 					<span className="gui-media-stage-card gui-media-stage-card--mid">
 						<span className="gui-media-stage-shimmer" />
