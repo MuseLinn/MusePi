@@ -2,8 +2,8 @@ import type { RpcClient } from "@musepi/client-core";
 import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
-import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
+import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
@@ -301,7 +301,9 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 				</button>
 			</div>
 			<p className="gui-settings-banner-ask">{t("settings.aboutStarAsk")}</p>
-			<div className="gui-settings-group-label">{locale.toLowerCase().startsWith("zh") ? "界面布局" : "Interface Layout"}</div>
+			<div className="gui-settings-group-label">
+				{locale.toLowerCase().startsWith("zh") ? "界面布局" : "Interface Layout"}
+			</div>
 			<div className="mb-4">
 				<InterfaceLayoutPicker />
 			</div>

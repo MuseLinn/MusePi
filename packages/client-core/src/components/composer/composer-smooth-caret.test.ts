@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	clampCaretRatio,
-	shouldSnapCaret,
-	snapDevicePx,
-} from "./composer-smooth-caret";
+import { clampCaretRatio, shouldSnapCaret, snapDevicePx } from "./composer-smooth-caret";
 
 describe("composer-smooth-caret helpers", () => {
 	test("snaps coordinates to device pixel boundaries and clamps invalid DPR", () => {

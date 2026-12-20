@@ -33,11 +33,11 @@ import {
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
-import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import {
 	readSmoothCaretEnabled,
 	setSmoothCaretEnabled,
 } from "@musepi/client-core/src/components/composer/composer-smooth-caret";
+import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import {
@@ -45,18 +45,17 @@ import {
 	type InterfaceLayout,
 	readInterfaceLayout,
 } from "@musepi/client-core/src/lib/interface-layout";
-import {
-	readWelcomeStatsMode,
-	setWelcomeStatsMode,
-	type WelcomeStatsMode,
-} from "@musepi/client-core/src/lib/usage-insights";
-import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { DONE_KEY, onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels, logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
 import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import {
+	readWelcomeStatsMode,
+	setWelcomeStatsMode,
+	type WelcomeStatsMode,
+} from "@musepi/client-core/src/lib/usage-insights";
 import { useProviderLogin } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
 import {
@@ -65,6 +64,7 @@ import {
 	type CustomProviderPayload,
 	emptyCustomProviderDraft,
 } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
+import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { OnboardingVoiceSetup } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
 import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
 import { GuiSelect, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
@@ -1664,243 +1664,278 @@ export function OnboardingOverlay({
 						 * live in the done step's accordion and never block Enter. */}
 						<FadeScroll className="gui-obo-step-body">
 							<div className="gui-obo-step-motion" key={`step-pane-${step}`} data-step-dir={stepDir}>
-							{step === 0 && (
-								<>
-									<LanguageSetup />
-									<AppearanceSetup />
-								</>
-							)}
-							{step === 1 && <ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />}
-							{step === 2 && (
-								<>
-									<SessionTabsSetup
-										enabled={sessionTabsEnabled}
-										onChange={enabled => {
-											setSessionTabsEnabledState(enabled);
-											setSessionTabsEnabled(enabled);
-										}}
-									/>
-									<div className="gui-obo-enhancements">
-										<div className="gui-obo-section-lbl">{isZh ? "界面布局" : "Interface Layout"}</div>
-										<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
-										<div className="gui-obo-toggle-row">
-											<div>
-												<div className="text-[12.5px] font-medium">
-													{isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
-												</div>
-												<div className="text-[11.5px] text-[var(--color-text-muted)]">
-													{isZh ? "空态展示轻量用量、热力图与书籍等效换算。" : "Show compact usage, heatmap, and book equivalents."}
-												</div>
-											</div>
-											<Segmented<WelcomeStatsMode>
-												className="gui-seg--compact"
-												ariaLabel={isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
-												value={welcomeStatsMode}
-												options={[
-													{ value: "compact", label: isZh ? "精简" : "Compact" },
-													{ value: "expanded", label: isZh ? "展开" : "Expanded" },
-													{ value: "hidden", label: isZh ? "关闭" : "Off" },
-												]}
-												onChange={next => {
-													setWelcomeStatsModeState(next);
-													setWelcomeStatsMode(next);
-												}}
-											/>
-										</div>
-										<div className="gui-obo-toggle-row">
-											<div>
-												<div className="text-[12.5px] font-medium">
-													{isZh ? "平滑打字光标" : "Smooth typing caret"}
-												</div>
-												<div className="text-[11.5px] text-[var(--color-text-muted)]">
-													{isZh ? "让输入框光标在移动和输入时更流畅自然。" : "Glide the composer caret smoothly while typing."}
-												</div>
-											</div>
-											<Switch
-												checked={smoothCaret}
-												ariaLabel={isZh ? "平滑打字光标" : "Smooth typing caret"}
-												onChange={next => {
-													setSmoothCaretState(next);
-													setSmoothCaretEnabled(next);
-												}}
-											/>
-										</div>
-									</div>
-								</>
-							)}
-							{step === 3 && (
-								<OnboardingVoiceSetup rpc={rpc} selectedKey={voiceModelKey} onSelectedKey={setVoiceModelKey} />
-							)}
-							{step === 4 && (
-								<>
-								<div className="gui-obo-summary-grid" aria-label={isZh ? "当前配置摘要" : "Setup summary"}>
-									<span className="gui-obo-summary-chip">
-										{interfaceLayout === "knowledge"
-											? isZh ? "布局 · 知识工作" : "Layout · Knowledge"
-											: isZh ? "布局 · 软件工程" : "Layout · Engineering"}
-									</span>
-									<span className="gui-obo-summary-chip">
-										{smoothCaret
-											? isZh ? "平滑光标 · 开启" : "Smooth caret · On"
-											: isZh ? "平滑光标 · 关闭" : "Smooth caret · Off"}
-									</span>
-									<span className="gui-obo-summary-chip">
-										{welcomeStatsMode === "hidden"
-											? isZh ? "空态统计 · 关闭" : "Stats · Off"
-											: welcomeStatsMode === "expanded"
-												? isZh ? "空态统计 · 展开" : "Stats · Expanded"
-												: isZh ? "空态统计 · 精简" : "Stats · Compact"}
-									</span>
-								</div>
-								<div className="gui-obo-branches">
-									<div className="gui-obo-branch">
-										<button
-											type="button"
-											className="gui-obo-branch-head"
-											aria-expanded={branch === "import"}
-											onClick={() => {
-												tapFeedback();
-												setBranch(b => (b === "import" ? null : "import"));
+								{step === 0 && (
+									<>
+										<LanguageSetup />
+										<AppearanceSetup />
+									</>
+								)}
+								{step === 1 && <ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />}
+								{step === 2 && (
+									<>
+										<SessionTabsSetup
+											enabled={sessionTabsEnabled}
+											onChange={enabled => {
+												setSessionTabsEnabledState(enabled);
+												setSessionTabsEnabled(enabled);
 											}}
-										>
-											<Icon name="download" className="h-4 w-4" />
-											<span className="flex-1 text-left">{t("settings.onboardingBranchImport")}</span>
-											<Icon
-												name="arrow-down-s"
-												className={`h-4 w-4 opacity-60${branch === "import" ? " rotate-180" : ""}`}
-											/>
-										</button>
-										<Reveal open={branch === "import"}>
-											<ImportSessionsSetup rpc={rpc} embedded slotHost={slotHost} />
-										</Reveal>
-									</div>
-									<div className="gui-obo-branch">
-										<button
-											type="button"
-											className="gui-obo-branch-head"
-											aria-expanded={branch === "personalize"}
-											onClick={() => {
-												tapFeedback();
-												setBranch(b => (b === "personalize" ? null : "personalize"));
-											}}
-										>
-											<Icon name="robot-2" className="h-4 w-4" />
-											<span className="flex-1 text-left">{t("settings.onboardingBranchPersonalize")}</span>
-											<Icon
-												name="arrow-down-s"
-												className={`h-4 w-4 opacity-60${branch === "personalize" ? " rotate-180" : ""}`}
-											/>
-										</button>
-										<Reveal open={branch === "personalize"}>
-											<PersonalizeSetup
-												rpc={rpc}
-												companionPlacement={persCompanionPlacement}
-												onPlacementChange={setPersCompanionPlacement}
-											/>
-										</Reveal>
-									</div>
-									{/* Design mode — the newest capability: tell people it exists and how
-									 *  to reach it, before they conclude MusePi only writes code. */}
-									<div className="gui-obo-branch">
-										<button
-											type="button"
-											className="gui-obo-branch-head"
-											aria-expanded={branch === "design"}
-											onClick={() => {
-												tapFeedback();
-												setBranch(b => (b === "design" ? null : "design"));
-											}}
-										>
-											<Icon name="sparkling" className="h-4 w-4" />
-											<span className="flex-1 text-left">{t("settings.onboardingBranchDesign")}</span>
-											<Icon
-												name="arrow-down-s"
-												className={`h-4 w-4 opacity-60${branch === "design" ? " rotate-180" : ""}`}
-											/>
-										</button>
-										<Reveal open={branch === "design"}>
-											<div className="flex flex-col gap-2">
-												<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
-													{t("settings.onboardingBranchDesignBody")}
-												</p>
-												<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
-													{t("settings.onboardingBranchDesignEntries")}
-												</p>
-											</div>
-										</Reveal>
-									</div>
-									{/* Memory — offered here rather than as its own spine step: most people
-									 *  never need to look at it on day one, and the recommended default
-									 *  is one toggle away. */}
-									<div className="gui-obo-branch">
-										<button
-											type="button"
-											className="gui-obo-branch-head"
-											aria-expanded={branch === "memory"}
-											onClick={() => {
-												tapFeedback();
-												setBranch(b => (b === "memory" ? null : "memory"));
-											}}
-										>
-											<Icon name="brain" className="h-4 w-4" />
-											<span className="flex-1 text-left">{t("settings.onboardingBranchMemory")}</span>
-											<Icon
-												name="arrow-down-s"
-												className={`h-4 w-4 opacity-60${branch === "memory" ? " rotate-180" : ""}`}
-											/>
-										</button>
-										<Reveal open={branch === "memory"}>
-											<MemorySetup
-												rpc={rpc}
-												memoryBackend={memoryBackend}
-												onMemoryBackend={setMemoryBackend}
-												idleEnqueue={memoryIdleEnqueue}
-												onIdleEnqueue={setMemoryIdleEnqueue}
-											/>
-										</Reveal>
-									</div>
-									<div className="gui-obo-branch">
-										<button
-											type="button"
-											className="gui-obo-branch-head"
-											aria-expanded={branch === "features"}
-											onClick={() => {
-												tapFeedback();
-												setBranch(b => (b === "features" ? null : "features"));
-											}}
-										>
-											<Icon name="sparkling" className="h-4 w-4" />
-											<span className="flex-1 text-left">{t("settings.onboardingBranchFeatures")}</span>
-											<Icon
-												name="arrow-down-s"
-												className={`h-4 w-4 opacity-60${branch === "features" ? " rotate-180" : ""}`}
-											/>
-										</button>
-										<Reveal open={branch === "features"}>
-											<div className="flex flex-col gap-3">
-												{(["settings.onboardingTitle4", "settings.onboardingTitle5"] as const).map(k => (
-													<div key={k}>
-														<div className="mb-1 text-[13px] font-medium">{t(k)}</div>
-														<FeatureList
-															keys={
-																PROMO_FEATURES[
-																	k === "settings.onboardingTitle4"
-																		? "settings.onboardingStep4"
-																		: "settings.onboardingStep5"
-																]
-															}
-														/>
+										/>
+										<div className="gui-obo-enhancements">
+											<div className="gui-obo-section-lbl">{isZh ? "界面布局" : "Interface Layout"}</div>
+											<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
+											<div className="gui-obo-toggle-row">
+												<div>
+													<div className="text-[12.5px] font-medium">
+														{isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
 													</div>
-												))}
+													<div className="text-[11.5px] text-[var(--color-text-muted)]">
+														{isZh
+															? "空态展示轻量用量、热力图与书籍等效换算。"
+															: "Show compact usage, heatmap, and book equivalents."}
+													</div>
+												</div>
+												<Segmented<WelcomeStatsMode>
+													className="gui-seg--compact"
+													ariaLabel={isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
+													value={welcomeStatsMode}
+													options={[
+														{ value: "compact", label: isZh ? "精简" : "Compact" },
+														{ value: "expanded", label: isZh ? "展开" : "Expanded" },
+														{ value: "hidden", label: isZh ? "关闭" : "Off" },
+													]}
+													onChange={next => {
+														setWelcomeStatsModeState(next);
+														setWelcomeStatsMode(next);
+													}}
+												/>
 											</div>
-										</Reveal>
-									</div>
-								</div>
-								</>
-							)}
+											<div className="gui-obo-toggle-row">
+												<div>
+													<div className="text-[12.5px] font-medium">
+														{isZh ? "平滑打字光标" : "Smooth typing caret"}
+													</div>
+													<div className="text-[11.5px] text-[var(--color-text-muted)]">
+														{isZh
+															? "让输入框光标在移动和输入时更流畅自然。"
+															: "Glide the composer caret smoothly while typing."}
+													</div>
+												</div>
+												<Switch
+													checked={smoothCaret}
+													ariaLabel={isZh ? "平滑打字光标" : "Smooth typing caret"}
+													onChange={next => {
+														setSmoothCaretState(next);
+														setSmoothCaretEnabled(next);
+													}}
+												/>
+											</div>
+										</div>
+									</>
+								)}
+								{step === 3 && (
+									<OnboardingVoiceSetup
+										rpc={rpc}
+										selectedKey={voiceModelKey}
+										onSelectedKey={setVoiceModelKey}
+									/>
+								)}
+								{step === 4 && (
+									<>
+										<div
+											className="gui-obo-summary-grid"
+											aria-label={isZh ? "当前配置摘要" : "Setup summary"}
+										>
+											<span className="gui-obo-summary-chip">
+												{interfaceLayout === "knowledge"
+													? isZh
+														? "布局 · 知识工作"
+														: "Layout · Knowledge"
+													: isZh
+														? "布局 · 软件工程"
+														: "Layout · Engineering"}
+											</span>
+											<span className="gui-obo-summary-chip">
+												{smoothCaret
+													? isZh
+														? "平滑光标 · 开启"
+														: "Smooth caret · On"
+													: isZh
+														? "平滑光标 · 关闭"
+														: "Smooth caret · Off"}
+											</span>
+											<span className="gui-obo-summary-chip">
+												{welcomeStatsMode === "hidden"
+													? isZh
+														? "空态统计 · 关闭"
+														: "Stats · Off"
+													: welcomeStatsMode === "expanded"
+														? isZh
+															? "空态统计 · 展开"
+															: "Stats · Expanded"
+														: isZh
+															? "空态统计 · 精简"
+															: "Stats · Compact"}
+											</span>
+										</div>
+										<div className="gui-obo-branches">
+											<div className="gui-obo-branch">
+												<button
+													type="button"
+													className="gui-obo-branch-head"
+													aria-expanded={branch === "import"}
+													onClick={() => {
+														tapFeedback();
+														setBranch(b => (b === "import" ? null : "import"));
+													}}
+												>
+													<Icon name="download" className="h-4 w-4" />
+													<span className="flex-1 text-left">{t("settings.onboardingBranchImport")}</span>
+													<Icon
+														name="arrow-down-s"
+														className={`h-4 w-4 opacity-60${branch === "import" ? " rotate-180" : ""}`}
+													/>
+												</button>
+												<Reveal open={branch === "import"}>
+													<ImportSessionsSetup rpc={rpc} embedded slotHost={slotHost} />
+												</Reveal>
+											</div>
+											<div className="gui-obo-branch">
+												<button
+													type="button"
+													className="gui-obo-branch-head"
+													aria-expanded={branch === "personalize"}
+													onClick={() => {
+														tapFeedback();
+														setBranch(b => (b === "personalize" ? null : "personalize"));
+													}}
+												>
+													<Icon name="robot-2" className="h-4 w-4" />
+													<span className="flex-1 text-left">
+														{t("settings.onboardingBranchPersonalize")}
+													</span>
+													<Icon
+														name="arrow-down-s"
+														className={`h-4 w-4 opacity-60${branch === "personalize" ? " rotate-180" : ""}`}
+													/>
+												</button>
+												<Reveal open={branch === "personalize"}>
+													<PersonalizeSetup
+														rpc={rpc}
+														companionPlacement={persCompanionPlacement}
+														onPlacementChange={setPersCompanionPlacement}
+													/>
+												</Reveal>
+											</div>
+											{/* Design mode — the newest capability: tell people it exists and how
+											 *  to reach it, before they conclude MusePi only writes code. */}
+											<div className="gui-obo-branch">
+												<button
+													type="button"
+													className="gui-obo-branch-head"
+													aria-expanded={branch === "design"}
+													onClick={() => {
+														tapFeedback();
+														setBranch(b => (b === "design" ? null : "design"));
+													}}
+												>
+													<Icon name="sparkling" className="h-4 w-4" />
+													<span className="flex-1 text-left">{t("settings.onboardingBranchDesign")}</span>
+													<Icon
+														name="arrow-down-s"
+														className={`h-4 w-4 opacity-60${branch === "design" ? " rotate-180" : ""}`}
+													/>
+												</button>
+												<Reveal open={branch === "design"}>
+													<div className="flex flex-col gap-2">
+														<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
+															{t("settings.onboardingBranchDesignBody")}
+														</p>
+														<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
+															{t("settings.onboardingBranchDesignEntries")}
+														</p>
+													</div>
+												</Reveal>
+											</div>
+											{/* Memory — offered here rather than as its own spine step: most people
+											 *  never need to look at it on day one, and the recommended default
+											 *  is one toggle away. */}
+											<div className="gui-obo-branch">
+												<button
+													type="button"
+													className="gui-obo-branch-head"
+													aria-expanded={branch === "memory"}
+													onClick={() => {
+														tapFeedback();
+														setBranch(b => (b === "memory" ? null : "memory"));
+													}}
+												>
+													<Icon name="brain" className="h-4 w-4" />
+													<span className="flex-1 text-left">{t("settings.onboardingBranchMemory")}</span>
+													<Icon
+														name="arrow-down-s"
+														className={`h-4 w-4 opacity-60${branch === "memory" ? " rotate-180" : ""}`}
+													/>
+												</button>
+												<Reveal open={branch === "memory"}>
+													<MemorySetup
+														rpc={rpc}
+														memoryBackend={memoryBackend}
+														onMemoryBackend={setMemoryBackend}
+														idleEnqueue={memoryIdleEnqueue}
+														onIdleEnqueue={setMemoryIdleEnqueue}
+													/>
+												</Reveal>
+											</div>
+											<div className="gui-obo-branch">
+												<button
+													type="button"
+													className="gui-obo-branch-head"
+													aria-expanded={branch === "features"}
+													onClick={() => {
+														tapFeedback();
+														setBranch(b => (b === "features" ? null : "features"));
+													}}
+												>
+													<Icon name="sparkling" className="h-4 w-4" />
+													<span className="flex-1 text-left">
+														{t("settings.onboardingBranchFeatures")}
+													</span>
+													<Icon
+														name="arrow-down-s"
+														className={`h-4 w-4 opacity-60${branch === "features" ? " rotate-180" : ""}`}
+													/>
+												</button>
+												<Reveal open={branch === "features"}>
+													<div className="flex flex-col gap-3">
+														{(["settings.onboardingTitle4", "settings.onboardingTitle5"] as const).map(
+															k => (
+																<div key={k}>
+																	<div className="mb-1 text-[13px] font-medium">{t(k)}</div>
+																	<FeatureList
+																		keys={
+																			PROMO_FEATURES[
+																				k === "settings.onboardingTitle4"
+																					? "settings.onboardingStep4"
+																					: "settings.onboardingStep5"
+																			]
+																		}
+																	/>
+																</div>
+															),
+														)}
+													</div>
+												</Reveal>
+											</div>
+										</div>
+									</>
+								)}
 							</div>
 						</FadeScroll>
-						<div className="gui-onboarding-dots" role="tablist" aria-label={isZh ? "引导步骤" : "Onboarding steps"}>
+						<div
+							className="gui-onboarding-dots"
+							role="tablist"
+							aria-label={isZh ? "引导步骤" : "Onboarding steps"}
+						>
 							{STEPS.map((s, i) => (
 								<button
 									key={s.key}

@@ -78,7 +78,9 @@ export const settings = {
 	"voice test preview": "Voice test preview",
 	"voice test preview description": "Preview with a test sentence; playback uses the current read-aloud voice.",
 	"settings.petStyle": "Companion format",
-	"settings.petStyleDescription": "Vector companions are drawn in code; spritesheets play frame rows.",
+	"settings.petStyleDescription":
+		"Vector companions are drawn in code; pixel pets can be painted and customized; spritesheets play frame rows.",
+	"settings.petStylePixel": "Pixel pets",
 	"settings.petStyleSprite": "Spritesheet",
 	"settings.petStyleVector": "Vector companion",
 	"terminal behavior": "Terminal behavior",

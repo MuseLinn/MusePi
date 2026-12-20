@@ -67,6 +67,9 @@ import {
 	setCompanionScale,
 	setCompanionSubagentMinisEnabled,
 } from "@musepi/client-core/src/lib/companion";
+// The card previews (BuiltinCompanionArt's gloss/accessory) still read the
+// decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
+import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import {
 	BUILTIN_PIXEL_PETS,
 	clonePixelPetAsCustom,
@@ -78,9 +81,6 @@ import {
 	type PixelPetDefinition,
 	upsertCustomPixelPet,
 } from "@musepi/client-core/src/lib/pixel-pets";
-// The card previews (BuiltinCompanionArt's gloss/accessory) still read the
-// decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
-import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
@@ -979,7 +979,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 							<div className="gui-settings-row">
 								<div>
 									<div className="gui-settings-row-label">输入与工作流微反应</div>
-									<div className="gui-settings-row-desc">输入标点（?/!）、发送、复制代码或任务完成时播放轻量短暂动作，不写入持久状态。</div>
+									<div className="gui-settings-row-desc">
+										输入标点（?/!）、发送、复制代码或任务完成时播放轻量短暂动作，不写入持久状态。
+									</div>
 								</div>
 								<Switch
 									checked={microReactions}
@@ -993,7 +995,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 							<div className="gui-settings-row">
 								<div>
 									<div className="gui-settings-row-label">子代理迷你伴随</div>
-									<div className="gui-settings-row-desc">并发运行子代理时在输入框边缘显示轻量迷你像素伴随指示（默认关闭）。</div>
+									<div className="gui-settings-row-desc">
+										并发运行子代理时在输入框边缘显示轻量迷你像素伴随指示（默认关闭）。
+									</div>
 								</div>
 								<Switch
 									checked={subagentMinis}
@@ -1249,9 +1253,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												className="gui-btn"
 												onClick={() => {
 													const current = findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!;
-													setEditingPixelPet(
-														current.custom ? current : clonePixelPetAsCustom(current),
-													);
+													setEditingPixelPet(current.custom ? current : clonePixelPetAsCustom(current));
 												}}
 											>
 												<Icon name="edit" className="h-3.5 w-3.5" />
@@ -1369,8 +1371,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 							<PixelPetEditor
 								initialPet={editingPixelPet}
 								canDelete={Boolean(
-									editingPixelPet.custom &&
-										customPixelPets.some(item => item.id === editingPixelPet.id),
+									editingPixelPet.custom && customPixelPets.some(item => item.id === editingPixelPet.id),
 								)}
 								onSave={saved => {
 									const next = upsertCustomPixelPet(saved);

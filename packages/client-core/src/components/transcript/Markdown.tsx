@@ -37,6 +37,7 @@ import {
 	type TailState,
 } from "@musepi/client-markdown";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
+import { dispatchPetInteraction } from "../../lib/companion-events";
 import { electronBridge } from "../../lib/electron-bridge";
 import {
 	applyAnswers,
@@ -1473,6 +1474,9 @@ export const Markdown = memo(function Markdown({
 					}, 120);
 				}
 				return;
+			}
+			if (target.closest(".tr-code-copy")) {
+				dispatchPetInteraction("copy");
 			}
 			// Only INLINE math still lives in the message string and needs this.
 			// A display formula, a code fence and a diagram are React blocks now, and

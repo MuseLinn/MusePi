@@ -44,6 +44,7 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import {
 	dispatchPetChanged,
+	dispatchPetInteraction,
 	PET_ACTIVITY_EVENT,
 	PET_CHANGED_EVENT,
 } from "@musepi/client-core/src/lib/companion-events";
@@ -5367,6 +5368,7 @@ function AppInner(): ReactNode {
 			const id = sessionId ?? selectedId;
 			if (!client || !id) return false;
 			setError(null);
+			dispatchPetInteraction("send");
 			// One identity for the optimistic row and the RPC: the daemon stamps
 			// `msg:<clientId>:<clientRequestId>` on the message it persists, and
 			// the row that replaces the echo must keep the SAME virtual key, or
@@ -6459,13 +6461,23 @@ function AppInner(): ReactNode {
 			glowFetched = false;
 		};
 		window.addEventListener("musepi-glow-setting", onGlowSetting);
+		let wasBusy = Boolean(store?.getSnapshot()?.working || store?.getSnapshot()?.streaming);
 		const attach = (): void => {
 			unsub?.();
+			wasBusy = Boolean(store?.getSnapshot()?.working || store?.getSnapshot()?.streaming);
 			if (store) {
 				unsub = store.subscribe(() => {
 					pushMood();
 					pushState();
 					const snap = store?.getSnapshot();
+					const nowBusy = Boolean(snap?.working || snap?.streaming);
+					if (wasBusy && !nowBusy && snap) {
+						const nextState = companionStateFromSignals(
+							agentSignalsFromSnapshot(snap, { unread: unreadSessionsRef.current.size }),
+						);
+						if (companionMoodOfState(nextState) !== "error") dispatchPetInteraction("complete");
+					}
+					wasBusy = nowBusy;
 					const tools = [...(snap?.activeTools?.values() ?? [])];
 					// Only real input lights the overlay: a read-only run (windows,
 					// screenshots, AX reads) emits no inputEvents and stays quiet.

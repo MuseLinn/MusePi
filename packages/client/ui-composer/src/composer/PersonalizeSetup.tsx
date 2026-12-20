@@ -7,7 +7,6 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import "../i18n-companion-style";
 import type { RpcClient } from "@musepi/client-core";
-import { listAllPixelPets } from "@musepi/client-core/src/lib/pixel-pets";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -31,6 +30,7 @@ import {
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { listAllPixelPets } from "@musepi/client-core/src/lib/pixel-pets";
 import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { dispatchSettingsChanged } from "@musepi/client-ui-settings-form";
 import { AVATAR_PRESETS, avatarPresetId } from "./avatar-presets";

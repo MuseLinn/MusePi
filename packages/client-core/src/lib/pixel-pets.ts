@@ -400,9 +400,10 @@ export function sanitizePixelPet(raw: unknown): PixelPetDefinition | null {
 		}
 	}
 
-	const rawFrames = obj.frames && typeof obj.frames === "object" && !Array.isArray(obj.frames)
-		? (obj.frames as Record<string, unknown>)
-		: null;
+	const rawFrames =
+		obj.frames && typeof obj.frames === "object" && !Array.isArray(obj.frames)
+			? (obj.frames as Record<string, unknown>)
+			: null;
 	if (!rawFrames) return null;
 
 	const normalizeRows = (value: unknown, fallback: string[]): string[] => {
@@ -527,11 +528,7 @@ export function listAllPixelPets(): PixelPetDefinition[] {
 }
 
 export function findPixelPetById(id: string): PixelPetDefinition | null {
-	return (
-		loadCustomPixelPets().find(pet => pet.id === id) ??
-		BUILTIN_PIXEL_PETS.find(pet => pet.id === id) ??
-		null
-	);
+	return loadCustomPixelPets().find(pet => pet.id === id) ?? BUILTIN_PIXEL_PETS.find(pet => pet.id === id) ?? null;
 }
 
 export function upsertCustomPixelPet(pet: PixelPetDefinition): PixelPetDefinition[] {

@@ -278,12 +278,12 @@
 	100% { transform: translate3d(0, 0, 0) rotate(0deg); }
 }
 
-.gui-motion-off .gui-pet-react-wrap[data-micro-reaction] {
+.gui-motion-off :is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction] {
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-pet-react-wrap[data-micro-reaction] {
+	:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction] {
 		animation: none;
 	}
 }

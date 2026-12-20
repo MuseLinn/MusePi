@@ -190,7 +190,10 @@ export function PixelPetEditor({
 	};
 
 	const submit = (): void => {
-		const clean = sanitizePixelPet({ ...draft, name: draft.name.trim() || (isZh ? "自定义像素宠" : "Custom Pixel Pet") });
+		const clean = sanitizePixelPet({
+			...draft,
+			name: draft.name.trim() || (isZh ? "自定义像素宠" : "Custom Pixel Pet"),
+		});
 		if (!clean) {
 			setError(isZh ? "请填写名称并至少保留一个有效像素色。" : "Please enter a name and valid palette.");
 			return;
@@ -402,7 +405,11 @@ export function PixelPetEditor({
 				</div>
 			</div>
 
-			{error ? <p className="gui-pet-import-error" role="alert">{error}</p> : null}
+			{error ? (
+				<p className="gui-pet-import-error" role="alert">
+					{error}
+				</p>
+			) : null}
 
 			<div className="gui-pixel-editor__foot">
 				<div className="flex items-center gap-2">
@@ -410,11 +417,7 @@ export function PixelPetEditor({
 						<Download size={13} />
 						<span>{isZh ? "导出 JSON" : "Export"}</span>
 					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						onClick={() => importInputRef.current?.click()}
-					>
+					<button type="button" className="gui-btn gui-btn--small" onClick={() => importInputRef.current?.click()}>
 						<Upload size={13} />
 						<span>{isZh ? "导入 JSON" : "Import"}</span>
 					</button>

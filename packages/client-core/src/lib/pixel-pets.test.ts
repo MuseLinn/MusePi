@@ -35,10 +35,10 @@ function installMemoryStorage(): { restore(): void } {
 
 describe("pixel-pets", () => {
 	test("merges horizontal runs into compact crispEdges SVG rects", () => {
-		const svg = compilePixelFrameToSvg(
-			{ width: 4, height: 2, palette: { a: "#112233", b: "#445566" } },
-			["aa.b", ".aa."],
-		);
+		const svg = compilePixelFrameToSvg({ width: 4, height: 2, palette: { a: "#112233", b: "#445566" } }, [
+			"aa.b",
+			".aa.",
+		]);
 		expect(svg).toContain('shape-rendering="crispEdges"');
 		expect(svg).toContain('<rect x="0" y="0" width="2" height="1" fill="#112233"/>');
 		expect(svg).toContain('<rect x="3" y="0" width="1" height="1" fill="#445566"/>');

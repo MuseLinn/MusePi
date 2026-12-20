@@ -1321,7 +1321,9 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 												{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
 												{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
 											</div>
-											{bookEquivalent ? <div className="gui-usage-book-note">{bookEquivalent.text}</div> : null}
+											{bookEquivalent ? (
+												<div className="gui-usage-book-note">{bookEquivalent.text}</div>
+											) : null}
 										</div>
 										<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
 											{heroBarValues.map((v, i) => {
@@ -1806,7 +1808,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																	onMouseEnter={() => setTrendHighlight(serie.name)}
 																	onClick={
 																		drillable
-																			? () => setTrendKey(prev => (prev === serie.key ? null : serie.key))
+																			? () =>
+																					setTrendKey(prev =>
+																						prev === serie.key ? null : serie.key,
+																					)
 																			: undefined
 																	}
 																>

@@ -1,6 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, useLocale } from "@musepi/client-core";
-import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import {
 	billableTokensOf,
 	type CachedUsageDashboard,
@@ -22,6 +21,7 @@ import {
 	WELCOME_STATS_CHANGED_EVENT,
 	type WelcomeStatsMode,
 } from "@musepi/client-core/src/lib/usage-insights";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UsageLimitView, UsageReportsData, UsageReportView } from "./usage-panel";
@@ -47,7 +47,9 @@ function resolveDashboard(cache: CachedUsageMap, range: StatsRange): CachedUsage
 	return cache["30d"]?.main ?? cache["7d"]?.main ?? cache["12m"]?.main ?? cache["24h"]?.main ?? null;
 }
 
-function buildMiniHeatmap(dashboard: CachedUsageDashboard | null): Array<{ key: string; tokens: number; level: number }> {
+function buildMiniHeatmap(
+	dashboard: CachedUsageDashboard | null,
+): Array<{ key: string; tokens: number; level: number }> {
 	const dayMap = new Map<string, number>();
 	for (const pt of dashboard?.timeSeries ?? []) {
 		const d = new Date(pt.timestamp);
@@ -152,8 +154,6 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 		[cache, range, dashboard],
 	);
 
-	if (mode === "hidden") return null;
-
 	const overall = dashboard?.overall;
 	const buckets = overall
 		? {
@@ -199,6 +199,9 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 		});
 		return list.sort((a, b) => b.tokens - a.tokens).slice(0, 6);
 	}, [dashboard, metricMode]);
+
+	if (mode === "hidden") return null;
+
 	const modelPeak = Math.max(1, ...modelRows.map(r => r.tokens));
 	const totalModelTokens = modelRows.reduce((s, r) => s + r.tokens, 0);
 
@@ -335,14 +338,18 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 				<div className="gui-welcome-stats__body">
 					{!dashboard || !overall ? (
 						<p className="gui-welcome-stats__empty">
-							{isZh ? "暂无本地缓存数据，打开设置 → 使用统计同步后将在此显示。" : "No cached stats yet. Open Settings → Usage to sync."}
+							{isZh
+								? "暂无本地缓存数据，打开设置 → 使用统计同步后将在此显示。"
+								: "No cached stats yet. Open Settings → Usage to sync."}
 						</p>
 					) : (
 						<>
 							<div className="gui-welcome-stats__kpis">
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "会话数" : "Sessions"}</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">{dashboard.sessionCount ?? 0}</span>
+									<span className="gui-welcome-stats__kpi-val tabular-nums">
+										{dashboard.sessionCount ?? 0}
+									</span>
 								</div>
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "请求数" : "Requests"}</span>
@@ -352,9 +359,17 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 								</div>
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">
-										{metricMode === "billable" ? (isZh ? "计费 Token" : "Billable") : isZh ? "Token 总量" : "Tokens"}
+										{metricMode === "billable"
+											? isZh
+												? "计费 Token"
+												: "Billable"
+											: isZh
+												? "Token 总量"
+												: "Tokens"}
 									</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">{formatCompactCount(displayTokens)}</span>
+									<span className="gui-welcome-stats__kpi-val tabular-nums">
+										{formatCompactCount(displayTokens)}
+									</span>
 								</div>
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
@@ -368,7 +383,10 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 								</div>
 								<div className="gui-welcome-stats__kpi">
 									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "最常用模型" : "Top model"}</span>
-									<span className="gui-welcome-stats__kpi-val gui-welcome-stats__kpi-model" title={topModel?.model}>
+									<span
+										className="gui-welcome-stats__kpi-val gui-welcome-stats__kpi-model"
+										title={topModel?.model}
+									>
 										{topModel?.model ?? "—"}
 									</span>
 								</div>
@@ -385,12 +403,16 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 							</div>
 							{bookEq ? <p className="gui-welcome-stats__book">{bookEq.text}</p> : null}
 							<footer className="gui-welcome-stats__foot">
-								<span>{isZh ? "读取自本机统计缓存（不含云端）" : "From local usage cache (excludes cloud)"}</span>
+								<span>
+									{isZh ? "读取自本机统计缓存（不含云端）" : "From local usage cache (excludes cloud)"}
+								</span>
 								<button
 									type="button"
 									className="gui-welcome-stats__link"
 									onClick={() =>
-										window.dispatchEvent(new CustomEvent("musepi-gui-open-settings-section", { detail: "usage" }))
+										window.dispatchEvent(
+											new CustomEvent("musepi-gui-open-settings-section", { detail: "usage" }),
+										)
 									}
 								>
 									{isZh ? "完整统计" : "Full stats"}
@@ -402,7 +424,9 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 			) : tab === "models" ? (
 				<div className="gui-welcome-stats__body">
 					{modelRows.length === 0 ? (
-						<p className="gui-welcome-stats__empty">{isZh ? "暂无模型用量记录。" : "No model usage recorded yet."}</p>
+						<p className="gui-welcome-stats__empty">
+							{isZh ? "暂无模型用量记录。" : "No model usage recorded yet."}
+						</p>
 					) : (
 						<>
 							{focusedModel ? (
@@ -410,7 +434,11 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 									<span>
 										{isZh ? "聚焦模型" : "Focused"}: {focusedModel}
 									</span>
-									<button type="button" className="gui-welcome-stats__link" onClick={() => setFocusedModel(null)}>
+									<button
+										type="button"
+										className="gui-welcome-stats__link"
+										onClick={() => setFocusedModel(null)}
+									>
 										{isZh ? "恢复全览" : "Reset"}
 									</button>
 								</div>
@@ -419,7 +447,8 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 								{modelRows.map((row, idx) => {
 									const active = focusedModel === row.id;
 									const dimmed = focusedModel !== null && !active;
-									const share = totalModelTokens > 0 ? Math.round((row.tokens / totalModelTokens) * 1000) / 10 : 0;
+									const share =
+										totalModelTokens > 0 ? Math.round((row.tokens / totalModelTokens) * 1000) / 10 : 0;
 									return (
 										<button
 											key={row.id}
@@ -492,7 +521,11 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 														: `Resets in ${formatShortEta(forecast.resetInMs, locale)}`
 													: "";
 										return (
-											<div key={limit.id} className="gui-welcome-stats__quota-win" data-pace={forecast.status}>
+											<div
+												key={limit.id}
+												className="gui-welcome-stats__quota-win"
+												data-pace={forecast.status}
+											>
 												<div className="gui-welcome-stats__quota-row">
 													<span>{limit.label}</span>
 													<span className="gui-welcome-stats__pace" data-pace={forecast.status}>

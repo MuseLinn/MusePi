@@ -1,4 +1,4 @@
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { dispatchPetInteraction } from "../../lib/companion-events";
 import { motionDisabled } from "../../lib/motion-tokens";
 import { valuePropWrite } from "./composer-editor-code";
@@ -103,10 +103,7 @@ const SMOOTH_CARET_MEASURE_KEY = "musepi-composer-smooth-caret";
  * reflows). Native caret stays intact whenever the extension is disabled,
  * motion is reduced, the selection is non-collapsed, or coords are unavailable.
  */
-export function smoothCaretExtension(options?: {
-	isEnabled?: () => boolean;
-	onCaretRatio?: (ratio: number) => void;
-}) {
+export function smoothCaretExtension(options?: { isEnabled?: () => boolean; onCaretRatio?: (ratio: number) => void }) {
 	const isEnabled = options?.isEnabled ?? readSmoothCaretEnabled;
 	const onCaretRatio = options?.onCaretRatio;
 
@@ -255,7 +252,10 @@ export function smoothCaretExtension(options?: {
 						const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
 						const rawH = coords.bottom - coords.top;
 						const height = snapDevicePx(
-							Math.max(MIN_CARET_HEIGHT_PX, Math.min(MAX_CARET_HEIGHT_PX, rawH > 0 ? rawH : DEFAULT_CARET_HEIGHT_PX)),
+							Math.max(
+								MIN_CARET_HEIGHT_PX,
+								Math.min(MAX_CARET_HEIGHT_PX, rawH > 0 ? rawH : DEFAULT_CARET_HEIGHT_PX),
+							),
 							dpr,
 						);
 						const x = snapDevicePx(coords.left - domRect.left, dpr);

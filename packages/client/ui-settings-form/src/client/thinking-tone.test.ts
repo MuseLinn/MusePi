@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	computeThinkingEnergy,
-	resolveThinkingBrandTone,
-	THINKING_STAR_PARTICLES,
-} from "./thinking-tone";
+import { computeThinkingEnergy, resolveThinkingBrandTone, THINKING_STAR_PARTICLES } from "./thinking-tone";
 
 describe("thinking-tone helpers", () => {
 	test("maps model families and providers to subtle brand tones", () => {

@@ -18,15 +18,10 @@
 import type { SvgSetState } from "@musepi/pi-utils/svg-sanitize";
 import type { SessionPresence } from "@musepi/pi-wire";
 import { dispatchPetChanged } from "../lib/companion-events";
-import {
-	compilePixelPetToSvgStates,
-	findPixelPetById,
-	isPixelPetId,
-	PIXEL_PET_DEFAULT_ID,
-} from "./pixel-pets";
 import type { OrbState } from "../vendor/thinking-orbs";
 import { type AgentSignals, activityVerbForTool, DROWSY_AFTER_MS, orbStateFromSignals } from "./agent-signals";
 import { tintFromText } from "./bot-tints";
+import { compilePixelPetToSvgStates, findPixelPetById, isPixelPetId, PIXEL_PET_DEFAULT_ID } from "./pixel-pets";
 
 export { type AgentSignals, DROWSY_AFTER_MS } from "./agent-signals";
 

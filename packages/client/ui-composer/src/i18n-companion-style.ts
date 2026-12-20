@@ -20,7 +20,8 @@ registerTranslations("zh-CN", zhPetStyle);
 
 registerTranslations("en-US", {
 	"settings.petStyle": "Companion format",
-	"settings.petStyleDescription": "Vector companions are drawn in code; pixel pets can be painted and customized; spritesheets play frame rows.",
+	"settings.petStyleDescription":
+		"Vector companions are drawn in code; pixel pets can be painted and customized; spritesheets play frame rows.",
 	"settings.petStyleVector": "Vector companion",
 	"settings.petStylePixel": "Pixel pets",
 	"settings.petStyleSprite": "Spritesheet",
