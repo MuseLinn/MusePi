@@ -59,6 +59,15 @@ import {
 	useCompanionDecor,
 } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
+	CompanionCapsuleWindow,
+	companionCapsuleDisplayName,
+	companionCapsuleExpanded,
+	companionCapsuleKindOf,
+	companionPresetDisplayName,
+	unionCompanionCapsuleRects,
+	useCompanionWindowFocus,
+} from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
+import {
 	COMPANION_ENTER_MS,
 	CompanionTransition,
 	type CompanionTransitionPhase,
@@ -80,15 +89,6 @@ import { createRoot } from "react-dom/client";
 import { capsuleWindowSize } from "./lib/pet-capsule-frame";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
-import {
-	PetCapsule,
-	petCapsuleDisplayName,
-	petCapsuleExpanded,
-	petCapsuleKindOf,
-	petPresetDisplayName,
-	unionPetRects,
-	usePetWindowFocus,
-} from "./pet-capsule";
 import { type PetVoiceSnapshot, petVoiceState } from "./pet-voice-state";
 
 /** Horizontal travel (px) that must accumulate before the pet mirrors its
@@ -292,7 +292,7 @@ function PetApp(): ReactNode {
 	const [bubbleBot, setBubbleBot] = useState<CompanionBotIdentity | null>(null);
 	const [approvalBot, setApprovalBot] = useState<CompanionBotIdentity | null>(null);
 	const [activitySessions, setActivitySessions] = useState<readonly CompanionSessionCard[] | null>(null);
-	const windowFocused = usePetWindowFocus();
+	const windowFocused = useCompanionWindowFocus();
 	// Cursor within reach of the sprite — the quick bar's expanded state. The
 	// main process owns the 40/56px hysteresis so this flips only on a real
 	// crossing, never on poll-to-poll jitter.
@@ -1345,9 +1345,10 @@ function PetApp(): ReactNode {
 	// Capsule state (W480): the style decides whether the window shows the
 	// floating body or a pill; the pill expands its controls on hover / focus /
 	// interaction and relaxes back to the resting pill when all of them end.
-	const capsuleKind = petCapsuleKindOf(capsuleStyle);
+	const capsuleKind = companionCapsuleKindOf(capsuleStyle);
 	const capsuleExpanded =
-		capsuleKind !== null && petCapsuleExpanded({ hovering, near: petNear, composerOpen, windowFocused, dragging });
+		capsuleKind !== null &&
+		companionCapsuleExpanded({ hovering, near: petNear, composerOpen, windowFocused, dragging });
 	/** W580: the composer has left the pill for the rounded-rectangle card. */
 	const rectComposer = composerOpen && (composerWrapped || attachments.length > 0);
 
@@ -1399,7 +1400,7 @@ function PetApp(): ReactNode {
 					? [quickbar]
 					: [petEl, badge, quickbar];
 			const rects = parts.filter((el): el is HTMLElement => el !== null).map(el => el.getBoundingClientRect());
-			const rect = unionPetRects(rects);
+			const rect = unionCompanionCapsuleRects(rects);
 			void bridge.setPetHitbox?.(rect);
 			// W526/W568: shrink-wrap the transparent pet window to the capsule's
 			// visible content (the main process anchors bottom-center and clamps
@@ -1787,12 +1788,12 @@ function PetApp(): ReactNode {
 	const petTransition = capsuleKind !== null || pet.kind === "builtin" ? transition : "idle";
 
 	// Capsule name (Muse style): associated bot → preset → localized "Companion".
-	const capsuleName = petCapsuleDisplayName({
+	const capsuleName = companionCapsuleDisplayName({
 		pushedBotName: pushedBot?.name,
 		bubbleBotName: bubbleBot?.name,
 		approvalBotName: approvalBot?.name,
 		sessions: activitySessions,
-		presetName: petPresetDisplayName(pet),
+		presetName: companionPresetDisplayName(pet),
 		genericName: t("settings.petCapsuleFallbackName"),
 	});
 	const quickbarActive = composerOpen || petNear || (capsuleKind !== null && capsuleExpanded);
@@ -1819,7 +1820,7 @@ function PetApp(): ReactNode {
 			 * single three-state control stays 8px beside the character / pill. */}
 			<div className="pet-window__stage" style={{ "--gui-pet-window-scale": sizeScale } as CSSProperties}>
 				{capsuleKind ? (
-					<PetCapsule
+					<CompanionCapsuleWindow
 						kind={capsuleKind}
 						art={pet}
 						name={capsuleName}

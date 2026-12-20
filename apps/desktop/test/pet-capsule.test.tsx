@@ -16,18 +16,18 @@ import {
 	companionCapsuleStyle,
 	setCompanionCapsuleStyle,
 } from "@musepi/client-core/src/lib/companion";
-import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
+import {
+	CompanionCapsule,
+	CompanionCapsuleWindow,
+	companionCapsuleDisplayName,
+	companionCapsuleExpanded,
+	companionCapsuleKindOf,
+	companionPresetDisplayName,
+	unionCompanionCapsuleRects,
+	useCompanionWindowFocus,
+} from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { act, createElement, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import {
-	PetCapsule,
-	petCapsuleDisplayName,
-	petCapsuleExpanded,
-	petCapsuleKindOf,
-	petPresetDisplayName,
-	unionPetRects,
-	usePetWindowFocus,
-} from "../src/pet-capsule";
 
 const previousLocale = getLocaleSnapshot();
 setLocale("zh-CN");
@@ -90,11 +90,11 @@ describe("capsule preference helper", () => {
 	});
 
 	test("capsule kind only exists for pure / muse (classic stays the full body)", () => {
-		expect(petCapsuleKindOf("classic") === null).toBe(true);
-		expect(petCapsuleKindOf("pure")).toBe("pure");
-		expect(petCapsuleKindOf("muse")).toBe("muse");
-		expect(petCapsuleKindOf("") === null).toBe(true);
-		expect(petCapsuleKindOf(undefined) === null).toBe(true);
+		expect(companionCapsuleKindOf("classic") === null).toBe(true);
+		expect(companionCapsuleKindOf("pure")).toBe("pure");
+		expect(companionCapsuleKindOf("muse")).toBe("muse");
+		expect(companionCapsuleKindOf("") === null).toBe(true);
+		expect(companionCapsuleKindOf(undefined) === null).toBe(true);
 	});
 });
 
@@ -112,7 +112,7 @@ describe("capsule name precedence", () => {
 			{ sessionId: "s2", title: "B", phase: "done", statusText: "", bot: { id: "b2", name: "Second Bot" } },
 		];
 		expect(
-			petCapsuleDisplayName({
+			companionCapsuleDisplayName({
 				pushedBotName: "Hagen",
 				bubbleBotName: "Bubble Bot",
 				approvalBotName: "Approval Bot",
@@ -123,7 +123,7 @@ describe("capsule name precedence", () => {
 		).toBe("Hagen");
 		// A blank pushed name never shadows the fallbacks.
 		expect(
-			petCapsuleDisplayName({
+			companionCapsuleDisplayName({
 				pushedBotName: "  ",
 				bubbleBotName: "Bubble Bot",
 				sessions,
@@ -131,18 +131,18 @@ describe("capsule name precedence", () => {
 				genericName: "伙伴",
 			}),
 		).toBe("Bubble Bot");
-		expect(petCapsuleDisplayName({ sessions, presetName: "MusePi", genericName: "伙伴" })).toBe("Card Bot");
-		expect(petCapsuleDisplayName({ presetName: "MusePi", genericName: "伙伴" })).toBe("MusePi");
-		expect(petCapsuleDisplayName({ presetName: "  ", genericName: "伙伴" })).toBe("伙伴");
+		expect(companionCapsuleDisplayName({ sessions, presetName: "MusePi", genericName: "伙伴" })).toBe("Card Bot");
+		expect(companionCapsuleDisplayName({ presetName: "MusePi", genericName: "伙伴" })).toBe("MusePi");
+		expect(companionCapsuleDisplayName({ presetName: "  ", genericName: "伙伴" })).toBe("伙伴");
 	});
 
 	test("preset display name resolves builtin, Aora, petdex and returns null for an unknown id", () => {
-		expect(petPresetDisplayName(art)).toBe(t("settings.builtinPet"));
-		expect(petPresetDisplayName({ mode: "vector", kind: "builtin", id: "musepi-aora", renderer: "aora" })).toBe(
+		expect(companionPresetDisplayName(art)).toBe(t("settings.builtinPet"));
+		expect(companionPresetDisplayName({ mode: "vector", kind: "builtin", id: "musepi-aora", renderer: "aora" })).toBe(
 			t("settings.aoraPet"),
 		);
 		expect(
-			petPresetDisplayName({
+			companionPresetDisplayName({
 				mode: "sprite",
 				kind: "petdex",
 				pkg: {
@@ -155,26 +155,26 @@ describe("capsule name precedence", () => {
 				},
 			}),
 		).toBe("Boxcat");
-		expect(petPresetDisplayName({ mode: "vector", kind: "builtin", id: "blank-preset" }) === null).toBe(true);
+		expect(companionPresetDisplayName({ mode: "vector", kind: "builtin", id: "blank-preset" }) === null).toBe(true);
 	});
 });
 
 describe("capsule expansion and hitbox union", () => {
 	test("rest is collapsed; hover, proximity, composer, focus and drag each expand", () => {
 		const base = { hovering: false, near: false, composerOpen: false, windowFocused: false, dragging: false };
-		expect(petCapsuleExpanded(base)).toBe(false);
-		expect(petCapsuleExpanded({ ...base, hovering: true })).toBe(true);
-		expect(petCapsuleExpanded({ ...base, near: true })).toBe(true);
-		expect(petCapsuleExpanded({ ...base, composerOpen: true })).toBe(true);
-		expect(petCapsuleExpanded({ ...base, windowFocused: true })).toBe(true);
-		expect(petCapsuleExpanded({ ...base, dragging: true })).toBe(true);
+		expect(companionCapsuleExpanded(base)).toBe(false);
+		expect(companionCapsuleExpanded({ ...base, hovering: true })).toBe(true);
+		expect(companionCapsuleExpanded({ ...base, near: true })).toBe(true);
+		expect(companionCapsuleExpanded({ ...base, composerOpen: true })).toBe(true);
+		expect(companionCapsuleExpanded({ ...base, windowFocused: true })).toBe(true);
+		expect(companionCapsuleExpanded({ ...base, dragging: true })).toBe(true);
 	});
 
-	test("unionPetRects: empty → null, zero-size ignored, rounded union", () => {
-		expect(unionPetRects([]) === null).toBe(true);
-		expect(unionPetRects([{ left: 10, top: 10, right: 10, bottom: 30 }]) === null).toBe(true);
+	test("unionCompanionCapsuleRects: empty → null, zero-size ignored, rounded union", () => {
+		expect(unionCompanionCapsuleRects([]) === null).toBe(true);
+		expect(unionCompanionCapsuleRects([{ left: 10, top: 10, right: 10, bottom: 30 }]) === null).toBe(true);
 		expect(
-			unionPetRects([
+			unionCompanionCapsuleRects([
 				{ left: 100.4, top: 180.6, right: 156.2, bottom: 228.4 },
 				{ left: 65, top: 240, right: 200, bottom: 264 },
 			]),
@@ -185,7 +185,7 @@ describe("capsule expansion and hitbox union", () => {
 		const src = readFileSync(join(import.meta.dir, "../src/pet-main.tsx"), "utf8");
 		expect(src).toContain('capsuleMode ? ".pet-window__capsule-pill" : ".pet-window__pet"');
 		expect(src).toContain("[petEl, ...(capsuleExpanded ? [badge, quickbar] : [])]");
-		expect(src).toContain("unionPetRects(rects)");
+		expect(src).toContain("unionCompanionCapsuleRects(rects)");
 		// The capsule X routes through the existing pet-quick-command seam; the
 		// main window owns the persisted switch-off.
 		expect(src).toContain('bridge?.petQuickCommand?.("hide-pet")');
@@ -217,10 +217,10 @@ describe("shared CompanionCapsule pill", () => {
 	});
 });
 
-describe("PetCapsule view", () => {
+describe("CompanionCapsuleWindow view", () => {
 	test("pure rest has no name, no hide button and no badge; expanded reveals hide + badge", () => {
 		const container = mount(
-			createElement(PetCapsule, {
+			createElement(CompanionCapsuleWindow, {
 				...noopHandlers,
 				kind: "pure",
 				art,
@@ -239,7 +239,7 @@ describe("PetCapsule view", () => {
 		const root = roots[roots.length - 1]!;
 		act(() => {
 			root.render(
-				createElement(PetCapsule, {
+				createElement(CompanionCapsuleWindow, {
 					...noopHandlers,
 					kind: "pure",
 					art,
@@ -266,7 +266,7 @@ describe("PetCapsule view", () => {
 		let hides = 0;
 		let pillDowns = 0;
 		const container = mount(
-			createElement(PetCapsule, {
+			createElement(CompanionCapsuleWindow, {
 				...noopHandlers,
 				onPointerDown: () => {
 					pillDowns += 1;
@@ -295,7 +295,7 @@ describe("PetCapsule view", () => {
 	test("muse long name keeps the full text as title (CSS ellipsizes it in the pill)", () => {
 		const longName = "A very long companion bot name that must ellipsize cleanly";
 		const container = mount(
-			createElement(PetCapsule, {
+			createElement(CompanionCapsuleWindow, {
 				...noopHandlers,
 				kind: "muse",
 				art,
@@ -451,9 +451,9 @@ describe("capsule CSS contract", () => {
 
 describe("focus / blur expands and collapses the capsule", () => {
 	function Harness() {
-		const focused = usePetWindowFocus();
+		const focused = useCompanionWindowFocus();
 		const [hovering, setHovering] = useState(false);
-		const expanded = petCapsuleExpanded({
+		const expanded = companionCapsuleExpanded({
 			hovering,
 			near: false,
 			composerOpen: false,
@@ -463,7 +463,7 @@ describe("focus / blur expands and collapses the capsule", () => {
 		return createElement(
 			"div",
 			null,
-			createElement(PetCapsule, {
+			createElement(CompanionCapsuleWindow, {
 				...noopHandlers,
 				kind: "muse",
 				art,

@@ -2,10 +2,9 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import type { CompanionArtDescriptor, SpritePackage } from "@musepi/client-core/src/lib/companion";
 import { CompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
+import { CompanionCapsule, CompanionCapsuleWindow } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PetCapsule } from "../src/pet-capsule";
 
 const URLS = {
 	idle: "data:image/svg+xml;base64,aWRsZQ==",
@@ -148,10 +147,10 @@ describe("svgset multi-state rendering across hosts (W556)", () => {
 		expect(idle.innerHTML).toContain(URLS.idle);
 	});
 
-	it("PetCapsule renders the waiting/failed SVG for the pushed session state", () => {
+	it("CompanionCapsuleWindow renders the waiting/failed SVG for the pushed session state", () => {
 		const noop = (): void => {};
 		const container = mount(
-			createElement(PetCapsule, {
+			createElement(CompanionCapsuleWindow, {
 				kind: "pure",
 				art,
 				name: "Moss Fox",

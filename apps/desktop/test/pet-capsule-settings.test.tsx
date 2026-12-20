@@ -139,8 +139,9 @@ describe("settings page: desktop capsule style row + preview", () => {
 		// The renamed drawing-format row and options are on this same page.
 		expect(page.textContent).toContain("形象类型");
 		expect(page.textContent).toContain("矢量形象");
+		expect(page.textContent).toContain("像素宠物");
 		expect(page.textContent).toContain("雪碧图");
-		expect(page.textContent).toContain("矢量形象由代码绘制，雪碧图按行帧播放。");
+		expect(page.textContent).toContain("矢量形象由代码绘制，像素宠物支持在线绘制与自定义编辑，雪碧图按行帧播放。");
 	});
 
 	test("choosing both persists the mode and keeps desktop style, dock switch and preview", () => {
