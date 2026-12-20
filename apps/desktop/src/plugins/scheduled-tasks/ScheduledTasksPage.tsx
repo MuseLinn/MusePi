@@ -479,7 +479,9 @@ export function ScheduledTasksPage({
 					read?: { failed?: boolean };
 				}>) {
 					if (!row?.id || row.subagent || row.advisor) continue;
-					const needsYou = (row.presence?.pendingApprovals ?? 0) > 0 || (row.presence?.pendingQuestions ?? 0) > 0;
+					const pendingApprovals = row.presence?.pendingApprovals ?? 0;
+					const pendingQuestions = row.presence?.pendingQuestions ?? 0;
+					const needsYou = pendingApprovals > 0 || pendingQuestions > 0;
 					items.push({
 						id: row.id,
 						label: row.title || row.label || "",
@@ -487,6 +489,8 @@ export function ScheduledTasksPage({
 						updatedAt: row.updatedAt ?? row.timestamp,
 						working: Boolean(row.working || row.presence?.working),
 						needsYou,
+						pendingApprovals,
+						pendingQuestions,
 						failed: Boolean(row.read?.failed),
 						paused: Boolean(row.paused),
 					});

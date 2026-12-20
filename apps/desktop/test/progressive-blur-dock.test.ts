@@ -43,10 +43,16 @@ describe("progressive-blur edge bands", () => {
 		expect(css).toContain("--gui-card-surface-veil:");
 	});
 
-	test("both edges grade three blur layers behind one band mask, painting no surface fill", () => {
+	test("both edges grade a single blur layer behind an eased band mask, painting no surface fill", () => {
 		const css = read(CHAT);
 		const block = css.slice(css.indexOf("/* ── Immersive stream feather"), css.indexOf("/* ── Focus mode"));
 		expect(block, "immersive feather block missing").not.toBe("");
+		const layerBody = rule(block, ".gui-chat-fade-layer {");
+		expect(layerBody === null, ".gui-chat-fade-layer missing").toBe(false);
+		expect(layerBody).toContain("blur(var(--gui-blur-progressive-3))");
+		// The mask lives on the band: masking a backdrop-filter element
+		// makes Chromium skip the sampling and paint only its tint.
+		expect(layerBody).not.toContain("mask-image");
 		for (const edge of ["top", "end"]) {
 			const band = rule(block, `.gui-chat-fade--${edge} {`);
 			expect(band === null, `${edge} band missing`).toBe(false);
@@ -56,14 +62,6 @@ describe("progressive-blur edge bands", () => {
 			// would paint a second surface over the frameless glass chat column.
 			expect(band).not.toContain("background-image");
 			expect(band).not.toContain("gui-card-surface-fade");
-			for (const step of [1, 2, 3]) {
-				const body = rule(block, `.gui-chat-fade--${edge} .gui-chat-fade-layer--${step}`);
-				expect(body === null, `${edge} layer ${step} missing`).toBe(false);
-				expect(body).toContain(`blur(var(--gui-blur-progressive-${step}))`);
-				// The mask lives on the band: masking a backdrop-filter element
-				// makes Chromium skip the sampling and paint only its tint.
-				expect(body).not.toContain("mask-image");
-			}
 		}
 		// The content itself feathers to transparent through a bounded mask on
 		// the scroller, driven by the same scroll-shadow attributes.
@@ -73,10 +71,9 @@ describe("progressive-blur edge bands", () => {
 		expect(block).toContain("transparent 0, #000 20px");
 	});
 
-	test("both bands render exactly three sibling layers (ChatView adds no inline mask)", () => {
+	test("both bands render a single blur layer (ChatView adds no inline mask)", () => {
 		const tsx = read(CHAT_VIEW);
-		expect(tsx.match(/gui-chat-fade-layer--\$\{step\}/g)?.length).toBe(2);
-		expect(tsx.match(/\[1, 2, 3\]\.map/g)?.length).toBe(2);
+		expect(tsx.match(/className="gui-chat-fade-layer"/g)?.length).toBe(2);
 		expect(tsx).not.toContain("maskImage");
 	});
 

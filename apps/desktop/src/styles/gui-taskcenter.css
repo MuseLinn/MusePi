@@ -703,6 +703,53 @@
 	font-size: 11px;
 }
 
+.gui-taskboard-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	flex: 1;
+	min-height: 0;
+}
+
+.gui-taskboard-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.gui-taskboard-proj-filters {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.gui-taskboard-proj-pill {
+	padding: 3px 9px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 70%, transparent);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-taskboard-proj-pill:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text);
+}
+
+.gui-taskboard-proj-pill--active {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-text);
+	font-weight: 500;
+}
+
 .gui-taskboard {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -724,7 +771,7 @@
 	min-width: 0;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-surface) 35%, transparent);
+	background: var(--color-surface);
 	overflow: hidden;
 }
 
@@ -736,11 +783,68 @@
 	color: var(--color-danger);
 }
 
+.gui-taskboard-card-title-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-taskboard-live-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	animation: gui-taskboard-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes gui-taskboard-pulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.82);
+	}
+}
+
+.gui-motion-off .gui-taskboard-live-dot {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-taskboard-live-dot {
+		animation: none;
+	}
+}
+
+.gui-taskboard-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.gui-taskboard-badge--warn {
+	background: color-mix(in oklab, var(--color-warning, var(--color-accent)) 16%, transparent);
+	color: var(--color-warning, var(--color-accent));
+}
+
+.gui-taskboard-badge--fail {
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+}
+
 .gui-taskboard-card-meta {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 6px;
 	margin-top: 4px;
 	font-size: 11.5px;
 	color: var(--color-text-faint);
@@ -768,13 +872,13 @@
 	font-size: 12px;
 	font-weight: 600;
 	opacity: 0.9;
-	border-bottom: 1px solid color-mix(in oklab, var(--color-border) 40%, transparent);
+	border-bottom: 1px solid color-mix(in oklab, var(--color-border) 55%, transparent);
 }
 
 .gui-taskboard-count {
 	padding: 0 8px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
 	font-size: 11px;
 	opacity: 0.8;
 }
@@ -798,10 +902,17 @@
 }
 
 .gui-taskboard-card {
-	border: 1px solid color-mix(in oklab, var(--color-border) 55%, transparent);
+	position: relative;
+	border: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface) 70%, transparent);
+	background: var(--color-surface-raised);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 	overflow: hidden;
+	transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+
+.gui-taskboard-card:hover {
+	border-color: color-mix(in oklab, var(--color-border) 55%, var(--color-accent) 28%);
 }
 
 .gui-taskboard-card-main {
@@ -817,11 +928,13 @@
 }
 
 .gui-taskboard-card-main:hover {
-	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
 }
 
 .gui-taskboard-card-name {
 	display: block;
+	min-width: 0;
+	flex: 1;
 	font-size: 13px;
 	font-weight: 600;
 	overflow: hidden;
@@ -856,24 +969,41 @@
 	white-space: nowrap;
 }
 
+/* Single hover-action contract: show on card hover or keyboard focus-visible
+ * only (never :focus-within, so clicking a card does not pin actions open). */
 .gui-taskboard-card-actions {
+	position: absolute;
+	top: 6px;
+	right: 6px;
 	display: flex;
 	gap: 4px;
-	padding: 0 8px 6px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-taskboard-card:hover .gui-taskboard-card-actions,
+.gui-taskboard-card-actions:has(:focus-visible) {
+	opacity: 1;
+	pointer-events: auto;
 }
 
 .gui-taskboard-card-actions button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 26px;
-	height: 24px;
-	border: 1px solid color-mix(in oklab, var(--color-border) 50%, transparent);
-	border-radius: var(--radius-md);
-	background: transparent;
+	width: 24px;
+	height: 22px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface);
 	font-size: 11px;
 	cursor: pointer;
-	opacity: 0.8;
+	opacity: 0.85;
+	transition: opacity 120ms ease-out, border-color 120ms ease-out;
 }
 
 .gui-taskboard-card-actions button:hover {

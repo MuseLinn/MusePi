@@ -1435,6 +1435,13 @@
  * on press. Keeping both in one transform carries the origin with it.
  * `transition: none` keeps the press instant; releasing re-arms the spring
  * above and the thumb springs back out. */
+/* The sliding thumb owns the press scale — never shrink the outer track
+ * alongside it (double-pressing the track makes the whole capsule dip
+ * instead of the thumb sinking into its groove). */
+.gui-seg[data-pressable]:active:not([aria-disabled="true"]) {
+	transform: none;
+}
+
 .gui-seg:active:not([aria-disabled="true"]) .gui-seg-thumb {
 	transform: translateX(calc(var(--seg-index) * 100%)) scale(0.94);
 	transition: none;

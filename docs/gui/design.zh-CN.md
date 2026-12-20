@@ -73,7 +73,7 @@ lang: zh-CN
 - **字体**：UI 默认衬线 + 内置 Maple Mono NF CN 等宽；可变 Inter/JetBrains Mono 来自 `@fontsource-variable/*`。代码块字号跟随 `--gui-code-size`。
 - **玻璃**：`gui-vibrancy` + `--gui-glass-overlay` 透明度；关闭透明时 overlay 100% 覆盖所有半透明规则。浮层 pane 使用唯一 `gui-liquid-glass` 材质（tint、亮带、暗线、外发丝、18px 抬升），契约在 `docs/gui/components.md` §玻璃 pane。L1/L2/L3 卡片阶梯与弹窗材质也在 `docs/gui/components.md`；换强调色不改玻璃阶梯。
 - **主题自带强调色**：每个 `UiThemeId` 提供 `--theme-hue`；`data-accent="theme"` 据此与当前明暗的亮度/前景色解析整族 `--accent`。品牌、单色、海洋、翡翠、自定义 hex 仍是显式覆盖。卡片填充、hairline、rim、hover 与会话羽化带都由当前主题的 `--bg-*` / `--fg` 派生，不写死 hue。契约：`test/theme-palette.test.ts`。
-- **渐进模糊＋内容羽化**：transcript 上下带是透明的——三层 backdrop（2/6/14px）只由带子自身的 mask 逐级淡出，不画任何底色；行本身由滚动容器两端的有界 mask 渐隐到透明。内容溶进共享工作区玻璃，而不是一块卡片色的色板。契约：`test/progressive-blur-dock.test.ts`。
+- **渐进模糊＋内容羽化**：transcript 上下带是透明的——单层 backdrop（`--gui-blur-progressive-3`）由带子自身的 5 段缓动 mask 平滑淡出，不画任何底色；行本身由滚动容器两端的有界 mask 渐隐到透明。内容溶进共享工作区玻璃，而不是一块卡片色的色板。契约：`test/progressive-blur-dock.test.ts`。
 
 ## 动效
 

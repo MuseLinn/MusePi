@@ -33,7 +33,7 @@ import { MemoryModeOptions, type SessionMemoryMode } from "@musepi/client-ui-com
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { ProjectDialog, type ProjectDialogTarget } from "@musepi/client-ui-layout/src/client/ProjectDialog";
 import { DialogFrame, Icon, Reveal, shortcutLabel } from "@musepi/client-ui-primitives";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { MenuPopup, Switch } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { type CustomGroup, CustomGroups } from "@musepi/client-ui-sidebar/src/client/CustomGroups";
 import { GroupedSessionList } from "@musepi/client-ui-sidebar/src/client/GroupedSessionList";
@@ -1521,15 +1521,33 @@ export function SessionSidebar({
 							{projSort === "created" && <Icon name="check" className="h-3 w-3 ml-auto" />}
 						</button>
 						<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
-						<button
-							type="button"
-							className={`gui-view-opt${showSubtitle ? " gui-view-opt--active" : ""}`}
-							onClick={toggleShowSubtitle}
-						>
-							<Icon name="folder-3" className="h-3.5 w-3.5" />
-							<span>{t("settings.showSubtitle")}</span>
-							{showSubtitle && <Icon name="check" className="h-3 w-3 ml-auto" />}
-						</button>
+						<div className="gui-view-opt--switch">
+							<span className="gui-view-opt--switch-label">
+								<Icon name="folder-3" className="h-3.5 w-3.5" />
+								<span>{t("settings.showSubtitle")}</span>
+							</span>
+							<Switch
+								size="sm"
+								checked={showSubtitle}
+								ariaLabel={t("settings.showSubtitle")}
+								onChange={() => toggleShowSubtitle()}
+							/>
+						</div>
+						<div className="gui-view-opt--switch">
+							<span className="gui-view-opt--switch-label">
+								<Icon name="archive" className="h-3.5 w-3.5" />
+								<span>{t("settings.archivedOnly")}</span>
+							</span>
+							<Switch
+								size="sm"
+								checked={archivedView}
+								ariaLabel={t("settings.archivedOnly")}
+								onChange={next => {
+									setArchivedView(next);
+									setViewMenu(false);
+								}}
+							/>
+						</div>
 					</MenuPopup>
 				)}
 				{/* Sessions list — custom groups in groups tab; project/timeline in
@@ -1702,177 +1720,8 @@ export function SessionSidebar({
 											{projectsError}
 										</p>
 									)}
-									{projView === "status" || projView === "none"
-										? (() => {
-												const projectNames = new Map<string, string>();
-												for (const p of orderedProjects) projectNames.set(p.root, p.name);
-												const subtitles = showSubtitle
-													? new Map(
-															[...pinnedNodes, ...regularNodes].flatMap(n => {
-																const cwd = sessionMeta.get(n.entry.id)?.cwd;
-																if (!cwd) return [];
-																return [
-																	[n.entry.id, projectNames.get(cwd) ?? pathBaseName(cwd)] as const,
-																];
-															}),
-														)
-													: undefined;
-												if (projView === "none") {
-													return (
-														<>
-															{pinnedNodes.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.pinned")}
-																	</div>
-																	<SessionList
-																		nodes={pinnedNodes}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		unread={unread}
-																		failed={failed}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{cronNodes.length > 0 && cronSection}
-															<SessionList
-																nodes={regularNodes}
-																selectedId={selectedId}
-																onSelect={onSelect}
-																onContextMenu={openSessionCtx}
-																unread={unread}
-																failed={failed}
-																pausedIds={pausedIds}
-																workingIds={workingIds}
-																needsYouIds={needsYouIds}
-																emojis={sessionEmoji}
-																subtitles={subtitles}
-																maxVisible={15}
-																onRenameSession={onRenameSession}
-																searchQuery={sessionQuery}
-																retitlingId={retitlingId}
-															/>
-														</>
-													);
-												}
-												const runningList: SessionListNode[] = [];
-												const needsYouList: SessionListNode[] = [];
-												const idleList: SessionListNode[] = [];
-												for (const n of regularNodes) {
-													const id = n.entry.id;
-													if (workingIds?.has(id)) runningList.push(n);
-													else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
-													else idleList.push(n);
-												}
-												return (
-													<>
-														{pinnedNodes.length > 0 && (
-															<div className="mb-1.5">
-																<div className="gui-group-label px-2 pb-1 pt-2.5">
-																	{t("settings.pinned")}
-																</div>
-																<SessionList
-																	nodes={pinnedNodes}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</div>
-														)}
-														{runningList.length > 0 && (
-															<div className="mb-1.5">
-																<div className="gui-group-label px-2 pb-1 pt-2.5">
-																	{t("settings.statusRunning")}
-																</div>
-																<SessionList
-																	nodes={runningList}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</div>
-														)}
-														{needsYouList.length > 0 && (
-															<div className="mb-1.5">
-																<div className="gui-group-label px-2 pb-1 pt-2.5">
-																	{t("settings.statusNeedsYou")}
-																</div>
-																<SessionList
-																	nodes={needsYouList}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</div>
-														)}
-														{idleList.length > 0 && (
-															<div className="mb-1.5">
-																<div className="gui-group-label px-2 pb-1 pt-2.5">
-																	{t("settings.statusIdle")}
-																</div>
-																<SessionList
-																	nodes={idleList}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	maxVisible={10}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</div>
-														)}
-														{cronNodes.length > 0 && cronSection}
-													</>
-												);
-											})()
-										: projView === "timeline"
+									<div key={projView} className="gui-session-view-pane">
+										{projView === "status" || projView === "none"
 											? (() => {
 													const projectNames = new Map<string, string>();
 													for (const p of orderedProjects) projectNames.set(p.root, p.name);
@@ -1887,392 +1736,71 @@ export function SessionSidebar({
 																}),
 															)
 														: undefined;
-													return (
-														<>
-															{pinnedNodes.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.pinned")}
-																	</div>
-																	<SessionList
-																		nodes={pinnedNodes}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		statuses={statuses}
-																		manualTags={manualTags}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{cronNodes.length > 0 && cronSection}
-															<GroupedSessionList
-																nodes={regularNodes}
-																selectedId={selectedId}
-																onSelect={onSelect}
-																onContextMenu={openSessionCtx}
-																unread={unread}
-																failed={failed}
-																pausedIds={pausedIds}
-																workingIds={workingIds}
-																needsYouIds={needsYouIds}
-																statuses={statuses}
-																manualTags={manualTags}
-																emojis={sessionEmoji}
-																subtitles={subtitles}
-																onRenameSession={onRenameSession}
-																searchQuery={sessionQuery}
-																retitlingId={retitlingId}
-															/>
-														</>
-													);
-												})()
-											: (() => {
-													// Project blocks: registry rows from `workspace.list`,
-													// each a collapsible block. Sessions group by exact cwd;
-													// a project without sessions still shows (empty state)
-													// so a freshly picked 添加项目 appears immediately.
-													const byCwd = new Map<string, SessionListNode[]>();
-													const noFolder: SessionListNode[] = [];
-													for (const n of regularNodes) {
-														const cwd = sessionMeta.get(n.entry.id)?.cwd;
-														if (cwd) {
-															const list = byCwd.get(cwd) ?? [];
-															list.push(n);
-															byCwd.set(cwd, list);
-														} else {
-															noFolder.push(n);
-														}
-													}
-													// Issue #15: identity stays the full path; only the
-													// LABEL widens when two folders share a basename
-													// (`a/demo` vs `b/demo`). A managed project's own name
-													// wins unless two projects share it.
-													const labels = projectLabels(orderedProjects.map(project => project.root));
-													const nameCounts = new Map<string, number>();
-													for (const project of orderedProjects) {
-														nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
-													}
-													return (
-														<>
-															{pinnedNodes.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.pinned")}
-																	</div>
-																	<SessionList
-																		nodes={pinnedNodes}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		statuses={statuses}
-																		manualTags={manualTags}
-																		emojis={sessionEmoji}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{cronNodes.length > 0 && cronSection}
-															{orderedProjects.map(project => {
-																const path = project.root;
-																const list = byCwd.get(path) ?? [];
-																if (project.kind === "implicit" && list.length === 0) return null;
-																const isCollapsed = collapsedProjects.includes(path);
-																const label =
-																	(nameCounts.get(project.name) ?? 0) > 1
-																		? (labels.get(path) ?? pathBaseName(path))
-																		: project.name;
-																return (
-																	<div
-																		key={path}
-																		data-project-root={path}
-																		className="mb-1.5"
-																		onDragOver={e => {
-																			e.preventDefault();
-																			e.dataTransfer.dropEffect = "move";
-																		}}
-																		onDrop={e => {
-																			e.preventDefault();
-																			const data = e.dataTransfer.getData("text/plain");
-																			if (!data.startsWith("project:")) return;
-																			const from = data.slice(8);
-																			if (from === path) return;
-																			const next = orderedProjects.map(project => project.root);
-																			const fi = next.indexOf(from);
-																			const ti = next.indexOf(path);
-																			if (fi < 0 || ti < 0) return;
-																			const [moved] = next.splice(fi, 1);
-																			next.splice(ti, 0, moved!);
-																			// FLIP: snapshot block tops before the reorder commits.
-																			captureProjectFlip(e.currentTarget);
-																			setProjectOrder(next);
-																		}}
-																	>
-																		<div
-																			className={`gui-project-block${
-																				projInsert?.path === path
-																					? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
-																					: ""
-																			}`}
-																			onMouseEnter={e => showProjectCard(path, e.currentTarget)}
-																			onMouseLeave={hideProjectCardSoon}
-																			onFocus={e => {
-																				// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
-																				// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
-																				if (!(e.target as HTMLElement).matches(":focus-visible"))
-																					return;
-																				showProjectCard(path, e.currentTarget);
-																			}}
-																			onBlur={e => {
-																				// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
-																				const next = e.relatedTarget as Node | null;
-																				if (e.currentTarget.contains(next)) return;
-																				if (
-																					next instanceof Element &&
-																					next.closest(".gui-project-hover-card")
-																				)
-																					return;
-																				hideProjectCardSoon();
-																			}}
-																			onKeyDown={e => {
-																				// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
-																				// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
-																				if (e.key !== "Tab" || e.shiftKey) return;
-																				if (projectCard?.path !== path) return;
-																				if (e.target !== lastFocusable(e.currentTarget)) return;
-																				e.preventDefault();
-																				focusIntoProjectCard();
-																			}}
-																		>
-																			<button
-																				type="button"
-																				className="gui-project-head"
-																				title={path}
-																				aria-expanded={!isCollapsed}
-																				draggable
-																				onDragStart={e => {
-																					e.dataTransfer.setData("text/plain", `project:${path}`);
-																					e.dataTransfer.effectAllowed = "move";
-																				}}
-																				onDragEnd={() => setProjInsert(null)}
-																				/** Head-level insert positioning (M2.8): hovering the
-																				 * head's top/bottom half shows the shared drop line and
-																				 * drops insert there; the block body keeps swap-on-drop. */
-																				onDragOver={e => {
-																					if (!e.dataTransfer.types.includes("text/plain")) return;
-																					e.preventDefault();
-																					e.stopPropagation();
-																					e.dataTransfer.dropEffect = "move";
-																					const r = e.currentTarget.getBoundingClientRect();
-																					setProjInsert({
-																						path,
-																						edge:
-																							e.clientY < r.top + r.height / 2
-																								? "before"
-																								: "after",
-																					});
-																				}}
-																				onDragLeave={() =>
-																					setProjInsert(cur => (cur?.path === path ? null : cur))
-																				}
-																				onDrop={e => {
-																					e.preventDefault();
-																					e.stopPropagation();
-																					const data = e.dataTransfer.getData("text/plain");
-																					const r = e.currentTarget.getBoundingClientRect();
-																					const edge =
-																						e.clientY < r.top + r.height / 2
-																							? ("before" as const)
-																							: ("after" as const);
-																					setProjInsert(null);
-																					if (!data.startsWith("project:")) return;
-																					const from = data.slice(8);
-																					if (from === path) return;
-																					const current = orderedProjects.map(
-																						project => project.root,
-																					);
-																					const next = current.filter(root => root !== from);
-																					let ti = next.indexOf(path);
-																					if (ti < 0) return;
-																					if (edge === "after") ti += 1;
-																					next.splice(ti, 0, from);
-																					if (next.every((root, i) => root === current[i])) return;
-																					// FLIP: snapshot block tops before the reorder commits.
-																					captureProjectFlip(e.currentTarget);
-																					setProjectOrder(next);
-																				}}
-																				onClick={() => toggleProject(path)}
-																				onContextMenu={e => {
-																					// Project blocks carry the same right-click
-																					// menu as group blocks (remove project lives here, not as
-																					// a lone side button).
-																					e.preventDefault();
-																					setProjectCtx({
-																						path,
-																						x: e.clientX,
-																						y: e.clientY,
-																					});
-																				}}
-																			>
-																				<Icon name="folder" className="h-3 w-3" />
-																				<span className="min-w-0 flex-1 truncate">{label}</span>
-																				{project.kind === "implicit" && (
-																					<span
-																						className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
-																						title={t("settings.implicitProjectHint")}
-																					>
-																						{t("settings.implicitProject")}
-																					</span>
-																				)}
-																				<span className="gui-project-count">{list.length}</span>
-																				<Icon
-																					name="arrow-down-s"
-																					className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
-																				/>
-																			</button>
-																			<span className="gui-project-actions">
-																				{project?.kind === "implicit" ? (
-																					<button
-																						type="button"
-																						className="gui-project-action"
-																						title={t("settings.promoteProject")}
-																						aria-label={t("settings.promoteProject")}
-																						disabled={!rpc}
-																						onClick={e => {
-																							e.stopPropagation();
-																							promoteProject(path);
-																						}}
-																					>
-																						<Icon name="folder-add" className="h-3 w-3" />
-																					</button>
-																				) : (
-																					<button
-																						type="button"
-																						className="gui-project-action"
-																						title={t("projectDialog.editTitle")}
-																						aria-label={t("projectDialog.editTitle")}
-																						disabled={!rpc}
-																						onClick={e => {
-																							e.stopPropagation();
-																							openProjectEditor(path);
-																						}}
-																					>
-																						<Icon name="pencil" className="h-3 w-3" />
-																					</button>
-																				)}
-																				<button
-																					type="button"
-																					className="gui-project-action"
-																					title={t("tools.more")}
-																					aria-label={t("tools.more")}
-																					aria-haspopup="menu"
-																					onClick={e => {
-																						e.stopPropagation();
-																						const rect = e.currentTarget.getBoundingClientRect();
-																						setProjectCtx({
-																							path,
-																							x: rect.left,
-																							y: rect.bottom + 4,
-																						});
-																					}}
-																				>
-																					<Icon name="more" className="h-3 w-3" />
-																				</button>
-																				<button
-																					type="button"
-																					className="gui-project-action gui-project-action--new"
-																					title={t("settings.newSession")}
-																					aria-label={t("settings.newSession")}
-																					disabled={!onNewSessionInProject}
-																					onClick={e => {
-																						e.stopPropagation();
-																						onNewSessionInProject?.(path);
-																					}}
-																				>
-																					<Icon name="add" className="h-3 w-3" />
-																				</button>
-																			</span>
-																			{projectCard?.path === path && (
-																				<ProjectHoverCard
-																					name={label}
-																					directories={[
-																						{ path, primary: true },
-																						...project.additionalDirs.map(root => ({
-																							path: root,
-																							primary: false,
-																						})),
-																					]}
-																					sessionCount={list.length}
-																					labelOf={pathBaseName}
-																					onOpenDirectory={openFolder}
-																					openLabel={openFolderLabel()}
-																					anchor={projectCard}
-																					cardRef={element => {
-																						projectCardEl.current = element;
-																					}}
-																					onPointerEnter={() => {
-																						if (projectCardTimer.current !== null)
-																							window.clearTimeout(projectCardTimer.current);
-																						projectCardTimer.current = null;
-																					}}
-																					onPointerLeave={hideProjectCardSoon}
-																					onRequestReturnFocus={returnFocusToProjectBlock}
-																				/>
-																			)}
+													if (projView === "none") {
+														return (
+															<>
+																{pinnedNodes.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.pinned")}
 																		</div>
-																		<ProjectCollapse collapsed={isCollapsed}>
-																			{list.length === 0 ? (
-																				<p className="gui-project-empty">
-																					{t("settings.noSessions")}
-																				</p>
-																			) : (
-																				<SessionList
-																					nodes={list}
-																					selectedId={selectedId}
-																					onSelect={onSelect}
-																					onContextMenu={openSessionCtx}
-																					unread={unread}
-																					failed={failed}
-																					pausedIds={pausedIds}
-																					workingIds={workingIds}
-																					needsYouIds={needsYouIds}
-																					statuses={statuses}
-																					manualTags={manualTags}
-																					emojis={sessionEmoji}
-																					onRenameSession={onRenameSession}
-																					searchQuery={sessionQuery}
-																					retitlingId={retitlingId}
-																				/>
-																			)}
-																		</ProjectCollapse>
+																		<SessionList
+																			nodes={pinnedNodes}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
 																	</div>
-																);
-															})}
-															{noFolder.length > 0 && (
+																)}
+																{cronNodes.length > 0 && cronSection}
+																<SessionList
+																	nodes={regularNodes}
+																	selectedId={selectedId}
+																	onSelect={onSelect}
+																	onContextMenu={openSessionCtx}
+																	unread={unread}
+																	failed={failed}
+																	pausedIds={pausedIds}
+																	workingIds={workingIds}
+																	needsYouIds={needsYouIds}
+																	emojis={sessionEmoji}
+																	subtitles={subtitles}
+																	maxVisible={15}
+																	onRenameSession={onRenameSession}
+																	searchQuery={sessionQuery}
+																	retitlingId={retitlingId}
+																/>
+															</>
+														);
+													}
+													const runningList: SessionListNode[] = [];
+													const needsYouList: SessionListNode[] = [];
+													const idleList: SessionListNode[] = [];
+													for (const n of regularNodes) {
+														const id = n.entry.id;
+														if (workingIds?.has(id)) runningList.push(n);
+														else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
+														else idleList.push(n);
+													}
+													return (
+														<>
+															{pinnedNodes.length > 0 && (
 																<div className="mb-1.5">
-																	<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">
-																		<Icon name="folder" className="h-3 w-3" />
-																		<span className="min-w-0 flex-1 truncate">
-																			{t("transcript.noFolder")}
-																		</span>
-																		<span className="text-[12px] text-[var(--color-text-faint)]">
-																			{noFolder.length}
-																		</span>
+																	<div className="gui-group-label px-2 pb-1 pt-2.5">
+																		{t("settings.pinned")}
 																	</div>
 																	<SessionList
-																		nodes={noFolder}
+																		nodes={pinnedNodes}
 																		selectedId={selectedId}
 																		onSelect={onSelect}
 																		onContextMenu={openSessionCtx}
@@ -2281,18 +1809,521 @@ export function SessionSidebar({
 																		pausedIds={pausedIds}
 																		workingIds={workingIds}
 																		needsYouIds={needsYouIds}
-																		statuses={statuses}
-																		manualTags={manualTags}
 																		emojis={sessionEmoji}
+																		subtitles={subtitles}
 																		onRenameSession={onRenameSession}
 																		searchQuery={sessionQuery}
 																		retitlingId={retitlingId}
 																	/>
 																</div>
 															)}
+															{runningList.length > 0 && (
+																<div className="mb-1.5">
+																	<div className="gui-group-label px-2 pb-1 pt-2.5">
+																		{t("settings.statusRunning")}
+																	</div>
+																	<SessionList
+																		nodes={runningList}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</div>
+															)}
+															{needsYouList.length > 0 && (
+																<div className="mb-1.5">
+																	<div className="gui-group-label px-2 pb-1 pt-2.5">
+																		{t("settings.statusNeedsYou")}
+																	</div>
+																	<SessionList
+																		nodes={needsYouList}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</div>
+															)}
+															{idleList.length > 0 && (
+																<div className="mb-1.5">
+																	<div className="gui-group-label px-2 pb-1 pt-2.5">
+																		{t("settings.statusIdle")}
+																	</div>
+																	<SessionList
+																		nodes={idleList}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		maxVisible={10}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</div>
+															)}
+															{cronNodes.length > 0 && cronSection}
 														</>
 													);
-												})()}
+												})()
+											: projView === "timeline"
+												? (() => {
+														const projectNames = new Map<string, string>();
+														for (const p of orderedProjects) projectNames.set(p.root, p.name);
+														const subtitles = showSubtitle
+															? new Map(
+																	[...pinnedNodes, ...regularNodes].flatMap(n => {
+																		const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																		if (!cwd) return [];
+																		return [
+																			[
+																				n.entry.id,
+																				projectNames.get(cwd) ?? pathBaseName(cwd),
+																			] as const,
+																		];
+																	}),
+																)
+															: undefined;
+														return (
+															<>
+																{pinnedNodes.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.pinned")}
+																		</div>
+																		<SessionList
+																			nodes={pinnedNodes}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			statuses={statuses}
+																			manualTags={manualTags}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{cronNodes.length > 0 && cronSection}
+																<GroupedSessionList
+																	nodes={regularNodes}
+																	selectedId={selectedId}
+																	onSelect={onSelect}
+																	onContextMenu={openSessionCtx}
+																	unread={unread}
+																	failed={failed}
+																	pausedIds={pausedIds}
+																	workingIds={workingIds}
+																	needsYouIds={needsYouIds}
+																	statuses={statuses}
+																	manualTags={manualTags}
+																	emojis={sessionEmoji}
+																	subtitles={subtitles}
+																	onRenameSession={onRenameSession}
+																	searchQuery={sessionQuery}
+																	retitlingId={retitlingId}
+																/>
+															</>
+														);
+													})()
+												: (() => {
+														// Project blocks: registry rows from `workspace.list`,
+														// each a collapsible block. Sessions group by exact cwd;
+														// a project without sessions still shows (empty state)
+														// so a freshly picked 添加项目 appears immediately.
+														const byCwd = new Map<string, SessionListNode[]>();
+														const noFolder: SessionListNode[] = [];
+														for (const n of regularNodes) {
+															const cwd = sessionMeta.get(n.entry.id)?.cwd;
+															if (cwd) {
+																const list = byCwd.get(cwd) ?? [];
+																list.push(n);
+																byCwd.set(cwd, list);
+															} else {
+																noFolder.push(n);
+															}
+														}
+														// Issue #15: identity stays the full path; only the
+														// LABEL widens when two folders share a basename
+														// (`a/demo` vs `b/demo`). A managed project's own name
+														// wins unless two projects share it.
+														const labels = projectLabels(orderedProjects.map(project => project.root));
+														const nameCounts = new Map<string, number>();
+														for (const project of orderedProjects) {
+															nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
+														}
+														return (
+															<>
+																{pinnedNodes.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.pinned")}
+																		</div>
+																		<SessionList
+																			nodes={pinnedNodes}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			statuses={statuses}
+																			manualTags={manualTags}
+																			emojis={sessionEmoji}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{cronNodes.length > 0 && cronSection}
+																{orderedProjects.map(project => {
+																	const path = project.root;
+																	const list = byCwd.get(path) ?? [];
+																	if (project.kind === "implicit" && list.length === 0) return null;
+																	const isCollapsed = collapsedProjects.includes(path);
+																	const label =
+																		(nameCounts.get(project.name) ?? 0) > 1
+																			? (labels.get(path) ?? pathBaseName(path))
+																			: project.name;
+																	return (
+																		<div
+																			key={path}
+																			data-project-root={path}
+																			className="mb-1.5"
+																			onDragOver={e => {
+																				e.preventDefault();
+																				e.dataTransfer.dropEffect = "move";
+																			}}
+																			onDrop={e => {
+																				e.preventDefault();
+																				const data = e.dataTransfer.getData("text/plain");
+																				if (!data.startsWith("project:")) return;
+																				const from = data.slice(8);
+																				if (from === path) return;
+																				const next = orderedProjects.map(project => project.root);
+																				const fi = next.indexOf(from);
+																				const ti = next.indexOf(path);
+																				if (fi < 0 || ti < 0) return;
+																				const [moved] = next.splice(fi, 1);
+																				next.splice(ti, 0, moved!);
+																				// FLIP: snapshot block tops before the reorder commits.
+																				captureProjectFlip(e.currentTarget);
+																				setProjectOrder(next);
+																			}}
+																		>
+																			<div
+																				className={`gui-project-block${
+																					projInsert?.path === path
+																						? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
+																						: ""
+																				}`}
+																				onMouseEnter={e => showProjectCard(path, e.currentTarget)}
+																				onMouseLeave={hideProjectCardSoon}
+																				onFocus={e => {
+																					// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
+																					// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
+																					if (!(e.target as HTMLElement).matches(":focus-visible"))
+																						return;
+																					showProjectCard(path, e.currentTarget);
+																				}}
+																				onBlur={e => {
+																					// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
+																					const next = e.relatedTarget as Node | null;
+																					if (e.currentTarget.contains(next)) return;
+																					if (
+																						next instanceof Element &&
+																						next.closest(".gui-project-hover-card")
+																					)
+																						return;
+																					hideProjectCardSoon();
+																				}}
+																				onKeyDown={e => {
+																					// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
+																					// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
+																					if (e.key !== "Tab" || e.shiftKey) return;
+																					if (projectCard?.path !== path) return;
+																					if (e.target !== lastFocusable(e.currentTarget)) return;
+																					e.preventDefault();
+																					focusIntoProjectCard();
+																				}}
+																			>
+																				<button
+																					type="button"
+																					className="gui-project-head"
+																					title={path}
+																					aria-expanded={!isCollapsed}
+																					draggable
+																					onDragStart={e => {
+																						e.dataTransfer.setData(
+																							"text/plain",
+																							`project:${path}`,
+																						);
+																						e.dataTransfer.effectAllowed = "move";
+																					}}
+																					onDragEnd={() => setProjInsert(null)}
+																					/** Head-level insert positioning (M2.8): hovering the
+																					 * head's top/bottom half shows the shared drop line and
+																					 * drops insert there; the block body keeps swap-on-drop. */
+																					onDragOver={e => {
+																						if (!e.dataTransfer.types.includes("text/plain"))
+																							return;
+																						e.preventDefault();
+																						e.stopPropagation();
+																						e.dataTransfer.dropEffect = "move";
+																						const r = e.currentTarget.getBoundingClientRect();
+																						setProjInsert({
+																							path,
+																							edge:
+																								e.clientY < r.top + r.height / 2
+																									? "before"
+																									: "after",
+																						});
+																					}}
+																					onDragLeave={() =>
+																						setProjInsert(cur =>
+																							cur?.path === path ? null : cur,
+																						)
+																					}
+																					onDrop={e => {
+																						e.preventDefault();
+																						e.stopPropagation();
+																						const data = e.dataTransfer.getData("text/plain");
+																						const r = e.currentTarget.getBoundingClientRect();
+																						const edge =
+																							e.clientY < r.top + r.height / 2
+																								? ("before" as const)
+																								: ("after" as const);
+																						setProjInsert(null);
+																						if (!data.startsWith("project:")) return;
+																						const from = data.slice(8);
+																						if (from === path) return;
+																						const current = orderedProjects.map(
+																							project => project.root,
+																						);
+																						const next = current.filter(root => root !== from);
+																						let ti = next.indexOf(path);
+																						if (ti < 0) return;
+																						if (edge === "after") ti += 1;
+																						next.splice(ti, 0, from);
+																						if (next.every((root, i) => root === current[i]))
+																							return;
+																						// FLIP: snapshot block tops before the reorder commits.
+																						captureProjectFlip(e.currentTarget);
+																						setProjectOrder(next);
+																					}}
+																					onClick={() => toggleProject(path)}
+																					onContextMenu={e => {
+																						// Project blocks carry the same right-click
+																						// menu as group blocks (remove project lives here, not as
+																						// a lone side button).
+																						e.preventDefault();
+																						setProjectCtx({
+																							path,
+																							x: e.clientX,
+																							y: e.clientY,
+																						});
+																					}}
+																				>
+																					<Icon name="folder" className="h-3 w-3" />
+																					<span className="min-w-0 flex-1 truncate">{label}</span>
+																					{project.kind === "implicit" && (
+																						<span
+																							className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
+																							title={t("settings.implicitProjectHint")}
+																						>
+																							{t("settings.implicitProject")}
+																						</span>
+																					)}
+																					<span className="gui-project-count">{list.length}</span>
+																					<Icon
+																						name="arrow-down-s"
+																						className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
+																					/>
+																				</button>
+																				<span className="gui-project-actions">
+																					{project?.kind === "implicit" ? (
+																						<button
+																							type="button"
+																							className="gui-project-action"
+																							title={t("settings.promoteProject")}
+																							aria-label={t("settings.promoteProject")}
+																							disabled={!rpc}
+																							onClick={e => {
+																								e.stopPropagation();
+																								promoteProject(path);
+																							}}
+																						>
+																							<Icon name="folder-add" className="h-3 w-3" />
+																						</button>
+																					) : (
+																						<button
+																							type="button"
+																							className="gui-project-action"
+																							title={t("projectDialog.editTitle")}
+																							aria-label={t("projectDialog.editTitle")}
+																							disabled={!rpc}
+																							onClick={e => {
+																								e.stopPropagation();
+																								openProjectEditor(path);
+																							}}
+																						>
+																							<Icon name="pencil" className="h-3 w-3" />
+																						</button>
+																					)}
+																					<button
+																						type="button"
+																						className="gui-project-action"
+																						title={t("tools.more")}
+																						aria-label={t("tools.more")}
+																						aria-haspopup="menu"
+																						onClick={e => {
+																							e.stopPropagation();
+																							const rect =
+																								e.currentTarget.getBoundingClientRect();
+																							setProjectCtx({
+																								path,
+																								x: rect.left,
+																								y: rect.bottom + 4,
+																							});
+																						}}
+																					>
+																						<Icon name="more" className="h-3 w-3" />
+																					</button>
+																					<button
+																						type="button"
+																						className="gui-project-action gui-project-action--new"
+																						title={t("settings.newSession")}
+																						aria-label={t("settings.newSession")}
+																						disabled={!onNewSessionInProject}
+																						onClick={e => {
+																							e.stopPropagation();
+																							onNewSessionInProject?.(path);
+																						}}
+																					>
+																						<Icon name="add" className="h-3 w-3" />
+																					</button>
+																				</span>
+																				{projectCard?.path === path && (
+																					<ProjectHoverCard
+																						name={label}
+																						directories={[
+																							{ path, primary: true },
+																							...project.additionalDirs.map(root => ({
+																								path: root,
+																								primary: false,
+																							})),
+																						]}
+																						sessionCount={list.length}
+																						labelOf={pathBaseName}
+																						onOpenDirectory={openFolder}
+																						openLabel={openFolderLabel()}
+																						anchor={projectCard}
+																						cardRef={element => {
+																							projectCardEl.current = element;
+																						}}
+																						onPointerEnter={() => {
+																							if (projectCardTimer.current !== null)
+																								window.clearTimeout(projectCardTimer.current);
+																							projectCardTimer.current = null;
+																						}}
+																						onPointerLeave={hideProjectCardSoon}
+																						onRequestReturnFocus={returnFocusToProjectBlock}
+																					/>
+																				)}
+																			</div>
+																			<ProjectCollapse collapsed={isCollapsed}>
+																				{list.length === 0 ? (
+																					<p className="gui-project-empty">
+																						{t("settings.noSessions")}
+																					</p>
+																				) : (
+																					<SessionList
+																						nodes={list}
+																						selectedId={selectedId}
+																						onSelect={onSelect}
+																						onContextMenu={openSessionCtx}
+																						unread={unread}
+																						failed={failed}
+																						pausedIds={pausedIds}
+																						workingIds={workingIds}
+																						needsYouIds={needsYouIds}
+																						statuses={statuses}
+																						manualTags={manualTags}
+																						emojis={sessionEmoji}
+																						onRenameSession={onRenameSession}
+																						searchQuery={sessionQuery}
+																						retitlingId={retitlingId}
+																					/>
+																				)}
+																			</ProjectCollapse>
+																		</div>
+																	);
+																})}
+																{noFolder.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">
+																			<Icon name="folder" className="h-3 w-3" />
+																			<span className="min-w-0 flex-1 truncate">
+																				{t("transcript.noFolder")}
+																			</span>
+																			<span className="text-[12px] text-[var(--color-text-faint)]">
+																				{noFolder.length}
+																			</span>
+																		</div>
+																		<SessionList
+																			nodes={noFolder}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			statuses={statuses}
+																			manualTags={manualTags}
+																			emojis={sessionEmoji}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+															</>
+														);
+													})()}
+									</div>
 								</>
 							) : (
 								<>

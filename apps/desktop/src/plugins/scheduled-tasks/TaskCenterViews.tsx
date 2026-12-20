@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { orderedWeekdayKeys, weekStartIndex } from "@musepi/client-core/src/lib/appearance";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
@@ -6,7 +6,7 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
@@ -298,6 +298,8 @@ export interface BoardSessionItem {
 	updatedAt?: string;
 	working: boolean;
 	needsYou: boolean;
+	pendingApprovals?: number;
+	pendingQuestions?: number;
 	failed: boolean;
 	paused: boolean;
 }
@@ -341,12 +343,35 @@ export function TaskBoardView({
 	onOpenSession?(sessionId: string): void;
 	onArchiveSession?(sessionId: string, cwd?: string): void;
 }): ReactNode {
-	const runningSessions = sessions.filter(s => s.working);
-	const needsYouSessions = sessions.filter(s => !s.working && (s.needsYou || s.failed));
-	const idleSessions = sessions.filter(s => !s.working && !s.needsYou && !s.failed).slice(0, 20);
-	const runningTasks = tasks.filter(task => task.state.lastStatus === "running");
-	const failedTasks = tasks.filter(task => task.state.lastStatus === "error");
-	const scheduledTasks = tasks.filter(
+	const [kindFilter, setKindFilter] = useState<"all" | "sessions" | "tasks">("all");
+	const [projectFilter, setProjectFilter] = useState<string>("all");
+
+	const projectNames = useMemo(() => {
+		const set = new Set<string>();
+		for (const s of sessions) {
+			const name = boardProjectName(s.cwd);
+			if (name) set.add(name);
+		}
+		return [...set].sort((a, b) => a.localeCompare(b));
+	}, [sessions]);
+
+	const filteredSessions = useMemo(() => {
+		if (kindFilter === "tasks") return [];
+		if (projectFilter === "all") return sessions;
+		return sessions.filter(s => boardProjectName(s.cwd) === projectFilter);
+	}, [sessions, kindFilter, projectFilter]);
+
+	const filteredTasks = useMemo(() => {
+		if (kindFilter === "sessions") return [];
+		return tasks;
+	}, [tasks, kindFilter]);
+
+	const runningSessions = filteredSessions.filter(s => s.working);
+	const needsYouSessions = filteredSessions.filter(s => !s.working && (s.needsYou || s.failed));
+	const idleSessions = filteredSessions.filter(s => !s.working && !s.needsYou && !s.failed).slice(0, 20);
+	const runningTasks = filteredTasks.filter(task => task.state.lastStatus === "running");
+	const failedTasks = filteredTasks.filter(task => task.state.lastStatus === "error");
+	const scheduledTasks = filteredTasks.filter(
 		task => task.state.lastStatus !== "running" && task.state.lastStatus !== "error",
 	);
 
@@ -388,111 +413,174 @@ export function TaskBoardView({
 	];
 
 	return (
-		<div className="gui-taskboard">
-			{columns.map(col => {
-				const total = col.sessions.length + col.tasks.length;
-				return (
-					<div key={col.key} className={`gui-taskboard-col ${col.tone}`}>
-						<div className="gui-taskboard-col-head">
-							<span>{col.title}</span>
-							<span className="gui-taskboard-count">{total}</span>
-						</div>
-						<div className="gui-taskboard-col-body">
-							{total === 0 ? (
-								<div className="gui-taskboard-empty">{t("settings.boardEmpty")}</div>
-							) : (
-								<>
-									{col.sessions.map(session => {
-										const proj = boardProjectName(session.cwd);
-										const age = boardSessionAge(session.updatedAt);
-										return (
-											<div
-												key={`sess:${session.id}`}
-												className="gui-taskboard-card gui-taskboard-card--session"
-											>
+		<div className="gui-taskboard-wrap">
+			<div className="gui-taskboard-toolbar">
+				<Segmented<"all" | "sessions" | "tasks">
+					className="gui-seg--compact"
+					value={kindFilter}
+					onChange={setKindFilter}
+					ariaLabel={t("settings.view")}
+					options={[
+						{ value: "all", label: t("settings.boardFilterAll") },
+						{ value: "sessions", label: t("settings.boardFilterSessions") },
+						{ value: "tasks", label: t("settings.boardFilterTasks") },
+					]}
+				/>
+				{projectNames.length >= 2 && kindFilter !== "tasks" && (
+					<div className="gui-taskboard-proj-filters">
+						<button
+							type="button"
+							className={`gui-taskboard-proj-pill${projectFilter === "all" ? " gui-taskboard-proj-pill--active" : ""}`}
+							onClick={() => setProjectFilter("all")}
+						>
+							{t("settings.boardAllProjects")}
+						</button>
+						{projectNames.map(name => (
+							<button
+								key={name}
+								type="button"
+								className={`gui-taskboard-proj-pill${projectFilter === name ? " gui-taskboard-proj-pill--active" : ""}`}
+								onClick={() => setProjectFilter(name)}
+							>
+								{name}
+							</button>
+						))}
+					</div>
+				)}
+			</div>
+			<div className="gui-taskboard">
+				{columns.map(col => {
+					const total = col.sessions.length + col.tasks.length;
+					return (
+						<div key={col.key} className={`gui-taskboard-col ${col.tone}`}>
+							<div className="gui-taskboard-col-head">
+								<span>{col.title}</span>
+								<span className="gui-taskboard-count">{total}</span>
+							</div>
+							<div className="gui-taskboard-col-body">
+								{total === 0 ? (
+									<div className="gui-taskboard-empty">{t("settings.boardEmpty")}</div>
+								) : (
+									<>
+										{col.sessions.map(session => {
+											const proj = boardProjectName(session.cwd);
+											const age = boardSessionAge(session.updatedAt);
+											const reasonBadge =
+												col.key === "needsYou"
+													? (session.pendingApprovals ?? 0) > 0
+														? { text: t("settings.boardNeedsApproval"), tone: "warn" }
+														: (session.pendingQuestions ?? 0) > 0
+															? { text: t("settings.boardNeedsAnswer"), tone: "warn" }
+															: session.failed
+																? { text: t("settings.boardRunFailed"), tone: "fail" }
+																: null
+													: null;
+											return (
+												<div
+													key={`sess:${session.id}`}
+													className="gui-taskboard-card gui-taskboard-card--session"
+												>
+													<button
+														type="button"
+														className="gui-taskboard-card-main"
+														onClick={() => onOpenSession?.(session.id)}
+													>
+														<span className="gui-taskboard-card-title-row">
+															{session.working ? (
+																<span className="gui-taskboard-live-dot" aria-hidden />
+															) : null}
+															<span className="gui-taskboard-card-name">
+																{session.label || t("transcript.untitledSession")}
+															</span>
+														</span>
+														<span className="gui-taskboard-card-meta">
+															{proj ? (
+																<span className="gui-taskboard-card-proj">
+																	<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
+																	<span className="truncate">{proj}</span>
+																</span>
+															) : null}
+															{reasonBadge ? (
+																<span
+																	className={`gui-taskboard-badge gui-taskboard-badge--${reasonBadge.tone}`}
+																>
+																	{reasonBadge.text}
+																</span>
+															) : null}
+															{age ? <span className="gui-taskboard-card-age">{age}</span> : null}
+														</span>
+													</button>
+													{onArchiveSession && !session.working ? (
+														<div className="gui-taskboard-card-actions">
+															<button
+																type="button"
+																onClick={() => onArchiveSession(session.id, session.cwd)}
+																title={t("settings.archive")}
+																aria-label={t("settings.archive")}
+															>
+																<Icon name="archive" className="h-3.5 w-3.5" />
+															</button>
+														</div>
+													) : null}
+												</div>
+											);
+										})}
+										{col.tasks.map(task => (
+											<div key={`task:${task.id}`} className="gui-taskboard-card">
 												<button
 													type="button"
 													className="gui-taskboard-card-main"
-													onClick={() => onOpenSession?.(session.id)}
+													onClick={() => onSelectTask?.(task.id)}
 												>
-													<span className="gui-taskboard-card-name">
-														{session.label || t("transcript.untitledSession")}
+													<span className="gui-taskboard-card-title-row">
+														<Icon name="time" className="h-3 w-3 flex-shrink-0 opacity-60" />
+														<span className="gui-taskboard-card-name">
+															{task.name || t("settings.scheduledUntitled")}
+														</span>
 													</span>
-													<span className="gui-taskboard-card-meta">
-														{proj ? (
-															<span className="gui-taskboard-card-proj">
-																<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
-																<span className="truncate">{proj}</span>
-															</span>
-														) : null}
-														{age ? <span className="gui-taskboard-card-age">{age}</span> : null}
-													</span>
-												</button>
-												{onArchiveSession && !session.working ? (
-													<div className="gui-taskboard-card-actions">
-														<button
-															type="button"
-															onClick={() => onArchiveSession(session.id, session.cwd)}
-															title={t("settings.archive")}
-															aria-label={t("settings.archive")}
-														>
-															<Icon name="archive" className="h-3.5 w-3.5" />
-														</button>
-													</div>
-												) : null}
-											</div>
-										);
-									})}
-									{col.tasks.map(task => (
-										<div key={`task:${task.id}`} className="gui-taskboard-card">
-											<button
-												type="button"
-												className="gui-taskboard-card-main"
-												onClick={() => onSelectTask?.(task.id)}
-											>
-												<span className="gui-taskboard-card-name">
-													{task.name || t("settings.scheduledUntitled")}
-												</span>
-												<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
-												{task.state.nextRunAt && task.enabled && (
-													<span className="gui-taskboard-card-next">
-														{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}
-													</span>
-												)}
-												{col.key === "needsYou" && task.state.lastError && (
-													<span className="gui-taskboard-card-err">{task.state.lastError}</span>
-												)}
-											</button>
-											<div className="gui-taskboard-card-actions">
-												<button
-													type="button"
-													onClick={() => onToggle?.(task.id)}
-													title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
-													aria-label={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
-												>
-													{task.enabled ? (
-														<Icon name="pause" className="h-3.5 w-3.5" />
-													) : (
-														<Icon name="play" className="h-3.5 w-3.5" />
+													<span className="gui-taskboard-card-sched">{taskTriggersLabel(task)}</span>
+													{task.state.nextRunAt && task.enabled && (
+														<span className="gui-taskboard-card-next">
+															{t("settings.scheduledNext")} {fmtNextRunAt(task.state.nextRunAt)}
+														</span>
+													)}
+													{col.key === "needsYou" && task.state.lastError && (
+														<span className="gui-taskboard-card-err">{task.state.lastError}</span>
 													)}
 												</button>
-												<button
-													type="button"
-													onClick={() => onDelete?.(task.id)}
-													title={t("settings.boardDelete")}
-													aria-label={t("settings.boardDelete")}
-												>
-													<Icon name="delete-bin" className="h-3.5 w-3.5" />
-												</button>
+												<div className="gui-taskboard-card-actions">
+													<button
+														type="button"
+														onClick={() => onToggle?.(task.id)}
+														title={task.enabled ? t("settings.boardPause") : t("settings.boardResume")}
+														aria-label={
+															task.enabled ? t("settings.boardPause") : t("settings.boardResume")
+														}
+													>
+														{task.enabled ? (
+															<Icon name="pause" className="h-3.5 w-3.5" />
+														) : (
+															<Icon name="play" className="h-3.5 w-3.5" />
+														)}
+													</button>
+													<button
+														type="button"
+														onClick={() => onDelete?.(task.id)}
+														title={t("settings.boardDelete")}
+														aria-label={t("settings.boardDelete")}
+													>
+														<Icon name="delete-bin" className="h-3.5 w-3.5" />
+													</button>
+												</div>
 											</div>
-										</div>
-									))}
-								</>
-							)}
+										))}
+									</>
+								)}
+							</div>
 						</div>
-					</div>
-				);
-			})}
+					);
+				})}
+			</div>
 		</div>
 	);
 }

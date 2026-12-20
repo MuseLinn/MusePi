@@ -1669,6 +1669,14 @@ export const settings = {
 	"settings.boardNeedsYou": "Needs you",
 	"settings.boardScheduled": "Scheduled",
 	"settings.boardIdle": "Idle & recent",
+	"settings.boardFilterAll": "All",
+	"settings.boardFilterSessions": "Sessions",
+	"settings.boardFilterTasks": "Scheduled",
+	"settings.boardAllProjects": "All projects",
+	"settings.boardNeedsApproval": "Approval",
+	"settings.boardNeedsAnswer": "Question",
+	"settings.boardRunFailed": "Failed",
+	"settings.archivedOnly": "Archived only",
 	"settings.updatedTime": "Updated",
 	"settings.createdTime": "Created",
 	"settings.sortBy": "Sort by",
@@ -5982,6 +5990,29 @@ export const settings = {
 	"Press the shortcut twice to start/stop, or hold it while speaking (Windows)":
 		"Press the shortcut twice to start/stop, or hold it while speaking (Windows)",
 	"Speech-to-Text Submit Trigger": "Speech-to-Text Submit Trigger",
+	"Speech Recognition Provider": "Speech Recognition Provider",
+	"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).":
+		"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).",
+	"Local (On-device)": "Local (On-device)",
+	"Run local SenseVoice / Whisper / Parakeet models": "Run local SenseVoice / Whisper / Parakeet models",
+	"Cloud (OpenAI-compatible)": "Cloud (OpenAI-compatible)",
+	"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API":
+		"Use OpenAI, Groq, SiliconFlow, or any /audio/transcriptions API",
+	"Cloud STT Base URL": "Cloud STT Base URL",
+	"OpenAI-compatible API base URL (empty = https://api.openai.com/v1 or OPENAI_BASE_URL; e.g. https://api.groq.com/openai/v1).":
+		"OpenAI-compatible API base URL (empty = https://api.openai.com/v1 or OPENAI_BASE_URL; e.g. https://api.groq.com/openai/v1).",
+	"Cloud STT API Key": "Cloud STT API Key",
+	"API key for cloud transcription (empty = falls back to OPENAI_API_KEY / GROQ_API_KEY).":
+		"API key for cloud transcription (empty = falls back to OPENAI_API_KEY / GROQ_API_KEY).",
+	"Cloud STT Model": "Cloud STT Model",
+	"Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).":
+		"Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).",
+	"Cloud STT Vocabulary Hint": "Cloud STT Vocabulary Hint",
+	"Optional domain terms / hotwords sent as transcription prompt (automatically merged with target terms from Word Replacements).":
+		"Optional domain terms / hotwords sent as transcription prompt (automatically merged with target terms from Word Replacements).",
+	"Fallback to Local Model on Cloud Error": "Fallback to Local Model on Cloud Error",
+	"Automatically fall back to the selected local model if the cloud transcription API fails or times out.":
+		"Automatically fall back to the selected local model if the cloud transcription API fails or times out.",
 	"Speaker Verification": "Speaker Verification",
 	"Speech Enhancement": "Speech Enhancement",
 	"Prefer enrolled voice": "Prefer enrolled voice",
