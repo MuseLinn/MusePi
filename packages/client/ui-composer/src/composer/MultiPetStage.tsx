@@ -315,7 +315,9 @@ export function MultiPetStage({
 	const dragRef = useRef(dragging);
 	dragRef.current = dragging;
 	const actorsRef = useRef<PetActorState[]>(actors);
-	actorsRef.current = actors;
+	// Never overwrite actorsRef from stale React state on unrelated re-renders
+	// (e.g. emote auto-clear at 1050ms or composer keystrokes): rAF and
+	// commitActors are the sole writers to live coordinates.
 	const actorElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
 	const tapTimesRef = useRef<Map<string, number[]>>(new Map());
 
@@ -842,8 +844,9 @@ export function MultiPetStage({
 				const isCarried = actor.mode === "carried";
 				const isThrown = actor.mode === "thrown";
 				const isAurora = auroraId === actor.id;
+				const liveActor = actorsRef.current.find(a => a.id === actor.id) ?? actor;
 				const initialTransform = actorTransformString(
-					actor,
+					liveActor,
 					isCarried,
 					isThrown,
 					isSlingTarget,
