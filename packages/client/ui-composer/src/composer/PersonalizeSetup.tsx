@@ -7,6 +7,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import "../i18n-companion-style";
 import type { RpcClient } from "@musepi/client-core";
+import { listAllPixelPets } from "@musepi/client-core/src/lib/pixel-pets";
 import {
 	artFormatForPackage,
 	BUILTIN_AORA_ART_ID,
@@ -106,6 +107,12 @@ export function PersonalizeSetup({
 			description: t("settings.aoraPetDescription"),
 			mode: "vector",
 		},
+		...listAllPixelPets().map(p => ({
+			id: p.id,
+			displayName: p.name,
+			description: p.description,
+			mode: "pixel" as const,
+		})),
 		...BUILTIN_SPRITE_PRESETS.map(p => ({
 			id: p.id,
 			displayName: t(p.displayName as TranslationKey),
@@ -201,6 +208,14 @@ export function PersonalizeSetup({
 						onClick={() => pickStyle("vector")}
 					>
 						{tLoose("settings.petStyleVector")}
+					</button>
+					<button
+						type="button"
+						className={`gui-obo-seg${style === "pixel" ? " gui-obo-seg--active" : ""}`}
+						aria-pressed={style === "pixel"}
+						onClick={() => pickStyle("pixel")}
+					>
+						{tLoose("settings.petStylePixel")}
 					</button>
 					<button
 						type="button"

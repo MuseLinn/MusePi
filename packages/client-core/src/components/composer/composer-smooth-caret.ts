@@ -1,4 +1,5 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { dispatchPetInteraction } from "../../lib/companion-events";
 import { motionDisabled } from "../../lib/motion-tokens";
 import { valuePropWrite } from "./composer-editor-code";
 
@@ -284,6 +285,10 @@ export function smoothCaretExtension(options?: {
 						if (userTyped) {
 							this.#lastTypingAt = now;
 							pauseMs = TYPING_PAUSE_MS;
+							const prevChar = sel.head > 0 ? live.state.doc.sliceString(sel.head - 1, sel.head) : "";
+							if (prevChar === "?" || prevChar === "!" || prevChar === "？" || prevChar === "！") {
+								dispatchPetInteraction("punct");
+							}
 						} else if (moved && now - this.#lastTypingAt >= 60) {
 							this.#lastTypingAt = now;
 							pauseMs = MOVE_PAUSE_MS;

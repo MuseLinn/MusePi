@@ -42,9 +42,11 @@ import {
 	companionArtIdForFormat,
 	companionCapsuleStyle,
 	companionEnabled,
+	companionMicroReactionsEnabled,
 	companionPlacement,
 	companionPlacementShowsDesktop,
 	companionScale,
+	companionSubagentMinisEnabled,
 	loadSpritePackages,
 	measureSpriteAtlas,
 	measureSpriteSheet,
@@ -61,14 +63,28 @@ import {
 	setCompanionArtFormat,
 	setCompanionArtId,
 	setCompanionCapsuleStyle,
+	setCompanionMicroReactionsEnabled,
 	setCompanionScale,
+	setCompanionSubagentMinisEnabled,
 } from "@musepi/client-core/src/lib/companion";
+import {
+	BUILTIN_PIXEL_PETS,
+	clonePixelPetAsCustom,
+	compilePixelPetToSvgStates,
+	createBlankPixelPet,
+	deleteCustomPixelPet,
+	findPixelPetById,
+	loadCustomPixelPets,
+	type PixelPetDefinition,
+	upsertCustomPixelPet,
+} from "@musepi/client-core/src/lib/pixel-pets";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
 import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
+import { PixelPetEditor } from "@musepi/client-ui-composer/src/composer/PixelPetEditor";
 import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 
@@ -77,6 +93,7 @@ import { Switch } from "@musepi/client-ui-settings-form";
 function companionStyleSegments(): SegmentedOption<CompanionArtFormat>[] {
 	return [
 		{ value: "vector", label: t("settings.petStyleVector") },
+		{ value: "pixel", label: t("settings.petStylePixel") },
 		{ value: "sprite", label: t("settings.petStyleSprite") },
 	];
 }
@@ -509,6 +526,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const showsDesktop = companionPlacementShowsDesktop(mode);
 	const [selectedArtId, setSelectedPetId] = useState<string>(() => companionArtId());
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
+	const [customPixelPets, setCustomPixelPets] = useState<PixelPetDefinition[]>(() => loadCustomPixelPets());
+	const [editingPixelPet, setEditingPixelPet] = useState<PixelPetDefinition | null>(null);
+	const [microReactions, setMicroReactions] = useState<boolean>(() => companionMicroReactionsEnabled());
+	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
 	const [decor, setDecor] = useState<CompanionDecor>(() => companionDecor());
 	const [dock, setDock] = useState<boolean>(() => localStorage.getItem("musepi-gui-pet-dock") === "1");
@@ -874,25 +895,62 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 				source: "preset",
 			}),
 		),
+		...BUILTIN_PIXEL_PETS.map((p): CompanionGridEntry => {
+			const compiled = compilePixelPetToSvgStates(p);
+			return {
+				id: p.id,
+				name: p.name,
+				description: p.description,
+				mode: "pixel",
+				src: compiled.spritesheet,
+				width: p.width * 4,
+				height: p.height * 4,
+				format: "svgset",
+				svgStates: compiled.svgStates,
+				contentH: p.height * 4,
+				smooth: false,
+				source: "preset",
+			};
+		}),
 	];
-	const userEntries: CompanionGridEntry[] = petdex.map(p => ({
-		id: p.id,
-		name: p.displayName,
-		description: p.description ?? "",
-		mode: artFormatForPackage(p),
-		src: p.spritesheet,
-		width: p.width,
-		height: p.height,
-		format: p.format,
-		rows: p.rows,
-		atlas: p.atlas,
-		states: p.states,
-		svgStates: p.svgStates,
-		contentH: p.contentH,
-		smooth: p.smooth,
-		provenance: p.provenance,
-		source: "user",
-	}));
+	const customPixelEntries: CompanionGridEntry[] = customPixelPets.map(p => {
+		const compiled = compilePixelPetToSvgStates(p);
+		return {
+			id: p.id,
+			name: p.name,
+			description: p.description,
+			mode: "pixel",
+			src: compiled.spritesheet,
+			width: p.width * 4,
+			height: p.height * 4,
+			format: "svgset",
+			svgStates: compiled.svgStates,
+			contentH: p.height * 4,
+			smooth: false,
+			source: "user",
+		};
+	});
+	const userEntries: CompanionGridEntry[] = [
+		...customPixelEntries,
+		...petdex.map(p => ({
+			id: p.id,
+			name: p.displayName,
+			description: p.description ?? "",
+			mode: artFormatForPackage(p),
+			src: p.spritesheet,
+			width: p.width,
+			height: p.height,
+			format: p.format,
+			rows: p.rows,
+			atlas: p.atlas,
+			states: p.states,
+			svgStates: p.svgStates,
+			contentH: p.contentH,
+			smooth: p.smooth,
+			provenance: p.provenance,
+			source: "user" as const,
+		})),
+	];
 	const userEntriesForStyle = userEntries.filter(e => e.mode === style);
 	const presetEntriesForStyle = presetEntries.filter(e => e.mode === style);
 	const allEntries = [...userEntries, ...presetEntries];
@@ -918,6 +976,34 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 					</div>
 					{enabled && (
 						<>
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">输入与工作流微反应</div>
+									<div className="gui-settings-row-desc">输入标点（?/!）、发送、复制代码或任务完成时播放轻量短暂动作，不写入持久状态。</div>
+								</div>
+								<Switch
+									checked={microReactions}
+									ariaLabel="输入与工作流微反应"
+									onChange={next => {
+										setMicroReactions(next);
+										setCompanionMicroReactionsEnabled(next);
+									}}
+								/>
+							</div>
+							<div className="gui-settings-row">
+								<div>
+									<div className="gui-settings-row-label">子代理迷你伴随</div>
+									<div className="gui-settings-row-desc">并发运行子代理时在输入框边缘显示轻量迷你像素伴随指示（默认关闭）。</div>
+								</div>
+								<Switch
+									checked={subagentMinis}
+									ariaLabel="子代理迷你伴随"
+									onChange={next => {
+										setSubagentMinis(next);
+										setCompanionSubagentMinisEnabled(next);
+									}}
+								/>
+							</div>
 							<div className="gui-settings-row">
 								<div>
 									<div className="gui-settings-row-label">{t("settings.petSize")}</div>
@@ -1148,6 +1234,31 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											</button>
 										</>
 									)}
+									{style === "pixel" && (
+										<>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => setEditingPixelPet(createBlankPixelPet(16))}
+											>
+												<Icon name="add" className="h-3.5 w-3.5" />
+												新建像素宠物
+											</button>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => {
+													const current = findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!;
+													setEditingPixelPet(
+														current.custom ? current : clonePixelPetAsCustom(current),
+													);
+												}}
+											>
+												<Icon name="edit" className="h-3.5 w-3.5" />
+												{findPixelPetById(selectedArtId)?.custom ? "编辑当前" : "基于当前创建"}
+											</button>
+										</>
+									)}
 									{style === "vector" && (
 										/* User SVG import — renderer-side file pick, no
 										 * desktop-shell gate (a file input works everywhere). */
@@ -1226,7 +1337,19 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										entry={entry}
 										selected={entry.id === selectedArtId}
 										onSelect={() => pickPet(entry.id)}
-										onDelete={() => removePet(entry.id)}
+										onDelete={() => {
+											if (entry.mode === "pixel") {
+												const next = deleteCustomPixelPet(entry.id);
+												setCustomPixelPets(next);
+												if (selectedArtId === entry.id) {
+													pickPet(BUILTIN_PIXEL_PETS[0]!.id);
+												} else {
+													commit();
+												}
+											} else {
+												removePet(entry.id);
+											}
+										}}
 									/>
 								))}
 								{presetEntriesForStyle.length > 0 && (
@@ -1242,6 +1365,33 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								))}
 							</div>
 						</Reveal>
+						{style === "pixel" && editingPixelPet && (
+							<PixelPetEditor
+								initialPet={editingPixelPet}
+								canDelete={Boolean(
+									editingPixelPet.custom &&
+										customPixelPets.some(item => item.id === editingPixelPet.id),
+								)}
+								onSave={saved => {
+									const next = upsertCustomPixelPet(saved);
+									setCustomPixelPets(next);
+									setEditingPixelPet(null);
+									pickPet(saved.id);
+								}}
+								onCancel={() => setEditingPixelPet(null)}
+								onDelete={() => {
+									const targetId = editingPixelPet.id;
+									const next = deleteCustomPixelPet(targetId);
+									setCustomPixelPets(next);
+									setEditingPixelPet(null);
+									if (selectedArtId === targetId) {
+										pickPet(BUILTIN_PIXEL_PETS[0]!.id);
+									} else {
+										commit();
+									}
+								}}
+							/>
+						)}
 						{style === "sprite" && (
 							<CompanionMarket
 								petdex={petdex}

@@ -14,6 +14,10 @@ export const PET_ACTIVITY_EVENT = "musepi-pet-activity";
 /** @deprecated Pre-rename alias. Dispatched for compatibility only. */
 const LEGACY_PET_ACTIVITY_EVENT = "omp-pet-activity";
 
+/** Non-persistent gesture-axis micro-reaction broadcast (never stored). */
+export const PET_INTERACTION_EVENT = "musepi-pet-interaction";
+export type PetInteractionKind = "punct" | "send" | "complete" | "copy";
+
 export interface PetActivityDetail {
 	kind: string;
 	text: string;
@@ -31,4 +35,15 @@ export function dispatchPetChanged(): void {
 export function dispatchPetActivity(detail: PetActivityDetail): void {
 	window.dispatchEvent(new CustomEvent(PET_ACTIVITY_EVENT, { detail }));
 	window.dispatchEvent(new CustomEvent(LEGACY_PET_ACTIVITY_EVENT, { detail }));
+}
+
+/** Trigger a transient, non-persistent micro-reaction on the docked companion. */
+export function dispatchPetInteraction(kind: PetInteractionKind): void {
+	if (typeof window === "undefined") return;
+	try {
+		if (localStorage.getItem("musepi-gui-pet-micro-reactions") === "0") return;
+	} catch {
+		// localStorage unavailable
+	}
+	window.dispatchEvent(new CustomEvent(PET_INTERACTION_EVENT, { detail: { kind, at: Date.now() } }));
 }

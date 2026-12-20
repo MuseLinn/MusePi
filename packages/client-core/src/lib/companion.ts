@@ -18,6 +18,12 @@
 import type { SvgSetState } from "@musepi/pi-utils/svg-sanitize";
 import type { SessionPresence } from "@musepi/pi-wire";
 import { dispatchPetChanged } from "../lib/companion-events";
+import {
+	compilePixelPetToSvgStates,
+	findPixelPetById,
+	isPixelPetId,
+	PIXEL_PET_DEFAULT_ID,
+} from "./pixel-pets";
 import type { OrbState } from "../vendor/thinking-orbs";
 import { type AgentSignals, activityVerbForTool, DROWSY_AFTER_MS, orbStateFromSignals } from "./agent-signals";
 import { tintFromText } from "./bot-tints";
@@ -159,7 +165,7 @@ export type CompanionPlacement = "input" | "desktop" | "both";
 
 /** How the companion is drawn. Derived from the selection's shape — see
  *  {@link artFormatForPackage} and {@link companionArtForId}; never a stored pref. */
-export type CompanionArtFormat = "vector" | "sprite";
+export type CompanionArtFormat = "vector" | "pixel" | "sprite";
 
 /**
  * The bot a pet card or bubble belongs to (W445): its identity, so the
@@ -660,12 +666,14 @@ export interface SpritePackage {
 export type CompanionArtDescriptor =
 	| { mode: "vector"; kind: "builtin"; id: string; renderer?: "note" | "aora" }
 	| { mode: "vector"; kind: "petdex"; pkg: SpritePackage }
+	| { mode: "pixel"; kind: "petdex"; pkg: SpritePackage }
 	| { mode: "sprite"; kind: "petdex"; pkg: SpritePackage };
 
-/** The mode a package's shape implies. SVG packages (`svg` single frame and
- *  `svgset` multi-state) are vector art; every frame format (`sheet` default
- *  and `atlas`) plays rows. */
-export function artFormatForPackage(pkg: Pick<SpritePackage, "format">): CompanionArtFormat {
+/** The mode a package's shape implies. Pixel pets carry the `pixel:` id prefix;
+ *  SVG packages (`svg` single frame and `svgset` multi-state) are vector art;
+ *  every frame format (`sheet` default and `atlas`) plays rows. */
+export function artFormatForPackage(pkg: Pick<SpritePackage, "format"> & { id?: string }): CompanionArtFormat {
+	if (isPixelPetId(pkg.id)) return "pixel";
 	return pkg.format === "svg" || pkg.format === "svgset" ? "vector" : "sprite";
 }
 
@@ -968,7 +976,9 @@ export const DEFAULT_COMPANION_ART_ID = BUILTIN_VECTOR_ART_ID;
 export const DEFAULT_SPRITE_ART_ID = BUILTIN_SPRITE_PRESETS[0]!.id;
 
 function defaultPetIdForMode(mode: CompanionArtFormat): string {
-	return mode === "vector" ? BUILTIN_VECTOR_ART_ID : DEFAULT_SPRITE_ART_ID;
+	if (mode === "vector") return BUILTIN_VECTOR_ART_ID;
+	if (mode === "pixel") return PIXEL_PET_DEFAULT_ID;
+	return DEFAULT_SPRITE_ART_ID;
 }
 
 /** Last pick per mode. `musepi-gui-pet-id` stays the single active selection;
@@ -976,8 +986,46 @@ function defaultPetIdForMode(mode: CompanionArtFormat): string {
  *  never stored on its own — the id implies it. */
 const COMPANION_ART_ID_BY_FORMAT_KEY: Record<CompanionArtFormat, string> = {
 	vector: "musepi-gui-pet-vector-id",
+	pixel: "musepi-gui-pet-pixel-id",
 	sprite: "musepi-gui-pet-sprite-id",
 };
+
+export const PET_MICRO_REACTIONS_KEY = "musepi-gui-pet-micro-reactions";
+export const PET_SUBAGENT_MINIS_KEY = "musepi-gui-pet-subagent-minis";
+
+export function companionMicroReactionsEnabled(): boolean {
+	try {
+		return localStorage.getItem(PET_MICRO_REACTIONS_KEY) !== "0";
+	} catch {
+		return true;
+	}
+}
+
+export function setCompanionMicroReactionsEnabled(enabled: boolean): void {
+	try {
+		localStorage.setItem(PET_MICRO_REACTIONS_KEY, enabled ? "1" : "0");
+	} catch {
+		// storage unavailable
+	}
+	dispatchPetChanged();
+}
+
+export function companionSubagentMinisEnabled(): boolean {
+	try {
+		return localStorage.getItem(PET_SUBAGENT_MINIS_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+export function setCompanionSubagentMinisEnabled(enabled: boolean): void {
+	try {
+		localStorage.setItem(PET_SUBAGENT_MINIS_KEY, enabled ? "1" : "0");
+	} catch {
+		// storage unavailable
+	}
+	dispatchPetChanged();
+}
 
 export function companionArtId(): string {
 	try {
@@ -1072,6 +1120,29 @@ export function companionArtForId(id: string): CompanionArtDescriptor {
 	if (id === BUILTIN_VECTOR_ART_ID) return { mode: "vector", kind: "builtin", id: BUILTIN_VECTOR_ART_ID };
 	if (id === BUILTIN_AORA_ART_ID)
 		return { mode: "vector", kind: "builtin", id: BUILTIN_AORA_ART_ID, renderer: "aora" };
+	if (isPixelPetId(id)) {
+		const pixelPet = findPixelPetById(id);
+		if (pixelPet) {
+			const compiled = compilePixelPetToSvgStates(pixelPet);
+			return {
+				mode: "pixel",
+				kind: "petdex",
+				pkg: {
+					id: pixelPet.id,
+					displayName: pixelPet.name,
+					description: pixelPet.description,
+					format: "svgset",
+					spritesheet: compiled.spritesheet,
+					svgStates: compiled.svgStates,
+					width: pixelPet.width * 4,
+					height: pixelPet.height * 4,
+					contentH: pixelPet.height * 4,
+					smooth: false,
+					importedAt: pixelPet.updatedAt ?? 0,
+				},
+			};
+		}
+	}
 	const pkg = loadSpritePackages().find(p => p.id === id);
 	if (pkg) return { mode: artFormatForPackage(pkg), kind: "petdex", pkg };
 	const builtin = BUILTIN_SPRITE_PRESETS.find(p => p.id === id);

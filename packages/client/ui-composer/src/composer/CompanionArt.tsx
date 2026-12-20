@@ -41,7 +41,11 @@ import {
 	effectsForState,
 	TIER_STRENGTH,
 } from "@musepi/client-core/src/lib/companion-effects";
-import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import {
+	PET_CHANGED_EVENT,
+	PET_INTERACTION_EVENT,
+	type PetInteractionKind,
+} from "@musepi/client-core/src/lib/companion-events";
 import {
 	companionStateDirection,
 	DEFAULT_DRIFT_MS,
@@ -1536,12 +1540,33 @@ export function CompanionArt({
 	direction?: "left" | "right";
 	onActionEnd?(): void;
 }): ReactNode {
+	const [microReaction, setMicroReaction] = useState<PetInteractionKind | null>(null);
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		let timer = 0;
+		const onReact = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: PetInteractionKind }>).detail;
+			if (!detail?.kind) return;
+			setMicroReaction(detail.kind);
+			if (timer) window.clearTimeout(timer);
+			timer = window.setTimeout(() => {
+				timer = 0;
+				setMicroReaction(null);
+			}, 480);
+		};
+		window.addEventListener(PET_INTERACTION_EVENT, onReact);
+		return () => {
+			window.removeEventListener(PET_INTERACTION_EVENT, onReact);
+			if (timer) window.clearTimeout(timer);
+		};
+	}, []);
 	if (art.mode === "vector" && art.kind === "builtin" && art.renderer === "aora") {
 		// Aora is its own body engine: one state per signal, no sphere. The
 		// host's box owns the footprint, as it does for the sphere.
 		return (
 			<span
 				className="gui-pet gui-pet--aora"
+				data-micro-reaction={microReaction ?? undefined}
 				style={{ "--gui-pet-fallback": `${size}px`, "--gui-pet-ratio": "1" } as CSSProperties}
 			>
 				<AoraAvatar signals={aoraPetSignals(mood)} size={size} seed={AORA_PET_SEED} still={frozen} />
@@ -1555,6 +1580,7 @@ export function CompanionArt({
 		return (
 			<div
 				className="gui-pet"
+				data-micro-reaction={microReaction ?? undefined}
 				style={
 					{ "--gui-pet-fallback": `${size}px`, "--gui-pet-ratio": `${COMPANION_ART_BOX_RATIO}` } as CSSProperties
 				}
@@ -1577,25 +1603,30 @@ export function CompanionArt({
 	// the frame descriptor (a single-frame SVG reports one frame). Sheets keep
 	// their own scale slider because their intrinsic size is the frame grid.
 	return (
-		<SpriteSheetArt
-			mood={mood}
-			src={art.pkg.spritesheet}
-			width={art.pkg.width}
-			height={art.pkg.height}
-			format={art.pkg.format}
-			rows={art.pkg.rows}
-			atlas={art.pkg.atlas}
-			states={art.pkg.states}
-			svgStates={art.pkg.svgStates}
-			contentH={art.pkg.contentH}
-			scale={scale ?? companionScale()}
-			frozen={frozen}
-			smooth={art.pkg.smooth}
-			state={state}
-			tier={tier}
-			action={action}
-			direction={direction}
-			onActionEnd={onActionEnd}
-		/>
+		<span
+			className={`gui-pet-react-wrap${art.mode === "pixel" ? " gui-pet-react-wrap--pixel" : ""}`}
+			data-micro-reaction={microReaction ?? undefined}
+		>
+			<SpriteSheetArt
+				mood={mood}
+				src={art.pkg.spritesheet}
+				width={art.pkg.width}
+				height={art.pkg.height}
+				format={art.pkg.format}
+				rows={art.pkg.rows}
+				atlas={art.pkg.atlas}
+				states={art.pkg.states}
+				svgStates={art.pkg.svgStates}
+				contentH={art.pkg.contentH}
+				scale={scale ?? companionScale()}
+				frozen={frozen}
+				smooth={art.pkg.smooth}
+				state={state}
+				tier={tier}
+				action={action}
+				direction={direction}
+				onActionEnd={onActionEnd}
+			/>
+		</span>
 	);
 }

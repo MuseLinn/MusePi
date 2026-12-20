@@ -1,0 +1,289 @@
+/* Pixel pet editor & category styles */
+
+.gui-pixel-editor {
+	margin-top: 12px;
+	padding: 14px;
+	border-radius: 14px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 82%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.gui-pixel-editor__top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.gui-pixel-editor__meta {
+	flex: 1 1 240px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-pixel-editor__preview {
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 10px;
+	padding: 8px 12px;
+	border-radius: 12px;
+	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+	background:
+		linear-gradient(45deg, color-mix(in oklab, var(--color-text) 6%, transparent) 25%, transparent 25%),
+		linear-gradient(-45deg, color-mix(in oklab, var(--color-text) 6%, transparent) 25%, transparent 25%),
+		linear-gradient(45deg, transparent 75%, color-mix(in oklab, var(--color-text) 6%, transparent) 75%),
+		linear-gradient(-45deg, transparent 75%, color-mix(in oklab, var(--color-text) 6%, transparent) 75%);
+	background-size: 12px 12px;
+	background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+}
+
+.gui-pixel-editor__preview-lg {
+	width: 56px;
+	height: 56px;
+	object-fit: contain;
+}
+
+.gui-pixel-editor__preview-sm {
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+}
+
+.gui-pixel-editor__bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.gui-pixel-editor__frames,
+.gui-pixel-editor__tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.gui-pixel-chip {
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	cursor: pointer;
+	transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.gui-pixel-chip--active {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 52%, transparent);
+	color: var(--color-text);
+	font-weight: 600;
+}
+
+.gui-pixel-tool {
+	width: 26px;
+	height: 26px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 7px;
+	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-pixel-tool:hover:not(:disabled) {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+.gui-pixel-tool--active {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 52%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-pixel-tool:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.gui-pixel-editor__workspace {
+	display: grid;
+	grid-template-columns: minmax(220px, 320px) minmax(140px, 1fr);
+	gap: 14px;
+	align-items: start;
+}
+
+@media (max-width: 620px) {
+	.gui-pixel-editor__workspace {
+		grid-template-columns: 1fr;
+	}
+}
+
+.gui-pixel-canvas {
+	display: grid;
+	width: 100%;
+	border-radius: 10px;
+	overflow: hidden;
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	background:
+		linear-gradient(45deg, color-mix(in oklab, var(--color-text) 5%, transparent) 25%, transparent 25%),
+		linear-gradient(-45deg, color-mix(in oklab, var(--color-text) 5%, transparent) 25%, transparent 25%),
+		linear-gradient(45deg, transparent 75%, color-mix(in oklab, var(--color-text) 5%, transparent) 75%),
+		linear-gradient(-45deg, transparent 75%, color-mix(in oklab, var(--color-text) 5%, transparent) 75%);
+	background-size: 16px 16px;
+	background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+	touch-action: none;
+	user-select: none;
+}
+
+.gui-pixel-cell {
+	aspect-ratio: 1;
+	padding: 0;
+	border: 0;
+	box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--border) 28%, transparent);
+	background: transparent;
+	cursor: crosshair;
+}
+
+.gui-pixel-palette {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-pixel-palette__title {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-pixel-palette__swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-pixel-swatch {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 8px;
+	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+}
+
+.gui-pixel-swatch--active {
+	border-color: var(--color-accent);
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.gui-pixel-swatch__btn {
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	border: 0;
+	cursor: pointer;
+}
+
+.gui-pixel-swatch__picker {
+	width: 18px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-pixel-palette__add {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-pixel-editor__foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+
+/* Crisp pixel rendering & transient non-persistent gesture-axis micro-reactions.
+ * Strictly transform-only — no ground plane, floor shadow, or ambient halo. */
+.gui-pet-react-wrap {
+	display: inline-flex;
+	align-items: flex-end;
+	justify-content: center;
+	transform-origin: 50% 100%;
+}
+
+.gui-pet-react-wrap--pixel {
+	image-rendering: pixelated;
+}
+
+:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction="punct"] {
+	animation: gui-pet-perk 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction="send"] {
+	animation: gui-pet-salute 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction="complete"] {
+	animation: gui-pet-cheer 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction="copy"] {
+	animation: gui-pet-nod 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-pet-perk {
+	0% { transform: translate3d(0, 0, 0) scale(1); }
+	40% { transform: translate3d(0, -4px, 0) scale(1.04, 0.96); }
+	100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gui-pet-salute {
+	0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+	35% { transform: translate3d(0, -6px, 0) rotate(-6deg); }
+	70% { transform: translate3d(0, -2px, 0) rotate(4deg); }
+	100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+@keyframes gui-pet-cheer {
+	0% { transform: translate3d(0, 0, 0) scale(1); }
+	25% { transform: translate3d(0, -7px, 0) scale(1.08, 0.93); }
+	55% { transform: translate3d(0, 0, 0) scale(0.96, 1.05); }
+	80% { transform: translate3d(0, -3px, 0) scale(1.02, 0.98); }
+	100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gui-pet-nod {
+	0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+	40% { transform: translate3d(0, 2px, 0) scale(1.04, 0.95); }
+	100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+.gui-motion-off .gui-pet-react-wrap[data-micro-reaction] {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pet-react-wrap[data-micro-reaction] {
+		animation: none;
+	}
+}
