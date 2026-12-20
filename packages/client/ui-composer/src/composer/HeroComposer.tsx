@@ -73,6 +73,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
+import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
@@ -2129,6 +2130,7 @@ export function HeroComposer({
 						onMarkAllRead={onMarkAllRead ?? (() => {})}
 					/>
 				)}
+				<WelcomeStatsCard rpc={rpc} />
 			</div>
 		</>
 	);
