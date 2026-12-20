@@ -11,6 +11,7 @@ import {
 	loadCustomPixelPets,
 	PIXEL_PET_DEFAULT_ID,
 	parsePixelPetFromText,
+	quantizeRgbaGridToPixelPet,
 	sanitizePixelPet,
 	upsertCustomPixelPet,
 } from "./pixel-pets";
@@ -71,7 +72,9 @@ describe("pixel-pets", () => {
 
 	test("persists custom pixel pets and compiles all built-in pets to svgset data URLs", () => {
 		expect(PIXEL_PET_DEFAULT_ID).toBe("pixel:musepi");
-		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:musepi" && p.source === "musepi")).toBe(true);
+		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:musepi" && p.source === "musepi" && p.name === "缪灵")).toBe(
+			true,
+		);
 		expect(BUILTIN_PIXEL_PETS.some(p => p.id === "pixel:deepy" && p.source === "mit")).toBe(true);
 
 		for (const pet of BUILTIN_PIXEL_PETS) {
@@ -101,6 +104,11 @@ describe("pixel-pets", () => {
 		const prompt = buildPixelPetDesignPrompt({ brief: "蓝白小海獭", name: "海獭" });
 		expect(prompt).toContain("16x14");
 		expect(prompt).toContain("蓝白小海獭");
+		expect(prompt).toContain("缪灵");
+		expect(prompt).toContain("1x2");
+		const refPrompt = buildPixelPetDesignPrompt({ brief: "参考这只柴犬", hasReferenceImage: true });
+		expect(refPrompt).toContain("附上一张参考图");
+		expect(refPrompt).toContain("不要机械缩图");
 		const parsed = parsePixelPetFromText(`Here it is:\n\`\`\`json\n${JSON.stringify(BUILTIN_PIXEL_PETS[0])}\n\`\`\``);
 		expect(parsed?.custom).toBe(true);
 		expect(parsed?.width).toBe(16);
@@ -118,5 +126,42 @@ describe("pixel-pets", () => {
 		} finally {
 			mem.restore();
 		}
+	});
+
+	test("quantizes an RGBA reference image into a grounded minimal-palette 16x14 pixel draft", () => {
+		const w = 16;
+		const h = 14;
+		const rgba = new Uint8ClampedArray(w * h * 4);
+		for (let y = 0; y < h; y += 1) {
+			for (let x = 0; x < w; x += 1) {
+				const i = (y * w + x) * 4;
+				// Solid white outer background, blue body inside rows 3..10, internal white eyes at (5,6) and (10,6).
+				let col: [number, number, number] = [255, 255, 255];
+				if (y >= 3 && y <= 10 && x >= 3 && x <= 12) {
+					col = [78, 111, 255];
+				}
+				if ((x === 5 || x === 10) && (y === 6 || y === 7)) {
+					col = [255, 255, 255];
+				}
+				rgba[i] = col[0];
+				rgba[i + 1] = col[1];
+				rgba[i + 2] = col[2];
+				rgba[i + 3] = 255;
+			}
+		}
+		const draft = quantizeRgbaGridToPixelPet(rgba, w, h, { name: "蓝宝" });
+		expect(draft).not.toBeNull();
+		expect(draft!.name).toBe("蓝宝");
+		expect(draft!.width).toBe(16);
+		expect(draft!.height).toBe(14);
+		expect(Object.keys(draft!.palette).length).toBeLessThanOrEqual(4);
+		expect(draft!.frames.idle[0]).toBe("................");
+		// Grounded flush onto row 13 after shifting down from row 10.
+		expect(/[^.]/.test(draft!.frames.idle[13]!)).toBe(true);
+		// Border flood-fill keeps corners transparent while preserving internal white eye pixels.
+		expect(draft!.frames.idle[13]!.startsWith("...")).toBe(true);
+		const eyeKey = Object.entries(draft!.palette).find(([, hex]) => hex === "#ffffff")?.[0];
+		expect(eyeKey).toBeDefined();
+		expect(draft!.frames.idle[9]![5]).toBe(eyeKey!);
 	});
 });

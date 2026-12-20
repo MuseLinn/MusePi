@@ -86,6 +86,7 @@ import {
 	type PixelPetFrameName,
 	type PixelPetSource,
 	parsePixelPetFromText,
+	quantizeRgbaGridToPixelPet,
 	upsertCustomPixelPet,
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { AnimatedPixelPet } from "@musepi/client-ui-composer/src/composer/AnimatedPixelPet";
@@ -554,9 +555,40 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const [studioMood, setStudioMood] = useState<PixelPetFrameName>("idle");
 	const [pixelSessionOpen, setPixelSessionOpen] = useState(false);
 	const [pixelBrief, setPixelBrief] = useState("");
+	const [pixelWithRefImage, setPixelWithRefImage] = useState(false);
 	const [pixelPromptCopied, setPixelPromptCopied] = useState(false);
 	const [pixelPasteText, setPixelPasteText] = useState("");
 	const [pixelPasteError, setPixelPasteError] = useState<string | null>(null);
+	const pixelRefImgInputRef = useRef<HTMLInputElement | null>(null);
+
+	const onPixelRefImagePicked = useCallback(async (file: File) => {
+		setPixelPasteError(null);
+		try {
+			const bitmap = await createImageBitmap(file);
+			const w = Math.min(256, Math.max(16, bitmap.width));
+			const h = Math.min(256, Math.max(14, bitmap.height));
+			const canvas = document.createElement("canvas");
+			canvas.width = w;
+			canvas.height = h;
+			const ctx = canvas.getContext("2d");
+			if (!ctx) throw new Error("canvas unavailable");
+			ctx.drawImage(bitmap, 0, 0, w, h);
+			bitmap.close?.();
+			const img = ctx.getImageData(0, 0, w, h);
+			const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 16) || "参考图像素宠物";
+			const draft = quantizeRgbaGridToPixelPet(img.data, w, h, { name: baseName, maxColors: 4 });
+			if (!draft) {
+				setPixelPasteError("参考图未能识别出前景轮廓，请换一张背景更简洁的图片。");
+				return;
+			}
+			setPixelSessionOpen(false);
+			setEditingPixelPet(draft);
+		} catch {
+			setPixelPasteError("读取参考图失败，请确认是常见图片格式（PNG / JPG / WebP）。");
+		} finally {
+			if (pixelRefImgInputRef.current) pixelRefImgInputRef.current.value = "";
+		}
+	}, []);
 	const [microReactions, setMicroReactions] = useState<boolean>(() => companionMicroReactionsEnabled());
 	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
@@ -1360,7 +1392,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												className="gui-btn gui-btn-primary"
 												data-pixel-session-create=""
 												onClick={() => {
-													const prompt = buildPixelPetDesignPrompt({ brief: pixelBrief });
+													const prompt = buildPixelPetDesignPrompt({
+														brief: pixelBrief,
+														hasReferenceImage: pixelWithRefImage,
+													});
 													openNewChat();
 													prefillComposer(prompt);
 												}}
@@ -1431,9 +1466,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 						</div>
 						{style === "pixel" && pixelSessionOpen && (
 							<div className="gui-pixel-session-box" data-pixel-session-panel="">
-								<div className="gui-settings-row-label">导入像素宠物 JSON</div>
+								<div className="gui-settings-row-label">按同款极简风格创作 / 导入 JSON</div>
 								<div className="gui-settings-row-desc">
-									将 MusePi 会话返回的 JSON 代码块粘贴到下方即可直接预览并启用；也可在此填写想法后复制提示词。
+									提示词已内置「缪灵 / 小深鲸 / 珊瑚蟹 / 墨团猫」同源零描边 1×2 竖瞳规范；可直接上传参考图转 16×14 草稿微调，或勾上「附带参考图」交给 MusePi 会话提炼重绘。
 								</div>
 								<div className="flex flex-wrap items-center gap-2">
 									<input
@@ -1441,14 +1476,25 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										className="gui-input min-w-[200px] flex-1"
 										value={pixelBrief}
 										onChange={e => setPixelBrief(e.target.value)}
-										placeholder="例：戴暖金耳机的圆润橘白小猫 / 戴护目镜的蓝鲸"
+										placeholder="例：圆润橘白小柴犬 / 戴护目镜的蓝鲸"
 										aria-label="像素宠物想法描述"
 									/>
 									<button
 										type="button"
+										className="gui-btn"
+										onClick={() => pixelRefImgInputRef.current?.click()}
+									>
+										<Icon name="file-image" className="h-3.5 w-3.5" />
+										参考图转草稿
+									</button>
+									<button
+										type="button"
 										className="gui-btn gui-btn-primary"
 										onClick={() => {
-											const text = buildPixelPetDesignPrompt({ brief: pixelBrief });
+											const text = buildPixelPetDesignPrompt({
+												brief: pixelBrief,
+												hasReferenceImage: pixelWithRefImage,
+											});
 											void navigator.clipboard?.writeText(text).then(() => {
 												setPixelPromptCopied(true);
 												window.setTimeout(() => setPixelPromptCopied(false), 1800);
@@ -1457,7 +1503,27 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									>
 										{pixelPromptCopied ? "已复制提示词" : "复制设计提示词"}
 									</button>
+									<input
+										ref={pixelRefImgInputRef}
+										type="file"
+										accept="image/png,image/jpeg,image/webp,image/gif"
+										className="hidden"
+										aria-hidden="true"
+										tabIndex={-1}
+										onChange={e => {
+											const f = e.target.files?.[0];
+											if (f) void onPixelRefImagePicked(f);
+										}}
+									/>
 								</div>
+								<label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--color-text-muted)]">
+									<input
+										type="checkbox"
+										checked={pixelWithRefImage}
+										onChange={e => setPixelWithRefImage(e.target.checked)}
+									/>
+									<span>附带参考图（在会话发送前粘贴或拖入图片，提示词会要求提炼轮廓而非机械缩图）</span>
+								</label>
 								<textarea
 									className="gui-input min-h-[84px] w-full resize-y font-mono text-[11.5px]"
 									value={pixelPasteText}

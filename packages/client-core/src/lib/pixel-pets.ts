@@ -56,17 +56,16 @@ export function isPixelPetId(id: string | null | undefined): boolean {
 export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 	{
 		id: "pixel:musepi",
-		name: "音符球",
-		description: "MusePi 暖金零描边像素吉祥物，耳廓与光点随思考律动。",
+		name: "缪灵",
+		description: "MusePi 暖金极简品牌像素精灵，呼应应用标志，工作与开心时飘出小音符。",
 		width: 16,
 		height: 14,
 		source: "musepi",
 		palette: {
 			g: "#e5b046",
-			s: "#be8622",
-			h: "#fae096",
-			e: "#fffaf0",
-			c: "#f29a82",
+			s: "#b98324",
+			w: "#fff8e8",
+			y: "#d9912b",
 		},
 		frames: {
 			idle: [
@@ -75,45 +74,45 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
-				"....hhhhhhhh....",
 				"...gggggggggg...",
 				"..gggggggggggg..",
-				".sgggeggggegggs.",
-				".sgggeggggegggs.",
-				".sggcggggggcggs.",
 				"..gggggggggggg..",
+				"..gggwggggwggg..",
+				"..gggwggggwggg..",
+				"..gggggggggggg..",
+				"..ssggggggggss..",
 				"...ssssssssss...",
 				"...ss......ss...",
 			],
 			working: [
+				".............y..",
+				"............yy..",
+				"............y...",
 				"................",
 				"................",
-				"................",
-				"..............h.",
-				".............hh.",
-				"....hhhhhhhh....",
 				"...gggggggggg...",
 				"..gggggggggggg..",
-				".hgggeggggegggh.",
-				".sgggeggggegggs.",
-				".sggcggggggcggs.",
 				"..gggggggggggg..",
+				"..gggwggggwggg..",
+				"..gggwggggwggg..",
+				"..gggggggggggg..",
+				"..ssggggggggss..",
 				"...ssssssssss...",
-				"...ss......ss...",
+				"..ss........ss..",
 			],
 			happy: [
+				"..y..........y..",
+				".yy.........yy..",
 				"................",
 				"................",
 				"................",
-				"................",
-				".h............h.",
-				"....hhhhhhhh....",
 				"...gggggggggg...",
 				"..gggggggggggg..",
-				".sgggeggggegggs.",
-				".sggegegggegegs.",
-				".sggcggggggcggs.",
-				"..ggggssssgggg..",
+				"..gggggggggggg..",
+				"..gggwggggwggg..",
+				"..ggwgwggwgwgg..",
+				"..gggggggggggg..",
+				"..ssggggggggss..",
 				"...ssssssssss...",
 				"..ss........ss..",
 			],
@@ -125,13 +124,13 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"................",
 				"................",
 				"................",
-				"....hhhhhhhh....",
 				"...gggggggggg...",
 				"..gggggggggggg..",
-				".sggssggggssggs.",
-				".sggcggggggcggs.",
+				"..gggssggssggg..",
 				"..gggggggggggg..",
+				"..ssggggggggss..",
 				"...ssssssssss...",
+				"...ss......ss...",
 			],
 		},
 	},
@@ -829,8 +828,10 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 					])
 				: pet.id === "pixel:musepi"
 					? overlayGridPixels(idleBase, w, [
-							[w - 2, Math.max(0, idleTop - 1), "m"],
-							[w - 1, Math.max(0, idleTop - 2), "!"],
+							[13, Math.max(0, idleTop - 4), "y"],
+							[12, Math.max(0, idleTop - 3), "y"],
+							[13, Math.max(0, idleTop - 3), "y"],
+							[12, Math.max(0, idleTop - 2), "y"],
 						])
 					: pet.id === "pixel:crab"
 						? shiftGrid(idleBase, w, h, -1, 0)
@@ -872,20 +873,34 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 			};
 		}
 		if (pet.id === "pixel:musepi") {
-			const noteLow = overlayGridPixels(workBase, w, [
-				[w - 3, Math.max(0, workTop - 1), "m"],
-				[w - 2, Math.max(0, workTop - 2), "m"],
-				[w - 1, Math.max(0, workTop - 2), "!"],
+			// Crisp amber floating ♪ notes bobbing above the warm-gold MusePi emblem.
+			const noteRise = overlayGridPixels(idleBase, w, [
+				[13, 0, "y"],
+				[14, 0, "y"],
+				[13, 1, "y"],
+				[12, 2, "y"],
+				[13, 2, "y"],
 			]);
-			const noteHigh = overlayGridPixels(shiftGrid(workBase, w, h, 0, -1), w, [
-				[w - 2, Math.max(0, workTop - 3), "m"],
-				[w - 1, Math.max(0, workTop - 3), "!"],
-				[1, Math.max(0, workTop), "*"],
+			const noteHop = overlayGridPixels(shiftGrid(idleBase, w, h, 0, -1), w, [
+				[12, 0, "y"],
+				[11, 1, "y"],
+				[12, 1, "y"],
+				[2, 2, "y"],
+				[1, 3, "y"],
+				[2, 3, "y"],
 			]);
-			const bobRight = overlayGridPixels(shiftGrid(workBase, w, h, 1, 0), w, [[1, Math.max(0, workTop - 1), "!"]]);
-			const squat = overlayGridPixels(squashGrid(workBase, w, h), w, [[2, Math.max(0, workTop), "m"]]);
+			const bobRight = overlayGridPixels(shiftGrid(idleBase, w, h, 1, 0), w, [
+				[1, 1, "y"],
+				[2, 1, "y"],
+				[1, 2, "y"],
+			]);
+			const squat = overlayGridPixels(squashGrid(idleBase, w, h), w, [
+				[13, 2, "y"],
+				[12, 3, "y"],
+				[13, 3, "y"],
+			]);
 			return {
-				urls: [f(workBase), f(noteLow), f(noteHigh), f(bobRight), f(squat), f(idleBase)],
+				urls: [f(workBase), f(noteRise), f(noteHop), f(bobRight), f(squat), f(idleBase)],
 				durationsMs: [200, 190, 200, 190, 200, 180],
 			};
 		}
@@ -1024,20 +1039,261 @@ export function parsePixelPetFromText(rawText: string): PixelPetDefinition | nul
 
 /**
  * Build a ready-to-send prompt so users can ask any MusePi session to generate
- * or refine a pixel pet matching the exact importable schema.
+ * or refine a pixel pet matching the exact MusePi minimal 2-tone house style
+ * (optional reference-image abstraction instructions included).
  */
-export function buildPixelPetDesignPrompt(opts: { brief: string; name?: string; palette?: string }): string {
-	const brief = opts.brief.trim() || "一只戴着暖金耳机的圆滚滚像素小猫";
+export function buildPixelPetDesignPrompt(opts: {
+	brief: string;
+	name?: string;
+	palette?: string;
+	hasReferenceImage?: boolean;
+}): string {
+	const brief = opts.brief.trim() || (opts.hasReferenceImage ? "根据我附上的参考图提炼一只像素伙伴" : "一只圆润暖萌的像素小海獭");
 	const nameLine = opts.name?.trim() ? `\n- 名称：${opts.name.trim()}` : "";
 	const paletteLine = opts.palette?.trim() ? `\n- 配色偏好：${opts.palette.trim()}` : "";
+	const refLines = opts.hasReferenceImage
+		? [
+				"- 参考图转绘约束：我会随消息附上一张参考图。请只提取它的核心轮廓特征（耳朵/冠毛/尾巴/壳纹/标志配色或小物），彻底舍弃照片噪点、复杂光影与细碎描边，用下面的 MusePi 极简双色方块语法重新设计，不要机械缩图。",
+			]
+		: [];
 	return [
 		"请为 MusePi 设计一个原创的 16x14 像素宠物，**只输出一个可直接导入的 ```json 代码块**。",
 		`- 角色想法：${brief}${nameLine}${paletteLine}`,
-		"- 风格约束：参考简洁可爱的零描边像素方块语法（2–3 个主色调 + 柔和暗部色 + 清晰的 1x2 竖瞳），不要多余噪点。",
+		...refLines,
+		"- MusePi 统一像素语法规范（务必与内置 `缪灵` / `小深鲸` / `珊瑚蟹` / `墨团猫` 保持同画风）：",
+		"  1. **零描边、扁平色块**：禁止黑色外轮廓、禁止渐变与抖动噪点、不要画复杂高光顶边和腮红杂色。",
+		"  2. **2–4 个颜色封顶**：1 个主色 + 1 个略暗的底部阴影/脚色 `s` + 1 个实心眼睛色（深底浅瞳或浅底深瞳）+ 最多 1 个点缀色（如肚皮/耳尖/音符）。",
+		"  3. **统一的 `1x2` 竖条实心眼**：双眼间距 4–6 列（例如第 5 与第 10 列），`sleep` 变成水平短线，`happy` 变成对称 `^ ^`（各占 2 行），尽量保持对称。",
+		"  4. **扁圆稳重剪影**：主体大致落在第 4–13 行、宽约 12–14 列，且每一帧的最后一行（第 13 行）必须贴地着落（不可悬空留白行）。",
+		"  5. **参考示例（`缪灵` idle 帧，仅展示风格节奏，请按目标角色重新绘制）**：",
+		'     `palette: { "g": "#e5b046", "s": "#b98324", "w": "#fff8e8", "y": "#d9912b" }`',
+		'     `idle` rows 5–13: `...gggggggggg...` / `..gggggggggggg..` / `..gggggggggggg..` / `..gggwggggwggg..` / `..gggwggggwggg..` / `..gggggggggggg..` / `..ssggggggggss..` / `...ssssssssss...` / `...ss......ss...`',
 		"- 必须包含 4 个等长 16x14 帧：`idle`、`working`、`happy`、`sleep`（`.` 表示透明像素，调色板 key 为单个字符，颜色仅限 #rgb/#rrggbb）。",
-		'- JSON 结构：{ id: "custom-<slug>", name, description, width: 16, height: 14, palette: { ... }, frames: { idle: [...14 rows], working: [...14 rows], happy: [...14 rows], sleep: [...14 rows] } }',
-		"- 请先核对每一行恰好 16 个字符、每帧恰好 14 行、所有字符都存在于 palette 或 `.`。",
+		'- JSON 结构：{ "id": "custom-<slug>", "name": "...", "description": "...", "width": 16, "height": 14, "palette": { ... }, "frames": { "idle": [...14 rows], "working": [...14 rows], "happy": [...14 rows], "sleep": [...14 rows] } }',
+		"- 输出前请自检：每帧恰好 14 行、每行恰好 16 个字符、第 13 行非全 `.`、所有字符都存在于 palette 或 `.`。",
 	].join("\n");
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+	const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+	return `#${[clampByte(r), clampByte(g), clampByte(b)].map(v => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function rgbDistSq(a: readonly [number, number, number], b: readonly [number, number, number]): number {
+	const dr = a[0] - b[0];
+	const dg = a[1] - b[1];
+	const db = a[2] - b[2];
+	return dr * dr + dg * dg + db * db;
+}
+
+export interface PixelQuantizeOptions {
+	name?: string;
+	width?: number;
+	height?: number;
+	maxColors?: number;
+}
+
+/**
+ * Deterministically convert an RGBA image buffer into a grounded 16x14 MusePi
+ * minimal flat-palette pixel pet draft (2–6 colors, auto edge-background strip
+ * via border flood-fill so internal white eyes/bellies survive).
+ */
+export function quantizeRgbaGridToPixelPet(
+	rgba: Uint8ClampedArray | readonly number[],
+	srcW: number,
+	srcH: number,
+	opts: PixelQuantizeOptions = {},
+): PixelPetDefinition | null {
+	if (srcW <= 0 || srcH <= 0 || rgba.length < srcW * srcH * 4) return null;
+	const tw = Math.max(PIXEL_PET_MIN_SIZE, Math.min(PIXEL_PET_MAX_SIZE, Math.round(opts.width ?? 16)));
+	const th = Math.max(PIXEL_PET_MIN_SIZE, Math.min(PIXEL_PET_MAX_SIZE, Math.round(opts.height ?? 14)));
+	const maxColors = Math.max(2, Math.min(6, Math.round(opts.maxColors ?? 4)));
+
+	// Step 1: Area-average downsample keeping alpha coverage clean.
+	const cells: Array<[number, number, number] | null> = new Array(tw * th).fill(null);
+	for (let ty = 0; ty < th; ty += 1) {
+		const y0 = Math.floor((ty * srcH) / th);
+		const y1 = Math.max(y0 + 1, Math.floor(((ty + 1) * srcH) / th));
+		for (let tx = 0; tx < tw; tx += 1) {
+			const x0 = Math.floor((tx * srcW) / tw);
+			const x1 = Math.max(x0 + 1, Math.floor(((tx + 1) * srcW) / tw));
+			let sumR = 0;
+			let sumG = 0;
+			let sumB = 0;
+			let opaque = 0;
+			let total = 0;
+			for (let sy = y0; sy < y1 && sy < srcH; sy += 1) {
+				for (let sx = x0; sx < x1 && sx < srcW; sx += 1) {
+					const idx = (sy * srcW + sx) * 4;
+					total += 1;
+					if ((rgba[idx + 3] ?? 0) >= 96) {
+						sumR += rgba[idx] ?? 0;
+						sumG += rgba[idx + 1] ?? 0;
+						sumB += rgba[idx + 2] ?? 0;
+						opaque += 1;
+					}
+				}
+			}
+			if (opaque > 0 && opaque / Math.max(1, total) >= 0.35) {
+				cells[ty * tw + tx] = [sumR / opaque, sumG / opaque, sumB / opaque];
+			}
+		}
+	}
+
+	// Step 2: Remove uniform edge-connected background (flood-fill preserves internal whites).
+	const cornerCoords = [
+		[0, 0],
+		[tw - 1, 0],
+		[0, th - 1],
+		[tw - 1, th - 1],
+	] as const;
+	const cornerColors = cornerCoords.map(([x, y]) => cells[y * tw + x]).filter((c): c is [number, number, number] => c !== null);
+	if (cornerColors.length >= 3) {
+		const bg: [number, number, number] = [
+			cornerColors.reduce((s, c) => s + c[0], 0) / cornerColors.length,
+			cornerColors.reduce((s, c) => s + c[1], 0) / cornerColors.length,
+			cornerColors.reduce((s, c) => s + c[2], 0) / cornerColors.length,
+		];
+		const cornersUniform = cornerColors.every(c => rgbDistSq(c, bg) <= 44 * 44);
+		if (cornersUniform) {
+			const queue: number[] = [];
+			const seen = new Uint8Array(tw * th);
+			const push = (x: number, y: number) => {
+				if (x < 0 || x >= tw || y < 0 || y >= th) return;
+				const i = y * tw + x;
+				if (seen[i]) return;
+				const col = cells[i];
+				if (col && rgbDistSq(col, bg) <= 46 * 46) {
+					seen[i] = 1;
+					queue.push(i);
+				}
+			};
+			for (let x = 0; x < tw; x += 1) {
+				push(x, 0);
+				push(x, th - 1);
+			}
+			for (let y = 0; y < th; y += 1) {
+				push(0, y);
+				push(tw - 1, y);
+			}
+			while (queue.length > 0) {
+				const i = queue.pop()!;
+				cells[i] = null;
+				const x = i % tw;
+				const y = Math.floor(i / tw);
+				push(x - 1, y);
+				push(x + 1, y);
+				push(x, y - 1);
+				push(x, y + 1);
+			}
+		}
+	}
+
+	const fgPixels = cells.filter((c): c is [number, number, number] => c !== null);
+	if (fgPixels.length === 0) return null;
+
+	// Step 3: Deterministic farthest-point seeding (starting from most frequent color) + k-means.
+	const buckets = new Map<string, { color: [number, number, number]; count: number }>();
+	for (const c of fgPixels) {
+		const hex = rgbToHex(Math.round(c[0] / 8) * 8, Math.round(c[1] / 8) * 8, Math.round(c[2] / 8) * 8);
+		const prev = buckets.get(hex);
+		if (prev) prev.count += 1;
+		else buckets.set(hex, { color: [c[0], c[1], c[2]], count: 1 });
+	}
+	const sortedBuckets = [...buckets.values()].sort((a, b) => b.count - a.count);
+	const k = Math.min(maxColors, sortedBuckets.length);
+	const centroids: Array<[number, number, number]> = [[...sortedBuckets[0]!.color]];
+	while (centroids.length < k) {
+		let bestScore = -1;
+		let bestColor: [number, number, number] = sortedBuckets[0]!.color;
+		for (const bucket of sortedBuckets) {
+			const minDist = Math.min(...centroids.map(ct => rgbDistSq(bucket.color, ct)));
+			const score = minDist * Math.sqrt(bucket.count);
+			if (score > bestScore) {
+				bestScore = score;
+				bestColor = bucket.color;
+			}
+		}
+		centroids.push([...bestColor]);
+	}
+	for (let iter = 0; iter < 8; iter += 1) {
+		const sums: Array<[number, number, number, number]> = centroids.map(() => [0, 0, 0, 0]);
+		for (const px of fgPixels) {
+			let best = 0;
+			let bestD = Infinity;
+			for (let ci = 0; ci < centroids.length; ci += 1) {
+				const d = rgbDistSq(px, centroids[ci]!);
+				if (d < bestD) {
+					bestD = d;
+					best = ci;
+				}
+			}
+			sums[best]![0] += px[0];
+			sums[best]![1] += px[1];
+			sums[best]![2] += px[2];
+			sums[best]![3] += 1;
+		}
+		for (let ci = 0; ci < centroids.length; ci += 1) {
+			const s = sums[ci]!;
+			if (s[3] > 0) centroids[ci] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]];
+		}
+	}
+
+	const keys = ["a", "b", "c", "d", "f", "g"];
+	const palette: Record<string, string> = {};
+	centroids.forEach((c, idx) => {
+		palette[keys[idx]!] = rgbToHex(c[0], c[1], c[2]);
+	});
+
+	// Step 4: Build rows and anchor flush onto the bottom baseline row (th - 1).
+	const rawRows: string[] = [];
+	let lastNonBlank = -1;
+	for (let y = 0; y < th; y += 1) {
+		let row = "";
+		for (let x = 0; x < tw; x += 1) {
+			const px = cells[y * tw + x];
+			if (!px) {
+				row += ".";
+				continue;
+			}
+			let best = 0;
+			let bestD = Infinity;
+			for (let ci = 0; ci < centroids.length; ci += 1) {
+				const d = rgbDistSq(px, centroids[ci]!);
+				if (d < bestD) {
+					bestD = d;
+					best = ci;
+				}
+			}
+			row += keys[best]!;
+		}
+		if (/[^.]/.test(row)) lastNonBlank = y;
+		rawRows.push(row);
+	}
+	const drop = Math.max(0, th - 1 - lastNonBlank);
+	const grounded =
+		drop > 0
+			? [...Array.from({ length: drop }, () => ".".repeat(tw)), ...rawRows.slice(0, th - drop)]
+			: rawRows;
+
+	const slug = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+	return {
+		id: `${PIXEL_PET_PREFIX}custom-${slug}`,
+		name: opts.name?.trim() || "参考图像素宠物",
+		description: "由参考图提炼生成的 MusePi 极简风格像素草稿，可在编辑器中微调细节与表情。",
+		width: tw,
+		height: th,
+		palette,
+		frames: {
+			idle: [...grounded],
+			working: [...grounded],
+			happy: [...grounded],
+			sleep: [...grounded],
+		},
+		source: "custom",
+		custom: true,
+		updatedAt: Date.now(),
+	};
 }
 
 export function loadCustomPixelPets(): PixelPetDefinition[] {

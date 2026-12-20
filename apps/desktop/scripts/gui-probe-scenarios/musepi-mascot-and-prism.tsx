@@ -13,6 +13,7 @@ import {
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { MultiPetStage } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { PetStageSettingsSection } from "../../src/plugins/ui-companion/pet-stage-section";
+import PetSettingsPage from "../../src/plugins/ui-companion/page";
 import AppearanceSettingsPage from "../../src/plugins/ui-settings-appearance/page";
 import { type GuiScenario, mount, sleep } from "../gui-probe-helpers";
 
@@ -91,7 +92,7 @@ function MascotAndCompanionHarness() {
 
 			<div>
 				<div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
-					同台比例对比（44px）：缪派 · 小深鲸 · 珊瑚蟹 · 墨团猫
+					同台比例对比（44px）：缪灵 · 小深鲸 · 珊瑚蟹 · 墨团猫
 				</div>
 				<div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 56 }}>
 					{comparisons.map(pet => {
@@ -150,7 +151,7 @@ function MascotAndCompanionHarness() {
 								fontSize: 13,
 							}}
 						>
-							输入框舞台预览（缪派 perched alongside companions）
+							输入框舞台预览（缪灵 perched alongside companions）
 						</div>
 					</div>
 				</div>
@@ -226,6 +227,38 @@ export default {
 				spectrumLabels: segItems.map(el => el.textContent?.trim()),
 				truncatedLabels: truncated,
 			};
+		},
+	},
+	"companion-pixel-creator": {
+		capture: "[data-pixel-session-panel]",
+		async render(root) {
+			setLocale("zh-CN");
+			localStorage.setItem("musepi-gui-pet-id", "pixel:musepi");
+			localStorage.setItem("musepi-gui-pet-pixel-id", "pixel:musepi");
+			localStorage.setItem("musepi-gui-pet-enabled", "1");
+			await mount(
+				<div
+					data-probe-creator=""
+					style={{ width: 820, padding: "18px 24px 28px", background: "var(--color-bg)", color: "var(--color-text)" }}
+				>
+					<PetSettingsPage rpc={null} />
+				</div>,
+				root,
+			);
+			await sleep(240);
+			const toggle = root.querySelector<HTMLButtonElement>("[data-pixel-session-toggle]");
+			toggle?.click();
+			await sleep(220);
+			const panel = root.querySelector<HTMLElement>("[data-pixel-session-panel]");
+			panel?.scrollIntoView({ block: "center" });
+			await sleep(120);
+		},
+		async measure(body) {
+			const panel = body.querySelector("[data-pixel-session-panel]");
+			const hasFileImageBtn = Boolean(panel?.textContent?.includes("参考图转草稿"));
+			const hasRefToggle = Boolean(panel?.textContent?.includes("附带参考图"));
+			const hasMusepiCard = Boolean(body.textContent?.includes("缪灵"));
+			return { hasPanel: Boolean(panel), hasFileImageBtn, hasRefToggle, hasMusepiCard };
 		},
 	},
 } satisfies Record<string, GuiScenario>;
