@@ -2797,6 +2797,27 @@ function AppInner(): ReactNode {
 		revealed: bootUi.revealed,
 	});
 	const splashDismiss = useSplashDismiss(splashSettled);
+	// Defer daemon prewarm until the splash has fully exited so plugin/index
+	// warmup never contends with first-frame shell mount or the fade-out.
+	const prewarmSentRef = useRef<RpcClient | null>(null);
+	useEffect(() => {
+		if (!rpc || splashDismiss.mounted || prewarmSentRef.current === rpc) return;
+		prewarmSentRef.current = rpc;
+		const trigger = () => {
+			void rpc.request("system.prewarmStart").catch(() => {});
+		};
+		const ric = (
+			window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }
+		).requestIdleCallback;
+		if (typeof ric === "function") {
+			const handle = ric(trigger, { timeout: 1200 });
+			return () => {
+				(window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(handle);
+			};
+		}
+		const timer = setTimeout(trigger, 600);
+		return () => clearTimeout(timer);
+	}, [rpc, splashDismiss.mounted]);
 	const splashWatchActive = booting || (rpc !== null && !isMini && !bootUi.revealed);
 	const splashWatchPhase: BootPhase = booting ? bootPhase : "compose";
 	const splashStatus = useBootStatus(splashWatchActive, splashWatchPhase);
@@ -3994,10 +4015,9 @@ function AppInner(): ReactNode {
 			if (outcome.threw) setConnectError(outcome.reason);
 			recordBootOutcome(outcome.ok, outcome.at, outcome.reason ?? undefined);
 		} finally {
-			// 650ms covers the splash's orb-in intro (620ms) without adding a
-			// second of wait on warm boots; the shell itself mounts immediately
-			// after and cross-fades under the splash (never a hard cut).
-			const holdMs = 650;
+			// Keep the minimum splash hold short (360ms) so warm daemon starts
+			// enter the main UI briskly without an artificial pause.
+			const holdMs = 360;
 			const elapsed = performance.now() - t0;
 			if (elapsed < holdMs) {
 				const { promise, resolve } = Promise.withResolvers<void>();
@@ -4005,13 +4025,7 @@ function AppInner(): ReactNode {
 				await promise;
 			}
 			markStartup("boot.done");
-			// Connected is not composed: hold the splash until the daemon's own
-			// fiber projection reports the plugin surface active, because a
-			// rendered shell whose plugins never activated shows empty regions.
-			// Bounded — a plugin that never activates hands off to whatever the
-			// shell can render.
 			setBooting(false);
-			void rpcRef.current?.request("system.prewarmStart").catch(() => {});
 		}
 	}, [connect, url]);
 

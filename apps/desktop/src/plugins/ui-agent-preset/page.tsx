@@ -236,90 +236,95 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 	const builtinModes = modes?.filter(m => m.builtin === true) ?? [];
 	const customModes = modes?.filter(m => m.builtin !== true) ?? [];
 
-	const renderModeCard = (mode: ModeRow): ReactNode => (
-		<div
-			key={mode.id}
-			className={`gui-agent-card cursor-pointer transition-colors${
-				defaultModeId === mode.id ? " !border-[var(--color-accent)]" : ""
-			}`}
-			onClick={() => setDefault(mode.id)}
-			role="button"
-			tabIndex={0}
-			onKeyDown={e => {
-				if (e.key === "Enter" || e.key === " ") setDefault(mode.id);
-			}}
-		>
-			<div className="min-w-0 flex-1">
-				<div className="flex items-center gap-1.5">
-					{defaultModeId === mode.id && (
-						<Icon name="check" className="h-3 w-3 flex-shrink-0 text-[var(--color-accent)]" />
-					)}
-					<span className="truncate text-[13px] font-medium">{resolveModeLabel(mode.id, modes)}</span>
-					<span className="text-[11px] text-[var(--color-text-faint)]">({mode.id})</span>
-					<span className="gui-provider-chip">
-						{mode.builtin === true ? t("settings.modesBuiltinBadge") : t("settings.modesCustomBadge")}
-					</span>
-					{mode.promptComplete ? (
-						<span className="gui-provider-chip">{t("settings.modesCompleteBadge")}</span>
-					) : null}
-					{mode.extensions?.length === 0 ? (
-						<span className="gui-provider-chip">{t("settings.modesCoreOnlyBadge")}</span>
-					) : null}
-					{mode.settingsKeys.length > 0 ? (
+	const renderModeCard = (mode: ModeRow): ReactNode => {
+		const isDefault = defaultModeId === mode.id;
+		return (
+			<div
+				key={mode.id}
+				className={`gui-agent-card gui-agent-card--interactive cursor-pointer${
+					isDefault ? " gui-agent-card--active" : ""
+				}`}
+				onClick={() => setDefault(mode.id)}
+				role="button"
+				tabIndex={0}
+				aria-pressed={isDefault}
+				onKeyDown={e => {
+					if (e.key === "Enter" || e.key === " ") setDefault(mode.id);
+				}}
+			>
+				<div className="min-w-0 flex-1">
+					<div className="flex flex-wrap items-center gap-1.5">
+						{isDefault && <Icon name="check" className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-accent)]" />}
+						<span className="truncate text-[13px] font-medium">{resolveModeLabel(mode.id, modes)}</span>
+						<span className="text-[11px] text-[var(--color-text-faint)]">({mode.id})</span>
+						{isDefault && (
+							<span className="gui-agent-card-badge--accent">{t("settings.modesViewDefaultBadge")}</span>
+						)}
 						<span className="gui-provider-chip">
-							{t("settings.settingsWithCount", { count: String(mode.settingsKeys.length) })}
+							{mode.builtin === true ? t("settings.modesBuiltinBadge") : t("settings.modesCustomBadge")}
 						</span>
-					) : null}
-				</div>
-				{mode.description ? (
-					<div className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">{mode.description}</div>
-				) : null}
-				{mode.extends.length > 0 ? (
-					<div className="mt-0.5 text-[12px] text-[var(--color-text-faint)]">
-						{t("settings.modesBased")} {mode.extends.map(e => resolveModeLabel(e, modes)).join(" + ")}
+						{mode.promptComplete ? (
+							<span className="gui-provider-chip">{t("settings.modesCompleteBadge")}</span>
+						) : null}
+						{mode.extensions?.length === 0 ? (
+							<span className="gui-provider-chip">{t("settings.modesCoreOnlyBadge")}</span>
+						) : null}
+						{mode.settingsKeys.length > 0 ? (
+							<span className="gui-provider-chip">
+								{t("settings.settingsWithCount", { count: String(mode.settingsKeys.length) })}
+							</span>
+						) : null}
 					</div>
-				) : null}
-				{/* 卡片右下角操作：内置 = 查看/复制;
-				 * 自定义 = 编辑/打开目录/复制/删除。点击卡片主体 = 设为默认。 */}
-				<div className="mt-1.5 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-					<button
-						type="button"
-						className="text-[12px] text-[var(--color-accent)] hover:underline"
-						onClick={() => openView(mode.id)}
-						disabled={mode.source === "extension"}
-					>
-						{t("settings.modesView")}
-					</button>
-					<button
-						type="button"
-						className="text-[12px] text-[var(--color-accent)] hover:underline"
-						onClick={() => openDuplicate(mode.id)}
-						disabled={mode.source === "extension"}
-					>
-						{t("settings.modesDuplicate")}
-					</button>
-					{mode.builtin !== true && mode.source !== "extension" && (
-						<>
-							<button
-								type="button"
-								className="text-[12px] text-[var(--color-accent)] hover:underline"
-								onClick={() => void openModesDir()}
-							>
-								{t("settings.modesOpenDir")}
-							</button>
-							<button
-								type="button"
-								className="text-[12px] text-[var(--color-danger)] hover:underline"
-								onClick={() => remove(mode.id)}
-							>
-								{t("settings.modesDelete")}
-							</button>
-						</>
-					)}
+					{mode.description ? (
+						<div className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">{mode.description}</div>
+					) : null}
+					{mode.extends.length > 0 ? (
+						<div className="mt-0.5 text-[12px] text-[var(--color-text-faint)]">
+							{t("settings.modesBased")} {mode.extends.map(e => resolveModeLabel(e, modes)).join(" + ")}
+						</div>
+					) : null}
+					{/* 卡片右下角操作：内置 = 查看/复制;
+					 * 自定义 = 编辑/打开目录/复制/删除。点击卡片主体 = 设为默认。 */}
+					<div className="mt-1.5 flex items-center gap-2" onClick={e => e.stopPropagation()}>
+						<button
+							type="button"
+							className="text-[12px] text-[var(--color-accent)] hover:underline"
+							onClick={() => openView(mode.id)}
+							disabled={mode.source === "extension"}
+						>
+							{t("settings.modesView")}
+						</button>
+						<button
+							type="button"
+							className="text-[12px] text-[var(--color-accent)] hover:underline"
+							onClick={() => openDuplicate(mode.id)}
+							disabled={mode.source === "extension"}
+						>
+							{t("settings.modesDuplicate")}
+						</button>
+						{mode.builtin !== true && mode.source !== "extension" && (
+							<>
+								<button
+									type="button"
+									className="text-[12px] text-[var(--color-accent)] hover:underline"
+									onClick={() => void openModesDir()}
+								>
+									{t("settings.modesOpenDir")}
+								</button>
+								<button
+									type="button"
+									className="text-[12px] text-[var(--color-danger)] hover:underline"
+									onClick={() => remove(mode.id)}
+								>
+									{t("settings.modesDelete")}
+								</button>
+							</>
+						)}
+					</div>
 				</div>
 			</div>
-		</div>
-	);
+		);
+	};
 
 	return (
 		<>

@@ -811,10 +811,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
  * painted over the primary action. The 6px gap + 26px box sits inside a 30px
  * control line, so the toggle is nudged down by half the difference: its
  * centre lands on the same line as the title and primary action. */
-.gui-scheduled-slot .gui-side-panel-head,
-.gui-capability-slot .gui-side-panel-head,
-.gui-contributed-slot .gui-side-panel-head {
-	padding-left: calc(var(--gui-side-panel-inset) + var(--gui-sidebar-toggle-size) + 6px);
+.gui-scheduled-slot .gui-side-panel-head > :first-child:not(.gui-side-panel-tools),
+.gui-capability-slot .gui-side-panel-head > :first-child:not(.gui-side-panel-tools),
+.gui-contributed-slot .gui-side-panel-head > :first-child:not(.gui-side-panel-tools) {
+	margin-left: calc(var(--gui-sidebar-toggle-size) + 6px);
+	width: calc(100% - var(--gui-sidebar-toggle-size) - 6px);
 }
 
 .gui-side-panel-count {

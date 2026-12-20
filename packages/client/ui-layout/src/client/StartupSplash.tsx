@@ -1,5 +1,4 @@
 import { BlurText, t } from "@musepi/client-core";
-import { ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs/index";
 import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
 import { StatusText } from "@musepi/client-ui-status/client";
 import type { CSSProperties, ReactNode } from "react";
@@ -239,22 +238,6 @@ export function BootRecoveryActions(): ReactNode {
 	);
 }
 
-/** Motion stays still for either the in-app switch or the OS preference: the
- *  boot orb holds a static frame instead of running its particle loop, and the
- *  string's transitions/animations are switched off in CSS. */
-function motionReduced(): boolean {
-	try {
-		if (localStorage.getItem("musepi-gui-motion") === "off") return true;
-	} catch {
-		// storage unavailable — fall through to the media query
-	}
-	try {
-		return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	} catch {
-		return false;
-	}
-}
-
 /**
  * MusePi's own startup score.
  *
@@ -280,7 +263,6 @@ export function StartupSplash({
 	slow?: boolean;
 	ready?: boolean;
 } = {}): ReactNode {
-	const [paused] = useState(motionReduced);
 	const level: BootStatus = status ?? (slow ? "stalled" : "normal");
 	const targetStage = phase ? splashStageIndex(phase) : 0;
 	// `stage` is the note the bead rests on. It starts at the phase the splash
@@ -297,18 +279,11 @@ export function StartupSplash({
 	return (
 		<div className="gui-splash" data-splash-phase={phase ?? ""} data-splash-stage={stage} data-splash-state={state}>
 			<div className="gui-splash-inner">
-				{/* Boot is the particle orb; `ready` cross-fades it into the static
-				 *  brand sphere — the same sphere the desktop pet settles into.
-				 *  The sphere stays in flow (it alone defines the orb box), so the
-				 *  splash layout is identical before and after the hand-off. */}
+				{/* Render the crisp vector BrandOrb from frame 1 framed by a pure-CSS
+				 *  ambient halo — zero rAF canvas work competing with main shell mount. */}
 				<div className={`gui-splash-orb${ready ? " gui-splash-orb--ready" : ""}`}>
-					<div className="gui-splash-orb-particles" aria-hidden="true">
-						{/* Deliberately low internal resolution (32px backing, displayed
-						 * at the 132px orb box with pixelated rendering): the chunky
-						 * dot read matches the voice dot-meter language, and the
-						 * canvas costs ~75% fewer pixels than the old 64px backing. */}
-						<ThinkingOrb state="working" size={32} paused={paused} style={{ width: "100%", height: "100%" }} />
-					</div>
+					<div className="gui-splash-orb-halo" aria-hidden="true" />
+					<div className="gui-splash-orb-ring" aria-hidden="true" />
 					<div className="gui-splash-orb-sphere">
 						<BrandOrb />
 					</div>

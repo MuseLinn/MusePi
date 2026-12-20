@@ -847,10 +847,14 @@ export function ScheduledTasksPage({
 				}
 			/>
 
-			<div className="gui-taskcenter-summary" role="region" aria-label={t("settings.scheduledTasks")}>
+			<div
+				className="gui-taskcenter-summary flex flex-wrap items-center gap-2"
+				role="region"
+				aria-label={t("settings.scheduledTasks")}
+			>
 				<button
 					type="button"
-					className={`gui-taskcenter-stat${view === "board" ? " gui-taskcenter-stat--active" : ""}`}
+					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "board" ? " gui-taskcenter-stat--active" : ""}`}
 					onClick={() => setView("board")}
 				>
 					<span
@@ -862,10 +866,10 @@ export function ScheduledTasksPage({
 				</button>
 				<button
 					type="button"
-					className={`gui-taskcenter-stat${view === "tasks" ? " gui-taskcenter-stat--active" : ""}`}
+					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "tasks" ? " gui-taskcenter-stat--active" : ""}`}
 					onClick={() => setView("tasks")}
 				>
-					<Icon name="timer" className="h-3.5 w-3.5 opacity-65" />
+					<Icon name="timer" className="h-3.5 w-3.5 shrink-0 opacity-65" />
 					<span className="gui-taskcenter-stat-label">{t("settings.taskList")}</span>
 					<strong className="gui-taskcenter-stat-value">
 						{summaryStats.enabledTasks}/{summaryStats.totalTasks}
@@ -873,10 +877,10 @@ export function ScheduledTasksPage({
 				</button>
 				<button
 					type="button"
-					className={`gui-taskcenter-stat${view === "history" ? " gui-taskcenter-stat--active" : ""}`}
+					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "history" ? " gui-taskcenter-stat--active" : ""}`}
 					onClick={() => setView("history")}
 				>
-					<Icon name="history" className="h-3.5 w-3.5 opacity-65" />
+					<Icon name="history" className="h-3.5 w-3.5 shrink-0 opacity-65" />
 					<span className="gui-taskcenter-stat-label">{t("settings.taskCenterHistory")}</span>
 					<strong className="gui-taskcenter-stat-value">{summaryStats.runs24h}</strong>
 					{summaryStats.failed24h > 0 && <span className="gui-taskcenter-stat-err">{summaryStats.failed24h}</span>}
