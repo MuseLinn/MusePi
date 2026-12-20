@@ -162,6 +162,8 @@ export function GuiHeader({
 	onExportSession,
 	onOpenMiniChat,
 	onReorderTabs,
+	onSplitRight,
+	onSplitDown,
 	instanceControl,
 	onGoBack,
 	onGoForward,
@@ -260,6 +262,8 @@ export function GuiHeader({
 	onExportSession?(sessionId: string, title: string): Promise<boolean>;
 	onOpenMiniChat?(sessionId: string): void;
 	onReorderTabs?(activeId: string, overId: string): void;
+	onSplitRight?(sessionId: string): void;
+	onSplitDown?(sessionId: string): void;
 	/** The current-instance pill (host switcher + instance manager entry),
 	 *  seated in the fixed leading cluster after the history arrows. A slot,
 	 *  not props: the shell owns the connection facts and the pill is one
@@ -815,6 +819,8 @@ export function GuiHeader({
 				onClose={onCloseTab ?? (() => {})}
 				onCloseOthers={onCloseOtherTabs ?? (() => {})}
 				onReorder={onReorderTabs ?? (() => {})}
+				onSplitRight={onSplitRight}
+				onSplitDown={onSplitDown}
 			/>
 		) : null;
 

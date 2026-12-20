@@ -144,6 +144,15 @@ import {
 } from "@musepi/client-core/src/lib/session-tabs";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { applySideSessionEvent } from "@musepi/client-core/src/lib/side-session-stores";
+import {
+	closePane,
+	countLeafPanes,
+	createSinglePane,
+	type SplitDirection,
+	type SplitNode,
+	setSplitRatio,
+	splitPane,
+} from "@musepi/client-core/src/lib/split-tree";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import {
@@ -190,6 +199,8 @@ import {
 	readGettingStarted,
 	writeGettingStarted,
 } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
+import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideSessionView";
+import { SplitPaneContainer, SplitPaneHeader } from "@musepi/client-ui-conversation/src/client/SplitPaneContainer";
 import { useSessionInfoCardVisibility } from "@musepi/client-ui-conversation/src/client/session-info-card";
 import { AnnouncementOverlay } from "@musepi/client-ui-layout/src/client/AnnouncementOverlay";
 import {
@@ -2834,6 +2845,7 @@ function AppInner(): ReactNode {
 	);
 	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
 	const [previewTabId, setPreviewTabId] = useState<string | null>(() => loadPreviewTabId());
+	const [splitState, setSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
 	const previewTabIdRef = useRef<string | null>(previewTabId);
 	previewTabIdRef.current = previewTabId;
 	const updatePreviewTabId = useCallback((next: string | null): void => {
@@ -7559,6 +7571,22 @@ function AppInner(): ReactNode {
 		saveTabIds(next);
 		setTabIds(next);
 	};
+	const handleSplitSession = (tabId: string, direction: SplitDirection): void => {
+		const label = sessionTabRows.find(row => row.id === tabId)?.label ?? t("general.sideSession");
+		setSplitState(prev => {
+			if (!prev || countLeafPanes(prev.root) <= 1) {
+				const primary = createSinglePane(
+					store?.sessionId ?? null,
+					activeSessionLabel ?? t("settings.session2"),
+					"primary",
+				);
+				const { root, newPaneId } = splitPane(primary, primary.id, direction, tabId, label);
+				return { root, focusedPaneId: newPaneId ?? primary.id };
+			}
+			const { root, newPaneId } = splitPane(prev.root, prev.focusedPaneId, direction, tabId, label);
+			return { root, focusedPaneId: newPaneId ?? prev.focusedPaneId };
+		});
+	};
 	// ── Mini chat window (?mini=1): the SAME boot/connect/session wiring,
 	// rendered as a chat-only surface — a slim drag strip on top, then
 	// ChatView full-bleed (transcript + composer, no sidebar/header).
@@ -8370,6 +8398,8 @@ function AppInner(): ReactNode {
 								onExportSession={exportSessionById}
 								onOpenMiniChat={openMiniChatFor}
 								onReorderTabs={handleReorderTabs}
+								onSplitRight={id => handleSplitSession(id, "row")}
+								onSplitDown={id => handleSplitSession(id, "col")}
 								instanceControl={instanceControl}
 								onGoBack={goNavBack}
 								onGoForward={goNavForward}
@@ -8585,7 +8615,92 @@ function AppInner(): ReactNode {
 															</div>
 														) : null}
 														<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
-															{chatSurface}
+															{splitState && countLeafPanes(splitState.root) > 1 ? (
+																<SplitPaneContainer
+																	root={splitState.root}
+																	focusedPaneId={splitState.focusedPaneId}
+																	onFocusPane={paneId =>
+																		setSplitState(prev =>
+																			prev ? { ...prev, focusedPaneId: paneId } : null,
+																		)
+																	}
+																	onResizeSplit={(splitId, ratio) =>
+																		setSplitState(prev =>
+																			prev
+																				? {
+																						...prev,
+																						root: setSplitRatio(prev.root, splitId, ratio),
+																					}
+																				: null,
+																		)
+																	}
+																	onSplitPane={(paneId, dir) => {
+																		const activeId = store?.sessionId ?? null;
+																		const label = activeSessionLabel ?? t("settings.session2");
+																		setSplitState(prev => {
+																			if (!prev) return null;
+																			const { root, newPaneId } = splitPane(
+																				prev.root,
+																				paneId,
+																				dir,
+																				activeId,
+																				label,
+																			);
+																			return {
+																				root,
+																				focusedPaneId: newPaneId ?? prev.focusedPaneId,
+																			};
+																		});
+																	}}
+																	onClosePane={paneId =>
+																		setSplitState(prev => {
+																			if (!prev) return null;
+																			const next = closePane(prev.root, paneId);
+																			if (countLeafPanes(next) <= 1) return null;
+																			return {
+																				root: next,
+																				focusedPaneId:
+																					prev.focusedPaneId === paneId
+																						? next.id
+																						: prev.focusedPaneId,
+																			};
+																		})
+																	}
+																	renderPane={(leaf, ctx) => {
+																		const isPrimary = leaf.id === "primary";
+																		const title = isPrimary
+																			? (activeSessionLabel ?? t("settings.session2"))
+																			: (leaf.label ?? t("general.sideSession"));
+																		return (
+																			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+																				<SplitPaneHeader
+																					title={title}
+																					focused={ctx.focused}
+																					onSplitRight={ctx.onSplitRight}
+																					onSplitDown={ctx.onSplitDown}
+																					onClose={ctx.onClose}
+																				/>
+																				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+																					{isPrimary ? (
+																						chatSurface
+																					) : (
+																						<SideSessionView
+																							sessionId={leaf.sessionId}
+																							label={title}
+																							rpc={rpc}
+																							activeSessionId={store?.sessionId ?? null}
+																							onOpenSession={id => void openSession(id)}
+																							renderComposer={props => <Composer {...props} />}
+																						/>
+																					)}
+																				</div>
+																			</div>
+																		);
+																	}}
+																/>
+															) : (
+																chatSurface
+															)}
 														</RegionBoundary>
 													</div>
 												</div>
