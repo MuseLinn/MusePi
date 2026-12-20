@@ -225,10 +225,17 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 		load();
 		// After a data-root migration the daemon restarts and the WS drops;
 		// poll until the reconnect serves the new root.
-		const timer = setInterval(load, 4000);
+		const timer = setInterval(() => {
+			if (!document.hidden) load();
+		}, 4000);
+		const onVisible = (): void => {
+			if (!document.hidden) load();
+		};
+		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			alive = false;
 			clearInterval(timer);
+			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [rpc]);
 	const daemonUrl = (() => {

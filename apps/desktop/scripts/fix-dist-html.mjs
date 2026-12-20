@@ -11,6 +11,7 @@
  * HTML entry names are stable (build:bundle no longer hashes them), so no
  * rename is needed.
  */
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -38,6 +39,53 @@ for (const file of htmlFiles) {
 	}
 }
 if (stripped > 0) console.log(`dist: stripped crossorigin in ${stripped} html entr${stripped === 1 ? "y" : "ies"} (file:// CORS fix)`);
+
+// Deduplicate & externalize base64-inlined fonts across dist/*.css:
+// Bun inlines every KaTeX font (woff2 + legacy woff + legacy ttf) into every
+// window entry's CSS bundle (~1.8 MB per entry). Electron/Chromium natively
+// supports woff2, so dropping legacy woff/ttf fallbacks when woff2 is present
+// and writing each unique woff2 once under dist/fonts/ cuts >10 MB of dead CSS
+// and eliminates multi-megabyte base64 parsing on every window startup.
+const cssFiles = readdirSync(dir).filter(f => f.endsWith(".css"));
+const fontsDst = `${dir}fonts/`;
+const writtenFonts = new Set();
+let cssTouched = 0;
+let bytesSaved = 0;
+for (const file of cssFiles) {
+	const fullPath = `${dir}${file}`;
+	const orig = readFileSync(fullPath, "utf8");
+	if (!orig.includes("data:font/")) continue;
+	const next = orig.replace(/@font-face\{[^}]+\}/g, block => {
+		if (!block.includes("data:font/woff2;base64,")) return block;
+		// Strip redundant legacy woff / truetype fallbacks when woff2 is present.
+		let trimmed = block
+			.replace(/,url\(data:font\/woff;base64,[A-Za-z0-9+/=]+\)format\("woff"\)/g, "")
+			.replace(/,url\(data:font\/ttf;base64,[A-Za-z0-9+/=]+\)format\("truetype"\)/g, "");
+		// Externalize each unique woff2 payload to dist/fonts/<hash>.woff2.
+		trimmed = trimmed.replace(/url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/g, (_m, b64) => {
+			const buf = Buffer.from(b64, "base64");
+			const hash = createHash("sha256").update(buf).digest("hex").slice(0, 12);
+			const fname = `${hash}.woff2`;
+			if (!writtenFonts.has(fname)) {
+				mkdirSync(fontsDst, { recursive: true });
+				writeFileSync(`${fontsDst}${fname}`, buf);
+				writtenFonts.add(fname);
+			}
+			return `url(./fonts/${fname})`;
+		});
+		return trimmed;
+	});
+	if (next !== orig) {
+		writeFileSync(fullPath, next);
+		cssTouched++;
+		bytesSaved += Buffer.byteLength(orig, "utf8") - Buffer.byteLength(next, "utf8");
+		if (VERBOSE) console.log(`dist/${file}: externalized woff2 fonts`);
+	}
+}
+if (cssTouched > 0) {
+	const savedMB = (bytesSaved / (1024 * 1024)).toFixed(2);
+	console.log(`dist: slimmed ${cssTouched} css bundle(s), shared ${writtenFonts.size} woff2 font(s) (-${savedMB} MB CSS)`);
+}
 
 // Builtin chiikawa pet spritesheets (public/pets) ship alongside the HTML
 // entries so both the app and the pet window can load them by relative path.

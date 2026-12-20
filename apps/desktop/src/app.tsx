@@ -2085,7 +2085,13 @@ function AppInner(): ReactNode {
 				.catch(() => {});
 		};
 		poll();
-		const timer = setInterval(poll, 20_000);
+		const timer = setInterval(() => {
+			if (!document.hidden) poll();
+		}, 20_000);
+		const onVisible = (): void => {
+			if (!document.hidden) poll();
+		};
+		document.addEventListener("visibilitychange", onVisible);
 		// crons.changed (run finished/failed, task edits) → check immediately
 		// instead of waiting for the next poll tick.
 		const off = rpc.addEventListener(event => {
@@ -2095,6 +2101,7 @@ function AppInner(): ReactNode {
 		return () => {
 			alive = false;
 			clearInterval(timer);
+			document.removeEventListener("visibilitychange", onVisible);
 			off();
 			if (cronGlowTimerRef.current) clearTimeout(cronGlowTimerRef.current);
 		};
@@ -3239,10 +3246,17 @@ function AppInner(): ReactNode {
 				.catch(() => {});
 		};
 		poll();
-		const timer = setInterval(poll, 5_000);
+		const timer = setInterval(() => {
+			if (!document.hidden) poll();
+		}, 5_000);
+		const onVisible = (): void => {
+			if (!document.hidden) poll();
+		};
+		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			alive = false;
 			clearInterval(timer);
+			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [rpc, syncUnread, refreshSessions]);
 

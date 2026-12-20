@@ -112,7 +112,13 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 				.catch(() => {});
 		};
 		load();
-		const id = setInterval(load, 5000);
+		const id = setInterval(() => {
+			if (!document.hidden) load();
+		}, 5000);
+		const onVisible = (): void => {
+			if (!document.hidden) load();
+		};
+		document.addEventListener("visibilitychange", onVisible);
 		const off = rpc.addEventListener(event => {
 			const payload = event.payload as { type?: string } | undefined;
 			if (payload?.type === "presets.changed") load();
@@ -120,6 +126,7 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 		return () => {
 			alive = false;
 			clearInterval(id);
+			document.removeEventListener("visibilitychange", onVisible);
 			off();
 		};
 	}, [rpc]);
