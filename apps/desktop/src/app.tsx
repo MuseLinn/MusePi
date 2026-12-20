@@ -1530,29 +1530,37 @@ function AppInner(): ReactNode {
 		const pill = band?.querySelector<HTMLElement>(".gui-split-grip");
 		band?.setAttribute("data-resizing", "");
 		pill?.setAttribute("data-resizing", "");
-		// Transient width goes to the `--gui-side-w` custom property directly,
-		// coalesced to one write per animation frame, and React state (plus
-		// localStorage) commits ONCE on release. The old per-mousemove path
-		// called setState on this root component — re-rendering the whole
-		// shell, every mounted side pane included — and a synchronous
-		// localStorage.setItem per move on top; that combination is what made
-		// the seam lag behind the pointer. The panes cannot fight the direct
-		// write: CSS width comes from the variable (!important in
-		// gui-side-panel.css), and React's style diff compares the prop
-		// against its previous render — `sideWidth` state is unchanged during
-		// the drag, so no re-render reverts the variable.
+		// Move a GPU-composited 2px guide line during the drag instead of
+		// mutating `--gui-side-w` per frame: changing the root custom property
+		// invalidates the whole shell layout and forces backdrop-filter layers
+		// to re-blur on every animation frame. Commit width once on release.
 		const shell = document.querySelector<HTMLElement>(".gui-shell");
+		const bandRect = band?.getBoundingClientRect();
+		const guide = document.createElement("div");
+		guide.setAttribute("aria-hidden", "true");
+		guide.style.position = "fixed";
+		guide.style.top = `${bandRect ? bandRect.top : 0}px`;
+		guide.style.height = `${bandRect ? bandRect.height : window.innerHeight}px`;
+		guide.style.left = `${bandRect ? bandRect.left + bandRect.width / 2 - 1 : startX - 1}px`;
+		guide.style.width = "2px";
+		guide.style.background = "var(--color-accent)";
+		guide.style.borderRadius = "1px";
+		guide.style.pointerEvents = "none";
+		guide.style.zIndex = "var(--z-system, 9999)";
+		guide.style.willChange = "transform";
+		guide.style.transform = "translate3d(0, 0, 0)";
+		document.body.appendChild(guide);
 		let latest = startW;
 		let moved = false;
 		let frame = 0;
-		const apply = (): void => {
+		const applyGuide = (): void => {
 			frame = 0;
-			shell?.style.setProperty("--gui-side-w", `${latest}px`);
+			guide.style.transform = `translate3d(${latest - startW}px, 0, 0)`;
 		};
 		const onMove = (e: MouseEvent): void => {
 			latest = Math.min(max, Math.max(min, startW + (e.clientX - startX)));
 			moved = true;
-			if (!frame) frame = requestAnimationFrame(apply);
+			if (!frame) frame = requestAnimationFrame(applyGuide);
 		};
 		const onUp = (): void => {
 			document.removeEventListener("mousemove", onMove);
@@ -1560,14 +1568,14 @@ function AppInner(): ReactNode {
 			window.removeEventListener("blur", onUp);
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
+			guide.remove();
 			document.body.classList.remove("gui-resizing");
 			band?.removeAttribute("data-resizing");
 			pill?.removeAttribute("data-resizing");
-			// Land the final position synchronously, then commit state once:
-			// the release write of the same value makes React's style prop
-			// and the DOM agree with no visible jump.
+			// Commit the final width once so layout, state, and storage agree
+			// with zero per-frame reflow during the drag.
 			if (moved) {
-				apply();
+				shell?.style.setProperty("--gui-side-w", `${latest}px`);
 				writeSideWidth(latest);
 			}
 		};

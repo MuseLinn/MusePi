@@ -2483,14 +2483,15 @@ html.gui-vt-surface-only::view-transition-new(root),
 	justify-content: center;
 	visibility: hidden;
 	opacity: 0;
-	-webkit-backdrop-filter: blur(0px) saturate(100%);
-	backdrop-filter: blur(0px) saturate(100%);
-	background: color-mix(in oklab, var(--color-bg) 0%, transparent);
+	/* Keep blur radius constant and fade purely via GPU-composited opacity so
+	 * Chromium does not re-run a fullscreen Gaussian blur with a new kernel
+	 * on every frame. */
+	-webkit-backdrop-filter: blur(24px) saturate(150%);
+	backdrop-filter: blur(24px) saturate(150%);
+	background: color-mix(in oklab, var(--color-bg) 42%, transparent);
 	transition:
 		opacity 320ms var(--spring),
-		visibility 0s linear 320ms,
-		backdrop-filter 320ms var(--spring),
-		-webkit-backdrop-filter 320ms var(--spring);
+		visibility 0s linear 320ms;
 }
 
 .gui-global-pause--active {
@@ -2498,13 +2499,7 @@ html.gui-vt-surface-only::view-transition-new(root),
 	opacity: 1;
 	transition:
 		opacity 240ms var(--spring),
-		visibility 0s linear 0s,
-		backdrop-filter 240ms var(--spring),
-		-webkit-backdrop-filter 240ms var(--spring);
-	/* Frosted glass: heavy dynamic blur over the live window content. */
-	-webkit-backdrop-filter: blur(24px) saturate(150%);
-	backdrop-filter: blur(24px) saturate(150%);
-	background: color-mix(in oklab, var(--color-bg) 42%, transparent);
+		visibility 0s linear 0s;
 }
 
 .gui-global-pause-card {
