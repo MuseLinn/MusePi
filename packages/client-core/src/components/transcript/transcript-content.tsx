@@ -1942,12 +1942,22 @@ export function AssistantBody({
 		if (!block) continue;
 		if (block.type === "toolCall" && block.name === "generate_image") {
 			let end = i;
-			while (end + 1 < content.length) {
-				const next = content[end + 1];
-				if (next && next.type === "toolCall" && next.name === "generate_image") end++;
-				else break;
+			let count = 1;
+			let scan = i + 1;
+			while (scan < content.length) {
+				const next = content[scan];
+				if (next && next.type === "toolCall" && next.name === "generate_image") {
+					end = scan;
+					count++;
+					scan++;
+				} else if (next && next.type === "text" && next.text.trim() === "") {
+					// Skip whitespace-only text spacers models emit between parallel image calls.
+					scan++;
+				} else {
+					break;
+				}
 			}
-			if (end > i) {
+			if (count >= 2) {
 				const group = content.slice(i, end + 1);
 				const slots: ImageStatusSlot[] = [];
 				for (const item of group) {

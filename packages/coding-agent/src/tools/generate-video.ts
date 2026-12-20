@@ -152,35 +152,98 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 							details: { taskId: "", videoId: "", status: "failed", provider: providerId, model: modelId },
 						};
 					}
-					const firstData =
-						Array.isArray(json?.data) && json.data[0] && typeof json.data[0] === "object"
-							? (json.data[0] as Record<string, unknown>)
-							: null;
-					const videoUrl =
-						typeof json?.video_url === "string"
-							? json.video_url
-							: typeof json?.videoUrl === "string"
-								? json.videoUrl
-								: typeof json?.url === "string"
-									? json.url
+					const extractVideoUrl = (payload: Record<string, unknown> | null): string | undefined => {
+						if (!payload) return undefined;
+						const firstData =
+							Array.isArray(payload.data) && payload.data[0] && typeof payload.data[0] === "object"
+								? (payload.data[0] as Record<string, unknown>)
+								: null;
+						return typeof payload.video_url === "string"
+							? payload.video_url
+							: typeof payload.videoUrl === "string"
+								? payload.videoUrl
+								: typeof payload.url === "string"
+									? payload.url
 									: typeof firstData?.url === "string"
 										? firstData.url
 										: undefined;
+					};
+					let videoUrl = extractVideoUrl(json);
 					const taskId =
 						typeof json?.id === "string" ? json.id : typeof json?.task_id === "string" ? json.task_id : "";
+					let finalStatus = videoUrl ? "succeeded" : "submitted";
+					let pollError: string | undefined;
+
+					if (!videoUrl && taskId && params.wait) {
+						const pollUrl = `${endpoint}/${encodeURIComponent(taskId)}`;
+						const maxAttempts = 20;
+						for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+							await new Promise<void>((resolve, reject) => {
+								if (signal?.aborted) {
+									reject(signal.reason ?? new Error("Aborted"));
+									return;
+								}
+								const timer = setTimeout(resolve, 3000);
+								signal?.addEventListener(
+									"abort",
+									() => {
+										clearTimeout(timer);
+										reject(signal.reason ?? new Error("Aborted"));
+									},
+									{ once: true },
+								);
+							});
+							onUpdate?.({
+								content: [{ type: "text", text: `Polling ${customConfig.label} task ${taskId} (${attempt}/${maxAttempts})…` }],
+								details: {
+									taskId,
+									videoId: taskId,
+									status: "running",
+									provider: providerId,
+									model: modelId,
+								},
+							});
+							const pollResp = await fetchImpl(pollUrl, {
+								method: "GET",
+								headers: { Authorization: `Bearer ${apiKey}` },
+								signal,
+							});
+							const pollJson = (await pollResp.json().catch(() => null)) as Record<string, unknown> | null;
+							if (!pollResp.ok) continue;
+							videoUrl = extractVideoUrl(pollJson);
+							const rawStatus =
+								typeof pollJson?.status === "string" ? pollJson.status.trim().toLowerCase() : "";
+							if (videoUrl || rawStatus === "succeeded" || rawStatus === "completed") {
+								finalStatus = videoUrl ? "succeeded" : rawStatus || "succeeded";
+								break;
+							}
+							if (rawStatus === "failed" || rawStatus === "error" || rawStatus === "cancelled") {
+								finalStatus = "failed";
+								pollError =
+									typeof pollJson?.error === "string"
+										? pollJson.error
+										: typeof (pollJson?.error as { message?: unknown } | undefined)?.message === "string"
+											? String((pollJson?.error as { message: string }).message)
+											: `Task ${rawStatus}`;
+								break;
+							}
+						}
+					}
 					return {
 						content: [
 							{
 								type: "text",
 								text: videoUrl
 									? `Generated video (${customConfig.label} · ${modelId}): ${videoUrl}`
-									: `Submitted video request to ${customConfig.label} (${modelId})${taskId ? ` (task ${taskId})` : ""}.`,
+									: pollError
+										? `Custom video provider "${providerId}" failed: ${pollError}`
+										: `Submitted video request to ${customConfig.label} (${modelId})${taskId ? ` (task ${taskId})` : ""}.`,
 							},
 						],
 						details: {
 							taskId,
 							videoId: taskId,
-							status: videoUrl ? "succeeded" : "submitted",
+							status: finalStatus,
 							provider: providerId,
 							model: modelId,
 							...(videoUrl ? { videoUrl } : {}),
