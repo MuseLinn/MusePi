@@ -195,6 +195,7 @@ import {
 	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
+import { BotDmOverlay } from "./BotDmOverlay";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
@@ -526,6 +527,7 @@ export function ChatView({
 	onToggleSessionInfo,
 	connectionState,
 	onReconnect,
+	interruptedBanner,
 	renderComposer,
 	renderBotManagePane,
 	useExtensionScrollbarSkins: useScrollbarSkins = () => {},
@@ -681,6 +683,8 @@ export function ChatView({
 	 *  "open" shows nothing. */
 	connectionState?: "idle" | "connecting" | "open" | "closed";
 	onReconnect?(): void;
+	/** Session-level interrupted banner rendered inside the chat column below the header row. */
+	interruptedBanner?: ReactNode;
 	/** Host-composer renderer injected by the desktop shell (the draft /
 	 *  attachment handoff and host-module registration live in the desktop
 	 *  wrapper). Absent renders the package SessionComposer directly. */
@@ -3835,7 +3839,22 @@ export function ChatView({
 	// the deck unfolds on hover, or a pod panel opens) the body must spring
 	// to deck width WITH its height morph, not snap wide first and then
 	// animate tall — the reported "宽度突变，然后展开到一半" sequence.
-	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentRole.id}|${store?.sessionId ?? ""}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}`;
+	/** Floating two-bot DM overlay opened from a message_bot marker or the
+	 *  header DM button (ds-bot ExchangeDialog / rakazo PeerMessagesOverlay
+	 *  parity). Keeps the underlying chat mounted while the shared top island
+	 *  body morphs directly into the two-bot DM capsule. */
+	const [dmOverlay, setDmOverlay] = useState<{
+		sessionId: string;
+		roomId: string;
+		viewerBotId: string;
+		members: Array<{ id: string; name: string }>;
+	} | null>(null);
+	// Switching sessions in the sidebar dismisses any open DM overlay.
+	useEffect(() => {
+		setDmOverlay(null);
+	}, [store?.sessionId]);
+	const closeDmOverlay = useCallback((): void => setDmOverlay(null), []);
+	const islandWidthKey = `${agentIdentity.status.label}|${islandNotice?.text ?? ""}|${agentIdentity.displayName}|${agentRole.id}|${store?.sessionId ?? ""}|${agentInfoExpanded ? "x" : ""}|${islandPods.length > 0 ? "d" : ""}|${openIslandPod ?? ""}|${islandHover ? "v" : ""}|${dmOverlay ? `dm:${dmOverlay.roomId}:${dmOverlay.members.map(m => m.id).join(",")}` : ""}`;
 	useMorphWidth(islandBodyRef, islandWidthKey, { maxWidth: 520 });
 	// A pod that stops applying must not leave its panel open.
 	useEffect(() => {
@@ -4658,25 +4677,19 @@ export function ChatView({
 					{ from: fromName, to: toName },
 					Array.isArray(rooms) ? rooms : [],
 				);
-				// Optimistic DM room state: the capsule must exist in the same
-				// commit the session switch lands, or the marker morph has no
-				// destination to grow into. The room poll reconciles after.
+				// Open the two-bot DM as a floating overlay over the current chat;
+				// the persistent top avatar island springs directly into the two-bot
+				// BotDmCapsule without navigating away from the active conversation.
 				const dmRoomId = directRoomId(fromBotId, toBotId);
-				// Seed the room role synchronously so the first frame knows this is
-				// a group-owned room (roomId non-null) instead of falling back to
-				// the coder role while session.list is still in flight — the DM
-				// return-target tracker must not mistake the DM session for a
-				// non-DM one on that frame.
-				seedAgentRole(sessionId, { id: "group", ownerId: dmRoomId });
-				setRoomIsDirect(true);
-				setRoomMembers([
-					{ id: fromBotId, name: fromName },
-					{ id: toBotId, name: toName },
-				]);
-				// The marker's sender side is the viewer: the flipped DM title
-				// reads from this bot even before the room poll lands.
-				setExplicitDmViewer({ roomId: dmRoomId, botId: fromBotId });
-				onOpenSession?.(sessionId);
+				setDmOverlay({
+					sessionId,
+					roomId: dmRoomId,
+					viewerBotId: fromBotId,
+					members: [
+						{ id: fromBotId, name: fromName },
+						{ id: toBotId, name: toName },
+					],
+				});
 				return sessionId;
 			} catch {
 				return undefined;
@@ -6088,7 +6101,7 @@ export function ChatView({
 										 * flow slot (visibility, like the body) so the composer
 										 * morph starts from the measured layout. */}
 										<div
-											className={focusMode ? "gui-chat-head gui-chat-head--focused-hidden" : "gui-chat-head"}
+											className={`${focusMode ? "gui-chat-head gui-chat-head--focused-hidden" : "gui-chat-head"}${dmOverlay ? " gui-chat-head--dm-overlay" : ""}`}
 										>
 											<div className="gui-chat-head-left">
 												{parentSession && store && (
@@ -6147,15 +6160,24 @@ export function ChatView({
 													 * both references use for rooms — clicking opens the room's
 													 * details as the old island pill did. A DM whose peer was
 													 * deleted (one member left) falls through to the island pill. */}
-													{roomIsDirect && roomMembers.length === 2 ? (
+													{(dmOverlay !== null || (roomIsDirect && roomMembers.length === 2)) ? (
 														<BotDmCapsule
-															bots={viewerFirstMembers(roomMembers, dmViewerBotId).map(member => ({
-																id: member.id,
-																name: dmBots[member.id]?.name ?? member.name,
-																avatar: dmBots[member.id]?.avatar,
-																color: dmBots[member.id]?.color,
-															}))}
-															onOpenBot={botId => void openBotChat(botId)}
+															bots={viewerFirstMembers(
+																dmOverlay ? dmOverlay.members : roomMembers,
+																dmOverlay ? dmOverlay.viewerBotId : dmViewerBotId,
+															).map(member => {
+																const faceInfo = host.botFaceInfo?.(member.id);
+																return {
+																	id: member.id,
+																	name: faceInfo?.name ?? dmBots[member.id]?.name ?? member.name,
+																	avatar: faceInfo?.avatar ?? dmBots[member.id]?.avatar,
+																	color: faceInfo?.color ?? dmBots[member.id]?.color,
+																};
+															})}
+															onOpenBot={botId => {
+																setDmOverlay(null);
+																void openBotChat(botId);
+															}}
 														/>
 													) : roomId && !roomIsDirect ? (
 														<BotRoomCapsule
@@ -6339,14 +6361,18 @@ export function ChatView({
 													 * island body's edge, revealed on island/capsule hover. A sibling
 													 * of the pill button (never nested inside it); same close logic
 													 * as the bottom-center capsule. */}
-													{roomIsDirect ? <DmIslandCloseButton onClose={closeDmRoom} /> : null}
+													{dmOverlay ? (
+														<DmIslandCloseButton onClose={closeDmOverlay} />
+													) : roomIsDirect ? (
+														<DmIslandCloseButton onClose={closeDmRoom} />
+													) : null}
 													{/* Pod deck inside the same body: session status (waiting
 													 *  approval, todos, background jobs) as compact rows under
 													 *  the pill row, expanding in place; the deck morphs its
 													 *  height on the shared spring, so the BODY grows taller
 													 *  as one shape change. */}
 													<IslandDeck
-														pods={allIslandPods}
+														pods={dmOverlay ? [] : allIslandPods}
 														hidden={islandDeckHidden}
 														openId={openIslandPod}
 														onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
@@ -6360,21 +6386,25 @@ export function ChatView({
 											 *  while there is another bot to talk to. */}
 											{/* The DM capsule itself now lives in the island position
 											 * above (#W236); only the bot-lane DM entry chip remains here. */}
-											{agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
+											{!dmOverlay && agentRole.id === "bot" && agentRole.ownerId && otherBots.length > 0 ? (
 												<BotDirectMessageButton
 													rpc={rpc}
 													fromBotId={agentRole.ownerId}
 													others={otherBots}
 													onOpen={(sessionId, roomId) => {
-														// This bot is the viewer: the DM title flips to its side.
-														if (agentRole.ownerId) {
-															setExplicitDmViewer({ roomId, botId: agentRole.ownerId });
-															// Same synchronous role seed as the marker path:
-															// roomId must not be null while session.list catches up,
-															// or the DM-return tracker records the DM itself.
-															seedAgentRole(sessionId, { id: "group", ownerId: roomId });
-														}
-														onOpenSession?.(sessionId);
+														const selfId = agentRole.ownerId;
+														if (!selfId) return;
+														const peer = otherBots.find(b => directRoomId(selfId, b.id) === roomId);
+														const selfName = sessionBotRef.current?.name ?? t("agents.directMessageSelf");
+														setDmOverlay({
+															sessionId,
+															roomId,
+															viewerBotId: selfId,
+															members: [
+																{ id: selfId, name: selfName },
+																{ id: peer?.id ?? roomId, name: peer?.name ?? roomId },
+															],
+														});
 													}}
 												/>
 											) : null}
@@ -6492,46 +6522,53 @@ export function ChatView({
 											 * is what makes it read as floating. */
 											data-live-tail={snap?.working ? "true" : undefined}
 										>
-											{paused === true && (
-												<div className="gui-pause-banner" role="status" aria-live="polite">
-													<span className="gui-pause-banner-icon">
-														<Icon name="pause" className="h-3.5 w-3.5" />
-													</span>
-													<span className="gui-pause-banner-text">
-														{t("tools.paused")}
-														{pausedAt ? (
-															<span className="gui-pause-banner-timer" data-paused-at={pausedAt}>
-																{" "}
-																· {formatPauseElapsed(pausedAt)}
+											{(interruptedBanner ||
+												paused === true ||
+												(pendingCallsNotice && dismissedPendingCalls !== pendingCallsNotice.signature)) && (
+												<div className="gui-chat-banners">
+													{interruptedBanner}
+													{paused === true && (
+														<div className="gui-pause-banner" role="status" aria-live="polite">
+															<span className="gui-pause-banner-icon">
+																<Icon name="pause" className="h-3.5 w-3.5" />
 															</span>
-														) : null}
-													</span>
-													{onResume && (
-														<button
-															type="button"
-															className="gui-pause-banner-resume"
-															onClick={() => onResume()}
-														>
-															{t("tools.resume")}
-														</button>
+															<span className="gui-pause-banner-text">
+																{t("tools.paused")}
+																{pausedAt ? (
+																	<span className="gui-pause-banner-timer" data-paused-at={pausedAt}>
+																		{" "}
+																		· {formatPauseElapsed(pausedAt)}
+																	</span>
+																) : null}
+															</span>
+															{onResume && (
+																<button
+																	type="button"
+																	className="gui-pause-banner-resume"
+																	onClick={() => onResume()}
+																>
+																	{t("tools.resume")}
+																</button>
+															)}
+														</div>
 													)}
-												</div>
-											)}
-											{pendingCallsNotice && dismissedPendingCalls !== pendingCallsNotice.signature && (
-												<div className="gui-pending-calls" role="status" aria-live="polite">
-													<span className="gui-pending-calls-text">
-														{t("tools.pendingToolCalls", {
-															count: pendingCallsNotice.count,
-															calls: pendingCallsNotice.calls,
-														})}
-													</span>
-													<button
-														type="button"
-														className="gui-pending-calls-dismiss"
-														onClick={() => setDismissedPendingCalls(pendingCallsNotice.signature)}
-													>
-														{t("tools.dismissNotice")}
-													</button>
+													{pendingCallsNotice && dismissedPendingCalls !== pendingCallsNotice.signature && (
+														<div className="gui-pending-calls" role="status" aria-live="polite">
+															<span className="gui-pending-calls-text">
+																{t("tools.pendingToolCalls", {
+																	count: pendingCallsNotice.count,
+																	calls: pendingCallsNotice.calls,
+																})}
+															</span>
+															<button
+																type="button"
+																className="gui-pending-calls-dismiss"
+																onClick={() => setDismissedPendingCalls(pendingCallsNotice.signature)}
+															>
+																{t("tools.dismissNotice")}
+															</button>
+														</div>
+													)}
 												</div>
 											)}
 											{/* Scroll-shadow: a real
@@ -7115,6 +7152,50 @@ export function ChatView({
 												closing={sessionInfoFloatPresence.closing}
 											/>
 										)}
+										{dmOverlay ? (
+											<BotDmOverlay
+												sessionId={dmOverlay.sessionId}
+												activeSessionId={store?.sessionId ?? null}
+												rpc={rpc}
+												messageLayout={messageLayout}
+												messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
+												host={host}
+												roomAvatar={botId => {
+													const faceInfo = host.botFaceInfo?.(botId);
+													const bot = dmBots[botId];
+													const face = botFace(
+														{ id: botId, avatar: faceInfo?.avatar ?? bot?.avatar },
+														AVATAR_PRESETS.map(preset => preset.id),
+													);
+													return (
+														<AgentAvatar
+															state="listening"
+															size={20}
+															preset={face.preset}
+															seed={face.seed}
+															style={face.style}
+															tint={faceInfo?.color ?? bot?.color}
+															ink={face.faceColor}
+															material={face.material}
+														/>
+													);
+												}}
+												roomSpeakerTint={(botId, name) =>
+													host.botFaceInfo?.(botId)?.color ??
+													dmBots[botId]?.color ??
+													tintFromText(name.trim() ? name : botId)
+												}
+												onClose={closeDmOverlay}
+												onOpenBot={botId => {
+													setDmOverlay(null);
+													void openBotChat(botId);
+												}}
+												onQuote={(text, messageId) => {
+													appendQuote(text, messageId);
+													setDmOverlay(null);
+												}}
+											/>
+										) : null}
 									</div>
 									{/* Docked session info column — the session's metadata as a
 									 * workspace column beside the chat. It keeps its place while
@@ -7136,7 +7217,12 @@ export function ChatView({
 								</div>
 							</div>
 						)}
-						<div ref={composerHostRef} className="gui-composer-host" data-mode={store ? "session" : "welcome"}>
+						<div
+							ref={composerHostRef}
+							className={`gui-composer-host${dmOverlay ? " gui-composer-host--dm-hidden" : ""}`}
+							data-mode={store ? "session" : "welcome"}
+							inert={dmOverlay ? true : undefined}
+						>
 							<div
 								ref={composerWrapRef}
 								className={

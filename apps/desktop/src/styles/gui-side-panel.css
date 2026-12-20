@@ -1944,6 +1944,7 @@ html.gui-vt-bot-pin .gui-bot-list {
  * line — three stacked lines in a 40px row reads as a card, not a list row. */
 .gui-bot-row-name {
 	display: flex;
+	width: 100%;
 	max-width: 100%;
 	align-items: baseline;
 	gap: 6px;
@@ -1977,15 +1978,10 @@ html.gui-vt-bot-pin .gui-bot-list {
  * two-character name 19px and read as "鲸娘 · 主…". */
 .gui-bot-row-title {
 	overflow: hidden;
-	flex: 0 1 auto;
-	/* Never more than a third of the line: the name has to stay the label. */
-	max-width: 33%;
-	/* Three characters plus the separator is the smallest USEFUL label. Below
-	 * that the ellipsis would be most of the label ("鲸娘 · …"), which reads as a
-	 * rendering fault rather than a shortened word — so the item shrinks to zero
-	 * instead and the name takes the line. 3.6em is not arbitrary: at 3.4em the
-	 * box came out 1px short of "· 主理人" and ellipsized it. */
-	min-width: 3.6em;
+	/* Grow into the remaining row width after the name claims its intrinsic width;
+	 * shrinks cleanly to 0 when the name itself fills the line. */
+	flex: 1 1 0;
+	min-width: 0;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	font-weight: 400;
@@ -3402,8 +3398,13 @@ html.gui-vt-bot-pin .gui-bot-list {
  * and right model list therefore share one visual contract (geometry, thumb,
  * tip, reduced-motion) with the ModelSelector. */
 .gui-bot-picker-body--rail {
+	display: flex;
+	flex-direction: column;
 	width: min(440px, calc(100vw - 24px));
 	max-width: calc(100vw - 24px);
+	height: min(440px, calc(100vh - 96px));
+	max-height: calc(100vh - 48px);
+	overflow: hidden;
 }
 
 .gui-bot-picker-rail-row {
@@ -3623,8 +3624,9 @@ html.gui-vt-bot-pin .gui-bot-list {
 
 .gui-bot-picker-body--rail .gui-bot-picker-list {
 	flex: 1 1 auto;
-	min-height: 96px;
-	max-height: 340px;
+	min-height: 0;
+	max-height: none;
+	overflow-y: auto;
 }
 
 .gui-bot-picker-body--rail .gui-bot-picker-option {
@@ -4423,6 +4425,80 @@ html.gui-vt-bot-pin .gui-bot-list {
 		opacity: 1;
 		transform: none;
 	}
+}
+
+/* Floating two-bot DM overlay (ds-bot ExchangeDialog / rakazo PeerMessagesOverlay
+ * parity): covers the active chat column while leaving the underlying transcript
+ * mounted and keeping the shared top .gui-agent-island-body elevated above it so
+ * the island morphs directly from single-bot to two-bot DM capsule. */
+.gui-chat-head--dm-overlay {
+	z-index: 14;
+}
+.gui-agent-island-body > .gui-bot-dm-capsule,
+.gui-agent-island-body > .gui-agent-island {
+	animation: gui-island-content-fade 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes gui-island-content-fade {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.gui-composer-host--dm-hidden {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+.gui-composer-host--dm-hidden * {
+	pointer-events: none !important;
+}
+.gui-dm-overlay {
+	position: absolute;
+	inset: 0 12px 12px;
+	z-index: 12;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	box-shadow:
+		0 16px 48px oklch(0 0 0 / 32%),
+		inset 0 1px 0 var(--glass-pane-band);
+	background: color-mix(in oklab, var(--color-surface, var(--bg)) 96%, transparent);
+	backdrop-filter: blur(18px) saturate(140%);
+	-webkit-backdrop-filter: blur(18px) saturate(140%);
+	animation: gui-dm-overlay-in 220ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes gui-dm-overlay-in {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.gui-dm-overlay-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 56px 12px 0;
+}
+.gui-dm-overlay-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 220px;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
 }
 .gui-dm-close-capsule {
 	pointer-events: auto;

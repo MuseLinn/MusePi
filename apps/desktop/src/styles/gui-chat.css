@@ -8488,6 +8488,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	padding-top: calc(52px + var(--gui-island-deck-h, 0px));
 }
 
+/* Status banners (interrupted / paused / pending tool calls) sit in flow inside
+ * .gui-chat-column, cleared below the 52px floating .gui-chat-head band so they
+ * never collide with the avatar island or push down the right rail. */
+.gui-chat-banners {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: calc(52px + var(--gui-island-deck-h, 0px)) 12px 4px;
+}
+
+.gui-chat-banners > .gui-interrupted-banner,
+.gui-chat-banners > .gui-pause-banner,
+.gui-chat-banners > .gui-pending-calls {
+	margin: 0;
+}
+
+.gui-chat-column:has(.gui-chat-banners) .gui-transcript {
+	padding-top: 8px;
+}
+
 /* ⌘F find bar (openchamber parity): a floating field over the conversation's
  * top edge. Offset parent is .gui-chat-body (see above).
  *
@@ -11664,8 +11687,16 @@ html.gui-vt-agent-island .gui-pane-right--inner > :not(.gui-pane-resize-x, .gui-
  * left-aligned in its spanned track, its pill landed ~68px off the column
  * centre (#W230). The marker row's own centering (transcript.css) needs the
  * full row width. */
-.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body {
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body,
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.bot-marker-row) .tr-body {
 	max-width: none;
+}
+.gui-transcript
+	.tr-root[data-message-layout="bubble"]
+	.tr-row--assistant:has(.bot-marker-row)
+	.tr-body
+	> :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
+	max-width: calc(var(--message-w, 78) * 1%);
 }
 
 /* The surface belongs on the model's text block. Real rows render their

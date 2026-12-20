@@ -2915,6 +2915,14 @@ function AppInner(): ReactNode {
 	const [tabIds, setTabIds] = useState<string[]>(() => loadTabIds());
 	const tabIdsRef = useRef<string[]>(tabIds);
 	tabIdsRef.current = tabIds;
+	/** Bot-lane open tabs (independent of workbench `tabIds`): tracks only
+	 *  live bot/room sessions the user opened so tabs can be closed/reordered
+	 *  cleanly and deleted bots never linger as stale unswitchable tabs. */
+	const [botTabIds, setBotTabIds] = useState<string[]>([]);
+	const botTabIdsRef = useRef<string[]>(botTabIds);
+	botTabIdsRef.current = botTabIds;
+	/** Guard against re-adding a just-closed active bot tab while `openSession(nextId)` is in flight. */
+	const closingBotTabIdRef = useRef<string | null>(null);
 	// Warm-retention pool for inactive session stores (see
 	// retained-session-stores.ts): switching away parks the outgoing store
 	// — still fed by the event pump — instead of disposing it, so a return
@@ -2928,7 +2936,11 @@ function AppInner(): ReactNode {
 	const retainedStoresRef = useRef(
 		new RetainedSessionStores({
 			isKept: sessionId => {
-				if (tabsEnabledRef.current && tabIdsRef.current.includes(sessionId)) return true;
+				if (
+					tabsEnabledRef.current &&
+					(tabIdsRef.current.includes(sessionId) || botTabIdsRef.current.includes(sessionId))
+				)
+					return true;
 				try {
 					const raw = localStorage.getItem("musepi-gui-pinned");
 					return raw ? (JSON.parse(raw) as string[]).includes(sessionId) : false;
@@ -2939,6 +2951,34 @@ function AppInner(): ReactNode {
 		}),
 	);
 	useEffect(() => () => retainedStoresRef.current.disposeAll(), []);
+	// Keep botTabIds synced with opened live bot/room sessions and prune
+	// sessions belonging to deleted bots.
+	useEffect(() => {
+		if (closingBotTabIdRef.current && selectedId !== closingBotTabIdRef.current) {
+			closingBotTabIdRef.current = null;
+		}
+		const isLiveBotLaneSession = (id: string): boolean => {
+			const meta = sessionMeta.get(id);
+			const role = meta?.agentRole;
+			if (!isLaneRoleId(role?.id) || isDirectRoomSessionRole(role)) return false;
+			if (role?.id === "bot" && botIdentities.size > 0 && !botIdentities.has(role.ownerId ?? "")) return false;
+			return true;
+		};
+		setBotTabIds(prev => {
+			const pruned = prev.filter(isLiveBotLaneSession);
+			if (
+				selectedId &&
+				selectedId !== closingBotTabIdRef.current &&
+				isLiveBotLaneSession(selectedId) &&
+				!pruned.includes(selectedId)
+			) {
+				pruned.push(selectedId);
+			}
+			if (pruned.length === prev.length && pruned.every((id, i) => id === prev[i])) return prev;
+			botTabIdsRef.current = pruned;
+			return pruned;
+		});
+	}, [selectedId, sessionMeta, botIdentities]);
 	const [previewTabId, setPreviewTabId] = useState<string | null>(() => loadPreviewTabId());
 	const [splitState, setSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
 	const focusedSplitSessionId = useMemo(() => {
@@ -7513,23 +7553,27 @@ function AppInner(): ReactNode {
 		// open bot chat always has a tab so the strip never renders empty
 		// over a live conversation.
 		if (contributedDestinationId === "bot") {
-			// W447: the strip lists bots and group rooms only — a two-bot DM
-			// room (`agentRole.dm`) is a private side chat without the composer,
-			// never a tab. Everything else lane-shaped stays as before.
+			// W447: the strip lists open live bots and group rooms only — a two-bot DM
+			// room (`agentRole.dm`) or a deleted bot's stale session never appears as a tab.
 			const botSessions = [...sessionMeta.entries()].filter(([, meta]) => {
 				const role = meta.agentRole;
 				if (!isLaneRoleId(role?.id)) return false;
-				return !isDirectRoomSessionRole(role);
+				if (isDirectRoomSessionRole(role)) return false;
+				if (role?.id === "bot" && botIdentities.size > 0 && !botIdentities.has(role.ownerId ?? "")) return false;
+				return true;
 			});
 			const byId = new Map(botSessions);
 			const orderedIds: string[] = [];
-			for (const id of tabIds) if (byId.has(id) && !orderedIds.includes(id)) orderedIds.push(id);
-			if (selectedId && byId.has(selectedId) && !orderedIds.includes(selectedId)) orderedIds.unshift(selectedId);
-			const rest = botSessions
-				.filter(([id]) => !orderedIds.includes(id))
-				.sort((a, b) => String(b[1].timestamp ?? "").localeCompare(String(a[1].timestamp ?? "")))
-				.map(([id]) => id);
-			return [...orderedIds, ...rest].map(id => {
+			for (const id of botTabIds) if (byId.has(id) && !orderedIds.includes(id)) orderedIds.push(id);
+			if (
+				selectedId &&
+				selectedId !== closingBotTabIdRef.current &&
+				byId.has(selectedId) &&
+				!orderedIds.includes(selectedId)
+			) {
+				orderedIds.push(selectedId);
+			}
+			return orderedIds.map(id => {
 				const meta = byId.get(id);
 				const roleId = meta?.agentRole?.id ?? "";
 				const botId = roleId === "bot" ? (meta?.agentRole?.ownerId ?? "") : "";
@@ -7610,32 +7654,34 @@ function AppInner(): ReactNode {
 		void openSession(id);
 	};
 	const handleCloseTab = (id: string): void => {
-		// Bot-lane tabs are derived from the lane roster, not the persisted
-		// workbench tabIds (#W341): closing one activates its neighbour bot
-		// chat, and closing the last one exits to the lane's home — the
+		// Bot-lane tabs own their own closable working set (`botTabIds`) so the
 		// persisted workbench working set is never touched from here.
-		if (botLaneActive && isLaneRoleId(sessionMeta.get(id)?.agentRole?.id)) {
-			// Closing a background (non-selected) lane tab is a no-op on
-			// selection; only closing the open chat picks a neighbour. A
-			// deleted bot's other parts close first (see
-			// sessionIdsClosedOnBotDelete), and must not steer the shell into
-			// a group room along the way.
+		if (botLaneActive || botTabIdsRef.current.includes(id)) {
+			const current = botTabIdsRef.current.includes(id)
+				? botTabIdsRef.current
+				: sessionTabRows.map(row => row.id);
+			const at = current.indexOf(id);
+			const remaining = current.filter(tabId => tabId !== id);
+			botTabIdsRef.current = remaining;
+			setBotTabIds(remaining);
 			if (id !== selectedId) return;
-			const at = sessionTabRows.findIndex(row => row.id === id);
+			closingBotTabIdRef.current = id;
 			const ordered = [
-				...sessionTabRows.slice(at + 1),
-				...sessionTabRows.slice(0, Math.max(0, at)).reverse(),
-			].filter(row => row.id !== id);
+				...remaining.slice(Math.max(0, at)),
+				...remaining.slice(0, Math.max(0, at)).reverse(),
+			];
 			const closingRole = sessionMeta.get(id)?.agentRole?.id;
-			const next =
-				ordered.find(row => {
-					const role = sessionMeta.get(row.id)?.agentRole?.id;
+			const nextId =
+				ordered.find(tabId => {
+					const role = sessionMeta.get(tabId)?.agentRole?.id;
 					return closingRole === "bot" ? role === "bot" : role === closingRole;
-				}) ?? ordered.find(row => sessionMeta.get(row.id)?.agentRole?.id === "bot");
-			if (next) {
-				if (next.id !== selectedId) void openSession(next.id);
+				}) ??
+				ordered.find(tabId => sessionMeta.get(tabId)?.agentRole?.id === "bot") ??
+				ordered[0];
+			if (nextId) {
+				void openSession(nextId);
 			} else {
-				setContributedDestinationId(null);
+				startNewTask();
 			}
 			return;
 		}
@@ -7651,9 +7697,10 @@ function AppInner(): ReactNode {
 	};
 	closeTabRef.current = handleCloseTab;
 	const handleCloseOtherTabs = (id: string): void => {
-		// Bot lane: derived rows have no stored set to prune (#W341) —
-		// close-others just activates the chosen bot chat.
-		if (botLaneActive && isLaneRoleId(sessionMeta.get(id)?.agentRole?.id)) {
+		if (botLaneActive || botTabIdsRef.current.includes(id)) {
+			const next = [id];
+			botTabIdsRef.current = next;
+			setBotTabIds(next);
 			if (id !== selectedId) void openSession(id);
 			return;
 		}
@@ -7677,6 +7724,12 @@ function AppInner(): ReactNode {
 		});
 	};
 	const handleReorderTabs = (activeTabId: string, overTabId: string): void => {
+		if (botLaneActive) {
+			const next = reorderTabIds(botTabIdsRef.current, activeTabId, overTabId);
+			botTabIdsRef.current = next;
+			setBotTabIds(next);
+			return;
+		}
 		const next = reorderTabIds(tabIdsRef.current, activeTabId, overTabId);
 		saveTabIds(next);
 		setTabIds(next);
@@ -8613,6 +8666,47 @@ function AppInner(): ReactNode {
 													onMcpAuthCancel: cancelMcpAuth,
 													onMcpAuthDismiss: dismissMcpAuth,
 													onOpenSettingsSection: openSettings,
+													interruptedBanner:
+														selectedSessionInterrupted && selectedId ? (
+															<div className="gui-interrupted-banner" role="status" aria-live="polite">
+																<span className="gui-interrupted-banner-dot" aria-hidden="true" />
+																<span className="gui-interrupted-banner-text">
+																	上次执行因重启或中断暂停
+																</span>
+																<div className="gui-interrupted-banner-actions">
+																	<button
+																		type="button"
+																		className="gui-interrupted-banner-btn gui-interrupted-banner-btn--primary"
+																		onClick={() => {
+																			const targetId = selectedId;
+																			setDismissedInterruptedIds(prev => {
+																				const next = new Set(prev);
+																				next.add(targetId);
+																				return next;
+																			});
+																			void sendPrompt("继续", undefined, targetId);
+																		}}
+																	>
+																		继续执行
+																	</button>
+																	<button
+																		type="button"
+																		className="gui-interrupted-banner-btn"
+																		aria-label="忽略提示"
+																		onClick={() => {
+																			const targetId = selectedId;
+																			setDismissedInterruptedIds(prev => {
+																				const next = new Set(prev);
+																				next.add(targetId);
+																				return next;
+																			});
+																		}}
+																	>
+																		忽略
+																	</button>
+																</div>
+															</div>
+														) : null,
 												}}
 											/>
 										);
@@ -8657,46 +8751,6 @@ function AppInner(): ReactNode {
 																: "gui-chat-keeper-fill"
 														}
 													>
-														{selectedSessionInterrupted && selectedId ? (
-															<div className="gui-interrupted-banner" role="status" aria-live="polite">
-																<span className="gui-interrupted-banner-dot" aria-hidden="true" />
-																<span className="gui-interrupted-banner-text">
-																	上次执行因重启或中断暂停
-																</span>
-																<div className="gui-interrupted-banner-actions">
-																	<button
-																		type="button"
-																		className="gui-interrupted-banner-btn gui-interrupted-banner-btn--primary"
-																		onClick={() => {
-																			const targetId = selectedId;
-																			setDismissedInterruptedIds(prev => {
-																				const next = new Set(prev);
-																				next.add(targetId);
-																				return next;
-																			});
-																			void sendPrompt("继续", undefined, targetId);
-																		}}
-																	>
-																		继续执行
-																	</button>
-																	<button
-																		type="button"
-																		className="gui-interrupted-banner-btn"
-																		aria-label="忽略提示"
-																		onClick={() => {
-																			const targetId = selectedId;
-																			setDismissedInterruptedIds(prev => {
-																				const next = new Set(prev);
-																				next.add(targetId);
-																				return next;
-																			});
-																		}}
-																	>
-																		忽略
-																	</button>
-																</div>
-															</div>
-														) : null}
 														<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
 															{splitState && countLeafPanes(splitState.root) > 1 ? (
 																<SplitPaneContainer
