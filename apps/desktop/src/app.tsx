@@ -1302,17 +1302,6 @@ function AppInner(): ReactNode {
 		const next = !railExpandedRef.current;
 		const root = document.documentElement;
 		const rail = document.querySelector<HTMLElement>(".gui-rail");
-		const publishRailBox = (el: HTMLElement | null): void => {
-			if (!el) return;
-			const rect = el.getBoundingClientRect();
-			root.style.setProperty("--gui-vt-rail-top", `${Math.round(rect.top)}px`);
-			root.style.setProperty("--gui-vt-rail-left", `${Math.round(rect.left)}px`);
-			root.style.setProperty("--gui-vt-rail-w", `${Math.round(rect.width)}px`);
-			root.style.setProperty("--gui-vt-rail-h", `${Math.round(rect.height)}px`);
-		};
-		if (!next && rail) {
-			publishRailBox(rail);
-		}
 		const clearRailBox = (): void => {
 			root.style.removeProperty("--gui-vt-rail-top");
 			root.style.removeProperty("--gui-vt-rail-left");
@@ -1320,20 +1309,23 @@ function AppInner(): ReactNode {
 			root.style.removeProperty("--gui-vt-rail-h");
 			root.style.removeProperty("--gui-vt-rail-strip");
 		};
-		if (next && rail) {
-			root.style.setProperty("--gui-vt-rail-strip", `${Math.round(rail.getBoundingClientRect().width)}px`);
+		if (rail) {
+			const rect = rail.getBoundingClientRect();
+			const rootStyle = getComputedStyle(root);
+			const cssStripW = Number.parseFloat(rootStyle.getPropertyValue("--gui-rail-w")) || 52;
+			const cssWideW = Number.parseFloat(rootStyle.getPropertyValue("--gui-rail-w-wide")) || 176;
+			const stripW = Math.round(next ? rect.width : cssStripW);
+			const wideW = Math.round(next ? cssWideW : rect.width);
+			root.style.setProperty("--gui-vt-rail-top", `${Math.round(rect.top)}px`);
+			root.style.setProperty("--gui-vt-rail-left", `${Math.round(rect.left)}px`);
+			root.style.setProperty("--gui-vt-rail-w", `${wideW}px`);
+			root.style.setProperty("--gui-vt-rail-h", `${Math.round(rect.height)}px`);
+			root.style.setProperty("--gui-vt-rail-strip", `${stripW}px`);
 		}
 		const transition = withViewTransition(
 			() => {
-				flushSync(() => {
-					localStorage.setItem("musepi-gui-rail-wide", next ? "1" : "0");
-					setRailExpanded(next);
-				});
-				if (next) {
-					publishRailBox(rail ?? document.querySelector<HTMLElement>(".gui-rail"));
-				} else if (rail) {
-					root.style.setProperty("--gui-vt-rail-strip", `${Math.round(rail.getBoundingClientRect().width)}px`);
-				}
+				localStorage.setItem("musepi-gui-rail-wide", next ? "1" : "0");
+				setRailExpanded(next);
 			},
 			{
 				surfaceOnly: true,

@@ -55,7 +55,26 @@ function handle(msg) {
 				// profile (PATH, aliases, env) is loaded. The bridge inherits
 				// the daemon's env, which includes the user's $SHELL.
 				const platform = process.platform;
-				let shell = p.shell || process.env.SHELL || (platform === "win32" ? "powershell.exe" : "bash");
+				let shell = p.shell || process.env.SHELL;
+				if (!shell) {
+					if (platform === "win32") {
+						const pathDirs = (process.env.PATH || process.env.Path || "").split(path.delimiter).filter(Boolean);
+						let resolvedPwsh = null;
+						for (const dir of pathDirs) {
+							if (/[/\\]microsoft[/\\]windowsapps(?:[/\\]|$)/i.test(dir)) continue;
+							const candidate = path.join(dir, "pwsh.exe");
+							try {
+								if (fs.existsSync(candidate)) {
+									resolvedPwsh = candidate;
+									break;
+								}
+							} catch {}
+						}
+						shell = resolvedPwsh || "powershell.exe";
+					} else {
+						shell = "bash";
+					}
+				}
 				const base = path.basename(shell).toLowerCase();
 				const args = ["bash", "zsh", "sh", "dash", "ksh"].includes(base) ? ["-l"] : [];
 				// Fall back to HOME when the requested cwd doesn't exist.
@@ -84,6 +103,11 @@ function handle(msg) {
 					env.LC_ALL = "C.UTF-8";
 					env.LC_CTYPE = "C.UTF-8";
 					env.LANG = "C.UTF-8";
+					if (base === "powershell.exe" || base === "powershell") {
+						for (const key of Object.keys(env)) {
+							if (key.toLowerCase() === "psmodulepath") delete env[key];
+						}
+					}
 				}
 				const proc = pty.spawn(shell, args, {
 					cols: Number(p.cols) || 100,

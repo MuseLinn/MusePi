@@ -3415,6 +3415,20 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				if (!ctx || ctx.kind !== "bot-message") return null;
 				return { id: ctx.fromBotId, name: ctx.fromName };
 			};
+			// Non-visual bookkeeping entries (model_change, thinking_level_change,
+			// custom metadata, etc.) render null in EntryRow and must not split
+			// consecutive bot-to-bot receipt pills into separate rows.
+			const isSilentRow = (row: RenderRow): boolean => {
+				if (row.kind !== "entry") return false;
+				const entry = entries[row.entryIdx];
+				if (!entry) return true;
+				return (
+					entry.type !== "message" &&
+					entry.type !== "compaction" &&
+					entry.type !== "branch_summary" &&
+					entry.type !== "custom_message"
+				);
+			};
 			const merged: RenderRow[] = [];
 			let i = 0;
 			while (i < rows.length) {
@@ -3428,15 +3442,22 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const seenPeers = new Set<string>([firstPeer.id || firstPeer.name]);
 				const entryIdxs: number[] = [(rows[i]! as { kind: "entry"; entryIdx: number }).entryIdx];
 				let j = i + 1;
+				let lastBotRow = i;
 				while (j < rows.length) {
-					const peer = botPeerOf(rows[j]!);
+					const row = rows[j]!;
+					if (isSilentRow(row)) {
+						j += 1;
+						continue;
+					}
+					const peer = botPeerOf(row);
 					if (!peer) break;
 					const peerKey = peer.id || peer.name;
 					if (!seenPeers.has(peerKey)) {
 						seenPeers.add(peerKey);
 						peers.push(peer);
 					}
-					entryIdxs.push((rows[j]! as { kind: "entry"; entryIdx: number }).entryIdx);
+					entryIdxs.push((row as { kind: "entry"; entryIdx: number }).entryIdx);
+					lastBotRow = j;
 					j += 1;
 				}
 				if (entryIdxs.length >= 2) {
@@ -3447,10 +3468,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 						entryIdxs,
 						key: `bot-ex:${entryIdxs[0]}:${entryIdxs.length}`,
 					});
+					i = lastBotRow + 1;
 				} else {
 					merged.push(rows[i]!);
+					i += 1;
 				}
-				i = j;
 			}
 			return merged;
 		}

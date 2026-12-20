@@ -692,6 +692,60 @@ export interface TerminalPtyLauncherDeps {
  * launch identically. An explicit argv (sandbox-confined shell) wins over
  * the default shell pick.
  */
+/**
+ * Detect Microsoft Store App Execution Alias stubs under
+ * `%LOCALAPPDATA%\Microsoft\WindowsApps\`. Those 0-byte reparse points fail
+ * when spawned directly through `bun-pty` / `portable-pty` ConPTY.
+ */
+function isWindowsAppExecutionAlias(exePath: string): boolean {
+	return /[/\\]microsoft[/\\]windowsapps[/\\]/i.test(exePath);
+}
+
+/**
+ * Pick the default interactive shell for a user terminal.
+ *
+ * On Windows, prefer a directly-executable PowerShell 7 (`pwsh.exe`, excluding
+ * 0-byte Microsoft Store `WindowsApps` aliases that `bun-pty` cannot spawn) and
+ * fall back to Windows PowerShell 5.1 (`powershell.exe`) with `PSModulePath`
+ * sanitized so it never inherits PowerShell 7 module directories.
+ */
+export function resolveDefaultTerminalShell(
+	platform: NodeJS.Platform = process.platform,
+	env: NodeJS.ProcessEnv = process.env,
+	which: (cmd: string) => string | null = cmd => (typeof Bun !== "undefined" ? Bun.which(cmd) : null),
+): string {
+	if (env.SHELL) return env.SHELL;
+	if (platform === "win32") {
+		const pwsh = which("pwsh.exe") || which("pwsh");
+		if (pwsh && !isWindowsAppExecutionAlias(pwsh)) return pwsh;
+		return "powershell.exe";
+	}
+	return "bash";
+}
+
+/**
+ * Clean parent-shell environment leakage before spawning a terminal PTY.
+ *
+ * When Windows PowerShell 5.1 (`powershell.exe`) is launched from a PowerShell
+ * 7 (`pwsh`) parent process, the inherited `PSModulePath` points at PowerShell
+ * 7's module directories and breaks built-in 5.1 cmdlets such as
+ * `Import-PowerShellDataFile`. Dropping `PSModulePath` lets Windows PowerShell
+ * 5.1 reconstruct its own clean default module path on startup.
+ */
+export function sanitizeWindowsPowerShellEnv(
+	platform: NodeJS.Platform,
+	shell: string,
+	env: Record<string, string>,
+): void {
+	if (platform !== "win32") return;
+	const base = shell.replace(/^.*[/\\]/, "").toLowerCase();
+	if (base === "powershell.exe" || base === "powershell") {
+		for (const key of Object.keys(env)) {
+			if (key.toLowerCase() === "psmodulepath") delete env[key];
+		}
+	}
+}
+
 export function createTerminalPtyLauncher(deps: TerminalPtyLauncherDeps): TerminalPtyLauncher {
 	const registry = deps.registry ?? defaultTerminalRegistry;
 	return async request => {
@@ -702,7 +756,7 @@ export function createTerminalPtyLauncher(deps: TerminalPtyLauncherDeps): Termin
 		let command = request.command;
 		let args: string[] = request.args ? [...request.args] : [];
 		if (!command) {
-			command = process.env.SHELL || (platform === "win32" ? "powershell.exe" : "bash");
+			command = resolveDefaultTerminalShell(platform, process.env);
 			const base = path.basename(command).toLowerCase();
 			args = ["bash", "zsh", "sh", "dash", "ksh"].includes(base) ? ["-l"] : [];
 		}
@@ -748,6 +802,7 @@ export function createTerminalPtyLauncher(deps: TerminalPtyLauncherDeps): Termin
 			env.LC_ALL = "C.UTF-8";
 			env.LC_CTYPE = "C.UTF-8";
 			env.LANG = "C.UTF-8";
+			sanitizeWindowsPowerShellEnv(platform, command, env);
 		}
 
 		// No registered backend yet (host plugins not mounted): fall back to

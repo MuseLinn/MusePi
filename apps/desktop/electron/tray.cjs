@@ -130,6 +130,7 @@ function windowsTaskbarPrefersLight() {
 			timeout: 1500,
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "ignore"],
+			windowsHide: true,
 		});
 		return /SystemUsesLightTheme\s+REG_DWORD\s+0x1/.test(String(out));
 	} catch {

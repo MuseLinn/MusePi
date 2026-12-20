@@ -213,10 +213,10 @@ html.gui-vt-rail-collapse .gui-rail {
 ::view-transition-group(gui-rail-surface) {
 	animation: none !important;
 	transform: none !important;
-	top: var(--gui-vt-rail-top, auto);
-	left: var(--gui-vt-rail-left, auto);
-	width: var(--gui-vt-rail-w, auto);
-	height: var(--gui-vt-rail-h, auto);
+	top: var(--gui-vt-rail-top, auto) !important;
+	left: var(--gui-vt-rail-left, auto) !important;
+	width: var(--gui-vt-rail-w, auto) !important;
+	height: var(--gui-vt-rail-h, auto) !important;
 }
 
 ::view-transition-image-pair(gui-rail-surface) {

@@ -1021,12 +1021,20 @@ export class BotService implements DaemonService {
 		let name = stem;
 		for (let suffix = 2; taken.has(name.toLowerCase()); suffix += 1) name = `${stem} ${suffix}`;
 		// A free id derived from the new name, with a numeric suffix on collision.
+		// When the source name is non-ASCII (e.g. "小紫") and the default
+		// "${source.name} copy" suffix was appended, slugifying the name alone
+		// would collapse to a generic "copy" folder; anchor to `${botId}-copy`
+		// instead so the copy stays traceable to its source bot.
+		const nameSlug = name
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[.-]+|-+$/g, "")
+			.slice(0, 40);
+		const isDefaultCopyName = !(typeof params.name === "string" && params.name.trim());
 		const base =
-			name
-				.toLowerCase()
-				.replace(/[^a-z0-9._-]+/g, "-")
-				.replace(/^[.-]+|-+$/g, "")
-				.slice(0, 40) || "bot";
+			!nameSlug || (isDefaultCopyName && /^copy(?:-\d+)?$/.test(nameSlug))
+				? `${botId.slice(0, 35)}-copy`
+				: nameSlug;
 		let newId = base;
 		for (let suffix = 2; readBot(newId, agentDir); suffix += 1) newId = `${base}-${suffix}`;
 		try {

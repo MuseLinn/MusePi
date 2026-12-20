@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import * as os from "node:os";
 import {
 	createTerminalPtyLauncher,
+	resolveDefaultTerminalShell,
+	sanitizeWindowsPowerShellEnv,
 	SessionTerminals,
 	type TerminalLaunchRequest,
 	TerminalLimitError,
@@ -221,5 +223,31 @@ describe("SessionTerminals", () => {
 		// Process keeps running for the person; record remains, released.
 		expect(handles[0]?.disposed).toBe(false);
 		expect(core.get(agent.id)?.agentReleased).toBe(true);
+	});
+
+	it("prefers real pwsh.exe over powershell.exe on win32, skips WindowsApps aliases, and strips PSModulePath for 5.1 fallback", () => {
+		expect(
+			resolveDefaultTerminalShell("win32", {}, cmd =>
+				cmd === "pwsh.exe" ? "C:\\Program Files\\PowerShell\\7\\pwsh.exe" : null,
+			),
+		).toBe("C:\\Program Files\\PowerShell\\7\\pwsh.exe");
+		expect(
+			resolveDefaultTerminalShell("win32", {}, cmd =>
+				cmd === "pwsh.exe" ? "C:\\Users\\u\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe" : null,
+			),
+		).toBe("powershell.exe");
+		expect(resolveDefaultTerminalShell("win32", {}, () => null)).toBe("powershell.exe");
+		expect(resolveDefaultTerminalShell("win32", { SHELL: "C:\\custom\\bash.exe" }, () => "C:\\pwsh.exe")).toBe(
+			"C:\\custom\\bash.exe",
+		);
+
+		const ps51Env: Record<string, string> = { PSModulePath: "C:\\Users\\u\\Documents\\PowerShell\\Modules", PATH: "C:\\Windows" };
+		sanitizeWindowsPowerShellEnv("win32", "powershell.exe", ps51Env);
+		expect(ps51Env.PSModulePath).toBeUndefined();
+		expect(ps51Env.PATH).toBe("C:\\Windows");
+
+		const pwshEnv: Record<string, string> = { PSModulePath: "C:\\Users\\u\\Documents\\PowerShell\\Modules" };
+		sanitizeWindowsPowerShellEnv("win32", "pwsh.exe", pwshEnv);
+		expect(pwshEnv.PSModulePath).toBe("C:\\Users\\u\\Documents\\PowerShell\\Modules");
 	});
 });

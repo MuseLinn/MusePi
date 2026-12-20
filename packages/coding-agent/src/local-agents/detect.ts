@@ -280,6 +280,7 @@ export async function defaultRunVersion(
 		proc = Bun.spawn({
 			cmd: plan.argv,
 			windowsVerbatimArguments: plan.verbatim,
+			windowsHide: true,
 			stdout: "pipe",
 			stderr: "pipe",
 			env: env as Record<string, string>,
