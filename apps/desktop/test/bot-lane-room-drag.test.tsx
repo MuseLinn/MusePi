@@ -279,17 +279,18 @@ describe("room row drag placement (W452)", () => {
 		expect(daemon.upserts()[0]!.bulletin).toBe("Design Room 的约定");
 		expect(daemon.upserts()[0]!.todos).toHaveLength(1);
 		expect(daemon.calls.filter(call => call.method === "group.get")).toHaveLength(1);
-		// The pinned room now leads 群聊 even though it was second in the daemon list.
+		// The pinned room now lives in the top pinned tile zone (ahead of the unpinned list).
 		const roomOrder = () =>
 			[...container.querySelectorAll<HTMLElement>("[data-group-id]")].map(node => node.dataset.groupId);
 		expect(roomOrder()).toEqual(["design", "recent"]);
+		const pinnedTile = container.querySelector<HTMLElement>("[data-group-id='design'][data-group-tile='pinned']")!;
+		expect(pinnedTile !== null).toBe(true);
 		expect(container.querySelector("[data-group-ghost]") === null).toBe(true);
-		expect(row.classList.contains("gui-bot-row--dragging")).toBe(false);
 
-		// Drag the pinned room down to the list zone: it arms for an unpin and
+		// Drag the pinned room tile down to the list zone: it arms for an unpin and
 		// dropping writes pinned: false, preserving the identity again.
 		const out = transfer(GROUP);
-		await act(async () => row.dispatchEvent(drag("dragstart", out)));
+		await act(async () => pinnedTile.dispatchEvent(drag("dragstart", out)));
 		await flush(2);
 		expect(listZone.classList.contains("gui-bot-list--armed")).toBe(true);
 		expect(tiles.classList.contains("gui-bot-tiles--armed")).toBe(false);
@@ -398,8 +399,12 @@ describe("room menu placement verbs (W452)", () => {
 		await click(pin);
 		await flush(4);
 		expect(daemon.upserts()[0]).toMatchObject({ id: "design", pinned: true, bulletin: "Design Room 的约定" });
-		// Open menu again: the pin verb flipped to 取消置顶, hide still there.
-		await click(container.querySelector<HTMLElement>("[data-group-id='design'] [data-group-action='more']")!);
+		// Open menu again on the pinned tile (contextmenu): the pin verb flipped to 取消置顶, hide still there.
+		const pinnedTile = container.querySelector<HTMLElement>("[data-group-id='design'][data-group-tile='pinned']")!;
+		expect(pinnedTile !== null).toBe(true);
+		await act(async () => {
+			pinnedTile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+		});
 		await flush(4);
 		expect(document.querySelector("[data-group-action='menu-pin']")?.textContent?.trim()).toBe(t("agents.botsUnpin"));
 		expect(document.querySelector("[data-group-action='menu-hide']") !== null).toBe(true);
@@ -417,9 +422,11 @@ describe("room menu placement verbs (W452)", () => {
 		// because there is still a visible room.
 		const search = container.querySelector<HTMLInputElement>(".gui-bot-lane-search input")!;
 		await typeInto(search, "design");
-		const row = container.querySelector<HTMLElement>("[data-group-id='design']")!;
-		expect(row !== null).toBe(true);
-		await click(row.querySelector<HTMLElement>("[data-group-action='more']")!);
+		const tile = container.querySelector<HTMLElement>("[data-group-id='design'][data-group-tile='pinned']")!;
+		expect(tile !== null).toBe(true);
+		await act(async () => {
+			tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+		});
 		await flush(4);
 		expect(document.querySelector("[data-group-action='menu-pin']")?.textContent?.trim()).toBe(t("agents.botsUnpin"));
 		expect(document.querySelector("[data-group-action='menu-hide']")?.textContent?.trim()).toBe(

@@ -1301,7 +1301,7 @@ html.gui-vt-bot-pin .gui-bot-list {
  * changed, so `dragleave`/`dragover` alternated and the drop target could slip
  * away entirely. A stable box means the target never moves under the cursor. */
 .gui-bot-tiles--armed {
-	align-items: flex-start;
+	align-items: stretch;
 	min-height: 92px;
 }
 
@@ -1344,6 +1344,7 @@ html.gui-vt-bot-pin .gui-bot-list {
  * 64px face slot, overlapped like the row stack: the ghost reads as a room,
  * never as a bot. It is drag-time only — once pinned the room lives at the head
  * of 群聊, so the ghost leaves with the drag. */
+.gui-bot-tile--room .gui-bot-room-ghost-faces,
 .gui-bot-tile--room-ghost .gui-bot-room-ghost-faces {
 	overflow: visible;
 }

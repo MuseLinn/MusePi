@@ -2342,13 +2342,16 @@ export default function BotLanePanel({
 		const canUnpin =
 			(drag !== null && dropPinChange("list", drag) !== null) ||
 			(dragGroup !== null && dropRoomPinChange("list", dragGroup) !== null);
+		const pinnedRooms = rooms.filter(group => group.pinned === true);
+		const listRooms = rooms.filter(group => group.pinned !== true);
+		const totalPinnedTiles = tiles.length + pinnedRooms.length;
 		// Rows the tile grid occupies, the ghost included. This is the
 		// HeightMorph key below: counted WITH the ghost, a drop does not change
 		// it (the ghost becomes the tile in the same cell), so the morph runs
 		// for the gesture's own grow/shrink — armed opening, a ghost wrapping
 		// to a second row, a cancelled drag folding back — and stays out of the
 		// view transition that commits the pin.
-		const tileRows = Math.ceil((tiles.length + (canPin ? 1 : 0)) / 3);
+		const tileRows = Math.ceil((totalPinnedTiles + (canPin ? 1 : 0)) / 3);
 		return (
 			<>
 				{/* Tiles: the main bot first, then the pinned ones, the reference's
@@ -2370,7 +2373,7 @@ export default function BotLanePanel({
 				 * tiles carry their own states, a container fade would blink them. */}
 				<HeightMorph morphKey={tileRows} fade={false} className="gui-bot-tiles-morph">
 					<div
-						className={`gui-bot-tiles${tiles.length === 0 && !canPin ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
+						className={`gui-bot-tiles${totalPinnedTiles === 0 && !canPin ? " gui-bot-tiles--empty" : ""}${dropZone === "tiles" ? " gui-bot-tiles--over" : ""}${canPin ? " gui-bot-tiles--armed" : ""}`}
 						role="group"
 						aria-label={t("agents.botsPinned")}
 						data-bot-zone="tiles"
@@ -2379,7 +2382,7 @@ export default function BotLanePanel({
 						// ghost takes the next column while a pin is in flight.
 						style={
 							{
-								"--tile-cols": Math.min(3, Math.max(1, tiles.length + (canPin ? 1 : 0) || 3)),
+								"--tile-cols": Math.min(3, Math.max(1, totalPinnedTiles + (canPin ? 1 : 0) || 3)),
 							} as CSSProperties
 						}
 						{...zoneProps("tiles")}
@@ -2521,56 +2524,115 @@ export default function BotLanePanel({
 								) : null}
 							</button>
 						))}
+						{pinnedRooms.map(group => {
+							const active = group.id === activeGroupId;
+							return (
+								<button
+									key={`group:${group.id}`}
+									type="button"
+									className={`gui-bot-tile gui-bot-tile--room${dragGroup?.id === group.id ? " gui-bot-tile--dragging" : ""}`}
+									data-group-id={group.id}
+									data-group-tile="pinned"
+									aria-label={group.name}
+									aria-current={active ? "true" : undefined}
+									{...groupDragProps(group)}
+									onClick={() => void openGroup(group)}
+									onContextMenu={event => {
+										event.preventDefault();
+										setMenu({ group, point: { x: event.clientX, y: event.clientY } });
+									}}
+									onKeyDown={event => {
+										if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+										event.preventDefault();
+										setMenu({ group, anchor: event.currentTarget });
+									}}
+								>
+									<span className="gui-bot-tile-mark">
+										<span className="gui-bot-tile-face gui-bot-room-ghost-faces" data-group-face={group.id}>
+											{group.members.slice(0, 3).map(member => (
+												<span key={member.id} className="gui-bot-room-ghost-face">
+													<AgentAvatar
+														state={group.busyBotId === member.id ? "working" : "listening"}
+														size={32}
+														preset={faceOf(member).preset}
+														seed={faceOf(member).seed}
+														style={faceOf(member).style}
+														tint={member.color}
+														photoSrc={botPhotos[member.id]}
+													/>
+												</span>
+											))}
+										</span>
+										{unreadRooms.has(group.id) ? (
+											<span className="gui-bot-tile-unread" aria-label={t("agents.botsUnread")} />
+										) : null}
+									</span>
+									<span className="gui-bot-tile-name">
+										<span className="gui-bot-tile-name-text">{group.name}</span>
+									</span>
+									<span className="gui-agent-role-tag gui-bot-tile-role">{t("agents.groupsTitle")}</span>
+								</button>
+							);
+						})}
 						{/* The dragged bot PREVIEWS itself in this row while a pin would
 						 *  land here: the tile row IS the pinned zone, so the drop has to
 						 *  show what it will add rather than a box describing it. The
-						 *  preview carries the real face and name, dimmed, and takes no
+						 *  preview carries the real face, name, and role tag, dimmed, and takes no
 						 *  pointer events so the drop still reaches the zone behind it. */}
 						{canPinBot && drag !== null && (
 							<div className="gui-bot-tile gui-bot-tile--ghost" data-bot-ghost={drag.id} aria-hidden="true">
-								<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
-									<AgentAvatar
-										state={botFaceState(drag.activity)}
-										signals={botFaceSignals(drag.activity)}
-										pinnedMood={drag.defaultMood}
-										badge={drag.main === true ? "crown" : undefined}
-										size={64}
-										preset={faceOf(drag).preset}
-										seed={faceOf(drag).seed}
-										style={faceOf(drag).style}
-										tint={drag.color}
-										photoSrc={botPhotos[drag.id]}
-									/>
+								<span className="gui-bot-tile-mark">
+									<span className="gui-bot-tile-face" style={faceBoxStyle(drag)}>
+										<AgentAvatar
+											state={botFaceState(drag.activity)}
+											signals={botFaceSignals(drag.activity)}
+											pinnedMood={drag.defaultMood}
+											badge={drag.main === true ? "crown" : undefined}
+											size={64}
+											preset={faceOf(drag).preset}
+											seed={faceOf(drag).seed}
+											style={faceOf(drag).style}
+											tint={drag.color}
+											photoSrc={botPhotos[drag.id]}
+										/>
+									</span>
 								</span>
-								<span className="gui-bot-tile-name">{drag.name}</span>
+								<span className="gui-bot-tile-name">
+									<span className="gui-bot-tile-name-text">{drag.name}</span>
+								</span>
+								{drag.title?.trim() ? (
+									<span className="gui-agent-role-tag gui-bot-tile-role">{drag.title.trim()}</span>
+								) : null}
 							</div>
 						)}
-						{/* A room drag previews the pin too: its member faces + room name in
-						 *  the same tile box, dashed like the bot ghost. The room's pinned
-						 *  home is the head of 群聊, so the ghost is the gesture's preview
-						 *  and leaves when the drop settles. */}
+						{/* A room drag previews the pinned room tile in the exact same box. */}
 						{canPinGroup && dragGroup !== null && (
 							<div
 								className="gui-bot-tile gui-bot-tile--ghost gui-bot-tile--room-ghost"
 								data-group-ghost={dragGroup.id}
 								aria-hidden="true"
 							>
-								<span className="gui-bot-tile-face gui-bot-room-ghost-faces">
-									{dragGroup.members.slice(0, 3).map(member => (
-										<span key={member.id} className="gui-bot-room-ghost-face">
-											<AgentAvatar
-												state="listening"
-												size={32}
-												preset={faceOf(member).preset}
-												seed={faceOf(member).seed}
-												style={faceOf(member).style}
-												tint={member.color}
-												photoSrc={botPhotos[member.id]}
-											/>
-										</span>
-									))}
+								<span className="gui-bot-tile-mark">
+									<span className="gui-bot-tile-face gui-bot-room-ghost-faces">
+										{dragGroup.members.slice(0, 3).map(member => (
+											<span key={member.id} className="gui-bot-room-ghost-face">
+												<AgentAvatar
+													state="listening"
+													size={32}
+													preset={faceOf(member).preset}
+													seed={faceOf(member).seed}
+													style={faceOf(member).style}
+													tint={member.color}
+													photoSrc={botPhotos[member.id]}
+												/>
+											</span>
+										))}
+									</span>
 								</span>
-								<span className="gui-bot-tile-name">{dragGroup.name}</span>
+								<span className="gui-bot-tile-name">
+									<span className="gui-bot-tile-name-text">{dragGroup.name}</span>
+								</span>
+								<span className="gui-agent-role-tag gui-bot-tile-role">{t("agents.groupsTitle")}</span>
 							</div>
 						)}
 					</div>
@@ -2578,18 +2640,15 @@ export default function BotLanePanel({
 				{/* Rooms read as their own section, above the bots: a room is not a
 				 *  bot with extra members, it is a different thing to open — one
 				 *  shared timeline rather than one identity's conversation. */}
-				{/* Rooms are listed; a DIRECT room is not. A two-bot chat belongs to
-				 *  the pair's own conversation — the reference surfaces it as a chip
-				 *  inside the chat, not as a row in the fleet list — so listing it
-				 *  here would make the lane claim something that is not a fleet
-				 *  member. */}
-				{rooms.length > 0 && (
+				{/* Rooms are listed; a DIRECT room is not. Pinned rooms live in the
+				 *  pinned tile grid above rather than duplicating here. */}
+				{listRooms.length > 0 && (
 					<div className="gui-side-panel-section gui-bot-rooms" role="group" aria-label={t("agents.groupsTitle")}>
 						<div className="gui-side-panel-section-title gui-bot-section-title">
 							<span>{t("agents.groupsTitle")}</span>
-							<span className="gui-side-panel-count">{rooms.length}</span>
+							<span className="gui-side-panel-count">{listRooms.length}</span>
 						</div>
-						{rooms.map(group => {
+						{listRooms.map(group => {
 							const active = group.id === activeGroupId;
 							return (
 								<div

@@ -8734,7 +8734,7 @@ function AppInner(): ReactNode {
 											prBoardOpen ||
 											artifactsOpen ||
 											notificationsOpen ||
-											(contributedDestinationId !== null && selectedId === null);
+											(contributedDestinationId !== null && (selectedId === null || (contributedDestinationId === "bot" && store === null)));
 										return (
 											<>
 												<div
@@ -8841,7 +8841,7 @@ function AppInner(): ReactNode {
 														</RegionBoundary>
 													</div>
 												</div>
-												{contributedDestinationId === "bot" && selectedId === null && botCount !== null ? (
+												{contributedDestinationId === "bot" && (selectedId === null || store === null) && botCount !== null ? (
 													/* The lane's first run belongs to the COLUMN, the way the
 													 * reference's is a page: a 260px panel can hold a hint but
 													 * not a mark, a sentence about what a bot is, and its
@@ -8850,13 +8850,13 @@ function AppInner(): ReactNode {
 													 * chat is open, and "还没有 bot" beside a populated list is
 													 * the lie this page must never tell. The bot count is read
 													 * first (`botCount !== null`) so the page never flashes while
-													 * the list is in flight; a populated lane with no chat open
-													 * shows its landing (pick a bot) — entering the lane no longer
-													 * opens one unasked. */
+													 * the list is in flight; keeping it up while `store === null`
+													 * also avoids flashing the workbench empty state while a
+													 * clicked bot session is still loading. */
 													<ChatSurfaceShell>
 														{botFirstRunVisible({
 															destinationId: contributedDestinationId,
-															selectedId,
+															selectedId: store ? selectedId : null,
 															botCount,
 														}) ? (
 															<BotLaneFirstRun
