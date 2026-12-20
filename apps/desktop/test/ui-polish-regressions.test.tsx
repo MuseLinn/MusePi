@@ -436,4 +436,91 @@ describe("UI polish regressions", () => {
 			else document.documentElement.style.removeProperty("--duration-one-take");
 		}
 	});
+
+	it("keeps hover-peek margin stable and synchronizes main-view width on left/right panel fold", async () => {
+		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
+		expect(chatCss).toContain(".gui-main:has(.gui-side-keeper--peek) .gui-chat-surface");
+
+		const { animateSurfaceClip } = await import("../../../packages/client/motion/src/client/view-transition");
+
+		// 1) Left sidebar keeper width sync + mid-flight reversal
+		const keeper = document.createElement("div");
+		const leftSurface = document.createElement("aside");
+		const leftAnchor = document.createElement("button");
+		keeper.append(leftAnchor, leftSurface);
+		document.body.append(keeper);
+		keeper.getBoundingClientRect = () =>
+			({ top: 0, left: 60, right: 324, bottom: 720, width: 264, height: 720, x: 60, y: 0, toJSON: () => ({}) }) as DOMRect;
+		leftSurface.getBoundingClientRect = () =>
+			({ top: 56, left: 68, right: 324, bottom: 704, width: 256, height: 648, x: 68, y: 56, toJSON: () => ({}) }) as DOMRect;
+		leftAnchor.getBoundingClientRect = () =>
+			({ top: 64, left: 76, right: 102, bottom: 90, width: 26, height: 26, x: 76, y: 64, toJSON: () => ({}) }) as DOMRect;
+
+		const keeperFrames: Keyframe[][] = [];
+		let keeperCancels = 0;
+		keeper.animate = ((keyframes: Keyframe[]) => {
+			keeperFrames.push(keyframes);
+			return {
+				finished: new Promise<void>(() => {}),
+				cancel() {
+					keeperCancels += 1;
+				},
+				effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+			} as unknown as Animation;
+		}) as typeof keeper.animate;
+		leftSurface.animate = ((_keyframes: Keyframe[]) =>
+			({
+				finished: new Promise<void>(() => {}),
+				cancel() {},
+				effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+			}) as unknown as Animation) as typeof leftSurface.animate;
+
+		animateSurfaceClip(leftSurface, leftAnchor, () => {}, {
+			direction: "to-anchor",
+			layoutSync: { mode: "width", target: keeper },
+		});
+		expect(keeperFrames).toHaveLength(1);
+		expect(keeperFrames[0]).toEqual([{ width: "264.00px" }, { width: "0.00px" }]);
+
+		// Reverse mid-flight: cancels the running keeper animation and animates back to 264px
+		animateSurfaceClip(leftSurface, leftAnchor, () => {}, {
+			direction: "from-anchor",
+			layoutSync: { mode: "width", target: keeper },
+		});
+		expect(keeperCancels).toBeGreaterThanOrEqual(1);
+		expect(keeperFrames).toHaveLength(2);
+		expect(keeperFrames[1]![1]).toEqual({ width: "264.00px" });
+		keeper.remove();
+
+		// 2) Right panel margin-left sync keeps card box fixed while flex footprint animates to 0px
+		const rightSurface = document.createElement("aside");
+		const rightAnchor = document.createElement("button");
+		rightSurface.style.marginLeft = "8px";
+		rightSurface.style.marginRight = "8px";
+		document.body.append(rightSurface, rightAnchor);
+		rightSurface.getBoundingClientRect = () =>
+			({ top: 56, left: 900, right: 1220, bottom: 704, width: 320, height: 648, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+		rightAnchor.getBoundingClientRect = () =>
+			({ top: 64, left: 1228, right: 1254, bottom: 90, width: 26, height: 26, x: 1228, y: 64, toJSON: () => ({}) }) as DOMRect;
+
+		const rightFrames: Keyframe[][] = [];
+		rightSurface.animate = ((keyframes: Keyframe[]) => {
+			rightFrames.push(keyframes);
+			return {
+				finished: new Promise<void>(() => {}),
+				cancel() {},
+				effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+			} as unknown as Animation;
+		}) as typeof rightSurface.animate;
+
+		animateSurfaceClip(rightSurface, rightAnchor, () => {}, {
+			direction: "to-anchor",
+			layoutSync: { mode: "margin-left" },
+		});
+		// Call 0 is clip-path, call 1 is synchronized margin-left (8px -> -(320+8) = -328px)
+		expect(rightFrames).toHaveLength(2);
+		expect(rightFrames[1]).toEqual([{ marginLeft: "8.00px" }, { marginLeft: "-328.00px" }]);
+		rightSurface.remove();
+		rightAnchor.remove();
+	});
 });

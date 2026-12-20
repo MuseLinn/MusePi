@@ -343,6 +343,21 @@ export function withViewTransition(
 	return beginTransition(doc, update, transitionClasses(options, false), options?.onFinished);
 }
 
+export interface InterruptibleClipLayoutSync {
+	/**
+	 * Synchronize the neighbouring flex main view's width with the clip morph
+	 * without squashing the panel's own inner layout:
+	 * - `"width"`: animate a wrapper's `width` (`0px <-> openWidth`) while its
+	 *   inner card stays full-width and clips via `clip-path`.
+	 * - `"margin-left"`: animate the surface's `margin-left` (`openMargin <->
+	 *   -(width + marginRight)`) so its flex footprint shrinks to `0px` while
+	 *   the card itself stays pinned at its full width and right edge.
+	 */
+	mode: "width" | "margin-left";
+	/** Element to animate for `"width"` mode; defaults to the clip surface. */
+	target?: ClipTarget;
+}
+
 export interface InterruptibleClipOptions {
 	direction: "from-anchor" | "to-anchor";
 	/** When the collapsed resting state is a visible strip (e.g. a 56px capsule
@@ -350,6 +365,9 @@ export interface InterruptibleClipOptions {
 	 *  edge instead of collapsing to the toggle button's 26x26 box. */
 	collapsedWidth?: number;
 	collapsedEdge?: "left" | "right";
+	/** Optional synchronized flex-width animation so the adjacent main column
+	 *  resizes smoothly in lockstep with the clip-path fold/unfold. */
+	layoutSync?: InterruptibleClipLayoutSync;
 	onFinished?: () => void;
 }
 
@@ -363,6 +381,19 @@ interface ClipInsets {
 	radius: number;
 }
 
+interface ActiveLayoutSync {
+	mode: "width" | "margin-left";
+	element: HTMLElement;
+	animation: Animation;
+	from: number;
+	to: number;
+	openValue: number;
+	closedValue: number;
+	prevWidth: string;
+	prevFlexShrink: string;
+	prevMarginLeft: string;
+}
+
 interface ActiveInterruptibleClip {
 	id: number;
 	direction: "from-anchor" | "to-anchor";
@@ -373,6 +404,7 @@ interface ActiveInterruptibleClip {
 	openClip: ClipInsets;
 	prevWillChange: string;
 	prevPointerEvents: string;
+	layout?: ActiveLayoutSync;
 }
 
 const activeInterruptibleClips = new WeakMap<HTMLElement, ActiveInterruptibleClip>();
@@ -460,6 +492,24 @@ function readLiveClipInsets(el: HTMLElement, active: ActiveInterruptibleClip): {
  * `gui-vt-agent-island`) takes ownership of the panel open/close gesture so
  * no competing `clip-path` masks the shared-element snapshot.
  */
+function cleanupLayoutSync(layout: ActiveLayoutSync | undefined): void {
+	if (!layout) return;
+	layout.animation.cancel();
+	if (layout.mode === "width") {
+		layout.element.style.width = layout.prevWidth;
+		layout.element.style.flexShrink = layout.prevFlexShrink;
+	} else {
+		layout.element.style.marginLeft = layout.prevMarginLeft;
+	}
+}
+
+function readLiveLayoutValue(layout: ActiveLayoutSync, progress: number): number {
+	const cs = typeof getComputedStyle === "function" ? getComputedStyle(layout.element) : null;
+	const raw = cs ? Number.parseFloat(layout.mode === "width" ? cs.width : cs.marginLeft) : Number.NaN;
+	if (Number.isFinite(raw)) return raw;
+	return layout.from + (layout.to - layout.from) * Math.max(0, Math.min(1, progress));
+}
+
 export function cancelSurfaceClip(surface: Element | null): void {
 	const surfaceElement = surface as HTMLElement | null;
 	if (!surfaceElement) return;
@@ -467,6 +517,7 @@ export function cancelSurfaceClip(surface: Element | null): void {
 	if (!prev) return;
 	activeInterruptibleClips.delete(surfaceElement);
 	prev.animation.cancel();
+	cleanupLayoutSync(prev.layout);
 	surfaceElement.style.willChange = prev.prevWillChange;
 	surfaceElement.style.pointerEvents = prev.prevPointerEvents;
 	surfaceElement.style.clipPath = "";
@@ -496,6 +547,7 @@ export function animateSurfaceClip(
 		if (!existing) return;
 		activeInterruptibleClips.delete(el);
 		existing.animation.cancel();
+		cleanupLayoutSync(existing.layout);
 		el.style.willChange = existing.prevWillChange;
 		el.style.pointerEvents = existing.prevPointerEvents;
 		el.style.clipPath = "";
@@ -525,14 +577,72 @@ export function animateSurfaceClip(
 	let prevWillChange = prev ? prev.prevWillChange : (surfaceElement?.style.willChange ?? "");
 	let prevPointerEvents = prev ? prev.prevPointerEvents : (surfaceElement?.style.pointerEvents ?? "");
 
+	let layoutPlan: {
+		mode: "width" | "margin-left";
+		element: HTMLElement;
+		from: number;
+		to: number;
+		openValue: number;
+		closedValue: number;
+		prevWidth: string;
+		prevFlexShrink: string;
+		prevMarginLeft: string;
+	} | undefined;
+
+	const buildFreshLayoutPlan = (
+		resolvedSurface: HTMLElement,
+		surfaceRect: SurfaceClipRect & { width: number },
+		direction: "from-anchor" | "to-anchor",
+	): typeof layoutPlan => {
+		const spec = options.layoutSync;
+		if (!spec) return undefined;
+		const targetEl = (spec.target ? resolveClipTarget(spec.target) : null) ?? resolvedSurface;
+		if (!targetEl || typeof targetEl.animate !== "function") return undefined;
+		if (spec.mode === "width") {
+			const openValue = targetEl.getBoundingClientRect().width;
+			if (openValue <= 0) return undefined;
+			const closedValue = 0;
+			return {
+				mode: "width",
+				element: targetEl,
+				from: direction === "from-anchor" ? closedValue : openValue,
+				to: direction === "from-anchor" ? openValue : closedValue,
+				openValue,
+				closedValue,
+				prevWidth: targetEl.style.width,
+				prevFlexShrink: targetEl.style.flexShrink,
+				prevMarginLeft: targetEl.style.marginLeft,
+			};
+		}
+		const cs = typeof getComputedStyle === "function" ? getComputedStyle(targetEl) : null;
+		const openValue = cs ? Number.parseFloat(cs.marginLeft) || 0 : 0;
+		const marginRight = cs ? Number.parseFloat(cs.marginRight) || 0 : 0;
+		const closedValue = -(surfaceRect.width + marginRight);
+		return {
+			mode: "margin-left",
+			element: targetEl,
+			from: direction === "from-anchor" ? closedValue : openValue,
+			to: direction === "from-anchor" ? openValue : closedValue,
+			openValue,
+			closedValue,
+			prevWidth: targetEl.style.width,
+			prevFlexShrink: targetEl.style.flexShrink,
+			prevMarginLeft: targetEl.style.marginLeft,
+		};
+	};
+
 	if (options.direction === "from-anchor") {
 		if (prev && initialSurface) {
 			const { current, progress } = readLiveClipInsets(initialSurface, prev);
+			const prevLayout = prev.layout;
+			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress) : undefined;
 			activeInterruptibleClips.delete(initialSurface);
 			prev.animation.cancel();
+			prevLayout?.animation.cancel();
 			flushSync(update);
 			surfaceElement = resolveClipTarget(surface) ?? initialSurface;
 			if (!surfaceElement || typeof surfaceElement.animate !== "function") {
+				cleanupLayoutSync(prevLayout);
 				return finishImmediately(true);
 			}
 			from = current;
@@ -543,6 +653,19 @@ export function animateSurfaceClip(
 				prev.direction === "to-anchor"
 					? Math.max(140, Math.round(motion.durationMs * (0.35 + 0.65 * progress)))
 					: motion.durationMs;
+			if (prevLayout && liveLayoutVal !== undefined) {
+				layoutPlan = {
+					mode: prevLayout.mode,
+					element: prevLayout.element,
+					from: liveLayoutVal,
+					to: prevLayout.openValue,
+					openValue: prevLayout.openValue,
+					closedValue: prevLayout.closedValue,
+					prevWidth: prevLayout.prevWidth,
+					prevFlexShrink: prevLayout.prevFlexShrink,
+					prevMarginLeft: prevLayout.prevMarginLeft,
+				};
+			}
 		} else {
 			flushSync(update);
 			surfaceElement = resolveClipTarget(surface);
@@ -576,6 +699,7 @@ export function animateSurfaceClip(
 			}
 			from = anchorClip;
 			to = openClip;
+			layoutPlan = buildFreshLayoutPlan(surfaceElement, surfaceRect, "from-anchor");
 		}
 		surfaceElement.style.pointerEvents = prevPointerEvents;
 	} else {
@@ -587,8 +711,11 @@ export function animateSurfaceClip(
 		}
 		if (prev) {
 			const { current, progress } = readLiveClipInsets(surfaceElement, prev);
+			const prevLayout = prev.layout;
+			const liveLayoutVal = prevLayout ? readLiveLayoutValue(prevLayout, progress) : undefined;
 			activeInterruptibleClips.delete(surfaceElement);
 			prev.animation.cancel();
+			prevLayout?.animation.cancel();
 			from = current;
 			to = prev.anchorClip;
 			anchorClip = prev.anchorClip;
@@ -597,6 +724,19 @@ export function animateSurfaceClip(
 				prev.direction === "from-anchor"
 					? Math.max(140, Math.round(motion.durationMs * (0.35 + 0.65 * progress)))
 					: motion.durationMs;
+			if (prevLayout && liveLayoutVal !== undefined) {
+				layoutPlan = {
+					mode: prevLayout.mode,
+					element: prevLayout.element,
+					from: liveLayoutVal,
+					to: prevLayout.closedValue,
+					openValue: prevLayout.openValue,
+					closedValue: prevLayout.closedValue,
+					prevWidth: prevLayout.prevWidth,
+					prevFlexShrink: prevLayout.prevFlexShrink,
+					prevMarginLeft: prevLayout.prevMarginLeft,
+				};
+			}
 		} else {
 			const surfaceRect = surfaceElement.getBoundingClientRect();
 			if (surfaceRect.width === 0 || surfaceRect.height === 0) {
@@ -620,6 +760,7 @@ export function animateSurfaceClip(
 			}
 			from = openClip;
 			to = anchorClip;
+			layoutPlan = buildFreshLayoutPlan(surfaceElement, surfaceRect, "to-anchor");
 		}
 		surfaceElement.style.pointerEvents = "none";
 	}
@@ -629,6 +770,23 @@ export function animateSurfaceClip(
 		[{ clipPath: formatClipInsets(from) }, { clipPath: formatClipInsets(to) }],
 		{ duration, easing: motion.easing, fill: "both" },
 	);
+
+	let activeLayout: ActiveLayoutSync | undefined;
+	if (layoutPlan) {
+		if (layoutPlan.mode === "width") {
+			layoutPlan.element.style.flexShrink = "0";
+		}
+		const layoutAnimation = layoutPlan.element.animate(
+			layoutPlan.mode === "width"
+				? [{ width: `${layoutPlan.from.toFixed(2)}px` }, { width: `${layoutPlan.to.toFixed(2)}px` }]
+				: [{ marginLeft: `${layoutPlan.from.toFixed(2)}px` }, { marginLeft: `${layoutPlan.to.toFixed(2)}px` }],
+			{ duration, easing: motion.easing, fill: "both" },
+		);
+		activeLayout = {
+			...layoutPlan,
+			animation: layoutAnimation,
+		};
+	}
 
 	const id = ++interruptibleClipSequence;
 	const active: ActiveInterruptibleClip = {
@@ -641,6 +799,7 @@ export function animateSurfaceClip(
 		openClip,
 		prevWillChange,
 		prevPointerEvents,
+		layout: activeLayout,
 	};
 	activeInterruptibleClips.set(surfaceElement, active);
 
@@ -653,6 +812,7 @@ export function animateSurfaceClip(
 				flushSync(update);
 			}
 			animation.cancel();
+			cleanupLayoutSync(activeLayout);
 			animatedEl.style.willChange = prevWillChange;
 			animatedEl.style.pointerEvents = prevPointerEvents;
 			animatedEl.style.clipPath = "";

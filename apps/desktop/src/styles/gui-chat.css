@@ -9777,7 +9777,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 
 /* Folding removes only the panel-to-chat gap. The persistent toggle keeps
  * its own rect; the rail and chat card retain their normal single gutter. */
-.gui-main:has(.gui-pane-side--collapsed) .gui-chat-surface {
+.gui-main:has(.gui-pane-side--collapsed) .gui-chat-surface,
+.gui-main:has(.gui-side-keeper--peek) .gui-chat-surface {
 	margin-left: 0 !important;
 }
 

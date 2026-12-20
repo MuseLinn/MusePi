@@ -1449,10 +1449,11 @@ function AppInner(): ReactNode {
 		localStorage.setItem("musepi-gui-side", next ? "0" : "1");
 		const resolveAnchor = (): HTMLButtonElement | null =>
 			(anchorArg?.isConnected ? anchorArg : null) ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
+		const resolveKeeper = (): HTMLElement | null =>
+			resolveAnchor()?.closest<HTMLElement>(".gui-side-keeper") ??
+			document.querySelector<HTMLElement>(".gui-side-keeper");
 		const resolveSurface = (): HTMLElement | null => {
-			const anchor = resolveAnchor();
-			const keeper =
-				anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
+			const keeper = resolveKeeper();
 			return dockedPane(keeper, keeper?.dataset.dockedPanel);
 		};
 		animateSurfaceClip(
@@ -1463,6 +1464,7 @@ function AppInner(): ReactNode {
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
+				layoutSync: { mode: "width", target: resolveKeeper },
 			},
 		);
 	}, []);
@@ -1595,6 +1597,7 @@ function AppInner(): ReactNode {
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
+				layoutSync: { mode: "margin-left" },
 			},
 		);
 	}, []);
