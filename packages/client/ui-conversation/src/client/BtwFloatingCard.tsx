@@ -105,6 +105,10 @@ export function BtwFloatingCard({
 	const askRef = useRef(ask);
 	askRef.current = ask;
 	useEffect(() => {
+		if (!initialQuestion.trim()) {
+			inputRef.current?.focus();
+			return;
+		}
 		void askRef.current(initialQuestion);
 	}, [initialQuestion, askRef]);
 

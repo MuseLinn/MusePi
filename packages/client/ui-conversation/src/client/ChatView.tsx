@@ -7635,6 +7635,19 @@ export function ChatView({
 											},
 										},
 										{
+											label: "沉淀为记忆",
+											icon: "star-fill",
+											onSelect: () => {
+												window.dispatchEvent(
+													new CustomEvent("musepi-gui-insert-text", {
+														detail: {
+															text: `请把下面这段经验沉淀到项目记忆里：\n> ${transcriptMenu.selection.slice(0, 320)}\n`,
+														},
+													}),
+												);
+											},
+										},
+										{
 											divider: true,
 											label: "压缩上下文",
 											icon: "collapse-vertical",
