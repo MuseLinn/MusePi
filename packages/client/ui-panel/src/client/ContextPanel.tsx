@@ -1040,8 +1040,8 @@ export function ContextPanel({
 				ghost.style.left = `${rect.left}px`;
 				ghost.style.top = `${rect.top}px`;
 				ghost.style.height = `${rect.height}px`;
-				ghost.style.transform = "translateX(0px)";
-				ghost.style.opacity = "1";
+				ghost.style.transform = "translate3d(0, 0, 0)";
+				ghost.setAttribute("data-active", "");
 			}
 			// body.gui-resizing freezes text selection and disables width transitions.
 			document.body.classList.add("gui-resizing");
@@ -1055,7 +1055,7 @@ export function ContextPanel({
 			const ghost = resizeGhostRef.current;
 			if (ghost) {
 				const deltaX = resizeStartRef.current - next;
-				ghost.style.transform = `translateX(${deltaX}px)`;
+				ghost.style.transform = `translate3d(${deltaX}px, 0, 0)`;
 			}
 		},
 		onDragEnd: () => {
@@ -1064,8 +1064,8 @@ export function ContextPanel({
 			widthDraggingRef.current = false;
 			const ghost = resizeGhostRef.current;
 			if (ghost) {
-				ghost.style.opacity = "0";
-				ghost.style.transform = "translateX(0px)";
+				ghost.removeAttribute("data-active");
+				ghost.style.transform = "translate3d(0, 0, 0)";
 			}
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
@@ -2601,21 +2601,7 @@ export function ContextPanel({
 						onPointerCancel={resizeDrag.onPointerCancel}
 						aria-hidden
 					/>
-					<div
-						ref={resizeGhostRef}
-						data-panel-resize-ghost=""
-						aria-hidden
-						style={{
-							position: "fixed",
-							width: "2px",
-							borderRadius: "1px",
-							background: "var(--color-accent, currentColor)",
-							opacity: 0,
-							pointerEvents: "none",
-							zIndex: 9999,
-							willChange: "transform",
-						}}
-					/>
+					<div ref={resizeGhostRef} className="gui-resize-guide" data-panel-resize-ghost="" aria-hidden />
 				</>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}

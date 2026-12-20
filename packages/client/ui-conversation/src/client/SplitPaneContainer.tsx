@@ -198,22 +198,21 @@ export function SplitPaneContainer({
 						<div
 							ref={ghostRef}
 							data-split-resize-ghost=""
-							className="pointer-events-none fixed z-[10000] bg-[var(--accent)]"
+							data-active=""
+							className={draggingDir === "row" ? "gui-resize-guide" : "gui-resize-guide gui-resize-guide--row"}
 							style={
 								draggingDir === "row"
 									? {
 											top: activeDrag.crossPos,
 											left: activeDrag.startLinePos - 1,
-											width: 2,
 											height: activeDrag.crossSize,
-											willChange: "transform",
+											transform: "translate3d(0, 0, 0)",
 										}
 									: {
 											left: activeDrag.crossPos,
 											top: activeDrag.startLinePos - 1,
-											height: 2,
 											width: activeDrag.crossSize,
-											willChange: "transform",
+											transform: "translate3d(0, 0, 0)",
 										}
 							}
 						/>
