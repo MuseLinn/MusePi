@@ -1024,38 +1024,47 @@ export function ContextPanel({
 	// pointer alone loses the moves that leave the handle, so the drag would
 	// stall the moment it crossed onto the page.
 	const [gestureShield, setGestureShield] = useState(false);
+	const resizeGhostRef = useRef<HTMLDivElement | null>(null);
 	const resizeDrag = usePointerDrag({
 		onDragStart: () => {
 			widthDraggingRef.current = true;
 			resizeStartRef.current = width;
 			resizeWidthRef.current = width;
 			maxWidthRef.current = measureCap();
-			// body.gui-resizing freezes text selection (the drag used to select
-			// everything it passed over) and disables the pane's width
-			// transition, so the panel follows the pointer instead of animating
-			// towards it.
+			const ghost = resizeGhostRef.current;
+			const panel = panelRef.current;
+			if (ghost && panel) {
+				const rect = panel.getBoundingClientRect();
+				ghost.style.left = `${rect.left}px`;
+				ghost.style.top = `${rect.top}px`;
+				ghost.style.height = `${rect.height}px`;
+				ghost.style.transform = "translateX(0px)";
+				ghost.style.opacity = "1";
+			}
+			// body.gui-resizing freezes text selection and disables width transitions.
 			document.body.classList.add("gui-resizing");
 		},
 		onDragMove: ctx => {
 			const budget = maxWidthRef.current;
 			const next = Math.min(budget, Math.max(MIN_PANEL_WIDTH, resizeStartRef.current + (ctx.startX - ctx.x)));
 			resizeWidthRef.current = next;
-			// Transient width goes straight to the DOM, committed React state
-			// only on release: `setWidth` per move re-rendered this whole
-			// panel (file pane, browser host, trajectory) every frame, which
-			// is what made the seam stutter behind the pointer. A re-render
-			// from elsewhere cannot revert the direct write — React diffs the
-			// width style prop against its previous render, and `width` state
-			// has not changed yet. (The seam ResizeObserver still re-measures
-			// per frame; that read is batched to rAF and is the grip's own
-			// position, not a subtree render.)
-			const panel = panelRef.current;
-			if (panel) panel.style.width = `${Math.max(PANEL_WIDTH_COLLAPSE_PX, next)}px`;
+			// Move a GPU-composited guide line instead of mutating panel.style.width
+			// per frame: avoids full flex/grid subtree reflows and ResizeObserver storms.
+			const ghost = resizeGhostRef.current;
+			if (ghost) {
+				const deltaX = resizeStartRef.current - next;
+				ghost.style.transform = `translateX(${deltaX}px)`;
+			}
 		},
 		onDragEnd: () => {
 			document.body.classList.remove("gui-resizing");
 			setGestureShield(false);
 			widthDraggingRef.current = false;
+			const ghost = resizeGhostRef.current;
+			if (ghost) {
+				ghost.style.opacity = "0";
+				ghost.style.transform = "translateX(0px)";
+			}
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
 			const settled = Math.min(maxWidthRef.current, snapWidth(resizeWidthRef.current));
@@ -2456,15 +2465,32 @@ export function ContextPanel({
 			 * state check ignores foreign pointer ids), so sharing the node
 			 * costs the strip drag nothing. */}
 			{createPortal(
-				<div
-					className="gui-drag-shield gui-panel-drag-shield"
-					data-active={gestureShield || stripDragId !== null ? "" : undefined}
-					data-resize-active={gestureShield ? "" : undefined}
-					onPointerMove={resizeDrag.onPointerMove}
-					onPointerUp={resizeDrag.onPointerUp}
-					onPointerCancel={resizeDrag.onPointerCancel}
-					aria-hidden
-				/>,
+				<>
+					<div
+						className="gui-drag-shield gui-panel-drag-shield"
+						data-active={gestureShield || stripDragId !== null ? "" : undefined}
+						data-resize-active={gestureShield ? "" : undefined}
+						onPointerMove={resizeDrag.onPointerMove}
+						onPointerUp={resizeDrag.onPointerUp}
+						onPointerCancel={resizeDrag.onPointerCancel}
+						aria-hidden
+					/>
+					<div
+						ref={resizeGhostRef}
+						data-panel-resize-ghost=""
+						aria-hidden
+						style={{
+							position: "fixed",
+							width: "2px",
+							borderRadius: "1px",
+							background: "var(--color-accent, currentColor)",
+							opacity: 0,
+							pointerEvents: "none",
+							zIndex: 9999,
+							willChange: "transform",
+						}}
+					/>
+				</>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}
 			{wrapPanel(

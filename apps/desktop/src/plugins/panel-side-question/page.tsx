@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { Markdown } from "@musepi/client-core";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
@@ -19,7 +19,8 @@ interface SlashCommandResponse {
 /**
  * Right-panel side question tab (`panel.tab.side-question`).
  * Dispatches `/btw <question>` through `session.slashCommand` without
- * polluting the main conversation timeline.
+ * polluting the main conversation timeline, and renders answers through the
+ * shared `Markdown` component for typography & code-block parity.
  */
 export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentProps): ReactNode {
 	const [entries, setEntries] = useState<readonly SideQuestionEntry[]>([]);
@@ -47,10 +48,9 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		setEntries(prev => [...prev, { id, question, pending: true }]);
 
 		try {
-			const btwCommand = `/btw ${question}`;
 			const res = await rpc.request<SlashCommandResponse>("session.slashCommand", {
 				sessionId,
-				text: btwCommand,
+				text: `/btw ${question}`,
 			});
 			const output = (res?.outputs ?? []).filter(Boolean).join("\n").trim();
 			if (!res?.consumed) {
@@ -60,10 +60,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							? {
 									...item,
 									pending: false,
-									error:
-										res?.reason === "tui-only"
-											? t("transcript.sideQuestionPanelUnsupported")
-											: t("transcript.sideQuestionNotHandled"),
+									error: res?.reason === "tui-only" ? "当前会话不支持在面板执行 /btw" : "侧边提问未被会话处理",
 								}
 							: item,
 					),
@@ -72,7 +69,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 				setEntries(prev =>
 					prev.map(item =>
 						item.id === id
-							? { ...item, pending: false, answer: output || t("transcript.sideQuestionSubmitted") }
+							? { ...item, pending: false, answer: output || "已提交到当前会话的 /btw 通道。" }
 							: item,
 					),
 				);
@@ -118,9 +115,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					fontSize: "12px",
 				}}
 			>
-				<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>
-					{t("transcript.sideQuestionPanelTitle")}
-				</span>
+				<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>侧边提问</span>
 				{entries.length > 0 ? (
 					<button
 						type="button"
@@ -134,7 +129,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							padding: "2px 6px",
 						}}
 					>
-						{t("transcript.sideQuestionPanelClear")}
+						清空
 					</button>
 				) : null}
 			</div>
@@ -146,7 +141,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					overflowY: "auto",
 					display: "flex",
 					flexDirection: "column",
-					gap: "10px",
+					gap: "12px",
 				}}
 			>
 				{entries.length === 0 ? (
@@ -163,20 +158,20 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							color: "var(--color-text-muted, inherit)",
 						}}
 					>
-						{disabled ? t("transcript.sideQuestionNeedSession") : t("transcript.sideQuestionEmptyHint")}
+						{disabled ? "请先打开一个会话再发起侧边提问。" : "在不打断主对话的情况下随时提问（通过 /btw 发送）。"}
 					</div>
 				) : (
 					entries.map(entry => (
-						<div key={entry.id} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+						<div key={entry.id} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 							<div
 								style={{
 									alignSelf: "flex-end",
 									maxWidth: "90%",
-									padding: "6px 10px",
-									borderRadius: "10px",
+									padding: "7px 11px",
+									borderRadius: "12px",
 									border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
-									fontSize: "12px",
-									lineHeight: "18px",
+									fontSize: "13px",
+									lineHeight: "19px",
 									whiteSpace: "pre-wrap",
 									color: "var(--color-text, inherit)",
 								}}
@@ -184,14 +179,12 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 								{entry.question}
 							</div>
 							{entry.pending ? (
-								<div style={{ fontSize: "12px", color: "var(--color-text-muted, inherit)" }}>
-									{t("transcript.sideQuestionThinking")}
-								</div>
+								<div style={{ fontSize: "12px", color: "var(--color-text-muted, inherit)" }}>思考中…</div>
 							) : entry.error ? (
 								<div
 									style={{
-										padding: "6px 10px",
-										borderRadius: "8px",
+										padding: "7px 11px",
+										borderRadius: "10px",
 										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
 										fontSize: "12px",
 										lineHeight: "18px",
@@ -201,15 +194,8 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 									{entry.error}
 								</div>
 							) : (
-								<div
-									style={{
-										fontSize: "12px",
-										lineHeight: "19px",
-										whiteSpace: "pre-wrap",
-										color: "var(--color-text, inherit)",
-									}}
-								>
-									{entry.answer}
+								<div className="tr-md" style={{ fontSize: "13px", lineHeight: "1.55" }}>
+									<Markdown text={entry.answer ?? ""} />
 								</div>
 							)}
 						</div>
@@ -220,12 +206,13 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 
 			<form
 				onSubmit={handleSubmit}
+				className="gui-composer-card"
 				style={{
 					display: "flex",
 					alignItems: "flex-end",
-					gap: "6px",
-					padding: "6px 8px",
-					borderRadius: "10px",
+					gap: "8px",
+					padding: "8px 10px",
+					borderRadius: "12px",
 					border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
 					background: "transparent",
 				}}
@@ -234,7 +221,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					value={draft}
 					disabled={disabled || sending}
 					rows={1}
-					placeholder={disabled ? t("transcript.sideQuestionNoSession") : t("transcript.sideQuestionPlaceholder")}
+					placeholder={disabled ? "无活动会话" : "输入侧边问题，Enter 发送…"}
 					onChange={event => setDraft(event.target.value)}
 					onKeyDown={handleKeyDown}
 					style={{
@@ -244,28 +231,28 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 						outline: "none",
 						background: "transparent",
 						color: "var(--color-text, inherit)",
-						fontSize: "12px",
-						lineHeight: "18px",
+						fontSize: "13px",
+						lineHeight: "20px",
 						fontFamily: "inherit",
-						maxHeight: "96px",
+						maxHeight: "112px",
 					}}
 				/>
 				<button
 					type="submit"
 					disabled={disabled || sending || draft.trim().length === 0}
-					aria-label={t("transcript.sideQuestionSendAria")}
+					aria-label="发送侧边提问"
 					style={{
 						background: "transparent",
 						border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
-						borderRadius: "6px",
-						padding: "3px 8px",
+						borderRadius: "8px",
+						padding: "4px 10px",
 						fontSize: "12px",
 						color: "var(--color-text, inherit)",
 						cursor: disabled || sending || draft.trim().length === 0 ? "default" : "pointer",
-						opacity: disabled || sending || draft.trim().length === 0 ? 0.5 : 1,
+						opacity: disabled || sending || draft.trim().length === 0 ? 0.45 : 1,
 					}}
 				>
-					{t("settings.send")}
+					发送
 				</button>
 			</form>
 		</div>
