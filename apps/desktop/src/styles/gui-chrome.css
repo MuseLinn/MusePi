@@ -1308,6 +1308,82 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	animation: gui-session-view-in 140ms ease-out;
 }
 
+.gui-archived-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 0 12px 6px;
+	padding: 5px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--color-border) 75%, transparent);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-archived-banner-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-archived-banner-back {
+	flex: none;
+	border: 0;
+	border-radius: var(--radius-sm);
+	padding: 2px 7px;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 120ms ease-out;
+}
+
+.gui-archived-banner-back:hover {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-tree-child-count {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.gui-session-row--child {
+	min-height: 26px;
+	padding-top: 3px;
+	padding-bottom: 3px;
+}
+
+.gui-session-row--child .gui-session-title {
+	font-size: 12.5px;
+	font-weight: 450;
+	color: var(--color-text-muted);
+}
+
+[data-advisor="true"] .gui-session-row {
+	opacity: 0.84;
+}
+
+[data-advisor="true"] .gui-session-row:hover,
+[data-advisor="true"] .gui-session-row-active {
+	opacity: 1;
+}
+
 @keyframes gui-session-view-in {
 	from {
 		opacity: 0;

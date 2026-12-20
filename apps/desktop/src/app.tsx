@@ -105,7 +105,6 @@ import {
 	findNotificationHistoryBySource,
 	listNotificationHistory,
 	subscribeNotificationHistory,
-	unreadNotificationHistoryCount,
 } from "@musepi/client-core/src/lib/notification-history";
 import {
 	subscribeNewChatRequest,
@@ -260,8 +259,6 @@ import type {
 // string), while `lucide-react` exports components it cannot read — passing one
 // threw during the first render and took the whole shell down.
 import {
-	Bell,
-	BellRing,
 	CalendarClock,
 	House as HouseNode,
 	HousePlus,
@@ -7819,7 +7816,7 @@ function AppInner(): ReactNode {
 	 *  the current one. 新建 / 搜索 stay in the panel: they are actions, not
 	 *  destinations, and had been duplicated here. */
 	const peekOpen = peekEligible && peekHovered && activePanelId !== null;
-	const notificationUnread = unreadNotificationHistoryCount();
+
 	// Plugin destinations select their own panel; the chat column keeps the
 	// helper surface (chat). Clearing the four built-in page flags is what makes
 	// "the plugin destination is current" true for every predicate below.
@@ -7874,10 +7871,6 @@ function AppInner(): ReactNode {
 		...(capabilityAvailable
 			? [{ id: "capability", label: "tools.capabilityCenter", icon: "star", panelId: "capability", order: 40 }]
 			: []),
-		// The inbox is where notifications live after their toast is gone, so it
-		// is a destination like the task center, with the unread count on its own
-		// dot. Ordered after everything a plugin is likely to contribute.
-		{ id: "notifications", label: "shell.notificationInbox", icon: "notification-3", order: 1000 },
 	];
 	/** Built-in presentation the wire descriptor cannot carry: icon geometry and
 	 *  selection/unread behaviour stay host-owned; the descriptor owns `panelId`
@@ -7946,14 +7939,6 @@ function AppInner(): ReactNode {
 				viewSwapRef.current("capability");
 				revealSidePanel();
 			},
-		},
-		notifications: {
-			// W456: the 收件箱 row carries the same selection morph as the rest
-			// of the primary rail (bell rests → ringing bell when current).
-			morphIcon: { idle: Bell, current: BellRing },
-			active: notificationsOpen,
-			unread: notificationUnread > 0,
-			onSelect: () => viewSwapRef.current("notifications"),
 		},
 	};
 	const railDestinations: RailItem[] = railDestinationsFrom(

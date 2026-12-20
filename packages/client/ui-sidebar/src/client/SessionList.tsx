@@ -165,13 +165,13 @@ function treeGuides(indent: number, continuations: readonly boolean[]): ReactNod
 	});
 }
 
-/** 折叠态持久化(openchamber 文件夹层级 parity):父行 chevron 收起后整棵
- *  子树从列表隐藏,重开客户端仍记得。默认展开(与既有行为一致)。 */
-const COLLAPSE_STORAGE_KEY = "musepi-gui-session-collapse";
+/** 子树展开态持久化：默认折叠子会话（如顾问会话、子代理会话），避免主列表被
+ *  重复子行淹没；用户点击父行 chevron 或选中子会话时展开并记住。 */
+const EXPANDED_STORAGE_KEY = "musepi-gui-session-subtree-expanded";
 
-function readCollapsedIds(): ReadonlySet<string> {
+function readExpandedIds(): ReadonlySet<string> {
 	try {
-		const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+		const raw = localStorage.getItem(EXPANDED_STORAGE_KEY);
 		if (!raw) return new Set();
 		const parsed: unknown = JSON.parse(raw);
 		return new Set(Array.isArray(parsed) ? (parsed as string[]) : []);
@@ -180,11 +180,11 @@ function readCollapsedIds(): ReadonlySet<string> {
 	}
 }
 
-function writeCollapsedIds(ids: ReadonlySet<string>): void {
+function writeExpandedIds(ids: ReadonlySet<string>): void {
 	try {
-		localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify([...ids]));
+		localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify([...ids]));
 	} catch {
-		/* 存储不可用时折叠态仅保留在内存。 */
+		/* 存储不可用时展开态仅保留在内存。 */
 	}
 }
 
@@ -196,28 +196,41 @@ const SUBTREE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 type SubtreePhase = "leaving" | "entering";
 interface SubtreeSnapshot {
-	collapsed: ReadonlySet<string>;
+	expanded: ReadonlySet<string>;
 	phases: ReadonlyMap<string, SubtreePhase>;
+	hasCollapsed: boolean;
 }
 
-/** 子树折叠共享存储：折叠态原本是每个 SessionList 实例各自的 useState，
- *  侧栏头部「全部展开/收起」按钮需要同时驱动所有实例（例行任务区、各项目
- *  块、未分组区各自渲染一份 SessionList），且持久化键本来也只有一份 ——
- *  提升为模块级存储（useSyncExternalStore 订阅），localStorage 持久化逻辑
- *  不变。 */
-let subtreeCollapsed: ReadonlySet<string> = readCollapsedIds();
+/** 子树展开共享存储（默认折叠）：侧栏头部「全部展开/收起」按钮需要同时驱动所有
+ *  SessionList 实例，因此提升为模块级存储（useSyncExternalStore 订阅）。 */
+let subtreeExpanded: ReadonlySet<string> = readExpandedIds();
 /** 动画中的节点：leaving = 子树行高收缩到 0、尚未从树剪除；entering = 已
  *  提交展开、行高从 0 长开。两阶段保证动画期间渲染树稳定。 */
 const subtreePhases = new Map<string, SubtreePhase>();
-/** 注册过的「有子会话的父行」id —— 全量收起时的目标集合。实例卸载不清理：
- *  折叠持久化在 localStorage，id 集合与会话总量同阶，留存无害。 */
+/** 注册过的「有子会话的父行」id —— 全量展开/收起时的目标集合。 */
 const subtreeParentIds = new Set<string>();
 const subtreeListeners = new Set<() => void>();
 const subtreeTimers = new Map<string, ReturnType<typeof setTimeout>>();
-let subtreeSnapshot: SubtreeSnapshot = { collapsed: subtreeCollapsed, phases: new Map() };
+
+function computeHasCollapsed(): boolean {
+	for (const id of subtreeParentIds) {
+		if (!subtreeExpanded.has(id)) return true;
+	}
+	return false;
+}
+
+let subtreeSnapshot: SubtreeSnapshot = {
+	expanded: subtreeExpanded,
+	phases: new Map(),
+	hasCollapsed: false,
+};
 
 function emitSubtrees(): void {
-	subtreeSnapshot = { collapsed: subtreeCollapsed, phases: new Map(subtreePhases) };
+	subtreeSnapshot = {
+		expanded: subtreeExpanded,
+		phases: new Map(subtreePhases),
+		hasCollapsed: computeHasCollapsed(),
+	};
 	for (const listener of subtreeListeners) listener();
 }
 
@@ -248,9 +261,9 @@ function setSubtreePhase(id: string, phase: SubtreePhase | null): void {
 	emitSubtrees();
 }
 
-function commitSubtreeCollapsed(next: ReadonlySet<string>): void {
-	subtreeCollapsed = next;
-	writeCollapsedIds(next);
+function commitSubtreeExpanded(next: ReadonlySet<string>): void {
+	subtreeExpanded = next;
+	writeExpandedIds(next);
 	emitSubtrees();
 }
 
@@ -258,18 +271,18 @@ function commitSubtreeCollapsed(next: ReadonlySet<string>): void {
  *  提交再播长高动画。动画期间忽略重复点击，避免相位互相打断。 */
 function toggleSubtreeCollapse(id: string): void {
 	if (subtreePhases.has(id)) return;
-	if (subtreeCollapsed.has(id)) {
-		const next = new Set(subtreeCollapsed);
-		next.delete(id);
-		commitSubtreeCollapsed(next);
+	if (!subtreeExpanded.has(id)) {
+		const next = new Set(subtreeExpanded);
+		next.add(id);
+		commitSubtreeExpanded(next);
 		setSubtreePhase(id, "entering");
 		armSubtreeTimer(id, () => setSubtreePhase(id, null));
 	} else {
 		setSubtreePhase(id, "leaving");
 		armSubtreeTimer(id, () => {
-			const next = new Set(subtreeCollapsed);
-			next.add(id);
-			commitSubtreeCollapsed(next);
+			const next = new Set(subtreeExpanded);
+			next.delete(id);
+			commitSubtreeExpanded(next);
 			setSubtreePhase(id, null);
 		});
 	}
@@ -277,62 +290,76 @@ function toggleSubtreeCollapse(id: string): void {
 
 /** 当前是否存在已收起的子树（头部「全部展开/收起」判断切换方向用）。 */
 export function hasCollapsedSubtrees(): boolean {
-	return subtreeCollapsed.size > 0;
+	return computeHasCollapsed();
 }
 
 /** Reactive form of {@link hasCollapsedSubtrees}: the sidebar's header icon
  *  follows individual fold changes (the plain function reads the module
  *  store without subscribing). */
 export function useHasCollapsedSubtrees(): boolean {
-	const { collapsed } = useSyncExternalStore(subscribeSubtrees, getSubtreesSnapshot, getSubtreesSnapshot);
-	return collapsed.size > 0;
+	const { hasCollapsed } = useSyncExternalStore(subscribeSubtrees, getSubtreesSnapshot, getSubtreesSnapshot);
+	return hasCollapsed;
 }
 
 /** 全量收起/展开所有已注册的父行。逐棵走 toggleSubtreeCollapse 的动画
  *  路径，视觉与单棵 chevron 折叠一致（多棵同时补间）。 */
 export function setAllSubtreesCollapsed(collapse: boolean): void {
 	if (collapse) {
-		for (const id of subtreeParentIds) {
-			if (!subtreeCollapsed.has(id)) toggleSubtreeCollapse(id);
+		for (const id of [...subtreeExpanded]) {
+			if (subtreeParentIds.has(id)) toggleSubtreeCollapse(id);
 		}
 	} else {
-		for (const id of [...subtreeCollapsed]) toggleSubtreeCollapse(id);
+		for (const id of subtreeParentIds) {
+			if (!subtreeExpanded.has(id)) toggleSubtreeCollapse(id);
+		}
 	}
 }
 
-/** Reveal a session selected by navigation or creation: clear only the
+/** Reveal a session selected by navigation or creation: expand only the
  *  ancestor chain that hides it, leaving every unrelated fold untouched.
  *  Returns false while the selected node is absent so a late-arriving new
  *  session is retried on the next tree update. */
 export function revealSessionInTree(nodes: SessionListNode[], selectedId: string): boolean {
 	const ancestors = sessionAncestorIds(nodes, selectedId);
 	if (!ancestors) return false;
-	const next = new Set(subtreeCollapsed);
+	const next = new Set(subtreeExpanded);
 	let changed = false;
 	for (const id of ancestors) {
-		// Selecting the hidden child cancels a collapse that is still animating;
-		// otherwise its delayed commit would re-hide the revealed row.
 		const timer = subtreeTimers.get(id);
 		if (timer !== undefined) {
 			clearTimeout(timer);
 			subtreeTimers.delete(id);
 		}
 		if (subtreePhases.delete(id)) changed = true;
-		if (next.delete(id)) changed = true;
+		if (!next.has(id)) {
+			next.add(id);
+			changed = true;
+		}
 	}
-	if (changed) commitSubtreeCollapsed(next);
+	if (changed) commitSubtreeExpanded(next);
 	return true;
 }
 
 function registerSubtreeParents(ids: ReadonlySet<string>): void {
-	for (const id of ids) subtreeParentIds.add(id);
+	let added = false;
+	for (const id of ids) {
+		if (!subtreeParentIds.has(id)) {
+			subtreeParentIds.add(id);
+			added = true;
+		}
+	}
+	if (added) emitSubtrees();
 }
 
-/** 折叠剪枝:被收起节点的整棵子树从渲染树剔除(返回新树,输入不变)。 */
-function pruneCollapsedNodes(nodes: SessionListNode[], collapsed: ReadonlySet<string>): SessionListNode[] {
+/** 折叠剪枝：未展开的父节点子树从渲染树剔除（返回新树，输入不变）。 */
+function pruneCollapsedNodes(
+	nodes: SessionListNode[],
+	expanded: ReadonlySet<string>,
+	expandAll = false,
+): SessionListNode[] {
 	return nodes.map(n => {
-		if (!collapsed.has(n.entry.id)) {
-			return n.children.length > 0 ? { ...n, children: pruneCollapsedNodes(n.children, collapsed) } : n;
+		if (expandAll || expanded.has(n.entry.id)) {
+			return n.children.length > 0 ? { ...n, children: pruneCollapsedNodes(n.children, expanded, expandAll) } : n;
 		}
 		return { ...n, children: [] };
 	});
@@ -350,8 +377,6 @@ function childCountMap(nodes: SessionListNode[]): Map<string, number> {
 	walk(nodes);
 	return map;
 }
-
-const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 /**
  * One session row. Memoized on **primitives only** (the parent resolves the
@@ -655,7 +680,7 @@ const SessionRow = memo(function SessionRow({
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""
-				}${subtitle ? " gui-session-row--with-subtitle" : ""}`}
+				}${subtitle ? " gui-session-row--with-subtitle" : ""}${indent > 0 ? " gui-session-row--child" : ""}`}
 				data-thumb-active={selected ? "" : undefined}
 				onClick={event => {
 					if ((event.target as HTMLElement).closest("button")) return;
@@ -735,6 +760,11 @@ const SessionRow = memo(function SessionRow({
 						{rowMainContent}
 					</button>
 				)}
+				{childCount > 0 && collapsed ? (
+					<span className="gui-tree-child-count" aria-hidden="true">
+						{childCount}
+					</span>
+				) : null}
 				{/* Last activity beats creation time: a session resumed today
 				 *  should not still read "3 days ago". The tooltip carries
 				 *  both readings so the creation date is never lost. */}
@@ -839,12 +869,12 @@ function SessionListComponent({
 				: nodes,
 		[nodes, sort],
 	);
-	const { collapsed: collapsedIds, phases } = useSyncExternalStore(
+	const { expanded: expandedIds, phases } = useSyncExternalStore(
 		subscribeSubtrees,
 		getSubtreesSnapshot,
 		getSubtreesSnapshot,
 	);
-	const effectiveCollapsed = searchQuery.trim() ? EMPTY_IDS : collapsedIds;
+	const expandAll = searchQuery.trim().length > 0;
 	const childCounts = useMemo(() => childCountMap(ordered), [ordered]);
 	useEffect(() => {
 		const parents = new Set<string>();
@@ -868,8 +898,8 @@ function SessionListComponent({
 	}, [ordered, maxVisible, showAll, searchQuery, selectedId]);
 	const hiddenCount = ordered.length - visibleOrdered.length;
 	const flat = useMemo(
-		() => flattenTree(pruneCollapsedNodes(visibleOrdered, effectiveCollapsed)),
-		[visibleOrdered, effectiveCollapsed],
+		() => flattenTree(pruneCollapsedNodes(visibleOrdered, expandedIds, expandAll)),
+		[visibleOrdered, expandedIds, expandAll],
 	);
 	const parentOf = useMemo(() => {
 		const map = new Map<string, string>();
@@ -958,7 +988,7 @@ function SessionListComponent({
 						agentName={node.entry.advisor === true ? null : node.entry.agentName}
 						advisor={node.entry.advisor === true}
 						childCount={childCounts.get(node.entry.id) ?? 0}
-						collapsed={collapsedIds.has(node.entry.id) || phases.get(node.entry.id) === "leaving"}
+						collapsed={(!expandAll && !expandedIds.has(node.entry.id)) || phases.get(node.entry.id) === "leaving"}
 						anim={animFor(node.entry.id)}
 						needsYou={needsYou}
 						onToggleCollapse={toggleSubtreeCollapse}

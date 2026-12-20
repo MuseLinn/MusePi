@@ -524,6 +524,80 @@
 /* ── Task center (proma automation-calendar absorption) ──────────────── */
 /* The view switch is the shared sliding Segmented (capsule) — the page's own
  * tab strip was retired with the history view, so no local tab CSS remains. */
+.gui-taskcenter-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 0 var(--gui-page-inset) 12px;
+}
+
+.gui-taskcenter-stat {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
+	color: var(--color-text-muted);
+	font-size: 12px;
+	cursor: pointer;
+	transition: border-color 120ms ease-out, background 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-taskcenter-stat:hover {
+	border-color: color-mix(in oklab, var(--color-border) 95%, var(--color-accent) 22%);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.gui-taskcenter-stat--active {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--color-border));
+	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface-raised));
+	color: var(--color-text);
+}
+
+.gui-taskcenter-stat-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--color-text-faint);
+	opacity: 0.45;
+}
+
+.gui-taskcenter-stat-dot--live {
+	background: var(--color-accent);
+	opacity: 1;
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 20%, transparent);
+}
+
+.gui-taskcenter-stat-label {
+	font-weight: 450;
+}
+
+.gui-taskcenter-stat-value {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text);
+}
+
+.gui-taskcenter-stat-err {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+	color: var(--color-danger);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
 .gui-taskcenter-body {
 	display: flex;
 	flex-direction: column;

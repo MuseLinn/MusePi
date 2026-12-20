@@ -56,8 +56,6 @@ import { SessionSearchBar } from "@musepi/client-ui-sidebar/src/client/SessionSe
 import { filterSessionTree } from "@musepi/client-ui-sidebar/src/client/session-list-shared";
 import type { SessionDirectoryInfo, SessionPresence, WorkspaceProject } from "@musepi/pi-wire";
 import {
-	Archive as ArchiveIconData,
-	ArchiveRestore as ArchiveRestoreIconData,
 	ChevronsDownUp as ChevronsDownUpIconData,
 	ChevronsUpDown as ChevronsUpDownIconData,
 	Search as SearchIconData,
@@ -1251,6 +1249,31 @@ export function SessionSidebar({
 								}}
 							/>
 						</div>
+						<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
+						{onAddProject && (
+							<button
+								type="button"
+								className="gui-view-opt"
+								onClick={() => {
+									setNewMenuOpen(false);
+									onAddProject();
+								}}
+							>
+								<Icon name="folder-add" className="h-3.5 w-3.5" />
+								{t("settings.addProject")}
+							</button>
+						)}
+						<button
+							type="button"
+							className="gui-view-opt"
+							onClick={() => {
+								setNewMenuOpen(false);
+								onOpenConnect();
+							}}
+						>
+							<Icon name="server" className="h-3.5 w-3.5" />
+							{t("settings.remoteConnection")}
+						</button>
 						{onImportSessions && (
 							<button
 								type="button"
@@ -1365,25 +1388,6 @@ export function SessionSidebar({
 						>
 							<MorphIcon
 								icon={anyCollapsed ? ChevronsUpDownIconData : ChevronsDownUpIconData}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className="h-3.5 w-3.5"
-							/>
-						</button>
-						<button
-							type="button"
-							className={`gui-tab-action${archivedView ? " gui-tab-action--active" : ""}`}
-							title={t("settings.archive")}
-							aria-label={t("settings.archive")}
-							aria-pressed={archivedView}
-							onClick={() => {
-								setArchivedView(v => !v);
-								setViewMenu(false);
-							}}
-						>
-							<MorphIcon
-								icon={archivedView ? ArchiveRestoreIconData : ArchiveIconData}
 								size={14}
 								spring="snappy"
 								reducedMotion="user"
@@ -1531,19 +1535,17 @@ export function SessionSidebar({
 						onQueryChange={setSessionQuery}
 						onOpenChange={handleSearchOpenChange}
 					/>
-					<div className="flex items-center justify-end px-4 py-1.5">
-						{archivedView && (
-							<button
-								type="button"
-								className="rounded-md p-1 text-[var(--color-text-faint)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]"
-								onClick={() => setArchivedView(false)}
-								title={t("settings.back")}
-								aria-label={t("settings.back")}
-							>
-								<Icon name="arrow-left-s" className="h-3.5 w-3.5" />
+					{archivedView && (
+						<div className="gui-archived-banner">
+							<span className="gui-archived-banner-label">
+								<Icon name="archive" className="h-3.5 w-3.5 shrink-0" />
+								<span>{t("settings.archivedOnly")}</span>
+							</span>
+							<button type="button" className="gui-archived-banner-back" onClick={() => setArchivedView(false)}>
+								{t("settings.back")}
 							</button>
-						)}
-					</div>
+						</div>
+					)}
 					{/* AI rename runs a model pass (seconds, up to the RPC cap). The
 					 *  target row shows its own spinner; this strip stays as the
 					 *  announced status (aria-live) and keeps the run visible when
@@ -1631,60 +1633,61 @@ export function SessionSidebar({
 								)
 							) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
 								<>
-									{/* Add-project button lives above BOTH view modes (the
-									 * timeline default hid it before — the 项目 tab
-									 * always offers 添加项目 / 远程连接). */}
-									<div className="relative">
-										<button
-											type="button"
-											className="gui-connect-add"
-											ref={projMenuAnchorRef}
-											onClick={() => setProjMenu(v => !v)}
-										>
-											<Icon name="add-circle" className="h-4 w-4" />
-											<span>{t("settings.addProjectRemote")}</span>
-										</button>
-										<MenuPopup
-											open={projMenu}
-											className="gui-add-project-menu"
-											anchor={projMenuAnchorRef.current}
-											onOpenChange={setProjMenu}
-										>
+									{/* Show the inline add-project/remote trigger only in
+									 * project grouping; other views keep it in the 新建对话 menu. */}
+									{projView === "project" && (
+										<div className="relative">
 											<button
 												type="button"
-												className="gui-view-opt"
-												onClick={() => {
-													setProjMenu(false);
-													onAddProject?.();
-												}}
+												className="gui-connect-add"
+												ref={projMenuAnchorRef}
+												onClick={() => setProjMenu(v => !v)}
 											>
-												<Icon name="folder-add" className="h-3.5 w-3.5" />
-												<span>{t("settings.addProject")}</span>
+												<Icon name="add-circle" className="h-4 w-4" />
+												<span>{t("settings.addProjectRemote")}</span>
 											</button>
-											<button
-												type="button"
-												className="gui-view-opt"
-												onClick={() => {
-													setProjMenu(false);
-													onOpenConnect();
-												}}
+											<MenuPopup
+												open={projMenu}
+												className="gui-add-project-menu"
+												anchor={projMenuAnchorRef.current}
+												onOpenChange={setProjMenu}
 											>
-												<Icon name="server" className="h-3.5 w-3.5" />
-												<span>{t("settings.remoteConnection")}</span>
-											</button>
-											<button
-												type="button"
-												className="gui-view-opt"
-												onClick={() => {
-													setProjMenu(false);
-													onImportSessions?.();
-												}}
-											>
-												<Icon name="download" className="h-3.5 w-3.5" />
-												<span>{t("settings.importSessions")}</span>
-											</button>
-										</MenuPopup>
-									</div>
+												<button
+													type="button"
+													className="gui-view-opt"
+													onClick={() => {
+														setProjMenu(false);
+														onAddProject?.();
+													}}
+												>
+													<Icon name="folder-add" className="h-3.5 w-3.5" />
+													<span>{t("settings.addProject")}</span>
+												</button>
+												<button
+													type="button"
+													className="gui-view-opt"
+													onClick={() => {
+														setProjMenu(false);
+														onOpenConnect();
+													}}
+												>
+													<Icon name="server" className="h-3.5 w-3.5" />
+													<span>{t("settings.remoteConnection")}</span>
+												</button>
+												<button
+													type="button"
+													className="gui-view-opt"
+													onClick={() => {
+														setProjMenu(false);
+														onImportSessions?.();
+													}}
+												>
+													<Icon name="download" className="h-3.5 w-3.5" />
+													<span>{t("settings.importSessions")}</span>
+												</button>
+											</MenuPopup>
+										</div>
+									)}
 									{projectsError && (
 										<p className="gui-error mx-2" role="alert">
 											{projectsError}

@@ -800,6 +800,20 @@ export function ScheduledTasksPage({
 		setView("tasks");
 	};
 
+	const summaryStats = useMemo(() => {
+		const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+		const activeSessions = visibleBoardSessions.filter(s => s.working || s.needsYou || s.failed).length;
+		const enabledTasks = tasks.filter(task => task.enabled).length;
+		let runs24h = 0;
+		let failed24h = 0;
+		for (const run of runs) {
+			if (run.startedAt < cutoff) continue;
+			runs24h++;
+			if (run.status === "error" || run.status === "failed") failed24h++;
+		}
+		return { activeSessions, enabledTasks, totalTasks: tasks.length, runs24h, failed24h };
+	}, [visibleBoardSessions, tasks, runs]);
+
 	return (
 		<div className="gui-scheduled">
 			<WorkspacePageHeader
@@ -832,6 +846,42 @@ export function ScheduledTasksPage({
 					</button>
 				}
 			/>
+
+			<div className="gui-taskcenter-summary" role="region" aria-label={t("settings.scheduledTasks")}>
+				<button
+					type="button"
+					className={`gui-taskcenter-stat${view === "board" ? " gui-taskcenter-stat--active" : ""}`}
+					onClick={() => setView("board")}
+				>
+					<span
+						className={`gui-taskcenter-stat-dot${summaryStats.activeSessions > 0 ? " gui-taskcenter-stat-dot--live" : ""}`}
+						aria-hidden="true"
+					/>
+					<span className="gui-taskcenter-stat-label">{t("settings.boardRunning")}</span>
+					<strong className="gui-taskcenter-stat-value">{summaryStats.activeSessions}</strong>
+				</button>
+				<button
+					type="button"
+					className={`gui-taskcenter-stat${view === "tasks" ? " gui-taskcenter-stat--active" : ""}`}
+					onClick={() => setView("tasks")}
+				>
+					<Icon name="timer" className="h-3.5 w-3.5 opacity-65" />
+					<span className="gui-taskcenter-stat-label">{t("settings.taskList")}</span>
+					<strong className="gui-taskcenter-stat-value">
+						{summaryStats.enabledTasks}/{summaryStats.totalTasks}
+					</strong>
+				</button>
+				<button
+					type="button"
+					className={`gui-taskcenter-stat${view === "history" ? " gui-taskcenter-stat--active" : ""}`}
+					onClick={() => setView("history")}
+				>
+					<Icon name="history" className="h-3.5 w-3.5 opacity-65" />
+					<span className="gui-taskcenter-stat-label">{t("settings.taskCenterHistory")}</span>
+					<strong className="gui-taskcenter-stat-value">{summaryStats.runs24h}</strong>
+					{summaryStats.failed24h > 0 && <span className="gui-taskcenter-stat-err">{summaryStats.failed24h}</span>}
+				</button>
+			</div>
 
 			{view === "calendar" ? (
 				<div className="gui-taskcenter-body">
