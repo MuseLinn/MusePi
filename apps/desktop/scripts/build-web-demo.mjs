@@ -289,7 +289,17 @@ copyFileSync(path.join(dist, petSheet), path.join(stage, petSheet));
 const { css, droppedBytes } = pruneCss(readFileSync(path.join(dist, stylesheet), "utf8"));
 writeFileSync(path.join(stage, stylesheet), css);
 
-const shipped = new Set([...chunks, stylesheet, "demo-boot.js", "index.html"]);
+const fonts = new Set();
+for (const [, ref] of css.matchAll(/url\(\.\/(fonts\/[\w.-]+\.woff2)\)/g)) {
+	if (!existsSync(path.join(dist, ref))) fail(`dist/${ref} is referenced by ${stylesheet} but missing`);
+	fonts.add(ref);
+}
+if (fonts.size > 0) {
+	mkdirSync(path.join(stage, "fonts"), { recursive: true });
+	for (const ref of fonts) copyFileSync(path.join(dist, ref), path.join(stage, ref));
+}
+
+const shipped = new Set([...chunks, ...fonts, stylesheet, "demo-boot.js", "index.html"]);
 for (const [, ref] of css.matchAll(/url\(\.\/([^)"']+)\)/g)) {
 	if (!shipped.has(ref)) fail(`${stylesheet} still references ${ref}, which the artifact does not ship`);
 }
@@ -299,7 +309,7 @@ if (distIndex.split(stylesheetTag).length !== 2) fail("dist/index.html has an un
 const scriptTag = '<script src="./demo-boot.js"></script>';
 writeFileSync(path.join(stage, "index.html"), distIndex.replace(stylesheetTag, `${scriptTag}${stylesheetTag}`));
 
-const consumed = [...chunks, stylesheet, petSheet, "index.html"].sort();
+const consumed = [...chunks, ...fonts, stylesheet, petSheet, "index.html"].sort();
 const distHash = sha256(consumed.map(name => `${name}\n${sha256(readFileSync(path.join(dist, name)))}`).join("\n"));
 
 const payload = walk(stage);
