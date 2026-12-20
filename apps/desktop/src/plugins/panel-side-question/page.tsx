@@ -344,22 +344,24 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					petStage={null}
 					textLength={draft.length}
 				>
-					<textarea
-						ref={taRef}
-						className="gui-ta"
-						rows={1}
-						value={draft}
-						disabled={disabled || btw.asking}
-						placeholder={disabled ? "无活动会话" : btw.quote ? "针对选中内容提问…" : "输入旁路问题…"}
-						onChange={event => setDraft(event.target.value)}
-						onCompositionStart={() => {
-							composingRef.current = true;
-						}}
-						onCompositionEnd={() => {
-							composingRef.current = false;
-						}}
-						onKeyDown={handleKeyDown}
-					/>
+					<div className="gui-ta-stack">
+						<textarea
+							ref={taRef}
+							className="gui-ta"
+							rows={1}
+							value={draft}
+							disabled={disabled || btw.asking}
+							placeholder={disabled ? "无活动会话" : btw.quote ? "针对选中内容提问…" : "输入旁路问题…"}
+							onChange={event => setDraft(event.target.value)}
+							onCompositionStart={() => {
+								composingRef.current = true;
+							}}
+							onCompositionEnd={() => {
+								composingRef.current = false;
+							}}
+							onKeyDown={handleKeyDown}
+						/>
+					</div>
 				</ComposerFrame>
 			</form>
 		</div>

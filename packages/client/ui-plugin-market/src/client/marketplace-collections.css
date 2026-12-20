@@ -292,6 +292,15 @@
 	}
 }
 
+.mpc-sheet-layer--vt {
+	opacity: 1;
+	animation: none;
+}
+
+.mpc-sheet-layer--vt .mpc-sheet {
+	animation: none;
+}
+
 html.gui-view-transition .mpc-sheet-layer {
 	opacity: 1;
 }

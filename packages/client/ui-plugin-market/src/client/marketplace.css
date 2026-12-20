@@ -607,6 +607,10 @@
 	}
 }
 
+.mp-spin {
+	animation: mp-spin 700ms linear infinite;
+}
+
 @keyframes mp-spin {
 	to {
 		transform: rotate(360deg);
@@ -644,7 +648,8 @@
 		transform: none;
 	}
 	.mp-card[data-busy="true"]::after,
-	.mp-btn[data-loading="true"]::before {
+	.mp-btn[data-loading="true"]::before,
+	.mp-spin {
 		animation-duration: 1.5s;
 	}
 	.mp-skeleton-line {

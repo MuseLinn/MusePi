@@ -5,6 +5,7 @@ import { MarketplaceVersionChoice, upgradableVersions } from "@musepi/client-ui-
 import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
+import { RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import "./gui-marketplace-detail.css";
 
@@ -19,6 +20,7 @@ export function MarketplaceDetailDialog({
 	open,
 	entry,
 	busy,
+	activeAction = null,
 	loading = false,
 	error,
 	onClose,
@@ -28,6 +30,7 @@ export function MarketplaceDetailDialog({
 	open: boolean;
 	entry: MarketplaceDetailEntry | null;
 	busy: boolean;
+	activeAction?: "install" | "upgrade" | "remove" | null;
 	/** Full detail is still being read (clone/tags); the card data shown meanwhile is not the whole story. */
 	loading?: boolean;
 	error: string | null;
@@ -65,7 +68,7 @@ export function MarketplaceDetailDialog({
 	const showUpgrade = entry.installed === true && (targetVersion !== undefined || entry.updateAvailable === true);
 	return (
 		<DialogFrame open={open} onClose={onClose} label={name} className="gui-dialog--shortcuts gui-marketplace-detail">
-			<div className="gui-marketplace-detail-shell">
+			<div className="gui-marketplace-detail-shell" data-action-busy={activeAction !== null ? "true" : "false"}>
 				<header className="gui-marketplace-detail-header">
 					<PluginIcon
 						name={name}
@@ -177,7 +180,14 @@ export function MarketplaceDetailDialog({
 								disabled={busy}
 								onClick={() => void onAction({ kind: "install", entry })}
 							>
-								{t("peer.pluginInstall")}
+								{activeAction === "install" ? (
+									<>
+										<RefreshCw size={12} strokeWidth={2.2} className="gui-mp-spin" aria-hidden="true" />
+										{t("peer.pluginInstalling")}
+									</>
+								) : (
+									t("peer.pluginInstall")
+								)}
 							</button>
 						)}
 						{showUpgrade && (
@@ -187,9 +197,17 @@ export function MarketplaceDetailDialog({
 								disabled={busy}
 								onClick={() => void onAction({ kind: "upgrade", entry, targetVersion })}
 							>
-								{targetVersion !== undefined
-									? t("marketplace.upgradeToVersion", { version: targetVersion })
-									: t("peer.pluginUpgrade")}
+								<RefreshCw
+									size={12}
+									strokeWidth={2.2}
+									className={activeAction === "upgrade" ? "gui-mp-spin" : undefined}
+									aria-hidden="true"
+								/>
+								{activeAction === "upgrade"
+									? t("peer.pluginUpgrading")
+									: targetVersion !== undefined
+										? t("marketplace.upgradeToVersion", { version: targetVersion })
+										: t("peer.pluginUpgrade")}
 							</button>
 						)}
 						{entry.installed && (
@@ -199,7 +217,14 @@ export function MarketplaceDetailDialog({
 								disabled={busy}
 								onClick={() => void onAction({ kind: "remove", entry })}
 							>
-								{t("peer.pluginRemove")}
+								{activeAction === "remove" ? (
+									<>
+										<RefreshCw size={12} strokeWidth={2.2} className="gui-mp-spin" aria-hidden="true" />
+										{t("peer.pluginRemoving")}
+									</>
+								) : (
+									t("peer.pluginRemove")
+								)}
 							</button>
 						)}
 					</div>

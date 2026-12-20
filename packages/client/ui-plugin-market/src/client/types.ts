@@ -132,6 +132,10 @@ export interface MarketplaceCardAction {
 	 * publishes no tags.
 	 */
 	targetVersion?: string;
+	/** Optional DOM element the open transition should morph from (e.g. a collection sheet row). */
+	originEl?: HTMLElement | null;
+	/** Optional synchronous callback run inside the View Transition update (e.g. closing the collection sheet). */
+	onTransitionUpdate?: () => void;
 }
 
 /**

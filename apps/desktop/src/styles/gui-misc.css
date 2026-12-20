@@ -3921,11 +3921,46 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	box-shadow:
 		0 18px 48px oklch(0 0 0 / 42%),
 		inset 0 1px 0 var(--glass-pane-band);
+	opacity: 0;
+	transform: translateY(10px) scale(0.97);
+	will-change: opacity, transform;
+	transition:
+		opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 220ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gui-btw-card--entered {
+	opacity: 1;
+	transform: translateY(0) scale(1);
+}
+
+.gui-btw-card--closing {
+	opacity: 0;
+	transform: translateY(8px) scale(0.975);
+	pointer-events: none;
+	transition:
+		opacity 150ms ease-in,
+		transform 150ms ease-in;
 }
 
 .gui-btw-card--dragging {
 	user-select: none;
 	cursor: grabbing;
+	transition: none;
+}
+
+html.gui-motion-off .gui-btw-card {
+	opacity: 1;
+	transform: none;
+	transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-btw-card {
+		opacity: 1;
+		transform: none;
+		transition: none !important;
+	}
 }
 
 .gui-btw-panel {
@@ -4125,6 +4160,28 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	max-width: 100%;
 	margin: 0;
 	box-sizing: border-box;
+}
+
+.gui-btw-composer-frame .gui-ta {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	min-height: 32px;
+	padding: 6px 2px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--color-text);
+	font-family: inherit;
+	font-size: var(--ui-font-size-sm);
+	line-height: 20px;
+	resize: none;
+	box-sizing: border-box;
+}
+
+.gui-btw-composer-frame .gui-ta::placeholder {
+	color: var(--color-text-faint);
+	opacity: 1;
 }
 
 .gui-btw-composer-frame .gui-composer-send--stop {

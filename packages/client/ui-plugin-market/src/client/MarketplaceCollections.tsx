@@ -60,7 +60,7 @@ export interface MarketplaceCollectionsProps {
 	collections: readonly ResolvedCollection[];
 	onAction?(action: MarketplaceCardAction): Promise<void> | void;
 	/** Fires when the reader wants the full entry for one collection's app. */
-	onOpenEntry?(entry: MarketplaceCardEntry): void;
+	onOpenEntry?(entry: MarketplaceCardEntry, originEl?: HTMLElement | null, onTransitionUpdate?: () => void): void;
 }
 
 function memberSummary(collection: ResolvedCollection): { installed: number; total: number } {
@@ -185,25 +185,27 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 
 	closeCollectionRef.current = closeCollection;
 
-	// Two-phase entrance (the DialogFrame contract): the sheet lands at
-	// opacity 0 with no animation class so the frosted backdrop composites
-	// first, then `--entered` runs the fade/rise a double rAF later. A sheet
-	// that mounts already open inside a view transition is born entered —
-	// the browser owns the geometry and the snapshot must paint it in full,
-	// or the morph captures a transparent first frame. (The CSS repeats the
-	// guard under `html.gui-view-transition` for the same reason.)
+	// Two-phase entrance (the DialogFrame contract): when opened without a View
+	// Transition, the sheet lands at opacity 0 so the frosted backdrop composites
+	// first, then `--entered` runs the fade/rise a double rAF later. When opened
+	// via a View Transition, we mark `openedViaVt` and apply `--vt` (permanent
+	// `opacity: 1; animation: none`) so removing `html.gui-view-transition` at the
+	// end of the morph never replays `mpc-sheet-in` from opacity 0 (which caused
+	// a visible post-morph flicker).
 	const [sheetEntered, setSheetEntered] = useState(false);
+	const [openedViaVt, setOpenedViaVt] = useState(false);
 	const [enteredFor, setEnteredFor] = useState<string | null>(null);
 	if (openId !== enteredFor) {
-		setEnteredFor(openId);
-		setSheetEntered(
+		const viaVt =
 			openId !== null &&
-				typeof document !== "undefined" &&
-				document.documentElement.classList.contains("gui-view-transition"),
-		);
+			typeof document !== "undefined" &&
+			document.documentElement.classList.contains("gui-view-transition");
+		setEnteredFor(openId);
+		setOpenedViaVt(viaVt);
+		setSheetEntered(viaVt);
 	}
 	useEffect(() => {
-		if (openId === null || sheetEntered) return;
+		if (openId === null || sheetEntered || openedViaVt) return;
 		let raf = requestAnimationFrame(() => {
 			raf = requestAnimationFrame(() => setSheetEntered(true));
 		});
@@ -213,7 +215,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 			cancelAnimationFrame(raf);
 			window.clearTimeout(timer);
 		};
-	}, [openId, sheetEntered]);
+	}, [openId, sheetEntered, openedViaVt]);
 
 	// While the sheet is open it owns Escape/focus/the wheel. Escape is
 	// claimed on document capture (an unclaimed Escape leaks to the window
@@ -346,7 +348,7 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 				createPortal(
 					<div
 						ref={sheetLayerRef}
-						className={`mpc-sheet-layer${sheetEntered ? " mpc-sheet-layer--entered" : ""}`}
+						className={`mpc-sheet-layer${openedViaVt ? " mpc-sheet-layer--vt" : sheetEntered ? " mpc-sheet-layer--entered" : ""}`}
 						role="presentation"
 						onClick={() => closeCollection(true)}
 					>
@@ -406,14 +408,21 @@ export function MarketplaceCollections({ collections, onAction, onOpenEntry }: M
 												<button
 													type="button"
 													className="mpc-sheet-open"
-													onClick={() => {
-														// No cover morph here: the host opens the
-														// plugin detail with its own shared-element
-														// transition, and two View Transitions in one
-														// click would cancel each other.
+													onClick={event => {
+														// Hand off the clicked collection row as the shared-element
+														// origin and close this sheet inside the host's View
+														// Transition update so the detail dialog morphs directly
+														// from this row instead of the background grid card.
 														handedOffRef.current = true;
-														setOpenId(null);
-														onOpenEntry?.(entry);
+														const rowEl =
+															event.currentTarget.closest<HTMLElement>(".mpc-sheet-row") ??
+															event.currentTarget;
+														if (onOpenEntry) {
+															if (sheetRef.current) sheetRef.current.style.viewTransitionName = "none";
+															onOpenEntry(entry, rowEl, () => setOpenId(null));
+														} else {
+															setOpenId(null);
+														}
 													}}
 												>
 													{face}

@@ -1,9 +1,30 @@
 /* Marketplace detail dialog — a desktop stylesheet in the `gui-*` family. */
 .gui-marketplace-detail-shell {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	height: min(76vh, 820px);
 	min-height: min(58vh, 620px);
+}
+
+.gui-marketplace-detail-shell[data-action-busy="true"]::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	z-index: 2;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		var(--color-accent) 45%,
+		color-mix(in oklab, var(--color-accent) 55%, #fff) 55%,
+		transparent 100%
+	);
+	background-size: 200% 100%;
+	animation: gui-mp-progress 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+	pointer-events: none;
 }
 
 .gui-marketplace-detail-header {
@@ -144,6 +165,41 @@
 .gui-marketplace-detail-meta {
 	color: var(--color-text-faint);
 	font-size: 11px;
+}
+
+.gui-marketplace-detail-actions .gui-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-mp-spin {
+	animation: gui-mp-spin 700ms linear infinite;
+}
+
+@keyframes gui-mp-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes gui-mp-progress {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-mp-spin {
+		animation-duration: 1.5s;
+	}
+	.gui-marketplace-detail-shell[data-action-busy="true"]::before {
+		animation: none;
+		background: var(--color-accent);
+	}
 }
 
 @media (max-width: 640px) {

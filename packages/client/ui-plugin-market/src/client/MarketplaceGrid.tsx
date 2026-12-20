@@ -380,8 +380,10 @@ export function MarketplaceGrid({
 			{resolvedCollections.length > 0 && segment !== "sources" && !hasFilter ? (
 				<MarketplaceCollections
 					collections={resolvedCollections}
-					onAction={onAction}
-					onOpenEntry={entry => onAction?.({ kind: "open", entry })}
+					onAction={runAction}
+					onOpenEntry={(entry, originEl, onTransitionUpdate) =>
+						onAction?.({ kind: "open", entry, originEl, onTransitionUpdate })
+					}
 				/>
 			) : null}
 			{/* The row is layout, not a surface. `gui-liquid-glass` carries the whole
@@ -410,6 +412,12 @@ export function MarketplaceGrid({
 								onClick={() => void upgradeAll()}
 								disabled={showLoading || upgradingAll}
 							>
+								<RefreshCw
+									size={12}
+									strokeWidth={2.2}
+									className={upgradingAll ? "mp-spin" : undefined}
+									aria-hidden="true"
+								/>
 								{upgradingAll ? t("peer.pluginUpgrading") : t("peer.pluginUpgradeAll")}
 							</button>
 						)}

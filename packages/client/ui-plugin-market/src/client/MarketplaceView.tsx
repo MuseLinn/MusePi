@@ -26,6 +26,7 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [detailError, setDetailError] = useState<string | null>(null);
 	const [detailLoading, setDetailLoading] = useState(false);
 	const [toggleBusy, setToggleBusy] = useState(false);
+	const [activeAction, setActiveAction] = useState<"install" | "upgrade" | "remove" | null>(null);
 	/**
 	 * Last full detail per plugin (`name@marketplace`). Opening a plugin whose
 	 * detail was already read paints that copy instantly while the fetch
@@ -105,11 +106,15 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const detailOrigin = useRef<HTMLElement | null>(null);
 
 	const closeDetail = (): void => {
-		morphSurfaceBack(
-			document.querySelector(".gui-marketplace-detail"),
-			detailOrigin.current,
-			"marketplace-detail",
-			() => setDetail(null),
+		let target = detailOrigin.current;
+		if (!target?.isConnected && detail) {
+			target =
+				[...document.querySelectorAll<HTMLElement>("[data-marketplace-card]")].find(
+					el => el.dataset.marketplaceCard === detail.name,
+				) ?? null;
+		}
+		morphSurfaceBack(document.querySelector(".gui-marketplace-detail"), target, "marketplace-detail", () =>
+			setDetail(null),
 		);
 	};
 
@@ -118,14 +123,21 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		if (action.kind === "open") {
 			// Bundled collection members have no marketplace detail (the sheet
 			// renders them as labels; this guards any other entry point).
-			if (action.entry.bundled === true) return;
-			const card =
-				[...document.querySelectorAll<HTMLElement>("[data-marketplace-card]")].find(
-					el => el.dataset.marketplaceCard === action.entry.name,
-				) ?? null;
-			detailOrigin.current = card;
+			if (action.entry.bundled === true) {
+				action.onTransitionUpdate?.();
+				return;
+			}
+			const origin = action.originEl?.isConnected
+				? action.originEl
+				: ([...document.querySelectorAll<HTMLElement>("[data-marketplace-card]")].find(
+						el => el.dataset.marketplaceCard === action.entry.name,
+					) ?? null);
+			detailOrigin.current = origin;
 			const cached = detailCacheRef.current.get(`${action.entry.name}@${action.entry.marketplace ?? "default"}`);
-			morphSurfaceFrom(card, "marketplace-detail", () => setDetail(cached ?? action.entry));
+			morphSurfaceFrom(origin, "marketplace-detail", () => {
+				action.onTransitionUpdate?.();
+				setDetail(cached ?? action.entry);
+			});
 			return;
 		}
 		const name = action.entry.name;
@@ -140,12 +152,21 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				t("peer.pluginInstall"),
 			);
 			if (!ok) return;
-			await rpc.request("marketplace.install", { name, marketplace, expectedVersion: version });
-			detailCacheRef.current.delete(`${name}@${marketplace}`);
-			if (detail?.name === name && detail.marketplace === marketplace) {
-				setDetail(current =>
-					current ? { ...current, installed: true, enabled: true, installedVersion: version } : current,
-				);
+			setActiveAction("install");
+			setDetailError(null);
+			try {
+				await rpc.request("marketplace.install", { name, marketplace, expectedVersion: version });
+				detailCacheRef.current.delete(`${name}@${marketplace}`);
+				if (detail?.name === name && detail.marketplace === marketplace) {
+					setDetail(current =>
+						current ? { ...current, installed: true, enabled: true, installedVersion: version } : current,
+					);
+				}
+			} catch (error: unknown) {
+				setDetailError(error instanceof Error ? error.message : String(error));
+				throw error;
+			} finally {
+				setActiveAction(null);
 			}
 			return;
 		}
@@ -160,16 +181,25 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				{ destructive: true },
 			);
 			if (!ok) return;
-			await rpc.request("marketplace.remove", {
-				name,
-				marketplace,
-				scope: action.entry.installedScope ?? undefined,
-			});
-			detailCacheRef.current.delete(`${name}@${marketplace}`);
-			if (detail?.name === name && detail.marketplace === marketplace) {
-				setDetail(current =>
-					current ? { ...current, installed: false, enabled: undefined, installedVersion: undefined } : current,
-				);
+			setActiveAction("remove");
+			setDetailError(null);
+			try {
+				await rpc.request("marketplace.remove", {
+					name,
+					marketplace,
+					scope: action.entry.installedScope ?? undefined,
+				});
+				detailCacheRef.current.delete(`${name}@${marketplace}`);
+				if (detail?.name === name && detail.marketplace === marketplace) {
+					setDetail(current =>
+						current ? { ...current, installed: false, enabled: undefined, installedVersion: undefined } : current,
+					);
+				}
+			} catch (error: unknown) {
+				setDetailError(error instanceof Error ? error.message : String(error));
+				throw error;
+			} finally {
+				setActiveAction(null);
 			}
 			return;
 		}
@@ -206,28 +236,37 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			t("peer.pluginUpgrade"),
 		);
 		if (!ok) return;
-		await rpc.request("marketplace.upgrade", {
-			pluginId: `${name}@${marketplace}`,
-			scope: action.entry.installedScope ?? undefined,
-			// Version choice and the drift guard travel together: the user picked
-			// a specific version, so a catalog that moved must not be installed.
-			...(action.targetVersion !== undefined
-				? { targetVersion: action.targetVersion, expectedVersion: action.entry.version }
-				: latestTarget !== undefined
-					? { targetVersion: latestTarget }
-					: {}),
-			// Only sent when the source itself changed, i.e. after the user
-			// confirmed replacing the plugin rather than updating it.
-			...(action.entry.sourceChanged === true ? { replace: true } : {}),
-		});
-		detailCacheRef.current.delete(`${name}@${marketplace}`);
-		if (detail?.name === name && detail.marketplace === marketplace) {
-			const nextVersion = effectiveTarget ?? action.entry.version;
-			setDetail(current =>
-				current
-					? { ...current, installedVersion: nextVersion, latestVersion: nextVersion, updateAvailable: false }
-					: current,
-			);
+		setActiveAction("upgrade");
+		setDetailError(null);
+		try {
+			await rpc.request("marketplace.upgrade", {
+				pluginId: `${name}@${marketplace}`,
+				scope: action.entry.installedScope ?? undefined,
+				// Version choice and the drift guard travel together: the user picked
+				// a specific version, so a catalog that moved must not be installed.
+				...(action.targetVersion !== undefined
+					? { targetVersion: action.targetVersion, expectedVersion: action.entry.version }
+					: latestTarget !== undefined
+						? { targetVersion: latestTarget }
+						: {}),
+				// Only sent when the source itself changed, i.e. after the user
+				// confirmed replacing the plugin rather than updating it.
+				...(action.entry.sourceChanged === true ? { replace: true } : {}),
+			});
+			detailCacheRef.current.delete(`${name}@${marketplace}`);
+			if (detail?.name === name && detail.marketplace === marketplace) {
+				const nextVersion = effectiveTarget ?? action.entry.version;
+				setDetail(current =>
+					current
+						? { ...current, installedVersion: nextVersion, latestVersion: nextVersion, updateAvailable: false }
+						: current,
+				);
+			}
+		} catch (error: unknown) {
+			setDetailError(error instanceof Error ? error.message : String(error));
+			throw error;
+		} finally {
+			setActiveAction(null);
 		}
 	};
 
@@ -268,7 +307,8 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			<MarketplaceDetailDialog
 				open={detail !== null}
 				entry={shownDetail}
-				busy={toggleBusy}
+				busy={toggleBusy || activeAction !== null}
+				activeAction={activeAction}
 				loading={detailLoading}
 				error={detailError}
 				onClose={closeDetail}

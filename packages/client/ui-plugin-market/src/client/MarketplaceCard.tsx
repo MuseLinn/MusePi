@@ -118,8 +118,13 @@ export function MarketplaceCard({
 						)}
 						{hasUpdate && (
 							<span className="mp-card-badge mp-card-badge--update">
-								<RefreshCw size={10} strokeWidth={2.4} aria-hidden="true" />
-								{t("peer.pluginUpdateBadge")}
+								<RefreshCw
+									size={10}
+									strokeWidth={2.4}
+									className={isBusy ? "mp-spin" : undefined}
+									aria-hidden="true"
+								/>
+								{isBusy ? t("peer.pluginUpgrading") : t("peer.pluginUpdateBadge")}
 							</span>
 						)}
 						{/* 精选：本项目审阅过的目录条目（category=curated）。 */}
@@ -180,6 +185,12 @@ export function MarketplaceCard({
 				)}
 				{upgradable && (
 					<button type="button" className="mp-btn mp-btn--accent" onClick={fire("upgrade")} disabled={isBusy}>
+						<RefreshCw
+							size={11}
+							strokeWidth={2.3}
+							className={isBusy ? "mp-spin" : undefined}
+							aria-hidden="true"
+						/>
 						{isBusy ? t("peer.pluginUpgrading") : t("peer.pluginUpgrade")}
 					</button>
 				)}

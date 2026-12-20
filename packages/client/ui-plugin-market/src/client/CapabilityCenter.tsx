@@ -109,12 +109,12 @@ interface SkillRow {
 	_source?: { provider: string; providerName: string; path: string; level: "user" | "project" | "native" };
 }
 
-/** Bundled 技能名单 —— 镜像 `@musepi/pi-coding-agent` bundled-skills/index.ts
- *  的 BUNDLED_SKILL_NAMES。本地镜像而非跨包 import：浏览器包不拖 agent
+/** 内置产品技能名单 —— 镜像 `packages/coding-agent/src/plugins/prompt/product-skills/index.ts`
+ *  的 PRODUCT_SKILL_NAMES。本地镜像而非跨包 import：浏览器包不拖 agent
  *  包（client-core marketplace/types.ts 同款约定）；daemon 的
- *  skills.delete 守卫才是权威，这里只决定卸载按钮显隐。新增 bundled
+ *  skills.delete 守卫才是权威，这里只决定卸载按钮显隐。新增内置产品
  *  技能时两边同步。 */
-const BUNDLED_SKILL_NAMES: readonly string[] = [
+const PRODUCT_SKILL_NAMES: readonly string[] = [
 	"widget-design",
 	"musepi-help",
 	"musepi-plugin-dev",
@@ -124,20 +124,23 @@ const BUNDLED_SKILL_NAMES: readonly string[] = [
 	"office",
 ];
 
-/** bundled 技能：ensureBundledSkills 落盘到 user 级 skills 目录，native
+/** 历史遗留 bundled 技能副本：旧版安装器落盘到 user 级 skills 目录，native
  *  扫描后 provider/level 与用户安装技能完全相同，只能按名字区分。 */
 function isBundledSkill(s: SkillRow): boolean {
-	return s._source?.provider === "native" && s._source.level === "user" && BUNDLED_SKILL_NAMES.includes(s.name);
+	return s._source?.provider === "native" && s._source.level === "user" && PRODUCT_SKILL_NAMES.includes(s.name);
 }
 
 /** skills.delete 守卫的 GUI 镜像（daemon marketplace-service.ts
  *  skillDeleteBlockReason）：仅用户安装的文件技能可卸载 —— 扩展虚拟技能
- *  （filePath === ""）、项目级、musepi-managed（auto-learn）与 bundled
- *  技能一律不可。daemon 仍会再拦一次，这里让按钮根本不出现。 */
+ *  （filePath === ""）、项目级、musepi-managed（auto-learn）、musepi-plugins
+ *  （Cordis 插件包自有技能）与 bundled 技能一律不可。daemon 仍会再拦一次，
+ *  这里让按钮根本不出现。 */
 function isSkillUninstallable(s: SkillRow): boolean {
 	const src = s._source;
 	if (s.filePath === "" || src?.level !== "user") return false;
-	if (src.provider === "musepi-managed" || src.provider === "extension") return false;
+	if (src.provider === "musepi-managed" || src.provider === "musepi-plugins" || src.provider === "extension") {
+		return false;
+	}
 	return !isBundledSkill(s);
 }
 
@@ -1459,7 +1462,18 @@ export function CapabilityCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 	// extensions marketplace tab uses).
 	const client = rpc ? { rpc: <T,>(m: string, p?: unknown): Promise<T> => rpc.request<T>(m, p) } : null;
 	const handleMarketAction = async (action: MarketplaceCardAction): Promise<void> => {
-		if (!rpc || action.kind === "open") return;
+		if (action.kind === "open") {
+			action.onTransitionUpdate?.();
+			return;
+		}
+		if (!rpc) return;
+		if (action.kind === "upgrade") {
+			await rpc.request("marketplace.upgrade", {
+				pluginId: `${action.entry.name}@${action.entry.marketplace ?? "default"}`,
+				scope: action.entry.installedScope ?? undefined,
+			});
+			return;
+		}
 		const method = action.kind === "install" ? "marketplace.install" : "marketplace.remove";
 		await rpc.request(method, {
 			name: action.entry.name,
