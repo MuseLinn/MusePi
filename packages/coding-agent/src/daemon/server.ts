@@ -117,7 +117,7 @@ import { extensionEntriesNeedingReload } from "../extensibility/plugins/compat/l
 import type { HmrChange, HmrService } from "../extensibility/plugins/hmr/service";
 import { getHostService } from "../extensibility/plugins/runtime/host-services";
 import { buildSkillPromptMessage, parseSkillInvocation } from "../extensibility/skills";
-import { loadSlashCommands } from "../extensibility/slash-commands";
+import { expandSlashCommand, loadSlashCommands } from "../extensibility/slash-commands";
 import { copyLocalArtifacts, resolveLocalRoot, resolveLocalUrlToPath } from "../internal-urls/local-protocol";
 import { MemoryReviewScheduler } from "../memories/review-scheduler";
 import { memoryDirectoryFor } from "../memory-backend/memory-directory";
@@ -382,6 +382,7 @@ import { applyPendingFullRestore } from "./full-backup";
 import { applyPluginChangeToSessions, type LiveApplySummary, type LiveApplyTarget } from "./live-plugin-apply";
 import { startBotMcpServer } from "./mcp-server";
 import { readPauseSidecar } from "./pause-sidecar";
+import { AgendaService } from "./services/agenda-service";
 import { AgentsService } from "./services/agents-service";
 import { ApprovalService } from "./services/approval-service";
 import { ArchiveService } from "./services/archive-service";
@@ -400,6 +401,7 @@ import { BotService } from "./services/bot-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { CompanionDesignService } from "./services/companion-design-service";
+import { UiThemeService } from "./services/ui-theme-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
 import { ConnectorRequestService } from "./services/connector-request-service";
 import { ConnectorService } from "./services/connector-service";
@@ -786,6 +788,9 @@ export class DaemonServer {
 		// Optional capability: structural/fake hosts built by focused tests predate
 		// the activity push; the real DaemonSessionHost always provides it.
 		host.setOnBotsActivity?.(() => this.#services.get<EventService>("events").broadcastBotsActivity());
+		host.setOnReactionsChanged?.((sessionId, entryId, reactions) => {
+			this.#services.get<EventService>("events").broadcastSessionReactionsChanged(sessionId, entryId, reactions);
+		});
 		host.setOnExtensionNotification((channel, message) => {
 			this.#services.get<EventService>("events").broadcastExtensionNotification(channel, message);
 		});
@@ -1106,6 +1111,14 @@ export class DaemonServer {
 			watchToolPort: async cwd => mcpWatchToolPort(await this.#host.ensureMcpManagerForCwd(cwd)),
 		});
 		this.#services.register(schedule);
+		this.#services.register(
+			new AgendaService({
+				agentDir: () => this.#host.agentDir(),
+				onAgendaChanged: () => this.#services.get<EventService>("events").broadcastAgendaChanged(),
+				listTasks: () => schedule.list().tasks,
+				credentials: () => this.#services.get<CredentialService>("credentials"),
+			}),
+		);
 		// Bot deletion disables the bot's routines through the schedule
 		// service that owns the in-memory task list (the host cannot reach it).
 		// Optional on the host seam: test stubs (and any host that cannot
@@ -1137,7 +1150,11 @@ export class DaemonServer {
 				modesDir: () => this.#modesDir(),
 				dynamicRuntime: () => this.#getDynamicPlugins(),
 				runtimeTargets: () => this.#services.get<BundleService>("bundles").runtimeTargets(),
-				onChanged: () => this.#services.get<EventService>("events").broadcastExtensionsChanged(),
+				onChanged: () => {
+					this.#services.get<UiThemeService>("ui-themes").invalidate();
+					this.#services.get<EventService>("events").broadcastExtensionsChanged();
+					this.#services.get<EventService>("events").broadcastThemesChanged();
+				},
 				applyLive: target => this.applyPluginEntriesLive(target),
 				applyVolatileConfig: async (entryPath, key, value) => {
 					const resolved = path.resolve(entryPath);
@@ -1170,7 +1187,11 @@ export class DaemonServer {
 				invalidateExtensionsCache: () =>
 					this.#services.get<ExtensionService>("extensions").invalidateExtensionsCache(),
 				invalidatePluginCaches: () => this.#services.get<ExtensionService>("extensions").invalidatePluginCaches(),
-				onChanged: () => this.#services.get<EventService>("events").broadcastExtensionsChanged(),
+				onChanged: () => {
+					this.#services.get<UiThemeService>("ui-themes").invalidate();
+					this.#services.get<EventService>("events").broadcastExtensionsChanged();
+					this.#services.get<EventService>("events").broadcastThemesChanged();
+				},
 				onInstallState: payload => {
 					this.#services.get<EventService>("events").broadcast(payload);
 					// A finished skill install changes the catalog live sessions see.
@@ -1185,7 +1206,11 @@ export class DaemonServer {
 			new PluginInstallService({
 				cwd: () => this.#host.cwd(),
 				invalidatePluginCaches: () => this.#services.get<ExtensionService>("extensions").invalidatePluginCaches(),
-				onChanged: () => this.#services.get<EventService>("events").broadcastExtensionsChanged(),
+				onChanged: () => {
+					this.#services.get<UiThemeService>("ui-themes").invalidate();
+					this.#services.get<EventService>("events").broadcastExtensionsChanged();
+					this.#services.get<EventService>("events").broadcastThemesChanged();
+				},
 				onInstallState: payload => this.#services.get<EventService>("events").broadcast(payload),
 				onInstallOutput: payload => this.#services.get<EventService>("events").broadcast(payload),
 				resolvePackagePaths: name => this.resolvePackageExtensionPaths(name),
@@ -1220,7 +1245,9 @@ export class DaemonServer {
 							error: error instanceof Error ? error.message : String(error),
 						});
 					}
+					this.#services.get<UiThemeService>("ui-themes").invalidate();
 					this.#services.get<EventService>("events").broadcastExtensionsChanged();
+					this.#services.get<EventService>("events").broadcastThemesChanged();
 					this.#services.get<EventService>("events").broadcastModelsChanged();
 					this.#reloadChangedSessionExtensions();
 				},
@@ -1408,6 +1435,14 @@ export class DaemonServer {
 		this.#services.register(new GitHubService(this.#host));
 		// Read-only discovery of agent-proposed companion designs (staging dir).
 		this.#services.register(new CompanionDesignService());
+		// Declarative GUI theme plugins & user themes under pluginsDir + agentDir/themes/gui.
+		this.#services.register(
+			new UiThemeService({
+				settings: () => this.#host.settings(),
+				onChanged: () => this.#services.get<EventService>("events").broadcastThemesChanged(),
+				cordisThemes: () => this.#services.get<ExtensionService>("extensions").collectActiveCordisThemes(),
+			}),
+		);
 		// Read-only live-session state: context usage and thinking controls.
 		this.#services.register(new SessionInspectionService(this.#host));
 		// Intent summaries: the derived "what is this session doing" artifact.
@@ -2112,11 +2147,15 @@ export class DaemonServer {
 		// 扩展声明的技能经 MarketplaceService.getSkills 合并:扩展源变更
 		// 时一并失效,否则虚拟技能列表最多滞后 10s TTL。
 		this.#services.get<MarketplaceService>("marketplace").invalidateSkillsCache();
-		void import("./extension-artifact-compiler").then(m => m.invalidateExtensionCaches());
+		void import("./extension-artifact-compiler").then(m =>
+			m.invalidateExtensionPaths(change.trigger === "manual" ? [] : change.paths),
+		);
 		// bundle/profile 组合读的也是插件面（bundle 的 patch 文件、profile
 		// 的 bundles 清单），与插件清单同一批失效入口。
 		this.#services.get<BundleService>("bundles").invalidate();
+		this.#services.get<UiThemeService>("ui-themes").invalidate();
 		this.#services.get<EventService>("events").broadcastExtensionsChanged();
+		this.#services.get<EventService>("events").broadcastThemesChanged();
 		// 扩展贡献的 provider(registerProvider → ModelRegistry)随重载重注册,
 		// 模型目录跟着变 —— 会话内的模型选择器常驻挂载且只认 models.changed
 		// (ModelSelector 订阅),只广播 extensions.changed 会让它停在旧列表,
@@ -2173,7 +2212,20 @@ export class DaemonServer {
 		botId?: string,
 		currentSessionId?: () => string | undefined,
 	): ScheduledTaskHandle {
-		return this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd, botId, currentSessionId);
+		const base = this.#services.get<ScheduleService>("schedule").taskHandle(sessionCwd, botId, currentSessionId);
+		const agenda = this.#services.get<AgendaService>("agenda");
+		return {
+			...base,
+			agenda: {
+				list: async () => agenda.list(),
+				upsert: async input => agenda.upsert(input).item,
+				toggle: async (id, done) => agenda.toggle({ id, ...(done !== undefined ? { done } : {}) }).item,
+				delete: async id => {
+					agenda.deleteItem({ id });
+				},
+				upsertEvent: async input => (await agenda.eventUpsert(input)).event,
+			},
+		};
 	}
 
 	/**
@@ -4348,6 +4400,41 @@ export class DaemonServer {
 			case "cron.runNow": {
 				return this.#services.get<ScheduleService>("schedule").runNow(params ?? {});
 			}
+			case "agenda.list": {
+				return this.#services.get<AgendaService>("agenda").list();
+			}
+			case "agenda.upsert": {
+				return this.#services.get<AgendaService>("agenda").upsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.toggle": {
+				return this.#services.get<AgendaService>("agenda").toggle((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.delete": {
+				return this.#services.get<AgendaService>("agenda").deleteItem((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.caldavDiscover": {
+				return this.#services
+					.get<AgendaService>("agenda")
+					.caldavDiscover((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.feedAdd": {
+				return this.#services.get<AgendaService>("agenda").feedAdd((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.feedSync": {
+				return this.#services.get<AgendaService>("agenda").feedSync((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.feedDelete": {
+				return this.#services.get<AgendaService>("agenda").feedDelete((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.eventUpsert": {
+				return this.#services.get<AgendaService>("agenda").eventUpsert((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.eventDelete": {
+				return this.#services.get<AgendaService>("agenda").eventDelete((params ?? {}) as Record<string, unknown>);
+			}
+			case "agenda.exportIcs": {
+				return this.#services.get<AgendaService>("agenda").exportIcs();
+			}
 			case "widget.schema": {
 				// 实现归 BoardService（agent 侧 widget schema parity 不变）。
 				return this.#services.get<BoardService>("boards").schema();
@@ -4710,6 +4797,15 @@ export class DaemonServer {
 			}
 			case "companion.designRead": {
 				return this.#services.get<CompanionDesignService>("companion-designs").designRead(params ?? {});
+			}
+			case "themes.list": {
+				return await this.#services.get<UiThemeService>("ui-themes").list(params ?? {});
+			}
+			case "themes.import": {
+				return this.#services.get<UiThemeService>("ui-themes").importTheme(params ?? {});
+			}
+			case "themes.remove": {
+				return this.#services.get<UiThemeService>("ui-themes").removeTheme(params ?? {});
 			}
 			case "session.history": {
 				// Bounded paging over the materialized entries
@@ -5268,7 +5364,7 @@ export class DaemonServer {
 				if (typeof p.sessionId !== "string" || typeof p.promptText !== "string" || !p.promptText.trim()) {
 					throw new Error("sessionId and promptText required");
 				}
-				const live = this.#host.get(p.sessionId);
+				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId).catch(() => null));
 				if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
 				const modelOverride = typeof p.model === "string" && p.model.trim() ? p.model.trim() : undefined;
 				const { replyText } = await live.agentSession.runEphemeralTurn({
@@ -6486,6 +6582,19 @@ export class DaemonServer {
 						surfaces: ["tui", "gui"],
 					});
 				}
+				for (const cmd of await loadSlashCommands({ cwd: this.#host.cwd() })) {
+					if (seen.has(cmd.name)) continue;
+					seen.add(cmd.name);
+					list.push({
+						name: cmd.name,
+						description: cmd.description,
+						kind: "command",
+						category:
+							cmd._source?.level === "project" ? "project" : cmd._source?.level === "native" ? "builtin" : "user",
+						tuiOnly: false,
+						surfaces: ["tui", "acp", "gui"],
+					});
+				}
 				for (const skill of await this.#services.get<MarketplaceService>("marketplace").getSkills()) {
 					list.push({
 						name: getSkillSlashCommandName({ name: skill.name }),
@@ -6645,6 +6754,14 @@ export class DaemonServer {
 					notifyConfigChanged: async () => {},
 				});
 				if (builtinResult === false) {
+					// File-based slash commands (including Cordis plugin `commands/*.md`
+					// discovered by `musepi-plugins`). Return the expanded prompt so the
+					// client sends it through the normal user-turn pipeline.
+					const fileCommands = await loadSlashCommands({ cwd: session.sessionManager.getCwd() });
+					const expanded = expandSlashCommand(p.text, fileCommands);
+					if (expanded !== p.text) {
+						return { consumed: true, prompt: expanded, outputs };
+					}
 					// Not a builtin: try extension commands (pi.registerCommand —
 					// autoresearch, task-card style). session.prompt routes
 					// /-commands to them first; a command that fully handles
@@ -7190,10 +7307,22 @@ export class DaemonServer {
 				return live.agentSession.inspectImageState();
 			}
 			case "session.armPrewalk": {
-				// TUI /prewalk parity:武装快速模型预检(下次编辑前)。
-				const p = (params ?? {}) as { sessionId: string; model?: string; thinkingLevel?: string };
+				// TUI /prewalk parity:武装/解除快速模型预检(下次编辑前)。
+				const p = (params ?? {}) as {
+					sessionId: string;
+					model?: string;
+					thinkingLevel?: string;
+					enabled?: boolean;
+				};
 				const live = this.#host.get(p.sessionId);
 				if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
+				if (p.enabled === false) {
+					live.agentSession.disarmPrewalk?.();
+					return {
+						armed: false,
+						prewalk: live.agentSession.getPrewalkState?.() ?? { enabled: false },
+					};
+				}
 				const settings = this.#host.settings();
 				if (!settings) throw new Error("settings unavailable");
 				const { expandRoleAlias, getModelMatchPreferences, resolveCliModel } = await import(

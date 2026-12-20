@@ -10,6 +10,8 @@
 - `skins.css` —— 皮肤配方。app 外壳会 import 这份样式表，所以在包内加一个皮肤不需要
   第二条注册路径就能到浮层。
 - `settings.tsx` —— 外观卡。
+- `skills/theme/` —— 内置 `theme` 技能（`SKILL.md` + 独立校验脚本 `scripts/validate-theme.ts`）。
+- `commands/theme.md` —— 由 `musepi-plugins` provider 自动发现的 `/theme` 斜杠指令。
 - `locale/{zh-CN,en-US}.json` —— 插件列表里的显示名与说明。
 
 ## 为什么它是一个包

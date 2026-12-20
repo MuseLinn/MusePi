@@ -45,7 +45,7 @@ import type { Surface } from "./assembly/types.ts";
 import { AsyncJobManager } from "./async";
 import { AutoLearnController, buildAutoLearnInstructions } from "./autolearn/controller";
 import { createAutoresearchExtension } from "./autoresearch";
-import { LEGACY_PLUGIN_OWNED_SKILLS } from "./bundled-skills/index";
+import { PRODUCT_SKILL_NAMES } from "./plugins/prompt/product-skills/index";
 import { loadCapability } from "./capability";
 import { type Rule, ruleCapability, setActiveRules } from "./capability/rule";
 import { bucketRules } from "./capability/rule-buckets";
@@ -1535,14 +1535,12 @@ function hashSkillContent(content: string): string {
 }
 
 /** Skills a plugin owns today. */
-const PLUGIN_OWNED_BUNDLED_SKILLS = [
-	"android-emulator",
-	"widget-design",
-	"musepi-help",
-	"musepi-plugin-dev",
-	"ui-ux-pro-max",
-	"board-design",
-] as const;
+const PLUGIN_OWNED_BUNDLED_SKILLS = ["android-emulator", ...PRODUCT_SKILL_NAMES] as const;
+
+/** Skills that used to ship inside a plugin package. Kept for migration only:
+ *  `musepi-contributing` now lives in the repository's `.agents/skills`, so an
+ *  old untouched copy installed next to the user's skills is pruned once. */
+const LEGACY_PLUGIN_OWNED_SKILLS: readonly string[] = ["musepi-contributing"];
 
 /** Remove only unedited legacy copies whose skill now belongs to a Cordis plugin. */
 export function migratePluginOwnedBundledSkills(skillsDir: string, manifest: Record<string, string>): boolean {

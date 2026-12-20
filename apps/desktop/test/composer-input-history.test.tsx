@@ -245,27 +245,58 @@ describe("useInputHistory", () => {
 });
 
 describe("Composer history keys", () => {
-	it("walks a seeded ring newest → older → newest → draft", async () => {
-		localStorage.setItem("musepi-gui-input-history:C:/ws-keys", JSON.stringify(["first", "second", "latest"]));
-		const textarea = mountComposer("C:/ws-keys", () => {});
+	function previewText(el: HTMLElement): string | null {
+		const root = el.closest(".gui-ta-stack");
+		const enter = root?.querySelector<HTMLElement>(
+			".gui-composer-suggestion-text:not(.gui-composer-suggestion-text--exit)",
+		);
+		return enter?.textContent ?? null;
+	}
+
+	function tabBadge(el: HTMLElement): string | null {
+		const root = el.closest(".gui-ta-stack");
+		return root?.querySelector<HTMLElement>(".gui-composer-suggestion-key")?.textContent ?? null;
+	}
+
+	it("does not switch history when the input already has typed text", async () => {
+		localStorage.setItem("musepi-gui-input-history:C:/ws-nonempty", JSON.stringify(["first", "second", "latest"]));
+		const textarea = mountComposer("C:/ws-nonempty", () => {});
 		setBox(textarea, "draft text");
 
 		await pressKey(textarea, "ArrowUp");
-		expect(doc(textarea)).toBe("latest");
-		await pressKey(textarea, "ArrowUp");
-		expect(doc(textarea)).toBe("second");
-		await pressKey(textarea, "ArrowUp");
-		expect(doc(textarea)).toBe("first");
-
-		await pressKey(textarea, "ArrowDown");
-		expect(doc(textarea)).toBe("second");
-		await pressKey(textarea, "ArrowDown");
-		expect(doc(textarea)).toBe("latest");
+		expect(doc(textarea)).toBe("draft text");
+		expect(previewText(textarea)).toBeNull();
 		await pressKey(textarea, "ArrowDown");
 		expect(doc(textarea)).toBe("draft text");
+		expect(previewText(textarea)).toBeNull();
 	});
 
-	it("puts the just-sent prompt first for the next recall", async () => {
+	it("cycles ghost previews with tab badge on empty input and only fills on Tab", async () => {
+		localStorage.setItem("musepi-gui-input-history:C:/ws-keys", JSON.stringify(["first", "second", "latest"]));
+		const textarea = mountComposer("C:/ws-keys", () => {});
+
+		await pressKey(textarea, "ArrowUp");
+		expect(doc(textarea)).toBe("");
+		expect(previewText(textarea)).toBe("latest");
+		expect(tabBadge(textarea)).toBe("tab");
+
+		await pressKey(textarea, "ArrowUp");
+		expect(doc(textarea)).toBe("");
+		expect(previewText(textarea)).toBe("second");
+
+		await pressKey(textarea, "ArrowUp");
+		expect(previewText(textarea)).toBe("first");
+
+		await pressKey(textarea, "ArrowDown");
+		expect(previewText(textarea)).toBe("second");
+
+		await pressKey(textarea, "Tab");
+		expect(doc(textarea)).toBe("second");
+		expect(previewText(textarea)).toBeNull();
+		expect(tabBadge(textarea)).toBeNull();
+	});
+
+	it("dismisses preview on ArrowDown past newest or Escape, and puts just-sent prompt first", async () => {
 		localStorage.setItem("musepi-gui-input-history:C:/ws-send", JSON.stringify(["first", "second"]));
 		const sent: string[] = [];
 		const textarea = mountComposer("C:/ws-send", text => sent.push(text));
@@ -276,8 +307,15 @@ describe("Composer history keys", () => {
 		expect(doc(textarea)).toBe("");
 
 		await pressKey(textarea, "ArrowUp");
-		expect(doc(textarea)).toBe("composed prompt");
+		expect(doc(textarea)).toBe("");
+		expect(previewText(textarea)).toBe("composed prompt");
+
+		await pressKey(textarea, "ArrowDown");
+		expect(previewText(textarea)).toBeNull();
+
 		await pressKey(textarea, "ArrowUp");
-		expect(doc(textarea)).toBe("second");
+		expect(previewText(textarea)).toBe("composed prompt");
+		await pressKey(textarea, "Escape");
+		expect(previewText(textarea)).toBeNull();
 	});
 });

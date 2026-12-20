@@ -393,6 +393,24 @@ function countWorkInside(
  *   turns it into history.
  * - `"none"` (and `foldCompletedTurns: false`) folds nothing.
  */
+/** True when the loaded transcript window starts mid-turn — i.e., assistant or
+ *  tool activity appears before the first turn-start entry (user message or
+ *  advisor note). Happens when the daemon's initial 200-entry tail slices a
+ *  long turn whose opening prompt sits in older history. */
+export function hasTruncatedLeadingTurn(entries: readonly SessionEntry[]): boolean {
+	for (let i = 0; i < entries.length; i++) {
+		if (transcriptTurnStartsAt(entries, i)) return false;
+		const e = entries[i];
+		if (
+			e?.type === "message" &&
+			(e.message.role === "assistant" || e.message.role === "toolResult" || e.message.role === "bashExecution")
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
 export function buildRoundFolds(
 	entries: readonly SessionEntry[],
 	working: boolean,
@@ -412,26 +430,47 @@ export function buildRoundFolds(
 		const startsTurn = transcriptTurnStartsAt(entries, i);
 		if (!startsTurn) continue;
 		// Close the previous turn: it runs up to the row BEFORE this one.
-		if (userIdx >= 0) pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false, scans);
+		// When the loaded window starts mid-turn (`userIdx === -1 && i > 0`),
+		// fold the truncated leading span (`startIdx = -1`) so process rows
+		// don't render completely expanded while waiting for older history.
+		if (userIdx >= 0) {
+			pushFold(folds, entries, userIdx, userId, i - 1, policy.foldedReplies, false, scans);
+		} else if (i > 0) {
+			pushFold(folds, entries, -1, null, i - 1, policy.foldedReplies, false, scans);
+		}
 		userIdx = i;
 		// Revert anchors on a real user message only (an advisor has no text to
 		// put back in the composer).
 		userId = e?.type === "message" ? (e.id ?? null) : null;
 	}
-	// Trailing round: everything after the last user message. Whether it folds
-	// is the policy's decision; a deferred completion keeps its header (if the
-	// mode groups) but opens until the next prompt.
-	if (userIdx >= 0 && trailingRoundFolds(policy, working)) {
-		pushFold(
-			folds,
-			entries,
-			userIdx,
-			userId,
-			entries.length - 1,
-			policy.foldedReplies,
-			!working && policy.deferTrailingFold,
-			scans,
-		);
+	// Trailing round: everything after the last user message (or the entire
+	// loaded window if a single long turn exceeded the initial tail window).
+	// Whether it folds is the policy's decision; a deferred completion keeps
+	// its header (if the mode groups) but opens until the next prompt.
+	if (trailingRoundFolds(policy, working)) {
+		if (userIdx >= 0) {
+			pushFold(
+				folds,
+				entries,
+				userIdx,
+				userId,
+				entries.length - 1,
+				policy.foldedReplies,
+				!working && policy.deferTrailingFold,
+				scans,
+			);
+		} else if (entries.length > 0) {
+			pushFold(
+				folds,
+				entries,
+				-1,
+				null,
+				entries.length - 1,
+				policy.foldedReplies,
+				!working && policy.deferTrailingFold,
+				scans,
+			);
+		}
 	}
 	return folds;
 }

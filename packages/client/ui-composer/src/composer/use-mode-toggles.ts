@@ -83,6 +83,7 @@ export function useModeToggles(
 	toggleComputer(): void;
 	setVision(mode: VisionMode): void;
 	armPrewalk(): void;
+	setPrewalk(enabled: boolean): void;
 } {
 	const [state, setState] = useState<ModeToggleState>(EMPTY);
 
@@ -162,24 +163,30 @@ export function useModeToggles(
 		[rpc, sessionId],
 	);
 
-	const armPrewalk = useCallback((): void => {
-		if (!rpc || !sessionId) return;
-		// One-shot arm with the fast small model (@smol role alias), the
-		// same default the TUI /prewalk uses.
-		void rpc
-			.request<{
-				armed: boolean;
-				prewalk?: { enabled: boolean; target?: { id: string } | null; thinkingLevel?: string | null };
-			}>("session.armPrewalk", { sessionId, model: "@smol" })
-			.then(res => {
-				if (!res) return;
-				setState(prev => ({
-					...prev,
-					prewalk: res.prewalk ?? { enabled: res.armed, target: null, thinkingLevel: null },
-				}));
-			})
-			.catch(() => {});
-	}, [rpc, sessionId]);
+	const setPrewalk = useCallback(
+		(enabled: boolean): void => {
+			if (!rpc || !sessionId) return;
+			// Arm or disarm the strong-model → @smol handoff (Orchestrator / Prewalk).
+			void rpc
+				.request<{
+					armed: boolean;
+					prewalk?: { enabled: boolean; target?: { id: string } | null; thinkingLevel?: string | null };
+				}>("session.armPrewalk", { sessionId, model: "@smol", enabled })
+				.then(res => {
+					if (!res) return;
+					setState(prev => ({
+						...prev,
+						prewalk: res.prewalk ?? { enabled: res.armed, target: null, thinkingLevel: null },
+					}));
+				})
+				.catch(() => {});
+		},
+		[rpc, sessionId],
+	);
 
-	return { state, toggleFast, toggleComputer, setVision, armPrewalk };
+	const armPrewalk = useCallback((): void => {
+		setPrewalk(true);
+	}, [setPrewalk]);
+
+	return { state, toggleFast, toggleComputer, setVision, armPrewalk, setPrewalk };
 }

@@ -1226,6 +1226,11 @@ export class ExtensionRunner {
 		return this.extensions.flatMap(ext => ext.scrollbarSkins);
 	}
 
+	/** Declarative GUI themes registered by loaded Cordis plugins (`ctx.ui.theme`). */
+	getAllUiThemes() {
+		return this.extensions.flatMap(ext => ext.uiThemes);
+	}
+
 	/** Get the effective registered tool for a name using normal last-extension-wins precedence. */
 	getRegisteredTool(name: string): RegisteredTool | undefined {
 		for (let index = this.extensions.length - 1; index >= 0; index -= 1) {

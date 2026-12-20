@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, type Stats, statSync } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import * as path from "node:path";
 import {
@@ -8,10 +8,22 @@ import {
 } from "@musepi/collab-proto/extension-host-modules";
 import { slotSeatKey } from "@musepi/collab-proto/extension-slots";
 import { getExtensionArtifactCacheDir, logger } from "@musepi/pi-utils";
+import type {
+	ResolvedPluginTheme,
+	ResolvedThemeWallpapers,
+	ThemeLoadError,
+	WallpaperSurfaceName,
+} from "@musepi/pi-utils/ui-theme-schema";
 import type { BunPlugin } from "bun";
 import { LEGACY_EXTENSION_MODULE_KIND, PLUGIN_MODULE_KIND } from "../capability/extension-module";
 import type { Extension } from "../extensibility/extensions/types";
 import type { PresetPluginRow } from "../presets/resolve";
+import {
+	fallbackThemeSwatches,
+	isReservedThemeName,
+	resolveWallpaperSurface,
+	sanitizeThemeSlug,
+} from "./services/ui-theme-service";
 
 /**
  * Renderer-side slot components: the daemon
@@ -66,6 +78,7 @@ export interface ExtensionArtifactStats {
 	loadActive: number;
 	loadPeak: number;
 	declarationCacheHits: number;
+	declarationMemHits: number;
 	declarationCacheMisses: number;
 	declarationCacheWrites: number;
 	declarationCacheWriteFailures: number;
@@ -94,6 +107,7 @@ function emptyStats(): ExtensionArtifactStats {
 		loadActive: 0,
 		loadPeak: 0,
 		declarationCacheHits: 0,
+		declarationMemHits: 0,
 		declarationCacheMisses: 0,
 		declarationCacheWrites: 0,
 		declarationCacheWriteFailures: 0,
@@ -316,6 +330,9 @@ const extensionLoadCache = new Map<string, { at: number; extension: Extension }>
 const extensionLoadInflight = new Map<string, Promise<Extension | null>>();
 /** Shared in-flight contribution reads (disk declaration cache or plugin load). */
 const contributionLoadInflight = new Map<string, Promise<Extension | null>>();
+/** In-memory declaration cache so repeated `extensions.list` / `themes.list` avoid
+ *  re-statting, re-walking `sourceStamp`, and re-parsing `decl-*.json` from disk. */
+const contributionMemCache = new Map<string, { extension: Extension | null }>();
 
 /** Bumped on invalidation so an in-flight load/compile from before the edit
  *  cannot populate a cache (memory or disk) after the invalidation. */
@@ -331,6 +348,7 @@ export function invalidateExtensionLoadCache(): void {
 	extensionLoadCache.clear();
 	extensionLoadInflight.clear();
 	contributionLoadInflight.clear();
+	contributionMemCache.clear();
 }
 
 /** Drop one entry (its factory or a module in its graph changed). */
@@ -342,6 +360,9 @@ export function invalidateExtensionLoad(entryPath: string): void {
 	}
 	for (const key of contributionLoadInflight.keys()) {
 		if (key.endsWith(`\0${entryPath}`)) contributionLoadInflight.delete(key);
+	}
+	for (const key of contributionMemCache.keys()) {
+		if (key.endsWith(`\0${entryPath}`)) contributionMemCache.delete(key);
 	}
 }
 
@@ -723,6 +744,7 @@ type ContributionExtension = Pick<
 	| "markdownBlocks"
 	| "statusBarSegments"
 	| "scrollbarSkins"
+	| "uiThemes"
 	| "destinations"
 >;
 
@@ -747,6 +769,7 @@ interface ContributionCacheRecord {
 	markdownBlocks: Extension["markdownBlocks"];
 	statusBarSegments: Extension["statusBarSegments"];
 	scrollbarSkins: Extension["scrollbarSkins"];
+	uiThemes?: Extension["uiThemes"];
 	destinations: Extension["destinations"];
 }
 
@@ -788,6 +811,7 @@ async function readContributionCache(
 			markdownBlocks: record.markdownBlocks,
 			statusBarSegments: record.statusBarSegments,
 			scrollbarSkins: record.scrollbarSkins,
+			uiThemes: Array.isArray(record.uiThemes) ? record.uiThemes : [],
 			destinations: record.destinations,
 		};
 	} catch {
@@ -816,6 +840,7 @@ async function writeContributionCache(
 		markdownBlocks: extension.markdownBlocks ?? [],
 		statusBarSegments: extension.statusBarSegments ?? [],
 		scrollbarSkins: extension.scrollbarSkins ?? [],
+		uiThemes: extension.uiThemes ?? [],
 		destinations: extension.destinations ?? [],
 	};
 	const target = contributionCacheFile(entryPath);
@@ -839,6 +864,11 @@ async function writeContributionCache(
 /** Contribution collectors read declarations; workspace entries can hit the disk declaration cache. */
 async function loadContributionExtension(entryPath: string, cwd: string): Promise<Extension | null> {
 	const key = `${cwd}\0${entryPath}`;
+	const mem = contributionMemCache.get(key);
+	if (mem !== undefined) {
+		artifactStats.declarationMemHits += 1;
+		return mem.extension;
+	}
 	const joined = contributionLoadInflight.get(key);
 	if (joined) return joined;
 	const generation = artifactCacheGeneration;
@@ -859,7 +889,11 @@ async function loadContributionExtension(entryPath: string, cwd: string): Promis
 			const cached = await readContributionCache(entryPath, cwd, stamp, entry);
 			if (cached) {
 				artifactStats.declarationCacheHits += 1;
-				return cached as unknown as Extension;
+				const ext = cached as unknown as Extension;
+				if (generation === artifactCacheGeneration) {
+					contributionMemCache.set(key, { extension: ext });
+				}
+				return ext;
 			}
 		}
 		if (cacheable) artifactStats.declarationCacheMisses += 1;
@@ -872,6 +906,9 @@ async function loadContributionExtension(entryPath: string, cwd: string): Promis
 			generation === artifactCacheGeneration
 		) {
 			await writeContributionCache(entryPath, cwd, stamp, entry, extension);
+		}
+		if (generation === artifactCacheGeneration && (extension === null || (extension.widgets?.length ?? 0) === 0)) {
+			contributionMemCache.set(key, { extension });
 		}
 		return extension;
 	})();
@@ -980,7 +1017,7 @@ function declaredComponents(entryPath: string):
  */
 function declaredSurface(
 	entryPath: string,
-	kind: "toolViews" | "widgets" | "markdownBlocks" | "statusBar" | "skins" | "destinations",
+	kind: "toolViews" | "widgets" | "markdownBlocks" | "statusBar" | "skins" | "uiThemes" | "destinations",
 ): boolean | undefined {
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
@@ -1105,6 +1142,7 @@ interface PrebuiltManifest {
 			markdownBlocks?: boolean;
 			statusBar?: boolean;
 			skins?: boolean;
+			uiThemes?: boolean;
 			destinations?: boolean;
 		}
 	>;
@@ -1135,19 +1173,10 @@ function readPrebuiltArtifact(
 ): { code: string; css?: string } | undefined {
 	const dir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
 	if (!dir) return undefined;
-	const now = Date.now();
-	if (!prebuiltCache || prebuiltCache.dir !== dir || now - prebuiltCache.at > 2_000) {
-		let manifest: PrebuiltManifest = {};
-		try {
-			manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as PrebuiltManifest;
-		} catch {
-			// No build-time pass ran for this host — compile on demand as before.
-		}
-		prebuiltCache = { at: now, dir, manifest };
-	}
-	const record = prebuiltCache.manifest.entries?.[path.resolve(componentPath).replace(/\\/g, "/")];
+	const manifest = readPrebuiltManifest(dir);
+	const record = manifest.entries?.[path.resolve(componentPath).replace(/\\/g, "/")];
 	if (!record) return undefined;
-	if (prebuiltCache.manifest.stamp !== stamp) return undefined;
+	if (manifest.stamp !== stamp) return undefined;
 	if (record.mtimeMs !== entry.mtimeMs || record.size !== entry.size) return undefined;
 	try {
 		const code = readFileSync(path.join(dir, record.file), "utf8");
@@ -1393,12 +1422,78 @@ export function invalidateExtensionCaches(): void {
 	extensionLoadCache.clear();
 	extensionLoadInflight.clear();
 	contributionLoadInflight.clear();
+	contributionMemCache.clear();
 	compileCache.clear();
 	compileInflight.clear();
 	// Source edits are what invalidate the on-disk artifacts; dropping the
 	// memo makes the next lookup re-walk the tree instead of trusting a stamp
 	// taken before the change.
 	artifactStamps.clear();
+}
+
+function normalizeCachePath(filePath: string): string {
+	const normalized = path.resolve(filePath).replace(/\\/g, "/");
+	return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+function entryAffectedByPaths(entryPath: string, changedNormalized: readonly string[]): boolean {
+	const normalizedEntry = normalizeCachePath(entryPath);
+	const entryDir = path.posix.dirname(normalizedEntry);
+	return changedNormalized.some(
+		changed =>
+			changed === normalizedEntry ||
+			changed.startsWith(`${entryDir}/`) ||
+			normalizedEntry.startsWith(`${changed}/`),
+	);
+}
+
+/** Path-scoped HMR cache invalidation: evicts only plugins touching `changedPaths`
+ *  so editing one plugin never drops compiled/loaded state for unrelated plugins. */
+export function invalidateExtensionPaths(changedPaths: readonly string[]): void {
+	if (changedPaths.length === 0) {
+		invalidateExtensionCaches();
+		return;
+	}
+	const changedNormalized = changedPaths.map(normalizeCachePath);
+	artifactCacheGeneration += 1;
+	for (const key of extensionLoadCache.keys()) {
+		if (entryAffectedByPaths(key, changedNormalized)) extensionLoadCache.delete(key);
+	}
+	for (const key of extensionLoadInflight.keys()) {
+		const entryPath = key.slice(key.lastIndexOf("\0") + 1);
+		if (entryAffectedByPaths(entryPath, changedNormalized)) extensionLoadInflight.delete(key);
+	}
+	for (const key of contributionMemCache.keys()) {
+		const entryPath = key.slice(key.lastIndexOf("\0") + 1);
+		if (entryAffectedByPaths(entryPath, changedNormalized)) contributionMemCache.delete(key);
+	}
+	for (const key of contributionLoadInflight.keys()) {
+		const entryPath = key.slice(key.lastIndexOf("\0") + 1);
+		if (entryAffectedByPaths(entryPath, changedNormalized)) contributionLoadInflight.delete(key);
+	}
+	for (const key of compileCache.keys()) {
+		if (entryAffectedByPaths(key, changedNormalized)) compileCache.delete(key);
+	}
+	for (const key of compileInflight.keys()) {
+		if (entryAffectedByPaths(key, changedNormalized)) compileInflight.delete(key);
+	}
+	for (const key of artifactStamps.keys()) {
+		const normalizedRoot = normalizeCachePath(key);
+		if (changedNormalized.some(changed => changed === normalizedRoot || changed.startsWith(`${normalizedRoot}/`))) {
+			artifactStamps.delete(key);
+		}
+	}
+	const artifactsDir = process.env.MUSEPI_PLUGIN_ARTIFACTS;
+	if (artifactsDir) {
+		const normalizedArtifacts = normalizeCachePath(artifactsDir);
+		if (
+			changedNormalized.some(
+				changed => changed === normalizedArtifacts || changed.startsWith(`${normalizedArtifacts}/`),
+			)
+		) {
+			prebuiltCache = undefined;
+		}
+	}
 }
 
 /**
@@ -1658,6 +1753,84 @@ export async function collectScrollbarSkins(
 		}),
 	);
 	return perEntry.flat();
+}
+
+const UI_THEME_WALLPAPER_SURFACES: readonly WallpaperSurfaceName[] = ["home", "chat", "chatColumn"] as const;
+
+/**
+ * Collect declarative GUI themes registered by active Cordis plugins
+ * (`ctx.ui.theme` / `registerUiTheme`), resolving optional relative wallpapers
+ * through the same sandboxed SVG/raster sanitizer used by `UiThemeService`.
+ */
+export async function collectUiThemes(
+	extensions: ReadonlyArray<{ kind: string; state: string; path: string }>,
+	cwd: string,
+): Promise<{ themes: ResolvedPluginTheme[]; errors: ThemeLoadError[] }> {
+	const errors: ThemeLoadError[] = [];
+	const perEntry = await Promise.all(
+		extensions.map(async (entry): Promise<ResolvedPluginTheme[]> => {
+			if (!isActiveModuleEntry(entry)) return [];
+			if (declaredSurface(entry.path, "uiThemes") === false) return [];
+			const extension = await loadContributionExtension(entry.path, cwd);
+			if (!extension || !Array.isArray(extension.uiThemes) || extension.uiThemes.length === 0) return [];
+			const pluginDir = path.dirname(extension.resolvedPath ?? entry.path);
+			let rootReal = pluginDir;
+			try {
+				rootReal = realpathSync(pluginDir);
+			} catch {
+				// fallback to pluginDir if realpath unavailable
+			}
+			const pluginName = path.basename(pluginDir);
+			const pluginId = sanitizeThemeSlug(pluginName);
+			const out: ResolvedPluginTheme[] = [];
+			for (const theme of extension.uiThemes) {
+				if (!theme || typeof theme.id !== "string" || typeof theme.label !== "string") continue;
+				const rawId = sanitizeThemeSlug(theme.id);
+				const label = theme.label.trim().slice(0, 64);
+				if (!label || isReservedThemeName(rawId, label)) {
+					errors.push({
+						source: pluginName,
+						error: `reserved built-in theme name "${theme.label}"`,
+					});
+					continue;
+				}
+				let wallpapers: ResolvedThemeWallpapers | undefined;
+				if (theme.wallpapers) {
+					const resolved: ResolvedThemeWallpapers = {};
+					for (const surface of UI_THEME_WALLPAPER_SURFACES) {
+						const spec = theme.wallpapers[surface];
+						if (!spec) continue;
+						const asset = resolveWallpaperSurface(
+							rootReal,
+							spec,
+							surface,
+							pluginName,
+							path.basename(entry.path),
+							errors,
+						);
+						if (asset) resolved[surface] = asset;
+					}
+					if (Object.keys(resolved).length > 0) wallpapers = resolved;
+				}
+				out.push({
+					id: `plugin:${pluginId}:${rawId}`,
+					rawId,
+					label,
+					mode: theme.mode === "light" ? "light" : "dark",
+					source: "plugin",
+					pluginId,
+					pluginName,
+					...(theme.description ? { description: theme.description } : {}),
+					seeds: theme.seeds ?? {},
+					...(theme.syntax ? { syntax: theme.syntax } : {}),
+					...(wallpapers ? { wallpapers } : {}),
+					swatches: fallbackThemeSwatches(theme.seeds ?? {}, theme.mode === "light" ? "light" : "dark"),
+				});
+			}
+			return out;
+		}),
+	);
+	return { themes: perEntry.flat(), errors };
 }
 
 function destinationItem(destination: ManifestDestination, extensionPath: string): ExtensionDestinationItem {

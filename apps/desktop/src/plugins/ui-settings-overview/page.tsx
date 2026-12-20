@@ -1,5 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
-import { DARK_THEME_PRESETS, LIGHT_THEME_PRESETS, t, useUiThemePreferences } from "@musepi/client-core";
+import {
+	DARK_THEME_PRESETS,
+	LIGHT_THEME_PRESETS,
+	t,
+	useThemeCatalog,
+	useUiThemePreferences,
+} from "@musepi/client-core";
+import { resolveThemePresetLabel } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
 import { Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
@@ -107,6 +114,7 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 	// Re-render on any theme pick change; the applied id/scheme read off the
 	// document attributes the theme engine published for the new pick.
 	const { lightThemeId, darkThemeId, unifiedMode, unifiedThemeId } = useUiThemePreferences();
+	const themeCatalog = useThemeCatalog();
 
 	useEffect(() => {
 		let alive = true;
@@ -255,7 +263,14 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 	// from the hook above, which also re-renders on any pick change).
 	const scheme = typeof document !== "undefined" ? document.documentElement.dataset.theme : undefined;
 	const themeId = unifiedMode ? unifiedThemeId : scheme === "dark" ? darkThemeId : lightThemeId;
-	const themeLabel = [...LIGHT_THEME_PRESETS, ...DARK_THEME_PRESETS].find(p => p.id === themeId)?.label ?? themeId;
+	const catalogItem = [
+		...themeCatalog.unifiedPresets,
+		...themeCatalog.lightPresets,
+		...themeCatalog.darkPresets,
+		...LIGHT_THEME_PRESETS,
+		...DARK_THEME_PRESETS,
+	].find(p => p.id === themeId);
+	const themeLabel = resolveThemePresetLabel(themeId, t, catalogItem?.label);
 
 	interface GlanceCard {
 		key: string;

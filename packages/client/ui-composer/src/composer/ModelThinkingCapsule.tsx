@@ -5,6 +5,7 @@ import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ReactNode } from "react";
 import { ModelSelector } from "./ModelSelector";
+import { useModeToggles } from "./use-mode-toggles";
 
 /**
  * The composer's model trigger — ONE pill, one menu.
@@ -55,6 +56,31 @@ export function ModelThinkingCapsule({
 }): ReactNode {
 	const configured = thinkingConfigLevel ?? thinkingLevel ?? null;
 	const label = thinkingValueLabel(configured, thinkingResolved ?? null);
+	const modes = useModeToggles(sessionId ? rpc : null, sessionId ?? "");
+	const orchestratorArmed = Boolean(sessionId && modes.state.prewalk.enabled);
+	const orchestratorTarget = modes.state.prewalk.target?.id ?? null;
+	const trailing =
+		orchestratorArmed || onSetThinking ? (
+			<>
+				{orchestratorArmed && (
+					<span
+						className="gui-model-capsule-orchestrator"
+						title={orchestratorTarget ? `编排模式已开启 → 执行模型 ${orchestratorTarget}` : "编排模式已开启"}
+					>
+						编排
+					</span>
+				)}
+				{onSetThinking && (
+					<span
+						className="gui-model-capsule-level"
+						title={`${t("transcript.thinkingLevel")} · ${label}`}
+						data-model-level={configured ?? "off"}
+					>
+						{label}
+					</span>
+				)}
+			</>
+		) : null;
 	return (
 		<div className="gui-model-capsule">
 			<ModelSelector
@@ -66,16 +92,15 @@ export function ModelThinkingCapsule({
 				onAddProvider={onAddProvider}
 				onSelect={onModelSelect}
 				capsule
-				trailing={
-					onSetThinking ? (
-						<span
-							className="gui-model-capsule-level"
-							title={`${t("transcript.thinkingLevel")} · ${label}`}
-							data-model-level={configured ?? "off"}
-						>
-							{label}
-						</span>
-					) : null
+				trailing={trailing}
+				orchestrator={
+					sessionId
+						? {
+								armed: orchestratorArmed,
+								targetLabel: orchestratorTarget,
+								onToggle: next => modes.setPrewalk(next),
+							}
+						: undefined
 				}
 				thinking={
 					onSetThinking

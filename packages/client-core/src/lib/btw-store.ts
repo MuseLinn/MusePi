@@ -15,6 +15,11 @@ export interface BtwTurn {
 	error?: string;
 }
 
+export interface BtwQuoteContext {
+	text: string;
+	context?: string;
+}
+
 export interface BtwSessionState {
 	viewMode: BtwViewMode;
 	turns: BtwTurn[];
@@ -23,6 +28,8 @@ export interface BtwSessionState {
 	modelOverride: string | null;
 	/** One-shot initial question queued when opening the floating card. */
 	pendingQuestion: string | null;
+	/** Optional selected text snippet attached from SelectionToolbar / context menu. */
+	quote: BtwQuoteContext | null;
 }
 
 interface BtwRequestClient {
@@ -37,6 +44,7 @@ const EMPTY_STATE: BtwSessionState = {
 	asking: false,
 	modelOverride: null,
 	pendingQuestion: null,
+	quote: null,
 };
 
 function readPersistedModel(): string | null {
@@ -59,9 +67,30 @@ function writePersistedModel(model: string | null): void {
 	}
 }
 
-const states = new Map<string, BtwSessionState>();
-const cancelSeq = new Map<string, number>();
-const listeners = new Set<() => void>();
+// Share the singleton store across independently bundled plugin chunks
+// (chat-view-page.js ↔ panel-side-question-page.js) via globalThis so
+// floating and docked views always stay in sync.
+interface SharedBtwStore {
+	states: Map<string, BtwSessionState>;
+	cancelSeq: Map<string, number>;
+	listeners: Set<() => void>;
+}
+
+const GLOBAL_STORE_KEY = "__musepi_btw_store_v1__";
+const sharedStore: SharedBtwStore = (() => {
+	const g = globalThis as Record<string, unknown>;
+	const existing = g[GLOBAL_STORE_KEY] as SharedBtwStore | undefined;
+	if (existing) return existing;
+	const created: SharedBtwStore = {
+		states: new Map<string, BtwSessionState>(),
+		cancelSeq: new Map<string, number>(),
+		listeners: new Set<() => void>(),
+	};
+	g[GLOBAL_STORE_KEY] = created;
+	return created;
+})();
+
+const { states, cancelSeq, listeners } = sharedStore;
 
 function notify(): void {
 	for (const listener of listeners) listener();
@@ -110,12 +139,17 @@ export function useBtwSessionState(sessionId: string | null | undefined): BtwSes
 	return snap;
 }
 
-export function openBtwFloating(sessionId: string, initialQuestion?: string): void {
+export function openBtwFloating(sessionId: string, initialQuestion?: string, quote?: BtwQuoteContext | null): void {
 	const trimmed = (initialQuestion ?? "").trim();
 	patchState(sessionId, {
 		viewMode: "floating",
 		pendingQuestion: trimmed.length > 0 ? trimmed : null,
+		...(quote !== undefined ? { quote } : {}),
 	});
+}
+
+export function setBtwQuote(sessionId: string, quote: BtwQuoteContext | null): void {
+	patchState(sessionId, { quote });
 }
 
 export function consumeBtwPendingQuestion(sessionId: string): string | null {
@@ -139,7 +173,7 @@ export function closeBtw(sessionId: string): void {
 
 export function clearBtwTurns(sessionId: string): void {
 	cancelSeq.set(sessionId, (cancelSeq.get(sessionId) ?? 0) + 1);
-	patchState(sessionId, { turns: [], asking: false, pendingQuestion: null });
+	patchState(sessionId, { turns: [], asking: false, pendingQuestion: null, quote: null });
 }
 
 export function stopBtwTurn(sessionId: string): void {
@@ -161,6 +195,7 @@ export async function askBtwTurn(
 	question: string,
 	unavailableText: string,
 	failedText: string,
+	quoteText?: string | null,
 ): Promise<void> {
 	const trimmed = question.trim();
 	if (!trimmed) return;
@@ -168,15 +203,23 @@ export async function askBtwTurn(
 	const seq = (cancelSeq.get(sessionId) ?? 0) + 1;
 	cancelSeq.set(sessionId, seq);
 
+	const effectiveQuote = (quoteText ?? cur.quote?.text ?? "").trim();
+	const displayQuestion = effectiveQuote
+		? `「${effectiveQuote.length > 80 ? `${effectiveQuote.slice(0, 80)}…` : effectiveQuote}」\n${trimmed}`
+		: trimmed;
+	const questionBody = effectiveQuote
+		? `${trimmed}\n\n引用内容：\n> ${effectiveQuote.replace(/\n/g, "\n> ")}`
+		: trimmed;
+
 	const history = cur.turns.filter(t => !t.error && t.answer.length > 0);
 	const ctx = history.map(h => `Q: ${h.question}\nA: ${h.answer}`).join("\n\n");
 	const promptText = ctx
-		? `Context:\n${ctx}\n\nNew question:\n${trimmed}\n\nAnswer the new question in the context above.`
-		: trimmed;
+		? `Context:\n${ctx}\n\nNew question:\n${questionBody}\n\nAnswer the new question in the context above.`
+		: questionBody;
 
-	const pendingTurn: BtwTurn = { question: trimmed, answer: "" };
+	const pendingTurn: BtwTurn = { question: displayQuestion, answer: "" };
 	const baseTurns = [...cur.turns];
-	patchState(sessionId, { turns: [...baseTurns, pendingTurn], asking: true, pendingQuestion: null });
+	patchState(sessionId, { turns: [...baseTurns, pendingTurn], asking: true, pendingQuestion: null, quote: null });
 
 	try {
 		const res = await rpc.request<{ replyText?: string } | null>("session.ephemeralAsk", {
@@ -196,10 +239,11 @@ export async function askBtwTurn(
 			turns: [...baseTurns, { ...pendingTurn, answer: res.replyText }],
 			asking: false,
 		});
-	} catch {
+	} catch (err) {
 		if (cancelSeq.get(sessionId) !== seq) return;
+		const detail = err instanceof Error && err.message.trim() ? err.message.trim() : failedText;
 		patchState(sessionId, {
-			turns: [...baseTurns, { ...pendingTurn, error: failedText }],
+			turns: [...baseTurns, { ...pendingTurn, error: detail }],
 			asking: false,
 		});
 	}

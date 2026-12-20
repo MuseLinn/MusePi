@@ -110,12 +110,16 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** Message bodies are flattened text already; collapse whitespace for the
- *  prompt column and fall back to null for tool-only turns. */
+/** Message bodies are flattened text already; collapse whitespace and replace
+ *  raw image/attachment markers with readable short tags for the table. */
 function promptText(raw: string | undefined): string | null {
 	if (raw === undefined) return null;
-	const text = hitText(raw).replace(/\s+/g, " ").trim();
-	return text.length > 0 ? text : null;
+	const cleaned = hitText(raw)
+		.replace(/\[Image\s*#\d+[^\]]*\]/gi, "[图片]")
+		.replace(/\[Attachment\][^\s]*/gi, "[附件]")
+		.replace(/\s+/g, " ")
+		.trim();
+	return cleaned.length > 0 ? cleaned : null;
 }
 
 function bySeq(a: SessionMessage, b: SessionMessage): number {
@@ -748,7 +752,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 						return (
 							<Fragment key={view.id}>
 								<tr className={expanded ? "gui-session-row--expanded" : undefined}>
-									<td className="px-1.5 py-1.5 align-middle">
+									<td className="px-1.5 py-2.5 align-middle">
 										<input
 											type="checkbox"
 											checked={selected.has(view.id)}
@@ -758,7 +762,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 											})}
 										/>
 									</td>
-									<td className="px-1.5 py-1.5 align-middle">
+									<td className="px-1.5 py-2.5 align-middle">
 										<button
 											type="button"
 											className="gui-session-name"
@@ -778,7 +782,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 											)}
 										</button>
 										<div className="gui-session-meta" title={view.id}>
-											<span className="truncate">{view.id}</span>
+											<span className="truncate font-mono opacity-65">{view.id.slice(0, 8)}</span>
 											{hits > 0 && (
 												<span className="gui-session-hits">
 													{t("settings.sessionManager.messageHits", { count: hits })}
@@ -787,27 +791,27 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 										</div>
 									</td>
 									<td
-										className="truncate px-1.5 py-1.5 align-middle text-[var(--color-text-muted)]"
+										className="truncate px-1.5 py-2.5 align-middle text-[var(--color-text-muted)]"
 										title={view.cwd ?? undefined}
 									>
 										{view.cwd === null ? t("settings.sessionManager.noProject") : view.project}
 									</td>
-									<td className="px-1.5 py-1.5 align-middle" title={status.title}>
+									<td className="px-1.5 py-2.5 align-middle" title={status.title}>
 										<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
 											<span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
 											<span className="truncate">{status.label}</span>
 										</span>
 									</td>
 									<td
-										className="truncate px-1.5 py-1.5 align-middle text-[var(--color-text-muted)]"
+										className="truncate px-1.5 py-2.5 align-middle text-[var(--color-text-muted)]"
 										title={prompt ?? undefined}
 									>
 										{promptLabel}
 									</td>
-									<td className="whitespace-nowrap px-1.5 py-1.5 align-middle tabular-nums">
+									<td className="whitespace-nowrap px-1.5 py-2.5 align-middle tabular-nums">
 										{formatSessionTime(view.updatedAt)}
 									</td>
-									<td className="px-1.5 py-1.5 text-right align-middle">
+									<td className="px-1.5 py-2.5 text-right align-middle">
 										<div className="inline-flex items-center">
 											{onOpenSession && (
 												<button
@@ -872,10 +876,10 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		<>
 			<p className="gui-settings-page-desc">{t("settings.sessionManager.description")}</p>
 
-			<div className="mt-4 flex flex-wrap items-center gap-2">
+			<div className="mt-4 mb-3 flex items-center gap-2">
 				<select
-					className="gui-settings-select"
-					style={{ minWidth: 120 }}
+					className="gui-settings-select shrink-0"
+					style={{ minWidth: 96, maxWidth: 148 }}
 					value={filters.project}
 					aria-label={t("settings.sessionManager.project")}
 					onChange={event => {
@@ -891,8 +895,8 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					))}
 				</select>
 				<select
-					className="gui-settings-select"
-					style={{ minWidth: 100 }}
+					className="gui-settings-select shrink-0"
+					style={{ minWidth: 88, maxWidth: 118 }}
 					value={filters.status}
 					aria-label={t("settings.sessionManager.status")}
 					onChange={event => {
@@ -907,8 +911,8 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					))}
 				</select>
 				<select
-					className="gui-settings-select"
-					style={{ minWidth: 100 }}
+					className="gui-settings-select shrink-0"
+					style={{ minWidth: 88, maxWidth: 118 }}
 					value={filters.days}
 					aria-label={t("settings.sessionManager.updatedWithin")}
 					onChange={event => {
@@ -923,7 +927,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					))}
 				</select>
 				<SearchField
-					className="min-w-[160px] flex-1"
+					className="min-w-[120px] flex-1"
 					value={query}
 					onChange={value => {
 						setQuery(value);
@@ -935,13 +939,13 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					}
 				/>
 				{filtersActive && (
-					<button type="button" className="gui-btn gui-btn--small" onClick={resetFilters}>
+					<button type="button" className="gui-btn gui-btn--small shrink-0" onClick={resetFilters}>
 						{t("settings.sessionManager.reset")}
 					</button>
 				)}
 				<button
 					type="button"
-					className="gui-pane-action w-auto px-1.5"
+					className="gui-pane-action w-auto shrink-0 px-1.5"
 					title={t("settings.sessionManager.refresh")}
 					aria-label={t("settings.sessionManager.refresh")}
 					onClick={() => {

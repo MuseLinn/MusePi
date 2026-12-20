@@ -19,7 +19,14 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type ScheduleTargetChoice, targetChoiceOf, targetForChoice } from "../../lib/schedule-target";
-import { type BoardSessionItem, TaskBoardView, TaskCalendarView, TaskRunsView } from "./TaskCenterViews";
+import {
+	type BoardSessionItem,
+	TaskBoardView,
+	type TaskCalendarAgendaItem,
+	type TaskCalendarFeed,
+	TaskCalendarView,
+	TaskRunsView,
+} from "./TaskCenterViews";
 
 /**
  * Scheduled tasks (例行任务) — openchamber scheduled-task parity.
@@ -429,7 +436,7 @@ export function ScheduledTasksPage({
 			const saved = localStorage.getItem("musepi-gui-task-view");
 			if (saved === "tasks" || saved === "calendar" || saved === "history" || saved === "board") return saved;
 		} catch {}
-		return "board";
+		return "tasks";
 	});
 	const setView = useCallback((next: TaskCenterView): void => {
 		setViewState(next);
@@ -439,6 +446,8 @@ export function ScheduledTasksPage({
 	}, []);
 	const [tasks, setTasks] = useState<CronTask[]>([]);
 	const [runs, setRuns] = useState<CronRun[]>([]);
+	const [agendaItems, setAgendaItems] = useState<TaskCalendarAgendaItem[]>([]);
+	const [calendarFeeds, setCalendarFeeds] = useState<TaskCalendarFeed[]>([]);
 	const [draft, setDraft] = useState<CronTask | null>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [deleteTarget, setDeleteTarget] = useState<CronTask | null>(null);
@@ -470,6 +479,14 @@ export function ScheduledTasksPage({
 				const r = res as { tasks?: CronTask[]; runs?: CronRun[] } | null;
 				if (r?.tasks) setTasks(r.tasks);
 				if (r?.runs) setRuns(r.runs);
+			})
+			.catch(() => {});
+		void rpc
+			.request("agenda.list")
+			.then(res => {
+				const r = res as { items?: TaskCalendarAgendaItem[]; feeds?: TaskCalendarFeed[] } | null;
+				if (r?.items) setAgendaItems(r.items);
+				if (r?.feeds) setCalendarFeeds(r.feeds);
 			})
 			.catch(() => {});
 		void rpc
@@ -581,7 +598,7 @@ export function ScheduledTasksPage({
 		// refresh instead of waiting for the next poll tick.
 		const off = rpc?.addEventListener?.(event => {
 			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "crons.changed" && aliveRef.current) refresh();
+			if ((payload?.type === "crons.changed" || payload?.type === "agenda.changed") && aliveRef.current) refresh();
 		});
 		return () => {
 			aliveRef.current = false;
@@ -827,10 +844,34 @@ export function ScheduledTasksPage({
 						ariaLabel={t("settings.scheduledTasks")}
 						className="gui-seg--compact"
 						options={[
-							{ value: "tasks", label: t("settings.taskList"), icon: ListChecksIcon },
-							{ value: "calendar", label: t("settings.taskCenterCalendar"), icon: CalendarIcon },
-							{ value: "history", label: t("settings.taskCenterHistory"), icon: HistoryIcon },
-							{ value: "board", label: t("settings.taskCenterBoard"), icon: KanbanIcon },
+							{
+								value: "tasks",
+								label: t("settings.taskList"),
+								icon: ListChecksIcon,
+								badge: `${summaryStats.enabledTasks}/${summaryStats.totalTasks}`,
+							},
+							{
+								value: "calendar",
+								label: t("settings.taskCenterCalendar"),
+								icon: CalendarIcon,
+							},
+							{
+								value: "history",
+								label: t("settings.taskCenterHistory"),
+								icon: HistoryIcon,
+								badge:
+									summaryStats.failed24h > 0
+										? `${summaryStats.runs24h} · ${summaryStats.failed24h}`
+										: summaryStats.runs24h,
+								badgeTone: summaryStats.failed24h > 0 ? "danger" : "default",
+							},
+							{
+								value: "board",
+								label: t("settings.taskCenterBoard"),
+								icon: KanbanIcon,
+								badge: summaryStats.activeSessions,
+								badgeTone: summaryStats.activeSessions > 0 ? "live" : "default",
+							},
 						]}
 					/>
 				}
@@ -847,52 +888,107 @@ export function ScheduledTasksPage({
 				}
 			/>
 
-			<div
-				className="gui-taskcenter-summary flex flex-wrap items-center gap-2"
-				role="region"
-				aria-label={t("settings.scheduledTasks")}
-			>
-				<button
-					type="button"
-					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "board" ? " gui-taskcenter-stat--active" : ""}`}
-					onClick={() => setView("board")}
-				>
-					<span
-						className={`gui-taskcenter-stat-dot${summaryStats.activeSessions > 0 ? " gui-taskcenter-stat-dot--live" : ""}`}
-						aria-hidden="true"
-					/>
-					<span className="gui-taskcenter-stat-label">{t("settings.boardRunning")}</span>
-					<strong className="gui-taskcenter-stat-value">{summaryStats.activeSessions}</strong>
-				</button>
-				<button
-					type="button"
-					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "tasks" ? " gui-taskcenter-stat--active" : ""}`}
-					onClick={() => setView("tasks")}
-				>
-					<Icon name="timer" className="h-3.5 w-3.5 shrink-0 opacity-65" />
-					<span className="gui-taskcenter-stat-label">{t("settings.taskList")}</span>
-					<strong className="gui-taskcenter-stat-value">
-						{summaryStats.enabledTasks}/{summaryStats.totalTasks}
-					</strong>
-				</button>
-				<button
-					type="button"
-					className={`gui-taskcenter-stat inline-flex items-center gap-1.5${view === "history" ? " gui-taskcenter-stat--active" : ""}`}
-					onClick={() => setView("history")}
-				>
-					<Icon name="history" className="h-3.5 w-3.5 shrink-0 opacity-65" />
-					<span className="gui-taskcenter-stat-label">{t("settings.taskCenterHistory")}</span>
-					<strong className="gui-taskcenter-stat-value">{summaryStats.runs24h}</strong>
-					{summaryStats.failed24h > 0 && <span className="gui-taskcenter-stat-err">{summaryStats.failed24h}</span>}
-				</button>
-			</div>
-
 			{view === "calendar" ? (
 				<div className="gui-taskcenter-body">
 					<TaskCalendarView
 						tasks={tasks}
-						runs={runs.map(r => ({ taskId: r.taskId, status: r.status, startedAt: r.startedAt }))}
+						runs={runs.map(r => ({
+							id: r.id,
+							taskId: r.taskId,
+							status: r.status,
+							startedAt: r.startedAt,
+							sessionId: r.sessionId,
+						}))}
+						agendaItems={agendaItems}
+						feeds={calendarFeeds}
 						onSelectTask={openTask}
+						onCreateForDate={date => openNew({ name: "", schedule: { kind: "once", date, time: "09:00" }, prompt: "" })}
+						onRunNow={runNow}
+						onToggle={id => {
+							const task = tasks.find(x => x.id === id);
+							if (task) toggle(task);
+						}}
+						onOpenSession={onOpenSession}
+						onUpsertAgenda={async input => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.upsert", input)) as { items?: TaskCalendarAgendaItem[] } | null;
+							if (res?.items) setAgendaItems(res.items);
+						}}
+						onToggleAgenda={async (id, done) => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.toggle", { id, ...(done !== undefined ? { done } : {}) })) as {
+								items?: TaskCalendarAgendaItem[];
+							} | null;
+							if (res?.items) setAgendaItems(res.items);
+						}}
+						onDeleteAgenda={async id => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.delete", { id })) as { items?: TaskCalendarAgendaItem[] } | null;
+							if (res?.items) setAgendaItems(res.items);
+						}}
+						onPromoteAgendaToTask={item =>
+							openNew({
+								name: item.title,
+								schedule: { kind: "once", date: item.date, time: item.time || "09:00" },
+								prompt: item.notes ? `${item.title}\n${item.notes}` : item.title,
+							})
+						}
+						onAddFeed={async input => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.feedAdd", input)) as { feeds?: TaskCalendarFeed[] } | null;
+							if (res?.feeds) setCalendarFeeds(res.feeds);
+						}}
+						onSyncFeeds={async id => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.feedSync", id ? { id } : {})) as {
+								feeds?: TaskCalendarFeed[];
+							} | null;
+							if (res?.feeds) setCalendarFeeds(res.feeds);
+						}}
+						onDeleteFeed={async id => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.feedDelete", { id })) as {
+								feeds?: TaskCalendarFeed[];
+							} | null;
+							if (res?.feeds) setCalendarFeeds(res.feeds);
+						}}
+						onDiscoverCaldav={async input => {
+							if (!rpc) return [];
+							const res = (await rpc.request("agenda.caldavDiscover", input)) as {
+								calendars?: Array<{ name: string; url: string; color?: string }>;
+							} | null;
+							return res?.calendars ?? [];
+						}}
+						onUpsertExternalEvent={async input => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.eventUpsert", input)) as {
+								feeds?: TaskCalendarFeed[];
+								items?: TaskCalendarAgendaItem[];
+							} | null;
+							if (res?.feeds) setCalendarFeeds(res.feeds);
+							if (res?.items) setAgendaItems(res.items);
+						}}
+						onDeleteExternalEvent={async (feedId, uid) => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.eventDelete", { feedId, uid })) as {
+								feeds?: TaskCalendarFeed[];
+								items?: TaskCalendarAgendaItem[];
+							} | null;
+							if (res?.feeds) setCalendarFeeds(res.feeds);
+							if (res?.items) setAgendaItems(res.items);
+						}}
+						onExportIcs={async () => {
+							if (!rpc) return;
+							const res = (await rpc.request("agenda.exportIcs")) as { ics?: string; filename?: string } | null;
+							if (!res?.ics) return;
+							const blob = new Blob([res.ics], { type: "text/calendar;charset=utf-8" });
+							const url = URL.createObjectURL(blob);
+							const a = document.createElement("a");
+							a.href = url;
+							a.download = res.filename || "musepi-schedule.ics";
+							a.click();
+							URL.revokeObjectURL(url);
+						}}
 					/>
 				</div>
 			) : view === "history" ? (
@@ -926,57 +1022,69 @@ export function ScheduledTasksPage({
 				</div>
 			) : tasks.length === 0 ? (
 				<div className="gui-scheduled-empty">
-					<div className="gui-scheduled-empty-icon" aria-hidden="true">
-						<Icon name="timer" className="h-4 w-4" />
+					<div className="gui-scheduled-empty-hero">
+						<div className="gui-scheduled-empty-icon" aria-hidden="true">
+							<Icon name="timer" className="h-5 w-5" />
+						</div>
+						<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
+						<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
+						<button type="button" className="gui-btn gui-btn--primary gui-scheduled-new" onClick={() => openNew()}>
+							<Icon name="add" className="h-4 w-4" />
+							<span>{t("settings.scheduledNew")}</span>
+						</button>
+						<p className="gui-scheduled-empty-hint">{t("settings.scheduledEmptyChatHint")}</p>
 					</div>
-					<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
-					<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
-					<button type="button" className="gui-btn gui-btn--primary gui-scheduled-new" onClick={() => openNew()}>
-						<Icon name="add" className="h-4 w-4" />
-						<span>{t("settings.scheduledNew")}</span>
-					</button>
-					<p className="gui-scheduled-empty-hint">{t("settings.scheduledEmptyChatHint")}</p>
-					<div className="gui-task-templates" role="group" aria-label={t("settings.taskTemplatesTitle")}>
-						{TASK_TEMPLATES.map(template => (
-							<button
-								key={template.key}
-								type="button"
-								className="gui-task-template"
-								data-task-template={template.key}
-								onClick={() =>
-									openNew({
-										name: t(`settings.taskTemplate${capitalize(template.key)}Name` as never),
-										schedule: template.schedule,
-										prompt: t(`settings.taskTemplate${capitalize(template.key)}Prompt` as never),
-									})
-								}
-							>
-								<span className="gui-task-template-icon" aria-hidden="true">
-									<Icon
-										name={
-											template.key === "errors"
-												? "notification-3"
-												: template.key === "standup"
-													? "chat-history"
-													: "timer"
-										}
-										className="h-4 w-4"
-									/>
-								</span>
-								<span className="gui-task-template-body">
-									<span className="gui-task-template-name">
-										{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+					<section className="gui-task-templates-section" aria-label={t("settings.taskTemplatesTitle")}>
+						<div className="gui-task-templates-head">
+							<Icon name="sparkling" className="h-3.5 w-3.5 shrink-0" />
+							<span>{t("settings.taskTemplatesTitle")}</span>
+						</div>
+						<div className="gui-task-templates" role="group" aria-label={t("settings.taskTemplatesTitle")}>
+							{TASK_TEMPLATES.map(template => (
+								<button
+									key={template.key}
+									type="button"
+									className="gui-agent-card gui-agent-card--interactive gui-task-template"
+									data-task-template={template.key}
+									onClick={() =>
+										openNew({
+											name: t(`settings.taskTemplate${capitalize(template.key)}Name` as never),
+											schedule: template.schedule,
+											prompt: t(`settings.taskTemplate${capitalize(template.key)}Prompt` as never),
+										})
+									}
+								>
+									<span className="gui-task-template-head">
+										<span className="gui-task-template-icon" aria-hidden="true">
+											<Icon
+												name={
+													template.key === "errors"
+														? "notification-3"
+														: template.key === "standup"
+															? "chat-history"
+															: "timer"
+												}
+												className="h-4 w-4"
+											/>
+										</span>
+										<span className="gui-task-template-name">
+											{t(`settings.taskTemplate${capitalize(template.key)}Name` as never)}
+										</span>
+										<span className="gui-task-template-add" aria-hidden="true">
+											<Icon name="add" className="h-3.5 w-3.5" />
+										</span>
 									</span>
 									<span className="gui-task-template-desc">
 										{t(`settings.taskTemplate${capitalize(template.key)}Desc` as never)}
 									</span>
 									<span className="gui-task-template-sched">
-										{scheduleLabel({ ...template.schedule, timezone: undefined })}
+										<Icon name="time" className="h-3 w-3 shrink-0 opacity-70" />
+										<span>{scheduleLabel({ ...template.schedule, timezone: undefined })}</span>
 									</span>
-								</span>
-							</button>
-						))}
-					</div>
+								</button>
+							))}
+						</div>
+					</section>
 				</div>
 			) : (
 				<div className="gui-scheduled-body">

@@ -10,6 +10,9 @@
 import { AORA_BODY_IDS } from "./aora-bodies";
 import { PET_BODY_IDS } from "./pet-bodies";
 
+/** Built-in pixel companion styles (`pixel:<id>`), matching `BUILTIN_PIXEL_PETS`. */
+export const PIXEL_PET_STYLE_IDS = ["musepi", "deepy", "crab", "cat", "fox", "slime"] as const;
+
 /** Twelve tints, laid out as two centred rows of six circular dots. */
 export const BOT_TINTS = [
 	"#ef4444",
@@ -74,6 +77,7 @@ export function randomPreset(known: readonly string[], avoid?: string): string {
 export function stylesForFamily(preset: string | undefined): readonly string[] | undefined {
 	if (preset === "aora") return AORA_BODY_IDS;
 	if (preset === "pet") return PET_BODY_IDS;
+	if (preset === "pixel") return PIXEL_PET_STYLE_IDS;
 	return undefined;
 }
 
@@ -87,9 +91,9 @@ export function randomStyleFor(preset: string | undefined, avoid?: string): stri
 /**
  * The identity's `avatar` token: `preset`, `preset:seed` when the seed is
  * not just the bot's own id, or `family/style` (and `family/style:seed`) when
- * a concrete style was picked. The pet family's default sphere is written as
- * `pet`, not `pet/sphere`. An empty preset with a custom seed writes the seed
- * alone, which is how older identities already behave.
+ * a concrete style was picked. Default styles (`pet/sphere`, `pixel/musepi`)
+ * are written as the bare family id. An empty preset with a custom seed writes
+ * the seed alone, which is how older identities already behave.
  */
 export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string, style?: string): string {
 	const trimmedSeed = seed.trim();
@@ -97,7 +101,8 @@ export function encodeBotAvatar(preset: string | undefined, seed: string, fallba
 	const listed = stylesForFamily(preset);
 	const trimmedStyle = style?.trim();
 	const kept = trimmedStyle && listed?.includes(trimmedStyle) ? trimmedStyle : undefined;
-	const tokenStyle = preset === "pet" && kept === "sphere" ? undefined : kept;
+	const tokenStyle =
+		(preset === "pet" && kept === "sphere") || (preset === "pixel" && kept === "musepi") ? undefined : kept;
 	if (preset && tokenStyle) return `${preset}/${tokenStyle}${seedPart}`;
 	if (!preset) return seedPart ? trimmedSeed : "";
 	return `${preset}${seedPart}`;

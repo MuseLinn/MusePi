@@ -104,10 +104,15 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "crons.changed", at: Date.now() });
 	}
 
-	/** 广播 models.changed（models.add/models.remove 后 GUI 模型选择器
+	/** Broadcast models.changed（models.add/models.remove 后 GUI 模型选择器
 	 *  即时重拉——会话内的选择器常驻挂载，没有这个事件它永远停在旧列表）。 */
 	broadcastModelsChanged(): void {
 		this.broadcast({ type: "models.changed", at: Date.now() });
+	}
+
+	/** Broadcast themes.changed after theme plugin HMR, import, or removal. */
+	broadcastThemesChanged(): void {
+		this.broadcast({ type: "themes.changed", at: Date.now() });
 	}
 
 	/** Broadcast bots.changed after an identity, flag or persona write so the
@@ -131,6 +136,18 @@ export class EventService implements DaemonService {
 	 *  window refocus. Payload is only a timestamp. */
 	broadcastKnowledgeChanged(): void {
 		this.broadcast({ type: "knowledge.changed", at: Date.now() });
+	}
+
+	/** Broadcast session.reactions.changed when a bot or user adds/removes a
+	 *  reaction so open chat views update immediately without a manual refresh. */
+	broadcastSessionReactionsChanged(sessionId: string, entryId: string, reactions: readonly unknown[]): void {
+		this.broadcast({ type: "session.reactions.changed", sessionId, entryId, reactions, at: Date.now() });
+	}
+
+	/** Broadcast agenda.changed when calendar agenda items or ICS feeds change
+	 *  so Task Center calendar views refresh immediately. */
+	broadcastAgendaChanged(): void {
+		this.broadcast({ type: "agenda.changed", at: Date.now() });
 	}
 
 	/** 全局事件广播原语：全部全局事件（含 STT/TTS 下载进度等任意载荷）共用

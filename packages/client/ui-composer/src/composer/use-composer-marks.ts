@@ -1,10 +1,17 @@
 import type { EditorMark, MentionPreview } from "@musepi/client-core/src/components/composer/composer-editor-types";
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useLocale } from "@musepi/client-locale/use-locale";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import type { AtBotEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { resolveMentionChip } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { HL_CLASS, parseHighlightSpans } from "@musepi/client-ui-composer/src/composer/token-spans";
 import type { ComposerAttachment } from "@musepi/client-ui-composer/src/composer/use-attachments";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /** Session id → title for the chips a `@history://` token paints. Cached for
  *  the process: a title changes when someone renames a session, which is not
@@ -124,12 +131,24 @@ export function useComposerMarks(
 	text: string,
 	attachments: readonly ComposerAttachment[],
 	rpc?: TitleRpc | null,
+	bots?: readonly AtBotEntry[],
+	botPhotos?: Record<string, string>,
 ): { marks: EditorMark[]; resolveMention(name: string): MentionPreview | null } {
 	// The chip label is localized, so a locale switch has to repaint the marks:
 	// `t()` is read at build time and the memo below would otherwise keep the
 	// previous language's labels.
 	const locale = useLocale();
+	void locale;
 	const sessionTitle = useSessionTitles(rpc, text);
+	const botsByName = useMemo(() => {
+		const map = new Map<string, AtBotEntry>();
+		for (const bot of bots ?? []) {
+			const key = bot.name.trim().toLowerCase();
+			if (key && !map.has(key)) map.set(key, bot);
+		}
+		return map;
+	}, [bots]);
+	const resolveBot = useCallback((name: string): boolean => botsByName.has(name.trim().toLowerCase()), [botsByName]);
 	const resolveMention = useCallback(
 		(name: string): MentionPreview | null => {
 			const hit = resolveMentionChip(name, attachments);
@@ -145,41 +164,82 @@ export function useComposerMarks(
 	);
 	const marks = useMemo<EditorMark[]>(
 		() =>
-			parseHighlightSpans(text, resolveMention, sessionTitle).map(span => {
-				if (span.kind === "reference" && span.reference) {
-					// A path or history:// reference reads as an icon+label chip;
-					// the document keeps the literal token for the send path.
+			parseHighlightSpans(text, resolveMention, sessionTitle, botsByName.size > 0 ? resolveBot : undefined).map(
+				span => {
+					if (span.kind === "reference" && span.reference) {
+						// A path or history:// reference reads as an icon+label chip;
+						// the document keeps the literal token for the send path.
+						return {
+							from: span.start,
+							to: span.end,
+							className: HL_CLASS.reference,
+							revealAs: span.reference,
+						};
+					}
+					if (span.kind === "bot") {
+						const rawName = text.slice(span.start + 1, span.end);
+						const bot = botsByName.get(rawName.trim().toLowerCase());
+						if (bot) {
+							const face = botFace(bot, BOT_FACE_IDS);
+							const photoSrc = botPhotos?.[bot.id];
+							const iconKey = `${bot.id}:${bot.avatar ?? ""}:${bot.color ?? ""}:${face.faceColor ?? ""}:${face.material ?? ""}:${photoSrc ? "p" : ""}`;
+							return {
+								from: span.start,
+								to: span.end,
+								className: HL_CLASS.reference,
+								revealAs: {
+									label: bot.name,
+									kind: "bot",
+									tint: bot.color,
+									iconKey,
+									renderIcon: container => {
+										const root = createRoot(container);
+										root.render(
+											createElement(AgentAvatar, {
+												state: "listening",
+												size: 15,
+												seed: face.seed,
+												preset: face.preset,
+												style: face.style,
+												tint: bot.color,
+												ink: face.faceColor,
+												material: face.material,
+												photoSrc,
+											}),
+										);
+										return () => {
+											queueMicrotask(() => root.unmount());
+										};
+									},
+								},
+							};
+						}
+					}
+					if (span.kind !== "mention") {
+						return { from: span.start, to: span.end, className: HL_CLASS[span.kind] };
+					}
+					// An attachment mention is the SAME chip as a reference: the `@` is
+					// syntax the document still needs, so the widget replaces the whole
+					// token with icon+label instead of hiding the sigil and painting the
+					// remainder as text. One widget for every reference is what keeps
+					// their metrics, baseline and hover behaviour from drifting apart.
+					//
+					// The label is LOCALIZED at paint time. The document keeps the
+					// language-neutral token (`@image1`), so switching language
+					// repaints the chip without rewriting the draft.
+					const mentionName = text.slice(span.start + 1, span.end);
+					const hit = resolveMention(mentionName);
+					const kind = hit?.kind ?? "file";
 					return {
 						from: span.start,
 						to: span.end,
 						className: HL_CLASS.reference,
-						revealAs: span.reference,
+						mentionName,
+						revealAs: { label: mentionChipLabel(kind, mentionName), kind },
 					};
-				}
-				if (span.kind !== "mention") {
-					return { from: span.start, to: span.end, className: HL_CLASS[span.kind] };
-				}
-				// An attachment mention is the SAME chip as a reference: the `@` is
-				// syntax the document still needs, so the widget replaces the whole
-				// token with icon+label instead of hiding the sigil and painting the
-				// remainder as text. One widget for every reference is what keeps
-				// their metrics, baseline and hover behaviour from drifting apart.
-				//
-				// The label is LOCALIZED at paint time. The document keeps the
-				// language-neutral token (`@image1`), so switching language
-				// repaints the chip without rewriting the draft.
-				const mentionName = text.slice(span.start + 1, span.end);
-				const hit = resolveMention(mentionName);
-				const kind = hit?.kind ?? "file";
-				return {
-					from: span.start,
-					to: span.end,
-					className: HL_CLASS.reference,
-					mentionName,
-					revealAs: { label: mentionChipLabel(kind, mentionName), kind },
-				};
-			}),
-		[text, resolveMention, sessionTitle],
+				},
+			),
+		[text, resolveMention, sessionTitle, botsByName, resolveBot, botPhotos],
 	);
 	return { marks, resolveMention };
 }

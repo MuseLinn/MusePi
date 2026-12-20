@@ -35,13 +35,23 @@ const POLL_MS = 60;
  * welcome composer focuses itself and deliberately omits it — and the welcome
  * surface is exactly where this hand-off usually lands.
  */
-function composerMounted(): boolean {
-	return document.querySelector(".gui-composer-editor") !== null;
+function composerMounted(selector = ".gui-composer-editor"): boolean {
+	return document.querySelector(selector) !== null;
 }
 
 /** Deliver through the shared channel the composer listens on. */
 function deliver(text: string): void {
 	window.dispatchEvent(new CustomEvent(INSERT_TEXT_EVENT, { detail: { text } }));
+}
+
+export interface PrefillComposerOptions {
+	/** Wait past the current synchronous tick before probing the DOM (use when
+	 *  switching views or opening a fresh chat in the same click handler so the
+	 *  text lands in the newly mounted composer instead of an outgoing one). */
+	defer?: boolean;
+	/** Optional CSS selector to target a specific composer surface (e.g.
+	 *  `.gui-composer-editor--welcome`), falling back to `.gui-composer-editor`. */
+	selector?: string;
 }
 
 /**
@@ -51,17 +61,18 @@ function deliver(text: string): void {
  * views in the same gesture can therefore trust it: the staged delivery runs
  * once the composer appears.
  */
-export function prefillComposer(text: string): boolean {
+export function prefillComposer(text: string, options?: PrefillComposerOptions): boolean {
 	if (!text) return false;
-	if (composerMounted()) {
+	const selector = options?.selector ?? ".gui-composer-editor";
+	if (!options?.defer && composerMounted(selector)) {
 		deliver(text);
 		return true;
 	}
-	// Nothing mounted yet — the chat surface is still swapping in. Keep trying
-	// for a moment, then stop rather than appending into unrelated typing.
+	// Nothing mounted yet (or deferring across a view swap) — keep trying for a
+	// short window, then stop rather than appending into unrelated typing.
 	const deadline = Date.now() + STAGE_WINDOW_MS;
 	const tick = (): void => {
-		if (composerMounted()) {
+		if (composerMounted(selector) || (selector !== ".gui-composer-editor" && Date.now() > deadline - 500 && composerMounted())) {
 			deliver(text);
 			return;
 		}

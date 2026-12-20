@@ -142,7 +142,7 @@ const scenarios = {
 			);
 			const head = body.querySelector(".gui-rail-head");
 			const brand = body.querySelector(".gui-rail-brand");
-			const mark = body.querySelector<SVGElement>(".gui-brand-orb-svg");
+			const mark = body.querySelector<SVGElement>(".gui-brand-mark-svg");
 			const arrow = body.querySelector<HTMLElement>(".gui-rail-brand-arrow");
 			return {
 				elements,

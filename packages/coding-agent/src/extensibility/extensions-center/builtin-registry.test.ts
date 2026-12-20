@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { BUNDLED_SKILL_NAMES } from "../../bundled-skills/index.ts";
+import { PRODUCT_SKILL_NAMES } from "../../plugins/prompt/product-skills/index.ts";
 import { annotateBuiltinExtensions, BUILTIN_EXTENSIONS } from "./builtin-registry";
 import { buildProviderTabs, buildSidebarTree, filterByProvider } from "./state-manager";
 import type { Extension } from "./types";
@@ -7,7 +7,7 @@ import type { Extension } from "./types";
 describe("builtin distribution annotations", () => {
 	it("covers every bundled skill without declaring subsystem rows", () => {
 		const skills = BUILTIN_EXTENSIONS.filter(definition => definition.kind === "skill");
-		expect(skills.map(definition => definition.name).sort()).toEqual([...BUNDLED_SKILL_NAMES].sort());
+		expect(skills.map(definition => definition.name).sort()).toEqual([...PRODUCT_SKILL_NAMES].sort());
 		expect(BUILTIN_EXTENSIONS.every(definition => definition.annotate)).toBe(true);
 		expect(BUILTIN_EXTENSIONS.some(definition => definition.kind === "voice" || definition.kind === "terminal")).toBe(
 			false,
@@ -51,6 +51,22 @@ describe("builtin distribution annotations", () => {
 				displayName: "musepi-capability-center",
 				path: "D:/product/desktop-app/src/plugins/capability-center/index.ts",
 				source: { provider: "musepi-extensions", providerName: "MusePi Plugins", level: "native" },
+				state: "active",
+				raw: {},
+			},
+		];
+		expect(annotateBuiltinExtensions(scanned)[0]?.builtin).toBe(true);
+	});
+
+	it("marks native Cordis plugin-owned skills as builtin", () => {
+		const scanned: Extension[] = [
+			{
+				id: "skill:theme",
+				kind: "skill",
+				name: "theme",
+				displayName: "theme",
+				path: "D:/product/packages/client/ui-theme/skills/theme/SKILL.md",
+				source: { provider: "musepi-plugins", providerName: "MusePi Plugin Packages", level: "native" },
 				state: "active",
 				raw: {},
 			},

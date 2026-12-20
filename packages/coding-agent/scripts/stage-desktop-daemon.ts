@@ -144,6 +144,13 @@ async function stagePlugin(sourceDir: string, destinationDir: string): Promise<v
 	if (skillsStat?.isDirectory()) {
 		await fs.cp(skillsSource, path.join(destinationDir, "skills"), { recursive: true });
 	}
+	// Markdown slash commands (`commands/*.md`) are also runtime resources read
+	// from disk by the `musepi-plugins` discovery provider.
+	const commandsSource = path.join(sourceDir, "commands");
+	const commandsStat = await fs.stat(commandsSource).catch(() => null);
+	if (commandsStat?.isDirectory()) {
+		await fs.cp(commandsSource, path.join(destinationDir, "commands"), { recursive: true });
+	}
 	// `locale/<tag>.json` is read from disk by `readExtensionPluginMeta` when
 	// discovery walks the staged tree — it is data, not an import, so bundling
 	// the entry would not carry it. Ship it whole or every plugin falls back to

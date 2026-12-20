@@ -275,11 +275,25 @@ export interface CachedUsagePoint {
 	tokens: number;
 }
 
+export interface CachedUsageBot extends CachedUsageAggregated {
+	botId: string;
+	name: string;
+}
+
+export interface CachedUsageBotPoint {
+	timestamp: number;
+	botId: string;
+	requests: number;
+	tokens: number;
+}
+
 export interface CachedUsageDashboard {
 	overall: CachedUsageAggregated;
 	byModel: CachedUsageModel[];
 	timeSeries: CachedUsagePoint[];
 	sessionCount: number;
+	byBot?: CachedUsageBot[];
+	botSeries?: CachedUsageBotPoint[];
 }
 
 export interface CachedUsageEntry {

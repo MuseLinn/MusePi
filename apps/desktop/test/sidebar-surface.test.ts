@@ -85,4 +85,16 @@ describe("dockedPane", () => {
 		expect(dockedPane(root, "bot") === null).toBe(true);
 		expect(dockedPane(root, "scheduled")?.className).toBe(SCHEDULED);
 	});
+
+	test("picks a resident contributed pane wrapped in [data-contributed-panel][data-promoted='true']", () => {
+		const root = keeper([HOME, SCHEDULED]);
+		const wrapper = document.createElement("div");
+		wrapper.dataset.contributedPanel = "bot";
+		wrapper.dataset.promoted = "true";
+		const inner = document.createElement("aside");
+		inner.className = "gui-pane-side";
+		wrapper.append(inner);
+		root.append(wrapper);
+		expect(dockedPane(root, "bot")).toBe(inner);
+	});
 });

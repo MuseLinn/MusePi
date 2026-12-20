@@ -41,6 +41,13 @@ export interface EditorMark {
 		/** For `kind: "bot"`: the accent the chip wears, so the mention reads as
 		 *  that bot rather than as another reference. */
 		tint?: string;
+		/** Optional custom icon renderer (e.g. mounting a bot's live AgentAvatar
+		 *  into the chip). Returns an optional cleanup called when CodeMirror
+		 *  destroys the widget. */
+		renderIcon?: (container: HTMLElement) => (() => void) | void;
+		/** Stable identity key for `renderIcon` so `WidgetType.eq()` avoids
+		 *  rebuilding the DOM while typing around the chip. */
+		iconKey?: string;
 	};
 }
 

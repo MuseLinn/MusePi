@@ -5,9 +5,12 @@ import { resolve } from "node:path";
 import {
 	applySnowShakeImpulse,
 	baseSnowThickness,
+	ComposerFrostCorners,
+	ComposerSnowCap,
 	createSnowCapSimulation,
 	frostIntensityForLength,
 	isSnowShakeKey,
+	resizeSnowCapSimulation,
 	shellTopEdgeY,
 } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
@@ -337,5 +340,289 @@ describe("composer nested shell and snow overlay", () => {
 		});
 		expect(host.querySelector(".gui-composer-snow-canvas") === null).toBe(true);
 		expect(host.querySelector(".gui-composer-frost") === null).toBe(true);
+	});
+
+	it("keeps the corner frost glyph fingerprint identical across window/composer resizes", async () => {
+		document.documentElement.classList.add("gui-motion-off");
+		const origGetContext = HTMLCanvasElement.prototype.getContext;
+		const origRO = globalThis.ResizeObserver;
+		const roCallbacks: Array<() => void> = [];
+		const noopGrad = { addColorStop() {} };
+		const fakeCtx = {
+			setTransform() {},
+			clearRect() {},
+			createRadialGradient: () => noopGrad,
+			fillRect() {},
+			save() {},
+			restore() {},
+			beginPath() {},
+			moveTo() {},
+			quadraticCurveTo() {},
+			stroke() {},
+			arc() {},
+			fill() {},
+		};
+		HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof origGetContext;
+		globalThis.ResizeObserver = class {
+			private readonly cb: () => void;
+			constructor(cb: () => void) {
+				this.cb = cb;
+			}
+			observe(): void {
+				roCallbacks.push(this.cb);
+			}
+			unobserve(): void {}
+			disconnect(): void {}
+		} as unknown as typeof ResizeObserver;
+
+		try {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			const root = createRoot(host);
+			roots.add(root);
+
+			let box = { width: 640, height: 120 };
+			await act(async () => {
+				root.render(<ComposerFrostCorners textLength={0} season="winter" />);
+			});
+
+			const frost = host.querySelector<HTMLElement>(".gui-composer-frost")!;
+			const canvas = host.querySelector<HTMLCanvasElement>(".gui-composer-frost-canvas")!;
+			frost.getBoundingClientRect = () =>
+				({ left: 0, top: 0, right: box.width, bottom: box.height, width: box.width, height: box.height }) as DOMRect;
+
+			// Initial paint at 640x120
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			const firstGlyph = frost.dataset.frostGlyph;
+			expect(firstGlyph).toBeTruthy();
+			expect(canvas.width).toBeGreaterThan(0);
+
+			// Resize narrower & taller (420x160)
+			box = { width: 420, height: 160 };
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			expect(frost.dataset.frostGlyph).toBe(firstGlyph);
+
+			// Resize wider & shorter (960x108)
+			box = { width: 960, height: 108 };
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			expect(frost.dataset.frostGlyph).toBe(firstGlyph);
+		} finally {
+			HTMLCanvasElement.prototype.getContext = origGetContext;
+			globalThis.ResizeObserver = origRO;
+		}
+	});
+
+	it("preserves summer meadow capFill on typing while rustling grass and avoids frost dendrites on non-winter corners", async () => {
+		const sim = createSnowCapSimulation(400, 16, 74);
+		applySnowShakeImpulse(sim, 1, 200, { preserveBed: true });
+		expect(Math.min(...sim.capFill)).toBe(1);
+		expect(Math.max(...sim.sway.map(Math.abs))).toBeGreaterThan(0);
+		expect(sim.shedFlakes.length).toBeGreaterThan(0);
+		expect(sim.shedFlakes.every(f => f.vy < 0)).toBe(true);
+
+		document.documentElement.classList.add("gui-motion-off");
+		const origGetContext = HTMLCanvasElement.prototype.getContext;
+		const origRO = globalThis.ResizeObserver;
+		const roCallbacks: Array<() => void> = [];
+		let strokeCalls = 0;
+		const noopGrad = { addColorStop() {} };
+		const fakeCtx = {
+			setTransform() {},
+			clearRect() {},
+			createRadialGradient: () => noopGrad,
+			fillRect() {},
+			save() {},
+			restore() {},
+			translate() {},
+			rotate() {},
+			beginPath() {},
+			closePath() {},
+			moveTo() {},
+			lineTo() {},
+			bezierCurveTo() {},
+			quadraticCurveTo() {},
+			stroke() {
+				strokeCalls += 1;
+			},
+			arc() {},
+			fill() {},
+		};
+		HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof origGetContext;
+		globalThis.ResizeObserver = class {
+			private readonly cb: () => void;
+			constructor(cb: () => void) {
+				this.cb = cb;
+			}
+			observe(): void {
+				roCallbacks.push(this.cb);
+			}
+			unobserve(): void {}
+			disconnect(): void {}
+		} as unknown as typeof ResizeObserver;
+
+		try {
+			for (const season of ["spring", "summer", "autumn"] as const) {
+				strokeCalls = 0;
+				roCallbacks.length = 0;
+				const host = document.createElement("div");
+				document.body.appendChild(host);
+				const root = createRoot(host);
+				roots.add(root);
+				await act(async () => {
+					root.render(<ComposerFrostCorners textLength={0} season={season} />);
+				});
+				const frost = host.querySelector<HTMLElement>(".gui-composer-frost")!;
+				frost.getBoundingClientRect = () =>
+					({ left: 0, top: 0, right: 640, bottom: 120, width: 640, height: 120 }) as DOMRect;
+				act(() => {
+					for (const cb of roCallbacks) cb();
+				});
+				expect(frost.dataset.frostGlyph?.startsWith(`${season}.`)).toBe(true);
+				expect(strokeCalls).toBe(0);
+			}
+		} finally {
+			HTMLCanvasElement.prototype.getContext = origGetContext;
+			globalThis.ResizeObserver = origRO;
+		}
+	});
+
+	it("preserves snow accumulation, dislodged gaps, and airborne flakes proportionally across width resizes", () => {
+		const sim = createSnowCapSimulation(400, 16, 74);
+		sim.accum[200] = 2.4;
+		applySnowShakeImpulse(sim, 1.2, 100);
+		const beforeMinFill = Math.min(...sim.capFill);
+		expect(beforeMinFill).toBeLessThan(0.95);
+		const beforeFlakeX = sim.shedFlakes[0]!.x;
+
+		const resized = resizeSnowCapSimulation(sim, 600, 16, 74);
+		expect(resized.width).toBe(600);
+		// Center accumulation peak maps from x=200/400 -> x=300/600
+		expect(resized.accum[300]).toBeGreaterThan(1.5);
+		// Dislodged gap is preserved rather than reset to 1.0
+		expect(Math.min(...resized.capFill)).toBeLessThan(0.95);
+		// Airborne flakes remap proportionally by 600/400 = 1.5x
+		expect(resized.shedFlakes.length).toBe(sim.shedFlakes.length);
+		expect(Math.abs(resized.shedFlakes[0]!.x - beforeFlakeX * 1.5)).toBeLessThan(1.5);
+	});
+
+	it("repaints ComposerSnowCap synchronously on resize and pauses rAF when hidden (width === 0)", async () => {
+		const origGetContext = HTMLCanvasElement.prototype.getContext;
+		const origRO = globalThis.ResizeObserver;
+		const origRAF = globalThis.requestAnimationFrame;
+		const origCAF = globalThis.cancelAnimationFrame;
+
+		let fillCalls = 0;
+		const noopGrad = { addColorStop() {} };
+		const fakeCtx = {
+			setTransform() {},
+			clearRect() {},
+			createRadialGradient: () => noopGrad,
+			createLinearGradient: () => noopGrad,
+			fillRect() {},
+			save() {},
+			restore() {},
+			beginPath() {},
+			moveTo() {},
+			lineTo() {},
+			quadraticCurveTo() {},
+			bezierCurveTo() {},
+			closePath() {},
+			stroke() {},
+			arc() {},
+			fill() {
+				fillCalls++;
+			},
+			translate() {},
+			rotate() {},
+			ellipse() {},
+		};
+		const roCallbacks: Array<() => void> = [];
+		const activeRafs = new Map<number, FrameRequestCallback>();
+		let nextRafId = 1;
+
+		HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof origGetContext;
+		globalThis.ResizeObserver = class {
+			private readonly cb: () => void;
+			constructor(cb: () => void) {
+				this.cb = cb;
+			}
+			observe(): void {
+				roCallbacks.push(this.cb);
+			}
+			unobserve(): void {}
+			disconnect(): void {}
+		} as unknown as typeof ResizeObserver;
+		globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+			const id = nextRafId++;
+			activeRafs.set(id, cb);
+			return id;
+		}) as typeof requestAnimationFrame;
+		globalThis.cancelAnimationFrame = ((id: number) => {
+			activeRafs.delete(id);
+		}) as typeof cancelAnimationFrame;
+
+		try {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			let width = 500;
+			host.getBoundingClientRect = () =>
+				({ left: 0, top: 0, right: width, bottom: 120, width, height: 120 }) as DOMRect;
+			const root = createRoot(host);
+			roots.add(root);
+
+			await act(async () => {
+				root.render(<ComposerSnowCap season="winter" />);
+			});
+
+			// Mounted visible: should have painted synchronously and scheduled a rAF loop
+			expect(fillCalls).toBeGreaterThan(0);
+			expect(activeRafs.size).toBe(1);
+
+			// Resize to 680px: must synchronously repaint right after canvas.width reallocates
+			const beforeResizeFills = fillCalls;
+			width = 680;
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			expect(fillCalls).toBeGreaterThan(beforeResizeFills);
+
+			// Flush resize rAF gate
+			for (const [id, cb] of Array.from(activeRafs.entries())) {
+				activeRafs.delete(id);
+				cb(16);
+			}
+
+			// Hide inside a display:none keeper (width === 0): rAF loop must cancel
+			width = 0;
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			// Drain only the resize-throttle rAF; stepFrame must NOT remain scheduled
+			for (const [id, cb] of Array.from(activeRafs.entries())) {
+				activeRafs.delete(id);
+				cb(32);
+			}
+			expect(activeRafs.size).toBe(0);
+
+			// Show again (width === 540): repaints and resumes the rAF loop
+			const beforeShowFills = fillCalls;
+			width = 540;
+			act(() => {
+				for (const cb of roCallbacks) cb();
+			});
+			expect(fillCalls).toBeGreaterThan(beforeShowFills);
+			expect(activeRafs.size).toBeGreaterThan(0);
+		} finally {
+			HTMLCanvasElement.prototype.getContext = origGetContext;
+			globalThis.ResizeObserver = origRO;
+			globalThis.requestAnimationFrame = origRAF;
+			globalThis.cancelAnimationFrame = origCAF;
+		}
 	});
 });

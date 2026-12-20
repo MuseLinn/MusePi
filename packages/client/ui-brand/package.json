@@ -8,7 +8,7 @@
 	"exports": {
 		".": "./index.ts",
 		"./welcome-backdrop": "./welcome-backdrop.tsx",
-		"./BrandOrb": "./BrandOrb.tsx",
+		"./BrandMark": "./BrandMark.tsx",
 		"./locale/*.json": "./locale/*.json",
 		"./src/*": "./*"
 	},

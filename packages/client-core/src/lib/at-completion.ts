@@ -39,6 +39,10 @@ export type AtCandidate =
 			avatar?: string;
 			/** Accent colour of the bot, for the row's glyph. */
 			color?: string;
+			/** Optional mascot face ink override (`white` | `black`). */
+			mascotFaceColor?: unknown;
+			/** Optional companion surface material override. */
+			material?: unknown;
 	  }
 	| {
 			kind: "session";
@@ -106,17 +110,22 @@ function atMatches(candidate: AtCandidate, query: string): boolean {
 	return candidate.name.toLowerCase().includes(query) || candidate.path.toLowerCase().includes(query);
 }
 
+const AT_GROUP_ORDER: Record<AtCandidateGroup, number> = {
+	bot: 0,
+	session: 1,
+	file: 2,
+};
+
 /**
- * Order the "@" list: sessions first (referencing another conversation is a
- * rarer, more deliberate act than picking a file, so it should not sit below
- * a hundred tree entries), each group ranked by match quality and then by
- * recency.
+ * Order the "@" list: bots first (in bot/room sessions, addressing a bot is
+ * the primary "@" gesture), then sessions, then workspace files; each group
+ * is ranked by match quality and recency.
  */
 export function rankAtCandidates(candidates: readonly AtCandidate[], query: string): AtCandidate[] {
 	const q = query.trim().toLowerCase();
 	const matched = candidates.filter(candidate => atMatches(candidate, q));
 	return matched.sort((a, b) => {
-		const byGroup = atCandidateGroup(a) === atCandidateGroup(b) ? 0 : atCandidateGroup(a) === "session" ? -1 : 1;
+		const byGroup = AT_GROUP_ORDER[atCandidateGroup(a)] - AT_GROUP_ORDER[atCandidateGroup(b)];
 		if (byGroup !== 0) return byGroup;
 		const byRank = atMatchRank(a, q) - atMatchRank(b, q);
 		if (byRank !== 0) return byRank;

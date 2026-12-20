@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { BlurText, type ComposerEditorHandle, composerPlaceholder, t } from "@musepi/client-core";
+import { BlurText, type ComposerEditorHandle, composerPlaceholder, ThemeWallpaperLayer, t } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import { companionPlacementShowsComposer } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
@@ -39,7 +39,6 @@ import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import {
 	type CreationMessage,
 	CreationModeRow,
@@ -66,6 +65,7 @@ import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/ins
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
 import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import {
 	deleteMentionTokenAfter,
 	deleteMentionTokenBefore,
@@ -74,7 +74,6 @@ import {
 } from "@musepi/client-ui-composer/src/composer/mention-token";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { type ReminderRow, RemindersPanel } from "@musepi/client-ui-composer/src/composer/RemindersPanel";
-import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import {
 	fmtQuotaDuration,
@@ -117,6 +116,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
+import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import {
 	HERO_AGENT_PRESET_SLOT,
 	HERO_BRAND_MARK_SLOT,
@@ -137,10 +137,60 @@ import {
 	WandSparkles as WandSparklesIconData,
 	X as XIcon,
 } from "lucide";
+import {
+	Bug,
+	CalendarClock,
+	Compass,
+	FlaskConical,
+	Gauge,
+	GitPullRequest,
+	Globe,
+	History,
+	ImagePlus,
+	Layers,
+	LayoutGrid,
+	type LucideIcon,
+	Scale,
+	SlidersHorizontal,
+	Sparkles,
+	Target,
+	Workflow,
+	Wrench,
+} from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, CSSProperties, FormEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ONBOARDING_PROVIDER_STEP } from "./OnboardingOverlay";
+
+const SUGGESTION_ICON_MAP: Record<string, LucideIcon> = {
+	"general.chipExploreCodebase": Compass,
+	"general.chipCatchMeUp": History,
+	"general.chipWeighOptions": Scale,
+	"general.chipStartFeaturePlanning": Layers,
+	"general.chipCreateGoal": Target,
+	"general.chipScheduleTask": CalendarClock,
+	"general.chipDebugIssue": Bug,
+	"general.chipReviewChanges": GitPullRequest,
+	"general.chipWriteTests": FlaskConical,
+	"general.chipRefactor": Wrench,
+	"general.chipPerformance": Gauge,
+	"general.chipWebSearch": Globe,
+	"general.chipGenerateImage": ImagePlus,
+	"general.chipCreateBoard": LayoutGrid,
+	"general.chipDrawDiagram": Workflow,
+};
+
+function findPlaceholderRange(prompt: string): [number, number] | null {
+	const zhMatch = /「[^」]+」/.exec(prompt);
+	if (zhMatch && zhMatch.index !== undefined) {
+		return [zhMatch.index, zhMatch.index + zhMatch[0].length];
+	}
+	const enMatch = /\[[^\]]+\]/.exec(prompt);
+	if (enMatch && enMatch.index !== undefined) {
+		return [enMatch.index, enMatch.index + enMatch[0].length];
+	}
+	return null;
+}
 
 /** Time-aware greeting: seven brackets — 清晨 / 早上 / 中午 /
  * 下午 / 晚上 / 深夜. Each bracket carries its own tone so the welcome
@@ -475,6 +525,7 @@ export function HeroComposer({
 	const [planArmed, setPlanArmed] = useState(false);
 	const [goalArmed, setGoalArmed] = useState(false);
 	const [guidedArmed, setGuidedArmed] = useState(false);
+	const [pluginHomeWallpaperLoaded, setPluginHomeWallpaperLoaded] = useState(false);
 	useEffect(() => {
 		if (memoryMode === "persistent") return;
 		setGoalArmed(false);
@@ -818,10 +869,26 @@ export function HeroComposer({
 		({
 			"--gui-suggest-delay": `${Math.max(0, index - SUGGESTIONS_COLLAPSED_COUNT) * 40}ms`,
 		}) as CSSProperties;
-	const applySuggestion = (prompt: string): void => {
+	const [hoveredSuggestion, setHoveredSuggestion] = useState<string | null>(null);
+	const applySuggestion = (prompt: string, sendImmediately = false): void => {
+		const trimmed = prompt.trim();
+		if (sendImmediately && trimmed && !busy) {
+			sendText(trimmed);
+			return;
+		}
 		setText(prompt);
 		requestAnimationFrame(() => autosize(taRef.current));
-		requestAnimationFrame(() => taRef.current?.focus());
+		requestAnimationFrame(() => {
+			const editor = taRef.current;
+			if (!editor) return;
+			editor.focus();
+			const range = findPlaceholderRange(prompt);
+			if (range) {
+				editor.setSelectionRange(range[0], range[1]);
+			} else {
+				editor.setSelectionRange(prompt.length, prompt.length);
+			}
+		});
 	};
 	const [welcomeGreeting, setWelcomeGreeting] = useState(readWelcomeGreeting);
 	useEffect(() => {
@@ -1602,6 +1669,7 @@ export function HeroComposer({
 				<p className="gui-welcome-greet pointer-events-none mb-4">
 					<BlurText text={resolveWelcomeGreeting(welcomeGreeting, greeting(hour))} stepMs={38} />
 				</p>
+				{!focused && <WelcomeStatsCard rpc={rpc} scene="workbench" />}
 				{/* 恢复引导卡（就绪态 P0）：模型未配置时在输入框上方提示，
 				 * 一键跳引导的服务商配置步（musepi-open-onboarding detail.step，
 				 * OnboardingOverlay 支持可选定位）。ready 时零渲染——就绪态是
@@ -1711,16 +1779,12 @@ export function HeroComposer({
 						}
 						attachments={attachments}
 						voiceActive={
-							dictation.phase === "recording" || dictation.phase === "transcribing"
-								? dictation.phase
-								: undefined
+							dictation.phase === "recording" || dictation.phase === "transcribing" ? dictation.phase : undefined
 						}
 						onVoiceHoldStart={() => {
 							if (dictation.phase === "idle") void voiceSetup.onToggle();
 						}}
-						voiceDock={
-							<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
-						}
+						voiceDock={<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />}
 						aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
 						{...attachmentChipActions({
 							attachments,
@@ -2075,12 +2139,16 @@ export function HeroComposer({
 				{designActive && (
 					<div ref={setAssetSlot} className="gui-creation-assetslot w-full" data-testid="gui-creation-assetslot" />
 				)}
-				{/* Static tip; t() runs at render time so locale switches land immediately. */}
-				<p key={tipKey} className="gui-tip mt-5 text-[14px] text-[var(--color-text-faint)]">
-					{t(tipKey).replace("{mod}", modLabel()).replace("⌘", modLabel())}
+				{/* Static tip, or live prompt preview while hovering/focusing a suggestion chip. */}
+				<p
+					key={hoveredSuggestion ? "suggest-preview" : tipKey}
+					className={`gui-tip mt-5 text-[13.5px] ${hoveredSuggestion ? "gui-tip--preview" : "text-[var(--color-text-faint)]"}`}
+					title={hoveredSuggestion ?? undefined}
+				>
+					{hoveredSuggestion ?? t(tipKey).replace("{mod}", modLabel()).replace("⌘", modLabel())}
 				</p>
-				{/* Suggestion chips: one tap
-				 * fills the composer; the user hits Enter to send. */}
+				{/* Suggestion chips: click fills composer (auto-selecting any editable
+				 * placeholder), Shift+Click / Cmd+Click sends immediately. */}
 				<HeightMorph
 					morphKey={`${showMore ? "open" : "closed"}:${suggestions.length}`}
 					className="gui-suggest-reveal mt-4"
@@ -2093,14 +2161,23 @@ export function HeroComposer({
 							const chipCls = extra
 								? "gui-suggest-chip gui-liquid-glass gui-suggest-chip--expand"
 								: "gui-suggest-chip gui-liquid-glass";
+							const ChipIcon = ("labelKey" in s ? SUGGESTION_ICON_MAP[s.labelKey] : undefined) ?? Sparkles;
+							const applied = text.trim() === r.prompt.trim();
 							return (
 								<button
 									key={`${i}-${r.label}`}
 									type="button"
 									className={chipCls}
 									style={extra ? chipDelay(i) : undefined}
-									onClick={() => applySuggestion(r.prompt)}
+									data-applied={applied ? "true" : undefined}
+									title={`${r.prompt}\n${t("general.suggestionClickHint")}`}
+									onPointerEnter={() => setHoveredSuggestion(r.prompt)}
+									onPointerLeave={() => setHoveredSuggestion(cur => (cur === r.prompt ? null : cur))}
+									onFocus={() => setHoveredSuggestion(r.prompt)}
+									onBlur={() => setHoveredSuggestion(cur => (cur === r.prompt ? null : cur))}
+									onClick={e => applySuggestion(r.prompt, e.shiftKey || e.metaKey || e.ctrlKey)}
 								>
+									<ChipIcon size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
 									{/* The blur-in rides the label: the pane must keep its
 									 * backdrop sampling for the whole reveal. The label is
 									 * named, never `> span`: the liquid-glass runtime
@@ -2122,6 +2199,7 @@ export function HeroComposer({
 									)
 								}
 							>
+								<SlidersHorizontal size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
 								<span className="gui-suggest-chip-label">{t("general.customSupplement")}</span>
 							</button>
 						)}
@@ -2147,7 +2225,6 @@ export function HeroComposer({
 						onMarkAllRead={onMarkAllRead ?? (() => {})}
 					/>
 				)}
-				<WelcomeStatsCard rpc={rpc} />
 			</div>
 		</>
 	);
@@ -2229,7 +2306,9 @@ export function HeroComposer({
 			<div
 				className="gui-welcome relative flex h-full flex-1 flex-col items-center justify-center overflow-hidden px-8"
 				data-focused={focused ? "1" : undefined}
+				data-home-wallpaper={pluginHomeWallpaperLoaded ? "1" : undefined}
 			>
+				<ThemeWallpaperLayer surface="home" onPluginHomeLoadedChange={setPluginHomeWallpaperLoaded} />
 				<SlotHost
 					rpc={rpc}
 					slot={HERO_FRAME_SLOT}

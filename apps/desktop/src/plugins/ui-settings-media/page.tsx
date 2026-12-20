@@ -27,6 +27,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
 import { Icon } from "@musepi/client-ui-primitives";
 
@@ -310,13 +311,10 @@ function MediaProviderRow({
 							</button>
 						)}
 						{modelOptions.length > 0 && modelMenuOpen && (
-							<div
-								id={`gui-media-models-${provider.id}`}
-								className="gui-media-model-menu"
-								role="listbox"
-							>
+							<div id={`gui-media-models-${provider.id}`} className="gui-media-model-menu" role="listbox">
 								{modelOptions.map(modelId => {
-									const active = modelDraft.trim() === modelId || (!modelDraft.trim() && modelOverride === modelId);
+									const active =
+										modelDraft.trim() === modelId || (!modelDraft.trim() && modelOverride === modelId);
 									return (
 										<button
 											key={modelId}
@@ -452,7 +450,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [discoverNote, setDiscoverNote] = useState<string | null>(null);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragTile, setDragTile] = useState<{ kind: "image" | "video"; id: string } | null>(null);
-	const [dropSlot, setDropSlot] = useState<{ kind: "image" | "video"; id: string; side: "before" | "after" } | null>(null);
+	const [dropSlot, setDropSlot] = useState<{ kind: "image" | "video"; id: string; side: "before" | "after" } | null>(
+		null,
+	);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -724,6 +724,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			setBusy(false);
 		}
 	};
+	const mediaHeroRef = useRef<HTMLDivElement | null>(null);
+	usePointerLight(mediaHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
 
 	if (error) {
 		return <p className="text-[var(--color-warning)] text-[13px]">{error}</p>;
@@ -899,7 +901,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 
 	return (
 		<>
-			<div className="gui-media-banner" data-media-banner="">
+			<div ref={mediaHeroRef} className="gui-media-banner gui-edge-glow" data-media-banner="">
 				<div className="gui-media-banner-main">
 					<span className="gui-media-banner-icon" aria-hidden="true">
 						<Icon name="file-image" width={18} height={18} />
@@ -949,7 +951,10 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					</span>
 					<span className="gui-media-stage-card gui-media-stage-card--mid">
 						<svg className="gui-media-stage-art gui-media-stage-art--video" viewBox="0 0 78 56" fill="none">
-							<path className="gui-media-art-frame" d="M8 14 V8 H14 M64 8 H70 V14 M8 42 V48 H14 M64 48 H70 V42" />
+							<path
+								className="gui-media-art-frame"
+								d="M8 14 V8 H14 M64 8 H70 V14 M8 42 V48 H14 M64 48 H70 V42"
+							/>
 							<circle className="gui-media-art-orb" cx="25" cy="23" r="5" />
 							<path className="gui-media-art-wave-a" d="M4 38 C18 27, 32 45, 48 31 C58 22, 68 33, 76 28" />
 							<path className="gui-media-art-wave-b" d="M4 44 C20 35, 34 49, 52 38 C62 32, 70 40, 76 36" />

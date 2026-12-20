@@ -522,81 +522,8 @@
 }
 
 /* ── Task center (proma automation-calendar absorption) ──────────────── */
-/* The view switch is the shared sliding Segmented (capsule) — the page's own
- * tab strip was retired with the history view, so no local tab CSS remains. */
-.gui-taskcenter-summary {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	padding: 0 var(--gui-page-inset) 12px;
-}
-
-.gui-taskcenter-stat {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: var(--radius-md);
-	border: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
-	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
-	color: var(--color-text-muted);
-	font-size: 12px;
-	cursor: pointer;
-	transition: border-color 120ms ease-out, background 120ms ease-out, color 120ms ease-out;
-}
-
-.gui-taskcenter-stat:hover {
-	border-color: color-mix(in oklab, var(--color-border) 95%, var(--color-accent) 22%);
-	background: var(--color-surface-raised);
-	color: var(--color-text);
-}
-
-.gui-taskcenter-stat--active {
-	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--color-border));
-	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface-raised));
-	color: var(--color-text);
-}
-
-.gui-taskcenter-stat-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: var(--radius-full);
-	background: var(--color-text-faint);
-	opacity: 0.45;
-}
-
-.gui-taskcenter-stat-dot--live {
-	background: var(--color-accent);
-	opacity: 1;
-	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 20%, transparent);
-}
-
-.gui-taskcenter-stat-label {
-	font-weight: 450;
-}
-
-.gui-taskcenter-stat-value {
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text);
-}
-
-.gui-taskcenter-stat-err {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 16px;
-	height: 16px;
-	padding: 0 4px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
-	color: var(--color-danger);
-	font-size: 11px;
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-}
+/* The view switch is the shared sliding Segmented (capsule) with live counts
+ * integrated directly into each segment badge — no second summary strip. */
 
 .gui-taskcenter-body {
 	display: flex;
@@ -616,20 +543,60 @@
 	flex: 1;
 	min-height: 0;
 	width: 100%;
-	padding: 4px 2px;
+	padding: 2px 0 16px;
 }
 
 .gui-taskcal-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 10px;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-bottom: 12px;
 }
 
 .gui-taskcal-head-nav {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
+}
+
+.gui-taskcal-legend {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-taskcal-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-taskcal-legend-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	flex: none;
+}
+
+.gui-taskcal-legend-dot--scheduled {
+	background: var(--color-accent);
+}
+
+.gui-taskcal-legend-dot--ok {
+	background: var(--color-ok);
+}
+
+.gui-taskcal-legend-dot--fail {
+	background: var(--color-danger);
+}
+
+.gui-taskcal-legend-dot--paused {
+	background: var(--color-text-faint);
+	opacity: 0.6;
 }
 
 .gui-taskcal-today-btn {
@@ -677,12 +644,26 @@
 	color: var(--color-text);
 }
 
+.gui-taskcal-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 300px;
+	gap: 14px;
+	flex: 1;
+	min-height: 0;
+}
+
+@media (max-width: 960px) {
+	.gui-taskcal-layout {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(280px, 1fr) minmax(180px, auto);
+	}
+}
+
 .gui-taskcal-grid {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
+	grid-template-columns: repeat(7, minmax(0, 1fr));
 	grid-template-rows: auto repeat(6, minmax(0, 1fr));
 	gap: 6px;
-	flex: 1;
 	min-height: 0;
 }
 
@@ -690,30 +671,68 @@
 	text-align: center;
 	font-size: 11.5px;
 	font-weight: 600;
-	color: var(--color-text-muted);
-	padding: 4px 0 6px;
+	color: var(--color-text-faint);
+	padding: 2px 0 6px;
 }
 
 .gui-taskcal-cell {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
-	min-height: 58px;
-	padding: 6px 8px;
-	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+	align-items: stretch;
+	gap: 4px;
+	min-height: 68px;
+	padding: 6px 7px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 72%, transparent);
 	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);
 	color: var(--color-text);
 	font-family: inherit;
-	cursor: default;
+	cursor: pointer;
 	text-align: left;
-	transition: border-color 120ms ease-out, background 120ms ease-out;
+	overflow: hidden;
+	transition: border-color 120ms ease-out, background 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.gui-taskcal-cell--empty {
+	background: color-mix(in oklab, var(--color-surface-raised) 62%, transparent);
+}
+
+.gui-taskcal-cell:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 42%, var(--color-border));
+	background: color-mix(in oklab, var(--color-accent) 5%, var(--color-surface-raised));
 }
 
 .gui-taskcal-cell--today {
-	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-border));
-	background: color-mix(in oklab, var(--color-accent) 5%, var(--color-surface-raised));
+	border-color: color-mix(in oklab, var(--color-accent) 52%, var(--color-border));
+	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface-raised));
+}
+
+.gui-taskcal-cell--selected {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 40%, transparent);
+}
+
+.gui-taskcal-cell--pad {
+	border-color: color-mix(in oklab, var(--color-border) 26%, transparent);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+	cursor: default;
+	pointer-events: none;
+}
+
+.gui-taskcal-cell-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+}
+
+.gui-taskcal-day {
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
 }
 
 .gui-taskcal-cell--today .gui-taskcal-day {
@@ -727,62 +746,96 @@
 	background: var(--color-accent);
 	color: var(--color-accent-fg);
 	font-weight: 600;
-	opacity: 1;
 }
 
-.gui-taskcal-cell--pad {
-	border-color: color-mix(in oklab, var(--color-border) 32%, transparent);
-	background: color-mix(in oklab, var(--color-text) 2%, transparent);
-}
-
-.gui-taskcal-day {
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--color-text-muted);
-}
-
-.gui-taskcal-dots {
-	position: absolute;
-	bottom: 6px;
-	left: 8px;
-	display: flex;
-	align-items: center;
-	gap: 3px;
-}
-
-.gui-taskcal-dot {
+.gui-taskcal-run-dot {
 	width: 5px;
 	height: 5px;
 	border-radius: var(--radius-full);
-	background: var(--color-accent);
-	opacity: 0.85;
+	flex: none;
 }
 
-.gui-taskcal-dots--done .gui-taskcal-dot {
+.gui-taskcal-run-dot--ok {
 	background: var(--color-ok);
 }
 
-.gui-taskcal-dots--fail .gui-taskcal-dot {
+.gui-taskcal-run-dot--fail {
 	background: var(--color-danger);
+}
+
+.gui-taskcal-chips {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-taskcal-chip {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 2px 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-text);
+	font-size: 10.5px;
+	line-height: 1.3;
+}
+
+.gui-taskcal-chip--ok {
+	background: color-mix(in oklab, var(--color-ok) 13%, transparent);
+}
+
+.gui-taskcal-chip--fail {
+	background: color-mix(in oklab, var(--color-danger) 14%, transparent);
+}
+
+.gui-taskcal-chip--paused {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-faint);
+}
+
+.gui-taskcal-chip-dot {
+	width: 4px;
+	height: 4px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	flex: none;
+}
+
+.gui-taskcal-chip--ok .gui-taskcal-chip-dot {
+	background: var(--color-ok);
+}
+
+.gui-taskcal-chip--fail .gui-taskcal-chip-dot {
+	background: var(--color-danger);
+}
+
+.gui-taskcal-chip--paused .gui-taskcal-chip-dot {
+	background: var(--color-text-faint);
+}
+
+.gui-taskcal-chip-time {
+	flex: none;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-taskcal-chip-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .gui-taskcal-more {
 	font-size: 10px;
 	color: var(--color-text-faint);
-}
-
-.gui-taskcal-cell:not(:disabled) {
-	cursor: pointer;
-}
-
-.gui-taskcal-cell:not(:disabled):hover,
-.gui-taskcal-cell--selected {
-	border-color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface-raised));
-}
-
-.gui-taskcal-cell:disabled {
-	opacity: 0.82;
+	padding-left: 3px;
 }
 
 .gui-side-panel-row-dot--live {
@@ -798,44 +851,583 @@
 	background: var(--color-danger);
 }
 
-.gui-taskcal-day-detail {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-	gap: 6px;
-	max-height: 180px;
+.gui-taskcal-side {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface-raised) 56%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 82%, transparent);
+	overflow: hidden;
+}
+
+.gui-taskcal-side-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 12px 14px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+}
+
+.gui-taskcal-side-date {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text);
+}
+
+.gui-taskcal-side-today {
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.gui-taskcal-side-new {
+	height: 26px;
+	padding: 0 9px;
+	font-size: 11.5px;
+}
+
+.gui-taskcal-side-scroll {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	flex: 1;
+	min-height: 0;
+	padding: 12px 14px;
 	overflow-y: auto;
-	padding-top: 8px;
 	overflow-x: clip;
+}
+
+.gui-taskcal-side-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	flex: 1;
+	text-align: center;
+	padding: 16px 8px;
+}
+
+.gui-taskcal-side-cta {
+	height: 30px;
+	padding: 0 12px;
+	font-size: 12px;
+}
+
+.gui-taskcal-side-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-taskcal-side-label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text-faint);
+}
+
+.gui-taskcal-side-count {
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-taskcal-day-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-taskcal-day-card {
+	margin-bottom: 0;
+	padding: 9px 11px;
+	gap: 8px;
 }
 
 .gui-taskcal-day-task {
 	display: flex;
 	flex-direction: column;
 	gap: 3px;
+	flex: 1;
 	min-width: 0;
-	padding: 8px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
+	padding: 0;
+	border: none;
+	background: transparent;
 	color: var(--color-text);
+	font: inherit;
 	text-align: left;
+	cursor: pointer;
 }
 
-.gui-taskcal-day-task:hover {
-	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-border));
-	background: color-mix(in oklab, var(--color-accent) 7%, var(--color-surface));
+.gui-taskcal-day-task-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
 }
 
 .gui-taskcal-day-task strong {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.gui-taskcal-day-task-meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-faint);
+	font-size: 11px;
+	padding-left: 12px;
+}
+
+.gui-taskcal-day-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.gui-taskcal-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 75%, transparent);
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: border-color 120ms ease-out, color 120ms ease-out, background 120ms ease-out;
+}
+
+.gui-taskcal-icon-btn:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 48%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
+	color: var(--color-text);
+}
+
+.gui-taskcal-runs {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-taskcal-run-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 10px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface) 64%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 68%, transparent);
 	font-size: 12px;
 }
 
-.gui-taskcal-day-task span {
-	color: var(--color-text-faint);
+.gui-taskcal-run-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text);
+}
+
+.gui-taskcal-run-time {
+	flex: none;
+	font-family: var(--font-mono);
 	font-size: 11px;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-taskcal-head-tools {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.gui-taskcal-layers {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.gui-taskcal-layer-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 9px;
+	border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-faint);
+	font-size: 11.5px;
+	cursor: pointer;
+	transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-taskcal-layer-pill.is-active {
+	border-color: color-mix(in oklab, var(--color-accent) 42%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
+	color: var(--color-text);
+}
+
+.gui-taskcal-legend-dot--agenda {
+	background: var(--color-accent);
+}
+
+.gui-taskcal-legend-dot--feed {
+	background: #3b82f6;
+}
+
+.gui-taskcal-chip--agenda {
+	background: color-mix(in oklab, var(--color-accent) 13%, var(--color-surface));
+}
+
+.gui-taskcal-chip--done {
+	opacity: 0.55;
+	text-decoration: line-through;
+}
+
+.gui-taskcal-chip-check {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-xs);
+	border: 1.5px solid var(--color-accent);
+	flex: none;
+}
+
+.gui-taskcal-chip--done .gui-taskcal-chip-check {
+	background: var(--color-accent);
+}
+
+.gui-taskcal-chip--external {
+	border-left: 2.5px solid #3b82f6;
+	padding-left: 5px;
+	background: color-mix(in oklab, var(--color-surface) 78%, transparent);
+}
+
+.gui-taskcal-quickadd {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-taskcal-quickadd-input {
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	padding: 0 9px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	outline: none;
+}
+
+.gui-taskcal-quickadd-input:focus {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+}
+
+.gui-taskcal-quickadd-time {
+	width: 78px;
+	flex: none;
+	height: 30px;
+	padding: 0 6px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	outline: none;
+}
+
+.gui-taskcal-agenda-card {
+	align-items: center;
+}
+
+.gui-taskcal-agenda-card.is-done .gui-taskcal-agenda-title {
+	text-decoration: line-through;
+	color: var(--color-text-faint);
+}
+
+.gui-taskcal-agenda-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-taskcal-agenda-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--color-text);
+}
+
+.gui-taskcal-agenda-meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-taskcal-ext-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	border-left: 3px solid #3b82f6;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface) 64%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 68%, transparent);
+}
+
+.gui-taskcal-ext-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-taskcal-ext-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-taskcal-ext-meta {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-taskcal-feed-frame {
+	width: min(460px, calc(100vw - 32px));
+	padding: 18px 20px;
+}
+
+.gui-taskcal-feed-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.gui-taskcal-feed-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-taskcal-feed-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-taskcal-feed-desc {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-taskcal-feed-form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.gui-taskcal-feed-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-taskcal-feed-err {
+	font-size: 12px;
+	color: var(--color-danger, #f87171);
+}
+
+.gui-taskcal-feed-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: 240px;
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-taskcal-feed-row {
+	margin-bottom: 0;
+	padding: 8px 10px;
+	align-items: center;
+	gap: 10px;
+}
+
+.gui-taskcal-feed-swatch {
+	width: 10px;
+	height: 10px;
+	border-radius: var(--radius-full);
+	flex: none;
+}
+
+.gui-taskcal-feed-info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+	font-size: 12.5px;
+}
+
+.gui-taskcal-feed-meta {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-taskcal-feed-auth {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+}
+
+.gui-taskcal-feed-name-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-taskcal-feed-badge {
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+.gui-taskcal-preset-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-taskcal-preset-pill {
+	padding: 4px 10px;
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface) 70%, transparent);
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 11.5px;
+	cursor: pointer;
+	transition: border-color 120ms ease-out, color 120ms ease-out, background 120ms ease-out;
+}
+
+.gui-taskcal-preset-pill:hover {
+	color: var(--color-text);
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+}
+
+.gui-taskcal-preset-pill.is-active {
+	border-color: color-mix(in oklab, var(--color-accent) 60%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface));
+	color: var(--color-text);
+	font-weight: 600;
+}
+
+.gui-taskcal-discovered {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 4px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.gui-taskcal-discovered-label {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-taskcal-discovered-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	margin-bottom: 0;
+}
+
+.gui-taskcal-discovered-name {
+	flex: 1;
+	min-width: 0;
+	font-size: 12.5px;
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-taskcal-icon-btn--synced {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface));
+	color: var(--color-accent);
+}
+
+.gui-taskcal-confirm-del {
+	padding: 2px 8px;
+	height: 24px;
+	border: 1px solid color-mix(in oklab, var(--color-danger, #ef4444) 55%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 14%, var(--color-surface));
+	color: var(--color-danger, #ef4444);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.gui-taskcal-feed-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .gui-taskboard-wrap {
@@ -1146,7 +1738,7 @@
 	border-color: var(--color-accent);
 }
 
-/* Context-panel usage bar (right pane context tab). */
+/* Context-panel usage bar (right pane context tab, with 85% auto-compact tick). */
 .gui-ctx-usage-row {
 	display: flex;
 	align-items: baseline;
@@ -1155,28 +1747,40 @@
 }
 
 .gui-ctx-usage-track {
-	height: 4px;
-	margin-top: 4px;
+	position: relative;
+	height: 7px;
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-text) 14%, transparent);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
 	overflow: hidden;
+}
+
+.gui-ctx-usage-tick {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 85%;
+	width: 1.5px;
+	background: color-mix(in oklab, var(--color-text) 35%, transparent);
+	pointer-events: none;
 }
 
 .gui-ctx-usage-bar {
 	height: 100%;
 	border-radius: 999px;
-	background: var(--color-accent);
-	opacity: 0.85;
+	background: linear-gradient(
+		90deg,
+		color-mix(in oklab, var(--color-accent) 76%, transparent),
+		var(--color-accent)
+	);
+	transition: width 280ms var(--ease-out, ease-out);
 }
 
 .gui-ctx-usage-bar--hot {
-	background: #f87171;
-	opacity: 0.95;
+	background: linear-gradient(90deg, #fb7185, #f87171);
 }
 
 .gui-ctx-usage-bar--warn {
-	background: var(--color-warning, #e2b93d);
-	opacity: 0.95;
+	background: linear-gradient(90deg, #f59e0b, var(--color-warning, #e2b93d));
 }
 
 .gui-pane-tool {
@@ -1249,33 +1853,54 @@
 	flex: none;
 }
 
-.gui-task-templates {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-	gap: var(--space-3);
+.gui-task-templates-section {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 	width: 100%;
-	max-width: 920px;
-	margin-top: var(--space-6);
+	max-width: 960px;
+	padding-top: 20px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 	text-align: left;
 }
 
+.gui-task-templates-head {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+}
+
+.gui-task-templates {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 12px;
+	width: 100%;
+}
+
+/* Composes `.gui-agent-card.gui-agent-card--interactive` (shared L1 raised
+ * card + pointer-light edge glow & inner wash); only owns internal layout. */
 .gui-task-template {
-	display: flex;
-	flex-direction: row;
-	align-items: flex-start;
+	flex-direction: column;
+	align-items: stretch;
 	gap: 10px;
-	padding: 14px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
-	color: inherit;
+	margin-bottom: 0;
+	padding: 15px 16px;
+	min-height: 134px;
+	color: var(--color-text);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
 }
 
-.gui-task-template:hover {
-	border-color: var(--border-strong);
+.gui-task-template-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
 }
 
 .gui-task-template-icon {
@@ -1283,32 +1908,67 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	width: 30px;
+	height: 30px;
 	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-text) 6%, transparent);
-	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-accent) 11%, var(--color-surface));
+	color: var(--color-accent);
+	transition: background 140ms ease-out, color 140ms ease-out;
 }
 
-.gui-task-template-body {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	min-width: 0;
+.gui-task-template:hover .gui-task-template-icon {
+	background: color-mix(in oklab, var(--color-accent) 18%, var(--color-surface));
 }
 
 .gui-task-template-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-weight: 600;
 	font-size: 13.5px;
+	line-height: 1.3;
+	color: var(--color-text);
+}
+
+.gui-task-template-add {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-full);
+	color: var(--color-text-faint);
+	opacity: 0.6;
+	transition: opacity 140ms ease-out, color 140ms ease-out, background 140ms ease-out;
+}
+
+.gui-task-template:hover .gui-task-template-add {
+	opacity: 1;
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
 }
 
 .gui-task-template-desc {
 	color: var(--color-text-muted);
 	font-size: 12px;
-	line-height: 1.45;
+	line-height: 1.5;
 }
 
 .gui-task-template-sched {
-	color: var(--color-text-muted);
-	font-size: 11.5px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	align-self: flex-start;
+	margin-top: auto;
+	padding: 3px 8px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	color: var(--color-text-faint);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.35;
+	font-variant-numeric: tabular-nums;
 }

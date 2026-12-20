@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ExtensionWidgetArtifact } from "../widgets/extension-widgets";
 import { importCompiledModule } from "./artifact-module";
 import type { RpcClient } from "./rpc";
+import type { ResolvedPluginTheme } from "./theme-plugin";
 import { slotComponentsByPrefix, slotComponentsFor } from "./slot-core";
 
 export interface SlotComponent {
@@ -263,6 +264,8 @@ export interface ExtensionRegistryData {
 	/** Scrollbar skins contributed by active extensions (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id (old daemons omit the field). */
 	scrollbarSkins?: ScrollbarSkinItem[];
+	/** Declarative GUI themes registered by active Cordis plugins (`ctx.ui.theme`). */
+	uiThemes?: ResolvedPluginTheme[];
 	/** Rail destinations contributed by active extensions
 	 *  (registerDestination), merged over the built-in left column by id
 	 *  (`mergeDestinations`). Optional for the same reason as `scrollbarSkins`:
@@ -388,6 +391,27 @@ function sameSlotKeys(a: readonly string[] | undefined, b: readonly string[] | u
 	return true;
 }
 
+/** Fast structural comparison for the light 10s poll response so idle polls
+ *  never replace `st.data` or notify every subscribed component needlessly. */
+function sameLightPayload(prev: ExtensionRegistryData, next: ExtensionRegistryData): boolean {
+	if (prev.version !== next.version) return false;
+	if (prev.extensions.length !== next.extensions.length) return false;
+	for (let i = 0; i < prev.extensions.length; i++) {
+		const a = prev.extensions[i]!;
+		const b = next.extensions[i]!;
+		if (a.id !== b.id || a.state !== b.state || a.disabledReason !== b.disabledReason || a.loadError !== b.loadError) {
+			return false;
+		}
+	}
+	if (prev.providers.length !== next.providers.length) return false;
+	for (let i = 0; i < prev.providers.length; i++) {
+		const a = prev.providers[i]!;
+		const b = next.providers[i]!;
+		if (a.id !== b.id || a.enabled !== b.enabled) return false;
+	}
+	return true;
+}
+
 /** Merge the nav fields present in one response into `meta`; returns whether
  *  anything actually changed (identical metadata never re-renders the rail). */
 function applyNav(
@@ -507,6 +531,7 @@ function startRegistryStore(rpc: RpcClient): void {
 					loadFull();
 					return;
 				}
+				if (!metaChanged && sameLightPayload(st.data, res)) return;
 				// Merge the fresh light rows over the full payload: slot consumers
 				// keep their compiled components, the list keeps its state.
 				st.data = { ...st.data, ...res, components: st.data.components };

@@ -466,6 +466,8 @@
 }
 
 .gui-composer-row {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -478,6 +480,8 @@
 	row-gap: 4px;
 }
 .gui-composer-left {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	align-items: center;
 	gap: 4px;
@@ -486,6 +490,8 @@
 	row-gap: 4px;
 }
 .gui-composer-right {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	align-items: center;
 	gap: 4px;
@@ -510,7 +516,7 @@
 	height: 26px;
 	flex: none;
 	border-radius: 999px;
-	color: var(--color-text-muted);
+	color: color-mix(in oklab, var(--color-text) 82%, var(--color-text-muted));
 	cursor: pointer;
 }
 
@@ -2297,6 +2303,7 @@ button.gui-stats-pill {
 
 /* Circular send button (aicss send). */
 .gui-composer-send {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -2306,20 +2313,33 @@ button.gui-stats-pill {
 	border-radius: 999px;
 	background: var(--color-accent);
 	color: var(--color-accent-fg);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent),
+		0 1px 3px oklch(0 0 0 / 26%);
 	cursor: pointer;
-	transition: opacity 150ms ease-out, transform 120ms ease-out;
+	transition: opacity 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out, transform 120ms ease-out, box-shadow 150ms ease-out;
 }
 
 .gui-composer-send:hover:not(:disabled) {
-	filter: brightness(1.1);
+	filter: brightness(1.08);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, #fff 36%, transparent),
+		0 3px 10px color-mix(in oklab, var(--color-accent) 34%, transparent);
 }
 
 .gui-composer-send:active:not(:disabled) {
 	transform: scale(0.96);
 }
 
+/* Keep the disabled send button crisp and legible across muted/seasonal accents
+ * instead of washing the whole circle out to 0.35 opacity. */
 .gui-composer-send:disabled {
-	opacity: 0.35;
+	opacity: 1;
+	background: color-mix(in oklab, var(--color-accent) 26%, var(--color-surface));
+	color: color-mix(in oklab, var(--color-text) 76%, var(--color-accent));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 34%, transparent),
+		inset 0 1px 0 var(--glass-pane-band);
 	cursor: default;
 }
 
@@ -2812,12 +2832,53 @@ textarea.gui-input,
 	transition: transform 280ms ease-out, border-color 280ms ease-out;
 }
 
+.gui-splash-orb-ring::before {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid transparent;
+	border-top-color: color-mix(in oklab, var(--color-accent) 78%, transparent);
+	border-right-color: color-mix(in oklab, var(--color-accent) 24%, transparent);
+	pointer-events: none;
+}
+
+.gui-splash[data-splash-state="booting"] .gui-splash-orb-ring::before,
+.gui-splash[data-splash-state="slow"] .gui-splash-orb-ring::before {
+	animation: gui-splash-ring-spin 5.6s linear infinite;
+}
+
+.gui-splash[data-splash-state="booting"] .gui-splash-orb-halo,
+.gui-splash[data-splash-state="slow"] .gui-splash-orb-halo {
+	animation: gui-splash-halo-breathe 3.8s ease-in-out infinite;
+}
+
 .gui-splash-orb-sphere {
 	position: relative;
 	z-index: 1;
 	width: 84px;
+	height: 84px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	opacity: 1;
 	transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-splash-orb-sphere .gui-pet {
+	--gui-pet-width: 80px;
+}
+
+.gui-splash[data-splash-state="booting"] .gui-splash-orb-sphere,
+.gui-splash[data-splash-state="slow"] .gui-splash-orb-sphere {
+	animation: gui-splash-orb-sway 4.4s ease-in-out infinite;
+}
+
+.gui-splash[data-splash-state="booting"] .gui-brand-mark-eyes,
+.gui-splash[data-splash-state="slow"] .gui-brand-mark-eyes {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: gui-splash-orb-blink 4.6s ease-in-out 0.9s infinite;
 }
 
 .gui-splash-orb--ready .gui-splash-orb-halo {
@@ -2834,7 +2895,7 @@ textarea.gui-input,
 	transform: scale(1.03);
 }
 
-.gui-brand-orb-svg {
+.gui-brand-mark-svg {
 	display: block;
 	width: 100%;
 	height: auto;
@@ -2859,6 +2920,118 @@ textarea.gui-input,
 	50% {
 		transform: translateY(-6px);
 	}
+}
+
+@keyframes gui-splash-orb-sway {
+	0%,
+	100% {
+		transform: rotate(-2.5deg) translateY(0);
+	}
+	50% {
+		transform: rotate(2.5deg) translateY(-2px);
+	}
+}
+
+@keyframes gui-splash-orb-blink {
+	0%,
+	44%,
+	49%,
+	92%,
+	100% {
+		transform: scaleY(1);
+	}
+	46.5% {
+		transform: scaleY(0.14);
+	}
+	95% {
+		transform: scaleY(0.18);
+	}
+}
+
+@keyframes gui-splash-ring-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes gui-splash-halo-breathe {
+	0%,
+	100% {
+		opacity: 0.72;
+		transform: scale(0.96);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.08);
+	}
+}
+
+/* Compact live preview used inside Settings → 通用 for the splash mascot picker. */
+.gui-splash-mascot-row {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.gui-splash-preview-orb {
+	position: relative;
+	flex-shrink: 0;
+	width: 68px;
+	height: 68px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 30%, var(--color-border));
+	background: radial-gradient(
+		circle,
+		color-mix(in oklab, var(--color-accent) 20%, var(--color-surface-raised)) 0%,
+		color-mix(in oklab, var(--color-surface-raised) 80%, transparent) 68%
+	);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: visible;
+}
+
+.gui-splash-preview-orb::before {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid transparent;
+	border-top-color: color-mix(in oklab, var(--color-accent) 72%, transparent);
+	animation: gui-splash-ring-spin 5.6s linear infinite;
+	pointer-events: none;
+}
+
+.gui-splash-preview-inner {
+	width: 54px;
+	height: 54px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	animation: gui-splash-orb-sway 4.4s ease-in-out infinite;
+}
+
+.gui-splash-preview-inner .gui-pet {
+	--gui-pet-width: 50px;
+}
+
+.gui-splash-preview-inner .gui-brand-mark-eyes {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: gui-splash-orb-blink 4.6s ease-in-out 0.9s infinite;
+}
+
+.gui-splash-mascot-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.gui-splash-mascot-select {
+	margin-top: 10px;
+	max-width: 280px;
 }
 
 .gui-splash-wordmark {
@@ -2988,7 +3161,14 @@ textarea.gui-input,
  * readable — the bead rests on its note, the trail stays filled to it — but
  * nothing glides, breathes, floats or blurs. */
 @media (prefers-reduced-motion: reduce) {
-	.gui-splash .gui-splash-orb {
+	.gui-splash .gui-splash-orb,
+	.gui-splash .gui-splash-orb-halo,
+	.gui-splash .gui-splash-orb-ring::before,
+	.gui-splash .gui-splash-orb-sphere,
+	.gui-splash .gui-brand-mark-eyes,
+	.gui-splash-preview-orb::before,
+	.gui-splash-preview-inner,
+	.gui-splash-preview-inner .gui-brand-mark-eyes {
 		animation: none !important;
 	}
 	.gui-splash .gui-splash-orb-particles,
@@ -3006,7 +3186,14 @@ textarea.gui-input,
 	}
 }
 
-.gui-motion-off .gui-splash-orb {
+.gui-motion-off .gui-splash-orb,
+.gui-motion-off .gui-splash-orb-halo,
+.gui-motion-off .gui-splash-orb-ring::before,
+.gui-motion-off .gui-splash-orb-sphere,
+.gui-motion-off .gui-brand-mark-eyes,
+.gui-motion-off .gui-splash-preview-orb::before,
+.gui-motion-off .gui-splash-preview-inner,
+.gui-motion-off .gui-splash-preview-inner .gui-brand-mark-eyes {
 	animation: none !important;
 }
 
@@ -3831,11 +4018,40 @@ textarea.gui-input,
 }
 
 .gui-mode-toggle-popover {
-	min-width: 230px;
+	min-width: 256px;
 	padding: 6px;
 	border-radius: var(--radius-xl);
 	/* Frosted surface lives on .gui-menu-popup (single recipe app-wide —
 	 * 批次 C2); this class keeps the row layout only. */
+}
+
+.gui-mode-toggle-header {
+	display: flex;
+	align-items: center;
+	padding: 2px 4px 6px;
+	margin-bottom: 4px;
+	border-bottom: 1px solid var(--border);
+}
+
+.gui-mode-toggle-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 6px 3px 2px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-mode-toggle-back:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
 }
 
 .gui-mode-toggle-row {
@@ -4381,6 +4597,7 @@ textarea.gui-input,
 	inset: 0;
 	display: flex;
 	align-items: flex-start;
+	justify-content: space-between;
 	gap: 8px;
 	padding: 6px 2px;
 	font-size: var(--ui-font-size-sm);
@@ -4390,22 +4607,112 @@ textarea.gui-input,
 	pointer-events: none;
 }
 
+.gui-composer-frame--pill .gui-composer-suggestion {
+	align-items: center;
+}
+
+.gui-composer-suggestion-track {
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 20px;
+	overflow: hidden;
+}
+
 .gui-composer-suggestion-text {
+	position: absolute;
+	inset: 0;
+	display: block;
 	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
+.gui-composer-suggestion-text--enter[data-dir="up"] {
+	animation: gui-suggestion-in-up 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-composer-suggestion-text--enter[data-dir="down"] {
+	animation: gui-suggestion-in-down 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-composer-suggestion-text--exit[data-dir="up"] {
+	animation: gui-suggestion-out-up 150ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.gui-composer-suggestion-text--exit[data-dir="down"] {
+	animation: gui-suggestion-out-down 150ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes gui-suggestion-in-up {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes gui-suggestion-out-up {
+	from {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	to {
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+}
+
+@keyframes gui-suggestion-in-down {
+	from {
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes gui-suggestion-out-down {
+	from {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	to {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
 .gui-composer-suggestion-key {
 	flex: none;
-	padding: 0 4px;
-	font-family: inherit;
-	font-size: 10px;
+	margin-left: auto;
+	padding: 1px 6px;
+	font-family: var(--font-mono, inherit);
+	font-size: 11px;
 	line-height: 16px;
-	color: var(--color-text-faint);
-	border: 1px solid var(--border);
-	border-radius: var(--radius-sm);
+	font-weight: 500;
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, transparent);
+	border-radius: 5px;
+}
+
+.gui-motion-off .gui-composer-suggestion-text--enter,
+.gui-motion-off .gui-composer-suggestion-text--exit {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-composer-suggestion-text--enter,
+	.gui-composer-suggestion-text--exit {
+		animation: none;
+	}
 }
 
 /* Transparent-ink pairing: the textarea keeps only its caret; the overlay
@@ -4580,8 +4887,9 @@ textarea.gui-input,
 	flex-wrap: nowrap;
 }
 
+.gui-composer-frame .gui-spotlight-glow,
 .gui-composer-spotlight .gui-spotlight-glow {
-	border-radius: inherit;
+	display: none;
 }
 
 /* ── Composer controls: the on-pane material ─────────────────────────────
@@ -4750,19 +5058,44 @@ textarea.gui-input,
 	height: 26px;
 	flex: none;
 	border-radius: 999px;
-	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--glass-on-pane-tint));
+	color: var(--color-accent-fg);
+	background-color: var(--color-accent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent),
+		0 1px 3px oklch(0 0 0 / 24%);
 	cursor: pointer;
 }
 
 .gui-send-btn:hover:not(:disabled) {
-	color: var(--color-accent);
-	background-color: color-mix(in oklab, var(--color-accent) 24%, var(--glass-on-pane-tint));
+	color: var(--color-accent-fg);
+	filter: brightness(1.08);
 }
 
 .gui-send-btn:disabled {
-	opacity: 0.4;
+	opacity: 1;
+	color: color-mix(in oklab, var(--color-text) 74%, var(--color-accent));
+	background-color: color-mix(in oklab, var(--color-accent) 24%, var(--color-surface));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 32%, transparent),
+		inset 0 1px 0 var(--glass-pane-band);
 	cursor: default;
+}
+
+/* Seasonal frost/petal corner overlays sit behind the footer controls; add a
+ * slightly denser surface backing when seasonal touches are active so icon and
+ * approval pills stay legible over bright/high-detail corner art. */
+.gui-composer-shell[data-snow="true"] .gui-composer-ico,
+.gui-composer-shell[data-snow="true"] .gui-approval-btn,
+.gui-composer-shell[data-snow="true"] .gui-style-select-btn {
+	background-color: color-mix(in oklab, var(--color-surface) 74%, var(--glass-on-pane-tint));
+	color: color-mix(in oklab, var(--color-text) 88%, var(--color-text-muted));
+}
+
+.gui-composer-shell[data-snow="true"] .gui-composer-ico:hover:not(:disabled),
+.gui-composer-shell[data-snow="true"] .gui-approval-btn:hover,
+.gui-composer-shell[data-snow="true"] .gui-style-select-btn:hover {
+	background-color: color-mix(in oklab, var(--color-surface) 84%, var(--glass-on-pane-tint-hover));
+	color: var(--color-text);
 }
 
 /* In-input tokens — slash commands, shell bangs, magic keywords and

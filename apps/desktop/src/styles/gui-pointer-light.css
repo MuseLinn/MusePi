@@ -284,8 +284,9 @@
 	}
 }
 
-/* Floating glass overlays (context menus, GuiSelect & useFloatingMenu popups,
- * dialogs, command palette, hover cards, onboarding card, task modal, toasts).
+/* Floating glass overlays & welcome suggestion chips (context menus, GuiSelect &
+ * useFloatingMenu popups, dialogs, command palette, hover cards, onboarding card,
+ * task modal, toasts, suggestion capsules).
  * Keeps each shell's own positioning (e.g. `position: fixed` on .gui-menu-popup)
  * and uses ::before for the 1.5px masked rim so .gui-liquid-glass::after rim
  * bands stay untouched. */
@@ -299,7 +300,8 @@
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
-		.gui-btw-card
+		.gui-btw-card,
+		.gui-suggest-chip
 	) {
 	isolation: isolate;
 }
@@ -314,7 +316,8 @@
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
-		.gui-btw-card
+		.gui-btw-card,
+		.gui-suggest-chip
 	)::before {
 	content: "";
 	position: absolute;
@@ -352,13 +355,33 @@
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
-		.gui-btw-card
+		.gui-btw-card,
+		.gui-suggest-chip
 	)::before {
 	background: radial-gradient(
 		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 84%, white 22%),
 		color-mix(in oklab, var(--color-accent, var(--accent)) 42%, transparent) 48%,
 		transparent 78%
+	);
+}
+
+.gui-suggest-chip::before {
+	padding: 1.25px;
+	background: radial-gradient(
+		160px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 88%, black 6%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 36%, transparent) 48%,
+		transparent 80%
+	);
+}
+
+[data-theme="dark"] .gui-suggest-chip::before {
+	background: radial-gradient(
+		160px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 82%, white 22%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 38%, transparent) 48%,
+		transparent 80%
 	);
 }
 
@@ -373,7 +396,8 @@
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
-		.gui-btw-card
+		.gui-btw-card,
+		.gui-suggest-chip
 	)::before {
 	display: none;
 }
@@ -389,7 +413,8 @@
 			.gui-task-modal-card,
 			.gui-action-toast-pane,
 			.gui-update-toast-pane,
-			.gui-btw-card
+			.gui-btw-card,
+			.gui-suggest-chip
 		)::before {
 		display: none;
 	}
@@ -438,35 +463,42 @@ html[data-prism-spectrum="mono"] {
 	--gui-prism-s3: color-mix(in oklab, var(--color-text) 14%, transparent);
 }
 
-/* Composer bottom-edge prism reflection (respects data-prism-rim="on" & reduced motion). */
-html[data-prism-rim="on"] .gui-composer-frame::after {
-	content: "";
-	position: absolute;
-	left: 16px;
-	right: 16px;
-	bottom: 0;
-	height: 2px;
-	border-radius: var(--radius-full);
-	pointer-events: none;
-	z-index: 3;
-	opacity: 0.72;
-	background: linear-gradient(
-		90deg,
-		transparent 0%,
-		var(--gui-prism-s0) 20%,
-		var(--gui-prism-s1) 42%,
-		var(--gui-prism-s2) 66%,
-		var(--gui-prism-s3) 84%,
-		transparent 100%
+/* Pointer-following prism rim on the composer frame & suggestion chips
+ * (respects data-prism-rim="on" & reduced motion).
+ * Keeps the 1.5px masked border ring driven by --gui-ptr-x / --gui-ptr-y /
+ * --gui-ptr-edge-a so the prism spectrum tracks the cursor smoothly around the
+ * frame perimeter instead of painting a static bar, while yielding to
+ * [data-enhancing]'s conic sweep. */
+html[data-prism-rim="on"] .gui-composer-frame:not([data-enhancing])::after {
+	opacity: var(--gui-ptr-edge-a, 0);
+	background: radial-gradient(
+		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		var(--gui-prism-s0) 0%,
+		var(--gui-prism-s1) 28%,
+		var(--gui-prism-s2) 54%,
+		var(--gui-prism-s3) 74%,
+		transparent 92%
 	);
 }
 
-:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-composer-frame::after {
+html[data-prism-rim="on"] .gui-suggest-chip::before {
+	background: radial-gradient(
+		160px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		var(--gui-prism-s0) 0%,
+		var(--gui-prism-s1) 34%,
+		var(--gui-prism-s2) 62%,
+		transparent 86%
+	);
+}
+
+:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-composer-frame:not([data-enhancing])::after,
+:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-suggest-chip::before {
 	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-composer-frame::after {
+	.gui-composer-frame:not([data-enhancing])::after,
+	.gui-suggest-chip::before {
 		display: none;
 	}
 }

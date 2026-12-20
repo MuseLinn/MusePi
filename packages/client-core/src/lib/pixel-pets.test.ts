@@ -102,11 +102,13 @@ describe("pixel-pets", () => {
 		}
 
 		const prompt = buildPixelPetDesignPrompt({ brief: "蓝白小海獭", name: "海獭" });
+		expect(prompt.startsWith("/skill:companion-design ")).toBe(true);
 		expect(prompt).toContain("16x14");
 		expect(prompt).toContain("蓝白小海獭");
 		expect(prompt).toContain("缪灵");
 		expect(prompt).toContain("1x2");
 		const refPrompt = buildPixelPetDesignPrompt({ brief: "参考这只柴犬", hasReferenceImage: true });
+		expect(refPrompt.startsWith("/skill:companion-design ")).toBe(true);
 		expect(refPrompt).toContain("附上一张参考图");
 		expect(refPrompt).toContain("不要机械缩图");
 		const parsed = parsePixelPetFromText(`Here it is:\n\`\`\`json\n${JSON.stringify(BUILTIN_PIXEL_PETS[0])}\n\`\`\``);

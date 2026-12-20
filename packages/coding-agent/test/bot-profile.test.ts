@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AORA_BODY_IDS, BOT_FACE_FAMILIES, BOT_TINTS, PET_BODY_IDS } from "@musepi/pi-coding-agent/bots/look";
+import {
+	AORA_BODY_IDS,
+	BOT_FACE_FAMILIES,
+	BOT_TINTS,
+	PET_BODY_IDS,
+	PIXEL_PET_BODY_IDS,
+} from "@musepi/pi-coding-agent/bots/look";
 import {
 	botHasAvatarPhoto,
 	readBot,
@@ -67,7 +73,11 @@ describe("manage_bot_profile", () => {
 		expect(result.avatar).toBe("orbs");
 		expect(result.color).toBe("#22c55e");
 		expect(result.families).toEqual([...BOT_FACE_FAMILIES]);
-		expect(result.styles).toEqual({ aora: [...AORA_BODY_IDS], pet: [...PET_BODY_IDS] });
+		expect(result.styles).toEqual({
+			aora: [...AORA_BODY_IDS],
+			pet: [...PET_BODY_IDS],
+			pixel: [...PIXEL_PET_BODY_IDS],
+		});
 		expect(result.colors).toEqual([...BOT_TINTS]);
 		expect((result.persona as { soul: string }).soul).toBe("先确认再动手。");
 		expect(result).not.toHaveProperty("preset");

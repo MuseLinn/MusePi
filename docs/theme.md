@@ -355,3 +355,50 @@ Use this workflow:
 - `$schema` in theme JSON is informational; runtime validation is enforced by a Zod schema in code.
 - `setTheme` failure falls back to `dark`; `previewTheme` failure does not replace current theme.
 - File watcher reload errors or temporary missing files keep the current loaded theme until a successful reload or explicit theme switch.
+
+## GUI theme plugins (Desktop / Client)
+
+The GUI supports purely declarative JSONC theme plugins (zero JS execution) alongside all 18 upgraded built-in presets.
+
+### Bundle layout and discovery
+
+The daemon `UiThemeService` (`themes.list`, `themes.import`, `themes.remove`) scans:
+
+1. `~/.musepi/plugins/<dir>/` (supports both Antigravity `plugin.json` + `themes/*.json` + `assets/*` and MusePi `package.json` `musepi.themes` directory/file declarations, plus `node_modules/*` packages declaring `musepi.themes`).
+2. `~/.musepi/agent/themes/gui/` for standalone imported JSONC files (separate from TUI themes under `~/.musepi/agent/themes/`).
+
+Limits and safety rules:
+
+- Max 32 themes per plugin, sorted by `id`; duplicate `id` keeps the first file.
+- Max 64 KiB per `.json`/`.jsonc` file; comments and trailing commas allowed; unknown fields dropped.
+- Reserved built-in ids and English/Chinese labels are skipped so plugins cannot hijack built-in presets.
+- Dark and Light themes sharing the same `label` automatically pair into a single entry in Unified mode.
+- Wallpapers (`home`, `chat`, `chatColumn`) must be relative paths contained inside the plugin directory (`.svg` ≤ 512 KiB sanitized via `sanitizeWallpaperSvg` permitting safe CSS `@keyframes`/`@media`, or `.webp`/`.png`/`.jpg`/`.jpeg` ≤ 4 MiB verified by magic bytes; `.gif` rejected). All wallpapers render strictly through `<img src="data:..." />`.
+- Changes under watched plugin roots or `~/.musepi/agent/themes/gui/` emit `themes.changed` for instant hot reload without switching the active theme automatically.
+
+### Schema (`themes/<id>.jsonc`)
+
+- `seeds`: opaque core colors (`background`, `foreground`, `primary`, `primaryForeground`, `codeForeground`) drive OKLCH derivation in `packages/client-core/src/lib/theme-plugin.ts` with automatic WCAG AA (`>= 4.5:1`) contrast clamping across all four surfaces and direct integration with `data-accent="theme"`. Optional extra seeds (`sidebar`, `card`, `inset`, `overlay`, `homeGlow`, `border`, `cardBorder`, `link`, `success`, `warning`, `error`, `*Strong`) override surfaces, borders, glows, and Strong Contrast (`data-contrast="strong"`).
+- `syntax`: optional MusePi tree-sitter token overrides (`comment`, `keyword`, `function`, `variable`, `string`, `number`, `type`, `operator`, `punctuation`, `codeBg`, `codeFg`) with automatic fallback mapping from Antigravity/Prism aliases (`className`, `constant`, `builtin`, `property`, `tag`, `attrName`, `attrValue`, `regex`).
+- `wallpapers`: optional `home`, `chat`, and `chatColumn` entries accepting `{ src, rendering: "auto" | "pixelated", opacity: (0, 1] }`.
+
+### Cordis plugin registration (`ctx.ui.theme`)
+
+Themes are also first-class Cordis plugin contributions:
+
+- Inside a Cordis plugin (`inject = ["ui"]`), call `ctx.ui.theme({ id, label, mode, seeds, syntax, wallpapers })` (or legacy façade `pi.registerUiTheme(...)`).
+- Registered themes live on the calling fiber's `extension.uiThemes` record and are automatically reclaimed when the fiber disposes, disables, or reloads.
+- `ExtensionService.list` (`uiThemes`) and `UiThemeService` (`themes.list`) merge Cordis-registered themes with declarative plugin packs and standalone user imports under the same reserved-name protection and `(mode, label)` pairing rules.
+- Cordis declaration reads are cached in memory (`contributionMemCache`) across repeated list calls, HMR invalidation is path-scoped (`invalidateExtensionPaths`), and unchanged 10s light polls in `slot-registry.ts` skip re-notifying subscribers.
+
+### Built-in theme upgrades
+
+All 18 built-in presets define rich profiles in `packages/client-core/src/lib/builtin-themes.ts`: live 4-tone swatches, cohesive 9-token tree-sitter syntax palettes (active when Code Theme is set to `Follow theme`), tailored Home radial glows, link/inline-code hues, and curated lightweight ambient SVG Home wallpapers (with `prefers-reduced-motion` support).
+
+### `/theme` command and `theme` skill
+
+The `@musepi/client-ui-theme` Cordis plugin owns the agent-facing theme authoring workflow directly inside its package (no legacy `bundled-skills` entry):
+
+- `packages/client/ui-theme/skills/theme/SKILL.md` — discovered as `/skill:theme` by the `musepi-plugins` provider.
+- `packages/client/ui-theme/skills/theme/scripts/validate-theme.ts` — standalone zero-dependency Bun validator checking JSONC syntax, reserved IDs, WCAG AA contrast (`>= 4.5:1`), path containment, SVG safety, and raster magic bytes.
+- `packages/client/ui-theme/commands/theme.md` — discovered as `/theme` via `musepi-plugins` slash-command discovery and expanded across TUI, ACP, and GUI (`commands.list` + `session.slashCommand`).

@@ -55,6 +55,12 @@
 	--warn: oklch(0.79 0.14 85);
 	--err: oklch(0.66 0.19 25);
 
+	/* theme atmosphere defaults (overridden per theme / plugin theme) */
+	--theme-home-glow: oklch(0.7507 0.1295 79.85 / 16%);
+	--theme-link: var(--accent);
+	--code-fg-inline: var(--accent);
+	--theme-wallpaper-veil: 0%;
+
 	/* hairlines */
 	--border: oklch(1 0 0 / 11%);
 	--border-strong: oklch(1 0 0 / 16%);
@@ -541,6 +547,10 @@
 	--warn: oklch(0.6 0.13 85);
 	--err: oklch(0.55 0.19 25);
 
+	--theme-home-glow: oklch(0.7507 0.1295 79.85 / 12%);
+	--theme-link: var(--accent);
+	--code-fg-inline: var(--accent);
+
 	--border: oklch(0 0 0 / 12%);
 	--border-strong: oklch(0 0 0 / 18%);
 	--ring: oklch(0.58 0.13 230 / 70%);
@@ -683,6 +693,10 @@
 		--ok: oklch(0.55 0.13 150);
 		--warn: oklch(0.6 0.13 85);
 		--err: oklch(0.55 0.19 25);
+
+		--theme-home-glow: oklch(0.7507 0.1295 79.85 / 12%);
+		--theme-link: var(--accent);
+		--code-fg-inline: var(--accent);
 
 		--border: oklch(0 0 0 / 10%);
 		--border-strong: oklch(0 0 0 / 15%);
@@ -1219,6 +1233,26 @@
 [data-ui-theme="solarized"] { --theme-hue: 210; }
 [data-ui-theme="vesper"] { --theme-hue: 45; }
 
+/* ── Strong Contrast axis (`data-contrast="strong"`) ──────────────────────
+ * Boosts structural hairlines and adds a 55% background veil over chat
+ * wallpapers so body prose, tool cards, and borders stay razor crisp. */
+[data-contrast="strong"] {
+	--border: oklch(1 0 0 / 24%);
+	--border-strong: oklch(1 0 0 / 34%);
+	--glass-hairline: color-mix(in srgb, var(--fg) 30%, transparent);
+	--glass-hairline-strong: color-mix(in srgb, var(--fg) 44%, transparent);
+	--theme-wallpaper-veil: 55%;
+}
+
+[data-theme="light"][data-contrast="strong"],
+[data-color-scheme="light"][data-contrast="strong"] {
+	--border: oklch(0 0 0 / 24%);
+	--border-strong: oklch(0 0 0 / 34%);
+	--glass-hairline: color-mix(in srgb, var(--fg) 28%, transparent);
+	--glass-hairline-strong: color-mix(in srgb, var(--fg) 42%, transparent);
+	--theme-wallpaper-veil: 55%;
+}
+
 /* Motion springs (motion.dev linear() curves — damped-spring physics).
  * Mirrors gui/src/styles/gui.css :root so peer-client components carry the
  * same easing language when rendered outside the GUI shell. */
@@ -1491,6 +1525,56 @@
 .gui-seg-item-label {
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.gui-seg-item-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	height: 17px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	transition: background 150ms ease-out, color 150ms ease-out;
+}
+
+.gui-seg-item[aria-checked="true"] .gui-seg-item-badge {
+	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+	color: var(--color-text);
+}
+
+.gui-seg-item-badge--live {
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-seg-item[aria-checked="true"] .gui-seg-item-badge--live {
+	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-seg-item-badge-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: currentColor;
+	flex: none;
+}
+
+.gui-seg-item-badge--danger {
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+	color: var(--color-danger);
+}
+
+.gui-seg-item[aria-checked="true"] .gui-seg-item-badge--danger {
+	background: color-mix(in oklab, var(--color-danger) 22%, transparent);
+	color: var(--color-danger);
 }
 
 /* Icon-only segments: fixed box so the header row keeps its 32px rhythm

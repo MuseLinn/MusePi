@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { MANAGED_SKILLS_PROVIDER_ID } from "../../autolearn/managed-skills";
-import { BUNDLED_SKILL_NAMES } from "../../bundled-skills/index";
+import { PRODUCT_SKILL_NAMES } from "../../plugins/prompt/product-skills/index";
 import { reset as resetCapabilities } from "../../capability";
 import type { Settings } from "../../config/settings";
 import { clearPluginRootsAndCaches, resolveOrDefaultProjectRegistryPath } from "../../discovery/helpers";
@@ -87,9 +87,9 @@ export interface SkillListItem {
  * skills.delete 的来源守卫：返回拒绝原因，null = 可卸载。
  *
  * 可卸载的只有"用户安装的文件技能"——native provider 在 user 级扫描
- * ~/.musepi/agent/skills，但该目录同时是随客户端分发的 bundled 技能的
- * 落盘点（ensureBundledSkills 一次性写入），两者 provider/level 完全相同，
- * 只能按 BUNDLED_SKILL_NAMES 名字区分；项目级、musepi-managed（auto-learn）
+ * ~/.musepi/agent/skills，但该目录同时是已退役 bundled 技能安装器留下的
+ * 落盘点，两者 provider/level 完全相同，只能按 PRODUCT_SKILL_NAMES 名字区分；
+ * 项目级、musepi-managed（auto-learn）、musepi-plugins（Cordis 插件包自有技能）
  * 与扩展虚拟技能（filePath === ""）一律拒绝。
  */
 export function skillDeleteBlockReason(skill: SkillListItem): string | null {
@@ -98,11 +98,12 @@ export function skillDeleteBlockReason(skill: SkillListItem): string | null {
 		skill.filePath === "" ||
 		src?.level !== "user" ||
 		src.provider === MANAGED_SKILLS_PROVIDER_ID ||
+		src.provider === "musepi-plugins" ||
 		src.provider === "extension"
 	) {
 		return "only user-level file skills can be deleted";
 	}
-	if (src.provider === "native" && BUNDLED_SKILL_NAMES.includes(skill.name)) {
+	if (src.provider === "native" && PRODUCT_SKILL_NAMES.includes(skill.name)) {
 		return "bundled skills ship with the client and cannot be uninstalled";
 	}
 	return null;

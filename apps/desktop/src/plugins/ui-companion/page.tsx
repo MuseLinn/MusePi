@@ -94,7 +94,7 @@ import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { PixelPetEditor } from "@musepi/client-ui-composer/src/composer/PixelPetEditor";
-import { GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { GuiSelect, HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 
 /** Style picker: the mode gate that decides which creation paths the
@@ -240,11 +240,15 @@ export function CompanionCard({
 	entry,
 	selected,
 	onSelect,
+	onEdit,
+	editLabel,
 	onDelete,
 }: {
 	entry: CompanionGridEntry;
 	selected: boolean;
 	onSelect(): void;
+	onEdit?(): void;
+	editLabel?: string;
 	onDelete?(): void;
 }): ReactNode {
 	return (
@@ -303,19 +307,37 @@ export function CompanionCard({
 					</span>
 					<span className="gui-pet-card__desc">{entry.description}</span>
 				</span>
-				{onDelete && (
-					<button
-						type="button"
-						className="gui-pet-card__delete"
-						aria-label={t("settings.deletePet")}
-						title={t("settings.deletePet")}
-						onClick={e => {
-							e.stopPropagation();
-							onDelete();
-						}}
-					>
-						<Icon name="delete-bin" className="h-3.5 w-3.5" />
-					</button>
+				{(onEdit || onDelete) && (
+					<div className="gui-pet-card__actions">
+						{onEdit && (
+							<button
+								type="button"
+								className="gui-pet-card__edit"
+								aria-label={editLabel ?? "编辑像素"}
+								title={editLabel ?? "编辑像素"}
+								onClick={e => {
+									e.stopPropagation();
+									onEdit();
+								}}
+							>
+								<Icon name="edit" className="h-3.5 w-3.5" />
+							</button>
+						)}
+						{onDelete && (
+							<button
+								type="button"
+								className="gui-pet-card__delete"
+								aria-label={t("settings.deletePet")}
+								title={t("settings.deletePet")}
+								onClick={e => {
+									e.stopPropagation();
+									onDelete();
+								}}
+							>
+								<Icon name="delete-bin" className="h-3.5 w-3.5" />
+							</button>
+						)}
+					</div>
 				)}
 			</div>
 		</SpotlightCard>
@@ -552,17 +574,51 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
 	const [customPixelPets, setCustomPixelPets] = useState<PixelPetDefinition[]>(() => loadCustomPixelPets());
 	const [editingPixelPet, setEditingPixelPet] = useState<PixelPetDefinition | null>(null);
+	const [lastEditingPixelPet, setLastEditingPixelPet] = useState<PixelPetDefinition | null>(null);
+	const [editorSeedSeq, setEditorSeedSeq] = useState(0);
 	const [studioMood, setStudioMood] = useState<PixelPetFrameName>("idle");
-	const [pixelSessionOpen, setPixelSessionOpen] = useState(false);
-	const [pixelBrief, setPixelBrief] = useState("");
-	const [pixelWithRefImage, setPixelWithRefImage] = useState(false);
-	const [pixelPromptCopied, setPixelPromptCopied] = useState(false);
+	const [pixelImportOpen, setPixelImportOpen] = useState(false);
 	const [pixelPasteText, setPixelPasteText] = useState("");
 	const [pixelPasteError, setPixelPasteError] = useState<string | null>(null);
+	const [pixelRefError, setPixelRefError] = useState<string | null>(null);
+	const pixelJsonInputRef = useRef<HTMLInputElement | null>(null);
 	const pixelRefImgInputRef = useRef<HTMLInputElement | null>(null);
 
-	const onPixelRefImagePicked = useCallback(async (file: File) => {
+	const openPixelEditor = useCallback((pet: PixelPetDefinition) => {
+		setPixelImportOpen(false);
+		setPixelRefError(null);
+		setEditingPixelPet(pet);
+		setLastEditingPixelPet(pet);
+		setEditorSeedSeq(s => s + 1);
+	}, []);
+
+	const onPixelJsonFilePicked = useCallback(async (file: File) => {
 		setPixelPasteError(null);
+		try {
+			const raw = await file.text();
+			const parsed = parsePixelPetFromText(raw);
+			if (!parsed) {
+				setPixelPasteError("未识别出有效的像素宠物 JSON，请检查包含 palette 与 4 个等长 frames。");
+				return;
+			}
+			const next = upsertCustomPixelPet(parsed);
+			setCustomPixelPets(next);
+			setPixelPasteText("");
+			setPixelImportOpen(false);
+			setSelectedPetId(parsed.id);
+			setCompanionArtId(parsed.id);
+			setLastUndo(null);
+			setTrialDesignId(null);
+			dispatchPetChanged();
+		} catch {
+			setPixelPasteError("读取 JSON 文件失败，请确认文件编码为 UTF-8。");
+		} finally {
+			if (pixelJsonInputRef.current) pixelJsonInputRef.current.value = "";
+		}
+	}, []);
+
+	const onPixelRefImagePicked = useCallback(async (file: File) => {
+		setPixelRefError(null);
 		try {
 			const bitmap = await createImageBitmap(file);
 			const w = Math.min(256, Math.max(16, bitmap.width));
@@ -578,17 +634,16 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 			const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 16) || "参考图像素宠物";
 			const draft = quantizeRgbaGridToPixelPet(img.data, w, h, { name: baseName, maxColors: 4 });
 			if (!draft) {
-				setPixelPasteError("参考图未能识别出前景轮廓，请换一张背景更简洁的图片。");
+				setPixelRefError("参考图未能识别出前景轮廓，请换一张背景更简洁的图片。");
 				return;
 			}
-			setPixelSessionOpen(false);
-			setEditingPixelPet(draft);
+			openPixelEditor(draft);
 		} catch {
-			setPixelPasteError("读取参考图失败，请确认是常见图片格式（PNG / JPG / WebP）。");
+			setPixelRefError("读取参考图失败，请确认是常见图片格式（PNG / JPG / WebP）。");
 		} finally {
 			if (pixelRefImgInputRef.current) pixelRefImgInputRef.current.value = "";
 		}
-	}, []);
+	}, [openPixelEditor]);
 	const [microReactions, setMicroReactions] = useState<boolean>(() => companionMicroReactionsEnabled());
 	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
@@ -637,6 +692,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 		setSelectedPetId(companionArtId());
 		setLastUndo(null);
 		setTrialDesignId(null);
+		if (mode !== "pixel") {
+			setPixelImportOpen(false);
+			setEditingPixelPet(null);
+		}
 		commit();
 	};
 	const pickCapsuleStyle = (next: CompanionCapsuleStyle): void => {
@@ -1318,132 +1377,129 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									<div className="gui-settings-row-desc">{t("settings.companionAppearanceDescription")}</div>
 								</div>
 								<div className="flex items-center gap-2">
-									<button
-										type="button"
-										className="gui-btn gui-btn--icon"
-										aria-label={t("companion.petRefresh")}
-										title={t("companion.petRefresh")}
-										onClick={() => {
-											setPetdex(loadSpritePackages());
-											setSelectedPetId(companionArtId());
-										}}
-									>
-										<Icon name="refresh" className="h-3.5 w-3.5" />
-									</button>
-									{style === "sprite" && (
-										<>
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => void importPetdex()}
-												disabled={importing || !isDesktopShell}
-												title={
-													isDesktopShell
-														? t("settings.importPetdex")
-														: t("settings.desktopPetNeedsDesktop")
-												}
-											>
-												<Icon name="add" className="h-3.5 w-3.5" />
-												{importing ? "…" : t("settings.importPetdex")}
-											</button>
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => void importCodexPet()}
-												disabled={importing || !isDesktopShell}
-												title={
-													isDesktopShell
-														? t("settings.importCodexSprite")
-														: t("settings.desktopPetNeedsDesktop")
-												}
-											>
-												<Icon name="download" className="h-3.5 w-3.5" />
-												{importing ? "…" : t("settings.importCodexSprite")}
-											</button>
-										</>
-									)}
-									{style === "pixel" && (
-										<div className="flex flex-wrap items-center gap-1.5">
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => {
-													setPixelSessionOpen(false);
-													setEditingPixelPet(createBlankPixelPet(16));
-												}}
-											>
-												<Icon name="add" className="h-3.5 w-3.5" />
-												新建像素
-											</button>
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => {
-													setPixelSessionOpen(false);
-													const current = findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!;
-													setEditingPixelPet(current.custom ? current : clonePixelPetAsCustom(current));
-												}}
-											>
-												<Icon name="edit" className="h-3.5 w-3.5" />
-												{findPixelPetById(selectedArtId)?.custom ? "编辑当前" : "基于当前创建"}
-											</button>
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary"
-												data-pixel-session-create=""
-												onClick={() => {
-													const prompt = buildPixelPetDesignPrompt({
-														brief: pixelBrief,
-														hasReferenceImage: pixelWithRefImage,
-													});
-													openNewChat();
-													prefillComposer(prompt);
-												}}
-											>
-												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
-											</button>
-											<button
-												type="button"
-												className={`gui-btn${pixelSessionOpen ? " gui-btn-primary" : ""}`}
-												data-pixel-session-toggle=""
-												onClick={() => {
-													setEditingPixelPet(null);
-													setPixelPasteError(null);
-													setPixelSessionOpen(v => !v);
-												}}
-											>
-												<Icon name="download" className="h-3.5 w-3.5" />
-												导入 JSON
-											</button>
-										</div>
-									)}
-									{style === "vector" && (
-										<div className="flex flex-wrap items-center gap-1.5">
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary"
-												data-vector-design-create=""
-												onClick={() => {
-													openNewChat();
-													prefillComposer(designPromptText);
-												}}
-											>
-												<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
-											</button>
-											{/* User SVG import — renderer-side file pick, no
-											 * desktop-shell gate (a file input works everywhere). */}
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={importSvgPet}
-												disabled={importing}
-												title={t("settings.importSvg")}
-											>
-												<Icon name="file-add" className="h-3.5 w-3.5" />
-												{importing ? "…" : t("settings.importSvg")}
-											</button>
-										</div>
-									)}
+									<div key={style} className="gui-pet-actions-swap">
+										{style === "sprite" && (
+											<>
+												<button
+													type="button"
+													className="gui-btn gui-btn--icon"
+													aria-label={t("companion.petRefresh")}
+													title={t("companion.petRefresh")}
+													onClick={() => {
+														setPetdex(loadSpritePackages());
+														setSelectedPetId(companionArtId());
+													}}
+												>
+													<Icon name="refresh" className="h-3.5 w-3.5" />
+												</button>
+												<button
+													type="button"
+													className="gui-btn"
+													onClick={() => void importPetdex()}
+													disabled={importing || !isDesktopShell}
+													title={
+														isDesktopShell
+															? t("settings.importPetdex")
+															: t("settings.desktopPetNeedsDesktop")
+													}
+												>
+													<Icon name="add" className="h-3.5 w-3.5" />
+													{importing ? "…" : t("settings.importPetdex")}
+												</button>
+												<button
+													type="button"
+													className="gui-btn"
+													onClick={() => void importCodexPet()}
+													disabled={importing || !isDesktopShell}
+													title={
+														isDesktopShell
+															? t("settings.importCodexSprite")
+															: t("settings.desktopPetNeedsDesktop")
+													}
+												>
+													<Icon name="download" className="h-3.5 w-3.5" />
+													{importing ? "…" : t("settings.importCodexSprite")}
+												</button>
+											</>
+										)}
+										{style === "pixel" && (
+											<>
+												<button
+													type="button"
+													className={`gui-btn${editingPixelPet ? " gui-btn--active" : ""}`}
+													data-pixel-draw-toggle=""
+													onClick={() => {
+														if (editingPixelPet) {
+															setEditingPixelPet(null);
+														} else {
+															openPixelEditor(createBlankPixelPet(16));
+														}
+													}}
+												>
+													<Icon name="edit" className="h-3.5 w-3.5" />
+													绘制像素
+												</button>
+												<button
+													type="button"
+													className={`gui-btn${pixelImportOpen ? " gui-btn--active" : ""}`}
+													data-pixel-import-toggle=""
+													onClick={() => {
+														setEditingPixelPet(null);
+														setPixelPasteError(null);
+														setPixelImportOpen(v => !v);
+													}}
+												>
+													<Icon name="download" className="h-3.5 w-3.5" />
+													导入 JSON
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-primary"
+													data-pixel-session-create=""
+													onClick={() => {
+														const prompt = buildPixelPetDesignPrompt({ brief: "" });
+														openNewChat();
+														prefillComposer(prompt, {
+															defer: true,
+															selector: ".gui-composer-editor--welcome",
+														});
+													}}
+												>
+													<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+												</button>
+											</>
+										)}
+										{style === "vector" && (
+											<>
+												{/* User SVG import — renderer-side file pick, no
+												 * desktop-shell gate (a file input works everywhere). */}
+												<button
+													type="button"
+													className="gui-btn"
+													onClick={importSvgPet}
+													disabled={importing}
+													title={t("settings.importSvg")}
+												>
+													<Icon name="file-add" className="h-3.5 w-3.5" />
+													{importing ? "…" : t("settings.importSvg")}
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-primary"
+													data-vector-design-create=""
+													onClick={() => {
+														openNewChat();
+														prefillComposer(designPromptText, {
+															defer: true,
+															selector: ".gui-composer-editor--welcome",
+														});
+													}}
+												>
+													<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
+												</button>
+											</>
+										)}
+									</div>
 									<input
 										ref={svgInputRef}
 										type="file"
@@ -1456,53 +1512,18 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											if (f) void onSvgPicked(f);
 										}}
 									/>
-								</div>
-								{importError && (
-									<p className="gui-pet-import-error" role="alert">
-										{importError}
-									</p>
-								)}
-							</div>
-						</div>
-						{style === "pixel" && pixelSessionOpen && (
-							<div className="gui-pixel-session-box" data-pixel-session-panel="">
-								<div className="gui-settings-row-label">按同款极简风格创作 / 导入 JSON</div>
-								<div className="gui-settings-row-desc">
-									提示词已内置「缪灵 / 小深鲸 / 珊瑚蟹 / 墨团猫」同源零描边 1×2 竖瞳规范；可直接上传参考图转 16×14 草稿微调，或勾上「附带参考图」交给 MusePi 会话提炼重绘。
-								</div>
-								<div className="flex flex-wrap items-center gap-2">
 									<input
-										type="text"
-										className="gui-input min-w-[200px] flex-1"
-										value={pixelBrief}
-										onChange={e => setPixelBrief(e.target.value)}
-										placeholder="例：圆润橘白小柴犬 / 戴护目镜的蓝鲸"
-										aria-label="像素宠物想法描述"
-									/>
-									<button
-										type="button"
-										className="gui-btn"
-										onClick={() => pixelRefImgInputRef.current?.click()}
-									>
-										<Icon name="file-image" className="h-3.5 w-3.5" />
-										参考图转草稿
-									</button>
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
-										onClick={() => {
-											const text = buildPixelPetDesignPrompt({
-												brief: pixelBrief,
-												hasReferenceImage: pixelWithRefImage,
-											});
-											void navigator.clipboard?.writeText(text).then(() => {
-												setPixelPromptCopied(true);
-												window.setTimeout(() => setPixelPromptCopied(false), 1800);
-											});
+										ref={pixelJsonInputRef}
+										type="file"
+										accept=".json,application/json"
+										className="hidden"
+										aria-hidden="true"
+										tabIndex={-1}
+										onChange={e => {
+											const f = e.target.files?.[0];
+											if (f) void onPixelJsonFilePicked(f);
 										}}
-									>
-										{pixelPromptCopied ? "已复制提示词" : "复制设计提示词"}
-									</button>
+									/>
 									<input
 										ref={pixelRefImgInputRef}
 										type="file"
@@ -1516,22 +1537,34 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										}}
 									/>
 								</div>
-								<label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--color-text-muted)]">
-									<input
-										type="checkbox"
-										checked={pixelWithRefImage}
-										onChange={e => setPixelWithRefImage(e.target.checked)}
-									/>
-									<span>附带参考图（在会话发送前粘贴或拖入图片，提示词会要求提炼轮廓而非机械缩图）</span>
-								</label>
+								{importError && (
+									<p className="gui-pet-import-error" role="alert">
+										{importError}
+									</p>
+								)}
+							</div>
+						</div>
+						<Reveal open={style === "pixel" && pixelImportOpen}>
+							<div className="gui-pixel-import-box" data-pixel-import-panel="">
+								<div className="gui-pixel-import-box__head">
+									<div className="gui-settings-row-label">导入像素宠物 JSON</div>
+									<button
+										type="button"
+										className="gui-btn gui-btn--small"
+										onClick={() => pixelJsonInputRef.current?.click()}
+									>
+										<Icon name="file-add" className="h-3.5 w-3.5" />
+										选择 .json 文件
+									</button>
+								</div>
 								<textarea
-									className="gui-input min-h-[84px] w-full resize-y font-mono text-[11.5px]"
+									className="gui-input min-h-[88px] w-full resize-y font-mono text-[11.5px]"
 									value={pixelPasteText}
 									onChange={e => {
 										setPixelPasteText(e.target.value);
 										setPixelPasteError(null);
 									}}
-									placeholder="将 MusePi 返回的 ```json ... ``` 或 JSON 粘贴到这里"
+									placeholder="粘贴像素宠物 JSON 或 MusePi 返回的 ```json 代码块"
 									aria-label="粘贴像素宠物 JSON"
 								/>
 								{pixelPasteError && (
@@ -1544,15 +1577,16 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										type="button"
 										className="gui-btn"
 										onClick={() => {
-											setPixelSessionOpen(false);
+											setPixelImportOpen(false);
 											setPixelPasteError(null);
 										}}
 									>
-										收起
+										取消
 									</button>
 									<button
 										type="button"
 										className="gui-btn gui-btn-primary"
+										disabled={pixelPasteText.trim().length === 0}
 										onClick={() => {
 											const parsed = parsePixelPetFromText(pixelPasteText);
 											if (!parsed) {
@@ -1565,7 +1599,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											setCustomPixelPets(next);
 											setPixelPasteText("");
 											setPixelPasteError(null);
-											setPixelSessionOpen(false);
+											setPixelImportOpen(false);
 											pickPet(parsed.id);
 										}}
 									>
@@ -1573,108 +1607,166 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									</button>
 								</div>
 							</div>
-						)}
+						</Reveal>
+						<Reveal open={style === "pixel" && editingPixelPet !== null}>
+							{lastEditingPixelPet && (
+								<div className="gui-pixel-editor-shell">
+									{!customPixelPets.some(item => item.id === lastEditingPixelPet.id) && (
+										<div className="gui-pixel-editor__templates">
+											<span className="gui-pixel-editor__templates-label">起稿方式</span>
+											<div className="flex flex-wrap items-center gap-1.5">
+												<button
+													type="button"
+													className="gui-pixel-chip"
+													onClick={() => openPixelEditor(createBlankPixelPet(16))}
+												>
+													空白画布
+												</button>
+												<button
+													type="button"
+													className="gui-pixel-chip"
+													onClick={() => {
+														const current = findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!;
+														openPixelEditor(clonePixelPetAsCustom(current));
+													}}
+												>
+													复制当前「{(findPixelPetById(selectedArtId) ?? BUILTIN_PIXEL_PETS[0]!).name}」
+												</button>
+												<button
+													type="button"
+													className="gui-pixel-chip"
+													onClick={() => pixelRefImgInputRef.current?.click()}
+												>
+													从参考图生成
+												</button>
+											</div>
+										</div>
+									)}
+									{pixelRefError && (
+										<p className="gui-pet-import-error" role="alert">
+											{pixelRefError}
+										</p>
+									)}
+									<PixelPetEditor
+										key={`${lastEditingPixelPet.id}-${editorSeedSeq}`}
+										initialPet={lastEditingPixelPet}
+										canDelete={Boolean(
+											lastEditingPixelPet.custom &&
+												customPixelPets.some(item => item.id === lastEditingPixelPet.id),
+										)}
+										onSave={saved => {
+											const next = upsertCustomPixelPet(saved);
+											setCustomPixelPets(next);
+											setEditingPixelPet(null);
+											pickPet(saved.id);
+										}}
+										onCancel={() => setEditingPixelPet(null)}
+										onDelete={() => {
+											const targetId = lastEditingPixelPet.id;
+											const next = deleteCustomPixelPet(targetId);
+											setCustomPixelPets(next);
+											setEditingPixelPet(null);
+											if (selectedArtId === targetId) {
+												pickPet(BUILTIN_PIXEL_PETS[0]!.id);
+											} else {
+												commit();
+											}
+										}}
+									/>
+								</div>
+							)}
+						</Reveal>
 						<button
 							type="button"
 							className="gui-pet-trigger"
 							aria-expanded={expanded}
 							onClick={() => setExpanded(v => !v)}
 						>
-							<span className="gui-pet-trigger__thumb">
-								{selectedEntry && selectedEntry.renderer === "aora" ? (
-									<AoraAvatar size={32} still />
-								) : selectedEntry?.pixelPet ? (
-									<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={32} />
-								) : selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
-									<SpriteSheetArt
-										mood="rest"
-										src={selectedEntry.src}
-										width={selectedEntry.width}
-										height={selectedEntry.height}
-										format={selectedEntry.format}
-										rows={selectedEntry.rows}
-										atlas={selectedEntry.atlas}
-										states={selectedEntry.states}
-										svgStates={selectedEntry.svgStates}
-										contentH={selectedEntry.contentH}
-										smooth={selectedEntry.smooth}
-									/>
-								) : (
-									<BuiltinCompanionArt mood="rest" gloss={decor.gloss} accessory={decor.accessory} />
-								)}
+							<span key={selectedEntry?.id ?? "builtin"} className="gui-pet-trigger__content">
+								<span className="gui-pet-trigger__thumb">
+									{selectedEntry && selectedEntry.renderer === "aora" ? (
+										<AoraAvatar size={32} still />
+									) : selectedEntry?.pixelPet ? (
+										<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={32} />
+									) : selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+										<SpriteSheetArt
+											mood="rest"
+											src={selectedEntry.src}
+											width={selectedEntry.width}
+											height={selectedEntry.height}
+											format={selectedEntry.format}
+											rows={selectedEntry.rows}
+											atlas={selectedEntry.atlas}
+											states={selectedEntry.states}
+											svgStates={selectedEntry.svgStates}
+											contentH={selectedEntry.contentH}
+											smooth={selectedEntry.smooth}
+										/>
+									) : (
+										<BuiltinCompanionArt mood="rest" gloss={decor.gloss} accessory={decor.accessory} />
+									)}
+								</span>
+								<span className="gui-pet-trigger__name">{selectedEntry?.name ?? t("settings.builtinPet")}</span>
 							</span>
-							<span className="gui-pet-trigger__name">{selectedEntry?.name ?? t("settings.builtinPet")}</span>
 							<Icon
 								name="arrow-down"
 								className={`gui-pet-trigger__chevron${expanded ? " gui-pet-trigger__chevron--open" : ""}`}
 							/>
 						</button>
 						<Reveal open={expanded}>
-							<div className="gui-pet-grid" role="radiogroup" aria-label={t("settings.companionAppearance")}>
-								{userEntriesForStyle.length > 0 && (
-									<div className="gui-pet-group-label">{t("settings.petImported")}</div>
-								)}
-								{userEntriesForStyle.map(entry => (
-									<CompanionCard
-										key={entry.id}
-										entry={entry}
-										selected={entry.id === selectedArtId}
-										onSelect={() => pickPet(entry.id)}
-										onDelete={() => {
-											if (entry.mode === "pixel") {
-												const next = deleteCustomPixelPet(entry.id);
-												setCustomPixelPets(next);
-												if (selectedArtId === entry.id) {
-													pickPet(BUILTIN_PIXEL_PETS[0]!.id);
-												} else {
-													commit();
-												}
-											} else {
-												removePet(entry.id);
+							<HeightMorph morphKey={style}>
+								<div className="gui-pet-grid" role="radiogroup" aria-label={t("settings.companionAppearance")}>
+									{userEntriesForStyle.length > 0 && (
+										<div className="gui-pet-group-label">{t("settings.petImported")}</div>
+									)}
+									{userEntriesForStyle.map(entry => (
+										<CompanionCard
+											key={entry.id}
+											entry={entry}
+											selected={entry.id === selectedArtId}
+											onSelect={() => pickPet(entry.id)}
+											onEdit={
+												entry.pixelPet
+													? () => openPixelEditor(entry.pixelPet!)
+													: undefined
 											}
-										}}
-									/>
-								))}
-								{presetEntriesForStyle.length > 0 && (
-									<div className="gui-pet-group-label">{t("settings.petPresets")}</div>
-								)}
-								{presetEntriesForStyle.map(entry => (
-									<CompanionCard
-										key={entry.id}
-										entry={entry}
-										selected={entry.id === selectedArtId}
-										onSelect={() => pickPet(entry.id)}
-									/>
-								))}
-							</div>
+											editLabel="编辑像素"
+											onDelete={() => {
+												if (entry.mode === "pixel") {
+													const next = deleteCustomPixelPet(entry.id);
+													setCustomPixelPets(next);
+													if (selectedArtId === entry.id) {
+														pickPet(BUILTIN_PIXEL_PETS[0]!.id);
+													} else {
+														commit();
+													}
+												} else {
+													removePet(entry.id);
+												}
+											}}
+										/>
+									))}
+									{presetEntriesForStyle.length > 0 && (
+										<div className="gui-pet-group-label">{t("settings.petPresets")}</div>
+									)}
+									{presetEntriesForStyle.map(entry => (
+										<CompanionCard
+											key={entry.id}
+											entry={entry}
+											selected={entry.id === selectedArtId}
+											onSelect={() => pickPet(entry.id)}
+											onEdit={
+												entry.pixelPet
+													? () => openPixelEditor(clonePixelPetAsCustom(entry.pixelPet!))
+													: undefined
+											}
+											editLabel="复制并编辑"
+										/>
+									))}
+								</div>
+							</HeightMorph>
 						</Reveal>
-						{style === "pixel" && editingPixelPet && (
-							<PixelPetEditor
-								initialPet={editingPixelPet}
-								canDelete={Boolean(
-									editingPixelPet.custom && customPixelPets.some(item => item.id === editingPixelPet.id),
-								)}
-								onSave={saved => {
-									const next = upsertCustomPixelPet(saved);
-									setCustomPixelPets(next);
-									setEditingPixelPet(null);
-									pickPet(saved.id);
-								}}
-								onCancel={() => setEditingPixelPet(null)}
-								onDelete={() => {
-									const targetId = editingPixelPet.id;
-									const next = deleteCustomPixelPet(targetId);
-									setCustomPixelPets(next);
-									setEditingPixelPet(null);
-									if (selectedArtId === targetId) {
-										pickPet(BUILTIN_PIXEL_PETS[0]!.id);
-									} else {
-										commit();
-									}
-								}}
-							/>
-						)}
-						{style === "sprite" && (
+						<Reveal open={style === "sprite"}>
 							<CompanionMarket
 								petdex={petdex}
 								onInstalled={pkg => {
@@ -1693,7 +1785,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									pickPet(pkg.id);
 								}}
 							/>
-						)}
+						</Reveal>
 					</>
 				)}
 			</div>
@@ -1774,7 +1866,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								})}
 							</div>
 						)}
-						{promptOpen && (
+						<Reveal open={promptOpen}>
 							<div className="gui-settings-group-card mt-2" data-agent-design-prompt="">
 								<div className="gui-settings-row">
 									<textarea
@@ -1833,7 +1925,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									</button>
 								</div>
 							</div>
-						)}
+						</Reveal>
 						{designsLoading && designs.length === 0 ? (
 							<div className="gui-settings-row">
 								<div className="gui-settings-row-desc">{t("settings.agentDesignLoading")}</div>

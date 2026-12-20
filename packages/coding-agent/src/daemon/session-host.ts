@@ -1800,6 +1800,10 @@ export class DaemonSessionHost {
 	#notifyBotsActivity(): void {
 		this.#onBotsActivity?.();
 	}
+	#onReactionsChanged: ((sessionId: string, entryId: string, reactions: ReactionEntry[]) => void) | null = null;
+	setOnReactionsChanged(handler: (sessionId: string, entryId: string, reactions: ReactionEntry[]) => void): void {
+		this.#onReactionsChanged = handler;
+	}
 	/** Receivers blocked in `ask_delegator`, keyed by work id: the resolver the
 	 *  delegator's `answer_work` call fires. The chat-reply path races the same
 	 *  waiter (first answer wins); see askDelegatorOnWork. */
@@ -3923,6 +3927,7 @@ export class DaemonSessionHost {
 		const key = reactionKey(input.sessionId, input.entryId);
 		const { entries, changed } = this.#reactions.toggleUser(key, emoji);
 		if (changed) {
+			this.#onReactionsChanged?.(input.sessionId, input.entryId, entries);
 			const own = entries.find(entry => entry.by === "user")?.emoji;
 			// Answer settlement (W374): a 👍/👎 newly left on the newest
 			// assistant message settles a pending ask (or, for 👍, a parked
@@ -4043,8 +4048,19 @@ export class DaemonSessionHost {
 		const live = this.get(sessionId) ?? (await this.activate(sessionId).catch(() => null));
 		if (!live) return { ok: false, error: "this bot has no live session to react in" };
 		const entries = live.agentSession.sessionManager.getEntries().filter(entry => entry.type === "message");
+		const entryViewKey = (entry: (typeof entries)[number]): string => {
+			const msg = entry.message as { role?: unknown; timestamp?: unknown };
+			if (typeof msg.timestamp === "number" && Number.isFinite(msg.timestamp)) {
+				try {
+					return messageKey(entry.message as Parameters<typeof messageKey>[0]);
+				} catch {
+					// fall back to SDK entry id
+				}
+			}
+			return entry.id;
+		};
 		const target = input.messageId
-			? entries.find(entry => entry.id === input.messageId)
+			? entries.find(entry => entry.id === input.messageId || entryViewKey(entry) === input.messageId)
 			: [...entries].reverse().find(entry => entry.type === "message" && entry.message.role === "user");
 		if (!target) {
 			return {
@@ -4055,14 +4071,18 @@ export class DaemonSessionHost {
 			};
 		}
 		const botName = botNameForListing(botId, this.agentDir()) ?? botId;
-		const key = reactionKey(sessionId, target.id);
+		const resolvedEntryId = entryViewKey(target);
+		const key = reactionKey(sessionId, resolvedEntryId);
 		const { entries: after, changed } = this.#reactions.set(
 			key,
 			{ by: botId, name: botName },
 			input.on ? emoji : null,
 		);
+		if (changed) {
+			this.#onReactionsChanged?.(sessionId, resolvedEntryId, after);
+		}
 		const ownEmoji = after.find(entry => entry.by === botId)?.emoji;
-		return { ok: true, entryId: target.id, changed, ...(ownEmoji ? { ownEmoji } : {}) };
+		return { ok: true, entryId: resolvedEntryId, changed, ...(ownEmoji ? { ownEmoji } : {}) };
 	}
 
 	/** The newest assistant prose a settled turn left after `baseline` (the
@@ -7176,22 +7196,33 @@ export class DaemonSessionHost {
 			live.durableToolIntentSeqs.delete(event);
 			const seq = durableSeq ?? (live.journal ? live.journal.append(wireEvent) : 0);
 			live.view.apply(wireEvent);
-			// Custom-role messages (room lines, advisor cards) are not part of the
-			// messages projection, so the incremental persist in schedulePersist
-			// would leave the snapshot JSON up to a second behind. Persist the
-			// view snapshot now so a line is readable the moment it lands (and a
-			// restart or a store reader never misses it).
-			if (wireEvent.type === "message_start" && "customType" in wireEvent.message) {
+			// Persist immediately on custom-role lines and turn-lifecycle endings
+			// (`message_end`, `turn_end`, `agent_end`) so a crash, abrupt quit,
+			// or reload right after a reply finishes can never reopen a stale
+			// `isStreaming: true` mid-stream snapshot (which `#finalizeInterruptedTail`
+			// would falsely label INTERRUPTED / "Request was aborted").
+			const persistNow =
+				(wireEvent.type === "message_start" && "customType" in wireEvent.message) ||
+				wireEvent.type === "message_end" ||
+				wireEvent.type === "turn_end" ||
+				wireEvent.type === "agent_end";
+			if (persistNow) {
+				if (persistTimer) {
+					clearTimeout(persistTimer);
+					persistTimer = undefined;
+				}
 				try {
-					this.#store.upsert(sessionId, live.view.snapshot(), null, { force: true });
+					this.#store.upsert(sessionId, live.view.snapshot(), parentId, { force: true });
 				} catch (error) {
-					logger.warn("custom-message snapshot persist failed", {
+					logger.warn("lifecycle snapshot persist failed", {
 						sessionId,
+						event: wireEvent.type,
 						error: error instanceof Error ? error.message : String(error),
 					});
 				}
+			} else {
+				schedulePersist();
 			}
-			schedulePersist();
 			// Compact when the journal crosses a bound: fold the materialized
 			// snapshot into a checkpoint and trim. Checked amortized (every
 			// 200th event) so the read is cheap.
@@ -8899,7 +8930,10 @@ export class DaemonSessionHost {
 				if (view) {
 					const newestPersistedTs =
 						tailed.snapshot.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
-					if (!(await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs))) {
+					const cachedStreaming = Boolean(
+						(tailed.snapshot.state as { isStreaming?: boolean } | undefined)?.isStreaming,
+					);
+					if (!(await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs, cachedStreaming))) {
 						const complete = tailed.totalEntries <= tailLimit;
 						const snap = idleHistory(view, { seedProjections: complete });
 						const firstKept = snap.entries[0] as { id?: unknown } | undefined;
@@ -8929,7 +8963,8 @@ export class DaemonSessionHost {
 			if (view) {
 				const newestPersistedTs =
 					persisted.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
-				preferSdkTranscript = await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs);
+				const cachedStreaming = Boolean((persisted.state as { isStreaming?: boolean } | undefined)?.isStreaming);
+				preferSdkTranscript = await this.#sdkSupersedesCachedHistory(sessionId, newestPersistedTs, cachedStreaming);
 				if (!preferSdkTranscript) return idleHistory(view);
 			}
 		}
@@ -9058,13 +9093,18 @@ export class DaemonSessionHost {
 	 * persists entries synchronously per record while snapshot and journal
 	 * writes go through an async chain. Ties keep the cached projection.
 	 */
-	async #sdkSupersedesCachedHistory(sessionId: string, cachedNewestTs: string | null): Promise<boolean> {
-		if (cachedNewestTs === null) return false;
-		const cachedMs = Date.parse(cachedNewestTs);
-		if (!Number.isFinite(cachedMs)) return false;
+	async #sdkSupersedesCachedHistory(
+		sessionId: string,
+		cachedNewestTs: string | null,
+		cachedStreaming = false,
+	): Promise<boolean> {
+		if (cachedNewestTs === null && !cachedStreaming) return false;
+		const cachedMs = cachedNewestTs !== null ? Date.parse(cachedNewestTs) : Number.NaN;
+		if (!cachedStreaming && !Number.isFinite(cachedMs)) return false;
 		const { resolveResumableSession } = await import("../session/session-listing");
 		const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
 		if (!match) return false;
+		if (cachedStreaming) return true;
 		const sdkMs = await readSdkNewestTimestamp(match.session.path);
 		if (sdkMs === null) return false;
 		return sdkMs > cachedMs;

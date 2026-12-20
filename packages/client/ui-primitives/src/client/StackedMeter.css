@@ -1,0 +1,66 @@
+/* ── StackedMeter: multi-segment proportional bar with hover linkage ────── */
+
+.gui-stacked-meter {
+	display: flex;
+	align-items: stretch;
+	gap: 2px;
+	width: 100%;
+	height: 7px;
+	padding: 1px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	box-shadow: inset 0 1px 2px oklch(0 0 0 / 16%);
+	overflow: hidden;
+}
+
+.gui-stacked-meter[data-size="sm"] {
+	height: 5px;
+	padding: 0;
+	gap: 1.5px;
+}
+
+.gui-stacked-meter__seg {
+	height: 100%;
+	border-radius: 999px;
+	transition:
+		width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease,
+		filter 160ms ease;
+	cursor: default;
+}
+
+.gui-stacked-meter[data-has-active="true"] .gui-stacked-meter__seg {
+	opacity: 0.34;
+}
+
+.gui-stacked-meter[data-has-active="true"] .gui-stacked-meter__seg[data-active="true"],
+.gui-stacked-meter__seg:hover {
+	opacity: 1;
+	filter: brightness(1.16) saturate(1.12);
+}
+
+.gui-stacked-meter__seg[data-tone="input"] {
+	background: linear-gradient(90deg, #4c8dff, #6aa2ff);
+}
+
+.gui-stacked-meter__seg[data-tone="cache-read"],
+.gui-stacked-meter__seg[data-tone="success"] {
+	background: linear-gradient(90deg, #2fb377, #45cf90);
+}
+
+.gui-stacked-meter__seg[data-tone="cache-write"],
+.gui-stacked-meter__seg[data-tone="warn"] {
+	background: linear-gradient(90deg, #f29d38, #f9bc5c);
+}
+
+.gui-stacked-meter__seg[data-tone="output"] {
+	background: linear-gradient(90deg, #8e6eff, #ad94ff);
+}
+
+.gui-stacked-meter__seg[data-tone="accent"] {
+	background: var(--color-accent);
+}
+
+.gui-stacked-meter__seg[data-tone="hot"] {
+	background: linear-gradient(90deg, #ef4444, #fb7185);
+}

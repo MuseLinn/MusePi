@@ -285,4 +285,31 @@ describe("session derive cache registry", () => {
 		expect(second).not.toBe(first);
 		resetSessionDeriveCaches();
 	});
+
+	test("headless leading turn parity before and after user message backfill", () => {
+		const cache = createTurnDeriveCache();
+		const headless: SessionEntry[] = [
+			assistantToolCall("c1"),
+			toolResult("c1"),
+			assistantToolCall("c2"),
+			toolResult("c2"),
+			assistantText("done"),
+		];
+		expectParity(headless, false);
+		expectParity(headless, true);
+
+		const beforeBackfill = deriveTurns(headless, false, cache);
+		expect(beforeBackfill.folds).toHaveLength(1);
+		expect(beforeBackfill.folds[0]!.startIdx).toBe(-1);
+		expect(beforeBackfill.folds[0]!.headerIdx).toBe(0);
+
+		const afterBackfill: SessionEntry[] = [userMsg("original prompt"), ...headless];
+		const after = deriveTurns(afterBackfill, false, cache);
+		const uncachedAfter = deriveTurnsUncached(afterBackfill, false);
+		expect(after.folds).toEqual(uncachedAfter.folds);
+		expect(after.units).toEqual(uncachedAfter.units);
+		expect(after.folds).toHaveLength(1);
+		expect(after.folds[0]!.startIdx).toBe(0);
+		expect(after.folds[0]!.headerIdx).toBe(1);
+	});
 });

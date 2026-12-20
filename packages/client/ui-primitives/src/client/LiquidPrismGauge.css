@@ -1,0 +1,367 @@
+/* ── LiquidPrismGauge: MusePi liquid-glass prism orb meter ──────────────────
+ * Pure GPU-composited wave, bubble & click-ripple motion (transform/opacity).
+ * Zero JS rAF loops; pauses cleanly under prefers-reduced-motion / motion-off. */
+
+.gui-liquid-orb {
+	--orb-size: 76px;
+	--orb-px: 34%;
+	--orb-py: 20%;
+	--orb-c1: color-mix(in oklab, var(--color-accent) 95%, #f9a8d4 16%);
+	--orb-c2: color-mix(in oklab, var(--color-accent) 55%, #6366f1 45%);
+	--orb-c3: color-mix(in oklab, var(--color-accent) 78%, #67e8f9 26%);
+	--orb-rim: color-mix(in oklab, var(--color-accent) 48%, #818cf8 20%);
+	--orb-aura: color-mix(in oklab, var(--color-accent) 26%, transparent);
+	--orb-wave-speed: 5.2s;
+	--orb-wave-back-speed: 7.8s;
+	position: relative;
+	width: var(--orb-size);
+	height: var(--orb-size);
+	flex-shrink: 0;
+	border-radius: 50%;
+	contain: layout style paint;
+	user-select: none;
+	background: radial-gradient(
+		circle at 35% 26%,
+		color-mix(in oklab, var(--color-text) 10%, transparent),
+		color-mix(in oklab, var(--color-surface) 90%, transparent) 74%
+	);
+	box-shadow:
+		inset 0 1px 2px oklch(1 0 0 / 18%),
+		inset 0 -8px 16px oklch(0 0 0 / 34%),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 14%, transparent),
+		0 6px 18px -6px var(--orb-aura);
+	overflow: hidden;
+	isolation: isolate;
+	transition:
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 240ms ease;
+}
+
+.gui-liquid-orb[data-interactive="true"] {
+	cursor: pointer;
+}
+
+.gui-liquid-orb[data-interactive="true"]:hover {
+	transform: scale(1.035);
+	box-shadow:
+		inset 0 1px 3px oklch(1 0 0 / 24%),
+		inset 0 -8px 16px oklch(0 0 0 / 32%),
+		inset 0 0 0 1px color-mix(in oklab, var(--orb-rim) 72%, transparent),
+		0 8px 22px -4px var(--orb-aura);
+}
+
+.gui-liquid-orb[data-interactive="true"]:active {
+	transform: scale(0.975);
+}
+
+.gui-liquid-orb[data-interactive="true"]:focus-visible {
+	outline: 1.5px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-liquid-orb[data-tone="warn"] {
+	--orb-c1: #fcd34d;
+	--orb-c2: #f59e0b;
+	--orb-c3: #fb923c;
+	--orb-rim: color-mix(in oklab, #f59e0b 58%, transparent);
+	--orb-aura: color-mix(in oklab, #f59e0b 32%, transparent);
+	--orb-wave-speed: 3.8s;
+	--orb-wave-back-speed: 5.8s;
+}
+
+.gui-liquid-orb[data-tone="hot"] {
+	--orb-c1: #fda4af;
+	--orb-c2: #ef4444;
+	--orb-c3: #f43f5e;
+	--orb-rim: color-mix(in oklab, #ef4444 66%, transparent);
+	--orb-aura: color-mix(in oklab, #ef4444 38%, transparent);
+	--orb-wave-speed: 2.9s;
+	--orb-wave-back-speed: 4.4s;
+}
+
+.gui-liquid-orb[data-tone="idle"] {
+	--orb-c1: color-mix(in oklab, var(--color-text) 20%, transparent);
+	--orb-c2: color-mix(in oklab, var(--color-text) 10%, transparent);
+	--orb-c3: color-mix(in oklab, var(--color-text) 15%, transparent);
+	--orb-rim: color-mix(in oklab, var(--color-text) 16%, transparent);
+	--orb-aura: transparent;
+}
+
+/* Liquid fill layer positioned by percentage from bottom */
+.gui-liquid-orb__fill {
+	position: absolute;
+	inset: 0;
+	transform: translate3d(0, var(--orb-offset, 100%), 0);
+	transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
+}
+
+.gui-liquid-orb__wave {
+	position: absolute;
+	left: 0;
+	top: -7px;
+	width: 200%;
+	height: 14px;
+	will-change: transform;
+}
+
+.gui-liquid-orb__wave--back {
+	opacity: 0.46;
+	animation: gui-orb-wave var(--orb-wave-back-speed) linear infinite;
+}
+
+.gui-liquid-orb__wave--front {
+	opacity: 0.94;
+	animation: gui-orb-wave var(--orb-wave-speed) linear infinite reverse;
+}
+
+.gui-liquid-orb__body {
+	position: absolute;
+	inset: 5px 0 -100% 0;
+	background: linear-gradient(
+		180deg,
+		var(--orb-c1) 0%,
+		var(--orb-c3) 26%,
+		var(--orb-c2) 64%,
+		color-mix(in oklab, var(--orb-c2) 66%, #000 34%) 100%
+	);
+}
+
+/* Subtle caustic glow along the meniscus surface */
+.gui-liquid-orb__body::before {
+	content: "";
+	position: absolute;
+	left: 10%;
+	right: 10%;
+	top: -2px;
+	height: 5px;
+	border-radius: 999px;
+	background: oklch(1 0 0 / 28%);
+	filter: blur(2px);
+}
+
+@keyframes gui-orb-wave {
+	from {
+		transform: translate3d(0, 0, 0);
+	}
+	to {
+		transform: translate3d(-50%, 0, 0);
+	}
+}
+
+/* Rising translucent micro-bubbles inside the liquid */
+.gui-liquid-orb__bubble {
+	position: absolute;
+	bottom: 4px;
+	border-radius: 50%;
+	background: oklch(1 0 0 / 38%);
+	pointer-events: none;
+	will-change: transform, opacity;
+	animation: gui-orb-bubble var(--b-dur, 4.6s) ease-in infinite;
+	animation-delay: var(--b-delay, 0s);
+}
+
+.gui-liquid-orb__bubble--1 {
+	left: 26%;
+	width: 4px;
+	height: 4px;
+	--b-dur: 4.2s;
+	--b-delay: 0s;
+}
+
+.gui-liquid-orb__bubble--2 {
+	left: 58%;
+	width: 3px;
+	height: 3px;
+	--b-dur: 5.4s;
+	--b-delay: 1.5s;
+}
+
+.gui-liquid-orb__bubble--3 {
+	left: 42%;
+	width: 2.5px;
+	height: 2.5px;
+	--b-dur: 3.7s;
+	--b-delay: 2.7s;
+}
+
+@keyframes gui-orb-bubble {
+	0% {
+		transform: translate3d(0, 0, 0) scale(0.7);
+		opacity: 0;
+	}
+	25% {
+		opacity: 0.72;
+	}
+	85% {
+		opacity: 0.22;
+	}
+	100% {
+		transform: translate3d(2px, -38px, 0) scale(1.15);
+		opacity: 0;
+	}
+}
+
+/* Etched 85% auto-compact horizon line across the glass */
+.gui-liquid-orb__threshold {
+	position: absolute;
+	left: 10%;
+	right: 10%;
+	height: 1px;
+	border-top: 1px dashed color-mix(in oklab, var(--color-text) 28%, transparent);
+	pointer-events: none;
+	z-index: 2;
+}
+
+.gui-liquid-orb[data-tone="warn"] .gui-liquid-orb__threshold,
+.gui-liquid-orb[data-tone="hot"] .gui-liquid-orb__threshold {
+	border-top-color: var(--orb-rim);
+	animation: gui-orb-threshold-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes gui-orb-threshold-pulse {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* Click / tap shockwave ripple */
+.gui-liquid-orb__ripple {
+	position: absolute;
+	inset: 8px;
+	border-radius: 50%;
+	border: 1.5px solid oklch(1 0 0 / 48%);
+	opacity: 0;
+	pointer-events: none;
+	z-index: 3;
+	will-change: transform, opacity;
+}
+
+.gui-liquid-orb[data-rippling="true"] .gui-liquid-orb__ripple {
+	animation: gui-orb-ripple 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes gui-orb-ripple {
+	0% {
+		transform: scale(0.45);
+		opacity: 0.85;
+	}
+	100% {
+		transform: scale(1.32);
+		opacity: 0;
+	}
+}
+
+/* Specular glass crescent (tracks pointer on hover) + prism rim */
+.gui-liquid-orb__glass {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	pointer-events: none;
+	z-index: 3;
+	background:
+		radial-gradient(
+			58% 42% at var(--orb-px) var(--orb-py),
+			oklch(1 0 0 / 26%) 0%,
+			oklch(1 0 0 / 5%) 54%,
+			transparent 72%
+		),
+		radial-gradient(84% 44% at 50% 96%, var(--orb-rim) 0%, transparent 66%);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--orb-rim) 58%, transparent);
+}
+
+/* Center readout floating inside the orb */
+.gui-liquid-orb__center {
+	position: relative;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	text-shadow: 0 1px 6px oklch(0 0 0 / 48%);
+}
+
+.gui-liquid-orb__pct {
+	display: inline-flex;
+	align-items: baseline;
+	font-family: var(--font-mono, ui-monospace, "SFMono-Regular", monospace);
+	font-size: 18px;
+	font-weight: 700;
+	line-height: 1;
+	letter-spacing: -0.02em;
+	color: var(--color-text);
+}
+
+.gui-liquid-orb__unit {
+	font-size: 10px;
+	font-weight: 600;
+	margin-left: 1px;
+	opacity: 0.78;
+}
+
+.gui-liquid-orb__alt {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	animation: gui-orb-alt-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-liquid-orb__alt-val {
+	font-family: var(--font-mono, ui-monospace, "SFMono-Regular", monospace);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	color: var(--color-text);
+}
+
+.gui-liquid-orb__alt-lbl {
+	font-size: 9.5px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--color-text-muted);
+	opacity: 0.9;
+}
+
+@keyframes gui-orb-alt-in {
+	from {
+		opacity: 0;
+		transform: scale(0.92);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-liquid-orb__wave,
+	.gui-liquid-orb__bubble,
+	.gui-liquid-orb__threshold,
+	.gui-liquid-orb__ripple,
+	.gui-liquid-orb__alt {
+		animation: none;
+	}
+	.gui-liquid-orb__bubble {
+		opacity: 0;
+	}
+}
+
+.gui-motion-off .gui-liquid-orb__wave,
+.gui-motion-off .gui-liquid-orb__bubble,
+.gui-motion-off .gui-liquid-orb__threshold,
+.gui-motion-off .gui-liquid-orb__ripple,
+.gui-motion-off .gui-liquid-orb__alt {
+	animation: none;
+}
+
+.gui-motion-off .gui-liquid-orb__bubble {
+	opacity: 0;
+}

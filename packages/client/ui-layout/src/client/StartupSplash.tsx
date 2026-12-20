@@ -1,8 +1,16 @@
 import { BlurText, t } from "@musepi/client-core";
-import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
+import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
+import {
+	readSplashMascot,
+	resolveSplashMascotArt,
+	SPLASH_MASCOT_EVENT,
+	type SplashMascotValue,
+} from "@musepi/client-core/src/lib/splash-mascot";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
+import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { StatusText } from "@musepi/client-ui-status/client";
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 /** Boot stage the shell is currently in. Owned by app.tsx boot(); the splash
  *  only names it so a slow start shows WHERE it is stuck rather than a
@@ -238,6 +246,79 @@ export function BootRecoveryActions(): ReactNode {
 	);
 }
 
+function isMotionReduced(): boolean {
+	if (typeof window === "undefined") return false;
+	if (document.documentElement.classList.contains("gui-motion-off")) return true;
+	try {
+		return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	} catch {
+		return false;
+	}
+}
+
+/** Subscribes to the stored startup splash mascot and companion changes so
+ *  switching either updates the splash / Settings preview live. */
+export function useSplashMascot(override?: SplashMascotValue): SplashMascotValue {
+	const [value, setValue] = useState<SplashMascotValue>(() => override ?? readSplashMascot());
+	useEffect(() => {
+		if (override !== undefined) {
+			setValue(override);
+			return;
+		}
+		const refresh = (): void => setValue(readSplashMascot());
+		refresh();
+		window.addEventListener(SPLASH_MASCOT_EVENT, refresh);
+		window.addEventListener(PET_CHANGED_EVENT, refresh);
+		window.addEventListener("storage", refresh);
+		return () => {
+			window.removeEventListener(SPLASH_MASCOT_EVENT, refresh);
+			window.removeEventListener(PET_CHANGED_EVENT, refresh);
+			window.removeEventListener("storage", refresh);
+		};
+	}, [override]);
+	return override ?? value;
+}
+
+/** Shared splash mascot renderer (used by both StartupSplash and the live
+ *  preview inside Settings → 通用). Supports the animated BrandMark, the active
+ *  companion, or any explicit pixel / vector / spritesheet companion. */
+export function SplashMascotView({
+	mascot,
+	size = 80,
+	paused = false,
+}: {
+	mascot?: SplashMascotValue;
+	size?: number;
+	paused?: boolean;
+}): ReactNode {
+	const value = useSplashMascot(mascot);
+	const resolved = useMemo(() => resolveSplashMascotArt(value), [value]);
+	const [reduced, setReduced] = useState<boolean>(() => isMotionReduced());
+	useEffect(() => {
+		setReduced(isMotionReduced());
+	}, []);
+	if (resolved.kind === "brand") {
+		return <BrandMark />;
+	}
+	const descriptor = resolved.descriptor;
+	const isBuiltinSphere =
+		descriptor.mode === "vector" && descriptor.kind === "builtin" && descriptor.renderer !== "aora";
+	const spriteScale = size / 118;
+	return (
+		<CompanionArt
+			mood={paused ? "rest" : "working"}
+			state={paused ? "idle" : "working"}
+			art={descriptor}
+			size={Math.round(size * 0.94)}
+			scale={descriptor.mode === "sprite" ? spriteScale : undefined}
+			frozen={paused || reduced}
+			gloss={isBuiltinSphere ? true : undefined}
+			accessory={isBuiltinSphere ? "headphones" : undefined}
+			tier="full"
+		/>
+	);
+}
+
 /**
  * MusePi's own startup score.
  *
@@ -255,6 +336,7 @@ export function StartupSplash({
 	status,
 	slow = false,
 	ready = false,
+	mascot,
 }: {
 	phase?: BootPhase;
 	/** Three-level status from `useBootStatus`. */
@@ -262,6 +344,8 @@ export function StartupSplash({
 	/** Compatibility alias: the boolean view maps to `stalled`. */
 	slow?: boolean;
 	ready?: boolean;
+	/** Optional override for previews/tests; defaults to localStorage preference. */
+	mascot?: SplashMascotValue;
 } = {}): ReactNode {
 	const level: BootStatus = status ?? (slow ? "stalled" : "normal");
 	const targetStage = phase ? splashStageIndex(phase) : 0;
@@ -279,13 +363,13 @@ export function StartupSplash({
 	return (
 		<div className="gui-splash" data-splash-phase={phase ?? ""} data-splash-stage={stage} data-splash-state={state}>
 			<div className="gui-splash-inner">
-				{/* Render the crisp vector BrandOrb from frame 1 framed by a pure-CSS
-				 *  ambient halo — zero rAF canvas work competing with main shell mount. */}
+				{/* Render the animated mascot (BrandMark by default, or active/picked
+				 *  companion) framed by a compositor-only halo & rotating arc. */}
 				<div className={`gui-splash-orb${ready ? " gui-splash-orb--ready" : ""}`}>
 					<div className="gui-splash-orb-halo" aria-hidden="true" />
 					<div className="gui-splash-orb-ring" aria-hidden="true" />
 					<div className="gui-splash-orb-sphere">
-						<BrandOrb />
+						<SplashMascotView mascot={mascot} size={80} paused={level === "stalled"} />
 					</div>
 				</div>
 				<BlurText text="MusePi" className="gui-splash-wordmark" stepMs={55} />

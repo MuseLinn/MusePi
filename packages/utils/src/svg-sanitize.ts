@@ -52,6 +52,8 @@ export interface SvgSanitizeOptions {
 	maxElements?: number;
 	maxPathCommands?: number;
 	maxDepth?: number;
+	/** Allow `<style>` blocks for CSS `@keyframes` / `@media` animations (still rejects `url()`, `@import`, etc.). */
+	allowCssAnimationStyle?: boolean;
 }
 
 export interface SvgViewBox {
@@ -402,6 +404,21 @@ function validateAttrSecurity(name: string, lower: string, value: string): void 
 	}
 }
 
+const FORBIDDEN_STYLE_CONTENT_RE =
+	/url\s*\(|@import|expression\s*\(|javascript:|vbscript:|data:|behavior\s*:|-moz-binding|@charset|<\/style/i;
+
+function validateStyleElementContent(children: Array<ParsedNode | string>): void {
+	for (const child of children) {
+		if (typeof child !== "string") {
+			throw new SanitizeFailure("forbidden-element", "nested element inside <style>");
+		}
+		const stripped = child.replace(/\/\*[\s\S]*?\*\//g, " ");
+		if (FORBIDDEN_STYLE_CONTENT_RE.test(stripped)) {
+			throw new SanitizeFailure("forbidden-element", "unsafe CSS inside <style>");
+		}
+	}
+}
+
 class SvgParser {
 	private i = 0;
 	private elements = 0;
@@ -411,6 +428,7 @@ class SvgParser {
 	private readonly maxElements: number;
 	private readonly maxPathCommands: number;
 	private readonly maxDepth: number;
+	private readonly allowCssAnimationStyle: boolean;
 
 	constructor(
 		private readonly source: string,
@@ -421,6 +439,7 @@ class SvgParser {
 		this.maxElements = opts.maxElements;
 		this.maxPathCommands = opts.maxPathCommands;
 		this.maxDepth = opts.maxDepth;
+		this.allowCssAnimationStyle = opts.allowCssAnimationStyle;
 	}
 
 	private fail(code: SvgSanitizeError, detail?: string): never {
@@ -517,7 +536,8 @@ class SvgParser {
 		this.i++;
 		const tag = this.readName();
 		const lower = tag.toLowerCase();
-		if (tag.includes(":") || FORBIDDEN_ELEMENTS.has(lower) || !ALLOWED_TAG_SET.has(lower)) {
+		const isAllowedStyle = lower === "style" && this.allowCssAnimationStyle;
+		if (tag.includes(":") || (!isAllowedStyle && (FORBIDDEN_ELEMENTS.has(lower) || !ALLOWED_TAG_SET.has(lower)))) {
 			this.fail("forbidden-element", tag);
 		}
 		this.elements++;
@@ -538,6 +558,7 @@ class SvgParser {
 				this.skipWhitespace();
 				if (this.source[this.i] !== ">") this.fail("invalid-xml", "malformed closing tag");
 				this.i++;
+				if (isAllowedStyle) validateStyleElementContent(node.children);
 				return node;
 			}
 			if (this.source.startsWith("<!", this.i) || this.source.startsWith("<?", this.i)) {
@@ -611,7 +632,17 @@ function normalizeOptions(options: SvgSanitizeOptions = {}): Required<SvgSanitiz
 		maxElements: options.maxElements ?? SVG_MAX_ELEMENTS,
 		maxPathCommands: options.maxPathCommands ?? SVG_MAX_PATH_COMMANDS,
 		maxDepth: options.maxDepth ?? SVG_MAX_DEPTH,
+		allowCssAnimationStyle: options.allowCssAnimationStyle ?? false,
 	};
+}
+
+/** Sanitize an SVG intended for wallpaper rendering (permits safe CSS `@keyframes` / `@media`). */
+export function sanitizeWallpaperSvg(raw: string): SvgSanitizeResult {
+	return sanitizeSvg(raw, {
+		maxBytes: SVG_MAX_BYTES_SINGLE,
+		maxDimension: 4096,
+		allowCssAnimationStyle: true,
+	});
 }
 
 /** Validate and sanitize an SVG document. See module doc for the contract. */

@@ -109,6 +109,7 @@ export { ShinyText } from "./components/shell/ShinyText";
 export { SpotlightCard } from "./components/shell/SpotlightCard";
 /** Shared in-place cross-fade for state copy (docs/gui/design.md "Status transitions"). */
 export { ThemeToggle } from "./components/shell/ThemeToggle";
+export { ThemeWallpaperLayer, type ThemeWallpaperLayerProps } from "./components/shell/ThemeWallpaperLayer";
 export {
 	type ExtensionMarkdownBlockArtifact,
 	loadExtensionMarkdownBlocks,
@@ -284,21 +285,60 @@ export {
 	springProgress,
 } from "./lib/spring-motion";
 export {
+	getBuiltinThemeProfile,
+	getBuiltinThemeSyntax,
+} from "./lib/builtin-themes";
+export {
 	ACCENT_PRESETS,
 	type AccentPreference,
+	type ActiveThemeWallpapersState,
+	type ActiveUiThemeId,
 	accentInkContrast,
 	DARK_THEME_PRESETS,
+	getPluginThemeErrors,
+	getPluginThemes,
+	getWallpaperVeilMode,
+	isStrongContrastEnabled,
+	isWallpapersEnabled,
 	LIGHT_THEME_PRESETS,
+	resolveActivePluginTheme,
+	resolveActiveThemeId,
 	type SystemTheme,
 	setAccentPreference,
+	setPluginThemes,
+	setStrongContrast,
+	setWallpapersEnabled,
+	setWallpaperVeilMode,
+	type ThemeCatalogItem,
 	type ThemePreference,
 	type UiThemeId,
 	UNIFIED_THEME_PRESETS,
 	useAccentPreference,
+	useActiveThemeWallpapers,
+	useStrongContrast,
 	useSystemTheme,
+	useThemeCatalog,
 	useThemePreference,
 	useUiThemePreferences,
+	useWallpapersEnabled,
+	useWallpaperVeil,
+	type WallpaperVeilMode,
 } from "./lib/theme";
+export {
+	buildExportableThemeJson,
+	computeThemeSwatches,
+	countThemeWallpapers,
+	deriveThemeTokensFromSeeds,
+	hasThemeWallpapers,
+	type ResolvedPluginTheme,
+	type ResolvedThemeWallpapers,
+	type ResolvedWallpaperSurface,
+	type ThemeLoadError,
+	type ThemeMode,
+	type ThemeSeeds,
+	type ThemeSwatches,
+	type ThemeSyntaxTokens,
+} from "./lib/theme-plugin";
 export * from "./lib/tooltips";
 export { McpAppFrame, type McpAppFrameProps } from "./mcp-apps/McpAppFrame";
 export {

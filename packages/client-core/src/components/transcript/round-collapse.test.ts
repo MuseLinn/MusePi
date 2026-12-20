@@ -6,6 +6,7 @@ import {
 	buildRoundFolds,
 	buildToolRuns,
 	foldDefaultOpen,
+	hasTruncatedLeadingTurn,
 	isInsideFold,
 	type RoundFold,
 } from "./round-collapse";
@@ -893,5 +894,57 @@ describe("a reply that mixes text and media", () => {
 			},
 		});
 		expect(classifyTranscriptRow(pictureOnly)).toBe("work");
+	});
+});
+
+describe("headless truncated leading turn (tail window slices mid-turn)", () => {
+	test("folds a single truncated long turn with no user message in the window", () => {
+		const entries = [
+			assistantToolCall("c1", "read"),
+			toolResult("c1", "read"),
+			assistantToolCall("c2", "grep"),
+			toolResult("c2", "grep"),
+			assistantText("final answer"),
+		];
+		const folds = buildRoundFolds(entries, false);
+		expect(folds).toHaveLength(1);
+		expect(folds[0]!.startIdx).toBe(-1);
+		expect(folds[0]!.headerIdx).toBe(0);
+		expect(folds[0]!.endIdx).toBe(4);
+		expect(folds[0]!.finalIdx).toBe(4);
+		expect(folds[0]!.toolCount).toBe(2);
+		expect(folds[0]!.userId).toBeNull();
+		expect(isInsideFold(folds, 0)).toBe(true);
+		expect(isInsideFold(folds, 3)).toBe(true);
+		expect(isInsideFold(folds, 4)).toBe(false);
+		expect(hasTruncatedLeadingTurn(entries)).toBe(true);
+	});
+
+	test("folds a truncated leading turn before a subsequent complete turn", () => {
+		const entries = [
+			assistantToolCall("c1", "read"),
+			toolResult("c1", "read"),
+			assistantText("first reply"),
+			userMsg("second question"),
+			assistantToolCall("c2", "read"),
+			toolResult("c2", "read"),
+			assistantText("second reply"),
+		];
+		const folds = buildRoundFolds(entries, false);
+		expect(folds).toHaveLength(2);
+		expect(folds[0]!.startIdx).toBe(-1);
+		expect(folds[0]!.headerIdx).toBe(0);
+		expect(folds[0]!.endIdx).toBe(2);
+		expect(folds[0]!.finalIdx).toBe(2);
+		expect(folds[1]!.startIdx).toBe(3);
+		expect(folds[1]!.endIdx).toBe(6);
+		expect(hasTruncatedLeadingTurn(entries)).toBe(true);
+	});
+
+	test("hasTruncatedLeadingTurn ignores harmless metadata before the first user message", () => {
+		const modelChange = withId({ type: "model_change", model: "acme/fast" });
+		expect(hasTruncatedLeadingTurn([modelChange, userMsg("hi"), assistantText("ok")])).toBe(false);
+		expect(hasTruncatedLeadingTurn([userMsg("hi"), assistantToolCall("c1"), toolResult("c1")])).toBe(false);
+		expect(hasTruncatedLeadingTurn([])).toBe(false);
 	});
 });

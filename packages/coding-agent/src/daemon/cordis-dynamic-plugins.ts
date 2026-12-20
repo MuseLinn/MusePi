@@ -587,6 +587,14 @@ function undoRegistration(verb: string, api: ExtensionAPI, extension: Extension,
 				if (index >= 0) extension.scrollbarSkins.splice(index, 1);
 			};
 		}
+		case "registerUiTheme": {
+			const [theme] = args as [{ id: string }];
+			const normalizedId = theme.id.trim().toLowerCase();
+			return () => {
+				const index = extension.uiThemes.findIndex(entry => entry.id === normalizedId || entry.id === theme.id);
+				if (index >= 0) extension.uiThemes.splice(index, 1);
+			};
+		}
 		case "registerDestination": {
 			const [destination] = args as [{ id: string }];
 			return () => {

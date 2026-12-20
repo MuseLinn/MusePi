@@ -66,6 +66,7 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 			s: "#b98324",
 			w: "#fff8e8",
 			y: "#d9912b",
+			m: "#ffda75",
 		},
 		frames: {
 			idle: [
@@ -85,10 +86,10 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"...ss......ss...",
 			],
 			working: [
-				".............y..",
 				"............yy..",
-				"............y...",
-				"................",
+				"............ym..",
+				"...........my...",
+				"...........yy...",
 				"................",
 				"...gggggggggg...",
 				"..gggggggggggg..",
@@ -101,10 +102,10 @@ export const BUILTIN_PIXEL_PETS: readonly PixelPetDefinition[] = [
 				"..ss........ss..",
 			],
 			happy: [
-				"..y..........y..",
-				".yy.........yy..",
-				"................",
-				"................",
+				"......yyyyy.....",
+				"......y...y.....",
+				".....my..my.....",
+				".....yy..yy.....",
 				"................",
 				"...gggggggggg...",
 				"..gggggggggggg..",
@@ -783,6 +784,53 @@ function overlayGridPixels(
 	return grid.map(chars => chars.join(""));
 }
 
+/** Crisp 4x4 pixel eighth note (♪): rounded 2x2 notehead with warm sheen `m`,
+ *  3px stem, and curved flag extending right. Anchored at top-left (ox, oy). */
+function eighthNotePixels(ox: number, oy: number): Array<readonly [number, number, string]> {
+	return [
+		[ox + 2, oy, "y"],
+		[ox + 3, oy, "y"],
+		[ox + 2, oy + 1, "y"],
+		[ox + 3, oy + 1, "m"],
+		[ox + 1, oy + 2, "m"],
+		[ox + 2, oy + 2, "y"],
+		[ox + 1, oy + 3, "y"],
+		[ox + 2, oy + 3, "y"],
+	];
+}
+
+/** Compact 3x3 pixel eighth note (♪) for paired / echo note motion. */
+function miniNotePixels(ox: number, oy: number): Array<readonly [number, number, string]> {
+	return [
+		[ox + 1, oy, "y"],
+		[ox + 2, oy, "m"],
+		[ox + 1, oy + 1, "y"],
+		[ox, oy + 2, "m"],
+		[ox + 1, oy + 2, "y"],
+	];
+}
+
+/** Crisp 6x4 beamed double eighth note (♫) with glinting dual noteheads. */
+function beamedNotePixels(ox: number, oy: number): Array<readonly [number, number, string]> {
+	return [
+		[ox + 1, oy, "y"],
+		[ox + 2, oy, "y"],
+		[ox + 3, oy, "y"],
+		[ox + 4, oy, "y"],
+		[ox + 5, oy, "y"],
+		[ox + 1, oy + 1, "y"],
+		[ox + 5, oy + 1, "y"],
+		[ox, oy + 2, "m"],
+		[ox + 1, oy + 2, "y"],
+		[ox + 4, oy + 2, "m"],
+		[ox + 5, oy + 2, "y"],
+		[ox, oy + 3, "y"],
+		[ox + 1, oy + 3, "y"],
+		[ox + 4, oy + 3, "y"],
+		[ox + 5, oy + 3, "y"],
+	];
+}
+
 function compileAnimatedFrame(
 	pet: Pick<PixelPetDefinition, "width" | "height" | "palette">,
 	rows: readonly string[],
@@ -827,12 +875,7 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 						[8, Math.max(0, idleTop - 3), "^"],
 					])
 				: pet.id === "pixel:musepi"
-					? overlayGridPixels(idleBase, w, [
-							[13, Math.max(0, idleTop - 4), "y"],
-							[12, Math.max(0, idleTop - 3), "y"],
-							[13, Math.max(0, idleTop - 3), "y"],
-							[12, Math.max(0, idleTop - 2), "y"],
-						])
+					? overlayGridPixels(idleBase, w, eighthNotePixels(10, Math.max(0, idleTop - 5)))
 					: pet.id === "pixel:crab"
 						? shiftGrid(idleBase, w, h, -1, 0)
 						: pet.id === "pixel:slime"
@@ -873,35 +916,14 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 			};
 		}
 		if (pet.id === "pixel:musepi") {
-			// Crisp amber floating ♪ notes bobbing above the warm-gold MusePi emblem.
-			const noteRise = overlayGridPixels(idleBase, w, [
-				[13, 0, "y"],
-				[14, 0, "y"],
-				[13, 1, "y"],
-				[12, 2, "y"],
-				[13, 2, "y"],
-			]);
-			const noteHop = overlayGridPixels(shiftGrid(idleBase, w, h, 0, -1), w, [
-				[12, 0, "y"],
-				[11, 1, "y"],
-				[12, 1, "y"],
-				[2, 2, "y"],
-				[1, 3, "y"],
-				[2, 3, "y"],
-			]);
-			const bobRight = overlayGridPixels(shiftGrid(idleBase, w, h, 1, 0), w, [
-				[1, 1, "y"],
-				[2, 1, "y"],
-				[1, 2, "y"],
-			]);
-			const squat = overlayGridPixels(squashGrid(idleBase, w, h), w, [
-				[13, 2, "y"],
-				[12, 3, "y"],
-				[13, 3, "y"],
-			]);
+			// Delicate amber + gold-glint ♪ and ♫ notes floating in musical cadence.
+			const notePair = overlayGridPixels(idleBase, w, [...eighthNotePixels(11, 0), ...miniNotePixels(2, 1)]);
+			const noteBeamed = overlayGridPixels(shiftGrid(idleBase, w, h, 0, -1), w, beamedNotePixels(5, 0));
+			const noteLeft = overlayGridPixels(shiftGrid(idleBase, w, h, 1, 0), w, eighthNotePixels(1, 0));
+			const squat = overlayGridPixels(squashGrid(idleBase, w, h), w, eighthNotePixels(10, 1));
 			return {
-				urls: [f(workBase), f(noteRise), f(noteHop), f(bobRight), f(squat), f(idleBase)],
-				durationsMs: [200, 190, 200, 190, 200, 180],
+				urls: [f(workBase), f(notePair), f(noteBeamed), f(noteLeft), f(squat), f(idleBase)],
+				durationsMs: [210, 200, 220, 200, 190, 180],
 			};
 		}
 		if (pet.id === "pixel:crab") {
@@ -976,6 +998,22 @@ export function buildPixelPetCycleFrames(pet: PixelPetDefinition, state: PixelPe
 	}
 
 	if (state === "happy") {
+		if (pet.id === "pixel:musepi") {
+			// Keep 缪灵's signature musical notes (♪ / ♫) crisp without generic confetti dots.
+			const happyBody = happyBase.map((row, idx) => (idx < 5 ? ".".repeat(w) : row));
+			const prep = overlayGridPixels(squashGrid(happyBody, w, h), w, miniNotePixels(11, 2));
+			const jumpDual = overlayGridPixels(shiftGrid(happyBody, w, h, 0, -1), w, [
+				...miniNotePixels(1, 1),
+				...eighthNotePixels(11, 0),
+			]);
+			const jumpPeak = overlayGridPixels(shiftGrid(happyBody, w, h, 0, -1), w, beamedNotePixels(5, 0));
+			const swayL = overlayGridPixels(shiftGrid(happyBody, w, h, -1, 0), w, eighthNotePixels(10, 0));
+			const swayR = overlayGridPixels(shiftGrid(happyBody, w, h, 1, 0), w, eighthNotePixels(2, 0));
+			return {
+				urls: [f(prep), f(happyBase), f(jumpDual), f(jumpPeak), f(swayL), f(swayR)],
+				durationsMs: [160, 210, 190, 210, 180, 180],
+			};
+		}
 		const happyTop = topRowOf(happyBase);
 		const prep = squashGrid(happyBase, w, h);
 		const jump1 = overlayGridPixels(shiftGrid(happyBase, w, h, 0, -1), w, [
@@ -1057,7 +1095,7 @@ export function buildPixelPetDesignPrompt(opts: {
 			]
 		: [];
 	return [
-		"请为 MusePi 设计一个原创的 16x14 像素宠物，**只输出一个可直接导入的 ```json 代码块**。",
+		"/skill:companion-design 请为 MusePi 设计一个原创的 16x14 像素宠物，**只输出一个可直接导入的 ```json 代码块**。",
 		`- 角色想法：${brief}${nameLine}${paletteLine}`,
 		...refLines,
 		"- MusePi 统一像素语法规范（务必与内置 `缪灵` / `小深鲸` / `珊瑚蟹` / `墨团猫` 保持同画风）：",

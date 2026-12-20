@@ -9,6 +9,10 @@ export type SegmentedOption<T extends string> = {
 	label: string;
 	/** Leading icon; becomes the whole content under `iconOnly`. */
 	icon?: LucideIcon;
+	/** Optional compact trailing count or status badge (hidden under `iconOnly`). */
+	badge?: string | number;
+	/** Optional tone for the trailing badge (`live` adds a subtle pulse dot). */
+	badgeTone?: "default" | "live" | "danger";
 	/** Tooltip / accessible name — falls back to `label`. */
 	title?: string;
 };
@@ -205,11 +209,11 @@ export function Segmented<T extends string>({
 	// `nowrap` + `overflow: hidden`, so an under-sized control silently clips
 	// instead of overflowing). Written straight to the node — a var that only
 	// drives one min-width must not cost a render pass on every control.
-	const labelKey = `${iconOnly ? "i" : "t"}:${options.map(o => o.label).join("\u0000")}`;
+	const labelKey = `${iconOnly ? "i" : "t"}:${options.map(o => `${o.label}\u0001${o.badge ?? ""}\u0001${o.badgeTone ?? ""}`).join("\u0000")}`;
 	useMeasuredLayoutEffect(() => {
-		// `labelKey` is the only input that changes the measurement (labels or
-		// the icon-only switch); `options` is a fresh array each render and
-		// would re-measure forever.
+		// `labelKey` is the only input that changes the measurement (labels,
+		// badges, or the icon-only switch); `options` is a fresh array each
+		// render and would re-measure forever.
 		const measure = (): void => {
 			const root = rootRef.current;
 			if (!root) return;
@@ -217,11 +221,14 @@ export function Segmented<T extends string>({
 			for (const item of root.querySelectorAll<HTMLElement>(".gui-seg-item")) {
 				const label = item.querySelector<HTMLElement>(".gui-seg-item-label");
 				const style = getComputedStyle(item);
+				const colGap = Number.parseFloat(style.columnGap) || 0;
 				const icon = label ? item.querySelector("svg") : null;
+				const badge = label ? item.querySelector<HTMLElement>(".gui-seg-item-badge") : null;
 				const chromeWidth =
 					(Number.parseFloat(style.paddingLeft) || 0) +
 					(Number.parseFloat(style.paddingRight) || 0) +
-					(icon ? icon.getBoundingClientRect().width + (Number.parseFloat(style.columnGap) || 0) : 0);
+					(icon ? icon.getBoundingClientRect().width + colGap : 0) +
+					(badge ? badge.getBoundingClientRect().width + colGap : 0);
 				boxes.push({
 					clientWidth: item.clientWidth,
 					chromeWidth,
@@ -332,6 +339,14 @@ export function Segmented<T extends string>({
 					>
 						{o.icon ? <o.icon size={iconOnly ? 15 : 14} /> : null}
 						{iconOnly ? null : <span className="gui-seg-item-label">{o.label}</span>}
+						{!iconOnly && o.badge !== undefined ? (
+							<span
+								className={`gui-seg-item-badge${o.badgeTone && o.badgeTone !== "default" ? ` gui-seg-item-badge--${o.badgeTone}` : ""}`}
+							>
+								{o.badgeTone === "live" ? <span className="gui-seg-item-badge-dot" aria-hidden="true" /> : null}
+								{o.badge}
+							</span>
+						) : null}
 					</button>
 				);
 			})}

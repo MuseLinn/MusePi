@@ -33,6 +33,13 @@ export function apply(ctx) {
 	ctx.ui.composerShape({ label: "Surface", style: { id: "surface-shape" } });
 	ctx.ui.notificationChannel("surface-channel", { label: "Surface" });
 	ctx.ui.themeToken("surface-token", "#123456");
+	ctx.ui.theme({
+		id: "surface-theme",
+		label: "Surface Dusk",
+		mode: "dark",
+		seeds: { background: "#14121c", foreground: "#ece8f5", primary: "#9d7cf5" },
+		syntax: { className: "#7dcfff" },
+	});
 	ctx.ui.statusBarSegment("surface-seg", { label: "Surface" });
 	ctx.files.onWrite(async () => undefined);
 	ctx.files.onDelete(async () => undefined);
@@ -77,6 +84,9 @@ describe("plugin service surface", () => {
 		expect(extension.composerShapes.has("surface-shape")).toBe(true);
 		expect(extension.notificationChannels.map(channel => channel.channel)).toEqual(["surface-channel"]);
 		expect(extension.themeTokens).toEqual([{ key: "surface-token", value: "#123456" }]);
+		expect(extension.uiThemes).toHaveLength(1);
+		expect(extension.uiThemes[0]?.id).toBe("surface-theme");
+		expect(extension.uiThemes[0]?.syntax?.type).toBe("#7dcfff");
 		expect(extension.statusBarSegments.map(segment => segment.id)).toEqual(["surface-seg"]);
 		expect(extension.fileWriteFallbackHandlers).toHaveLength(1);
 		expect(extension.fileDeleteFallbackHandlers).toHaveLength(1);

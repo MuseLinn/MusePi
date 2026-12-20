@@ -11,7 +11,7 @@ import { setSessionModel } from "@musepi/client-core/src/lib/rpc-commands";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { ThinkingSection } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
 import { Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
-import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { Switch, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import { type ModelRef, modelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ReactNode } from "react";
@@ -255,6 +255,7 @@ export function ModelSelector({
 	onAddProvider,
 	allowNone = false,
 	thinking,
+	orchestrator,
 	trailing,
 }: {
 	rpc: RpcClient;
@@ -326,6 +327,14 @@ export function ModelSelector({
 		/** Model's top supported rung. */
 		ceiling?: string | null;
 		onCommit?(level: ThinkingLevel | null): void;
+	};
+	/** Orchestrator / Prewalk handoff control: start planning on the active
+	 *  strong model, then hand off to the fast @smol execution model on the
+	 *  first edit/write. Shown above the thinking ladder inside the model menu. */
+	orchestrator?: {
+		armed: boolean;
+		targetLabel?: string | null;
+		onToggle(next: boolean): void;
 	};
 }): ReactNode {
 	const [open, setOpen] = useState(false);
@@ -406,22 +415,30 @@ export function ModelSelector({
 	// seeding effect: the DEFAULT role is the last fallback in the seed
 	// chain (new-task shows it instead of the list head).
 	const [defaultRoleModel, setDefaultRoleModel] = useState<string | null>(null);
+	const [smolRoleModel, setSmolRoleModel] = useState<string | null>(null);
+	const needRoleMeta = allowSetDefault || Boolean(orchestrator);
 	useEffect(() => {
-		if (!rpc || !allowSetDefault) return;
+		if (!rpc || !needRoleMeta) return;
 		let alive = true;
 		void rpc
-			.request<{ modelRoles?: Record<string, string> }>("settings.get", { keys: ["modelRoles"] })
+			.request<{
+				modelRoles?: Record<string, string>;
+				resolvedRoleModels?: Record<string, { id: string; name: string } | null>;
+			}>("settings.get", { keys: ["modelRoles", "resolvedRoleModels"] })
 			.then(res => {
-				if (alive) setDefaultRoleModel(res?.modelRoles?.default ?? null);
+				if (!alive) return;
+				setDefaultRoleModel(res?.modelRoles?.default ?? null);
+				const smolResolved = res?.resolvedRoleModels?.smol;
+				setSmolRoleModel(smolResolved?.name || smolResolved?.id || res?.modelRoles?.smol || null);
 			})
 			.catch((err: unknown) => {
-				// Only the DEFAULT-role marker is lost; the list still works.
+				// Only the DEFAULT/SMOL role markers are lost; the list still works.
 				console.warn("[gui] settings.get modelRoles failed", err);
 			});
 		return () => {
 			alive = false;
 		};
-	}, [rpc, allowSetDefault]);
+	}, [rpc, needRoleMeta]);
 
 	// Registry mutations (models.add / models.remove) broadcast models.changed:
 	// re-fetch so an ALREADY-MOUNTED selector picks up new/removed custom
@@ -1242,6 +1259,41 @@ export function ModelSelector({
 					})}
 				</div>
 			</div>
+			{orchestrator &&
+				(() => {
+					const targetName = orchestrator.targetLabel || smolRoleModel || "@smol";
+					return (
+						<div
+							className={`gui-model-menu-orchestrator${orchestrator.armed ? " gui-model-menu-orchestrator--on" : ""}`}
+						>
+							<div className="gui-model-menu-orchestrator-info">
+								<div className="gui-model-menu-orchestrator-title">
+									<Icon name="git-branch" className="h-3.5 w-3.5" />
+									<span>编排模式</span>
+									{orchestrator.armed && <span className="gui-model-menu-orchestrator-pill">已开启</span>}
+								</div>
+								<div
+									className="gui-model-menu-orchestrator-sub"
+									title={`当前主模型规划 → 动文件自动交接至 ${targetName}`}
+								>
+									{orchestrator.armed
+										? `规划完成后自动交接 → ${targetName}`
+										: `强模型规划，执行阶段切 ${targetName}`}
+								</div>
+							</div>
+							<Switch
+								size="sm"
+								checked={orchestrator.armed}
+								ariaLabel="编排模式"
+								stopPropagation
+								onChange={next => {
+									tapFeedback(1);
+									orchestrator.onToggle(next);
+								}}
+							/>
+						</div>
+					);
+				})()}
 			{/* The ladder closes the menu: the rows choose WHAT runs, this chooses
 			 * how hard. It sits before the keybind hint so the hint still owns
 			 * the bottom edge, and it keeps its own row so the list's budget

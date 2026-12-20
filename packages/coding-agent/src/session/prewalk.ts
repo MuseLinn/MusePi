@@ -243,6 +243,14 @@ export class PrewalkCoordinator {
 		return true;
 	}
 
+	/** Disarms an active prewalk before the first edit/write occurs. */
+	disarm(): boolean {
+		if (!this.#prewalk) return false;
+		this.#clearPrewalkState();
+		this.#host.emitNotice("info", "Prewalk: disarmed; staying on the current model.", "prewalk");
+		return true;
+	}
+
 	/** Lazily enables plan-yolo's plan phase before the first prompt is built. */
 	async armPlanYoloIfNeeded(): Promise<void> {
 		if (!this.#planYolo || this.#planYoloArmed) return;

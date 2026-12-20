@@ -4,6 +4,7 @@ import {
 	SVG_MAX_DIMENSION,
 	type SvgSanitizeError,
 	sanitizeSvg,
+	sanitizeWallpaperSvg,
 	svgDataUrl,
 	svgSanitizeMessage,
 } from "./svg-sanitize";
@@ -137,5 +138,44 @@ describe("sanitizeSvg", () => {
 		expect(url).toStartWith("data:image/svg+xml;base64,");
 		expect(atob(url.slice(url.indexOf(",") + 1))).toBe('<svg width="1" height="1"/>');
 		expect(svgSanitizeMessage("forbidden-element")).toContain("forbidden");
+	});
+});
+
+describe("sanitizeWallpaperSvg", () => {
+	test("accepts SVG with CSS @keyframes and prefers-reduced-motion media query", () => {
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+			<style>
+				@keyframes drift { 0% { opacity: 0.4; } 100% { opacity: 0.8; } }
+				.glow { animation: drift 8s ease-in-out infinite alternate; }
+				@media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
+			</style>
+			<circle class="glow" cx="600" cy="400" r="200" fill="#d9a441"/>
+		</svg>`;
+		const res = sanitizeWallpaperSvg(svg);
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		expect(res.svg).toContain("@keyframes drift");
+		expect(res.svg).toContain("prefers-reduced-motion: reduce");
+	});
+
+	test("rejects unsafe CSS inside <style> and active SVG constructs", () => {
+		const cases: Array<[string, SvgSanitizeError]> = [
+			['<svg viewBox="0 0 100 100"><style>rect{fill:url(https://evil.test/x.svg)}</style></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><style>@import "https://evil.test/x.css";</style></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><style>/* comment */@import url(x);</style></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><style>rect{x:expression(alert(1))}</style></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><style>rect{fill:javascript:alert(1)}</style></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><script>alert(1)</script></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100"><foreignObject><div/></foreignObject></svg>', "forbidden-element"],
+			['<svg viewBox="0 0 100 100" onload="alert(1)"></svg>', "forbidden-attribute"],
+			['<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg viewBox="0 0 100 100"/>', "invalid-xml"],
+		];
+		for (const [svg, expected] of cases) {
+			const res = sanitizeWallpaperSvg(svg);
+			expect(res.ok).toBe(false);
+			if (!res.ok) expect(res.error).toBe(expected);
+		}
+		// Default sanitizer still rejects <style>.
+		expect(sanitizeSvg('<svg viewBox="0 0 100 100"><style>.a{opacity:1}</style></svg>').ok).toBe(false);
 	});
 });

@@ -18,6 +18,7 @@ import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { WelcomeStatsCard } from "@musepi/client-ui-composer/src/composer/WelcomeStatsCard";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
@@ -86,6 +87,7 @@ export function BotLaneLanding({
 			 *  a sentence and those choices. */}
 			<h2 className="gui-bot-firstrun-title">{t("agents.botsLandingTitle")}</h2>
 			<p className="gui-bot-firstrun-body">{t("agents.botsLandingBody")}</p>
+			<WelcomeStatsCard rpc={rpc} scene="bot" bots={ordered} />
 			{ordered.length > 0 ? (
 				<div className="gui-bot-landing-faces">
 					{ordered.map(bot => {

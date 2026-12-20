@@ -888,10 +888,24 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		range === "24h"
 			? trendBuckets.map(ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
 			: trendBuckets.map(d => fmtDay(d));
-	const heroBarValues =
+	const rawHeroBarValues =
 		range === "24h"
 			? series.slice(-24).map(point => point.tokens ?? 0)
 			: days.map(d => dayIndex.get(keyOf(d))?.tokens ?? 0);
+	const heroBarValues = (() => {
+		const maxBars = 30;
+		if (rawHeroBarValues.length <= maxBars) return rawHeroBarValues;
+		const buckets: number[] = [];
+		for (let i = 0; i < maxBars; i++) {
+			const start = Math.floor((i * rawHeroBarValues.length) / maxBars);
+			const end = Math.floor(((i + 1) * rawHeroBarValues.length) / maxBars);
+			let sum = 0;
+			for (let j = start; j < end; j++) sum += rawHeroBarValues[j] ?? 0;
+			buckets.push(sum);
+		}
+		return buckets;
+	})();
+	const heroBarMax = Math.max(1, ...heroBarValues);
 	const rangeLabelKey =
 		range === "24h"
 			? "settings.usageRange24h"
@@ -960,19 +974,20 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	};
 	return (
 		<div className="gui-usage-page">
-			<p className="gui-settings-page-desc">{t("settings.usageStatisticsDescription")}</p>
-			<p className="gui-settings-page-desc">{t("settings.usageDaemonFaceNote")}</p>
-			<div className="flex items-center justify-between">
+			<p className="gui-settings-page-desc" title={t("settings.usageDaemonFaceNote")}>
+				{t("settings.usageStatisticsDescription")}
+			</p>
+			<div className="gui-usage-toolbar">
 				<Segmented<UsageRange>
-					className="gui-seg--compact"
+					className="gui-seg--compact gui-usage-range-seg"
 					ariaLabel={t("settings.usageStatistics")}
 					value={range}
 					options={[
-						{ value: "24h", label: t("settings.usageRange24h") },
-						{ value: "7d", label: t("settings.last7Days") },
-						{ value: "30d", label: t("settings.last30Days") },
-						{ value: "12w", label: t("settings.usageRange12w") },
-						{ value: "12m", label: t("settings.usageRange12m") },
+						{ value: "24h", label: isZh ? "24小时" : "24h" },
+						{ value: "7d", label: isZh ? "7天" : "7d" },
+						{ value: "30d", label: isZh ? "30天" : "30d" },
+						{ value: "12w", label: isZh ? "12周" : "12w" },
+						{ value: "12m", label: isZh ? "12个月" : "12m" },
 						{ value: "custom", label: t("settings.usageRangeCustom") },
 					]}
 					onChange={r => {
@@ -981,7 +996,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						if (r === "custom") persistCustomSpan(customSpan);
 					}}
 				/>
-				<div className="flex items-center gap-2">
+				<div className="gui-usage-toolbar-right">
 					<Segmented<UsageMetricMode>
 						className="gui-seg--compact"
 						ariaLabel={isZh ? "统计口径" : "Token scope"}
@@ -997,7 +1012,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					/>
 					<button
 						type="button"
-						className="gui-btn min-w-[92px] justify-center"
+						className="gui-btn min-w-[84px] justify-center"
 						disabled={busy || !rpc}
 						onClick={() => {
 							tapFeedback();
@@ -1017,35 +1032,28 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					</button>
 				</div>
 			</div>
-			<div className="gui-usage-custom-range">
-				<UsageDateRangePicker
-					from={customSpan.from}
-					to={customSpan.to}
-					disabled={range !== "custom"}
-					onChange={(from, to) => {
-						const span = { from, to };
-						setCustomSpan(span);
-						persistCustomSpan(span);
-					}}
-				/>
-				<span
-					className="gui-usage-custom-note"
-					style={
-						range === "custom" && !isValidCustomSpan(customSpan) ? { color: "var(--color-error)" } : undefined
-					}
-				>
-					{t("settings.usageRangeCustom")}
-					{range === "custom" ? (
-						<>
-							{" "}
-							·{" "}
-							{isValidCustomSpan(customSpan)
-								? t("settings.usageCustomDashboardNote")
-								: t("settings.usageCustomInvalidRange")}
-						</>
-					) : null}
-				</span>
-			</div>
+			<HeightMorph open={range === "custom"}>
+				<div className="gui-usage-custom-range">
+					<UsageDateRangePicker
+						from={customSpan.from}
+						to={customSpan.to}
+						disabled={range !== "custom"}
+						onChange={(from, to) => {
+							const span = { from, to };
+							setCustomSpan(span);
+							persistCustomSpan(span);
+						}}
+					/>
+					<span
+						className="gui-usage-custom-note"
+						style={!isValidCustomSpan(customSpan) ? { color: "var(--color-error)" } : undefined}
+					>
+						{isValidCustomSpan(customSpan)
+							? t("settings.usageCustomDashboardNote")
+							: t("settings.usageCustomInvalidRange")}
+					</span>
+				</div>
+			</HeightMorph>
 			<HeightMorph morphKey={drillModel ?? "__home"}>
 				{drillModel ? (
 					<div className="gui-usage-model-detail" data-usage-model-detail={drillModel}>
@@ -1200,94 +1208,108 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				) : (
 					<>
 						{quotaReports.length > 0 ? (
-							<div className="gui-settings-section gui-usage-panel">
-								<div className="gui-settings-section-title">{t("settings.usageQuotaTitle")}</div>
-								<div className="gui-usage-quota-grid">
+							<div className="gui-usage-panel gui-usage-quota-panel">
+								<div className="gui-usage-panel-head">
+									<span className="gui-usage-panel-title">{t("settings.usageQuotaTitle")}</span>
+									<span className="gui-usage-panel-badge tabular-nums">
+										{quotaReports.length}{" "}
+										{isZh ? "个供应商" : quotaReports.length === 1 ? "provider" : "providers"}
+									</span>
+								</div>
+								<div
+									className="gui-usage-quota-grid"
+									data-single={quotaReports.length === 1 ? "true" : undefined}
+								>
 									{quotaReports.map(report => (
 										<div key={report.provider} className="gui-usage-quota-card">
 											<div className="gui-usage-quota-head">
 												<ModelBrandIcon provider={report.provider} modelId="" size={16} />
 												<span>{report.provider}</span>
 											</div>
-											{report.limits.map(limit => {
-												const fraction = quotaUsedFraction(limit);
-												const pct =
-													fraction == null ? null : Math.min(100, Math.max(0, Math.round(fraction * 100)));
-												const resetsIn = limit.window?.resetsAt
-													? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
-													: null;
-												const forecast =
-													fraction == null
-														? null
-														: forecastQuotaLimit(
-																fraction,
-																limit.window?.resetsAt ?? null,
-																inferQuotaWindowMs(limit.window?.label ?? limit.label),
-																quotaNow,
-															);
-												const paceText =
-													forecast?.status === "exhaust"
-														? isZh
-															? "预计耗尽"
-															: "Depleting"
-														: forecast?.status === "tight"
+											<div className="gui-usage-quota-limits">
+												{report.limits.map(limit => {
+													const fraction = quotaUsedFraction(limit);
+													const pct =
+														fraction == null
+															? null
+															: Math.min(100, Math.max(0, Math.round(fraction * 100)));
+													const resetsIn = limit.window?.resetsAt
+														? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
+														: null;
+													const forecast =
+														fraction == null
+															? null
+															: forecastQuotaLimit(
+																	fraction,
+																	limit.window?.resetsAt ?? null,
+																	inferQuotaWindowMs(limit.window?.label ?? limit.label),
+																	quotaNow,
+																);
+													const paceText =
+														forecast?.status === "exhaust"
 															? isZh
-																? "配速偏紧"
-																: "Burning fast"
-															: forecast?.status === "ok"
+																? "预计耗尽"
+																: "Depleting"
+															: forecast?.status === "tight"
 																? isZh
-																	? "充裕"
-																	: "On track"
-																: null;
-												const exhaustHint =
-													forecast?.willExhaust && forecast.exhaustInMs !== null
-														? isZh
-															? ` · 预计 ${formatShortEta(forecast.exhaustInMs, locale)}后耗尽`
-															: ` · Est. empty in ${formatShortEta(forecast.exhaustInMs, locale)}`
-														: forecast && forecast.resetInMs > 0
+																	? "配速偏紧"
+																	: "Burning fast"
+																: forecast?.status === "ok"
+																	? isZh
+																		? "充裕"
+																		: "On track"
+																	: null;
+													const exhaustHint =
+														forecast?.willExhaust && forecast.exhaustInMs !== null
 															? isZh
-																? ` · 预计结余 ${Math.round(forecast.endRemainingFraction * 100)}%`
-																: ` · Est. ${Math.round(forecast.endRemainingFraction * 100)}% left`
-															: "";
-												return (
-													<div key={limit.id} className="gui-usage-quota-limit">
-														<div className="gui-usage-quota-limit-head">
-															<span>
-																{limit.label}
-																{paceText && forecast ? (
-																	<span className="gui-usage-pace-pill" data-pace={forecast.status}>
-																		{paceText}
-																	</span>
-																) : null}
-															</span>
-															{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
+																? ` · 约 ${formatShortEta(forecast.exhaustInMs, locale)}耗尽`
+																: ` · ~${formatShortEta(forecast.exhaustInMs, locale)} left`
+															: forecast && forecast.resetInMs > 0
+																? isZh
+																	? ` · 结余 ${Math.round(forecast.endRemainingFraction * 100)}%`
+																	: ` · ${Math.round(forecast.endRemainingFraction * 100)}% est. left`
+																: "";
+													return (
+														<div key={limit.id} className="gui-usage-quota-limit">
+															<div className="gui-usage-quota-limit-head">
+																<span>
+																	{limit.label}
+																	{paceText && forecast ? (
+																		<span className="gui-usage-pace-pill" data-pace={forecast.status}>
+																			{paceText}
+																		</span>
+																	) : null}
+																</span>
+																{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
+															</div>
+															{pct != null ? (
+																<div className="gui-usage-share" aria-hidden="true">
+																	<span
+																		style={{
+																			width: `${pct}%`,
+																			...(limit.status === "exhausted" ||
+																			forecast?.status === "exhaust"
+																				? { background: "var(--color-danger)" }
+																				: forecast?.status === "tight"
+																					? { background: "#f59e0b" }
+																					: {}),
+																		}}
+																	/>
+																</div>
+															) : null}
+															{resetsIn ? (
+																<div className="gui-usage-quota-meta">
+																	{t("settings.usageResetsIn", {
+																		label: limit.window?.label ?? limit.label,
+																		value: resetsIn,
+																	})}
+																	{exhaustHint}
+																</div>
+															) : null}
 														</div>
-														{pct != null ? (
-															<div className="gui-usage-share" aria-hidden="true">
-																<span
-																	style={{
-																		width: `${pct}%`,
-																		...(limit.status === "exhausted" || forecast?.status === "exhaust"
-																			? { background: "var(--color-danger)" }
-																			: forecast?.status === "tight"
-																				? { background: "#f59e0b" }
-																				: {}),
-																	}}
-																/>
-															</div>
-														) : null}
-														{resetsIn ? (
-															<div className="gui-usage-quota-meta">
-																{t("settings.usageResetsIn", {
-																	label: limit.window?.label ?? limit.label,
-																	value: resetsIn,
-																})}
-																{exhaustHint}
-															</div>
-														) : null}
-													</div>
-												);
-											})}
+													);
+												})}
+											</div>
 										</div>
 									))}
 								</div>
@@ -1299,131 +1321,113 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
 						) : (
 							<>
-								{/* Hero: the range headline (dsbot's near-7-days card at page
-								 * width) — total tokens, daily bars, today + average + cost. */}
-								<div className="gui-usage-hero">
-									<div className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-text-muted)]">
-										<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
-										<span>{t(rangeLabelKey as never)}</span>
-										<span className="ml-auto tabular-nums" title={t("settings.cost")}>
+								{/* Hero: liquid-glass pointer-lit headline card — range total +
+								 * delta badge + sparkline + spliced core KPI footer (zero duplication). */}
+								<div className="gui-usage-hero gui-edge-glow">
+									<div className="gui-usage-hero-head">
+										<span className="gui-usage-hero-label">
+											<Icon name="bar-chart-box" className="h-3.5 w-3.5" />
+											<span>{t(rangeLabelKey as never)}</span>
+										</span>
+										<span className="gui-usage-hero-cost tabular-nums" title={t("settings.cost")}>
 											{fmtCost(overall.totalCost)}
 										</span>
 									</div>
-									<div className="flex items-end justify-between gap-4">
-										<div className="min-w-0">
-											<span className="font-mono text-[28px] font-semibold leading-none">
-												{fmtCompact(displayTokens)}
-											</span>
-											<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">
-												{metricMode === "billable" ? (isZh ? "计费 Token" : "Billable") : "Token"}
-											</span>
-											<div className="mt-1.5 text-[11.5px] text-[var(--color-text-faint)]">
-												{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
-												{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
+									<div className="gui-usage-hero-body">
+										<div className="gui-usage-hero-main">
+											<div className="gui-usage-hero-total">
+												<span className="font-mono text-[32px] font-semibold leading-none tracking-tight tabular-nums">
+													{fmtCompact(metricMode === "billable" ? displayTokens : tweenedTotal)}
+												</span>
+												<span className="text-[12px] font-medium text-[var(--color-text-muted)]">
+													{metricMode === "billable" ? (isZh ? "计费 Token" : "Billable") : "Token"}
+												</span>
+												{totalDeltaPct != null ? (
+													<span
+														className="gui-usage-delta gui-usage-delta--pill"
+														data-up={totalDeltaPct >= 0 ? "true" : "false"}
+														title={t("settings.usageComparePrev")}
+													>
+														{totalDeltaPct >= 0 ? "↑" : "↓"} {Math.abs(totalDeltaPct)}%
+													</span>
+												) : null}
+											</div>
+											<div className="gui-usage-hero-meta">
+												<span>
+													{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })}
+												</span>
+												<span className="gui-usage-hero-dot" aria-hidden="true" />
+												<span>{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}</span>
 											</div>
 											{bookEquivalent ? (
 												<div className="gui-usage-book-note">{bookEquivalent.text}</div>
 											) : null}
 										</div>
-										<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
-											{heroBarValues.map((v, i) => {
-												const max = Math.max(1, ...heroBarValues);
-												return (
-													<span
-														key={i}
-														className={`gui-overview-bar${v <= 0 ? " gui-overview-bar--zero" : ""}`}
-														style={{ height: v > 0 ? `${Math.max(10, (v / max) * 100)}%` : undefined }}
-													/>
-												);
-											})}
-										</div>
-									</div>
-								</div>
-								{/* Overview metrics (dsbot Stats parity): total with previous-window
-					    delta when the backend supplies it, cache hit rate, output, calls. */}
-								<div className="gui-usage-metrics gui-settings-group-card gui-settings-group-card--spliced">
-									<div className="gui-stats-card">
-										<div className="flex items-baseline gap-2">
-											<span className="font-mono text-[20px] font-semibold tabular-nums">
-												{fmtCompact(tweenedTotal)}
-											</span>
-											<span className="text-[11px] text-[var(--color-text-faint)]">Token</span>
-											{totalDeltaPct != null ? (
+										<div className="gui-usage-hero-bars" aria-hidden="true">
+											{heroBarValues.map((v, i) => (
 												<span
-													className="gui-usage-delta"
-													data-up={totalDeltaPct >= 0 ? "true" : "false"}
-													title={t("settings.usageComparePrev")}
-												>
-													{totalDeltaPct >= 0 ? "↑" : "↓"} {Math.abs(totalDeltaPct)}%
-												</span>
-											) : null}
-										</div>
-										<div className="text-[11px] text-[var(--color-text-faint)]">
-											{t(rangeLabelKey as never)}
+													key={i}
+													className={`gui-usage-hero-bar${v <= 0 ? " gui-usage-hero-bar--zero" : ""}`}
+													style={{
+														height: v > 0 ? `${Math.max(14, (v / heroBarMax) * 100)}%` : undefined,
+													}}
+													title={fmtCompact(v)}
+												/>
+											))}
 										</div>
 									</div>
-									<div className="gui-stats-card">
-										<div className="font-mono text-[20px] font-semibold tabular-nums">
-											{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
+									<div className="gui-usage-hero-kpis">
+										<div className="gui-usage-hero-kpi">
+											<span className="gui-usage-hero-kpi-val tabular-nums">
+												{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
+											</span>
+											<span className="gui-usage-hero-kpi-label">{t("settings.usageCacheHitRate")}</span>
 										</div>
-										<div className="text-[11px] text-[var(--color-text-faint)]">
-											{t("settings.usageCacheHitRate")}
+										<div className="gui-usage-hero-kpi">
+											<span className="gui-usage-hero-kpi-val tabular-nums">
+												{fmtCompact(overall.totalOutputTokens)}
+											</span>
+											<span className="gui-usage-hero-kpi-label">{t("settings.usageOutput")}</span>
 										</div>
-									</div>
-									<div className="gui-stats-card">
-										<div className="font-mono text-[20px] font-semibold tabular-nums">
-											{fmtCompact(overall.totalOutputTokens)}
+										<div className="gui-usage-hero-kpi">
+											<span className="gui-usage-hero-kpi-val tabular-nums">
+												{overall.totalRequests.toLocaleString()}
+											</span>
+											<span className="gui-usage-hero-kpi-label">{t("settings.usageCalls")}</span>
 										</div>
-										<div className="text-[11px] text-[var(--color-text-faint)]">
-											{t("settings.usageOutput")}
-										</div>
-									</div>
-									<div className="gui-stats-card">
-										<div className="font-mono text-[20px] font-semibold tabular-nums">
-											{overall.totalRequests.toLocaleString()}
-										</div>
-										<div className="text-[11px] text-[var(--color-text-faint)]">
-											{t("settings.usageCalls")}
+										<div className="gui-usage-hero-kpi">
+											<span className="gui-usage-hero-kpi-val tabular-nums">
+												{String(stats.sessionCount ?? 0)}
+											</span>
+											<span className="gui-usage-hero-kpi-label">{t("settings.sessionCount")}</span>
 										</div>
 									</div>
 								</div>
-								<div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
+								<div className="gui-usage-telemetry-grid">
 									{[
 										{
-											icon: "flashlight",
-											label: t("settings.tokenUsage"),
-											value: fmtCompact(tokensTotal),
-											sub: null,
+											icon: "equalizer-2",
+											label: t("settings.mostUsedModel"),
+											value: topModel ? topModel.model : "—",
+											sub: topModel ? `${t("settings.usageShare")} ${topShare}%` : null,
 										},
 										{
-											icon: "chat-3",
-											label: t("settings.sessionCount"),
-											value: String(stats.sessionCount ?? 0),
-											sub: null,
-										},
-										{
-											icon: "chat-4",
-											label: t("settings.messageCount"),
-											value: fmtCompact(msgTotal),
+											icon: "database-2",
+											label: t("settings.cacheTokens"),
+											value: fmtCompact(cacheTokensTotal),
 											sub: null,
 										},
 										{
 											icon: "calendar-schedule",
 											label: t("settings.activeDays"),
 											value: String(activeDays),
-											sub: null,
+											sub: streak > 0 ? `${t("settings.currentStreak")} ${streak}` : null,
 										},
 										{
-											icon: "bar-chart-box",
-											label: t("settings.currentStreak"),
-											value: String(streak),
+											icon: "chat-4",
+											label: t("settings.messageCount"),
+											value: fmtCompact(msgTotal),
 											sub: null,
-										},
-										{
-											icon: "equalizer-2",
-											label: t("settings.mostUsedModel"),
-											value: topModel ? topModel.model : "—",
-											sub: topModel ? `${t("settings.usageShare")} ${topShare}%` : null,
 										},
 										{
 											icon: "shield-check",
@@ -1448,16 +1452,10 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													: `${fmtCompact(overall.avgTokensPerSecond)} tok/s`,
 											sub: null,
 										},
-										{
-											icon: "database-2",
-											label: t("settings.cacheTokens"),
-											value: fmtCompact(cacheTokensTotal),
-											sub: null,
-										},
 									].map(card => (
-										<div key={card.label} className="gui-stats-card">
+										<div key={card.label} className="gui-stats-card gui-edge-glow">
 											<div
-												className="truncate font-mono text-[17px] font-semibold leading-none"
+												className="truncate font-mono text-[17px] font-semibold leading-none tabular-nums"
 												title={
 													typeof card.value === "string" && card.value.length > 18 ? card.value : undefined
 												}

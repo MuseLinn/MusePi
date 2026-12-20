@@ -221,6 +221,7 @@ export function AgentAvatar({
 		state === "listening" &&
 		!motionOff &&
 		resolvedPresetId !== "pet" &&
+		resolvedPresetId !== "pixel" &&
 		resolvedPresetId !== "aora";
 	useEffect(() => {
 		if (!cycling) return;

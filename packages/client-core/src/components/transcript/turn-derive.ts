@@ -165,6 +165,41 @@ export function deriveTurns(
 	const seenKeys = new Set<string>();
 	const folds: RoundFold[] = [];
 	const units: TurnRenderUnit[] = [];
+	const groupsLatestRound = policy.stepGrouping === "collapsed";
+
+	// Headless leading span: when the daemon's initial tail window slices a
+	// long turn so its opening user message sits in older history, entries
+	// `[0 .. headlessEnd]` still need a fold from frame 1 (parity with
+	// `buildRoundFolds`). `units` stays turn-start-only by design.
+	if (entries.length > 0 && (starts.length === 0 || starts[0]! > 0)) {
+		const headlessEnd = (starts.length > 0 ? starts[0]! : entries.length) - 1;
+		const headlessIsLast = starts.length === 0;
+		const headStartEntry = entries[0]!;
+		const headEndEntry = entries[headlessEnd]!;
+		const headKey = `headless:${entryId(headStartEntry, 0)}→${entryId(headEndEntry, headlessEnd)}#${headlessEnd + 1}:${policy.foldedReplies}`;
+		seenKeys.add(headKey);
+		let headSpan = c.spans.get(headKey);
+		if (headSpan === undefined || headSpan.startObj !== headStartEntry || headSpan.endObj !== headEndEntry) {
+			const fold = foldSpan(entries, -1, null, headlessEnd, policy.foldedReplies, scans);
+			headSpan = {
+				startObj: headStartEntry,
+				endObj: headEndEntry,
+				fold,
+				unit: { replyRel: -1, workRel: [], tailRel: [], hookRel: [] },
+			};
+			c.spans.set(headKey, headSpan);
+		}
+		const foldable =
+			policy.foldCompletedTurns &&
+			policy.stepGrouping !== "none" &&
+			(!headlessIsLast || groupsLatestRound || (!policy.deferTrailingFold && !working));
+		const deferred = headlessIsLast && !working && policy.deferTrailingFold;
+		const fold = foldable ? headSpan.fold : null;
+		if (fold !== null) {
+			folds.push(roundFoldFromSpan(fold, -1, headlessEnd, null, deferred));
+		}
+	}
+
 	for (let t = 0; t < starts.length; t++) {
 		const startIdx = starts[t]!;
 		const endIdx = (t + 1 < starts.length ? starts[t + 1]! : entries.length) - 1;
@@ -188,7 +223,6 @@ export function deriveTurns(
 		// historical rounds always fold; grouping modes keep a header on the
 		// latest round too (open while running and while deferred), and
 		// history mode folds the trailing round only when the timing says so.
-		const groupsLatestRound = policy.stepGrouping === "collapsed";
 		const foldable =
 			policy.foldCompletedTurns &&
 			policy.stepGrouping !== "none" &&

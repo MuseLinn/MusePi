@@ -88,16 +88,22 @@ function FrameFixture({
 	frameOnly = false,
 	attachments = [],
 	probeId = "editor",
+	petStage = null,
+	hero = false,
 }: {
 	frameOnly?: boolean;
 	attachments?: ComposerFrameAttachment[];
 	probeId?: string;
+	petStage?: ReactNode;
+	hero?: boolean;
 }): ReactNode {
 	return (
 		<div className="gui-composer">
 			<ComposerFrame
+				hero={hero}
 				frameOnly={frameOnly}
 				attachments={attachments}
+				petStage={petStage}
 				onRemoveAttachment={() => {}}
 				onEditSketch={() => {}}
 				footerLeft={<span>left</span>}
@@ -335,6 +341,38 @@ describe("ComposerFrame form decision (W574)", () => {
 		expect(frame.dataset.composerForm).toBe("frame");
 		expect(frame.classList.contains("gui-composer-frame--pill")).toBe(false);
 		expect(frame.classList.contains("gui-composer-spotlight")).toBe(true);
+	});
+
+	it("leaves pill form immediately when frameOnly toggles on (focus mode) and restores pill when it turns off", async () => {
+		writeComposerInputStyle("pill");
+		const mounted = await mount(<FrameFixture hero petStage={<div className="gui-pet-stage" />} />);
+		const { container } = mounted;
+		const ta = container.querySelector<HTMLTextAreaElement>("textarea")!;
+		const beamCss = (): string =>
+			container.querySelector<HTMLStyleElement>(".gui-composer-pet-anchor > style")?.textContent ?? "";
+		await updateProbe(ta, "pill", 32);
+		expect(frameOf(container).dataset.composerForm).toBe("pill");
+		expect(frameOf(container).dataset.pet).toBe("true");
+		expect(shellOf(container).classList.contains("gui-composer-shell--pill")).toBe(true);
+		expect(beamCss()).toContain("border-radius: 30px");
+
+		// Entering focus mode sets frameOnly=true: frame/shell must drop pill immediately.
+		await rerender(mounted, <FrameFixture hero frameOnly petStage={<div className="gui-pet-stage" />} />);
+		expect(frameOf(container).dataset.composerForm).toBe("frame");
+		expect(frameOf(container).classList.contains("gui-composer-frame--pill")).toBe(false);
+		expect(frameOf(container).classList.contains("gui-composer-spotlight")).toBe(true);
+		expect(shellOf(container).classList.contains("gui-composer-shell--pill")).toBe(false);
+		expect(frameOf(container).dataset.pet).toBe("true");
+		expect(beamCss()).toContain("border-radius: 16px");
+
+		// Leaving focus mode restores pill when the editor is still single-line.
+		await rerender(mounted, <FrameFixture hero petStage={<div className="gui-pet-stage" />} />);
+		await act(async () => await Bun.sleep(40));
+		await flush(4);
+		expect(frameOf(container).dataset.composerForm).toBe("pill");
+		expect(frameOf(container).classList.contains("gui-composer-frame--pill")).toBe(true);
+		expect(shellOf(container).classList.contains("gui-composer-shell--pill")).toBe(true);
+		expect(beamCss()).toContain("border-radius: 30px");
 	});
 });
 

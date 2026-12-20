@@ -576,7 +576,8 @@ html.gui-glass-adaptive {
 	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3));
 }
 
-body.gui-resizing .gui-edge-blur-layer {
+body.gui-resizing .gui-edge-blur-layer,
+body.gui-window-resizing .gui-edge-blur-layer {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }

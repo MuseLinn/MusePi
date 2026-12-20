@@ -28,6 +28,12 @@
  */
 
 import type { type as ArkType } from "@musepi/musepi-type";
+import type {
+	ThemeMode,
+	ThemeSeeds,
+	ThemeSyntaxTokens,
+	ThemeWallpaperSpec,
+} from "@musepi/pi-utils/ui-theme-schema";
 import type * as TypeBox from "@musepi/musepi-type/typebox";
 import type * as zod from "@musepi/musepi-type/zod";
 import type {
@@ -1628,6 +1634,7 @@ export interface PluginContextNamespaces {
 			options?: { label?: string },
 		): (message: ExtensionNotificationMessage) => void;
 		themeToken(key: string, value: string): void;
+		theme(definition: ExtensionUiThemeInput): void;
 		statusBarSegment(id: string, options: { label: string; order?: number; renderKey?: string }): void;
 	};
 	/** Write/delete fallbacks for files the direct layer cannot handle. */
@@ -2807,6 +2814,34 @@ export interface ExtensionStatusBarSegment {
  *  validates the shape, `extensions.list` carries it, and the GUI merges
  *  contributed ids over the built-in catalog. Only `colors.accent` and `size`
  *  reach the bar; the palette is written as CSS variables on `<html>`. */
+export interface ExtensionUiThemeInput {
+	id: string;
+	label: string;
+	mode?: ThemeMode | string;
+	description?: string;
+	seeds?: Record<string, unknown>;
+	syntax?: Record<string, unknown>;
+	wallpapers?: {
+		home?: unknown;
+		chat?: unknown;
+		chatColumn?: unknown;
+	};
+}
+
+export interface ExtensionUiTheme {
+	id: string;
+	label: string;
+	mode: ThemeMode;
+	description?: string;
+	seeds: ThemeSeeds;
+	syntax?: ThemeSyntaxTokens;
+	wallpapers?: {
+		home?: ThemeWallpaperSpec;
+		chat?: ThemeWallpaperSpec;
+		chatColumn?: ThemeWallpaperSpec;
+	};
+}
+
 export interface ExtensionScrollbarSkin {
 	/** Registry id; a contributed id replaces the built-in with the same id. */
 	id: string;
@@ -3228,6 +3263,9 @@ export interface Extension {
 	/** Scrollbar skins contributed by the extension (registerScrollbarSkin),
 	 *  merged over the built-in catalog by id; dropped on unload. */
 	scrollbarSkins: ExtensionScrollbarSkin[];
+	/** Declarative GUI themes contributed by the extension (`ctx.ui.theme` /
+	 *  `registerUiTheme`); wallpaper paths resolve against the plugin directory. */
+	uiThemes: ExtensionUiTheme[];
 	/** Rail destinations contributed by the extension (registerDestination),
 	 *  merged over the built-in column by id; dropped on unload. */
 	destinations: ExtensionDestination[];

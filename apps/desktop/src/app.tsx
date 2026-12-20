@@ -7,8 +7,11 @@ import {
 	resolveToolRenderer,
 	type StreamEvent,
 	setLocale,
+	setPluginThemes,
 	setPromptSuggestion,
 	subscribeLocale,
+	type ResolvedPluginTheme,
+	type ThemeLoadError,
 	t,
 	toolCallTitle,
 	UI_BLOCK_ANSWER_EVENT,
@@ -1511,15 +1514,34 @@ function AppInner(): ReactNode {
 		startW: number;
 		latest: number;
 		shell: HTMLElement | null;
+		targets: HTMLElement[];
 		band: HTMLElement | null;
 		pill: HTMLElement | null;
 	} | null>(null);
 	useEffect(() => {
+		let windowResizeTimer = 0;
 		const clearResizing = (): void => {
 			document.body.classList.remove("gui-resizing");
+			document.body.classList.remove("gui-window-resizing");
+			if (windowResizeTimer) {
+				window.clearTimeout(windowResizeTimer);
+				windowResizeTimer = 0;
+			}
 		};
+		const onWindowResize = (): void => {
+			if (!document.body.classList.contains("gui-window-resizing")) {
+				document.body.classList.add("gui-window-resizing");
+			}
+			if (windowResizeTimer) window.clearTimeout(windowResizeTimer);
+			windowResizeTimer = window.setTimeout(() => {
+				windowResizeTimer = 0;
+				document.body.classList.remove("gui-window-resizing");
+			}, 160);
+		};
+		window.addEventListener("resize", onWindowResize, { passive: true });
 		window.addEventListener("blur", clearResizing);
 		return () => {
+			window.removeEventListener("resize", onWindowResize);
 			window.removeEventListener("blur", clearResizing);
 			clearResizing();
 		};
@@ -1530,10 +1552,18 @@ function AppInner(): ReactNode {
 			const pill = band.querySelector<HTMLElement>(".gui-split-grip");
 			band.setAttribute("data-resizing", "");
 			pill?.setAttribute("data-resizing", "");
+			// Scope live `--gui-side-w` writes to the actual consumers instead of
+			// mutating `.gui-shell` (the root of the entire DOM tree) on every
+			// drag frame, avoiding full-tree style recalculation across transcripts
+			// and hidden keepers.
+			const targets = Array.from(
+				document.querySelectorAll<HTMLElement>(".gui-side-keeper, .gui-header, .gui-settings-nav-slot"),
+			);
 			sideResizeRef.current = {
 				startW: sideWidth,
 				latest: sideWidth,
 				shell: document.querySelector<HTMLElement>(".gui-shell"),
+				targets,
 				band,
 				pill,
 			};
@@ -1544,7 +1574,12 @@ function AppInner(): ReactNode {
 			if (!drag) return;
 			const next = Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, drag.startW + ctx.dx));
 			drag.latest = next;
-			drag.shell?.style.setProperty("--gui-side-w", `${next}px`);
+			const px = `${next}px`;
+			if (drag.targets.length > 0) {
+				for (const target of drag.targets) target.style.setProperty("--gui-side-w", px);
+			} else {
+				drag.shell?.style.setProperty("--gui-side-w", px);
+			}
 		},
 		onDragEnd: () => {
 			const drag = sideResizeRef.current;
@@ -1553,6 +1588,7 @@ function AppInner(): ReactNode {
 			drag?.pill?.removeAttribute("data-resizing");
 			if (drag) {
 				drag.shell?.style.setProperty("--gui-side-w", `${drag.latest}px`);
+				for (const target of drag.targets) target.style.removeProperty("--gui-side-w");
 				writeSideWidth(drag.latest);
 			}
 			// Commit layout while transitions are suppressed, then clear
@@ -2708,12 +2744,22 @@ function AppInner(): ReactNode {
 	 *  needs (docked sidebar + session minimum + docked panel minimum), so a
 	 *  panel that is open folds the sidebar sooner than a bare workspace. */
 	useEffect(() => {
+		let rafId = 0;
 		const compute = (): void => {
-			setSidebarDrawer(window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed && !focusMode));
+			rafId = 0;
+			const next = window.innerWidth < sidebarDrawerThreshold(sideWidth, !rightCollapsed && !focusMode);
+			setSidebarDrawer(prev => (prev === next ? prev : next));
+		};
+		const schedule = (): void => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(compute);
 		};
 		compute();
-		window.addEventListener("resize", compute);
-		return () => window.removeEventListener("resize", compute);
+		window.addEventListener("resize", schedule, { passive: true });
+		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
+			window.removeEventListener("resize", schedule);
+		};
 	}, [sideWidth, rightCollapsed, focusMode]);
 	useEffect(() => {
 		if (!sidebarDrawer) setNarrowSidebarOpen(false);
@@ -3640,6 +3686,19 @@ function AppInner(): ReactNode {
 			// "instant refresh" is dead code. Fire-and-forget: a missing
 			// RPC on older daemons is non-fatal (polling still works).
 			client.request("events.subscribe", {}).catch(() => {});
+			const hydrateThemes = (): void => {
+				void client
+					.request<{ themes?: ResolvedPluginTheme[]; errors?: ThemeLoadError[] }>("themes.list", {})
+					.then(res => {
+						if (Array.isArray(res?.themes)) {
+							setPluginThemes(res.themes, Array.isArray(res.errors) ? res.errors : []);
+						}
+					})
+					.catch(() => {
+						// Older daemon without themes.list — keep built-in themes cleanly.
+					});
+			};
+			hydrateThemes();
 			// Git-dir push: HEAD/index/refs changed outside this window. Drop the
 			// affected cache entries and tell mounted surfaces to re-read — no
 			// per-directory timer. Knowledge push: any project-knowledge write
@@ -3649,6 +3708,10 @@ function AppInner(): ReactNode {
 			client.addEventListener(event => {
 				if (event.kind !== "global-event") return;
 				const payload = event.payload as { type?: unknown; roots?: unknown } | undefined;
+				if (payload?.type === "themes.changed" || payload?.type === "extensions.changed") {
+					hydrateThemes();
+					return;
+				}
 				if (payload?.type === "knowledge.changed") {
 					window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
 					return;

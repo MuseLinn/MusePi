@@ -54,7 +54,17 @@ describe("skillDeleteBlockReason", () => {
 			filePath: "",
 			_source: { provider: "extension", providerName: "ext", path: "", level: "user" },
 		});
-		for (const s of [project, managed, virtual]) {
+		const pluginNative = skill({
+			name: "theme",
+			filePath: "/app/packages/client/ui-theme/skills/theme/SKILL.md",
+			_source: { provider: "musepi-plugins", providerName: "MusePi Plugin Packages", path: "", level: "native" },
+		});
+		const pluginUser = skill({
+			name: "custom-plugin-skill",
+			filePath: "/home/u/.musepi/plugins/demo/skills/custom-plugin-skill/SKILL.md",
+			_source: { provider: "musepi-plugins", providerName: "MusePi Plugin Packages", path: "", level: "user" },
+		});
+		for (const s of [project, managed, virtual, pluginNative, pluginUser]) {
 			expect(skillDeleteBlockReason(s)).toBe("only user-level file skills can be deleted");
 		}
 	});

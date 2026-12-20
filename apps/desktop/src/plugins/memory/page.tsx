@@ -2,9 +2,10 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -456,14 +457,17 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 	if (s?.retainBank) {
 		metrics.push({ key: "retainBank", label: t("settings.memoryRetainBank"), value: s.retainBank });
 	}
-	const meta: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
+	const scopeLabel = s?.scope ? (workspaceKeyLabels([s.scope]).get(s.scope) ?? s.scope) : undefined;
+	const meta: Array<{ key: string; label: string; value: string; mono?: boolean; title?: string }> = [];
 	if (s?.lastMemory) meta.push({ key: "lastMemory", label: t("settings.memoryLastMemory"), value: s.lastMemory });
 	if (s?.lastRecall) {
 		meta.push({ key: "lastRecall", label: t("settings.memoryLastRecall"), value: t("settings.memoryYes") });
 	}
-	if (s?.scope) meta.push({ key: "scope", label: t("settings.memoryScope"), value: s.scope });
+	if (scopeLabel) meta.push({ key: "scope", label: t("settings.memoryScope"), value: scopeLabel, title: s?.scope });
 	if (s?.database) meta.push({ key: "database", label: t("settings.memoryDatabase"), value: s.database, mono: true });
 	const hint = s ? backendHint(s.backend) : "";
+	const memoryHeroRef = useRef<HTMLElement | null>(null);
+	usePointerLight(memoryHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
 	return (
 		<div className="gui-settings-section gui-memory-maintenance">
 			{loading ? (
@@ -475,7 +479,8 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 			) : s ? (
 				<>
 					<header
-						className={`gui-memory-strip gui-memory-banner${s.active ? "" : " gui-memory-banner--inactive"}`}
+						ref={memoryHeroRef}
+						className={`gui-memory-strip gui-memory-banner gui-edge-glow${s.active ? "" : " gui-memory-banner--inactive"}`}
 						data-memory-banner
 						data-memory-active={s.active ? "true" : "false"}
 					>
@@ -514,7 +519,12 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 							{meta.length > 0 && (
 								<div className="gui-memory-banner-meta">
 									{meta.map(item => (
-										<span key={item.key} className="gui-memory-banner-meta-item" data-memory-meta={item.key}>
+										<span
+											key={item.key}
+											className="gui-memory-banner-meta-item"
+											data-memory-meta={item.key}
+											title={item.title}
+										>
 											<span className="gui-memory-banner-meta-label">{item.label}</span>
 											<span
 												className={`gui-memory-banner-meta-value${item.mono ? " gui-memory-banner-meta-value--mono" : ""}`}
@@ -629,11 +639,84 @@ function MemoryMaintenance({ rpc, status, loading, statusError, onReload }: Memo
 							×
 						</button>
 					</div>
-					<div className="gui-ext-detail-code gui-memory-code">
-						<pre>{output}</pre>
-					</div>
+					<MemoryOutputBody text={output} />
 				</div>
 			)}
 		</div>
+	);
+}
+
+const STAT_LABEL_MAP: Record<string, string> = {
+	"project memory root": "项目记忆目录",
+	"summary (memory_summary.md)": "摘要 (memory_summary.md)",
+	"long-term memory (memory.md)": "长期记忆 (MEMORY.md)",
+	"generated skills": "生成技能",
+	"project lessons": "项目经验",
+	"global lessons": "跨项目经验",
+	"global lessons root": "全局经验目录",
+	"state db": "状态数据库",
+};
+
+function MemoryOutputBody({ text }: { text: string }): ReactNode {
+	const lines = text
+		.split(/\r?\n/)
+		.map(line => line.trim())
+		.filter(Boolean);
+	const pairs: Array<{ key: string; label: string; value: string; isPath: boolean }> = [];
+	for (const line of lines) {
+		const match = /^-\s+([^:]+):\s*(.+)$/.exec(line);
+		if (!match)
+			return (
+				<div className="gui-ext-detail-code gui-memory-code">
+					<pre>{text}</pre>
+				</div>
+			);
+		const rawKey = match[1]!.trim();
+		const cleanedValue = match[2]!.trim().replace(/^`|`$/g, "");
+		const lowerKey = rawKey.toLowerCase();
+		const label = STAT_LABEL_MAP[lowerKey] ?? rawKey;
+		const isPath = /root|db|path/i.test(lowerKey) || /[\\/]/.test(cleanedValue);
+		pairs.push({ key: rawKey, label, value: cleanedValue, isPath });
+	}
+	if (pairs.length === 0) {
+		return (
+			<div className="gui-ext-detail-code gui-memory-code">
+				<pre>{text}</pre>
+			</div>
+		);
+	}
+	const metrics = pairs.filter(item => !item.isPath);
+	const paths = pairs.filter(item => item.isPath);
+	return (
+		<>
+			{metrics.length > 0 && (
+				<div className="gui-memory-stats-grid">
+					{metrics.map(item => {
+						const absent = item.value.toLowerCase() === "absent";
+						const display = absent ? "未生成" : item.value;
+						return (
+							<div key={item.key} className="gui-memory-stat-card">
+								<span className="gui-memory-stat-label">{item.label}</span>
+								<span className={`gui-memory-stat-value${absent ? " gui-memory-stat-value--muted" : ""}`}>
+									{display}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+			)}
+			{paths.length > 0 && (
+				<div className="gui-memory-stat-paths">
+					{paths.map(item => (
+						<div key={item.key} className="gui-memory-stat-path-row">
+							<span className="gui-memory-stat-path-label">{item.label}</span>
+							<span className="gui-memory-stat-path-value" title={item.value}>
+								{item.value}
+							</span>
+						</div>
+					))}
+				</div>
+			)}
+		</>
 	);
 }

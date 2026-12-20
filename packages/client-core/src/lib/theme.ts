@@ -3,7 +3,18 @@ import { Monitor, Moon, Palette, Sun } from "lucide";
 import type { IconInput } from "morphicons";
 import { defineMorphIcon } from "morphicons/element";
 import { useSyncExternalStore } from "react";
+import { getBuiltinThemeProfile } from "./builtin-themes";
 import { readVersioned, readVersionedOneOf, type VersionedKey, writeVersioned } from "./storage-keys";
+import {
+	computeThemeSwatches,
+	deriveThemeTokensFromSeeds,
+	hasThemeWallpapers,
+	PLUGIN_THEME_INLINE_VARS,
+	type ResolvedPluginTheme,
+	type ResolvedWallpaperSurface,
+	type ThemeLoadError,
+	type ThemeSwatches,
+} from "./theme-plugin";
 
 export type SystemTheme = "light" | "dark";
 export type ThemePreference = "system" | "light" | "dark";
@@ -92,6 +103,25 @@ export type UiThemeId =
 	| "solarized"
 	| "vesper";
 
+/** Any selectable UI theme id: a built-in preset, a plugin/user theme id
+ *  (`plugin:...` / `user:...`), or a paired unified id (`pair:<labelKey>`). */
+export type ActiveUiThemeId = UiThemeId | (string & {});
+
+export interface ThemeCatalogItem {
+	id: ActiveUiThemeId;
+	label: string;
+	source: "builtin" | "plugin" | "user";
+	pluginName?: string;
+	swatches: ThemeSwatches;
+	hasWallpapers: boolean;
+	description?: string;
+	/** Paired unified id resolves separate light/dark plugin ids when both exist. */
+	lightId?: string;
+	darkId?: string;
+}
+
+export type WallpaperVeilMode = "auto" | "subtle" | "strong";
+
 const PAIRED: ReadonlyArray<{ id: UiThemeId; label: string }> = [
 	{ id: "anthro", label: "Anthropic" },
 	{ id: "openchamber", label: "OpenChamber" },
@@ -149,38 +179,279 @@ const UNIFIED_THEME_KEY: VersionedKey = {
 	legacy: ["omp-collab-ui-theme-unified"],
 };
 
-function readStoredUiTheme(spec: VersionedKey, presets: ReadonlyArray<{ id: UiThemeId; label: string }>): UiThemeId {
-	const stored = readVersionedOneOf(
-		spec,
-		presets.map(p => p.id),
-	);
-	return stored ?? "default";
+const STRONG_CONTRAST_KEY: VersionedKey = { key: "musepi.theme.strong-contrast.v1", legacy: [] };
+const WALLPAPERS_ENABLED_KEY: VersionedKey = { key: "musepi.theme.wallpapers.v1", legacy: [] };
+const WALLPAPER_VEIL_KEY: VersionedKey = { key: "musepi.theme.wallpaper-veil.v1", legacy: [] };
+
+const BUILTIN_LIGHT_IDS = new Set<string>(LIGHT_THEME_PRESETS.map(p => p.id));
+const BUILTIN_DARK_IDS = new Set<string>(DARK_THEME_PRESETS.map(p => p.id));
+const BUILTIN_UNIFIED_IDS = new Set<string>(UNIFIED_THEME_PRESETS.map(p => p.id));
+
+function isDynamicThemeId(id: string): boolean {
+	return id.startsWith("plugin:") || id.startsWith("user:") || id.startsWith("pair:");
 }
 
-let lightThemeId: UiThemeId = readStoredUiTheme(LIGHT_THEME_STORAGE_KEY, LIGHT_THEME_PRESETS);
-let darkThemeId: UiThemeId = readStoredUiTheme(DARK_THEME_STORAGE_KEY, DARK_THEME_PRESETS);
-let unifiedMode: boolean = readStoredFlag(UNIFIED_MODE_KEY);
-let unifiedThemeId: UiThemeId = readStoredUiTheme(UNIFIED_THEME_KEY, UNIFIED_THEME_PRESETS);
-const uiThemeListeners = new Set<() => void>();
+function readStoredUiTheme(spec: VersionedKey, builtinIds: Set<string>): ActiveUiThemeId {
+	const raw = readVersioned(spec)?.trim();
+	if (!raw) return "default";
+	if (builtinIds.has(raw) || isDynamicThemeId(raw)) return raw;
+	return "default";
+}
 
-function readStoredFlag(spec: VersionedKey): boolean {
-	return readVersioned(spec) === "1";
+function readStoredFlag(spec: VersionedKey, defaultValue = false): boolean {
+	const raw = readVersioned(spec);
+	if (raw === null) return defaultValue;
+	return raw === "1";
+}
+
+function readStoredVeilMode(): WallpaperVeilMode {
+	return readVersionedOneOf(WALLPAPER_VEIL_KEY, ["auto", "subtle", "strong"] as const) ?? "auto";
+}
+
+// Declare plugin theme + contrast + wallpaper stores BEFORE applyUiTheme / initThemeModule (no TDZ).
+let pluginThemes: readonly ResolvedPluginTheme[] = [];
+let pluginThemeErrors: readonly ThemeLoadError[] = [];
+let pluginThemesHydrated = false;
+let strongContrast: boolean = readStoredFlag(STRONG_CONTRAST_KEY, false);
+let wallpapersEnabled: boolean = readStoredFlag(WALLPAPERS_ENABLED_KEY, true);
+let wallpaperVeilMode: WallpaperVeilMode = readStoredVeilMode();
+let lightThemeId: ActiveUiThemeId = readStoredUiTheme(LIGHT_THEME_STORAGE_KEY, BUILTIN_LIGHT_IDS);
+let darkThemeId: ActiveUiThemeId = readStoredUiTheme(DARK_THEME_STORAGE_KEY, BUILTIN_DARK_IDS);
+let unifiedMode: boolean = readStoredFlag(UNIFIED_MODE_KEY, false);
+let unifiedThemeId: ActiveUiThemeId = readStoredUiTheme(UNIFIED_THEME_KEY, BUILTIN_UNIFIED_IDS);
+const uiThemeListeners = new Set<() => void>();
+let catalogVersion = 0;
+
+function findPluginThemeById(id: string, scheme: SystemTheme): ResolvedPluginTheme | null {
+	if (id.startsWith("pair:")) {
+		const key = id.slice("pair:".length);
+		return pluginThemes.find(t => t.mode === scheme && t.label.toLowerCase() === key) ?? null;
+	}
+	return pluginThemes.find(t => t.id === id) ?? null;
+}
+
+/** Resolve the currently active theme id (built-in or plugin/user) for a scheme. */
+export function resolveActiveThemeId(scheme: SystemTheme = resolved): ActiveUiThemeId {
+	return unifiedMode ? unifiedThemeId : scheme === "light" ? lightThemeId : darkThemeId;
+}
+
+/** Resolve the active plugin theme object for a scheme, or null if a built-in theme is active. */
+export function resolveActivePluginTheme(scheme: SystemTheme = resolved): ResolvedPluginTheme | null {
+	const id = resolveActiveThemeId(scheme);
+	if (!isDynamicThemeId(id)) return null;
+	return findPluginThemeById(id, scheme);
+}
+
+/** Replace the loaded plugin theme catalog (called on daemon connect and HMR).
+ *  Never switches the user's active theme on their behalf. */
+export function setPluginThemes(
+	themes: readonly ResolvedPluginTheme[],
+	errors: readonly ThemeLoadError[] = [],
+): void {
+	pluginThemes = themes.map(theme => ({
+		...theme,
+		swatches: computeThemeSwatches(theme.seeds, theme.mode),
+	}));
+	pluginThemeErrors = [...errors];
+	pluginThemesHydrated = true;
+	catalogVersion++;
+	// If a stored plugin id vanished after hydration, fall back to "default" in memory
+	// without overwriting unrelated valid selections.
+	if (isDynamicThemeId(lightThemeId) && !findPluginThemeById(lightThemeId, "light")) {
+		lightThemeId = "default";
+	}
+	if (isDynamicThemeId(darkThemeId) && !findPluginThemeById(darkThemeId, "dark")) {
+		darkThemeId = "default";
+	}
+	if (isDynamicThemeId(unifiedThemeId) && !findPluginThemeById(unifiedThemeId, resolved)) {
+		unifiedThemeId = "default";
+	}
+	applyUiTheme();
+	emitUiTheme();
+}
+
+export function getPluginThemes(): readonly ResolvedPluginTheme[] {
+	return pluginThemes;
+}
+
+export function getPluginThemeErrors(): readonly ThemeLoadError[] {
+	return pluginThemeErrors;
+}
+
+export function isStrongContrastEnabled(): boolean {
+	return strongContrast;
+}
+
+export function setStrongContrast(enabled: boolean): void {
+	if (strongContrast === enabled) return;
+	strongContrast = enabled;
+	writeVersioned(STRONG_CONTRAST_KEY, enabled ? "1" : "0");
+	applyUiTheme();
+	emitUiTheme();
+}
+
+export function isWallpapersEnabled(): boolean {
+	return wallpapersEnabled;
+}
+
+export function setWallpapersEnabled(enabled: boolean): void {
+	if (wallpapersEnabled === enabled) return;
+	wallpapersEnabled = enabled;
+	writeVersioned(WALLPAPERS_ENABLED_KEY, enabled ? "1" : "0");
+	applyUiTheme();
+	emitUiTheme();
+}
+
+export function getWallpaperVeilMode(): WallpaperVeilMode {
+	return wallpaperVeilMode;
+}
+
+export function setWallpaperVeilMode(mode: WallpaperVeilMode): void {
+	if (wallpaperVeilMode === mode) return;
+	wallpaperVeilMode = mode;
+	writeVersioned(WALLPAPER_VEIL_KEY, mode);
+	applyUiTheme();
+	emitUiTheme();
+}
+
+/** Build the merged built-in + plugin catalog for one mode picker. */
+function buildThemeCatalog(): {
+	lightPresets: ThemeCatalogItem[];
+	darkPresets: ThemeCatalogItem[];
+	unifiedPresets: ThemeCatalogItem[];
+	pluginThemes: readonly ResolvedPluginTheme[];
+	errors: readonly ThemeLoadError[];
+	hydrated: boolean;
+} {
+	const builtinItems = (
+		presets: ReadonlyArray<{ id: UiThemeId; label: string }>,
+		scheme: SystemTheme,
+	): ThemeCatalogItem[] =>
+		presets.map(preset => {
+			const profile = getBuiltinThemeProfile(preset.id, scheme);
+			return {
+				id: preset.id,
+				label: preset.label,
+				source: "builtin" as const,
+				swatches: profile.swatches,
+				hasWallpapers: Boolean(profile.homeWallpaper),
+			};
+		});
+
+	const pluginItems = (scheme: SystemTheme): ThemeCatalogItem[] =>
+		pluginThemes
+			.filter(theme => theme.mode === scheme)
+			.map(theme => ({
+				id: theme.id,
+				label: theme.label,
+				source: theme.source,
+				pluginName: theme.pluginName,
+				swatches: theme.swatches,
+				hasWallpapers: hasThemeWallpapers(theme.wallpapers),
+				description: theme.description,
+			}));
+
+	// Pair Dark + Light plugin themes sharing the same label for Unified mode.
+	const byLabel = new Map<string, { light?: ResolvedPluginTheme; dark?: ResolvedPluginTheme }>();
+	for (const theme of pluginThemes) {
+		const key = theme.label.toLowerCase();
+		const entry = byLabel.get(key) ?? {};
+		if (theme.mode === "light") entry.light = theme;
+		else entry.dark = theme;
+		byLabel.set(key, entry);
+	}
+	const pairedUnified: ThemeCatalogItem[] = [];
+	for (const [key, pair] of byLabel) {
+		if (!pair.light || !pair.dark) continue;
+		const display = resolved === "light" ? pair.light : pair.dark;
+		pairedUnified.push({
+			id: `pair:${key}`,
+			label: display.label,
+			source: display.source,
+			pluginName: display.pluginName,
+			swatches: display.swatches,
+			hasWallpapers: hasThemeWallpapers(pair.light.wallpapers) || hasThemeWallpapers(pair.dark.wallpapers),
+			description: display.description,
+			lightId: pair.light.id,
+			darkId: pair.dark.id,
+		});
+	}
+	pairedUnified.sort((a, b) => a.label.localeCompare(b.label));
+
+	return {
+		lightPresets: [...builtinItems(LIGHT_THEME_PRESETS, "light"), ...pluginItems("light")],
+		darkPresets: [...builtinItems(DARK_THEME_PRESETS, "dark"), ...pluginItems("dark")],
+		unifiedPresets: [...builtinItems(UNIFIED_THEME_PRESETS, resolved), ...pairedUnified],
+		pluginThemes,
+		errors: pluginThemeErrors,
+		hydrated: pluginThemesHydrated,
+	};
+}
+
+let cachedCatalogVersion = -1;
+let cachedCatalogResolved: SystemTheme | null = null;
+let cachedCatalogSnapshot = buildThemeCatalog();
+
+function getThemeCatalogSnapshot() {
+	if (cachedCatalogVersion !== catalogVersion || cachedCatalogResolved !== resolved) {
+		cachedCatalogSnapshot = buildThemeCatalog();
+		cachedCatalogVersion = catalogVersion;
+		cachedCatalogResolved = resolved;
+	}
+	return cachedCatalogSnapshot;
+}
+
+function applyThemeSurfaceTokens(root: HTMLElement): void {
+	for (const name of PLUGIN_THEME_INLINE_VARS) {
+		root.style.removeProperty(name);
+	}
+	const rawId = resolveActiveThemeId(resolved);
+	const plugin = isDynamicThemeId(rawId) ? findPluginThemeById(rawId, resolved) : null;
+	if (plugin) {
+		root.dataset.uiTheme = "plugin";
+		root.dataset.uiThemeId = plugin.id;
+		const derived = deriveThemeTokensFromSeeds(plugin.seeds, resolved, strongContrast);
+		for (const [name, value] of Object.entries(derived)) {
+			root.style.setProperty(name, value);
+		}
+	} else {
+		const builtinId = isDynamicThemeId(rawId) ? "default" : rawId;
+		root.dataset.uiTheme = builtinId;
+		delete root.dataset.uiThemeId;
+		const profile = getBuiltinThemeProfile(builtinId, resolved);
+		root.style.setProperty("--theme-home-glow", profile.homeGlow);
+		root.style.setProperty("--theme-link", profile.link);
+		root.style.setProperty("--code-fg-inline", profile.codeForeground);
+	}
+	if (wallpaperVeilMode === "subtle") {
+		root.style.setProperty("--theme-wallpaper-veil", strongContrast ? "45%" : "18%");
+	} else if (wallpaperVeilMode === "strong") {
+		root.style.setProperty("--theme-wallpaper-veil", "62%");
+	} else {
+		root.style.removeProperty("--theme-wallpaper-veil");
+	}
 }
 
 /** Mirror the scheme-resolved theme pick onto `data-ui-theme`. Unified mode
  *  resolves one theme id that has both variants; separate mode picks per
- *  scheme (light/dark stores). */
+ *  scheme (light/dark stores). Plugin themes materialize concrete OKLCH/hex
+ *  inline tokens on `:root` so `data-accent="theme"` and JS consumers work
+ *  identically to built-in presets. */
 function applyUiTheme(): void {
 	if (typeof document === "undefined") return;
-	const id = unifiedMode ? unifiedThemeId : resolved === "light" ? lightThemeId : darkThemeId;
-	document.documentElement.dataset.uiTheme = id;
+	const root = document.documentElement;
+	if (strongContrast) root.dataset.contrast = "strong";
+	else delete root.dataset.contrast;
+	applyThemeSurfaceTokens(root);
 	// A follow-theme accent is resolved from --theme-hue / --theme-l etc. on
 	// the ROOT element. Changing the color theme (or the scheme, via
 	// applyResolvedTheme) must re-materialize those inline tokens.
 	applyAccent();
+	if (typeof window !== "undefined") window.dispatchEvent(new Event("musepi-ui-theme-changed"));
 }
 
 function emitUiTheme(): void {
+	catalogVersion++;
 	for (const listener of uiThemeListeners) listener();
 }
 
@@ -189,7 +460,7 @@ function subscribeUiTheme(callback: () => void): () => void {
 	return () => uiThemeListeners.delete(callback);
 }
 
-function setUiThemeId(next: UiThemeId, spec: VersionedKey, store: (v: UiThemeId) => void): void {
+function setUiThemeId(next: ActiveUiThemeId, spec: VersionedKey, store: (v: ActiveUiThemeId) => void): void {
 	store(next);
 	writeVersioned(spec, next);
 	applyUiTheme();
@@ -199,24 +470,24 @@ function setUiThemeId(next: UiThemeId, spec: VersionedKey, store: (v: UiThemeId)
 /** Reader + writer for the theme axis: separate light/dark picks, plus the
  *  unified mode (one theme across both schemes) and its pick. */
 export function useUiThemePreferences(): {
-	lightThemeId: UiThemeId;
-	darkThemeId: UiThemeId;
-	setLightTheme: (next: UiThemeId) => void;
-	setDarkTheme: (next: UiThemeId) => void;
+	lightThemeId: ActiveUiThemeId;
+	darkThemeId: ActiveUiThemeId;
+	setLightTheme: (next: ActiveUiThemeId) => void;
+	setDarkTheme: (next: ActiveUiThemeId) => void;
 	unifiedMode: boolean;
-	unifiedThemeId: UiThemeId;
+	unifiedThemeId: ActiveUiThemeId;
 	setUnifiedMode: (next: boolean) => void;
-	setUnifiedTheme: (next: UiThemeId) => void;
+	setUnifiedTheme: (next: ActiveUiThemeId) => void;
 } {
 	const light = useSyncExternalStore(
 		subscribeUiTheme,
 		() => lightThemeId,
-		() => "default" as UiThemeId,
+		() => "default" as ActiveUiThemeId,
 	);
 	const dark = useSyncExternalStore(
 		subscribeUiTheme,
 		() => darkThemeId,
-		() => "default" as UiThemeId,
+		() => "default" as ActiveUiThemeId,
 	);
 	const unified = useSyncExternalStore(
 		subscribeUiTheme,
@@ -226,7 +497,7 @@ export function useUiThemePreferences(): {
 	const unifiedId = useSyncExternalStore(
 		subscribeUiTheme,
 		() => unifiedThemeId,
-		() => "default" as UiThemeId,
+		() => "default" as ActiveUiThemeId,
 	);
 	return {
 		lightThemeId: light,
@@ -243,6 +514,108 @@ export function useUiThemePreferences(): {
 		},
 		setUnifiedTheme: next => setUiThemeId(next, UNIFIED_THEME_KEY, v => (unifiedThemeId = v)),
 	};
+}
+
+/** Reactive merged catalog of built-in + loaded plugin/user themes. */
+export function useThemeCatalog() {
+	return useSyncExternalStore(subscribeUiTheme, getThemeCatalogSnapshot, getThemeCatalogSnapshot);
+}
+
+/** Reactive Strong Contrast toggle (`data-contrast="strong"`). */
+export function useStrongContrast(): [boolean, (enabled: boolean) => void] {
+	const enabled = useSyncExternalStore(
+		subscribeUiTheme,
+		() => strongContrast,
+		() => false,
+	);
+	return [enabled, setStrongContrast];
+}
+
+/** Reactive theme wallpaper master toggle. */
+export function useWallpapersEnabled(): [boolean, (enabled: boolean) => void] {
+	const enabled = useSyncExternalStore(
+		subscribeUiTheme,
+		() => wallpapersEnabled,
+		() => true,
+	);
+	return [enabled, setWallpapersEnabled];
+}
+
+/** Reactive wallpaper readability veil mode (`auto` | `subtle` | `strong`). */
+export function useWallpaperVeil(): [WallpaperVeilMode, (mode: WallpaperVeilMode) => void] {
+	const mode = useSyncExternalStore(
+		subscribeUiTheme,
+		() => wallpaperVeilMode,
+		() => "auto" as WallpaperVeilMode,
+	);
+	return [mode, setWallpaperVeilMode];
+}
+
+export interface ActiveThemeWallpapersState {
+	enabled: boolean;
+	strongContrast: boolean;
+	veilMode: WallpaperVeilMode;
+	homeGlow: string;
+	isPluginHomeWallpaper: boolean;
+	home?: ResolvedWallpaperSurface;
+	chat?: ResolvedWallpaperSurface;
+	chatColumn?: ResolvedWallpaperSurface;
+}
+
+let cachedWallpapersKey = "";
+let cachedWallpapersSnapshot: ActiveThemeWallpapersState = {
+	enabled: true,
+	strongContrast: false,
+	veilMode: "auto",
+	homeGlow: "rgba(217, 164, 65, 0.16)",
+	isPluginHomeWallpaper: false,
+};
+
+function getActiveThemeWallpapersSnapshot(): ActiveThemeWallpapersState {
+	const activeId = resolveActiveThemeId(resolved);
+	const key = `${resolved}|${activeId}|${catalogVersion}|${wallpapersEnabled}|${strongContrast}|${wallpaperVeilMode}`;
+	if (key === cachedWallpapersKey) return cachedWallpapersSnapshot;
+	cachedWallpapersKey = key;
+	const plugin = isDynamicThemeId(activeId) ? findPluginThemeById(activeId, resolved) : null;
+	if (plugin) {
+		cachedWallpapersSnapshot = {
+			enabled: wallpapersEnabled,
+			strongContrast,
+			veilMode: wallpaperVeilMode,
+			homeGlow: plugin.seeds.homeGlow ?? `${plugin.swatches.accent}28`,
+			isPluginHomeWallpaper: Boolean(wallpapersEnabled && plugin.wallpapers?.home),
+			home: wallpapersEnabled ? plugin.wallpapers?.home : undefined,
+			chat: wallpapersEnabled ? plugin.wallpapers?.chat : undefined,
+			chatColumn: wallpapersEnabled ? plugin.wallpapers?.chatColumn : undefined,
+		};
+		return cachedWallpapersSnapshot;
+	}
+	const builtinId = isDynamicThemeId(activeId) ? "default" : activeId;
+	const profile = getBuiltinThemeProfile(builtinId, resolved);
+	cachedWallpapersSnapshot = {
+		enabled: wallpapersEnabled,
+		strongContrast,
+		veilMode: wallpaperVeilMode,
+		homeGlow: profile.homeGlow,
+		isPluginHomeWallpaper: false,
+		home: wallpapersEnabled ? profile.homeWallpaper : undefined,
+		chat: undefined,
+		chatColumn: undefined,
+	};
+	return cachedWallpapersSnapshot;
+}
+
+/** Reactive wallpaper stack & glow for the active theme + scheme. */
+export function useActiveThemeWallpapers(): ActiveThemeWallpapersState {
+	const subscribeAll = (callback: () => void): (() => void) => {
+		const unsubUi = subscribeUiTheme(callback);
+		const unsubScheme = subscribe(callback);
+		return () => {
+			unsubUi();
+			unsubScheme();
+		};
+	};
+	return useSyncExternalStore(subscribeAll, getActiveThemeWallpapersSnapshot, getActiveThemeWallpapersSnapshot);
 }
 
 function emit(): void {
@@ -356,7 +729,12 @@ function predictBg(targetResolved: SystemTheme): string {
 	const prevTheme = root.dataset.theme;
 	const prevColorScheme = root.dataset.colorScheme;
 	const prevUi = root.dataset.uiTheme;
-	const targetUi = unifiedMode ? unifiedThemeId : targetResolved === "light" ? lightThemeId : darkThemeId;
+	const targetRaw = unifiedMode ? unifiedThemeId : targetResolved === "light" ? lightThemeId : darkThemeId;
+	const targetPlugin = isDynamicThemeId(targetRaw) ? findPluginThemeById(targetRaw, targetResolved) : null;
+	if (targetPlugin) {
+		return targetPlugin.swatches.bg;
+	}
+	const targetUi = isDynamicThemeId(targetRaw) ? "default" : targetRaw;
 	// tokens.css matches the light palette on EITHER data-theme OR
 	// data-color-scheme (applyResolvedTheme writes both) — flip both or a
 	// stale colorScheme keeps the wrong --bg.

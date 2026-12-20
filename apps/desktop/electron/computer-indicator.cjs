@@ -24,7 +24,7 @@ function escapeHtml(value) {
 // <img src>. Must match apps/desktop/src/lib/cua-avatar.ts.
 const MAX_AVATAR_DATA_URL = 160 * 1024;
 const AVATAR_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const AVATAR_PRESETS = new Set(["orbs", "pet", "hex", "spark", "punk", "aora", "photo"]);
+const AVATAR_PRESETS = new Set(["orbs", "pet", "pixel", "hex", "spark", "punk", "aora", "photo"]);
 const AVATAR_STATES = new Set([
 	"listening",
 	"working",

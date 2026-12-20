@@ -1182,6 +1182,11 @@ export class AgentSession {
 		return this.#prewalk.arm(target, thinkingLevel);
 	}
 
+	/** Disarm a pending prewalk handoff so the session stays on the active model. */
+	disarmPrewalk(): boolean {
+		return this.#prewalk.disarm();
+	}
+
 	/** Validate the active plan artifact and shape an `xd://propose` result for review-mode hosts. */
 	async preparePlanForReview(title: string): Promise<AgentToolResult<PlanApprovalDetails>> {
 		const state = this.getPlanModeState();

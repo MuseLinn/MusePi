@@ -11,8 +11,15 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionEffectTier } from "@musepi/client-core/src/lib/companion-effects";
 import { companionPaletteVars, resolvedTheme } from "@musepi/client-core/src/lib/companion-palette";
+import {
+	BUILTIN_PIXEL_PETS,
+	findPixelPetById,
+	PIXEL_PET_PREFIX,
+	type PixelPetFrameName,
+} from "@musepi/client-core/src/lib/pixel-pets";
 import { dispatchUserAvatarChanged, USER_AVATAR_EVENT } from "@musepi/client-core/src/lib/user-avatar";
 import { type OrbState, ThinkingOrb } from "@musepi/client-core/src/vendor/thinking-orbs/index";
+import { AnimatedPixelPet } from "@musepi/client-ui-composer/src/composer/AnimatedPixelPet";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import {
 	BuiltinCompanionArt,
@@ -413,6 +420,44 @@ export const ORB_TO_SIGNALS: Record<OrbState, AgentSignals> = {
 	waiting: { approvals: 1 },
 };
 
+function pixelFrameForOrb(state: OrbState): PixelPetFrameName {
+	switch (state) {
+		case "working":
+		case "searching":
+		case "solving":
+		case "composing":
+		case "shaping":
+			return "working";
+		default:
+			return "idle";
+	}
+}
+
+function pixelFrameForSignals(signals: AgentSignals): PixelPetFrameName {
+	const cState = companionStateFromSignals(signals);
+	if (cState === "happy" || cState === "celebrate" || cState === "proud" || cState === "playful") return "happy";
+	if (cState === "drowsy" || cState === "powering-down") return "sleep";
+	const mood = spriteMoodOfState(cState);
+	return mood === "working" || mood === "analyzing" ? "working" : "idle";
+}
+
+function PixelPetAvatar({
+	state,
+	signals,
+	size,
+	style,
+}: {
+	state: OrbState;
+	signals?: AgentSignals;
+	size: number;
+	style?: string;
+}): ReactNode {
+	const targetId = `${PIXEL_PET_PREFIX}${style?.trim() || "musepi"}`;
+	const pet = findPixelPetById(targetId) ?? BUILTIN_PIXEL_PETS[0]!;
+	const frame = signals ? pixelFrameForSignals(signals) : pixelFrameForOrb(state);
+	return <AnimatedPixelPet pet={pet} state={frame} size={size} className="gui-avatar-pixel" />;
+}
+
 export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 	{
 		id: "orbs",
@@ -447,6 +492,14 @@ export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
 				ink={look?.ink}
 				material={look?.material}
 			/>
+		),
+	},
+	{
+		id: "pixel",
+		labelKey: "avatar pixel",
+		render: (state, size, _seed, look) => <PixelPetAvatar state={state} size={size} style={look?.style} />,
+		renderSignals: (signals, size, _seed, look) => (
+			<PixelPetAvatar state={orbStateFromSignals(signals)} signals={signals} size={size} style={look?.style} />
 		),
 	},
 	{

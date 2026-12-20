@@ -1026,10 +1026,21 @@ export function CompanionEffects({
 	useEffect(() => {
 		const root = host.current;
 		if (!root) return;
+		const ownerSvg = root.ownerSVGElement ?? root;
 		let raf = 0;
 		let last = performance.now();
 		let own = 0;
+		let visible = true;
+
+		const isHidden = (): boolean => {
+			if (typeof document !== "undefined" && document.hidden) return true;
+			const rect = ownerSvg.getBoundingClientRect();
+			return rect.width === 0 && rect.height === 0;
+		};
+
 		const tick = (now: number): void => {
+			raf = 0;
+			if (!visible || (typeof document !== "undefined" && document.hidden)) return;
 			const dt = Math.min(now - last, 64);
 			last = now;
 			own += dt;
@@ -1051,9 +1062,48 @@ export function CompanionEffects({
 			}
 			raf = requestAnimationFrame(tick);
 		};
-		raf = requestAnimationFrame(tick);
-		return () => {
+
+		const start = (): void => {
+			if (raf || !visible || (typeof document !== "undefined" && document.hidden)) return;
+			last = performance.now();
+			raf = requestAnimationFrame(tick);
+		};
+
+		const stop = (): void => {
+			if (!raf) return;
 			cancelAnimationFrame(raf);
+			raf = 0;
+		};
+
+		const syncVisibility = (): void => {
+			const nextVisible = !isHidden();
+			if (nextVisible === visible) {
+				if (nextVisible) start();
+				return;
+			}
+			visible = nextVisible;
+			if (visible) start();
+			else stop();
+		};
+
+		visible = !isHidden();
+		if (visible) start();
+
+		const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncVisibility) : null;
+		ro?.observe(ownerSvg);
+		const onDocVis = (): void => {
+			if (document.hidden) stop();
+			else syncVisibility();
+		};
+		if (typeof document !== "undefined") {
+			document.addEventListener("visibilitychange", onDocVis);
+		}
+		return () => {
+			stop();
+			ro?.disconnect();
+			if (typeof document !== "undefined") {
+				document.removeEventListener("visibilitychange", onDocVis);
+			}
 			// The body hooks are shared and persistent — an effect that owned
 			// the body (dots shrink / glyph step-aside) must hand it back whole
 			// before the next state's effects take over.

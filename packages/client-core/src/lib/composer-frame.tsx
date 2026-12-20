@@ -452,7 +452,7 @@ function useComposerForm(
 			mo.disconnect();
 		};
 	}, [style, hasAttachments, frameOnly, shellRef]);
-	return form;
+	return style !== "pill" || hasAttachments || frameOnly ? "frame" : form;
 }
 
 const COMPOSER_HEIGHT_EASING =
@@ -474,16 +474,40 @@ function useComposerFrameHeightMorph(shellRef: RefObject<HTMLDivElement | null>)
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		if (reduced) return;
 
-		let lastShellHeight = Math.round(shell.getBoundingClientRect().height);
+		const initialRect = shell.getBoundingClientRect();
+		let lastShellWidth = Math.round(initialRect.width);
+		let lastShellHeight = Math.round(initialRect.height);
 		let lastFrameHeight = Math.round(frame.getBoundingClientRect().height);
 		let shellAnim: Animation | null = null;
 		let frameAnim: Animation | null = null;
 		let animating = false;
 
+		const shouldSkipMorph = (): boolean => {
+			const root = document.documentElement;
+			if (root.classList.contains("gui-motion-off") || root.classList.contains("gui-vt-focus")) return true;
+			return Boolean(
+				shell.closest(
+					".gui-composer--focused, .gui-welcome[data-focused], .gui-composer-wrap--morphing, .gui-morphing",
+				),
+			);
+		};
+
 		const ro = new ResizeObserver(() => {
-			if (animating) return;
-			const nextShellHeight = Math.round(shell.getBoundingClientRect().height);
+			const shellRect = shell.getBoundingClientRect();
+			const nextShellWidth = Math.round(shellRect.width);
+			const nextShellHeight = Math.round(shellRect.height);
 			const nextFrameHeight = Math.round(frame.getBoundingClientRect().height);
+			const widthChanged =
+				lastShellWidth > 0 && nextShellWidth > 0 && Math.abs(nextShellWidth - lastShellWidth) >= 2;
+			if (nextShellWidth > 0) lastShellWidth = nextShellWidth;
+			if (shouldSkipMorph() || widthChanged) {
+				shellAnim?.cancel();
+				frameAnim?.cancel();
+				if (nextShellHeight > 0) lastShellHeight = nextShellHeight;
+				if (nextFrameHeight > 0) lastFrameHeight = nextFrameHeight;
+				return;
+			}
+			if (animating) return;
 			if (nextShellHeight <= 0 || nextFrameHeight <= 0) return;
 			if (lastShellHeight <= 0 || lastFrameHeight <= 0) {
 				lastShellHeight = nextShellHeight;
@@ -801,10 +825,12 @@ export function ComposerFrame({
 	const frame = (
 		<SpotlightCard
 			className={`${className} gui-composer-frame ${form === "pill" ? "gui-composer-frame--pill" : "gui-composer-spotlight"}`}
+			spotlightColor="transparent"
 			restingOpacity={0}
+			nearDistance={200}
 			data-enhancing={enhancing || undefined}
 			data-chat-input={chatInput ? "true" : undefined}
-			data-pet={pet ? "true" : undefined}
+			data-pet={pet || petStage ? "true" : undefined}
 			data-composer-form={form}
 		>
 			{seasonalActive && <ComposerFrostCorners textLength={textLength} season={activeSeason} />}
@@ -983,10 +1009,10 @@ export function ComposerFrame({
 						size="md"
 						colorVariant="ocean"
 						theme="auto"
-						// Same radius as the outer shell (16px = --radius-2xl): the beam
-						// stroke, the outer tray and the concentric 12px inner card share
-						// one corner geometry.
-						borderRadius={16}
+						// Match the outer shell radius (30px = --radius-composer-pill-shell in
+						// pill form, 16px = --radius-2xl in frame form) so the beam stroke
+						// hugs the capsule corners instead of cutting across them.
+						borderRadius={form === "pill" ? 30 : 16}
 						active={heroActive}
 					>
 						{shell}

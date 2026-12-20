@@ -9,6 +9,7 @@ import {
 	type ScheduleTrigger,
 	targetOf,
 } from "../daemon/crons";
+import type { AgendaItem, CalendarFeed } from "../daemon/services/agenda-service";
 
 /** Task-level thinking effort (matches CronTask.thinkingLevel). */
 export type CronThinkingLevel = NonNullable<CronTask["thinkingLevel"]>;
@@ -49,11 +50,29 @@ const scheduleSchema = type({
 
 const scheduleTaskSchema = type({
 	action: type
-		.enumerated("create", "list", "toggle", "runNow")
+		.enumerated(
+			"create",
+			"list",
+			"toggle",
+			"runNow",
+			"agenda_list",
+			"agenda_add",
+			"agenda_toggle",
+			"agenda_delete",
+			"agenda_event_upsert",
+		)
 		.describe(
-			'"create" adds or updates a task, "list" shows the existing ones, "toggle" enables/disables one task by id, "runNow" runs one task immediately',
+			'"create" adds or updates a scheduled task, "list" shows tasks, "toggle" enables/disables a task, "runNow" runs one immediately; "agenda_list" reads calendar agenda items & external calendar events, "agenda_add" adds/updates a personal agenda item, "agenda_toggle" marks an agenda item done/undone, "agenda_delete" removes an agenda item, "agenda_event_upsert" creates/updates an event on a writable CalDAV calendar',
 		),
 	"name?": type("string").describe('Task name, shown in the task center (required for action="create")'),
+	"title?": type("string").describe('Agenda item or calendar event title'),
+	"date?": type("string").describe('YYYY-MM-DD local date (optional filter for action="agenda_list")'),
+	"time?": type("string").describe('Optional HH:mm start time for agenda_add or agenda_event_upsert'),
+	"endTime?": type("string").describe('Optional HH:mm end time for action="agenda_event_upsert"'),
+	"location?": type("string").describe('Optional location for action="agenda_event_upsert"'),
+	"feedId?": type("string").describe('Target CalDAV calendar feedId for action="agenda_event_upsert"'),
+	"notes?": type("string").describe('Optional notes/description for agenda_add or agenda_event_upsert'),
+	"done?": type("boolean").describe('Optional completion state for action="agenda_toggle" or "agenda_add"'),
 	"prompt?": type("string").describe(
 		'What to run each time, written as an instruction to the agent (required for action="create")',
 	),
@@ -68,7 +87,7 @@ const scheduleTaskSchema = type({
 	"botId?": type("string").describe(
 		'Destination bot for conversations this task CREATES (written as create.botId). Ignored when target is "this_chat" (the explicit target choice already pins the calling conversation; a botId there would be a second competing destination). Works with target "new"/"new_once" or no target',
 	),
-	"id?": type("string").describe("Existing task id to update instead of creating a new one"),
+	"id?": type("string").describe("Existing task or agenda item id"),
 	"cwd?": type("string").describe("Workspace the task runs in (default: the current session's workspace)"),
 	"model?": type("string").describe("Model id for the task (default: the session default)"),
 	"thinkingLevel?": type
@@ -115,15 +134,42 @@ export interface ScheduledTaskHandle {
 	runNow(id: string): Promise<CronTask>;
 	/** Current workspace, used when the call omits `cwd`. */
 	defaultCwd(): string;
+	/** Optional personal calendar agenda & subscribed ICS feeds bridge. */
+	agenda?: {
+		list(): Promise<{ items: AgendaItem[]; feeds: CalendarFeed[] }>;
+		upsert(input: { id?: string; title: string; date: string; time?: string; notes?: string; done?: boolean }): Promise<AgendaItem>;
+		toggle(id: string, done?: boolean): Promise<AgendaItem>;
+		delete(id: string): Promise<void>;
+		upsertEvent?(input: {
+			feedId: string;
+			uid?: string;
+			title: string;
+			date: string;
+			startTime?: string;
+			endTime?: string;
+			location?: string;
+			description?: string;
+		}): Promise<{ uid: string; title: string; date: string; startTime?: string }>;
+	};
 }
 
 interface ScheduleTaskDetails {
-	readonly action: "create" | "list" | "toggle" | "runNow";
+	readonly action:
+		| "create"
+		| "list"
+		| "toggle"
+		| "runNow"
+		| "agenda_list"
+		| "agenda_add"
+		| "agenda_toggle"
+		| "agenda_delete"
+		| "agenda_event_upsert";
 	readonly taskId?: string;
 	readonly scheduleSummary?: string;
 	readonly nextRunAt?: number;
 	readonly idleWindow?: { start: string; end: string };
 	readonly tasks?: Array<{ id: string; name: string; summary: string; nextRunAt?: number }>;
+	readonly agendaItemId?: string;
 }
 
 const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -200,16 +246,19 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 	strict: false,
 	approval: (args: unknown) => {
 		const a = (args ?? {}) as { action?: string };
-		// Listing is harmless; creating a task makes the agent run unattended
-		// prompts later, which the user should see before it is armed.
-		return a.action === "list"
-			? { tier: "read" }
-			: { tier: "write", reason: "Creates a scheduled task that will run the given prompt unattended." };
+		// Listing tasks or reading calendar agenda/feeds is harmless.
+		if (a.action === "list" || a.action === "agenda_list") return { tier: "read" };
+		if (a.action?.startsWith("agenda_")) {
+			return { tier: "write", reason: "Modifies personal calendar agenda items in the task center." };
+		}
+		return { tier: "write", reason: "Creates a scheduled task that will run the given prompt unattended." };
 	},
 	formatApprovalDetails: (args: unknown) => {
-		const a = (args ?? {}) as { action?: string; name?: string; schedule?: CronSchedule; triggers?: unknown };
+		const a = (args ?? {}) as { action?: string; name?: string; title?: string; date?: string; time?: string; schedule?: CronSchedule; triggers?: unknown };
 		const lines = [`Action: ${a.action ?? "create"}`];
 		if (a.name) lines.push(`Name: ${a.name}`);
+		if (a.title) lines.push(`Title: ${a.title}`);
+		if (a.date) lines.push(`Date: ${a.date}${a.time ? ` ${a.time}` : ""}`);
 		if (a.schedule) lines.push(`Schedule: ${describeCronSchedule(a.schedule)}`);
 		else if (a.triggers !== undefined) {
 			const parsed = parseCronTriggers(a.triggers);
@@ -218,7 +267,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 		return lines;
 	},
 	description: prompt.render(
-		'Create or list scheduled tasks — the same tasks the desktop 任务中心 (Scheduled tasks) page manages. Use this when the user asks in natural language for something to run later or repeatedly ("每天 22:00 检查分支并跑测试", "每周五 18:00 扫依赖漏洞", "夜里机器空闲时重构检查"). Put the actual work in `prompt`, written as an instruction to the agent; use `idleWindow` for 闲时任务 so a due run waits for the quiet window. After creating, report the task name, the schedule and the next run time to the user.',
+		'Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events.',
 	),
 	parameters: scheduleTaskSchema,
 	async execute(_toolCallId, params, _onUpdate, ctx) {
@@ -261,6 +310,183 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				content: [{ type: "text", text: `Scheduled tasks:\n${lines.join("\n")}` }],
 				details: { action: "list", tasks: rows },
 			};
+		}
+
+		if (
+			params.action === "agenda_list" ||
+			params.action === "agenda_add" ||
+			params.action === "agenda_toggle" ||
+			params.action === "agenda_delete" ||
+			params.action === "agenda_event_upsert"
+		) {
+			if (!handle.agenda) {
+				return {
+					content: [{ type: "text", text: "Calendar agenda is unavailable in this daemon." }],
+					details: { action: params.action },
+					isError: true,
+				};
+			}
+			try {
+				if (params.action === "agenda_list") {
+					const { items, feeds } = await handle.agenda.list();
+					const dateFilter = params.date?.trim();
+					const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+					const fmtAnchor = (iso: string): string => {
+						const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+						if (!m) return iso;
+						const dow = WEEKDAYS_ZH[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()] ?? "";
+						return `${iso} (${dow})`;
+					};
+					const filteredItems = dateFilter ? items.filter(i => i.date === dateFilter) : items;
+					const externalEvents = feeds
+						.filter(f => f.enabled)
+						.flatMap(f =>
+							f.events
+								.filter(e => (!dateFilter ? true : e.date === dateFilter))
+								.map(e => ({ ...e, feedName: f.name, writable: f.kind === "caldav" })),
+						);
+					const lines: string[] = [`Timezone: ${tz}`];
+					const writableFeeds = feeds.filter(f => f.kind === "caldav");
+					if (writableFeeds.length > 0) {
+						lines.push(
+							`Writable CalDAV calendars: ${writableFeeds.map(f => `${f.name} (feedId=${f.id})`).join(", ")}`,
+						);
+					}
+					if (filteredItems.length > 0) {
+						lines.push("Agenda items:");
+						for (const item of filteredItems) {
+							lines.push(
+								`- [${item.done ? "x" : " "}] ${fmtAnchor(item.date)}${item.time ? ` ${item.time}` : ""} ${item.title} (${item.id})${item.notes ? ` — ${item.notes}` : ""}`,
+							);
+						}
+					}
+					if (externalEvents.length > 0) {
+						lines.push("External calendar events:");
+						for (const ev of externalEvents.slice(0, 50)) {
+							const when = ev.allDay ? "all-day" : `${ev.startTime ?? ""}${ev.endTime ? `-${ev.endTime}` : ""}`;
+							lines.push(
+								`- ${fmtAnchor(ev.date)}${when ? ` ${when}` : ""} ${ev.title} [${ev.feedName}]${ev.location ? ` @ ${ev.location}` : ""}`,
+							);
+						}
+					}
+					return {
+						content: [
+							{
+								type: "text",
+								text:
+									filteredItems.length > 0 || externalEvents.length > 0
+										? lines.join("\n")
+										: dateFilter
+											? `No agenda items or calendar events on ${fmtAnchor(dateFilter)} [${tz}].`
+											: `No agenda items or calendar events yet [${tz}].`,
+							},
+						],
+						details: { action: "agenda_list" },
+					};
+				}
+				if (params.action === "agenda_event_upsert") {
+					if (!handle.agenda.upsertEvent) {
+						return {
+							content: [{ type: "text", text: "External CalDAV event write is unavailable in this daemon." }],
+							details: { action: "agenda_event_upsert" },
+							isError: true,
+						};
+					}
+					const feedId = params.feedId?.trim();
+					const title = (params.title ?? params.name)?.trim();
+					const date = params.date?.trim();
+					if (!feedId || !title || !date) {
+						return {
+							content: [{ type: "text", text: '`feedId`, `title`, and `date` (YYYY-MM-DD) are required for action="agenda_event_upsert".' }],
+							details: { action: "agenda_event_upsert" },
+							isError: true,
+						};
+					}
+					const ev = await handle.agenda.upsertEvent({
+						feedId,
+						uid: params.id,
+						title,
+						date,
+						startTime: params.time,
+						endTime: params.endTime,
+						location: params.location,
+						description: params.notes,
+					});
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Calendar event "${ev.title}" synced to CalDAV on ${ev.date}${ev.startTime ? ` ${ev.startTime}` : ""} (${ev.uid}).`,
+							},
+						],
+						details: { action: "agenda_event_upsert", agendaItemId: ev.uid },
+					};
+				}
+				if (params.action === "agenda_add") {
+					const title = (params.title ?? params.name)?.trim();
+					const date = params.date?.trim();
+					if (!title || !date) {
+						return {
+							content: [{ type: "text", text: '`title` and `date` (YYYY-MM-DD) are required for action="agenda_add".' }],
+							details: { action: "agenda_add" },
+							isError: true,
+						};
+					}
+					const item = await handle.agenda.upsert({
+						id: params.id,
+						title,
+						date,
+						time: params.time,
+						notes: params.notes,
+						done: params.done,
+					});
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Agenda item "${item.title}" saved for ${item.date}${item.time ? ` ${item.time}` : ""} (${item.id}).`,
+							},
+						],
+						details: { action: "agenda_add", agendaItemId: item.id },
+					};
+				}
+				const id = params.id?.trim();
+				if (!id) {
+					return {
+						content: [{ type: "text", text: `\`id\` is required for action="${params.action}".` }],
+						details: { action: params.action },
+						isError: true,
+					};
+				}
+				if (params.action === "agenda_toggle") {
+					const item = await handle.agenda.toggle(id, params.done);
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Agenda item "${item.title}" (${item.id}) marked ${item.done ? "done" : "undone"}.`,
+							},
+						],
+						details: { action: "agenda_toggle", agendaItemId: item.id },
+					};
+				}
+				await handle.agenda.delete(id);
+				return {
+					content: [{ type: "text", text: `Agenda item ${id} deleted.` }],
+					details: { action: "agenda_delete", agendaItemId: id },
+				};
+			} catch (error) {
+				return {
+					content: [
+						{
+							type: "text",
+							text: `Agenda action failed: ${error instanceof Error ? error.message : String(error)}`,
+						},
+					],
+					details: { action: params.action },
+					isError: true,
+				};
+			}
 		}
 
 		if (params.action === "toggle" || params.action === "runNow") {

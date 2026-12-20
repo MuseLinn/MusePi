@@ -4,7 +4,7 @@ import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Checkbox, DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 
@@ -169,79 +169,462 @@ function cronDowDays(exprText: string, year: number, month: number): number[] {
 	return [];
 }
 
-/** Calendar month grid (proma automation-calendar parity). The grid and
- *  weekday headers follow the settings-page week start — same rotation the
- *  editor's CalendarPicker uses, never a hardcoded Sunday. */
+function taskTimeHint(task: TaskCenterTask): string | null {
+	for (const trigger of task.triggers) {
+		if (trigger.kind !== "schedule") continue;
+		const s = trigger.schedule;
+		if (s.times?.length) return s.times[0] ?? null;
+		if (s.time) return s.time;
+		if (s.kind === "cron" && s.cron) {
+			const parts = s.cron.trim().split(/\s+/);
+			if (parts.length === 5 && /^\d+$/.test(parts[0]!) && /^\d+$/.test(parts[1]!)) {
+				return `${parts[1]!.padStart(2, "0")}:${parts[0]!.padStart(2, "0")}`;
+			}
+		}
+	}
+	return null;
+}
+
+function fmtRunClock(epoch: number): string {
+	const d = new Date(epoch);
+	return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export interface TaskCalendarRun {
+	id?: string;
+	taskId: string;
+	status?: string;
+	startedAt?: number;
+	sessionId?: string;
+}
+
+export interface TaskCalendarAgendaItem {
+	id: string;
+	title: string;
+	date: string;
+	time?: string;
+	notes?: string;
+	done: boolean;
+	externalFeedId?: string;
+	externalUid?: string;
+}
+
+export interface TaskCalendarExternalEvent {
+	uid: string;
+	feedId: string;
+	title: string;
+	date: string;
+	startTime?: string;
+	endTime?: string;
+	allDay: boolean;
+	location?: string;
+	description?: string;
+	readonly?: boolean;
+}
+
+export interface TaskCalendarFeed {
+	id: string;
+	kind?: "ics" | "caldav";
+	name: string;
+	url: string;
+	username?: string;
+	color?: string;
+	enabled: boolean;
+	lastSyncAt?: number;
+	lastError?: string;
+	events: TaskCalendarExternalEvent[];
+}
+
+interface ExternalEventWithFeed extends TaskCalendarExternalEvent {
+	feedName: string;
+	feedColor: string;
+	writable: boolean;
+}
+
+/** Calendar month grid + live day inspector. Every date is interactive:
+ *  cells preview personal agenda items, subscribed ICS / CalDAV events, and
+ *  scheduled tasks, while the side inspector lets you quick-add/check off
+ *  agenda items, push to CalDAV, promote one to a routine, manage calendars, or jump to runs. */
 export function TaskCalendarView({
 	tasks,
 	runs,
+	agendaItems = [],
+	feeds = [],
 	onSelectTask,
+	onCreateForDate,
+	onRunNow,
+	onToggle,
+	onOpenSession,
+	onUpsertAgenda,
+	onToggleAgenda,
+	onDeleteAgenda,
+	onPromoteAgendaToTask,
+	onAddFeed,
+	onDiscoverCaldav,
+	onSyncFeeds,
+	onDeleteFeed,
+	onUpsertExternalEvent,
+	onDeleteExternalEvent,
+	onExportIcs,
 }: {
 	tasks: TaskCenterTask[];
-	runs: { taskId: string; status?: string; startedAt?: number }[];
+	runs: TaskCalendarRun[];
+	agendaItems?: TaskCalendarAgendaItem[];
+	feeds?: TaskCalendarFeed[];
 	onSelectTask?(id: string): void;
+	onCreateForDate?(isoDate: string): void;
+	onRunNow?(id: string): void;
+	onToggle?(id: string): void;
+	onOpenSession?(sessionId: string): void;
+	onUpsertAgenda?(input: { id?: string; title: string; date: string; time?: string; notes?: string }): void | Promise<void>;
+	onToggleAgenda?(id: string, done?: boolean): void | Promise<void>;
+	onDeleteAgenda?(id: string): void | Promise<void>;
+	onPromoteAgendaToTask?(item: TaskCalendarAgendaItem): void;
+	onAddFeed?(input: {
+		kind?: "ics" | "caldav";
+		name: string;
+		url: string;
+		color?: string;
+		username?: string;
+		password?: string;
+	}): Promise<void>;
+	onDiscoverCaldav?(input: {
+		url: string;
+		username: string;
+		password: string;
+	}): Promise<Array<{ name: string; url: string; color?: string }>>;
+	onSyncFeeds?(id?: string): Promise<void>;
+	onDeleteFeed?(id: string): Promise<void>;
+	onUpsertExternalEvent?(input: {
+		feedId: string;
+		agendaId?: string;
+		uid?: string;
+		title: string;
+		date: string;
+		startTime?: string;
+		endTime?: string;
+		allDay?: boolean;
+		location?: string;
+		description?: string;
+	}): Promise<void>;
+	onDeleteExternalEvent?(feedId: string, uid: string): Promise<void>;
+	onExportIcs?(): void | Promise<void>;
 }): ReactNode {
-	const [cursor, setCursor] = useState(new Date());
-	const [selectedDay, setSelectedDay] = useState<number | null>(null);
+	const today = new Date();
+	const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+	const [selectedDay, setSelectedDay] = useState<number>(() => today.getDate());
+	const [showTasks, setShowTasks] = useState(true);
+	const [showAgenda, setShowAgenda] = useState(true);
+	const [showFeeds, setShowFeeds] = useState(true);
+	const [quickTitle, setQuickTitle] = useState("");
+	const [quickTime, setQuickTime] = useState("");
+	const [feedsOpen, setFeedsOpen] = useState(false);
+	const [feedKind, setFeedKind] = useState<"ics" | "caldav">("ics");
+	const [caldavPreset, setCaldavPreset] = useState<"icloud" | "fastmail" | "nextcloud" | "custom">("icloud");
+	const [feedName, setFeedName] = useState("");
+	const [feedUrl, setFeedUrl] = useState("");
+	const [feedUser, setFeedUser] = useState("");
+	const [feedPass, setFeedPass] = useState("");
+	const [feedBusy, setFeedBusy] = useState(false);
+	const [feedError, setFeedError] = useState<string | null>(null);
+	const [discovered, setDiscovered] = useState<Array<{ name: string; url: string; color?: string }>>([]);
+	const [discovering, setDiscovering] = useState(false);
+	const [pushingAgendaId, setPushingAgendaId] = useState<string | null>(null);
+	const [confirmDeleteExtKey, setConfirmDeleteExtKey] = useState<string | null>(null);
+	const writableFeed = useMemo(() => feeds.find(f => f.enabled && f.kind === "caldav"), [feeds]);
 	const year = cursor.getFullYear();
 	const month = cursor.getMonth();
 	const startDow = (new Date(year, month, 1).getDay() - weekStartIndex() + 7) % 7;
 	const daysInMonth = new Date(year, month + 1, 0).getDate();
-	const today = new Date();
-	const isToday = (d: number): boolean =>
-		today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
+	const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+	const isToday = (d: number): boolean => isCurrentMonth && today.getDate() === d;
 	const monthKey = `${year}-${month}`;
+	const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
+	const activeDay = Math.min(selectedDay, daysInMonth);
+	const activeIso = `${monthPrefix}${String(activeDay).padStart(2, "0")}`;
+
+	const jumpMonth = (nextYear: number, nextMonth: number): void => {
+		const next = new Date(nextYear, nextMonth, 1);
+		setCursor(next);
+		if (next.getFullYear() === today.getFullYear() && next.getMonth() === today.getMonth()) {
+			setSelectedDay(today.getDate());
+		} else {
+			setSelectedDay(1);
+		}
+	};
+
+	const taskById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
 
 	// day → tasks scheduled that day
-	const byDay = new Map<number, TaskCenterTask[]>();
-	for (const task of tasks) {
-		for (const d of monthRunDays(task, year, month)) {
-			const arr = byDay.get(d) ?? [];
-			arr.push(task);
-			byDay.set(d, arr);
+	const byDay = useMemo(() => {
+		const map = new Map<number, TaskCenterTask[]>();
+		for (const task of tasks) {
+			for (const d of monthRunDays(task, year, month)) {
+				const arr = map.get(d) ?? [];
+				arr.push(task);
+				map.set(d, arr);
+			}
 		}
-	}
-	// day → last run status per task (from run history, newest wins)
-	const runStatusByDay = new Map<string, string>();
-	for (const run of runs) {
-		if (!run.startedAt) continue;
-		const d = new Date(run.startedAt);
-		if (d.getFullYear() !== year || d.getMonth() !== month) continue;
-		runStatusByDay.set(`${d.getDate()}:${run.taskId}`, run.status ?? "success");
-	}
+		return map;
+	}, [tasks, year, month]);
+
+	// day → actual runs that happened on that date (newest first)
+	const runsByDay = useMemo(() => {
+		const map = new Map<number, TaskCalendarRun[]>();
+		for (const run of runs) {
+			if (!run.startedAt) continue;
+			const d = new Date(run.startedAt);
+			if (d.getFullYear() !== year || d.getMonth() !== month) continue;
+			const day = d.getDate();
+			const arr = map.get(day) ?? [];
+			arr.push(run);
+			map.set(day, arr);
+		}
+		for (const arr of map.values()) {
+			arr.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+		}
+		return map;
+	}, [runs, year, month]);
+
+	// day:taskId → latest run status that day
+	const runStatusByDay = useMemo(() => {
+		const map = new Map<string, string>();
+		for (const [day, list] of runsByDay) {
+			for (const run of list) {
+				const key = `${day}:${run.taskId}`;
+				if (!map.has(key)) map.set(key, run.status ?? "success");
+			}
+		}
+		return map;
+	}, [runsByDay]);
+
+	// day → personal agenda items
+	const agendaByDay = useMemo(() => {
+		const map = new Map<number, TaskCalendarAgendaItem[]>();
+		for (const item of agendaItems) {
+			if (!item.date.startsWith(monthPrefix)) continue;
+			const d = Number(item.date.slice(8, 10));
+			if (!Number.isInteger(d) || d < 1 || d > daysInMonth) continue;
+			const arr = map.get(d) ?? [];
+			arr.push(item);
+			map.set(d, arr);
+		}
+		return map;
+	}, [agendaItems, monthPrefix, daysInMonth]);
+
+	// day → subscribed external ICS / CalDAV calendar events
+	const externalByDay = useMemo(() => {
+		const map = new Map<number, ExternalEventWithFeed[]>();
+		for (const feed of feeds) {
+			if (!feed.enabled) continue;
+			const feedColor = feed.color || "#3B82F6";
+			for (const ev of feed.events ?? []) {
+				if (!ev.date.startsWith(monthPrefix)) continue;
+				const d = Number(ev.date.slice(8, 10));
+				if (!Number.isInteger(d) || d < 1 || d > daysInMonth) continue;
+				const arr = map.get(d) ?? [];
+				arr.push({ ...ev, feedName: feed.name, feedColor, writable: feed.kind === "caldav" && ev.readonly !== true });
+				map.set(d, arr);
+			}
+		}
+		for (const arr of map.values()) {
+			arr.sort((a, b) => {
+				if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+				return (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99");
+			});
+		}
+		return map;
+	}, [feeds, monthPrefix, daysInMonth]);
+
+	const submitQuickAgenda = (): void => {
+		const title = quickTitle.trim();
+		if (!title || !onUpsertAgenda) return;
+		const time = /^\d{2}:\d{2}$/.test(quickTime.trim()) ? quickTime.trim() : undefined;
+		void onUpsertAgenda({ title, date: activeIso, ...(time ? { time } : {}) });
+		setQuickTitle("");
+		setQuickTime("");
+	};
+
+	const selectCaldavPreset = (preset: "icloud" | "fastmail" | "nextcloud" | "custom"): void => {
+		setCaldavPreset(preset);
+		setDiscovered([]);
+		setFeedError(null);
+		if (preset === "icloud") setFeedUrl("https://caldav.icloud.com");
+		else if (preset === "fastmail") setFeedUrl("https://caldav.fastmail.com");
+		else setFeedUrl("");
+	};
+
+	const switchFeedKind = (next: "ics" | "caldav"): void => {
+		setFeedKind(next);
+		setFeedError(null);
+		setDiscovered([]);
+		if (next === "caldav" && !feedUrl.trim()) {
+			setCaldavPreset("icloud");
+			setFeedUrl("https://caldav.icloud.com");
+		} else if (next === "ics" && (feedUrl === "https://caldav.icloud.com" || feedUrl === "https://caldav.fastmail.com")) {
+			setFeedUrl("");
+		}
+	};
+
+	const submitDiscoverCaldav = async (): Promise<void> => {
+		if (!onDiscoverCaldav || !feedUrl.trim() || !feedUser.trim() || !feedPass || discovering) return;
+		setDiscovering(true);
+		setFeedError(null);
+		setDiscovered([]);
+		try {
+			const list = await onDiscoverCaldav({
+				url: feedUrl.trim(),
+				username: feedUser.trim(),
+				password: feedPass,
+			});
+			if (list.length === 0) {
+				setFeedError(t("settings.taskCalFeedDiscoverEmpty"));
+			} else {
+				setDiscovered(list);
+			}
+		} catch (err) {
+			setFeedError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setDiscovering(false);
+		}
+	};
+
+	const connectDiscoveredCaldav = async (cal: { name: string; url: string; color?: string }): Promise<void> => {
+		if (!onAddFeed || feedBusy) return;
+		setFeedBusy(true);
+		setFeedError(null);
+		try {
+			await onAddFeed({
+				kind: "caldav",
+				name: cal.name,
+				url: cal.url,
+				...(cal.color ? { color: cal.color } : {}),
+				username: feedUser.trim(),
+				password: feedPass,
+			});
+		} catch (err) {
+			setFeedError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setFeedBusy(false);
+		}
+	};
+
+	const submitAddFeed = async (): Promise<void> => {
+		if (!onAddFeed || !feedUrl.trim() || feedBusy) return;
+		setFeedBusy(true);
+		setFeedError(null);
+		try {
+			await onAddFeed({
+				kind: feedKind,
+				name: feedName.trim(),
+				url: feedUrl.trim(),
+				...(feedKind === "caldav" && feedUser.trim() ? { username: feedUser.trim() } : {}),
+				...(feedKind === "caldav" && feedPass ? { password: feedPass } : {}),
+			});
+			setFeedName("");
+			setFeedUrl("");
+			setFeedUser("");
+			setFeedPass("");
+			setDiscovered([]);
+		} catch (err) {
+			setFeedError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setFeedBusy(false);
+		}
+	};
 
 	const cells: ReactNode[] = [];
-	for (let i = 0; i < startDow; i++)
-		cells.push(<div key={`pad-${i}`} className="gui-taskcal-cell gui-taskcal-cell--pad" />);
+	for (let i = 0; i < startDow; i++) {
+		cells.push(<div key={`pad-${i}`} className="gui-taskcal-cell gui-taskcal-cell--pad" aria-hidden="true" />);
+	}
 	for (let d = 1; d <= daysInMonth; d++) {
-		const dayTasks = byDay.get(d) ?? [];
-		const failed = dayTasks.some(task => runStatusByDay.get(`${d}:${task.id}`) === "error");
-		const ran = dayTasks.some(task => runStatusByDay.has(`${d}:${task.id}`));
+		const dayTasks = showTasks ? (byDay.get(d) ?? []) : [];
+		const dayAgenda = showAgenda ? (agendaByDay.get(d) ?? []) : [];
+		const dayExternal = showFeeds ? (externalByDay.get(d) ?? []) : [];
+		const dayRuns = runsByDay.get(d) ?? [];
+		const selected = activeDay === d;
+		const previewChips: ReactNode[] = [];
+		const MAX_CHIPS = 3;
+		for (const item of dayAgenda) {
+			if (previewChips.length >= MAX_CHIPS) break;
+			previewChips.push(
+				<span
+					key={`ag-${item.id}`}
+					className={`gui-taskcal-chip gui-taskcal-chip--agenda${item.done ? " gui-taskcal-chip--done" : ""}`}
+				>
+					<span className="gui-taskcal-chip-check" aria-hidden="true" />
+					{item.time && <span className="gui-taskcal-chip-time">{item.time}</span>}
+					<span className="gui-taskcal-chip-name">{item.title}</span>
+				</span>,
+			);
+		}
+		for (const ev of dayExternal) {
+			if (previewChips.length >= MAX_CHIPS) break;
+			previewChips.push(
+				<span
+					key={`ext-${ev.feedId}-${ev.uid}`}
+					className="gui-taskcal-chip gui-taskcal-chip--external"
+					style={{ borderLeftColor: ev.feedColor }}
+				>
+					{ev.startTime && <span className="gui-taskcal-chip-time">{ev.startTime}</span>}
+					<span className="gui-taskcal-chip-name">{ev.title}</span>
+				</span>,
+			);
+		}
+		for (const task of dayTasks) {
+			if (previewChips.length >= MAX_CHIPS) break;
+			const runStatus = runStatusByDay.get(`${d}:${task.id}`);
+			const tone = !task.enabled
+				? "paused"
+				: runStatus === "error" || runStatus === "failed"
+					? "fail"
+					: runStatus
+						? "ok"
+						: "scheduled";
+			const clock = taskTimeHint(task);
+			previewChips.push(
+				<span key={`task-${task.id}`} className={`gui-taskcal-chip gui-taskcal-chip--${tone}`}>
+					<span className="gui-taskcal-chip-dot" aria-hidden="true" />
+					{clock && <span className="gui-taskcal-chip-time">{clock}</span>}
+					<span className="gui-taskcal-chip-name">{task.name || t("settings.scheduledUntitled")}</span>
+				</span>,
+			);
+		}
+		const totalCount = dayTasks.length + dayAgenda.length + dayExternal.length;
+		const overflow = totalCount - previewChips.length;
 		cells.push(
 			<button
 				type="button"
 				key={d}
-				className={`gui-taskcal-cell${isToday(d) ? " gui-taskcal-cell--today" : ""}${selectedDay === d ? " gui-taskcal-cell--selected" : ""}`}
-				disabled={dayTasks.length === 0}
-				aria-pressed={selectedDay === d}
+				className={`gui-taskcal-cell${isToday(d) ? " gui-taskcal-cell--today" : ""}${selected ? " gui-taskcal-cell--selected" : ""}${totalCount === 0 && dayRuns.length === 0 ? " gui-taskcal-cell--empty" : ""}`}
+				aria-pressed={selected}
 				onClick={() => setSelectedDay(d)}
 			>
-				<span className="gui-taskcal-day">{d}</span>
-				{dayTasks.length > 0 && (
-					<span
-						className={`gui-taskcal-dots${failed ? " gui-taskcal-dots--fail" : ran ? " gui-taskcal-dots--done" : ""}`}
-					>
-						{dayTasks.slice(0, 3).map(task => (
-							<span key={task.id} className="gui-taskcal-dot" />
-						))}
-						{dayTasks.length > 3 && <span className="gui-taskcal-more">+{dayTasks.length - 3}</span>}
+				<span className="gui-taskcal-cell-top">
+					<span className="gui-taskcal-day">{d}</span>
+					{dayRuns.length > 0 && (
+						<span
+							className={`gui-taskcal-run-dot${dayRuns.some(r => r.status === "error" || r.status === "failed") ? " gui-taskcal-run-dot--fail" : " gui-taskcal-run-dot--ok"}`}
+							aria-hidden="true"
+						/>
+					)}
+				</span>
+				{previewChips.length > 0 && (
+					<span className="gui-taskcal-chips">
+						{previewChips}
+						{overflow > 0 && <span className="gui-taskcal-more">+{overflow}</span>}
 					</span>
 				)}
 			</button>,
 		);
 	}
 
-	const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+	const selectedTasks = showTasks ? (byDay.get(activeDay) ?? []) : [];
+	const selectedAgenda = showAgenda ? (agendaByDay.get(activeDay) ?? []) : [];
+	const selectedExternal = showFeeds ? (externalByDay.get(activeDay) ?? []) : [];
+	const selectedRuns = runsByDay.get(activeDay) ?? [];
+	const hasSelectedContent =
+		selectedAgenda.length > 0 || selectedExternal.length > 0 || selectedTasks.length > 0 || selectedRuns.length > 0;
 
 	return (
 		<div className="gui-taskcal" data-month={monthKey}>
@@ -250,7 +633,7 @@ export function TaskCalendarView({
 					<button
 						type="button"
 						className="gui-taskcal-nav"
-						onClick={() => setCursor(new Date(year, month - 1, 1))}
+						onClick={() => jumpMonth(year, month - 1)}
 						aria-label={t("settings.previousMonth")}
 					>
 						<Icon name="arrow-left-s" className="h-4 w-4" />
@@ -259,41 +642,625 @@ export function TaskCalendarView({
 					<button
 						type="button"
 						className="gui-taskcal-nav"
-						onClick={() => setCursor(new Date(year, month + 1, 1))}
+						onClick={() => jumpMonth(year, month + 1)}
 						aria-label={t("settings.nextMonth")}
 					>
 						<Icon name="arrow-right-s" className="h-4 w-4" />
 					</button>
-				</div>
-				{!isCurrentMonth && (
-					<button type="button" className="gui-taskcal-today-btn" onClick={() => setCursor(new Date())}>
-						{t("settings.today")}
-					</button>
-				)}
-			</div>
-			<div className="gui-taskcal-grid">
-				{orderedWeekdayKeys().map(k => (
-					<div key={k} className="gui-taskcal-weekday">
-						{t(k as never)}
-					</div>
-				))}
-				{cells}
-			</div>
-			{selectedDay !== null && (
-				<div className="gui-taskcal-day-detail">
-					{(byDay.get(selectedDay) ?? []).map(task => (
+					{!isCurrentMonth && (
 						<button
 							type="button"
-							key={task.id}
-							className="gui-taskcal-day-task"
-							onClick={() => onSelectTask?.(task.id)}
+							className="gui-taskcal-today-btn"
+							onClick={() => jumpMonth(today.getFullYear(), today.getMonth())}
 						>
-							<strong>{task.name || t("settings.scheduledUntitled")}</strong>
-							<span>{taskTriggersLabel(task)}</span>
+							{t("settings.today")}
 						</button>
-					))}
+					)}
 				</div>
-			)}
+				<div className="gui-taskcal-head-tools">
+					<div className="gui-taskcal-layers" role="group">
+						<button
+							type="button"
+							className={`gui-taskcal-layer-pill${showAgenda ? " is-active" : ""}`}
+							aria-pressed={showAgenda}
+							onClick={() => setShowAgenda(v => !v)}
+						>
+							<span className="gui-taskcal-legend-dot gui-taskcal-legend-dot--agenda" />
+							<span>{t("settings.taskCalLayerAgenda")}</span>
+						</button>
+						<button
+							type="button"
+							className={`gui-taskcal-layer-pill${showFeeds ? " is-active" : ""}`}
+							aria-pressed={showFeeds}
+							onClick={() => setShowFeeds(v => !v)}
+						>
+							<span className="gui-taskcal-legend-dot gui-taskcal-legend-dot--feed" />
+							<span>{t("settings.taskCalLayerFeeds")}</span>
+						</button>
+						<button
+							type="button"
+							className={`gui-taskcal-layer-pill${showTasks ? " is-active" : ""}`}
+							aria-pressed={showTasks}
+							onClick={() => setShowTasks(v => !v)}
+						>
+							<span className="gui-taskcal-legend-dot gui-taskcal-legend-dot--scheduled" />
+							<span>{t("settings.taskCalLayerTasks")}</span>
+						</button>
+					</div>
+					{onAddFeed && (
+						<button
+							type="button"
+							className="gui-taskcal-today-btn"
+							onClick={() => setFeedsOpen(true)}
+						>
+							{t("settings.taskCalSubscribeBtn")}
+							{feeds.length > 0 ? ` (${feeds.length})` : ""}
+						</button>
+					)}
+					{onExportIcs && (
+						<button
+							type="button"
+							className="gui-taskcal-today-btn"
+							onClick={() => void onExportIcs()}
+						>
+							{t("settings.taskCalExportIcs")}
+						</button>
+					)}
+				</div>
+			</div>
+			<div className="gui-taskcal-layout">
+				<div className="gui-taskcal-grid">
+					{orderedWeekdayKeys().map(k => (
+						<div key={k} className="gui-taskcal-weekday">
+							{t(k as never)}
+						</div>
+					))}
+					{cells}
+				</div>
+				<aside className="gui-taskcal-side" aria-label={activeIso}>
+					<div className="gui-taskcal-side-head">
+						<div className="gui-taskcal-side-date">
+							<strong>{activeIso}</strong>
+							{isToday(activeDay) && <span className="gui-taskcal-side-today">{t("settings.today")}</span>}
+						</div>
+						{onCreateForDate && (
+							<button
+								type="button"
+								className="gui-btn gui-taskcal-side-new"
+								onClick={() => onCreateForDate(activeIso)}
+							>
+								<Icon name="add" className="h-3.5 w-3.5" />
+								<span>{t("settings.scheduledNew")}</span>
+							</button>
+						)}
+					</div>
+					<div className="gui-taskcal-side-scroll">
+						{onUpsertAgenda && (
+							<div className="gui-taskcal-quickadd">
+								<input
+									type="text"
+									className="gui-taskcal-quickadd-input"
+									value={quickTitle}
+									onChange={e => setQuickTitle(e.target.value)}
+									onKeyDown={e => {
+										if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+											e.preventDefault();
+											submitQuickAgenda();
+										}
+									}}
+									placeholder={t("settings.taskCalQuickAddPlaceholder")}
+								/>
+								<input
+									type="time"
+									className="gui-taskcal-quickadd-time"
+									value={quickTime}
+									onChange={e => setQuickTime(e.target.value)}
+									aria-label={t("settings.taskCalQuickAddTime")}
+								/>
+								<button
+									type="button"
+									className="gui-taskcal-icon-btn"
+									disabled={!quickTitle.trim()}
+									title={t("settings.taskCalQuickAddBtn")}
+									aria-label={t("settings.taskCalQuickAddBtn")}
+									onClick={submitQuickAgenda}
+								>
+									<Icon name="add" className="h-3.5 w-3.5" />
+								</button>
+							</div>
+						)}
+						{!hasSelectedContent ? (
+							<div className="gui-taskcal-side-empty">
+								<p className="gui-taskcal-empty">{t("settings.taskCalDayEmptyHint")}</p>
+								{onCreateForDate && (
+									<button
+										type="button"
+										className="gui-btn gui-taskcal-side-cta"
+										onClick={() => onCreateForDate(activeIso)}
+									>
+										<Icon name="add" className="h-3.5 w-3.5" />
+										<span>{t("settings.scheduledNew")}</span>
+									</button>
+								)}
+							</div>
+						) : (
+							<>
+								{selectedAgenda.length > 0 && (
+									<div className="gui-taskcal-side-group">
+										<div className="gui-taskcal-side-label">
+											<span>{t("settings.taskCalAgendaSection")}</span>
+											<span className="gui-taskcal-side-count">{selectedAgenda.length}</span>
+										</div>
+										<div className="gui-taskcal-day-detail">
+											{selectedAgenda.map(item => {
+												const synced = Boolean(item.externalUid && writableFeed && item.externalFeedId === writableFeed.id);
+												const pushing = pushingAgendaId === item.id;
+												return (
+												<div
+													key={item.id}
+													className={`gui-agent-card gui-agent-card--interactive gui-taskcal-day-card gui-taskcal-agenda-card${item.done ? " is-done" : ""}`}
+												>
+													<Checkbox
+														checked={item.done}
+														onChange={next => void onToggleAgenda?.(item.id, next)}
+														aria-label={item.title}
+													/>
+													<div className="gui-taskcal-agenda-body">
+														<span className="gui-taskcal-agenda-title">{item.title}</span>
+														{(item.time || item.notes) && (
+															<span className="gui-taskcal-agenda-meta">
+																{[item.time, item.notes].filter(Boolean).join(" · ")}
+															</span>
+														)}
+													</div>
+													<div className="gui-taskcal-day-actions">
+														{writableFeed && onUpsertExternalEvent && (
+															<button
+																type="button"
+																className={`gui-taskcal-icon-btn${synced ? " gui-taskcal-icon-btn--synced" : ""}`}
+																disabled={pushing}
+																title={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
+																aria-label={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
+																onClick={() => {
+																	setPushingAgendaId(item.id);
+																	void onUpsertExternalEvent({
+																		feedId: writableFeed.id,
+																		agendaId: item.id,
+																		...(synced && item.externalUid ? { uid: item.externalUid } : {}),
+																		title: item.title,
+																		date: item.date,
+																		...(item.time ? { startTime: item.time, allDay: false } : { allDay: true }),
+																		...(item.notes ? { description: item.notes } : {}),
+																	}).finally(() => setPushingAgendaId(prev => (prev === item.id ? null : prev)));
+																}}
+															>
+																<Icon name={synced ? "check" : "calendar-schedule"} className="h-3.5 w-3.5" />
+															</button>
+														)}
+														{onPromoteAgendaToTask && (
+															<button
+																type="button"
+																className="gui-taskcal-icon-btn"
+																title={t("settings.taskCalPromoteTask")}
+																aria-label={t("settings.taskCalPromoteTask")}
+																onClick={() => onPromoteAgendaToTask(item)}
+															>
+																<Icon name="timer" className="h-3.5 w-3.5" />
+															</button>
+														)}
+														{onDeleteAgenda && (
+															<button
+																type="button"
+																className="gui-taskcal-icon-btn"
+																title={t("settings.taskCalDeleteAgenda")}
+																aria-label={t("settings.taskCalDeleteAgenda")}
+																onClick={() => void onDeleteAgenda(item.id)}
+															>
+																<Icon name="delete-bin" className="h-3.5 w-3.5" />
+															</button>
+														)}
+													</div>
+												</div>
+												);
+											})}
+										</div>
+									</div>
+								)}
+								{selectedExternal.length > 0 && (
+									<div className="gui-taskcal-side-group">
+										<div className="gui-taskcal-side-label">
+											<span>{t("settings.taskCalExternalSection")}</span>
+											<span className="gui-taskcal-side-count">{selectedExternal.length}</span>
+										</div>
+										<div className="gui-taskcal-day-detail">
+											{selectedExternal.map(ev => {
+												const extKey = `${ev.feedId}-${ev.uid}`;
+												const confirming = confirmDeleteExtKey === extKey;
+												return (
+												<div
+													key={extKey}
+													className="gui-taskcal-ext-row"
+													style={{ borderLeftColor: ev.feedColor }}
+												>
+													<div className="gui-taskcal-ext-body">
+														<div className="gui-taskcal-ext-title">{ev.title}</div>
+														<div className="gui-taskcal-ext-meta">
+															{[
+																ev.allDay
+																	? t("settings.taskCalAllDay")
+																	: ev.startTime
+																		? `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ""}`
+																		: null,
+																ev.feedName,
+																ev.location,
+															]
+																.filter(Boolean)
+																.join(" · ")}
+														</div>
+													</div>
+													{ev.writable && onDeleteExternalEvent && (
+														confirming ? (
+															<button
+																type="button"
+																className="gui-taskcal-confirm-del"
+																onBlur={() => setConfirmDeleteExtKey(null)}
+																onClick={() => {
+																	setConfirmDeleteExtKey(null);
+																	void onDeleteExternalEvent(ev.feedId, ev.uid);
+																}}
+															>
+																{t("settings.taskCalConfirmDeleteEvent")}
+															</button>
+														) : (
+															<button
+																type="button"
+																className="gui-taskcal-icon-btn"
+																title={t("settings.taskCalDeleteEvent")}
+																aria-label={t("settings.taskCalDeleteEvent")}
+																onClick={() => setConfirmDeleteExtKey(extKey)}
+															>
+																<Icon name="delete-bin" className="h-3.5 w-3.5" />
+															</button>
+														)
+													)}
+												</div>
+												);
+											})}
+										</div>
+									</div>
+								)}
+								{selectedTasks.length > 0 && (
+									<div className="gui-taskcal-side-group">
+										<div className="gui-taskcal-side-label">
+											<span>{t("settings.taskList")}</span>
+											<span className="gui-taskcal-side-count">{selectedTasks.length}</span>
+										</div>
+										<div className="gui-taskcal-day-detail">
+											{selectedTasks.map(task => {
+												const runStatus = runStatusByDay.get(`${activeDay}:${task.id}`);
+												const dotTone = !task.enabled
+													? "paused"
+													: runStatus === "error" || runStatus === "failed"
+														? "fail"
+														: runStatus
+															? "ok"
+															: "scheduled";
+												return (
+													<div
+														key={task.id}
+														className="gui-agent-card gui-agent-card--interactive gui-taskcal-day-card"
+													>
+														<button
+															type="button"
+															className="gui-taskcal-day-task"
+															onClick={() => onSelectTask?.(task.id)}
+														>
+															<span className="gui-taskcal-day-task-row">
+																<span
+																	className={`gui-taskcal-legend-dot gui-taskcal-legend-dot--${dotTone}`}
+																	aria-hidden="true"
+																/>
+																<strong>{task.name || t("settings.scheduledUntitled")}</strong>
+															</span>
+															<span className="gui-taskcal-day-task-meta">{taskTriggersLabel(task)}</span>
+														</button>
+														{(onRunNow || onToggle) && (
+															<div className="gui-taskcal-day-actions">
+																{onRunNow && (
+																	<button
+																		type="button"
+																		className="gui-taskcal-icon-btn"
+																		title={t("settings.scheduledRunNow")}
+																		aria-label={t("settings.scheduledRunNow")}
+																		onClick={() => onRunNow(task.id)}
+																	>
+																		<Icon name="play" className="h-3.5 w-3.5" />
+																	</button>
+																)}
+																{onToggle && (
+																	<button
+																		type="button"
+																		className="gui-taskcal-icon-btn"
+																		title={
+																			task.enabled
+																				? t("settings.scheduledFilterPaused")
+																				: t("settings.scheduledEnabled")
+																		}
+																		aria-label={
+																			task.enabled
+																				? t("settings.scheduledFilterPaused")
+																				: t("settings.scheduledEnabled")
+																		}
+																		onClick={() => onToggle(task.id)}
+																	>
+																		<Icon name={task.enabled ? "pause" : "play"} className="h-3.5 w-3.5" />
+																	</button>
+																)}
+															</div>
+														)}
+													</div>
+												);
+											})}
+										</div>
+									</div>
+								)}
+								{selectedRuns.length > 0 && (
+									<div className="gui-taskcal-side-group">
+										<div className="gui-taskcal-side-label">
+											<span>{t("settings.taskCenterHistory")}</span>
+											<span className="gui-taskcal-side-count">{selectedRuns.length}</span>
+										</div>
+										<div className="gui-taskcal-runs">
+											{selectedRuns.map((run, idx) => {
+												const owner = taskById.get(run.taskId);
+												const isErr = run.status === "error" || run.status === "failed";
+												return (
+													<div key={run.id ?? `${run.taskId}-${idx}`} className="gui-taskcal-run-row">
+														<span
+															className={`gui-taskcal-legend-dot ${isErr ? "gui-taskcal-legend-dot--fail" : "gui-taskcal-legend-dot--ok"}`}
+															aria-hidden="true"
+														/>
+														<span className="gui-taskcal-run-name">
+															{owner?.name || t("settings.scheduledUntitled")}
+														</span>
+														{run.startedAt && (
+															<span className="gui-taskcal-run-time">{fmtRunClock(run.startedAt)}</span>
+														)}
+														{onOpenSession && run.sessionId && (
+															<button
+																type="button"
+																className="gui-taskcal-icon-btn"
+																title={t("settings.scheduledOpenSession")}
+																aria-label={t("settings.scheduledOpenSession")}
+																onClick={() => onOpenSession(run.sessionId!)}
+															>
+																<Icon name="external-link" className="h-3.5 w-3.5" />
+															</button>
+														)}
+													</div>
+												);
+											})}
+										</div>
+									</div>
+								)}
+							</>
+						)}
+					</div>
+				</aside>
+			</div>
+			<DialogFrame
+				open={feedsOpen}
+				onClose={() => setFeedsOpen(false)}
+				label={t("settings.taskCalFeedDialogTitle")}
+				className="gui-taskcal-feed-frame"
+			>
+				<div className="gui-taskcal-feed-dialog">
+					<div className="gui-taskcal-feed-head">
+						<h3 className="gui-taskcal-feed-title">{t("settings.taskCalFeedDialogTitle")}</h3>
+						<p className="gui-taskcal-feed-desc">{t("settings.taskCalFeedDialogDesc")}</p>
+					</div>
+					<div className="gui-taskcal-feed-form">
+						<Segmented
+							value={feedKind}
+							onChange={next => switchFeedKind(next as "ics" | "caldav")}
+							options={[
+								{ value: "ics", label: t("settings.taskCalFeedModeIcs") },
+								{ value: "caldav", label: t("settings.taskCalFeedModeCaldav") },
+							]}
+						/>
+						{feedKind === "caldav" && (
+							<>
+								<p className="gui-taskcal-feed-desc">{t("settings.taskCalFeedCaldavHint")}</p>
+								<div className="gui-taskcal-preset-row" role="group">
+									{([
+										{ id: "icloud", label: "Apple iCloud" },
+										{ id: "fastmail", label: "Fastmail" },
+										{ id: "nextcloud", label: "Nextcloud" },
+										{ id: "custom", label: t("settings.taskCalFeedPresetCustom") },
+									] as const).map(p => (
+										<button
+											key={p.id}
+											type="button"
+											className={`gui-taskcal-preset-pill${caldavPreset === p.id ? " is-active" : ""}`}
+											onClick={() => selectCaldavPreset(p.id)}
+										>
+											{p.label}
+										</button>
+									))}
+								</div>
+							</>
+						)}
+						{feedKind === "ics" && (
+							<label className="gui-taskcal-feed-field">
+								<span>{t("settings.taskCalFeedNameLabel")}</span>
+								<input
+									type="text"
+									className="gui-input"
+									value={feedName}
+									onChange={e => setFeedName(e.target.value)}
+									placeholder={t("settings.taskCalFeedNamePlaceholder")}
+								/>
+							</label>
+						)}
+						<label className="gui-taskcal-feed-field">
+							<span>{feedKind === "caldav" ? t("settings.taskCalFeedCaldavUrlLabel") : t("settings.taskCalFeedUrlLabel")}</span>
+							<input
+								type="url"
+								className="gui-input"
+								value={feedUrl}
+								onChange={e => setFeedUrl(e.target.value)}
+								placeholder={feedKind === "caldav" ? t("settings.taskCalFeedCaldavUrlPlaceholder") : t("settings.taskCalFeedUrlPlaceholder")}
+							/>
+						</label>
+						{feedKind === "caldav" && (
+							<div className="gui-taskcal-feed-auth">
+								<label className="gui-taskcal-feed-field">
+									<span>{t("settings.taskCalFeedUserLabel")}</span>
+									<input
+										type="text"
+										className="gui-input"
+										autoComplete="username"
+										value={feedUser}
+										onChange={e => setFeedUser(e.target.value)}
+									/>
+								</label>
+								<label className="gui-taskcal-feed-field">
+									<span>{t("settings.taskCalFeedPassLabel")}</span>
+									<input
+										type="password"
+										className="gui-input"
+										autoComplete="current-password"
+										value={feedPass}
+										onChange={e => setFeedPass(e.target.value)}
+									/>
+								</label>
+							</div>
+						)}
+						{feedError && <div className="gui-taskcal-feed-err">{feedError}</div>}
+						{feedKind === "caldav" && onDiscoverCaldav ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn--primary"
+								disabled={discovering || feedBusy || !feedUrl.trim() || !feedUser.trim() || !feedPass}
+								onClick={() => void submitDiscoverCaldav()}
+							>
+								{discovering ? t("settings.taskCalFeedDiscovering") : t("settings.taskCalFeedDiscoverBtn")}
+							</button>
+						) : (
+							<button
+								type="button"
+								className="gui-btn gui-btn--primary"
+								disabled={feedBusy || !feedUrl.trim()}
+								onClick={() => void submitAddFeed()}
+							>
+								{t("settings.taskCalFeedAddBtn")}
+							</button>
+						)}
+						{feedKind === "caldav" && discovered.length > 0 && (
+							<div className="gui-taskcal-discovered">
+								<span className="gui-taskcal-discovered-label">{t("settings.taskCalFeedDiscoverPick")}</span>
+								{discovered.map(cal => {
+									const already = feeds.some(f => f.url === cal.url);
+									return (
+										<div key={cal.url} className="gui-agent-card gui-taskcal-discovered-row">
+											<span
+												className="gui-taskcal-feed-swatch"
+												style={{ background: cal.color || "#3B82F6" }}
+												aria-hidden="true"
+											/>
+											<span className="gui-taskcal-discovered-name">{cal.name}</span>
+											<button
+												type="button"
+												className={already ? "gui-btn" : "gui-btn gui-btn--primary"}
+												disabled={already || feedBusy}
+												onClick={() => void connectDiscoveredCaldav(cal)}
+											>
+												{already ? t("settings.taskCalFeedConnected") : t("settings.taskCalFeedConnectBtn")}
+											</button>
+										</div>
+									);
+								})}
+							</div>
+						)}
+					</div>
+					<div className="gui-taskcal-feed-list">
+						{feeds.length === 0 ? (
+							<p className="gui-taskcal-empty">{t("settings.taskCalFeedEmpty")}</p>
+						) : (
+							feeds.map(feed => (
+								<div key={feed.id} className="gui-agent-card gui-taskcal-feed-row">
+									<span
+										className="gui-taskcal-feed-swatch"
+										style={{ background: feed.color || "#3B82F6" }}
+										aria-hidden="true"
+									/>
+									<div className="gui-taskcal-feed-info">
+										<div className="gui-taskcal-feed-name-row">
+											<strong>{feed.name}</strong>
+											{feed.kind === "caldav" && (
+												<span className="gui-taskcal-feed-badge">
+													{t("settings.taskCalFeedBidirectional")}
+												</span>
+											)}
+										</div>
+										<span className="gui-taskcal-feed-meta">
+											{t("settings.taskCalFeedEventsCount", { count: feed.events?.length ?? 0 })}
+											{feed.lastError ? ` · ${feed.lastError}` : ""}
+										</span>
+									</div>
+									<div className="gui-taskcal-day-actions">
+										{onSyncFeeds && (
+											<button
+												type="button"
+												className="gui-taskcal-icon-btn"
+												disabled={feedBusy}
+												title={t("settings.taskCalFeedSyncAll")}
+												aria-label={t("settings.taskCalFeedSyncAll")}
+												onClick={() => {
+													setFeedBusy(true);
+													void onSyncFeeds(feed.id).finally(() => setFeedBusy(false));
+												}}
+											>
+												<Icon name="refresh" className="h-3.5 w-3.5" />
+											</button>
+										)}
+										{onDeleteFeed && (
+											<button
+												type="button"
+												className="gui-taskcal-icon-btn"
+												disabled={feedBusy}
+												title={t("settings.delete")}
+												aria-label={t("settings.delete")}
+												onClick={() => void onDeleteFeed(feed.id)}
+											>
+												<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											</button>
+										)}
+									</div>
+								</div>
+							))
+						)}
+					</div>
+					<div className="gui-taskcal-feed-footer">
+						{onSyncFeeds && feeds.length > 0 && (
+							<button
+								type="button"
+								className="gui-btn"
+								disabled={feedBusy}
+								onClick={() => {
+									setFeedBusy(true);
+									void onSyncFeeds().finally(() => setFeedBusy(false));
+								}}
+							>
+								{t("settings.taskCalFeedSyncAll")}
+							</button>
+						)}
+						<button type="button" className="gui-btn" onClick={() => setFeedsOpen(false)}>
+							{t("settings.taskCalClose")}
+						</button>
+					</div>
+				</div>
+			</DialogFrame>
 		</div>
 	);
 }

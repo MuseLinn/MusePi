@@ -403,37 +403,50 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 12px;
+	gap: 32px;
 	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: clip;
 	text-align: center;
-	padding: 0 var(--gui-page-inset);
+	padding: 20px var(--gui-page-inset) 28px;
+}
+.gui-scheduled-empty-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	max-width: 440px;
 }
 .gui-scheduled-empty-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 34px;
-	height: 34px;
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-text) 6%, transparent);
-	color: var(--color-text-muted);
-	margin-bottom: 2px;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 26%, var(--border));
+	color: var(--color-accent);
+	margin-bottom: 4px;
 }
 .gui-scheduled-empty-title {
-	font-size: 15px;
+	font-size: 17px;
 	font-weight: 600;
+	letter-spacing: -0.015em;
+	color: var(--color-text);
 }
 .gui-scheduled-empty-desc {
-	font-size: var(--ui-font-size-xs);
+	font-size: 13px;
 	color: var(--color-text-muted);
-	max-width: 340px;
+	max-width: 380px;
 	line-height: 1.6;
 }
 .gui-scheduled-empty-hint {
-	margin: 0;
+	margin: 4px 0 0;
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-faint);
-	max-width: 34ch;
+	max-width: 36ch;
 	line-height: 1.5;
 }
 .gui-cron-status {

@@ -6,7 +6,7 @@
  * only inventory row and Cordis owns its lifecycle. The entries below only mark
  * rows discovered through another capability scanner as shipped with MusePi.
  */
-import { BUNDLED_SKILL_NAMES } from "../../bundled-skills/index.ts";
+import { PRODUCT_SKILL_NAMES } from "../../plugins/prompt/product-skills/index.ts";
 import type { Extension, ExtensionKind } from "./types";
 
 export interface BuiltinExtensionDef {
@@ -19,7 +19,7 @@ export interface BuiltinExtensionDef {
 }
 
 export const BUILTIN_EXTENSIONS: readonly BuiltinExtensionDef[] = [
-	...BUNDLED_SKILL_NAMES.map(name => ({
+	...PRODUCT_SKILL_NAMES.map(name => ({
 		kind: "skill" as const,
 		name,
 		displayName: name,

@@ -61,23 +61,29 @@ describe("splash content", () => {
 		expect(html).toContain("gui-splash-string");
 	});
 
-	it("paints the orb from the active pet palette", async () => {
+	it("paints the orb from the active pet palette with icon-matched pearl headphones", async () => {
 		const html = renderToStaticMarkup(React.createElement(StartupSplash));
 		await page.setContent(`<style>${CSS}</style>${html}`);
 		const colors = await page.evaluate(() => {
 			const root = document.documentElement;
-			const variables = ["shell-a", "shell-b", "shell-c", "gold-a", "gold-b", "gold-c"];
+			const variables = ["shell-a", "shell-b", "shell-c"];
 			for (const [index, name] of variables.entries()) {
 				root.style.setProperty(`--gui-pet-${name}`, `rgb(${index + 1}, 20, 40)`);
 			}
 			const stops = (id: string) =>
 				Array.from(document.querySelectorAll(`#${id} stop`), stop => getComputedStyle(stop).stopColor);
-			return { shell: stops("gui-splash-orb-shell"), accessories: stops("gui-splash-orb-rose") };
+			return { shell: stops("gui-brand-mark-shell"), wear: stops("gui-brand-mark-wear") };
 		});
-		expect(colors).toEqual({
-			shell: ["rgb(1, 20, 40)", "rgb(2, 20, 40)", "rgb(3, 20, 40)"],
-			accessories: ["rgb(4, 20, 40)", "rgb(5, 20, 40)", "rgb(6, 20, 40)"],
-		});
+		expect(colors.shell).toEqual(["rgb(1, 20, 40)", "rgb(2, 20, 40)", "rgb(3, 20, 40)"]);
+		expect(colors.wear).toEqual(["rgb(255, 253, 249)", "rgb(235, 227, 214)", "rgb(195, 184, 166)"]);
+	});
+
+	it("renders an animated pixel companion when configured via mascot prop", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(StartupSplash, { phase: "compose", mascot: "pixel:musepi" }),
+		);
+		expect(html).toContain('data-pixel-pet="pixel:musepi"');
+		expect(html).toContain("gui-pixel-anim--working");
 	});
 
 	it("keeps the bead breathing after the intro finishes, and stills it under reduced motion", async () => {

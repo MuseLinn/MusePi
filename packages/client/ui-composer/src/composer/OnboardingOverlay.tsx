@@ -1295,8 +1295,8 @@ function AppearanceSetup(): ReactNode {
 	// id, and picking a unified preset replaces it.
 	// `UiThemeId` is a closed union, so the extra entry is typed by widening the
 	// element rather than by casting the array.
-	const withCurrent = (list: ReadonlyArray<{ id: UiThemeId; label: string }>, id: UiThemeId) =>
-		list.some(p => p.id === id) ? list : [...list, { id, label: id }];
+	const withCurrent = (list: ReadonlyArray<{ id: UiThemeId; label: string }>, id: string): Array<{ id: string; label: string }> =>
+		list.some(p => p.id === id) ? [...list] : [...list, { id, label: id }];
 	const paletteOptions = withCurrent(UNIFIED_THEME_PRESETS, schemePalette);
 
 	return (
@@ -1361,7 +1361,7 @@ function AppearanceSetup(): ReactNode {
 							}}
 							options={withCurrent(LIGHT_THEME_PRESETS, lightThemeId).map(p => ({
 								value: p.id,
-								label: t(THEME_PRESET_LABEL[p.id]),
+								label: THEME_PRESET_LABEL[p.id as UiThemeId] ? t(THEME_PRESET_LABEL[p.id as UiThemeId]) : p.label,
 							}))}
 						/>
 					</div>
@@ -1377,7 +1377,7 @@ function AppearanceSetup(): ReactNode {
 							}}
 							options={withCurrent(DARK_THEME_PRESETS, darkThemeId).map(p => ({
 								value: p.id,
-								label: t(THEME_PRESET_LABEL[p.id]),
+								label: THEME_PRESET_LABEL[p.id as UiThemeId] ? t(THEME_PRESET_LABEL[p.id as UiThemeId]) : p.label,
 							}))}
 						/>
 					</div>

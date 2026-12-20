@@ -22,11 +22,44 @@ import {
 	type WelcomeStatsMode,
 } from "@musepi/client-core/src/lib/usage-insights";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
-import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import { HeightMorph } from "@musepi/client-ui-primitives";
+import { Bot, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UsageLimitView, UsageReportsData, UsageReportView } from "./usage-panel";
 
-type StatsTab = "overview" | "models" | "quotas";
+export type WelcomeStatsScene = "workbench" | "bot";
+
+export interface WelcomeStatsBotInfo {
+	id: string;
+	name: string;
+	color?: string;
+}
+
+interface LedgerOwnerWire {
+	key: string;
+	ownerKind?: string;
+	input: number;
+	cacheRead: number;
+	cacheWrite: number;
+	output: number;
+	calls: number;
+	total: number;
+	buckets?: Array<{ start: number; calls: number; total: number }>;
+}
+
+interface BotUsageRow {
+	id: string;
+	name: string;
+	color?: string;
+	calls: number;
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	tokens: number;
+}
+
+type StatsTab = "overview" | "breakdown" | "quotas";
 type StatsRange = "7d" | "30d" | "12m";
 
 const MODEL_COLORS = ["#4c8dff", "#34b97c", "#9b7bff", "#f5a742", "#e0688a", "#3ec6c8"];
@@ -48,10 +81,10 @@ function resolveDashboard(cache: CachedUsageMap, range: StatsRange): CachedUsage
 }
 
 function buildMiniHeatmap(
-	dashboard: CachedUsageDashboard | null,
+	points: ReadonlyArray<{ timestamp: number; tokens: number }> | null | undefined,
 ): Array<{ key: string; tokens: number; level: number }> {
 	const dayMap = new Map<string, number>();
-	for (const pt of dashboard?.timeSeries ?? []) {
+	for (const pt of points ?? []) {
 		const d = new Date(pt.timestamp);
 		const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 		dayMap.set(k, (dayMap.get(k) ?? 0) + pt.tokens);
@@ -94,17 +127,27 @@ function paceLabel(status: "idle" | "ok" | "tight" | "exhaust", isZh: boolean): 
  * switching to the Quotas tab). Defaults to a compact summary pill so the
  * welcome screen stays serene until the user chooses to expand it.
  */
-export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode {
+export function WelcomeStatsCard({
+	rpc,
+	scene = "workbench",
+	bots = [],
+}: {
+	rpc?: RpcClient | null;
+	scene?: WelcomeStatsScene;
+	bots?: readonly WelcomeStatsBotInfo[];
+}): ReactNode {
 	const locale = useLocale();
 	const isZh = locale.toLowerCase().startsWith("zh");
+	const isBotScene = scene === "bot";
 	const [mode, setMode] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
 	const [metricMode, setMetricModeState] = useState<UsageMetricMode>(readUsageMetricMode);
 	const [tab, setTab] = useState<StatsTab>("overview");
 	const [range, setRange] = useState<StatsRange>("30d");
 	const [cache, setCache] = useState<CachedUsageMap>(readCachedUsageMap);
-	const [focusedModel, setFocusedModel] = useState<string | null>(null);
+	const [focusedKey, setFocusedKey] = useState<string | null>(null);
 	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
 	const [quotaLoading, setQuotaLoading] = useState(false);
+	const [liveBotOwners, setLiveBotOwners] = useState<LedgerOwnerWire[] | null>(null);
 	const bookSeedRef = useRef(0.37 + Math.random() * 0.55);
 	const surfaceRef = useRef<HTMLElement | null>(null);
 	const pillRef = useRef<HTMLButtonElement | null>(null);
@@ -148,11 +191,119 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 		}
 	}, [mode, tab, quotaReports.length, refreshQuotas]);
 
+	// Bot scene reads live per-bot ledger stats so the Bot landing stays fresh
+	// even before the user visits Settings → Usage. Falls back to cache on error.
+	useEffect(() => {
+		if (!isBotScene || !rpc || mode === "hidden") return;
+		let alive = true;
+		void rpc
+			.request<{ owners?: LedgerOwnerWire[] } | null>("usage.byOwner", { range })
+			.then(res => {
+				if (!alive) return;
+				const owners = (res?.owners ?? []).filter(o => o.ownerKind === "bot");
+				setLiveBotOwners(owners);
+			})
+			.catch(() => {
+				if (alive) setLiveBotOwners(null);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [isBotScene, rpc, range, mode]);
+
 	const dashboard = useMemo(() => resolveDashboard(cache, range), [cache, range]);
 	const yearlyDashboard = useMemo(
 		() => cache[range]?.yearly ?? cache["30d"]?.yearly ?? cache["12m"]?.main ?? dashboard,
 		[cache, range, dashboard],
 	);
+
+	const botMetaMap = useMemo(() => new Map(bots.map(b => [b.id, b] as const)), [bots]);
+	const botRows = useMemo((): BotUsageRow[] => {
+		const list: BotUsageRow[] =
+			liveBotOwners !== null
+				? liveBotOwners.map(o => {
+						const meta = botMetaMap.get(o.key);
+						const b = {
+							input: o.input,
+							output: o.output,
+							cacheRead: o.cacheRead,
+							cacheWrite: o.cacheWrite,
+						};
+						return {
+							id: o.key,
+							name: meta?.name ?? `${isZh ? "已删除 Bot" : "Deleted bot"} · ${o.key.slice(0, 6)}`,
+							color: meta?.color,
+							calls: o.calls,
+							input: o.input,
+							output: o.output,
+							cacheRead: o.cacheRead,
+							cacheWrite: o.cacheWrite,
+							tokens: metricMode === "billable" ? billableTokensOf(b) : totalTokensOf(b),
+						};
+					})
+				: (dashboard?.byBot ?? []).map(row => {
+						const meta = botMetaMap.get(row.botId);
+						const b = {
+							input: row.totalInputTokens,
+							output: row.totalOutputTokens,
+							cacheRead: row.totalCacheReadTokens,
+							cacheWrite: row.totalCacheWriteTokens,
+						};
+						return {
+							id: row.botId,
+							name: meta?.name ?? row.name,
+							color: meta?.color,
+							calls: row.totalRequests,
+							input: row.totalInputTokens,
+							output: row.totalOutputTokens,
+							cacheRead: row.totalCacheReadTokens,
+							cacheWrite: row.totalCacheWriteTokens,
+							tokens: metricMode === "billable" ? billableTokensOf(b) : totalTokensOf(b),
+						};
+					});
+		return list.sort((a, b) => b.tokens - a.tokens);
+	}, [liveBotOwners, dashboard, botMetaMap, metricMode, isZh]);
+
+	const botHeatPoints = useMemo(() => {
+		if (liveBotOwners !== null) {
+			return liveBotOwners.flatMap(o =>
+				(o.buckets ?? []).map(b => ({ timestamp: b.start, tokens: b.total, requests: b.calls })),
+			);
+		}
+		return (dashboard?.botSeries ?? []).map(p => ({
+			timestamp: p.timestamp,
+			tokens: p.tokens,
+			requests: p.requests,
+		}));
+	}, [liveBotOwners, dashboard]);
+
+	const botTotals = useMemo(() => {
+		const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };
+		for (const row of botRows) {
+			acc.input += row.input;
+			acc.output += row.output;
+			acc.cacheRead += row.cacheRead;
+			acc.cacheWrite += row.cacheWrite;
+			acc.calls += row.calls;
+		}
+		const tokens = metricMode === "billable" ? billableTokensOf(acc) : totalTokensOf(acc);
+		const cacheHitRate = cacheHitRateFromBuckets(acc);
+		const activeDaySet = new Set<string>();
+		for (const pt of botHeatPoints) {
+			if (pt.requests > 0 || pt.tokens > 0) {
+				const d = new Date(pt.timestamp);
+				activeDaySet.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+			}
+		}
+		return {
+			...acc,
+			tokens,
+			cacheHitRate,
+			activeDays: activeDaySet.size,
+			activeBots: botRows.filter(r => r.calls > 0 || r.tokens > 0).length,
+			topBot: botRows[0] ?? null,
+		};
+	}, [botRows, botHeatPoints, metricMode]);
 
 	const overall = dashboard?.overall;
 	const buckets = overall
@@ -163,9 +314,17 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 				cacheWrite: overall.totalCacheWriteTokens,
 			}
 		: null;
-	const displayTokens = buckets ? (metricMode === "billable" ? billableTokensOf(buckets) : totalTokensOf(buckets)) : 0;
-	const cacheHit = cacheHitRateFromBuckets(buckets);
-	const activeDays = (dashboard?.timeSeries ?? []).filter(p => p.requests > 0).length;
+	const displayTokens = isBotScene
+		? botTotals.tokens
+		: buckets
+			? metricMode === "billable"
+				? billableTokensOf(buckets)
+				: totalTokensOf(buckets)
+			: 0;
+	const cacheHit = isBotScene ? botTotals.cacheHitRate : cacheHitRateFromBuckets(buckets);
+	const activeDays = isBotScene
+		? botTotals.activeDays
+		: (dashboard?.timeSeries ?? []).filter(p => p.requests > 0).length;
 	const [cacheScope, setCacheScope] = useState<"avg" | "top">("avg");
 	const topModel = useMemo(() => {
 		const list = [...(dashboard?.byModel ?? [])].sort((a, b) => b.totalRequests - a.totalRequests);
@@ -191,7 +350,10 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 		[displayTokens, locale, metricMode],
 	);
 
-	const heatCells = useMemo(() => buildMiniHeatmap(yearlyDashboard), [yearlyDashboard]);
+	const heatCells = useMemo(
+		() => buildMiniHeatmap(isBotScene && botHeatPoints.length > 0 ? botHeatPoints : yearlyDashboard?.timeSeries),
+		[isBotScene, botHeatPoints, yearlyDashboard],
+	);
 	const modelRows = useMemo(() => {
 		const list = (dashboard?.byModel ?? []).map(m => {
 			const b = {
@@ -202,19 +364,34 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 			};
 			return {
 				id: `${m.provider}/${m.model}`,
-				model: m.model,
-				provider: m.provider,
+				label: m.model,
 				calls: m.totalRequests,
 				tokens: metricMode === "billable" ? billableTokensOf(b) : totalTokensOf(b),
+				color: undefined as string | undefined,
 			};
 		});
 		return list.sort((a, b) => b.tokens - a.tokens).slice(0, 6);
 	}, [dashboard, metricMode]);
 
+	const breakdownRows = useMemo(
+		() =>
+			isBotScene
+				? botRows.slice(0, 6).map(r => ({
+						id: r.id,
+						label: r.name,
+						calls: r.calls,
+						tokens: r.tokens,
+						color: r.color,
+					}))
+				: modelRows,
+		[isBotScene, botRows, modelRows],
+	);
+
 	if (mode === "hidden") return null;
 
-	const modelPeak = Math.max(1, ...modelRows.map(r => r.tokens));
-	const totalModelTokens = modelRows.reduce((s, r) => s + r.tokens, 0);
+	const breakdownPeak = Math.max(1, ...breakdownRows.map(r => r.tokens));
+	const totalBreakdownTokens = breakdownRows.reduce((s, r) => s + r.tokens, 0);
+	const hasOverviewData = isBotScene ? botRows.length > 0 : Boolean(dashboard && overall);
 
 	const toggleExpanded = (): void => {
 		const next: WelcomeStatsMode = mode === "expanded" ? "compact" : "expanded";
@@ -227,9 +404,9 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 		setUsageMetricMode(next);
 	};
 
-	if (mode === "compact") {
-		if (!dashboard || !overall) {
-			return (
+	const content =
+		mode === "compact" ? (
+			!hasOverviewData ? (
 				<div className="gui-welcome-stats-strip">
 					<button
 						ref={pillRef}
@@ -238,344 +415,489 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 						onClick={toggleExpanded}
 						aria-expanded={false}
 					>
-						<Sparkles size={12} aria-hidden="true" />
-						<span>{isZh ? "查看本地用量统计" : "View usage stats"}</span>
-						<ChevronDown size={13} aria-hidden="true" />
+						{isBotScene ? <Bot size={12} aria-hidden="true" /> : <Sparkles size={12} aria-hidden="true" />}
+						<span>
+							{isBotScene
+								? bots.length > 0
+									? isZh
+										? `${bots.length} 个 Bot 就绪 · 查看用量统计`
+										: `${bots.length} bots ready · View usage`
+									: isZh
+										? "查看 Bot 用量统计"
+										: "View bot usage"
+								: isZh
+									? "查看本地用量统计"
+									: "View usage stats"}
+						</span>
+						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
 					</button>
 				</div>
-			);
-		}
-		return (
-			<div className="gui-welcome-stats-strip">
-				<button
-					ref={pillRef}
-					type="button"
-					className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
-					onClick={toggleExpanded}
-					aria-expanded={false}
-				>
-					<span className="gui-welcome-stats-pill__item">
-						<span className="tabular-nums font-semibold">{formatCompactCount(displayTokens)}</span>
-						<span className="gui-welcome-stats-pill__muted">
-							{metricMode === "billable" ? (isZh ? "计费 Token" : "billable") : "tok"}
+			) : isBotScene ? (
+				<div className="gui-welcome-stats-strip">
+					<button
+						ref={pillRef}
+						type="button"
+						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
+						onClick={toggleExpanded}
+						aria-expanded={false}
+					>
+						<Bot size={12} className="gui-welcome-stats-pill__muted" aria-hidden="true" />
+						<span className="gui-welcome-stats-pill__item">
+							<span className="tabular-nums font-semibold">{formatCompactCount(displayTokens)}</span>
+							<span className="gui-welcome-stats-pill__muted">
+								{metricMode === "billable" ? (isZh ? "计费" : "billable") : "tok"}
+							</span>
 						</span>
-					</span>
-					{cacheHit !== null ? (
 						<span className="gui-welcome-stats-pill__sep" aria-hidden="true">
 							·
 						</span>
-					) : null}
-					{cacheHit !== null ? (
 						<span className="gui-welcome-stats-pill__item">
-							<span className="gui-welcome-stats-pill__muted">{isZh ? "缓存" : "Cache"}</span>
-							<span className="tabular-nums font-semibold">{(cacheHit * 100).toFixed(1)}%</span>
+							<span className="tabular-nums font-semibold">{botTotals.activeBots}</span>
+							<span className="gui-welcome-stats-pill__muted">{isZh ? "个活跃 Bot" : "active bots"}</span>
 						</span>
-					) : null}
-					{bookEq ? (
-						<>
-							<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
-								·
-							</span>
-							<span className="gui-welcome-stats-pill__book gui-welcome-stats-pill__muted">
-								≈ {bookEq.copies.toLocaleString("en-US")}× {isZh ? bookEq.book.zh : bookEq.book.en}
-							</span>
-						</>
-					) : null}
-					<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
-				</button>
-			</div>
-		);
-	}
-
-	return (
-		<section
-			ref={surfaceRef}
-			className="gui-welcome-stats gui-liquid-glass gui-edge-glow"
-			aria-label={isZh ? "使用统计概览" : "Usage overview"}
-		>
-			<header className="gui-welcome-stats__head">
-				<div className="gui-welcome-stats__head-left">
-					<Segmented<StatsTab>
-						className="gui-seg--compact"
-						ariaLabel={isZh ? "统计视图" : "Stats tab"}
-						value={tab}
-						options={[
-							{ value: "overview", label: isZh ? "概览" : "Overview" },
-							{ value: "models", label: isZh ? "模型" : "Models" },
-							{ value: "quotas", label: isZh ? "配额" : "Quotas" },
-						]}
-						onChange={setTab}
-					/>
-				</div>
-				<div className="gui-welcome-stats__head-right">
-					{tab !== "quotas" ? (
-						<>
-							<Segmented<UsageMetricMode>
-								className="gui-seg--compact gui-welcome-stats__eng-only"
-								ariaLabel={isZh ? "统计口径" : "Token scope"}
-								value={metricMode}
-								options={[
-									{ value: "all", label: isZh ? "总计" : "Total" },
-									{ value: "billable", label: isZh ? "计费" : "Billable" },
-								]}
-								onChange={changeMetricMode}
-							/>
-							<Segmented<StatsRange>
-								className="gui-seg--compact"
-								ariaLabel={isZh ? "时间范围" : "Date range"}
-								value={range}
-								options={[
-									{ value: "7d", label: isZh ? "7 天" : "7d" },
-									{ value: "30d", label: isZh ? "30 天" : "30d" },
-									{ value: "12m", label: isZh ? "全部" : "All" },
-								]}
-								onChange={setRange}
-							/>
-						</>
-					) : null}
-					<button
-						type="button"
-						className="gui-welcome-stats__collapse"
-						onClick={toggleExpanded}
-						aria-label={isZh ? "收起统计卡片" : "Collapse stats card"}
-						title={isZh ? "收起" : "Collapse"}
-					>
-						<ChevronUp size={14} aria-hidden="true" />
+						{botTotals.topBot ? (
+							<>
+								<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
+									·
+								</span>
+								<span className="gui-welcome-stats-pill__bot-name gui-welcome-stats-pill__muted">
+									{isZh ? "主力" : "Top"} {botTotals.topBot.name}
+								</span>
+							</>
+						) : null}
+						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
 					</button>
 				</div>
-			</header>
-
-			{tab === "overview" ? (
-				<div className="gui-welcome-stats__body">
-					{!dashboard || !overall ? (
-						<p className="gui-welcome-stats__empty">
-							{isZh
-								? "暂无本地缓存数据，打开设置 → 使用统计同步后将在此显示。"
-								: "No cached stats yet. Open Settings → Usage to sync."}
-						</p>
-					) : (
-						<>
-							<div className="gui-welcome-stats__kpis">
-								<div className="gui-welcome-stats__kpi">
-									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "会话数" : "Sessions"}</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">
-										{dashboard.sessionCount ?? 0}
-									</span>
-								</div>
-								<div className="gui-welcome-stats__kpi">
-									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "请求数" : "Requests"}</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">
-										{overall.totalRequests.toLocaleString("en-US")}
-									</span>
-								</div>
-								<div className="gui-welcome-stats__kpi">
-									<span className="gui-welcome-stats__kpi-lbl">
-										{metricMode === "billable"
-											? isZh
-												? "计费 Token"
-												: "Billable"
-											: isZh
-												? "Token 总量"
-												: "Tokens"}
-									</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">
-										{formatCompactCount(displayTokens)}
-									</span>
-								</div>
-								<div className="gui-welcome-stats__kpi">
-									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
-								</div>
-								<button
-									type="button"
-									className="gui-welcome-stats__kpi gui-welcome-stats__eng-only"
-									aria-pressed={cacheScope === "top" && topModelCacheHit !== null}
-									style={{ textAlign: "left", cursor: topModelCacheHit !== null ? "pointer" : "default" }}
-									title={isZh ? "点击切换全局平均 / 主力模型缓存命中率" : "Click to toggle average / top-model cache hit rate"}
-									onClick={() => {
-										if (topModelCacheHit !== null) setCacheScope(s => (s === "avg" ? "top" : "avg"));
-									}}
-								>
-									<span className="gui-welcome-stats__kpi-lbl">
-										{isZh
-											? cacheScope === "top" && topModelCacheHit !== null
-												? "缓存命中 · 主力"
-												: "缓存命中率 · 均值"
-											: cacheScope === "top" && topModelCacheHit !== null
-												? "Cache hit · Top"
-												: "Cache hit · Avg"}
-									</span>
-									<span className="gui-welcome-stats__kpi-val tabular-nums">
-										{shownCacheHit === null ? "—" : `${(shownCacheHit * 100).toFixed(1)}%`}
-									</span>
-								</button>
-								<div className="gui-welcome-stats__kpi">
-									<span className="gui-welcome-stats__kpi-lbl">{isZh ? "最常用模型" : "Top model"}</span>
-									<span
-										className="gui-welcome-stats__kpi-val gui-welcome-stats__kpi-model"
-										title={topModel?.model}
-									>
-										{topModel?.model ?? "—"}
-									</span>
-								</div>
-							</div>
-							<div className="gui-welcome-stats__heat" aria-hidden="true">
-								{heatCells.map(cell => (
-									<span
-										key={cell.key}
-										className="gui-welcome-stats__cell"
-										data-level={cell.level}
-										title={`${cell.key} · ${formatCompactCount(cell.tokens)} tok`}
-									/>
-								))}
-							</div>
-							{bookEq ? <p className="gui-welcome-stats__book">{bookEq.text}</p> : null}
-							<footer className="gui-welcome-stats__foot">
-								<span>
-									{isZh ? "读取自本机统计缓存（不含云端）" : "From local usage cache (excludes cloud)"}
+			) : (
+				<div className="gui-welcome-stats-strip">
+					<button
+						ref={pillRef}
+						type="button"
+						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
+						onClick={toggleExpanded}
+						aria-expanded={false}
+					>
+						<span className="gui-welcome-stats-pill__item">
+							<span className="tabular-nums font-semibold">{formatCompactCount(displayTokens)}</span>
+							<span className="gui-welcome-stats-pill__muted">
+								{metricMode === "billable" ? (isZh ? "计费 Token" : "billable") : "tok"}
+							</span>
+						</span>
+						{cacheHit !== null ? (
+							<span className="gui-welcome-stats-pill__sep" aria-hidden="true">
+								·
+							</span>
+						) : null}
+						{cacheHit !== null ? (
+							<span className="gui-welcome-stats-pill__item">
+								<span className="gui-welcome-stats-pill__muted">{isZh ? "缓存" : "Cache"}</span>
+								<span className="tabular-nums font-semibold">{(cacheHit * 100).toFixed(1)}%</span>
+							</span>
+						) : null}
+						{bookEq ? (
+							<>
+								<span className="gui-welcome-stats-pill__sep gui-welcome-stats-pill__book" aria-hidden="true">
+									·
 								</span>
-								<button
-									type="button"
-									className="gui-welcome-stats__link"
-									onClick={() =>
-										window.dispatchEvent(
-											new CustomEvent("musepi-gui-open-settings-section", { detail: "usage" }),
-										)
-									}
-								>
-									{isZh ? "完整统计" : "Full stats"}
-								</button>
-							</footer>
-						</>
-					)}
+								<span className="gui-welcome-stats-pill__book gui-welcome-stats-pill__muted">
+									≈ {bookEq.copies.toLocaleString("en-US")}× {isZh ? bookEq.book.zh : bookEq.book.en}
+								</span>
+							</>
+						) : null}
+						<ChevronDown size={13} className="gui-welcome-stats-pill__chev" aria-hidden="true" />
+					</button>
 				</div>
-			) : tab === "models" ? (
-				<div className="gui-welcome-stats__body">
-					{modelRows.length === 0 ? (
-						<p className="gui-welcome-stats__empty">
-							{isZh ? "暂无模型用量记录。" : "No model usage recorded yet."}
-						</p>
-					) : (
-						<>
-							{focusedModel ? (
-								<div className="gui-welcome-stats__focus-bar">
+			)
+		) : (
+			<section
+				ref={surfaceRef}
+				className="gui-welcome-stats gui-liquid-glass gui-edge-glow"
+				data-scene={scene}
+				aria-label={
+					isBotScene
+						? isZh
+							? "Bot 用量统计概览"
+							: "Bot usage overview"
+						: isZh
+							? "使用统计概览"
+							: "Usage overview"
+				}
+			>
+				<header className="gui-welcome-stats__head">
+					<div className="gui-welcome-stats__head-left">
+						<Segmented<StatsTab>
+							className="gui-seg--compact"
+							ariaLabel={isZh ? "统计视图" : "Stats tab"}
+							value={tab}
+							options={[
+								{ value: "overview", label: isZh ? "概览" : "Overview" },
+								{
+									value: "breakdown",
+									label: isBotScene ? "Bot" : isZh ? "模型" : "Models",
+								},
+								{ value: "quotas", label: isZh ? "配额" : "Quotas" },
+							]}
+							onChange={next => {
+								setTab(next);
+								setFocusedKey(null);
+							}}
+						/>
+					</div>
+					<div className="gui-welcome-stats__head-right">
+						{tab !== "quotas" ? (
+							<>
+								<Segmented<UsageMetricMode>
+									className="gui-seg--compact gui-welcome-stats__eng-only"
+									ariaLabel={isZh ? "统计口径" : "Token scope"}
+									value={metricMode}
+									options={[
+										{ value: "all", label: isZh ? "总计" : "Total" },
+										{ value: "billable", label: isZh ? "计费" : "Billable" },
+									]}
+									onChange={changeMetricMode}
+								/>
+								<Segmented<StatsRange>
+									className="gui-seg--compact"
+									ariaLabel={isZh ? "时间范围" : "Date range"}
+									value={range}
+									options={[
+										{ value: "7d", label: isZh ? "7 天" : "7d" },
+										{ value: "30d", label: isZh ? "30 天" : "30d" },
+										{ value: "12m", label: isZh ? "全部" : "All" },
+									]}
+									onChange={setRange}
+								/>
+							</>
+						) : null}
+						<button
+							type="button"
+							className="gui-welcome-stats__collapse"
+							onClick={toggleExpanded}
+							aria-label={isZh ? "收起统计卡片" : "Collapse stats card"}
+							title={isZh ? "收起" : "Collapse"}
+						>
+							<ChevronUp size={14} aria-hidden="true" />
+						</button>
+					</div>
+				</header>
+
+				{tab === "overview" ? (
+					<div key="overview" className="gui-welcome-stats__body">
+						{!hasOverviewData ? (
+							<p className="gui-welcome-stats__empty">
+								{isBotScene
+									? isZh
+										? "暂无 Bot 用量记录，选择下方 Bot 开始对话后将在此统计。"
+										: "No bot usage recorded yet. Start a chat with a bot below to track usage."
+									: isZh
+										? "暂无本地缓存数据，打开设置 → 使用统计同步后将在此显示。"
+										: "No cached stats yet. Open Settings → Usage to sync."}
+							</p>
+						) : (
+							<>
+								{isBotScene ? (
+									<div className="gui-welcome-stats__kpis">
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">
+												{metricMode === "billable"
+													? isZh
+														? "Bot 计费"
+														: "Bot billable"
+													: isZh
+														? "Bot 消耗"
+														: "Bot tokens"}
+											</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{formatCompactCount(displayTokens)}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "Bot 调用" : "Bot calls"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{botTotals.calls.toLocaleString("en-US")}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃 Bot" : "Active bots"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{bots.length > 0
+													? `${botTotals.activeBots} / ${bots.length}`
+													: botTotals.activeBots}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "主力 Bot" : "Top bot"}</span>
+											<span
+												className="gui-welcome-stats__kpi-val gui-welcome-stats__kpi-model"
+												title={botTotals.topBot?.name}
+											>
+												{botTotals.topBot?.name ?? "—"}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
+										</div>
+										<div className="gui-welcome-stats__kpi gui-welcome-stats__eng-only">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "缓存命中率" : "Cache hit"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{cacheHit === null ? "—" : `${(cacheHit * 100).toFixed(1)}%`}
+											</span>
+										</div>
+									</div>
+								) : (
+									<div className="gui-welcome-stats__kpis">
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "会话数" : "Sessions"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{dashboard?.sessionCount ?? 0}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "请求数" : "Requests"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{(overall?.totalRequests ?? 0).toLocaleString("en-US")}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">
+												{metricMode === "billable"
+													? isZh
+														? "计费 Token"
+														: "Billable"
+													: isZh
+														? "Token 总量"
+														: "Tokens"}
+											</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{formatCompactCount(displayTokens)}
+											</span>
+										</div>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
+										</div>
+										<button
+											type="button"
+											className="gui-welcome-stats__kpi gui-welcome-stats__eng-only"
+											aria-pressed={cacheScope === "top" && topModelCacheHit !== null}
+											style={{
+												textAlign: "left",
+												cursor: topModelCacheHit !== null ? "pointer" : "default",
+											}}
+											title={
+												isZh
+													? "点击切换全局平均 / 主力模型缓存命中率"
+													: "Click to toggle average / top-model cache hit rate"
+											}
+											onClick={() => {
+												if (topModelCacheHit !== null) setCacheScope(s => (s === "avg" ? "top" : "avg"));
+											}}
+										>
+											<span className="gui-welcome-stats__kpi-lbl">
+												{isZh
+													? cacheScope === "top" && topModelCacheHit !== null
+														? "缓存命中 · 主力"
+														: "缓存命中率 · 均值"
+													: cacheScope === "top" && topModelCacheHit !== null
+														? "Cache hit · Top"
+														: "Cache hit · Avg"}
+											</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												{shownCacheHit === null ? "—" : `${(shownCacheHit * 100).toFixed(1)}%`}
+											</span>
+										</button>
+										<div className="gui-welcome-stats__kpi">
+											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "最常用模型" : "Top model"}</span>
+											<span
+												className="gui-welcome-stats__kpi-val gui-welcome-stats__kpi-model"
+												title={topModel?.model}
+											>
+												{topModel?.model ?? "—"}
+											</span>
+										</div>
+									</div>
+								)}
+								<div className="gui-welcome-stats__heat" aria-hidden="true">
+									{heatCells.map(cell => (
+										<span
+											key={cell.key}
+											className="gui-welcome-stats__cell"
+											data-level={cell.level}
+											title={`${cell.key} · ${formatCompactCount(cell.tokens)} tok`}
+										/>
+									))}
+								</div>
+								{bookEq ? <p className="gui-welcome-stats__book">{bookEq.text}</p> : null}
+								<footer className="gui-welcome-stats__foot">
 									<span>
-										{isZh ? "聚焦模型" : "Focused"}: {focusedModel}
+										{isBotScene && liveBotOwners !== null
+											? isZh
+												? "Bot 实时账本统计（不含云端）"
+												: "Live bot usage ledger (excludes cloud)"
+											: isZh
+												? "读取自本机统计缓存（不含云端）"
+												: "From local usage cache (excludes cloud)"}
 									</span>
 									<button
 										type="button"
 										className="gui-welcome-stats__link"
-										onClick={() => setFocusedModel(null)}
+										onClick={() =>
+											window.dispatchEvent(
+												new CustomEvent("musepi-gui-open-settings-section", { detail: "usage" }),
+											)
+										}
 									>
-										{isZh ? "恢复全览" : "Reset"}
+										{isZh ? "完整统计" : "Full stats"}
 									</button>
-								</div>
-							) : null}
-							<div className="gui-welcome-stats__models">
-								{modelRows.map((row, idx) => {
-									const active = focusedModel === row.id;
-									const dimmed = focusedModel !== null && !active;
-									const share =
-										totalModelTokens > 0 ? Math.round((row.tokens / totalModelTokens) * 1000) / 10 : 0;
-									return (
+								</footer>
+							</>
+						)}
+					</div>
+				) : tab === "breakdown" ? (
+					<div key="breakdown" className="gui-welcome-stats__body">
+						{breakdownRows.length === 0 ? (
+							<p className="gui-welcome-stats__empty">
+								{isBotScene
+									? isZh
+										? "暂无 Bot 用量记录。"
+										: "No bot usage recorded yet."
+									: isZh
+										? "暂无模型用量记录。"
+										: "No model usage recorded yet."}
+							</p>
+						) : (
+							<>
+								{focusedKey ? (
+									<div className="gui-welcome-stats__focus-bar">
+										<span>
+											{isBotScene ? (isZh ? "聚焦 Bot" : "Focused bot") : isZh ? "聚焦模型" : "Focused"}:{" "}
+											{breakdownRows.find(r => r.id === focusedKey)?.label ?? focusedKey}
+										</span>
 										<button
-											key={row.id}
 											type="button"
-											className="gui-welcome-stats__model-row"
-											data-focused={active ? "1" : undefined}
-											data-dimmed={dimmed ? "1" : undefined}
-											onClick={() => setFocusedModel(prev => (prev === row.id ? null : row.id))}
+											className="gui-welcome-stats__link"
+											onClick={() => setFocusedKey(null)}
 										>
-											<span
-												className="gui-welcome-stats__swatch"
-												style={{ background: MODEL_COLORS[idx % MODEL_COLORS.length] }}
-											/>
-											<span className="gui-welcome-stats__model-name" title={row.id}>
-												{row.model}
-											</span>
-											<span className="gui-welcome-stats__model-bar">
-												<span
-													style={{
-														width: `${Math.max(4, (row.tokens / modelPeak) * 100)}%`,
-														background: MODEL_COLORS[idx % MODEL_COLORS.length],
-													}}
-												/>
-											</span>
-											<span className="gui-welcome-stats__model-val tabular-nums">
-												{formatCompactCount(row.tokens)} · {share}%
-											</span>
+											{isZh ? "恢复全览" : "Reset"}
 										</button>
-									);
-								})}
-							</div>
-						</>
-					)}
-				</div>
-			) : (
-				<div className="gui-welcome-stats__body">
-					{quotaLoading && quotaReports.length === 0 ? (
-						<p className="gui-welcome-stats__empty">{isZh ? "正在读取实时配额…" : "Loading live quotas…"}</p>
-					) : quotaReports.length === 0 ? (
-						<div className="gui-welcome-stats__empty-row">
-							<span>{isZh ? "暂未获取到可展示的配额池。" : "No live quota pools reported."}</span>
-							{rpc ? (
-								<button type="button" className="gui-welcome-stats__link" onClick={() => void refreshQuotas()}>
-									{isZh ? "刷新" : "Refresh"}
-								</button>
-							) : null}
-						</div>
-					) : (
-						<div className="gui-welcome-stats__quotas">
-							{quotaReports.map(report => (
-								<div key={report.provider} className="gui-welcome-stats__quota-card">
-									<div className="gui-welcome-stats__quota-head">{report.provider}</div>
-									{report.limits.map(limit => {
-										const used = usedFractionOf(limit);
-										if (used === null) return null;
-										const forecast = forecastQuotaLimit(
-											used,
-											limit.window?.resetsAt ?? null,
-											inferQuotaWindowMs(limit.window?.label ?? limit.label),
-										);
-										const remPct = Math.round(forecast.remainingFraction * 100);
-										const etaText =
-											forecast.willExhaust && forecast.exhaustInMs !== null
-												? isZh
-													? `预计 ${formatShortEta(forecast.exhaustInMs, locale)}耗尽`
-													: `Est. empty in ${formatShortEta(forecast.exhaustInMs, locale)}`
-												: forecast.resetInMs > 0
-													? isZh
-														? `${formatShortEta(forecast.resetInMs, locale)}后重置`
-														: `Resets in ${formatShortEta(forecast.resetInMs, locale)}`
-													: "";
+									</div>
+								) : null}
+								<div className="gui-welcome-stats__models">
+									{breakdownRows.map((row, idx) => {
+										const active = focusedKey === row.id;
+										const dimmed = focusedKey !== null && !active;
+										const share =
+											totalBreakdownTokens > 0
+												? Math.round((row.tokens / totalBreakdownTokens) * 1000) / 10
+												: 0;
+										const color = row.color ?? MODEL_COLORS[idx % MODEL_COLORS.length];
 										return (
-											<div
-												key={limit.id}
-												className="gui-welcome-stats__quota-win"
-												data-pace={forecast.status}
+											<button
+												key={row.id}
+												type="button"
+												className="gui-welcome-stats__model-row"
+												data-focused={active ? "1" : undefined}
+												data-dimmed={dimmed ? "1" : undefined}
+												onClick={() => setFocusedKey(prev => (prev === row.id ? null : row.id))}
 											>
-												<div className="gui-welcome-stats__quota-row">
-													<span>{limit.label}</span>
-													<span className="gui-welcome-stats__pace" data-pace={forecast.status}>
-														{paceLabel(forecast.status, isZh)}
-													</span>
-												</div>
-												<div className="gui-welcome-stats__quota-track">
-													<span style={{ width: `${Math.max(2, remPct)}%` }} />
-												</div>
-												<div className="gui-welcome-stats__quota-meta tabular-nums">
-													<span>{isZh ? `剩余 ${remPct}%` : `${remPct}% left`}</span>
-													<span>{etaText}</span>
-												</div>
-											</div>
+												<span className="gui-welcome-stats__swatch" style={{ background: color }} />
+												<span className="gui-welcome-stats__model-name" title={row.label}>
+													{row.label}
+												</span>
+												<span className="gui-welcome-stats__model-bar">
+													<span
+														style={{
+															width: `${Math.max(4, (row.tokens / breakdownPeak) * 100)}%`,
+															background: color,
+														}}
+													/>
+												</span>
+												<span className="gui-welcome-stats__model-val tabular-nums">
+													{formatCompactCount(row.tokens)} · {share}%
+												</span>
+											</button>
 										);
 									})}
 								</div>
-							))}
-						</div>
-					)}
-				</div>
-			)}
-		</section>
+							</>
+						)}
+					</div>
+				) : (
+					<div key="quotas" className="gui-welcome-stats__body">
+						{quotaLoading && quotaReports.length === 0 ? (
+							<p className="gui-welcome-stats__empty">{isZh ? "正在读取实时配额…" : "Loading live quotas…"}</p>
+						) : quotaReports.length === 0 ? (
+							<div className="gui-welcome-stats__empty-row">
+								<span>{isZh ? "暂未获取到可展示的配额池。" : "No live quota pools reported."}</span>
+								{rpc ? (
+									<button
+										type="button"
+										className="gui-welcome-stats__link"
+										onClick={() => void refreshQuotas()}
+									>
+										{isZh ? "刷新" : "Refresh"}
+									</button>
+								) : null}
+							</div>
+						) : (
+							<div className="gui-welcome-stats__quotas">
+								{quotaReports.map(report => (
+									<div key={report.provider} className="gui-welcome-stats__quota-card">
+										<div className="gui-welcome-stats__quota-head">{report.provider}</div>
+										{report.limits.map(limit => {
+											const used = usedFractionOf(limit);
+											if (used === null) return null;
+											const forecast = forecastQuotaLimit(
+												used,
+												limit.window?.resetsAt ?? null,
+												inferQuotaWindowMs(limit.window?.label ?? limit.label),
+											);
+											const remPct = Math.round(forecast.remainingFraction * 100);
+											const etaText =
+												forecast.willExhaust && forecast.exhaustInMs !== null
+													? isZh
+														? `预计 ${formatShortEta(forecast.exhaustInMs, locale)}耗尽`
+														: `Est. empty in ${formatShortEta(forecast.exhaustInMs, locale)}`
+													: forecast.resetInMs > 0
+														? isZh
+															? `${formatShortEta(forecast.resetInMs, locale)}后重置`
+															: `Resets in ${formatShortEta(forecast.resetInMs, locale)}`
+														: "";
+											return (
+												<div
+													key={limit.id}
+													className="gui-welcome-stats__quota-win"
+													data-pace={forecast.status}
+												>
+													<div className="gui-welcome-stats__quota-row">
+														<span>{limit.label}</span>
+														<span className="gui-welcome-stats__pace" data-pace={forecast.status}>
+															{paceLabel(forecast.status, isZh)}
+														</span>
+													</div>
+													<div className="gui-welcome-stats__quota-track">
+														<span style={{ width: `${Math.max(2, remPct)}%` }} />
+													</div>
+													<div className="gui-welcome-stats__quota-meta tabular-nums">
+														<span>{isZh ? `剩余 ${remPct}%` : `${remPct}% left`}</span>
+														<span>{etaText}</span>
+													</div>
+												</div>
+											);
+										})}
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+			</section>
+		);
+
+	return (
+		<HeightMorph morphKey={`${mode}:${tab}`} className="gui-welcome-stats-morph" fade={false}>
+			{content}
+		</HeightMorph>
 	);
 }

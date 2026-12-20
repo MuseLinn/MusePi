@@ -12,6 +12,8 @@ appearance settings card.
 - `skins.css` — the skin recipes. The app shell imports this stylesheet, so a skin
   added here reaches the overlay without a second registration path.
 - `settings.tsx` — the appearance card.
+- `skills/theme/` — the built-in `theme` skill (`SKILL.md` + standalone `scripts/validate-theme.ts`).
+- `commands/theme.md` — the `/theme` slash command discovered by the `musepi-plugins` provider.
 - `locale/{zh-CN,en-US}.json` — the display name and description in the plugin list.
 
 ## Why it is a package

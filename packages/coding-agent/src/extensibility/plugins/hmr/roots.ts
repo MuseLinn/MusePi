@@ -35,6 +35,7 @@ import { resolveActiveProjectRegistryPath } from "../../../discovery/helpers";
 export async function resolveExtensionWatchRoots(cwd: string, home?: string): Promise<string[]> {
 	const roots = [
 		path.join(getAgentDir(), "extensions"),
+		path.join(getAgentDir(), "themes", "gui"),
 		path.join(cwd, getConfigDirName(), "extensions"),
 		getPluginsDir(home),
 	];

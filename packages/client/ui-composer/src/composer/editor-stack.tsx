@@ -1,5 +1,5 @@
 import { ComposerEditor } from "@musepi/client-core/src/components/composer/ComposerEditor";
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 type EditorProps = ComponentProps<typeof ComposerEditor>;
 
@@ -64,6 +64,10 @@ export interface ComposerEditorStackProps {
 	onMentionClick: EditorProps["onMentionClick"];
 	/** Inline ghost suggestion under the editor (null hides the row). */
 	suggestion?: string | null;
+	/** Motion direction when switching between history previews. */
+	suggestionDirection?: "up" | "down" | null;
+	/** Monotonic key to replay enter/exit transitions on history steps. */
+	suggestionKey?: number;
 	/** The suggestion row's accept hint. */
 	acceptHint?: ReactNode;
 }
@@ -88,8 +92,37 @@ export function ComposerEditorStack({
 	resolveMention,
 	onMentionClick,
 	suggestion = null,
+	suggestionDirection = null,
+	suggestionKey = 0,
 	acceptHint,
 }: ComposerEditorStackProps): ReactNode {
+	const prevRef = useRef<{ text: string | null; key: number }>({ text: suggestion, key: suggestionKey });
+	const [exiting, setExiting] = useState<{ text: string; dir: "up" | "down"; id: number } | null>(null);
+	const exitIdRef = useRef(0);
+
+	useEffect(() => {
+		if (value.length > 0) {
+			prevRef.current = { text: null, key: suggestionKey };
+			setExiting(null);
+			return;
+		}
+		const prev = prevRef.current;
+		const changed = prev.text !== suggestion || prev.key !== suggestionKey;
+		prevRef.current = { text: suggestion, key: suggestionKey };
+		if (!changed) return;
+		if (prev.text !== null && suggestionDirection) {
+			const id = ++exitIdRef.current;
+			setExiting({ text: prev.text, dir: suggestionDirection, id });
+			const timer = window.setTimeout(() => {
+				setExiting(cur => (cur?.id === id ? null : cur));
+			}, 180);
+			return () => window.clearTimeout(timer);
+		}
+		setExiting(null);
+	}, [suggestion, suggestionKey, suggestionDirection, value.length]);
+
+	const showOverlay = value.length === 0 && (suggestion !== null || exiting !== null);
+
 	return (
 		<div className="gui-ta-stack">
 			<ComposerEditor
@@ -113,10 +146,35 @@ export function ComposerEditorStack({
 				resolveMention={resolveMention}
 				onMentionClick={onMentionClick}
 			/>
-			{suggestion !== null && (
-				<span className="gui-composer-suggestion" aria-hidden>
-					<span className="gui-composer-suggestion-text">{suggestion}</span>
-					<kbd className="gui-composer-suggestion-key">{acceptHint}</kbd>
+			{showOverlay && (
+				<span
+					className="gui-composer-suggestion"
+					data-exiting={suggestion === null ? "true" : undefined}
+					aria-hidden
+				>
+					<span className="gui-composer-suggestion-track">
+						{exiting !== null && (
+							<span
+								key={`exit-${exiting.id}`}
+								className="gui-composer-suggestion-text gui-composer-suggestion-text--exit"
+								data-dir={exiting.dir}
+							>
+								{exiting.text}
+							</span>
+						)}
+						{suggestion !== null && (
+							<span
+								key={`enter-${suggestionKey}`}
+								className={`gui-composer-suggestion-text${suggestionDirection ? " gui-composer-suggestion-text--enter" : ""}`}
+								data-dir={suggestionDirection ?? undefined}
+							>
+								{suggestion}
+							</span>
+						)}
+					</span>
+					{suggestion !== null && acceptHint ? (
+						<kbd className="gui-composer-suggestion-key">{acceptHint}</kbd>
+					) : null}
 				</span>
 			)}
 		</div>

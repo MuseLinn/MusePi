@@ -123,7 +123,7 @@ The desktop host re-exports the moved slot constants from `slot-host.tsx` during
 | `.gui-side-panel-row` | Dense list-row geometry (gap, height, radius, hover/`--active`) | Every dense labelled row; add trailing furniture, never re-declare it |
 | `PrChecksList` | A PR's CI, itemised, on demand | `pr-center.tsx`; gh `bucket` decides (`cancel` = failure) |
 | `.gui-rail-btn--wide` | The rail row, expanded | Same button, one state wider: rows transition their own width/height/padding/gap, and `.gui-rail--wide .gui-rail-group` stretches the footer so its controls stay rows instead of centred squares |
-| `BrandOrb` + `.gui-rail-brand-mark` | The MusePi sphere; the mark box | `BrandOrb` draws it in ~17 paths. Box: circle, no ring, `overflow: hidden`. Size follows the rail and INVERTS the usual instinct — 22px folded, 28px open. Art tilts 16° on hover/focus, never resizes the box |
+| `BrandMark` + `.gui-rail-brand-mark` | The MusePi sphere; the mark box | `BrandMark` draws the icon-matched headphone sphere. Box: circle, no ring, `overflow: hidden`. Size follows the rail and INVERTS the usual instinct — 22px folded, 28px open. Art tilts 16° on hover/focus, never resizes the box |
 | `.gui-account-face` | Avatar plus its status dot | One fixed-size box holding both, so the dot keeps a constant offset from the picture. Anchored to the button, the dot walked across the avatar whenever the rail changed width |
 | `RailCommunityLinks` | One line closing the rail: GitHub mark, star and issues | `AppRail.tsx` via the `community` prop, rendered AFTER the account so it is the last row. One line, not two — same destination, reads as a footer note. Folds by `max-height` |
 

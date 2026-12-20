@@ -260,7 +260,7 @@ export function companionDesignPrompt(input: CompanionDesignBrief): string {
 	selected.add("idle");
 	const requested = SVG_SET_STATES.filter(state => selected.has(state));
 	const lines = [
-		"Use the `companion-design` skill to design a MusePi companion and propose it for my review (do not apply it yourself).",
+		"/skill:companion-design Use the `companion-design` skill to design a MusePi companion and propose it for my review (do not apply it yourself).",
 		"",
 		`Brief: ${input.brief.trim() || "A friendly small companion that fits my workspace."}`,
 	];

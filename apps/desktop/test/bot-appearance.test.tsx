@@ -90,9 +90,39 @@ describe("BotAppearancePicker", () => {
 		// No second step: a non-Aora selection still shows every styled tile.
 		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
 		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(7);
-		// 4 style-less faces (orbs/hex/spark/punk) + 7 pet bodies + 71 aora shapes.
+		expect(container.querySelectorAll("[data-bot-pixel-pet]").length).toBe(6);
+		// 4 style-less faces (orbs/hex/spark/punk) + 7 pet bodies + 6 pixel pets + 71 aora shapes.
 		expect(container.querySelectorAll("[data-bot-face-id]").length).toBe(4);
-		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(82);
+		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(88);
+	});
+
+	it("offers the built-in pixel pets in the flat grid", async () => {
+		const picked: Array<[string, string | undefined]> = [];
+		const container = await mount(
+			<BotAppearancePicker
+				preset="pixel"
+				style="cat"
+				seed="hagen"
+				color={BOT_TINTS[6]!}
+				onPickPreset={() => {}}
+				onPickLook={(presetId, styleId) => picked.push([presetId, styleId])}
+				onPickColor={() => {}}
+				onRandom={() => {}}
+			/>,
+		);
+		const pixels = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-pixel-pet]")];
+		expect(pixels.map(button => button.dataset.botPixelPet)).toEqual([
+			"musepi",
+			"deepy",
+			"crab",
+			"cat",
+			"fox",
+			"slime",
+		]);
+		expect(container.querySelector("[data-bot-pixel-pet='cat']")?.getAttribute("aria-checked")).toBe("true");
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-pixel-pet='deepy']")?.click());
+		await flush(2);
+		expect(picked).toEqual([["pixel", "deepy"]]);
 	});
 
 	it("offers the r22 companion bodies in the flat grid", async () => {

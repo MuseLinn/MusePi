@@ -1,0 +1,115 @@
+/* ── StatTile: unified compact KPI cell (stacked & inline layouts) ──────── */
+
+.gui-stat-tile {
+	display: flex;
+	border-radius: var(--radius-lg, 10px);
+	background: color-mix(in oklab, var(--color-text) 3.4%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 42%, transparent);
+	transition:
+		background 150ms ease,
+		box-shadow 150ms ease,
+		opacity 150ms ease;
+}
+
+.gui-stat-tile:hover,
+.gui-stat-tile[data-active="true"] {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 16%, transparent);
+}
+
+.gui-stat-tile[data-dimmed="true"] {
+	opacity: 0.56;
+}
+
+/* Stacked: prominent mono value over subtle label */
+.gui-stat-tile[data-layout="stacked"] {
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 10px;
+}
+
+.gui-stat-tile[data-layout="stacked"] .gui-stat-tile__val {
+	font-family: var(--font-mono, ui-monospace, "SFMono-Regular", monospace);
+	font-size: 15.5px;
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.015em;
+	color: var(--color-text);
+}
+
+.gui-stat-tile[data-layout="stacked"] .gui-stat-tile__lbl {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+/* Inline: dot + label left, mono value right */
+.gui-stat-tile[data-layout="inline"] {
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 6px 8.5px;
+	border-radius: var(--radius-md, 8px);
+}
+
+.gui-stat-tile[data-layout="inline"][data-compact="true"] {
+	padding: 5px 8px;
+}
+
+.gui-stat-tile[data-layout="inline"] .gui-stat-tile__lbl {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
+.gui-stat-tile__lbl-text {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-stat-tile[data-layout="inline"] .gui-stat-tile__val {
+	font-family: var(--font-mono, ui-monospace, "SFMono-Regular", monospace);
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--color-text);
+	flex-shrink: 0;
+}
+
+.gui-stat-tile__dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.gui-stat-tile__dot[data-tone="input"] {
+	background: #4c8dff;
+}
+
+.gui-stat-tile__dot[data-tone="cache-read"],
+.gui-stat-tile__dot[data-tone="success"] {
+	background: #34b97c;
+}
+
+.gui-stat-tile__dot[data-tone="cache-write"],
+.gui-stat-tile__dot[data-tone="warn"] {
+	background: #f5a742;
+}
+
+.gui-stat-tile__dot[data-tone="output"] {
+	background: #9b7bff;
+}
+
+.gui-stat-tile__dot[data-tone="accent"] {
+	background: var(--color-accent);
+}
+
+.gui-stat-tile__dot[data-tone="hot"] {
+	background: #ef4444;
+}

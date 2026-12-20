@@ -6,7 +6,7 @@
  * Aora body ids are listed here, rather than imported from `@aora-bot/react`,
  * because the plugin compile of the bot lane cannot resolve that package.
  */
-export const BOT_FACE_FAMILIES = ["orbs", "pet", "hex", "spark", "punk", "aora"] as const;
+export const BOT_FACE_FAMILIES = ["orbs", "pet", "pixel", "hex", "spark", "punk", "aora"] as const;
 
 /** Concrete Aora 0.2.0 listed bodies, matching the desktop picker. */
 export const AORA_BODY_IDS = [
@@ -86,10 +86,14 @@ export const AORA_BODY_IDS = [
 /** Concrete r22 companion bodies, matching the desktop pet style picker. */
 export const PET_BODY_IDS = ["sphere", "capsule", "bean", "tablet", "cloud", "clover", "heart"] as const;
 
+/** Built-in pixel companion styles (`pixel:<id>`), matching `BUILTIN_PIXEL_PETS`. */
+export const PIXEL_PET_BODY_IDS = ["musepi", "deepy", "crab", "cat", "fox", "slime"] as const;
+
 /** Concrete styles a family may wear, or undefined when it has only one look. */
 export function stylesForFamily(preset: string | undefined): readonly string[] | undefined {
 	if (preset === "aora") return AORA_BODY_IDS;
 	if (preset === "pet") return PET_BODY_IDS;
+	if (preset === "pixel") return PIXEL_PET_BODY_IDS;
 	return undefined;
 }
 
@@ -207,8 +211,8 @@ export function parseBotAvatar(avatar: string | undefined, fallbackId: string): 
 
 /**
  * Write the identity's `avatar` token. A seed that is just the bot's id is
- * omitted; a concrete style is stored as `family/style`. The pet family's
- * default sphere is written as `pet`, not `pet/sphere`.
+ * omitted; a concrete style is stored as `family/style`. Default styles
+ * (`pet/sphere`, `pixel/musepi`) are written as the bare family id.
  */
 export function encodeBotAvatar(preset: string | undefined, seed: string, fallbackId: string, style?: string): string {
 	const trimmedSeed = seed.trim();
@@ -216,7 +220,8 @@ export function encodeBotAvatar(preset: string | undefined, seed: string, fallba
 	const listed = stylesForFamily(preset);
 	const trimmedStyle = style?.trim();
 	const kept = trimmedStyle && listed?.includes(trimmedStyle) ? trimmedStyle : undefined;
-	const tokenStyle = preset === "pet" && kept === "sphere" ? undefined : kept;
+	const tokenStyle =
+		(preset === "pet" && kept === "sphere") || (preset === "pixel" && kept === "musepi") ? undefined : kept;
 	if (preset && tokenStyle) return `${preset}/${tokenStyle}${seedPart}`;
 	if (!preset) return seedPart ? trimmedSeed : "";
 	return `${preset}${seedPart}`;
@@ -266,7 +271,7 @@ export function validateBotAvatar(avatar: string, fallbackId: string): { ok: tru
 /** The catalogue `manage_bot_profile` get returns, so the model does not invent ids. */
 export function botLookCatalog(): {
 	families: readonly string[];
-	styles: { aora: readonly string[]; pet: readonly string[] };
+	styles: { aora: readonly string[]; pet: readonly string[]; pixel: readonly string[] };
 	colors: readonly string[];
 	faceColors: readonly string[];
 	materials: readonly string[];
@@ -274,7 +279,7 @@ export function botLookCatalog(): {
 } {
 	return {
 		families: BOT_FACE_FAMILIES,
-		styles: { aora: AORA_BODY_IDS, pet: PET_BODY_IDS },
+		styles: { aora: AORA_BODY_IDS, pet: PET_BODY_IDS, pixel: PIXEL_PET_BODY_IDS },
 		colors: BOT_TINTS,
 		faceColors: BOT_FACE_COLORS,
 		materials: BOT_MATERIALS,

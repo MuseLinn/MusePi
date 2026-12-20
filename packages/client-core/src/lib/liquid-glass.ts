@@ -219,6 +219,7 @@ interface PaneEntry {
 	warp: HTMLElement | null;
 	frost: HTMLElement | null;
 	observer: ResizeObserver | null;
+	cancelRetry?: () => void;
 }
 
 const panes = new Map<HTMLElement, PaneEntry>();
@@ -332,14 +333,27 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		const displace = entry.displace;
 		if (!image || !displace) return;
 		if (width === lastW && height === lastH && inset === lastInset) return;
+
+		// Keep the SVG feImage bounds synced cheaply so the current map stretches
+		// smoothly via preserveAspectRatio="none" even while raster rebuilds wait
+		// for an active drag or window resize to settle.
+		image.setAttribute("width", String(width + inset * 2));
+		image.setAttribute("height", String(height + inset * 2));
+
+		const isInitial = lastW === 0;
+		const isDragging =
+			typeof document !== "undefined" &&
+			Boolean(
+				document.body?.classList.contains("gui-resizing") ||
+					document.body?.classList.contains("gui-window-resizing"),
+			);
 		const now = performance.now();
-		if (now - lastSyncAt < MAP_MIN_INTERVAL_MS) {
-			if (!retryTimer) {
-				retryTimer = window.setTimeout(() => {
-					retryTimer = 0;
-					sync();
-				}, MAP_MIN_INTERVAL_MS);
-			}
+		if (!isInitial && (isDragging || now - lastSyncAt < MAP_MIN_INTERVAL_MS)) {
+			if (retryTimer) window.clearTimeout(retryTimer);
+			retryTimer = window.setTimeout(() => {
+				retryTimer = 0;
+				sync();
+			}, MAP_MIN_INTERVAL_MS);
 			return;
 		}
 		if (retryTimer) {
@@ -350,10 +364,6 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		lastW = width;
 		lastH = height;
 		lastInset = inset;
-		// Explicit pixel size: percentages are not resolved here (see the
-		// header).
-		image.setAttribute("width", String(width + inset * 2));
-		image.setAttribute("height", String(height + inset * 2));
 		// The map's channel delta tops out at 127/255, so feDisplacementMap
 		// needs twice the intended pixel offset. The band IS the peak offset.
 		displace.setAttribute("scale", String(Number((bandFor(width, height) * 2).toFixed(2))));
@@ -377,11 +387,22 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 	});
 	observer.observe(pane);
 	entry.observer = observer;
+	entry.cancelRetry = () => {
+		if (frame) {
+			cancelAnimationFrame(frame);
+			frame = 0;
+		}
+		if (retryTimer) {
+			window.clearTimeout(retryTimer);
+			retryTimer = 0;
+		}
+	};
 	sync();
 	return entry;
 }
 
 function detachPane(pane: HTMLElement, entry: PaneEntry): void {
+	entry.cancelRetry?.();
 	entry.observer?.disconnect();
 	entry.filter?.remove();
 	entry.warp?.remove();

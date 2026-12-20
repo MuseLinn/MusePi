@@ -1,9 +1,14 @@
 /* Collapsible welcome empty-state usage summary card */
 
+.gui-welcome-stats-morph {
+	width: min(100%, 580px);
+	max-width: 640px;
+	margin: 0 auto 14px;
+}
+
 .gui-welcome-stats-strip {
 	display: flex;
 	justify-content: center;
-	margin-top: 10px;
 }
 
 .gui-welcome-stats-pill {
@@ -18,7 +23,19 @@
 	color: var(--color-text);
 	font-size: 11.5px;
 	cursor: pointer;
-	transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease;
+	transition:
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 140ms ease;
+	animation: gui-welcome-stats-pill-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gui-welcome-stats-pill-in {
+	from {
+		transform: translate3d(0, -4px, 0) scale(0.97);
+	}
+	to {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
 }
 
 .gui-welcome-stats-pill:hover {
@@ -44,7 +61,8 @@
 	color: var(--color-text-faint);
 }
 
-.gui-welcome-stats-pill__book {
+.gui-welcome-stats-pill__book,
+.gui-welcome-stats-pill__bot-name {
 	max-width: 220px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -54,37 +72,41 @@
 .gui-welcome-stats-pill__chev {
 	color: var(--color-text-muted);
 	flex-shrink: 0;
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-welcome-stats-pill:hover .gui-welcome-stats-pill__chev {
+	transform: translateY(1px);
 }
 
 .gui-welcome-stats {
-	width: min(100%, 580px);
-	max-width: 640px;
-	margin: 12px auto 0;
+	width: 100%;
 	padding: 12px 14px;
 	border-radius: var(--radius-2xl);
 	border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-	animation: gui-welcome-stats-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	text-align: left;
+	animation: gui-welcome-stats-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+.gui-bot-firstrun .gui-welcome-stats-morph {
+	margin: 18px auto 0;
+}
+
+/* Keep .gui-seg hugging its content inside the header while preserving
+ * .gui-seg-item's `flex: 1 1 0` equal-width contract from tokens.css so the
+ * sliding thumb aligns accurately with every segment (7 天 / 30 天 / 全部). */
 .gui-welcome-stats .gui-seg {
 	flex: 0 0 auto;
 }
 
-.gui-welcome-stats .gui-seg-item {
-	flex: 0 0 auto;
-	white-space: nowrap;
-}
-
 @keyframes gui-welcome-stats-in {
 	from {
-		opacity: 0;
-		transform: translate3d(0, 6px, 0) scale(0.99);
+		transform: translate3d(0, 6px, 0) scale(0.985);
 	}
 	to {
-		opacity: 1;
 		transform: translate3d(0, 0, 0) scale(1);
 	}
 }
@@ -116,7 +138,10 @@
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
-	transition: background 140ms ease, color 140ms ease;
+	transition:
+		background 140ms ease,
+		color 140ms ease,
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gui-welcome-stats__collapse:hover {
@@ -124,10 +149,26 @@
 	color: var(--color-text);
 }
 
+.gui-welcome-stats__collapse:active {
+	transform: scale(0.92);
+}
+
 .gui-welcome-stats__body {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+	animation: gui-welcome-stats-body-in 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gui-welcome-stats-body-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 4px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
 }
 
 .gui-welcome-stats__kpis {
@@ -420,9 +461,16 @@ html[data-interface-layout="knowledge"] .gui-welcome-stats__eng-only {
 
 /* Settings usage book-equivalent note & quota pace pill */
 .gui-usage-book-note {
-	margin-top: 8px;
-	font-size: 12px;
+	display: inline-flex;
+	align-items: center;
+	margin-top: 10px;
+	padding: 4px 10px;
+	border-radius: var(--radius-full);
+	font-size: 11.5px;
+	line-height: 1.4;
 	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-accent) 7%, var(--color-surface));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 16%, transparent);
 }
 
 .gui-usage-pace-pill {
@@ -452,12 +500,16 @@ html[data-interface-layout="knowledge"] .gui-welcome-stats__eng-only {
 	background: color-mix(in oklab, #ef4444 16%, transparent);
 }
 
-.gui-motion-off .gui-welcome-stats {
+.gui-motion-off .gui-welcome-stats,
+.gui-motion-off .gui-welcome-stats-pill,
+.gui-motion-off .gui-welcome-stats__body {
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-welcome-stats {
+	.gui-welcome-stats,
+	.gui-welcome-stats-pill,
+	.gui-welcome-stats__body {
 		animation: none;
 	}
 }

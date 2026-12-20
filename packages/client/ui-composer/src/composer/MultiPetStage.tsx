@@ -358,19 +358,38 @@ export function MultiPetStage({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [castKey]);
 
+	const visibleRef = useRef<boolean>(true);
+	const wakeLoopRef = useRef<() => void>(() => {});
+
 	useEffect(() => {
 		const el = stageRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
+		let resizeRaf = 0;
 		const update = (): void => {
+			resizeRaf = 0;
+			if (el.clientWidth === 0) {
+				// Hidden inside a `display: none` keeper — pause pet rAF loop.
+				visibleRef.current = false;
+				return;
+			}
+			const wasHidden = !visibleRef.current;
+			visibleRef.current = true;
 			stageWidthRef.current = Math.max(160, el.clientWidth - (resolvedHabitat ? 38 : 8));
 			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame");
 			const extraLeft = frame ? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left) : 180;
 			thrownMinXRef.current = -Math.min(460, Math.max(120, Math.round(extraLeft - 8)));
+			if (wasHidden) wakeLoopRef.current();
 		};
 		update();
-		const ro = new ResizeObserver(update);
+		const ro = new ResizeObserver(() => {
+			if (resizeRaf) return;
+			resizeRaf = window.requestAnimationFrame(update);
+		});
 		ro.observe(el);
-		return () => ro.disconnect();
+		return () => {
+			if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
+			ro.disconnect();
+		};
 	}, [resolvedHabitat]);
 
 	// Mirror composer/transcript micro-reactions as subtle emotes on the lead companion.
@@ -398,6 +417,8 @@ export function MultiPetStage({
 		let raf = 0;
 		let lastTs = performance.now();
 		const loop = (ts: number): void => {
+			raf = 0;
+			if (!visibleRef.current) return;
 			const dt = Math.min(50, Math.max(0, ts - lastTs));
 			lastTs = ts;
 			if (!document.hidden && dt > 0) {
@@ -422,8 +443,19 @@ export function MultiPetStage({
 			}
 			raf = window.requestAnimationFrame(loop);
 		};
-		raf = window.requestAnimationFrame(loop);
-		return () => window.cancelAnimationFrame(raf);
+		const wake = (): void => {
+			if (raf || !visibleRef.current) return;
+			lastTs = performance.now();
+			raf = window.requestAnimationFrame(loop);
+		};
+		wakeLoopRef.current = wake;
+		if (visibleRef.current) {
+			raf = window.requestAnimationFrame(loop);
+		}
+		return () => {
+			wakeLoopRef.current = () => {};
+			if (raf) window.cancelAnimationFrame(raf);
+		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [working, initialActors, forceAnimate, hasActivePhysics]);
 

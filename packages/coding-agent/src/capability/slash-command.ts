@@ -18,6 +18,8 @@ export interface SlashCommand {
 	content: string;
 	/** Source level */
 	level: "user" | "project" | "native";
+	/** Owning Cordis plugin package name, when contributed from a plugin package. */
+	pluginId?: string;
 	/** Source metadata */
 	_source: SourceMeta;
 }
@@ -27,7 +29,7 @@ export const slashCommandCapability = defineCapability<SlashCommand>({
 	displayName: "Slash Commands",
 	description: "Custom slash commands defined as markdown files",
 	key: cmd => cmd.name,
-	toExtensionId: cmd => `slash-command:${cmd.name}`,
+	toExtensionId: cmd => cmd.pluginId ?? `slash-command:${cmd.name}`,
 	validate: cmd => {
 		if (!cmd.name) return "Missing name";
 		if (!cmd.path) return "Missing path";

@@ -6,6 +6,7 @@ import { PluginRuntime } from "../../extensibility/plugin-runtime/plugin-api";
 import { LocalAgentsService } from "../../local-agents/service";
 import { BlobStore } from "../../session/blob-store";
 import { ViewStore } from "../view-store";
+import { AgendaService } from "./agenda-service";
 import { AgentsService } from "./agents-service";
 import { ApprovalService } from "./approval-service";
 import { ArchiveService } from "./archive-service";
@@ -15,6 +16,7 @@ import { BotService } from "./bot-service";
 import { BrowserService } from "./browser-service";
 import { BundleService } from "./bundle-service";
 import { CompanionDesignService } from "./companion-design-service";
+import { UiThemeService } from "./ui-theme-service";
 import { ConnectorCatalogService } from "./connector-catalog-service";
 import { ConnectorRequestService } from "./connector-request-service";
 import { ConnectorService } from "./connector-service";
@@ -222,6 +224,13 @@ function buildRegistry(): HostServices {
 			onCronsChanged: () => {},
 		}),
 	);
+	// AgendaService：stub 化目录与广播，仅参与路由表。
+	services.register(
+		new AgendaService({
+			agentDir: () => tmpdir(),
+			onAgendaChanged: () => {},
+		}),
+	);
 	// SessionService：只认领路由（本测试不触会话），stub 掉宿主访问。
 	services.register(
 		new SessionService({
@@ -245,6 +254,12 @@ function buildRegistry(): HostServices {
 	services.register(
 		new CompanionDesignService({
 			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-companion-design-")), "agent"),
+		}),
+	);
+	services.register(
+		new UiThemeService({
+			pluginsDir: () => join(mkdtempSync(join(tmpdir(), "musepi-ui-themes-plugins-")), "plugins"),
+			agentDir: () => join(mkdtempSync(join(tmpdir(), "musepi-ui-themes-agent-")), "agent"),
 		}),
 	);
 	// SessionInspectionService：只读会话状态，宿主会话访问桩化。

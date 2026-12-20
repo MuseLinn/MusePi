@@ -2,11 +2,16 @@ import { Markdown } from "@musepi/client-core";
 import { type SlashEntry, SlashRow } from "@musepi/client-core/src/components/SlashRow";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { type AtCandidate, type AtCandidateGroup, atCandidateGroup } from "@musepi/client-core/src/lib/at-completion";
+import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Icon } from "@musepi/client-ui-primitives";
 import { CircleX as CircleXIconData, Info as InfoIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
+
+const BOT_FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
 
 /** One session row in the "@" menu (session.list shape). */
 /**
@@ -23,6 +28,8 @@ export interface AtBotEntry {
 	title?: string;
 	avatar?: string;
 	color?: string;
+	mascotFaceColor?: unknown;
+	material?: unknown;
 }
 
 export interface SessionCompletionEntry {
@@ -114,6 +121,7 @@ function AtRow({
 	onClick,
 	sectionStart = false,
 	sectionLabel,
+	botPhoto,
 }: {
 	entry: AtCandidate;
 	active: boolean;
@@ -122,6 +130,8 @@ function AtRow({
 	sectionStart?: boolean;
 	/** Heading rendered above this row; absent mid-group. */
 	sectionLabel?: string;
+	/** Optional uploaded photo data URL for `kind: "bot"`. */
+	botPhoto?: string;
 }): ReactNode {
 	// A bot's trailing column is its role label — the thing that tells two
 	// similarly named bots apart while typing.
@@ -143,13 +153,24 @@ function AtRow({
 				onClick={onClick}
 			>
 				{entry.kind === "bot" ? (
-					// The bot's own dot, in its own accent: the same identity the chip
-					// wears after insertion, so the row is recognisable before the click.
-					<span
-						className="gui-at-bot-dot"
-						style={entry.color ? { background: entry.color } : undefined}
-						aria-hidden="true"
-					/>
+					(() => {
+						const botAvatar = botFace(entry, BOT_FACE_IDS);
+						return (
+							<span className="gui-at-bot-avatar" aria-hidden="true">
+								<AgentAvatar
+									state="listening"
+									size={18}
+									seed={botAvatar.seed}
+									preset={botAvatar.preset}
+									style={botAvatar.style}
+									tint={entry.color}
+									ink={botAvatar.faceColor}
+									material={botAvatar.material}
+									photoSrc={botPhoto}
+								/>
+							</span>
+						);
+					})()
 				) : (
 					<Icon
 						name={entry.kind === "session" ? "chat-1" : entry.isDir ? "folder" : "file"}
@@ -204,6 +225,7 @@ export function CompletionMenus({
 	atIdx,
 	atQuery,
 	onPickAt,
+	botPhotos,
 }: {
 	slashOpen: boolean;
 	slashItems: SlashEntry[];
@@ -215,6 +237,8 @@ export function CompletionMenus({
 	/** Current "@" query — marks the matched substring in each row. */
 	atQuery: string;
 	onPickAt(entry: AtCandidate): void;
+	/** Optional uploaded photo data URLs keyed by bot id. */
+	botPhotos?: Record<string, string>;
 }): ReactNode {
 	const menuRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
@@ -249,6 +273,7 @@ export function CompletionMenus({
 								query={atQuery}
 								sectionLabel={label}
 								sectionStart={i > 0}
+								botPhoto={e.kind === "bot" ? botPhotos?.[e.id] : undefined}
 								onClick={() => onPickAt(e)}
 							/>
 						);

@@ -82,6 +82,7 @@ import {
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
+import { SlidingNumber } from "@musepi/client-core/src/lib/sliding-number";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import {
 	resolveManagedBrowserPanelTab,
@@ -110,7 +111,17 @@ import { SideSessionView } from "@musepi/client-ui-conversation/src/client/SideS
 import { RIGHT_PANEL_SLOT } from "@musepi/client-ui-layout/client";
 import { PanelTabsEmptyState } from "@musepi/client-ui-layout/src/client/panel-tabs-empty-state";
 import { SurfaceTabStripSortable } from "@musepi/client-ui-layout/src/client/surface-tabs";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import {
+	HeightMorph,
+	Icon,
+	type IconName,
+	InspectorCard,
+	LiquidPrismGauge,
+	StackedMeter,
+	type StackedMeterSegment,
+	StatTile,
+	type StatTileDotTone,
+} from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
@@ -228,31 +239,118 @@ interface TokenFigures {
 	cacheHit: number | null;
 }
 
-/** Five-row token readout (input / output / cache read / cache write / cache
- *  hit). Used twice: session totals and the latest assistant message. */
-function TokenTable({ title, figures }: { title: string; figures: TokenFigures | null }): ReactNode {
-	const rows: readonly { label: string; value: string }[] = [
-		{ label: t("sessionInfo.input"), value: figures ? fmtTokens(figures.input) : "—" },
-		{ label: t("sessionInfo.output"), value: figures ? fmtTokens(figures.output) : "—" },
-		{ label: t("sessionInfo.cacheRead"), value: figures ? fmtTokens(figures.cacheRead) : "—" },
-		{ label: t("sessionInfo.cacheWrite"), value: figures ? fmtTokens(figures.cacheWrite) : "—" },
+/** Structured token breakdown block (input / output / cache read / cache write
+ *  + cache hit bar), with optional proportional stacked composition bar. */
+function TokenTable({
+	title,
+	figures,
+	showBar = false,
+	compact = false,
+}: {
+	title: string;
+	figures: TokenFigures | null;
+	showBar?: boolean;
+	compact?: boolean;
+}): ReactNode {
+	const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+	const buckets: readonly { key: string; label: string; raw: number; value: string; tone: StatTileDotTone }[] = [
 		{
-			label: t("sessionInfo.cacheHitRate"),
-			value: figures === null || figures.cacheHit === null ? "—" : `${figures.cacheHit.toFixed(1)}%`,
+			key: "input",
+			label: t("sessionInfo.input"),
+			raw: figures?.input ?? 0,
+			value: figures ? fmtTokens(figures.input) : "—",
+			tone: "input",
+		},
+		{
+			key: "output",
+			label: t("sessionInfo.output"),
+			raw: figures?.output ?? 0,
+			value: figures ? fmtTokens(figures.output) : "—",
+			tone: "output",
+		},
+		{
+			key: "cacheRead",
+			label: t("sessionInfo.cacheRead"),
+			raw: figures?.cacheRead ?? 0,
+			value: figures ? fmtTokens(figures.cacheRead) : "—",
+			tone: "cache-read",
+		},
+		{
+			key: "cacheWrite",
+			label: t("sessionInfo.cacheWrite"),
+			raw: figures?.cacheWrite ?? 0,
+			value: figures ? fmtTokens(figures.cacheWrite) : "—",
+			tone: "cache-write",
 		},
 	];
+	const sum = buckets.reduce((acc, item) => acc + Math.max(0, item.raw), 0);
+	const hitPct = figures === null || figures.cacheHit === null ? null : figures.cacheHit;
+	const segments: readonly StackedMeterSegment[] = buckets.map(b => ({
+		key: b.key,
+		label: b.label,
+		value: b.raw,
+		formattedValue: b.value,
+		tone: b.tone,
+	}));
 	return (
-		<>
-			<div className="gui-group-label px-2 pb-1 pt-3">{title}</div>
-			<div className="gui-ctx-token-table mx-2">
-				{rows.map(row => (
-					<div key={row.label} className="gui-ctx-token-row">
-						<span>{row.label}</span>
-						<span className="tabular-nums">{row.value}</span>
-					</div>
-				))}
+		<div className={`gui-ctx-token-section${compact ? " gui-ctx-token-section--compact" : ""}`}>
+			<div className="gui-ctx-subhead">
+				<span className="gui-ctx-subhead-title">{title}</span>
+				{sum > 0 ? <span className="gui-ctx-meta-pill tabular-nums">{fmtTokens(sum)}</span> : null}
 			</div>
-		</>
+			{showBar && sum > 0 ? (
+				<StackedMeter segments={segments} activeKey={hoveredKey} onHoverKey={setHoveredKey} />
+			) : null}
+			<div className="gui-ctx-token-grid">
+				{buckets.map(item => {
+					const share = sum > 0 && item.raw > 0 ? ` (${((item.raw / sum) * 100).toFixed(1)}%)` : "";
+					return (
+						<StatTile
+							key={item.key}
+							layout="inline"
+							compact={compact}
+							dotTone={item.tone}
+							label={item.label}
+							value={item.value}
+							active={hoveredKey === item.key}
+							dimmed={hoveredKey !== null && hoveredKey !== item.key}
+							title={`${item.label}: ${item.value}${share}`}
+							onMouseEnter={showBar ? () => setHoveredKey(item.key) : undefined}
+							onMouseLeave={showBar ? () => setHoveredKey(null) : undefined}
+						/>
+					);
+				})}
+			</div>
+			<div className="gui-ctx-hit-row">
+				<span className="gui-ctx-hit-lbl">{t("sessionInfo.cacheHitRate")}</span>
+				<div className="gui-ctx-hit-meter">
+					<StackedMeter
+						size="sm"
+						segments={
+							hitPct !== null
+								? [
+										{
+											key: "hit",
+											label: t("sessionInfo.cacheHitRate"),
+											value: Math.max(0, hitPct),
+											formattedValue: `${hitPct.toFixed(1)}%`,
+											tone: "success",
+										},
+										{
+											key: "miss",
+											label: "",
+											value: Math.max(0, 100 - hitPct),
+											tone: "input",
+										},
+									]
+								: []
+						}
+						className="gui-ctx-hit-stacked"
+					/>
+				</div>
+				<span className="gui-ctx-hit-val tabular-nums">{hitPct === null ? "—" : `${hitPct.toFixed(1)}%`}</span>
+			</div>
+		</div>
 	);
 }
 
@@ -526,16 +624,22 @@ export function ContextPanel({
 		return totals;
 	}, [snap?.structureRev, snap?.working]);
 	const cacheHitRate = cacheHitPercent(usageTotals);
-	// Latest settled assistant message (the same `working` settle gate as the
-	// totals memo: its final usage lands through a content upsert).
+	// Latest settled assistant message with non-zero usage (falling back to the
+	// trailing assistant entry if all are zero so an empty/aborted turn does not
+	// blank out the panel with a wall of zeros).
 	const latestAssistant = useMemo(() => {
 		const entries = snap?.entries ?? [];
+		let fallback: { usage: WireMessage["usage"] | null } | null = null;
 		for (let index = entries.length - 1; index >= 0; index -= 1) {
 			const entry = entries[index];
 			if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
-			return { usage: entry.message.usage ?? null };
+			const u = entry.message.usage ?? null;
+			if (!fallback) fallback = { usage: u };
+			if (u && (u.totalTokens > 0 || u.input > 0 || u.output > 0 || u.cacheRead > 0)) {
+				return { usage: u };
+			}
 		}
-		return null;
+		return fallback;
 	}, [snap?.structureRev, snap?.working]);
 	// Raw message rows, newest first and capped. The row keeps the wire message
 	// itself and serializes only when expanded or copied.
@@ -1133,22 +1237,35 @@ export function ContextPanel({
 	// exactly what a clamp changes — observing them would loop.
 	const [roomTooNarrow, setRoomTooNarrow] = useState(false);
 	useLayoutEffect(() => {
+		let rafId = 0;
 		const measure = (): void => {
+			rafId = 0;
 			const cap = measureCap();
 			maxWidthRef.current = cap;
-			setWidth(w => Math.min(w, cap));
-			setRoomTooNarrow(!panelFits(cap));
+			setWidth(w => {
+				const clamped = Math.min(w, cap);
+				return clamped === w ? w : clamped;
+			});
+			const tooNarrow = !panelFits(cap);
+			setRoomTooNarrow(prev => (prev === tooNarrow ? prev : tooNarrow));
+		};
+		const schedule = (): void => {
+			// Skip redundant React state churn for a closed right panel during active drags.
+			if (!open && typeof document !== "undefined" && document.body?.classList.contains("gui-resizing")) return;
+			if (rafId) return;
+			rafId = requestAnimationFrame(measure);
 		};
 		measure();
-		const observer = new ResizeObserver(measure);
+		const observer = new ResizeObserver(schedule);
 		const row = panelRef.current?.parentElement;
 		if (row) observer.observe(row);
-		window.addEventListener("resize", measure);
+		window.addEventListener("resize", schedule, { passive: true });
 		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
 			observer.disconnect();
-			window.removeEventListener("resize", measure);
+			window.removeEventListener("resize", schedule);
 		};
-	}, [measureCap]);
+	}, [measureCap, open]);
 	useEffect(() => {
 		if (!roomTooNarrow || !open) return;
 		onCollapsePanel?.();
@@ -2113,173 +2230,234 @@ export function ContextPanel({
 							<p className="gui-pane-tab-empty-hint">{t("settings.contextEmptyHint")}</p>
 						</div>
 					) : (
-						<div className="px-1 py-2">
-							{/* Context-window card: used / limit, fill bar and percent
-							 * (product parity with the header ring — same RPC). Warning
-							 * colour from 80%, red from 90%. */}
-							<div className="gui-group-label px-2 pb-1 pt-1">{t("settings.contextWindow2")}</div>
-							<div className="px-2">
-								{ctxUsage ? (
-									<>
-										<div className="gui-ctx-usage-row">
-											<span className="text-[12px] tabular-nums opacity-80">
-												{fmtTokens(ctxUsage.tokens)} / {fmtTokens(ctxUsage.contextWindow)}
-											</span>
-											<span
-												className={`text-[12px] tabular-nums ${
-													ctxUsage.percent >= 80 ? "text-[var(--color-warning)]" : "opacity-70"
-												}`}
-											>
-												{Math.round(ctxUsage.percent)}%
-											</span>
-										</div>
-										<div className="gui-ctx-usage-track">
-											<div
-												className={`gui-ctx-usage-bar${
-													ctxUsage.percent >= 90
-														? " gui-ctx-usage-bar--hot"
-														: ctxUsage.percent >= 80
-															? " gui-ctx-usage-bar--warn"
-															: ""
-												}`}
-												style={{ width: `${Math.min(100, Math.max(2, ctxUsage.percent))}%` }}
-											/>
-										</div>
-										<div
-											className={`pt-1 text-[11px] tabular-nums ${
-												ctxUsage.percent >= 80
-													? "text-[var(--color-warning)]"
-													: "text-[var(--color-text-muted)]"
-											}`}
-										>
-											{t("context.percentUsedWithPercent", {
-												percent: String(Math.round(ctxUsage.percent)),
-											})}
-										</div>
-									</>
-								) : (
-									<>
-										<div className="gui-ctx-usage-row">
-											<span className="text-[12px] tabular-nums opacity-80">—</span>
-											<span className="text-[12px] tabular-nums opacity-70">—</span>
-										</div>
-										<div className="gui-ctx-usage-track" />
-									</>
-								)}
-							</div>
-							{/* Token tables: cumulative session totals, then the most recent
-							 * assistant message's own usage. */}
-							<TokenTable
-								title={t("context.sessionTotals")}
-								figures={{
-									input: usageTotals.input,
-									output: usageTotals.output,
-									cacheRead: usageTotals.cacheRead,
-									cacheWrite: usageTotals.cacheWrite,
-									cacheHit: cacheHitRate,
-								}}
-							/>
-							<TokenTable
-								title={t("context.lastAssistantMessage")}
-								figures={
-									latestAssistant?.usage
-										? {
-												input: latestAssistant.usage.input,
-												output: latestAssistant.usage.output,
-												cacheRead: latestAssistant.usage.cacheRead,
-												cacheWrite: latestAssistant.usage.cacheWrite,
-												cacheHit: cacheHitPercent(latestAssistant.usage),
-											}
-										: null
+						<div className="gui-ctx-inspector">
+							{/* Card 1: MusePi Liquid Prism Orb Hero — interactive liquid orb +
+							 * 85% auto-compact horizon with balanced side readout. */}
+							<InspectorCard
+								variant="hero"
+								tone={
+									ctxUsage
+										? ctxUsage.percent >= 90
+											? "hot"
+											: ctxUsage.percent >= 80
+												? "warn"
+												: "ok"
+										: "neutral"
 								}
-							/>
-							{/* Four stat cards: message counts by role + session spend. */}
-							<div className="gui-group-label px-2 pb-1 pt-3">{t("general.stats")}</div>
-							<div className="grid grid-cols-2 gap-1.5 px-2">
-								<div className="gui-ctx-stat">
-									<div className="gui-ctx-stat-v tabular-nums">{messageCount}</div>
-									<div className="gui-ctx-stat-l">{t("general.messages")}</div>
-								</div>
-								<div className="gui-ctx-stat">
-									<div className="gui-ctx-stat-v tabular-nums">{userMessageCount}</div>
-									<div className="gui-ctx-stat-l">{t("general.user")}</div>
-								</div>
-								<div className="gui-ctx-stat">
-									<div className="gui-ctx-stat-v tabular-nums">{assistantMessageCount}</div>
-									<div className="gui-ctx-stat-l">{t("general.assistant")}</div>
-								</div>
-								<div className="gui-ctx-stat">
-									<div className="gui-ctx-stat-v tabular-nums">{fmtCost(usageTotals.cost)}</div>
-									<div className="gui-ctx-stat-l">{t("settings.cost")}</div>
-								</div>
-							</div>
-							<div className="flex items-baseline justify-between gap-2 px-2 pt-1.5 text-[12px]">
-								<span className="text-[var(--color-text-muted)]">{t("general.minutes")}</span>
-								<span className="tabular-nums">{runMinutes}</span>
-							</div>
-							{/* Raw message list, newest first and capped: a row expands
-							 * into its wire JSON and copies the whole value. */}
-							<div className="gui-group-label px-2 pb-1 pt-3">
-								{t("context.rawMessages")}
-								{hiddenRawMessageCount > 0 && (
-									<span className="font-normal text-[var(--color-text-muted)]">
-										{" "}
-										· {t("context.rawMessagesTruncatedWithCount", { count: String(rawMessages.length) })}
+								icon={<Icon name="donut-chart" className="h-3.5 w-3.5" />}
+								title={t("settings.contextWindow2")}
+								meta={
+									<span className="gui-ctx-threshold-pill tabular-nums" title="85%">
+										<i className="gui-ctx-threshold-dash" aria-hidden="true" />
+										85%
 									</span>
-								)}
-							</div>
-							<div className="flex flex-col gap-1 px-2">
-								{rawMessages.length === 0 ? (
-									<div className="text-[12px] text-[var(--color-text-muted)]">
-										{t("settings.noMessagesYet")}
-									</div>
-								) : (
-									rawMessages.map(row => {
-										const expanded = row.id === expandedRawId;
-										const copied = row.id === copiedRawId;
-										const tokens =
-											row.message.role === "assistant" ? (row.message.usage?.totalTokens ?? null) : null;
-										return (
-											<div key={row.id} className="gui-ctx-raw-row">
-												<div className="gui-ctx-raw-head">
-													<button
-														type="button"
-														className="gui-ctx-raw-expand"
-														aria-expanded={expanded}
-														title={expanded ? t("context.collapseMessage") : t("context.expandMessage")}
-														onClick={() =>
-															setExpandedRawId(current => (current === row.id ? null : row.id))
+								}
+							>
+								<div className="gui-ctx-hero-body">
+									<LiquidPrismGauge
+										percent={ctxUsage ? ctxUsage.percent : null}
+										threshold={85}
+										size={74}
+										label={
+											ctxUsage
+												? t("context.percentUsedWithPercent", {
+														percent: String(Math.round(ctxUsage.percent)),
+													})
+												: t("settings.contextWindow2")
+										}
+										valueNode={ctxUsage ? <SlidingNumber value={Math.round(ctxUsage.percent)} /> : undefined}
+										secondaryValue={
+											ctxUsage ? fmtTokens(Math.max(0, ctxUsage.contextWindow - ctxUsage.tokens)) : undefined
+										}
+										secondaryLabel="free"
+									/>
+									<div className="gui-ctx-hero-info">
+										<div className="gui-ctx-hero-readout tabular-nums">
+											<strong className="gui-ctx-hero-used">
+												{ctxUsage
+													? fmtTokens(ctxUsage.tokens)
+													: usageTotals.totalTokens > 0
+														? fmtTokens(usageTotals.totalTokens)
+														: "—"}
+											</strong>
+											<span className="gui-ctx-hero-limit">
+												/ {ctxUsage ? fmtTokens(ctxUsage.contextWindow) : "—"}
+											</span>
+										</div>
+										{ctxUsage ? (
+											<div className="gui-ctx-hero-metrics tabular-nums">
+												<span className="gui-ctx-hero-metric">
+													<i
+														className="gui-ctx-hero-dot"
+														data-tone={
+															ctxUsage.percent >= 90 ? "hot" : ctxUsage.percent >= 80 ? "warn" : "ok"
 														}
-													>
-														<span className="min-w-0 flex-1 truncate font-medium">
-															{rawRoleLabel(row.message.role)}
-														</span>
-														<span
-															className="flex-shrink-0 tabular-nums text-[var(--color-text-muted)]"
-															title={t("context.tokens")}
-														>
-															{tokens === null ? "—" : fmtTokens(tokens)}
-														</span>
-														<span className="flex-shrink-0 tabular-nums text-[var(--color-text-faint)]">
-															{fmtMessageTime(row.message.timestamp)}
-														</span>
-													</button>
-													<button
-														type="button"
-														className="gui-ctx-raw-copy"
-														aria-label={copied ? t("settings.copied") : t("context.copyMessage")}
-														title={copied ? t("settings.copied") : t("context.copyMessage")}
-														onClick={() => copyRawMessage(row.id, JSON.stringify(row.message, null, 2))}
-													>
-														<Icon name={copied ? "check" : "file-copy-2"} className="h-3.5 w-3.5" />
-													</button>
-												</div>
-												{expanded && <RawMessageJson message={row.message} />}
+														aria-hidden="true"
+													/>
+													<strong>
+														{fmtTokens(Math.max(0, ctxUsage.contextWindow - ctxUsage.tokens))}
+													</strong>
+												</span>
+												<span className="gui-ctx-hero-sep" aria-hidden="true" />
+												<span className="gui-ctx-hero-headroom">
+													{Math.max(0, Math.round(85 - ctxUsage.percent))}% → 85%
+												</span>
 											</div>
-										);
-									})
-								)}
-							</div>
+										) : null}
+									</div>
+								</div>
+							</InspectorCard>
+
+							{/* Card 2: Unified Token breakdown (proportional stacked bar +
+							 * session totals + latest assistant turn). */}
+							<InspectorCard className="gui-ctx-tokens-card">
+								<TokenTable
+									title={t("context.sessionTotals")}
+									showBar
+									figures={{
+										input: usageTotals.input,
+										output: usageTotals.output,
+										cacheRead: usageTotals.cacheRead,
+										cacheWrite: usageTotals.cacheWrite,
+										cacheHit: cacheHitRate,
+									}}
+								/>
+								<div className="gui-ctx-divider" aria-hidden="true" />
+								<TokenTable
+									title={t("context.lastAssistantMessage")}
+									compact
+									figures={
+										latestAssistant?.usage
+											? {
+													input: latestAssistant.usage.input,
+													output: latestAssistant.usage.output,
+													cacheRead: latestAssistant.usage.cacheRead,
+													cacheWrite: latestAssistant.usage.cacheWrite,
+													cacheHit: cacheHitPercent(latestAssistant.usage),
+												}
+											: null
+									}
+								/>
+							</InspectorCard>
+
+							{/* Card 3: Session stats (role counts + spend + duration pill). */}
+							<InspectorCard
+								title={t("general.stats")}
+								meta={
+									<span className="gui-ctx-meta-pill tabular-nums">
+										{runMinutes} {t("general.minutes")}
+									</span>
+								}
+								className="gui-ctx-stats-card"
+							>
+								<div className="gui-ctx-stats-grid">
+									<StatTile
+										layout="stacked"
+										value={messageCount}
+										label={t("general.messages")}
+										valueClassName="gui-ctx-stat-v"
+										labelClassName="gui-ctx-stat-l"
+									/>
+									<StatTile
+										layout="stacked"
+										value={userMessageCount}
+										label={t("general.user")}
+										valueClassName="gui-ctx-stat-v"
+										labelClassName="gui-ctx-stat-l"
+									/>
+									<StatTile
+										layout="stacked"
+										value={assistantMessageCount}
+										label={t("general.assistant")}
+										valueClassName="gui-ctx-stat-v"
+										labelClassName="gui-ctx-stat-l"
+									/>
+									<StatTile
+										layout="stacked"
+										value={fmtCost(usageTotals.cost)}
+										label={t("settings.cost")}
+										valueClassName="gui-ctx-stat-v"
+										labelClassName="gui-ctx-stat-l"
+									/>
+								</div>
+							</InspectorCard>
+
+							{/* Card 4: Raw message inspector, newest first. */}
+							<InspectorCard
+								title={t("context.rawMessages")}
+								meta={
+									<span className="gui-ctx-meta-pill tabular-nums">
+										{hiddenRawMessageCount > 0
+											? t("context.rawMessagesTruncatedWithCount", { count: String(rawMessages.length) })
+											: rawMessages.length}
+									</span>
+								}
+								className="gui-ctx-raw-card"
+							>
+								<div className="gui-ctx-raw-list">
+									{rawMessages.length === 0 ? (
+										<div className="py-2 text-center text-[12px] text-[var(--color-text-muted)]">
+											{t("settings.noMessagesYet")}
+										</div>
+									) : (
+										rawMessages.map(row => {
+											const expanded = row.id === expandedRawId;
+											const copied = row.id === copiedRawId;
+											const tokens =
+												row.message.role === "assistant" ? (row.message.usage?.totalTokens ?? null) : null;
+											return (
+												<div
+													key={row.id}
+													className="gui-ctx-raw-row"
+													data-expanded={expanded ? "true" : undefined}
+												>
+													<div className="gui-ctx-raw-head">
+														<button
+															type="button"
+															className="gui-ctx-raw-expand"
+															aria-expanded={expanded}
+															title={
+																expanded ? t("context.collapseMessage") : t("context.expandMessage")
+															}
+															onClick={() =>
+																setExpandedRawId(current => (current === row.id ? null : row.id))
+															}
+														>
+															<Icon name="arrow-down-s" className="gui-ctx-raw-chev h-3.5 w-3.5" />
+															<span className="gui-ctx-raw-role" data-role={row.message.role}>
+																{rawRoleLabel(row.message.role)}
+															</span>
+															<span
+																className={`gui-ctx-raw-tok tabular-nums${tokens === null ? " gui-ctx-raw-tok--empty" : ""}`}
+																title={t("context.tokens")}
+															>
+																{tokens === null ? "—" : fmtTokens(tokens)}
+															</span>
+															<span className="gui-ctx-raw-time tabular-nums">
+																{fmtMessageTime(row.message.timestamp)}
+															</span>
+														</button>
+														<button
+															type="button"
+															className="gui-ctx-raw-copy"
+															aria-label={copied ? t("settings.copied") : t("context.copyMessage")}
+															title={copied ? t("settings.copied") : t("context.copyMessage")}
+															onClick={() =>
+																copyRawMessage(row.id, JSON.stringify(row.message, null, 2))
+															}
+														>
+															<Icon name={copied ? "check" : "file-copy-2"} className="h-3.5 w-3.5" />
+														</button>
+													</div>
+													<HeightMorph morphKey={expanded ? "open" : "closed"} fade={false}>
+														{expanded ? <RawMessageJson message={row.message} /> : <div />}
+													</HeightMorph>
+												</div>
+											);
+										})
+									)}
+								</div>
+							</InspectorCard>
 						</div>
 					)
 				) : (

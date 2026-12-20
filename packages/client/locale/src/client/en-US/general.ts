@@ -449,39 +449,55 @@ export const general = {
 	"general.chatReferences": "Chat references",
 	"general.browserReferences": "Page annotations",
 	"general.gitBranch": "Git branch",
-	"general.suggestExploreCodebase": "Show me the structure and key modules of this codebase",
-	"general.suggestCatchMeUp": "What has this project been up to recently? Catch me up quickly",
-	"general.suggestWeighOptions": "Help me weigh the pros and cons of a few options",
-	"general.suggestStartFeaturePlanning": "Plan a new feature for this project",
-	"general.suggestCreateGoal": "Create a new goal",
-	"general.suggestScheduleTask": "Schedule a routine",
-	"general.suggestDebugIssue": "Help me debug a bug",
-	"general.suggestReviewChanges": "Review my code changes",
+	"general.suggestExploreCodebase":
+		"Map out this codebase's architecture, core directories, and main data flow, highlighting the key entry files to read first.",
+	"general.suggestCatchMeUp":
+		"Review recent git commits and uncommitted changes to catch me up on what changed recently, current status, and the highest-value next steps.",
+	"general.suggestWeighOptions":
+		"For [your technical or product decision], compare 2–3 viable options across complexity, maintainability, performance, and risk, and recommend one.",
+	"general.suggestStartFeaturePlanning":
+		"Before editing any files, plan [feature name]: scope, affected modules, step-by-step implementation plan, and verification strategy.",
+	"general.suggestCreateGoal":
+		"Create a structured long-term Goal for [goal topic] with milestones, key deliverables, and clear completion criteria.",
+	"general.suggestScheduleTask":
+		"Set up a recurring automated task for [routine description], defining cadence, checks/actions, and how to report findings.",
+	"general.suggestDebugIssue":
+		"Investigate and fix [error or reproduction steps]: trace the root cause first, explain the failure path, then apply a minimal verified fix.",
+	"general.suggestReviewChanges":
+		"Review the current working tree and recent commits for bugs, edge cases, performance issues, and regression risks, ordered by severity.",
 	"general.chipExploreCodebase": "Explore codebase",
 	"general.chipCatchMeUp": "Catch me up",
 	"general.chipWeighOptions": "Weigh options",
-	"general.chipStartFeaturePlanning": "Plan a feature",
+	"general.chipStartFeaturePlanning": "Plan feature",
 	"general.chipCreateGoal": "Create goal",
 	"general.chipScheduleTask": "Schedule task",
 	"general.chipDebugIssue": "Debug issue",
 	"general.chipReviewChanges": "Review changes",
-	"general.suggestWriteTests": "Add tests for the key modules",
+	"general.suggestWriteTests":
+		"Add targeted unit and edge-case tests for [module or recent changes] and run the suite to confirm everything passes.",
 	"general.chipWriteTests": "Write tests",
-	"general.suggestRefactor": "Refactor the code to improve maintainability",
+	"general.suggestRefactor":
+		"Refactor [file or module] to reduce complexity and remove duplication while preserving behavior, then verify with tests and checks.",
 	"general.chipRefactor": "Refactor",
-	"general.suggestPerformance": "Analyze and optimize performance bottlenecks",
-	"general.suggestWebSearch": "Search the web for the latest information",
-	"general.suggestGenerateImage": "Generate an image to match a request",
-	"general.suggestCreateBoard": "Create a board with components",
-	"general.suggestDrawDiagram": "Draw a flowchart or diagram",
+	"general.suggestPerformance":
+		"Profile and optimize performance bottlenecks in [page, endpoint, or module], identifying hot paths and measurable before/after gains.",
+	"general.suggestWebSearch":
+		"Search the web for the latest authoritative information on [topic], summarize the key takeaways, and include sources.",
+	"general.suggestGenerateImage":
+		"Generate a polished image for [subject and use case], aligning composition, lighting, and visual style to fit.",
+	"general.suggestCreateBoard":
+		"Create an interactive board for [topic] with structured sections, status tracking, and visual cards.",
+	"general.suggestDrawDiagram":
+		"Draw a clear architecture or flow diagram for [system or workflow], highlighting key components, data flow, and boundaries.",
 	"general.chipPerformance": "Performance",
-	"general.chipWebSearch": "Search the web",
+	"general.chipWebSearch": "Web research",
 	"general.chipGenerateImage": "Generate image",
 	"general.chipCreateBoard": "Create board",
 	"general.chipDrawDiagram": "Draw diagram",
 	"general.moreSuggestions": "More suggestions",
 	"general.collapseSuggestions": "Collapse",
 	"general.customSupplement": "Customize",
+	"general.suggestionClickHint": "Click to fill · Shift+Click to send",
 	"general.setUpModelStart": "Set up a model to start",
 	"general.connectProviderAdd.info": "Connect a provider or add an API key — it takes a minute.",
 	"general.addModel": "Add a model",

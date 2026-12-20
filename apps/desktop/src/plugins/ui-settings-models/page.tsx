@@ -11,8 +11,16 @@ import {
 } from "@musepi/client-ui-agents/src/client/model-picker";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
-import { DialogFrame, GuiSelect, HeightMorph, type SelectOption } from "@musepi/client-ui-primitives";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import {
+	DialogFrame,
+	GuiSelect,
+	HeightMorph,
+	InspectorCard,
+	type SelectOption,
+	StackedMeter,
+	StatTile,
+} from "@musepi/client-ui-primitives";
+import { MenuPopup, Switch } from "@musepi/client-ui-primitives/client";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { ChevronDown as ChevronDownIconData, ChevronUp as ChevronUpIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -506,6 +514,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		};
 	}, [rpc, fallbackChains]);
 
+	const [prewalkEnabled, setPrewalkEnabled] = useState(false);
+	const togglePrewalkEnabled = (next: boolean): void => {
+		setPrewalkEnabled(next);
+		if (!rpc) return;
+		void rpc.request("settings.set", { key: "prewalk.enabled", value: next }).catch((err: unknown) => {
+			console.error("[gui] settings.set prewalk.enabled failed", err);
+			setPrewalkEnabled(!next);
+		});
+	};
+
 	// Role presets only exist on a live session (settings live there).
 	useEffect(() => {
 		if (!rpc) {
@@ -513,6 +531,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 			setCycleOrder(null);
 			setKnownRoleIds(null);
 			setFallbackChains({});
+			setPrewalkEnabled(false);
 			return;
 		}
 		void rpc
@@ -524,6 +543,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				"retry.fallbackChains"?: Record<string, string[]>;
 				modelRoleStorage?: "global" | "project";
 				modelRoleSources?: Record<string, "runtime" | "overlay" | "project" | "global" | "default">;
+				"prewalk.enabled"?: boolean;
 			}>("settings.get", {
 				keys: [
 					"modelRoles",
@@ -533,6 +553,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 					"retry.fallbackChains",
 					"modelRoleStorage",
 					"modelRoleSources",
+					"prewalk.enabled",
 				],
 			})
 			.then(res => {
@@ -543,6 +564,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				setFallbackChains(res?.["retry.fallbackChains"] ?? {});
 				if (res?.modelRoleStorage === "project") setRoleStorage("project");
 				setRoleSources(res?.modelRoleSources ?? {});
+				setPrewalkEnabled(res?.["prewalk.enabled"] === true);
 			})
 			.catch((err: unknown) => {
 				// Nothing to show, but an empty pane should not masquerade as
@@ -553,6 +575,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				setKnownRoleIds(null);
 				setResolvedRoleModels({});
 				setFallbackChains({});
+				setPrewalkEnabled(false);
 			});
 	}, [rpc]);
 
@@ -1469,9 +1492,60 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 		);
 	};
 
+	const defaultModelRaw = roleModels?.default ? splitRoleValue(roleModels.default).model : null;
+	const totalReadyModels = registeredProviders.reduce((acc, p) => acc + p.modelCount, 0);
 	return (
 		<>
-			<p className="gui-settings-page-desc">{t("settings.modelSettingsDescription")}</p>
+			<InspectorCard
+				variant="hero"
+				tone={registeredProviders.length > 0 ? "ok" : "warn"}
+				icon={<Icon name="apps-2-ai" className="h-3.5 w-3.5" />}
+				title={t("settings.modelSettings")}
+				meta={
+					defaultModelRaw ? (
+						<span className="gui-ctx-meta-pill tabular-nums" title={defaultModelRaw}>
+							{defaultModelRaw}
+						</span>
+					) : null
+				}
+				className="mb-4"
+			>
+				<div className="grid grid-cols-3 gap-2">
+					<StatTile
+						layout="stacked"
+						dotTone={registeredProviders.length > 0 ? "success" : "warn"}
+						value={`${registeredProviders.length}/${railProviders.length}`}
+						label={t("settings.providers")}
+					/>
+					<StatTile
+						layout="stacked"
+						dotTone="input"
+						value={`${assignedCount}/${rolesOrder.length}`}
+						label={t("general.roleModels")}
+					/>
+					<StatTile layout="stacked" dotTone="output" value={totalReadyModels} label={t("general.allModels")} />
+				</div>
+				{railProviders.length > 0 ? (
+					<StackedMeter
+						size="sm"
+						segments={[
+							{
+								key: "ready",
+								label: t("settings.providers"),
+								value: registeredProviders.length,
+								tone: "success",
+							},
+							{
+								key: "unregistered",
+								label: "",
+								value: unregisteredProviders.length,
+								tone: "accent",
+							},
+						]}
+						className="gui-ctx-hit-stacked"
+					/>
+				) : null}
+			</InspectorCard>
 
 			<div className="gui-model-pane">
 				{/* Top tabs (extensions-center pill parity): the pane's old left
@@ -1577,6 +1651,119 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 												</div>
 											) : (
 												<>
+													{(() => {
+														const plannerRaw = roleModels.default ?? "";
+														const { model: plannerModel, level: plannerLevel } =
+															splitRoleValue(plannerRaw);
+														const smolRaw = roleModels.smol ?? "";
+														const { model: smolModel, level: smolLevel } = splitRoleValue(smolRaw);
+														const smolResolved = resolvedRoleModels.smol;
+														return (
+															<SpotlightCard
+																className={`gui-orchestrator-card gui-edge-glow${prewalkEnabled ? " gui-orchestrator-card--on" : ""}`}
+															>
+																<div className="gui-orchestrator-head">
+																	<div className="gui-orchestrator-head-text">
+																		<div className="gui-orchestrator-title">
+																			<Icon name="git-branch" className="h-3.5 w-3.5" />
+																			<span>编排器设置</span>
+																			<span className="gui-orchestrator-badge">
+																				{prewalkEnabled ? "新会话默认开启" : "按需在模型菜单开启"}
+																			</span>
+																		</div>
+																		<p className="gui-orchestrator-desc">
+																			搭配能力更强的编排模型与速度更快、成本更低的执行模型，在规划完成并开始改动文件时自动交接，以更少
+																			Token 获得高质量结果。
+																		</p>
+																	</div>
+																	<div className="gui-orchestrator-toggle">
+																		<Switch
+																			checked={prewalkEnabled}
+																			onChange={togglePrewalkEnabled}
+																			ariaLabel="新会话默认开启编排模式"
+																		/>
+																	</div>
+																</div>
+																<div className="gui-orchestrator-rows">
+																	<div className="gui-orchestrator-row">
+																		<div className="gui-orchestrator-row-copy">
+																			<div className="gui-orchestrator-row-title">编排模型</div>
+																			<div className="gui-orchestrator-row-desc">
+																				负责规划工作、作出设计决策并拆解步骤。也可在对话模型菜单中为当前会话单独切换。
+																			</div>
+																		</div>
+																		<div className="gui-orchestrator-row-picker">
+																			<ModelSelector
+																				rpc={rpc}
+																				sessionId={null}
+																				presetId={plannerModel || undefined}
+																				maxLabelWidth="100%"
+																				onSelect={pick => {
+																					if (!pick) return;
+																					try {
+																						localStorage.setItem(
+																							"musepi-gui-default-model",
+																							pick,
+																						);
+																					} catch {
+																						// storage unavailable
+																					}
+																					window.dispatchEvent(
+																						new CustomEvent("musepi-gui-default-model-changed", {
+																							detail: pick,
+																						}),
+																					);
+																					applyRoleModels(
+																						{
+																							...roleModels,
+																							default: joinRoleValue(pick, plannerLevel),
+																						},
+																						roleStorage === "project"
+																							? (roleScope.default ?? "project")
+																							: undefined,
+																					);
+																				}}
+																			/>
+																		</div>
+																	</div>
+																	<div className="gui-orchestrator-row">
+																		<div className="gui-orchestrator-row-copy">
+																			<div className="gui-orchestrator-row-title">
+																				<span>执行模型</span>
+																				<span className="gui-orchestrator-role-chip">@smol</span>
+																			</div>
+																			<div className="gui-orchestrator-row-desc">
+																				按计划执行搜索、编辑、构建和测试，建议选择速度更快、成本更低的模型。
+																				{!smolModel && smolResolved
+																					? ` 当前自动解析：${smolResolved.name || smolResolved.id}`
+																					: ""}
+																			</div>
+																		</div>
+																		<div className="gui-orchestrator-row-picker">
+																			<ModelSelector
+																				rpc={rpc}
+																				sessionId={null}
+																				presetId={smolModel || undefined}
+																				maxLabelWidth="100%"
+																				onSelect={pick => {
+																					if (!pick) return;
+																					applyRoleModels(
+																						{
+																							...roleModels,
+																							smol: joinRoleValue(pick, smolLevel),
+																						},
+																						roleStorage === "project"
+																							? (roleScope.smol ?? "project")
+																							: undefined,
+																					);
+																				}}
+																			/>
+																		</div>
+																	</div>
+																</div>
+															</SpotlightCard>
+														);
+													})()}
 													<div className="gui-role-grid">
 														{rolesOrder.map(role =>
 															renderRoleRow(role, BUILTIN_ROLE_TAGS[role] === undefined),

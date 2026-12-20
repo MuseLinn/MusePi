@@ -97,13 +97,18 @@ export interface CodeTheme {
 	fg: string;
 }
 
+import { getBuiltinThemeProfile } from "./builtin-themes";
+import { resolveActivePluginTheme, resolveActiveThemeId } from "./theme";
+
 export const LIGHT_CODE_THEMES: CodeTheme[] = [
+	{ id: "theme", label: "Follow theme", bg: "", fg: "" },
 	{ id: "github-light", label: "GitHub Light", bg: "#f6f8fa", fg: "#1f2328" },
 	{ id: "one-light", label: "One Light", bg: "#fafafa", fg: "#383a42" },
 	{ id: "solarized-light", label: "Solarized Light", bg: "#fdf6e3", fg: "#586e75" },
 ];
 
 export const DARK_CODE_THEMES: CodeTheme[] = [
+	{ id: "theme", label: "Follow theme", bg: "", fg: "" },
 	{ id: "github-dark", label: "GitHub Dark", bg: "#0d1117", fg: "#e6edf3" },
 	{ id: "one-dark", label: "One Dark", bg: "#282c34", fg: "#abb2bf" },
 	{ id: "dracula", label: "Dracula", bg: "#282a36", fg: "#f8f8f2" },
@@ -111,6 +116,8 @@ export const DARK_CODE_THEMES: CodeTheme[] = [
 
 export const DEFAULT_LIGHT_CODE_THEME: CodeTheme = LIGHT_CODE_THEMES[0]!;
 export const DEFAULT_DARK_CODE_THEME: CodeTheme = DARK_CODE_THEMES[0]!;
+
+export const CODE_THEME_CHANGED_EVENT = "musepi-code-theme-changed";
 
 export const CODE_THEME_LIGHT_KEY = "musepi-gui-code-theme-light";
 export const CODE_THEME_DARK_KEY = "musepi-gui-code-theme-dark";
@@ -200,18 +207,41 @@ export function orderedWeekdayKeys(): string[] {
 const findCodeTheme = (options: CodeTheme[], id: string | null): CodeTheme =>
 	options.find(o => o.id === id) ?? options[0]!;
 
+/** Resolve concrete code block `{ bg, fg }` for a code theme id (resolves `"theme"` dynamically). */
+export function resolveCodeThemeSurface(
+	scheme: "light" | "dark",
+	codeThemeId?: string | null,
+): { bg: string; fg: string; label: string } {
+	const list = scheme === "light" ? LIGHT_CODE_THEMES : DARK_CODE_THEMES;
+	const chosen = findCodeTheme(list, codeThemeId ?? null);
+	if (chosen.id !== "theme") return { bg: chosen.bg, fg: chosen.fg, label: chosen.label };
+	const plugin = resolveActivePluginTheme(scheme);
+	if (plugin) {
+		return {
+			bg: plugin.syntax?.codeBg ?? plugin.swatches.card,
+			fg: plugin.syntax?.codeFg ?? plugin.seeds.codeForeground ?? plugin.swatches.fg,
+			label: chosen.label,
+		};
+	}
+	const builtin = getBuiltinThemeProfile(resolveActiveThemeId(scheme), scheme);
+	return { bg: builtin.syntax.codeBg, fg: builtin.syntax.codeFg, label: chosen.label };
+}
+
 /** Apply the light/dark code theme pair as CSS vars (--code-bg-* / --code-fg-*). */
 export function applyCodeThemes(
 	lightId: string | null,
 	darkId: string | null,
 	root: HTMLElement = document.documentElement,
 ): void {
-	const light = findCodeTheme(LIGHT_CODE_THEMES, lightId);
-	const dark = findCodeTheme(DARK_CODE_THEMES, darkId);
+	const light = resolveCodeThemeSurface("light", lightId);
+	const dark = resolveCodeThemeSurface("dark", darkId);
 	root.style.setProperty("--code-bg-light", light.bg);
 	root.style.setProperty("--code-fg-light", light.fg);
 	root.style.setProperty("--code-bg-dark", dark.bg);
 	root.style.setProperty("--code-fg-dark", dark.fg);
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new Event(CODE_THEME_CHANGED_EVENT));
+	}
 }
 
 /** Apply the code font size (code blocks / previews / diffs) as --gui-code-size. */
@@ -266,4 +296,23 @@ export function applyAppearancePrefs(root: HTMLElement = document.documentElemen
 	} catch {
 		// storage unavailable
 	}
+}
+
+if (typeof window !== "undefined") {
+	window.addEventListener("musepi-ui-theme-changed", () => {
+		try {
+			const lightId = localStorage.getItem(CODE_THEME_LIGHT_KEY) ?? "theme";
+			const darkId = localStorage.getItem(CODE_THEME_DARK_KEY) ?? "theme";
+			if (lightId !== "theme" && darkId !== "theme") return;
+			const root = document.documentElement;
+			const light = resolveCodeThemeSurface("light", lightId);
+			const dark = resolveCodeThemeSurface("dark", darkId);
+			root.style.setProperty("--code-bg-light", light.bg);
+			root.style.setProperty("--code-fg-light", light.fg);
+			root.style.setProperty("--code-bg-dark", dark.bg);
+			root.style.setProperty("--code-fg-dark", dark.fg);
+		} catch {
+			// storage unavailable
+		}
+	});
 }

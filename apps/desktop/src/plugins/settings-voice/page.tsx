@@ -27,6 +27,7 @@ import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preferen
 import { useComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
 import { applyDictationPostprocess } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import {
 	createIncrementalSpeaker,
 	getVoiceInputDevice,
@@ -513,12 +514,14 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 				? "error"
 				: "idle";
 
+	const voiceHeroRef = useRef<HTMLDivElement | null>(null);
+	usePointerLight(voiceHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
+
 	return (
 		<>
-			{/* Animated voice overview banner: matches the media settings hero
-			 * language with the live fluid VoiceOrb, engine/TTS status pills,
-			 * mic device picker, and an animated acoustic waveform stage. */}
-			<div className="gui-media-banner gui-voice-banner" data-voice-banner="">
+			{/* Animated voice Hero Card: liquid-glass pointer-lit hero with live
+			 * VoiceOrb, engine/TTS status pills, mic picker, and acoustic stage. */}
+			<div ref={voiceHeroRef} className="gui-media-banner gui-voice-banner gui-edge-glow" data-voice-banner="">
 				<div className="gui-media-banner-main">
 					<span className="gui-voice-banner-orb">
 						<VoiceOrb phase={orbPhase} levelRef={recordLevelRef} size={64} paused={!sttOn && !ttsOn} />
@@ -530,12 +533,18 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 						</p>
 						<div className="gui-media-banner-metrics">
 							<span className="gui-media-banner-pill">
-								<span className={`gui-media-banner-dot${sttOn ? " gui-media-banner-dot--on" : ""}`} aria-hidden="true" />
+								<span
+									className={`gui-media-banner-dot${sttOn ? " gui-media-banner-dot--on" : ""}`}
+									aria-hidden="true"
+								/>
 								<span>识别引擎</span>
 								<strong>{!sttOn ? "已停用" : sttProvider === "cloud" ? "云端 API" : "本地模型"}</strong>
 							</span>
 							<span className="gui-media-banner-pill">
-								<span className={`gui-media-banner-dot${ttsOn ? " gui-media-banner-dot--on" : ""}`} aria-hidden="true" />
+								<span
+									className={`gui-media-banner-dot${ttsOn ? " gui-media-banner-dot--on" : ""}`}
+									aria-hidden="true"
+								/>
 								<span>语音朗读</span>
 								<strong>{ttsOn ? "已启用" : "已停用"}</strong>
 							</span>
@@ -696,9 +705,7 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 						<MockComposer
 							inputStyle={composerInputStyle}
 							voiceActive={
-								dictationPhase === "recording" || dictationPhase === "transcribing"
-									? dictationPhase
-									: undefined
+								dictationPhase === "recording" || dictationPhase === "transcribing" ? dictationPhase : undefined
 							}
 							onVoiceHoldStart={() => {
 								if (!dictating && sttOn && rpc) toggleDictation();

@@ -17,6 +17,7 @@
  */
 import "./host-modules";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
+import type { ScrollbarSkinItem } from "@musepi/client-core/src/lib/slot-registry";
 import type { RpcClient } from "@musepi/client-core/src/lib/rpc";
 import type { ChainOwnerContext, ChainSelect } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -322,9 +323,11 @@ export {
  * picker read one list. Empty data clears the contributed set, leaving the
  * imported + built-in skins.
  */
+const EMPTY_SCROLLBAR_SKINS: ScrollbarSkinItem[] = [];
+
 export function useExtensionScrollbarSkins(rpc: RpcClient | null): void {
 	const data = useExtensionRegistry(rpc);
-	const skins = data?.scrollbarSkins ?? [];
+	const skins = data?.scrollbarSkins ?? EMPTY_SCROLLBAR_SKINS;
 	useEffect(() => {
 		setContributedScrollbarSkins(
 			skins.map(({ extensionPath: _extensionPath, pacGlyph, ...skin }) => ({

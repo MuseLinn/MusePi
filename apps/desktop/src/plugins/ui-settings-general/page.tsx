@@ -1,13 +1,23 @@
 import type { RpcClient } from "@musepi/client-core";
-import { DotMatrixMark, Markdown, t, useLocale } from "@musepi/client-core";
+import { DotMatrixMark, Markdown, Segmented, t, useLocale } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { projectRuntimeVersions } from "@musepi/client-core/src/lib/daemon-version";
-import { BrandOrb } from "@musepi/client-ui-brand/BrandOrb";
+import {
+	listSplashMascotOptions,
+	readSplashMascot,
+	type SplashMascotMode,
+	type SplashMascotValue,
+	splashMascotModeOf,
+	writeSplashMascot,
+} from "@musepi/client-core/src/lib/splash-mascot";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
-import { GuiSelect } from "@musepi/client-ui-primitives";
+import { SplashMascotView } from "@musepi/client-ui-layout/src/client/StartupSplash";
+import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	checkAppUpdates,
 	downloadInstaller,
@@ -34,6 +44,69 @@ import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
 import { readWelcomeGreeting, writeWelcomeGreeting } from "@musepi/client-core/src/lib/welcome-greeting";
 import { Icon } from "@musepi/client-ui-primitives";
 import { SlotComponentHost } from "../../lib/slot-host";
+
+function SplashMascotCard(): ReactNode {
+	const locale = useLocale();
+	const [mascot, setMascot] = useState<SplashMascotValue>(() => readSplashMascot());
+	const mode = splashMascotModeOf(mascot);
+	const options = listSplashMascotOptions({
+		orb: t("settings.splashMascotOrbName"),
+		aora: t("settings.splashMascotAoraName"),
+		customSuffix: t("settings.splashMascotCustomSuffix"),
+	});
+	const fallbackCustom = options[0]?.value ?? "pixel:musepi";
+	const commit = (next: SplashMascotValue): void => {
+		setMascot(writeSplashMascot(next));
+	};
+	const handleMode = (nextMode: SplashMascotMode): void => {
+		if (nextMode === "brand") commit("brand");
+		else if (nextMode === "companion") commit("companion");
+		else commit(mode === "custom" ? mascot : fallbackCustom);
+	};
+	return (
+		<>
+			<div className="gui-settings-group-label">{t("settings.generalGroupSplash")}</div>
+			<div className="gui-settings-group-card" data-setting-row="splash.mascot">
+				<div className="gui-settings-row">
+					<div className="gui-splash-mascot-row w-full">
+						<div className="gui-splash-preview-orb" aria-hidden="true">
+							<div className="gui-splash-preview-inner">
+								<SplashMascotView mascot={mascot} size={52} />
+							</div>
+						</div>
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">{t("settings.splashMascotLabel")}</div>
+							<div className="gui-settings-row-desc">{t("settings.splashMascotDesc")}</div>
+							<div className="gui-splash-mascot-controls">
+								<Segmented<SplashMascotMode>
+									key={locale}
+									value={mode}
+									onChange={handleMode}
+									ariaLabel={t("settings.splashMascotLabel")}
+									options={[
+										{ value: "brand", label: t("settings.splashMascotBrand") },
+										{ value: "companion", label: t("settings.splashMascotCompanion") },
+										{ value: "custom", label: t("settings.splashMascotCustom") },
+									]}
+								/>
+							</div>
+							<Reveal open={mode === "custom"}>
+								<div className="gui-splash-mascot-select">
+									<GuiSelect
+										value={mode === "custom" ? mascot : fallbackCustom}
+										onChange={commit}
+										ariaLabel={t("settings.splashMascotSelect")}
+										options={options.map(opt => ({ value: opt.value, label: opt.label }))}
+									/>
+								</div>
+							</Reveal>
+						</div>
+					</div>
+				</div>
+			</div>
+		</>
+	);
+}
 
 export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 	const locale = useLocale();
@@ -265,16 +338,15 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 				});
 			});
 	};
+	const heroRef = useRef<HTMLDivElement | null>(null);
+	usePointerLight(heroRef, { glowSize: 280, nearDistance: 180, restingOpacity: 0 });
 	return (
 		<>
-			{/* Product banner (#W456, DS Bot About hero parity): the shared
-			 *  headphone orb brand mark (the rail/splash one), product name +
-			 *  version, and a GitHub Star button that shows a REAL count once
-			 *  the repo API answers (never a placeholder number), with the
-			 *  one-line thank-you beneath. */}
-			<div className="gui-settings-banner" data-settings-banner>
+			{/* Product Hero Card (#W456): liquid-glass pointer-lit identity hero
+			 *  with BrandMark aura, version badge, and live GitHub Star pill. */}
+			<div ref={heroRef} className="gui-settings-banner gui-edge-glow" data-settings-banner>
 				<span className="gui-settings-banner-mark" data-settings-banner-mark aria-hidden="true">
-					<BrandOrb />
+					<BrandMark />
 				</span>
 				<span className="gui-settings-banner-copy">
 					<span className="gui-settings-banner-name">{t("settings.aboutProductName")}</span>
@@ -430,6 +502,7 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 				)}
 			</div>
+			<SplashMascotCard />
 			<div className="gui-settings-group-label">{t("settings.generalGroupDaemon")}</div>
 			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">

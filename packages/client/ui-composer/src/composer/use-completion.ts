@@ -134,6 +134,8 @@ export function useCompletion({
 	atIdx: number;
 	setAtIdx: Dispatch<SetStateAction<number>>;
 	atFilter: AtCandidate[];
+	/** Loaded bots that this conversation can mention (empty when disabled). */
+	atBots: AtBotEntry[];
 	/** Current "@" query, for marking the matched substring in each row. */
 	atQuery: string;
 	onAtInput(value: string): void;
@@ -178,6 +180,27 @@ export function useCompletion({
 	 *  never shows one reference kind and then the other. A bot row inserts
 	 *  `@Name `, which is exactly what the room router parses. */
 	const [atBots, setAtBots] = useState<AtBotEntry[] | null>(null);
+	// Pre-load the bot list whenever this conversation can mention bots so both
+	// the "@" menu and inline composer Bot mention capsules resolve immediately
+	// (including restored drafts or hand-typed `@Name` mentions).
+	useEffect(() => {
+		if (!canMentionBots || !rpc) {
+			setAtBots(null);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<AtBotEntry[]>("bot.list", {})
+			.then(list => {
+				if (alive) setAtBots(Array.isArray(list) ? list : []);
+			})
+			.catch(() => {
+				if (alive) setAtBots([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [canMentionBots, rpc]);
 	/** Session titles from session.tree (renames / first-message labels). */
 	const [sessionLabels, setSessionLabels] = useState<Map<string, string>>(new Map());
 
@@ -357,6 +380,21 @@ export function useCompletion({
 	// hide the session that actually matches the query behind the newest ones.
 	const atRanked = rankAtCandidates(
 		[
+			// Bots first in the source order, because "who answers this" is the
+			// question a bot/room message is usually asking; ranking also places
+			// the bot group at the top.
+			...(canMentionBots ? (atBots ?? []) : []).map(
+				(b): AtCandidate => ({
+					kind: "bot",
+					id: b.id,
+					name: b.name,
+					...(b.title ? { title: b.title } : {}),
+					...(b.avatar ? { avatar: b.avatar } : {}),
+					...(b.color ? { color: b.color } : {}),
+					...(b.mascotFaceColor !== undefined ? { mascotFaceColor: b.mascotFaceColor } : {}),
+					...(b.material !== undefined ? { material: b.material } : {}),
+				}),
+			),
 			...(atSessions ?? [])
 				.filter(s => s.id !== sessionId && s.subagent !== true && s.advisor !== true)
 				.map(
@@ -368,18 +406,6 @@ export function useCompletion({
 						updatedAt: s.updatedAt,
 					}),
 				),
-			// Bots first in the source order, because "who answers this" is the
-			// question a room message is usually asking; ranking still decides.
-			...(canMentionBots ? (atBots ?? []) : []).map(
-				(b): AtCandidate => ({
-					kind: "bot",
-					id: b.id,
-					name: b.name,
-					...(b.title ? { title: b.title } : {}),
-					...(b.avatar ? { avatar: b.avatar } : {}),
-					...(b.color ? { color: b.color } : {}),
-				}),
-			),
 			...(atEntries ?? []).map((e): AtCandidate => ({ kind: "file", ...e })),
 		],
 		atQuery,
@@ -404,10 +430,10 @@ export function useCompletion({
 			typeof candidate === "string"
 				? candidate
 				: candidate.kind === "bot"
-					? // A trailing space ends the mention: the router matches only when
-						// the name ends a word, so without it "@Leo" followed by more
-						// typing would not register as a mention of Leo.
-						`@${candidate.name} `
+					? // `applyAtInsertion` already preserves the triggering `@` in
+						// `prefix` and appends a trailing space, so insert the bare name
+						// to produce `@Name ` (never `@@Name  `).
+						candidate.name
 					: candidate.kind === "session"
 						? `history://${candidate.id}`
 						: (candidate.insertPath ?? candidate.path);
@@ -439,6 +465,7 @@ export function useCompletion({
 		atIdx,
 		setAtIdx,
 		atFilter,
+		atBots: canMentionBots ? (atBots ?? []) : [],
 		atQuery,
 		onAtInput,
 		insertAt,

@@ -14,7 +14,7 @@ import { parseMentionTokens } from "@musepi/client-ui-composer/src/composer/ment
  * token whose attachment was removed stops resolving and reverts to text.
  */
 
-export type HighlightKind = "slash" | "bang" | "magic" | "mention" | "reference";
+export type HighlightKind = "slash" | "bang" | "magic" | "mention" | "bot" | "reference";
 
 export interface HighlightSpan {
 	start: number;
@@ -97,10 +97,15 @@ export type MentionResolver = (name: string) => MentionPreview | null;
  *  list. Absent (or returning undefined) falls back to the id slice. */
 export type SessionTitleResolver = (sessionId: string) => string | undefined;
 
+/** Bot mention name matcher, supplied by hosts whose conversation can address
+ *  bots (`canMentionBots`). */
+export type BotMentionResolver = (name: string) => boolean;
+
 export function parseHighlightSpans(
 	text: string,
 	resolveMention: MentionResolver,
 	sessionTitle?: SessionTitleResolver,
+	resolveBot?: BotMentionResolver,
 ): HighlightSpan[] {
 	const spans: HighlightSpan[] = [];
 	// "@" references to a file or a session come first: they are whole tokens
@@ -113,14 +118,17 @@ export function parseHighlightSpans(
 		if (reference === null) continue;
 		spans.push({ start: idx, end: idx + m[0].length, kind: "reference", reference });
 	}
-	// Mentions next: only candidates that resolve against the live chips
-	// are painted. Pushed BEFORE slash/bang/magic so the stable sort hands
-	// equal-start regions to the mention pill (an attachment literally
-	// named "workflowz" reads as a reference, not the thinking trigger);
-	// unresolved candidates are simply absent, leaving magic/slash free to
-	// claim the region.
+	// Mentions next: only candidates that resolve against the live chips or
+	// active bots are painted. Pushed BEFORE slash/bang/magic so the stable
+	// sort hands equal-start regions to the pill (an attachment or bot named
+	// "workflowz" reads as a reference, not the thinking trigger); unresolved
+	// candidates stay absent, leaving magic/slash free to claim the region.
 	for (const m of parseMentionTokens(text)) {
-		if (resolveMention(m.name)) spans.push({ start: m.start, end: m.end, kind: "mention" });
+		if (resolveMention(m.name)) {
+			spans.push({ start: m.start, end: m.end, kind: "mention" });
+		} else if (resolveBot?.(m.name)) {
+			spans.push({ start: m.start, end: m.end, kind: "bot" });
+		}
 	}
 	for (const m of text.matchAll(LEADING_SLASH_RE)) {
 		const idx = (m.index ?? 0) + m[1]!.length;
@@ -157,10 +165,11 @@ export const HL_CLASS: Record<HighlightKind, string> = {
 	slash: "gui-ta-hl-slash",
 	bang: "gui-ta-hl-bang",
 	magic: "gui-ta-hl-magic",
-	// Mention and reference are the same chip: `use-composer-marks` resolves both
-	// to the reference class with a `revealAs` label. This entry remains the
+	// Mention, bot and reference are the same chip: `use-composer-marks` resolves
+	// them to the reference class with a `revealAs` label. This entry remains the
 	// fallback for a mark built with `mentionName` but no label — that path still
 	// hides the `@` and paints the plain text run.
 	mention: "gui-ta-hl-mention",
+	bot: "gui-ta-ref",
 	reference: "gui-ta-ref",
 };

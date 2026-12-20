@@ -87,6 +87,7 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-action-toast-pane",
 	".gui-update-toast-pane",
 	".gui-btw-card",
+	".gui-suggest-chip",
 ].join(", ");
 
 class PointerLightBus {
@@ -148,10 +149,12 @@ class PointerLightBus {
 		const scan = (): void => {
 			this.#autoScanRaf = 0;
 			const matched = new Set<HTMLElement>(document.querySelectorAll<HTMLElement>(selector));
+			let changed = false;
 			for (const [el, dispose] of this.#autoDisposers) {
 				if (!el.isConnected || !matched.has(el)) {
 					dispose();
 					this.#autoDisposers.delete(el);
+					changed = true;
 				}
 			}
 			for (const el of matched) {
@@ -160,6 +163,11 @@ class PointerLightBus {
 				if (this.#autoDisposers.has(el) || this.hasElement(el)) continue;
 				const dispose = this.register(el, { glowSize: 180, nearDistance: 180, restingOpacity: 0 });
 				this.#autoDisposers.set(el, dispose);
+				changed = true;
+			}
+			if (changed) {
+				for (const entry of this.#entries) entry.dirty = true;
+				if (!this.#blurred && !document.hidden && this.#pointerX > -9000) this.#schedule();
 			}
 		};
 		const scheduleScan = (): void => {
@@ -227,6 +235,7 @@ class PointerLightBus {
 		window.addEventListener("pointerleave", this.#onPointerLeave, { passive: true });
 		window.addEventListener("scroll", this.#onInvalidateAll, { capture: true, passive: true });
 		window.addEventListener("resize", this.#onInvalidateAll, { passive: true });
+		window.addEventListener("transitionend", this.#onInvalidateAll, { capture: true, passive: true });
 		window.addEventListener("blur", this.#onBlur);
 		window.addEventListener("focus", this.#onFocus);
 		document.addEventListener("visibilitychange", this.#onVisibilityChange);
@@ -246,6 +255,7 @@ class PointerLightBus {
 		window.removeEventListener("pointerleave", this.#onPointerLeave);
 		window.removeEventListener("scroll", this.#onInvalidateAll, true);
 		window.removeEventListener("resize", this.#onInvalidateAll);
+		window.removeEventListener("transitionend", this.#onInvalidateAll, true);
 		window.removeEventListener("blur", this.#onBlur);
 		window.removeEventListener("focus", this.#onFocus);
 		document.removeEventListener("visibilitychange", this.#onVisibilityChange);
@@ -266,8 +276,14 @@ class PointerLightBus {
 		}
 	}
 
+	#isResizing(): boolean {
+		if (typeof document === "undefined") return false;
+		const cl = document.body?.classList;
+		return Boolean(cl && (cl.contains("gui-resizing") || cl.contains("gui-window-resizing")));
+	}
+
 	#onPointerMove = (event: PointerEvent): void => {
-		if (this.#blurred || document.hidden || motionDisabled()) return;
+		if (this.#blurred || document.hidden || motionDisabled() || this.#isResizing()) return;
 		this.#pointerX = event.clientX;
 		this.#pointerY = event.clientY;
 		this.#schedule();
@@ -289,7 +305,7 @@ class PointerLightBus {
 		for (const entry of this.#entries) {
 			entry.dirty = true;
 		}
-		if (!this.#blurred && !document.hidden && this.#pointerX > -9000) {
+		if (!this.#blurred && !document.hidden && this.#pointerX > -9000 && !this.#isResizing()) {
 			this.#schedule();
 		}
 	};
@@ -320,14 +336,17 @@ class PointerLightBus {
 			this.#resetAll();
 			return;
 		}
+		if (this.#isResizing()) {
+			for (const entry of this.#entries) entry.dirty = true;
+			return;
+		}
 
-		// Read phase: refresh only dirty rects to avoid layout thrashing.
+		// Read phase: batch-read live rects on every active pointer flush so
+		// layout shifts (e.g. HeightMorph expand/collapse) never offset glow.
 		for (const entry of this.#entries) {
 			if (!entry.element.isConnected) continue;
-			if (entry.dirty || !entry.rect) {
-				entry.rect = entry.element.getBoundingClientRect();
-				entry.dirty = false;
-			}
+			entry.rect = entry.element.getBoundingClientRect();
+			entry.dirty = false;
 		}
 
 		// Write phase: emit CSS variables only on meaningful deltas.

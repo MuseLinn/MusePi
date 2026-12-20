@@ -35,6 +35,7 @@ afterEach(async () => {
 	for (const root of mounted) await act(async () => root.unmount());
 	mounted.clear();
 	document.body.innerHTML = "";
+	localStorage.clear();
 	globalThis.fetch = realFetch;
 });
 
@@ -139,11 +140,11 @@ describe("GeneralSettingsPage after merging About (#W456)", () => {
 		expect(banner !== null).toBe(true);
 		expect(banner.textContent).toContain("MusePi");
 		expect(banner.textContent).toContain("1.2.3");
-		// #W457: the shared headphone-orb brand art (BrandOrb), not the π
+		// #W457: the shared headphone-orb brand art (BrandMark), not the π
 		// placeholder glyph.
 		const mark = banner.querySelector<HTMLElement>("[data-settings-banner-mark]");
 		expect(mark !== null).toBe(true);
-		expect(mark?.querySelector(".gui-brand-orb-svg") !== null).toBe(true);
+		expect(mark?.querySelector(".gui-brand-mark-svg") !== null).toBe(true);
 		expect(mark?.textContent?.trim()).toBe("");
 		expect(banner.querySelector(".gui-brand-mark") === null).toBe(true);
 		const star = banner.querySelector<HTMLButtonElement>("[data-settings-repo-star]")!;
@@ -240,5 +241,22 @@ describe("GeneralSettingsPage after merging About (#W456)", () => {
 		});
 		expect(stable.getAttribute("aria-checked")).toBe("true");
 		expect(beta.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it("switches splash mascot mode, persists localStorage, and reveals custom picker", async () => {
+		globalThis.fetch = (async () => mockStars(7)) as never;
+		const { rpc } = rpcStub();
+		const container = await mount(<GeneralSettingsPage rpc={rpc} />);
+		const row = container.querySelector<HTMLElement>("[data-setting-row='splash.mascot']")!;
+		expect(row !== null).toBe(true);
+		const radios = [...row.querySelectorAll<HTMLButtonElement>("button[role='radio']")];
+		const followBtn = radios.find(btn => btn.textContent?.trim() === t("settings.splashMascotCompanion"))!;
+		const customBtn = radios.find(btn => btn.textContent?.trim() === t("settings.splashMascotCustom"))!;
+		await act(async () => followBtn.click());
+		expect(localStorage.getItem("musepi-gui-splash-mascot")).toBe("companion");
+		await act(async () => customBtn.click());
+		const stored = localStorage.getItem("musepi-gui-splash-mascot");
+		expect(stored && stored !== "brand" && stored !== "companion").toBe(true);
+		expect(row.querySelector(`[aria-label='${t("settings.splashMascotSelect")}']`) !== null).toBe(true);
 	});
 });

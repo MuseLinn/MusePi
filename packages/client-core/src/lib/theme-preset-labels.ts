@@ -1,7 +1,7 @@
 import type { TranslationKey, UiThemeId } from "@musepi/client-core";
 
-/** i18n key per ui-theme preset — the one label table for every surface that
- *  names a palette (settings appearance page, first-run primer). */
+/** i18n key per built-in ui-theme preset — the one label table for every surface
+ *  that names a built-in palette (settings appearance page, first-run primer). */
 export const THEME_PRESET_LABEL: Record<UiThemeId, TranslationKey> = {
 	default: "settings.themePresetDefault",
 	warm: "settings.themePresetWarm",
@@ -22,3 +22,18 @@ export const THEME_PRESET_LABEL: Record<UiThemeId, TranslationKey> = {
 	solarized: "settings.themePresetSolarized",
 	vesper: "settings.themePresetVesper",
 };
+
+/** Narrow check for whether a theme id is one of the 18 built-in presets. */
+export function isBuiltinUiThemeId(id: string): id is UiThemeId {
+	return Object.prototype.hasOwnProperty.call(THEME_PRESET_LABEL, id);
+}
+
+/** Resolve a display label for either a built-in preset or a plugin/user theme. */
+export function resolveThemePresetLabel(
+	id: string,
+	translate: (key: TranslationKey) => string,
+	fallbackLabel?: string,
+): string {
+	if (isBuiltinUiThemeId(id)) return translate(THEME_PRESET_LABEL[id]);
+	return fallbackLabel && fallbackLabel.trim().length > 0 ? fallbackLabel : id;
+}

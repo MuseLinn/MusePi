@@ -19,17 +19,28 @@ import type { ComposerSelection, EditorMark } from "./composer-editor-types";
  * a line box of its own — that is what keeps a chip from drifting off the
  * line the way a fixed-height flex pill did.
  */
+const chipCleanups = new WeakMap<HTMLElement, () => void>();
+
 class ReferenceChipWidget extends WidgetType {
 	constructor(
 		readonly label: string,
 		readonly kind: "image" | "file" | "folder" | "session" | "bot",
 		readonly className: string,
+		readonly tint?: string,
+		readonly renderIcon?: (container: HTMLElement) => (() => void) | void,
+		readonly iconKey?: string,
 	) {
 		super();
 	}
 
 	override eq(other: ReferenceChipWidget): boolean {
-		return other.label === this.label && other.kind === this.kind && other.className === this.className;
+		return (
+			other.label === this.label &&
+			other.kind === this.kind &&
+			other.className === this.className &&
+			other.tint === this.tint &&
+			other.iconKey === this.iconKey
+		);
 	}
 
 	override toDOM(): HTMLElement {
@@ -37,14 +48,21 @@ class ReferenceChipWidget extends WidgetType {
 		// `className` already carries the reference class from the caller; only
 		// the kind variant is added here, so the two spellings cannot drift.
 		chip.className = `${this.className} gui-ta-ref--${this.kind}`;
+		if (this.tint) {
+			chip.style.setProperty("--gui-ref-tint", this.tint);
+		}
 		// Icon and label are separate boxes on purpose. The icon must centre on
 		// the line while the label keeps the text baseline, and an
 		// `overflow:hidden` inline-block that carries BOTH as one box takes its
 		// bottom edge as the baseline (CSS 2.1 §10.8.1) — the chip then rides
 		// above the text it stands for. See `.gui-ta-ref` in gui-composer.css.
 		const icon = document.createElement("span");
-		icon.className = "gui-ta-ref-icon";
+		icon.className = this.renderIcon ? "gui-ta-ref-avatar" : "gui-ta-ref-icon";
 		icon.setAttribute("aria-hidden", "true");
+		if (this.renderIcon) {
+			const cleanup = this.renderIcon(icon);
+			if (typeof cleanup === "function") chipCleanups.set(chip, cleanup);
+		}
 		const label = document.createElement("span");
 		label.className = "gui-ta-ref-label";
 		label.textContent = this.label;
@@ -53,6 +71,14 @@ class ReferenceChipWidget extends WidgetType {
 		// swallow pointer events would make the range feel like an object.
 		chip.setAttribute("aria-hidden", "true");
 		return chip;
+	}
+
+	override destroy(dom: HTMLElement): void {
+		const cleanup = chipCleanups.get(dom);
+		if (cleanup) {
+			chipCleanups.delete(dom);
+			cleanup();
+		}
 	}
 
 	override ignoreEvent(): boolean {
@@ -140,7 +166,14 @@ export function marksField(marksRef: { current: readonly EditorMark[] }): Extens
 				// painted underneath the widget.
 				ranges.push(
 					Decoration.replace({
-						widget: new ReferenceChipWidget(mark.revealAs.label, mark.revealAs.kind, mark.className),
+						widget: new ReferenceChipWidget(
+							mark.revealAs.label,
+							mark.revealAs.kind,
+							mark.className,
+							mark.revealAs.tint,
+							mark.revealAs.renderIcon,
+							mark.revealAs.iconKey,
+						),
 					}).range(from, to),
 				);
 				continue;
@@ -185,7 +218,14 @@ export function referenceAtomicRanges(marksRef: { current: readonly EditorMark[]
 			if (mark.revealAs === undefined) continue;
 			const clipped = clipRange(mark.from, mark.to, docLength);
 			if (clipped === null) continue;
-			const widget = new ReferenceChipWidget(mark.revealAs.label, mark.revealAs.kind, mark.className);
+			const widget = new ReferenceChipWidget(
+				mark.revealAs.label,
+				mark.revealAs.kind,
+				mark.className,
+				mark.revealAs.tint,
+				mark.revealAs.renderIcon,
+				mark.revealAs.iconKey,
+			);
 			ranges.push(Decoration.replace({ widget }).range(clipped.from, clipped.to));
 		}
 		return Decoration.set(ranges, true);

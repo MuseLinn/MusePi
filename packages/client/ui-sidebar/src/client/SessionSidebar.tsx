@@ -301,31 +301,7 @@ export function SessionSidebar({
 			// storage unavailable
 		}
 	};
-	// Manual per-session status tags (ContextMenu #完成/#中断/#错误…) —
-	// persisted locally like pinned/groups; overrides the derived lifecycle
-	// status for the row's left square.
-	const [manualTags, setManualTags] = useState<ReadonlyMap<string, SessionStatus>>(() => {
-		try {
-			const raw = localStorage.getItem("musepi-gui-session-tags");
-			return raw ? new Map(Object.entries(JSON.parse(raw) as Record<string, SessionStatus>)) : new Map();
-		} catch {
-			return new Map();
-		}
-	});
-	const persistManualTags = (next: ReadonlyMap<string, SessionStatus>): void => {
-		setManualTags(next);
-		try {
-			localStorage.setItem("musepi-gui-session-tags", JSON.stringify(Object.fromEntries(next)));
-		} catch {
-			// storage unavailable
-		}
-	};
-	const setSessionTag = (id: string, tag: SessionStatus | null): void => {
-		const next = new Map(manualTags);
-		if (tag === null) next.delete(id);
-		else next.set(id, tag);
-		persistManualTags(next);
-	};
+
 	const [sessionEmoji, setSessionEmojiMap] = useState<ReadonlyMap<string, string>>(() => {
 		try {
 			const raw = localStorage.getItem("musepi-gui-session-emoji");
@@ -920,7 +896,6 @@ export function SessionSidebar({
 				workingIds={workingIds}
 				needsYouIds={needsYouIds}
 				statuses={statuses}
-				manualTags={manualTags}
 				emojis={sessionEmoji}
 				onRenameSession={onRenameSession}
 				searchQuery={sessionQuery}
@@ -1898,7 +1873,6 @@ export function SessionSidebar({
 																			workingIds={workingIds}
 																			needsYouIds={needsYouIds}
 																			statuses={statuses}
-																			manualTags={manualTags}
 																			emojis={sessionEmoji}
 																			subtitles={subtitles}
 																			onRenameSession={onRenameSession}
@@ -1919,7 +1893,6 @@ export function SessionSidebar({
 																	workingIds={workingIds}
 																	needsYouIds={needsYouIds}
 																	statuses={statuses}
-																	manualTags={manualTags}
 																	emojis={sessionEmoji}
 																	subtitles={subtitles}
 																	onRenameSession={onRenameSession}
@@ -1971,7 +1944,6 @@ export function SessionSidebar({
 																			workingIds={workingIds}
 																			needsYouIds={needsYouIds}
 																			statuses={statuses}
-																			manualTags={manualTags}
 																			emojis={sessionEmoji}
 																			onRenameSession={onRenameSession}
 																			searchQuery={sessionQuery}
@@ -2252,7 +2224,6 @@ export function SessionSidebar({
 																						workingIds={workingIds}
 																						needsYouIds={needsYouIds}
 																						statuses={statuses}
-																						manualTags={manualTags}
 																						emojis={sessionEmoji}
 																						onRenameSession={onRenameSession}
 																						searchQuery={sessionQuery}
@@ -2285,7 +2256,6 @@ export function SessionSidebar({
 																			workingIds={workingIds}
 																			needsYouIds={needsYouIds}
 																			statuses={statuses}
-																			manualTags={manualTags}
 																			emojis={sessionEmoji}
 																			onRenameSession={onRenameSession}
 																			searchQuery={sessionQuery}
@@ -2313,7 +2283,6 @@ export function SessionSidebar({
 												workingIds={workingIds}
 												needsYouIds={needsYouIds}
 												statuses={statuses}
-												manualTags={manualTags}
 												emojis={sessionEmoji}
 												onRenameSession={onRenameSession}
 												searchQuery={sessionQuery}
@@ -2389,7 +2358,6 @@ export function SessionSidebar({
 										workingIds={workingIds}
 										needsYouIds={needsYouIds}
 										statuses={statuses}
-										manualTags={manualTags}
 										emojis={sessionEmoji}
 										onRenameSession={onRenameSession}
 										searchQuery={sessionQuery}
@@ -2407,7 +2375,6 @@ export function SessionSidebar({
 										workingIds={workingIds}
 										needsYouIds={needsYouIds}
 										statuses={statuses}
-										manualTags={manualTags}
 										emojis={sessionEmoji}
 										onRenameSession={onRenameSession}
 										searchQuery={sessionQuery}
@@ -2559,35 +2526,6 @@ export function SessionSidebar({
 									label: unread?.has(sessionCtx.id) ? t("settings.markRead") : t("settings.markUnread"),
 									icon: "chat-1",
 									onSelect: () => onToggleUnread?.(sessionCtx.id),
-								},
-								{ divider: true },
-								// Status tag (#完成/#中断/#错误…): manually tag a session
-								// so unfinished history reads at a glance even without
-								// grouping. The tag overrides the derived lifecycle
-								// status on the row's left square; 清除标记 restores it.
-								...(
-									[
-										{ tag: "complete", dot: "ok", label: t("settings.tagComplete") },
-										{
-											tag: "interrupted",
-											dot: "warning",
-											label: t("settings.tagInterrupted"),
-										},
-										{ tag: "error", dot: "danger", label: t("settings.tagError") },
-										{ tag: "aborted", dot: "muted", label: t("settings.tagAborted") },
-										{ tag: "pending", dot: "accent", label: t("settings.tagPending") },
-									] as const
-								).map(({ tag, dot, label }) => ({
-									label: `#${label}`,
-									icon: "circle" as const,
-									color: dot,
-									onSelect: () => setSessionTag(sessionCtx.id, tag),
-								})),
-								{
-									label: t("settings.clearTag"),
-									icon: "palette",
-									disabled: !manualTags.has(sessionCtx.id),
-									onSelect: () => setSessionTag(sessionCtx.id, null),
 								},
 								{ divider: true },
 								{

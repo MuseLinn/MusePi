@@ -856,6 +856,7 @@ export class ExtensionService implements DaemonService {
 			collectWidgetViews,
 			collectMarkdownBlockViews,
 			collectScrollbarSkins,
+			collectUiThemes,
 			collectDestinations,
 			collectDeclaredSlotKeys,
 			slotKeysOfComponents,
@@ -876,22 +877,32 @@ export class ExtensionService implements DaemonService {
 		// active entries, so run them concurrently: the shared load / compile gates
 		// dedupe and bound the heavy work instead of serialising every collector
 		// behind the previous one.
-		const [components, toolViews, widgets, markdownBlocks, statusBarSegments, scrollbarSkins, destinations] =
-			await Promise.all([
-				timed("slots", () => collectSlotComponents(collectRows, cwd)),
-				// Per-tool views (registerToolView): replacing the built-in renderer.
-				timed("toolViews", () => collectToolViews(collectRows, cwd)),
-				// Widget types (registerWidget): metadata + compiled renderer module.
-				timed("widgets", () => collectWidgetViews(collectRows, cwd)),
-				// Markdown block renderers (registerMarkdownBlock) by kind.
-				timed("markdownBlocks", () => collectMarkdownBlockViews(collectRows, cwd)),
-				// Status-bar segments (registerStatusBarSegment), ordered by `order`.
-				timed("statusBar", () => collectStatusBarSegments(collectRows, cwd)),
-				// Scrollbar skins (registerScrollbarSkin): merged by id over built-ins.
-				timed("skins", () => collectScrollbarSkins(collectRows, cwd)),
-				// Rail destinations (registerDestination): merged by id over built-ins.
-				timed("destinations", () => collectDestinations(collectRows, cwd)),
-			]);
+		const [
+			components,
+			toolViews,
+			widgets,
+			markdownBlocks,
+			statusBarSegments,
+			scrollbarSkins,
+			uiThemesResult,
+			destinations,
+		] = await Promise.all([
+			timed("slots", () => collectSlotComponents(collectRows, cwd)),
+			// Per-tool views (registerToolView): replacing the built-in renderer.
+			timed("toolViews", () => collectToolViews(collectRows, cwd)),
+			// Widget types (registerWidget): metadata + compiled renderer module.
+			timed("widgets", () => collectWidgetViews(collectRows, cwd)),
+			// Markdown block renderers (registerMarkdownBlock) by kind.
+			timed("markdownBlocks", () => collectMarkdownBlockViews(collectRows, cwd)),
+			// Status-bar segments (registerStatusBarSegment), ordered by `order`.
+			timed("statusBar", () => collectStatusBarSegments(collectRows, cwd)),
+			// Scrollbar skins (registerScrollbarSkin): merged by id over built-ins.
+			timed("skins", () => collectScrollbarSkins(collectRows, cwd)),
+			// Declarative GUI themes (`ctx.ui.theme` / `registerUiTheme`).
+			timed("uiThemes", () => collectUiThemes(collectRows, cwd)),
+			// Rail destinations (registerDestination): merged by id over built-ins.
+			timed("destinations", () => collectDestinations(collectRows, cwd)),
+		]);
 		mark("collects");
 		// Seat keys of the compiled set: authoritative for the rail's built-in
 		// gates once the full payload lands (third-party plugins included).
@@ -935,6 +946,7 @@ export class ExtensionService implements DaemonService {
 			markdownBlocks: delivered.markdownBlocks,
 			statusBarSegments,
 			scrollbarSkins,
+			uiThemes: uiThemesResult.themes,
 			destinations,
 			slotKeys,
 			// Desktop-shell config: enabled/mode/
@@ -1598,6 +1610,14 @@ export class ExtensionService implements DaemonService {
 	}
 
 	/** 宿主 watcher（#scheduleExtensionReload）统一失效入口。 */
+	/** Collect declarative GUI themes registered by active Cordis plugins. */
+	async collectActiveCordisThemes() {
+		const { collectUiThemes } = await import("../extension-artifact-compiler");
+		const extensions = await this.getExtensions();
+		const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
+		return collectUiThemes(collectRows, this.#deps.cwd());
+	}
+
 	invalidateCaches(): void {
 		this.#extensionsCache = null;
 		this.#runtimeLoadCache = null;

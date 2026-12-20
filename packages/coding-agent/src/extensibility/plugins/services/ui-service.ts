@@ -16,6 +16,14 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { Service } from "@deepseek-ai/cordis";
 import { isBuiltinComposerStyle } from "@musepi/pi-tui";
+import {
+	normalizeSyntaxTokens,
+	normalizeThemeMode,
+	normalizeThemeSeeds,
+	parseWallpaperSpec,
+	RESERVED_THEME_IDS,
+	RESERVED_THEME_LABELS,
+} from "@musepi/pi-utils/ui-theme-schema";
 import type {
 	AssistantThinkingRenderer,
 	ComposerShapeDefinition,
@@ -23,6 +31,8 @@ import type {
 	ExtensionNotificationMessage,
 	ExtensionStatusBarSegment,
 	ExtensionThemeToken,
+	ExtensionUiTheme,
+	ExtensionUiThemeInput,
 	MessageRenderer,
 } from "../../extensions/types";
 import { pluginOf, pluginRuntimeOf } from "./plugin-carrier";
@@ -94,6 +104,58 @@ export class UiService extends Service {
 		}
 		const token: ExtensionThemeToken = { key, value };
 		pluginOf(this.ctx, "ui").themeTokens.push(token);
+	}
+
+	/** Register a full declarative GUI theme owned by the calling Cordis fiber. */
+	theme(definition: ExtensionUiThemeInput): void {
+		if (!definition || typeof definition.id !== "string" || definition.id.trim().length === 0) {
+			throw new TypeError("ctx.ui.theme: id must be a non-empty string");
+		}
+		const id = definition.id
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^-+|-+$/g, "")
+			.slice(0, 64);
+		if (!id) throw new TypeError("ctx.ui.theme: id contains no valid characters");
+		if (typeof definition.label !== "string" || definition.label.trim().length === 0) {
+			throw new TypeError(`ctx.ui.theme: label is required for "${id}"`);
+		}
+		const label = definition.label.trim().slice(0, 64);
+		if (RESERVED_THEME_IDS.has(id) || RESERVED_THEME_LABELS.has(label.toLowerCase())) {
+			throw new Error(`ctx.ui.theme: "${label}" is reserved for a built-in theme`);
+		}
+		const mode = normalizeThemeMode(definition.mode);
+		const seeds = normalizeThemeSeeds(definition.seeds);
+		const syntax = normalizeSyntaxTokens(definition.syntax);
+		const description =
+			typeof definition.description === "string" && definition.description.trim()
+				? definition.description.trim().slice(0, 240)
+				: undefined;
+		let wallpapers: ExtensionUiTheme["wallpapers"];
+		if (definition.wallpapers && typeof definition.wallpapers === "object") {
+			const parsed: NonNullable<ExtensionUiTheme["wallpapers"]> = {};
+			const home = parseWallpaperSpec(definition.wallpapers.home);
+			const chat = parseWallpaperSpec(definition.wallpapers.chat);
+			const chatColumn = parseWallpaperSpec(definition.wallpapers.chatColumn);
+			if (home) parsed.home = home;
+			if (chat) parsed.chat = chat;
+			if (chatColumn) parsed.chatColumn = chatColumn;
+			if (Object.keys(parsed).length > 0) wallpapers = parsed;
+		}
+		const target = pluginOf(this.ctx, "ui");
+		const existing = target.uiThemes.findIndex(entry => entry.id === id);
+		const record: ExtensionUiTheme = {
+			id,
+			label,
+			mode,
+			...(description ? { description } : {}),
+			seeds,
+			...(syntax ? { syntax } : {}),
+			...(wallpapers ? { wallpapers } : {}),
+		};
+		if (existing >= 0) target.uiThemes[existing] = record;
+		else target.uiThemes.push(record);
 	}
 
 	/** One status-bar segment. */

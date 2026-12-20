@@ -8,6 +8,7 @@ import {
 	type PickerTreeEntry,
 } from "@musepi/client-core/src/lib/plus-pickers";
 import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
+import { SessionModeTogglesContent } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { bindingLabel, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 type PickerLoad<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
 
 /** Which「＋」submenu is open — null = the plain attach menu. */
-type PickerKind = "plugins" | "files" | null;
+type PickerKind = "plugins" | "files" | "modes" | null;
 
 /**
  * Attach menu (kimi-code-web parity): ONE paperclip button replacing the
@@ -41,6 +42,7 @@ export function AttachMenu({
 	onCaptureScreen,
 	onInsert,
 	rpc,
+	sessionId,
 	cwd,
 	onFocusComposer,
 }: {
@@ -77,6 +79,9 @@ export function AttachMenu({
 	 *  workspace.tree — no new RPCs, the same sources ExtensionsCenter and
 	 *  FilePane read). */
 	rpc?: RpcClient | null;
+	/** Active session id — enables the integrated session mode toggles
+	 *  sub-panel (Computer Use / Vision / Fast / Prewalk) inside「＋」. */
+	sessionId?: string | null;
 	/** Session cwd (the workspace.tree scope). Optional: without a session
 	 *  workspace (welcome composer) the two sub-picker menu items stay
 	 *  hidden — same rationale as planDisabled, just hiding instead of
@@ -460,6 +465,18 @@ export function AttachMenu({
 							<span className="gui-attach-switch-knob" />
 						</span>
 					</button>
+					{rpc && sessionId ? (
+						<button type="button" className="gui-attach-opt" role="menuitem" onClick={() => openPicker("modes")}>
+							<Icon name="equalizer-2" className="h-4 w-4 gui-attach-opt-ico" />
+							<span className="min-w-0 flex-1">
+								<span className="gui-attach-opt-title">{t("tools.modeToggles")}</span>
+								<span className="gui-attach-opt-hint">
+									{`${t("tools.computerTool")} · ${t("tools.visionMode")} · ${t("tools.fastMode")}`}
+								</span>
+							</span>
+							<Icon name="arrow-right-s" className="h-3.5 w-3.5 gui-attach-opt-ico" />
+						</button>
+					) : null}
 					{/* M2-2.6 third segment: enabled plugins / workspace files.
 					 *  Both need a session workspace, so without `cwd` (welcome
 					 *  composer) the whole segment stays hidden. Picking a row
@@ -530,7 +547,13 @@ export function AttachMenu({
 				 *  double the padding/width (use-floating-menu contract). */
 				<div
 					role="dialog"
-					aria-label={picker === "plugins" ? t("composer.plusEnabledPlugins") : t("composer.plusWorkspaceFiles")}
+					aria-label={
+						picker === "plugins"
+							? t("composer.plusEnabledPlugins")
+							: picker === "modes"
+								? t("tools.modeToggles")
+								: t("composer.plusWorkspaceFiles")
+					}
 				>
 					{picker === "plugins" ? (
 						<AttachPicker
@@ -583,6 +606,15 @@ export function AttachMenu({
 									</div>
 								) : undefined
 							}
+						/>
+					) : picker === "modes" && rpc && sessionId ? (
+						<SessionModeTogglesContent
+							rpc={rpc}
+							sessionId={sessionId}
+							onBack={() => {
+								setPicker(null);
+								setOpen(true);
+							}}
 						/>
 					) : null}
 				</div>,

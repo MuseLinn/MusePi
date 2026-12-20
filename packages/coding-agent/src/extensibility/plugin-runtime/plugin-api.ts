@@ -48,6 +48,7 @@ import type {
 	ExtensionPromptSection,
 	ExtensionRpcHandler,
 	ExtensionScrollbarSkin,
+	ExtensionUiThemeInput,
 	ExtensionService,
 	ExtensionSetting,
 	ExtensionSkillDeclaration,
@@ -908,6 +909,9 @@ class ConcretePluginAPI implements ExtensionAPI, IExtensionRuntime {
 	registerThemeToken(key: string, value: string): void {
 		this.ui.themeToken(key, value);
 	}
+	registerUiTheme(definition: ExtensionUiThemeInput): void {
+		this.ui.theme(definition);
+	}
 	registerStatusBarSegment(id: string, options: { label: string; order?: number; renderKey?: string }): void {
 		this.ui.statusBarSegment(id, options);
 	}
@@ -1082,6 +1086,7 @@ export function createPluginRecord(extensionPath: string, resolvedPath: string):
 		designSystems: [],
 		statusBarSegments: [],
 		scrollbarSkins: [],
+		uiThemes: [],
 		destinations: [],
 		magicKeywords: [],
 	};

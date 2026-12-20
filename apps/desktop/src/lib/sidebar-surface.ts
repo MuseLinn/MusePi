@@ -53,7 +53,6 @@ export function dockedPane(
 	// Children only: a nested pane (a plugin rendering its own inner column)
 	// must not be mistaken for the docked one.
 	const panes = Array.from(root.querySelectorAll<HTMLElement>(":scope > .gui-pane-side"));
-	if (panes.length === 0) return null;
 	const isHome = (pane: HTMLElement): boolean =>
 		!pane.classList.contains("gui-scheduled-slot") &&
 		!pane.classList.contains("gui-capability-slot") &&
@@ -61,6 +60,14 @@ export function dockedPane(
 	if (panelId === "scheduled") return panes.find(pane => pane.classList.contains("gui-scheduled-slot")) ?? null;
 	if (panelId === "capability") return panes.find(pane => pane.classList.contains("gui-capability-slot")) ?? null;
 	if (panelId === "home") return panes.find(isHome) ?? null;
-	// A plugin destination: its own pane, and only if that is what is docked.
+	// Resident contributed panes (e.g. Bot lane) live inside a promoted
+	// `[data-contributed-panel]` wrapper rather than as direct `.gui-pane-side` children.
+	const promotedWrapper = root.querySelector<HTMLElement>(
+		':scope > [data-contributed-panel][data-promoted="true"]',
+	);
+	if (promotedWrapper) {
+		return promotedWrapper.querySelector<HTMLElement>(":scope > .gui-pane-side") ?? promotedWrapper;
+	}
+	// Legacy slot fallback: a direct `.gui-contributed-slot` pane.
 	return panes.find(pane => pane.classList.contains("gui-contributed-slot")) ?? null;
 }

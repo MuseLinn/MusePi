@@ -275,14 +275,41 @@ export function installPanelMaximizeController(): () => void {
 		event.stopPropagation();
 		updatePanelMaximized(panel, !panel.classList.contains(MAXIMIZED_CLASS));
 	};
-	const onResize = (): void => {
+	let resizeRaf = 0;
+	const remeasureMaximized = (): void => {
 		const panel = document.querySelector<HTMLElement>(`.${MAXIMIZED_CLASS}`);
 		if (panel) measurePanelMaximizedGeometry(panel);
 	};
+	const scheduleRemeasure = (): void => {
+		if (resizeRaf) return;
+		resizeRaf = requestAnimationFrame(() => {
+			resizeRaf = 0;
+			remeasureMaximized();
+		});
+	};
+	let surfaceObserver: ResizeObserver | null = null;
+	const syncSurfaceObserver = (): void => {
+		surfaceObserver?.disconnect();
+		surfaceObserver = null;
+		if (!maximized || typeof ResizeObserver === "undefined") return;
+		const panel = document.querySelector<HTMLElement>(`.${MAXIMIZED_CLASS}`);
+		const surface = panel?.closest<HTMLElement>(".gui-chat-surface") ?? null;
+		const target = panelMaximizeColumn(panel);
+		if (!surface && !target) return;
+		surfaceObserver = new ResizeObserver(scheduleRemeasure);
+		if (surface) surfaceObserver.observe(surface);
+		if (target && target !== surface) surfaceObserver.observe(target);
+	};
+	const unsubscribeMax = subscribePanelMaximize(syncSurfaceObserver);
+	syncSurfaceObserver();
+
 	document.addEventListener("click", onClick, true);
-	window.addEventListener("resize", onResize);
+	window.addEventListener("resize", remeasureMaximized);
 	return () => {
+		if (resizeRaf) cancelAnimationFrame(resizeRaf);
+		surfaceObserver?.disconnect();
+		unsubscribeMax();
 		document.removeEventListener("click", onClick, true);
-		window.removeEventListener("resize", onResize);
+		window.removeEventListener("resize", remeasureMaximized);
 	};
 }
