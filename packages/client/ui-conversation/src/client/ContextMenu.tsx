@@ -50,6 +50,7 @@ export function ContextMenu({
 	items,
 	quickActions,
 	quotePreview,
+	footerHint,
 	onClose,
 	open,
 }: {
@@ -60,6 +61,8 @@ export function ContextMenu({
 	quickActions?: ContextMenuItem[];
 	/** Optional truncated excerpt of selected text shown at the menu top. */
 	quotePreview?: string;
+	/** Optional muted shortcut hint rendered at the bottom (e.g. `Shift+右键：原生菜单`). */
+	footerHint?: string;
 	onClose(): void;
 	open: boolean;
 }): ReactNode {
@@ -167,6 +170,7 @@ export function ContextMenu({
 					</div>
 				);
 			})}
+			{footerHint && <div className="gui-context-footer">{footerHint}</div>}
 		</div>,
 	);
 }

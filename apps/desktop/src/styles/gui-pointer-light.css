@@ -518,6 +518,16 @@ html[data-prism-rim="on"] .gui-composer-frame::after {
 	transform: scale(0.96);
 }
 
+.gui-context-footer {
+	margin-top: 3px;
+	padding: 5px 8px 3px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	line-height: 1.25;
+	user-select: none;
+}
+
 /* Software/low-end hardware performance tier: shed heavy blur, keep solid contrast. */
 [data-perf-tier="performance"] :is(.gui-liquid-glass-frost, .gui-menu-popup, .gui-dialog) {
 	backdrop-filter: none;

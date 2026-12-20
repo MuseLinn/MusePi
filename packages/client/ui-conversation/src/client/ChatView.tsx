@@ -224,6 +224,7 @@ import { AskPopover } from "@musepi/client-ui-conversation/src/client/AskPopover
 import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFloatingCard";
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
+import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import {
 	closeMemorySummaryDialog,
 	MemoryDialog,
@@ -4533,6 +4534,24 @@ export function ChatView({
 	})();
 	// /btw floating card: null = closed, string = active question.
 	const [btwQuestion, setBtwQuestion] = useState<string | null>(null);
+	// Conversation transcript right-click menu (Shift+right-click preserves native menu).
+	const [transcriptMenu, setTranscriptMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
+	const runTranscriptSlash = useCallback(
+		(cmd: string): void => {
+			const sid = store?.sessionId;
+			if (rpc && sid) {
+				void rpc
+					.request<{ consumed?: boolean; prompt?: string }>("session.slashCommand", { sessionId: sid, text: cmd })
+					.then(res => {
+						if (res?.prompt && onSend) void onSend(res.prompt);
+					})
+					.catch(() => {});
+				return;
+			}
+			window.dispatchEvent(new CustomEvent("musepi-gui-insert-text", { detail: { text: `${cmd} ` } }));
+		},
+		[rpc, store, onSend],
+	);
 	// Docked subagent detail (a swarm-card member row, the
 	// composer's swarm chip or the agents roster). The detail belongs to the
 	// right panel's agents view — the rail is the single navigation axis, so
@@ -6533,6 +6552,20 @@ export function ChatView({
 															className={`gui-transcript min-h-0 min-w-0 h-full overflow-y-auto px-5 py-4${sessionLoading === true ? "" : " gui-transcript--fadein"}`}
 															data-top-scroll="false"
 															data-bottom-scroll="false"
+															onContextMenu={e => {
+																if (e.shiftKey) return;
+																const target = e.target as HTMLElement | null;
+																if (target?.closest("a, input, textarea, [contenteditable], button")) return;
+																e.preventDefault();
+																const sel = window.getSelection();
+																const selText =
+																	sel &&
+																	sel.rangeCount > 0 &&
+																	e.currentTarget.contains(sel.anchorNode)
+																		? sel.toString().trim()
+																		: "";
+																setTranscriptMenu({ x: e.clientX, y: e.clientY, selection: selText });
+															}}
 														>
 															<CodeHighlightProvider highlight={chatHighlight}>
 																<Transcript
@@ -7554,6 +7587,103 @@ export function ChatView({
 							return true;
 						}}
 						onClose={() => setBtwQuestion(null)}
+					/>
+				)}
+				{transcriptMenu && !focusMode && (
+					<ContextMenu
+						open
+						x={transcriptMenu.x}
+						y={transcriptMenu.y}
+						quotePreview={transcriptMenu.selection || undefined}
+						footerHint="Shift+右键：原生菜单"
+						onClose={() => setTranscriptMenu(null)}
+						items={
+							transcriptMenu.selection
+								? ([
+										{
+											label: "复制",
+											icon: "file-copy",
+											onSelect: () => {
+												void navigator.clipboard?.writeText(transcriptMenu.selection).catch(() => {});
+											},
+										},
+										{
+											label: "引用到输入框",
+											icon: "file-text",
+											onSelect: () => appendQuote(transcriptMenu.selection),
+										},
+										{
+											divider: true,
+											label: "侧边追问选区",
+											icon: "sparkling",
+											hint: "/btw",
+											onSelect: () =>
+												setBtwQuestion(`关于「${transcriptMenu.selection.slice(0, 160)}」：`),
+										},
+										{
+											label: "基于选区规划",
+											icon: "git-branch",
+											hint: "/plan",
+											onSelect: () => {
+												window.dispatchEvent(
+													new CustomEvent("musepi-gui-insert-text", {
+														detail: {
+															text: `/plan 基于以下内容制定计划：\n> ${transcriptMenu.selection.slice(0, 240)}\n`,
+														},
+													}),
+												);
+											},
+										},
+										{
+											divider: true,
+											label: "压缩上下文",
+											icon: "collapse-vertical",
+											hint: "/compact",
+											onSelect: () => runTranscriptSlash("/compact"),
+										},
+										{
+											label: "引导设定目标",
+											icon: "star",
+											hint: "/guided-goal",
+											onSelect: () => {
+												window.dispatchEvent(
+													new CustomEvent("musepi-gui-insert-text", { detail: { text: "/guided-goal " } }),
+												);
+											},
+										},
+									] satisfies ContextMenuItem[])
+								: ([
+										{
+											label: "打开侧边会话",
+											icon: "sparkling",
+											hint: "/btw",
+											onSelect: () => setBtwQuestion(""),
+										},
+										{
+											divider: true,
+											label: "压缩上下文",
+											icon: "collapse-vertical",
+											hint: "/compact",
+											onSelect: () => runTranscriptSlash("/compact"),
+										},
+										{
+											label: "上下文用量",
+											icon: "file-text",
+											hint: "/context",
+											onSelect: () => runTranscriptSlash("/context"),
+										},
+										{
+											label: "引导设定目标",
+											icon: "star",
+											hint: "/guided-goal",
+											onSelect: () => {
+												window.dispatchEvent(
+													new CustomEvent("musepi-gui-insert-text", { detail: { text: "/guided-goal " } }),
+												);
+											},
+										},
+									] satisfies ContextMenuItem[])
+						}
 					/>
 				)}
 				{/* Terminal dock: the shell stays MOUNTED so open/close animates

@@ -502,17 +502,31 @@
 	gap: 8px;
 }
 
-/* Interactive multi-pet composer stage (clean-room Apache-2.0) */
+/* Interactive multi-pet composer stage (clean-room Apache-2.0).
+ * Per-season bottom offsets seat paws flush on each rim bed without floating. */
 .gui-pet-stage {
 	position: absolute;
 	right: 12px;
-	bottom: calc(100% - 4px);
+	bottom: calc(100% - 5px);
 	left: auto;
 	width: min(380px, calc(100% - 120px));
 	height: 52px;
 	pointer-events: none;
 	z-index: 4;
 	overflow: visible;
+}
+
+[data-season="spring"] .gui-pet-stage {
+	bottom: calc(100% - 3px);
+}
+
+[data-season="summer"] .gui-pet-stage {
+	bottom: calc(100% - 4px);
+}
+
+[data-season="autumn"] .gui-pet-stage,
+[data-season="winter"] .gui-pet-stage {
+	bottom: calc(100% - 2px);
 }
 
 .gui-composer-shell-head + .gui-pet-stage {

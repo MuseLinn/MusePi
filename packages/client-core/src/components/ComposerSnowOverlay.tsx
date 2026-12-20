@@ -339,7 +339,68 @@ function drawSnowCap(
 	flush();
 }
 
-/** Rim decoration for spring sakura, summer dew/fireflies, and autumn leaves. */
+/** Shared smooth organic bed contour for spring moss/sakura, summer grass, and autumn leaf drift. */
+function drawSeasonalBedRun(
+	ctx: CanvasRenderingContext2D,
+	width: number,
+	radius: number,
+	baseTopY: number,
+	capFill: Float32Array,
+	t: number,
+	opts: {
+		insetX: number;
+		minThick: number;
+		maxThick: number;
+		freqA: number;
+		freqB: number;
+		sway: number;
+		fillTop: string;
+		fillBottom: string;
+		stroke: string;
+	},
+): void {
+	const span = Math.max(0, width - opts.insetX * 2);
+	if (span < 12) return;
+	const step = 3;
+	const cols = Math.max(2, Math.ceil(span / step) + 1);
+	const topPts: Array<[number, number]> = [];
+	const botPts: Array<[number, number]> = [];
+	for (let i = 0; i < cols; i++) {
+		const x = Math.min(width - opts.insetX, opts.insetX + i * step);
+		const edgeY = shellTopEdgeY(x, width, radius, baseTopY);
+		const idx = Math.min(capFill.length - 1, Math.max(0, Math.round(x)));
+		const fill = capFill[idx] ?? 1;
+		const edgeTaper = smoothstep(0, Math.max(10, radius * 0.9), Math.min(x - opts.insetX, width - opts.insetX - x));
+		const wave =
+			0.5 +
+			0.3 * Math.sin(x * opts.freqA + t * opts.sway) +
+			0.2 * Math.sin(x * opts.freqB - t * opts.sway * 0.65);
+		const thick = (opts.minThick + (opts.maxThick - opts.minThick) * wave) * edgeTaper * fill;
+		topPts.push([x, edgeY - thick]);
+		botPts.push([x, edgeY + 1.1]);
+	}
+	if (topPts.length < 2) return;
+	const grad = ctx.createLinearGradient(0, baseTopY - opts.maxThick, 0, baseTopY + 1.5);
+	grad.addColorStop(0, opts.fillTop);
+	grad.addColorStop(1, opts.fillBottom);
+	ctx.save();
+	ctx.beginPath();
+	ctx.moveTo(topPts[0]![0], topPts[0]![1]);
+	for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i]![0], topPts[i]![1]);
+	for (let i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i]![0], botPts[i]![1]);
+	ctx.closePath();
+	ctx.fillStyle = grad;
+	ctx.fill();
+	ctx.strokeStyle = opts.stroke;
+	ctx.lineWidth = 0.85;
+	ctx.beginPath();
+	ctx.moveTo(topPts[0]![0], topPts[0]![1]);
+	for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i]![0], topPts[i]![1]);
+	ctx.stroke();
+	ctx.restore();
+}
+
+/** Grounded continuous rim bed + dynamic seasonal flora/accents for spring, summer, and autumn. */
 function drawSeasonalRimDecor(
 	ctx: CanvasRenderingContext2D,
 	season: Exclude<SeasonId, "winter">,
@@ -350,94 +411,144 @@ function drawSeasonalRimDecor(
 	t: number,
 	light: boolean,
 ): void {
-	const inset = Math.max(14, radius * 0.9);
+	const inset = Math.max(10, radius * 0.72);
 	const span = Math.max(0, width - inset * 2);
 	if (span <= 16) return;
 
 	ctx.save();
 	if (season === "spring") {
-		const count = Math.max(6, Math.floor(span / 46));
+		// Soft continuous sakura-petal cushion so perched pets stand solidly grounded.
+		drawSeasonalBedRun(ctx, width, radius, baseTopY, capFill, t, {
+			insetX: inset * 0.75,
+			minThick: 2.2,
+			maxThick: 5.2,
+			freqA: 0.045,
+			freqB: 0.11,
+			sway: 0.65,
+			fillTop: light ? "rgba(255, 224, 236, 0.94)" : "rgba(255, 200, 222, 0.84)",
+			fillBottom: light ? "rgba(216, 240, 222, 0.86)" : "rgba(122, 168, 136, 0.42)",
+			stroke: light ? "rgba(232, 148, 178, 0.55)" : "rgba(255, 218, 232, 0.45)",
+		});
+		const count = Math.max(8, Math.floor(span / 36));
 		for (let i = 0; i <= count; i++) {
 			const x = inset + (i / count) * span;
 			const idx = Math.min(capFill.length - 1, Math.max(0, Math.round(x)));
 			const fill = capFill[idx] ?? 1;
 			if (fill < 0.22) continue;
 			const y = shellTopEdgeY(x, width, radius, baseTopY);
-			const scale = (0.72 + 0.28 * Math.sin(i * 2.1)) * fill;
-			const sway = Math.sin(t * 1.4 + i) * 1.2;
+			const scale = (0.76 + 0.28 * Math.sin(i * 2.1 + t * 0.9)) * fill;
+			const sway = Math.sin(t * 1.55 + i * 0.8) * 1.4;
+
+			// Tiny sprouting stem underneath alternating blossoms
+			if (i % 2 === 0) {
+				ctx.strokeStyle = light ? "rgba(86, 166, 108, 0.72)" : "rgba(134, 214, 152, 0.68)";
+				ctx.lineWidth = 1.1;
+				ctx.beginPath();
+				ctx.moveTo(x, y + 0.4);
+				ctx.lineTo(x + sway * 0.7, y - 4.4 * fill);
+				ctx.stroke();
+			}
 
 			ctx.save();
-			ctx.translate(x + sway, y - 1.2);
+			ctx.translate(x + sway, y - (i % 2 === 0 ? 4.4 : 2.1) * fill);
 			ctx.scale(scale, scale);
-			ctx.fillStyle = light ? "rgba(242, 148, 178, 0.92)" : "rgba(255, 204, 224, 0.9)";
+			ctx.fillStyle = light ? "rgba(244, 152, 184, 0.94)" : "rgba(255, 206, 226, 0.92)";
 			for (let p = 0; p < 5; p++) {
 				ctx.save();
-				ctx.rotate((p * Math.PI * 2) / 5 + i * 0.4);
+				ctx.rotate((p * Math.PI * 2) / 5 + i * 0.4 + Math.sin(t * 0.8 + i) * 0.08);
 				ctx.beginPath();
 				ctx.ellipse(0, -3.1, 1.5, 2.7, 0, 0, Math.PI * 2);
 				ctx.fill();
 				ctx.restore();
 			}
-			ctx.fillStyle = light ? "rgba(214, 86, 126, 0.85)" : "rgba(255, 145, 182, 0.9)";
+			ctx.fillStyle = light ? "rgba(218, 86, 128, 0.9)" : "rgba(255, 148, 186, 0.94)";
 			ctx.beginPath();
-			ctx.arc(0, 0, 1.15, 0, Math.PI * 2);
+			ctx.arc(0, 0, 1.2, 0, Math.PI * 2);
 			ctx.fill();
 			ctx.restore();
 		}
 	} else if (season === "summer") {
-		const count = Math.max(8, Math.floor(span / 32));
+		// Lush emerald meadow bank grounding pets cleanly on warm summer grass.
+		drawSeasonalBedRun(ctx, width, radius, baseTopY, capFill, t, {
+			insetX: inset * 0.75,
+			minThick: 2.0,
+			maxThick: 4.8,
+			freqA: 0.055,
+			freqB: 0.14,
+			sway: 0.8,
+			fillTop: light ? "rgba(118, 198, 134, 0.88)" : "rgba(88, 178, 118, 0.72)",
+			fillBottom: light ? "rgba(74, 158, 98, 0.72)" : "rgba(42, 110, 68, 0.48)",
+			stroke: light ? "rgba(64, 148, 88, 0.5)" : "rgba(148, 226, 168, 0.4)",
+		});
+		const count = Math.max(10, Math.floor(span / 26));
 		for (let i = 0; i <= count; i++) {
 			const x = inset + (i / count) * span;
 			const idx = Math.min(capFill.length - 1, Math.max(0, Math.round(x)));
 			const fill = capFill[idx] ?? 1;
 			if (fill < 0.2) continue;
 			const y = shellTopEdgeY(x, width, radius, baseTopY);
-			const lean = Math.sin(t * 1.6 + i * 1.3) * 2.4;
+			const lean = Math.sin(t * 1.9 + i * 1.25) * 2.8;
 
-			ctx.strokeStyle = light ? "rgba(74, 158, 102, 0.72)" : "rgba(116, 206, 146, 0.65)";
-			ctx.lineWidth = 1.25;
+			ctx.strokeStyle = light ? "rgba(56, 148, 88, 0.82)" : "rgba(122, 214, 150, 0.76)";
+			ctx.lineWidth = 1.3;
 			ctx.beginPath();
 			ctx.moveTo(x, y + 0.5);
-			ctx.quadraticCurveTo(x + lean * 0.5, y - 3.5 * fill, x + lean, y - 6.2 * fill);
+			ctx.quadraticCurveTo(x + lean * 0.45, y - 4.0 * fill, x + lean, y - 7.4 * fill);
 			ctx.stroke();
 
 			if (i % 2 === 0) {
-				const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.7));
+				const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.6));
 				const glow = light ? "217, 152, 24" : "253, 224, 118";
-				ctx.fillStyle = `rgba(${glow}, ${(0.85 * pulse * fill).toFixed(3)})`;
+				ctx.save();
+				ctx.shadowColor = `rgba(${glow}, ${(0.75 * pulse).toFixed(3)})`;
+				ctx.shadowBlur = 5;
+				ctx.fillStyle = `rgba(${glow}, ${(0.92 * pulse * fill).toFixed(3)})`;
 				ctx.beginPath();
-				ctx.arc(x + lean, y - 6.5 * fill, 1.45, 0, Math.PI * 2);
+				ctx.arc(x + lean, y - 7.6 * fill, 1.55, 0, Math.PI * 2);
 				ctx.fill();
+				ctx.restore();
 			}
 		}
 	} else {
-		const count = Math.max(7, Math.floor(span / 38));
+		// Cozy continuous autumn leaf drift mirroring winter's snowbank thickness.
+		drawSeasonalBedRun(ctx, width, radius, baseTopY, capFill, t, {
+			insetX: inset * 0.75,
+			minThick: 2.6,
+			maxThick: 5.8,
+			freqA: 0.04,
+			freqB: 0.1,
+			sway: 0.35,
+			fillTop: light ? "rgba(242, 168, 92, 0.92)" : "rgba(226, 128, 66, 0.82)",
+			fillBottom: light ? "rgba(196, 98, 48, 0.84)" : "rgba(138, 56, 32, 0.56)",
+			stroke: light ? "rgba(182, 82, 42, 0.52)" : "rgba(248, 196, 110, 0.42)",
+		});
+		const count = Math.max(9, Math.floor(span / 32));
 		for (let i = 0; i <= count; i++) {
 			const x = inset + (i / count) * span;
 			const idx = Math.min(capFill.length - 1, Math.max(0, Math.round(x)));
 			const fill = capFill[idx] ?? 1;
 			if (fill < 0.22) continue;
 			const y = shellTopEdgeY(x, width, radius, baseTopY);
-			const rot = Math.sin(i * 1.9) * 0.45 + Math.sin(t * 1.2 + i) * 0.08;
+			const rot = Math.sin(i * 1.9) * 0.55 + Math.sin(t * 1.45 + i) * 0.11;
 			const color =
 				i % 3 === 0
 					? light
-						? "rgba(212, 102, 46, 0.9)"
-						: "rgba(244, 138, 76, 0.88)"
+						? "rgba(212, 92, 42, 0.94)"
+						: "rgba(246, 138, 76, 0.92)"
 					: i % 3 === 1
 						? light
-							? "rgba(218, 154, 42, 0.9)"
-							: "rgba(248, 194, 86, 0.88)"
+							? "rgba(224, 158, 42, 0.94)"
+							: "rgba(250, 198, 88, 0.92)"
 						: light
-							? "rgba(186, 76, 48, 0.88)"
-							: "rgba(232, 108, 78, 0.86)";
+							? "rgba(182, 66, 44, 0.92)"
+							: "rgba(234, 106, 78, 0.9)";
 			ctx.save();
-			ctx.translate(x, y - 1.3);
+			ctx.translate(x, y - 2.6 * fill);
 			ctx.rotate(rot);
 			ctx.scale(fill, fill);
 			ctx.fillStyle = color;
 			ctx.beginPath();
-			ctx.ellipse(0, 0, 4.2, 2.0, 0, 0, Math.PI * 2);
+			ctx.ellipse(0, 0, 4.6, 2.2, 0, 0, Math.PI * 2);
 			ctx.fill();
 			ctx.restore();
 		}
