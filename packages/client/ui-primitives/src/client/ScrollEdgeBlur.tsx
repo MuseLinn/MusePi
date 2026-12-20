@@ -20,9 +20,7 @@ export function ScrollEdgeBlur({ edge, overlay }: { edge: "top" | "end"; overlay
 			aria-hidden="true"
 		>
 			<span className="gui-edge-blur-tint" />
-			<span className="gui-edge-blur-layer gui-edge-blur-layer--1" />
-			<span className="gui-edge-blur-layer gui-edge-blur-layer--2" />
-			<span className="gui-edge-blur-layer gui-edge-blur-layer--3" />
+			<span className="gui-edge-blur-layer" />
 		</div>
 	);
 }
