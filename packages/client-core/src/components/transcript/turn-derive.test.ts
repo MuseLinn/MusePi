@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
+import { presentationPolicyFor } from "./presentation-policy";
 import {
 	createTurnDeriveCache,
 	deriveTurns,
@@ -142,15 +143,20 @@ describe("deriveTurns incremental caching", () => {
 		expect(r.units).toEqual(deriveTurnsUncached(prepended, false).units);
 	});
 
-	test("working flag flips the in-flight fold without touching spans", () => {
+	test("working flag keeps the live fold under standard and flips it under detailed", () => {
 		const cache = createTurnDeriveCache();
 		const entries = [...round(), userMsg(), assistantToolCall(`c${++seq}`), toolResult(`c${seq}`)];
 		const idle = deriveTurns(entries, false, cache);
 		const working = deriveTurns(entries, true, cache);
-		// The trailing round folds only when idle.
 		expect(idle.folds.length).toBe(2);
-		expect(working.folds.length).toBe(1);
+		expect(working.folds.length).toBe(2);
 		expect(deriveTurnsUncached(entries, true).folds).toEqual(working.folds);
+
+		const detailedWorking = deriveTurns(entries, true, cache, presentationPolicyFor("detailed"));
+		expect(detailedWorking.folds.length).toBe(1);
+		expect(deriveTurnsUncached(entries, true, presentationPolicyFor("detailed")).folds).toEqual(
+			detailedWorking.folds,
+		);
 	});
 
 	test("truncated tail prunes stale span entries", () => {

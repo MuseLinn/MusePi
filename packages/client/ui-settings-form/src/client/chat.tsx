@@ -266,12 +266,11 @@ export function TranscriptReadingSection(): ReactNode {
 	);
 }
 
-/** Mode labels — the same four names the reference implementation uses. */
+/** Mode labels — three grouped modes (no completely flat ungrouped mode). */
 const TRANSCRIPT_VIEW_LABELS = {
 	compact: "general.transcriptViewCompact",
 	standard: "general.transcriptViewStandard",
 	detailed: "general.transcriptViewDetailed",
-	verbose: "general.transcriptViewVerbose",
 } as const satisfies Record<TranscriptViewMode, TranslationKey>;
 
 const COLLAPSE_TIMING_LABELS: Record<CollapseTiming, TranslationKey> = {

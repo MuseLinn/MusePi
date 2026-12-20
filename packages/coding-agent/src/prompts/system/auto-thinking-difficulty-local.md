@@ -1,8 +1,8 @@
 Classify coding-request difficulty into one bucket by reasoning needed.
 
-trivial: obvious, mechanical, or direct question (rename, typo, one-liner, simple lookup).
-moderate: real localized task (small feature, normal bug fix, code explanation).
-hard: deep, multi-file, ambiguous, or tricky debugging/design.
+trivial: obvious, mechanical, one-line edit, or direct question (rename, typo, formatting, simple lookup).
+moderate: localized task or routine edit following an existing pattern (small feature, normal bug fix, UI tweak, code explanation).
+hard: real root-cause debugging, subtle concurrency, non-obvious architecture, or risky cross-system refactor.
 
 Reply exactly one: trivial, moderate, or hard.
 

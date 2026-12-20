@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
+import { presentationPolicyFor } from "./presentation-policy";
 import {
 	artifactRowSet,
 	buildRoundFolds,
@@ -109,10 +110,11 @@ describe("buildRoundFolds tail/hook exemption (design doc §C)", () => {
 		expect(folds[0]!.exempt).not.toContain(3);
 	});
 
-	test("in-flight round never folds (existing behavior preserved)", () => {
+	test("default standard groups the in-flight round; detailed leaves it open", () => {
 		const entries = [userMsg(), assistantToolCall("c1"), toolResult("c1"), assistantText("streaming…")];
-		expect(buildRoundFolds(entries, true)).toHaveLength(0);
+		expect(buildRoundFolds(entries, true)).toHaveLength(1);
 		expect(buildRoundFolds(entries, false)).toHaveLength(1);
+		expect(buildRoundFolds(entries, true, presentationPolicyFor("detailed"))).toHaveLength(0);
 	});
 });
 

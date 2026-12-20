@@ -7,12 +7,10 @@
  *
  * - `compact`   — group every round, including the running one; no live
  *                 process detail and no settled reasoning detail.
- * - `standard`  — same grouping, with the running detail and the settled
- *                 reasoning detail.
- * - `detailed`  — group historical rounds only (the running turn stays flat),
- *                 with detail and the settled duration. This is the default
- *                 and reproduces the pre-preference transcript exactly.
- * - `verbose`   — never fold or group a round.
+ * - `standard`  — default; same live grouping with running detail and settled
+ *                 reasoning duration.
+ * - `detailed`  — group historical rounds only (the running turn stays open),
+ *                 with detail and the settled duration.
  */
 
 import {
@@ -77,13 +75,6 @@ const MODE_CAPABILITIES: Readonly<Record<TranscriptViewMode, ModeCapabilities>> 
 		liveProcessDetail: true,
 		settledReasoningPreview: true,
 	},
-	verbose: {
-		mode: "verbose",
-		foldCompletedTurns: false,
-		stepGrouping: "none",
-		liveProcessDetail: false,
-		settledReasoningPreview: true,
-	},
 };
 
 /** Per-timing/reply tables: every (mode, timing, replies) triple resolves to
@@ -114,7 +105,6 @@ function buildTimingTable(
 		compact: { ...MODE_CAPABILITIES.compact, collapseTiming, foldedReplies, deferTrailingFold },
 		standard: { ...MODE_CAPABILITIES.standard, collapseTiming, foldedReplies, deferTrailingFold },
 		detailed: { ...MODE_CAPABILITIES.detailed, collapseTiming, foldedReplies, deferTrailingFold },
-		verbose: { ...MODE_CAPABILITIES.verbose, collapseTiming, foldedReplies, deferTrailingFold },
 	};
 }
 
@@ -134,8 +124,7 @@ export function presentationPolicyFor(
 	return POLICIES[collapseTiming][foldedReplies][mode];
 }
 
-/** Policy for the stored preferences — the default reading is exactly the
- *  pre-preference transcript (detailed + completion + final). */
+/** Policy for the stored preferences (default: standard + completion + final). */
 export function transcriptPresentationPolicy(): TranscriptPresentationPolicy {
 	const prefs = readTranscriptPrefs();
 	return presentationPolicyFor(prefs.transcriptView, prefs.collapseTiming, prefs.foldedReplies);

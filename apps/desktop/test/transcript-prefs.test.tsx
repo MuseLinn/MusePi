@@ -1,6 +1,6 @@
 /**
- * 会话 reading preferences: the four-tier policy, the default that reproduces
- * the pre-preference transcript, deferred collapse, folded replies, and the
+ * Transcript reading preferences: the three-tier grouped policy, live
+ * running-turn grouping as default, deferred collapse, folded replies, and the
  * three settings rows that persist the choice.
  */
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
@@ -87,7 +87,7 @@ function twoStepRound(): SessionEntry[] {
 // ── Policy ───────────────────────────────────────────────────────────────
 
 describe("transcript presentation policy", () => {
-	it("maps the four modes to their capabilities", () => {
+	it("maps the three modes to their capabilities", () => {
 		expect(presentationPolicyFor("compact")).toMatchObject({
 			mode: "compact",
 			foldCompletedTurns: true,
@@ -112,34 +112,26 @@ describe("transcript presentation policy", () => {
 			liveProcessDetail: true,
 			settledReasoningPreview: true,
 		});
-		expect(presentationPolicyFor("verbose")).toMatchObject({
-			mode: "verbose",
-			foldCompletedTurns: false,
-			stepGrouping: "none",
-			deferTrailingFold: false,
-			liveProcessDetail: false,
-			settledReasoningPreview: true,
-		});
 		// Every mode defers the trailing round under next-input — the timing
 		// is independent of the grouping choice.
-		for (const mode of ["compact", "standard", "detailed", "verbose"] as const) {
+		for (const mode of ["compact", "standard", "detailed"] as const) {
 			expect(presentationPolicyFor(mode, "next-input").deferTrailingFold).toBe(true);
 			expect(presentationPolicyFor(mode, "completion").deferTrailingFold).toBe(false);
 		}
 	});
 
-	it("defaults to the behavior the transcript had before these preferences", () => {
-		const policy = presentationPolicyFor("detailed");
+	it("defaults to standard live grouping with immediate completion folding", () => {
+		const policy = presentationPolicyFor("standard");
 		expect(policy.collapseTiming).toBe("completion");
 		expect(policy.foldedReplies).toBe("final");
 		expect(policy.deferTrailingFold).toBe(false);
-		expect(presentationPolicyFor("detailed", "completion", "final")).toBe(policy);
-		expect(presentationPolicyFor("detailed", "completion")).toBe(policy);
+		expect(presentationPolicyFor("standard", "completion", "final")).toBe(policy);
+		expect(presentationPolicyFor("standard", "completion")).toBe(policy);
 	});
 
-	it("returns a stable object per choice and keeps all sixteen distinct", () => {
+	it("returns a stable object per choice and keeps all twelve distinct", () => {
 		const policies = new Set<object>();
-		for (const mode of ["compact", "standard", "detailed", "verbose"] as const) {
+		for (const mode of ["compact", "standard", "detailed"] as const) {
 			for (const timing of ["completion", "next-input"] as const) {
 				for (const replies of ["all", "final"] as const) {
 					const policy = presentationPolicyFor(mode, timing, replies);
@@ -152,29 +144,31 @@ describe("transcript presentation policy", () => {
 				presentationPolicyFor(mode, "completion", "final"),
 			);
 		}
-		expect(policies.size).toBe(16);
+		expect(policies.size).toBe(12);
 	});
 
 	it("derives the live policy from the stored preferences", () => {
-		setTranscriptView("verbose");
+		setTranscriptView("detailed");
 		setCollapseTiming("next-input");
 		setFoldedReplies("all");
-		expect(transcriptPresentationPolicy()).toBe(presentationPolicyFor("verbose", "next-input", "all"));
+		expect(transcriptPresentationPolicy()).toBe(presentationPolicyFor("detailed", "next-input", "all"));
 	});
 });
 
-// ── Default equivalence ──────────────────────────────────────────────────
+// ── Default live grouping ────────────────────────────────────────────────
 
-describe("default reading equals the previous fixed collapse policy", () => {
-	it("folds the finished last round only once the agent stops", () => {
+describe("default reading groups every round including the running turn", () => {
+	it("groups both finished and running rounds under standard", () => {
 		const entries = twoStepRound();
 		const folds = buildRoundFolds(entries, false);
 		expect(folds).toHaveLength(1);
 		expect(buildRoundFolds(entries, false)).toEqual(
-			buildRoundFolds(entries, false, presentationPolicyFor("detailed", "completion", "final")),
+			buildRoundFolds(entries, false, presentationPolicyFor("standard", "completion", "final")),
 		);
-		// The running round streams flat (the old behavior).
-		expect(buildRoundFolds(entries, true)).toHaveLength(0);
+		// Running rounds group by default too (standard sets stepGrouping: "collapsed").
+		expect(buildRoundFolds(entries, true)).toHaveLength(1);
+		// Detailed still keeps the running round ungrouped.
+		expect(buildRoundFolds(entries, true, presentationPolicyFor("detailed"))).toHaveLength(0);
 		// The finished round folds closed: no deferral, global default decides.
 		const fold = folds[0]!;
 		expect(fold.deferred).toBe(false);
@@ -194,11 +188,11 @@ describe("default reading equals the previous fixed collapse policy", () => {
 		expect(isInsideFold(folds, 6)).toBe(false);
 	});
 
-	it("verbose folds nothing, and compact folds even the running round", () => {
+	it("compact and standard group the running round, detailed keeps it open", () => {
 		const entries = twoStepRound();
-		expect(buildRoundFolds(entries, false, presentationPolicyFor("verbose"))).toHaveLength(0);
 		expect(buildRoundFolds(entries, true, presentationPolicyFor("compact"))).toHaveLength(1);
 		expect(buildRoundFolds(entries, true, presentationPolicyFor("standard"))).toHaveLength(1);
+		expect(buildRoundFolds(entries, true, presentationPolicyFor("detailed"))).toHaveLength(0);
 	});
 });
 
@@ -488,20 +482,22 @@ describe("transcript preferences", () => {
 		localStorage.clear();
 	});
 
-	it("falls back to the defaults for missing or unknown stored values", () => {
+	it("falls back to the defaults for missing, removed, or unknown stored values", () => {
 		expect(readTranscriptPrefs()).toEqual({
-			transcriptView: "detailed",
+			transcriptView: "standard",
+			collapseTiming: "completion",
+			foldedReplies: "final",
+		});
+		localStorage.setItem(TRANSCRIPT_VIEW_KEY, "verbose");
+		localStorage.setItem(COLLAPSE_TIMING_KEY, "later");
+		localStorage.setItem(FOLDED_REPLIES_KEY, "some");
+		expect(readTranscriptPrefs()).toEqual({
+			transcriptView: "standard",
 			collapseTiming: "completion",
 			foldedReplies: "final",
 		});
 		localStorage.setItem(TRANSCRIPT_VIEW_KEY, "normal");
-		localStorage.setItem(COLLAPSE_TIMING_KEY, "later");
-		localStorage.setItem(FOLDED_REPLIES_KEY, "some");
-		expect(readTranscriptPrefs()).toEqual({
-			transcriptView: "detailed",
-			collapseTiming: "completion",
-			foldedReplies: "final",
-		});
+		expect(readTranscriptPrefs().transcriptView).toBe("standard");
 	});
 
 	it("persists each preference and notifies same-document readers", () => {
@@ -609,10 +605,10 @@ describe("settings 会话 rows", () => {
 		if (!trigger) throw new Error("no work-details trigger");
 		act(() => trigger.click());
 		const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-			node => node.textContent?.trim() === t("general.transcriptViewVerbose"),
+			node => node.textContent?.trim() === t("general.transcriptViewDetailed"),
 		);
-		if (!option) throw new Error("no verbose option");
+		if (!option) throw new Error("no detailed option");
 		act(() => option.click());
-		expect(localStorage.getItem(TRANSCRIPT_VIEW_KEY)).toBe("verbose");
+		expect(localStorage.getItem(TRANSCRIPT_VIEW_KEY)).toBe("detailed");
 	});
 });

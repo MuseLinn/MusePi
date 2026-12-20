@@ -5,14 +5,13 @@
  *
  * Three independent dimensions, stored side by side in the renderer-local
  * settings channel (like every other transcript preference). The defaults
- * reproduce the pre-existing single-policy behaviour exactly:
- * `detailed` + `completion` + `final` — historical rounds fold when they
- * finish, the in-flight turn stays flat, and only the round's final answer
- * survives the fold.
+ * group every round (including the running turn) with live detail:
+ * `standard` + `completion` + `final` — rounds fold when they finish, and
+ * only the round's final answer survives the fold.
  */
 
-/** Work-details presentation modes a reader can choose. */
-export const TRANSCRIPT_VIEW_MODES = ["compact", "standard", "detailed", "verbose"] as const;
+/** Work-details presentation modes a reader can choose (no completely flat mode). */
+export const TRANSCRIPT_VIEW_MODES = ["compact", "standard", "detailed"] as const;
 
 /** Work-details presentation mode. */
 export type TranscriptViewMode = (typeof TRANSCRIPT_VIEW_MODES)[number];
@@ -29,8 +28,8 @@ export const FOLDED_REPLIES = ["all", "final"] as const;
 /** Which assistant replies stay visible while a completed round folds. */
 export type FoldedReplies = (typeof FOLDED_REPLIES)[number];
 
-/** Default mode: historical rounds fold, the in-flight turn stays flat. */
-export const DEFAULT_TRANSCRIPT_VIEW_MODE: TranscriptViewMode = "detailed";
+/** Default mode: group every round (including the running turn) with live detail. */
+export const DEFAULT_TRANSCRIPT_VIEW_MODE: TranscriptViewMode = "standard";
 
 /** Default timing: a round folds as soon as it completes. */
 export const DEFAULT_COLLAPSE_TIMING: CollapseTiming = "completion";
