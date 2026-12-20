@@ -1,0 +1,164 @@
+/* GPU-composited thinking-effort energy layer, sweep, starfield & brand tint.
+ * Preserves LadderSliderBase hit box, magnetic drag, and 3:1 contrast contracts. */
+
+.gui-slider--thinking {
+	--gui-think-a: color-mix(in oklab, var(--color-accent) 76%, black 22%);
+	--gui-think-b: var(--color-accent);
+	--gui-think-c: color-mix(in oklab, var(--color-accent) 72%, white 28%);
+	--gui-think-glow: color-mix(in oklab, var(--color-accent) 42%, transparent);
+}
+
+.gui-slider--thinking[data-brand-tone="gemini"] {
+	--gui-think-a: #43238b;
+	--gui-think-b: #7c3aed;
+	--gui-think-c: #c084fc;
+	--gui-think-glow: rgba(168, 85, 247, 0.45);
+}
+
+.gui-slider--thinking[data-brand-tone="claude"] {
+	--gui-think-a: #8c3d28;
+	--gui-think-b: #d97757;
+	--gui-think-c: #f4b18c;
+	--gui-think-glow: rgba(217, 119, 87, 0.42);
+}
+
+.gui-slider--thinking[data-brand-tone="openai"] {
+	--gui-think-a: #0f624d;
+	--gui-think-b: #10b981;
+	--gui-think-c: #6ee7b7;
+	--gui-think-glow: rgba(16, 185, 129, 0.4);
+}
+
+.gui-slider--thinking[data-brand-tone="deepseek"] {
+	--gui-think-a: #1d3f9c;
+	--gui-think-b: #3b82f6;
+	--gui-think-c: #93c5fd;
+	--gui-think-glow: rgba(59, 130, 246, 0.42);
+}
+
+.gui-slider--thinking .gui-slider-track[data-energy-on="1"] .gui-slider-groove {
+	box-shadow:
+		0 0 calc(var(--gui-slider-energy, 0) * 14px) var(--gui-think-glow),
+		inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.gui-slider-energy,
+.gui-slider-stars {
+	position: absolute;
+	top: calc((var(--gui-slider-hit) - var(--gui-slider-track)) / 2);
+	left: 0;
+	height: var(--gui-slider-track);
+	width: calc(var(--gui-slider-inset) + (100% - var(--gui-slider-inset) * 2) * var(--gui-slider-p, 0));
+	border-radius: 999px 0 0 999px;
+	pointer-events: none;
+	overflow: hidden;
+	opacity: var(--gui-slider-energy, 0);
+	transition: opacity 200ms ease;
+}
+
+.gui-slider-energy {
+	background: linear-gradient(90deg, var(--gui-think-a), var(--gui-think-b) 48%, var(--gui-think-c));
+}
+
+.gui-slider-sweep {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, 0.28) 50%, transparent 82%);
+	transform: translate3d(100%, 0, 0);
+	animation: gui-slider-sweep 2.6s linear infinite;
+	pointer-events: none;
+}
+
+.gui-slider-star {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 3px;
+	margin-top: -1.5px;
+	pointer-events: none;
+	animation: gui-slider-star-drift linear infinite;
+}
+
+.gui-slider-star::before {
+	content: "";
+	position: absolute;
+	left: 100%;
+	top: 0;
+	width: 2.5px;
+	height: 2.5px;
+	margin-left: -1.25px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.92);
+	box-shadow: 0 0 5px var(--gui-think-c);
+	transform: scale(var(--gui-star-scale, 1));
+}
+
+.gui-slider-track[data-energy-on="0"] .gui-slider-sweep,
+.gui-slider-track[data-energy-on="0"] .gui-slider-star {
+	animation-play-state: paused;
+}
+
+.gui-slider-value--animated {
+	display: inline-block;
+	animation: gui-slider-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gui-slider-sweep {
+	0% {
+		transform: translate3d(100%, 0, 0);
+	}
+	100% {
+		transform: translate3d(-100%, 0, 0);
+	}
+}
+
+@keyframes gui-slider-star-drift {
+	0% {
+		transform: translate3d(0, 0, 0);
+		opacity: 0;
+	}
+	10%,
+	88% {
+		opacity: 1;
+	}
+	100% {
+		transform: translate3d(-100%, 0, 0);
+		opacity: 0;
+	}
+}
+
+@keyframes gui-slider-rise {
+	0% {
+		opacity: 0.25;
+		transform: translate3d(0, 4px, 0);
+	}
+	100% {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+.gui-motion-off .gui-slider-energy,
+.gui-motion-off .gui-slider-stars,
+.gui-motion-off .gui-slider-sweep,
+.gui-motion-off .gui-slider-star {
+	display: none;
+	animation: none;
+}
+
+.gui-motion-off .gui-slider-value--animated {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-slider-energy,
+	.gui-slider-stars,
+	.gui-slider-sweep,
+	.gui-slider-star {
+		display: none;
+		animation: none;
+	}
+	.gui-slider-value--animated {
+		animation: none;
+	}
+}

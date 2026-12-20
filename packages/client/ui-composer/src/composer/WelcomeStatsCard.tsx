@@ -218,6 +218,7 @@ export function WelcomeStatsCard({ rpc }: { rpc?: RpcClient | null }): ReactNode
 			return (
 				<div className="gui-welcome-stats-strip">
 					<button
+						ref={pillRef}
 						type="button"
 						className="gui-welcome-stats-pill gui-liquid-glass gui-edge-glow"
 						onClick={toggleExpanded}

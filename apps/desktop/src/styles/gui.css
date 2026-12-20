@@ -36,6 +36,7 @@
  * second-tier panel spec must win over earlier pane rules. */
 @import "./gui-side-panel.css";
 @import "./gui-pointer-light.css";
+@import "./gui-thinking-slider.css";
 @import "./gui-welcome-stats.css";
 /* The window-drag contract: the single owner of `-webkit-app-region`. After
  * every component sheet so its band/opt-out lists and its control safety net

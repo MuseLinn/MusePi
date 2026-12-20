@@ -2,6 +2,11 @@ import { t } from "@musepi/client-core";
 import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useId, useRef, useState } from "react";
 import { THINKING_LEVELS, thinkingLabel } from "./thinking-selector-shared";
+import {
+	computeThinkingEnergy,
+	THINKING_STAR_PARTICLES,
+	type ThinkingBrandTone,
+} from "./thinking-tone";
 
 /**
  * Pointer and key math for the GUI's ladders — this thinking ladder and the
@@ -190,6 +195,8 @@ export interface SliderTrackProps {
 	 *  ceiling note, so the cap is part of the slider's accessible description
 	 *  and not only a paragraph that happens to sit under it. */
 	describedBy?: string;
+	/** Optional GPU energy intensity (0..1) for the thinking ladder track. */
+	energy?: number;
 }
 
 export function SliderTrack({
@@ -202,7 +209,11 @@ export function SliderTrack({
 	ariaLabel,
 	valueText,
 	describedBy,
+	energy,
 }: SliderTrackProps): ReactNode {
+	const showEnergy = typeof energy === "number";
+	const clampedEnergy = showEnergy ? Math.max(0, Math.min(1, energy)) : 0;
+	const visibleStars = showEnergy ? Math.round(clampedEnergy * THINKING_STAR_PARTICLES.length) : 0;
 	return (
 		<div
 			className="gui-slider-track"
@@ -217,7 +228,13 @@ export function SliderTrack({
 			aria-valuetext={valueText}
 			data-dragging={slider.dragging ? "" : undefined}
 			data-disabled={disabled ? "true" : undefined}
-			style={{ "--gui-slider-p": slider.position / last } as CSSProperties}
+			data-energy-on={showEnergy && clampedEnergy > 0.02 ? "1" : "0"}
+			style={
+				{
+					"--gui-slider-p": slider.position / last,
+					...(showEnergy ? { "--gui-slider-energy": clampedEnergy } : {}),
+				} as CSSProperties
+			}
 			{...slider.handlers}
 			onKeyDown={event => {
 				if (disabled) return;
@@ -254,6 +271,31 @@ export function SliderTrack({
 			<span className="gui-slider-groove" aria-hidden="true" />
 			<span ref={slider.setRail} className="gui-slider-rail" aria-hidden="true" />
 			<span className="gui-slider-fill" aria-hidden="true" />
+			{showEnergy ? (
+				<>
+					<span className="gui-slider-energy" aria-hidden="true">
+						<span className="gui-slider-sweep" />
+					</span>
+					<span className="gui-slider-stars" aria-hidden="true">
+						{THINKING_STAR_PARTICLES.map((star, idx) =>
+							idx < visibleStars ? (
+								<span
+									key={star.id}
+									className="gui-slider-star"
+									style={
+										{
+											top: `${star.topPct}%`,
+											animationDuration: `${star.durationSec}s`,
+											animationDelay: `${star.delaySec}s`,
+											"--gui-star-scale": star.scale,
+										} as CSSProperties
+									}
+								/>
+							) : null,
+						)}
+					</span>
+				</>
+			) : null}
 			{labels.map((label, index) => (
 				<span
 					key={`${index}:${label}`}
@@ -382,6 +424,8 @@ interface LadderSliderProps {
 	/** Whether the built-in per-turn `auto` rung is part of the ladder.
 	 *  Local engines expose only the effort values their CLI names. */
 	showAuto?: boolean;
+	/** Optional provider-family tint for the energy layer on the thinking ladder. */
+	brandTone?: ThinkingBrandTone;
 	onCommit(level: string | null): void;
 }
 
@@ -394,6 +438,7 @@ export function LadderSlider({
 	hideHead = false,
 	offLabel,
 	showAuto = true,
+	brandTone = "default",
 	onCommit,
 }: LadderSliderProps): ReactNode {
 	const rungs = ladderRungs(efforts, ceiling, thinkingLabel, { offLabel, showAuto });
@@ -432,13 +477,20 @@ export function LadderSlider({
 	// description at it keeps the cap inside the control's accessible name and
 	// description instead of leaving it as a paragraph a screen reader may skip.
 	const ceilingNote = rungs.some(item => item.capped) && ceiling;
+	const energy = computeThinkingEnergy(slider.position, last);
 
 	return (
-		<div className="gui-slider" data-disabled={disabled ? "true" : undefined}>
+		<div
+			className="gui-slider gui-slider--thinking"
+			data-brand-tone={brandTone}
+			data-disabled={disabled ? "true" : undefined}
+		>
 			{hideHead ? null : (
 				<div className="gui-slider-head">
 					<span className="gui-slider-label">{t("general.agentInfoThinking")}</span>
-					<span className="gui-slider-value">{readout}</span>
+					<span key={readout} className="gui-slider-value gui-slider-value--animated">
+						{readout}
+					</span>
 				</div>
 			)}
 			<SliderTrack
@@ -450,6 +502,7 @@ export function LadderSlider({
 				ariaLabel={t("general.agentInfoThinking")}
 				valueText={readout}
 				describedBy={ceilingNote ? noteId : undefined}
+				energy={energy}
 			/>
 			{ceilingNote ? (
 				<p className="gui-agent-info-note" id={noteId}>

@@ -3,6 +3,7 @@ import {
 	type ThinkingLevel,
 	thinkingLabel,
 } from "@musepi/client-ui-settings-form";
+import { resolveThinkingBrandTone } from "@musepi/client-ui-settings-form/src/client/thinking-tone";
 import type { ReactNode } from "react";
 
 /** Re-exported so every existing `ThinkingLevel` import site keeps one home. */
@@ -32,6 +33,7 @@ export function ThinkingSection({
 	hideHead = false,
 	offLabel,
 	showAuto = true,
+	modelHint,
 	onCommit,
 }: {
 	/** Configured state: an effort, `auto`, or null for off. */
@@ -49,9 +51,12 @@ export function ThinkingSection({
 	offLabel?: string;
 	/** Local engines name their own efforts only: no synthetic `auto` rung. */
 	showAuto?: boolean;
+	/** Model or provider identifier used to pick a subtle brand tint. */
+	modelHint?: string | null;
 	onCommit(level: ThinkingLevel | null): void;
 }): ReactNode {
 	if (!efforts || efforts.length === 0) return null;
+	const brandTone = resolveThinkingBrandTone(modelHint);
 	return (
 		<div className="gui-model-think" data-model-think="">
 			<LadderSlider
@@ -62,6 +67,7 @@ export function ThinkingSection({
 				hideHead={hideHead}
 				offLabel={offLabel}
 				showAuto={showAuto}
+				brandTone={brandTone}
 				onCommit={level => onCommit(level as ThinkingLevel | null)}
 			/>
 		</div>

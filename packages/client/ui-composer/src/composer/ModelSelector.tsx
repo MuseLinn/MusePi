@@ -1254,6 +1254,7 @@ export function ModelSelector({
 						resolved={thinking.resolved ?? null}
 						efforts={thinking.efforts}
 						ceiling={thinking.ceiling ?? null}
+						modelHint={currentModelId ?? presetId ?? null}
 						onCommit={level => thinking.onCommit?.(level)}
 					/>
 				</div>
