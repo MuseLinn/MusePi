@@ -1,6 +1,10 @@
 import "./dom-shim";
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { xtermTheme } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
+import {
+	resolveTerminalSelectionText,
+	terminalTabLabel,
+	xtermTheme,
+} from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 
 /**
  * Terminal xterm palette contract: light/dark themes ship a full 16-color
@@ -159,6 +163,18 @@ describe("terminal selection attach channel", () => {
 		}
 		expect(listener).toHaveBeenCalledTimes(1);
 		expect(listener.mock.calls[0]![0].detail).toEqual({ text: "const answer = 42;" });
+	});
+
+	it("falls back to captured selection when live xterm selection was cleared to empty string on blur", () => {
+		expect(resolveTerminalSelectionText("", "captured output")).toBe("captured output");
+		expect(resolveTerminalSelectionText(undefined, "captured output")).toBe("captured output");
+		expect(resolveTerminalSelectionText("fresh selection", "captured output")).toBe("fresh selection");
+	});
+
+	it("uses defaultLabel for the session root cwd and falls back to basename for other dirs", () => {
+		expect(terminalTabLabel("/tmp/bots/bot-2", "/tmp/bots/bot-2", "小紫")).toBe("小紫");
+		expect(terminalTabLabel("/tmp/bots/bot-2", "/tmp/bots/bot-2", "  ")).toBe("bot-2");
+		expect(terminalTabLabel("/tmp/other/repo", "/tmp/bots/bot-2", "小紫")).toBe("repo");
 	});
 
 	afterEach(() => {

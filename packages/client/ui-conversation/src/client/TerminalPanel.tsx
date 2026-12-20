@@ -156,10 +156,23 @@ function baseName(p: string): string {
 	return parts[parts.length - 1] || "home";
 }
 
+/** Prefer a friendly default label (e.g. bot display name) for the session's root cwd. */
+export function terminalTabLabel(dir: string, rootCwd: string, defaultLabel?: string): string {
+	const trimmed = defaultLabel?.trim();
+	if (trimmed && dir === rootCwd) return trimmed;
+	return baseName(dir) || "shell";
+}
+
+/** Resolve the text to attach to chat: fall back to the captured selection when xterm cleared on blur. */
+export function resolveTerminalSelectionText(liveSelection: string | undefined, capturedSelection: string): string {
+	return liveSelection || capturedSelection;
+}
+
 function TerminalTab({
 	rpc,
 	cwd,
 	active,
+	defaultLabel,
 	onLabel,
 	terminalId,
 	onControlChange,
@@ -167,6 +180,7 @@ function TerminalTab({
 	rpc: RpcClient;
 	cwd: string;
 	active: boolean;
+	defaultLabel?: string;
 	onLabel(label: string): void;
 	/** When set, attach to this daemon terminal instead of opening a fresh pty. */
 	terminalId?: string;
@@ -390,9 +404,9 @@ function TerminalTab({
 		onLabelRef.current = onLabel;
 	}, [onLabel]);
 	useEffect(() => {
-		// Agent tabs keep their daemon title; only fresh ptys follow the cwd.
-		if (cwd && !terminalId) onLabelRef.current(`${baseName(cwd)}`);
-	}, [cwd, terminalId]);
+		// Agent tabs keep their daemon title; only fresh ptys follow the cwd / defaultLabel.
+		if (cwd && !terminalId) onLabelRef.current(defaultLabel?.trim() || `${baseName(cwd)}`);
+	}, [cwd, terminalId, defaultLabel]);
 
 	const handBack = async (): Promise<void> => {
 		const id = termIdRef.current;
@@ -416,9 +430,9 @@ function TerminalTab({
 		);
 	}
 	return (
-		<div className="gui-terminal-wrap">
+		<div className="gui-terminal-wrap" style={{ display: active ? undefined : "none" }}>
 			<div ref={hostRef} className="gui-terminal-host" style={{ display: active ? "block" : "none" }} />
-			{terminalId && control === "user" && !agentReleased ? (
+			{active && terminalId && control === "user" && !agentReleased ? (
 				<button
 					type="button"
 					className="gui-terminal-attach gui-terminal-handback"
@@ -429,15 +443,20 @@ function TerminalTab({
 					<span>{t("tools.terminalHandBack")}</span>
 				</button>
 			) : null}
-			{selection ? (
+			{active && selection ? (
 				<button
 					type="button"
 					className="gui-terminal-attach"
+					onMouseDown={e => {
+						// Keep xterm focused & selection intact until onClick reads it.
+						e.preventDefault();
+					}}
 					onClick={() => {
-						const text = termRef.current?.getSelection() ?? selection;
+						const text = resolveTerminalSelectionText(termRef.current?.getSelection(), selection);
 						if (!text) return;
 						window.dispatchEvent(new CustomEvent("musepi-gui-insert-text", { detail: { text } }));
 						termRef.current?.clearSelection();
+						setSelection("");
 					}}
 					aria-label={t("general.attachSelectionChat")}
 					title={t("general.attachSelectionChat")}
@@ -453,11 +472,14 @@ function TerminalTab({
 export function TerminalPanel({
 	rpc,
 	cwd,
+	defaultLabel,
 	onAllClosed,
 	sessionId,
 }: {
 	rpc: RpcClient;
 	cwd: string;
+	/** Friendly display name for tabs rooted at `cwd` (e.g. the bot's name instead of `bot-2`). */
+	defaultLabel?: string;
 	/** Last tab closed → fold the whole dock (the panel stays mounted, so
 	 *  a fresh tab is re-seeded and survives the toggle). */
 	onAllClosed?: () => void;
@@ -467,7 +489,7 @@ export function TerminalPanel({
 	// Tabs seed from the project's remembered cwd list (fresh session =
 	// same tab set as fresh pties; the pties themselves are always new).
 	const [tabs, setTabs] = useState<TabEntry[]>(() =>
-		readRememberedCwds(cwd).map((dir, i) => ({ key: i, cwd: dir, label: baseName(dir) || "shell" })),
+		readRememberedCwds(cwd).map((dir, i) => ({ key: i, cwd: dir, label: terminalTabLabel(dir, cwd, defaultLabel) })),
 	);
 	const [active, setActive] = useState(0);
 	const [dragKey, setDragKey] = useState<number | null>(null);
@@ -508,7 +530,7 @@ export function TerminalPanel({
 	if (cwd !== seedCwd) {
 		setSeedCwd(cwd);
 		const list = readRememberedCwds(cwd);
-		setTabs(list.map((dir, i) => ({ key: 1000 + i, cwd: dir, label: baseName(dir) || "shell" })));
+		setTabs(list.map((dir, i) => ({ key: 1000 + i, cwd: dir, label: terminalTabLabel(dir, cwd, defaultLabel) })));
 		seq.current = 1000 + list.length;
 		setActive(1000);
 	}
@@ -580,7 +602,7 @@ export function TerminalPanel({
 
 	const newTab = (dir: string): void => {
 		const key = seq.current++;
-		setTabs(ts => [...ts, { key, cwd: dir, label: baseName(dir) || "shell" }]);
+		setTabs(ts => [...ts, { key, cwd: dir, label: terminalTabLabel(dir, cwd, defaultLabel) }]);
 		setActive(key);
 	};
 
@@ -591,24 +613,27 @@ export function TerminalPanel({
 			// (reseed, dock toggle) only detaches.
 			void rpc.request("terminal.close", { id: closing.terminalId }).catch(() => {});
 		}
-		if (tabCountRef.current <= 1) {
-			// Closing the last tab folds the dock; a fresh tab is seeded so
-			// reopening the panel has a ready terminal.
+		const remaining = tabs.filter(x => x.key !== key);
+		if (remaining.length === 0) {
+			// Closing the last tab folds the dock; seed a fresh tab AND point
+			// active at its key so reopening the dock never lands on a blank,
+			// unselected pane.
 			onAllClosed?.();
+			const freshKey = seq.current++;
+			setTabs([{ key: freshKey, cwd, label: terminalTabLabel(cwd, cwd, defaultLabel) }]);
+			setActive(freshKey);
+			return;
 		}
-		setTabs(ts => {
-			const next = ts.filter(x => x.key !== key);
-			if (next.length === 0) next.push({ key: seq.current++, cwd, label: baseName(cwd) || "shell" });
-			return next;
-		});
+		setTabs(remaining);
 		setActive(a => {
+			if (a !== key) return a;
 			const idx = tabs.findIndex(x => x.key === key);
-			if (idx === -1) return a;
-			const remaining = tabs.filter(x => x.key !== key);
 			const target = Math.min(Math.max(idx, 0), remaining.length - 1);
-			return remaining[target]?.key ?? 0;
+			return remaining[target]?.key ?? remaining[0]!.key;
 		});
 	};
+
+	const activeKey = tabs.some(tab => tab.key === active) ? active : (tabs[0]?.key ?? active);
 
 	return (
 		<div className="gui-terminal flex h-full min-h-0 flex-col">
@@ -618,11 +643,11 @@ export function TerminalPanel({
 						key={tab.key}
 						data-terminal-tab-key={String(tab.key)}
 						role="tab"
-						aria-selected={tab.key === active}
+						aria-selected={tab.key === activeKey}
 						tabIndex={0}
 						draggable
 						className={`gui-terminal-tab group flex h-[26px] max-w-[180px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px]${
-							tab.key === active ? " gui-terminal-tab--active" : ""
+							tab.key === activeKey ? " gui-terminal-tab--active" : ""
 						}${dragKey === tab.key ? " gui-terminal-tab--dragging" : ""}${
 							dropKey === tab.key && dragKey !== tab.key ? " gui-terminal-tab--drop-target" : ""
 						}`}
@@ -685,7 +710,7 @@ export function TerminalPanel({
 							aria-label={t("settings.close")}
 							title={t("settings.close")}
 							className={`gui-term-close ml-0.5 rounded p-0.5 text-[var(--color-text-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]${
-								tab.key === active ? " block" : " hidden group-hover:block"
+								tab.key === activeKey ? " block" : " hidden group-hover:block"
 							}`}
 							onClick={e => {
 								e.stopPropagation();
@@ -713,7 +738,8 @@ export function TerminalPanel({
 						key={tab.key}
 						rpc={rpc}
 						cwd={tab.cwd}
-						active={tab.key === active}
+						active={tab.key === activeKey}
+						defaultLabel={tab.cwd === cwd ? defaultLabel : undefined}
 						terminalId={tab.terminalId}
 						onLabel={label => setTabs(ts => ts.map(x => (x.key === tab.key ? { ...x, label } : x)))}
 						onControlChange={(control, agentReleased) =>

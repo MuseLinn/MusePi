@@ -7901,6 +7901,7 @@ export function ChatView({
 						<TerminalPanel
 							rpc={rpc}
 							cwd={store?.cwd ?? project ?? ""}
+							defaultLabel={sessionBot?.name?.trim() || undefined}
 							sessionId={store?.sessionId}
 							onAllClosed={onCloseTerminal}
 						/>
