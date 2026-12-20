@@ -18,35 +18,30 @@ import {
 	recoverImportDocuments,
 } from "@musepi/client-core/src/lib/bot-identity";
 
+const BOT_UUIDV7_RE = /^bot-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 describe("freeBotId", () => {
-	test("slugs a name into the store's grammar", () => {
-		// The store accepts letters, digits, dot, dash and underscore.
-		expect(freeBotId("Marvin", [])).toBe("marvin");
-		expect(freeBotId("Hagen·统筹", [])).toBe("hagen");
-		expect(freeBotId("a b/c", [])).toBe("a-b-c");
+	test("mints a store-safe bot-UUIDv7 id decoupled from display name", () => {
+		for (const name of ["Marvin", "Hagen·统筹", "a b/c", "🎉🎉", "...x..."]) {
+			const id = freeBotId(name, []);
+			expect(id).toMatch(BOT_UUIDV7_RE);
+			expect(id.startsWith(".")).toBe(false);
+			expect(id.endsWith("-")).toBe(false);
+		}
 	});
 
-	test("a name that slugs to nothing falls back to the lane's own prefix", () => {
-		expect(freeBotId("🎉🎉", [])).toBe("bot");
-	});
-
-	test("collisions take a numeric suffix", () => {
-		expect(freeBotId("marvin", ["marvin"])).toBe("marvin-2");
-		expect(freeBotId("marvin", ["marvin", "marvin-2"])).toBe("marvin-3");
-	});
-
-	test("never produces a leading dot or a trailing separator", () => {
-		// A leading dot would be a hidden path in the store's directory layout.
-		const id = freeBotId("...x...", []);
-		expect(id.startsWith(".")).toBe(false);
-		expect(id.endsWith("-")).toBe(false);
+	test("produces unique ids for repeated creations with the same name", () => {
+		const first = freeBotId("marvin", []);
+		const second = freeBotId("marvin", [first]);
+		const third = freeBotId("marvin", [first, second]);
+		expect(new Set([first, second, third]).size).toBe(3);
 	});
 });
 
 describe("identityFromImport", () => {
 	test("reads a bare identity", () => {
 		const { id, identity } = identityFromImport({ name: "Marvin", model: "mock/m" }, []);
-		expect(id).toBe("marvin");
+		expect(id).toMatch(BOT_UUIDV7_RE);
 		expect(identity).toEqual({ name: "Marvin", model: "mock/m" });
 	});
 
@@ -121,7 +116,7 @@ describe("parseBotPackage (conservative import)", () => {
 
 	test("three segments parse; skills park for review, routines land paused and remapped", () => {
 		const parsed = parseBotPackage(pkg, []);
-		expect(parsed.id).toBe("marvin");
+		expect(parsed.id).toMatch(BOT_UUIDV7_RE);
 		expect(parsed.identity).toEqual({ name: "Marvin", title: "Reviewer" });
 		expect(parsed.persona).toEqual({ identity: "I am Marvin", soul: "Be brief", user: "Serve the team" });
 		expect(parsed.skills).toEqual([
@@ -131,15 +126,16 @@ describe("parseBotPackage (conservative import)", () => {
 		const routine = parsed.routines[0]!;
 		expect(routine.enabled).toBe(false);
 		expect(routine).not.toHaveProperty("state");
-		expect(routine.target).toEqual({ kind: "session", sessionId: "bot:marvin" });
-		expect(routine.botId).toBe("marvin");
+		expect(routine.target).toEqual({ kind: "session", sessionId: `bot:${parsed.id}` });
+		expect(routine.botId).toBe(parsed.id);
 	});
 
-	test("remaps bot targets onto the minted id when the slug collides", () => {
+	test("remaps bot targets onto the minted id without colliding with taken ids", () => {
 		const parsed = parseBotPackage(pkg, ["marvin"]);
-		expect(parsed.id).toBe("marvin-2");
-		expect((parsed.routines[0]!.target as { sessionId: string }).sessionId).toBe("bot:marvin-2");
-		expect(parsed.routines[0]!.botId).toBe("marvin-2");
+		expect(parsed.id).toMatch(BOT_UUIDV7_RE);
+		expect(parsed.id).not.toBe("marvin");
+		expect((parsed.routines[0]!.target as { sessionId: string }).sessionId).toBe(`bot:${parsed.id}`);
+		expect(parsed.routines[0]!.botId).toBe(parsed.id);
 	});
 
 	test("a credential-shaped key anywhere refuses the whole package", () => {
@@ -270,7 +266,8 @@ describe("parseBotPackage (conservative import)", () => {
 				return {};
 			},
 		};
-		const summary = await applyBotPackage(rpc, parseBotPackage(pkg, []));
+		const parsed = parseBotPackage(pkg, []);
+		const summary = await applyBotPackage(rpc, parsed);
 		expect(summary).toEqual({ skillsParked: 1, routinesCreated: 1, appDraftsCreated: 0, warnings: [] });
 		expect(calls.map(c => c[0])).toEqual([
 			"bot.upsert",
@@ -281,7 +278,7 @@ describe("parseBotPackage (conservative import)", () => {
 			"cron.upsert",
 		]);
 		const upsert = calls[0]![1] as Record<string, unknown>;
-		expect(upsert).toMatchObject({ id: "marvin", name: "Marvin" });
+		expect(upsert).toMatchObject({ id: parsed.id, name: "Marvin" });
 		const routineWrite = calls.at(-1)![1] as { task: Record<string, unknown> };
 		expect(routineWrite.task.enabled).toBe(false);
 	});

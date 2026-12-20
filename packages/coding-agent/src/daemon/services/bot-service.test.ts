@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parkPendingLearning, readPendingLearnings } from "../../bots/learnings";
@@ -860,8 +860,11 @@ describe("BotService avatar photo", () => {
 		service.upsert({ id: "marvin", name: "Marvin" });
 		service.avatarWrite({ id: "marvin", dataUrl: pngUrl });
 		service.upsert({ id: "marvin", name: "Marvin", avatar: "photo" });
-		// The copy's photo path is blocked by a directory where the file goes.
-		mkdirSync(join(botsDir(agentDir), "marvin-copy", "avatar.png"), { recursive: true });
+		// Replace the source avatar file with a directory so copying it fails cleanly
+		// regardless of the minted copy id.
+		const sourcePhoto = join(botsDir(agentDir), "marvin", "avatar.png");
+		rmSync(sourcePhoto, { force: true });
+		mkdirSync(sourcePhoto, { recursive: true });
 		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.photoDropped).toBe(true);
 		expect(readBot(copy.id, agentDir)?.avatar).toBeUndefined();

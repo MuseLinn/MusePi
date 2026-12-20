@@ -2331,6 +2331,15 @@ export class DaemonSessionHost {
 		if (byName.length > 1) {
 			return { error: `${byName.length} bots are named "${target}"; use an id instead` };
 		}
+		// Unambiguous ID-prefix fallback (min 6 chars) so models can safely use
+		// a short UUID prefix without failing on a full 40-char id.
+		if (target.length >= 6) {
+			const byPrefix = bots.filter(bot => bot.id.startsWith(target));
+			if (byPrefix.length === 1) return { botId: byPrefix[0]!.id, name: byPrefix[0]!.name };
+			if (byPrefix.length > 1) {
+				return { error: `${byPrefix.length} bots match id prefix "${target}"; pass a longer id` };
+			}
+		}
 		return { error: `no bot matches "${target}" (neither an id nor a display name)` };
 	}
 
@@ -2359,6 +2368,15 @@ export class DaemonSessionHost {
 			return { groupId: byName[0]!.id, name: byName[0]!.name, memberIds: [...byName[0]!.memberIds] };
 		if (byName.length > 1) {
 			return { error: `${byName.length} groups are named "${target}"; use an id instead` };
+		}
+		if (target.length >= 6) {
+			const byPrefix = groups.filter(group => group.id.startsWith(target));
+			if (byPrefix.length === 1) {
+				return { groupId: byPrefix[0]!.id, name: byPrefix[0]!.name, memberIds: [...byPrefix[0]!.memberIds] };
+			}
+			if (byPrefix.length > 1) {
+				return { error: `${byPrefix.length} groups match id prefix "${target}"; pass a longer id` };
+			}
 		}
 		return { error: `no group matches "${target}" (neither an id nor a display name)` };
 	}
