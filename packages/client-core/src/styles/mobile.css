@@ -183,7 +183,20 @@ svg {
    div carries the same class as the button inside it. Styling the bare class
    painted the transparent wrapper, so the visible button stayed flat — measured
    as a null background on the element the row actually shows. */
-[data-surface="mobile"] button.sh-connect-method:not(.sh-connect-method--scan),
+[data-surface="mobile"] .sh-connect-methods > button.sh-connect-method:not(.sh-connect-method--scan) {
+	background: var(--bg-raised);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 9%, transparent);
+	box-shadow:
+		0 1px 2px oklch(0 0 0 / 5%),
+		0 6px 20px oklch(0 0 0 / 6%);
+}
+/* Inside the unified methods card, accordion header buttons stay flush so the
+   row never paints a second card box inside the card. */
+[data-surface="mobile"] .sh-connect-methods div.sh-connect-method > button.sh-connect-method {
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+}
 .sh-tab-scene .sh-setting-group,
 [data-surface="mobile"] .sh-setting-group,
 .sh-tab-scene .sh-mobile-computers,

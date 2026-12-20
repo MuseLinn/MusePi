@@ -3,6 +3,7 @@ import {
 	AudioLines,
 	Bell,
 	Check,
+	ChevronLeft,
 	ChevronRight,
 	Database,
 	Info,
@@ -11,7 +12,10 @@ import {
 	Monitor,
 	Palette,
 	Pencil,
+	Sparkles,
+	SunMoon,
 	Trash2,
+	Type,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { setLocale, type TranslationKey, t } from "../../i18n/index.js";
@@ -131,6 +135,7 @@ function AccentSwatches(): ReactNode {
 			{ACCENT_PRESETS.map(preset => {
 				const label = t(ACCENT_LABEL[preset.id as Exclude<AccentPreference, "custom">]);
 				const selected = accent === preset.id;
+				const isTheme = preset.id === "theme";
 				return (
 					<button
 						key={preset.id}
@@ -141,10 +146,15 @@ function AccentSwatches(): ReactNode {
 						title={label}
 						className="sh-accent-swatch-btn"
 						data-accent={preset.id}
+						data-preset={preset.id}
 						onClick={() => setAccent(preset.id)}
 					>
 						<span className="sh-accent-swatch" aria-hidden="true">
-							{selected && <Check size={14} strokeWidth={3} className="sh-accent-swatch-check" />}
+							{selected ? (
+								<Check size={14} strokeWidth={3} className="sh-accent-swatch-check" />
+							) : isTheme ? (
+								<Sparkles size={12} strokeWidth={2.4} className="sh-accent-swatch-glyph" />
+							) : null}
 						</span>
 					</button>
 				);
@@ -233,7 +243,14 @@ function MobileComputers({
 	return (
 		<div className="sh-mobile-computers">
 			{hosts === null && <div className="sh-mobile-computers-empty">{t("settings.savedHostsLoading")}</div>}
-			{hosts?.length === 0 && <div className="sh-mobile-computers-empty">{t("settings.noSavedHostsYet")}</div>}
+			{hosts?.length === 0 && (
+				<div className="sh-mobile-computers-empty">
+					<span className="sh-mobile-computers-empty-ico" aria-hidden="true">
+						<Monitor size={18} />
+					</span>
+					<span>{t("settings.noSavedHostsYet")}</span>
+				</div>
+			)}
 			{hosts?.map(host => {
 				const isCurrent = host.id === currentId;
 				const address = host.candidates[0]?.address ?? "";
@@ -511,7 +528,7 @@ function SettingsSubPage({
 					aria-label={t("agents.botManageBack")}
 					{...pressableProps()}
 				>
-					<ChevronRight size={18} aria-hidden="true" />
+					<ChevronLeft size={20} aria-hidden="true" />
 				</button>
 				<h2>{title}</h2>
 			</header>
@@ -898,7 +915,7 @@ export function MobileSettings({
 				<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
 				<div className="sh-setting-group">
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.theme")} icon={Palette} tile="theme" />
+						<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
 						<ThemeToggle />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
@@ -906,7 +923,7 @@ export function MobileSettings({
 						<AccentSwatches />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.interfaceFontSize")} icon={Monitor} tile="font" />
+						<SettingLabel label={t("settings.interfaceFontSize")} icon={Type} tile="font" />
 						<InterfaceFontSizeControl />
 					</div>
 					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">

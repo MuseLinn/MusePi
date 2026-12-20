@@ -2431,6 +2431,7 @@ export const settings = {
 	"settings.pairCode": "Use a pair code",
 	"settings.enter6DigitCode": "Enter the 6-digit code and computer address",
 	"settings.pasteJoinLink": "Use a remote access link",
+	"settings.pasteJoinLinkHint": "Paste a relay or tunnel link",
 	"settings.skipNow": "Skip for now",
 	"settings.notConnectedYetConnect": "Not connected yet — connect to a computer to view sessions",
 	"settings.connectComputer": "Connect to a computer",

@@ -68,9 +68,12 @@ export default {
 				sections: sections.length,
 				untitledSections: headings.filter(title => title.length === 0).length,
 				// The two things that exist ONLY while connected: a way out, and
-				// the voice section that talks to this session.
+				// the voice destination row (VoicePanel itself lives on a sub-page
+				// per settings-hub-contract).
 				hasDisconnect: body.querySelector(".sh-mobile-disconnect") !== null,
-				hasVoice: sections.some(section => section.classList.contains("sh-mobile-settings-voice")),
+				hasVoice: [...body.querySelectorAll<HTMLElement>(".sh-mobile-setting-row")].some(
+					row => row.querySelector(".sh-setting-tile[data-tile='voice']") !== null,
+				),
 				// "Connected" is stated on the saved-computers section, so the row
 				// for the computer in use is not just another entry.
 				statesConnected: body.textContent?.includes("已连接") ?? false,

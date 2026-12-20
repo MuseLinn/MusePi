@@ -1978,7 +1978,7 @@ function ModelThinkingSheet({
 	open: boolean;
 	onClose(): void;
 }): ReactNode {
-	const [stage, setStage] = useState<"hidden" | "settings.open" | "closing">(open ? "settings.open" : "hidden");
+	const [stage, setStage] = useState<"hidden" | "open" | "closing">(open ? "open" : "hidden");
 	const model = usePeerSelector(client, s => s.state?.model ?? null);
 	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
 	// The catalogue travels on the welcome frame, not on `state`, so it is read
@@ -1989,7 +1989,7 @@ function ModelThinkingSheet({
 	const currentModelId = model === null || !model.provider || !model.id ? null : `${model.provider}/${model.id}`;
 	const current: ThinkingLadder = isThinkingLadder(thinking) ? thinking : "auto";
 	useEffect(() => {
-		setStage(prev => (open ? "settings.open" : prev === "settings.open" ? "closing" : "hidden"));
+		setStage(prev => (open ? "open" : prev === "open" ? "closing" : "hidden"));
 	}, [open]);
 	useEffect(() => {
 		if (!open) return;
@@ -2091,25 +2091,47 @@ function ModelThinkingSheet({
 							</div>
 						</>
 					) : null}
-					<p className="sh-mt-divider">{t("transcript.thinkingLevel")}</p>
-					<div className="sh-mt-list" role="listbox" aria-label={t("transcript.thinkingLevel")}>
-						{THINKING_LADDER.map(level => (
-							<button
-								key={level}
-								type="button"
-								role="option"
-								aria-selected={level === current}
-								className={`sh-mt-row${level === current ? " sh-mt-row--active" : ""}`}
-								onClick={() => {
-									client.sendThinkingLevel(level);
-									onClose();
-									haptic(12);
+					<div className="sh-mt-think-head">
+						<p className="sh-mt-divider sh-mt-think-label">{t("transcript.thinkingLevel")}</p>
+						<span className="sh-mt-think-badge">{t(THINKING_KEY[current])}</span>
+					</div>
+					<div className="sh-mt-think-panel">
+						<div className="sh-mt-energy" aria-hidden="true">
+							<span
+								className="sh-mt-energy-fill"
+								style={{
+									width: `${
+										current === "auto"
+											? 62
+											: current === "off"
+												? 6
+												: Math.round(((THINKING_LADDER.indexOf(current) + 1) / (THINKING_LADDER.length - 1)) * 100)
+									}%`,
 								}}
-							>
-								<span>{t(THINKING_KEY[level])}</span>
-								{level === current ? <Check size={14} aria-hidden /> : null}
-							</button>
-						))}
+							/>
+						</div>
+						<div className="sh-mt-think-grid" role="listbox" aria-label={t("transcript.thinkingLevel")}>
+							{THINKING_LADDER.map(level => {
+								const active = level === current;
+								return (
+									<button
+										key={level}
+										type="button"
+										role="option"
+										aria-selected={active}
+										data-thinking-option={level}
+										className={`sh-mt-think-chip${active ? " sh-mt-think-chip--active" : ""}`}
+										onClick={() => {
+											client.sendThinkingLevel(level);
+											onClose();
+											haptic(12);
+										}}
+									>
+										<span>{t(THINKING_KEY[level])}</span>
+									</button>
+								);
+							})}
+						</div>
 					</div>
 				</div>
 			</div>

@@ -2318,6 +2318,7 @@ export const settings = {
 	"settings.pairCode": "使用配对码",
 	"settings.enter6DigitCode": "输入 6 位配对码和电脑地址",
 	"settings.pasteJoinLink": "使用远程访问链接",
+	"settings.pasteJoinLinkHint": "粘贴中继或隧道链接，跨网接入",
 	"settings.skipNow": "暂时跳过",
 	"settings.notConnectedYetConnect": "尚未连接 — 连接电脑后即可查看会话",
 	"settings.connectComputer": "连接电脑",

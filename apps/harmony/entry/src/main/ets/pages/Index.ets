@@ -3652,8 +3652,13 @@ struct Index {
 					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
+					.constraintSize({ minHeight: 44 })
 					.textAlign(TextAlign.Center)
 					.padding({ top: 10, bottom: 6 })
+					.stateStyles({
+						pressed: { .opacity(0.6) },
+					})
+					.animation({ duration: 150, curve: Curve.FastOutSlowIn })
 					.onClick(() => {
 						this.skipConnect();
 					})
@@ -3686,10 +3691,19 @@ struct Index {
 	disconnectedRow() {
 		Column({ space: 18 }) {
 			Column({ space: 10 }) {
-				Image($r('app.media.tab_connect'))
-					.width(36)
-					.height(36)
-					.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
+				Row() {
+					Image($r('app.media.tab_connect'))
+						.width(28)
+						.height(28)
+						.fillColor(this.accentTint(this.window.themeDark ? 0.92 : 0.85))
+				}
+				.width(64)
+				.height(64)
+				.borderRadius(32)
+				.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
+				.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.3 : 0.24) })
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
 				Text($r('app.string.disconnected_title'))
 					.fontSize(this.nativeFontSize(22))
 					.fontWeight(FontWeight.Bold)
@@ -3857,16 +3871,39 @@ struct Index {
 				ForEach(this.connectHosts, (row: ConnectHostRow, index: number) => {
 					Column({ space: 0 }) {
 						Row({ space: 12 }) {
-							Image($r('app.media.brand_32'))
-								.width(28)
-								.height(28)
+							Row() {
+								Image($r('app.media.tab_connect'))
+									.width(20)
+									.height(20)
+									.fillColor(index === 0 ? this.accentHex : this.secondaryTextColor())
+							}
+							.width(38)
+							.height(38)
+							.borderRadius(12)
+							.backgroundColor(index === 0
+								? this.accentTint(this.window.themeDark ? 0.18 : 0.14)
+								: this.chipBg())
+							.justifyContent(FlexAlign.Center)
+							.alignItems(VerticalAlign.Center)
 							Column({ space: 2 }) {
-								Text(row.label)
-									.fontSize(this.nativeFontSize(16))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.primaryTextColor())
-									.maxLines(1)
-									.textOverflow({ overflow: TextOverflow.Ellipsis })
+								Row({ space: 6 }) {
+									Text(row.label)
+										.fontSize(this.nativeFontSize(16))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.primaryTextColor())
+										.maxLines(1)
+										.textOverflow({ overflow: TextOverflow.Ellipsis })
+										.layoutWeight(1)
+									if (index === 0) {
+										Row()
+											.width(6)
+											.height(6)
+											.borderRadius(3)
+											.backgroundColor(this.accentHex)
+									}
+								}
+								.width('100%')
+								.alignItems(VerticalAlign.Center)
 								if (row.subtitle !== '') {
 									Text(row.subtitle)
 										.fontSize(this.nativeFontSize(12))
@@ -3882,18 +3919,22 @@ struct Index {
 								.fontColor(this.secondaryTextColor())
 						}
 						.width('100%')
-						.constraintSize({ minHeight: 60 })
-						.padding({ left: 14, right: 14 })
+						.constraintSize({ minHeight: 62 })
+						.padding({ left: 14, right: 14, top: 6, bottom: 6 })
 						.alignItems(VerticalAlign.Center)
 						.stateStyles({
-							pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
+							pressed: {
+								.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16))
+								.scale({ x: 0.99, y: 0.99 })
+							},
 						})
+						.animation({ duration: 150, curve: Curve.FastOutSlowIn })
 						.onClick(() => {
 							this.connectHost(row.id);
 						})
 						.accessibilityText(`${row.label} ${row.subtitle}`)
 						if (index < this.connectHosts.length - 1) {
-							Divider().color(this.hairline()).margin({ left: 54, right: 14 })
+							Divider().color(this.hairline()).margin({ left: 62, right: 14 })
 						}
 					}
 					.width('100%')
@@ -3921,38 +3962,41 @@ struct Index {
 	@Builder
 	connectMethodGroup() {
 		Column({ space: 0 }) {
-			Button() {
-				Row({ space: 8 }) {
-					Image($r('app.media.shortcut_scan'))
-						.width(20)
-						.height(20)
-						.fillColor(this.sheetActionFg())
-					Text($r('app.string.connect_scan'))
-						.fontSize(this.nativeFontSize(16))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.sheetActionFg())
+			Column() {
+				Button() {
+					Row({ space: 8 }) {
+						Image($r('app.media.shortcut_scan'))
+							.width(20)
+							.height(20)
+							.fillColor(this.sheetActionFg())
+						Text($r('app.string.connect_scan'))
+							.fontSize(this.nativeFontSize(16))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.sheetActionFg())
+					}
 				}
+				.width('100%')
+				.height(52)
+				.type(ButtonType.Normal)
+				.borderRadius(14)
+				.backgroundColor(this.tabSelectedColor())
+				.stateStyles({
+					pressed: {
+						.scale({ x: 0.97, y: 0.97 })
+						.opacity(0.9)
+					},
+				})
+				.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
+				.onClick(() => {
+					this.openScanner();
+				})
 			}
 			.width('100%')
-			.height(52)
-			.type(ButtonType.Normal)
-			.borderRadius(12)
-			.backgroundColor(this.tabSelectedColor())
-			.margin({ left: 12, right: 12, top: 12 })
-			.stateStyles({
-				pressed: {
-					.scale({ x: 0.97, y: 0.97 })
-					.opacity(0.9)
-				},
-			})
-			.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-			.onClick(() => {
-				this.openScanner();
-			})
-			Divider().color(this.hairline()).margin({ left: 54, right: 14, top: 12 })
+			.padding({ left: 12, right: 12, top: 12 })
+			Divider().color(this.hairline()).margin({ left: 64, right: 14, top: 12 })
 			this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair'),
 				$r('app.string.sheet_pair_hint'), 1)
-			Divider().color(this.hairline()).margin({ left: 48, right: 14 })
+			Divider().color(this.hairline()).margin({ left: 64, right: 14 })
 			this.connectMethodRow($r('app.media.connect_link'), $r('app.string.connect_link'),
 				$r('app.string.sheet_link_hint'), 2)
 		}
@@ -3971,10 +4015,18 @@ struct Index {
 	@Builder
 	connectMethodRow(icon: Resource, title: Resource, subtitle: Resource, kind: number) {
 		Row({ space: 12 }) {
-			Image(icon)
-				.width(22)
-				.height(22)
-				.fillColor(this.secondaryTextColor())
+			Row() {
+				Image(icon)
+					.width(20)
+					.height(20)
+					.fillColor(this.primaryTextColor())
+			}
+			.width(38)
+			.height(38)
+			.borderRadius(12)
+			.backgroundColor(this.chipBg())
+			.justifyContent(FlexAlign.Center)
+			.alignItems(VerticalAlign.Center)
 			Column({ space: 2 }) {
 				Text(title)
 					.fontSize(this.nativeFontSize(16))
@@ -3983,6 +4035,8 @@ struct Index {
 				Text(subtitle)
 					.fontSize(this.nativeFontSize(12))
 					.fontColor(this.secondaryTextColor())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
 			}
 			.alignItems(HorizontalAlign.Start)
 			.layoutWeight(1)
@@ -3991,12 +4045,16 @@ struct Index {
 				.fontColor(this.secondaryTextColor())
 		}
 		.width('100%')
-		.constraintSize({ minHeight: 60 })
-		.padding({ left: 14, right: 14 })
+		.constraintSize({ minHeight: 62 })
+		.padding({ left: 14, right: 14, top: 6, bottom: 6 })
 		.alignItems(VerticalAlign.Center)
 		.stateStyles({
-			pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16)) },
+			pressed: {
+				.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16))
+				.scale({ x: 0.99, y: 0.99 })
+			},
 		})
+		.animation({ duration: 150, curve: Curve.FastOutSlowIn })
 		.onClick(() => {
 			if (kind === 1) {
 				this.openPairSheet();

@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, KeyRound, Link2, Monitor, Pencil, ScanLine, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, KeyRound, Link2, Monitor, Pencil, ScanLine, Smartphone, X } from "lucide-react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t, tLoose } from "../../i18n/index.js";
@@ -264,38 +264,41 @@ function SavedComputers({
 										<Monitor size={18} />
 									</span>
 									<span className="sh-connect-recent-copy">
-										<span className="sh-connect-recent-name">{host.label}</span>
+										<span className="sh-connect-recent-head">
+											<span className="sh-connect-recent-name">{host.label}</span>
+											{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
+										</span>
 										{subtitle !== "" && <span className="sh-connect-recent-link">{subtitle}</span>}
 									</span>
-									{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
-									<ArrowUpRight className="sh-connect-recent-open" size={16} aria-hidden="true" />
 								</button>
 							)}
 							{!editing && (
-								<button
-									type="button"
-									className="sh-btn sh-btn-icon sh-connect-recent-rename"
-									title={t("settings.rename")}
-									aria-label={`${t("settings.rename")} ${host.label}`}
-									onClick={() => {
-										setDraft(host.label);
-										renameCancelled.current = false;
-										setEditingId(host.id);
-									}}
-								>
-									<Pencil size={14} />
-								</button>
-							)}
-							{!editing && (
-								<button
-									type="button"
-									className="sh-btn sh-btn-icon sh-connect-recent-rm"
-									title={t("general.remove")}
-									aria-label={`${t("general.remove")} ${host.label}`}
-									onClick={() => onRemove(host.id)}
-								>
-									<X size={15} />
-								</button>
+								<div className="sh-connect-recent-acts">
+									<button
+										type="button"
+										className="sh-connect-recent-act sh-connect-recent-rename"
+										title={t("settings.rename")}
+										aria-label={`${t("settings.rename")} ${host.label}`}
+										onClick={() => {
+											setDraft(host.label);
+											renameCancelled.current = false;
+											setEditingId(host.id);
+										}}
+										{...pressableProps()}
+									>
+										<Pencil size={14} aria-hidden="true" />
+									</button>
+									<button
+										type="button"
+										className="sh-connect-recent-act sh-connect-recent-rm"
+										title={t("general.remove")}
+										aria-label={`${t("general.remove")} ${host.label}`}
+										onClick={() => onRemove(host.id)}
+										{...pressableProps()}
+									>
+										<X size={15} aria-hidden="true" />
+									</button>
+								</div>
 							)}
 						</div>
 					);
@@ -757,6 +760,7 @@ export function ConnectScreen({
 							</span>
 							<span className="sh-connect-method-body">
 								<span className="sh-connect-method-title">{t("settings.scanQrCode")}</span>
+								<span className="sh-connect-method-desc">{t("settings.scanDesktopShareQr")}</span>
 							</span>
 							<ArrowUpRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
 						</button>
@@ -783,6 +787,7 @@ export function ConnectScreen({
 							</span>
 							<span className="sh-connect-method-body">
 								<span className="sh-connect-method-title">{t("settings.pairCode")}</span>
+								<span className="sh-connect-method-desc">{t("settings.enter6DigitCode")}</span>
 							</span>
 							<ChevronRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
 						</button>
@@ -829,7 +834,10 @@ export function ConnectScreen({
 										<div className="sh-connect-pair-quick">
 											<span className="sh-field-label">{t("settings.nearbyComputers")}</span>
 											{discovered.length === 0 ? (
-												<p className="sh-field-hint">{t("settings.scanningNearby")}</p>
+												<p className="sh-field-hint sh-connect-scanning">
+													<span className="sh-connect-radar-dot" aria-hidden="true" />
+													<span>{t("settings.scanningNearby")}</span>
+												</p>
 											) : (
 												<div className="sh-connect-pair-found">
 													{discovered.map(host => (
@@ -908,6 +916,7 @@ export function ConnectScreen({
 							</span>
 							<span className="sh-connect-method-body">
 								<span className="sh-connect-method-title">{t("settings.pasteJoinLink")}</span>
+								<span className="sh-connect-method-desc">{t("settings.pasteJoinLinkHint")}</span>
 							</span>
 							<ChevronRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
 						</button>
@@ -971,6 +980,7 @@ export function ConnectScreen({
 				 *  what the desktop's session list shows. Read-only; the editable
 				 *  name lives on the link form below, where connecting needs it. */}
 				<div className="sh-connect-device">
+					<Smartphone className="sh-connect-device-ico" size={14} aria-hidden="true" />
 					<span className="sh-connect-device-label">{t("settings.mobile.thisDevice")}</span>
 					<span className="sh-connect-device-name" title={t("settings.mobile.thisDeviceHint")}>
 						{name.trim() !== "" ? name.trim() : t("settings.myPhone")}
