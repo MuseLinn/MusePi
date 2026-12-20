@@ -1530,32 +1530,33 @@ function AppInner(): ReactNode {
 		const pill = band?.querySelector<HTMLElement>(".gui-split-grip");
 		band?.setAttribute("data-resizing", "");
 		pill?.setAttribute("data-resizing", "");
-		// Move a GPU-composited 2px guide line during the drag instead of
-		// mutating `--gui-side-w` per frame: changing the root custom property
-		// invalidates the whole shell layout and forces backdrop-filter layers
-		// to re-blur on every animation frame. Commit width once on release.
+		// Show an isolated dashed preview box matching the sidebar card instead
+		// of mutating `--gui-side-w` per frame, so drag moves never reflow the
+		// shell or re-blur glass layers.
 		const shell = document.querySelector<HTMLElement>(".gui-shell");
+		const sidePane = document.querySelector<HTMLElement>(".gui-pane-side");
+		const paneRect = sidePane?.getBoundingClientRect();
 		const bandRect = band?.getBoundingClientRect();
-		const guide = document.createElement("div");
-		guide.className = "gui-resize-guide";
-		guide.setAttribute("aria-hidden", "true");
-		guide.style.top = `${bandRect ? bandRect.top : 0}px`;
-		guide.style.height = `${bandRect ? bandRect.height : window.innerHeight}px`;
-		guide.style.left = `${bandRect ? bandRect.left + bandRect.width / 2 - 1 : startX - 1}px`;
-		guide.style.transform = "translate3d(0, 0, 0)";
-		document.body.appendChild(guide);
-		requestAnimationFrame(() => guide.setAttribute("data-active", ""));
+		const preview = document.createElement("div");
+		preview.className = "gui-resize-preview";
+		preview.setAttribute("aria-hidden", "true");
+		preview.style.top = `${paneRect ? paneRect.top : bandRect ? bandRect.top : 0}px`;
+		preview.style.height = `${paneRect ? paneRect.height : bandRect ? bandRect.height : window.innerHeight}px`;
+		preview.style.left = `${paneRect ? paneRect.left : 0}px`;
+		preview.style.width = `${paneRect ? paneRect.width : startW}px`;
+		document.body.appendChild(preview);
+		requestAnimationFrame(() => preview.setAttribute("data-active", ""));
 		let latest = startW;
 		let moved = false;
 		let frame = 0;
-		const applyGuide = (): void => {
+		const applyPreview = (): void => {
 			frame = 0;
-			guide.style.transform = `translate3d(${latest - startW}px, 0, 0)`;
+			preview.style.width = `${latest}px`;
 		};
 		const onMove = (e: MouseEvent): void => {
 			latest = Math.min(max, Math.max(min, startW + (e.clientX - startX)));
 			moved = true;
-			if (!frame) frame = requestAnimationFrame(applyGuide);
+			if (!frame) frame = requestAnimationFrame(applyPreview);
 		};
 		const onUp = (): void => {
 			document.removeEventListener("mousemove", onMove);
@@ -1563,16 +1564,21 @@ function AppInner(): ReactNode {
 			window.removeEventListener("blur", onUp);
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
-			guide.remove();
-			document.body.classList.remove("gui-resizing");
+			preview.remove();
 			band?.removeAttribute("data-resizing");
 			pill?.removeAttribute("data-resizing");
-			// Commit the final width once so layout, state, and storage agree
-			// with zero per-frame reflow during the drag.
+			// Commit the final width while `body.gui-resizing` keeps width
+			// transitions suppressed, then release the flag after paint so the
+			// sidebar snaps in one frame instead of running its 220ms fold ease.
 			if (moved) {
 				shell?.style.setProperty("--gui-side-w", `${latest}px`);
 				writeSideWidth(latest);
 			}
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					document.body.classList.remove("gui-resizing");
+				});
+			});
 		};
 		document.addEventListener("mousemove", onMove);
 		document.addEventListener("mouseup", onUp);

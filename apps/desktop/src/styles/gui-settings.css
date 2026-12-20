@@ -6441,15 +6441,16 @@ html.gui-view-transition .gui-palette--vt-leaving {
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-split-grip,
-	.gui-resize-guide {
+	.gui-resize-guide,
+	.gui-resize-preview {
 		transition: none;
 	}
 }
 
-/* Shared GPU-composited resize guide line used by the left sidebar, right
- * panel, and split-pane dividers. Restrained translucent hairline with a soft
- * halo and tapered ends so it reads crisply on both light and dark glass
- * without triggering per-frame layout or blur passes. */
+/* Shared GPU-composited resize guide line used by split-pane dividers.
+ * Restrained translucent hairline with a soft halo and tapered ends so it
+ * reads crisply on both light and dark glass without triggering layout or
+ * blur passes. */
 .gui-resize-guide {
 	position: fixed;
 	pointer-events: none;
@@ -6485,7 +6486,30 @@ html.gui-view-transition .gui-palette--vt-leaving {
 	opacity: 1;
 }
 
-.gui-motion-off .gui-resize-guide {
+/* Shared dashed preview box for left/right panel resize drags.
+ * `contain: strict` isolates this empty overlay from the shell, chat,
+ * iframes, and backdrop-filter layers so resizing it never triggers page
+ * reflow while keeping 1px dashed borders and card corners razor-sharp. */
+.gui-resize-preview {
+	position: fixed;
+	pointer-events: none;
+	z-index: var(--z-system, 10000);
+	contain: strict;
+	border-radius: var(--radius-2xl, 16px);
+	border: 1px dashed color-mix(in oklab, var(--color-accent, currentColor) 52%, transparent);
+	background: color-mix(in oklab, var(--color-accent, currentColor) 4%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent, currentColor) 10%, transparent);
+	opacity: 0;
+	transition: opacity 110ms cubic-bezier(0.2, 0, 0, 1);
+	will-change: opacity;
+}
+
+.gui-resize-preview[data-active] {
+	opacity: 1;
+}
+
+.gui-motion-off .gui-resize-guide,
+.gui-motion-off .gui-resize-preview {
 	transition: none;
 }
 

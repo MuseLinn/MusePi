@@ -1037,10 +1037,11 @@ export function ContextPanel({
 			const panel = panelRef.current;
 			if (ghost && panel) {
 				const rect = panel.getBoundingClientRect();
+				ghost.dataset.anchorRight = String(rect.right);
 				ghost.style.left = `${rect.left}px`;
+				ghost.style.width = `${rect.width}px`;
 				ghost.style.top = `${rect.top}px`;
 				ghost.style.height = `${rect.height}px`;
-				ghost.style.transform = "translate3d(0, 0, 0)";
 				ghost.setAttribute("data-active", "");
 			}
 			// body.gui-resizing freezes text selection and disables width transitions.
@@ -1050,22 +1051,22 @@ export function ContextPanel({
 			const budget = maxWidthRef.current;
 			const next = Math.min(budget, Math.max(MIN_PANEL_WIDTH, resizeStartRef.current + (ctx.startX - ctx.x)));
 			resizeWidthRef.current = next;
-			// Move a GPU-composited guide line instead of mutating panel.style.width
-			// per frame: avoids full flex/grid subtree reflows and ResizeObserver storms.
+			// Resize an isolated dashed preview box (`contain: strict`) instead of
+			// mutating panel.style.width per frame: zero shell/iframe reflow while
+			// keeping the 1px dashed border and card corners crisp at any width.
 			const ghost = resizeGhostRef.current;
 			if (ghost) {
-				const deltaX = resizeStartRef.current - next;
-				ghost.style.transform = `translate3d(${deltaX}px, 0, 0)`;
+				const anchorRight = Number(ghost.dataset.anchorRight ?? "0");
+				ghost.style.left = `${anchorRight - next}px`;
+				ghost.style.width = `${next}px`;
 			}
 		},
 		onDragEnd: () => {
-			document.body.classList.remove("gui-resizing");
 			setGestureShield(false);
 			widthDraggingRef.current = false;
 			const ghost = resizeGhostRef.current;
 			if (ghost) {
 				ghost.removeAttribute("data-active");
-				ghost.style.transform = "translate3d(0, 0, 0)";
 			}
 			// Snap first, then re-clamp: a snap point must not push the chat
 			// below its minimum on a narrow window.
@@ -1081,6 +1082,14 @@ export function ContextPanel({
 			// gated during the drag; setWidth alone may bail out when the
 			// settled value equals the last move value).
 			setPanelOccupancy({ open, maximized: getPanelMaximized(), width: settled });
+			// Keep `body.gui-resizing` active through the committed frame so the
+			// panel snaps cleanly to the preview box instead of running its 220ms
+			// fold width transition.
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					document.body.classList.remove("gui-resizing");
+				});
+			});
 		},
 		onTap: () => setGestureShield(false),
 	});
@@ -2601,7 +2610,7 @@ export function ContextPanel({
 						onPointerCancel={resizeDrag.onPointerCancel}
 						aria-hidden
 					/>
-					<div ref={resizeGhostRef} className="gui-resize-guide" data-panel-resize-ghost="" aria-hidden />
+					<div ref={resizeGhostRef} className="gui-resize-preview" data-panel-resize-ghost="" aria-hidden />
 				</>,
 				document.getElementById("transcript.root") ?? document.body,
 			)}
