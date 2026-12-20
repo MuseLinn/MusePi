@@ -452,8 +452,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [discoverNote, setDiscoverNote] = useState<string | null>(null);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [dragTile, setDragTile] = useState<{ kind: "image" | "video"; id: string } | null>(null);
-	const [dragOverId, setDragOverId] = useState<string | null>(null);
-	const [dragOrder, setDragOrder] = useState<{ kind: "image" | "video"; ids: string[] } | null>(null);
+	const [dropSlot, setDropSlot] = useState<{ kind: "image" | "video"; id: string; side: "before" | "after" } | null>(null);
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -771,16 +770,27 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		ariaLabel: string,
 	): ReactNode => {
 		if (orderedIds.length < 2) return null;
-		const activeIds = dragOrder?.kind === kind ? dragOrder.ids : orderedIds;
-		const finalizeDrop = (): void => {
-			const next = dragOrder?.kind === kind ? dragOrder.ids : null;
+		const clearDrag = (): void => {
 			setDragTile(null);
-			setDragOverId(null);
-			setDragOrder(null);
-			if (next && next.some((item, i) => item !== orderedIds[i])) {
+			setDropSlot(null);
+		};
+		const finalizeDrop = (): void => {
+			const fromId = dragTile?.kind === kind ? dragTile.id : null;
+			const slot = dropSlot?.kind === kind ? dropSlot : null;
+			clearDrag();
+			if (!fromId || !slot || fromId === slot.id) return;
+			const fromIdx = orderedIds.indexOf(fromId);
+			if (fromIdx < 0) return;
+			const next = orderedIds.filter(id => id !== fromId);
+			const targetIdx = next.indexOf(slot.id);
+			if (targetIdx < 0) return;
+			const insertAt = slot.side === "after" ? targetIdx + 1 : targetIdx;
+			next.splice(insertAt, 0, fromId);
+			if (next.some((item, i) => item !== orderedIds[i])) {
 				void commitProviderOrder(kind, next);
 			}
 		};
+		const draggingIdx = dragTile?.kind === kind ? orderedIds.indexOf(dragTile.id) : -1;
 		return (
 			<div
 				className="gui-media-order"
@@ -792,21 +802,28 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 						e.dataTransfer.dropEffect = "move";
 					}
 				}}
+				onDragLeave={e => {
+					if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+						setDropSlot(prev => (prev?.kind === kind ? null : prev));
+					}
+				}}
 				onDrop={e => {
 					e.preventDefault();
 					finalizeDrop();
 				}}
 			>
 				<span className="gui-media-order-label">{t("settings.mediaFallbackOrder")}</span>
-				{activeIds.map((id, idx) => {
+				{orderedIds.map((id, idx) => {
 					const entry = byId.get(id);
 					if (!entry) return null;
 					const isDragging = dragTile?.kind === kind && dragTile.id === id;
-					const isOver = dragTile?.kind === kind && dragTile.id !== id && dragOverId === id;
+					const isSnapBefore = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "before";
+					const isSnapAfter = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "after";
 					const chipClass = [
 						"gui-media-order-chip",
 						isDragging ? "gui-media-order-chip--dragging" : "",
-						isOver ? "gui-media-order-chip--over" : "",
+						isSnapBefore ? "gui-media-order-chip--snap-before" : "",
+						isSnapAfter ? "gui-media-order-chip--snap-after" : "",
 					]
 						.filter(Boolean)
 						.join(" ");
@@ -826,37 +843,36 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								e.dataTransfer.effectAllowed = "move";
 								e.dataTransfer.setData("text/plain", id);
 								setDragTile({ kind, id });
-								setDragOrder({ kind, ids: [...orderedIds] });
+								setDropSlot(null);
 							}}
 							onDragOver={e => {
-								if (dragTile?.kind !== kind || dragTile.id === id) return;
+								if (dragTile?.kind !== kind) return;
 								e.preventDefault();
 								e.dataTransfer.dropEffect = "move";
-								if (dragOverId !== id) setDragOverId(id);
-								setDragOrder(prev => {
-									const base = prev?.kind === kind ? prev.ids : orderedIds;
-									const fromIdx = base.indexOf(dragTile.id);
-									const toIdx = base.indexOf(id);
-									if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
-									const next = [...base];
-									const [moved] = next.splice(fromIdx, 1);
-									next.splice(toIdx, 0, moved);
-									return { kind, ids: next };
-								});
-							}}
-							onDragLeave={() => {
-								if (dragOverId === id) setDragOverId(null);
+								if (dragTile.id === id) {
+									setDropSlot(prev => (prev ? null : prev));
+									return;
+								}
+								const rect = e.currentTarget.getBoundingClientRect();
+								const side: "before" | "after" = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+								// Ignore no-op slots directly adjacent to the dragged item.
+								const isNoOp =
+									(side === "before" && idx === draggingIdx + 1) ||
+									(side === "after" && idx === draggingIdx - 1);
+								if (isNoOp) {
+									setDropSlot(prev => (prev ? null : prev));
+									return;
+								}
+								setDropSlot(prev =>
+									prev?.kind === kind && prev.id === id && prev.side === side ? prev : { kind, id, side },
+								);
 							}}
 							onDrop={e => {
 								e.preventDefault();
 								e.stopPropagation();
 								finalizeDrop();
 							}}
-							onDragEnd={() => {
-								setDragTile(null);
-								setDragOverId(null);
-								setDragOrder(null);
-							}}
+							onDragEnd={clearDrag}
 							onKeyDown={e => {
 								if (busy) return;
 								if (e.key === "ArrowLeft" && idx > 0) {
