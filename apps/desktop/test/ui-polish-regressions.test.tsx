@@ -399,4 +399,23 @@ describe("UI polish regressions", () => {
 		);
 		expect(headerZ).toBeGreaterThan(keeperZ);
 	});
+
+	it("parses minified CSS seconds (.28s) to 280ms in oneTakeMotion", async () => {
+		const { oneTakeMotion, parseCssDurationMs } = await import(
+			"../../../packages/client/motion/src/client/motion-tokens"
+		);
+		expect(parseCssDurationMs(".28s", 280)).toBe(280);
+		expect(parseCssDurationMs("0.32s", 280)).toBe(320);
+		expect(parseCssDurationMs("280ms", 280)).toBe(280);
+		expect(parseCssDurationMs("", 280)).toBe(280);
+
+		const prev = document.documentElement.style.getPropertyValue("--duration-one-take");
+		document.documentElement.style.setProperty("--duration-one-take", ".28s");
+		try {
+			expect(oneTakeMotion().durationMs).toBe(280);
+		} finally {
+			if (prev) document.documentElement.style.setProperty("--duration-one-take", prev);
+			else document.documentElement.style.removeProperty("--duration-one-take");
+		}
+	});
 });

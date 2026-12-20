@@ -13,12 +13,24 @@ export interface OneTakeMotion {
 
 const FALLBACK: OneTakeMotion = { durationMs: 280, easing: "cubic-bezier(0.2, 0, 0.2, 1)" };
 
+/** Parse a CSS `<time>` value (`280ms`, `.28s`, `0.3s`) into milliseconds.
+ *  Production CSS minifiers (Lightning CSS / Bun) rewrite `280ms` → `.28s`,
+ *  which naive `Number.parseFloat` misread as `0.28ms` (instant snap). */
+export function parseCssDurationMs(raw: string, fallbackMs: number): number {
+	const trimmed = raw.trim().toLowerCase();
+	if (!trimmed) return fallbackMs;
+	const parsed = Number.parseFloat(trimmed);
+	if (!Number.isFinite(parsed) || parsed <= 0) return fallbackMs;
+	if (trimmed.endsWith("ms")) return parsed;
+	if (trimmed.endsWith("s")) return parsed * 1000;
+	return parsed;
+}
+
 export function oneTakeMotion(): OneTakeMotion {
 	if (typeof document === "undefined") return FALLBACK;
 	const style = getComputedStyle(document.documentElement);
-	const parsed = Number.parseFloat(style.getPropertyValue("--duration-one-take"));
 	return {
-		durationMs: Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK.durationMs,
+		durationMs: parseCssDurationMs(style.getPropertyValue("--duration-one-take"), FALLBACK.durationMs),
 		easing: style.getPropertyValue("--ease-one-take").trim() || FALLBACK.easing,
 	};
 }
