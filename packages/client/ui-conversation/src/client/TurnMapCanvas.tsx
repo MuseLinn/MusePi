@@ -1219,7 +1219,50 @@ export function TurnMapCanvas({
 					<Icon name="subtract" className="h-3 w-3" />
 				</button>
 			</div>
-			{ctxMenu && <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxItems} open onClose={() => setCtxMenu(null)} />}
+			{ctxMenu && (
+				<ContextMenu
+					x={ctxMenu.x}
+					y={ctxMenu.y}
+					items={ctxItems}
+					quotePreview={ctxMenu.node ? turnPreview(ctxMenu.node.group) : undefined}
+					quickActions={
+						ctxMenu.node
+							? (() => {
+									const node = ctxMenu.node;
+									const ev = jumpEventOf(node.group);
+									const preview = turnPreview(node.group);
+									const actions: ContextMenuItem[] = [];
+									if (ev?.entryId && onJumpToEntry) {
+										actions.push({
+											label: t("settings.trajectoryJump"),
+											icon: "arrow-go-forward",
+											onSelect: () => onJumpToEntry(ev.entryId!),
+										});
+									}
+									if (preview) {
+										actions.push({
+											label: t("settings.copy"),
+											icon: "file-copy",
+											onSelect: () => {
+												void navigator.clipboard?.writeText(preview).catch(() => {});
+											},
+										});
+									}
+									if (ev?.entryId && onForkAt) {
+										actions.push({
+											label: t("transcript.forkSessionHere"),
+											icon: "git-fork",
+											onSelect: () => onForkAt(ev.entryId!),
+										});
+									}
+									return actions;
+								})()
+							: undefined
+					}
+					open
+					onClose={() => setCtxMenu(null)}
+				/>
+			)}
 		</div>
 	);
 }

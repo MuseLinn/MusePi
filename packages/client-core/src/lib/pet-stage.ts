@@ -15,6 +15,12 @@ export const PET_STAGE_SLOT_WIDTH = 36;
 export const PET_STAGE_STACK_OFFSET_Y = 20;
 export const PET_STAGE_DAY_SLEEP_MS = 45_000;
 export const PET_STAGE_NIGHT_SLEEP_MS = 30_000;
+export const PET_STAGE_GRAVITY = 1320;
+export const PET_STAGE_THROW_RESTITUTION_X = 0.58;
+export const PET_STAGE_THROW_RESTITUTION_Y = 0.42;
+export const PET_STAGE_THROW_MAX_VX = 680;
+export const PET_STAGE_THROW_MAX_VY = -560;
+export const PET_STAGE_THROW_SPEED_THRESHOLD = 210;
 
 export const PET_HABITAT_IDS = [
 	"none",
@@ -112,7 +118,7 @@ export function applyPrismSpectrumAttributes(config: Pick<PetStageConfig, "prism
 	document.documentElement.dataset.prismRim = config.prismRim ? "on" : "off";
 }
 
-export type PetActorMode = "idle" | "walk" | "sleep" | "carried" | "angry" | "leap";
+export type PetActorMode = "idle" | "walk" | "sleep" | "carried" | "angry" | "leap" | "thrown";
 
 export interface PetActorState {
 	id: string;
@@ -134,6 +140,8 @@ export interface PetActorState {
 
 export interface PetStageStepOptions {
 	stageWidth: number;
+	/** Optional left bound for thrown pets (e.g. negative offset spanning the full composer rim). */
+	thrownMinX?: number;
 	working: boolean;
 	isNight?: boolean;
 	rng?: () => number;
@@ -261,6 +269,39 @@ export function unstackActor(actors: readonly PetActorState[], actorId: string, 
 	return syncStackPositions(next);
 }
 
+/** Launch an actor on a ballistic fling arc (unstacking cleanly first). */
+export function launchActorThrow(
+	actors: readonly PetActorState[],
+	actorId: string,
+	vx: number,
+	vy: number,
+	originX?: number,
+	originY?: number,
+): PetActorState[] {
+	const safeVx = Math.max(-PET_STAGE_THROW_MAX_VX, Math.min(PET_STAGE_THROW_MAX_VX, Number.isFinite(vx) ? vx : 0));
+	// Ensure horizontal flicks also arc gracefully off the composer rim.
+	const liftedVy = Math.min(Number.isFinite(vy) ? vy : 0, -190);
+	const safeVy = Math.max(PET_STAGE_THROW_MAX_VY, liftedVy);
+	const unstacked = unstackActor(actors, actorId, originX);
+	return unstacked.map(a =>
+		a.id === actorId
+			? {
+					...a,
+					stackedOn: null,
+					x: originX !== undefined ? originX : a.x,
+					yOffset: originY !== undefined ? Math.min(0, originY) : a.yOffset,
+					vx: safeVx,
+					vy: safeVy,
+					dir: safeVx < 0 ? -1 : safeVx > 0 ? 1 : a.dir,
+					mode: "thrown" as PetActorMode,
+					idleMs: 0,
+					poseTimerMs: 0,
+					leapProgress: 0,
+				}
+			: a,
+	);
+}
+
 export function triggerActorAngry(actors: readonly PetActorState[], actorId: string): PetActorState[] {
 	return actors.map(a =>
 		a.id === actorId
@@ -346,6 +387,36 @@ export function stepPetStage(
 			actor.idleMs += dt;
 		}
 
+		if (actor.mode === "thrown") {
+			const thrownMinX = opts.thrownMinX ?? minX - 180;
+			actor.x += actor.vx * dtSec;
+			actor.yOffset += actor.vy * dtSec;
+			actor.vy += PET_STAGE_GRAVITY * dtSec;
+			actor.vx *= Math.exp(-0.45 * dtSec);
+			if (actor.x < thrownMinX) {
+				actor.x = thrownMinX;
+				actor.vx = Math.abs(actor.vx) * PET_STAGE_THROW_RESTITUTION_X;
+				actor.dir = 1;
+			} else if (actor.x > maxX) {
+				actor.x = maxX;
+				actor.vx = -Math.abs(actor.vx) * PET_STAGE_THROW_RESTITUTION_X;
+				actor.dir = -1;
+			}
+			if (actor.yOffset >= 0 && actor.vy > 0) {
+				actor.yOffset = 0;
+				if (actor.vy > 130) {
+					actor.vy = -actor.vy * PET_STAGE_THROW_RESTITUTION_Y;
+					actor.vx *= 0.72;
+				} else {
+					actor.vy = 0;
+					actor.vx = 0;
+					actor.mode = "angry";
+					actor.poseTimerMs = 1500;
+				}
+			}
+			continue;
+		}
+
 		if (actor.mode === "angry") {
 			actor.poseTimerMs -= dt;
 			actor.yOffset = actor.poseTimerMs > 750 ? -6 * Math.sin(((actor.poseTimerMs - 750) / 750) * Math.PI) : 0;
@@ -387,7 +458,10 @@ export function stepPetStage(
 		actor.poseTimerMs -= dt;
 		if (actor.mode === "walk") {
 			actor.x += actor.dir * 20 * dtSec;
-			if (actor.x <= minX) {
+			if (actor.x < minX - 2) {
+				// Let pets that landed left of the roam band walk home smoothly instead of snapping.
+				actor.dir = 1;
+			} else if (actor.x <= minX && actor.dir === -1) {
 				actor.x = minX;
 				actor.dir = 1;
 			} else if (actor.x >= maxX) {

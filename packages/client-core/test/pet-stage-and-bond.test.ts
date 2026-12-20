@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { dispatchPetInteraction } from "../src/lib/companion-events";
 import { resolvePerfTier } from "../src/lib/perf-tier";
 import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "../src/lib/pet-bond";
 import {
 	createInitialPetActors,
 	hasRider,
+	launchActorThrow,
 	PET_STAGE_DAY_SLEEP_MS,
 	PET_STAGE_MAX_STACK,
 	PET_STAGE_NIGHT_SLEEP_MS,
@@ -75,6 +77,35 @@ describe("pet-stage physics", () => {
 		}
 		expect(actors[0]!.mode).not.toBe("angry");
 	});
+
+	it("launches thrown pets on a ballistic arc with wall bounce, landing, and unstacking", () => {
+		const initial = createInitialPetActors(["pixel:cat", "pixel:crab"], 220);
+		const stacked = stackActorOnto(initial, initial[0]!.id, initial[1]!.id);
+		expect(stacked.stacked).toBe(true);
+
+		let actors = launchActorThrow(stacked.actors, initial[0]!.id, -520, -380, 120, -20);
+		const thrown = actors.find(a => a.id === initial[0]!.id)!;
+		expect(thrown.mode).toBe("thrown");
+		expect(thrown.stackedOn).toBeNull();
+		expect(actors.find(a => a.id === initial[1]!.id)?.mode).toBe("idle");
+
+		let minY = thrown.yOffset;
+		let hitLeftWall = false;
+		let sawAngryAfterLanding = false;
+		for (let elapsed = 0; elapsed < 4500; elapsed += 16) {
+			actors = stepPetStage(actors, 16, { stageWidth: 220, thrownMinX: -60, working: false, rng: () => 0.99 });
+			const cur = actors.find(a => a.id === initial[0]!.id)!;
+			minY = Math.min(minY, cur.yOffset);
+			if (cur.x <= -59) hitLeftWall = true;
+			if (cur.mode === "angry") sawAngryAfterLanding = true;
+		}
+		const settled = actors.find(a => a.id === initial[0]!.id)!;
+		expect(minY).toBeLessThan(-50);
+		expect(hitLeftWall).toBe(true);
+		expect(sawAngryAfterLanding).toBe(true);
+		expect(settled.yOffset).toBe(0);
+		expect(settled.mode).not.toBe("thrown");
+	});
 });
 
 describe("pet-bond codex", () => {
@@ -93,6 +124,33 @@ describe("pet-bond codex", () => {
 		expect(readPetBondState(storage).xp).toBe(20);
 		expect(resolvePetBondLevel(30).level).toBe(2);
 		expect(resolvePetBondLevel(360).level).toBe(5);
+	});
+
+	it("unlocks all workflow bond entries when companion interaction events fire", () => {
+		const storage = memoryStorage();
+		const prevWindow = (globalThis as { window?: unknown }).window;
+		const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+		const target = new EventTarget();
+		(globalThis as { window?: unknown }).window = target;
+		(globalThis as { localStorage?: unknown }).localStorage = storage;
+		try {
+			dispatchPetInteraction("punct");
+			dispatchPetInteraction("send");
+			dispatchPetInteraction("slash");
+			dispatchPetInteraction("copy");
+			dispatchPetInteraction("complete");
+			const state = readPetBondState(storage);
+			expect(Object.keys(state.unlocked).sort()).toEqual([
+				"code_copied",
+				"send_salute",
+				"slash_command",
+				"task_complete",
+				"typing_punct",
+			]);
+		} finally {
+			(globalThis as { window?: unknown }).window = prevWindow;
+			(globalThis as { localStorage?: unknown }).localStorage = prevStorage;
+		}
 	});
 });
 

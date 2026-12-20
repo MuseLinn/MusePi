@@ -1,3 +1,5 @@
+import { recordPetInteraction } from "./pet-bond";
+
 /**
  * Companion (pet) broadcast names.
  *
@@ -16,7 +18,15 @@ const LEGACY_PET_ACTIVITY_EVENT = "omp-pet-activity";
 
 /** Non-persistent gesture-axis micro-reaction broadcast (never stored). */
 export const PET_INTERACTION_EVENT = "musepi-pet-interaction";
-export type PetInteractionKind = "punct" | "send" | "complete" | "copy";
+export type PetInteractionKind = "punct" | "send" | "complete" | "copy" | "slash";
+
+const BOND_ID_BY_INTERACTION: Record<PetInteractionKind, string> = {
+	punct: "typing_punct",
+	send: "send_salute",
+	slash: "slash_command",
+	copy: "code_copied",
+	complete: "task_complete",
+};
 
 export interface PetActivityDetail {
 	kind: string;
@@ -46,4 +56,5 @@ export function dispatchPetInteraction(kind: PetInteractionKind): void {
 		// localStorage unavailable
 	}
 	window.dispatchEvent(new CustomEvent(PET_INTERACTION_EVENT, { detail: { kind, at: Date.now() } }));
+	recordPetInteraction(BOND_ID_BY_INTERACTION[kind]);
 }

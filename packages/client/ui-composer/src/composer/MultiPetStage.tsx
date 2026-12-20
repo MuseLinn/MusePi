@@ -4,11 +4,32 @@
  *
  * Supports autonomous roaming, parabolic leapfrog hops, pointer drag-and-drop
  * tower stacking (up to 5 high with squished `> <` carrier expressions),
- * playful fling-anger, day/night idle sleep with pixel `z Z`, habitat props
- * with subtle warm/prism backlighting, seasonal winter cap overlay, and
- * bond XP tracking (`pet-bond.ts`).
+ * velocity-based ballistic fling-toss with gravity and elastic wall/floor
+ * bounce, day/night idle sleep with pixel `z Z`, habitat props with subtle
+ * warm/prism backlighting, seasonal winter cap overlay, right-click treat rail
+ * (`ContextMenu`), and bond XP tracking (`pet-bond.ts`).
  */
 
+import { PET_INTERACTION_EVENT, type PetInteractionKind } from "@musepi/client-core/src/lib/companion-events";
+import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "@musepi/client-core/src/lib/pet-bond";
+import {
+	applyPrismSpectrumAttributes,
+	createInitialPetActors,
+	HABITAT_PROPS,
+	isNightHour,
+	launchActorThrow,
+	PET_STAGE_CHANGED_EVENT,
+	PET_STAGE_THROW_SPEED_THRESHOLD,
+	type PetActorState,
+	type PetHabitatId,
+	type PetStageConfig,
+	readPetStageConfig,
+	stackActorOnto,
+	stepPetStage,
+	unstackActor,
+	wakeActor,
+	WINTER_HAT_PROP,
+} from "@musepi/client-core/src/lib/pet-stage";
 import {
 	BUILTIN_PIXEL_PETS,
 	compilePixelFrameToSvg,
@@ -16,24 +37,7 @@ import {
 	type PixelPetDefinition,
 	svgTextToDataUrl,
 } from "@musepi/client-core/src/lib/pixel-pets";
-import {
-	applyPrismSpectrumAttributes,
-	createInitialPetActors,
-	HABITAT_PROPS,
-	isNightHour,
-	PET_STAGE_CHANGED_EVENT,
-	type PetActorState,
-	type PetHabitatId,
-	type PetStageConfig,
-	readPetStageConfig,
-	stackActorOnto,
-	stepPetStage,
-	triggerActorAngry,
-	unstackActor,
-	wakeActor,
-	WINTER_HAT_PROP,
-} from "@musepi/client-core/src/lib/pet-stage";
-import { recordPetInteraction } from "@musepi/client-core/src/lib/pet-bond";
+import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { useSeasonalTouches } from "@musepi/client-ui-primitives";
 import {
 	type CSSProperties,
@@ -103,6 +107,40 @@ function HabitatProp({ habitat }: { habitat: PetHabitatId }): ReactNode {
 	);
 }
 
+interface PointerSample {
+	x: number;
+	y: number;
+	t: number;
+}
+
+function computeReleaseVelocity(samples: readonly PointerSample[], now: number): { vx: number; vy: number } {
+	if (samples.length < 2) return { vx: 0, vy: 0 };
+	const last = samples[samples.length - 1]!;
+	// If the pointer stopped for >110ms before release, treat it as a calm drop (allows stacking).
+	if (now - last.t > 110) return { vx: 0, vy: 0 };
+	const windowStart = Math.max(0, last.t - 120);
+	let first = samples[0]!;
+	for (let i = 0; i < samples.length - 1; i++) {
+		if (samples[i]!.t >= windowStart) {
+			first = samples[i]!;
+			break;
+		}
+	}
+	const dtSec = Math.max(0.012, (last.t - first.t) / 1000);
+	return {
+		vx: (last.x - first.x) / dtSec,
+		vy: (last.y - first.y) / dtSec,
+	};
+}
+
+const INTERACTION_EMOTES: Record<PetInteractionKind, string> = {
+	punct: "♪",
+	send: "✦",
+	slash: "★",
+	copy: "✓",
+	complete: "🎉",
+};
+
 export interface MultiPetStageProps {
 	working?: boolean;
 	petSize?: number;
@@ -128,26 +166,49 @@ export function MultiPetStage({
 	const habitat = habitatOverride ?? config.habitat;
 	const stageRef = useRef<HTMLDivElement>(null);
 	const stageWidthRef = useRef(260);
+	const thrownMinXRef = useRef(-180);
 	const petMap = useMemo(() => resolvePetMap(), []);
 
 	const [actors, setActors] = useState<PetActorState[]>(() =>
 		initialActors ? initialActors.map(a => ({ ...a })) : createInitialPetActors(config.cast, 240),
 	);
 	const [auroraId, setAuroraId] = useState<string | null>(auroraActorId);
+	const [petMenu, setPetMenu] = useState<{ actorId: string; x: number; y: number } | null>(null);
+	const [emote, setEmote] = useState<{ actorId: string; text: string; key: number } | null>(null);
+	const emoteTimerRef = useRef<number | null>(null);
+	const emoteSeqRef = useRef(0);
+
+	const showEmote = (actorId: string, text: string): void => {
+		emoteSeqRef.current += 1;
+		setEmote({ actorId, text, key: emoteSeqRef.current });
+		if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
+		emoteTimerRef.current = window.setTimeout(() => {
+			setEmote(null);
+			emoteTimerRef.current = null;
+		}, 1050);
+	};
+
+	useEffect(() => {
+		return () => {
+			if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
+		};
+	}, []);
+
 	const [dragging, setDragging] = useState<{
 		id: string;
 		pointerId: number;
 		startX: number;
 		startY: number;
 		origX: number;
+		origY: number;
 		moved: boolean;
-		lastX: number;
-		lastY: number;
-		lastTime: number;
+		samples: PointerSample[];
 	} | null>(null);
 	const dragRef = useRef(dragging);
 	dragRef.current = dragging;
 	const tapTimesRef = useRef<Map<string, number[]>>(new Map());
+
+	const hasActivePhysics = actors.some(a => a.mode === "thrown" || a.mode === "angry");
 
 	// Rebuild cast when settings change (skip when caller pinned initialActors for preview/probe).
 	const castKey = config.cast.join(",");
@@ -162,6 +223,9 @@ export function MultiPetStage({
 		if (!el || typeof ResizeObserver === "undefined") return;
 		const update = (): void => {
 			stageWidthRef.current = Math.max(140, el.clientWidth - (habitat === "none" ? 8 : 34));
+			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame");
+			const extraLeft = frame ? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left) : 180;
+			thrownMinXRef.current = -Math.min(460, Math.max(120, Math.round(extraLeft - 8)));
 		};
 		update();
 		const ro = new ResizeObserver(update);
@@ -169,24 +233,42 @@ export function MultiPetStage({
 		return () => ro.disconnect();
 	}, [habitat]);
 
+	// Mirror composer/transcript micro-reactions as subtle emotes on the lead companion.
 	useEffect(() => {
-		if (initialActors && !forceAnimate) return;
-		if (typeof window === "undefined" || reducedMotionOrLowPerf()) return;
+		if (typeof window === "undefined") return;
+		const onInteraction = (ev: Event): void => {
+			const kind = (ev as CustomEvent<{ kind?: PetInteractionKind }>).detail?.kind;
+			if (!kind) return;
+			const target = actors.find(a => !a.stackedOn) ?? actors[0];
+			if (!target) return;
+			showEmote(target.id, INTERACTION_EMOTES[kind] ?? "✦");
+		};
+		window.addEventListener(PET_INTERACTION_EVENT, onInteraction);
+		return () => window.removeEventListener(PET_INTERACTION_EVENT, onInteraction);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [actors.length]);
+
+	// Main simulation loop: pauses ambient roaming under reduced-motion/low-perf,
+	// yet always finishes active ballistic throws/angry settle so pets never freeze mid-air.
+	useEffect(() => {
+		const allowAmbient = (!initialActors || forceAnimate) && !reducedMotionOrLowPerf();
+		if (typeof window === "undefined" || (!allowAmbient && !hasActivePhysics)) return;
 		let raf = 0;
 		let lastTs = performance.now();
 		let accum = 0;
-		const TICK_MS = 48;
+		const TICK_MS = 16;
 		const loop = (ts: number): void => {
-			const dt = Math.min(80, Math.max(0, ts - lastTs));
+			const dt = Math.min(64, Math.max(0, ts - lastTs));
 			lastTs = ts;
 			accum += dt;
-			if (!document.hidden && !reducedMotionOrLowPerf() && accum >= TICK_MS) {
+			if (!document.hidden && accum >= TICK_MS) {
 				const stepDt = accum;
 				accum = 0;
 				const night = isNightHour(new Date().getHours());
 				setActors(prev =>
 					stepPetStage(prev, stepDt, {
 						stageWidth: stageWidthRef.current,
+						thrownMinX: thrownMinXRef.current,
 						working,
 						isNight: night,
 						draggedId: dragRef.current?.id ?? null,
@@ -197,10 +279,11 @@ export function MultiPetStage({
 		};
 		raf = window.requestAnimationFrame(loop);
 		return () => window.cancelAnimationFrame(raf);
-	}, [working, initialActors, forceAnimate]);
+	}, [working, initialActors, forceAnimate, hasActivePhysics]);
 
 	const onActorPointerDown = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
-		// Preserve composer editor focus while poking or dragging pets.
+		if (e.button !== 0) return;
+		// Preserve composer editor focus while poking, dragging, or flinging pets.
 		e.preventDefault();
 		e.stopPropagation();
 		try {
@@ -208,35 +291,39 @@ export function MultiPetStage({
 		} catch {
 			// Synthetic test events may lack pointer capture support.
 		}
+		const now = performance.now();
 		setDragging({
 			id: actor.id,
 			pointerId: e.pointerId,
 			startX: e.clientX,
 			startY: e.clientY,
 			origX: actor.x,
+			origY: actor.yOffset,
 			moved: false,
-			lastX: e.clientX,
-			lastY: e.clientY,
-			lastTime: performance.now(),
+			samples: [{ x: e.clientX, y: e.clientY, t: now }],
 		});
 	};
 
 	const onActorPointerMove = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
+		const now = performance.now();
 		const dx = e.clientX - cur.startX;
 		const dy = e.clientY - cur.startY;
 		const moved = cur.moved || Math.hypot(dx, dy) > 5;
 		const maxX = Math.max(20, stageWidthRef.current - petSize);
-		const nextX = Math.max(0, Math.min(maxX, cur.origX + dx));
-		const nextY = Math.max(-110, Math.min(0, dy));
+		const nextX = Math.max(thrownMinXRef.current, Math.min(maxX, cur.origX + dx));
+		const nextY = Math.max(-220, Math.min(0, cur.origY + dy));
 		cur.moved = moved;
-		cur.lastX = e.clientX;
-		cur.lastY = e.clientY;
-		cur.lastTime = performance.now();
+		cur.samples.push({ x: e.clientX, y: e.clientY, t: now });
+		if (cur.samples.length > 10) cur.samples.splice(0, cur.samples.length - 10);
 		if (moved) {
 			setActors(prev =>
-				prev.map(a => (a.id === actor.id ? { ...a, x: nextX, yOffset: nextY, stackedOn: null, mode: "idle" } : a)),
+				prev.map(a =>
+					a.id === actor.id
+						? { ...a, x: nextX, yOffset: nextY, vx: 0, vy: 0, stackedOn: null, mode: "idle" }
+						: a,
+				),
 			);
 		}
 	};
@@ -244,44 +331,59 @@ export function MultiPetStage({
 	const onActorPointerUp = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
+		const now = performance.now();
+		cur.samples.push({ x: e.clientX, y: e.clientY, t: now });
 		setDragging(null);
+
 		if (!cur.moved) {
-			// Tap / wake / triple-tap secret aurora aura.
-			const now = Date.now();
-			const taps = (tapTimesRef.current.get(actor.id) ?? []).filter(ts => now - ts < 900);
-			taps.push(now);
+			const tsNow = Date.now();
+			const taps = (tapTimesRef.current.get(actor.id) ?? []).filter(ts => tsNow - ts < 900);
+			taps.push(tsNow);
 			tapTimesRef.current.set(actor.id, taps);
 			if (taps.length >= 3) {
 				setAuroraId(prev => (prev === actor.id ? null : actor.id));
-				recordPetInteraction("aurora_secret", now);
+				recordPetInteraction("aurora_secret", tsNow);
+				showEmote(actor.id, "✦");
 				tapTimesRef.current.delete(actor.id);
 				return;
 			}
 			if (actor.mode === "sleep") {
 				setActors(prev => wakeActor(prev, actor.id));
-				recordPetInteraction("wake", now);
+				recordPetInteraction("wake", tsNow);
+				showEmote(actor.id, "!");
 			} else {
-				recordPetInteraction("poke", now);
+				recordPetInteraction("poke", tsNow);
 			}
 			return;
 		}
+
 		const dx = e.clientX - cur.startX;
 		const dy = e.clientY - cur.startY;
 		const maxX = Math.max(20, stageWidthRef.current - petSize);
-		const dropX = Math.max(0, Math.min(maxX, cur.origX + dx));
-		// Check fast upward fling → playful angry hop.
-		if (dy < -44 && Math.abs(dx) > 65) {
-			setActors(prev => triggerActorAngry(unstackActor(prev, actor.id, dropX), actor.id));
+		const dropX = Math.max(thrownMinXRef.current, Math.min(maxX, cur.origX + dx));
+		const dropY = Math.max(-220, Math.min(0, cur.origY + dy));
+		const { vx, vy } = computeReleaseVelocity(cur.samples, now);
+		const speed = Math.hypot(vx, vy);
+
+		// Ballistic fling-toss: velocity-based flick OR strong upward/sideways drag.
+		const legacyFlick = dy < -44 && Math.abs(dx) > 65;
+		if (speed >= PET_STAGE_THROW_SPEED_THRESHOLD || vy <= -175 || legacyFlick) {
+			const launchVx = legacyFlick && speed < PET_STAGE_THROW_SPEED_THRESHOLD ? Math.sign(dx) * 320 : vx;
+			const launchVy = legacyFlick && vy > -240 ? -360 : Math.min(vy, -240);
+			setActors(prev => launchActorThrow(prev, actor.id, launchVx, launchVy, dropX, dropY));
 			recordPetInteraction("toss");
+			showEmote(actor.id, "↗");
 			return;
 		}
-		// Check drop over another pet → tower stack (max 5 high).
+
+		// Calm drop over another pet → tower stack (max 5 high).
 		setActors(prev => {
 			const target = prev.find(other => other.id !== actor.id && !other.stackedOn && Math.abs(other.x - dropX) < 30);
 			if (target) {
 				const stacked = stackActorOnto(prev, actor.id, target.id);
 				if (stacked.stacked) {
 					recordPetInteraction("stack");
+					showEmote(actor.id, "★");
 					return stacked.actors;
 				}
 			}
@@ -303,6 +405,82 @@ export function MultiPetStage({
 		return best?.id ?? null;
 	}, [actors]);
 
+	const menuActor = petMenu ? actors.find(a => a.id === petMenu.actorId) ?? null : null;
+	const menuPet = menuActor ? petMap.get(menuActor.petId) ?? BUILTIN_PIXEL_PETS[0]! : null;
+	const bondLevel = petMenu ? resolvePetBondLevel(readPetBondState().xp) : null;
+
+	const petQuickActions: ContextMenuItem[] = menuActor
+		? [
+				{
+					label: "抚摸",
+					icon: "heart",
+					onSelect: () => {
+						recordPetInteraction("pet");
+						showEmote(menuActor.id, "♥");
+					},
+				},
+				{
+					label: "咖啡",
+					icon: "sparkling",
+					onSelect: () => {
+						recordPetInteraction("feed_coffee");
+						showEmote(menuActor.id, "☕");
+					},
+				},
+				{
+					label: "甜甜圈",
+					icon: "star-fill",
+					onSelect: () => {
+						recordPetInteraction("feed_donut");
+						showEmote(menuActor.id, "🍩");
+					},
+				},
+			]
+		: [];
+
+	const petMenuItems: ContextMenuItem[] = menuActor
+		? [
+				{
+					label: "抛飞一下",
+					icon: "arrow-go-forward",
+					onSelect: () => {
+						const dir = menuActor.x > stageWidthRef.current * 0.45 ? -1 : 1;
+						setActors(prev => launchActorThrow(prev, menuActor.id, dir * 340, -390, menuActor.x, menuActor.yOffset));
+						recordPetInteraction("toss");
+						showEmote(menuActor.id, "↗");
+					},
+				},
+				...(menuActor.mode === "sleep"
+					? [
+							{
+								label: "唤醒伙伴",
+								icon: "star",
+								onSelect: () => {
+									setActors(prev => wakeActor(prev, menuActor.id));
+									recordPetInteraction("wake");
+									showEmote(menuActor.id, "!");
+								},
+							},
+						]
+					: []),
+				{
+					label: auroraId === menuActor.id ? "收起极光光晕" : "极光彩蛋",
+					icon: "sparkling",
+					onSelect: () => {
+						setAuroraId(prev => (prev === menuActor.id ? null : menuActor.id));
+						recordPetInteraction("aurora_secret");
+						showEmote(menuActor.id, "✦");
+					},
+				},
+				{
+					divider: true,
+					label: "重置站位",
+					icon: "restart",
+					onSelect: () => setActors(createInitialPetActors(config.cast, stageWidthRef.current)),
+				},
+			]
+		: [];
+
 	return (
 		<div
 			ref={stageRef}
@@ -318,36 +496,53 @@ export function MultiPetStage({
 						? "sleep"
 						: working
 							? "working"
-							: actor.mode === "angry"
+							: actor.mode === "angry" || actor.mode === "thrown"
 								? "happy"
 								: "idle";
 				const isCarried = actor.mode === "carried";
+				const isThrown = actor.mode === "thrown";
 				const isAurora = auroraId === actor.id;
 				const scaleX = actor.dir === -1 ? -1 : 1;
 				const sx = isCarried ? scaleX * 1.12 : scaleX;
 				const sy = isCarried ? 0.84 : 1;
+				const rotDeg = isThrown ? Math.max(-32, Math.min(32, actor.vx * 0.055)) : 0;
 				const isHatWearer = actor.id === actorsWithHat;
 				return (
 					<button
 						key={actor.id}
 						type="button"
-						className={`gui-pet-stage__actor${dragging?.id === actor.id ? " is-dragging" : ""}${isCarried ? " is-carried" : ""}${isAurora ? " is-aurora" : ""}`}
+						className={`gui-pet-stage__actor${dragging?.id === actor.id ? " is-dragging" : ""}${isCarried ? " is-carried" : ""}${isThrown ? " is-thrown" : ""}${isAurora ? " is-aurora" : ""}`}
 						data-actor-id={actor.id}
 						data-actor-mode={actor.mode}
 						data-stacked-on={actor.stackedOn ?? undefined}
-						title={pet.name}
+						title={`${pet.name}（拖拽叠罗汉 · 轻甩抛飞 · 右键互动）`}
 						aria-label={pet.name}
 						style={{
-							transform: `translate3d(${actor.x}px, ${actor.yOffset}px, 0) scale(${sx}, ${sy})`,
+							transform: `translate3d(${actor.x}px, ${actor.yOffset}px, 0) rotate(${rotDeg.toFixed(1)}deg) scale(${sx}, ${sy})`,
 							width: petSize,
 							height: petSize,
-							zIndex: actor.stackedOn ? 8 : dragging?.id === actor.id ? 12 : 5,
+							zIndex: isThrown || dragging?.id === actor.id ? 14 : actor.stackedOn ? 8 : 5,
 						}}
 						onPointerDown={e => onActorPointerDown(actor, e)}
 						onPointerMove={e => onActorPointerMove(actor, e)}
 						onPointerUp={e => onActorPointerUp(actor, e)}
 						onPointerCancel={e => onActorPointerUp(actor, e)}
+						onDoubleClick={e => {
+							e.stopPropagation();
+							recordPetInteraction("pet");
+							showEmote(actor.id, "♥");
+						}}
+						onContextMenu={e => {
+							e.preventDefault();
+							e.stopPropagation();
+							setPetMenu({ actorId: actor.id, x: e.clientX, y: e.clientY });
+						}}
 					>
+						{emote?.actorId === actor.id && (
+							<span key={emote.key} className="gui-pet-stage__emote" aria-hidden="true">
+								{emote.text}
+							</span>
+						)}
 						{actor.mode === "sleep" && (
 							<span className="gui-pet-stage__zzz" aria-hidden="true">
 								<span>z</span>
@@ -374,6 +569,17 @@ export function MultiPetStage({
 				);
 			})}
 			<HabitatProp habitat={habitat} />
+			{petMenu && menuPet && bondLevel && (
+				<ContextMenu
+					open
+					x={petMenu.x}
+					y={petMenu.y}
+					onClose={() => setPetMenu(null)}
+					quotePreview={`${menuPet.name} · 羁绊 Lv.${bondLevel.level} ${bondLevel.labelZh}`}
+					quickActions={petQuickActions}
+					items={petMenuItems}
+				/>
+			)}
 		</div>
 	);
 }

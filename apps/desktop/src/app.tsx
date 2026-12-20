@@ -5384,7 +5384,7 @@ function AppInner(): ReactNode {
 			const id = sessionId ?? selectedId;
 			if (!client || !id) return false;
 			setError(null);
-			dispatchPetInteraction("send");
+			dispatchPetInteraction(text.trimStart().startsWith("/") ? "slash" : "send");
 			// One identity for the optimistic row and the RPC: the daemon stamps
 			// `msg:<clientId>:<clientRequestId>` on the message it persists, and
 			// the row that replaces the echo must keep the SAME virtual key, or

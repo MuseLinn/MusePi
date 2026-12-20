@@ -267,6 +267,10 @@
 	animation: gui-pet-nod 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction="slash"] {
+	animation: gui-pet-cheer 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @keyframes gui-pet-perk {
 	0% { transform: translate3d(0, 0, 0) scale(1); }
 	40% { transform: translate3d(0, -4px, 0) scale(1.04, 0.96); }
@@ -537,6 +541,30 @@
 
 .gui-pet-stage__actor.is-dragging {
 	cursor: grabbing;
+}
+
+.gui-pet-stage__actor.is-thrown {
+	cursor: grabbing;
+}
+
+.gui-pet-stage__emote {
+	position: absolute;
+	top: -16px;
+	left: 50%;
+	transform: translateX(-50%);
+	font-size: 12px;
+	line-height: 1;
+	pointer-events: none;
+	user-select: none;
+	z-index: 6;
+	animation: gui-pet-emote-pop 960ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gui-pet-emote-pop {
+	0% { opacity: 0; transform: translate(-50%, 6px) scale(0.6); }
+	22% { opacity: 1; transform: translate(-50%, -2px) scale(1.12); }
+	78% { opacity: 1; transform: translate(-50%, -10px) scale(1); }
+	100% { opacity: 0; transform: translate(-50%, -16px) scale(0.9); }
 }
 
 .gui-pet-stage__actor.is-aurora img.gui-pixel-stage {
